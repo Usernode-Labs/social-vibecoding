@@ -27,6 +27,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const device = require('./shots-device');
 
 const EXIT_ALL_DONE = 0;
 const EXIT_SOME_LEFT = 10;
@@ -41,7 +42,6 @@ const NAVIGATION_TIMEOUT_MS = 30_000;
 // shot, as the shots browsers' screenshots wait (patch-playwright-mcp.js).
 const SETTLE_MAX_MS = 3_000;
 const DARK_SETTLE_MS = 600;
-const PHONE_DEVICE = 'iPhone 15';
 const PAGE_INIT_SCRIPT = '/usr/local/share/usernode/shots-page-init.js';
 const PLAYWRIGHT = '/usr/local/lib/node_modules/@playwright/mcp/node_modules/playwright';
 const PHONE_WIDTH_BELOW = 768;
@@ -49,8 +49,8 @@ const PHONE_WIDTH_BELOW = 768;
 // Why a change was left to the model, from a fixed set: the run's trace
 // counts them, so the hit rate can be read and the next step chosen.
 const REASONS = Object.freeze([
-  'motion', 'controlled', 'setup', 'no_expect_text', 'not_present', 'step_unread', 'persona', 'density',
-  'step_failed', 'expect_missing', 'off_app', 'path_differs', 'navigation', 'refused', 'same_both_sides',
+  'motion', 'controlled', 'setup', 'no_expect_text', 'not_present', 'step_unread', 'persona',
+  'step_failed', 'expect_missing', 'off_app', 'path_differs', 'navigation', 'refused', 'screen_size', 'same_both_sides',
   'element_mismatch', 'dark_refused', 'time', 'error',
 ]);
 
@@ -150,9 +150,8 @@ function parseStep(raw) {
  * Whether one declared change is one this pass takes, and its steps read:
  * `{ ok: true, steps }`, or `{ ok: false, reason }` from REASONS.
  */
-function planStory(story, { statePersonas = null, deviceDensity = false } = {}) {
+function planStory(story, { statePersonas = null } = {}) {
   const intent = story?.intent || {};
-  if (deviceDensity) return { ok: false, reason: 'density' };
   if (intent.animation === 'motion') return { ok: false, reason: 'motion' };
   if (intent.controlledFailurePath || intent.controlledReply) return { ok: false, reason: 'controlled' };
   if (intent.hints?.setup) return { ok: false, reason: 'setup' };
@@ -374,21 +373,29 @@ async function elementBox(locator) {
   }).catch(() => null);
 }
 
-const SHOT = { scale: 'css', animations: 'disabled', timeout: 15_000 };
+const SHOT = { animations: 'disabled', timeout: 15_000 };
+// A still at the density its browser saves at: CSS scale at 1x, else the
+// device's (shots-device.js), as the agent's patched screenshot tool does
+// (patch-playwright-mcp.js, SHOTS_SCREENSHOT_SCALE).
+const shotAt = (density) => ({ ...SHOT, scale: density > 1 ? 'device' : 'css' });
 
-// One side of one screen: opened, its steps followed, its shots taken.
-async function shootSide({ browser, devices, options, story, viewport, plan, side, origin, deadline, dark }) {
-  const phone = options.phone;
+// One side of one screen: opened in a browser that presents as the agent's
+// does for that screen (shots-device.js: the phone's device descriptor, the
+// desktop's density, at the declared size), its steps followed, its light
+// shots taken. The page stays open for the close-ups and the dark shot
+// (darkShot); `close` ends it.
+async function openSide({ browser, devices, options, story, viewport, plan, side, origin, deadline }) {
   const context = await browser.newContext({
-    ...(phone ? devices[PHONE_DEVICE] : {}),
-    viewport: { width: viewport.width, height: viewport.height },
+    ...device.screenContextOptions({ devices, phone: options.phone, deviceDensity: options.deviceDensity, viewport }),
     storageState: options.storageState,
     proxy: { server: options.proxy, bypass: '<-loopback>' },
     serviceWorkers: 'block',
   });
+  const close = () => context.close().catch(() => {});
   try {
     if (fs.existsSync(PAGE_INIT_SCRIPT)) await context.addInitScript({ path: PAGE_INIT_SCRIPT });
     const page = await context.newPage();
+    const shot = shotAt(options.density);
     const follow = async (startPath) => {
       await openPath(page, origin, startPath);
       for (const step of plan.steps) {
@@ -396,57 +403,103 @@ async function shootSide({ browser, devices, options, story, viewport, plan, sid
         await takeStep(page, origin, step, deadline);
       }
     };
+    // Brought into view: the element the hints point at, else on the after
+    // side the first expected word.
+    const bringIntoView = async () => {
+      const locator = focusLocator(page, story.intent?.hints?.focusTarget);
+      const focus = locator ? (await visibleOf(locator, 2)) : [];
+      const element = focus.length === 1 ? focus[0] : null;
+      if (element) await element.scrollIntoViewIfNeeded({ timeout: 3_000 }).catch(() => {});
+      else if (side === 'after') {
+        const first = (await visibleOf(page.getByText(String(plan.expect[0])), 1))[0];
+        if (first) await first.scrollIntoViewIfNeeded({ timeout: 3_000 }).catch(() => {});
+      }
+      await settle(page, 1_500);
+      return element;
+    };
     await follow(options.startPath);
     if (side === 'after' && !await showsAll(page, plan.expect, deadline)) throw new ReplayStop('expect_missing');
-    const locator = focusLocator(page, story.intent?.hints?.focusTarget);
-    const focus = locator ? (await visibleOf(locator, 2)) : [];
-    const element = focus.length === 1 ? focus[0] : null;
-    if (element) await element.scrollIntoViewIfNeeded({ timeout: 3_000 }).catch(() => {});
-    else if (side === 'after') {
-      const first = (await visibleOf(page.getByText(String(plan.expect[0])), 1))[0];
-      if (first) await first.scrollIntoViewIfNeeded({ timeout: 3_000 }).catch(() => {});
-    }
-    await settle(page, 1_500);
+    const element = await bringIntoView();
     if (new URL(page.url()).origin !== origin) throw new ReplayStop('off_app');
     // The whole address but its origin: a tab or filter kept in the query is
     // part of the state the two sides must share.
     const where = (() => { const u = new URL(page.url()); return `${u.pathname}${u.search}${u.hash}`; })();
-    const screen = await page.screenshot(SHOT);
+    const screen = await page.screenshot(shot);
     let elementShot = null;
     if (element) {
       const box = await elementBox(element);
       const fits = box && box.view[2] > 0 && box.view[3] > 0
         && box.view[2] <= viewport.width && box.view[3] <= viewport.height * 2;
       if (fits) {
-        try { elementShot = { image: await element.screenshot(SHOT), box }; } catch { elementShot = null; }
+        try { elementShot = { image: await element.screenshot(shot), box }; } catch { elementShot = null; }
       }
     }
-    let darkShot = null;
-    if (dark.inPlace) {
+    return {
+      screen, element: elementShot, where, density: options.density, page, close,
+      async darkShot(dark) {
+        if (dark.inPlace) {
+          try {
+            await page.emulateMedia({ colorScheme: 'dark' });
+            await sleep(DARK_SETTLE_MS);
+            return await page.screenshot(shot);
+          } finally {
+            await page.emulateMedia({ colorScheme: 'light' }).catch(() => {});
+          }
+        }
+        if (!dark.param) return null;
+        // The page follows a URL parameter, not the system's mode: the same
+        // state again with darkMode's parameter, scrolled to the same place.
+        await follow(withQuery(options.startPath, dark.param, dark.value));
+        await bringIntoView();
+        return page.screenshot(shot);
+      },
+    };
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}
+
+// A close-up (services/shots-closeups.js) of the after page where it stands:
+// one region of the visible screen at a density, captured by Chrome's own
+// clip.scale with the page's animations held, as the agent's browser takes
+// one (patch-playwright-mcp.js CLOSEUP_HANDLER, its arguments read by the
+// observer's closeupArgs). The region is in the screen still's coordinates;
+// Chrome's clip is the document's.
+async function takeCloseup(page, ask) {
+  const { closeupArgs } = require('./shots-browser-observer');
+  const c = closeupArgs({ rect: ask.rect, scale: ask.scale });
+  if (!c) return null;
+  const at = await page.evaluate(() => (window.visualViewport
+    ? { x: window.visualViewport.pageLeft, y: window.visualViewport.pageTop, k: window.visualViewport.scale || 1 }
+    : { x: window.scrollX, y: window.scrollY, k: 1 }));
+  const cdp = await page.context().newCDPSession(page);
+  await page.evaluate(() => {
+    const held = [];
+    for (const a of document.getAnimations()) {
       try {
-        await page.emulateMedia({ colorScheme: 'dark' });
-        await sleep(DARK_SETTLE_MS);
-        darkShot = await page.screenshot(SHOT);
-      } finally {
-        await page.emulateMedia({ colorScheme: 'light' }).catch(() => {});
-      }
-    } else if (dark.param) {
-      // The page follows a URL parameter, not the system's mode: the same
-      // state again with darkMode's parameter, scrolled to the same place.
-      await follow(withQuery(options.startPath, dark.param, dark.value));
-      if (element) {
-        const again = (await visibleOf(focusLocator(page, story.intent.hints.focusTarget), 2));
-        if (again.length === 1) await again[0].scrollIntoViewIfNeeded({ timeout: 3_000 }).catch(() => {});
-      } else if (side === 'after') {
-        const first = (await visibleOf(page.getByText(String(plan.expect[0])), 1))[0];
-        if (first) await first.scrollIntoViewIfNeeded({ timeout: 3_000 }).catch(() => {});
-      }
-      await settle(page, 1_500);
-      darkShot = await page.screenshot(SHOT);
+        const t = a.effect && a.effect.getComputedTiming ? a.effect.getComputedTiming() : null;
+        if (t && t.iterations === Infinity) { a.cancel(); held.push(a); } else a.finish();
+      } catch { /* one that cannot be held is left */ }
     }
-    return { screen, element: elementShot, dark: darkShot, where };
+    window.__usernodeShotsHeld = held;
+  }).catch(() => {});
+  try {
+    const shot = await cdp.send('Page.captureScreenshot', {
+      format: 'png',
+      clip: {
+        x: Math.round(at.x + c.x / at.k), y: Math.round(at.y + c.y / at.k),
+        width: Math.max(1, Math.round(c.width / at.k)), height: Math.max(1, Math.round(c.height / at.k)),
+        scale: c.scale * at.k,
+      },
+    });
+    return Buffer.from(shot.data, 'base64');
   } finally {
-    await context.close().catch(() => {});
+    await page.evaluate(() => {
+      for (const a of window.__usernodeShotsHeld || []) { try { a.play(); } catch { /* gone */ } }
+      window.__usernodeShotsHeld = null;
+    }).catch(() => {});
+    await cdp.detach().catch(() => {});
   }
 }
 
@@ -466,7 +519,9 @@ function controlClient({ platform, runId, token, fetchImpl = fetch }) {
     let payload = null;
     try { payload = await response.json(); } catch { payload = null; }
     if (!response.ok || payload?.ok !== true) {
-      const error = new ReplayStop('refused');
+      // A screen shot at a size the change did not declare is refused by
+      // the same guard the agent's are (shots-files.checkScreenSize).
+      const error = new ReplayStop(payload?.code === 'screen_size_mismatch' ? 'screen_size' : 'refused');
       error.status = response.status;
       throw error;
     }
@@ -478,7 +533,7 @@ function controlClient({ platform, runId, token, fetchImpl = fetch }) {
 // model must still have its time for what is left.
 const UPLOAD_GRACE_MS = 15_000;
 
-async function saveOne(request, { change, screen, side, kind, theme = null, image, box = null, deadline = Infinity }) {
+async function saveOne(request, { change, screen, side, kind, theme = null, image, box = null, density = 1, deadline = Infinity }) {
   const left = deadline + UPLOAD_GRACE_MS - Date.now();
   if (left <= 0) throw new ReplayStop('time');
   const query = new URLSearchParams({
@@ -486,40 +541,92 @@ async function saveOne(request, { change, screen, side, kind, theme = null, imag
     // Whether a still shows anybody's private things is the agent's call;
     // this pass cannot tell, so it says what the agent says when unsure.
     showsPrivate: '1',
+    // The still's density, as the agent's bridge says it (shots-mcp.js
+    // savedScreenshot): Homeroom keeps its 1x copy beside it.
+    ...(density > 1 ? { density: String(density) } : {}),
     ...(box ? { focus: box.view.join(','), focusPage: box.page.join(',') } : {}),
   });
   const { result } = await request(`/shot?${query}`, { method: 'POST', binary: image, timeoutMs: Math.min(60_000, left) });
   return result || {};
 }
 
-// Both sides' shots of one screen, in the order Homeroom checks them: the
-// before screen, the after screen against it, each element shot against its
-// screen, then the dark screens against their light ones.
-async function saveScreen(request, { story, viewport, shots, afterOnly, dark, deadline = Infinity }) {
-  const sides = afterOnly ? ['after'] : ['before', 'after'];
+// Both sides' light shots of one screen, in the order Homeroom checks them:
+// the before screen, the after screen against it, then each element shot
+// against its screen.
+async function saveLight(request, { story, viewport, shots, sides, deadline = Infinity }) {
   const base = { change: story.id, screen: viewport.name, deadline };
   for (const side of sides) {
-    const result = await saveOne(request, { ...base, side, kind: 'screen', image: shots[side].screen });
+    const result = await saveOne(request, { ...base, side, kind: 'screen', image: shots[side].screen, density: shots[side].density });
     if (result.saved === false) throw new ReplayStop('refused');
     if (result.sameAsOtherSide) throw new ReplayStop('same_both_sides');
   }
   for (const side of sides) {
     const element = shots[side].element;
     if (!element) continue;
-    const result = await saveOne(request, { ...base, side, kind: 'element', image: element.image, box: element.box });
+    const result = await saveOne(request, {
+      ...base, side, kind: 'element', image: element.image, box: element.box, density: shots[side].density,
+    });
     if (result.saved === false || result.elementNotInScreen) throw new ReplayStop('element_mismatch');
   }
-  // Each side's dark shot is decided on its own: a proposal that adds a
-  // dark mode has a before side that looks the same in dark (not kept) and
-  // an after side that does not.
-  let taken = 0;
+}
+
+// In a run taken at device density, the close-ups Homeroom wants of this
+// screen once both its light screens are saved, taken on the after page
+// where it stands, as the agent's bridge takes them behind its save_shot
+// (shots-mcp.js takeCloseups). One that cannot be taken or is not kept is
+// left, as the agent is told to leave it: the card draws that piece from the
+// still.
+// They are optional, so they never run past the pass's own deadline: the
+// model must still have its time for what is left.
+const CLOSEUP_MAX_MS = 10_000;
+const HUNG = Symbol('hung');
+async function saveCloseups(request, { story, viewport, page, deadline = Infinity }) {
+  const left = () => deadline - Date.now();
+  if (left() <= 0) return 0;
+  let wanted = [];
+  try {
+    wanted = (await request('/closeups', { timeoutMs: Math.min(30_000, left()) })).result?.closeups || [];
+  } catch { return 0; }
+  let kept = 0;
+  for (const ask of wanted) {
+    if (ask.saved || ask.change !== story.id || ask.screen !== viewport.name) continue;
+    if (left() <= 0) break;
+    try {
+      // A page that stops answering mid-capture must not hold the pass
+      // past its deadline: the capture is given up on, and the page's
+      // context is closed with the screen's others when this returns.
+      let timer;
+      const image = await Promise.race([
+        takeCloseup(page, ask),
+        new Promise((resolve) => { timer = setTimeout(() => resolve(HUNG), Math.min(CLOSEUP_MAX_MS, left())); }),
+      ]).finally(() => clearTimeout(timer));
+      if (image === HUNG) break;
+      if (!image || left() <= 0) continue;
+      const query = new URLSearchParams({ change: ask.change, screen: ask.screen, part: String(ask.part) });
+      await request(`/closeup?${query}`, { method: 'POST', binary: image, timeoutMs: Math.min(60_000, left()) });
+      kept += 1;
+    } catch { /* left: the card draws it from the still */ }
+  }
+  return kept;
+}
+
+// Each side's dark shot, decided on its own: a proposal that adds a dark
+// mode has a before side that looks the same in dark (not kept) and an after
+// side that does not. Taken after the light shots and close-ups, so those
+// show the light page where it stood.
+async function saveDark(request, { story, viewport, taken, sides, dark, deadline = Infinity }) {
+  const base = { change: story.id, screen: viewport.name, deadline };
+  let tried = 0;
   let same = 0;
   for (const side of sides) {
-    const image = shots[side].dark;
+    let image;
+    try { image = await taken[side].darkShot(dark); } catch (error) {
+      throw new ReplayStop(error?.reason === 'time' ? 'time' : 'dark_refused');
+    }
     if (!image) continue;
-    taken += 1;
+    tried += 1;
     let result;
-    try { result = await saveOne(request, { ...base, side, kind: 'screen', theme: 'dark', image }); }
+    try { result = await saveOne(request, { ...base, side, kind: 'screen', theme: 'dark', image, density: taken[side].density }); }
     catch (error) { throw new ReplayStop(error?.reason === 'time' ? 'time' : 'dark_refused'); }
     if (result.sameAsLight) { same += 1; continue; }
     if (result.saved === false) throw new ReplayStop('dark_refused');
@@ -527,7 +634,7 @@ async function saveScreen(request, { story, viewport, shots, afterOnly, dark, de
   // Switching the system's mode changed nothing on either side: this screen
   // is taken again with darkMode's parameter, and so are the next; when that
   // changes nothing either, the app has no dark mode and none is taken.
-  if (taken && same === taken) {
+  if (tried && same === tried) {
     if (dark.inPlace) { dark.inPlace = false; dark.retryThis = true; } else { dark.param = null; }
   }
 }
@@ -574,10 +681,12 @@ async function replay({ env = process.env, playwright = null, fetchImpl = fetch,
   const afterOnly = !!context.afterOnly;
   const statePersonas = stories.map((story) => story.persona)
     .filter((persona) => fs.existsSync(path.join(stateDir, `${persona}.json`)));
-  const deviceDensity = env.SHOTS_DEVICE_DENSITY === '1';
+  // A run taken at the screen's own density (services/shots-density.js) is
+  // shot at it here too, as the agent's browsers would (shots-device.js).
+  const deviceDensity = device.deviceDensityOn(env);
   const reasons = {};
   const leave = (reason) => { reasons[reason] = (reasons[reason] || 0) + 1; };
-  const plans = stories.map((story) => ({ story, plan: planStory(story, { statePersonas, deviceDensity }) }));
+  const plans = stories.map((story) => ({ story, plan: planStory(story, { statePersonas }) }));
   for (const { plan } of plans) if (!plan.ok) leave(plan.reason);
   const done = [];
   const todo = plans.filter(({ plan }) => plan.ok);
@@ -602,27 +711,39 @@ async function replay({ env = process.env, playwright = null, fetchImpl = fetch,
             }
             const options = {
               phone,
+              deviceDensity,
+              density: device.stillDensity({ phone, deviceDensity }),
               startPath,
               storageState: path.join(stateDir, `${story.persona}.json`),
               proxy: proxyFor(story.persona, sharedProxy),
             };
-            for (let attempt = 0; attempt < 2; attempt += 1) {
-              if (now() >= deadline) throw new ReplayStop('time');
-              const sides = afterOnly ? ['after'] : ['before', 'after'];
-              const taken = await Promise.all(sides.map((side) => shootSide({
-                browser, devices: pw.devices, options, story, viewport, plan, side,
-                origin: sideOrigin[side], deadline, dark,
-              })));
-              const shots = Object.fromEntries(sides.map((side, i) => [side, taken[i]]));
+            if (now() >= deadline) throw new ReplayStop('time');
+            const sides = afterOnly ? ['after'] : ['before', 'after'];
+            const opened = await Promise.allSettled(sides.map((side) => openSide({
+              browser, devices: pw.devices, options, story, viewport, plan, side,
+              origin: sideOrigin[side], deadline,
+            })));
+            const taken = Object.fromEntries(sides.map((side, i) => [side, opened[i].value]));
+            try {
+              const failed = opened.find((one) => one.status === 'rejected');
+              if (failed) throw failed.reason;
               // Both sides must have ended on the same page: a before side
               // that landed elsewhere (a sign-in page, a redirect) is not the
               // state the after side shows.
-              if (!afterOnly && shots.before.where !== shots.after.where) throw new ReplayStop('path_differs');
+              if (!afterOnly && taken.before.where !== taken.after.where) throw new ReplayStop('path_differs');
               dark.retryThis = false;
-              await saveScreen(request, { story, viewport, shots, afterOnly, dark, deadline });
+              await saveLight(request, { story, viewport, shots: taken, sides, deadline });
+              if (deviceDensity && !afterOnly) await saveCloseups(request, { story, viewport, page: taken.after.page, deadline });
+              await saveDark(request, { story, viewport, taken, sides, dark, deadline });
               // A dark shot the system's mode could not take is taken again
-              // once, with darkMode's parameter.
-              if (!dark.retryThis) break;
+              // once, with darkMode's parameter, on the same pages: the light
+              // stills and their close-ups stay the ones already saved.
+              if (dark.retryThis) {
+                dark.retryThis = false;
+                await saveDark(request, { story, viewport, taken, sides, dark, deadline });
+              }
+            } finally {
+              await Promise.all(Object.values(taken).filter(Boolean).map((one) => one.close()));
             }
           }
           done.push(story.id);

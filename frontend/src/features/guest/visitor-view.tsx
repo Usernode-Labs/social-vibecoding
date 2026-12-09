@@ -95,7 +95,7 @@ export function VisitorView({ slug, onClose }: { slug: string; onClose: () => vo
           {t('project:visitorView.back')}
         </Button>
       </div>
-      <div data-visitor-view-scroll="" className="min-h-0 flex-1 overflow-y-auto">
+      <div data-visitor-view-scroll="" data-ghp-ground="" className="min-h-0 flex-1 overflow-y-auto">
         {/* The signed-out site's bar, as a visitor's landing draws it. */}
         <div className="flex items-center gap-3 px-4 pb-4 pt-2 shadow-[inset_0_-1px_0_var(--app-sheet-line)] md:px-[max(1rem,calc((100%_-_72rem)/2_+_1rem))]">
           <div className="min-w-0 flex-1">

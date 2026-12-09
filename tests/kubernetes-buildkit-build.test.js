@@ -845,7 +845,7 @@ test('createBuild: a failed Job reports through the buildFailed/buildLog contrac
     assert.equal(err.killed, undefined);
     return true;
   });
-  assert.equal(state.deleted.filter((d) => d.propagationPolicy === 'Background').length, 1, 'the failed Job is deleted after diagnostics');
+  assert.equal(state.deleted.filter((d) => (d.body || d).propagationPolicy === 'Background').length, 1, 'the failed Job is deleted after diagnostics');
 });
 
 test('createBuild: a Job whose daemon preflight failed is the lane being unavailable, not the build failing', async () => {
@@ -861,7 +861,7 @@ test('createBuild: a Job whose daemon preflight failed is the lane being unavail
     assert.equal(err.buildFailed, true, 'still a failed build for a caller that does not fall back');
     return true;
   });
-  assert.equal(state.deleted.filter((d) => d.propagationPolicy === 'Background').length, 1, 'the doomed Job is removed');
+  assert.equal(state.deleted.filter((d) => (d.body || d).propagationPolicy === 'Background').length, 1, 'the doomed Job is removed');
   // Any other exit code is the Dockerfile's problem.
   const genuine = fakeCluster({
     jobReads: [{ failed: 1, conditions: [{ type: 'Failed', status: 'True', reason: 'BackoffLimitExceeded' }] }],
@@ -984,6 +984,100 @@ test('createBuild: a lane still full after making room, or with none to make, is
   }, runtimeWith(kept.clients)), (err) => err.laneFull === true);
   assert.equal(attempts.length, 1);
   assert.deepEqual(prunedNames(kept.state), []);
+});
+
+// The shots' before side, started ahead (shots-environment.warmBaseImage).
+test('createBuild: a detached build returns once its Job exists, named without a session, and waits for nothing', async () => {
+  const { clients, state } = fakeCluster();
+  const result = await buildkit.createBuild(config(), {
+    app, revision, environment: 'staging', sessionId: null, sourceDir: sourceTree(['Dockerfile.kubernetes']), detach: true,
+  }, runtimeWith(clients));
+  assert.equal(result.pending, true);
+  assert.equal(result.imageRef, null);
+  assert.equal(result.engine, 'buildkit');
+  assert.match(state.jobs[0].metadata.name, /^bk-12-bbbbbbbbbbbb-[a-f0-9]{12}$/, 'the name the shots\' own base build uses');
+  assert.equal(result.buildRef, `bk/${state.jobs[0].metadata.name}`);
+  assert.equal(state.jobReads, 0, 'the Job is not waited on');
+  assert.equal(state.logFollows, 0);
+  assert.equal(state.patches.length, 0);
+  assert.equal(state.replacedSecrets.length, 1, 'the clone credential is still owned by its Job');
+});
+
+test('createBuild: a detached build of a revision already built reuses it, and never makes room in a full quota', async () => {
+  const done = fakeCluster({ existingJobs: [{
+    metadata: { name: 'bk-12-done', namespace: 'bk', annotations: { 'social.usernode.io/image-digest': digest('e') } },
+    status: { succeeded: 1, completionTime: '2026-12-09T10:00:00Z' },
+  }] });
+  const reused = await buildkit.createBuild(config(), {
+    app, revision, environment: 'staging', sessionId: null, sourceDir: sourceTree(['Dockerfile']), detach: true,
+  }, runtimeWith(done.clients));
+  assert.equal(reused.reused, true);
+  assert.equal(done.state.jobs.length, 0);
+
+  buildkit._forTest.setRoomTiming(5, 500);
+  const full = fakeCluster({ historyJobs: RETAINED });
+  const attempts = [];
+  refuseFor(full.clients.batch, 'createNamespacedJob', Infinity, attempts);
+  await assert.rejects(buildkit.createBuild(config(), {
+    app, revision, environment: 'staging', sessionId: null, sourceDir: sourceTree(['Dockerfile']), detach: true,
+  }, runtimeWith(full.clients)), (err) => err.laneFull === true);
+  assert.equal(attempts.length, 1);
+  assert.deepEqual(prunedNames(full.state), [], 'nothing is pruned for a build nobody waits on');
+});
+
+test('createBuild: a shared build is named and labelled without its session, so every caller of the revision joins one Job', async () => {
+  const { clients, state } = fakeCluster();
+  await buildkit.createBuild(config(), {
+    app, revision, environment: 'staging', sessionId: 42, shared: true, sourceDir: sourceTree(['Dockerfile']),
+  }, runtimeWith(clients));
+  assert.match(state.jobs[0].metadata.name, /^bk-12-bbbbbbbbbbbb-[a-f0-9]{12}$/);
+  assert.equal(state.jobs[0].metadata.labels['social.usernode.io/session-id'], undefined);
+});
+
+test('createBuild: a failed build deletes only the Job it waited on, never a replacement of the same name', async () => {
+  const { clients, state } = fakeCluster({ podExitCode: 1, podMessage: 'boom',
+    jobReads: [{ failed: 1, conditions: [{ type: 'Failed', status: 'True' }] }] });
+  await assert.rejects(buildkit.createBuild(config(), {
+    app, revision, environment: 'staging', sessionId: 42, sourceDir: sourceTree(['Dockerfile']),
+  }, runtimeWith(clients)));
+  const jobDelete = state.deleted.find((d) => d.name === state.jobs[0].metadata.name);
+  assert.deepEqual(jobDelete.body, { propagationPolicy: 'Background', preconditions: { uid: 'uid-1' } });
+});
+
+test('createBuild: a detached build does not queue for the build pool', async (t) => {
+  const waits = [];
+  t.mock.method(kubernetes, 'waitForBatchPool', async (_config, options) => {
+    waits.push(options);
+    throw Object.assign(new Error('The dedicated build pool is unavailable'), { infrastructure: true });
+  });
+  const { clients, state } = fakeCluster();
+  const result = await buildkit.createBuild(config(), {
+    app, revision, environment: 'staging', sessionId: null, sourceDir: sourceTree(['Dockerfile']), detach: true,
+  }, runtimeWith(clients));
+  assert.deepEqual(result, { skipped: 'pool_busy' });
+  assert.deepEqual(waits, [{ waitMs: 0 }]);
+  assert.equal(state.jobs.length, 0);
+  assert.equal(state.secrets.length, 0, 'no clone credential is written for a build that does not start');
+});
+
+test('kubernetes.createBuild: a detached build goes to the lane or nowhere, never to kpack', async () => {
+  const kpackCreated = [];
+  const custom = {
+    async listNamespacedCustomObject() { return { items: [] }; },
+    async createNamespacedCustomObject(request) { kpackCreated.push(request.body); },
+  };
+  const params = (files) => ({ app, revision, environment: 'staging', sessionId: null, sourceDir: sourceTree(files), detach: true });
+  // No Dockerfile: this tree is kpack's.
+  kubernetes._setClientsForTest({ custom });
+  assert.deepEqual(await kubernetes.createBuild(config(), params([])), { skipped: 'not_buildkit' });
+  // A full lane.
+  buildkit._forTest.setRoomTiming(5, 20);
+  const full = fakeCluster({ historyJobs: RETAINED });
+  refuseFor(full.clients.batch, 'createNamespacedJob', Infinity, []);
+  kubernetes._setClientsForTest({ ...full.clients, custom });
+  assert.deepEqual(await kubernetes.createBuild(config(), params(['Dockerfile'])), { skipped: 'lane_full' });
+  assert.equal(buildkit.unavailableReason(), null, 'a full quota is not a verdict to remember');
+  assert.equal(kpackCreated.length, 0);
 });
 
 test('kubernetes.createBuild under auto sends only the build a full lane refuses to kpack', async () => {

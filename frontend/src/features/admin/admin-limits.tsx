@@ -1185,7 +1185,7 @@ if (typeof window !== 'undefined') (window as any).AdminLimits = AdminLimits;
 
 // AppLimitCard is exported for tests/app-limit.test.js, which renders it,
 // SessionLimitCard for tests/session-limit.test.js, PreviewProjectsCard for
-// tests/preview-projects-setting.test.js, VersionsCard for
+// tests/admin-feature-switches.test.js, VersionsCard for
 // tests/versions-ui.test.js, GithubBudgetCard for
 // tests/github-budget.test.js, and GithubBudgetFigures for
 // tests/github-spend.test.js, which renders it from a payload.

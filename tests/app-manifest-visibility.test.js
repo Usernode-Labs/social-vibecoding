@@ -4,6 +4,13 @@
 // src/services/app-manifest.js, plus the deploy-time
 // reconcileAppVisibility / applyVisibilityChange pair.
 //
+// The rules all three settings blocks share (absent / null / no dapp.json /
+// unparseable dapp.json and a wrong-shaped block resolve to a present null;
+// for governance and visibility, reconcile is a no-op without the block or
+// without the app row) run once per block in
+// tests/app-manifest-block-contract.test.js; this file keeps what is
+// particular to this block.
+//
 // Run with: node --test tests/app-manifest-visibility.test.js
 
 const { test } = require('node:test');
@@ -38,12 +45,6 @@ test('valid visibility block passes through', () => {
   });
 });
 
-test('absent block resolves to null (also: no dapp.json, unparseable dapp.json)', () => {
-  withManifest({ secrets: [] }, (m) => assert.equal(m.visibility, null));
-  withManifest(null, (m) => assert.equal(m.visibility, null));
-  withManifest('{not json', (m) => assert.equal(m.visibility, null));
-});
-
 test('partial block: absent axis stays null', () => {
   withManifest({ visibility: { view: 'private' } }, (m) => {
     assert.deepEqual(m.visibility, { build: null, view: 'private' });
@@ -62,12 +63,6 @@ test('invalid values drop to null per axis', () => {
       assert.equal(m.visibility, null, `both-bad ${JSON.stringify(bad)} should resolve to null`);
     });
   }
-});
-
-test('non-object block resolves to null', () => {
-  withManifest({ visibility: 'private' }, (m) => assert.equal(m.visibility, null));
-  withManifest({ visibility: ['private'] }, (m) => assert.equal(m.visibility, null));
-  withManifest({ visibility: 7 }, (m) => assert.equal(m.visibility, null));
 });
 
 test('describeVisibility matches the platform wording', () => {
@@ -104,14 +99,6 @@ function mockPool(appRow) {
 
 const updates = (pool) =>
   pool.calls.filter((c) => /UPDATE apps SET collab_visibility/.test(c.sql));
-
-test('reconcile: manifest without visibility is a no-op', async () => {
-  const pool = mockPool({ id: 1, slug: 'a', self_hosted: false, collab_visibility: 'public', view_visibility: 'public' });
-  assert.equal(await appManifest.reconcileAppVisibility(pool, { id: 1 }, { visibility: null }), false);
-  assert.equal(await appManifest.reconcileAppVisibility(pool, { id: 1 }, {}), false);
-  assert.equal(await appManifest.reconcileAppVisibility(pool, { id: 1 }, null), false);
-  assert.equal(pool.calls.length, 0, 'should not even hit the DB');
-});
 
 test('reconcile: equal pair is a no-op', async () => {
   const pool = mockPool({ id: 1, slug: 'a', self_hosted: false, collab_visibility: 'private', view_visibility: 'public' });
@@ -165,11 +152,4 @@ test('reconcile: self-hosted app is skipped', async () => {
     { visibility: { build: 'private', view: 'private' } });
   assert.equal(changed, false);
   assert.equal(updates(pool).length, 0);
-});
-
-test('reconcile: vanished app row is a no-op', async () => {
-  const pool = mockPool(null);
-  const changed = await appManifest.reconcileAppVisibility(pool, { id: 9 },
-    { visibility: { build: 'private', view: 'public' } });
-  assert.equal(changed, false);
 });

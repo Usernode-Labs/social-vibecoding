@@ -917,9 +917,21 @@ function quotaRoom(cfg, runtime, clients) {
 // the revision is that starter as the platform has just generated it,
 // which makes this the build that writes the starter's shared cache (see
 // the header). Only the caller that made the commit can say so.
+//
+// `detach`: a build nobody waits on (shots-environment.warmBaseImage). It
+// returns once its Job exists (`pending: true`), or at once when a Job of
+// the same name is already running or this revision was already built; a
+// later build of the same revision and name joins that Job or reuses its
+// image (reusableJob reads the digest from its Pod). It never makes room in
+// a full quota: a build nobody waits on does not evict history for itself.
 async function createBuild(config, {
-  app, revision, environment, sessionId, sourceDir, starterTree = false, onProgress = null,
+  app, revision, environment, sessionId: ownSession, sourceDir, starterTree = false, onProgress = null, detach = false,
+  shared = false,
 }, runtime) {
+  // `shared`: the revision's build rather than one proposal's (the shots'
+  // before side): named and labelled with no session, so every caller that
+  // builds it, a detached one included, joins one Job.
+  const sessionId = shared ? null : ownSession;
   if (!/^[a-f0-9]{40}$/i.test(revision || '')) {
     throw new Error('Kubernetes builds require a full 40-character Git commit SHA');
   }
@@ -963,7 +975,17 @@ async function createBuild(config, {
   const starter = starterCache(cfg, runtime, app, { starterTree });
   const starterExport = Boolean(starter && starterTree);
   const inputSecretName = runtime.withSuffix(name, 'input');
-  await require('./kubernetes').waitForBatchPool(config);
+  if (detach) {
+    // A build nobody waits on does not queue for the pool: no room now, no build.
+    try {
+      await require('./kubernetes').waitForBatchPool(config, { waitMs: 0 });
+    } catch (err) {
+      if (!err?.infrastructure) throw err;
+      return { skipped: 'pool_busy' };
+    }
+  } else {
+    await require('./kubernetes').waitForBatchPool(config);
+  }
   const privateRead = require('./project-source').workloadRead(repo.owner, repo.name, { expiresIn: 7200 });
   const cloneUrl = privateRead?.url || await runtime.getCloneUrl(repo.owner, repo.name);
   const body = jobManifest(cfg, runtime, {
@@ -980,7 +1002,7 @@ async function createBuild(config, {
       ...(privateRead ? { PROJECT_SOURCE_TOKEN: privateRead.token } : {}),
     },
   };
-  const room = quotaRoom(cfg, runtime, clients);
+  const room = detach ? async () => false : quotaRoom(cfg, runtime, clients);
   const refused = (err, what) => {
     if (isQuotaRefusal(err)) markLaneFull(err, `no room in ${namespace}'s quota for ${what} (${err.message})`);
     else if (isLaneMissing(err)) markUnavailable(err, `cannot create ${what} in ${namespace} (${err.message})`);
@@ -1049,6 +1071,9 @@ async function createBuild(config, {
       log.warn('kubernetes', 'BuildKit input Secret owner reference not set', { name, err: err.message });
     }
   }
+  if (detach) {
+    return { buildRef: `${namespace}/${name}`, imageRef: null, requestedTag: tag, phases: [], pending: true, engine: ENGINE };
+  }
   try {
     const clock = stepClock();
     // BUILDKIT_EARLY_IMAGE: take the image from the Job's log as soon as it
@@ -1071,8 +1096,12 @@ async function createBuild(config, {
       starterCache: starter ? { starter: starter.id, key: starter.key, export: starterExport } : null,
     };
   } catch (err) {
-    await runtime.deleteIfPresent(batch, 'deleteNamespacedJob', name, namespace, { propagationPolicy: 'Background' })
-      .catch((cleanupErr) => log.warn('kubernetes', 'Failed BuildKit Job cleanup failed', { name, err: cleanupErr.message }));
+    // Only the Job this build waited on: a shared Job's other waiter may
+    // already have replaced it with a fresh one, which is not ours to delete.
+    const uid = created?.metadata?.uid;
+    await runtime.deleteIfPresent(batch, 'deleteNamespacedJob', name, namespace, uid
+      ? { body: { propagationPolicy: 'Background', preconditions: { uid } } }
+      : { propagationPolicy: 'Background' }).catch((cleanupErr) => log.warn('kubernetes', 'Failed BuildKit Job cleanup failed', { name, err: cleanupErr.message }));
     throw err;
   }
 }
