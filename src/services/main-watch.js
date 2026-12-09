@@ -354,19 +354,19 @@ async function takeSlot(config, pool, app, mergeSha, { onRunId = null, signal = 
     runId, kind: 'main', appId: app.id, commitSha: mergeSha, manifest: { kind: 'main' },
   });
   if (!place) return none;
-  // The run's name, kept by the caller (the main-check machine's work
-  // checkpoints it) before its Jobs exist: an attempt after a crash adopts them.
-  if (onRunId) await onRunId(runId);
   const stopHeartbeat = checkRuns.startHeartbeat(pool, runId);
   const release = async () => { stopHeartbeat(); await checkRuns.finish(pool, runId); };
   let slot;
   try {
+    // The run's name, kept by the caller (the main-check machine's work
+    // checkpoints it) before its Jobs exist: an attempt after a crash adopts them.
+    if (onRunId) await onRunId(runId);
     slot = await checksQueue.waitForSlot(pool, {
       runId, signal, stillWanted: () => stillTheMerge(pool, app.id, mergeSha),
     });
   } catch (err) {
-    // Aborted while waiting: the row goes, or one app's next run would wait
-    // behind a run that never starts.
+    // Its checkpoint or its wait aborted (a lost lease): the row goes, or
+    // one app's next run would wait behind a run that never starts.
     await release().catch(() => {});
     throw err;
   }
@@ -511,47 +511,65 @@ function watchVerdict(config, pool, app, { sha, phase = null, runId, everyMs = s
   let stopping = null;
   let runner = null;
   let lingering = false;
+  // Wait for the runner to return, a minute at most; true when it has.
+  const settle = async () => {
+    if (!runner) return true;
+    let timer = null;
+    const done = await Promise.race([
+      Promise.resolve(runner).then(() => true, () => true),
+      new Promise((resolve) => { timer = setTimeout(() => resolve(false), RUNNER_SETTLE_MS); }),
+    ]);
+    clearTimeout(timer);
+    return done;
+  };
   const stop = async (unread) => {
     const { rows: [mine] } = await pool.query(
       'UPDATE check_runs SET heartbeat_at = NOW() WHERE run_id = $1 AND owner = $2 RETURNING run_id', [runId, checkRuns.selfOwner()]);
     // Gone already (the run settled meanwhile), or another process's now.
     if (!mine || ended) return;
-    stopped = unread;
     const ranMs = Date.now() - startedAt;
+    const metadata = { runId, sha: String(sha).toLowerCase(), tipSha: String(unread.tipSha).toLowerCase(), phase, why: unread.why, ranMs };
+    // Recorded before anything stops, as events.record would write it but
+    // with its failure reported: the next decision to give way reads it, so
+    // a run that cannot record giving way does not give way.
+    try {
+      await pool.query(
+        `INSERT INTO events (user_id, app_id, session_id, event_type, metadata)
+         VALUES ($1, $2, $3, $4, $5::jsonb)`,
+        [null, app.id, null, require('./events').EVENT_TYPES.MAIN_CHECK_STOPPED, JSON.stringify(metadata)]);
+    } catch (err) {
+      if (unread.why === 'newer_waiting') throw err;
+      log.warn('main-watch', 'Could not record a stopped check of main (non-fatal)', { appId: app.id, runId, err: err.message });
+    }
+    stopped = unread;
     log.info('main-watch', 'Stopping a check of main nobody would read', {
       appId: app.id, slug: app.slug, runId, sha, tipSha: unread.tipSha, phase, why: unread.why, ranMs,
-    });
-    const events = require('./events');
-    await events.record(pool, {
-      type: events.EVENT_TYPES.MAIN_CHECK_STOPPED, appId: app.id,
-      metadata: { runId, sha: String(sha).toLowerCase(), tipSha: String(unread.tipSha).toLowerCase(), phase, why: unread.why, ranMs },
     });
     controller.abort(new Error(unread.why === 'newer_waiting'
       ? 'The newest merge\'s check of main is waiting for this one\'s slot'
       : 'A newer merge made this check of main one nobody reads'));
-    if (runner) {
-      let timer = null;
-      await Promise.race([
-        Promise.resolve(runner).catch(() => {}),
-        new Promise((resolve) => { timer = setTimeout(resolve, RUNNER_SETTLE_MS); }),
-      ]);
-      clearTimeout(timer);
-    }
     const kubernetes = require('./kubernetes');
+    let over = false;
     try {
+      const settled = await settle();
       await kubernetes.cancelPreviewChecks(config, mainSessionId(app), runId);
+      // A Job whose creation was still in flight is found once the runner
+      // has returned: look again then.
+      if (!settled && await settle()) await kubernetes.cancelPreviewChecks(config, mainSessionId(app), runId);
+      over = settled || !!(await settle());
     } catch (err) {
+      log.warn('main-watch', 'A stopped check of main did not end in time (non-fatal)', { appId: app.id, runId, err: err.message });
+    }
+    if (!over) {
       // Not known to have ended: its row stays counted, holding the app's
       // turn, until its Jobs' deadline (check-runs.linger, checks-queue.js
-      // `lingering`), and its Jobs are deleted in the background.
-      log.warn('main-watch', 'A stopped check of main did not end within a minute; its slot is held until its Jobs\' deadline', {
-        appId: app.id, runId, err: err.message,
-      });
+      // `lingering`; a row whose linger mark failed is held the same way
+      // once its heartbeat stops), and its Jobs are deleted in the background.
+      log.warn('main-watch', 'A stopped check of main is held until its Jobs\' deadline', { appId: app.id, runId });
       await kubernetes.deleteRunCheckJobs(config, { sessionId: mainSessionId(app), previewRunId: runId }).catch(() => {});
-      if (await checkRuns.linger(pool, runId)) {
-        lingering = true;
-        return;
-      }
+      await checkRuns.linger(pool, runId);
+      lingering = true;
+      return;
     }
     await pool.query('DELETE FROM check_runs WHERE run_id = $1 AND owner = $2', [runId, checkRuns.selfOwner()]);
     checksQueue.slotFreed();
