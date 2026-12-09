@@ -311,6 +311,7 @@ export function previewServices({ config, pool }: Deps): Record<string, WorkHand
             config, pool, appId: input.appId, sessionId: input.sessionId, repoOwner: repo.owner, repoName: repo.repo,
             ref: input.head, prNumber: Number(row.pr_number) || null,
             signal, previewRunId: runId, jobNamePrefix: 'sv-unit-early', commitSha: input.head, strict: true,
+            mayScope: legacy('services/unit-suite-scope').triggerMayScope(input.trigger ?? null), appSlug: a?.slug ?? null,
           }).catch(() => null);
           if (required && !signal.aborted) {
             // If capture adopted the slot, the old row is already gone.

@@ -1629,6 +1629,23 @@ async function compareRefs(owner, repo, basehead) {
   };
 }
 
+// The scoped unit check (services/unit-suite-scope.js): each file a
+// three-dot compare changed, with its status ('added', 'modified',
+// 'removed', 'renamed', ...) and, for a rename, its old path. `complete` is
+// false when the list may be cut short (the compare caps it), and null is
+// answered for a repository on the hosted git, which this does not read.
+async function compareChanges(owner, repo, basehead) {
+  if (onGitHost(owner)) return null;
+  const octokit = await getReadOctokit(owner);
+  const { data } = await octokit.rest.repos.compareCommitsWithBasehead({
+    owner, repo, basehead, per_page: 100,
+  });
+  const files = (data.files || []).map((f) => ({
+    path: f.filename, status: f.status, previous: f.previous_filename || null,
+  }));
+  return { files, complete: files.length < COMPARE_FILES_CAP && files.length < 100 };
+}
+
 // "Suggest this back" (services/suggest-back.js): the commits on `head`
 // since `base`, oldest first, each as { sha, subject } (the message's first
 // line), with the total GitHub counted and the changed file paths. The
@@ -2088,6 +2105,7 @@ module.exports = {
   markPrReadyForReview,
   listChangedFiles,
   compareRefs,
+  compareChanges,
   compareCommitSubjects,
   getProposalDiff,
   compareFiles,

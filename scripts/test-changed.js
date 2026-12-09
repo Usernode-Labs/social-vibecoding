@@ -6,6 +6,7 @@
 //   npm run test:changed -- --base <commit>      diff against that commit
 //   npm run test:changed -- --files a.js,b.tsx   name the changed files yourself
 //   npm run test:changed -- --list               print the mapping, run nothing
+//   node scripts/test-changed.js --scoped --files a,b   the platform's scoped unit check
 //
 // ── Why this exists ─────────────────────────────────────────────────────
 //
@@ -111,11 +112,21 @@ const SOURCE_EXTS = ['.js', '.mjs', '.cjs', '.ts', '.tsx'];
 // order's base commit beats every one of them — pass it as --base.
 const DEFAULT_BASES = ['canonical/main', 'upstream/main', 'origin/main'];
 
+// --scoped: the platform's scoped unit check (src/services/unit-suite-scope.js)
+// runs the mapped suites only when the mapping is whole. Its first line says
+// which kind it is; when the mapping cannot stand in for the suite (a file
+// no suite names, a baseline the full suite would fail, nothing selected)
+// it runs nothing and exits SCOPE_FULL_EXIT, and the platform runs the full
+// suite instead.
+const SCOPE_SENTINEL = 'UNIT_SUITE_SCOPE';
+const SCOPE_FULL_EXIT = 78;
+
 function parseArgs(argv) {
-  const opts = { base: null, files: null, list: false, help: false };
+  const opts = { base: null, files: null, list: false, help: false, scoped: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--list') opts.list = true;
+    else if (arg === '--scoped') opts.scoped = true;
     else if (arg === '--help' || arg === '-h') opts.help = true;
     else if (arg === '--base') opts.base = argv[++i] || null;
     else if (arg.startsWith('--base=')) opts.base = arg.slice('--base='.length);
@@ -477,6 +488,16 @@ function main(argv = process.argv.slice(2)) {
   }
   const baselineFailed = missingDurations.length > 0 || staleDurations.length > 0;
   const selected = [...selection.suites, ...guards].sort();
+  if (opts.scoped) {
+    const why = selection.unmatched.length ? 'unnamed_file'
+      : baselineFailed ? 'durations_baseline'
+      : !selection.suites.length ? 'nothing_selected' : null;
+    if (why) {
+      process.stdout.write(`${SCOPE_SENTINEL}=full reason=${why}\n`);
+      return SCOPE_FULL_EXIT;
+    }
+    process.stdout.write(`${SCOPE_SENTINEL}=scoped suites=${selected.length} of=${suites.length}\n`);
+  }
   if (!selected.length) {
     process.stdout.write('test:changed: nothing to run — no suite reads any of the changed files.\n');
     return baselineFailed ? 1 : 0;
@@ -491,7 +512,7 @@ function main(argv = process.argv.slice(2)) {
 
 module.exports = {
   parseArgs, namePatterns, selectSuites, loadedSuites, libMarkers, alwaysSuites, declaredPaths, importersOf, importedPaths, testCommand, changedFiles, resolveBase, missingBaselineEntries, staleBaselineEntries, main,
-  SUITE_GLOB, IMPORT_ROOTS, DEFAULT_BASES,
+  SUITE_GLOB, IMPORT_ROOTS, DEFAULT_BASES, SCOPE_SENTINEL, SCOPE_FULL_EXIT,
 };
 
 if (require.main === module) {

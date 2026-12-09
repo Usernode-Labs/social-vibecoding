@@ -50,6 +50,7 @@ const github = require('./github');
 const checkHistory = require('./check-history');
 const appManifest = require('./app-manifest');
 const log = require('./logger');
+const unitScope = require('./unit-suite-scope');
 const {
   UNIT_CHECK_NAME, UNIT_CHECK_PATH, UNIT_CHECK_INDEX, FAILURE_DETAIL_MAX, isUnitSuiteRow,
   MAX_TEST_EXCERPT_CHARS, MAX_UNIT_EXCERPTS, MAX_UNIT_DETAILS_BYTES,
@@ -1054,6 +1055,17 @@ if [ -n "\${TEST_SHARD:-}" ] && node -e "process.exit(require('./package.json').
   T_PRE1=$(now_ms)
   TEST_CMD="npm run test:shard"
 fi
+# A scoped run (services/unit-suite-scope.js) runs the suites the commit's own
+# test:changed maps for the files the platform names, after the pretest
+# \`npm test\` would have run. When the mapping cannot stand in for the suite
+# it prints its full-suite line, runs nothing and exits 78, and the platform
+# runs the full suite instead.
+if [ -n "\${UNIT_SCOPE_FILES:-}" ] && [ -z "\${TEST_SHARD:-}" ] && [ -f scripts/test-changed.js ]; then
+  T_PRE0=$(now_ms)
+  npm run pretest --if-present
+  T_PRE1=$(now_ms)
+  TEST_CMD="node scripts/test-changed.js --scoped --files $UNIT_SCOPE_FILES"
+fi
 # A copy of the run's own output, so a red run can print its failures again
 # at the end (${RECAP_SENTINEL}): the log the cluster keeps of a long run
 # can lose its start. The exit code stays npm test's.
@@ -1540,7 +1552,12 @@ function readFailure({
 // means there is no suite. Any other failure to read it is a suite that
 // could not run, the row an 'error' once the suite blocks merges, rather
 // than a run that passes without its suite.
-async function maybeRunUnitSuite({ config, pool, appId, sessionId, repoOwner, repoName, ref, prNumber, onProgress = null, signal = null, previewRunId = null, jobNamePrefix = null, commitSha = null, strict = false }) {
+//
+// `mayScope` (unit-suite-scope.triggerMayScope: a new head's first check)
+// lets the platform's own app run the scoped suite when every change is in a
+// safe area; anything else, and every caller that does not pass it (main-check
+// among them), runs the full suite.
+async function maybeRunUnitSuite({ config, pool, appId, sessionId, repoOwner, repoName, ref, prNumber, onProgress = null, signal = null, previewRunId = null, jobNamePrefix = null, commitSha = null, strict = false, mayScope = false, appSlug = null, readChanges = null }) {
   if (!isEnabled() || !github.isEnabled() || !repoOwner || !repoName || !ref) return null;
 
   let rawPkg = null;
@@ -1598,6 +1615,10 @@ async function maybeRunUnitSuite({ config, pool, appId, sessionId, repoOwner, re
   let shards = 1;
   let resultStdout = '';
   let timings = null;
+  const planned = await unitScope.plan(config, {
+    mayScope, appSlug, repoOwner, repoName, commitSha: commitSha || ref, readChanges,
+  });
+  let scope = null;
   try {
     const privateRead = require('./project-source').workloadRead(repoOwner, repoName, { expiresIn: 7200 });
     const cloneUrl = privateRead?.url || await github.getCloneUrl(repoOwner, repoName);
@@ -1619,20 +1640,48 @@ async function maybeRunUnitSuite({ config, pool, appId, sessionId, repoOwner, re
       timeoutMs: UNIT_SUITE_TIMEOUT_MS,
       maxBuffer: UNIT_SUITE_MAX_BUFFER,
     };
-    shards = runtime === 'kubernetes' && hasShardScript(rawPkg) ? unitSuiteShardCount() : 1;
-    const result = shards > 1
-      ? await runUnitSuiteShards(config, {
-        sessionId, options, shards, tracker, expected: tracker.snapshot().expected, report, signal,
-      })
-      : runtime === 'kubernetes'
-        ? await kubernetes.runUnitSuiteJob(config, { sessionId, ...options })
-        : await docker.runOneShot(`usernode-unit-suite-${sessionId}`, options);
+    const fullShards = runtime === 'kubernetes' && hasShardScript(rawPkg) ? unitSuiteShardCount() : 1;
+    const runFull = () => {
+      shards = fullShards;
+      return shards > 1
+        ? runUnitSuiteShards(config, {
+          sessionId, options, shards, tracker, expected: tracker.snapshot().expected, report, signal,
+        })
+        : runOne(options);
+    };
+    const runOne = (opts) => (runtime === 'kubernetes'
+      ? kubernetes.runUnitSuiteJob(config, { sessionId, ...opts })
+      : docker.runOneShot(`usernode-unit-suite-${sessionId}`, opts));
+    let result;
+    if (planned.kind === 'scoped') {
+      // One Job: the mapped suites are small. A Job whose mapping asks for
+      // the full suite ran nothing; the full suite runs after it.
+      shards = 1;
+      try {
+        result = await runOne({ ...options, env: { ...options.env, UNIT_SCOPE_FILES: planned.files.join(',') } });
+        scope = unitScope.readSentinel(result?.stdout);
+      } catch (err) {
+        if (signal?.aborted) throw signal.reason;
+        const asked = unitScope.readSentinel(err.stdout);
+        if (!asked || asked.kind !== 'full') throw err;
+        log.info('unit-suite', 'Scoped unit suite asked for the full suite', {
+          sessionId, ref, reason: asked.reason, files: planned.files.length,
+        });
+        result = await runFull();
+      }
+    } else {
+      result = await runFull();
+    }
     readSummary(result?.stdout);
     resultStdout = String(result?.stdout || '');
     timings = result?.timings || readTimings([{ stdout: result?.stdout, podTimes: result?.podTimes }]);
     passed = true;
   } catch (err) {
     if (signal?.aborted) throw signal.reason;
+    if (!scope) {
+      const ran = unitScope.readSentinel(err.stdout);
+      if (ran && ran.kind === 'scoped') scope = ran;
+    }
     readSummary(err.stdout);
     timings = err.timings || readTimings([{ stdout: err.stdout, podTimes: err.podTimes }]);
     const timedOut = err.killed === true || err.signal === 'SIGTERM' || err.signal === 'SIGKILL';
@@ -1646,21 +1695,28 @@ async function maybeRunUnitSuite({ config, pool, appId, sessionId, repoOwner, re
   report(finalSnap);
   const summary = finalSnap.summary || null;
   if (summary && Number.isInteger(summary.tests)) await storeExpectedTests(pool, appId, summary.tests);
+  if (scope && scope.kind !== 'scoped') scope = null;
+  // The row says which kind ran on the platform's own app only; every other
+  // app's row is as it was.
+  const rowScope = scope || (planned.reason === 'not_platform' ? null : { kind: 'full' });
   log.info('unit-suite', notRun ? 'Unit suite could not run' : 'Unit suite finished', {
     sessionId, repo: `${repoOwner}/${repoName}`, ref, passed, graduated,
+    scope: scope ? `scoped:${scope.suites}` : `full:${planned.kind === 'full' ? planned.reason : 'mapping'}`,
     durationMs: Date.now() - startedAt, tests: summary ? summary.tests : undefined,
     ...(notRun ? { reason: notRun.reason } : {}),
     ...(timings ? { timings: timingsForLog(timings) } : {}),
   });
 
-  if (passed && commitSha) {
+  // A scoped pass is never recorded: main-check copies a recorded pass by
+  // tree, and what reaches main is judged by the full suite.
+  if (passed && commitSha && !scope) {
     await recordPassForReuse({
       config, pool, appId, sessionId, repoOwner, repoName, commitSha, runId: previewRunId, summary, shards,
       headLines: [resultStdout.split('\n'), tracker.headLines()],
     });
   }
 
-  return shapeOutcome({ passed, reason, graduated, summary, unitDetails, notRun, setupFailed, timings });
+  return shapeOutcome({ passed, reason, graduated, summary, unitDetails, notRun, setupFailed, timings, scope: rowScope });
 }
 
 // ── Reusing a pass (services/unit-suite-reuse.js) ────────────────────────
@@ -1890,7 +1946,8 @@ function passedIn(testResults) {
   }
   if (!Array.isArray(rows)) return false;
   const row = rows.find(isUnitSuiteRow);
-  return !!row && row.status === 'pass';
+  // A scoped pass ran only the mapped suites: never the head's full pass.
+  return !!row && row.status === 'pass' && !(row.scope && row.scope.kind === 'scoped');
 }
 
 // The unit-suite check as the checks pipeline consumes it: one extraRows
@@ -1909,7 +1966,7 @@ function passedIn(testResults) {
 // (`setupFailed`) is a red suite like any other: failing, recorded in
 // history. Its row is marked `setupFailed` so main-watch, which never paused
 // merges for a suite that could not get going, still reads it as 'error'.
-function shapeOutcome({ passed, reason, graduated, summary, unitDetails = null, notRun = null, setupFailed = false, timings = null }) {
+function shapeOutcome({ passed, reason, graduated, summary, unitDetails = null, notRun = null, setupFailed = false, timings = null, scope = null }) {
   const checkKey = appManifest.checkKey(UNIT_CHECK_NAME, UNIT_CHECK_PATH);
   const neverRan = !passed && !!notRun;
   const ownSetup = !passed && !neverRan && !!setupFailed;
@@ -1924,7 +1981,8 @@ function shapeOutcome({ passed, reason, graduated, summary, unitDetails = null, 
       ...(neverRan ? { couldNotRun: true } : {}),
       ...(ownSetup ? { setupFailed: true } : {}),
       consoleErrors: [],
-      failureReason: passed ? '' : reason,
+      failureReason: passed ? '' : (scope && scope.kind === 'scoped' && reason
+        ? `${unitScope.rowScope(scope).label}. ${reason}` : reason),
       // The TAP summary block, when the runner printed one: the size of the
       // suite for the record. Absent for runners that print no TAP.
       ...(summary ? { summary } : {}),
@@ -1937,6 +1995,9 @@ function shapeOutcome({ passed, reason, graduated, summary, unitDetails = null, 
       // script's phases, its tests against the plan's estimate, and the
       // slowest shard with the spread to the fastest. For the record only.
       ...(timings ? { timings } : {}),
+      // Which kind of suite ran (unit-suite-scope.js): the mapped suites of
+      // a scoped run, with their count, or the full suite.
+      ...(scope ? { scope: unitScope.rowScope(scope) } : {}),
     },
     history: neverRan ? null : { checkKey, name: UNIT_CHECK_NAME, path: UNIT_CHECK_PATH, passed },
     ...(neverRan ? { notRun: notRun.detail } : {}),
@@ -1962,6 +2023,12 @@ async function outcomeFromLog({
   pool, appId, sessionId, succeeded, stdout, stderr = '', timedOut = false, exitCode = undefined,
   graduated = false, tracker = null, podStart = null, shardNotRun = false, timings = null,
 }) {
+  // A scoped Job that asked for the full suite ran nothing: a suite that
+  // could not run, never a red one.
+  if (unitScope.readSentinel(stdout)?.kind === 'full') {
+    const why = 'the scoped unit suite asked for the full suite, which did not run';
+    return shapeOutcome({ passed: false, reason: why, graduated, summary: null, notRun: { reason: 'scope_full', detail: why } });
+  }
   const t = tracker || makeUnitSuiteTracker(await loadExpectedTests(pool, appId));
   for (const line of String(stdout || '').split('\n')) {
     if (/^# (tests|pass|fail|skipped|cancelled|todo) /.test(line)) t.feed(line);
@@ -1977,12 +2044,14 @@ async function outcomeFromLog({
   const finalSnap = t.finish(passed, { notRun: !!(notRun || setupFailed) });
   const summary = finalSnap.summary || null;
   if (summary && Number.isInteger(summary.tests)) await storeExpectedTests(pool, appId, summary.tests);
+  const ranScope = unitScope.readSentinel(stdout);
+  const scope = ranScope && ranScope.kind === 'scoped' ? ranScope : null;
   log.info('unit-suite', 'Unit suite outcome read from its finished Job', {
     sessionId, appId, passed, graduated, tests: summary ? summary.tests : undefined,
     ...(notRun ? { notRun: notRun.reason } : {}),
     ...(timings ? { timings: timingsForLog(timings) } : {}),
   });
-  return shapeOutcome({ passed, reason, graduated, summary, unitDetails, notRun, setupFailed, timings });
+  return shapeOutcome({ passed, reason, graduated, summary, unitDetails, notRun, setupFailed, timings, scope });
 }
 
 // The unit suite a launcher started under `previewRunId` (the preview
@@ -2018,6 +2087,9 @@ async function collectUnitSuite({ config, pool, appId, sessionId, previewRunId, 
   if (signal?.aborted) throw signal.reason;
   const unit = require('./check-harvest').joinUnitResults(results, shards);
   if (!unit || !['succeeded', 'failed', 'timeout'].includes(unit.state)) return null;
+  // A scoped Job that asked for the full suite ran nothing: the run's own
+  // suite runs instead.
+  if (unitScope.readSentinel(unit.stdout)?.kind === 'full') return null;
   const graduated = (await checkHistory.loadGraduated(pool, appId, { sessionId, strict: true }))
     .has(appManifest.checkKey(UNIT_CHECK_NAME, UNIT_CHECK_PATH));
   const outcome = await outcomeFromLog({

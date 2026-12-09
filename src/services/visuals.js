@@ -2501,6 +2501,9 @@ async function captureForSession(config, session, app, commitHash, stagingResult
       // (services/unit-suite-reuse.js) when every Job checked out exactly it.
       commitSha: commitHash,
       strict: true,
+      // A new head's first check on the platform's own app may run the
+      // scoped suite (services/unit-suite-scope.js); every other run is full.
+      mayScope: require('./unit-suite-scope').triggerMayScope(trigger), appSlug: app.slug,
     });
     const unitSuitePromise = (shotsOnly ? Promise.resolve(null) : reusedUnit
       ? Promise.resolve({ row: reusedUnit.row, history: null, earned: reusedUnit.earned || null }) : earlyUnitRunId

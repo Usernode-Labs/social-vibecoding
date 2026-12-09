@@ -189,8 +189,8 @@ test('package.json runs the suite with a per-test timeout and exposes test:chang
   assert.equal(pkg.scripts['pretest:changed'], pkg.scripts.pretest, 'the same generated-shell step npm test runs first');
 });
 
-test('arguments: --base, --files, --list; anything else is refused', () => {
-  assert.deepEqual(tc.parseArgs(['--base', 'abc', '--list']), { base: 'abc', files: null, list: true, help: false });
+test('arguments: --base, --files, --list, --scoped; anything else is refused', () => {
+  assert.deepEqual(tc.parseArgs(['--base', 'abc', '--list']), { base: 'abc', files: null, list: true, help: false, scoped: false });
   assert.deepEqual(tc.parseArgs(['--files=a.js,b.tsx', '--base=HEAD']).files, ['a.js', 'b.tsx']);
   assert.throws(() => tc.parseArgs(['--watch']), /unknown argument: --watch/);
   assert.throws(() => tc.resolveBase('no-such-ref-anywhere'), /not a commit in this checkout/);
