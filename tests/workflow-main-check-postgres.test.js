@@ -16,6 +16,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const { Pool } = require('pg');
+const { waitFor } = require('./lib/wait-for');
 
 // main-watch's run and filings, and main-red-fix's request, faked before
 // services.ts reaches them through the shared require cache (legacy.ts).
@@ -231,6 +232,53 @@ test('the main check against the full PostgreSQL schema', { timeout: 240000 }, a
     assert.deepEqual([filedFor(a), fixedFor(a)], [[], []]);
     const i = await inst(a);
     assert.deepEqual([i.state, i.deadline_at], ['idle', null]);
+  });
+
+  // 9 Dec 2026: a check of main that gives way holds its slot until its
+  // runner and its Pods are done (main-watch.js watchVerdict), up to about
+  // three minutes inside the main.suite handler, past its 90 s lease. The
+  // kernel renews the lease on its own heartbeat (a quarter lease) for as
+  // long as the handler runs, so the item is never claimed by another
+  // process meanwhile and no second run starts beside the one stopping.
+  await t.test('a run that outlasts its work lease keeps it: no other process claims the item and runs it again', async () => {
+    const short = Object.fromEntries(Object.entries(services).map(([k, h]) => [k, k === WORK.suite ? { ...h, leaseMs: 400 } : h]));
+    const make = () => {
+      const r = createRuntime({ pool, machines: [mainCheck({ ...DEFAULTS })], services: short, pollMs: 50, publish: async () => {} });
+      runtimes.push(r);
+      return r;
+    };
+    const [one, other] = [make(), make()];
+    const a = await app();
+    let release;
+    let running = 0;
+    let most = 0;
+    script(a, async () => {
+      running += 1;
+      most = Math.max(most, running);
+      // fixed wait: a run (or a stop) five leases long, the point of the test
+      await new Promise((resolve) => { release = resolve; setTimeout(resolve, 2000); });
+      running -= 1;
+      return green;
+    });
+    await ask(one, a, S1);
+    const first = (async () => { await one.drain(); await one.runServices(); await one.drain(); })();
+    await waitFor(() => running === 1, { label: 'the run under way' });
+    // The other process looks for due work all the while.
+    const end = Date.now() + 2200;
+    while (Date.now() < end) {
+      await other.runServices();
+      // fixed wait: the other process's polling interval
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    await first;
+    await settle(one);
+    assert.equal(most, 1, 'never two runs of the item at once');
+    assert.equal(ran(a).length, 1, 'the suite ran once');
+    const { rows: [w] } = await pool.query(
+      `SELECT attempt_count, lost_attempts FROM wf_work WHERE machine = $1 AND key = $2 AND kind = $3`,
+      [MACHINE, appKey(a.id), WORK.suite]);
+    assert.deepEqual([w.attempt_count, w.lost_attempts], [1, 0], 'one attempt, its lease renewed throughout');
+    assert.equal((await row(a)).state, 'passing');
   });
 
   await t.test('the claim: a commit is checked once, again only after a run that could not happen', async () => {
