@@ -117,6 +117,7 @@ import { liveStartWaiting } from '../../messages/new-chat-carry';
 import { showWsChatOver } from './list-closed';
 import { BoardList } from '../list/board-list';
 import { ListSwitch } from '../list/list-switch';
+import { BackToHub, WorkshopHeadHero } from './workshop-head';
 import { NewChatButton } from '../../ai/new-chat-button';
 import { botNewAddress } from '../../ai/door';
 import { setPrefs, usePrefs, type BoardView } from '../list/prefs';
@@ -1352,7 +1353,11 @@ function usePinnedStrip(
       if (pinned !== host.hasAttribute('data-ws-pinned')) host.toggleAttribute('data-ws-pinned', pinned);
       const pane = host.querySelector<HTMLElement>(':scope > .dev-ws-tabbody > [data-ws-pane]');
       const head = pane && pane.querySelector<HTMLElement>(':scope > .dev-ws-pane-head');
-      const headPinned = !!pane && !!head && pane.getBoundingClientRect().top < head.getBoundingClientRect().top - 0.5;
+      // 9 Dec 2026: the head card's hero (./workshop-head.tsx) stands over the
+      // head at rest, so the head has stuck once it is further down than that.
+      const lead = head?.previousElementSibling;
+      const rest = lead instanceof HTMLElement && lead.hasAttribute('data-ws-head-hero') ? lead.offsetHeight : 0;
+      const headPinned = !!pane && !!head && pane.getBoundingClientRect().top + rest < head.getBoundingClientRect().top - 0.5;
       if (headPinned !== host.hasAttribute('data-ws-head-pinned')) host.toggleAttribute('data-ws-head-pinned', headPinned);
     };
     const schedule = () => {
@@ -2296,6 +2301,10 @@ export function DevWorkshop(): ReactNode {
      what the pinned pane head and its band are measured against (`setBar`).
      The back bar scrolls away under it. */
   const projectName = app.name || community?.name || slug;
+  // 9 Dec 2026: the new Workshop's List, for someone signed in: its head card
+  // leads with the project (./workshop-head.tsx), Back to Hub starts its
+  // controls, and the project's switch is its name rather than a pill.
+  const headCard = !!(newWorkshop && tab === 'all' && group === 'stage' && listView && slug && signedInViewer());
   // #6111: the empty board's one start action. `v.emptyNote` is set only
   // when the board itself holds nothing (never for a search or a filter),
   // so a failed load is the one case that has to be taken out again; a
@@ -2424,6 +2433,9 @@ export function DevWorkshop(): ReactNode {
       // 30 Nov 2026: the new Workshop (an experiment, ../../../lib/new-workshop.ts):
       // this page is the Workshop itself, and app.css draws its head for it.
       data-ws-new={newWorkshop && tab === 'all' ? '' : undefined}
+      // 9 Dec 2026: the new Workshop's List leads its head card with who this
+      // is (./workshop-head.tsx), and app.css draws the page around it.
+      data-ws-headcard={headCard ? '' : undefined}
     >
       {band}
       {tray}
@@ -2823,6 +2835,17 @@ export function DevWorkshop(): ReactNode {
               and the pane had to be read bottom-up to be understood. Leading
               with the switch also gives the head a title bar — the two-state
               choice, then the tools for whichever state you picked. */}
+          {/* 9 Dec 2026: the head card's first part, who this is, stands
+              over the sticky head and scrolls away; the controls under it pin
+              (usePinnedStrip measures the head from under it). */}
+          {headCard && slug ? (
+            <WorkshopHeadHero
+              slug={slug}
+              name={projectName}
+              iconUrl={own ? app.iconUrl : null}
+              iconEmoji={own ? app.iconEmoji : null}
+            />
+          ) : null}
           <div className="dev-ws-pane-head">
             {/* #4486: ONE ROW, the page's own bar: the way back and the
                 page's name ("All items", no "Workshop" eyebrow: the lit
@@ -2846,6 +2869,8 @@ export function DevWorkshop(): ReactNode {
               {/* 28 Nov 2026: the two ways to read All items, and, on the
                   list, the viewer's own work alone (the Homeroom bot tab's
                   lists for this project). */}
+              {/* 9 Dec 2026: the way up to the hub starts the head card's controls. */}
+              {headCard ? <BackToHub onHub={() => upTab('status')} /> : null}
               {group === 'stage' ? (
                 <div className="dev-ws-viewbar" data-ws-viewbar="">
                   <Tabs
@@ -2888,6 +2913,8 @@ export function DevWorkshop(): ReactNode {
               {/* 30 Nov 2026: on the list, the way to another community's
                   list, or to every project's on the Homeroom bot tab, at
                   the far end of the filters' line (../list/list-switch.tsx). */}
+              {/* (With the head card, from 768px its name is the switch and
+                  app.css hides this pill; a phone keeps it.) */}
               {group === 'stage' && listView && slug && signedInViewer() ? (
                 <ListSwitch
                   slug={slug}
@@ -2900,7 +2927,7 @@ export function DevWorkshop(): ReactNode {
                   project's Settings & rules, opened at once
                   (../settings-pencil.tsx). The new Workshop's List only. */}
               {newWorkshop && group === 'stage' && listView && slug && signedInViewer() ? (
-                <SettingsPencil slug={slug} name={projectName} />
+                <SettingsPencil slug={slug} name={projectName} cog />
               ) : null}
               {/* 1 Dec 2026: with the new Workshop on, the head is the list's
                   one box: Board/List and the switch, then New chat at the end

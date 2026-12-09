@@ -155,6 +155,8 @@ export interface SettingsDirect {
   showName?: boolean;
   /** Do a row's act, by its `data-plus` key, for the rows `_wirePlusMenu` binds on the ⋯. */
   run: (key: string) => void;
+  /** Draw the button as a cog rather than the pencil (9 Dec 2026: the Workshop list's head card). */
+  cog?: boolean;
 }
 
 /** The rows the pencil's panel acts on itself (`_wirePlusMenu`'s, and Topics for its project). */
@@ -488,7 +490,9 @@ export function DevPlusMenu({
           data-ws-pencil=""
           onClick={openDirect}
         >
-          <DraftEditIcon className="dev-ws-pencil-glyph" aria-hidden="true" />
+          {direct.cog
+            ? <CogIcon className="dev-ws-pencil-glyph" aria-hidden="true" data-ws-pencil-cog="" />
+            : <DraftEditIcon className="dev-ws-pencil-glyph" aria-hidden="true" />}
         </button>
       ) : (
       <button

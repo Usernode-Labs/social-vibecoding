@@ -1527,6 +1527,10 @@
     "text": "See what’s live",
     "description": "Main button on the card at the end of a project's Needs-you feed: opens the project's Workshop, with what went live lately."
   },
+  "workshop.head.backToHub": {
+    "text": "Back to Hub",
+    "description": "Button with a left arrow at the start of the second row of the head card of a project's Workshop (wide screens): goes back to the project's Hub, the project's front page."
+  },
   "needsYou.end.backToHub": {
     "text": "Back to Hub",
     "description": "Second button on the card at the end of a project's Needs-you feed: back to the project's Hub."
@@ -7558,6 +7562,10 @@
   "boardList.group.done": {
     "text": "Done",
     "description": "Heading of the last group of the List view of a project's All items page: changes that have gone live. Followed by how many there are."
+  },
+  "boardList.group.doneWeek": {
+    "text": "Done this week",
+    "description": "Name of the last card of a project's Workshop list, beside its number: how many changes went live this week (since Monday). Used in place of \"Done\" when the number counts this week's alone; a search or filter shows \"Done\" with the matches instead."
   },
   "boardList.heading.count_one": {
     "text": "{{group}} · {{count}}",

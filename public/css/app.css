@@ -33816,6 +33816,64 @@ html:root:where([data-motion="reduce"]) :is(#ai-screen, #dev-board-list, #commun
   html:root :is(#ai-screen, #dev-board-list, #communities-all-cards) .board-card[data-board-card="open"] .board-card-top { flex-wrap: wrap; gap: 2px 10px; }
 }
 
+/* THE WORKSHOP'S LOOK (9 Dec 2026, list/list-card.tsx `look="workshop"`):
+   the project's own list only. The name a size up (18px, and 21px where
+   the list is 600px wide or more), its icon 20px (22px).
+   The line is said, not shown, while the card has something to open
+   (`data-board-card-quiet`): its words are a small label over the bar while
+   the pointer is on the bar, or the head has the keyboard; Done's days carry
+   its line the same way. A card that opens unfolds its rows
+   (`.board-card-fold`, 0.28s) and folds them back as it shuts; once open,
+   the rows' own menus may hang past the fold. No motion for reduced
+   motion. Under 520px of list the name keeps the narrow card's size. */
+html:root #dev-board-list .board-card[data-board-card-look="workshop"] .board-card-name {
+  gap: 9px; font-size: 1.125rem; font-weight: 700; line-height: 1.5rem; letter-spacing: -0.01em;
+}
+html:root #dev-board-list .board-card[data-board-card-look="workshop"] .board-card-icon > svg { width: 20px; height: 20px; }
+@container ai-list (min-width: 600px) {
+  html:root #dev-board-list .board-card[data-board-card-look="workshop"] .board-card-name { font-size: 1.3125rem; line-height: 1.625rem; }
+  html:root #dev-board-list .board-card[data-board-card-look="workshop"] .board-card-icon > svg { width: 22px; height: 22px; }
+}
+html:root #dev-board-list .board-card[data-board-card-look="workshop"][data-board-card="open"] .board-card-name { font-size: 1.125rem; line-height: 1.5rem; }
+html:root #dev-board-list .board-card[data-board-card-quiet] .board-card-top > .board-card-line {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+html:root #dev-board-list .board-card[data-board-card-look="workshop"] :is(.board-card-text, .board-card-bar, .board-card-days) { position: relative; }
+html:root #dev-board-list .board-card[data-board-card-look="workshop"] :is(.board-card-bar, .board-card-days)::before { content: ""; position: absolute; inset: -10px -6px; }
+html:root #dev-board-list .board-card-tip {
+  position: absolute; z-index: 10; inset-inline-start: -10px; bottom: 18px;
+  display: flex; align-items: center; gap: 14px; padding: 8px 12px; border-radius: 12px;
+  background: var(--one-surface); color: var(--one-ink);
+  box-shadow: inset 0 0 0 1px var(--one-field-line), 0 2px 4px rgb(24 39 75 / 0.08), 0 12px 24px -8px rgb(24 39 75 / 0.28);
+  font-size: 0.8125rem; font-weight: 550; line-height: 1.125rem; white-space: nowrap;
+  pointer-events: none; opacity: 0; transition: opacity .12s ease;
+}
+html:root #dev-board-list .board-card-days ~ .board-card-tip { bottom: 44px; }
+html:root #dev-board-list .board-card-tip > .board-card-fact { gap: 7px; }
+html:root #dev-board-list .board-card[data-board-card-look="workshop"] :is(.board-card-bar, .board-card-days):hover ~ .board-card-tip,
+html:root #dev-board-list .board-card[data-board-card-look="workshop"] .board-card-head:focus-visible .board-card-tip { opacity: 1; }
+html:root #dev-board-list .board-card[data-board-card="open"] .board-card-tip { display: none; }
+html:root #dev-board-list .board-card-fold { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr; transition: grid-template-rows .28s cubic-bezier(.2, .7, .2, 1); }
+html:root #dev-board-list .board-card-fold[data-fold="shut"] { grid-template-rows: 0fr; }
+html:root #dev-board-list .board-card-fold-in { min-width: 0; min-height: 0; overflow: hidden; transition: opacity .22s ease; }
+html:root #dev-board-list .board-card-fold[data-fold="open"] > .board-card-fold-in {
+  overflow: visible; transition: opacity .22s ease, overflow 0s .3s; transition-behavior: allow-discrete;
+}
+html:root #dev-board-list .board-card-fold[data-fold="shut"] > .board-card-fold-in { opacity: 0; transition-duration: .14s; }
+@starting-style {
+  html:root #dev-board-list .board-card-fold[data-fold="open"] { grid-template-rows: 0fr; }
+  html:root #dev-board-list .board-card-fold[data-fold="open"] > .board-card-fold-in { overflow: hidden; opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:root #dev-board-list :is(.board-card-fold, .board-card-fold-in, .board-card-tip) { transition: none; }
+}
+html:root:where([data-motion="reduce"]) #dev-board-list :is(.board-card-fold, .board-card-fold-in, .board-card-tip) { transition: none; }
+@container ai-list (max-width: 519.98px) {
+  html:root #dev-board-list .board-card[data-board-card-look="workshop"] .board-card-name { font-size: 1rem; line-height: 1.25rem; }
+  html:root #dev-board-list .board-card[data-board-card-look="workshop"] .board-card-icon > svg { width: 19px; height: 19px; }
+}
+
 /* ── PICTURE ROWS on the new Workshop's list (30 Nov 2026): each row leads with
    its change's after still (features/ai/lists.tsx RowTile `pic`), or its
    project's tile framed in the picture's place, and its number alone in the
@@ -34037,6 +34095,98 @@ html:root :is(#ai-screen, #dev-ws-chat) .ai-main-pane .messages-layout > [data-b
 html:root :is(#ai-screen, #dev-ws-chat) .ai-main-pane .messages-layout > [data-bot-new-thread-docked] .messages-starts-hello { margin-bottom: 0; }
 html:root :is(#ai-screen, #dev-ws-chat) .ai-main-pane .messages-layout > [data-bot-new-thread-docked] > .messages-composer { margin-bottom: 8px; padding-inline: max(14px, calc((100% - 720px) / 2 - var(--thread-gutter))); }
 html:root :is(#ai-screen, #dev-ws-chat) .ai-main-pane .messages-layout > [data-bot-new-thread-docked] .messages-composer-card { margin-bottom: 14px; }
+
+/* THE WORKSHOP'S CARDS ARE ONE CARD (9 Dec 2026): the project's own list
+   draws its four sections joined, as the design's F has them: no gap
+   between them, the outer corners rounded, one hairline round the whole and
+   a lighter one between the sections, and the lift under the last alone.
+   Each section is still its own `.board-card` (a declared check selects them
+   as the list's children), so the join is drawn here: a section after
+   another pulls up over the list's 16px gap (the cards look's, above), the first keeps the top
+   corners and the last the bottom ones. */
+html:root #dev-board-list .ai-lists > .board-card[data-board-card-look="workshop"] {
+  border-radius: 0;
+  box-shadow: inset 1px 0 0 var(--one-hair), inset -1px 0 0 var(--one-hair), inset 0 1px 0 var(--one-line);
+}
+html:root #dev-board-list .ai-lists > .board-card[data-board-card-look="workshop"] + .board-card[data-board-card-look="workshop"] { margin-top: -16px; }
+html:root #dev-board-list .ai-lists > .board-card[data-board-card-look="workshop"]:not(.board-card[data-board-card-look="workshop"] + *) {
+  border-start-start-radius: 20px; border-start-end-radius: 20px;
+  box-shadow: inset 1px 0 0 var(--one-hair), inset -1px 0 0 var(--one-hair), inset 0 1px 0 var(--one-hair);
+}
+html:root #dev-board-list .ai-lists > .board-card[data-board-card-look="workshop"]:not(:has(+ .board-card[data-board-card-look="workshop"])) {
+  border-end-start-radius: 20px; border-end-end-radius: 20px;
+  box-shadow: inset 1px 0 0 var(--one-hair), inset -1px 0 0 var(--one-hair), inset 0 -1px 0 var(--one-hair), inset 0 1px 0 var(--one-line), var(--one-lift);
+}
+html:root #dev-board-list .ai-lists > .board-card[data-board-card-look="workshop"]:not(.board-card[data-board-card-look="workshop"] + *):not(:has(+ .board-card[data-board-card-look="workshop"])) { box-shadow: var(--one-card-edge); }
+
+/* THE WORKSHOP'S NEW CHAT (9 Dec 2026, new-thread.tsx NewThreadLook): beside
+   a project's Workshop list the resting new chat is one short card in the
+   sky tint, as tall as what it holds and centred on the list beside it: Homeroom
+   bot's mark, the question at a card title's size, its line, About and
+   Agent over the message box, and four small starts under it. The column
+   paints nothing else (no head, no card behind). About and Agent are white
+   with the field's hairline here, not the menu chip's sticker edge, so they
+   read as settings beside the starts. The tab's column keeps its pane. */
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] {
+  --ws-ask-tint: radial-gradient(90% 70% at 88% 8%, #dde3f8 0%, rgb(221 227 248 / 0) 70%), radial-gradient(70% 60% at 8% 100%, #e4f1fb 0%, rgb(228 241 251 / 0) 70%), #f1f4fc;
+  display: flex; flex-direction: column;
+}
+html:root.dark #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] {
+  --ws-ask-tint: radial-gradient(90% 70% at 88% 8%, #232a40 0%, rgb(35 42 64 / 0) 70%), radial-gradient(70% 60% at 8% 100%, #1d2a36 0%, rgb(29 42 54 / 0) 70%), #1a1e29;
+}
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"]::before { content: none; }
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] > .messages-thread-header { flex: none; }
+/* The live start is one of the card's starts here, so the head (drawn only while the list is closed) does not offer it twice. */
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] > .messages-thread-header > .messages-live-start { display: none; }
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] > .messages-ws-ask {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto;
+  display: flex; flex-direction: column; padding: 10px var(--thread-gutter) 8px;
+  /* Centred on the list's column, from its head card's top to its cards' foot (beside-chat.tsx useListBand):
+     the space above is its padding, the space below a spacer, as .platform-safe-scroll holds the bottom padding. */
+  padding-top: max(10px, var(--ws-band-top, 0px));
+}
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] > .messages-ws-ask::after {
+  content: ""; flex: none; height: var(--ws-band-bottom, 0px);
+}
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card {
+  display: flex; flex-direction: column; align-items: center; gap: 0;
+  width: 100%; max-width: 720px; margin: auto;
+  padding: 28px 22px 22px; border-radius: 20px;
+  background: var(--ws-ask-tint); box-shadow: var(--one-card-edge);
+}
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-hello { display: flex; flex-direction: column; align-items: center; text-align: center; }
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-hello > img { width: 44px; height: 44px; border-radius: 12px; object-fit: cover; }
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-title {
+  margin: 14px 0 0; font-size: 1.75rem; font-weight: 700; line-height: 2.125rem; letter-spacing: -0.015em;
+  color: var(--one-ink); text-wrap: balance;
+}
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-sub { margin: 6px 0 0; font-size: 0.9375rem; line-height: 1.375rem; color: var(--one-ink-2); }
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card > .messages-composer {
+  width: 100%; margin: 20px 0 0; padding: 0 !important;
+  background: none; border: 0; box-shadow: none;
+}
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card .messages-project-row { margin-bottom: 8px; }
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card .messages-project-chip.one-chip {
+  background: var(--one-surface); box-shadow: inset 0 0 0 1px var(--one-field-line);
+}
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card .messages-project-chip.one-chip:hover { background: var(--one-quiet); }
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card .messages-composer-card { margin-bottom: 0; }
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card .messages-composer-count:not(:has(span:not(:empty))) { display: none; }
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-starts {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 6px;
+  width: 100%; margin-top: 14px;
+}
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-start {
+  display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px 0 10px;
+  border: 0; border-radius: 9999px; background: var(--one-surface); box-shadow: inset 0 0 0 1px var(--one-field-line);
+  font: inherit; font-size: 0.8125rem; font-weight: 400; color: var(--one-ink); white-space: nowrap; cursor: pointer;
+}
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-start:hover { background: var(--one-quiet); }
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-start:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-start[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--accent); }
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-start:disabled { opacity: .55; cursor: default; }
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-start > svg { flex: none; width: 16px; height: 16px; color: var(--one-ink-2); }
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"][data-bot-new-thread-setup] > .messages-ws-ask { display: none; }
 
 /* ── Start live preview (26 Nov 2026; features/messages/new-thread.tsx START LIVE PREVIEW). ── */
 /* In New chat's title card, once About is a project whose app can be changed live: a secondary action, flat in the
@@ -36954,6 +37104,70 @@ html:root #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-new][data-ws-view="li
 }
 html:root #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-new][data-ws-view="list"] .dev-ws-allbar:has(> [data-ws-settings-pencil]) > .dev-ws-switch .dev-ws-switch-name {
   max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* THE WORKSHOP'S HEAD CARD (9 Dec 2026; workshop/workshop-head.tsx). From
+   768px the List's head is one card that says whose Workshop this is: the
+   project's tile, its name with ⌄ (the switch to another community's list,
+   so the pill that did that job is not drawn here), and who it is for and
+   who was active this week, the hub's own line. That part (the hero) stands
+   over the sticky head and scrolls away; the controls under it pin. Its
+   second row starts with Back to Hub, then Board / List, the cog and New
+   chat; the search, Filters and Yours stay on the row under. A phone keeps
+   the head as it was: the place's name is in its header there. */
+.dev-ws-headhero { display: none; }
+@media (min-width: 768px) {
+  html:root #dev-workshop .dev-ws[data-ws-headcard] .dev-ws-headhero {
+    display: flex; align-items: center; gap: 14px; min-width: 0;
+    padding: 16px 16px 8px;
+    background-color: var(--wip-card-bg);
+    border-start-start-radius: var(--wip-card-radius); border-start-end-radius: var(--wip-card-radius);
+  }
+  html:root #dev-workshop .dev-ws[data-ws-headcard]:not([data-ws-head-pinned]) .dev-ws-pane-head {
+    border-start-start-radius: 0; border-start-end-radius: 0;
+  }
+  html:root #dev-workshop .dev-ws[data-ws-headcard] .dev-ws-allbar > .dev-ws-switch { display: none; }
+}
+.dev-ws-headhero-tile { flex: none; width: 52px; height: 52px; border-radius: 14px; }
+.dev-ws-headhero-text { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
+.dev-ws-headhero-name { margin: 0; min-width: 0; font-size: 1.375rem; font-weight: 700; line-height: 1.75rem; letter-spacing: -0.01em; }
+.dev-ws-headhero-switch {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
+  margin-inline-start: -6px; padding: 0 6px; border: 0; border-radius: 10px;
+  background: none; font: inherit; color: var(--one-ink); cursor: pointer;
+}
+.dev-ws-headhero-switch:is(:hover, [aria-expanded="true"]) { background: var(--one-quiet); }
+.dev-ws-headhero-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.dev-ws-headhero-chev { flex: none; width: 18px; height: 18px; color: var(--one-ink-3); }
+.dev-ws-headhero-meta {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; min-width: 0;
+  font-size: 0.875rem; line-height: 1.25rem; color: var(--one-ink-2); white-space: nowrap;
+}
+.dev-ws-headhero-meta > .dev-ws-hero-active { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.dev-ws-headhero-meta .dev-ws-hero-active-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dev-ws-headhero-meta .dev-ws-hero-face { box-shadow: 0 0 0 2px var(--wip-card-bg); }
+.dev-ws-headhero-meta .dev-ws-hero-active-names { display: none; }
+/* Back to Hub, the way up to the project's front page: an outlined pill, as
+   the filters' are, at the start of the controls' first row. */
+.dev-ws-allbar > .dev-ws-backhub {
+  order: 0; display: inline-flex; flex: none; align-items: center; gap: 6px;
+  height: 36px; padding-inline: 11px 14px; border: 0; border-radius: 9999px;
+  background: var(--one-surface); box-shadow: inset 0 0 0 1px var(--one-field-line);
+  font: inherit; font-size: 0.875rem; font-weight: 600; color: var(--one-ink); cursor: pointer;
+}
+.dev-ws-allbar > .dev-ws-backhub:hover { background: var(--one-quiet); }
+.dev-ws-allbar > .dev-ws-backhub:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dev-ws-backhub-glyph { flex: none; width: 17px; height: 17px; }
+@media (max-width: 767.98px) {
+  .dev-ws-allbar > .dev-ws-backhub { display: none; }
+}
+/* A narrow list (a wide chat beside it): the arrow alone, its words still its name. */
+@container ws-board (max-width: 519.98px) {
+  .dev-ws-allbar > .dev-ws-backhub { width: 36px; padding: 0; justify-content: center; }
+  .dev-ws-backhub-word {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+  }
 }
 
 /* ONE TASK LIST: THE HEAD PINS FROM 768PX, IN BOTH LISTS (1 Dec 2026, rule 8).
