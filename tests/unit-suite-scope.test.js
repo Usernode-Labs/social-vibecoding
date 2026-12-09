@@ -33,14 +33,15 @@ const mod = (p) => ({ path: p, status: 'modified', previous: null });
 const changes = (...files) => ({ files, complete: true });
 
 test('every file in a safe area is scoped; anything else is the full suite', () => {
-  assert.deepEqual(scope.decide(changes(mod('runtime/wasm/src/lib.rs'), mod('frontend/src/features/home/a.tsx'),
+  assert.deepEqual(scope.decide(changes(mod('runtime/wasm/src/lib.rs'), mod('runtime/wasm/tests/a.rs'),
     { path: 'src/framework2/x.js', status: 'added', previous: null })),
-  { kind: 'scoped', files: ['frontend/src/features/home/a.tsx', 'runtime/wasm/src/lib.rs', 'src/framework2/x.js'] });
+  { kind: 'scoped', files: ['runtime/wasm/src/lib.rs', 'runtime/wasm/tests/a.rs', 'src/framework2/x.js'] });
   const full = (c) => scope.decide(c).reason;
-  assert.equal(full(changes(mod('frontend/src/features/home/a.tsx'), mod('public/js/app.js'))), 'outside_safe_areas');
+  assert.equal(full(changes(mod('runtime/wasm/src/lib.rs'), mod('public/js/app.js'))), 'outside_safe_areas');
   assert.equal(full(changes(mod('frontend/src/lib/x.ts'))), 'outside_safe_areas');
-  assert.equal(full(changes(mod('frontend/src/features'))), 'outside_safe_areas');
-  assert.equal(full(changes(mod('frontend/src/features/../../src/db/x.js'))), 'outside_safe_areas');
+  assert.equal(full(changes(mod('frontend/src/features/home/a.tsx'))), 'outside_safe_areas', 'feature folders are not safe');
+  assert.equal(full(changes(mod('runtime/wasm/'))), 'outside_safe_areas');
+  assert.equal(full(changes(mod('runtime/wasm/../../src/db/x.js'))), 'outside_safe_areas');
   assert.equal(full(changes({ path: 'runtime/wasm/a.rs', status: 'removed', previous: null })), 'deleted_or_renamed');
   assert.equal(full(changes({ path: 'runtime/wasm/b.rs', status: 'renamed', previous: 'runtime/wasm/a.rs' })), 'deleted_or_renamed');
   assert.equal(full(changes(mod('runtime/wasm/a b.rs'))), 'unlistable_path');
@@ -98,14 +99,14 @@ function runSetup(t, jobs) {
 const args = (over = {}) => ({
   config: CONFIG, pool: { query: async () => ({ rows: [] }) }, appId: 1, sessionId: 9,
   repoOwner: PLATFORM.repoOwner, repoName: PLATFORM.repoName, ref: SHA, commitSha: SHA, appSlug: PLATFORM.appSlug,
-  readChanges: async () => changes(mod('frontend/src/features/home/a.tsx')), ...over,
+  readChanges: async () => changes(mod('runtime/wasm/src/lib.rs')), ...over,
 });
 
 test('a scoped run is one Job with the files named; its row says so, and it is never reused or a full pass', async (t) => {
   const { calls, recorded } = runSetup(t, () => ({ stdout: `UNIT_SUITE_SCOPE=scoped suites=4 of=2000\n${TAP_PASS(4)}` }));
   const out = await unitSuite.maybeRunUnitSuite(args({ mayScope: true }));
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].env.UNIT_SCOPE_FILES, 'frontend/src/features/home/a.tsx');
+  assert.equal(calls[0].env.UNIT_SCOPE_FILES, 'runtime/wasm/src/lib.rs');
   assert.equal(calls[0].env.TEST_SHARD, undefined);
   assert.equal(out.row.status, 'pass');
   assert.deepEqual(out.row.scope, { kind: 'scoped', suites: 4, label: 'Scoped: 4 suites for the files changed (of 2000)' });

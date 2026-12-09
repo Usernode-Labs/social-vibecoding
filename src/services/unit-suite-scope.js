@@ -20,7 +20,10 @@
 // A safe area is code no global and no undeclared chain reaches, so the
 // mapping is trusted to find every suite that reads it. Keep the list short.
 
-const SAFE_AREAS = Object.freeze(['runtime/wasm/', 'src/framework2/', 'frontend/src/features/']);
+// Not frontend/src/features/: some suites claim whole feature folders
+// (`test:changed: when`), so a feature file with no test of its own would
+// still get a short run instead of the full suite.
+const SAFE_AREAS = Object.freeze(['runtime/wasm/', 'src/framework2/']);
 
 // The checks of a new head on the branch. Not 'promote-kick' (the re-run
 // before merging), 'sync-main', 'manual-recheck' or any other.
