@@ -91,6 +91,12 @@ const DDL = `
   ${CHECK_RUNS_DDL}
   ${WORK_DDL}
   ${VERDICTS_DDL}
+  -- The events a stopped check of main records (main-watch.js watchVerdict),
+  -- which the next decision to give way reads.
+  CREATE TABLE events (
+    id BIGSERIAL PRIMARY KEY, user_id INTEGER, app_id INTEGER, session_id INTEGER,
+    event_type VARCHAR(64) NOT NULL, metadata JSONB NOT NULL DEFAULT '{}', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
 `;
 
 let pg;
@@ -141,7 +147,7 @@ async function fresh(t, { cap } = {}) {
   const pool = processPool();
   // Ids keep counting across tests: a run another test left in flight in
   // this process must never share a session id with this one's.
-  await pool.query('TRUNCATE check_runs, chat_sessions, apps, wf_instances, wf_work CASCADE');
+  await pool.query('TRUNCATE check_runs, chat_sessions, apps, wf_instances, wf_work, events CASCADE');
   const saved = process.env.CHECKS_MAX_CONCURRENT_RUNS;
   if (cap !== undefined) process.env.CHECKS_MAX_CONCURRENT_RUNS = String(cap);
   t.after(() => {
@@ -833,6 +839,8 @@ test('main-watch: a running check is stopped once a newer merge has passed, neve
   const config = { workerRuntime: 'kubernetes', kubernetes: { workerNamespace: 'workers' } };
   const deleted = [];
   t.mock.method(require('../src/services/kubernetes'), 'deleteRunCheckJobs', async (cfg, args) => { deleted.push(args); return 1; });
+  t.mock.method(require('../src/services/kubernetes'), 'cancelPreviewChecks',
+    async (cfg, sessionId, previewRunId) => { deleted.push({ sessionId, previewRunId }); });
   let release = null;
   t.mock.method(unitSuite, 'maybeRunUnitSuite', (opts) => new Promise((resolve, reject) => {
     release = () => resolve(null);
@@ -901,6 +909,7 @@ async function burst(t, { preemptMs }) {
   const cancelling = { ms: 400, during: [] };
   t.mock.method(require('../src/services/kubernetes'), 'cancelPreviewChecks', async (cfg, sessionId, runId) => {
     cancelled.push({ sessionId, previewRunId: runId });
+    // fixed wait: a stand-in for Pods taking a while to end
     await sleep(cancelling.ms);
   });
   // The suite of each commit runs until released or stopped.
@@ -920,6 +929,7 @@ async function burst(t, { preemptMs }) {
       const { rows: [r] } = await pool.query(
         "SELECT COUNT(*)::int AS n FROM check_runs WHERE kind = 'main' AND app_id = $1 AND admitted_at IS NOT NULL", [appId]);
       most = Math.max(most, r.n);
+      // fixed wait: the sampler's own polling interval
       await sleep(20);
     }
   })();
@@ -947,11 +957,13 @@ test('main-watch: a burst of merges is the run under way, then one run of the ne
   // Two more merges seconds apart: B waits for A, and C takes B's turn.
   const ranB = b.merge(B);
   await b.waitingFor(B);
+  // fixed wait: proving nothing starts, which no event marks
   await sleep(600);
   assert.deepEqual(b.started, [A], 'B waits while A runs, with slots to spare');
   const ranC = b.merge(C);
   assert.equal((await within(ranB, 5000, 'B leaving the line')).state, 'superseded', 'B never runs: C is newer');
   await b.waitingFor(C);
+  // fixed wait: proving nothing starts, which no event marks
   await sleep(600);
   assert.deepEqual(b.started, [A], 'C waits too: A is past the window, so it runs on');
   b.releases.get(A)();
@@ -997,6 +1009,7 @@ test('main-watch: a run another gave way to never gives way in turn, so merges t
   // C merges while B, A's replacement, is in its first minute.
   const ranC = b.merge(C);
   await b.waitingFor(C);
+  // fixed wait: proving B is not stopped, which no event marks
   await sleep(800);
   assert.deepEqual(b.started, [A, B], 'B runs on');
   assert.equal(b.cancelled.length, 1, 'only A was stopped');

@@ -440,9 +440,10 @@ const NEWER = 'e'.repeat(40);
 // A pool that answers the watch: `tip` is apps.main_check_sha, `newerGreen`
 // whether a run claimed after this one has passed, `held` whether this
 // process still owns the run's queue row.
+const watchPools = [];
 function watchPool({ tip = SHA, newerGreen = false, newerWaiting = false, held = true } = {}) {
   const calls = [];
-  return {
+  const pool = {
     calls,
     async query(sql, params) {
       calls.push({ sql, params });
@@ -456,6 +457,8 @@ function watchPool({ tip = SHA, newerGreen = false, newerWaiting = false, held =
       return { rows: [], rowCount: 0 };
     },
   };
+  watchPools.push(pool);
+  return pool;
 }
 
 // A suite that runs for `ms` unless the signal it was given stops it.
@@ -474,15 +477,24 @@ function watching(t) {
   const deleted = [];
   const cancelled = [];
   t.mock.method(kubernetes, 'deleteRunCheckJobs', async (cfg, args) => { deleted.push(args); return 1; });
-  t.mock.method(kubernetes, 'cancelPreviewChecks', async (cfg, sessionId, runId) => { cancelled.push([sessionId, runId]); });
+  t.mock.method(kubernetes, 'cancelPreviewChecks', async (cfg, sessionId, runId) => {
+    cancelled.push([sessionId, runId]);
+    // Marked in the order of the pool's calls (watchPool's `calls`).
+    for (const pool of watchPools) pool.calls.push({ sql: '', params: [], cancelled: true });
+  });
+  t.after(() => { watchPools.length = 0; });
   return { enqueued, deleted, cancelled };
 }
 
-const fenced = (pool) => pool.calls.filter((c) => /DELETE FROM check_runs WHERE run_id = \$1 AND owner = \$2/.test(c.sql));
+// The stop's hold on the run (its row, from this process alone) and the
+// row's delete that frees the slot, in the order they were asked.
+const fenced = (pool) => pool.calls.filter((c) => /UPDATE check_runs SET heartbeat_at = NOW\(\) WHERE run_id = \$1 AND owner = \$2 RETURNING run_id/.test(c.sql));
+const freedAt = (pool) => pool.calls.findIndex((c) => /^DELETE FROM check_runs WHERE run_id = \$1 AND owner = \$2$/.test(c.sql));
+const cancelledAt = (pool) => pool.calls.findIndex((c) => c.cancelled);
 const stoppedEvents = (pool) => pool.calls.filter((c) => /INSERT INTO events/.test(c.sql) && c.params[3] === 'main_check_stopped');
 
-test('runMainSuite: a running run a newer merge\'s green made pointless is stopped, its Jobs deleted and its slot freed', async (t) => {
-  const { enqueued, deleted } = watching(t);
+test('runMainSuite: a running run a newer merge\'s green made pointless is stopped, its Jobs ended and its slot freed', async (t) => {
+  const { enqueued, deleted, cancelled } = watching(t);
   const pool = watchPool({ tip: NEWER, newerGreen: true });
   const suite = slowSuite(10_000);
   try {
@@ -493,8 +505,12 @@ test('runMainSuite: a running run a newer merge\'s green made pointless is stopp
     const runId = enqueued[0].runId;
     assert.ok(suite.calls[0].signal.aborted, 'its runner was told to stop');
     assert.deepEqual(fenced(pool).map((c) => c.params), [[runId, require('../src/services/check-runs').selfOwner()]],
-      'its queue row taken from this process alone: the slot is free at once');
-    assert.deepEqual(deleted, [{ sessionId: 'main-12', previewRunId: runId }], 'and its Jobs deleted');
+      'its queue row held by this process alone');
+    assert.deepEqual(cancelled, [['main-12', runId]], 'its Jobs stopped, waiting for their Pods');
+    assert.deepEqual(deleted, [], 'not merely deleted in the background');
+    assert.ok(freedAt(pool) > cancelledAt(pool) && cancelledAt(pool) >= 0,
+      'and its slot freed only once they have ended: one app\'s runs never overlap');
+    assert.deepEqual(pool.calls[freedAt(pool)].params, [runId, require('../src/services/check-runs').selfOwner()]);
     const [event] = stoppedEvents(pool);
     assert.ok(event, 'counted, so the saving can be measured');
     assert.equal(event.params[1], 12);
@@ -522,17 +538,16 @@ test('runMainSuite: a run barely started gives way to the newer merge\'s run wai
     const runId = enqueued[0].runId;
     assert.deepEqual(cancelled, [['main-12', runId]], 'its Jobs stopped, waiting for their Pods');
     assert.deepEqual(deleted, [], 'not merely deleted in the background');
-    const order = pool.calls.map((c) => c.sql);
-    const marked = order.findIndex((q) => /SET manifest = manifest \|\| jsonb_build_object\('replaces'/.test(q));
-    const freed = order.findIndex((q) => /^DELETE FROM check_runs WHERE run_id = \$1 AND owner = \$2$/.test(q));
-    assert.ok(marked >= 0, 'the waiting run is marked as its replacement, which never gives way in turn');
-    assert.ok(freed > marked, 'and its slot is freed only after its Jobs are stopped');
+    const recorded = pool.calls.findIndex((c) => /INSERT INTO events/.test(c.sql) && c.params[3] === 'main_check_stopped');
+    assert.ok(recorded >= 0 && recorded < cancelledAt(pool), 'the stop is recorded first: the next decision reads it');
+    assert.ok(freedAt(pool) > cancelledAt(pool), 'and its slot is freed only once its Jobs have ended');
     assert.equal(JSON.parse(stoppedEvents(pool)[0].params[4]).why, 'newer_waiting');
     const unread = pool.calls.find((c) => /SELECT a\.main_check_sha,/.test(c.sql));
     assert.match(unread.sql, /w\.kind = 'main' AND w\.app_id = a\.id AND w\.run_id <> \$3\s+AND w\.admitted_at IS NULL\s+AND LOWER\(w\.commit_sha\) = LOWER\(a\.main_check_sha\)/,
       'a run for the commit the row is about, waiting');
     assert.match(unread.sql, /COALESCE\(cr\.admitted_at, cr\.started_at\) >= NOW\(\) - \(\$4::int/, 'within the window of its own start');
-    assert.match(unread.sql, /AND NOT \(cr\.manifest \? 'replaces'\)/, 'and only when it did not itself replace one');
+    assert.match(unread.sql, /AND NOT EXISTS \(SELECT 1 FROM events e\s+WHERE e\.event_type = 'main_check_stopped' AND e\.app_id = a\.id\s+AND e\.metadata->>'why' = 'newer_waiting'/,
+      'and only when no run of the app has given way since its last verdict');
   } finally { suite.restore(); }
 });
 
@@ -553,19 +568,20 @@ test('runMainSuite: MAIN_WATCH_PREEMPT_MS sets the window, and 0 never drops a r
 });
 
 test('runMainSuite: a superseded recheck is stopped though no newer run has passed: its verdict is thrown away', async (t) => {
-  const { deleted } = watching(t);
+  const { deleted, cancelled } = watching(t);
   const pool = watchPool({ tip: NEWER, newerGreen: false });
   const suite = slowSuite(10_000);
   try {
     const out = await mainWatch.runMainSuite(KUBE, pool, { app: APP, sha: SHA, phase: 'recheck' });
     assert.equal(out.state, 'superseded');
-    assert.equal(deleted.length, 1);
+    assert.deepEqual([cancelled.length, deleted.length], [1, 0]);
+    assert.ok(freedAt(pool) > cancelledAt(pool), 'its slot held until its Jobs have ended');
     assert.equal(JSON.parse(stoppedEvents(pool)[0].params[4]).why, 'recheck');
   } finally { suite.restore(); }
 });
 
 test('runMainSuite: the run for the tip is never stopped, nor a superseded one whose green may still be read', async (t) => {
-  const { deleted } = watching(t);
+  const { deleted, cancelled } = watching(t);
   for (const [why, pool, phase] of [
     ['the row is about this commit', watchPool({ tip: SHA, newerGreen: true }), 'first'],
     ['the row is about this commit, a recheck', watchPool({ tip: SHA.toUpperCase(), newerGreen: false }), 'recheck'],
@@ -582,6 +598,7 @@ test('runMainSuite: the run for the tip is never stopped, nor a superseded one w
     } finally { suite.restore(); }
   }
   assert.deepEqual(deleted, [], 'no Job of theirs deleted');
+  assert.deepEqual(cancelled, [], 'nor stopped');
 });
 
 test('runMainSuite: a run that cannot be asked about runs on, and the watch ends with the run', async (t) => {
