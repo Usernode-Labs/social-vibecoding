@@ -90,7 +90,10 @@
 // prints a diagnostic: a file the baseline does not know is planned at the
 // default), but this local run does report it, with the one command that
 // adds it, and ends with a failure so the change that adds a test file adds
-// its entry too: `npm run test:durations -- --add <files>`.
+// its entry too: `npm run test:durations -- --add <files>`. A deleted or
+// renamed test file is the other way round: its old entry must go
+// (`npm run test:durations -- --prune`), and there the unit suite DOES fail
+// (tests/test-shard-plan.test.js, staleEntries), so this run says so first.
 
 const { execFileSync, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -394,6 +397,13 @@ function missingBaselineEntries(changed, baselineFiles = readBaselineFiles(), ex
     && (baselineFiles === null || !Object.prototype.hasOwnProperty.call(baselineFiles, file)));
 }
 
+/** The changed paths that are deleted test files the baseline still names. */
+function staleBaselineEntries(changed, baselineFiles = readBaselineFiles(), exists = (file) => fs.existsSync(path.join(ROOT, file))) {
+  if (baselineFiles === null) return [];
+  return changed.filter((file) => isSuite(file) && !exists(file)
+    && Object.prototype.hasOwnProperty.call(baselineFiles, file));
+}
+
 function readBaselineFiles() {
   try { return JSON.parse(fs.readFileSync(shardPlan.DURATIONS_FILE, 'utf8')).files || {}; } catch { return null; }
 }
@@ -451,21 +461,28 @@ function main(argv = process.argv.slice(2)) {
       + `  npm run test:durations -- --add ${missingDurations.join(',')}\n`);
     for (const file of missingDurations) process.stdout.write(`    ${file}\n`);
   }
+  const staleDurations = staleBaselineEntries(changed);
+  if (staleDurations.length) {
+    process.stdout.write('These deleted test files still have an entry in tests/baselines/test-durations.json; drop them with:\n'
+      + '  npm run test:durations -- --prune\n');
+    for (const file of staleDurations) process.stdout.write(`    ${file}\n`);
+  }
+  const baselineFailed = missingDurations.length > 0 || staleDurations.length > 0;
   const selected = [...selection.suites, ...guards].sort();
   if (!selected.length) {
     process.stdout.write('test:changed: nothing to run — no suite reads any of the changed files.\n');
-    return missingDurations.length ? 1 : 0;
+    return baselineFailed ? 1 : 0;
   }
   const command = testCommand(JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')), selected);
   process.stdout.write(`Running ${selected.length} of ${suites.length} suites:\n  ${command.join(' ')}\n`);
-  if (opts.list) return missingDurations.length ? 1 : 0;
+  if (opts.list) return baselineFailed ? 1 : 0;
   const [bin, ...args] = command;
   const run = spawnSync(bin === 'node' ? process.execPath : bin, args, { cwd: ROOT, stdio: 'inherit' });
-  return missingDurations.length ? 1 : (run.status == null ? 1 : run.status);
+  return baselineFailed ? 1 : (run.status == null ? 1 : run.status);
 }
 
 module.exports = {
-  parseArgs, namePatterns, selectSuites, loadedSuites, libMarkers, alwaysSuites, declaredPaths, importersOf, importedPaths, testCommand, changedFiles, resolveBase, missingBaselineEntries, main,
+  parseArgs, namePatterns, selectSuites, loadedSuites, libMarkers, alwaysSuites, declaredPaths, importersOf, importedPaths, testCommand, changedFiles, resolveBase, missingBaselineEntries, staleBaselineEntries, main,
   SUITE_GLOB, IMPORT_ROOTS, DEFAULT_BASES,
 };
 

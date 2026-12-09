@@ -227,6 +227,17 @@ test('a new test file with no baseline entry is reported; one with an entry, a n
     'an unreadable baseline counts as missing every entry');
 });
 
+test('a deleted test file the baseline still names is reported; one with no entry, or one that exists, is not', () => {
+  const exists = (file) => file !== 'tests/deleted.test.js' && file !== 'tests/gone-unnamed.test.js';
+  assert.deepEqual(tc.staleBaselineEntries(
+    ['tests/deleted.test.js', 'tests/gone-unnamed.test.js', 'tests/known.test.js', 'tests/lib/x.test.js', 'src/x.js'],
+    { 'tests/deleted.test.js': [1, 1], 'tests/known.test.js': [1, 1] },
+    exists,
+  ), ['tests/deleted.test.js']);
+  assert.deepEqual(tc.staleBaselineEntries(['tests/deleted.test.js'], null, () => false), [],
+    'an unreadable baseline names nothing');
+});
+
 test('--list names a new test file with no baseline entry and fails; one that has an entry passes', () => {
   const added = `tests/zz-no-baseline-${process.pid}-${Date.now()}.test.js`;
   const file = path.join(root, added);
