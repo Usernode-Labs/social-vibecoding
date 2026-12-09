@@ -14537,7 +14537,7 @@ async function seedStagingShotsNoticed(pool) {
 // pencil button beside a card's title, the other a wide, short row of three
 // filter chips above the cards. Each run also records a difference the change did not
 // make (a line further down the page), as a real comparison does. So the
-// project's Workshop list (the new Workshop, ?newWorkshop=1) and the
+// project's Workshop list and the
 // Homeroom bot tab, where each change's request is the member's own, have
 // rows to draw a change's picture on: on the before build the whole page
 // shrunk to the row, on the after build its row picture, which this seed has
