@@ -66,7 +66,6 @@ import { useMessages } from '../../../lib/i18n/react';
 import { useStoreState } from '../../../lib/use-store-state';
 import { backsToBot, improveStore, topicBackHref, topicWorkshopHref } from '../../improve/improve-store.js';
 import { placeHandle } from '../workshop/places';
-import { newWorkshopOn } from '../../../lib/new-workshop';
 
 function onBackClick(event: MouseEvent<HTMLAnchorElement>): void {
   const nav = (window as unknown as {
@@ -85,7 +84,7 @@ function onBackClick(event: MouseEvent<HTMLAnchorElement>): void {
 }
 
 /** Where a chip goes: the screen it names. */
-type ChipKey = 'messages' | 'bot' | 'workshop' | 'allItems' | 'hub' | 'needs' | 'channel';
+type ChipKey = 'messages' | 'bot' | 'workshop' | 'hub' | 'needs' | 'channel';
 
 /**
  * The chip's words by destination, as message ids. The key names the
@@ -95,7 +94,6 @@ const CHIP_TEXT: Record<ChipKey, { label: string; name: string }> = {
   messages: { label: 'project:topic.back.messages', name: 'project:topic.back.toMessages' },
   bot: { label: 'project:topic.back.bot', name: 'project:topic.back.toBot' },
   workshop: { label: 'project:topic.back.workshop', name: 'project:topic.back.toWorkshop' },
-  allItems: { label: 'project:topic.back.allItems', name: 'project:topic.back.toAllItems' },
   hub: { label: 'project:topic.back.hub', name: 'project:topic.back.toHub' },
   needs: { label: 'project:topic.back.needs', name: 'project:topic.back.toNeeds' },
   channel: { label: 'project:topic.back.channel', name: 'project:topic.back.toChannel' },
@@ -114,8 +112,8 @@ const CHIP_TEXT: Record<ChipKey, { label: string; name: string }> = {
  * (../workshop/place-store.ts itemReturnPlace).
  */
 export function placeChip(workshopTab: string | null): { to: ChipKey; handle?: string } {
-  // With the new Workshop on (../../../lib/new-workshop.ts), All items is the Workshop itself.
-  if (workshopTab === 'all') return newWorkshopOn() ? { to: 'workshop' } : { to: 'allItems' };
+  // All items is the Workshop itself.
+  if (workshopTab === 'all') return { to: 'workshop' };
   if (workshopTab === 'status' || workshopTab === 'plan') return { to: 'hub' };
   if (workshopTab === 'needs') return { to: 'needs' };
   // #general is the Discussion, which is the Hub's (6 Dec 2026): the chip

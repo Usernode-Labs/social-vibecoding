@@ -263,7 +263,7 @@ test('the page pushes on a press, shows a traversal without pushing, and its doo
   assert.ok(openTab, 'openTab located');
   assert.match(openTab[1], /const was = tabRef\.current;/, 'from the tab actually up, read before this press re-renders');
   assert.match(openTab[1],
-    /const up = \(was === 'all' \|\| was === 'bot'\) && next === canonicalTab\(pageParent\(was, newWorkshop\), newWorkshop\) && !!callAppView\('_upWorkshopTab', v\.slug, next\);\s*\n\s*if \(!up\) callAppView\('_pushWorkshopTab', v\.slug, was, next\);/,
+    /const up = \(was === 'all' \|\| was === 'bot'\) && next === canonicalTab\(pageParent\(was\)\) && !!callAppView\('_upWorkshopTab', v\.slug, next\);\s*\n\s*if \(!up\) callAppView\('_pushWorkshopTab', v\.slug, was, next\);/,
     'a press pushes; up from All items or the bot\'s slots steps Back when the Workshop is below');
   const door = WORKSHOP.slice(WORKSHOP.indexOf('const onDoor = (event: Event) => {'));
   const doorBody = door.slice(0, door.indexOf('\n    };'));
@@ -290,24 +290,21 @@ test('the declared check walks the reported flow and asserts the hub came back',
 });
 
 // Issue #7520: the header's up target and the page's own parent rule say the
-// same thing, and an up target is never the page it stands on. With the new
-// Workshop on, All items is drawn as the Workshop, so the header's old
+// same thing, and an up target is never the page it stands on. All items is
+// drawn as the Workshop, so the header's old
 // `litPlace` answer sent the arrow to the page it was already on.
 test('the header\'s up target agrees with the page\'s parent rule and is never the page itself (issue #7520)', () => {
   const { upTarget } = loadTsx('frontend/src/features/nav-drawer/header-drawer.tsx');
   const { pageParent, canonicalTab } = loadTsx('frontend/src/features/dev-board/workshop/workshop.tsx');
-  assert.equal(upTarget('all', true), canonicalTab(pageParent('all', true), true), 'the header and the page agree');
-  assert.equal(upTarget('all', true), 'status', 'the new Workshop goes up to the Hub');
-  for (const newWorkshop of [true, false]) {
-    for (const key of ['status', 'workshop', 'needs', 'all', 'plan', 'charter', 'discussion', 'posts', 'bot', 'c:onboarding']) {
-      const stands = canonicalTab(key, newWorkshop);
-      if (stands === 'status') {
-        assert.equal(upTarget(key, newWorkshop), 'status', `${key}: drawn as the Hub, its up is Home (handled before this)`);
-        continue;
-      }
-      assert.notEqual(canonicalTab(upTarget(key, newWorkshop), newWorkshop), stands,
-        `${key} (new Workshop ${newWorkshop}): a step up, never the same page`);
+  assert.equal(upTarget('all'), canonicalTab(pageParent('all')), 'the header and the page agree');
+  assert.equal(upTarget('all'), 'status', 'the Workshop goes up to the Hub');
+  for (const key of ['status', 'workshop', 'needs', 'all', 'plan', 'charter', 'discussion', 'posts', 'bot', 'c:onboarding']) {
+    const stands = canonicalTab(key);
+    if (stands === 'status') {
+      assert.equal(upTarget(key), 'status', `${key}: drawn as the Hub, its up is Home (handled before this)`);
+      continue;
     }
+    assert.notEqual(canonicalTab(upTarget(key)), stands, `${key}: a step up, never the same page`);
   }
 });
 
@@ -441,7 +438,7 @@ test('a topic\'s chip names where its press goes: a step Back to the place left,
   // A step Back shows the place the page was left on.
   assert.deepEqual({ ...chipFor(board, 'status', true) }, { to: 'hub' });
   assert.deepEqual({ ...chipFor(board, 'workshop', true) }, { to: 'workshop' });
-  assert.deepEqual({ ...chipFor(board, 'all', true) }, { to: 'allItems' });
+  assert.deepEqual({ ...chipFor(board, 'all', true) }, { to: 'workshop' }, 'All items is the Workshop (9 Dec 2026)');
   assert.deepEqual({ ...chipFor(board, 'needs', true) }, { to: 'needs' });
   // #general is the Discussion, which is the Hub's (6 Dec 2026): the chip
   // says Hub, where its card is.
@@ -781,10 +778,10 @@ test('7 Dec 2026: the stamp names the row the panel was opened on, and the Works
   const at = WORKSHOP.indexOf("callAppView('_takeResumedPanel', v.slug)");
   assert.ok(at > WORKSHOP.indexOf('void takeWorkshopPanelItem(slug)'), 'after the column\'s item, so after every reset');
   const effect = WORKSHOP.slice(WORKSHOP.lastIndexOf('useEffect(() => {', at), at + 400);
-  assert.match(effect, /if \(!v\.slug \|\| !sideWide \|\| !pageShown\) return;\s*if \(tab !== 'workshop' && tab !== 'all' && tab !== 'bot'\) return;/);
+  assert.match(effect, /if \(!v\.slug \|\| !sideWide \|\| !pageShown\) return;\s*if \(tab !== 'all' && tab !== 'bot'\) return;/);
   assert.match(effect, /setSideItem\(\{ kind: ref\.kind, id: Number\(ref\.id\) \}\);/);
   assert.match(effect, /\}, \[v\.slug, tab, sideWide, pageShown\]\);/);
-  assert.match(WORKSHOP, /const sideOpen = !!sideItem && \(tab === 'workshop' \|\| tab === 'all' \|\| tab === 'bot'\);/, 'the places the panel is drawn on');
+  assert.match(WORKSHOP, /const sideOpen = !!sideItem && \(tab === 'all' \|\| tab === 'bot'\);/, 'the places the panel is drawn on');
 
   // The row is the one the panel was opened with, carried through the two
   // pages that draw another item's page in its place.

@@ -31,9 +31,6 @@ function withAppView(fn, currentApp = null) {
   };
   delete require.cache[require.resolve('../public/js/app-view.js')];
   const AppView = require('../public/js/app-view.js');
-  // These tests pin the old Workshop, which `?newWorkshop=0` still draws
-  // until it goes after 8 Dec 2026 (frontend/src/lib/new-workshop.ts).
-  AppView._newWorkshop = () => false;
   try {
     return fn(AppView, stored);
   } finally {
@@ -48,14 +45,15 @@ test('#43: a project reopens on its own last place, never on another project\'s'
     // The old device-wide key, as a device that used it last has it.
     stored.set(AppView.WORKSHOP_TAB_KEY, 'workshop');
     AppView._setWorkshopTab('workshop', 'gym-tracker');
-    assert.equal(stored.get('devWorkshopTab:gym-tracker'), 'workshop');
+    assert.equal(stored.get('devWorkshopTab:gym-tracker'), 'all');
     assert.equal(AppView._workshopTab('group-challenge'), 'status', 'a project never opened on its Workshop opens on its Hub');
-    assert.equal(AppView._workshopTab('gym-tracker'), 'workshop');
+    // The Workshop place reads as its list, All items (9 Dec 2026).
+    assert.equal(AppView._workshopTab('gym-tracker'), 'all');
     globalThis.App.currentApp = 'gym-tracker';
-    assert.equal(AppView._workshopTab(), 'workshop', 'unnamed, the project on screen');
+    assert.equal(AppView._workshopTab(), 'all', 'unnamed, the project on screen');
     AppView._landOnTab('group-challenge', 'needs');
     assert.equal(AppView._workshopTab('group-challenge'), 'needs');
-    assert.equal(AppView._workshopTab('gym-tracker'), 'workshop', 'a door to one project leaves the other\'s place alone');
+    assert.equal(AppView._workshopTab('gym-tracker'), 'all', 'a door to one project leaves the other\'s place alone');
   });
   // Open app from the hub stamps the entry it leaves with the place on show,
   // so the app's ✕ (a step back to that entry) returns there.

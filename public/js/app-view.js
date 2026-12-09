@@ -407,7 +407,7 @@ const AppView = {
   // only from a figure and cleared with its chip's ×, so the Filters dialog
   // does not own it and it never counts on `Filters (n)` — the same way a
   // search does not.
-  _kanbanFilters: { q: '', priority: null, assignee: null, category: null, needsVote: false, theme: null, assignedToMe: false, yours: false, stage: null },
+  _kanbanFilters: { q: '', priority: null, assignee: null, category: null, needsVote: false, theme: null, yours: false, stage: null },
   // Which app's filters `_kanbanFilters` currently holds. The persisted set
   // is per slug, so this is what tells a repaint whether it is looking at a
   // stale app's narrowing (restore) or at the viewer's own unsaved edit
@@ -417,11 +417,12 @@ const AppView = {
   // Workshop's: "Open on Board" from a theme narrows the board to that
   // theme's items, and the chip that says so is dismissable like the rest.
   _defaultKanbanFilters() {
-    // #1935: `assignedToMe` / `yours` are the strip's two quick
-    // toggles — one tap, no dialog — for the viewer's own board.
+    // #1935: `yours` is the strip's quick toggle — one tap, no dialog —
+    // for the viewer's own board ("Assigned to you" went with the old
+    // Workshop, 9 Dec 2026).
     // 1 Dec 2026 (one task list): `kind`, the Homeroom bot tab's kinds
-    // (change, request, vote, solo), which the new Workshop's Filters offers.
-    return { q: '', priority: null, assignee: null, category: null, needsVote: false, theme: null, assignedToMe: false, yours: false, stage: null, kind: null };
+    // (change, request, vote, solo), which the Workshop's Filters offers.
+    return { q: '', priority: null, assignee: null, category: null, needsVote: false, theme: null, yours: false, stage: null, kind: null };
   },
   // `?q=<text>` — a deep link to a surface already narrowed to a search, the
   // way `?col=` reaches a column and `?ws=` a tab. Free text, matched by
@@ -491,11 +492,11 @@ const AppView = {
     try {
       const parsed = raw ? JSON.parse(raw) : null;
       if (parsed && typeof parsed === 'object') stored = { ...def, ...parsed };
-      // With the new Workshop on, "Assigned to you" is not offered, so one
-      // left on in storage is dropped rather than narrowing the board unseen.
-      if (AppView._newWorkshop()) stored.assignedToMe = false;
-      // The kind is the new Workshop's alone, and only one of the four.
-      if (!AppView._newWorkshop() || !AppView.KANBAN_KINDS.includes(stored.kind)) stored.kind = null;
+      // "Assigned to you" is not offered, so one left on in an older tab's
+      // storage is dropped rather than narrowing the board unseen.
+      delete stored.assignedToMe;
+      // The kind is only ever one of the four.
+      if (!AppView.KANBAN_KINDS.includes(stored.kind)) stored.kind = null;
     } catch { stored = def; }
     // `?yours=1`: All items narrowed to your work, as a link (the Homeroom
     // bot tab's rows, a declared check). Consumed on the first load, as `?q=`
@@ -1332,7 +1333,7 @@ const AppView = {
         document.addEventListener('keydown', onUserInput, true);
         const tick = setInterval(() => {
           if (App.currentApp !== slug || (tries += 1) > 40) { done(); return; }
-          if (document.querySelector('#board-filters-assignedtome')) { done(); return; }
+          if (document.querySelector('#board-filters-createdbyme')) { done(); return; }
           if (document.getElementById('dev-kanban-filters-btn')) {
             AppView._openKanbanFiltersDialog();
           }
@@ -1412,7 +1413,8 @@ const AppView = {
             press('workshop');
             return;
           }
-          if (stage === 'workshop' && now === 'workshop') {
+          // The Workshop place is drawn as its list, `all` (9 Dec 2026).
+          if (stage === 'workshop' && now === AppView._canonicalPlace('workshop')) {
             stage = 'back';
             window.history.back();
           }
@@ -13933,25 +13935,18 @@ const AppView = {
     return AppView.WORKSHOP_TABS.indexOf(key) !== -1
       || (typeof key === 'string' && AppView.WORKSHOP_CHANNEL_RE.test(key));
   },
-  // THE NEW WORKSHOP IS EVERYONE'S (1 Dec 2026; frontend/src/lib/new-workshop.ts
-  // reads the same address). A project's Workshop is its list: the Workshop
-  // place draws what All items drew (`all`, with no way back), and the
-  // filters' Yours is the one switch for your own work ("Assigned to you" is
-  // not offered). `?newWorkshop=0` draws the old Workshop for one visit, an
-  // escape hatch that goes after 8 Dec 2026 with the old Workshop's code.
-  _newWorkshop() {
-    try {
-      return new URLSearchParams(window.location.search).get('newWorkshop') !== '0';
-    } catch { return true; }
-  },
-  // The place a key is drawn as: with the new Workshop on, the Workshop is
-  // the page All items was. The Discussion has no page of its own (6 Dec
-  // 2026): `discussion` and `posts` are drawn as the Hub, which holds it.
+  // THE WORKSHOP IS ITS LIST (1 Dec 2026; the old Workshop, and its
+  // `?newWorkshop=0` escape hatch, went on 9 Dec 2026). The Workshop place
+  // draws what All items drew (`all`, with no way back), and the filters'
+  // Yours is the one switch for your own work.
+  // The place a key is drawn as: the Workshop is the page All items was.
+  // The Discussion has no page of its own (6 Dec 2026): `discussion` and
+  // `posts` are drawn as the Hub, which holds it.
   _canonicalPlace(key) {
     if (key === 'discussion' || key === 'posts') return 'status';
-    return key === 'workshop' && AppView._newWorkshop() ? 'all' : key;
+    return key === 'workshop' ? 'all' : key;
   },
-  // With the new Workshop on, the list is the view it opens on, so an old
+  // The list is the view it opens on, so an old
   // link to the BOARD (#app/<slug>/board, a link to a list of requests or
   // changes) asks for the board's columns for that visit
   // (frontend/src/features/dev-board/list/prefs.ts reads it when it loads,
@@ -13999,9 +13994,9 @@ const AppView = {
   // _setWorkshopTab.
   _overrideWorkshopTab(tab) {
     if (!AppView._isWorkshopPlace(tab)) return;
-    // `all` is what the board's old addresses ask for: with the new Workshop
-    // on, the Workshop, as the board's columns.
-    if (tab === 'all' && AppView._newWorkshop()) AppView._askBoardView();
+    // `all` is what the board's old addresses ask for: the Workshop, as the
+    // board's columns.
+    if (tab === 'all') AppView._askBoardView();
     AppView._workshopTabUrlOverride = AppView._canonicalPlace(tab);
   },
   /**
@@ -16084,28 +16079,8 @@ const AppView = {
     // Page-counted numbers are floors; server counts never are. The walk
     // marks its own figures with this for the same reason the tiles do.
     const weekCountsPartial = !serverShipped && !!AppView._mergedHasMore;
-    // 24 Nov 2026: the Workshop's path (features/dev-board/workshop/
-    // front-page.tsx) counts its Asked stop with the same lane test the
-    // board narrows to (`_devCardInStage('asked')`), and marks the stops
-    // where the viewer has threads (`_devCardIsYours`, the Yours filter's
-    // reading of "yours": the Homeroom bot tab's threads), each a part of
-    // what its stop counts. The front page asks for this project's list
-    // (`_loadYours`) while it is up, not every page built from this view,
-    // and the page is drawn again when it lands.
-    const yoursIn = (pick) => entries.filter((e) => pick(e) && AppView._devCardIsYours(e.kind === 'my-session' || e.kind === 'shared-session' ? 'session' : e.kind, e.item)).length;
-    const shippedEntry = (e) => e.kind === 'merged' && AppView._devCardInStage('shipped', e.lane, e.kind, e.item);
     const dashboard = {
       open: openEntries.length,
-      asked: openEntries.filter((e) => e.lane === 'open').length,
-      // The digest the weeks are read from has not answered yet (it may
-      // still fail: a failed read is an answer). The Workshop's Live by week
-      // holds its place meanwhile rather than arriving after the rest.
-      weeksPending: !(AppView._workshopThemes && AppView._workshopThemes.slug === slug),
-      mine: meId != null ? {
-        asked: yoursIn((e) => e.lane === 'open'),
-        votes: yoursIn((e) => e.lane === 'review'),
-        live: yoursIn(shippedEntry),
-      } : null,
       themes: named.length,
       votesWaiting: buckets.inReview.length,
       // #4745: the votes figure is tappable. It opens the one waiting item's
@@ -16818,11 +16793,8 @@ const AppView = {
       // session is not an assignable board item.
       if (f.assignee && f.assignee !== AppView.KANBAN_ASSIGNEE_UNASSIGNED
         && AppView._devCardAuthor(kind, it) !== f.assignee) return false;
-      // #1935: a session is nobody's to assign, so it is "yours" on
-      // Assigned to you exactly when you started it — the same reading the
-      // named-person filter above gives it. Yours is the Homeroom bot tab's
-      // own reading (_devCardIsYours), which a session you started passes.
-      if (f.assignedToMe && !AppView._newWorkshop() && !AppView._devCardIsMine(kind, it)) return false;
+      // Yours is the Homeroom bot tab's own reading (_devCardIsYours),
+      // which a session you started passes.
       if (f.yours && !AppView._devCardIsYours(kind, it)) return false;
       return themeOk();
     }
@@ -16849,22 +16821,8 @@ const AppView = {
     // by you", authorship alone, which left out what Homeroom bot built from
     // your request and everything you only voted on or wrote in) is the
     // Homeroom bot tab's own reading of your work: the threads you are in
-    // (_devCardIsYours). "Assigned to you" is the community-voted assignee on the
-    // kinds that carry one (issues); a proposal or merged change carries no
-    // assignee — whoever opened it is the one doing it — so there it reads
-    // as authorship too. Governance rows are never assigned, so they drop
-    // out of "Assigned to you" rather than all matching it.
+    // (_devCardIsYours), the one such toggle.
     if (f.yours && !AppView._devCardIsYours(kind, it)) return false;
-    // (With the new Workshop on, Yours is the one such toggle.)
-    if (f.assignedToMe && !AppView._newWorkshop()) {
-      const me = AppView._viewerUsername();
-      if (!me || kind === 'gov') return false;
-      if (kind === 'issue') {
-        if (!(it.assignee && it.assignee.top === me)) return false;
-      } else if (!AppView._devCardIsMine(kind, it)) {
-        return false;
-      }
-    }
     if (f.needsVote) {
       // #6664: on a project where only its collaborators take part, a vote
       // is not one the viewer can cast — the server refuses it as
@@ -16901,13 +16859,13 @@ const AppView = {
   _kanbanFiltersActive() {
     const f = AppView._kanbanFilters || {};
     return !!((f.q && f.q.trim()) || f.priority || f.category || f.assignee || f.needsVote || f.theme
-      || f.assignedToMe || f.yours || AppView._kanbanStageValue(f.stage) || f.kind);
+      || f.yours || AppView._kanbanStageValue(f.stage) || f.kind);
   },
 
   // The stored `stage` filter, or null for anything that is not one of the
   // values a figure sets (#5369) — an older tab's storage included. 24 Nov
-  // 2026: and two of the Workshop path's stops (features/dev-board/workshop/
-  // front-page.tsx), Asked and Up for a vote.
+  // 2026: and Asked and Up for a vote, the old Workshop path's two stops
+  // (its front page went on 9 Dec 2026; a stored one still narrows).
   _kanbanStageValue(stage) {
     return stage === 'open' || stage === 'unclaimed' || stage === 'shipped' || stage === 'asked' || stage === 'votes' ? stage : null;
   },
@@ -17053,8 +17011,7 @@ const AppView = {
   // A quick toggle's tap: flip it and repaint. Persistence rides the repaint,
   // as it does for every other filter change.
   _toggleKanbanQuickFilter(key) {
-    if (key !== 'assignedToMe' && key !== 'yours') return;
-    if (key === 'assignedToMe' && AppView._newWorkshop()) return;
+    if (key !== 'yours') return;
     AppView._kanbanFilters[key] = !AppView._kanbanFilters[key];
     if (key === 'yours' && AppView._kanbanFilters.yours) AppView._loadYours();
     AppView._repaintBoardSurface();
@@ -17172,15 +17129,14 @@ const AppView = {
       seq: AppView._kanbanFilterSeq,
       count: AppView._kanbanFilterCount(),
       chips: AppView._kanbanActiveChips(),
-      // #1935: the two quick toggles, only for someone who has a "you" —
-      // and only while the STRIP owns them. Null once they have moved into
-      // the Filters dialog for want of room; the strip measures and says so
+      // #1935: the quick toggle, Yours, only for someone who has a "you" —
+      // and only while the STRIP owns it. Null once it has moved into the
+      // Filters dialog for want of room; the strip measures and says so
       // through `_setQuickFiltersInDialog`.
       quick: (AppView._viewerUsername() && !AppView._quickFiltersInDialog)
-        ? (AppView._newWorkshop() ? { yours: !!f.yours } : { assignedToMe: !!f.assignedToMe, yours: !!f.yours })
+        ? { yours: !!f.yours }
         : null,
-      // Yours, wherever its toggle is drawn: with the new Workshop on, the
-      // List reads it to draw the Homeroom bot tab's own bands for the
+      // Yours, wherever its toggle is drawn: the List reads it to draw the Homeroom bot tab's own bands for the
       // project (features/dev-board/list/board-list.tsx). Nobody's signed out.
       yours: !!(AppView._viewerUsername() && f.yours),
     };
@@ -17264,7 +17220,7 @@ const AppView = {
     if (!AppView._kanbanFiltersActive()) return false;
     const f = AppView._kanbanFilters || {};
     const nonQ = !!(f.priority || f.category || f.assignee || f.needsVote || f.theme
-      || f.assignedToMe || f.yours || AppView._kanbanStageValue(f.stage));
+      || f.yours || AppView._kanbanStageValue(f.stage));
     if (nonQ) return true;
     return String(f.q || '').trim().length >= AppView.KANBAN_COMMENT_SEARCH_MIN;
   },
@@ -17367,7 +17323,7 @@ const AppView = {
     if (key === 'q') {
       AppView._kanbanFilters.q = '';
       AppView._kanbanFilterSeq += 1;
-    } else if (key === 'needsVote' || key === 'assignedToMe' || key === 'yours') {
+    } else if (key === 'needsVote' || key === 'yours') {
       AppView._kanbanFilters[key] = false;
     } else {
       AppView._kanbanFilters[key] = null;
@@ -17379,12 +17335,10 @@ const AppView = {
   // `Filters (n)` chip. Search is excluded: it has its own field and chip.
   _kanbanFilterCount() {
     const f = AppView._kanbanFilters || {};
-    // The two quick filters count only while the DIALOG owns them. With the
-    // strip's own toggles on screen the count would be reporting a filter the
+    // The quick filter counts only while the DIALOG owns it. With the
+    // strip's own toggle on screen the count would be reporting a filter the
     // reader can already see the state of, one control to the right.
-    const quick = AppView._quickFiltersInDialog
-      ? (f.assignedToMe && !AppView._newWorkshop() ? 1 : 0) + (f.yours ? 1 : 0)
-      : 0;
+    const quick = AppView._quickFiltersInDialog && f.yours ? 1 : 0;
     return (f.priority ? 1 : 0) + (f.category ? 1 : 0)
       + (f.assignee ? 1 : 0) + (f.needsVote ? 1 : 0) + (f.theme ? 1 : 0) + (f.kind ? 1 : 0) + quick;
   },
@@ -17418,7 +17372,6 @@ const AppView = {
     // Same rule as the count: a dismissable chip for a filter whose own
     // toggle is two controls away would be the same state said twice.
     if (AppView._quickFiltersInDialog) {
-      if (f.assignedToMe && !AppView._newWorkshop()) chips.push({ key: 'assignedToMe', label: PlatformI18n.t('changes:board.filterChip.assignedToYou') });
       if (f.yours) chips.push({ key: 'yours', label: PlatformI18n.t('changes:board.filterChip.yours') });
     }
     // `theme` is the GROUPING-membership filter (it follows a card's linked
@@ -17458,23 +17411,6 @@ const AppView = {
   // the box the way clearing the Search chip does. The chip's × dismisses it
   // like any other filter; `applyKanbanFilters` spreads the current set, so
   // the dialog's Done keeps it.
-  // 24 Nov 2026: the Workshop path's "Open the board" (features/dev-board/
-  // workshop/front-page.tsx) opens All items with no stage filter: one a
-  // stop set earlier is taken off, and a search or a filter of the
-  // person's own stays (the dot on the door says one is on, #2915).
-  clearWorkshopStage() {
-    const f = AppView._kanbanFilters;
-    if (!f || !AppView._kanbanStageValue(f.stage)) return;
-    AppView._kanbanFilters = { ...f, stage: null };
-    AppView._repaintBoardSurface();
-  },
-  openWorkshopStage(stage) {
-    if (!AppView._kanbanStageValue(stage)) return;
-    AppView._kanbanFilters = { ...AppView._defaultKanbanFilters(), stage };
-    AppView._kanbanFiltersSlug = App.currentApp;
-    AppView._kanbanFilterSeq += 1;
-    AppView._repaintBoardSurface();
-  },
   // The category vocabulary as DATA — built-ins then this app's customs,
   // mirroring the retired select's order (#780), with the active selection
   // kept in the list even if it vanishes from the vocabulary so an active
@@ -17504,7 +17440,6 @@ const AppView = {
         category: f.category || null,
         assignee: f.assignee || null,
         needsVote: !!f.needsVote,
-        assignedToMe: !!f.assignedToMe,
         yours: !!f.yours,
         kind: f.kind || null,
       },
@@ -17535,7 +17470,6 @@ const AppView = {
       // flipped one since, and writing the stale snapshot back over it would
       // undo a tap they watched land.
       ...(AppView._quickFiltersInDialog ? {
-        assignedToMe: !!n.assignedToMe,
         yours: !!n.yours,
       } : null),
     };

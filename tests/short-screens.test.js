@@ -80,8 +80,9 @@ test('B13: the bot list\'s heading keeps its line where the list is narrow', () 
   // a thread and steps aside only at the 280px floor.
   assert.match(APP_CSS, /@container \(max-width: 299\.98px\) \{\n  :is\(#ai-screen, #dev-board-list\) \[data-ai-hero\] > img \{ display: none; \}\n\}/);
   assert.match(APP_CSS, /@container \(max-width: 260px\) \{\n  :is\(#ai-screen, #dev-board-list\) \[data-ai-hero\] h1 \{ font-size: 1\.25rem; \}\n\}/);
-  // The hero is still marked so for the rule to find it (the list's head card draws it).
-  assert.match(read('frontend/src/features/ai/lists.tsx'), /<section className="flex items-center gap-3 px-4 pt-3" data-ai-hero="">\n\s+<img src=\{BOT_AVATAR\}/);
+  // The hero is still marked so for the rule to find it (the list's head card draws it;
+  // the old Workshop's BotHero, with its mark, went on 9 Dec 2026).
+  assert.match(read('frontend/src/features/ai/lists.tsx'), /<section className="flex min-w-0 items-center gap-2 px-4 pt-3" data-ai-hero="">/);
 });
 
 test('L06: the bot\'s Needs you card shows its rows\' shape until the lists are read', () => {

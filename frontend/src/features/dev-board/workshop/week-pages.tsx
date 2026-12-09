@@ -173,8 +173,8 @@ export interface FetchedWeek {
 
 /**
  * Mark all seen, where the week-by-week log is read (24 Nov 2026). The
- * Workshop's front page no longer draws the log in place (./front-page.tsx):
- * a week's page and Earlier weeks are where its unread rows are, so the
+ * Workshop draws no log in place: a week's page and Earlier weeks are where
+ * its unread rows are, so the
  * control that moves the line to now goes with them. Disabled with nothing
  * new, as it was over What happened.
  */
@@ -261,7 +261,7 @@ export function WeekPage({ week, fetched, slug, openKey, onOpen, onBack, seen = 
   openKey: string | null;
   onOpen: (event: MouseEvent<HTMLAnchorElement>, ref: TopicRef) => void;
   onBack: () => void;
-  /** Mark all seen, on a returning visit, where the front page opened this week (MarkSeen). */
+  /** Mark all seen, on a returning visit, where this week's page was opened (MarkSeen). */
   seen?: MarkSeen | null;
 }): ReactNode {
   const t = useMessages('project');
@@ -417,8 +417,8 @@ export const WEEKS_STEP = 4;
 
 /**
  * EARLIER WEEKS, a page under the Workshop (24 Nov 2026): what "Earlier
- * weeks" revealed under What happened before the front page drew the weeks
- * as three bars (./front-page.tsx). Every week before this one as one row
+ * weeks" revealed under What happened, opened now from Done's Earlier
+ * weeks (../list/done-weeks.tsx). Every week before this one as one row
  * (WeekRow, its "N new" and what went live), a few at a time, "Earlier
  * weeks" adding more, back to the week the project began; each opens its
  * own page. Mark all seen is here too, on a returning visit.

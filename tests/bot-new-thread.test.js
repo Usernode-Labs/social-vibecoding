@@ -71,7 +71,7 @@ test('New chat is the Homeroom bot tab\'s labelled button, at the end of its hea
   assert.match(ai, /newChat=\{<NewChatButton onOpen=\{openNewChat\} \/>\}/);
   const lists = read('frontend/src/features/ai/lists.tsx');
   const hero = lists.slice(lists.indexOf('data-ai-hero=""'), lists.indexOf('</section>', lists.indexOf('data-ai-hero=""')));
-  assert.match(hero, /<\/span>\n\s+\{newChat\}\n\s+$/, 'in the Homeroom bot tab\'s head, at the end of its line');
+  assert.match(hero, /\n\s+\{newChat\}\n\s+$/, 'in the Homeroom bot tab\'s head, at the end of its line');
   assert.doesNotMatch(read('frontend/src/features/messages/index.tsx'), /NewThreadButton/);
   assert.doesNotMatch(read(NEW_THREAD), /NewThreadButton/);
   // Where the list is narrow (under 520px of it), the disc alone, and the
