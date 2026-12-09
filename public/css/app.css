@@ -38467,8 +38467,8 @@ html:root.dark [data-guest-h-project], html:root.dark [data-ghp-ground] {
   --ghp-sun: var(--dark-sun);
   --ghp-sun-ink: #15140f;
   --ghp-pill-line: #121a0e;
-  --ghp-white: #262731;
-  --ghp-white-ink: var(--dark-cream-ink);
+  --ghp-white: var(--dark-cream-fill); /* Home's white pill in the dark, Explore apps' */
+  --ghp-white-ink: #15140f;
   --ghp-more-bg: var(--dark-cream-fill);
   --ghp-more-ink: #15140f;
   --ghp-ground: #131318;
@@ -38486,6 +38486,10 @@ html:root [data-guest-h-project] [data-project-card="guest"] {
   box-shadow: var(--ghp-edge);
 }
 html:root [data-guest-h-project] [data-project-card="guest"] [data-project-preview] { background: var(--ghp-color); }
+/* Beside the Browse menu the column is narrower than the page was: the
+   words keep room for "Sign up to open" whole, and the picture goes above
+   them until both fit side by side. */
+html:root [data-guest-h-project] [data-project-card="guest"] > :nth-child(2) { flex-basis: 340px; }
 html:root [data-guest-h-project] [data-project-card="guest"] [data-project-card-name] {
   font-family: var(--ghp-serif); font-weight: 460; letter-spacing: -0.02em; color: var(--ghp-ink);
 }

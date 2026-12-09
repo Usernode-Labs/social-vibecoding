@@ -118,6 +118,10 @@ test('one CSS block draws it from tokens, declared for light and for dark', () =
   }
   // The project's colour stays behind its picture.
   assert.match(css, /\[data-project-preview\][^{]*\{[^}]*background: var\(--ghp-color\)/);
+  // Beside the menu the card's words keep room for "Sign up to open" whole.
+  assert.match(css, /\[data-project-card="guest"\] > :nth-child\(2\) \{ flex-basis: 340px; \}/);
+  // In the dark, Join and Share are Home's white pill in the dark, as Explore apps.
+  assert.match(dark[1], /--ghp-white: var\(--dark-cream-fill\)/);
   // Visitor view stands on the same ground.
   assert.match(css, /\[data-ghp-ground\][^{]*\{[^}]*background: var\(--ghp-ground\)/);
 });
