@@ -67,6 +67,7 @@ const homeroomBot = require('../services/homeroom-bot');
 const smallChange = require('../services/small-change');
 const shotsExport = require('../services/shots-export');
 const shotsDensity = require('../services/shots-density');
+const shotsReplay = require('../services/shots-replay');
 const welcomeDm = require('../services/welcome-dm');
 const onboarding = require('../services/onboarding');
 const journeyLeftOut = require('../services/journey-left-out');
@@ -2094,6 +2095,30 @@ function adminRoutes(config) {
       res.json({ enabled });
     } catch (err) {
       log.error('admin', 'Switch shots device density failed', { message: err.message });
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
+  // The shots' deterministic first pass (services/shots-replay.js): off
+  // until switched on here; a run reads it as its copies are built.
+  router.get('/api/admin/shots/replay', async (req, res) => {
+    try {
+      res.json({ enabled: await shotsReplay.enabled(pool) });
+    } catch (err) {
+      log.error('admin', 'Read shots replay failed', { message: err.message });
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
+  router.put('/api/admin/shots/replay', requireAdminWrite, async (req, res) => {
+    const on = req.body?.enabled;
+    if (typeof on !== 'boolean') return res.status(400).json({ error: 'enabled must be true or false' });
+    try {
+      const enabled = await shotsReplay.setEnabled(pool, on, req.user.id);
+      log.info('admin', 'Shots replay switched', { by: req.user.username, enabled });
+      res.json({ enabled });
+    } catch (err) {
+      log.error('admin', 'Switch shots replay failed', { message: err.message });
       res.status(500).json({ error: 'Internal server error' });
     }
   });

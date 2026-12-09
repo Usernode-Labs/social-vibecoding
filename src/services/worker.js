@@ -575,7 +575,7 @@ const SHOTS_DIAGNOSTIC_TOOLS = new Set([
 ]);
 const SHOTS_DIAGNOSTIC_PHASES = new Set([
   'refresh', 'shots_proxy', 'shots_browser_bootstrap',
-  'shots_mcp_ready', 'claude', 'agent', 'done',
+  'shots_mcp_ready', 'shots_replay', 'shots_replay_done', 'claude', 'agent', 'done',
 ]);
 
 // Each persona's browser server, and its phone browser (`_phone`), and
@@ -3704,6 +3704,9 @@ async function execInWorker(sessionId, {
   // Experimental (services/shots-density.js): save stills at the screen's
   // own density, 3x on a phone and 2x on a desktop, instead of 1x.
   shotsDeviceDensity = false,
+  // The shots' deterministic first pass (services/shots-replay.js,
+  // worker/shots-replay.js), before the model's turn: off unless switched on.
+  shotsReplay = false,
   // The personas that get a phone browser beside their desktop one: those
   // with a phone screen (visible-changes.phonePersonas).
   shotsPhonePersonas = [],
@@ -4051,6 +4054,7 @@ async function execInWorker(sessionId, {
       SHOTS_LISTED_HOME_KEY: `usernode:private-home:${fixtures.INVITED_MEMBER_LISTED_USER_ID}`,
       SHOTS_PLATFORM_ASSETS: shotsPlatformAssets ? '1' : '0',
       SHOTS_DEVICE_DENSITY: shotsDeviceDensity === true ? '1' : '0',
+      SHOTS_REPLAY: shotsReplay === true ? '1' : '0',
     } : {}),
     ...(isClaude ? {
       MODEL: claudeModel,

@@ -638,6 +638,7 @@ if [ "$MODE" = "build" ]; then
 fi
 
 SHOTS_PROXY_PID=""
+SHOTS_REPLAY_ALL_DONE=""
 SHOTS_DIAGNOSTIC_TAIL_PID=""
 SHOTS_TMP=""
 cleanup_shots() {
@@ -726,6 +727,19 @@ if [ "$MODE" = "shots" ]; then
     || die "could not create shots MCP config"
   echo "__USERNODE_PHASE__ shots_mcp_ready"
   BROWSER_MCP_FLAGS="--mcp-config $BROWSER_MCP_CONFIG --strict-mcp-config"
+  # The deterministic first pass (shots-replay.js), when the platform
+  # switched it on for this run: it follows each declared change's steps with
+  # plain Playwright and saves the changes it can shoot with certainty. Exit 0
+  # means it shot every one, and the model's turn is skipped; any other exit
+  # leaves the rest (or all) to the model, which the bridge's brief tells
+  # which changes are done (SHOTS_REPLAY_DONE_FILE).
+  if [ "${SHOTS_REPLAY:-0}" = "1" ] && [ -f /usr/local/bin/shots-replay.js ]; then
+    echo "__USERNODE_PHASE__ shots_replay"
+    export SHOTS_REPLAY_DONE_FILE="$SHOTS_TMP/replay-done.json"
+    if node /usr/local/bin/shots-replay.js; then
+      SHOTS_REPLAY_ALL_DONE=1
+    fi
+  fi
 fi
 
 # ── In-loop local Postgres (build turns only) ────────────────────────
@@ -795,7 +809,11 @@ fi
 # inline `-p` argument: a single argv string is capped at 128 KiB in this
 # container too, so passing the file's contents as an argument would just
 # move the host-side E2BIG failure here.
-if [ -n "$CLAUDE_RESUME_SESSION_ID" ]; then
+if [ "$MODE" = "shots" ] && [ -n "$SHOTS_REPLAY_ALL_DONE" ]; then
+  # Every declared change was shot by the first pass: no model turn.
+  echo "__USERNODE_PHASE__ shots_replay_done"
+  CC_EXIT=0
+elif [ -n "$CLAUDE_RESUME_SESSION_ID" ]; then
   echo "__USERNODE_PHASE__ claude (resume $CLAUDE_RESUME_SESSION_ID, mode $MODE)"
   run_claude --print $PERMISSION_FLAGS $BROWSER_MCP_FLAGS $SYSTEM_PROMPT_FLAGS --verbose $STOP_GUARD_FLAGS \
     --resume "$CLAUDE_RESUME_SESSION_ID" \
