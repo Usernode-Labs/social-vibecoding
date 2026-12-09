@@ -373,12 +373,12 @@ test('the clock machine runs each job once at a time, wherever the workflow runs
     await r.stop();
   });
 
-  await t.test('a clock keeps a week of history', async () => {
+  await t.test('a clock keeps two days of history', async () => {
     const r = make([]);
     // Aged as the kernel would have written them (its tables refuse other writers).
     await pool.query(`BEGIN; SET LOCAL app.wf_writer = 'transition';
-      UPDATE wf_events SET processed_at = now() - interval '8 days' WHERE machine = 'clock' AND status = 'processed';
-      UPDATE wf_work SET settled_at = now() - interval '8 days' WHERE machine = 'clock' AND status = 'settled';
+      UPDATE wf_events SET processed_at = now() - interval '3 days' WHERE machine = 'clock' AND status = 'processed';
+      UPDATE wf_work SET settled_at = now() - interval '3 days' WHERE machine = 'clock' AND status = 'settled';
       COMMIT`);
     assert.equal(await r.purge(), true);
     const { rows: [e] } = await pool.query(`SELECT count(*)::int AS n FROM wf_events WHERE machine = $1 AND status = 'processed'`, [MACHINE]);
