@@ -55,6 +55,43 @@ test('the baseline is well formed, and a missing entry is advice, not a failure'
   if (gaps.advisory) t.diagnostic(gaps.advisory);
 });
 
+test('the baseline names no file that is not a test file (a deleted or renamed one drops its entry)', () => {
+  const raw = JSON.parse(fs.readFileSync(shardPlan.DURATIONS_FILE, 'utf8'));
+  const { stale, staleError } = shardPlan.staleEntries(files, raw);
+  assert.deepEqual(stale, [], staleError || '');
+});
+
+test('staleEntries: an entry or override for a file that is gone is named, with the command that drops it', () => {
+  const list = ['tests/a.test.js', 'tests/b.test.js'];
+  const ok = shardPlan.staleEntries(list, { files: { 'tests/a.test.js': [1, 1] }, overrides: { 'tests/b.test.js': { cores: 2, why: 'x' } } });
+  assert.deepEqual(ok, { stale: [], staleError: null }, 'a missing entry is not a stale one');
+  const bad = shardPlan.staleEntries(list, {
+    files: { 'tests/a.test.js': [1, 1], 'tests/gone.test.js': [1, 1] },
+    overrides: { 'tests/old.test.js': { cores: 2, why: 'x' } },
+  });
+  assert.deepEqual(bad.stale, ['tests/gone.test.js', 'tests/old.test.js']);
+  assert.match(bad.staleError, /names 2 file\(s\) that are not test files \(tests\/gone\.test\.js, tests\/old\.test\.js\)/);
+  assert.match(bad.staleError, /npm run test:durations -- --prune/);
+});
+
+test('--prune drops the entries, overrides and unmeasured names of files that are gone, and keeps the rest', () => {
+  const td = require('../scripts/test-durations');
+  const raw = {
+    version: 1,
+    defaultSeconds: 0.4,
+    overrides: { 'tests/a.test.js': { cores: 5, why: 'db' }, 'tests/gone.test.js': { cores: 2, why: 'x' } },
+    files: { 'tests/a.test.js': [1, 1], 'tests/gone.test.js': [2, 1], 'tests/b.test.js': [0.4, 1] },
+    unmeasured: ['tests/b.test.js', 'tests/gone.test.js'],
+  };
+  const { raw: next, dropped } = td.pruneEntries(raw, ['tests/a.test.js', 'tests/b.test.js']);
+  assert.deepEqual(dropped, ['tests/gone.test.js']);
+  assert.deepEqual(next.files, { 'tests/a.test.js': [1, 1], 'tests/b.test.js': [0.4, 1] });
+  assert.deepEqual(next.overrides, { 'tests/a.test.js': { cores: 5, why: 'db' } }, 'a hand-set override of a current file is kept');
+  assert.deepEqual(next.unmeasured, ['tests/b.test.js']);
+  assert.equal(next.defaultSeconds, 0.4);
+  assert.ok(raw.files['tests/gone.test.js'], 'pure: the input is not changed');
+});
+
 test('baselineGaps: a missing entry is reported, placeholders only advise, a complete baseline passes', () => {
   const list = ['tests/a.test.js', 'tests/b.test.js', 'tests/c.test.js', 'tests/d.test.js', 'tests/e.test.js', 'tests/f.test.js'];
   const entries = Object.fromEntries(list.map((file) => [file, [1, 1]]));
