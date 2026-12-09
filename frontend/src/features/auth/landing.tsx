@@ -1828,7 +1828,14 @@ export function LandingScreen() {
   // THE SIGNED-OUT HOME IN VERSION H (8 Dec 2026, ../guest/guest-home.tsx):
   // the guest Discover itself, nothing in its place. Its bar is this one,
   // drawn as H's blue band with the search and How it works in it.
-  const guestHome = guestTop && !guestProject && !linkPending && !groupsPage && !changelogPage;
+  // The PAGE is H's wherever the guest Discover is drawn: in the browser
+  // under H's own bar, and in the iPhone app's Discover too (reached from
+  // the story, its bar keeps the app's back arrow). Thread 61274 (9 Dec
+  // 2026): `guestHome` alone left the app's Discover without data-guest-h,
+  // so H's sections came out unstyled and wider than the phone.
+  const guestHomePage = guestPages && !openApp && !gate && !guestProject && !linkPending && !groupsPage && !changelogPage;
+  // The BAR is H's (its search, How it works, the blue band) only on top.
+  const guestHome = guestTop && guestHomePage;
   // What the bar's search holds. The project page replaces Home, so the
   // words are kept on Home's history entry, and Back brings this visit's.
   const [guestQuery, setGuestQuery] = useState('');
@@ -1926,7 +1933,7 @@ export function LandingScreen() {
       // expect, so a prerendered mark would stay on /communities, /changelog
       // and an invite, whose bar is not H's. Set once revealed, only while
       // the signed-out Home itself is drawn.
-      data-guest-h={mounted && guestHome ? '' : undefined}
+      data-guest-h={mounted && guestHomePage ? '' : undefined}
       className="hidden fixed inset-0 z-40 bg-white dark:bg-zinc-950 flex flex-col"
     >
       {mounted ? (
@@ -2165,7 +2172,7 @@ export function LandingScreen() {
             safe-area inset in the scroller's own padding — so the pin cannot
             introduce an overflow of its own.
         */}
-        <div className={`${guestHome ? 'w-full' : guestPages ? 'max-w-6xl' : 'max-w-sm md:max-w-lg xl:max-w-2xl'} mx-auto flex min-h-full flex-col ${guestHome ? '' : madeForYou ? 'pb-4' : 'pb-[34px]'}`}>
+        <div className={`${guestHomePage ? 'w-full' : guestPages ? 'max-w-6xl' : 'max-w-sm md:max-w-lg xl:max-w-2xl'} mx-auto flex min-h-full flex-col ${guestHomePage ? '' : madeForYou ? 'pb-4' : 'pb-[34px]'}`}>
           {/*
               Offline explanation (#1021). Both ways in from this screen —
               the marketing waitlist page and Sign in — need a connection, so

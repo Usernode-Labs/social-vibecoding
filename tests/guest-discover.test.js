@@ -1265,11 +1265,30 @@ test('the H bar is the signed-out Home\'s alone: never in the prerender, set onc
   assert.ok(main, 'the landing is in the shell');
   assert.doesNotMatch(main[0], /data-guest-h/);
   const src = read(LANDING);
-  assert.match(src, /data-guest-h=\{mounted && guestHome \? '' : undefined\}/);
-  assert.match(src, /const guestHome = guestTop && !guestProject && !linkPending && !groupsPage && !changelogPage;/);
-  // The bar's look keys on it: every H rule of the bar names it.
+  assert.match(src, /data-guest-h=\{mounted && guestHomePage \? '' : undefined\}/);
+  assert.match(src, /const guestHomePage = guestPages && !openApp && !gate && !guestProject && !linkPending && !groupsPage && !changelogPage;/);
+  assert.match(src, /const guestHome = guestTop && guestHomePage;/);
+  // The bar's look keys on it, and on the browser's own bar: every H rule of
+  // the bar names both, so the app's bar (its back arrow) keeps its look.
   const css = read('public/css/app.css');
-  assert.ok(css.includes('html:root #auth-landing-screen[data-guest-h] #landing-header#landing-header {'));
+  assert.ok(css.includes('html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top]#landing-header {'));
+  const barRules = css.match(/#auth-landing-screen\[data-guest-h\] #landing-header[^-\w]/g) || [];
+  assert.ok(barRules.length > 20, 'the bar has its H rules');
+  for (const rule of barRules) assert.ok(rule.endsWith('['), `a bar rule names [data-guest-top]: ${rule}`);
+  assert.doesNotMatch(css, /#auth-landing-screen\[data-guest-h\] #landing-header(?!\[data-guest-top\])[\s:.#]/);
+});
+
+// Thread 61274 (9 Dec 2026): in the iPhone app a visitor reaches Discover from
+// the story, under a bar with a back arrow. That Discover is H's page too:
+// without data-guest-h its sections came out unstyled and wider than the phone.
+test('the iPhone app\'s Discover is the version H page, under the app\'s own bar', () => {
+  const src = read(LANDING);
+  assert.match(src, /const appDiscover = storyOn && inApp && discoverLink;/);
+  assert.match(src, /const showBack = !!openApp \|\| appDiscover;/);
+  // appDiscover turns the bar's guestTop off but not the page's guestHomePage.
+  const page = src.match(/const guestHomePage = ([^;]+);/)[1];
+  assert.doesNotMatch(page, /guestTop|showBack|appDiscover/, 'the page does not depend on which bar is drawn');
+  assert.match(page, /!openApp/, 'an open app is not the Home');
 });
 
 test('every moving piece has a Pause / Play button, holds under keyboard focus, and stops moving on once a part is picked (WCAG 2.2.2)', () => {

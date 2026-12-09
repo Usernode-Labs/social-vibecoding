@@ -37490,7 +37490,7 @@ html:root.dark #auth-landing-screen[data-guest-h] {
 /* THE BAR. Blue from edge to edge, over the menu; one row, its words and
    its logotype white (round 1, #7528; its words dark ink before), the sun
    Sign up the one filled action. A phone keeps the landing bar's height. */
-html:root #auth-landing-screen[data-guest-h] #landing-header#landing-header {
+html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top]#landing-header {
   background: var(--gh-bar);
   box-shadow: var(--gh-bar-edge);
   clip-path: none;
@@ -37499,24 +37499,24 @@ html:root #auth-landing-screen[data-guest-h] #landing-header#landing-header {
   color: var(--gh-bar-ink);
   font-family: var(--gh-font);
 }
-html:root #auth-landing-screen[data-guest-h] #landing-header::before { content: none; }
-html:root #auth-landing-screen[data-guest-h] #landing-header-title {
+html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top]::before { content: none; }
+html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] #landing-header-title {
   flex: 1 1 auto;
   color: var(--gh-logo);
 }
-html:root #auth-landing-screen[data-guest-h] #landing-header-title > svg { color: var(--gh-logo); }
+html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] #landing-header-title > svg { color: var(--gh-logo); }
 /* From 768px the logotype is the signed-in bar's 24px, in the 48px bar (52px until round 1, #7528). */
-@media (min-width: 768px) { html:root #auth-landing-screen[data-guest-h] #landing-header-title > svg { height: 24px; } }
-html:root #auth-landing-screen[data-guest-h] #landing-header [data-landing-actions] { gap: 6px; }
-html:root #auth-landing-screen[data-guest-h] #landing-header :is([data-landing-sign-in], [data-guest-h-bar-how]) {
+@media (min-width: 768px) { html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] #landing-header-title > svg { height: 24px; } }
+html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] [data-landing-actions] { gap: 6px; }
+html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] :is([data-landing-sign-in], [data-guest-h-bar-how]) {
   color: var(--gh-bar-ink);
   font-family: var(--gh-font);
   font-weight: 500;
   font-size: 0.90625rem;
   padding-inline: 12px;
 }
-html:root #auth-landing-screen[data-guest-h] #landing-header :is([data-landing-sign-in], [data-guest-h-bar-how]):hover { background: var(--gh-bar-hover); }
-html:root #auth-landing-screen[data-guest-h] #landing-header [data-landing-sign-up] {
+html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] :is([data-landing-sign-in], [data-guest-h-bar-how]):hover { background: var(--gh-bar-hover); }
+html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] [data-landing-sign-up] {
   background: var(--gh-sun);
   color: var(--gh-sun-ink);
   font-family: var(--gh-font);
@@ -37525,8 +37525,8 @@ html:root #auth-landing-screen[data-guest-h] #landing-header [data-landing-sign-
   padding-inline: 16px;
   box-shadow: inset 0 0 0 1px var(--gh-sun-ink), 0 1px 0 var(--gh-sun-ink);
 }
-html:root #auth-landing-screen[data-guest-h] #landing-header [data-landing-sign-up]:hover { background: color-mix(in srgb, var(--gh-sun) 92%, var(--gh-sun-ink)); }
-html:root #auth-landing-screen[data-guest-h] #landing-header [data-guest-h-bar-how] { display: none; }
+html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] [data-landing-sign-up]:hover { background: color-mix(in srgb, var(--gh-sun) 92%, var(--gh-sun-ink)); }
+html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] [data-guest-h-bar-how] { display: none; }
 /* The search: a white field with its glyph and ⌘K; on a phone a glyph that opens it over the bar. */
 .gh-search { position: relative; display: none; align-items: center; min-width: 0; }
 .gh-search > input {
@@ -37556,36 +37556,36 @@ html:root #auth-landing-screen[data-guest-h] #landing-header [data-guest-h-bar-h
    magnifying glass, as on a phone, opens it over the bar. */
 @media (max-width: 959.98px) {
   /* Open, the field takes the row: no logotype, no buttons, its × to put it away. */
-  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-search-open] > :is(#landing-header-title, .gh-search-find, [data-landing-actions]) { display: none; }
-  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-search-open] .gh-search { display: flex; flex: 1 1 auto; max-width: none; margin-block: -6px; }
-  html:root #auth-landing-screen[data-guest-h] #landing-header .gh-search-key { display: none; }
-  html:root #auth-landing-screen[data-guest-h] #landing-header .gh-search-close { display: grid; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top][data-guest-search-open] > :is(#landing-header-title, .gh-search-find, [data-landing-actions]) { display: none; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top][data-guest-search-open] .gh-search { display: flex; flex: 1 1 auto; max-width: none; margin-block: -6px; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] .gh-search-key { display: none; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] .gh-search-close { display: grid; }
 }
 @media (max-width: 767.98px) {
-  html:root #auth-landing-screen[data-guest-h] #landing-header [data-landing-sign-in] { padding-inline: 8px; }
-  html:root #auth-landing-screen[data-guest-h] #landing-header [data-landing-sign-up] { padding-inline: 12px; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] [data-landing-sign-in] { padding-inline: 8px; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] [data-landing-sign-up] { padding-inline: 12px; }
 }
 @media (min-width: 768px) {
-  html:root body #auth-landing-screen[data-guest-h] #landing-header#landing-header.un-safe-top-extend {
+  html:root body #auth-landing-screen[data-guest-h] #landing-header[data-guest-top]#landing-header.un-safe-top-extend {
     min-height: 48px;
     padding-block: 0 !important;
     padding-inline: 0 24px;
     gap: 16px;
   }
-  html:root #auth-landing-screen[data-guest-h] #landing-header-title {
+  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] #landing-header-title {
     flex: 0 0 264px; box-sizing: border-box; padding-inline-start: 26px;
     display: flex; align-items: center;
   }
-  html:root #auth-landing-screen[data-guest-h] #landing-header [data-landing-actions] { gap: 8px; }
-  html:root #auth-landing-screen[data-guest-h] #landing-header .gh-search-find { margin-inline-start: auto; }
-  html:root #auth-landing-screen[data-guest-h] #landing-header :is([data-landing-sign-in], [data-guest-h-bar-how], [data-landing-sign-up]) { min-height: 36px; height: 36px; margin-block: 0; }
-  html:root #auth-landing-screen[data-guest-h] #landing-header [data-guest-h-bar-how] { display: inline-flex; align-items: center; }
-  html:root #auth-landing-screen[data-guest-h] #landing-header [data-landing-sign-up] { padding-inline: 18px; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] [data-landing-actions] { gap: 8px; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] .gh-search-find { margin-inline-start: auto; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] :is([data-landing-sign-in], [data-guest-h-bar-how], [data-landing-sign-up]) { min-height: 36px; height: 36px; margin-block: 0; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] [data-guest-h-bar-how] { display: inline-flex; align-items: center; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] [data-landing-sign-up] { padding-inline: 18px; }
 }
 @media (min-width: 960px) {
-  html:root #auth-landing-screen[data-guest-h] #landing-header .gh-search { display: flex; flex: 1 1 auto; max-width: 560px; }
-  html:root #auth-landing-screen[data-guest-h] #landing-header .gh-search-find { display: none; }
-  html:root #auth-landing-screen[data-guest-h] #landing-header [data-landing-actions] { margin-inline-start: auto; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] .gh-search { display: flex; flex: 1 1 auto; max-width: 560px; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] .gh-search-find { display: none; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] [data-landing-actions] { margin-inline-start: auto; }
 }
 
 /* THE PAGE: the menu and the column side by side, the footer across both. */
