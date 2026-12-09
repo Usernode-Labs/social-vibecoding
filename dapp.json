@@ -1663,7 +1663,7 @@
     {
       "name": "Landing tells the story and asks people to get started (first session; version H, 8 Dec 2026)",
       "path": "/?shot=anon#landing",
-      "expectSelector": "#auth-landing-screen:not(.hidden):has(#landing-header [data-landing-sign-in]:not(.hidden)) [data-guest-discover] [data-landing-story][data-guest-h-hero] h1",
+      "expectSelector": "#auth-landing-screen:not(.hidden):has(#landing-header [data-landing-sign-in]:not(.hidden)):has([data-guest-h-menu] [data-guest-h-corner-sign-in] + [data-guest-h-corner-sign-up]) [data-guest-discover] [data-landing-story][data-guest-h-hero] h1",
       "expectText": "Apps you build together",
       "allowConsoleErrors": true
     },

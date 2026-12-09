@@ -22,6 +22,8 @@ const SIGN_UP_FROM = Object.freeze([
   'hero',
   'header_sign_in',
   'header_sign_up',
+  'menu_sign_in',
+  'menu_sign_up',
   'join',
   'vote',
   'ask',
