@@ -300,7 +300,7 @@ test('ChangeRows: a change built for no request keeps today\'s empty states', ()
   assert.doesNotMatch(html, /dev-change-issue-pointer|Conversation lives on/);
 });
 
-test('a moving bar is the lit ink, a finished one green with its check, and AGENTS.md says a finished bar may be green', () => {
+test('a moving bar is the lit ink, a finished one green with its check, and the design rules say a finished bar may be green', () => {
   const css = read('public/css/app.css');
   assert.match(css, /\.dev-change-bar-fill\[data-state="moving"\],\n\.dev-change-gate\[data-done="false"\] \.dev-change-bar-fill\[data-state="done"\] \{ background: var\(--lit-ink\); \}/);
   assert.match(css, /\.dev-change-gate\[data-done="true"\] \.dev-change-bar-fill\[data-state="done"\] \{ background: var\(--state-ok\); \}/);
@@ -309,7 +309,7 @@ test('a moving bar is the lit ink, a finished one green with its check, and AGEN
   // The older viewer's 4:5 stage on a phone is gone with it: the one before
   // & after viewer (review-flow/shots-viewer.tsx) sizes its picture to the screen.
   assert.doesNotMatch(css, /\.dev-change-shots \.shots-stage/);
-  assert.match(read('AGENTS.md'), /A finished progress bar may be green \(`--state-ok`/);
+  assert.match(read('docs/agents/interface-design.md'), /A finished progress bar may be green \(`--state-ok`/);
 });
 
 // #6419: the real Votes card is the only one, so `data-change-gate` always

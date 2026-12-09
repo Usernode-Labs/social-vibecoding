@@ -1,0 +1,341 @@
+# Where things are on screen
+
+This is the map of the platform's screens for coding agents: the bars and
+the sidebar, All workshop threads, Home, the Communities page, Needs you, a
+project's places and its Workshop, a request's page, making a project and
+invite links, each with the file that draws it. Read it before you change
+any of them. The rules about communities, channels, membership and audience
+are in `AGENTS.md` ("Communities own projects"), which every session loads.
+
+- **The phone's bar is Home · Communities · Messages · You, and the
+  desktop sidebar draws the same order, then Recents and You** (one order on
+  every layout since the phone review of 23 Nov 2026; One Home, #6361; the
+  Communities tab came back on 18 Nov 2026). **The Homeroom bot tab left
+  both bars on 1 Dec 2026** (it had one since #6019; `#platform-tab-ai` is
+  retired): the bot's chat is not a row of Messages and is never drawn on
+  the Messages screen, and its page, **All workshop threads**
+  (`#homeroom-bot`, `#ai-screen`, `frontend/src/features/ai/`, its head and
+  the header named so), is a page under Communities: the Communities tab is
+  lit on it and on a topic opened from it (`App._isBotTopic` publishes
+  `ai`, which `tab-bar.tsx` lights as Communities), its header's arrow and
+  the lit tab go up to `#communities`, and the bot conversation's unread
+  count rides Communities' grey count (`#platform-tabs-badge-communities`).
+  It is reached from the Communities page's All workshop threads card and
+  the Workshop switcher's All projects; every old door (`#homeroom-bot…`,
+  `/thread/<id>`, `/new`, `/request/…`, a bell row, Ask Homeroom bot)
+  lands there as before (`features/ai/door.ts`), and New chat stays in its
+  head and in each project's Workshop. It is the new Workshop's list for
+  everyone, scoped to all your threads (`lists.tsx` `AiCards`): one head
+  card, pinned from 768px on a strip of the page's ground and scrolling away
+  on a phone (the project picker, then **New chat** at the end of its line;
+  the search, which finds messages too and takes ⌘K, and **Filters**: a kind
+  and who it is assigned to, `filters-menu.tsx`, narrowing every card; no
+  counts), then the Workshop's four cards, what is open kept under the page's
+  own key (`open-cards.ts` `botTabCards`). The cards keep the bands' sheet
+  names (`open`, `others`, `busy`, `live`), which checks select on.
+  **Both lists are drawn by one component with one set of rules**
+  (the rule is in `AGENTS.md`, "Communities own projects").
+  Needs you is what asks you (a vote you can still cast, a plan, a reply, a
+  fix) and what is yours (filed or claimed) that nobody started or that
+  stalled with the move yours ("Take a look"), new since your visit first,
+  then newest, held still under the pointer. Waiting on someone is what
+  waits on another person ("N waiting on @jo", "N not started", "N not
+  moving"). In progress is being made, waiting for approval (a vote you cast
+  or that is not yours to cast, "Up for a vote · 2/3") and almost live
+  ("Merging in a few minutes" while main is re-run), a row that moved since
+  your visit on top. Done with nothing live this week says "None this week ·
+  N before". On the tab Done is the Workshop's Done (1 Dec 2026,
+  `dev-board/list/done-weeks.tsx` `DoneWeeks`): this week's rows, one Show
+  more, then a row a week before it (`GET /api/ai/history/weeks`, filed by
+  Monday UTC), each opening that week's page across every project
+  (`#homeroom-bot/week/<Monday>`, `features/ai/week-page.tsx` on
+  `week-pages.tsx` `WeekTop`), and All earlier weeks the list of them
+  (`#homeroom-bot/weeks`). A search, a filter or `#homeroom-bot/history`
+  keeps History's run.
+  Then from 768px a column beside them
+  holding one private thread or a new chat, alone under its own head; on a
+  phone the two are one drawer, Messages' own strip (`phone-drawer.tsx`):
+  the list the whole screen, under the page's plain header, and a thread or a
+  new chat slid in from its right, never an empty level.
+  **Every conversation with the bot is a thread (14 Nov 2026): there is no
+  Main Chat**, the one mixed stream the chat used to open on, and nothing is
+  sent outside a thread. The chat is mounted threads only
+  (`EmbeddedConversation threadsOnly`, `store.ts` `loadThreadsOnly`): the
+  conversation's own stream is never read, drawn or marked read; a thread
+  marks itself read when it is drawn, its row carries its own new mark, and
+  the Communities tab's count carries the conversation's `unreadCount`,
+  which the server counts across threads. Every way into the chat (an address, a bell row, a
+  door that asks Homeroom bot) lands there through `features/ai/door.ts`,
+  and opens the thread it is about (`lib/thread-about.ts` for a change), a
+  project's first-version thread, or a new chat set to its project, with
+  the item it carried attached in the new chat's box
+  (`messages/new-chat-carry.ts`); `#messages/<the bot's chat>` is swapped
+  for `/thread/<id>`, or for the old `#homeroom-bot/main`. That address and
+  `#homeroom-bot/main/m/<id>` still land: `features/ai/where.ts` asks
+  `GET /api/ai/where` which thread, and rewrites the address in place to
+  the person's "Earlier chat" (their old Main Chat messages, one private
+  thread), the thread a message is in, or a new chat. A request, a change
+  or a decision opens in the column through the side panel, or on its own
+  page, never in the drawer. What the column shows is one state
+  (`features/ai/column.ts`: a private thread, a new chat, or a page), which
+  the lit row and the address (`#homeroom-bot/request/<slug>/<n>` and the
+  like) read; every row opens its own place, a ▷ plan row its request's
+  page. A request's news is on the request's page, its thread, where
+  Homeroom bot's plan is drawn for everyone and any member may press Build
+  it, paid from their own week. A thread of the chat is only a private one,
+  which the page lists, which says "Only you can see this thread", and
+  which can be done (Mark done, or asking the bot) and reopened: one from
+  New chat, one the bot opened (a hello, a project's first version, an
+  answer), one about a request or a change, or a captured screen's.
+  Earlier chat and a project's first version are named by what they are
+  (`private-threads.js` `kindTitle`: "Earlier chat", "Plant Pal, first
+  version"), on the row, in History and in the open thread's head
+  (`private-thread-bar.tsx` `serverThreadName`), never by their first
+  words. A first version's plan and activity cards are replies of its
+  thread, which reads them as the stream they were (`planLayout`).
+  A new chat has no address of its own (it is the bare tab's), and a link
+  runs the router twice, on popstate and then hashchange: `door.ts`
+  `askBotClose` drops the second pass of a link to `#homeroom-bot/new…`
+  (`isNewChatEcho`), which would otherwise close what the first opened.
+  New chat opens "What do you want to do?" (`messages/new-thread.tsx`) with
+  its project already set: the one chip picked on the page, else the
+  project page the person last left (`workshop/community-scope.ts`), else
+  Any project; nothing is saved until the first message, which makes the
+  thread. It also has an address, `#homeroom-bot/new`, which may name the
+  project and who works on the thread (`?project=<slug>&with=claude-code` or
+  `chatgpt`; `features/ai/door.ts` `botNewAddress`). Who works on it is a
+  second chip beside the project's (`features/messages/thread-builder.tsx`):
+  Homeroom bot, or the person's own Claude Code or ChatGPT, for which nothing
+  is sent or made here. The send opens that product with the person's own
+  words in the link, after the connector steps when it has no connection. A
+  project's Workshop has the same door: the second row of its Your work
+  card, "New chat about <project>" (`dev-board/workshop/your-work.tsx`), and
+  for somebody who has made nothing there yet the three builders in Your
+  work's place (`dev-board/workshop/first-change.tsx`).
+  **Home is the page of apps and of the communities to join (One Home,
+  #6361).** Its sections are **Pinned apps** (`app_favorites`: a tile opens
+  the app; hidden until the first pin), Challenges as a sideways row, then
+  **Open apps** (the public directory, version H: **Featured**, what an
+  admin featured, as rows on the page, then More apps a page at a time,
+  `features/home/open-apps.tsx`, which the signed-out Home draws too; the
+  Communities page still draws it as Communities to join, `features/home/communities-to-join.tsx`). Home lists none of the
+  communities you are in; its search still finds them
+  (`#home-communities-section`, `HomeCommunityMatches` in
+  `features/home/pinned-communities.tsx`, hidden until something is typed).
+  **Your communities are the Communities tab's page** (`#communities`,
+  `#communities-screen`, `features/communities/index.tsx`,
+  `App.navigateToCommunities`; the tab's key is still `workshop`): **Pinned**
+  (`home_community_pins`, `services/home-pins.js`, `/api/me/home-pins`: a
+  tile opens the hub), then **Joined** (the ones you are in and have not
+  pinned; Edit lets each be pinned), New community, which starts a project,
+  and Communities to join. Above Pinned, **All communities** is two of
+  the task lists' cards shut, as doors (`features/communities/all-cards.tsx`,
+  `ListCard` with `href`; side by side from 768px, stacked on a phone):
+  **Needs you**, which opens `#needs` and counts what that page lists (its
+  feed, `readNeedsFeed`, the decisions owed to you), and **All workshop
+  threads**, which opens `#homeroom-bot` and counts what its cards hold, by
+  the page's own reads and rules (`features/ai/tally.ts` `threadsTally`:
+  need you, running, waiting, done this week). The two Needs you numbers
+  can differ: the page's own Needs you also holds your work nobody started,
+  plans and replies. The two pins are separate acts
+  and neither joins: you may pin what you have not joined. Joining pins the
+  community (`communities.join`); leaving unpins it and keeps the app's
+  pin. Signed out, the landing is the guest's Home, its pins kept on the
+  device (`features/guest/device-pins.ts`) and moved to the account at
+  sign-in (`POST /api/me/home-pins/import`). Who hears about a project's
+  votes and merges is `app_stakes` (members who pinned its app or its
+  community), not every favorite. Discover's screen is gone: its addresses
+  are rewritten in place by the router, `#apps` to Home and `#apps/<slug>`
+  to that project's hub; `#workshop` is rewritten to `#communities`, and
+  `#communities?ws=needs` to `#needs`. A Home
+  card's "Go to community" opens the hub (`Home.openHub`), and "All
+  communities" anywhere (the switcher, the lit tab's last step) is the
+  Communities page (`goToCommunity(null)`, `openCommunitiesPage` in
+  `features/workshop/community-scope.ts`). The tab is a plain door to that
+  page on both bars, lit there and on a community's own page. The markup
+  keeps the old sidebar order (Home, AI, Messages, Communities) for the
+  declared checks; app.css draws every layout in the one order with `order`,
+  and `tab-bar.tsx` hands screen readers and the Tab key that order.
+  **Needs you** (`#needs`, `features/workshop/index.tsx`, the
+  `#workshop-screen` root) is a page under Home, its header's arrow up to
+  it: every decision owed across your projects
+  (`GET /api/workshop/needs-feed`), drawn by the review flow. The vote
+  digest opens it.
+  Under 768px the header's name and ⌄ open **Your communities**
+  (`features/workshop/community-switcher.tsx`, scope in
+  `community-scope.ts`). From 768px the rail is a 212px sidebar of rows
+  (`features/nav/sidebar-rows.ts`) under one **Recents** heading: the
+  communities pinned to its top (`rail-pinned.tsx`), then your five most
+  recent, each kept where it first arrived (`rail-communities.tsx`); each
+  row's pin, before its count, keeps it at the top, and the header's name
+  is only a name. **A sidebar pin is the account's**
+  (`community_pins`, `services/community-pins.js`,
+  `/api/me/community-pins`), apart from Home's: a member's only, ten at
+  most, gone when they leave, made from a community's row (its pin, or
+  right-click), the hub's ⋯ or a Pinned apps tile dropped on the sidebar
+  (`features/nav/pin-actions.ts`), and never one of the five. A project's page wears its community's colour
+  (`lib/community-color.ts`: dapp.json's `icon.color`, else read off the
+  icon) and is navigated by one list of **places**
+  (`features/dev-board/workshop/project-places.tsx`): **Hub** (who it is
+  for and who was active this week, the actions, hearts and plays
+  (`features/popularity/`: how many times the app was played, one per
+  person per day, and how many accounts gave it a heart, with the heart to
+  give one), For you: votes owed, your work and the chat's last line, then
+  Recently live; no charts),
+  **Needs you** and **Workshop**, a line, then **Channels** (**#general**)
+  under its heading; a topic's channel is reached from the Hub's Topics card
+  and its own address. Place keys are
+  `status`, `needs`, `workshop`, `discussion` (#general) and `c:<handle>`
+  (`places.ts`); a channel has its own address, `#app/<slug>/dev/c/<handle>`.
+  Above Hub, the list's first row is **App**, the project's own app
+  (Homeroom's community has none: the platform is its app). On a phone the
+  Hub's rows are the way to the places (For you's Needs you, Workshop and
+  #general, then a Topics card, `hub-cards.tsx`): no drawer lists them beside
+  the page since 3 Nov 2026. The header's left button goes back to Home from
+  the Hub, and up to the Hub from any other place
+  (`features/nav-drawer/header-drawer.tsx`); where that header is off, a
+  tray behind the place bar names where you are (`place-bar.tsx`,
+  `places-tray.tsx`); from 768px it nests under the community's row in the
+  sidebar (`rail-communities.tsx`, `rail-nest.tsx`), and the page publishes
+  where it is for it (`place-store.ts`). While an app runs in a
+  kept frame its App row carries the green still-open dot, and that
+  community keeps its row and its App row in the sidebar until the frame
+  goes (`features/app-frame/live-apps.tsx`). **The Workshop** is its
+  list, everyone's since 1 Dec 2026 (an experiment behind a Settings ›
+  Experimental switch from 30 Nov). The old Workshop, its front page,
+  All items as a page under it and its `?newWorkshop=0` escape hatch were
+  removed on 9 Dec 2026, with their code (`lib/new-workshop.ts`,
+  `AppView._newWorkshop`, `workshop/front-page.tsx`) and the declared checks
+  that pinned them: nothing reads `newWorkshop` any more. The Workshop place
+  draws All items
+  (`AppView._canonicalPlace` sends `workshop` to `all`) with no way back and
+  as its List by default, each section a card with a peek
+  (`features/dev-board/list/list-card.tsx`, `open-cards.ts`; its line's
+  facts drawn as a bar of matching parts, Done's as this week's days; its
+  pictures a deck of up to eight, a solitaire cascade), every row a
+  picture row (`AppView._briefPicture`; its glyph where it has no picture,
+  `features/ai/glyph-tile.tsx`), Done this week's rows with one Show more
+  and then the earlier weeks, each opening its week's page (`done-weeks.tsx`),
+  and the filters' Yours as the one switch for your own work, which narrows
+  the cards and leaves them as they were. Its cards are All workshop threads' own
+  (`TaskCards`, the same rules): its search also lists what was said in the
+  project's threads (`list/project-search.ts`,
+  `GET /api/apps/:slug/message-search`), its Filters add that page's kinds, a
+  search with no match anywhere is one note, a failed read that page's card
+  with Try again, and an archived session is a picture row. It reads two
+  ways, the viewer's choice and kept in their browser: **List**, the cards,
+  or **Board**, the four columns (`features/dev-board/card/dev-kanban.tsx`), which a
+  board link (`#app/<slug>/board`, `?view=kanban`, `?ws=all`) opens for
+  that visit. The list marks what is
+  new since your last visit to THAT project's list (1 Dec 2026) as the tab
+  marks its own, with that page's code: a dot on each new row, the new rows
+  first under the accent line ("New since 9:40"), "2 new" on a card's tag.
+  A visit is kept per person per place on the server
+  (`services/ai-visits.js` `scopeOf`: `'tab'`, or `'workshop:<app id>'`),
+  read and told by that page's own hook (`features/ai/use-visit.ts`, `app`);
+  what counts as new is `features/dev-board/list/visit-marks.ts`, and the
+  tab's own visits are untouched. The list's switch, at the far end of
+  its filters' line (`features/dev-board/list/list-switch.tsx`), opens Your
+  communities in its list mode: a pick opens that community's list, and All
+  projects is All workshop threads. A **topic** is a
+  channel and a category at once: an entry of dapp.json's `topics`,
+  reconciled into `app_category_registry` (origin `'topic'`) when a change
+  merges, its channel a `'category'` thread; a new topic, a rename, a merge
+  or an archive is a proposal (Settings & rules › Topics). A project's
+  channel lives on its page (what Homeroom may write there: `AGENTS.md`,
+  "Communities own projects"). No screen draws the app notices since the
+  Workshop's "Lately in this project" panel was removed, and
+  `migrate.clearAutomatedChannelLines` cleared the channel lines written
+  before. A
+  bare link to a project's page, `/app/<slug>/workshop` (a cold load, or
+  `#app/<slug>/workshop` followed), opens its **Workshop**
+  (`App._linkOpensWorkshop`); `?ws=<place>` names any other place. A door
+  to a project's hub (a link that says so) calls `AppView._landOnHub(slug)`
+  first, so it opens on the hub; every door or switch that names its place
+  goes through `AppView._landOnTab`, and the router takes that decision
+  over the link's (`_takePlaceDecision`). A switch is not a door: the
+  header's ⌄ menu opens the other community on the place you were on when
+  it has it, else its hub (`landKeepingPlace` in `place-store.ts`); the
+  Communities page's tiles are doors to the hub, and the Communities tab is
+  a door to that page, which resumes nothing.
+  Back, Forward and a reload are not doors either: the page reopens on the
+  place its history entry names, read fresh when it mounts. A request's
+  "‹" chip names where its press goes: a step Back to the place the page
+  was left on, else the Workshop its link opens.
+- **One page per thread (1 Nov 2026): a change built for a request lives on
+  the request's page.** When a request leads a change's thread
+  (`threads.lead = 'request'`), the change has no page of its own: its
+  addresses (`dev/changes/<N>`, `dev/proposals/<id>`, `dev/shared/<id>`)
+  land on the request's page, scrolled to its section with its Votes card in
+  view (`AppView._renderTopicSubView` and `openTopicInPanel` ask
+  `GET /api/apps/:slug/threads/change/:id`, `services/threads.js`
+  `requestHome`). The change's section carries what its page
+  had: its status pill and ⋯ on its line, its summary, a small before and
+  after whose Expand opens its viewer, and the sheets its ⋯ opens
+  (`features/dev-board/topic/thread-changes.tsx`, `ChangeSheets`).
+  Competing changes fold under their ballot, which is the one way to vote
+  on them; a change for several requests is on the first one's page and the
+  others say where. The request's stream is the thread's one discussion:
+  its changes' replies and what happened to them are read with it
+  (`routes/chat.js` selectStream), each tagged with its change; a new reply
+  there goes to the request. A change with no request keeps its own page.
+  **How it got here** (15 Nov 2026) is the thread's big events down a line:
+  asked, planned, built, tested, then where it stands, which is the standing
+  the server worded (`features/dev-board/topic/rail-model.ts`, drawn by
+  `thread-rail.tsx` into the shell's `#gc-thread-rail`). A wide page stands
+  it beside the root post and the replies, each a card; a narrow page, a
+  side panel, or a page with the reader open keeps one column, the rail
+  between the post and the replies with its earlier steps folded into a
+  pile. A step's link opens what the page already has (the reader, a
+  change's details, its section).
+- **A project is created FOR someone, and on screen that is a private
+  community.** Create opens "What do you want to make?"
+  (`frontend/src/features/first-session/make.tsx`, the first session's own
+  screen), which asks what it should do and what to call it, or imports a
+  GitHub repo in place (`import-repo.tsx`), and makes a private community
+  with nobody invited yet; inviting comes next, on its made screen. The
+  create dialog that asked who it is for and who approves is retired: those
+  are the project's own levers afterwards (Invite, and "Who can see & change
+  it"). The approval rule is the one thing Make it says before it makes:
+  one line under the two answers, "Who can change it: You or the group",
+  whose Change offers the four presets (`who-decides/make-rule.tsx`); a
+  pick goes out as the new project's `governance` block, and the invite
+  sheet after it says nothing about the rule. `POST /api/apps` still takes `audience`, a private
+  community's `invitees` and the approval rule as dapp.json's own
+  `governance` block (`src/services/create-options.js`) for any other
+  caller; the rule is written into the new repository's dapp.json by the
+  template, so it is votable later like any other line there, and an
+  import's own dapp.json decides instead. A new project starts on the You
+  or the group preset (#4666, `src/services/governance-rules.js`: the
+  creator's yes, or the group's time-&-majority vote); a change to who
+  decides always goes by that rule, whatever preset a project picks. Every project uses an app slot
+  whatever its audience: each one is a real container and database.
+- **A project grows by two levers** (its audience is derived, never stored:
+  `AGENTS.md`, "Communities own projects"): Invite makes Just you a Private
+  community, and "Make it public" (the hero's, on a just-you project) or
+  "Who can see & change it" (the hero's ⋯, the rule line's Rules;
+  `features/dialogs/who-decides.tsx`) opens the PR
+  (`POST /api/apps/:slug/visibility-pr`, or `/who-decides-pr`, which also
+  carries the approval rule), which applies once it merges.
+- **An invite link grants what its maker could grant.** `/invite/<token>`
+  (`services/community-invites.js`, the "Communities, stage 6" block of
+  `schema.sql`) is made by any member from the logo menu's "Invite to
+  community" pane: no end date and no limit of people unless they choose
+  one, and revocable. The leaked-link guard (`GUARD` in that service)
+  counts joins through one link over a rolling 24 hours: at 20 its maker is
+  told once, with Turn off; at 100 the link pauses (`paused_at`), new joins
+  are refused and queued ones still apply, until its maker opens it again.
+  On a project where building is by invitation it is the
+  collaborator invite, accepted; anywhere else it is membership. One SQL
+  function, `apply_community_invite()`, applies it, both on the spot and from
+  the trigger that runs when an account is let in, so a person without
+  platform access is QUEUED and joins on release, however that happens. The
+  page carries the token in an HttpOnly cookie, so signing up or in from it
+  follows the link server-side (`redeemCarried` in `routes/auth.js`). The
+  invite tree (`users.admitted_by`, `invite_generation`; 10 skips for
+  generation 0, none after it, so invites do not chain) is ON unless an admin
+  switches it off in Admin → Waitlist (the `invite_tree_enabled` platform
+  setting, read through a 10-second cache). Only a release by hand
+  (`grantPlatformAccess(…, { manualRelease: true })` on an account without
+  access) makes generation 0; existing accounts, activation codes, genesis
+  wallets and an admin's link's invitees get no skips.
