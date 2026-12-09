@@ -38426,6 +38426,121 @@ html:root.dark :is(.gh-ds-yes:not(.is-on), .gh-ds-no, .gh-dc-votes > span:not(.i
 :where(html[data-motion="reduce"]) .gh-sparkle, :where(html[data-motion="reduce"]) .gh-ds-spin, :where(html[data-motion="reduce"]) .gh-ds-ghost > span, :where(html[data-motion="reduce"]) .gh-demo-words, :where(html[data-motion="reduce"]) .gh-ds-scene { animation: none; }
 :where(html[data-motion="reduce"]) .gh-ds-fx, :where(html[data-motion="reduce"]) .gh-ds-out, :where(html[data-motion="reduce"]) .gh-ds-pop, :where(html[data-motion="reduce"]) .gh-ds-type, :where(html[data-motion="reduce"]) .gh-bc, :where(html[data-motion="reduce"]) .gh-bc *, :where(html[data-motion="reduce"]) .gh-ds-bar > span, :where(html[data-motion="reduce"]) .gh-ds-vs > *, :where(html[data-motion="reduce"]) .gh-dc-dot { transition: none; }
 
+/* ── THE SIGNED-OUT PROJECT PAGE, VERSION H (9 Dec 2026) ───────────────────
+   A public project's page for a visitor (features/guest/guest-project.tsx)
+   in the signed-out Home's version H (docs/superpowers/specs/2026-12-09-
+   signed-out-project-page-h-design.md). Under the landing it stands in H's
+   frame (guest-project-page.tsx: THE SIGNED-OUT HOME, VERSION H above draws
+   the bar, the menu and the footer); in "See what visitors see"
+   (visitor-view.tsx) it stands alone on the same ground. Its root carries
+   [data-guest-h-project] wherever it is drawn, and the project's colour as
+   --ghp-color, which is kept only behind the card's picture: the card is
+   white on the cream, its name in the serif, Open the sun pill, Join and
+   Share white on the ink outline; every section a white card under a serif
+   heading in sentence case.
+   EVERY VALUE IS A TOKEN, --ghp-*, declared once for light and once for
+   dark; the dark inks are the shell's --dark-* ones (THE DARK INK CEILING). */
+html:root [data-guest-h-project], html:root [data-ghp-ground] {
+  --ghp-card: #ffffff;
+  --ghp-edge: 0 0 0 1px rgb(18 26 14 / 0.08), 0 1px 2px rgb(18 26 14 / 0.05), 0 12px 26px -18px rgb(18 40 70 / 0.3);
+  --ghp-ink: #15140f;
+  --ghp-mut: #5f5e55;
+  --ghp-line: rgb(21 20 15 / 0.09);
+  --ghp-row: #fbfaf1;
+  --ghp-sun: #ffee6f;
+  --ghp-sun-ink: #15140f;
+  --ghp-pill-line: #121a0e;
+  --ghp-white: #ffffff;
+  --ghp-white-ink: #121a0e;
+  --ghp-more-bg: #15140f;
+  --ghp-more-ink: #fffeea;
+  --ghp-serif: 'Source Serif 4', Georgia, 'Times New Roman', serif;
+  --ghp-ground: #fffeea;
+}
+html:root.dark [data-guest-h-project], html:root.dark [data-ghp-ground] {
+  --ghp-card: #1d1d25;
+  --ghp-edge: 0 0 0 1px rgb(255 254 234 / 0.1), 0 12px 26px -18px rgb(0 0 0 / 0.75);
+  --ghp-ink: var(--dark-cream-ink);
+  --ghp-mut: rgb(255 254 234 / 0.66);
+  --ghp-line: rgb(255 254 234 / 0.1);
+  --ghp-row: rgb(255 254 234 / 0.04);
+  --ghp-sun: var(--dark-sun);
+  --ghp-sun-ink: #15140f;
+  --ghp-pill-line: #121a0e;
+  --ghp-white: #262731;
+  --ghp-white-ink: var(--dark-cream-ink);
+  --ghp-more-bg: var(--dark-cream-fill);
+  --ghp-more-ink: #15140f;
+  --ghp-ground: #131318;
+}
+/* "See what visitors see": the page on H's ground. */
+html:root [data-ghp-ground] { background: var(--ghp-ground); }
+html:root [data-guest-h-project] { color: var(--ghp-ink); }
+/* In H's column the column's gutter is the page's: no padding of its own. */
+html:root .gh-col > [data-guest-h-project] { padding: 0; }
+
+/* THE PROJECT CARD: white on the cream, the project's colour behind its picture. */
+html:root [data-guest-h-project] [data-project-card="guest"] {
+  background: var(--ghp-card) !important;
+  color: var(--ghp-ink);
+  box-shadow: var(--ghp-edge);
+}
+html:root [data-guest-h-project] [data-project-card="guest"] [data-project-preview] { background: var(--ghp-color); }
+html:root [data-guest-h-project] [data-project-card="guest"] [data-project-card-name] {
+  font-family: var(--ghp-serif); font-weight: 460; letter-spacing: -0.02em; color: var(--ghp-ink);
+}
+html:root [data-guest-h-project] [data-project-card="guest"] [data-project-card-description] { color: var(--ghp-mut); }
+html:root [data-guest-h-project] :is([data-guest-people], [data-guest-needs-account]) { color: var(--ghp-mut); }
+html:root [data-guest-h-project] [data-guest-people] b { color: var(--ghp-ink); }
+/* Open (or Sign up to open), and the other sun buttons on the page: H's sun pill on its ink outline. */
+html:root [data-guest-h-project] :is([data-project-card-actions] > :first-child, [data-guest-made-join], [data-guest-change-join]) {
+  background: var(--ghp-sun);
+  color: var(--ghp-sun-ink);
+  box-shadow: inset 0 0 0 1px var(--ghp-pill-line), 0 2px 0 var(--ghp-pill-line);
+}
+/* Join and Share: white on the same outline. */
+html:root [data-guest-h-project] :is([data-guest-join-project], [data-guest-share]) {
+  background: var(--ghp-white);
+  color: var(--ghp-white-ink);
+  box-shadow: inset 0 0 0 1px var(--ghp-pill-line), 0 2px 0 var(--ghp-pill-line);
+}
+html:root [data-guest-h-project] :is([data-project-card-actions] > *, [data-guest-made-join], [data-guest-change-join]) {
+  transition: transform 0.2s cubic-bezier(0.3, 1.5, 0.5, 1), box-shadow 0.2s;
+}
+html:root [data-guest-h-project] :is([data-project-card-actions] > *, [data-guest-made-join], [data-guest-change-join]):hover {
+  transform: translateY(-1px);
+  box-shadow: inset 0 0 0 1px var(--ghp-pill-line), 0 3px 0 var(--ghp-pill-line);
+}
+html:root [data-guest-h-project] :is([data-project-card-actions] > *, [data-guest-made-join], [data-guest-change-join]):active {
+  transform: translateY(1px);
+  box-shadow: inset 0 0 0 1px var(--ghp-pill-line);
+}
+@media (prefers-reduced-motion: reduce) {
+  html:root [data-guest-h-project] :is([data-project-card-actions] > *, [data-guest-made-join], [data-guest-change-join]) { transition: none; }
+  html:root [data-guest-h-project] :is([data-project-card-actions] > *, [data-guest-made-join], [data-guest-change-join]):hover { transform: none; }
+}
+html:root:where([data-motion="reduce"]) [data-guest-h-project] :is([data-project-card-actions] > *, [data-guest-made-join], [data-guest-change-join]) { transition: none; }
+html:root:where([data-motion="reduce"]) [data-guest-h-project] :is([data-project-card-actions] > *, [data-guest-made-join], [data-guest-change-join]):hover { transform: none; }
+
+/* THE SECTIONS: white cards on the cream, each under a serif heading. */
+html:root [data-guest-h-project] :is(.rounded-\[20px\], [data-ws-hub-discussion]) {
+  background: var(--ghp-card);
+  box-shadow: var(--ghp-edge);
+}
+/* The Discussion's title: its own rule names #dev-workshop in an :is(), so this one does too. */
+html:root [data-guest-h-project] :is(h2.uppercase, :is(#dev-workshop, [data-discussion-host]) .dev-ws-hub-discussion .dev-ws-hub-discussion-head > .dev-ws-hub-discussion-title) {
+  font-family: var(--ghp-serif); font-weight: 460; font-size: 1.375rem; line-height: 1.2;
+  letter-spacing: -0.015em; text-transform: none; color: var(--ghp-ink);
+}
+html:root [data-guest-h-project] [data-guest-made] h2 {
+  font-family: var(--ghp-serif); font-weight: 460; font-size: 1.25rem; line-height: 1.25; letter-spacing: -0.01em; color: var(--ghp-ink);
+}
+html:root [data-guest-h-project] [data-ghp-link] { color: var(--ghp-ink); text-decoration: underline; text-underline-offset: 3px; }
+/* A list's closing row: the row's own plane, its words and chevron in ink, its count an ink pill. */
+html:root [data-guest-h-project] :is([data-guest-votes-more], [data-guest-live-more]) { background: var(--ghp-row); color: var(--ghp-ink); }
+html:root [data-guest-h-project] :is([data-guest-votes-more], [data-guest-live-more]) > :is(span, svg) { color: var(--ghp-ink); }
+html:root [data-guest-h-project] :is([data-guest-votes-more], [data-guest-live-more]) > [data-ghp-more-pill] { background: var(--ghp-more-bg); color: var(--ghp-more-ink); }
+
 /* ── H'S GROUND ON EVERY SIGNED-IN SCREEN ──────────────────────────────────
    The bar and the see-through menu stand on one wall: the cream (or the
    dark's #131318) with H's five washes and two grains, the same as Home's.

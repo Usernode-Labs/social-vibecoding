@@ -49,7 +49,7 @@
  * here (`onIntent`).
  */
 
-import { useEffect, useState } from 'react';
+import { type CSSProperties, useEffect, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { SectionHeader } from '@/components/ui/grouped-list';
@@ -394,7 +394,7 @@ export function GuestProject({ app, onIntent, onOpenInside, onShare, onAllCommun
 
   if (openVote) {
     return (
-      <div data-guest-project={app.slug} className="mx-auto flex w-full max-w-3xl flex-col px-4 pb-10 pt-4">
+      <div data-guest-project={app.slug} data-guest-h-project="" className="mx-auto flex w-full max-w-3xl flex-col px-4 pb-10 pt-4" style={{ '--ghp-color': color } as CSSProperties}>
         <GuestChange vote={openVote} app={app} signedIn={signedIn} onBack={() => setOpened(null)} onIntent={onIntent} />
       </div>
     );
@@ -477,7 +477,7 @@ export function GuestProject({ app, onIntent, onOpenInside, onShare, onAllCommun
   );
 
   return (
-    <div data-guest-project={app.slug} className="mx-auto flex w-full flex-col px-4 pb-10 pt-4">
+    <div data-guest-project={app.slug} data-guest-h-project="" className="mx-auto flex w-full flex-col px-4 pb-10 pt-4" style={{ '--ghp-color': color } as CSSProperties}>
       <button
         type="button"
         data-guest-all-communities=""
@@ -558,7 +558,7 @@ export function GuestProject({ app, onIntent, onOpenInside, onShare, onAllCommun
           <div className="flex items-center justify-between gap-2 px-1 pb-2">
             <SectionHeader className="p-0">{t('auth:guest.project.upForVoteCount', { count: voteCount })}</SectionHeader>
             {!allVotes && votes.length > VOTES_SHOWN ? (
-              <button type="button" data-guest-votes-all="" className="un-touch-target text-[15px] font-semibold text-violet-700 dark:text-violet-300" onClick={() => setAllVotes(true)}>
+              <button type="button" data-guest-votes-all="" data-ghp-link="" className="un-touch-target text-[15px] font-semibold text-violet-700 dark:text-violet-300" onClick={() => setAllVotes(true)}>
                 {t('auth:guest.project.seeAllCount', { count: voteCount })}
               </button>
             ) : null}
@@ -577,12 +577,12 @@ export function GuestProject({ app, onIntent, onOpenInside, onShare, onAllCommun
             {votesMore ? (
               allVotes || votes.length <= VOTES_SHOWN ? (
                 <div data-guest-votes-more="" className={MORE_ROW}>
-                  <span className={MORE_PILL}>{t('auth:guest.project.morePill', { count: votesMore })}</span>
+                  <span data-ghp-more-pill="" className={MORE_PILL}>{t('auth:guest.project.morePill', { count: votesMore })}</span>
                   <span className="flex-1 text-[15px] font-semibold text-zinc-700 dark:text-zinc-300">{t('auth:guest.project.moreVotes', { count: votesMore })}</span>
                 </div>
               ) : (
                 <button type="button" data-guest-votes-more="" className={MORE_ROW} onClick={() => setAllVotes(true)}>
-                  <span className={MORE_PILL}>{t('auth:guest.project.morePill', { count: votesMore })}</span>
+                  <span data-ghp-more-pill="" className={MORE_PILL}>{t('auth:guest.project.morePill', { count: votesMore })}</span>
                   <span className="flex-1 text-[15px] font-semibold text-violet-700 dark:text-violet-300">{t('auth:guest.project.moreVotes', { count: votesMore })}</span>
                   <ChevronRightIcon className="h-[18px] w-[18px] text-violet-700 dark:text-violet-300" aria-hidden="true" />
                 </button>
@@ -597,7 +597,7 @@ export function GuestProject({ app, onIntent, onOpenInside, onShare, onAllCommun
           <div className="flex items-center justify-between gap-2 px-1 pb-2">
             <SectionHeader className="p-0">{t('auth:guest.project.recentlyLive')}</SectionHeader>
             {!allLive && merged.length > LIVE_SHOWN ? (
-              <button type="button" data-guest-live-all="" className="un-touch-target text-[15px] font-semibold text-violet-700 dark:text-violet-300" onClick={() => setAllLive(true)}>
+              <button type="button" data-guest-live-all="" data-ghp-link="" className="un-touch-target text-[15px] font-semibold text-violet-700 dark:text-violet-300" onClick={() => setAllLive(true)}>
                 {t('auth:guest.project.seeAll')}
               </button>
             ) : null}
@@ -621,13 +621,13 @@ export function GuestProject({ app, onIntent, onOpenInside, onShare, onAllCommun
             {liveMore ? (
               !allLive && merged.length > LIVE_SHOWN ? (
                 <button type="button" data-guest-live-more="" className={MORE_ROW} onClick={() => setAllLive(true)}>
-                  <span className={MORE_PILL}>{t('auth:guest.project.morePill', { count: liveMore })}</span>
+                  <span data-ghp-more-pill="" className={MORE_PILL}>{t('auth:guest.project.morePill', { count: liveMore })}</span>
                   <span className="flex-1 text-[15px] font-semibold text-violet-700 dark:text-violet-300">{t('auth:guest.project.moreLive', { count: liveMore })}</span>
                   <ChevronRightIcon className="h-[18px] w-[18px] text-violet-700 dark:text-violet-300" aria-hidden="true" />
                 </button>
               ) : (
                 <div data-guest-live-more="" className={MORE_ROW}>
-                  <span className={MORE_PILL}>{t('auth:guest.project.morePill', { count: liveMore })}</span>
+                  <span data-ghp-more-pill="" className={MORE_PILL}>{t('auth:guest.project.morePill', { count: liveMore })}</span>
                   <span className="flex-1 text-[15px] font-semibold text-zinc-700 dark:text-zinc-300">{t('auth:guest.project.moreLive', { count: liveMore })}</span>
                 </div>
               )

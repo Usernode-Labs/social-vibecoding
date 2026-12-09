@@ -75,3 +75,49 @@ test('the search and How it works on a project page go Home, carrying what was a
   assert.match(src, /onHow=\{\(\) => toHome\(\{ part: GUEST_HOW_ID \}\)\}/);
   assert.match(src, /onKind=\{\(k\) => toHome\(\{ kind: k, part: GUEST_APPS_ID \}\)\}/);
 });
+
+const PROJECT = 'frontend/src/features/guest/guest-project.tsx';
+const VISITOR = 'frontend/src/features/guest/visitor-view.tsx';
+const TOKENS = ['--ghp-card', '--ghp-edge', '--ghp-ink', '--ghp-mut', '--ghp-line', '--ghp-sun', '--ghp-sun-ink', '--ghp-pill-line', '--ghp-serif', '--ghp-ground'];
+const block = () => {
+  const css = read('public/css/app.css');
+  const start = css.indexOf('/* ── THE SIGNED-OUT PROJECT PAGE, VERSION H (9 Dec 2026)');
+  assert.ok(start > 0, 'the block is there');
+  const end = css.indexOf('/* ── ', start + 10);
+  return css.slice(start, end > 0 ? end : undefined);
+};
+
+test('the project page carries its own H look: its hook and its colour, wherever it is drawn', () => {
+  const html = renderComponent(PROJECT, 'GuestProject', { app: APP, onIntent() {}, onOpenInside() {}, onShare() {} });
+  assert.match(html, /^<div data-guest-project="game-corner" data-guest-h-project="" class="[^"]*" style="--ghp-color:[^"]+">/);
+  const src = read(PROJECT);
+  assert.match(src, /data-ghp-link=""[^>]*data-guest-votes-all=""|data-guest-votes-all=""[^>]*data-ghp-link=""/);
+  assert.match(src, /data-guest-live-all=""[^>]*data-ghp-link=""|data-ghp-link=""[^>]*data-guest-live-all=""/);
+  assert.equal((src.match(/data-ghp-more-pill=""/g) || []).length, 4, 'each More row\'s pill');
+  assert.match(read(VISITOR), /data-ghp-ground=""/);
+});
+
+test('one CSS block draws it from tokens, declared for light and for dark', () => {
+  const css = block();
+  const light = css.match(/html:root \[data-guest-h-project\], html:root \[data-ghp-ground\] \{([^}]*)\}/);
+  const dark = css.match(/html:root\.dark \[data-guest-h-project\], html:root\.dark \[data-ghp-ground\] \{([^}]*)\}/);
+  assert.ok(light && dark, 'a light and a dark token rule');
+  for (const tok of TOKENS) {
+    assert.ok(light[1].includes(`${tok}:`), `light ${tok}`);
+    if (tok !== '--ghp-serif') assert.ok(dark[1].includes(`${tok}:`), `dark ${tok}`);
+  }
+  // Below the token rules no rule names a colour of its own.
+  const rules = css.slice(css.indexOf(dark[0]) + dark[0].length);
+  for (const m of rules.matchAll(/(?:^|[;{\s])(color|background|background-color|box-shadow|border-color)\s*:\s*([^;}]+)/g)) {
+    assert.ok(/var\(|^(none|transparent|inherit)\b/.test(m[2].trim()), `${m[1]}: ${m[2]}`);
+  }
+  // The dark rule's inks are the shell's --dark-* ones or translucent cream (THE DARK INK CEILING).
+  for (const ink of ['--ghp-ink', '--ghp-mut', '--ghp-sun']) {
+    const v = dark[1].match(new RegExp(`${ink}:\\s*([^;]+);`))[1];
+    assert.match(v, /^(var\(--dark-[\w-]+\)|rgb\(255 254 234 \/ 0\.\d+\))$/, `${ink}: ${v}`);
+  }
+  // The project's colour stays behind its picture.
+  assert.match(css, /\[data-project-preview\][^{]*\{[^}]*background: var\(--ghp-color\)/);
+  // Visitor view stands on the same ground.
+  assert.match(css, /\[data-ghp-ground\][^{]*\{[^}]*background: var\(--ghp-ground\)/);
+});
