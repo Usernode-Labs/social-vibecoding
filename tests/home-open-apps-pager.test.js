@@ -142,20 +142,18 @@ test('More apps\' head wraps its count and sort on a phone instead of cutting th
   }
 });
 
-test('signed in, a card of Discover more apps keeps Home\'s soft edge, on Featured and on More apps', () => {
+test('a card of Discover more apps keeps Home\'s soft edge, on Featured and on More apps, signed in and signed out', () => {
   // Asked for with Featured's rows (9 Dec 2026): the hairline and short lift
-  // every other card on Home has, as these cards had before 8 Dec. The ink
-  // outline with its 2px foot is the signed-out Home's.
-  const soft = (CSS.match(/\nhtml:root #home-screen \.home-h-grid \{([^{}]*)\}/) || [])[1];
-  assert.ok(soft, 'the signed-in grid points the card\'s tokens at Home\'s');
-  assert.match(soft, /--cm-radius:\s*20px/);
-  assert.match(soft, /--cm-edge:\s*var\(--one-card-edge\)/);
-  assert.match(soft, /--cm-edge-on:\s*inset 0 0 0 1px var\(--one-hair-on\), var\(--one-lift\)/);
-  assert.doesNotMatch(soft, /home-h-card-edge/, 'no ink edge signed in');
-  assert.match(CSS, /\nhtml:root #home-screen \.home-h-gitem > \.cm-card \{ border: 0; \}/, 'no ink outline signed in');
-  // Both grids are the one class, so Featured and More apps cannot differ.
+  // every other card on Home has, as these cards had before 8 Dec, where
+  // More apps had an ink outline with a 2px foot since #7528. The grid's own
+  // rule points the card's tokens there, so both Homes draw it.
+  const grid = (CSS.match(/\n\.home-h-grid \{([^{}]*)\}/) || [])[1];
+  assert.ok(grid, 'the grid points the card\'s tokens at Home\'s');
+  assert.match(grid, /--cm-radius:\s*20px/);
+  assert.match(grid, /--cm-edge:\s*var\(--one-card-edge\)/);
+  assert.match(grid, /--cm-edge-on:\s*inset 0 0 0 1px var\(--one-hair-on\), var\(--one-lift\)/);
+  assert.match(CSS, /\n\.home-h-gitem > \.cm-card \{ flex: 1 1 auto; \}/, 'no outline of its own');
+  assert.doesNotMatch(CSS, /home-h-card-edge/, 'the ink edge is gone, token and all');
+  // Both of Featured's grids and More apps' are the one class, so they cannot differ.
   assert.equal((SOURCE.match(/className="cm-grid home-h-grid"/g) || []).length, 5);
-  // The signed-out Home keeps the landing's ink edge.
-  assert.match(CSS, /\n\.home-h-gitem > \.cm-card \{ flex: 1 1 auto; border: 1px solid var\(--home-h-card-edge\); \}/);
 });
-

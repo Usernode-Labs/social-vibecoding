@@ -37056,9 +37056,8 @@ html:root :is(#home-screen, #auth-landing-screen[data-guest-h] [data-guest-h]) {
   --home-h-field: #ffffff;
   --home-h-field-line: transparent;
   --home-h-field-shadow: 0 1px 2px rgb(11 59 107 / 0.2);
-  /* More apps' cards (round 1, #7528): the landing's, an ink edge with a 2px
-     foot, the name in Young Serif. */
-  --home-h-card-edge: #121a0e;
+  /* The cards of Featured and More apps (round 1, #7528): the name in Young
+     Serif; their edge is Home's soft one (--one-card-edge, 9 Dec 2026). */
   --home-h-card-ink: #121a0e;
   --home-h-card-meta: #41483c;
   --home-h-card-live: #1c64a8;
@@ -37107,7 +37106,6 @@ html:root.dark :is(#home-screen, #auth-landing-screen[data-guest-h] [data-guest-
   --home-h-field: rgb(255 254 234 / 0.08);
   --home-h-field-line: rgb(255 254 234 / 0.16);
   --home-h-field-shadow: 0 0 #0000;
-  --home-h-card-edge: rgb(255 254 234 / 0.28);
   --home-h-card-ink: var(--dark-cream-ink);
   --home-h-card-meta: #d9d8c6;
   --home-h-card-live: #8cc2f2;
@@ -37167,18 +37165,22 @@ html:root #home-screen #home-new-project-top {
 /* MORE APPS IS A GRID OF THE LANDING'S CARDS (round 1, #7528): the community
    card (features/guest/guest-discover.tsx Card), four across where four fit,
    at least 180px each, two on a phone (the card grid's own "join" rules), on
-   the page with no sheet round it. The card is the landing's: an ink edge
-   with a 2px foot, radius 14, the name in Young Serif, its week in words.
-   Every value is the card's own --cm-* token, pointed here. */
+   the page with no sheet round it. The name is in Young Serif, its week in
+   words. ITS EDGE IS HOME'S SOFT ONE (9 Dec 2026, asked for with Featured's
+   rows, signed in and signed out): one hairline and a short lift, radius
+   20 (--one-card-edge), as every other card on Home and as these cards
+   were before 8 Dec, on Featured and More apps alike; an ink outline with
+   a 2px foot from #7528 until then. Every value is the card's own --cm-*
+   token, pointed here. */
 .home-h-grid {
   --cm-card-min: 180px;
   --cm-cols: 4;
   --cm-gap: 16px;
-  --cm-radius: 14px;
+  --cm-radius: 20px;
   --cm-bg: var(--home-h-card);
-  --cm-edge: 0 2px 0 var(--home-h-card-edge);
-  --cm-edge-on: 0 2px 0 var(--home-h-card-edge);
-  --cm-edge-lift: 0 2px 0 var(--home-h-card-edge), 0 22px 36px -14px rgb(0 0 0 / 0.34);
+  --cm-edge: var(--one-card-edge);
+  --cm-edge-on: inset 0 0 0 1px var(--one-hair-on), var(--one-lift);
+  --cm-edge-lift: inset 0 0 0 1px var(--one-hair-on), var(--one-lift), 0 22px 36px -14px rgb(0 0 0 / 0.34);
   --cm-ink: var(--home-h-card-ink);
   --cm-body: var(--home-h-card-meta);
   --cm-muted: var(--home-h-card-meta);
@@ -37186,19 +37188,7 @@ html:root #home-screen #home-new-project-top {
   list-style: none; margin: 0; padding: 0;
 }
 .home-h-gitem { display: flex; min-width: 0; }
-.home-h-gitem > .cm-card { flex: 1 1 auto; border: 1px solid var(--home-h-card-edge); }
-/* SIGNED IN, A CARD KEEPS HOME'S OWN SOFT EDGE (9 Dec 2026, asked for with
-   Featured's rows): one hairline and a short lift, radius 20, as every
-   other card on Home and as these cards were before 8 Dec, on Featured and
-   on More apps alike. The ink outline with its 2px foot is the signed-out
-   Home's, the landing's look, and stays there. */
-html:root #home-screen .home-h-grid {
-  --cm-radius: 20px;
-  --cm-edge: var(--one-card-edge);
-  --cm-edge-on: inset 0 0 0 1px var(--one-hair-on), var(--one-lift);
-  --cm-edge-lift: inset 0 0 0 1px var(--one-hair-on), var(--one-lift), 0 22px 36px -14px rgb(0 0 0 / 0.34);
-}
-html:root #home-screen .home-h-gitem > .cm-card { border: 0; }
+.home-h-gitem > .cm-card { flex: 1 1 auto; }
 .home-h-grid .cm-card-name { font-family: var(--home-h-card-serif); font-weight: 400; }
 .home-h-none { margin: 0; padding: 28px; text-align: center; font-size: 0.9375rem; color: var(--home-h-soft); }
 .home-h-row-sub {

@@ -964,10 +964,10 @@ carry most of them.
   sort on its own head and page numbers under it, and on the signed-out Home
   from 1024px Most active this week and the month's figures beside it (the
   directory's own `month`), then the footer (`home-footer.tsx`). A card's
-  week is words at its foot ("3 changes live this week"). Signed in, these
-  cards keep Home's soft edge on Featured and More apps alike (one hairline
-  and a short lift, radius 20, `--one-card-edge`); the ink outline with a
-  2px foot is the signed-out Home's. Do not bring the
+  week is words at its foot ("3 changes live this week"). These cards keep
+  Home's soft edge on Featured and More apps alike, signed in and signed
+  out (one hairline and a short lift, radius 20, `--one-card-edge`; an ink
+  outline with a 2px foot from #7528 until 9 Dec 2026). Do not bring the
   sideways row back, or draw a featured app with a card of its own. One
   block of `public/css/app.css` ("THE
   SIGNED-IN HOME, VERSION H") draws it from `--home-h-*` tokens, in light
