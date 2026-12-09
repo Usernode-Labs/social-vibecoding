@@ -27,7 +27,7 @@ test('B8: Suggest an improvement is gated on membership and hands its request to
   assert.match(route, /noteRequestFiled\(pool, \{\s*app: appContext, user: req\.user, issueNumber: issue\.number, title, askedText: description\.trim\(\),/);
   assert.match(route, /\.\.\.\(homeroomBot \? \{ homeroomBot \} : \{\}\),/);
   const convs = read('src/routes/conversations.js');
-  assert.match(convs, /router\.post\('\/api\/conversations\/homeroom-bot', conversationMessageLimiter, sameOriginBrowserOnly,/);
+  assert.match(convs, /router\.post\('\/api\/conversations\/homeroom-bot', botChatOpenLimiter, sameOriginBrowserOnly,/);
 });
 
 // #5757: a request sent to Homeroom itself went to nobody: the platform
