@@ -1180,7 +1180,8 @@ const SHARD_TIME_LINE = /^# shard-time (\d+)\/(\d+): planned (\d+) ms, took (\d+
  *   lintMs       `npm run lint:sql`, beside the tests (the first shard)
  *   lintTailMs   how long the lint ran on after the tests had ended
  *   scriptMs     the script's start → its timing line
- *   totalMs      Job created → the timing line (only when the Job's creation is known)
+ *   totalMs      asked for (else, on the harvest, created) → the timing line: a
+ *                wait for the pool is part of what the run waits for
  *
  * The script's own stamps are the pod's clock, the Pod's the API server's
  * (whole seconds), createdAt this platform's: a difference across clocks is
@@ -1223,7 +1224,7 @@ function shardTiming(stdout, podTimes = null) {
     lintMs: span(t('lint0'), t('lint1')),
     lintTailMs: span(t('tests1'), t('lint1')),
     scriptMs: span(t('start'), t('end')),
-    totalMs: span(pod.createdAt, t('end')),
+    totalMs: span(Number.isFinite(pod.requestedAt) ? pod.requestedAt : pod.createdAt, t('end')),
   };
   for (const key of Object.keys(out)) if (out[key] === undefined) delete out[key];
   return out;
@@ -2063,6 +2064,7 @@ module.exports = {
   shardCoverage,
   shardTiming,
   suiteTimings,
+  readTimings,
   timingsForLog,
   TIMING_SENTINEL,
   combineUnitSnapshots,

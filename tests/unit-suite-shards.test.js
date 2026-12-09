@@ -439,7 +439,7 @@ test('a shard\'s phase times: its Pod\'s start, the script\'s phases, its tests 
     fetchMs: 3000, installMs: 20000, postgresMs: 1900, pretestMs: 7800, testsMs: 47000,
     plannedTestsMs: 26000, runnerTestsMs: 46500,
     lintMs: 44900, lintTailMs: 0,
-    scriptMs: 80100, totalMs: 88100,
+    scriptMs: 80100, totalMs: 89100,
   });
   // An app's own suite: no PostgreSQL, no pretest, no plan, no Pod read.
   const app = `${unitSuite.TIMING_SENTINEL}=shard=1/1 start=${T0} cloned=${T0 + 1000} installed=${T0 + 9000}`
@@ -460,7 +460,7 @@ test('the suite\'s timings: every shard in order, the slowest and the spread, on
   assert.deepEqual(all.shards.map((s) => s.shard), [1, 2, 3]);
   assert.equal(all.slowestBy, 'totalMs');
   assert.equal(all.slowestShard, 2);
-  assert.equal(all.slowestMs, 91100);
+  assert.equal(all.slowestMs, 92100);
   assert.equal(all.spreadMs, 30000);
   // A shard whose Pod was not read is compared with the others by its
   // script's time alone; one that printed nothing is counted as untimed.
@@ -477,7 +477,13 @@ test('the suite\'s timings: every shard in order, the slowest and the spread, on
   const forLog = unitSuite.timingsForLog(all);
   assert.equal(forLog.slowestShard, 2);
   assert.equal(forLog.shards[0], '1/3 pool=1000 sched=0 pull=1000 fetch=3000 install=20000 pg=1900 pretest=7800 '
-    + 'tests=37000 planned=26000 runner=36500 lint=44900 lintTail=0 script=70100 total=71100');
+    + 'tests=37000 planned=26000 runner=36500 lint=44900 lintTail=0 script=70100 total=72100');
+  // A shard that waited for the pool is slower by its wait: the run waited too.
+  const waited = unitSuite.suiteTimings([
+    { stdout: timedOutput(1, 2, 40000), podTimes: { requestedAt: T0 - 60000, createdAt: T0 - 1000 } },
+    { stdout: timedOutput(2, 2, 60000), podTimes: { requestedAt: T0 - 1000, createdAt: T0 - 1000 } },
+  ]);
+  assert.equal(waited.slowestShard, 1);
 });
 
 test('the timings ride on what the shards return and throw, into the row and the log line', async (t) => {
