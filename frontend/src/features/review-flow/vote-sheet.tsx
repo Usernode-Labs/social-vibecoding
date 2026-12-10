@@ -149,7 +149,7 @@ export function VoteSheet({ item, vote, state, setState, onVote, onUndo, onNext,
   // sent, or the one whose panel was cancelled.
   const [refocus, setRefocus] = useState<{ to: Vote; n: number } | null>(null);
   const headId = useId();
-  const lineRef = useRef<HTMLInputElement>(null);
+  const sendRef = useRef<HTMLButtonElement>(null);
   // The change on show, so an answer that comes back late is not drawn on the next one.
   const keyRef = useRef(item.key);
   keyRef.current = item.key;
@@ -165,10 +165,12 @@ export function VoteSheet({ item, vote, state, setState, onVote, onUndo, onNext,
     restRef.current?.querySelector<HTMLElement>(`[data-rf-vote="${refocus.to}"]`)?.focus({ preventScroll: true });
   }, [refocus]);
 
-  // A panel opens on its first thing to do: the line for a Yes, the answers
-  // for a No (the picked one, else the first, as the strip's tab stop).
+  // A panel opens on its first thing to do: Send for a Yes (its line is
+  // optional, and focusing the box would raise a phone's keyboard for a
+  // one-tap vote; Shift+Tab reaches it), the answers for a No (the picked
+  // one, else the first, as the strip's tab stop).
   useEffect(() => {
-    if (state === 'yes') lineRef.current?.focus({ preventScroll: true });
+    if (state === 'yes') sendRef.current?.focus({ preventScroll: true });
     else if (state === 'reason') {
       const root = restRef.current;
       (root?.querySelector<HTMLElement>('[data-rf-why-choice][aria-checked="true"]')
@@ -335,7 +337,6 @@ export function VoteSheet({ item, vote, state, setState, onVote, onUndo, onNext,
         )}
         <form className="rf-panel-form" onSubmit={(e: FormEvent) => { e.preventDefault(); void send(); }}>
           <input
-            ref={lineRef}
             className="rf-panel-line"
             aria-label={placeholder}
             placeholder={placeholder}
@@ -345,6 +346,7 @@ export function VoteSheet({ item, vote, state, setState, onVote, onUndo, onNext,
             data-rf-line=""
           />
           <button
+            ref={sendRef}
             type="submit"
             className="rf-panel-send"
             data-rf-send={yes ? 'yes' : 'no'}

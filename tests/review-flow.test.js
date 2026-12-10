@@ -1105,7 +1105,7 @@ test('#6098: Yes and No are shown busy, not switched off, so they keep keyboard 
     assert.doesNotMatch(sheetHtml(props), /rf-vote-btn[^>]*\sdisabled=/, JSON.stringify(props));
   }
   // A panel opens on its first thing to do, and Send or Cancel comes back to the answer it was about.
-  assert.match(vs, /if \(state === 'yes'\) lineRef\.current\?\.focus\(\{ preventScroll: true \}\);/);
+  assert.match(vs, /if \(state === 'yes'\) sendRef\.current\?\.focus\(\{ preventScroll: true \}\);/, 'Send, not the optional box: no keyboard raised for a one-tap Yes');
   assert.match(vs, /querySelector<HTMLElement>\(`\[data-rf-vote="\$\{refocus\.to\}"\]`\)\?\.focus\(\{ preventScroll: true \}\)/);
   assert.match(read('public/css/app.css'), /\.rf-vote-btn\[aria-disabled="true"\] \{ opacity: \.6; \}/);
 });
