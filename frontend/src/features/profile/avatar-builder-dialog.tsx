@@ -1,5 +1,5 @@
 /**
- * "Make your avatar" (#7525): the step where a person draws their own
+ * "Make your avatar" (#7525): the step where a person picks their own
  * profile picture, opened from Edit profile's Photo group.
  *
  * It is the same kind of step as "Position your photo"
@@ -15,12 +15,12 @@
  *
  * ── What is on it ─────────────────────────────────────────────────────
  *
- * The picture, large, at the top, then Shuffle under it, then a segmented
- * Shapes | Face choice, then that mode's choices: colour swatches as round
- * buttons, and word choices as chips. Each choice group is a radio group
- * (`Tabs kind="radio"`), so a screen reader hears "Hair, radio group, Curly,
- * 3 of 6" and the arrow keys walk it. The drawing is ./avatar-builder.ts,
- * which says why it looks like Homeroom's generated pictures.
+ * The picture, large, at the top, then Shuffle under it, then the ground's
+ * colour swatches, then every portrait in a scrolling grid. Both choice
+ * groups are radio groups (`Tabs kind="radio"`), so a screen reader hears
+ * "Portrait, radio group, Portrait 12, 12 of 70" and the arrow keys walk it.
+ * The portraits are Homeroom's own illustrated people; ./avatar-builder.ts
+ * says where they come from and how the PNG is made.
  */
 
 import { useState, type ReactNode } from 'react';
@@ -32,21 +32,13 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useMessages } from '../../lib/i18n/react';
 import { useSheet } from '../../lib/sheet';
 import {
-  AVATAR_PALETTE,
-  AVATAR_VIEWBOX,
-  EYES,
-  HAIR_COLOURS,
-  HAIR_STYLES,
-  MODES,
-  MOUTHS,
-  SKIN_TONES,
-  avatarShapes,
-  patternSeeds,
-  reactAttrs,
+  BACKGROUNDS,
+  PORTRAIT_COUNT,
+  backgroundFill,
+  portraitSrc,
   shuffleDesign,
   type AvatarDesign,
-  type FaceDesign,
-  type ShapesDesign,
+  type BackgroundId,
 } from './avatar-builder';
 
 /** The no-kit presentation. Constant: `platform-modal-adopted` lands here. */
@@ -55,19 +47,16 @@ const ROOT_CLASS = 'fixed inset-0 z-50 flex items-center justify-center p-4 bg-b
 /** A choice group's small label, over its options. */
 const LABEL_CLASS = 'block mb-2 text-xs font-medium text-zinc-500 dark:text-zinc-400';
 
-/** A round colour swatch; the ring marks the chosen one. */
-const SWATCH_CLASS = 'h-8 w-8 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2 '
+/** A round colour swatch, with a hairline so cream shows on a white card; the ring marks the chosen one. */
+const SWATCH_CLASS = 'h-8 w-8 rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,0.12)] outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2 '
   + 'dark:focus-visible:ring-offset-zinc-900';
 const SWATCH_ON = 'ring-2 ring-zinc-900 ring-offset-2 dark:ring-zinc-100 dark:ring-offset-zinc-900';
 
-/** A pattern's small picture, the same ring when chosen. */
-const PATTERN_CLASS = 'h-11 w-11 rounded-full overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2 '
-  + 'dark:focus-visible:ring-offset-zinc-900';
+/** A portrait in the grid, the same ring when chosen. */
+const PORTRAIT_CLASS = 'h-12 w-12 rounded-full overflow-hidden bg-zinc-100 dark:bg-zinc-800 outline-none '
+  + 'focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-900';
 
-/** A chip that is not chosen. The kit's chip is white, which a white card swallows. */
-const CHIP_OFF = 'bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700';
-
-/** The picture as SVG elements: the same shapes the saved PNG is drawn from. */
+/** The chosen portrait on its ground. */
 export function AvatarPicture({ design, size, label }: {
   design: AvatarDesign;
   size: number;
@@ -75,20 +64,15 @@ export function AvatarPicture({ design, size, label }: {
   label?: string;
 }): ReactNode {
   return (
-    <svg
-      viewBox={`0 0 ${AVATAR_VIEWBOX} ${AVATAR_VIEWBOX}`}
-      width={size}
-      height={size}
-      className="block rounded-full"
+    <div
+      className="overflow-hidden rounded-full"
+      style={{ width: size, height: size, backgroundColor: backgroundFill(design.background) }}
       role={label ? 'img' : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : 'true'}
     >
-      {avatarShapes(design).map(({ el, attrs }, i) => {
-        const Shape = el;
-        return <Shape key={i} {...reactAttrs(attrs)} />;
-      })}
-    </svg>
+      <img src={portraitSrc(design.portrait, 'full')} alt="" width={size} height={size} decoding="async" className="block h-full w-full" />
+    </div>
   );
 }
 
@@ -123,30 +107,8 @@ function Swatches({ id, label, fills, names, value, onChange }: {
   );
 }
 
-/** One labelled group of word choices, drawn as chips. */
-function Words<T extends string>({ id, label, options, names, value, onChange }: {
-  id: string;
-  label: string;
-  options: readonly T[];
-  names: Record<T, string>;
-  value: T;
-  onChange: (next: T) => void;
-}): ReactNode {
-  return (
-    <div className="mt-4">
-      <span id={`${id}-label`} className={LABEL_CLASS}>{label}</span>
-      <Tabs kind="radio" look="chip" values={options} value={value} onValueChange={(next) => onChange(next as T)}>
-        <TabsList id={id} aria-labelledby={`${id}-label`} className="flex flex-wrap gap-2">
-          {options.map((option) => (
-            <TabsTrigger key={option} value={option} inactiveClassName={CHIP_OFF}>
-              {names[option]}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
-    </div>
-  );
-}
+/** Every portrait number, 1 to PORTRAIT_COUNT, as the radio group's values. */
+const PORTRAITS = Array.from({ length: PORTRAIT_COUNT }, (_, i) => String(i + 1));
 
 export function AvatarBuilderDialog({ initial, seed, onUse, onCancel }: {
   /** The design it opens on: the last one made, else the person's own. */
@@ -159,11 +121,6 @@ export function AvatarBuilderDialog({ initial, seed, onUse, onCancel }: {
 }): ReactNode {
   const t = useMessages('profile');
   const [design, setDesign] = useState<AvatarDesign>(initial);
-  const [patterns, setPatterns] = useState<number[]>(() => {
-    // The chosen pattern is always one of those offered.
-    const offered = patternSeeds(seed);
-    return offered.includes(initial.shapes.pattern) ? offered : [initial.shapes.pattern, ...offered.slice(1)];
-  });
   const [shuffles, setShuffles] = useState(0);
   const [busy, setBusy] = useState(false);
 
@@ -173,19 +130,10 @@ export function AvatarBuilderDialog({ initial, seed, onUse, onCancel }: {
     onClose: onCancel,
   });
 
-  const setShapes = (patch: Partial<ShapesDesign>) => setDesign((d) => ({ ...d, shapes: { ...d.shapes, ...patch } }));
-  const setFace = (patch: Partial<FaceDesign>) => setDesign((d) => ({ ...d, face: { ...d.face, ...patch } }));
-
   const shuffle = () => {
     const n = shuffles + 1;
     setShuffles(n);
-    const next = shuffleDesign(design, seed + n * 7919);
-    if (next.mode === 'shapes') {
-      const offered = patternSeeds(seed + n * 104729);
-      offered[0] = next.shapes.pattern;
-      setPatterns(offered);
-    }
-    setDesign(next);
+    setDesign((d) => shuffleDesign(d, seed + n * 7919));
   };
 
   const use = async () => {
@@ -199,17 +147,14 @@ export function AvatarBuilderDialog({ initial, seed, onUse, onCancel }: {
   };
 
   // Whole literal ids, so the catalog check can see each one is asked for.
-  const colourNames = [
-    t('profile:avatar.colour.teal'), t('profile:avatar.colour.indigo'), t('profile:avatar.colour.terracotta'),
-    t('profile:avatar.colour.plum'), t('profile:avatar.colour.ochre'), t('profile:avatar.colour.slate'),
-    t('profile:avatar.colour.moss'), t('profile:avatar.colour.rose'), t('profile:avatar.colour.cyan'),
-    t('profile:avatar.colour.amber'), t('profile:avatar.colour.violet'), t('profile:avatar.colour.brown'),
-  ];
-  const hairColourNames = [
-    t('profile:avatar.hairColour.black'), t('profile:avatar.hairColour.brown'), t('profile:avatar.hairColour.auburn'),
-    t('profile:avatar.hairColour.blond'), t('profile:avatar.hairColour.grey'), t('profile:avatar.hairColour.blue'),
-    t('profile:avatar.hairColour.pink'), t('profile:avatar.hairColour.green'),
-  ];
+  const groundNames: Record<BackgroundId, string> = {
+    blue: t('profile:avatar.ground.blue'),
+    yellow: t('profile:avatar.ground.yellow'),
+    green: t('profile:avatar.ground.green'),
+    cream: t('profile:avatar.ground.cream'),
+    terracotta: t('profile:avatar.ground.terracotta'),
+  };
+  const groundAt = Math.max(0, BACKGROUNDS.findIndex((b) => b.id === design.background));
 
   return (
     <div
@@ -242,118 +187,38 @@ export function AvatarBuilderDialog({ initial, seed, onUse, onCancel }: {
           </Button>
         </div>
 
-        <Tabs kind="tabs" look="segment" size="md" fill values={MODES} value={design.mode} onValueChange={(next) => setDesign((d) => ({ ...d, mode: next === 'face' ? 'face' : 'shapes' }))}>
-          <TabsList className="mt-4" aria-label={t('profile:avatar.modes')}>
-            <TabsTrigger value="shapes" data-avatar-mode="shapes">{t('profile:avatar.mode.shapes')}</TabsTrigger>
-            <TabsTrigger value="face" data-avatar-mode="face">{t('profile:avatar.mode.face')}</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <Swatches
+          id="profile-avatar-colour"
+          label={t('profile:avatar.background')}
+          fills={BACKGROUNDS.map((b) => b.fill)}
+          names={BACKGROUNDS.map((b) => groundNames[b.id])}
+          value={groundAt}
+          onChange={(i) => setDesign((d) => ({ ...d, background: BACKGROUNDS[i].id }))}
+        />
 
-        {design.mode === 'shapes' ? (
-          <div id="profile-avatar-shapes">
-            <div className="mt-4">
-              <span id="profile-avatar-pattern-label" className={LABEL_CLASS}>{t('profile:avatar.pattern')}</span>
-              <Tabs kind="radio" values={patterns.map(String)} value={String(design.shapes.pattern)} onValueChange={(next) => setShapes({ pattern: Number(next) })}>
-                <TabsList id="profile-avatar-pattern" aria-labelledby="profile-avatar-pattern-label" className="flex flex-wrap gap-2.5">
-                  {patterns.map((pattern, i) => (
-                    <TabsTrigger
-                      key={pattern}
-                      value={String(pattern)}
-                      aria-label={t('profile:avatar.patternN', { number: i + 1 })}
-                      className={PATTERN_CLASS}
-                      activeClassName={SWATCH_ON}
-                    >
-                      <AvatarPicture design={{ ...design, shapes: { ...design.shapes, pattern } }} size={44} />
-                    </TabsTrigger>
-                  ))}
-                </TabsList>
-              </Tabs>
-            </div>
-            <Swatches
-              id="profile-avatar-colour"
-              label={t('profile:avatar.background')}
-              fills={AVATAR_PALETTE.map((c) => c.bg)}
-              names={colourNames}
-              value={design.shapes.colour}
-              onChange={(colour) => setShapes({ colour })}
-            />
-            <Swatches
-              id="profile-avatar-mark"
-              label={t('profile:avatar.mark')}
-              fills={AVATAR_PALETTE.map((c) => c.bg)}
-              names={colourNames}
-              value={design.shapes.mark}
-              onChange={(mark) => setShapes({ mark })}
-            />
-          </div>
-        ) : (
-          <div id="profile-avatar-face">
-            <Swatches
-              id="profile-avatar-skin"
-              label={t('profile:avatar.skin')}
-              fills={SKIN_TONES.map((s) => s.fill)}
-              names={SKIN_TONES.map((_, i) => t('profile:avatar.skinN', { number: i + 1 }))}
-              value={design.face.skin}
-              onChange={(skin) => setFace({ skin })}
-            />
-            <Words
-              id="profile-avatar-hair"
-              label={t('profile:avatar.hair')}
-              options={HAIR_STYLES}
-              names={{
-                short: t('profile:avatar.hair.short'),
-                long: t('profile:avatar.hair.long'),
-                curly: t('profile:avatar.hair.curly'),
-                bun: t('profile:avatar.hair.bun'),
-                buzz: t('profile:avatar.hair.buzz'),
-                none: t('profile:avatar.hair.none'),
-              }}
-              value={design.face.hair}
-              onChange={(hair) => setFace({ hair })}
-            />
-            <Swatches
-              id="profile-avatar-hair-colour"
-              label={t('profile:avatar.hairColour')}
-              fills={HAIR_COLOURS.map((h) => h.fill)}
-              names={hairColourNames}
-              value={design.face.hairColour}
-              onChange={(hairColour) => setFace({ hairColour })}
-            />
-            <Words
-              id="profile-avatar-eyes"
-              label={t('profile:avatar.eyes')}
-              options={EYES}
-              names={{
-                dots: t('profile:avatar.eyes.dots'),
-                happy: t('profile:avatar.eyes.happy'),
-                sleepy: t('profile:avatar.eyes.sleepy'),
-                glasses: t('profile:avatar.eyes.glasses'),
-              }}
-              value={design.face.eyes}
-              onChange={(eyes) => setFace({ eyes })}
-            />
-            <Words
-              id="profile-avatar-mouth"
-              label={t('profile:avatar.mouth')}
-              options={MOUTHS}
-              names={{
-                smile: t('profile:avatar.mouth.smile'),
-                grin: t('profile:avatar.mouth.grin'),
-                calm: t('profile:avatar.mouth.calm'),
-              }}
-              value={design.face.mouth}
-              onChange={(mouth) => setFace({ mouth })}
-            />
-            <Swatches
-              id="profile-avatar-face-colour"
-              label={t('profile:avatar.background')}
-              fills={AVATAR_PALETTE.map((c) => c.bg)}
-              names={colourNames}
-              value={design.face.colour}
-              onChange={(colour) => setFace({ colour })}
-            />
-          </div>
-        )}
+        <div className="mt-4">
+          <span id="profile-avatar-portrait-label" className={LABEL_CLASS}>{t('profile:avatar.portrait')}</span>
+          <Tabs kind="radio" values={PORTRAITS} value={String(design.portrait)} onValueChange={(next) => setDesign((d) => ({ ...d, portrait: Number(next) }))}>
+            <TabsList
+              id="profile-avatar-portrait"
+              aria-labelledby="profile-avatar-portrait-label"
+              className="grid max-h-56 grid-cols-[repeat(auto-fill,minmax(3rem,1fr))] justify-items-center gap-2 overflow-y-auto p-1"
+            >
+              {PORTRAITS.map((value) => (
+                <TabsTrigger
+                  key={value}
+                  value={value}
+                  aria-label={t('profile:avatar.portraitN', { number: Number(value) })}
+                  className={PORTRAIT_CLASS}
+                  activeClassName={SWATCH_ON}
+                  style={{ backgroundColor: backgroundFill(design.background) }}
+                >
+                  <img src={portraitSrc(Number(value), 'thumb')} alt="" width={48} height={48} loading="lazy" decoding="async" className="block h-full w-full" />
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        </div>
 
         <div className="mt-6 flex gap-3">
           <Button

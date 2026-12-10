@@ -104,7 +104,7 @@
  * that says where a change stands under it. Then its three actions, each a
  * row with its glyph: Upload a photo (the file picker, then "Position your
  * photo"), Make an avatar ("Make your avatar", ./avatar-builder-dialog.tsx,
- * which draws one in the generated pictures' own shapes or as a face) and
+ * which picks one of Homeroom's illustrated portraits on a brand colour) and
  * Remove photo. A made avatar is staged the way a positioned photo is, so
  * Save, Remove photo and the note treat the two alike. The builder opens on
  * the last design made in this tab, else on one seeded from the username.

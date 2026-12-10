@@ -172,22 +172,7 @@ test('the glyphs live in the module, not inline beside it', () => {
     assert.ok(!/\sd="/.test(src), `${file} carries no literal path attribute`);
     assert.ok(!/from '@\/components\/ui\/icons'/.test(src), `${file} draws scenes, not glyphs from the set`);
   }
-  // The avatar a person makes (#7525) is a picture too, not a glyph: a
-  // portrait on a 64-unit board in the generated pictures' palette. Its
-  // drawing module serialises the picture for the canvas that makes the PNG
-  // (one `<svg` in a string), and its dialog renders the same shapes as
-  // React elements (one `<svg>`). Pinned the same way: one each, no literal
-  // path data, and the dialog's picture is named or hidden.
-  const AVATAR_DRAWING = 'frontend/src/features/profile/avatar-builder.ts';
-  const AVATAR_DIALOG = 'frontend/src/features/profile/avatar-builder-dialog.tsx';
-  for (const file of [AVATAR_DRAWING, AVATAR_DIALOG]) {
-    const src = read(file);
-    assert.equal(svgTags(src).length, 1, `${file} draws the avatar in exactly one <svg>`);
-    assert.ok(!/\sd="/.test(src), `${file} carries no literal path attribute`);
-  }
-  assert.match(svgTags(read(AVATAR_DIALOG))[0], /aria-hidden=/, 'the picture is hidden unless it is labelled');
-  const shellFiles = featureFiles().filter((f) => !f.startsWith('frontend/src/features/admin/')
-    && ![PICTURES, SCENES, AVATAR_DRAWING, AVATAR_DIALOG].includes(f));
+  const shellFiles = featureFiles().filter((f) => !f.startsWith('frontend/src/features/admin/') && f !== PICTURES && f !== SCENES);
   assert.deepEqual(shellFiles.filter((f) => svgTags(read(f)).length > 0), [],
     'a raw <svg> in a feature file is a glyph that escaped the module');
 });

@@ -1,13 +1,12 @@
 'use strict';
 
-// "Make your avatar" (#7525): a person draws their own profile picture, in
-// the generated pictures' shapes or as a face, and it is staged like a photo.
+// "Make your avatar" (#7525): a person picks one of Homeroom's illustrated
+// portraits and a brand colour for it, and the picture is staged like a photo.
 //
-// The drawing is EXECUTED (tests/lib/render-tsx.js `loadTsx`): the palette is
-// the server's, every design draws only plain shapes from fixed tables, the
-// same design draws the same picture, and the SVG the canvas uploads is the
-// list the preview renders. The dialog is rendered once per mode, and the
-// editor's wiring is pinned from source, like the rest of its tests.
+// The module is EXECUTED (tests/lib/render-tsx.js `loadTsx`): every portrait
+// it can name ships, in both sizes; the same seed opens on the same design;
+// Shuffle always moves. The dialog is rendered, and the editor's wiring is
+// pinned from source, like the rest of its tests.
 //
 // Run with: node --test tests/avatar-builder.test.js
 
@@ -18,144 +17,126 @@ const path = require('node:path');
 
 const { message } = require('./lib/platform-i18n');
 const { createElement, loadTsx, renderToHtml } = require('./lib/render-tsx');
-const { PALETTE } = require('../src/services/generated-avatar');
 
-const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
+const ROOT = path.join(__dirname, '..');
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 const builder = loadTsx('frontend/src/features/profile/avatar-builder.ts');
 const {
-  AVATAR_PALETTE, SKIN_TONES, HAIR_COLOURS, HAIR_STYLES, EYES, MOUTHS, PATTERN_COUNT,
-  avatarShapes, avatarSvg, designFromSeed, shuffleDesign, patternSeeds, seedOf, reactAttrs,
+  PORTRAIT_COUNT, BACKGROUNDS, portraitSrc, backgroundFill, designFromSeed, shuffleDesign, isDesign, seedOf,
 } = builder;
 
 const SHEET = read('frontend/src/features/profile/profile-edit-sheet.tsx');
 const DIALOG = read('frontend/src/features/profile/avatar-builder-dialog.tsx');
+const DRAWING = read('frontend/src/features/profile/avatar-builder.ts');
 
-/** Every face the lists allow, for the exhaustive checks. */
-function everyFace() {
-  const out = [];
-  for (const hair of HAIR_STYLES) {
-    for (const eyes of EYES) {
-      for (const mouth of MOUTHS) {
-        out.push({
-          mode: 'face',
-          shapes: { colour: 0, mark: 1, pattern: 1 },
-          face: { colour: out.length % 12, skin: out.length % 6, hair, hairColour: out.length % 8, eyes, mouth },
-        });
-      }
-    }
+/** A WebP file's canvas size, from its VP8X / VP8 / VP8L header. */
+function webpSize(buf) {
+  assert.equal(buf.toString('ascii', 0, 4), 'RIFF');
+  assert.equal(buf.toString('ascii', 8, 12), 'WEBP');
+  const chunk = buf.toString('ascii', 12, 16);
+  if (chunk === 'VP8X') return { width: 1 + buf.readUIntLE(24, 3), height: 1 + buf.readUIntLE(27, 3), alpha: !!(buf[20] & 0x10) };
+  if (chunk === 'VP8L') {
+    const b = buf.readUInt32LE(21);
+    return { width: 1 + (b & 0x3fff), height: 1 + ((b >> 14) & 0x3fff), alpha: !!((b >> 28) & 1) };
   }
-  return out;
+  return { width: buf.readUInt16LE(26) & 0x3fff, height: buf.readUInt16LE(28) & 0x3fff, alpha: false };
 }
 
-test('the palette is the generated pictures\' palette, in its order', () => {
-  assert.equal(AVATAR_PALETTE.length, PALETTE.length);
-  AVATAR_PALETTE.forEach((c, i) => {
-    assert.deepEqual({ bg: c.bg, tint: c.tint, shade: c.shade }, { ...PALETTE[i] });
-  });
-  assert.equal(SKIN_TONES.length, 6);
-  assert.equal(HAIR_COLOURS.length, 8);
+test('every portrait ships twice: a 128 px one for the grid and a 512 px cut-out', () => {
+  assert.equal(PORTRAIT_COUNT, 70);
+  const shipped = fs.readdirSync(path.join(ROOT, 'public/brand/avatars')).filter((f) => f.endsWith('.webp')).sort();
+  const expected = [];
+  for (let n = 1; n <= PORTRAIT_COUNT; n++) {
+    for (const size of ['thumb', 'full']) expected.push(path.basename(portraitSrc(n, size)));
+  }
+  assert.deepEqual(shipped, expected.sort(), 'exactly the files the module can name');
+  let thumbs = 0;
+  for (let n = 1; n <= PORTRAIT_COUNT; n++) {
+    const full = fs.readFileSync(path.join(ROOT, 'public', portraitSrc(n, 'full')));
+    const thumb = fs.readFileSync(path.join(ROOT, 'public', portraitSrc(n, 'thumb')));
+    assert.deepEqual(webpSize(full), { width: 512, height: 512, alpha: true }, `p${n} full`);
+    assert.deepEqual(webpSize(thumb), { width: 128, height: 128, alpha: true }, `p${n} thumb`);
+    assert.ok(full.length < 60 * 1024, `p${n} full is ${full.length} bytes`);
+    thumbs += thumb.length;
+  }
+  // Opening the picker loads every thumbnail: keep that one download small.
+  assert.ok(thumbs < 600 * 1024, `the grid weighs ${thumbs} bytes`);
+  assert.equal(portraitSrc(7, 'thumb'), '/brand/avatars/p07-128.webp');
+  assert.equal(portraitSrc(70, 'full'), '/brand/avatars/p70.webp');
+  assert.match(read('public/brand/avatars/README.md'), /70 portraits/);
 });
 
-test('a design draws only plain shapes, every colour from the tables', () => {
-  const allowed = new Set([
-    ...AVATAR_PALETTE.flatMap((c) => [c.bg, c.tint, c.shade]),
-    ...SKIN_TONES.map((s) => s.fill),
-    ...HAIR_COLOURS.map((h) => h.fill),
-    '#1f1b18', 'none',
-  ]);
-  const designs = [...everyFace()];
-  for (let seed = 1; seed < 200; seed += 7) designs.push(designFromSeed(seed));
-  for (const design of designs) {
-    for (const { el, attrs } of avatarShapes(design)) {
-      assert.ok(['rect', 'circle', 'path'].includes(el), el);
-      for (const key of ['fill', 'stroke']) {
-        if (key in attrs) assert.ok(allowed.has(attrs[key]), `${key} ${attrs[key]}`);
-      }
-    }
-    const svg = avatarSvg(design, 128);
-    assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 64 64" width="128" height="128">/);
-    assert.doesNotMatch(svg, /<(text|script|image|foreignObject|use)\b/);
-    assert.doesNotMatch(svg, /NaN|undefined/);
+test('the grounds are the brand colours, and an unknown one falls back to blue', () => {
+  assert.deepEqual(BACKGROUNDS.map((b) => b.id), ['blue', 'yellow', 'green', 'cream', 'terracotta']);
+  for (const b of BACKGROUNDS) assert.match(b.fill, /^#[0-9a-f]{6}$/);
+  assert.equal(backgroundFill('nope'), BACKGROUNDS[0].fill);
+});
+
+test('the same username opens on the same design, and every seed names a real one', () => {
+  assert.deepEqual(designFromSeed(seedOf('evan')), designFromSeed(seedOf('evan')));
+  assert.notDeepEqual(designFromSeed(seedOf('evan')), designFromSeed(seedOf('mira')));
+  const seen = new Set();
+  for (let seed = 0; seed < 2000; seed += 3) {
+    const d = designFromSeed(seed);
+    assert.ok(isDesign(d), JSON.stringify(d));
+    seen.add(d.portrait);
+  }
+  assert.equal(seen.size, PORTRAIT_COUNT, 'every portrait can come up');
+  assert.ok(Number.isInteger(seedOf('x')) && seedOf('x') >= 0);
+  assert.equal(isDesign({ portrait: 0, background: 'blue' }), false);
+  assert.equal(isDesign({ portrait: 71, background: 'blue' }), false);
+  assert.equal(isDesign({ portrait: 3, background: 'pink' }), false);
+});
+
+test('Shuffle always shows another person on another colour', () => {
+  for (let seed = 1; seed < 400; seed++) {
+    const start = designFromSeed(seed * 31);
+    const next = shuffleDesign(start, seed);
+    assert.ok(isDesign(next));
+    assert.notEqual(next.portrait, start.portrait);
+    assert.notEqual(next.background, start.background);
   }
 });
 
-test('the same design draws the same picture, and the seed decides it', () => {
-  const a = designFromSeed(seedOf('evan'));
-  assert.deepEqual(designFromSeed(seedOf('evan')), a);
-  assert.equal(avatarSvg(a), avatarSvg(designFromSeed(seedOf('evan'))));
-  assert.notEqual(avatarSvg(a), avatarSvg(designFromSeed(seedOf('mira'))));
-  assert.equal(a.mode, 'shapes', 'it opens on Shapes, the look a person already has');
-  assert.ok(Number.isInteger(seedOf('x')) && seedOf('x') >= 0);
+test('the PNG is the full portrait over a square of its ground, at the size asked for', () => {
+  const png = DRAWING.slice(DRAWING.indexOf('export async function avatarPng'));
+  assert.match(png, /img\.src = portraitSrc\(design\.portrait, 'full'\)/);
+  assert.match(png, /await img\.decode\(\)/);
+  assert.ok(png.indexOf('fillRect(0, 0, size, size)') < png.indexOf('drawImage(img, 0, 0, size, size)'), 'ground first, then the person');
+  assert.match(png, /toBlob\([^]*'image\/png'\)/);
 });
 
-test('a Shapes picture is the generated recipe: background, disc, block, mark', () => {
-  const design = { mode: 'shapes', shapes: { colour: 4, mark: 7, pattern: 12345 }, face: designFromSeed(1).face };
-  const shapes = avatarShapes(design);
-  assert.deepEqual(shapes.map((s) => s.el), ['rect', 'circle', 'rect', 'path']);
-  assert.equal(shapes[0].attrs.fill, AVATAR_PALETTE[4].bg);
-  assert.equal(shapes[1].attrs.fill, AVATAR_PALETTE[4].tint);
-  assert.equal(shapes[2].attrs.fill, AVATAR_PALETTE[4].shade);
-  assert.equal(shapes[3].attrs.fill, AVATAR_PALETTE[7].bg);
-  // Patterns differ from one another.
-  const seeds = patternSeeds(99);
-  assert.equal(seeds.length, PATTERN_COUNT);
-  const drawn = new Set(seeds.map((pattern) => avatarSvg({ ...design, shapes: { ...design.shapes, pattern } })));
-  assert.equal(drawn.size, PATTERN_COUNT);
-});
-
-test('Shuffle changes only the mode on screen', () => {
-  const start = designFromSeed(3);
-  const shapes = shuffleDesign(start, 4);
-  assert.deepEqual(shapes.face, start.face);
-  assert.notDeepEqual(shapes.shapes, start.shapes);
-  const onFace = { ...start, mode: 'face' };
-  const face = shuffleDesign(onFace, 5);
-  assert.deepEqual(face.shapes, start.shapes);
-  assert.equal(face.mode, 'face');
-});
-
-test('the preview spells attributes as React does', () => {
-  assert.deepEqual(reactAttrs({ 'stroke-width': 1.6, 'stroke-linecap': 'round', fill: 'none' }),
-    { strokeWidth: 1.6, strokeLinecap: 'round', fill: 'none' });
-});
-
-test('the dialog renders the picture, both modes, Shuffle, Use avatar and Cancel', () => {
+test('the dialog renders the picture, Shuffle, the colours, all 70 people, Use avatar and Cancel', () => {
   const mod = loadTsx('frontend/src/features/profile/avatar-builder-dialog.tsx');
-  const render = (mode) => renderToHtml(createElement(mod.AvatarBuilderDialog, {
-    initial: { ...designFromSeed(seedOf('evan')), mode },
+  const html = renderToHtml(createElement(mod.AvatarBuilderDialog, {
+    initial: { portrait: 12, background: 'yellow' },
     seed: 7,
     onUse: async () => {},
     onCancel: () => {},
   }));
-  const shapes = render('shapes');
-  assert.match(shapes, />Make your avatar</);
-  assert.match(shapes, /Nothing is saved until you press Save\./);
-  assert.match(shapes, /<svg[^>]*role="img"[^>]*aria-label="Your avatar"/);
-  assert.match(shapes, /id="profile-avatar-shuffle"[^>]*>.*Shuffle</);
-  assert.match(shapes, /role="tablist"[^>]*aria-label="Avatar style"/);
-  assert.match(shapes, /role="tab" aria-selected="true"[^>]*data-avatar-mode="shapes"/);
-  assert.match(shapes, /id="profile-avatar-pattern"[^>]*role="radiogroup"|role="radiogroup"[^>]*id="profile-avatar-pattern"/);
-  assert.equal((shapes.match(/aria-label="Pattern \d"/g) || []).length, PATTERN_COUNT);
-  assert.match(shapes, /aria-label="Terracotta"/);
-  assert.match(shapes, /id="profile-avatar-cancel"[^>]*>Cancel</);
-  assert.match(shapes, /id="profile-avatar-use"[^>]*>Use avatar</);
-  assert.doesNotMatch(shapes, /profile-avatar-hair/);
-
-  const face = render('face');
-  assert.match(face, /role="tab" aria-selected="true"[^>]*data-avatar-mode="face"/);
-  for (const word of ['Skin tone', 'Hair', 'Hair colour', 'Eyes', 'Mouth', 'Background', 'Buzz cut', 'Glasses', 'Grin', 'Auburn']) {
-    assert.ok(face.includes(`>${word}<`) || face.includes(`aria-label="${word}"`), word);
-  }
-  assert.equal((face.match(/role="radio" aria-checked="true"/g) || []).length, 6, 'one choice made in each group');
-  assert.doesNotMatch(face, /profile-avatar-pattern/);
+  assert.match(html, />Make your avatar</);
+  assert.match(html, /Pick a person and a colour/);
+  assert.match(html, /role="img" aria-label="Your avatar"/);
+  assert.match(html, /src="\/brand\/avatars\/p12\.webp"/, 'the preview shows the full-size portrait');
+  assert.match(html, /id="profile-avatar-shuffle"[^>]*>.*Shuffle</);
+  for (const name of ['Blue', 'Yellow', 'Green', 'Cream', 'Terracotta']) assert.match(html, new RegExp(`aria-label="${name}"`));
+  assert.equal((html.match(/aria-label="Person \d+"/g) || []).length, PORTRAIT_COUNT);
+  assert.equal((html.match(/loading="lazy"/g) || []).length, PORTRAIT_COUNT, 'the grid loads as it scrolls');
+  assert.equal((html.match(/src="\/brand\/avatars\/p\d\d-128\.webp"/g) || []).length, PORTRAIT_COUNT);
+  assert.equal((html.match(/role="radio" aria-checked="true"/g) || []).length, 2, 'one colour and one person chosen');
+  assert.match(html, /role="radio" aria-checked="true"[^>]*aria-label="Person 12"|aria-label="Person 12"[^>]*aria-checked="true"/);
+  assert.match(html, /id="profile-avatar-cancel"[^>]*>Cancel</);
+  assert.match(html, /id="profile-avatar-use"[^>]*>Use avatar</);
+  assert.doesNotMatch(html, /profile-avatar-(hair|pattern|face|shapes)/, 'the drawn faces are gone');
+  assert.doesNotMatch(html, /<svg[^>]*aria-label="Your avatar"/, 'the preview is the portrait, not a drawing');
 });
 
 test('it is presented like "Position your photo": a kit modal over an inert editor', () => {
   assert.match(DIALOG, /useSheet\(\{\s*kind: 'modal',\s*hugDesignWidth: true,\s*onClose: onCancel,/);
   assert.match(DIALOG, /aria-labelledby="profile-avatar-builder-title"\s*aria-describedby="profile-avatar-builder-help"/);
   assert.match(DIALOG, /const ROOT_CLASS = '[^']*'/);
-  // No markup string reaches the DOM: the preview is React SVG elements.
+  // No markup string reaches the DOM.
   assert.doesNotMatch(DIALOG, /dangerouslySetInnerHTML|innerHTML/);
 
   assert.match(SHEET, /inert=\{cropping \|\| building\}/);
