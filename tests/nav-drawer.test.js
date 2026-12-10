@@ -318,7 +318,8 @@ test('Messages\' drawer holds the list and conversations, on a phone only', () =
 test('the Messages screen: the panes are the levels, the list is alone, the arrow is the drawer\'s', () => {
   const index = read('frontend/src/features/messages/index.tsx');
   // One look (25 Nov 2026): the bar says Messages over a conversation (barWords).
-  assert.match(index, /const drawer = useMessagesDrawer\(layoutRef, snap\.route, snap\.active, barWords\);/);
+  // 10 Dec 2026: New message, open over the list, is the second level too.
+  assert.match(index, /const drawer = useMessagesDrawer\(layoutRef, snap\.route, snap\.active, barWords, composing && !snap\.route\.conversationId\);/);
   // 3 Nov 2026: no peek. The list is alone on its level, the whole screen.
   assert.match(index, /const drawerClass = drawer\.on \? ` messages-drawer\$\{drawer\.level === 0 \? ' messages-drawer-alone' : ''\}` : '';/);
   // The screen's conversation (ScreenConversation): a channel there is its
@@ -336,8 +337,10 @@ test('the Messages screen: the panes are the levels, the list is alone, the arro
   const land = drawer.slice(drawer.indexOf('const landAt = '), drawer.indexOf('// ── A finger ──'));
   assert.match(land, /put\(MESSAGES_AT\[to\], true\);\s*messagesDepth\.slide\(to\);\s*if \(to === from\) return;\s*landing\.current = to;/,
     'the slide first, whichever way the pan lands');
-  assert.match(land, /afterSlideStarts\(\(\) => \{ window\.setTimeout\(\(\) => openConversation\(null\), 0\); \}\);/,
-    'a pan back lands by opening the list\'s address, after the slide is running');
+  assert.match(land, /afterSlideStarts\(\(\) => \{ window\.setTimeout\(back, 0\); \}\);/,
+    'a pan back lands by opening the list\'s address (or closing New message), after the slide is running');
+  assert.match(drawer, /const back = \(\) => \{\s*if \(composingRef\.current\) closeNewMessage\(\);\s*else openConversation\(null\);\s*\};/);
+  assert.match(drawer, /const level: 0 \| 1 = route\.conversationId \|\| composing \? 1 : 0;/);
   assert.match(drawer, /if \(!first && landing\.current === level\) \{\s*\/\/[^\n]*\n\s*landing\.current = null;\s*put\(MESSAGES_AT\[level\], true\);\s*placed\.current = level;\s*return;\s*\}/,
     'the route confirms the slide rather than starting it again');
   assert.match(drawer, /run\(pane, el, running\.start, end, running\.t0, elapsed\)/, 'a pane the route swaps in joins the slide');

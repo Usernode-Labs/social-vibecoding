@@ -603,10 +603,16 @@ test('the glyphs that do NOT prerender are the ones that render behind state', (
     // The bot tab's own shell prerendered its Ask bar (the microphone and
     // the send arrow) and its head card's Filters funnel, hidden. Its head is
     // the Workshop's pane now, with no Ask bar, and its Filters button wears
-    // the Workshop's look. The microphone and the arrow still draw behind
-    // state (a chat's box); FilterIcon stays in the set, drawn by nothing.
+    // the Workshop's look. The microphone still draws behind state (a
+    // chat's box); FilterIcon stays in the set, drawn by nothing. The send
+    // arrow left this list on the same day: Messages' New message, beside
+    // the list with nothing open (messages/new-message.tsx), draws its reply
+    // box's send from the first render.
     'M12 18.75a6 6 0 0 0 6-6v-1.5m-6 7.5a6 6 0 0 1-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 0 1-3-3V4.5a3 3 0 1 1 6 0v8.25a3 3 0 0 1-3 3Z',
-    'M12 19V5M5 12l7-7 7 7',
+    // And HashIcon left the cold document then: the Messages guide's "Looking
+    // for a project's chat?" row drew it, and New message says that in one
+    // quiet line with no glyph. It still draws behind state (a channel's tile).
+    'M7 20l4-16m2 16l4-16M6 9h14M4 15h14',
     'M4 6h16M7 12h10M10 18h4',
     // HOMEROOM BOT'S MARK (HomeroomBotIcon) left the cold document on 10 Dec
     // 2026 with the Communities page's All workshop threads card (the twin

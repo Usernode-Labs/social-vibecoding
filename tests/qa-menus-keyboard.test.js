@@ -107,13 +107,22 @@ test('Q18: an anchored popover closes on a scroll only when its anchor moved, an
   assert.match(src, /if \(refocus\) insideRef\.current\[0\]\?\.current\?\.focus\(/);
 });
 
-test('Q18: the Messages "+" and the conversation ⋯ are keyboard menus', () => {
+test('Q18: the conversation ⋯ is a keyboard menu, and New message\'s To field is a keyboard list', () => {
   const src = read('frontend/src/features/messages/index.tsx');
-  const plus = src.slice(src.indexOf('function NewMessageButton()'), src.indexOf('/** The heading over each part of the list'));
-  // Both are the Menu's now (lib/menu.ts): the keys, an outside press,
-  // Escape and Back, and focus in and back to their buttons.
-  assert.match(plus, /const \{ panelProps \} = useMenu\(open, \{ trigger: btnRef, panel: popRef, onClose: shut, move: true \}\);/);
-  assert.match(plus, /id="messages-new-menu"[\s\S]*?\{\.\.\.panelProps\}/);
+  // 10 Dec 2026: the "+" menu went (New message is a pane with one To field,
+  // ./new-message.tsx). Its people are a listbox the arrows move through and
+  // Enter takes, as the menu's rows were; Escape empties the field.
+  assert.doesNotMatch(src, /function NewMessageButton\(/);
+  const pane = read('frontend/src/features/messages/new-message.tsx');
+  assert.match(pane, /role="combobox"/);
+  assert.match(pane, /aria-activedescendant=/);
+  assert.match(pane, /if \(event\.key === 'ArrowDown' && results\.length\)/);
+  assert.match(pane, /if \(event\.key === 'ArrowUp' && results\.length\)/);
+  assert.match(pane, /if \(event\.key === 'Escape' && query\)/);
+  assert.match(pane, /role="listbox"/);
+  assert.match(pane, /role="option"\s+aria-selected=\{index === active\}/);
+  // The conversation's ⋯ is the Menu's (lib/menu.ts): the keys, an outside
+  // press, Escape and Back, and focus in and back to its button.
   const head = src.slice(src.indexOf('function ThreadHeader()'), src.indexOf('/** The day a message was sent'));
   assert.match(head, /useMenu\(menu, \{ trigger: menuBtnRef, panel: menuRef, onClose: closeMenu \}\);/, 'an outside press and Escape close it');
   assert.match(head, /className="messages-thread-menu"\s+role="menu"[\s\S]{0,120}?\{\.\.\.menuPanelProps\}/);

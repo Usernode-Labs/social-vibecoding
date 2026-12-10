@@ -39374,6 +39374,356 @@ html:root .messages-bot-answers .bot-thread-reopen {
   .bot-plan-title { font-size: 1rem; line-height: 1.3125rem; }
 }
 
+/* ══ MESSAGES IS THE WORKSHOP'S CARD (10 Dec 2026) ═════════════════════════
+   Messages (#messages, features/messages/index.tsx) is drawn as a project's
+   Workshop is (THE WORKSHOP IS ONE CARD, above), option A of the mocks the
+   owner agreed. From 768px:
+
+     - ONE CARD for the whole screen, placed as the Workshop's: 8px under the
+       header and after the side menu, 12px from the window's end and foot,
+       its radius, hairline and lift;
+     - THE LIST AS A FLAT PANEL of that card on the Workshop's panel tint,
+       380px (`--ws-panel-w`) until its line is dragged (list-divider.tsx,
+       Messages' own remembered width), one line where the chat begins. Its
+       head stays put (the title line, New message across it, the search,
+       one line under them) and the rows scroll under it, in two parts,
+       Unread and Earlier, flat on the panel;
+     - THE CHAT ON WHITE, the rest of the card: the conversation's head (its
+       face, name, line and discs) over one line, the messages, the reply box
+       at the card's foot. No card inside the card. With nothing open the
+       same side holds New message (new-message.tsx), as the Workshop stands
+       New chat beside its List.
+
+   Where the two stand is the Workshop's one rule (side-room.ts), which the
+   screen writes as `data-messages-room`: `wide` from 1180px and `compact`
+   below it where the card has room for a compact list and a chat, the list
+   beside the chat; `over` where it has not, the list alone as the card, and
+   a conversation or New message over it as the whole card, with Back. A
+   phone draws no card: the list is the screen on the panel's tint, under
+   the same head, and a conversation or New message slides over it on white,
+   down to the tab bar, as the drawer has it (phone-drawer.tsx).
+
+   The New message line, the search box and the box the room is measured on
+   are the Workshop's own rules, which name Messages beside the Workshop's
+   pages (THE LIST, QUIET; ALL WORKSHOP THREADS IS THE WORKSHOP). Every colour
+   here is a token those blocks declare, light and dark; nothing new is
+   named. Every rule is scoped to the screen (`#messages-screen`, twice, to
+   outweigh the inbox's older layers), so the copies of a conversation
+   embedded in All workshop threads and a project's page are as they were. */
+
+/* The head's Back is the card's, where a chat stands over the list. */
+html:root body #messages-screen#messages-screen [data-messages-back] { display: none; }
+/* A conversation's face, after Back (the older rules sized it as the head's first child). */
+html:root body #messages-screen#messages-screen .messages-thread-header > [data-messages-back] + :is(span, img, .messages-group-faces) {
+  flex: 0 0 40px; width: 40px; height: 40px; border-radius: 9999px; font-size: 16px;
+}
+html:root body #messages-screen#messages-screen .messages-thread-header > [data-messages-back] + .messages-group-faces { border-radius: 0; }
+html:root body #messages-screen#messages-screen .messages-thread-header > [data-messages-back] + .messages-group-faces > :first-child { inset: 0; width: 40px; height: 40px; border-radius: 9999px; font-size: 16px; }
+
+/* ── The list's panel, at every width ── */
+/* Its display stays its classes' and the older rules' (hidden under an open
+   conversation where a phone has no drawer, and beside a reply thread). */
+html:root body #messages-screen#messages-screen .messages-list-pane {
+  flex-direction: column; min-height: 0;
+  margin: 0; padding: 0;
+  background: var(--ws-panel);
+  box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+/* The title line: the screen's name, and how many conversations wait unread, in the ask ink. */
+html:root body #messages-screen#messages-screen .messages-list-pane > .messages-list-head {
+  display: flex; flex: none; align-items: baseline; justify-content: space-between; gap: 10px;
+  min-width: 0; padding: 14px 14px 10px;
+}
+html:root body #messages-screen#messages-screen .messages-list-title {
+  margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 1.125rem; line-height: 1.5rem; font-weight: 700; letter-spacing: -0.005em; color: var(--one-ink);
+}
+html:root body #messages-screen#messages-screen .messages-list-new {
+  flex: none; font-size: 0.8125rem; line-height: 1.125rem; font-weight: 650; white-space: nowrap; color: var(--ws-ask-ink);
+}
+/* New message across the panel, then the search, over one line. */
+/* A wrapping row, as the Workshop's bar is: each control takes a whole line (the shared rules' `flex: 0 0 100%`). */
+html:root body #messages-screen#messages-screen .messages-list-pane > .messages-toolbar {
+  display: flex; flex: none; flex-flow: row wrap; align-items: center; gap: 8px;
+  margin: 0; padding: 0 12px 12px;
+  border-block-end: 1px solid var(--ws-panel-line);
+}
+html:root body #messages-screen#messages-screen .messages-toolbar > .messages-new-line { display: flex; flex: 0 0 100%; min-width: 0; margin: 0; }
+html:root body #messages-screen#messages-screen .messages-toolbar > .messages-search.dev-ws-search {
+  position: relative; display: flex; align-items: center; color: var(--one-ink-3); cursor: text;
+}
+html:root body #messages-screen#messages-screen .messages-toolbar > .dev-ws-search > .messages-search-glyph {
+  position: static; flex: none; width: 17px; height: 17px; inset: auto; color: var(--one-ink-3);
+}
+html:root body #messages-screen#messages-screen .messages-toolbar > .dev-ws-search > .messages-search-input {
+  flex: 1 1 auto; width: 0; min-width: 0; height: 100%; margin: 0; padding: 0;
+  border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none; appearance: none;
+  color: var(--one-ink);
+}
+html:root body #messages-screen#messages-screen .messages-toolbar > .dev-ws-search > .messages-search-input::placeholder { color: var(--one-ink-3); }
+html:root body #messages-screen#messages-screen .messages-toolbar > .dev-ws-search > .messages-search-input:focus { box-shadow: none; }
+/* The rows scroll on their own under the head. */
+html:root body #messages-screen#messages-screen .messages-list-pane > .messages-list-scroll {
+  flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 0 8px 12px; scrollbar-width: thin;
+}
+/* Unread · n, then Earlier: the shell's small-caps label, on the panel. */
+html:root body #messages-screen#messages-screen .messages-list-pane .messages-section-head,
+html:root body #messages-screen#messages-screen .messages-list-pane .messages-list-scroll > .animate-pulse::before {
+  margin: 0; padding: 14px 8px 6px;
+  color: var(--one-ink-2); font-size: 12px; font-weight: 700; line-height: 16px; letter-spacing: 0.06em; text-transform: uppercase;
+}
+/* The rows: flat on the panel, no card and no line between them. */
+html:root body #messages-screen#messages-screen .messages-list-pane .ui-glist {
+  margin: 0; overflow: visible; border-radius: 0; background: none; box-shadow: none;
+}
+html:root body #messages-screen#messages-screen .messages-list-pane .ui-lrow {
+  gap: 12px; padding: 8px; border-radius: 12px;
+}
+/* The open conversation wears the panel's hover fill (no lit tint on the
+   panel); the pointer's hover only where there is one, so a tap leaves no
+   tint behind on a touch screen. */
+html:root body #messages-screen#messages-screen .messages-list-pane .ui-lrow[data-inbox-row]:is(:focus-visible, [aria-current="page"]) { background: var(--ws-panel-hover); }
+@media (hover: hover) {
+  html:root body #messages-screen#messages-screen .messages-list-pane .ui-lrow[data-inbox-row]:hover { background: var(--ws-panel-hover); }
+}
+html:root body #messages-screen#messages-screen .messages-list-pane .ui-lrow[data-inbox-row]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* Unread: the name at 650, and "2 new" in the ask ink where a filled count stood. */
+html:root body #messages-screen#messages-screen .messages-list-pane .ui-lrow[data-inbox-unread] .ui-lrow-t { font-weight: 650; }
+html:root body #messages-screen#messages-screen .messages-list-pane .ui-lrow[data-inbox-unread] .ui-lrow-mb { color: var(--ws-ask-ink); font-weight: 600; }
+/* The list's own states sit on the panel. */
+html:root body #messages-screen#messages-screen .messages-list-pane .messages-empty { margin: 12px 4px 0; }
+
+/* ── New message ── */
+html:root body #messages-screen#messages-screen .messages-new-pane {
+  flex-direction: column; align-items: stretch; justify-content: flex-start;
+  min-width: 0; min-height: 0; margin: 0; padding: 0;
+  border: 0; border-radius: 0; background: var(--ws-card-fill); box-shadow: none;
+  text-align: start;
+}
+html:root body #messages-screen#messages-screen .messages-new-pane > .messages-new-top { display: none; flex: none; padding: 10px 12px 0; }
+html:root body #messages-screen#messages-screen .messages-new-pane > .messages-new-body {
+  display: flex; flex: 1 1 auto; flex-direction: column; align-items: center; justify-content: center;
+  min-height: 0; overflow-y: auto; padding: 24px 20px;
+}
+html:root body #messages-screen#messages-screen .messages-new-ask {
+  display: flex; flex-direction: column; align-items: stretch; gap: 14px; width: 100%; max-width: 30rem;
+}
+html:root body #messages-screen#messages-screen .messages-new-q {
+  margin: 0 0 4px; text-align: center;
+  font-size: 1.375rem; line-height: 1.75rem; font-weight: 700; letter-spacing: -0.01em; color: var(--one-ink);
+}
+html:root body #messages-screen#messages-screen .messages-new-to-wrap { position: relative; }
+html:root body #messages-screen#messages-screen .messages-new-to {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  min-height: 46px; padding: 6px 12px; border-radius: 12px;
+  background: var(--ws-card-fill); box-shadow: inset 0 0 0 1px var(--one-field-line); cursor: text;
+}
+html:root body #messages-screen#messages-screen .messages-new-to:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent); }
+html:root body #messages-screen#messages-screen .messages-new-to-word { margin-inline-end: 2px; font-size: 0.875rem; font-weight: 600; color: var(--one-ink-3); }
+html:root body #messages-screen#messages-screen .messages-new-to-input {
+  flex: 1 1 8rem; min-width: 6rem; height: 32px; margin: 0; padding: 0;
+  border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none; appearance: none;
+  font-size: 16px; color: var(--one-ink);
+}
+html:root body #messages-screen#messages-screen .messages-new-to-input::placeholder { color: var(--one-ink-3); }
+html:root body #messages-screen#messages-screen :is(.messages-new-person, .messages-new-suggestion) {
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%;
+  border: 0; border-radius: 9999px; font-size: 0.875rem; line-height: 1.125rem; font-weight: 600; color: var(--one-ink); cursor: pointer;
+}
+html:root body #messages-screen#messages-screen .messages-new-person { height: 32px; padding: 0 8px 0 2px; background: var(--one-quiet); }
+html:root body #messages-screen#messages-screen .messages-new-person-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html:root body #messages-screen#messages-screen .messages-new-person-x { flex: none; width: 14px; height: 14px; color: var(--one-ink-3); }
+html:root body #messages-screen#messages-screen .messages-new-suggest { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+html:root body #messages-screen#messages-screen .messages-new-suggestion {
+  height: 38px; padding: 0 14px 0 5px; background: var(--ws-card-fill); box-shadow: inset 0 0 0 1px var(--one-field-line);
+}
+html:root body #messages-screen#messages-screen :is(.messages-new-person, .messages-new-suggestion):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (hover: hover) {
+  html:root body #messages-screen#messages-screen :is(.messages-new-person, .messages-new-suggestion):hover { background: var(--one-quiet); }
+}
+/* Who To finds, under it: a small card on the white. */
+html:root body #messages-screen#messages-screen .messages-new-results {
+  position: absolute; z-index: 30; top: calc(100% + 6px); inset-inline: 0;
+  max-height: 15rem; overflow-y: auto; padding: 6px;
+  border-radius: var(--ws-kard-r); background: var(--ws-card-fill);
+  box-shadow: inset 0 0 0 1px var(--ws-kard-line), var(--ws-kard-float);
+}
+html:root body #messages-screen#messages-screen .messages-new-results > ul { margin: 0; padding: 0; list-style: none; }
+html:root body #messages-screen#messages-screen .messages-new-result {
+  display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px;
+  font-size: 0.9375rem; font-weight: 600; color: var(--one-ink); cursor: pointer;
+}
+html:root body #messages-screen#messages-screen .messages-new-result:is(:hover, [aria-selected="true"]) { background: var(--one-quiet); }
+html:root body #messages-screen#messages-screen .messages-new-result-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html:root body #messages-screen#messages-screen .messages-new-results-state { margin: 0; padding: 8px; font-size: 0.8125rem; color: var(--one-ink-2); }
+/* The quiet line: where a project's chat is, and the people you blocked. */
+html:root body #messages-screen#messages-screen .messages-new-note {
+  margin: 2px 0 0; text-align: center; font-size: 0.8125rem; line-height: 1.25rem; color: var(--one-ink-2);
+}
+html:root body #messages-screen#messages-screen .messages-new-note > span > a,
+html:root body #messages-screen#messages-screen .messages-new-note > .messages-new-blocked {
+  padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--one-ink);
+  text-decoration: underline; text-decoration-color: var(--one-line); text-underline-offset: 3px; cursor: pointer;
+}
+html:root body #messages-screen#messages-screen .messages-new-note > .messages-new-blocked { margin-inline-start: 0.3em; }
+html:root body #messages-screen#messages-screen .messages-new-note > .messages-new-blocked::before { content: "· "; display: inline-block; white-space: pre; color: var(--one-ink-3); }
+@media (hover: hover) {
+  html:root body #messages-screen#messages-screen .messages-new-note > :is(span > a, .messages-new-blocked):hover { text-decoration-color: currentColor; }
+}
+html:root body #messages-screen#messages-screen .messages-new-pane > .messages-composer { flex: none; }
+
+/* ── FROM 768px: THE CARD ── */
+@media (min-width: 768px) {
+  /* The screen gives up its padding: the card is placed from the side menu's edge, as the Workshop's is. */
+  html:root body #messages-screen#messages-screen:has(> .messages-layout[data-messages-card]) { padding: 0; }
+  html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card] {
+    --msg-list-w: var(--messages-list-chosen-w, var(--ws-panel-w));
+    /* What is in the card clears the foot as the Workshop's column does
+       (THE WORKSHOP'S COLUMN RESTS ON ITS CARD'S FOOT): no bar under it, and
+       only the home-indicator strip beyond what the card keeps already. */
+    --msg-over-safe: max(0px, calc(var(--platform-safe-bottom, 0px) - var(--ws-card-gap-foot) - 24px));
+    position: relative; box-sizing: border-box;
+    display: flex; flex-direction: row; align-items: stretch; gap: 0;
+    width: auto; max-width: none;
+    height: calc(100% - var(--ws-card-gap-top) - var(--ws-card-gap-foot)); min-height: 0;
+    margin-block: var(--ws-card-gap-top) var(--ws-card-gap-foot);
+    margin-inline: calc(var(--dev-ws-side-start) + var(--ws-card-gap-start)) var(--ws-card-gap-end);
+    padding: 0;
+    border: 1px solid var(--one-hair); border-radius: var(--ws-card-r);
+    background: var(--ws-card-fill); box-shadow: var(--one-lift);
+    overflow: clip;
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card] > * {
+    --platform-tabs-h: 0px;
+    --platform-safe-bottom: var(--msg-over-safe);
+  }
+  /* THE LIST, A PANEL OF THE CARD, its line where the chat begins. */
+  html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card] > .messages-list-pane {
+    position: relative; flex: 0 0 var(--msg-list-w); width: var(--msg-list-w); max-width: none; min-width: 0;
+    border: 0; border-inline-end: 1px solid var(--ws-panel-line); border-radius: 0;
+    overflow: visible;
+  }
+  /* Its line carries the grip, unseen until the pointer finds it. */
+  html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card] > .messages-list-pane > .messages-list-divider { display: block; inset-inline-end: -12px; }
+  html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card].messages-list-collapsed > .messages-list-pane { display: none; }
+  /* A reply thread beside its conversation takes the list's room below 1600px, as it did. */
+  @media (max-width: 1599.98px) {
+    html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card].messages-has-reply-thread > .messages-list-pane { display: none; }
+  }
+  /* THE CHAT'S SIDE: the rest of the card, on its white. */
+  html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card] > :is(.messages-thread-pane, .messages-reply-pane) {
+    flex: 1 1 0; min-width: 0; min-height: 0; max-width: none;
+    margin: 0; padding: 0;
+    border: 0; border-radius: 0;
+    background: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card] > .messages-thread-pane.messages-new-pane { display: flex; }
+  html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card]:not(.messages-has-design) > :is(.messages-thread-pane:not(.messages-no-selection), .messages-reply-pane) {
+    display: flex; flex-direction: column;
+  }
+  html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card] > :is(.messages-thread-pane:not(.messages-no-selection), .messages-reply-pane)::before { content: none; }
+  /* A reply thread beside its conversation: one line between them. */
+  html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card] > .messages-reply-pane {
+    flex: 0 0 var(--messages-reply-w, min(420px, 42%));
+    border-inline-start: 1px solid var(--ws-panel-line);
+  }
+  /* The head: face, name over its line, the discs, and one line under it. */
+  html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card] > :is(.messages-thread-pane:not(.messages-no-selection), .messages-reply-pane) > .messages-thread-header {
+    position: relative; inset: auto; z-index: 2; flex: none;
+    gap: 12px; min-height: 64px; margin: 0; padding: 10px 16px;
+    border: 0; border-block-end: 1px solid var(--ws-panel-line); border-radius: 0;
+    background: transparent; box-shadow: none;
+  }
+  /* The card runs under an opened Duo's tray, as every page does from 768px
+     (THE PAGE'S SIDES AND THE TRAY): the head at the card's end steps its
+     discs in by the tray's width. */
+  html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card]:not(.messages-has-reply-thread) > .messages-thread-pane:not(.messages-no-selection) > .messages-thread-header,
+  html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card] > .messages-reply-pane > .messages-thread-header { padding-inline-end: calc(16px + var(--platform-tray-end, 0px)); }
+  html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card] .messages-thread-header .messages-thread-sub { order: 0; font-size: 13px; line-height: 16px; }
+  html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card] .messages-thread-header .messages-thread-name { font-size: 16px; line-height: 21px; letter-spacing: -0.005em; }
+  html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card] > :is(.messages-thread-pane:not(.messages-no-selection), .messages-reply-pane) > .messages-invitation { flex: none; margin: 12px 16px 0; }
+  html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card] > :is(.messages-thread-pane:not(.messages-no-selection), .messages-reply-pane) > .messages-thread-scroll {
+    flex: 1 1 0; min-height: 0; margin: 0; padding-top: 6px; border-radius: 0;
+  }
+  html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card] > :is(.messages-thread-pane, .messages-reply-pane) > .messages-composer {
+    flex: none; padding: 0 16px 12px !important; background: transparent;
+  }
+  /* Full width hides the list only where it stands beside the chat. */
+  html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card]:not([data-messages-room="wide"]) .messages-list-toggle { display: none; }
+
+  /* COMPACT: a narrower card keeps the list beside the chat at 36% of it, 260 to 300px, with no line to drag. */
+  html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card][data-messages-room="compact"] {
+    --msg-list-w: clamp(260px, calc((var(--platform-usable-w) - var(--ws-card-gap-start) - var(--ws-card-gap-end)) * 0.36), 300px);
+  }
+  html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card][data-messages-room="compact"] > .messages-list-pane > .messages-list-divider { display: none; }
+
+  /* OVER: no room beside the list. At rest the list is the card; a
+     conversation, or New message, is the whole card over it, Back leading. */
+  html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card][data-messages-room="over"] > .messages-list-pane {
+    flex: 1 1 auto; width: auto; border-inline-end: 0;
+  }
+  html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card][data-messages-room="over"] > .messages-list-pane > .messages-list-divider { display: none; }
+  html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card][data-messages-room="over"]:not([data-messages-composing]) > .messages-thread-pane.messages-new-pane { display: none; }
+  html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card][data-messages-room="over"]:is([data-messages-composing], :has(> .messages-thread-pane:not(.messages-no-selection))) > .messages-list-pane { display: none; }
+  html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card][data-messages-room="over"] [data-messages-back] { display: inline-flex; flex: none; }
+  html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card][data-messages-room="over"] > .messages-new-pane > .messages-new-top { display: flex; }
+  html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card][data-messages-room="over"] > .messages-new-pane > .messages-new-body { padding-top: 8px; }
+
+  /* The search's words at the Workshop's size from 768px (its rule above names Messages). */
+  html:root body #messages-screen#messages-screen .messages-new-to-input { font-size: 0.9375rem; }
+}
+
+/* ── A PHONE: NO CARD ── */
+@media (max-width: 767.98px) {
+  /* The list is the screen, on the panel's tint. */
+  html:root body #messages-screen#messages-screen:has(> .messages-layout[data-messages-card]) { background: var(--ws-panel); }
+  /* A SCREEN SAYS ITS NAME ONCE: on a phone the bar above already reads
+     "Messages" and the tab's badge counts what is unread, so the panel's
+     title line is not drawn, as the Workshop's List draws no title line on
+     a phone. From 768px the bar carries the wordmark alone, and the title
+     line is the screen's one name. */
+  html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card] > .messages-list-pane > .messages-list-head { display: none; }
+  html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card] > .messages-list-pane > .messages-toolbar { padding: 12px 16px; }
+  html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card] > .messages-list-pane > .messages-list-scroll {
+    padding: 0 8px calc(max(var(--platform-tabs-h, 0px), var(--platform-safe-bottom, 0px)) + 12px);
+  }
+  /* A field's words stay 16px, so the phone does not zoom into it. */
+  html:root body #messages-screen#messages-screen .messages-list-pane .messages-toolbar > .dev-ws-search > input#messages-search { font-size: 16px; }
+  /* A conversation and New message slide over the list on the card's white, down to the tab bar. */
+  html:root body #messages-screen#messages-screen > .messages-layout.messages-drawer > .messages-thread-pane:not(.messages-no-selection) {
+    background: var(--ws-card-fill);
+    padding-inline: 0;
+  }
+  /* direction: physical: an iPhone Duo's column of system chrome is the screen's right side, whatever the language
+     (THE SIDE STRIP): the pane's content stays clear of it, as the drawer's own rule has it. */
+  html:root[data-side-strip="right"] body #messages-screen#messages-screen > .messages-layout.messages-drawer > .messages-thread-pane:not(.messages-no-selection) { padding-right: var(--platform-strip-w, 0px); }
+  /* direction: logical */
+  html:root body #messages-screen#messages-screen > .messages-layout.messages-drawer > .messages-thread-pane:not(.messages-no-selection)::before { content: none; }
+  html:root body #messages-screen#messages-screen > .messages-layout.messages-drawer > .messages-thread-pane:not(.messages-no-selection) > .messages-thread-header {
+    margin: 0; padding: 10px 16px; min-height: 60px;
+    border-radius: 0; border-block-end: 1px solid var(--ws-panel-line); background: transparent; box-shadow: none;
+  }
+  html:root body #messages-screen#messages-screen > .messages-layout.messages-drawer > .messages-thread-pane:not(.messages-no-selection) > .messages-thread-scroll { border-radius: 0; }
+  html:root body #messages-screen#messages-screen > .messages-layout.messages-drawer > .messages-thread-pane:not(.messages-no-selection) > .messages-invitation { margin: 10px 16px 0; }
+  html:root body #messages-screen#messages-screen > .messages-layout.messages-drawer[data-messages-composing] > .messages-thread-pane.messages-new-pane {
+    display: flex;
+    padding-bottom: calc(max(var(--platform-tabs-h, 0px), var(--platform-safe-bottom, 0px)) + 12px);
+  }
+  /* direction: physical: the same column, beside New message. */
+  html:root[data-side-strip="right"] body #messages-screen#messages-screen > .messages-layout.messages-drawer[data-messages-composing] > .messages-thread-pane.messages-new-pane { padding-right: var(--platform-strip-w, 0px); }
+  /* direction: logical */
+  /* Its reply box rests where a conversation's does, 12px over the bar (the box's own safe-area padding is the pane's here). */
+  html:root body #messages-screen#messages-screen .messages-new-pane > .messages-composer { padding: 0 12px 12px !important; }
+  /* The head says who, over what it is: the same order as the card's from 768px. */
+  html:root body #messages-screen#messages-screen > .messages-layout.messages-drawer .messages-thread-header .messages-thread-sub { order: 0; }
+  html.un-kb:root body #messages-screen#messages-screen > .messages-layout.messages-drawer[data-messages-composing] > .messages-thread-pane.messages-new-pane,
+  html.platform-kb-open:root body #messages-screen#messages-screen > .messages-layout.messages-drawer[data-messages-composing] > .messages-thread-pane.messages-new-pane {
+    padding-bottom: calc(var(--un-kb-inset, 0px) + 8px);
+  }
+}
+/* ── END MESSAGES IS THE WORKSHOP'S CARD ── */
+
 /* ══ THE WORKSHOP IS ONE CARD (10 Dec 2026) ══════════════════════════════
    The chat is what the Workshop is for, and the List beside it is how you
    find a thread: so the two are one card, not a page of cards with a column
@@ -39767,23 +40117,28 @@ html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][d
 html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar > .dev-ws-newchat,
 html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar > .dev-ws-newchat { order: 1; flex: 0 0 100%; margin: 0 0 2px; }
 html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-newchat > .one-fab,
-html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-newchat > .one-fab {
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-newchat > .one-fab,
+html:root body #messages-screen#messages-screen .messages-list-pane .dev-ws-newchat > .one-fab {
   display: inline-flex; flex-direction: row; width: 100%; height: 40px; min-height: 40px; padding: 0 14px; gap: 8px; border-radius: 12px;
   font-size: 0.90625rem; font-weight: 700;
 }
 html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-newchat > .one-fab > span,
-html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-newchat > .one-fab > span {
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-newchat > .one-fab > span,
+html:root body #messages-screen#messages-screen .messages-list-pane .dev-ws-newchat > .one-fab > span {
   position: static; width: auto; height: auto; margin: 0; overflow: visible; clip: auto; white-space: nowrap;
 }
 html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar .dev-ws-search,
-html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar .dev-ws-search {
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar .dev-ws-search,
+html:root body #messages-screen#messages-screen .messages-list-pane .messages-toolbar > .dev-ws-search {
   order: 2; flex: 0 0 100%; min-width: 0; max-width: none; height: 36px; margin: 0; padding: 0 10px; gap: 8px;
   border-radius: 10px; background: var(--ws-card-fill); box-shadow: inset 0 0 0 1px var(--one-hair);
 }
 html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar .dev-ws-search:focus-within,
-html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar .dev-ws-search:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent); }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar .dev-ws-search:focus-within,
+html:root body #messages-screen#messages-screen .messages-list-pane .messages-toolbar > .dev-ws-search:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent); }
 html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar .dev-ws-search-input,
-html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar .dev-ws-search-input { font-size: 0.84375rem; }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar .dev-ws-search-input,
+html:root body #messages-screen#messages-screen .messages-list-pane .messages-toolbar > .dev-ws-search > .dev-ws-search-input { font-size: 0.84375rem; }
 html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar :is(#ai-filters-btn, [data-quick-filter]),
 html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar :is(#dev-kanban-filters-btn, [data-quick-filter]) {
   order: 3; height: 30px; min-width: 0; padding: 0 7px; gap: 5px; border: 0; border-radius: 8px;
@@ -40232,7 +40587,8 @@ html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="lis
    #app-content to know whether its List and chat fit side by side
    (features/dev-board/workshop/side-room.ts): an empty line as wide as the
    page's usable width, measured by this page. */
-#ai-screen:has(> .dev-ws[data-ws-view="list"]) > .dev-ws-room {
+#ai-screen:has(> .dev-ws[data-ws-view="list"]) > .dev-ws-room,
+#messages-screen > .dev-ws-room {
   position: fixed; top: 0; inset-inline-start: 0;
   width: var(--platform-usable-w); height: 0;
   visibility: hidden; pointer-events: none;

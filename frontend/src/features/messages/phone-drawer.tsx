@@ -32,6 +32,7 @@ import {
   messagesDepth, messagesDrawerApplies, publishMessagesDrawer, registerMessagesBack,
 } from '../nav-drawer/messages-drawer';
 import { startsOnSideways, swipeBackMayStart } from '../nav-drawer/sideways';
+import { closeNewMessage } from './new-message-store';
 import { open as openConversation } from './store';
 import type { ConversationDetail } from './types';
 import { stripWidth } from '../../lib/side-strip';
@@ -74,7 +75,13 @@ export function useMessagesDrawer(
   layoutRef: RefObject<HTMLDivElement | null>,
   route: DrawerRoute,
   active: ConversationDetail | null,
-  names: (conversation: ConversationDetail) => { title: string; sub: string },
+  names: (conversation: ConversationDetail | null) => { title: string; sub: string },
+  /**
+   * 10 Dec 2026: New message is open (./new-message.tsx). It is the second
+   * level, as a conversation is: over the list, its Back the header's arrow,
+   * and a swipe back closes it.
+   */
+  composing = false,
 ): MessagesDrawer {
   const phone = usePhone();
   const on = messagesDrawerApplies({
@@ -87,16 +94,23 @@ export function useMessagesDrawer(
     activeKind: active && active.id === route.conversationId ? active.kind : null,
     bot: !!(active && active.id === route.conversationId && active.homeroomBot),
   });
-  const level: 0 | 1 = route.conversationId ? 1 : 0;
+  const level: 0 | 1 = route.conversationId || composing ? 1 : 0;
   // The conversation on show, which the header names.
   const showing = on && level === 1 && !!active && active.id === route.conversationId && active.kind !== 'channel'
     ? active : null;
-  const words = showing ? names(showing) : { title: '', sub: '' };
+  const words = showing || (on && composing && !route.conversationId) ? names(showing) : { title: '', sub: '' };
   useIsomorphicLayoutEffect(() => {
     publishMessagesDrawer({ on, level, title: words.title, sub: words.sub });
   }, [on, level, words.title, words.sub]);
   useEffect(() => () => publishMessagesDrawer({ on: false, level: 0, title: '', sub: '' }), []);
-  useEffect(() => (on ? registerMessagesBack(() => openConversation(null)) : undefined), [on]);
+  // Back from New message closes it; from a conversation, the list's address.
+  const composingRef = useRef(composing);
+  composingRef.current = composing && !route.conversationId;
+  const back = () => {
+    if (composingRef.current) closeNewMessage();
+    else openConversation(null);
+  };
+  useEffect(() => (on ? registerMessagesBack(() => back()) : undefined), [on]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Putting the panes somewhere ──
   // Their transform only. The conversation's pane is also the kit's keyboard
@@ -238,7 +252,7 @@ export function useMessagesDrawer(
     messagesDepth.slide(to);
     if (to === from) return;
     landing.current = to;
-    afterSlideStarts(() => { window.setTimeout(() => openConversation(null), 0); });
+    afterSlideStarts(() => { window.setTimeout(back, 0); });
   };
 
   const swallow = useRef(false);

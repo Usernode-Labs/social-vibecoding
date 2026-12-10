@@ -78,10 +78,14 @@ test('a row with no timestamp sorts last, not first', () => {
   assert.deepEqual(merged.map((e) => e.key), ['person:3', 'person:2', 'person:1']);
 });
 
-test('one heading, DMs & groups, and there are no filter chips and no Agents', () => {
-  assert.equal(inbox.INBOX_SECTIONS, undefined, 'one section: there is no list of them');
-  assert.equal(message('messages:inbox.section.people'), 'DMs & groups',
-    'audit C02: it holds group chats too, so it is not headed "Direct messages" (desktop polish 09: nor "People")');
+test('two parts, Unread then Earlier, and there are no filter chips and no Agents', () => {
+  assert.equal(inbox.INBOX_SECTIONS, undefined, 'the parts are the screen\'s split of one list: there is no list of them');
+  // 10 Dec 2026 (MESSAGES IS THE WORKSHOP'S CARD): "DMs & groups" (audit C02,
+  // desktop polish 09) went; what the rows are is the title's to say, and
+  // the list is split by what waits to be read.
+  assert.throws(() => message('messages:inbox.section.people'), 'DMs & groups is no heading any more');
+  assert.equal(message('messages:inbox.section.unreadHead', { count: 2 }), 'Unread · 2');
+  assert.equal(message('messages:inbox.section.earlier'), 'Earlier');
   assert.throws(() => message('messages:inbox.section.agents'), 'Agents is no heading of Messages any more');
   assert.equal(inbox.INBOX_FILTERS, undefined, 'the chips went: the heading says what the rows are');
   assert.equal(inbox.admits, undefined);
@@ -126,64 +130,52 @@ test('the discussions reads that say nothing new share one request; a read after
   }
 });
 
-test('the "+" sits beside the search, and opens a choice rather than guessing (#2778)', () => {
-  // It was a disc at the far end of the filter row, taken off in #2718's
-  // review because ONE control could only mean one of the things the inbox
-  // holds, and came back as a popover of choices: DM and group (an agent
-  // chat was the third until agent chats were retired). The filter row went
-  // (16 Oct 2026), so it sits beside the search.
+test('New message is the Workshop\'s New chat line over the search, and opens New message rather than a menu (10 Dec 2026)', () => {
+  // #2778's "+" beside the search opened a menu of Direct message or Group
+  // chat, then the create dialog. The Workshop's card (option A) puts New
+  // message across the list's panel as the Workshop's New chat line, over
+  // the search, and opens the pane where one To field covers both kinds.
   const toolbar = SCREEN.slice(SCREEN.indexOf('<div className="messages-toolbar">'));
-  const body = toolbar.slice(0, toolbar.indexOf('<NewMessageButton />') + 20);
-  assert.ok(body.indexOf('id="messages-search"') > 0 && body.indexOf('id="messages-search"') < body.indexOf('<NewMessageButton />'),
-    'the plus sits after the search, to its right');
+  const body = toolbar.slice(0, toolbar.indexOf('</div>'));
+  assert.ok(body.indexOf('<NewMessageLine />') > 0 && body.indexOf('<NewMessageLine />') < body.indexOf('id="messages-search"'),
+    'New message comes first, then the search');
+  assert.match(body, /<label className="messages-search dev-ws-search">/, 'the search is the Workshop\'s box');
   assert.ok(!SCREEN.includes('function InboxCompose'), 'the row of compose buttons under the strip is gone');
   assert.ok(!SCREEN.includes('id="messages-new-agent"'));
+  assert.doesNotMatch(SCREEN, /function NewMessageButton|NEW_CHOICES|function startNew|messages-new-pop|createPortal/,
+    'no menu: one To field covers a person and a group');
 
-  const button = SCREEN.slice(SCREEN.indexOf('function NewMessageButton'));
-  const fn = button.slice(0, button.indexOf('\n}\n'));
-  assert.match(fn, /id="messages-new"/);
-  assert.match(fn, /aria-haspopup=\{touch \? 'dialog' : 'menu'\}/, 'a menu for a pointer, the dialog itself on touch');
-  // THE VOTE POPUP'S MECHANICS, shared rather than copied: placement from
-  // the button's rect, dismissal on outside click / Escape / scroll / resize,
-  // through the Menu (lib/menu.ts), which builds on the same helper.
-  assert.match(fn, /useMenu\(open, \{ trigger: btnRef, panel: popRef, onClose: shut, move: true \}\);/);
-  assert.match(read('frontend/src/lib/menu.ts'), /useAnchoredDismiss\(open, \[trigger, options\.panel\], close, \{/);
-  // B8: sized to its rows.
-  assert.match(fn, /placeUnderAnchor\(rect, \{ width: 260, height: 54 \* NEW_CHOICES\.length \+ 2 \}/);
-  assert.match(fn, /createPortal\(/, 'portalled, so the list\'s scroller cannot clip it');
-  assert.match(fn, /role="menu"/);
-  // Phone review #124 (23 Nov 2026): on touch the "+" opens the create
-  // dialog on Direct, whose switch is the one place the kind is chosen; the
-  // kit's action sheet asked the same question first.
-  assert.doesNotMatch(fn, /actionSheet/, 'no sheet asks Direct or Group before the dialog does');
-  assert.match(fn, /if \(isTouchScreen\(\)\) \{\n\s*startNew\('direct'\);\n\s*return;\n\s*\}/);
-  const card = read('frontend/src/features/dev-board/card/dev-card.tsx');
-  assert.match(card, /useAnchoredDismiss\(open, \[btnRef, popRef\], shut\);/, 'the vote picker reads the same helper');
-  assert.match(card, /placeUnderAnchor\(rect, \{ width: w, height: h \}/);
+  const line = SCREEN.slice(SCREEN.indexOf('function NewMessageLine'));
+  const fn = line.slice(0, line.indexOf('\n}\n'));
+  assert.match(fn, /<span className="dev-ws-newchat messages-new-line" data-messages-new-line="">\s*<NewLineButton id="messages-new" label=\{t\('messages:inbox\.new\.button'\)\} onOpen=\{openNewMessage\} \/>/,
+    'the Workshop\'s line, the "+"\'s id kept');
+  assert.equal(message('messages:inbox.new.button'), 'New message');
+  // The Workshop's New chat is the same control.
+  const chat = read('frontend/src/features/ai/new-chat-button.tsx');
+  assert.match(chat, /export function NewLineButton\(/);
+  assert.match(chat, /<NewLineButton\s+label=\{t\('messages:newThread\.start'\)\}/);
 
-  assert.equal(message('messages:inbox.new.direct.label'), 'Direct message');
-  assert.match(SCREEN, /\{ key: 'direct', label: 'messages:inbox\.new\.direct\.label'/);
-  assert.equal(message('messages:inbox.new.group.label'), 'Group chat');
-  assert.match(SCREEN, /\{ key: 'group', label: 'messages:inbox\.new\.group\.label'/);
-  // Homeroom bot is out of the menu: it starts new conversations on its own
-  // tab, and agent chats are retired.
+  // Homeroom bot is not a conversation to start here: it starts new
+  // conversations on its own page, and agent chats are retired.
   assert.throws(() => message('messages:inbox.new.bot.label'));
   assert.throws(() => message('messages:inbox.new.bot.hint'));
   assert.throws(() => message('messages:inbox.new.agent.label'));
+  assert.throws(() => message('messages:inbox.new.direct.label'), 'the menu\'s rows went with it');
+  assert.throws(() => message('messages:inbox.new.group.label'));
   assert.doesNotMatch(SCREEN, /key: 'bot'/);
   assert.doesNotMatch(SCREEN, /key: 'agent'/);
   assert.doesNotMatch(SCREEN, /hasHomeroomBot/);
-  // The order is Direct message, then Group chat.
-  const directAt = SCREEN.indexOf("key: 'direct'");
-  const groupAt = SCREEN.indexOf("key: 'group'");
-  assert.ok(directAt > -1 && groupAt > directAt, 'the menu is Direct message, Group chat');
-  const start = SCREEN.slice(SCREEN.indexOf('function startNew'));
+
+  // One person is a direct message, several a group: the create dialog's
+  // own two calls (store.ts startConversation), so no endpoint is new.
+  const start = STORE.slice(STORE.indexOf('export async function startConversation('));
   const starter = start.slice(0, start.indexOf('\n}\n'));
+  assert.match(starter, /ids\.length === 1\s*\? await api\.createConversation\(\{ kind: 'direct', userId: ids\[0\] \}\)\s*: await api\.createConversation\(\{ kind: 'group', title: groupTitle, memberIds: ids \}\)/);
+  assert.match(starter, /setDraft\(scopeKey\(conversation\.id\), words\);/, 'a message that did not go waits in its box');
   assert.doesNotMatch(starter, /openBot/, 'Homeroom bot is not a new conversation to start');
-  assert.match(starter, /openDialog\('messagesCreate', choice\);/,
-    'DM and group open the create flow on the matching tab');
   const create = read('frontend/src/features/messages/create-dialog.tsx');
   assert.match(create, /setMode\(tab === 'group' \? 'group' : 'direct'\)/);
+  assert.match(create, /if \(tab === 'blocked'\) void loadBlocked\(\);/, 'the dialog stays, for the people you blocked');
 });
 
 test('the "+" asks no app first and opens no classic session any more (#2779)', () => {
@@ -262,13 +254,13 @@ test('the search and the plus ship in the prerendered document; the filter row i
     'messages-filter-apps', 'messages-filter-channels', 'messages-compose', 'messages-new-agent']) {
     assert.ok(!HTML.includes(`id="${id}"`), `#${id} is retired`);
   }
-  assert.match(HTML, /<div class="messages-toolbar"><div class="messages-search">[\s\S]*?id="messages-search"[^>]*\/><\/div><button[^>]*id="messages-new"/,
-    'the plus is right after the search, on its line');
-  assert.ok(!HTML.includes('id="messages-new-menu"'), 'the popover renders only when pressed');
+  assert.match(HTML, /<div class="messages-toolbar"><span class="dev-ws-newchat messages-new-line"[^>]*><button[^>]*id="messages-new"[\s\S]*?<\/span><label class="messages-search dev-ws-search">[\s\S]*?id="messages-search"/,
+    'New message across the panel, then the search');
+  assert.ok(!HTML.includes('id="messages-new-menu"'), 'there is no popover any more');
   assert.ok(!HTML.includes('data-inbox-section'), 'the sections draw once the rows arrive, after mount');
 });
 
-test('one row shape, under one People heading; nothing folds and nothing waits behind "older"', () => {
+test('one row shape, under Unread and Earlier; nothing folds and nothing waits behind "older"', () => {
   assert.doesNotMatch(SCREEN, /ChangeRow|ChangeTile|SessionRow/, 'a change has no row in Messages any more');
   assert.doesNotMatch(SCREEN, /MayorSessionRow/, 'an agent chat has no row any more');
   assert.doesNotMatch(SCREEN, /<KindPill kind="app" \/>/, 'a section heading says it once');
@@ -277,18 +269,20 @@ test('one row shape, under one People heading; nothing folds and nothing waits b
   for (const name of ['shownInSection', 'sectionRuns', 'agentAsksForYou', 'AGENTS_SHOWN', 'AGENTS_RECENT_DAYS']) {
     assert.equal(inbox[name], undefined, `${name} went with Agents`);
   }
-  // The heading: People in small caps and the unread count, never a fold.
-  const head = SCREEN.slice(SCREEN.indexOf('function PeopleHead'));
+  // The headings: Unread with how many, then Earlier, in small caps, never a fold.
+  const head = SCREEN.slice(SCREEN.indexOf('function SectionHead'));
   const fn = head.slice(0, head.indexOf('\n}\n'));
-  assert.match(fn, /<h3 className="messages-section-head" data-inbox-section="people">\s*<span className="messages-section-name">\{t\('messages:inbox\.section\.people'\)\}<\/span>\s*\{aside \? <span className="messages-section-aside">\{aside\}<\/span> : null\}\s*<\/h3>/);
+  assert.match(fn, /<h3 className="messages-section-head" data-inbox-section=\{section\}>\s*<span className="messages-section-name">\{section === 'unread' \? t\('messages:inbox\.section\.unreadHead', \{ count \}\) : t\('messages:inbox\.section\.earlier'\)\}<\/span>\s*<\/h3>/);
   assert.doesNotMatch(fn, /<button|onClick/, 'the heading is no button: nothing folds');
-  // The rows, in a card under it, once there are any to show.
-  assert.match(SCREEN, /\{found\.length \? \(\s*<>\s*<PeopleHead aside=\{unreadAside\} \/>\s*<GroupedList className="mx-0 mb-4" data-inbox-card="people">\s*\{found\.map\(inboxRow\)\}\s*<\/GroupedList>/,
-    'the rows in the shared card of their own, so the last row drops its separator');
+  // The rows, each part in the shared list of its own, drawn flat on the
+  // panel (app.css), once there are any to show; a part with none is not drawn.
+  assert.match(SCREEN, /\{foundUnread\.length \? \(\s*<>\s*<SectionHead section="unread" count=\{foundUnread\.length\} \/>\s*<GroupedList className="mx-0" data-inbox-card="unread">\s*\{foundUnread\.map\(inboxRow\)\}\s*<\/GroupedList>/);
+  assert.match(SCREEN, /\{foundEarlier\.length \? \(\s*<>\s*<SectionHead section="earlier" \/>\s*<GroupedList className="mx-0" data-inbox-card="earlier">\s*\{foundEarlier\.map\(inboxRow\)\}\s*<\/GroupedList>/);
+  assert.match(SCREEN, /chevron=\{false\}\s*\/\/[^\n]*\n\s*inset="none"/, 'no line between rows');
   for (const id of ['messages:inbox.older.show_one', 'messages:inbox.older.show_other', 'messages:inbox.older.hide']) {
     assert.throws(() => message(id), `${id} went with the Agents fold`);
   }
-  const conversationRow = SCREEN.slice(SCREEN.indexOf('function ConversationRow'), SCREEN.indexOf('const NEW_CHOICES = ['));
+  const conversationRow = SCREEN.slice(SCREEN.indexOf('function ConversationRow'), SCREEN.indexOf('function NewMessageLine()'));
   assert.doesNotMatch(conversationRow, /KindPill/,
     'a person gets none: they are the majority, and a pill on every row says nothing');
 });
@@ -304,7 +298,7 @@ test('nothing folds, so nothing about folding is remembered (16 Nov 2026)', () =
     'the two layout preferences still arrive after mount, so the first paint matches the prerendered shell');
 });
 
-test('the bot\'s row says what waits on you, and the heading counts what is unread', () => {
+test('the bot\'s row says what waits on you, and the title line counts the conversations unread', () => {
   // Its chat's own activity bar words, from the same store, once it has read.
   assert.match(SCREEN, /const parts = summaryParts\(stripGroups\(botWork\.work\)\);/);
   assert.match(SCREEN, /return parts\.length \? parts\.slice\(0, 2\)\.map\(\(part\) => part\.text\)\.join\(' · '\) : null;/);
@@ -323,10 +317,18 @@ test('the bot\'s row says what waits on you, and the heading counts what is unre
   assert.match(SCREEN, /subtitle=\{rowPreview\(conversation, t, preview\)\}/,
     'the row draws that line');
   assert.throws(() => message('messages:inbox.section.working', { count: 1 }), 'no Agents heading to say "1 working"');
-  assert.equal(message('messages:inbox.section.unread', { count: 3 }), '3 unread');
-  assert.match(SCREEN, /const unreadAside = unreadFromPeople \? t\('messages:inbox\.section\.unread', \{ count: unreadFromPeople \}\) : null;/,
-    'a zero says nothing');
-  assert.doesNotMatch(SCREEN, /messages-section-aside-ask/, 'and the people count is grey: new to read, not waiting on you (#18)');
+  // 10 Dec 2026 (option A): the conversations with something unread, as blue
+  // words at the end of the title line, the Workshop's ask ink; a screen
+  // reader hears them in words. A zero says nothing.
+  assert.throws(() => message('messages:inbox.section.unread', { count: 3 }), 'the heading\'s grey count went');
+  assert.equal(message('messages:inbox.newConversations', { count: 3 }), '3 new');
+  assert.equal(message('messages:inbox.newConversationsLabel', { count: 3 }), '3 conversations with unread messages');
+  assert.equal(message('messages:inbox.newConversationsLabel', { count: 1 }), '1 conversation with unread messages');
+  assert.match(SCREEN, /const unreadConversations = inbox\.filter\(isUnread\)\.length;/);
+  const head = SCREEN.slice(SCREEN.indexOf('function ListHead('));
+  assert.match(head.slice(0, head.indexOf('\n}\n')), /\{unread \? \(/, 'a zero says nothing');
+  assert.match(read('public/css/app.css'), /\.messages-list-new \{\n[^}]*color: var\(--ws-ask-ink\);/);
+  assert.doesNotMatch(SCREEN, /messages-section-aside-ask/);
 });
 
 test('#5393: a group row shows its members\' faces and names the person who spoke last', () => {
@@ -345,7 +347,7 @@ test('#5393: a group row shows its members\' faces and names the person who spok
   assert.match(faces, /<UserAvatar user=\{others\[0\]\} size="sm" \/>/, 'each face the kit\'s own sm picture');
   // The row draws it for a group the viewer is in; a DM and an unanswered
   // invitation keep today's tile.
-  const row = SCREEN.slice(SCREEN.indexOf('const ConversationRow = memo('), SCREEN.indexOf('const NEW_CHOICES = ['));
+  const row = SCREEN.slice(SCREEN.indexOf('const ConversationRow = memo('), SCREEN.indexOf('function NewMessageLine()'));
   assert.match(row, /leading=\{conversation\.kind === 'group' && !invited\s*\? <GroupFaces conversation=\{conversation\} \/>/);
   assert.doesNotMatch(row.slice(row.indexOf('<UserAvatar')), /<GroupFaces/, 'the fallback tile is the old one');
   // The preview names its last sender, the way #general's row already does
@@ -604,4 +606,50 @@ test('the jump-to-bottom shortcut shows only above the end of a visible overflow
   // is a chat's Jump to latest, a chevron with no words.
   assert.equal(message('messages:inbox.toEnd.name'), 'Jump to the bottom of the list');
   assert.throws(() => message('messages:inbox.toEnd.label'), 'the worded label went with the words');
+});
+
+// ── New message (10 Dec 2026, MESSAGES IS THE WORKSHOP'S CARD) ─────────
+
+const newMessage = loadTsx('frontend/src/features/messages/new-message.tsx');
+
+test('New message suggests the people of the conversations listed, newest first, each once, never the viewer, a bot or someone chosen', () => {
+  const ada = { id: 2, username: 'ada', status: 'member' };
+  const lin = { id: 3, username: 'lin', status: 'member' };
+  const jo = { id: 4, username: 'jo', status: 'member' };
+  const me = { id: 1, username: 'me', status: 'member' };
+  const bot = { id: 9, username: 'homeroom_bot', status: 'member', bot: true };
+  const conversations = [
+    { kind: 'direct', membershipStatus: 'member', peer: ada, members: [me, ada] },
+    { kind: 'direct', homeroomBot: true, membershipStatus: 'member', peer: bot, members: [me, bot] },
+    { kind: 'group', membershipStatus: 'member', peer: null, members: [me, ada, lin, { id: 5, username: 'asked', status: 'invited' }] },
+    { kind: 'group', membershipStatus: 'invited', peer: null, members: [jo] },
+    { kind: 'channel', membershipStatus: 'member', peer: null, members: [jo] },
+  ];
+  const people = newMessage.suggestedPeople(conversations, 1);
+  assert.deepEqual(people.map((p) => p.username), ['ada', 'lin'],
+    'not the viewer, the bot, someone only asked, an invitation not answered, nor a channel');
+  assert.deepEqual(newMessage.suggestedPeople(conversations, 1, [ada]).map((p) => p.username), ['lin'], 'not someone already in To');
+  assert.equal(newMessage.suggestedPeople(conversations, 1, [], 1).length, 1, 'a few, not everyone');
+  assert.equal(newMessage.SUGGESTED_PEOPLE, 5);
+});
+
+test('a group New message makes is named after its people, within the server\'s 80 characters', () => {
+  assert.equal(newMessage.groupTitleFor([{ username: 'ada' }, { username: 'lin' }]), 'ada, lin');
+  const long = newMessage.groupTitleFor(Array.from({ length: 12 }, (_, i) => ({ username: `person-number-${i}` })));
+  assert.ok(long.length <= 80, long);
+  assert.ok(long.endsWith('…'));
+  // The server's own rule (services/conversations.js normalizeTitle).
+  assert.match(read('src/services/conversations.js'), /return title && title\.length <= 80 \? title : null;/);
+});
+
+test('New message opens over the list without an address, and Back closes it first', () => {
+  const store = read('frontend/src/features/messages/new-message-store.ts');
+  assert.match(store, /export const newMessageStore = createStore\(\{ open: false, nonce: 0 \}\);/, 'closed in the first render');
+  assert.match(STORE, /if \(state\.route\.open && !state\.route\.conversationId && !state\.route\.appSlug && closeNewMessage\(\)\) return true;/,
+    'the device\'s Back closes it before leaving the screen');
+  assert.match(SCREEN, /if \(snap\.route\.conversationId \|\| snap\.route\.appSlug \|\| !snap\.route\.open\) closeNewMessage\(\);/,
+    'a conversation opening, or the screen going, puts it away');
+  assert.match(SCREEN, /data-messages-room=\{room \|\| 'over'\}/, 'the Workshop\'s rule says where the chat stands');
+  assert.match(SCREEN, /const room = useSideRoomOf\(MESSAGES_BOX\);/);
+  assert.match(SCREEN, /document\.querySelector\('#messages-screen > \.dev-ws-room'\)/, 'measured on the page\'s usable width, as All workshop threads is');
 });

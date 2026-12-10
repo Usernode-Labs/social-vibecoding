@@ -3,20 +3,17 @@ import {
   Fragment, memo, useContext, useDeferredValue, useCallback, useEffect, useMemo, useRef, useState,
   type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode,
 } from 'react';
-import { createPortal } from 'react-dom';
 
 import {
   ChatStatusLine, JumpToLatestButton, NewMessagesBanner, NewMessagesDivider, TranscriptOverlay, groupsWithPrevious,
 } from '@/components/ui/chat';
 import {
-  ArrowsPointingInIcon, ArrowsPointingOutIcon, ChatIcon, ChevronLeftIcon, EllipsisHorizontalIcon, ListBulletIcon,
-  LockIcon, PlusIcon, SearchIcon, UserGroupIcon, XIcon,
-  ChevronRightIcon, HashIcon,
+  ArrowsPointingInIcon, ArrowsPointingOutIcon, ChevronLeftIcon, EllipsisHorizontalIcon, ListBulletIcon,
+  LockIcon, SearchIcon, UserGroupIcon, XIcon,
 } from '@/components/ui/icons';
 import { useListButton } from '../ai/list-closed';
 import { GroupedList, ListRow, ListRowMeta } from '@/components/ui/grouped-list';
 import { Skeleton, SkeletonGroup } from '@/components/ui/skeleton';
-import { placeUnderAnchor, type AnchorRect } from '../../lib/anchor-popover';
 import { cardRunLabel, cardRunStarts } from '../../lib/card-runs';
 import { useComposerKeyboard } from '../../lib/composer-keyboard';
 import { dirSign, ownDirection } from '../../lib/i18n/direction';
@@ -28,7 +25,6 @@ import { useIsomorphicLayoutEffect } from '../../lib/legacy-dom';
 import { unmountLegacyPortal } from '../../lib/legacy-portals';
 import { confirmAction } from '../../lib/confirm';
 import { useMenu } from '../../lib/menu';
-import { anchorRectOf } from '../../lib/popover-dismiss';
 import { matchesSearch } from '../../lib/search-rank.js';
 import { agoStamp, timeOfDay } from '../../lib/timestamp';
 import { getTimeZone, inZone, zonedDay } from '../../lib/time-zone';
@@ -112,6 +108,10 @@ import { NewThreadPanel, startedThreadTitle, useNewThread } from './new-thread';
 import { isBotMention, issueRefHref } from './channels';
 import { AppIconContent, AppIconLink, appIconKind } from '../apps/app-card-view';
 import { PageBackButton } from '../dev-board/workshop/page-back';
+import { useSideRoomOf, type RoomBox } from '../dev-board/workshop/side-room';
+import { NewLineButton } from '../ai/new-chat-button';
+import { NewMessagePane } from './new-message';
+import { closeNewMessage, openNewMessage, useNewMessage } from './new-message-store';
 import { generalHubBack, openChannelHub, platformHubServed, platformSlug, usePlatformSlug } from './channel-hub';
 import { ThreadActivityCard } from '../message-actions/thread-activity';
 import { INBOX_QUERY_MAX, buildInbox, savedInboxQuery } from './inbox';
@@ -289,6 +289,8 @@ const ConversationRow = memo(function ConversationRow({ conversation, active, pr
       data-inbox-bot={conversation.homeroomBot ? '' : undefined}
       data-inbox-unread={unread ? '' : undefined}
       chevron={false}
+      // Flat on the list's panel (10 Dec 2026): no line between rows.
+      inset="none"
       leading={conversation.kind === 'group' && !invited
         ? <GroupFaces conversation={conversation} />
         : <UserAvatar user={conversation.kind === 'direct' ? peer : null} title={peer?.username || conversation.title} size="lg" shape="square" />}
@@ -309,188 +311,57 @@ const ConversationRow = memo(function ConversationRow({ conversation, active, pr
 });
 
 /**
- * What the "+" can start, in the order the popover lists them: the
- * conversations with people. A new chat with Homeroom bot starts on its own
- * tab.
+ * NEW MESSAGE, ACROSS THE PANEL (10 Dec 2026, MESSAGES IS THE WORKSHOP'S
+ * CARD). The Workshop's New chat line (../ai/new-chat-button.tsx
+ * NewLineButton, in its `.dev-ws-newchat` line), with Messages' words: the
+ * same control and height, under the list's title, where the round yellow
+ * "+" and its menu of Direct message or Group chat were. One To field
+ * covers both now (./new-message.tsx), so there is nothing to choose first.
+ *
+ * It keeps the "+"'s id, `#messages-new`, which the shell's inventory
+ * names. Beside the list it takes the cursor to the pane's To field; where
+ * the pane has no room beside the list, it opens New message over it.
  */
-const NEW_CHOICES = [
-  { key: 'direct', label: 'messages:inbox.new.direct.label', hint: 'messages:inbox.new.direct.hint' },
-  { key: 'group', label: 'messages:inbox.new.group.label', hint: 'messages:inbox.new.group.hint' },
-] as const;
-type NewChoice = typeof NEW_CHOICES[number]['key'];
-
-/** The kit's own answer to "is this a touch screen", as its sheets use it. */
-function isTouchScreen(): boolean {
-  const pu = typeof window !== 'undefined' ? (window as any).PlatformUI : null;
-  return !!(pu && typeof pu.isTouch === 'function' && pu.isTouch());
-}
-
-function startNew(choice: NewChoice) {
-  // DM and group are the create dialog, opened on the matching tab.
-  openDialog('messagesCreate', choice);
+function NewMessageLine() {
+  const t = useMessages('messages');
+  return (
+    <span className="dev-ws-newchat messages-new-line" data-messages-new-line="">
+      <NewLineButton id="messages-new" label={t('messages:inbox.new.button')} onOpen={openNewMessage} />
+    </span>
+  );
 }
 
 /**
- * THE GUIDE (23 Nov 2026, #7040): what the pane beside the list says while
- * no conversation is open, for a look that draws the list and the pane side
- * by side from 768px (app.css; hidden everywhere else, where the pane's
- * heading and line stand alone). What Messages is for, the two ways to start
- * a conversation (the "+" menu's own choices, in its own words), and where
- * a project's channel is, which is not here.
+ * THE LIST'S TITLE LINE (10 Dec 2026): "Messages", and at its end how many
+ * conversations have something unread, as plain blue words ("3 new", the
+ * Workshop's ask ink), saying nothing at zero. A screen reader hears the
+ * count in words ("3 conversations with unread messages").
  */
-function MessagesGuide() {
+function ListHead({ unread }: { unread: number }) {
   const t = useMessages('messages');
   return (
-    <div className="messages-guide" data-messages-guide="">
-      <span className="messages-guide-mark" aria-hidden="true"><ChatIcon /></span>
-      <h2 className="messages-guide-title">{t('messages:guide.title')}</h2>
-      <p className="messages-guide-body">{t('messages:guide.body')}</p>
-      <div className="messages-guide-rows">
-        {NEW_CHOICES.map((item) => (
-          <button key={item.key} type="button" className="messages-guide-row" data-guide-new={item.key} onClick={() => startNew(item.key)}>
-            <span className="messages-guide-glyph" aria-hidden="true">{item.key === 'direct' ? <PlusIcon /> : <UserGroupIcon />}</span>
-            <span className="messages-guide-text">
-              <b>{t(item.label)}</b>
-              <span>{t(item.hint)}</span>
-            </span>
-            <ChevronRightIcon className="messages-guide-go" aria-hidden="true" />
-          </button>
-        ))}
-        <a className="messages-guide-row" data-guide-channels="" href="#communities">
-          <span className="messages-guide-glyph" aria-hidden="true"><HashIcon /></span>
-          <span className="messages-guide-text">
-            <b>{t('messages:guide.channels.label')}</b>
-            <span>{t('messages:guide.channels.hint')}</span>
-          </span>
-          <ChevronRightIcon className="messages-guide-go" aria-hidden="true" />
-        </a>
-      </div>
-      <p className="messages-guide-note">{t('messages:guide.bot')}</p>
+    <div className="messages-list-head" data-messages-list-head="">
+      <h2 className="messages-list-title">{t('messages:inbox.title')}</h2>
+      {unread ? (
+        <span className="messages-list-new" data-messages-list-new={unread}>
+          <span aria-hidden="true">{t('messages:inbox.newConversations', { count: unread })}</span>
+          <span className="sr-only">{t('messages:inbox.newConversationsLabel', { count: unread })}</span>
+        </span>
+      ) : null}
     </div>
   );
 }
 
 /**
- * The "+" and its popover (#2778), beside the search since the filter strip
- * went (16 Oct 2026).
- *
- * The popover is placed as the vote picker's desktop home is
- * (lib/anchor-popover.ts), hangs off the "+" through the Menu (lib/menu.ts,
- * which dismisses it as lib/popover-dismiss.ts does), and is portalled to
- * the body so the list's own scroller cannot clip it.
- *
- * ON TOUCH IT OPENS THE DIALOG ITSELF (phone review #124, 23 Nov 2026). It
- * raised the kit's action sheet, Direct message or Group chat, and the
- * dialog that followed opened on a Direct | Group switch for the same
- * choice: one question asked twice, the first time in a sheet unlike any
- * other in the app. A tap opens the dialog on Direct, and its switch is the
- * one place the choice is made. A pointer keeps the menu (#2778), whose rows
- * also say what each is for.
- *
- * Nothing is rendered until the button is pressed, so the prerendered
- * document holds the button alone and hydration has nothing to disagree
- * about.
- *
- * KEYBOARD (QA 2026-09-24 Q18): opening moves focus to the first row, the
- * arrows move between rows, Escape and Tab close it back onto the "+"
- * (lib/menu-keys.ts). Before, Enter opened a menu that focus never reached:
- * it is portalled to the end of <body>, so Tab walked the whole page first.
+ * A part of the list, under the shell's small-caps label (10 Dec 2026):
+ * Unread first, with how many, then Earlier. The rows are flat on the
+ * panel, newest first in each; a part with no rows is not drawn.
  */
-function NewMessageButton() {
-  const t = useMessages('messages');
-  const [rect, setRect] = useState<AnchorRect | null>(null);
-  const btnRef = useRef<HTMLButtonElement>(null);
-  const popRef = useRef<HTMLDivElement>(null);
-  const open = !!rect;
-  const shut = () => setRect(null);
-  // The Menu (lib/menu.ts): a press outside, Escape, Back, a scroll that
-  // moves the "+", the rows' keys, and focus in and back to the "+".
-  const { panelProps } = useMenu(open, { trigger: btnRef, panel: popRef, onClose: shut, move: true });
-  // What the press opens, for a screen reader: read after hydration, so the
-  // prerender and the first render agree on the menu.
-  const [touch, setTouch] = useState(false);
-  useEffect(() => { setTouch(isTouchScreen()); }, []);
-
-  const toggle = (event: MouseEvent<HTMLButtonElement>) => {
-    event.stopPropagation();
-    if (open) { shut(); return; }
-    if (isTouchScreen()) {
-      startNew('direct');
-      return;
-    }
-    setRect(anchorRectOf(event.currentTarget));
-  };
-  // Focus goes back to the "+" BEFORE the dialog opens, so the dialog's own
-  // focus restore (the kit records what was focused when it presents) lands
-  // on the button rather than on a row this close is about to unmount.
-  const choose = (choice: NewChoice) => { btnRef.current?.focus({ preventScroll: true }); shut(); startNew(choice); };
-  const pos = rect
-    ? placeUnderAnchor(rect, { width: 260, height: 54 * NEW_CHOICES.length + 2 }, { width: window.innerWidth, height: window.innerHeight })
-    : null;
-
-  return (
-    <>
-      <button
-        ref={btnRef}
-        type="button"
-        id="messages-new"
-        className="messages-new-btn one-fab"
-        aria-haspopup={touch ? 'dialog' : 'menu'}
-        aria-expanded={open ? 'true' : 'false'}
-        aria-label={t('messages:inbox.new.button')}
-        title={t('messages:inbox.new.button')}
-        onClick={toggle}
-      >
-        <PlusIcon aria-hidden="true" />
-      </button>
-      {open && pos ? createPortal(
-        <div
-          ref={popRef}
-          id="messages-new-menu"
-          className="messages-new-pop"
-          role="menu"
-          aria-label={t('messages:inbox.new.menuName')}
-          style={{ top: `${pos.top}px`, left: `${pos.left}px` }}
-          onClick={(event) => event.stopPropagation()}
-          {...panelProps}
-        >
-          {NEW_CHOICES.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              role="menuitem"
-              data-new-choice={item.key}
-              className="messages-new-option"
-              onClick={() => choose(item.key)}
-            >
-              {item.key === 'direct' ? <ChatIcon aria-hidden="true" /> : null}
-              {item.key === 'group' ? <UserGroupIcon aria-hidden="true" /> : null}
-              <span className="min-w-0">
-                <span className="messages-new-option-label">{t(item.label)}</span>
-                <span className="messages-new-option-hint">{t(item.hint)}</span>
-              </span>
-            </button>
-          ))}
-        </div>,
-        document.body,
-      ) : null}
-    </>
-  );
-}
-
-/**
- * The list's heading (16 Oct 2026): DMs & groups in small caps (People until
- * 24 Nov 2026, though it held group chats too), and how many messages from
- * people are unread ("3 unread"). It was the second of two headings until
- * Agents left the list (16 Nov 2026), and it stays: it says what the rows
- * are, and carries the count. It does not fold.
- */
-function PeopleHead({ aside }: { aside: string | null }) {
+function SectionHead({ section, count = 0 }: { section: 'unread' | 'earlier'; count?: number }) {
   const t = useMessages('messages');
   return (
-    <h3 className="messages-section-head" data-inbox-section="people">
-      <span className="messages-section-name">{t('messages:inbox.section.people')}</span>
-      {aside ? <span className="messages-section-aside">{aside}</span> : null}
+    <h3 className="messages-section-head" data-inbox-section={section}>
+      <span className="messages-section-name">{section === 'unread' ? t('messages:inbox.section.unreadHead', { count }) : t('messages:inbox.section.earlier')}</span>
     </h3>
   );
 }
@@ -652,14 +523,18 @@ function ConversationList({ drawer = false }: {
   };
   const found = inbox.filter(matches);
 
-  // What the heading says: the messages from people you have not read. A
-  // zero says nothing. Unread is new to read, grey like every unread count
-  // since #18 (19 Oct 2026 polish board); the accent is for what waits on
-  // you.
-  const unreadFromPeople = snap.conversations
-    .filter((item) => !item.homeroomBot && item.kind !== 'channel')
-    .reduce((sum, item) => sum + Math.max(0, Number(item.unreadCount) || 0), 0);
-  const unreadAside = unreadFromPeople ? t('messages:inbox.section.unread', { count: unreadFromPeople }) : null;
+  // 10 Dec 2026 (MESSAGES IS THE WORKSHOP'S CARD): the conversations with
+  // something unread, counted at the end of the title line ("3 new") and
+  // listed first under Unread; everything else under Earlier. Each part keeps
+  // the inbox's order, newest first. A zero says nothing: no count, and no
+  // Unread label over nothing.
+  const isUnread = (entry: { kind: string; key: string }) => {
+    const conversation = entry.kind === 'person' ? byConversation.get(entry.key.slice('person:'.length)) : null;
+    return !!conversation && conversation.unreadCount > 0;
+  };
+  const unreadConversations = inbox.filter(isUnread).length;
+  const foundUnread = found.filter(isUnread);
+  const foundEarlier = found.filter((entry) => !isUnread(entry));
 
   // #6508: the list keeps its place while it updates live (./list-place.ts).
   // The row at the top of what the reader sees is noted on every scroll, and
@@ -727,13 +602,20 @@ function ConversationList({ drawer = false }: {
           "+" that starts something is beside it, since the filter strip it
           ended went (16 Oct 2026): the sections' headings say which is
           which. */}
+      {/* 10 Dec 2026, MESSAGES IS THE WORKSHOP'S CARD: the panel's head, as
+          the Workshop's List has it. The title line (the screen's name, and
+          how many conversations wait unread), then New message across the
+          panel, then the search, in the Workshop's search box
+          (`.dev-ws-search`, app.css). Search behaves as it did. */}
+      <ListHead unread={unreadConversations} />
       <div className="messages-toolbar">
-        <div className="messages-search">
-          <SearchIcon className="messages-search-glyph w-5 h-5" aria-hidden="true" />
+        <NewMessageLine />
+        <label className="messages-search dev-ws-search">
+          <SearchIcon className="messages-search-glyph dev-ws-search-glyph" aria-hidden="true" />
           <input
             id="messages-search"
             type="search"
-            className="messages-search-input"
+            className="messages-search-input dev-ws-search-input"
             placeholder={t('messages:inbox.searchPlaceholder')}
             aria-label={t('messages:inbox.searchLabel')}
             value={query}
@@ -742,8 +624,7 @@ function ConversationList({ drawer = false }: {
             // not what a name or a word from a message is searched by.
             autoCapitalize="none"
           />
-        </div>
-        <NewMessageButton />
+        </label>
       </div>
       {/* No offline strip of its own (the native-offline proposal): the
           header's connection status says it for every screen, and a message
@@ -771,7 +652,7 @@ function ConversationList({ drawer = false }: {
             Messages was a search box over nothing (sign-up test, 19 Oct
             2026). */}
         {!snap.loadingList && !snap.error && snap.listLoaded && !inbox.length
-          ? <div className="messages-empty"><h3>{t('messages:inbox.empty.title')}</h3><p>{t('messages:inbox.empty.body')}</p><button type="button" onClick={() => openDialog('messagesCreate')}>{t('messages:inbox.empty.action')}</button></div>
+          ? <div className="messages-empty"><h3>{t('messages:inbox.empty.title')}</h3><p>{t('messages:inbox.empty.body')}</p><button type="button" onClick={openNewMessage}>{t('messages:inbox.empty.action')}</button></div>
           : null}
         {/* A QUERY THAT MATCHED NOTHING is not an empty inbox, and must not
             borrow the empty inbox's offer to start a conversation: the rows
@@ -787,17 +668,27 @@ function ConversationList({ drawer = false }: {
             </div>
           )
           : null}
-        {/* PEOPLE, HEADED (16 Oct 2026): the rows sit in a card under their
-            heading, the grouped list's label-over-card shape; on a desktop
-            the column draws them as the Communities column draws its places
-            (app.css). The list's one section since Agents left it (16 Nov
-            2026): the heading still says what the rows are, and how many
-            messages in them are unread. */}
-        {found.length ? (
+        {/* UNREAD, THEN EARLIER (10 Dec 2026, MESSAGES IS THE WORKSHOP'S
+            CARD): the conversations with something unread under "Unread · n",
+            then every other one under "Earlier", each newest first. The rows
+            are the shared row (ListRow) in the shared list, drawn flat on the
+            panel by app.css: no card and no line between them, as the
+            Workshop's List draws its rows. "DMs & groups", the one heading
+            the list had since 16 Oct 2026, went: what the rows are is the
+            title's to say. */}
+        {foundUnread.length ? (
           <>
-            <PeopleHead aside={unreadAside} />
-            <GroupedList className="mx-0 mb-4" data-inbox-card="people">
-              {found.map(inboxRow)}
+            <SectionHead section="unread" count={foundUnread.length} />
+            <GroupedList className="mx-0" data-inbox-card="unread">
+              {foundUnread.map(inboxRow)}
+            </GroupedList>
+          </>
+        ) : null}
+        {foundEarlier.length ? (
+          <>
+            <SectionHead section="earlier" />
+            <GroupedList className="mx-0" data-inbox-card="earlier">
+              {foundEarlier.map(inboxRow)}
             </GroupedList>
           </>
         ) : null}
@@ -1073,7 +964,13 @@ function ThreadHeader() {
   );
   return (
     <header className="messages-thread-header">
-      {channel ? <PageBackButton label={hubBack.label} onBack={hubBack.onBack} data-channel-back="" /> : null}
+      {/* 10 Dec 2026: where the conversation stands over the list as the
+          whole card (no room beside it, MESSAGES IS THE WORKSHOP'S CARD), its
+          head leads with the way back to the list; app.css draws it there
+          alone. A phone's header has the drawer's own arrow. */}
+      {channel
+        ? <PageBackButton label={hubBack.label} onBack={hubBack.onBack} data-channel-back="" />
+        : <PageBackButton label={t('core:header.drawer.messages')} onBack={() => openConversation(null)} data-messages-back="" />}
       {channel
         ? <span className="messages-inbox-tile messages-channel-tile messages-thread-channel-tile" aria-hidden="true">#</span>
         : groupFaces ? <GroupFaces conversation={active} />
@@ -1534,7 +1431,9 @@ function ConversationThread({ embedded = false }: { embedded?: boolean } = {}) {
     return embedded ? null : <section className="hidden md:flex messages-thread-pane messages-no-selection"><h2>{t('messages:thread.empty.title')}</h2></section>;
   }
   if (snap.route.appSlug) return <AppDiscussionThread slug={snap.route.appSlug} />;
-  if (!conversationId) return <section className="hidden md:flex messages-thread-pane messages-no-selection"><h2>{t('messages:thread.empty.title')}</h2><p>{t('messages:thread.empty.body')}</p><MessagesGuide /></section>;
+  // Nothing open: New message stands where the conversation goes
+  // (./new-message.tsx), as the Workshop stands New chat beside its List.
+  if (!conversationId) return <NewMessagePane onBack={closeNewMessage} />;
   // The kind is on the SECTION — `messages-thread-direct`, `-group` or
   // `-channel` — so the scroller's class string below stays the one the
   // safe-area test pins. It decides the rows' shape: a DM and a group draw
@@ -2801,6 +2700,14 @@ function BotThreadsSync({ conversationId }: { conversationId: number }) {
   );
 }
 
+/**
+ * The box the room is measured on: the page's usable width beside the rail,
+ * an empty line All workshop threads measures too (app.css `.dev-ws-room`;
+ * ../dev-board/workshop/side-room.ts useSideRoomOf). The screen itself runs
+ * the window's whole width, the rail inside its padding.
+ */
+const MESSAGES_BOX: RoomBox = () => (typeof document === 'undefined' ? null : document.querySelector('#messages-screen > .dev-ws-room'));
+
 export function MessagesScreen() {
   const screenRef = useRef<HTMLElement | null>(null);
   const layoutRef = useRef<HTMLDivElement | null>(null);
@@ -2829,7 +2736,20 @@ export function MessagesScreen() {
     || (!!snap.route.conversationId && snap.active?.id === snap.route.conversationId && snap.active?.kind === 'channel');
   // THE PHONE'S DRAWER (./phone-drawer.tsx): the list, the whole screen, and
   // a conversation with people sliding in over it.
-  const drawer = useMessagesDrawer(layoutRef, snap.route, snap.active, barWords);
+  // 10 Dec 2026, MESSAGES IS THE WORKSHOP'S CARD. From 768px the screen is
+  // one card, its list a panel of it, and the chat (or New message) the rest:
+  // beside the list wherever the Workshop would stand its chat beside its List
+  // (`wide` from 1180px; `compact` below that when the card has room for a
+  // compact list and a chat), otherwise over it as the whole card, with Back.
+  // app.css reads `data-messages-room`; a phone is the drawer below.
+  const room = useSideRoomOf(MESSAGES_BOX);
+  const composing = useNewMessage().open;
+  // A conversation opening, or the screen going, puts New message away: it
+  // was opened over the list, and the list is what Back comes to.
+  useEffect(() => {
+    if (snap.route.conversationId || snap.route.appSlug || !snap.route.open) closeNewMessage();
+  }, [snap.route.conversationId, snap.route.appSlug, snap.route.open]);
+  const drawer = useMessagesDrawer(layoutRef, snap.route, snap.active, barWords, composing && !snap.route.conversationId);
   const drawerClass = drawer.on ? ` messages-drawer${drawer.level === 0 ? ' messages-drawer-alone' : ''}` : '';
   // ON A DESKTOP, with nothing open, the whole list is the page (All
   // messages), with its search and previews; an open conversation has the
@@ -2855,7 +2775,16 @@ export function MessagesScreen() {
   return (
     <>
       <main ref={screenRef} id="messages-screen" className="hidden flex-1 min-h-0 overflow-hidden" style={{ position: 'relative' }}>
-        <div ref={layoutRef} className={layout} data-messages-drawer={drawer.on ? drawer.level : undefined} {...(drawer.handlers || {})}>
+        <span className="dev-ws-room" aria-hidden="true" />
+        <div
+          ref={layoutRef}
+          className={layout}
+          data-messages-drawer={drawer.on ? drawer.level : undefined}
+          data-messages-card=""
+          data-messages-room={room || 'over'}
+          data-messages-composing={composing && !chatOpen ? '' : undefined}
+          {...(drawer.handlers || {})}
+        >
           <ConversationList drawer={drawer.on} />
           <ScreenConversation />
           {designOpen && snap.route.conversationId && designRootId ? (

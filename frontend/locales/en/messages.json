@@ -3275,41 +3275,9 @@
     "text": "Everyone on Homeroom",
     "description": "Second line of the #general channel's row in the conversation list while nothing has been written there: who the channel is for. Homeroom is the product's name."
   },
-  "inbox.new.direct.label": {
-    "text": "Direct message",
-    "description": "Choice in the \"New message\" menu: starts a one-to-one conversation."
-  },
-  "inbox.new.direct.hint": {
-    "text": "Talk to one person",
-    "description": "Explains the \"Direct message\" choice in the \"New message\" menu."
-  },
-  "inbox.new.group.label": {
-    "text": "Group chat",
-    "description": "Choice in the \"New message\" menu: creates a conversation with several people."
-  },
-  "inbox.new.group.hint": {
-    "text": "Bring a few people together",
-    "description": "Explains the \"Group chat\" choice in the \"New message\" menu."
-  },
   "inbox.new.button": {
     "text": "New message",
-    "description": "Accessible name and tooltip of the + button above the conversation list: opens the menu of kinds of conversation to start."
-  },
-  "inbox.new.menuName": {
-    "text": "Start a new conversation",
-    "description": "Accessible name of the menu opened by the + button above the conversation list."
-  },
-  "inbox.section.people": {
-    "text": "DMs & groups",
-    "description": "Small-caps heading over the Messages list, which holds the viewer's direct messages and group chats with people. DMs is short for direct messages. Under one of the frame's looks it is the list's one tab."
-  },
-  "inbox.section.unread_one": {
-    "text": "{{count}} unread",
-    "description": "Beside the People heading in the Messages list: how many messages from people the viewer has not read. {{count}} is that number."
-  },
-  "inbox.section.unread_other": {
-    "text": "{{count}} unread",
-    "description": "Beside the People heading in the Messages list: how many messages from people the viewer has not read. {{count}} is that number."
+    "description": "The New message line across the Messages list's panel, under its title, with a plus before the words; also the accessible name of the New message pane it opens. It starts a conversation with one person or a group."
   },
   "inbox.loading": {
     "text": "Loading conversations",
@@ -3318,6 +3286,38 @@
   "inbox.listName": {
     "text": "Conversations",
     "description": "Accessible name of the pane that holds the conversation list."
+  },
+  "inbox.title": {
+    "text": "Messages",
+    "description": "The Messages list's title, at the head of its panel, over New message and the search. The screen of the viewer's direct messages and group chats with people."
+  },
+  "inbox.newConversations_one": {
+    "text": "{{count}} new",
+    "description": "At the end of the Messages list's title line, in blue: how many conversations have messages the viewer has not read. Hidden when there are none. {{count}} is that number of conversations."
+  },
+  "inbox.newConversations_other": {
+    "text": "{{count}} new",
+    "description": "At the end of the Messages list's title line, in blue: how many conversations have messages the viewer has not read. Hidden when there are none. {{count}} is that number of conversations."
+  },
+  "inbox.newConversationsLabel_one": {
+    "text": "{{count}} conversation with unread messages",
+    "description": "What a screen reader says for the blue count at the end of the Messages list's title line (\"1 new\"). {{count}} is the number of conversations with messages the viewer has not read."
+  },
+  "inbox.newConversationsLabel_other": {
+    "text": "{{count}} conversations with unread messages",
+    "description": "What a screen reader says for the blue count at the end of the Messages list's title line (\"3 new\"). {{count}} is the number of conversations with messages the viewer has not read."
+  },
+  "inbox.section.unreadHead_one": {
+    "text": "Unread · {{count}}",
+    "description": "Small-caps label over the first part of the Messages list: the conversations with messages the viewer has not read. Hidden when there are none. {{count}} is how many conversations are under it."
+  },
+  "inbox.section.unreadHead_other": {
+    "text": "Unread · {{count}}",
+    "description": "Small-caps label over the first part of the Messages list: the conversations with messages the viewer has not read. Hidden when there are none. {{count}} is how many conversations are under it."
+  },
+  "inbox.section.earlier": {
+    "text": "Earlier",
+    "description": "Small-caps label over the part of the Messages list after the unread conversations: every other conversation, newest first."
   },
   "inbox.searchPlaceholder": {
     "text": "Search people and chats",
@@ -3590,10 +3590,6 @@
   "thread.empty.title": {
     "text": "Choose a conversation",
     "description": "Heading in the right-hand pane of Messages on a wide screen while no conversation is open."
-  },
-  "thread.empty.body": {
-    "text": "Your chats open here. A community's channel is on its hub, under Communities.",
-    "description": "Text under \"Choose a conversation\": conversations open in this pane, and a community's channel is found on that community's page in the Communities tab."
   },
   "thread.showMoreCards_one": {
     "text": "Show {{count}} more card",
@@ -6659,6 +6655,50 @@
     "text": "Resize the conversation list",
     "description": "Accessible name of the divider between the Messages list and the conversation beside it on a computer, which is dragged left and right to make the list narrower or wider."
   },
+  "newMessage.question": {
+    "text": "Who do you want to talk to?",
+    "description": "Heading of New message, the pane beside the Messages list while no conversation is open (and over the list on a phone): pick the people the new conversation is with."
+  },
+  "newMessage.to": {
+    "text": "To",
+    "description": "Short label at the start of New message's field for the people the new conversation is with, as in an email's To line. The people picked stand after it."
+  },
+  "newMessage.toLabel": {
+    "text": "Who to message",
+    "description": "Accessible name of New message's To field and of the list of people it finds: type a name to find somebody."
+  },
+  "newMessage.toPlaceholder": {
+    "text": "A name, or several for a group",
+    "description": "Placeholder in New message's To field. One person makes a direct message; adding several makes a group chat."
+  },
+  "newMessage.remove": {
+    "text": "Remove {{name}}",
+    "description": "Accessible name and tooltip of a person picked in New message's To field: pressing it takes them off. {{name}} is their @username."
+  },
+  "newMessage.suggested": {
+    "text": "Suggested people",
+    "description": "Accessible name of the row of people New message suggests under its To field: the people of the viewer's recent conversations. Pressing one adds them to To."
+  },
+  "newMessage.channels": {
+    "text": "<0>Looking for a project's chat?</0> Each community's Discussion is on its own page.",
+    "description": "Quiet line in New message, under the suggested people. The first sentence is a link to the Communities page, for somebody who came to Messages looking for a community's channel: a community's Discussion is on that community's own page, not in Messages."
+  },
+  "newMessage.box.placeholder": {
+    "text": "Write your first message",
+    "description": "Placeholder of New message's reply box while nobody is in its To field yet. Sending needs at least one person."
+  },
+  "newMessage.box.toPerson": {
+    "text": "Message {{username}}",
+    "description": "Placeholder and accessible name of New message's reply box once one person is in its To field. {{username}} is their username, without the @."
+  },
+  "newMessage.box.toGroup": {
+    "text": "Message the new group",
+    "description": "Placeholder and accessible name of New message's reply box once several people are in its To field: sending makes a group chat with them."
+  },
+  "newMessage.notSent": {
+    "text": "The conversation is started, but your message wasn't sent. It's waiting in its box.",
+    "description": "Toast after New message made the conversation but could not send the first message: the words were kept in that conversation's reply box, to send again."
+  },
   "bot.offer.expired": {
     "text": "This offer has expired.",
     "description": "In place of the buttons under an offer from Homeroom bot in a chat with it, once the offer is more than 14 days old and can no longer be chosen."
@@ -6906,26 +6946,6 @@
   "previewPin.failed": {
     "text": "That comment wasn't sent. Try again.",
     "description": "Error in a pinned comment's box when posting it in the thread failed."
-  },
-  "guide.title": {
-    "text": "Your messages",
-    "description": "Heading of the guide shown beside the conversation list in Messages on a tablet or computer while no conversation is open."
-  },
-  "guide.body": {
-    "text": "Talk with people and groups, privately. Pick a conversation on the left, or start one.",
-    "description": "Text under \"Your messages\" in the guide beside the conversation list: what Messages is for and the two things to do next. The list is beside this text, on the side where reading starts."
-  },
-  "guide.channels.label": {
-    "text": "Looking for a project's chat?",
-    "description": "Title of a row in the guide beside the Messages list. Pressing it opens the Communities page. For somebody who came to Messages looking for a community's channel."
-  },
-  "guide.channels.hint": {
-    "text": "Each community’s Discussion is on its own page",
-    "description": "Second line of the \"Looking for a project's chat?\" row in the Messages guide: a community's Discussion (its posts and replies) and its topics are found on that community's own page, not in Messages."
-  },
-  "guide.bot": {
-    "text": "Homeroom bot has its own tab in the sidebar.",
-    "description": "Last line of the guide beside the Messages list: the chat with Homeroom bot is not in Messages, it is the Homeroom bot tab of the sidebar."
   },
   "newThread.live.button": {
     "text": "Live preview",

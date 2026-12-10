@@ -739,8 +739,11 @@ test('the thread page mounts every part, for the reader\'s own private thread al
   const at = css.indexOf('ONE THREAD, EVERY STEP (4 Dec 2026)');
   assert.ok(at > 0, 'one headed block');
   // The block ran to the end of the sheet until the Workshop's one card was
-  // written after it (10 Dec 2026), whose floating head is its own business.
-  const next = css.indexOf('THE WORKSHOP IS ONE CARD (10 Dec 2026)', at);
+  // written after it (10 Dec 2026), whose floating head is its own business,
+  // and Messages' card just before that one (the same day).
+  const ends = ["MESSAGES IS THE WORKSHOP'S CARD (10 Dec 2026)", 'THE WORKSHOP IS ONE CARD (10 Dec 2026)']
+    .map((mark) => css.indexOf(mark, at)).filter((i) => i > 0);
+  const next = ends.length ? Math.min(...ends) : -1;
   const block = next > 0 ? css.slice(at, next) : css.slice(at);
   assert.equal(css.indexOf('ONE THREAD, EVERY STEP (4 Dec 2026)', at + 1), -1);
   for (const hook of ['.thread-changes', '.thread-change-head', '.thread-change-steps', '.thread-change-open', '.thread-changes-more',
