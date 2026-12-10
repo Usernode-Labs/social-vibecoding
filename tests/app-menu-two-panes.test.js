@@ -207,8 +207,14 @@ test('a platform screen is named by the bar, and says it once', () => {
   }
   assert.ok(!workshop.includes('<SectionHeader>Workshop</SectionHeader>'),
     'and certainly not with a muted section label');
-  assert.ok(!messages.includes('messages-list-title'),
-    'Messages\' own title row went with it — a search took the space');
+  // 10 Dec 2026 (MESSAGES IS THE WORKSHOP'S CARD): from 768px the bar is
+  // version H's sky band with the wordmark alone, so Messages names itself
+  // once, in its panel's title line, as the Workshop's List does. On a phone
+  // the bar still says "Messages", and the title line is not drawn there.
+  assert.match(messages, /<h2 className="messages-list-title">\{t\('messages:inbox\.title'\)\}<\/h2>/);
+  const css = read('public/css/app.css');
+  const phone = css.slice(css.indexOf('/* ── A PHONE: NO CARD ── */'), css.indexOf('/* ── END MESSAGES IS THE WORKSHOP\'S CARD ── */'));
+  assert.match(phone, /> \.messages-list-pane > \.messages-list-head \{ display: none; \}/, 'a phone\'s bar names it');
   // What each screen DOES say is the thing the bar cannot. Messages: what
   // its rows are. The Workshop says which workshop with a scope
   // chip: #2759 took it off while the screen was only the list of your apps,
@@ -218,9 +224,10 @@ test('a platform screen is named by the bar, and says it once', () => {
   assert.doesNotMatch(workshop, /AllAppsScope/,
     'the all-apps screen\'s "All" is the bar\'s own title now (#852), not a chip under it');
   assert.match(workshop, /<div data-workshop-pane="needs">/);
-  // Messages says what its rows are by its heading: People (16 Oct 2026),
-  // the one section since Agents left the list (16 Nov 2026).
-  assert.match(messages, /<PeopleHead aside=\{unreadAside\} \/>/);
+  // Messages says which of its rows wait to be read: Unread, then Earlier
+  // (10 Dec 2026; one People heading from 16 Oct 2026).
+  assert.match(messages, /<SectionHead section="unread" count=\{foundUnread\.length\} \/>/);
+  assert.match(messages, /<SectionHead section="earlier" \/>/);
 });
 
 test('the desktop rail un-centres the header title', () => {

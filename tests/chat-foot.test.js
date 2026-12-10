@@ -203,7 +203,10 @@ test('every chat that renders a composer is one of the chats on the foot, so a n
   // transcript above it.
   // The comments under a change draw the box inside a card, with no
   // transcript scrolling above it (dev-board/card/feed-thread.tsx, `bare`).
-  const NOT_A_FOOT = new Set(['frontend/src/features/ai/index.tsx', 'frontend/src/features/dev-board/card/feed-thread.tsx']);
+  // New message (10 Dec 2026, messages/new-message.tsx) is a To field and a
+  // question over its reply box: nothing is said yet, so no transcript, no
+  // status line and nothing to jump to. Its box is ChatComposerBar.
+  const NOT_A_FOOT = new Set(['frontend/src/features/ai/index.tsx', 'frontend/src/features/dev-board/card/feed-thread.tsx', 'frontend/src/features/messages/new-message.tsx']);
   const found = sources('frontend/src').filter((file) => PIECES.test(read(file)) && !NOT_A_FOOT.has(file));
   for (const file of found) {
     assert.ok(ON_THE_FOOT.has(file),

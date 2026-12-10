@@ -62,7 +62,7 @@ test('a group row leaves its member count to the conversation\'s header', () => 
   // count is the members dialog's to say"), and the row is the shared row
   // now: its name and its line, with the count said once, in the header
   // above (the subtitle pinned above).
-  const row = SCREEN.slice(SCREEN.indexOf('const ConversationRow = memo('), SCREEN.indexOf('const NEW_CHOICES = ['));
+  const row = SCREEN.slice(SCREEN.indexOf('const ConversationRow = memo('), SCREEN.indexOf('function NewMessageLine()'));
   assert.doesNotMatch(row, /memberCount/, 'no count on the row');
   assert.doesNotMatch(SCREEN, /function GroupMemberCount\(/);
   assert.doesNotMatch(APP_CSS, /\.messages-group-tag/);

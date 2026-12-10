@@ -109,8 +109,8 @@ test('rule 4: Not started when nobody began it, Not moving when it began and sta
   assert.equal(say(r.tagOf({ stage: 'notStarted' })), 'Not started');
   assert.equal(say(r.tagOf({ stage: 'stalled' })), 'Not moving');
   // 1 Dec 2026: what it waits on is said in its card fact's words, not "Not moving".
-  assert.equal(say(r.tagOf({ stage: 'answer', waitsOn: 'jo' })), 'Waiting on @jo');
-  assert.equal(say(r.tagOf({ stage: 'answer', waitsOn: 'jo', waitsFor: 'plan' })), message('project:boardList.waits.plan', { who: 'jo' }));
+  assert.equal(say(r.tagOf({ stage: 'answer', waitsOn: 'jo' })), '@jo');
+  assert.equal(say(r.tagOf({ stage: 'answer', waitsOn: 'jo', waitsFor: 'plan' })), message('project:boardList.waits.handle', { who: 'jo' }));
   assert.equal(say(r.tagOf({ stage: 'answer' })), 'Waiting on someone');
   assert.equal(r.tagOf({ stage: 'making' }), null);
 });
@@ -289,12 +289,12 @@ test('rule 19: Waiting on someone is drawn only with something in it; Needs you,
 test('rules 8 to 14: the heads, the search, one Filters, one note, a failed read, and no old-style rows on the Workshop\'s cards', () => {
   const css = read('public/css/app.css');
   const pins = css.slice(css.indexOf('/* ONE TASK LIST: THE HEAD PINS FROM 768PX'));
-  // 8. The tab's head card pins from 768px on the page's own strip; the Workshop's head scrolls away on a phone.
-  assert.match(pins, /@media \(min-width: 768px\) \{\s*html:root #ai-screen \.ai-lists\[data-ai-look="cards"\] > \[data-ai-sheet="head"\] \{[^}]*position: sticky;/);
-  assert.match(pins, /\[data-ai-sheet="head"\]::after \{\s*z-index: -2; inset: calc\(-1 \* var\(--ai-head-gap\)\) 0 calc\(-1 \* var\(--list-head-fade\)\);\s*background: var\(--home-wallpaper, var\(--home-ground\)\);/);
+  // 8. One head, the Workshop's, on both pages (10 Dec 2026: the tab's own
+  // head card and its pins went with its shell); it scrolls away on a phone.
+  assert.doesNotMatch(css, /--ai-head-gap|> \[data-ai-sheet="head"\]/);
   // Below either pinned head the ground fades out rather than stopping on a line.
   assert.match(pins, /html:root \{ --list-head-fade: 20px; \}/);
-  assert.equal((pins.match(/mask-image: linear-gradient\(to bottom, #000 calc\(100% - var\(--list-head-fade\)\), transparent\);/g) || []).length, 4, 'the tab\'s and the Workshop\'s, each with its -webkit- twin');
+  assert.equal((pins.match(/mask-image: linear-gradient\(to bottom, #000 calc\(100% - var\(--list-head-fade\)\), transparent\);/g) || []).length, 2, 'the one head\'s, with its -webkit- twin');
   assert.match(pins, /@media \(max-width: 767\.98px\) \{\s*(?:[^\n{}]*#ai-screen[^\n{}]*,\n\s*)?html:root #dev-workshop \.dev-ws\[data-ws-new\]\[data-ws-tab="all"\]\[data-ws-view="list"\] \.dev-ws-pane-head \{\s*position: relative; top: auto;/);
   // 9. One placeholder, ⌘K in both, and the Workshop finds the project's messages too.
   assert.equal(message('messages:ai.search.placeholder'), 'Search requests, changes, comments or #');
@@ -653,10 +653,10 @@ test('the bot tab\'s more specific words stand where they are true; the rules\' 
     assert.equal(tag(t('reading', code)), 'Waiting its turn', code);
   }
   assert.equal(r.tagOf(m.threadTask(t('building', 'queued'))), null, 'Ready to build keeps its own word');
-  // Waiting on its requester: "Waiting on @jo", the words of its card's fact, not "Not moving".
+  // Waiting on its requester: the @handle alone ("@jo"), not "Not moving".
   const ask = t('waiting_for_you', null, { who: 'jo', why: 'plan' });
   assert.equal(card(ask), 'others');
-  assert.equal(tag(ask), message('project:boardList.waits.plan', { who: 'jo' }));
+  assert.equal(tag(ask), message('project:boardList.waits.handle', { who: 'jo' }));
   assert.match(r.factsOf('others', [m.threadTask(ask)]).map((f) => message(f.id, f.values))[0], /waiting on @jo/);
   // Going live keeps the tab's own words.
   assert.equal(r.tagOf(m.threadTask(t('going_live', 'github_wait'))), null);
@@ -671,7 +671,7 @@ test('the bot tab\'s more specific words stand where they are true; the rules\' 
   assert.equal(r.cardOf(failing), 'others');
   assert.equal(r.cardOf(l.entryTask(item({ ...change, mine: true, failing: true }))), 'needs', 'your own: Needs you');
   const req = { ...change, kind: 'request', noun: 'request', vote: null, waits: { why: 'plan', who: 'jo' } };
-  assert.equal(say(r.tagOf(l.entryTask({ ...item(req), entry: { ...item(req).entry, col: 'issues' } }))), message('project:boardList.waits.plan', { who: 'jo' }));
+  assert.equal(say(r.tagOf(l.entryTask({ ...item(req), entry: { ...item(req).entry, col: 'issues' } }))), message('project:boardList.waits.handle', { who: 'jo' }));
   const AppView = appViewOnce();
   const word = AppView._checkingWord({ work: { stage: 'checking', line: { code: 'syncing' }, words: phrasesOf({ stage: 'checking', line: { code: 'syncing' } }) } });
   assert.equal(word.id, 'core:work.stage.syncing');

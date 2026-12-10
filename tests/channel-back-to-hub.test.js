@@ -36,6 +36,7 @@ const BACK = read('frontend/src/features/dev-board/workshop/page-back.tsx');
 const WORKSHOP = read('frontend/src/features/dev-board/workshop/workshop.tsx');
 const HUB_SRC = read('frontend/src/features/messages/channel-hub.ts');
 const APP_JS = read('public/js/app.js');
+const CSS = read('public/css/app.css');
 
 function fn(src, name) {
   const start = src.indexOf(`function ${name}(`);
@@ -64,15 +65,21 @@ test('a project\'s channel leads its header with the way back to its hub', () =>
     /<header className="messages-thread-header">\s*<PageBackButton label=\{name\} onBack=\{\(\) => openChannelHub\(slug\)\} data-channel-back="" \/>\s*<AppIconLink/);
 });
 
-test('#general leads with the way back to the Homeroom hub; a conversation does not', () => {
+test('#general leads with the way back to the Homeroom hub; a conversation leads with the way back to the list, where it stands over it', () => {
   const header = fn(SCREEN, 'ThreadHeader');
   // A hook, so before the header's early return; subscribed, not read once.
   const hook = header.indexOf("const hubBack = generalHubBack(usePlatformSlug(active?.kind === 'channel'));");
   assert.ok(hook > 0 && hook < header.indexOf('if (!active) return null;'), 'the hook runs before the early return');
   // The label and the press come from the one value.
+  // 10 Dec 2026 (MESSAGES IS THE WORKSHOP'S CARD): a conversation's head
+  // leads with the way back to the list instead, which app.css draws only
+  // where the conversation stands over the list as the whole card; a
+  // phone's header has the drawer's own arrow.
   assert.match(header,
-    /\{channel \? <PageBackButton label=\{hubBack\.label\} onBack=\{hubBack\.onBack\} data-channel-back="" \/> : null\}/);
-  assert.equal((header.match(/<PageBackButton /g) || []).length, 1, 'only behind `channel`');
+    /\{channel\s*\? <PageBackButton label=\{hubBack\.label\} onBack=\{hubBack\.onBack\} data-channel-back="" \/>\s*: <PageBackButton label=\{t\('core:header\.drawer\.messages'\)\} onBack=\{\(\) => openConversation\(null\)\} data-messages-back="" \/>\}/);
+  assert.equal((header.match(/<PageBackButton /g) || []).length, 2, 'the hub behind `channel`, the list otherwise');
+  assert.match(CSS, /html:root body #messages-screen#messages-screen \[data-messages-back\] \{ display: none; \}/, 'hidden, but for');
+  assert.match(CSS, /\.messages-layout\[data-messages-card\]\[data-messages-room="over"\] \[data-messages-back\] \{ display: inline-flex;/, 'a chat over the list');
   assert.match(SCREEN, /import \{ generalHubBack, openChannelHub, platformHubServed, platformSlug, usePlatformSlug \} from '\.\/channel-hub';/);
   assert.match(HUB_SRC, /useSyncExternalStore\(subscribePlatformSlug, platformSlug, \(\) => null\)/);
 });

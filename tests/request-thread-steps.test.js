@@ -154,7 +154,10 @@ test('where it stands is said once, in the status card, never again where the di
 
   const css = read('public/css/app.css');
   assert.match(css, /\.dev-request-next:empty \{ display: none; \}/);
-  assert.match(css, /#gc-thread-next:not\(:empty\) \{\s+min-width: 0;\s+width: 100%;\s+max-width: 900px;\s+margin-inline: auto;\s+padding: 0 16px calc\(12px \+ var\(--composer-tuck, 0px\) \+ var\(--composer-reach, 0px\)\);/, 'the discussion card runs on under it to the reply box, as wide as the replies card, and spans its column on a wide page');
+  // 10 Dec 2026: the replies card's width and the reply box's fill, not the
+  // old topic page's 900px band in the middle of a wider column
+  // (tests/thread-status-width-browser.test.js lays it out).
+  assert.match(css, /#gc-thread-next:not\(:empty\) \{\s+min-width: 0;\s+max-width: none;\s+margin-inline: 0;\s+padding: 0 16px calc\(12px \+ var\(--composer-tuck, 0px\) \+ var\(--composer-reach, 0px\)\);\s+background-color: var\(--foot-fill, var\(--one-surface\)\);/, 'the discussion card runs on under it to the reply box, as wide as the replies card, and spans its column on a wide page');
   assert.match(css, /#gc-thread-next \{ grid-column: 1; grid-row: 3; \}/, 'on a wide page, in the cards\' column under the replies');
   assert.doesNotMatch(css, /\.dev-thread-next \{|\.dev-thread-float \{/);
 });

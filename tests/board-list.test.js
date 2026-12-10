@@ -461,6 +461,11 @@ test('what nobody has started is Waiting on someone\'s last rows, tagged so (30 
   assert.equal(catalog['boardList.progress.notStarted_one'], undefined);
   assert.equal(message('project:boardList.notStarted'), 'Not started');
   assert.equal(message('project:boardList.waiting.notStarted', { count: 67 }), '67 not started');
+  // 10 Dec 2026: a row waiting on one person ends in their @handle alone, without the reason.
+  assert.equal(message('project:boardList.waits.handle', { who: 'jo' }), '@jo');
+  assert.equal(message('project:boardList.waits.someone'), 'Waiting on someone');
+  for (const gone of ['waits.plan', 'waits.question', 'waits.decide', 'waits.detail', 'waits.plain']) assert.equal(catalog[`boardList.${gone}`], undefined, gone);
+  assert.match(list, /text: end\.who\s*\?\s*t\('project:boardList\.waits\.handle', \{ who: end\.who \}\)\s*:\s*t\('project:boardList\.waits\.someone'\),/);
   // 9 Dec 2026: the old Workshop's band head, which spoke these, is gone.
   assert.equal(catalog['boardList.waiting.spoken'], undefined);
   assert.equal(catalog['boardList.waiting.spokenNotStarted'], undefined);
@@ -734,7 +739,7 @@ test('the line beside the list snaps the list away as the bot tab\'s does, under
   try {
     const ws = loadTsx('frontend/src/features/dev-board/workshop/list-closed.ts');
     assert.equal(ws.WS_LIST_CLOSED_KEY, 'homeroom:ws-side-list-closed');
-    assert.notEqual(ws.WS_LIST_CLOSED_KEY, resize.AI_LIST_CLOSED_KEY, 'apart from the tab\'s');
+    assert.equal(resize.AI_LIST_CLOSED_KEY, undefined, 'the tab\'s own went with its shell (10 Dec 2026)');
     ws.setWsListClosed(true);
     assert.equal(store.get('homeroom:ws-side-list-closed'), '1');
     assert.equal(ws.wsListHidden(), false, 'no divider drawn: nothing hides');
@@ -753,7 +758,8 @@ test('the line beside the list snaps the list away as the bot tab\'s does, under
   const chat = read('frontend/src/features/dev-board/list/beside-chat.tsx');
   assert.match(chat, /<ListScopeContext\.Provider value=\{WS_LIST\}>/, 'the chat\'s heads bring back the Workshop\'s list');
   const scope = read('frontend/src/features/ai/list-closed.ts');
-  assert.match(scope, /export const ListScopeContext = createContext<ListScope>\(BOT_LIST\);/, 'the tab\'s list everywhere else');
+  // 10 Dec 2026: everywhere else there is no list beside the thread to bring back.
+  assert.match(scope, /export const ListScopeContext = createContext<ListScope>\(NO_LIST\);/, 'no list everywhere else');
   assert.match(divider, /className=\{`messages-thread-action messages-thread-back \$\{className\}`\.trim\(\)\}[\s\S]*?aria-label=\{t\('agent:sidePanel\.showList'\)\}[\s\S]*?<ListBulletIcon aria-hidden="true" \/>/,
     'the bot tab\'s button, look and words');
   const css = read('public/css/app.css');

@@ -122,3 +122,40 @@ test('the twin of a List rule swaps the host and keeps the weight', () => {
   assert.equal(twinOf('html:root #dev-workshop .dev-ws[data-ws-tab="status"] .dev-ws-hero'), null, 'the Hub is the project\'s alone');
   assert.equal(twinOf('#dev-kanban .dev-kanban-col'), null);
 });
+
+test('the bot page\'s own shell is gone: no file, store, key, rule or word of it is left', () => {
+  // 10 Dec 2026: All workshop threads is the Workshop's page, so its own
+  // shell (a docked column and its widths, a list it could put away, a phone
+  // drawer and its Ask bar, a column that waited beside New chat) was removed
+  // in the same change that mounted it on the Workshop's.
+  for (const gone of [
+    'frontend/src/features/ai/phone-drawer.tsx', 'frontend/src/features/ai/new-chat-bar.ts',
+    'frontend/src/features/ai/live-column.ts', 'frontend/src/features/messages/live-start-pane.tsx',
+  ]) assert.ok(!fs.existsSync(path.join(__dirname, '..', gone)), gone);
+  const listClosed = read('frontend/src/features/ai/list-closed.ts');
+  assert.doesNotMatch(listClosed, /setListClosed|setDocked|readListClosed|listLayout/, 'only whose list a head brings back is left');
+  const resize = read('frontend/src/features/side-panel/resize.ts');
+  assert.doesNotMatch(resize, /AI_MAIN_WIDTH_KEY|AI_PREVIEW_COLUMN_WIDTH_KEY|AI_PREVIEW_WIDTH_KEY|AI_LIVE_|AI_LIST_CLOSED_KEY|aiPageUp/);
+  assert.doesNotMatch(read('frontend/src/features/ai/detail.ts'), /setDetailOwner|claimDetail|holdDetail|takeHeldDetail/);
+  assert.doesNotMatch(read('frontend/src/features/messages/new-thread.tsx'), /LiveStartBeside|LiveStartReopen|liveStartStore|liveOpeningStore/);
+  assert.doesNotMatch(read('frontend/src/features/side-panel/controller.ts'), /LIST_HIDDEN_CLASS|showList/);
+  const css = read('public/css/app.css');
+  for (const token of ['[data-ai-docked]', '.ai-drawer', '.ai-askbar', '#ai-main-pane', '[data-ai-list-closed]', '[data-ai-live-wait]',
+    '[data-ai-hero]', '.ai-screen-body', '[data-ai-open]', '[data-ai-preview="three"]', '#ai-main-divider', '#ai-preview-divider',
+    '--ai-main-w', '--ai-room:', '--ai-edge:', '--ai-head-edge:', '--ai-list-min', 'side-panel-list-hidden']) {
+    assert.ok(!css.includes(token), `${token} is drawn nowhere`);
+  }
+});
+
+test('a page beside the bot page never covers its rows while the page is not drawn as the card', () => {
+  const css = read('public/css/app.css');
+  // PR #7636's shots: in a moment where the screen was shown without its
+  // List marked as the card, the panel stood at the window's edge at its own
+  // width over full-width rows. The old shell's column padded the screen by
+  // its width; with that column gone, the screen pads by the panel's.
+  const desktop = css.indexOf('A PAGE BESIDE THE SCREEN WHILE IT IS NOT THE CARD');
+  assert.ok(desktop > 0, 'the fallback is there');
+  assert.equal(css.lastIndexOf('@media (min-width: 768px) {', desktop), css.lastIndexOf('@media', desktop), 'from 768px only, where the panel stands beside the page');
+  assert.match(css, /html\[data-side-panel\] body > #ai-screen:not\(:has\(> \.dev-ws\[data-ws-tab="all"\]\[data-ws-view="list"\]\)\) \{\s+padding-inline-end: var\(--side-panel-w\);\s+\}/,
+    'and it reads the panel\'s own width, the one the panel stands at there');
+});

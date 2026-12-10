@@ -11,6 +11,7 @@ import { openBotMessage, openFirstVersion } from '../ai/where';
 import { navStore } from '../nav/nav-store.js';
 import { messagesDrawerApplies } from '../nav-drawer/messages-drawer';
 import * as api from './api';
+import { closeNewMessage } from './new-message-store';
 import { botDraftsChanged, resyncBotDrafts } from './bot-drafts';
 import { WORK_CHANGED_EVENT, inMainStream, openAppTarget, threadsAllowed } from './bot-shared';
 import { channelDirectory, normalizeHandle, type ChannelRef } from './channels';
@@ -1466,6 +1467,9 @@ export function isOpen(): boolean {
 }
 
 export function handleBack(): boolean {
+  // 10 Dec 2026: New message open over the list (./new-message-store.ts) is
+  // a level of its own, as a conversation is: Back closes it first.
+  if (state.route.open && !state.route.conversationId && !state.route.appSlug && closeNewMessage()) return true;
   const onThread = !!state.route.conversationId || !!state.route.appSlug;
   if (!state.route.open || !onThread || !listAside()) return false;
   // A CHANNEL is not a level of this list: it is its community's room, and
@@ -1870,6 +1874,42 @@ export async function createGroup(title: string, memberIds: number[], inviteNote
   upsertConversation(conversation);
   open(conversation.id);
   return conversation;
+}
+
+/**
+ * NEW MESSAGE'S SEND (10 Dec 2026, MESSAGES IS THE WORKSHOP'S CARD;
+ * ./new-message.tsx). One To field covers both kinds: one person is their
+ * direct conversation (the same one, if there is one already), several are a
+ * new group, named after them until its owner renames it. Then the words are
+ * that conversation's first message, and it opens.
+ *
+ * The same two calls the create dialog makes (createDirect, createGroup, so
+ * the server's consent and block rules answer as they do there), and the
+ * message goes as Share to does, by the conversation's id, because the route
+ * does not reach the new conversation until its address changes. A message
+ * that does not go is not lost: it waits in that conversation's box, and the
+ * error says so.
+ */
+export async function startConversation(people: readonly { id: number }[], content: string, groupTitle: string): Promise<{ conversation: ConversationDetail; sent: boolean }> {
+  const ids = people.map((person) => person.id).filter((id) => validId(id));
+  if (!ids.length) throw new Error(t('messages:create.error.direct'));
+  const conversation = ids.length === 1
+    ? await api.createConversation({ kind: 'direct', userId: ids[0] })
+    : await api.createConversation({ kind: 'group', title: groupTitle, memberIds: ids });
+  upsertConversation(conversation);
+  const words = content.trim().slice(0, 8000);
+  let sent = !words;
+  if (words) {
+    try {
+      await api.sendMessage(conversation.id, { content: words, idempotencyKey: idempotencyKey() }, { timeoutMs: SEND_TIMEOUT_MS });
+      sent = true;
+    } catch {
+      setDraft(scopeKey(conversation.id), words);
+    }
+  }
+  open(conversation.id);
+  void loadConversations(true);
+  return { conversation, sent };
 }
 
 export async function respond(action: 'accept' | 'decline'): Promise<void> {

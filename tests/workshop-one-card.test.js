@@ -118,6 +118,14 @@ test('every rule is the List view\'s, or the column\'s beside it', () => {
         assert.match(part, /data-thread-page="request"\], \[data-thread-page="change"\]/, `${part} reaches past a request's or a change's page`);
         continue;
       }
+      // MESSAGES IS THE WORKSHOP'S CARD (10 Dec 2026, the block just before
+      // this one): Messages' panel draws its New message line and its search
+      // with the Workshop's own rules, and measures its room on the same box,
+      // so those rules name it beside the Workshop's pages. Nothing else.
+      if (part.startsWith('html:root body #messages-screen#messages-screen .messages-list-pane ') || part === '#messages-screen > .dev-ws-room') {
+        assert.match(part, /\.dev-ws-newchat > \.one-fab|\.dev-ws-search|\.dev-ws-room/, `${part} draws more of Messages than the shared controls`);
+        continue;
+      }
       assert.match(part, /data-ws-view="list"|\.dev-ws-side\b|#dev-ws-chat\b/, `${part} reaches past the Workshop's List`);
     }
   });

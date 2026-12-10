@@ -737,7 +737,7 @@ const ADDED_IDS = {
   // sections (Homeroom bot, Agents, People), which say which is which, so
   // the strip went. They were only ever ADDED ids, so they simply leave, as
   // #messages-filter-apps did.
-  'messages-new': '#2718, then #2778: the "+" at the filter strip\'s trailing end, beside the search since the strip went (16 Oct 2026). #2718\'s review took it off the strip because ONE control saying "new" could only mean one of the kinds the inbox holds, and replaced it with a row of compose buttons under the strip (#messages-compose, retired below). #2778 brings it back as a CHOICE: pressing it opens a small popover — the vote picker\'s placement and dismissal, shared through lib/anchor-popover.ts and lib/popover-dismiss.ts — offering a direct message, a group chat or an agent chat, so it no longer has to guess. On touch the choice is the kit\'s action sheet. The popover (#messages-new-menu) renders only once pressed, so it is not in the prerendered document and not in this map.',
+  'messages-new': '#2718, then #2778: the "+" at the filter strip\'s trailing end, beside the search since the strip went (16 Oct 2026). #2718\'s review took it off the strip because ONE control saying "new" could only mean one of the kinds the inbox holds, and replaced it with a row of compose buttons under the strip (#messages-compose, retired below). #2778 brings it back as a CHOICE: pressing it opens a small popover — the vote picker\'s placement and dismissal, shared through lib/anchor-popover.ts and lib/popover-dismiss.ts — offering a direct message, a group chat or an agent chat, so it no longer has to guess. On touch the choice is the kit\'s action sheet. The popover (#messages-new-menu) renders only once pressed, so it is not in the prerendered document and not in this map. 10 Dec 2026 (MESSAGES IS THE WORKSHOP\'S CARD): the id moved, unchanged, to the New message line across the list\'s panel (the Workshop\'s New chat control, ai/new-chat-button.tsx NewLineButton), which opens New message, one To field for a person or a group (messages/new-message.tsx); the popover and its choices went.',
   // ── #2718: the Workshop gets a scope, three tabs and a plus ──────
   //
   // #workshop-picker, #workshop-picker-all, #workshop-plus-change,
@@ -1419,6 +1419,11 @@ const ADDED_IDS = {
   'settings-timezone-section': '#6479: the Time zone block under #settings-language-section.',
   'settings-timezone': '#6479: the Time zone select. settings.js fills and saves it (POST /api/me/timezone); dapp.json\'s language check selects on it.',
   'settings-timezone-status': '#6479: the Saved / failed line under the Time zone select.',
+  // Request #6510: Settings › Accessibility opens on a Preview
+  // (features/settings/sections/accessibility.tsx PreviewCard). Its line ships
+  // empty; the settings are read after mount.
+  'settings-accessibility-preview': '#6510: the Preview part above Text size, a sample row drawn with the shell\'s own row and tag.',
+  'settings-accessibility-preview-summary': '#6510: the line under the Preview that says its text size, contrast and motion in words (aria-live).',
 };
 
 test('the shell still carries every id in the frozen baseline', () => {
