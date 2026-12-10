@@ -10484,6 +10484,10 @@ html:root #platform-tabs :is(.platform-rail-votes, .platform-tab-votes, .platfor
   }
   /* Settings has a line of its own above You (open, it rides the end of You's row). */
   html:root #platform-tabs.platform-tabs-folded:not(.platform-tabs-peek) .platform-rail-settings { align-self: center; margin: 0 0 2px; }
+  /* The scrolling middle has no scrollbar on the strip (features/nav/rail-scroll.tsx): it would take its width from the
+     logos and push them off the glyphs' axis. Its fading edge says there is more. */
+  html:root #platform-tabs.platform-tabs-folded:not(.platform-tabs-peek) .platform-rail-scroll { scrollbar-width: none; }
+  html:root #platform-tabs.platform-tabs-folded:not(.platform-tabs-peek) .platform-rail-scroll::-webkit-scrollbar { width: 0; height: 0; }
   html:root #platform-tabs.platform-tabs-folded:not(.platform-tabs-peek) #platform-tab-me { padding-inline-end: 0; }
   /* The fold button has the logo's line to itself (it was Homeroom's mark, 20 Nov 2026). */
   html:root #platform-tabs.platform-tabs-folded:not(.platform-tabs-peek)::before { content: none; }
@@ -28648,7 +28652,10 @@ html.un-android #back-btn > #back-icon-arrow:not(.hidden) + .back-icon-android {
        indicator's strip. Me's auto margin still pins it to the foot when
        there is room; when there is not, it follows the rest and scrolls,
        and the padding above keeps it clear of the home indicator at the
-       end. Sideways it never scrolls: nothing in it is wider than it. */
+       end. Sideways it never scrolls: nothing in it is wider than it.
+       From 768px the middle scrolls first (10 Dec 2026, `.platform-rail-scroll`
+       in the sidebar's block below): the top and You stay put, and this is
+       left for a column too short for even two rows of the middle. */
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -28789,7 +28796,8 @@ html.un-android #back-btn > #back-icon-arrow:not(.hidden) + .back-icon-android {
    The parts only the sidebar draws are in the markup at every width and
    drawn only here. */
 .platform-rail-communities,
-.platform-rail-pinned {
+.platform-rail-pinned,
+.platform-rail-scroll {
   display: none;
 }
 
@@ -29040,6 +29048,50 @@ html.un-android #back-btn > #back-icon-arrow:not(.hidden) + .back-icon-android {
   }
   .platform-rail-pinned > .platform-rail-nest {
     margin-top: -1px;
+  }
+
+  /* ── THE MIDDLE SCROLLS, ITS ENDS DO NOT (features/nav/rail-scroll.tsx,
+     10 Dec 2026) ──
+     The pinned communities and the recent ones are one scroller between
+     the top three (Home, Communities, Messages) and the foot (the rule,
+     Settings, You). When the column is too short it is the middle that
+     gives up height, so You and Settings stay at the window's foot: on an
+     iPhone Duo held sideways with an app open they were 72px under it.
+     Its floor is two rows; only under that does the whole column scroll
+     (`.platform-tabs`' own overflow, above). It is positioned, so its rows
+     are offset from it and the lit row's pill can take its scroll off
+     (tab-bar.tsx railBoxFor). It reaches 4px into the column's padding at
+     either side, given back as its own, so a row's focus ring is not cut
+     at its edge. */
+  .platform-rail-scroll {
+    position: relative;
+    display: flex;
+    flex: 0 1 auto;
+    flex-direction: column;
+    gap: inherit;
+    min-height: 76px;
+    margin-inline: -4px;
+    padding: 0 4px 2px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    /* Clear of the fade, where the Tab key brings a row into view. */
+    scroll-padding-block: 20px;
+  }
+  /* THE EDGE WITH MORE BEYOND IT FADES (`data-more-above`/`-below`, set by
+     rail-scroll.tsx), as the Workshop's stage strip says it scrolls. */
+  .platform-rail-scroll[data-more-above] {
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 20px);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 20px);
+  }
+  .platform-rail-scroll[data-more-below] {
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent 100%);
+  }
+  .platform-rail-scroll[data-more-above][data-more-below] {
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 20px, #000 calc(100% - 20px), transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 20px, #000 calc(100% - 20px), transparent 100%);
   }
   /* THE "PIN HERE" SLOT (#5323): the one row the section draws while a My
      apps tile is in the air, after the pins. A dashed tile in the lit colour
