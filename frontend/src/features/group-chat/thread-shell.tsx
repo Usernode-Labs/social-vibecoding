@@ -195,6 +195,8 @@ function useThreadDrop(props: ThreadShellProps) {
  *     and the ⋯ disc. Outside the scroller, so it stays put.
  *   * `#gc-thread-rail` — "How it got here", inside the scroller between the
  *     root post and the replies (a request's and a change's page only).
+ *   * `#gc-thread-status` — the status card, the scroller's last child, over
+ *     the reply box (a request's and a change's page only; 10 Dec 2026).
  *
  * Messages' tokens (`--messages-surface` and the rest) are defined on
  * `.dev-request` in app.css, as they are on `.messages-layout`.
@@ -279,10 +281,14 @@ function RequestShell(props: ThreadShellProps) {
           them on a wide one. A decision's page has none. */}
       {decision ? null : <div id="gc-thread-rail" className="dev-request-rail" />}
       <div id="gc-thread-messages" />
-      {/* 8 Dec 2026: a request's next step again, where its discussion ends,
-          under the newest reply (dev-board/topic/request-head.tsx portals
-          into it, ./thread-card.tsx ThreadFoot `mirror`). */}
+      {/* 8 Dec 2026: where a request's discussion ends, under the newest
+          reply: Homeroom bot's plan while it waits for its OK, as the bot's
+          post (dev-board/topic/request-plan.tsx PlanPost portals into it). */}
       {change || decision ? null : <div id="gc-thread-next" className="dev-request-next" />}
+      {/* 10 Dec 2026: the status card, the last thing in the thread, over
+          the reply box (dev-board/topic/status-card.tsx; the request's and
+          the change's heads portal into it). New replies arrive above it. */}
+      {decision ? null : <div id="gc-thread-status" className="dev-thread-status" />}
     </ThreadPage>
   );
 }

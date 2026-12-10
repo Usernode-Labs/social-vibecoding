@@ -94,6 +94,38 @@ test('community pins: a member\'s, ten at most, in order, dropped on leaving, im
     assert.deepEqual(slugs(await call('GET', '/api/me/community-pins')),
       ['chess', 'dice', 'fifth', 'p6', 'p7', 'p8', 'p9', 'p10', 'p11']);
 
+    // Moving one up or down swaps it with its neighbour (#7544); the ends
+    // and a pin that is not there change nothing; any other word is refused.
+    const nine = ['chess', 'dice', 'fifth', 'p6', 'p7', 'p8', 'p9', 'p10', 'p11'];
+    r = await call('PATCH', '/api/me/community-pins/dice', 'alice', { direction: 'up' });
+    assert.equal(r.status, 200);
+    assert.deepEqual(slugs(r), ['dice', 'chess', 'fifth', 'p6', 'p7', 'p8', 'p9', 'p10', 'p11']);
+    assert.deepEqual(slugs(await call('PATCH', '/api/me/community-pins/dice', 'alice', { direction: 'down' })), nine);
+    assert.deepEqual(slugs(await call('PATCH', '/api/me/community-pins/chess', 'alice', { direction: 'up' })), nine, 'the first goes no higher');
+    assert.deepEqual(slugs(await call('PATCH', '/api/me/community-pins/p11', 'alice', { direction: 'down' })), nine, 'the last no lower');
+    assert.deepEqual(slugs(await call('PATCH', '/api/me/community-pins/gym', 'alice', { direction: 'up' })), nine, 'not pinned: nothing moves');
+    r = await call('PATCH', '/api/me/community-pins/dice', 'alice', { direction: 'sideways' });
+    assert.equal(r.status, 400);
+    assert.equal(r.body.code, 'bad_direction');
+    assert.equal((await call('PATCH', '/api/me/community-pins/dice', '', { direction: 'up' })).status, 401, 'signed out');
+    // The order is written back whole, so a new pin still goes at the end.
+    await call('PATCH', '/api/me/community-pins/p11', 'alice', { direction: 'up' });
+    assert.deepEqual((await pool.query(
+      'SELECT position FROM community_pins WHERE user_id = $1 ORDER BY position', [alice.id])).rows.map((x) => x.position),
+    [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    await call('PATCH', '/api/me/community-pins/p11', 'alice', { direction: 'down' });
+    // A pin the sidebar does not draw (a project blocked for oneself) is stepped over.
+    await pool.query('INSERT INTO user_app_blocks (user_id, app_id) VALUES ($1, $2)', [alice.id, apps.dice.id]);
+    assert.deepEqual(slugs(await call('PATCH', '/api/me/community-pins/fifth', 'alice', { direction: 'up' })),
+      ['fifth', 'chess', 'p6', 'p7', 'p8', 'p9', 'p10', 'p11']);
+    await pool.query('DELETE FROM user_app_blocks WHERE user_id = $1', [alice.id]);
+    assert.deepEqual(slugs(await call('GET', '/api/me/community-pins')),
+      ['fifth', 'dice', 'chess', 'p6', 'p7', 'p8', 'p9', 'p10', 'p11'], 'the blocked one kept its place');
+    await call('PATCH', '/api/me/community-pins/fifth', 'alice', { direction: 'down' });
+    await call('PATCH', '/api/me/community-pins/fifth', 'alice', { direction: 'down' });
+    assert.deepEqual(slugs(await call('GET', '/api/me/community-pins')),
+      ['dice', 'chess', 'fifth', 'p6', 'p7', 'p8', 'p9', 'p10', 'p11']);
+
     // Each person's own: Bob sees none of Alice's.
     assert.deepEqual(slugs(await call('GET', '/api/me/community-pins', 'bob')), []);
 

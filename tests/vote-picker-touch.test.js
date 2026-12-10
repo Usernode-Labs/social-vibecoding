@@ -170,7 +170,8 @@ test('VoteButton draws the panel once for both homes, opens on Yes, and sends on
   assert.match(fn, /const heading = approve \? t\('project:card\.vote\.dialog\.approval'\) : t\('project:card\.vote\.dialog\.vote'\);/);
   assert.deepEqual([message('project:card.vote.dialog.approval'), message('project:card.vote.dialog.vote')], ['Your approval', 'Your vote']);
   assert.match(fn, /aria-haspopup="dialog"/, 'the face says what it opens');
-  assert.match(fn, /const startSide = \(\): 'yes' \| 'no' => \(mine === 'no' \? 'no' : 'yes'\);/, 'Yes by default; a viewer who voted No starts from No');
+  // 10 Dec 2026: the status card's Approve and Ask for changes open it on their own side (`face`).
+  assert.match(fn, /const startSide = \(\): 'yes' \| 'no' => \(face \? face\.side : \(mine === 'no' \? 'no' : 'yes'\)\);/, 'Yes by default; a viewer who voted No starts from No');
   assert.match(fn, /if \(open \|\| sheetRef\.current\) \{ shut\(\); return; \}\s*setSide\(startSide\(\)\);\s*setLine\(''\);/, 'reset on every open');
   assert.match(fn, /if \(!isVote\) \{ send\(spec, null\); return; \}/, 'anything that is not a vote sends no reason');
   assert.match(fn, /if \(side === 'no'\) \{\s*if \(!noChoice\) return;\s*send\(no, composeNoReason\(/, 'a No is held back until an answer is picked');

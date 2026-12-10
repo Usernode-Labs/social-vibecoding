@@ -5,7 +5,7 @@
  * there, and kept on each device. Each community's app is the first row
  * under it in the sidebar now, so a pin keeps the community there, in a
  * Pinned section of its own (./rail-pinned.tsx), and A PIN IS THE ACCOUNT'S:
- * the server holds the list (GET/PUT/DELETE /api/me/community-pins,
+ * the server holds the list (GET/PUT/PATCH/DELETE /api/me/community-pins,
  * src/services/community-pins.js), so it follows you to another computer,
  * and leaving a community drops its pin there. A community and its app
  * share a slug, so the entries below are what they always were.
@@ -172,14 +172,18 @@ export async function loadPins(owner) {
   }
 }
 
-// The account's answer to one pin or unpin: the list as it now stands, or,
+// The account's answer to one pin, unpin or move: the list as it now stands, or,
 // for a refusal or a failure, the list read again.
-async function sendChange(owner, method, slug) {
+async function sendChange(owner, method, slug, payload) {
   const send = pinsFetch();
   if (!owner || !send) return;
   const gen = generation;
   try {
-    const res = await send(`/api/me/community-pins/${encodeURIComponent(slug)}`, { method, credentials: 'same-origin' });
+    const res = await send(`/api/me/community-pins/${encodeURIComponent(slug)}`, {
+      method,
+      credentials: 'same-origin',
+      ...(payload ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) } : {}),
+    });
     const body = await res.json().catch(() => null);
     if (gen !== generation) return;
     if (res.ok && body && Array.isArray(body.pins)) settle(owner, body.pins);
@@ -239,6 +243,44 @@ export function unpinApp(slug, owner) {
   pinnedAppsStore.set({ apps });
   store(owner, apps);
   void sendChange(owner, 'DELETE', slug);
+  return true;
+}
+
+/**
+ * Where `slug` can move in the list: up unless it is first, down unless it
+ * is last. Neither when it is not pinned.
+ *
+ * @param {string} slug
+ * @returns {{ up: boolean, down: boolean }}
+ */
+export function pinMoves(slug) {
+  const apps = pinnedAppsStore.get().apps;
+  const at = apps.findIndex((a) => a.slug === slug);
+  return { up: at > 0, down: at >= 0 && at < apps.length - 1 };
+}
+
+/**
+ * Move `slug` one place up or down, swapping it with the pin beside it: the
+ * sidebar redraws at once and the account is told (PATCH, whose answer is
+ * the order from then on). Returns whether it moved; the first one up, the
+ * last one down or one not pinned does not.
+ *
+ * @param {string} slug
+ * @param {'up'|'down'} direction
+ * @param {string|null} owner  The signed-in username; with none the store
+ *   still updates, but nothing is sent.
+ */
+export function movePin(slug, direction, owner) {
+  if (direction !== 'up' && direction !== 'down') return false;
+  const moves = pinMoves(slug);
+  if (!moves[direction]) return false;
+  const apps = [...pinnedAppsStore.get().apps];
+  const at = apps.findIndex((a) => a.slug === slug);
+  const to = at + (direction === 'up' ? -1 : 1);
+  [apps[at], apps[to]] = [apps[to], apps[at]];
+  pinnedAppsStore.set({ apps });
+  store(owner, apps);
+  void sendChange(owner, 'PATCH', slug, { direction });
   return true;
 }
 

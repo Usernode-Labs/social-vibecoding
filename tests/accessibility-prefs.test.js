@@ -363,3 +363,28 @@ test('the project page is the main landmark, like every other screen', () => {
   assert.match(root[0], /role="main"/);
   assert.equal((html.match(/role="main"|<main\b/g) || []).length, 1, 'and holds no second one');
 });
+
+// ── The other Settings switches with a sentence under them (#7369) ───────
+// Appearance's sidebar switch and the two on Developer are read with their
+// sentence the same way, by the same pairing: no second kind of note.
+
+test('Appearance and Developer switches are read with their sentence too', () => {
+  for (const [file, component, id, key] of [
+    ['theme.tsx', 'ThemeSection', 'settings-rail-pinned', 'theme.railPinned'],
+    ['dev-console.tsx', 'DevConsoleSection', 'dev-console-always-show', 'devConsole.alwaysShow'],
+    ['admin-preview.tsx', 'AdminPreviewSection', 'view-as-non-admin', 'adminPreview.toggle'],
+  ]) {
+    const html = renderComponent(`frontend/src/features/settings/sections/${file}`, component);
+    const sw = html.match(new RegExp(`<input[^>]*id="${id}"[^>]*>`));
+    assert.ok(sw, `${id} renders`);
+    const noteId = (sw[0].match(/aria-describedby="([^"]+)"/) || [])[1];
+    assert.equal(noteId, `${id}-note`, `${id} names its description`);
+    const start = html.indexOf(`<p id="${noteId}"`);
+    assert.ok(start >= 0, `${id}: the description carries that id`);
+    assert.match(html.slice(start, html.indexOf('>', start)), /text-xs text-zinc-500 dark:text-zinc-500 mt-2 leading-relaxed/,
+      `${id}: the same muted line as the Accessibility switches`);
+    const note = html.slice(html.indexOf('>', start) + 1, html.indexOf('</p>', start))
+      .replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+    assert.equal(note, message(`settings:${key}.description`), `${id} is described by its own sentence`);
+  }
+});

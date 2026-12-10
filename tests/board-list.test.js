@@ -994,8 +994,8 @@ test('the Workshop list\'s head card, its cards\' own look and the new chat besi
   assert.match(card, /const folds = look === 'workshop';/);
   assert.match(card, /className="board-card-fold" data-board-card-body="" data-fold=\{shown \? 'open' : 'shut'\} inert=\{!shown\}/, 'a shut fold cannot be reached');
   const css = read('public/css/app.css');
-  assert.match(css, /html:root #dev-board-list \.board-card-fold\[data-fold="shut"\] \{ grid-template-rows: 0fr; \}/);
-  assert.match(css, /html:root #dev-board-list :is\(\.board-card-fold, \.board-card-fold-in, \.board-card-tip\) \{ transition: none; \}/, 'still for reduced motion');
+  assert.match(css, /html:root #dev-board-list \.board-card-fold\[data-fold="shut"\],\nhtml:root #ai-board-list \.board-card-fold\[data-fold="shut"\] \{ grid-template-rows: 0fr; \}/);
+  assert.match(css, /html:root #dev-board-list :is\(\.board-card-fold, \.board-card-fold-in, \.board-card-tip\),\n\s*html:root #ai-board-list :is\(\.board-card-fold, \.board-card-fold-in, \.board-card-tip\) \{ transition: none; \}/, 'still for reduced motion');
 
   // The new chat beside it: one card, About and Agent over the box, the starts under it; the tab keeps its pane.
   const chat = read('frontend/src/features/dev-board/list/beside-chat.tsx');

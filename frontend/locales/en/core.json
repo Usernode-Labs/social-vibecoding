@@ -139,13 +139,21 @@
     "text": "Open in new tab",
     "description": "Item in the same right-click menu: opens the community's page in a new browser tab, as the browser's own menu for a link would."
   },
+  "rail.pin.moveUp": {
+    "text": "Move up",
+    "description": "Item in the right-click menu of a community pinned to the desktop sidebar: moves it one place up the pinned list. Not shown on the first one."
+  },
+  "rail.pin.moveDown": {
+    "text": "Move down",
+    "description": "Item in the same right-click menu: moves the pinned community one place down the pinned list. Not shown on the last one."
+  },
   "rail.pin.fullToast": {
     "text": "Ten communities are pinned already. Unpin one first.",
     "description": "Short message shown when the person tries to pin an eleventh community to the desktop sidebar: ten is the most there is room for."
   },
   "rail.pin.unpin": {
     "text": "Unpin",
-    "description": "The one item in the right-click menu of a community pinned to the desktop sidebar, and the caption on its tile while it is dragged out of the sidebar: it takes the community off the pinned list."
+    "description": "The first item in the right-click menu of a community pinned to the desktop sidebar, and the caption on its tile while it is dragged out of the sidebar: it takes the community off the pinned list."
   },
   "parked.resume": {
     "text": "Resume",

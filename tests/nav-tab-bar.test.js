@@ -1282,6 +1282,10 @@ test('#5323: a pinned row carries the Unpin menu and the drag-out path', () => {
   assert.match(actions, /kit\.menu\(\{/, 'the kit presents it, as a My apps tile\'s menu is presented');
   assert.match(actions, /label: isPinned\(target\.slug\) \? t\('core:rail\.pin\.unpin'\) : t\('core:rail\.pin\.add'\)/);
   assert.match(actions, /label: t\('core:rail\.pin\.newTab'\)/, 'and the link\'s own Open in new tab');
+  // #7544: a pinned row moves up or down, neither item past the list's ends.
+  assert.match(actions, /const moves = pinMoves\(target\.slug\);/);
+  assert.match(actions, /\.\.\.\(moves\.up \? \[\{\s*label: t\('core:rail\.pin\.moveUp'\),\s*handler: \(\) => \{ movePin\(target\.slug, 'up', viewer\(\)\); \},\s*\}\] : \[\]\)/);
+  assert.match(actions, /\.\.\.\(moves\.down \? \[\{\s*label: t\('core:rail\.pin\.moveDown'\),\s*handler: \(\) => \{ movePin\(target\.slug, 'down', viewer\(\)\); \},\s*\}\] : \[\]\)/);
   assert.match(src, /if \(!insideTabs\(event\.clientX, event\.clientY\)\) unpinApp\(drag\.app\.slug, navStore\.get\(\)\.viewer\);/, 'the drag out unpins');
   // The drag-out is mouse-only, past a small threshold, with capture.
   assert.match(src, /event\.pointerType !== 'mouse'/);

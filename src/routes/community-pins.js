@@ -29,6 +29,9 @@ function communityPinRoutes(config, { pool = getPool(config) } = {}) {
     run((req) => pins.importPins(pool, req.user, req.body?.slugs)));
   router.put('/api/me/community-pins/:slug', sameOriginBrowserOnly,
     run((req) => pins.pin(pool, req.user, req.params.slug)));
+  // One place up or down the sidebar: { direction: 'up' | 'down' }.
+  router.patch('/api/me/community-pins/:slug', sameOriginBrowserOnly,
+    run((req) => pins.move(pool, req.user, req.params.slug, req.body?.direction)));
   router.delete('/api/me/community-pins/:slug', sameOriginBrowserOnly,
     run((req) => pins.unpin(pool, req.user, req.params.slug)));
   return router;
