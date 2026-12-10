@@ -265,7 +265,7 @@ test('the Workshop: the List, the thread and the preview start on one top line, 
   const sheetLine = px(/\n\.dc-lift \{[^}]*border-top: (\d+px) solid var\(--app-sheet-line\);/.exec(css)[1]);
   const bodyPad = px(/html:root body:has\(#platform-header \.header-place-name\) #dev-body:has\(> #dev-workshop > \.dev-ws\[data-ws-tab="all"\]\) \{ padding-top: (\d+px); \}/.exec(css)[1]);
   const wsGap = px(/\n\.dev-ws \{ display: flex; flex-direction: column; gap: (\d+px); \}/.exec(css)[1]);
-  const rest = /@media \(min-width: 768px\) \{\s+html:root body:has\(#platform-header \.header-place-name\) #dev-workshop \.dev-ws\[data-ws-tab="all"\] \.dev-ws-pane-head \{\s+margin-block-start: calc\(var\(--ws-head-gap, 8px\) - (\d+px) - (\d+px) - (\d+px)\);\s+\}\s+\}/.exec(css);
+  const rest = /@media \(min-width: 768px\) \{\s+(?:[^\n{}]*#ai-screen[^\n{}]*,\n\s*)?html:root body:has\(#platform-header \.header-place-name\) #dev-workshop \.dev-ws\[data-ws-tab="all"\] \.dev-ws-pane-head \{\s+margin-block-start: calc\(var\(--ws-head-gap, 8px\) - (\d+px) - (\d+px) - (\d+px)\);\s+\}\s+\}/.exec(css);
   assert.ok(rest, 'Board and List heads rest where they pin, with or without a column');
   // At rest the head is sheetLine + bodyPad + wsGap under the header, plus
   // the margin, `--ws-head-gap` less those three: the head gap, the line.
@@ -397,7 +397,7 @@ test('a live start waiting opens the Workshop\'s chat column at once (Open edito
   const chat = read('frontend/src/features/dev-board/list/beside-chat.tsx');
   assert.match(chat, /import \{ liveStartWaiting \} from '\.\.\/\.\.\/messages\/new-chat-carry';/);
   assert.match(chat,
-    /if \(!threadOpen && !asked\.current && liveStartWaiting\(\)\) \{\s*startNewThread\(botId, \{ project: slug, builder: 'homeroom' \}\);\s*return;\s*\}/,
+    /if \(!threadOpen && !asked\.current && liveStartWaiting\(\)\) \{\s*startNewThread\(botId, newChatPreset\(\)\);\s*return;\s*\}/,
     'the resting new chat is started again so it takes the carry');
 });
 

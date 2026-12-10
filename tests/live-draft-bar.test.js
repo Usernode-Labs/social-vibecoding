@@ -365,128 +365,30 @@ test('New chat offers a live preview once a project of its own is picked: a butt
   assert.match(tool.description, /It gives you the draft's tools for the rest of this turn: when they asked for a change, make it then, and reply\./);
 });
 
-test('from 1500px the preview\'s column waits beside New chat: Start for a picked project, projects to pick from for Any project', () => {
-  const PANE = 'frontend/src/features/messages/live-start-pane.tsx';
-  const NEW = 'frontend/src/features/messages/new-thread.tsx';
-  const { livePicks, LIVE_PICKS } = loadTsx(PANE);
-  const info = {
-    gym: { slug: 'gym', name: 'Gym' }, books: { slug: 'books', name: 'Book Club' },
-    homeroom: { slug: 'homeroom', name: 'Homeroom', selfHosted: true },
-    a: { slug: 'a', name: 'A' }, b: { slug: 'b', name: 'B' }, c: { slug: 'c', name: 'C' },
-  };
-  const slugs = (rows) => rows.map((row) => row.slug);
-  // The recent projects that can be previewed, in the picker's own order: never one that cannot.
-  assert.deepEqual(slugs(livePicks(['homeroom', 'gym', 'gone', 'books'], info, { platformSlug: 'homeroom' })), ['gym', 'books']);
-  assert.deepEqual(slugs(livePicks(['homeroom', 'gym'], info, { platformSlug: 'homeroom', isAdmin: true })), ['homeroom', 'gym'], 'Homeroom itself for its admins');
-  assert.equal(livePicks(['gym', 'books', 'a', 'b', 'c'], info, {}).length, LIVE_PICKS, 'a handful, then All projects');
-  assert.deepEqual(livePicks([], info, {}), []);
-  // Its first render has no chat to read: it asks for a project, with the picker's door.
-  const pick = renderComponent(PANE, 'LiveStartPane', {});
-  assert.match(pick, /class="detail-card live-start" data-live-start="pick"/, 'drawn as the column\'s other cards are');
-  assert.ok(pick.includes(message('messages:newThread.live.pane.pickTitle')));
-  assert.ok(pick.includes(message('messages:newThread.live.pane.noProject')));
-  assert.match(pick, /data-live-start-all=""/);
-  assert.doesNotMatch(pick, /data-live-start-go/);
-  // Just started: it says the draft is opening rather than leaving and coming back.
-  const opening = renderComponent(PANE, 'LiveStartPane', { opening: { name: 'Gym' } });
-  assert.match(opening, /data-live-start="opening"/);
-  assert.ok(opening.includes(message('messages:newThread.live.pane.openingTitle', { app: 'Gym' })));
-  // Start is the new chat's own live start, and a pick only sets About.
-  const pane = read(PANE);
-  assert.match(pane, /<Button type="button" variant="sun" size="none" ink="none" className="live-start-go" data-live-start-go="" disabled=\{chat\.busy\} onClick=\{\(\) => startLivePreview\(\)\}>/);
-  assert.match(pane, /onClick=\{\(\) => pickLiveProject\(row\.slug\)\}/);
-  assert.match(pane, /onPick=\{\(slug\) => \{ setPicking\(false\); pickLiveProject\(slug \|\| ''\); \}\}/);
-  const fresh = read(NEW);
-  assert.match(fresh, /liveStartStore\.set\(\{ conversationId, project, name: appName, offered: liveReady, bot: !own, busy: holding \}\);/);
-  assert.match(fresh, /return \(\) => \{ liveStartActs = null; liveStartStore\.set\(null\); \};/);
-  assert.match(fresh, /const liveInHead = reopen \? !own && !setup : liveReady && !beside;/, 'with the column beside it, the head has no button');
-  assert.match(fresh, /openThread\(made\.rootId\);\s+\/\/[^\n]*\n\s+liveOpeningStore\.set\(\{ rootId: made\.rootId, name: appName \}\);/);
-  // The bot page draws it only where three columns fit, beside a new chat with Homeroom bot, in the preview's own pane.
+test('the column that waited beside New chat went with the bot tab\'s own shell: Live preview is in New chat\'s head, as on the Workshop (10 Dec 2026)', () => {
+  // From 1500px the bot tab drew a column beside New chat that waited for a
+  // project to preview (live-start-pane.tsx), which could be closed
+  // (live-column.ts). All workshop threads is the Workshop now, whose New
+  // chat says Live preview in its own head, so neither is drawn anywhere.
+  for (const gone of ['frontend/src/features/messages/live-start-pane.tsx', 'frontend/src/features/ai/live-column.ts']) {
+    assert.ok(!fs.existsSync(path.join(ROOT, gone)), gone);
+  }
   const ai = read('frontend/src/features/ai/index.tsx');
-  assert.match(ai, /const roomForLive = !!botId && docked && !phone && fits === 'three' && !panel\.open && !detailHere;/);
-  assert.match(ai, /const liveNew = roomForLive && column\?\.at === 'new' && !!liveChat && liveChat\.bot;\s+const waitingNew = liveNew && !liveClosed;/);
-  assert.match(ai, /const openingHere = roomForLive && column\?\.at === 'thread' && !!liveOpening && liveOpening\.rootId === column\.rootId;/);
-  assert.match(ai, /const previewHere = detailHere \|\| waitingHere;/);
-  assert.match(ai, /<LiveStartBeside\.Provider value=\{waitingNew\}>/);
-  assert.match(ai, /\) : waitingHere \? \([\s\S]{0,260}<aside\s+ref=\{previewRef\}\s+id="ai-preview-pane"\s+className="ai-preview-pane"\s+data-ai-preview-pane=\{layout\}\s+data-ai-live-start=""/);
-  assert.match(ai, /<LiveStartPane\s+opening=\{openingHere && liveOpening \? \{ name: liveOpening\.name \} : null\}/);
-  // Waiting, the two edges remember widths of their own, in a real preview's rules, so each drags on its own
-  // (27 Nov 2026: clamping the column to the chat's width made one edge move the other).
-  assert.match(ai, /data-ai-live-wait=\{waitingHere \? '' : undefined\}/);
-  assert.match(ai, /const threadWidthKey = waitingHere \? AI_LIVE_COLUMN_WIDTH_KEY : threeFits \? AI_PREVIEW_COLUMN_WIDTH_KEY : AI_MAIN_WIDTH_KEY;/);
-  assert.match(ai, /data-ai-live-start=""[\s\S]{0,400}widthKey=\{AI_LIVE_PREVIEW_WIDTH_KEY\}\s+probe=\{previewProbe\}/);
-  const resize = loadTsx('frontend/src/features/side-panel/resize.ts');
-  assert.equal(new Set([resize.AI_MAIN_WIDTH_KEY, resize.AI_PREVIEW_COLUMN_WIDTH_KEY, resize.AI_PREVIEW_WIDTH_KEY,
-    resize.AI_LIVE_COLUMN_WIDTH_KEY, resize.AI_LIVE_PREVIEW_WIDTH_KEY]).size, 5, 'the waiting pair is kept apart from a real preview\'s');
-  const set = new Map();
-  const root = { style: { setProperty: (k, v) => set.set(k, v), removeProperty: (k) => set.delete(k) } };
-  resize.applyWidth(500, root, resize.AI_LIVE_COLUMN_WIDTH_KEY);
-  resize.applyWidth(620, root, resize.AI_LIVE_PREVIEW_WIDTH_KEY);
-  assert.deepEqual([...set], [['--ai-live-col-chosen-w', '500px'], ['--ai-live-preview-chosen-w', '620px']]);
-  const css = read('public/css/app.css');
-  // Never dragged, they use all of the room: the list is held to 42rem, so New chat takes what the list and the
-  // column do not need (at least 440px), and past its 720px measure the column takes the rest.
-  assert.match(css, /body:has\(#ai-screen\[data-ai-preview="three"\]\[data-ai-live-wait\]:not\(\.hidden\)\) \{\s+--ai-preview-w: max\(360px, min\(var\(--ai-live-preview-chosen-w, max\(min\(440px, calc\(var\(--ai-room\) - 920px\)\), calc\(var\(--ai-room\) - var\(--ai-list-max, 42rem\) - 720px\)\)\), calc\(var\(--ai-room\) - 800px\)\)\);\s+--ai-col-w: max\(320px, min\(var\(--ai-live-col-chosen-w, max\(min\(var\(--ai-main-w\), 440px\), calc\(var\(--ai-room\) - var\(--ai-list-max, 42rem\) - var\(--ai-preview-w\)\)\)\), calc\(var\(--ai-room\) - 480px - var\(--ai-preview-w\)\)\)\);\s+\}/);
-  // The same sums in plain numbers, at the widths the rule was written for (rem at 16px).
-  const starts = (room, mainW = 9999) => {
-    const preview = Math.max(360, Math.min(Math.max(Math.min(440, room - 920), room - 672 - 720), room - 800));
-    const chat = Math.max(320, Math.min(Math.max(Math.min(mainW, 440), room - 672 - preview), room - 480 - preview));
-    return { list: room - chat - preview, chat, preview };
+  assert.doesNotMatch(ai, /LiveStartBeside|LiveStartPane|liveOpeningStore|data-ai-live-wait/);
+  // Nothing provides LiveStartBeside, so the head always has the button.
+  const fresh = read('frontend/src/features/messages/new-thread.tsx');
+  assert.match(fresh, /export const LiveStartBeside = createContext\(false\);/);
+  assert.match(fresh, /const liveInHead = reopen \? !own && !setup : liveReady && !beside;/);
+  const providers = [];
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
+      const rel = `${dir}/${e.name}`;
+      if (e.isDirectory()) walk(rel);
+      else if (/\.tsx?$/.test(e.name) && read(rel).includes('<LiveStartBeside.Provider')) providers.push(rel);
+    }
   };
-  assert.deepEqual(starts(1288), { list: 480, chat: 440, preview: 368 }, 'a 1500px window: the list at its floor, New chat its 440px');
-  assert.deepEqual(starts(1671), { list: 672, chat: 559, preview: 440 }, 'a 1900px window: no band beside the list, the room is New chat\'s');
-  assert.deepEqual(starts(2348), { list: 672, chat: 720, preview: 956 }, 'wider still: New chat stops at its measure and the column takes the rest');
-  assert.match(css, /body:has\(#ai-screen\[data-ai-preview="halves"\]\[data-ai-live-wait\]:not\(\.hidden\)\) \{\s+--ai-preview-w: max\(320px, min\(var\(--ai-live-preview-chosen-w, calc\(var\(--ai-room\) \/ 2\)\), calc\(var\(--ai-room\) - 320px\)\)\);\s+\}/);
-  // Neither width is read from the other, and neither reads a real preview's.
-  const waiting = css.slice(css.indexOf('body:has(#ai-screen[data-ai-preview="three"][data-ai-live-wait]'), css.indexOf("/* From 1500px the preview's column waits beside New chat instead"));
-  assert.doesNotMatch(waiting, /--ai-live-col:|var\(--ai-live-col\)|var\(--ai-preview-chosen-w|var\(--ai-col-chosen-w/);
-  // The draft arriving, or the person going elsewhere, ends the wait; so does two minutes.
-  assert.match(ai, /if \(detailHere \|\| elsewhere\) \{ liveOpeningStore\.set\(null\); return undefined; \}/);
-  assert.match(ai, /const LIVE_OPENING_MS = 120_000;/);
-});
-
-test('the waiting column can be closed: a choice kept on this device, and New chat\'s head brings it back', () => {
-  const COLUMN = 'frontend/src/features/ai/live-column.ts';
-  const PANE = 'frontend/src/features/messages/live-start-pane.tsx';
-  const NEW = 'frontend/src/features/messages/new-thread.tsx';
-  const column = loadTsx(COLUMN);
-  // One key, '1' while closed, nothing kept while it is open; storage that is absent or throws is "not closed".
-  const mem = new Map();
-  const store = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
-  assert.equal(column.readLiveColumnClosed(store), false);
-  column.writeLiveColumnClosed(true, store);
-  assert.deepEqual([...mem], [[column.AI_LIVE_COLUMN_CLOSED_KEY, '1']]);
-  assert.equal(column.readLiveColumnClosed(store), true);
-  column.writeLiveColumnClosed(false, store);
-  assert.equal(mem.size, 0);
-  assert.equal(column.readLiveColumnClosed(null), false);
-  const broken = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }, removeItem() { throw new Error('blocked'); } };
-  assert.equal(column.readLiveColumnClosed(broken), false);
-  assert.doesNotThrow(() => column.writeLiveColumnClosed(true, broken));
-  assert.notEqual(column.AI_LIVE_COLUMN_CLOSED_KEY, loadTsx('frontend/src/features/side-panel/resize.ts').AI_LIST_CLOSED_KEY, 'not the list\'s choice');
-  // The in-memory answer follows the choice.
-  assert.equal(column.isLiveColumnClosed(), false);
-  column.setLiveColumnClosed(true);
-  assert.equal(column.isLiveColumnClosed(), true);
-  column.setLiveColumnClosed(false);
-  assert.equal(column.isLiveColumnClosed(), false);
-  // The column's title card has the close, drawn as a real preview's is, only when it is given one.
-  assert.doesNotMatch(renderComponent(PANE, 'LiveStartPane', {}), /data-live-start-close/);
-  const closable = renderComponent(PANE, 'LiveStartPane', { onClose() {} });
-  const close = message('messages:newThread.live.pane.close');
-  assert.ok(closable.includes(`<span class="detail-card-exits"><button type="button" data-live-start-close="" aria-label="${close}" title="${close}" class="detail-card-disc">`));
-  assert.match(renderComponent(PANE, 'LiveStartPane', { opening: { name: 'Gym' }, onClose() {} }), /data-live-start-close=""/, 'and while a draft is opening');
-  // The page: closed, the column is not drawn beside a new chat, and the head is handed the way back.
-  const ai = read('frontend/src/features/ai/index.tsx');
-  assert.match(ai, /const liveClosed = useLiveColumnClosed\(\);/);
-  assert.match(ai, /<LiveStartReopen\.Provider value=\{liveNew && liveClosed \? showLiveColumn : null\}>/);
-  assert.match(ai, /onClose=\{openingHere \? stopLiveOpening : closeLiveColumn\}/);
-  assert.match(ai, /const closeLiveColumn = \(\): void => setLiveColumnClosed\(true\);\s+const showLiveColumn = \(\): void => setLiveColumnClosed\(false\);\s+const stopLiveOpening = \(\): void => \{ liveOpeningStore\.set\(null\); \};/);
-  // The head's button there shows the column and starts nothing, whatever About says.
-  const fresh = read(NEW);
-  assert.match(fresh, /export const LiveStartReopen = createContext<\(\(\) => void\) \| null>\(null\);/);
-  assert.match(fresh, /aria-label=\{reopen \? t\('messages:newThread\.live\.showLabel'\) : t\('messages:newThread\.live\.startLabel', \{ app: appName \}\)\}/);
-  assert.equal(message('messages:newThread.live.showLabel'), 'Show the live preview column');
+  walk('frontend/src');
+  assert.deepEqual(providers, [], 'no screen draws the button beside instead');
 });
 
 test('a draft that main has moved past says what went live, and offers one button (request 7506)', () => {

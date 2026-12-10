@@ -112,7 +112,7 @@ export const WS_PREVIEW_WIDTH_KEY = 'usernode_ws_preview_w_v1';
 
 /**
  * The same two edges while the column beside a new chat only waits for a
- * live preview (27 Nov 2026, features/messages/live-start-pane.tsx): the
+ * live preview (27 Nov 2026, the bot tab until 10 Dec 2026): the
  * chat's width and the waiting column's, kept apart from a real preview's.
  * A real preview is dragged wide and its thread narrow, which is wrong for a
  * new chat beside an empty column, and tying the waiting widths to those

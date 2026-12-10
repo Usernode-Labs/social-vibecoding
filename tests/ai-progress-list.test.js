@@ -120,11 +120,9 @@ test('only one of Waiting on you and In progress is opened at a time', () => {
   assert.match(src, /const askedProgress = progressAsked\(hash\);/);
   assert.match(src, /if \(!progressWas\.current\) setMoved\(\(n\) => n \+ 1\);/);
   assert.match(src, /progressWas\.current = askedProgress;/);
-  const openProgress = /const openProgress = \(\) => \{([\s\S]*?)\n  \};/.exec(src);
-  assert.ok(openProgress, 'openProgress is there');
-  assert.match(openProgress[1], /setWaitingOpen\(false\)/, 'opening it closes Waiting on you');
-  assert.match(openProgress[1], /showAddress\(progressAddress\(picked\)\)/, 'and writes its own address');
-  const openWaiting = /const openWaiting = \(\) => \{([\s\S]*?)\n  \};/.exec(src);
-  assert.ok(openWaiting, 'openWaiting is there');
-  assert.match(openWaiting[1], /setProgressOpen\(false\)/, 'and the other way round');
+  // 10 Dec 2026: the two open by their addresses alone (the head's counts
+  // went with the three bands), and each address closes the other.
+  assert.match(src, /if \(askedWaiting\) \{\s+if \(!waitingWas\.current\) setMoved\(\(n\) => n \+ 1\);\s+setWaitingOpen\(true\);\s+setProgressOpen\(false\);/, 'Waiting on you closes In progress');
+  assert.match(src, /if \(askedProgress\) \{\s+if \(!progressWas\.current\) setMoved\(\(n\) => n \+ 1\);\s+setProgressOpen\(true\);\s+setWaitingOpen\(false\);/, 'and the other way round');
+  assert.doesNotMatch(src, /const openProgress = |const openWaiting = /, 'no opener the page never calls');
 });

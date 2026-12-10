@@ -74,15 +74,16 @@ test('B25: on the Duo held sideways a thread in the bot tab\'s column stops at t
 });
 
 test('B13: the bot list\'s heading keeps its line where the list is narrow', () => {
-  assert.match(rule(':is(#ai-screen, #dev-board-list) [data-ai-hero]'), /container-type: inline-size;/);
-  // 24 Nov 2026 (the three bands): the line is the mark, the counts and New
-  // chat's round plus, so the mark keeps its place at the 352px list beside
-  // a thread and steps aside only at the 280px floor.
-  assert.match(APP_CSS, /@container \(max-width: 299\.98px\) \{\n  :is\(#ai-screen, #dev-board-list\) \[data-ai-hero\] > img \{ display: none; \}\n\}/);
-  assert.match(APP_CSS, /@container \(max-width: 260px\) \{\n  :is\(#ai-screen, #dev-board-list\) \[data-ai-hero\] h1 \{ font-size: 1\.25rem; \}\n\}/);
-  // The hero is still marked so for the rule to find it (the list's head card draws it;
-  // the old Workshop's BotHero, with its mark, went on 9 Dec 2026).
-  assert.match(read('frontend/src/features/ai/lists.tsx'), /<section className="flex min-w-0 items-center gap-2 px-4 pt-3" data-ai-hero="">/);
+  // 10 Dec 2026 (one Workshop shell): the heading is the Workshop's title
+  // line, its name the project picker; the name shortens and the tile keeps
+  // its place, and under 768px the line steps aside for the switch's pill,
+  // as on a project's Workshop.
+  const lists = read('frontend/src/features/ai/lists.tsx');
+  assert.doesNotMatch(lists, /data-ai-hero=""/, 'the old hero is gone');
+  assert.match(lists, /hero=\{<AllProjectsHero face=\{face\} \/>\}/);
+  const head = read('frontend/src/features/ai/all-projects-head.tsx');
+  assert.match(head, /<span className="min-w-0 truncate">\{face\.words\}<\/span>/, 'the name is what shortens');
+  assert.match(head, /<span className="dev-ws-switch-name min-w-0 truncate">\{face\.words\}<\/span>/, 'and so does the pill\'s');
 });
 
 test('L06: the bot\'s Needs you card shows its rows\' shape until the lists are read', () => {

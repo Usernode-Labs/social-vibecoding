@@ -134,7 +134,7 @@ test('the line goes between the new rows and the seen ones only; the count count
   assert.equal(message('messages:ai.row.newSpoken'), 'New since your last visit');
 });
 
-test('the bands as drawn: the dot, the new rows first, the line, the pill; none of it on a first visit', () => {
+test('the bands as drawn: the dot, the new rows first, the card\'s tag since when; none of it on a first visit', () => {
   const props = (rows, visit, extra = {}) => ({
     ready: true, owed: rows.length, rows, lit: null, progress: [], waiting: [], live: [],
     openRow() {}, openThread() {}, visit, ...extra,
@@ -148,18 +148,17 @@ test('the bands as drawn: the dot, the new rows first, the line, the pill; none 
   const html = renderComponent(LISTS, 'AiLists', props(rows, last));
   // 1 Dec 2026 (one task list): Needs you is a card, open by default.
   const needs = html.slice(html.indexOf('data-ai-list="work"'), html.indexOf('data-ai-sheet="others"'));
-  // New first, each with its dot; then the line; then what was seen.
+  // New first, each with its dot; then what was seen. 10 Dec 2026 (one
+  // Workshop shell): the Workshop's look, which draws no line under the new
+  // rows: the card's tag says since when (dev-board/list/task-cards.tsx).
   const at = (s) => needs.indexOf(s);
-  assert.ok(at('Arrived vote') < at('data-ai-new-line') && at('Unread vote') < at('data-ai-new-line'), 'the new rows sit above the line');
-  assert.ok(at('data-ai-new-line') < at('Seen vote'), 'and what you have seen below it');
+  assert.ok(at('Arrived vote') < at('Seen vote') && at('Unread vote') < at('Seen vote'), 'the new rows sit above what you have seen');
+  assert.ok(!needs.includes('data-ai-new-line'), 'no line');
   assert.equal((needs.match(/data-ai-dot=""/g) || []).length, 2, 'a dot on each new row');
   assert.equal((needs.match(/data-ai-new=""/g) || []).length, 2);
-  // The line is a real separator, with the last visit's time in its words.
-  assert.match(needs, /<div role="separator" aria-label="New since [^"]+" class="[^"]*" data-ai-new-line="">/);
-  assert.match(needs, /h-\[1\.5px\] min-w-0 flex-1 rounded-full bg-\[color:var\(--accent\)\]/, '1.5px, in the accent: a bar, which no browser snaps to 1px');
-  // The card's tag: "2 new" beside its name, its number still 3.
+  // The card's tag: "2 new since …" beside its name, its number still 3.
   assert.match(needs, /data-board-card-n="">3</, 'the card keeps its total');
-  assert.match(needs, /data-board-card-badge="">2 new</);
+  assert.match(needs, /data-board-card-badge="">2 new since [^<]+</);
   assert.match(needs, /data-ai-new-spoken="">New since your last visit</, 'and a new row says so');
 
   // A first visit: no line and no tag; an unread row keeps today's dot.
@@ -169,7 +168,7 @@ test('the bands as drawn: the dot, the new rows first, the line, the pill; none 
   // Every row new: no line; nothing new: no line and no tag.
   const allNew = renderComponent(LISTS, 'AiLists', props(rows, visitOf({})));
   assert.ok(!allNew.includes('data-ai-new-line'), 'everything new: no line');
-  assert.match(allNew, /data-board-card-badge="">3 new</);
+  assert.match(allNew, /data-board-card-badge="">3 new since [^<]+</);
   const quiet = renderComponent(LISTS, 'AiLists', props([need(1, 'Seen vote')], last));
   assert.ok(!quiet.includes('data-ai-new-line') && !quiet.includes('data-board-card-badge'), 'nothing new: no line, no tag');
 
@@ -183,7 +182,7 @@ test('the bands as drawn: the dot, the new rows first, the line, the pill; none 
     done: { 'thread:31': '' },
   }), { progress, live }));
   const busy = both.slice(both.indexOf('data-ai-sheet="busy"'), both.indexOf('data-ai-sheet="live"'));
-  assert.match(busy, /data-board-card-badge="">1 new</, 'Building to Checking is new in In progress');
+  assert.match(busy, /data-board-card-badge="">1 new since [^<]+</, 'Building to Checking is new in In progress');
   const others = both.slice(both.indexOf('data-ai-sheet="others"'), both.indexOf('data-ai-sheet="busy"'));
   assert.doesNotMatch(others, /data-board-card-badge/, 'nothing waits on anyone');
 
@@ -199,7 +198,7 @@ test('the bands as drawn: the dot, the new rows first, the line, the pill; none 
   assert.ok(!progressMode.items.slice(0, 5).includes(many[7]), 'r7 waits behind Show more');
 });
 
-test('a row opened stops being new: its dot, its count and its place above the line go; the line keeps its time', () => {
+test('a row opened stops being new: its dot, its count and its place among the new go; the tag keeps its time', () => {
   const v = loadTsx(VISIT);
   // Pure: a first visit marks nothing; a visit's record learns the row.
   assert.equal(v.withOpened(null, 'needs', 'need:proposal:2', ''), null);
@@ -231,14 +230,13 @@ test('a row opened stops being new: its dot, its count and its place above the l
   const needs = html.slice(html.indexOf('data-ai-list="work"'), html.indexOf('data-ai-sheet="others"'));
   assert.equal((needs.match(/data-ai-new=""/g) || []).length, 1, 'only the row that was not opened is new');
   assert.equal((needs.match(/data-ai-dot=""/g) || []).length, 1);
-  assert.match(needs, /data-board-card-badge="">1 new</, 'the card says one fewer');
-  assert.ok(needs.indexOf('Still new vote') < needs.indexOf('data-ai-new-line'), 'the row not opened stays above the line');
-  assert.ok(needs.indexOf('data-ai-new-line') < needs.indexOf('Opened vote'), 'the opened row sits below it');
+  assert.match(needs, /data-board-card-badge="">1 new since [^<]+</, 'the card says one fewer');
+  assert.ok(needs.indexOf('Still new vote') < needs.indexOf('Opened vote'), 'the row not opened stays above the one opened');
   const beforeHtml = renderComponent(LISTS, 'AiLists', props(rows, last));
-  const lineOf = (s) => (s.match(/aria-label="New since [^"]+"/) || [])[0];
+  const sinceOf = (s) => (s.match(/data-board-card-badge="">\d+ new since ([^<]+)</) || [])[1];
   const beforeNeeds = beforeHtml.slice(beforeHtml.indexOf('data-ai-list="work"'), beforeHtml.indexOf('data-ai-sheet="busy"'));
-  assert.ok(lineOf(needs), 'the line is drawn while rows are still new');
-  assert.equal(lineOf(needs), lineOf(beforeNeeds), 'the line names the same time after a row is opened');
+  assert.ok(sinceOf(needs), 'the tag says since when while rows are still new');
+  assert.equal(sinceOf(needs), sinceOf(beforeNeeds), 'the same time after a row is opened');
 
   // In progress: an opened row is new again when it moves stage; a Done
   // row clears by its done identity, this week's or History's.

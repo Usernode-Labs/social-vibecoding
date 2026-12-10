@@ -47,6 +47,36 @@ import { AppIconContent, appIconKind } from '../../apps/app-card-view';
 import { communityScopeStore, toggleSwitcher } from '../../workshop/community-scope';
 import { HeroActive, audienceLine, useCachedCommunity } from './community-card';
 
+/**
+ * THE TITLE LINE, FOR ANY SCOPE (10 Dec 2026, one Workshop shell). Who the
+ * list is of: a project's Workshop names the project (WorkshopHeadHero,
+ * below), and All workshop threads, the same page with every project, names
+ * that (../../ai/all-projects-head.tsx). Its tile, its title (the switch or
+ * the picker, a button), the line under it and what ends the line (Back to
+ * Hub) are the scope's; the box, its classes and where it stands are this.
+ */
+export function ListHeadHero({ tile, title, meta = null, end = null }: {
+  /** What goes in the tile: the project's icon, or every project's glyph. */
+  tile: ReactNode;
+  /** The name, as the button that changes what the list is of. */
+  title: ReactNode;
+  /** The line under the name, if the scope has one. */
+  meta?: ReactNode;
+  /** What ends the line (Back to Hub on a project's Workshop). */
+  end?: ReactNode;
+}): ReactNode {
+  return (
+    <div className="dev-ws-headhero" data-ws-head-hero="">
+      {tile}
+      <div className="dev-ws-headhero-text">
+        <h2 className="dev-ws-headhero-name">{title}</h2>
+        {meta}
+      </div>
+      {end}
+    </div>
+  );
+}
+
 export function WorkshopHeadHero({ slug, name, iconUrl, iconEmoji, onHub }: {
   slug: string;
   name: string;
@@ -61,35 +91,35 @@ export function WorkshopHeadHero({ slug, name, iconUrl, iconEmoji, onHub }: {
   const app = { slug, name, icon_url: iconUrl || null, icon_emoji: iconEmoji || null };
   const label = t('project:boardList.switch.label', { project: name });
   return (
-    <div className="dev-ws-headhero" data-ws-head-hero="">
-      <span className="app-icon-tile dev-ws-headhero-tile" data-icon={appIconKind(app)} aria-hidden="true">
-        <AppIconContent app={app} />
-      </span>
-      <div className="dev-ws-headhero-text">
-        <h2 className="dev-ws-headhero-name">
-          <button
-            type="button"
-            className="dev-ws-headhero-switch"
-            aria-haspopup="dialog"
-            aria-expanded={switcher === 'list'}
-            aria-label={label}
-            title={label}
-            onClick={(e) => toggleSwitcher('list', e.currentTarget)}
-            data-ws-head-switch=""
-          >
-            <span className="min-w-0 truncate">{name}</span>
-            <ChevronDownIcon className="dev-ws-headhero-chev" aria-hidden="true" />
-          </button>
-        </h2>
-        {community ? (
-          <div className="dev-ws-headhero-meta" data-ws-head-meta="">
-            <span className="dev-ws-headhero-audience">{audienceLine(community)}</span>
-            <HeroActive activity={community.activity} />
-          </div>
-        ) : null}
-      </div>
-      {onHub ? <BackToHub onHub={onHub} /> : null}
-    </div>
+    <ListHeadHero
+      tile={(
+        <span className="app-icon-tile dev-ws-headhero-tile" data-icon={appIconKind(app)} aria-hidden="true">
+          <AppIconContent app={app} />
+        </span>
+      )}
+      title={(
+        <button
+          type="button"
+          className="dev-ws-headhero-switch"
+          aria-haspopup="dialog"
+          aria-expanded={switcher === 'list'}
+          aria-label={label}
+          title={label}
+          onClick={(e) => toggleSwitcher('list', e.currentTarget)}
+          data-ws-head-switch=""
+        >
+          <span className="min-w-0 truncate">{name}</span>
+          <ChevronDownIcon className="dev-ws-headhero-chev" aria-hidden="true" />
+        </button>
+      )}
+      meta={community ? (
+        <div className="dev-ws-headhero-meta" data-ws-head-meta="">
+          <span className="dev-ws-headhero-audience">{audienceLine(community)}</span>
+          <HeroActive activity={community.activity} />
+        </div>
+      ) : null}
+      end={onHub ? <BackToHub onHub={onHub} /> : null}
+    />
   );
 }
 

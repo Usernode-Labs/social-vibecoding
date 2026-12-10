@@ -314,11 +314,15 @@ test('the new Workshop\'s list has one head box: New chat ends its first line, a
   // 1 Dec 2026 (one task list): the cards are the tab's own, drawn once (task-cards.tsx).
   assert.match(cards, /<div className="ai-lists flex min-w-0 flex-col gap-3">\s*\{\/\*[^]*?\*\/\}\s*<TaskCards\s+rows=\{openRows\}/);
   const ws = read('frontend/src/features/dev-board/workshop/workshop.tsx');
-  assert.match(ws, /import \{ NewChatButton \} from '\.\.\/\.\.\/ai\/new-chat-button';/);
+  // 10 Dec 2026: the pane is the one All workshop threads draws too (list-pane.tsx).
+  assert.match(ws, /import \{ ListPane, NewChatLine \} from '\.\.\/list\/list-pane';/);
+  const pane = read('frontend/src/features/dev-board/list/list-pane.tsx');
+  assert.match(pane, /<div className="dev-ws-allbar" data-ws-allbar="">\{bar\}<\/div>/);
+  assert.match(pane, /<span className="dev-ws-newchat" data-ws-new-chat="">\s*<NewChatButton onOpen=\{onOpen\} \/>\s*<\/span>/);
   // In the head's bar, after the switch, only with the new Workshop's list and somebody signed in.
-  const bar = ws.slice(ws.indexOf('<div className="dev-ws-allbar" data-ws-allbar="">'), ws.indexOf('{group === \'stage\' && !listView ? <StageStrip /> : null}'));
-  assert.ok(bar.indexOf('<ListSwitch') > 0 && bar.indexOf('<ListSwitch') < bar.indexOf('data-ws-new-chat'));
-  assert.match(bar, /\{group === 'stage' && listView && slug && signedInViewer\(\) \? \(\s*<span className="dev-ws-newchat" data-ws-new-chat="">\s*<NewChatButton onOpen=\{openNewChatFromHead\} \/>\s*<\/span>\s*\) : null\}/);
+  const bar = ws.slice(ws.indexOf('bar={('), ws.indexOf('afterBar={group === \'stage\' && !listView ? <StageStrip /> : null}'));
+  assert.ok(bar.indexOf('<ListSwitch') > 0 && bar.indexOf('<ListSwitch') < bar.indexOf('<NewChatLine'));
+  assert.match(bar, /\{group === 'stage' && listView && slug && signedInViewer\(\) \? \(\s*<NewChatLine onOpen=\{openNewChatFromHead\} \/>\s*\) : null\}/);
   // The card's own behaviour: beside the list where the chat is, else the tab's New chat set to this project.
   assert.match(ws, /const openNewChatFromHead = \(\) => \{\s*if \(newChatBeside\(\)\) return;\s*if \(v\.slug && typeof window !== 'undefined'\) window\.location\.hash = botNewAddress\(\{ project: v\.slug \}\);\s*\};/);
   // Laid out as one box: the switch beside Board/List, a spacer, New chat at the end; the search and the chips on the line under it.
@@ -342,12 +346,14 @@ test('a private thread opens beside the list, and New chat beside it from the he
   // The chat beside the list is the tab's own, a second page that embeds it.
   const chat = read('frontend/src/features/dev-board/list/beside-chat.tsx');
   assert.match(chat, /export const WORKSHOP_CHAT_HOST = 'workshop';/);
-  assert.match(chat, /<NewThreadDocked\.Provider value>\s*<EmbeddedConversation conversationId=\{botId\} active at=\{at\} threadsOnly host=\{WORKSHOP_CHAT_HOST\} \/>\s*<\/NewThreadDocked\.Provider>/);
+  assert.match(chat, /<NewThreadDocked\.Provider value>\s*<EmbeddedConversation conversationId=\{botId\} active at=\{at\} threadsOnly host=\{host\} \/>\s*<\/NewThreadDocked\.Provider>/);
+  assert.match(chat, /onArrivedSettled, host = WORKSHOP_CHAT_HOST, preset, list = WORKSHOP_LIST_ROOT,/, 'the Workshop\'s, unless the page says whose');
   assert.match(chat, /<aside id="dev-ws-chat" className="dev-ws-side dev-ws-side-chat" data-ws-side-chat="" data-ws-chat-over=\{over \? '' : undefined\} ref=\{asideRef\} style=\{bandStyle\}>\s*\{over \? null : <SideDivider \/>\}/);
   // Never empty: a new chat set to this project whenever nothing else is open in it.
-  assert.match(chat, /if \(blank \|\| threadOpen \|\| asked\.current\) return;\s*if \(over && closed\) \{ restoreWsList\(\); return; \}\s*startNewThread\(botId, \{ project: slug, builder: 'homeroom' \}\);/);
-  // The tab's own copy is named too, so the two take turns.
-  assert.match(read('frontend/src/features/ai/index.tsx'), /<EmbeddedConversation conversationId=\{botId!\} active=\{visible && columnOpen\} at=\{at\} threadsOnly host="ai" \/>/);
+  assert.match(chat, /if \(blank \|\| threadOpen \|\| asked\.current\) return;\s*if \(over && closed\) \{ restoreWsList\(\); return; \}\s*startNewThread\(botId, newChatPreset\(\)\);/);
+  assert.match(chat, /const newChatPreset = \(\): NewThreadPreset => presetRef\.current\?\.\(\) \?\? \{ project: slug, builder: 'homeroom' \};/);
+  // 10 Dec 2026: All workshop threads mounts this same column, under its own name ('ai'), so the two take turns.
+  assert.match(read('frontend/src/features/ai/index.tsx'), /<BesideChat\s+botId=\{botId!\}\s+slug=\{null\}\s+host=\{AI_CHAT_HOST\}/);
   // The Workshop's openers.
   const workshop = read(WORKSHOP);
   assert.match(workshop, /const chatWanted = chatShown && signedIn;\s*const botId = useBotChatId\(chatWanted\);/);
@@ -356,14 +362,16 @@ test('a private thread opens beside the list, and New chat beside it from the he
   const css = read('public/css/app.css');
   assert.match(css, /^#dev-ws-chat > \.ai-main-pane \{ position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; \}$/m);
   assert.match(css, /^html:root :is\(#ai-screen, #dev-ws-chat\) \.ai-main-pane \.messages-layout > \[data-bot-new-thread-docked\] \{$/m);
-  assert.match(css, /^html:root :is\(#ai-screen, #dev-board-list\) \[data-ai-sheet="head"\] \{/m);
+  // 10 Dec 2026: the tab's head card is gone; its head is this pane too
+  // (list-pane.tsx), so nothing draws a card of its own around it.
+  assert.doesNotMatch(css, /^html:root :is\(#ai-screen, #dev-board-list\) \[data-ai-sheet="head"\] \{/m);
   assert.doesNotMatch(css, /:is\(#dev-topic-thread, #ai-screen\)(?!, #dev-ws-chat)/, 'a private thread\'s page is drawn as it is on the tab');
 });
 
 test('the list\'s switch opens Your communities in its list mode: a pick opens that community\'s list, All projects the Homeroom bot tab (30 Nov 2026)', () => {
   // The switch: at the far end of the filters' line, on the list, signed in.
   const workshop = read(WORKSHOP);
-  const bar = workshop.slice(workshop.indexOf('<div className="dev-ws-allbar" data-ws-allbar="">'), workshop.indexOf('<StageStrip />'));
+  const bar = workshop.slice(workshop.indexOf('bar={('), workshop.indexOf('<StageStrip />'));
   assert.match(bar, /\{group === 'stage' && listView && slug && signedInViewer\(\) \? \(\s*<ListSwitch\s+slug=\{slug\}\s+name=\{projectName\}/);
   assert.ok(bar.indexOf('<ListSwitch') > bar.indexOf('<DevActionsRow'), 'after the filters');
   const sw = read('frontend/src/features/dev-board/list/list-switch.tsx');
@@ -378,7 +386,7 @@ test('the list\'s switch opens Your communities in its list mode: a pick opens t
   // Where the list is too narrow for its name on that line, the tile and ⌄ alone; the name stays its label.
   assert.match(css, /@container ws-board \(max-width: 699\.98px\) \{\s*\.dev-ws-allbar > \.dev-ws-switch \.dev-ws-switch-name \{ display: none; \}/);
   assert.match(sw, /<span className="dev-ws-switch-name min-w-0 truncate">\{name\}<\/span>/);
-  assert.match(css, /@media \(max-width: 639px\) \{\s*html:root #dev-workshop \.dev-ws\[data-ws-tab="all"\] \.dev-ws-allbar > \.dev-ws-switch \{ order: 1; margin-inline-start: 0; \}/);
+  assert.match(css, /@media \(max-width: 639px\) \{\s*(?:[^\n{}]*#ai-screen[^\n{}]*,\n\s*)?html:root #dev-workshop \.dev-ws\[data-ws-tab="all"\] \.dev-ws-allbar > \.dev-ws-switch \{ order: 1; margin-inline-start: 0; \}/);
 
   // The switcher: the same rows, sent elsewhere, and All projects for All communities.
   const switcher = read('frontend/src/features/workshop/community-switcher.tsx');
@@ -822,9 +830,9 @@ test('the list\'s head is a card of its own in every state: thread open, pinned,
   const at = (q) => css.indexOf(q);
   const head = `${LIST} \\.dev-ws-pane-head \\{ top: calc\\(`;
   // From 700px unconditioned (dev-workshop.test.js holds that breakpoint to one block), then the narrower windows.
-  assert.match(css, new RegExp(`\\n${head}var\\(--ws-pin-top, 0px\\) \\+ var\\(--dev-ws-head-top, 0px\\) \\+ var\\(--ws-head-gap\\)\\); \\}\\n@media \\(max-width: 699\\.98px\\) \\{\\s*${head}var\\(--ws-band-top\\) \\+ 18px \\+ var\\(--ws-head-gap\\)\\); \\}\\s*\\}`));
-  assert.match(css, new RegExp(`@media \\(min-width: 700px\\) and \\(max-width: 767\\.98px\\) \\{\\s*${head}var\\(--ws-pin-top, 0px\\) - 15px \\+ 18px \\+ var\\(--ws-head-gap\\)\\); \\}\\s*\\}`));
-  assert.match(css, /@media \(min-width: 768px\) \{\s*html:root body:has\(#platform-header \.header-place-name\) #dev-workshop \.dev-ws\[data-ws-tab="all"\]\[data-ws-view="list"\] \.dev-ws-pane-head \{ top: calc\(var\(--ws-pin-top, 0px\) \+ var\(--ws-head-gap\)\); \}\s*\}/);
+  assert.match(css, new RegExp(`\\n${head}var\\(--ws-pin-top, 0px\\) \\+ var\\(--dev-ws-head-top, 0px\\) \\+ var\\(--ws-head-gap\\)\\); \\}\\n@media \\(max-width: 699\\.98px\\) \\{\\s*(?:[^\\n{}]*#ai-screen[^\\n{}]*,\\n\\s*)?${head}var\\(--ws-band-top\\) \\+ 18px \\+ var\\(--ws-head-gap\\)\\); \\}\\s*\\}`));
+  assert.match(css, new RegExp(`@media \\(min-width: 700px\\) and \\(max-width: 767\\.98px\\) \\{\\s*(?:[^\\n{}]*#ai-screen[^\\n{}]*,\\n\\s*)?${head}var\\(--ws-pin-top, 0px\\) - 15px \\+ 18px \\+ var\\(--ws-head-gap\\)\\); \\}\\s*\\}`));
+  assert.match(css, /@media \(min-width: 768px\) \{\s*(?:[^\n{}]*#ai-screen[^\n{}]*,\n\s*)?html:root body:has\(#platform-header \.header-place-name\) #dev-workshop \.dev-ws\[data-ws-tab="all"\]\[data-ws-view="list"\] \.dev-ws-pane-head \{ top: calc\(var\(--ws-pin-top, 0px\) \+ var\(--ws-head-gap\)\); \}\s*\}/);
   const restated = at('#dev-workshop .dev-ws[data-ws-tab="all"] .dev-ws-pane-head {\n    top: var(--ws-pin-top, 0px);');
   assert.ok(restated > 0, 'the rule the widest offset restates');
   assert.ok(at('[data-ws-view="list"] .dev-ws-pane-head { top: calc(var(--ws-pin-top, 0px) + var(--ws-head-gap)); }') > restated, 'each after the rule it restates');
@@ -967,12 +975,16 @@ test('the Workshop list\'s head card, its cards\' own look and the new chat besi
   assert.match(head, /data-ws-back-hub=""/);
   const ws = read(WORKSHOP);
   assert.match(ws, /const headCard = !!\(tab === 'all' && group === 'stage' && listView && slug && signedInViewer\(\)\);/);
-  const pane = ws.slice(ws.indexOf('<section className="dev-ws-pane" data-ws-pane="">'));
-  assert.ok(pane.indexOf('<WorkshopHeadHero') < pane.indexOf('<div className="dev-ws-pane-head">'), 'the hero stands over the sticky head, not in it');
+  // 10 Dec 2026: the pane is list-pane.tsx's, its hero first, then the sticky head.
+  const listPane = read('frontend/src/features/dev-board/list/list-pane.tsx');
+  assert.match(listPane, /<section className="dev-ws-pane" data-ws-pane="" \{\.\.\.marks\}>\s*\{hero\}\s*<div className="dev-ws-pane-head">/, 'the hero stands over the sticky head, not in it');
+  const pane = ws.slice(ws.indexOf('<ListPane'));
+  assert.ok(pane.indexOf('hero={headCard && slug ? (') > 0 && pane.indexOf('<WorkshopHeadHero') < pane.indexOf('bar={('), 'the Workshop\'s hero is its project\'s');
   // 10 Dec 2026: Back to Hub ends the hero's own line, so the controls' line is the filters and the switch alone.
   assert.match(ws, /<WorkshopHeadHero[^>]*\bonHub=\{\(\) => upTab\('status'\)\}/);
   assert.doesNotMatch(pane, /<BackToHub/, 'not in the controls any more');
-  assert.match(head, /\{onHub \? <BackToHub onHub=\{onHub\} \/> : null\}\n\s*<\/div>\n\s*\);\n\}/, 'the hero\'s last child');
+  assert.match(head, /end=\{onHub \? <BackToHub onHub=\{onHub\} \/> : null\}/);
+  assert.match(head, /\{end\}\n\s*<\/div>\n\s*\);\n\}/, 'the hero\'s last child');
   for (const id of ['project:workshop.head.backToHub', 'project:boardList.group.doneWeek']) assert.ok(message(id), id);
 
   // The cards: the Workshop's look, its rows folding in and out once opened, and its line a label over the bar.
@@ -1054,7 +1066,7 @@ test('the Workshop\'s four cards are one card, and the chat beside them is centr
   assert.deepEqual(listBand({ top: 56, bottom: 900 }, { top: 109, bottom: 1015 }, 330), { top: 53, bottom: 0 }, 'a list taller than the window: down to the column\'s foot');
   assert.equal(listBand({ top: 56, bottom: 900 }, { top: 109, bottom: 400 }, 330), null, 'too short for the card: centred in the column as before');
   const chat = read('frontend/src/features/dev-board/list/beside-chat.tsx');
-  assert.match(chat, /const band = useListBand\(asideRef, !over\);/);
+  assert.match(chat, /const band = useListBand\(asideRef, !over, list\);/);
   assert.match(chat, /const bandStyle = band \? \{ '--ws-band-top': `\$\{band\.top\}px`, '--ws-band-bottom': `\$\{band\.bottom\}px` \} as CSSProperties : undefined;/);
   assert.match(css, /> \.messages-ws-ask::after \{\n  content: ""; flex: none; height: var\(--ws-band-bottom, 0px\);\n\}/, 'the space below is a spacer: .platform-safe-scroll holds the bottom padding');
 });

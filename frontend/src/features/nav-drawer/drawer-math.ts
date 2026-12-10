@@ -3,7 +3,7 @@
  *
  * Messages and the Homeroom bot tab are two levels side by side on one
  * strip, one window of it at a time: the list, then the conversation
- * (../messages/phone-drawer.tsx, ../ai/phone-drawer.tsx). A level is a
+ * (../messages/phone-drawer.tsx). A level is a
  * resting place; between two of them the strip is at a fractional DEPTH
  * (0.4 is 40% of the way from the list to the conversation), which is what
  * a finger leaves it at and what the header is drawn from (`headerFrame`).

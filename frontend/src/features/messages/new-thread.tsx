@@ -65,7 +65,6 @@ import { Button } from '@/components/ui/button';
 import { ChatComposerBar } from '@/components/ui/chat';
 import { AppWindowIcon, ArrowTopRightOnSquareIcon, ArrowUpIcon, ChatIcon, FlagIcon, ListBulletIcon, PaperClipIcon, PencilSquareIcon, PlayIcon, PlusIcon, SparklesIcon, XIcon } from '@/components/ui/icons';
 import { useListButton } from '../ai/list-closed';
-import { NewChatInBar, publishNewChatWords } from '../ai/new-chat-bar';
 import { useIsomorphicLayoutEffect } from '../../lib/legacy-dom';
 import { useMenu } from '../../lib/menu';
 import { createStore } from '../../lib/plain-store.js';
@@ -364,7 +363,7 @@ const WORKSHOP_STARTS = [
  * usual way starts no preview.
  *
  * From 1500px the bot tab draws the preview's column beside New chat instead
- * (./live-start-pane.tsx, ../ai/index.tsx), with the button in it, or the
+ * (../ai/index.tsx until 10 Dec 2026), with the button in it, or the
  * projects to pick from while About is Any project. That column is another
  * tree, so what it shows and does goes through this store and the two
  * functions under it; `LiveStartBeside` tells the head its button is there.
@@ -392,7 +391,7 @@ export function pickLiveProject(slug: string): void { liveStartActs?.pick(slug);
 /** True where the preview's column is drawn beside New chat, with the button in it. */
 export const LiveStartBeside = createContext(false);
 /**
- * Set where that column was closed (../ai/live-column.ts): the head's Live
+ * Set where that column was closed (the bot tab, until 10 Dec 2026): the head's Live
  * preview brings it back by calling this, and starts nothing. It is offered
  * whatever About says, since the column is where a project is picked.
  */
@@ -456,20 +455,6 @@ export function NewThreadPanel({ conversationId }: { conversationId: number }): 
   const ownName = own ? BUILDER_NAME[own] : '';
   // Its connector is known to be missing: the steps take the thread's place.
   const setup = !!own && links.phase === 'ready' && !links.connected[own];
-  // ONE LOOK (25 Nov 2026): in the Homeroom bot tab's drawer on a phone the
-  // bar is borrowed while the new chat is up, for its back disc
-  // (../ai/new-chat-bar.ts): these are the words it says.
-  // 26 Nov 2026: New chat is drawn there as it is from 768px, under a head
-  // of its own that names it, so the bar says the tab's name beside the disc.
-  const inBar = useContext(NewChatInBar);
-  const barTitle = t('messages:ai.hero.name');
-  const barSub = '';
-  useIsomorphicLayoutEffect(() => {
-    if (!inBar) return undefined;
-    publishNewChatWords({ title: barTitle, sub: barSub });
-    return undefined;
-  }, [inBar, barTitle, barSub]);
-  useEffect(() => (inBar ? () => publishNewChatWords(null) : undefined), [inBar]);
   // The kit's keyboard avoidance, as a thread's own scroller has it.
   const scroller = useRef<HTMLDivElement>(null);
   useComposerKeyboard(scroller);
@@ -734,7 +719,7 @@ export function NewThreadPanel({ conversationId }: { conversationId: number }): 
       setBusy(false);
     }
   };
-  // The column beside (./live-start-pane.tsx) reads what this chat is set to
+  // The column beside (the bot tab's, until 10 Dec 2026) read what this chat is set to
   // and acts on it through these.
   const holding = busy || dictating || uploading > 0;
   useIsomorphicLayoutEffect(() => {
@@ -953,8 +938,8 @@ export function NewThreadPanel({ conversationId }: { conversationId: number }): 
             <span>{t('messages:newThread.live.button')}</span>
           </Button>
         ) : null}
-        {/* In the phone's drawer the bar's back disc is the way out. */}
-        {docked || inBar ? null : (
+        {/* Docked (the Workshop's column, on either page), Back and the list are the way out. */}
+        {docked ? null : (
           <button type="button" className="messages-thread-action" aria-label={t('messages:newThread.close')} title={t('messages:newThread.close')} onClick={() => closeNewThread()}>
             <XIcon aria-hidden="true" />
           </button>

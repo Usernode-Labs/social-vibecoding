@@ -36,7 +36,7 @@ export interface MessagesDrawerState {
   sub: string;
   /**
    * One look (25 Nov 2026): the list's own name, when the drawer is another
-   * tab's (the Homeroom bot tab's New chat, ../ai/new-chat-bar.ts); unset,
+   * tab's (the Homeroom bot tab's New chat, until 10 Dec 2026); unset,
    * "Messages".
    */
   list?: string;
