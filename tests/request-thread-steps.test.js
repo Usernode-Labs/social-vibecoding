@@ -163,7 +163,7 @@ test('the foot is drawn again where the discussion ends, without the foot\'s own
 
   const css = read('public/css/app.css');
   assert.match(css, /\.dev-request-next:empty \{ display: none; \}/);
-  assert.match(css, /#gc-thread-next:not\(:empty\) \{\s+min-width: 0;\s+max-width: 900px;\s+margin-inline: auto;\s+padding: 0 16px calc\(12px \+ var\(--composer-tuck, 0px\) \+ var\(--composer-reach, 0px\)\);/, 'the discussion card runs on under it to the reply box, as wide as the replies card');
+  assert.match(css, /#gc-thread-next:not\(:empty\) \{\s+min-width: 0;\s+width: 100%;\s+max-width: 900px;\s+margin-inline: auto;\s+padding: 0 16px calc\(12px \+ var\(--composer-tuck, 0px\) \+ var\(--composer-reach, 0px\)\);/, 'the discussion card runs on under it to the reply box, as wide as the replies card, and spans its column on a wide page');
   assert.match(css, /\.dev-thread-next \{ display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding-top: 12px; border-top: 1px solid var\(--one-line\); \}/);
   assert.match(css, /#gc-thread-next \{ grid-column: 1; grid-row: 3; \}/, 'on a wide page, in the cards\' column under the replies');
 });

@@ -35382,8 +35382,12 @@ html:root #dev-topic-thread .dev-request:is([data-thread-page="request"], [data-
    no replies it is that card's top. Its words and buttons are drawn as the
    request card's foot draws them. */
 .dev-request-next:empty { display: none; }
+/* 10 Dec 2026: on a wide page this is a grid item, and auto inline margins
+   shrink a grid item to its content instead of stretching it (it floated as a
+   narrow strip mid-page), so it is given the replies card's full width. */
 html:root #dev-topic-thread#dev-topic-thread .dev-request[data-thread-page="request"]:has(.dev-thread-card) #gc-thread-next:not(:empty) {
   min-width: 0;
+  width: 100%;
   max-width: 900px;
   margin-inline: auto;
   padding: 0 16px calc(12px + var(--composer-tuck, 0px) + var(--composer-reach, 0px));
