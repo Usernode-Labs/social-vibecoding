@@ -383,16 +383,17 @@ test('a project channel, a thread, both inline editors and a board card\'s reply
   const rule = read('frontend/src/lib/enter-sends.ts');
   assert.match(rule, /\.UsernodeEnterSends = \{ enterSends \};/);
   assert.match(read('frontend/src/main.tsx'), /import '\.\/lib\/enter-sends';/);
-  const gc = read('public/js/group-chat.js');
-  assert.match(gc, /_enterSends\(e\) \{\s*const rule = window\.UsernodeEnterSends;\s*return !!\(rule && rule\.enterSends\(e\)\);/);
-  assert.match(gc, /if \(GroupChat\._enterSends\(e\)\) \{\s*e\.preventDefault\(\);\s*GroupChat\._saveEdit/, 'the channel\'s inline editor');
+  // Dec 2026: a channel's edit is the one edit box every chat draws (no legacy editor left).
+  assert.match(read('frontend/src/features/message-actions/edit-box.tsx'),
+    /if \(enterSends\(event\.nativeEvent\)\) \{ event\.preventDefault\(\); save\(\); \}/, 'the channel\'s edit box');
   // One message box (27 Nov 2026): a channel's, a thread's and a board
   // card's reply box are Messages' box, which keeps the rule itself.
   const box = read('frontend/src/features/messages/composer.tsx');
   assert.match(box, /if \(enterSends\(event\.nativeEvent\)\) \{ event\.preventDefault\(\); submit\(\); \}/, 'every box');
   assert.match(read('frontend/src/features/group-chat/composer.tsx'), /<MessageBox place=\{place\}/, 'a channel\'s and a thread\'s box');
-  assert.match(read('frontend/src/features/messages/message-row.tsx'),
-    /if \(event\.key === 'Escape'\) setEditing\(false\); else if \(enterSends\(event\.nativeEvent\)\) \{ event\.preventDefault\(\); void saveEdit\(\); \}/,
+  assert.match(read('frontend/src/features/messages/message-row.tsx'), /<MessageEditBox look="messages"/);
+  assert.match(read('frontend/src/features/message-actions/edit-box.tsx'),
+    /if \(event\.key === 'Escape'\) \{ event\.preventDefault\(\); onCancel\(\); return; \}\s*if \(enterSends\(event\.nativeEvent\)\) \{ event\.preventDefault\(\); save\(\); \}/,
     'Messages\' inline editor: on a touch screen Enter is a new line there too');
   assert.match(read('frontend/src/features/dev-board/card/feed-thread.tsx'), /<MessageBox place=\{place\} \/>/, 'a board card\'s reply');
 });
