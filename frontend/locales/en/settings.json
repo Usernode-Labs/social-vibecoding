@@ -4355,6 +4355,26 @@
     "text": "Your choice could not be saved on this device. Try again.",
     "description": "Error below the mode switch when browser storage refuses a save."
   },
+  "experimental.botStyle.label": {
+    "text": "Short, simple answers from Homeroom bot",
+    "description": "Label of a switch in Settings > Experimental, shown only to admins. On: Homeroom bot answers this person briefly, in everyday words. Off (the default): its usual, fuller answers."
+  },
+  "experimental.botStyle.simple": {
+    "text": "Homeroom bot answers you in a few everyday words and shows you the next step. Ask it to explain more whenever you want.",
+    "description": "Line under the \"Short, simple answers from Homeroom bot\" switch in Settings > Experimental while it is on: what the bot's answers are like now."
+  },
+  "experimental.botStyle.detailed": {
+    "text": "Homeroom bot gives its usual answers, with more explanation when a question needs it.",
+    "description": "Line under the \"Short, simple answers from Homeroom bot\" switch in Settings > Experimental while it is off (the default): the bot answers as it always has."
+  },
+  "experimental.botStyle.adminsOnly": {
+    "text": "Only admins see this while it is tried. It follows your account on every device.",
+    "description": "Small line under the \"Short, simple answers from Homeroom bot\" switch in Settings > Experimental: the switch is shown to admins only for now, and the choice is saved with the account, not the device."
+  },
+  "experimental.botStyle.saveFailed": {
+    "text": "Your choice could not be saved. Try again.",
+    "description": "Error under the \"Short, simple answers from Homeroom bot\" switch in Settings > Experimental when saving the choice failed."
+  },
   "frame.head.purpose": {
     "text": "Your account, your preferences and your tools.",
     "description": "Settings when the interface is drawn in one of the frame's looks (an admin's preview in Settings > Experimental): the one sentence under the title Settings at the head of the page, above the list of sections and the open section."

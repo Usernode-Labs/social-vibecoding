@@ -409,7 +409,7 @@ test('a plan its requester was shown that stopped waiting unbuilt is planned aga
   // The turn asks only where no plan waits and no change of the bot's is up.
   const src = fs.readFileSync(path.join(__dirname, '..', 'src/services/homeroom-bot-voice.js'), 'utf8');
   assert.match(src, /const planStopped = place\.type === 'issue' && !planWaiting && !requestChange\n {4}\? !!\(await Promise\.resolve\(\)\.then\(\(\) => dmModule\(deps\)\.stoppedPlanRun\(pool, app\.id, place\.ref\)\)\.catch\(\(\) => null\)\)/);
-  assert.match(src, /takeover: takeoverChange, planStopped \}\)/);
+  assert.match(src, /takeover: takeoverChange, planStopped(, style)? \}\)/);
 });
 
 test('#6413: a close or withdraw ask in a request gets the close vote, and an ask it cannot do is answered', () => {

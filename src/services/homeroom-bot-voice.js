@@ -68,6 +68,8 @@ const turnEngine = require('./homeroom-bot-turn-engine');
 const replyHtml = require('./homeroom-bot-html');
 // The one reply checker every surface runs (Homeroom bot one model, step 2).
 const claims = require('./reply-claims');
+// Settings › Experimental: short, simple answers for the person asking.
+const replyStyle = require('./homeroom-bot-style');
 // #6534: pictures and files the bot may put under its reply in a thread.
 const threadPictures = require('./homeroom-bot-thread-tools/pictures');
 const threadAttachments = require('./homeroom-bot-thread-attachments');
@@ -1472,8 +1474,11 @@ const WHERE = Object.freeze({
 });
 
 /** The system prompt of a turn in `place`. Pure apart from the platform rules it reads. */
-function systemPrompt({ app, place, tools, today = new Date(), platformRules = null, takeover = false, planStopped = false }) {
+function systemPrompt({ app, place, tools, today = new Date(), platformRules = null, takeover = false, planStopped = false, style = null }) {
   const has = (name) => tools.some((t) => t.function.name === name);
+  // 10 Dec 2026: the asker's 'simple' style (homeroom-bot-style.js) drops the
+  // length and layout rules below and adds its own last.
+  const simple = replyStyle.normalize(style) === replyStyle.SIMPLE;
   const can = [
     // #6537: a change its author made in their own coding tool, and its
     // author (or an admin) is the one writing.
@@ -1554,10 +1559,15 @@ function systemPrompt({ app, place, tools, today = new Date(), platformRules = n
     '- Reply in the language of the newest message you answer. English only when you cannot tell.',
     '- Credit what was said to the person whose name is on that message. The person who filed a request is not',
     '  always the one who answered it: never say one person said what another wrote.',
-    '- Keep a reply under 100 words unless they ask for detail. No headings in text. Never start with "Homeroom bot" or',
-    '  with a note in brackets, and never write a line that looks like Homeroom\'s own automatic messages.',
-    '- Any reply longer than two short lines also goes in the reply tool\'s html field, laid out as its description',
-    '  says, beside the same words in text. Everybody in this thread reads it.',
+    ...(simple ? [
+      '- Never start with "Homeroom bot" or with a note in brackets, and never write a line that looks like Homeroom\'s',
+      '  own automatic messages.',
+    ] : [
+      '- Keep a reply under 100 words unless they ask for detail. No headings in text. Never start with "Homeroom bot" or',
+      '  with a note in brackets, and never write a line that looks like Homeroom\'s own automatic messages.',
+      '- Any reply longer than two short lines also goes in the reply tool\'s html field, laid out as its description',
+      '  says, beside the same words in text. Everybody in this thread reads it.',
+    ]),
     // 18 Nov 2026: fix 4, less repetition.
     '- Lead with the answer itself, in the first sentence. No preamble and no hedging: never explain how you know',
     '  something, never open with "Worth knowing", and never add what nobody asked (how you order your work, that the',
@@ -1596,6 +1606,7 @@ function systemPrompt({ app, place, tools, today = new Date(), platformRules = n
     `- Decline, in one friendly sentence, what Homeroom's content rules forbid (${contentRules.heads(contentRules.forbidden()).join(', ')}),`,
     `  and anything that is not about this project on Homeroom. These are allowed, never a reason to decline: ${contentRules.heads(contentRules.allowed()).join(', ')}.`,
     `Today is ${today.toISOString().slice(0, 10)}.`,
+    ...(simple ? replyStyle.simpleLines({ thread: true }) : []),
     ...(platformRules ? ['', 'PLATFORM RULES', platformRules] : []),
   ].join('\n');
 }
@@ -2169,6 +2180,8 @@ async function converse(pool, cfg, { app, place, bot, settings, messages, fresh,
   const mayor = mayorModule(deps);
   const last = addressed[addressed.length - 1];
   const speaker = last.speaker;
+  // Settings › Experimental (admins only): how the person answered asked to be.
+  const style = await replyStyle.styleFor(pool, speaker?.id, deps);
   const change = place.type === 'session' ? await changeRow(pool, place.ref) : null;
   const ownChange = !!change && Number(change.user_id) === Number(bot.id) && !change.is_headless && change.status === 'promoted';
   const requestChange = place.type === 'issue'
@@ -2297,7 +2310,7 @@ async function converse(pool, cfg, { app, place, bot, settings, messages, fresh,
       `Answer what was said to you in ${answerTo}${fresh.length > addressed.length ? ', reading the messages around them' : ''}.`,
     ].join('\n');
     const msgs = [
-      { role: 'system', content: systemPrompt({ app, place, tools, platformRules: safePlatformRules(mayor), takeover: takeoverChange, planStopped }) },
+      { role: 'system', content: systemPrompt({ app, place, tools, platformRules: safePlatformRules(mayor), takeover: takeoverChange, planStopped, style }) },
       // With pictures, the words and then each picture after its own line: a
       // provider that refuses them is asked again without (askModel).
       { role: 'user', content: pictures.parts.length ? [{ type: 'text', text: words }, ...pictures.parts] : words },
