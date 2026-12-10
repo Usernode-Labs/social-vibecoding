@@ -1760,6 +1760,33 @@ test('#6208: the open panel takes the room the list leaves, and the list sits at
   assert.deepEqual(layout(1280), { list: 404, start: 696, panel: 560 });
 });
 
+test('#7626: an item opened beside the Board stands on a solid sheet', () => {
+  // The panel draws no sheet beside the List (the page's own ground is under
+  // it), and beside the Board that let the board's columns and cards show
+  // between the panel's cards. In Board mode the panel takes the List's
+  // sheet back: the look's card fill, the rounded corners, the edge — set
+  // after the transparent rule, whose inner `!important` transparent
+  // backgrounds still leave the cards their own fills.
+  const stripped = CSS.replace(/\/\*[\s\S]*?\*\//g, ' ');
+  const transparent = stripped.indexOf('html:root .dev-ws-side:not(:has(.dev-decision)) {');
+  assert.ok(transparent >= 0, 'the transparent rule is where the sheet is taken away');
+  const MADE = 'html:root body:has(.dev-ws-has-board):where(:has(.dev-kanban-col)) > .dev-ws-side:where(:not(:has(.dev-decision))) {';
+  const made = stripped.indexOf(MADE);
+  assert.ok(made > transparent, 'the board sheet rule comes after the transparent one, so it wins');
+  const rule = stripped.slice(made, stripped.indexOf('}', made));
+  // It is the Board only: the List's panel, and every other page, are as they
+  // were. dev-ws-has-board is on the whole All-items stage page, List view
+  // included, so the board itself (.dev-kanban-col) is what the rule asks for.
+  assert.match(MADE, /\.dev-ws-has-board.*\.dev-kanban-col/, 'the Board, not the List beside it');
+  assert.match(rule, /:not\(:has\(\.dev-decision\)\)/, 'a decision keeps the sheet it already had');
+  assert.match(rule, /background-color: var\(--ws-card-fill/, 'white in light, the dark card in dark');
+  assert.doesNotMatch(rule, /background-color: transparent/);
+  assert.match(rule, /border-radius: 20px;/, 'the rounded sheet the List draws');
+  assert.match(rule, /inset-inline-end: 24px;/, 'back to the standard 24px inset, not the widened 12px one');
+  // The cards keep their own fills: the panel's ground shows only between them.
+  assert.match(stripped, /html:root \.dev-ws-side:not\(:has\(\.dev-decision\)\) :is\(\.dev-ws-side-body, \.dev-ws-side-page, \.dev-request-sheet\) \{ background: transparent !important; \}/);
+});
+
 test('#4480: a page opened from the side panel keeps its thread when the panel goes', () => {
   // The panel's change page is up; its "Addresses #77" chip opens the
   // request's page. The panel outlives the switch (its host is detached but
