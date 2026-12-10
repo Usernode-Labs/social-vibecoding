@@ -280,14 +280,21 @@ test('the chat\'s and the request\'s cards ask the choices before it builds, wit
   assert.doesNotMatch(before, /data-bot-plan-choices-head/);
   assert.match(before, /data-bot-plan-build="">Build it<\/button>/);
 
-  const { PlanActions, planFromRead } = loadTsx('frontend/src/features/dev-board/topic/request-plan.tsx');
+  // 10 Dec 2026: the request's Build is the status card's over the reply box
+  // (topic/status-card.tsx), its words from planBuildLabel.
+  const { planBuildLabel, planFromRead } = loadTsx('frontend/src/features/dev-board/topic/request-plan.tsx');
   const waiting = planFromRead({ plan: {
     runId: 5, state: 'waiting', reason: null, change: null, title: 'Leaderboard', summary: '', lines: [{ n: 1, text: 'A tab' }],
     choices: ONE_CHOICE, choicesOnly: true, spec: null, postId: null, requester: 'maya', mine: true, changing: false,
   } });
   assert.equal(waiting.choicesOnly, true);
-  assert.match(renderToHtml(createElement(PlanActions, { ctl: { plan: waiting, busy: false } })), /data-thread-foot-build="">Build with this<\/button>/);
-  assert.match(renderToHtml(createElement(PlanActions, { ctl: { plan: { ...waiting, choicesOnly: false }, busy: false } })), /data-thread-foot-build="">Build it<\/button>/);
+  const say = (label) => message(label.id, label.values);
+  assert.equal(say(planBuildLabel(waiting)), 'Build with this');
+  assert.equal(say(planBuildLabel({ ...waiting, choices: [...ONE_CHOICE, ...ONE_CHOICE] })), 'Build with these');
+  assert.equal(say(planBuildLabel({ ...waiting, choicesOnly: false })), 'Build it');
+  assert.match(read('frontend/src/features/dev-board/topic/request-head.tsx'),
+    /const label = planBuildLabel\(planCtl\.plan\);\s+return \{ label: t\(label\.id, label\.values\), run: \(\) => planCtl\.build\(\) \};/,
+    'the status card\'s Build says it');
 
   assert.equal(message('project:topic.request.stream.botPlanChoices', { version: 1, title: 'Leaderboard', requester: 'maya', count: 1 }),
     'Plan v1: Leaderboard. Nothing is built yet. @maya said Build it, and it waits for their answer to one choice.');
