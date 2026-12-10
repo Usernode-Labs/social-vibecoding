@@ -4,31 +4,43 @@
  *
  * ── The run ─────────────────────────────────────────────────────────────
  * Needs you opens straight on the first change waiting on you, across your
- * communities, in the feed's own order (GET /api/workshop/needs-feed). There
- * is no list to pick from. On a phone the page sits in the tab, below the
- * shell's header and above its tab bar, with a light bar of its own: Back,
- * the change's title on one line, and ⌄.
- * Back always leaves the run, for Communities or the project's hub. Next
- * PUSHES the next change in from the side; it goes only to a change you have
- * not voted on or skipped, and carries how many are left after this one (the
- * same number the Communities tab's badge shows). Beside Yes | No, a round
- * arrow goes back to the change shown just before this one (#6919), sliding
- * the page in the other direction; Next and Skip then bring you forward to
- * the change you came back from before looking for a new one. Before you
- * answer, Skip holds Next's place: it turns the page at once and records
- * nothing. With none left the button says Done, and Done takes the page down
- * onto the end.
+ * communities, in the feed's own order (GET /api/workshop/needs-feed): the
+ * votes that decide first (the server's `decidingFirst`). There is no list to
+ * pick from and nothing to narrow it by. The page sits in the tab, below the
+ * shell's header, above or beside its tab bar, as one card, and the card's
+ * own back (the chevron at the start of its top row) leaves the run, for Home
+ * or the project's hub; where the shell would draw a back of its own for the
+ * page, that one steps aside (app.css), so there is one way out on screen.
+ * Next PUSHES the next change in from the side; it goes only to a change you
+ * have not voted on or skipped, and carries how many are left after this one
+ * (the same number the Communities tab's badge shows). The round step-back
+ * arrow at the start of the vote row goes back to the change shown just
+ * before this one (#6919), sliding the page in the other direction; Next and Skip then
+ * bring you forward to the change you came back from before looking for a
+ * new one. Before you answer, Skip holds Next's place: it turns the page at
+ * once and records nothing. With none left the button says Done, and Done
+ * takes the page down onto the end.
  * When everything had your vote, the end says so. When you skipped some, it
  * is not done: the skipped changes wait as a small stack, with one way to
  * look at them again and a quiet way back.
  *
- * ── A change's page ─────────────────────────────────────────────────────
- * Under the bar, what the change does, in one or two lines of body text
- * (what the open screen shows, once one is open). ⌄, the title or that line
- * opens the change in full: the bar grows to the whole title, and a card
- * under it holds the description, who made it, the way on to the change's
- * page, and help: Ask privately, Discussion and Try it, each opened over the
- * page by the vote sheet.
+ * ── A change's card (agreed redesign, Dec 2026) ─────────────────────────
+ * One column, one gap between every part and as much padding round them:
+ * the top row (back, the project's tile and name, "3 of 22", ⌄), the title
+ * (two lines at most), the summary (two lines of the change's description),
+ * the picture and its strip, and the vote pinned at the foot (the previous
+ * change, Yes, No, Skip).
+ * The card is as tall as the room read off the page (pageRoom, visibleBottom),
+ * so it never scrolls at rest on any screen shape: a phone with its tab bar
+ * underneath, the iPhone Duo held sideways with the bar a column at its side,
+ * a short window, the panel from 768px. The picture takes what the other
+ * parts leave and gives way first.
+ * ⌄, the title or the summary open the change in full, in place: the summary
+ * grows into the whole description (its height animated), and who made it and
+ * the ways to look closer (Try it, Discussion, Ask privately, its page) fade in
+ * under it as chips, while the picture shrinks to its least. Only then may the
+ * card's middle scroll. ⌄ becomes ⌃ and folds it. The help opens as a sheet
+ * over the card (./vote-sheet.tsx).
  *
  * Its picture is its sheet (model.ts composeSheet): every screen it shows,
  * one plate each, on the ground that says how much it changes. A tap on a
@@ -36,17 +48,14 @@
  * the picture's framing (model.ts openPlace) and becomes the before/after
  * slider (./compare.tsx), with everything but the change dimmed for a
  * moment round one hard-edged hole. Under the picture, its own row, the
- * strip: the sheet's glyph, then one 64pt tile per screen. The glyph goes
- * back to the sheet; a tile pushes its screen in beside the open one. At the
- * foot the vote (./vote-sheet.tsx), part of the page until its help opens
- * over it. A change with one screen opens it by itself; a change with
- * nothing to compare shows its drawn picture, as before.
+ * strip: the sheet's glyph, then one tile per screen. The glyph goes back to
+ * the sheet; a tile pushes its screen in beside the open one. A change with
+ * one screen opens it by itself; a change with nothing to compare shows its
+ * drawn picture.
  *
- * From 768px the same page is a panel (app.css): in the pane under the app's
- * header, rounded, as tall as what it holds, with the vote sheet as its
- * foot and nothing behind it dimmed. A project's own Needs you is the same
- * run, under that project's header, which already names the community and
- * the place.
+ * From 1280px what a change does is a card of its own beside it
+ * (./project-needs.tsx useDescBeside), with no ⌄. A project's own Needs you
+ * is the same run, under that project's header.
  *
  * ── Island rules ────────────────────────────────────────────────────────
  * Rendered only while the Needs you pane shows, from data the controller
@@ -58,7 +67,7 @@ import { reducedMotion } from '../../lib/reduced-motion';
 import { ProjectNeedsEmpty, ProjectWaysIn, useDescBeside } from './project-needs';
 
 import { GroupedList, ListRow } from '@/components/ui/grouped-list';
-import { ChatIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, PlayIcon, SparklesIcon } from '@/components/ui/icons';
+import { ArrowTopRightOnSquareIcon, ChatIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, PlayIcon, SparklesIcon } from '@/components/ui/icons';
 
 import { useMessages } from '../../lib/i18n/react';
 import { changeHref } from '../../lib/change-href';
@@ -70,8 +79,6 @@ import { WORK_CHANGED_EVENT } from '../messages/bot-shared';
 import { AppIconContent, appIconKind } from '../apps/app-card-view';
 import { callAppView } from '../dev-board/card/fold';
 import type { NeedsFeedItem } from '../workshop/needs-reel';
-import { voteTypeOf } from '../dev-board/card/change';
-import { filterByVoteType, voteTallies, VoteTypeChips, type VoteFilter } from '../workshop/vote-filter';
 import { CompareSlider } from './compare';
 import { Illustration } from './illustrations';
 import { readInks, useInks } from './ink';
@@ -79,7 +86,7 @@ import {
   composeSheet, glyphBars, groundInMode, nextIndex, openPlace, orderForReview, pageItems, pictoMarks, screenLine, takeRead, toReviewItems, trailIndex,
   type AreaKind, type BenefitKind, type DecisionKind, type GlyphBar, type Ink, type PageKind, type Placement, type ReviewItem, type SheetPlate,
 } from './model';
-import { VoteSheet, sheetOpen, type SheetState, type Vote } from './vote-sheet';
+import { VoteSheet, panelOpen, sheetOpen, type SheetState, type Vote } from './vote-sheet';
 import { dirSign } from '../../lib/i18n/direction';
 
 const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
@@ -91,46 +98,78 @@ const MARKS_AFTER = 160;
 const DIM_HOLD = 760;
 /** A change with one screen opens it by itself, this long after it lands. */
 const ONE_SCREEN_AFTER = 650;
-/** The picture's side margin (app.css `.rf-picture`). */
-const INSET = 12;
-/** The strip: 64pt tiles, 8 apart, 12 under the picture (app.css `.rf-strip`). */
+/** The strip: 44pt tiles, 8 apart (app.css `.rf-strip`). */
 const TILE = 44;
 const TILE_GAP = 8;
 /** A screen's pictogram inside its tile: a phone's outline, and its inside. */
 const PICTO = { w: 20, h: 30, inset: 3 };
-const STRIP_H = 12 + TILE;
 /**
- * What the page holds besides the picture: the line it leads with (6pt
- * under the bar, up to two lines, 14pt above the picture) and the vote at
- * rest (the room for a No's reason, the row, their padding). The strip is
- * added when there is one. The picture takes the rest, up to 3:2. On a short
- * screen (a small phone, a low window's panel) it gives way down to 2:1
- * before the line does: only past that does the page scroll.
+ * The least the picture gives way to (app.css `.rf-picture`'s min-height).
+ * The card is one column whose every other part keeps its height (the top
+ * row, the title, the summary, the vote); the picture takes what the card has
+ * left, so on a short window it is the picture that gives way, never the
+ * vote, and only past this does the card's middle scroll.
  */
-const PAGE_CHROME = 6 + 42 + 14 + 120;
-
-/** The picture's height on a page `pageH` tall, `inner` wide. */
-export function heroHeight(inner: number, pageH: number, strip: boolean): number {
-  const room = pageH - PAGE_CHROME - (strip ? STRIP_H : 0);
-  return Math.round(Math.max(inner * 0.5, Math.min(inner * 1.5, room)));
-}
-/** From 768px, what the panel keeps clear under its foot (app.css `--rf-room`). */
+export const PICTURE_MIN = 140;
+/**
+ * The least picture that keeps the slider's caption and switch strips (30 and
+ * 64, compare.tsx) with room for a screen between them. Shorter, while a Yes
+ * or No panel takes its room, it is the screen alone.
+ */
+export const STRIPS_MIN = 180;
+/** What the card keeps clear under its foot: on a phone, above the tab bar; from 768px, under the panel. */
+const PHONE_CLEAR = 12;
 const FOOT_CLEAR = 16;
-/** The least the panel is clamped to: past it the window scrolls, never clips. */
-const ROOM_FLOOR = 360;
+/** The least room the card is given, whatever the window: past it its middle scrolls, the window never. */
+const ROOM_FLOOR = 240;
+/** The most a trailing padding or margin under the card can be, and still be taken off its room. */
+const TRIM_MAX = 120;
 
 /**
- * #6356: the panel's room from 768px. app.css's `--rf-room` assumes the
- * panel starts right under the platform header; on a project's page it starts
- * under the project's own header and tabs too, and a room that tall pushed
- * the vote off the bottom of the window. So the room is also what the window
- * leaves below the panel's top, less 16px clear under it, never under
- * ROOM_FLOOR. A phone's page (no max height, `cssMax` NaN) is left alone.
+ * Pure: the card's room, from where its top is and where the space it can
+ * use ends (both in the same coordinates), less the clearance under it, never
+ * under ROOM_FLOOR.
+ *
+ * The card used to take a height app.css worked out from the window, less the
+ * header and a tab bar it assumed was underneath. On the iPhone Duo held
+ * sideways the tab bar is a column at the side and the pane starts lower than
+ * the sum assumed, so the card ran past the window and the pane scrolled,
+ * half the page header off the top and the vote low. Now the room is read
+ * off the page as it is drawn (`visibleBottom`).
  */
-export function pageRoom(cssMax: number, top: number, viewH: number, wide: boolean): number {
-  if (!wide || !Number.isFinite(cssMax) || cssMax <= 0) return cssMax;
-  const fit = Math.max(ROOM_FLOOR, Math.round(viewH - top - FOOT_CLEAR));
-  return Math.min(cssMax, fit);
+export function pageRoom(top: number, bottom: number, clear: number): number {
+  return Math.max(ROOM_FLOOR, Math.round(bottom - top - clear));
+}
+
+/** The nearest ancestor that scrolls: the pane the card is drawn in. */
+function scrollerOf(el: HTMLElement): HTMLElement | null {
+  for (let node = el.parentElement; node; node = node.parentElement) {
+    const oy = getComputedStyle(node).overflowY;
+    if (oy === 'auto' || oy === 'scroll') return node;
+  }
+  return null;
+}
+
+/**
+ * Where the space the card can use ends on screen: the foot of its pane's
+ * visible box (less the pane's own bottom padding, which keeps a bar's room),
+ * a tab bar drawn across the foot under the card (never the Duo's side column,
+ * nor the sidebar), and the home indicator's strip.
+ */
+function visibleBottom(page: HTMLElement, scroller: HTMLElement | null, safe: number): number {
+  let bottom = window.innerHeight - safe;
+  if (scroller) {
+    const box = scroller.getBoundingClientRect();
+    const pad = parseFloat(getComputedStyle(scroller).paddingBottom) || 0;
+    bottom = Math.min(bottom, box.top + scroller.clientTop + scroller.clientHeight - pad);
+  }
+  const tabs = document.getElementById('platform-tabs');
+  if (tabs && tabs.getClientRects().length) {
+    const bar = tabs.getBoundingClientRect();
+    const card = page.getBoundingClientRect();
+    if (bar.height > 0 && bar.top > card.top && bar.left <= card.left + 1 && bar.right >= card.right - 1) bottom = Math.min(bottom, bar.top);
+  }
+  return bottom;
 }
 /** The change page is never wider than this (app.css `.rf-page`). */
 const COLUMN = 520;
@@ -143,7 +182,7 @@ function shape(visuals: unknown, shots: unknown) {
 const cam = (p: Placement) => `translate(${p.tx}px, ${p.ty}px) scale(${p.scale})`;
 const clipOf = (p: SheetPlate, w: number, h: number) =>
   `inset(${p.y}px ${w - p.x - p.w}px ${h - p.y - p.h}px ${p.x}px round ${p.r}px)`;
-const OPEN_CLIP = 'inset(0px 0px 0px 0px round 32px)';
+const OPEN_CLIP = 'inset(0px 0px 0px 0px round 16px)';
 
 /* ── Drawn pictures ──────────────────────────────────────────────────── */
 
@@ -279,22 +318,58 @@ function Strip({ item, plates, shot, folded, ready, onAll, onTile }: {
   );
 }
 
-/* ── One change's page body (picture, strip, line) ────────────────────── */
+/* ── One change's page body (title, summary, picture, strip) ─────────── */
 
 /** What a change shows: its sheet, or one screen opening, open or closing. */
 type View = { shot: number | null; phase: 'sheet' | 'opening' | 'live' | 'closing' };
 const SHEET_VIEW: View = { shot: null, phase: 'sheet' };
+/** The picture's box, in CSS pixels. */
+type PictureBox = { w: number; h: number };
+/** How long the summary takes to grow into the whole description, and back. */
+const GROW_MS = 300;
 
-function ChangeBody({ item, width, pageH, arrive, still = null, onView, onMore, appName = '' }: {
+/**
+ * Under the summary once the change is open in full: who made it, then the
+ * ways to look closer as chips (Try it, Discussion, Ask privately, and the
+ * change's own page). Each but the last opens its sheet over the card.
+ */
+function Details({ item, onHelp }: { item: ReviewItem; onHelp?: (to: SheetState) => void }): ReactNode {
+  const t = useMessages('communities');
+  const help = (to: SheetState) => () => onHelp?.(to);
+  return (
+    <div className="rf-details" data-rf-details="">
+      {item.author ? <p className="rf-desc-by">{t('communities:review.desc.by', { name: item.author })}</p> : null}
+      <nav
+        className="rf-help-chips"
+        aria-label={t('communities:review.help.label')}
+        data-rf-desc-help=""
+        // #7045: a change opened from Needs you (every community's, `#needs`) goes back here: its page's chip reads the origin noted as the link is followed.
+        onClickCapture={(event) => {
+          try {
+            if ((event.target as HTMLElement).closest('[data-rf-help="open"]') && window.location.hash === '#needs') {
+              (window as unknown as { Improve?: { enterTopicFrom?: (href: string) => void } }).Improve?.enterTopicFrom?.('#needs');
+            }
+          } catch { /* the page opens all the same */ }
+        }}
+      >
+        <button type="button" className="rf-help-chip" data-rf-help="try" onClick={help('try')}><PlayIcon aria-hidden="true" width={16} height={16} /><span>{t('communities:review.help.try')}</span></button>
+        <button type="button" className="rf-help-chip" data-rf-help="talk" onClick={help('talk')}><ChatIcon aria-hidden="true" width={16} height={16} /><span>{t('communities:review.help.talk')}</span></button>
+        <button type="button" className="rf-help-chip" data-rf-help="askq" onClick={help('askq')}><SparklesIcon aria-hidden="true" width={16} height={16} /><span>{t('communities:review.help.ask')}</span></button>
+        {item.app ? (
+          <a className="rf-help-chip" data-rf-help="open" href={changeHref(item.app.slug, item.id, item.number)}><ArrowTopRightOnSquareIcon aria-hidden="true" width={16} height={16} /><span>{t('communities:review.help.open')}</span></a>
+        ) : null}
+      </nav>
+    </div>
+  );
+}
+
+function ChangeBody({ item, seed, arrive, still = null, onView, about = true, open = false, onToggle, onHelp, onSize }: {
   item: ReviewItem;
-  width: number;
-  pageH: number;
   /**
-   * The project's name, in bold before the line and above the full
-   * description. Drawn only in the all-projects Needs you, where nothing
-   * else names the project; a project's own Needs you already has it.
+   * The picture's last known box, so a change that arrives is drawn at once
+   * at the size it will have; its own box, read as it is laid out, wins.
    */
-  appName?: string;
+  seed: PictureBox;
   /**
    * How it came: 'enter' (the run opened on it: its plates are dealt),
    * 'push' (Next brought it), or 'still', the copy Next leaves behind,
@@ -303,19 +378,49 @@ function ChangeBody({ item, width, pageH, arrive, still = null, onView, onMore, 
   arrive: 'enter' | 'push' | 'still';
   still?: View | null;
   onView?: (v: View) => void;
-  /** A tap on the line: the change in full, over the page. */
-  onMore?: () => void;
+  /** Whether the summary is drawn under the title (not beside the change, where its own card says it all). */
+  about?: boolean;
+  /** Open in full: the summary grows in place into the whole description, with who made it and the ways to look closer. */
+  open?: boolean;
+  /** A tap on the title or the summary: open it in full (the title also folds it). */
+  onToggle?: () => void;
+  /** A way to look closer, from the open details: its sheet over the card. */
+  onHelp?: (to: SheetState) => void;
+  /** The picture's box, each time it is laid out again. */
+  onSize?: (box: PictureBox) => void;
 }): ReactNode {
   const t = useMessages('communities');
-  const inner = Math.max(0, width - INSET * 2);
-  const multi = item.screens.length > 1;
-  const height = heroHeight(inner, pageH, multi);
   const live = arrive !== 'still';
+  const multi = item.screens.length > 1;
   const rm = reducedMotion();
+  // The picture is a flexible part of the card's column: it takes what the
+  // card has left once every other part has its height, and gives way first.
+  // Its box is read as it is laid out, and everything in it is drawn to it.
+  const pictureRef = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState<PictureBox>(seed);
+  useLayoutEffect(() => {
+    const el = pictureRef.current;
+    if (!el) return undefined;
+    const read = () => {
+      const w = Math.round(el.clientWidth);
+      const h = Math.round(el.clientHeight);
+      if (w > 0 && h > 0) setBox((b) => (b.w === w && b.h === h ? b : { w, h }));
+    };
+    read();
+    const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(read) : null;
+    watch?.observe(el);
+    return () => watch?.disconnect();
+  }, []);
+  useEffect(() => { if (live) onSize?.(box); }, [box]); // eslint-disable-line react-hooks/exhaustive-deps
+  const inner = Math.max(1, box.w);
+  const height = Math.max(1, box.h);
+  // Too short to keep the slider's caption and switch strips (a Yes or No
+  // panel open on a short window): the screen alone, edge to edge.
+  const strips = height >= STRIPS_MIN;
   // The change lands once its stills are read, so its crops can end on blank rows.
   const { inks, settled } = useInks(item.screens);
   const plates = useMemo(() => composeSheet(item.screens, { w: inner, h: height }, undefined, inks), [item.screens, inner, height, inks]);
-  const opens = useMemo(() => item.screens.map((s) => openPlace(s, { w: inner, h: height })), [item.screens, inner, height]);
+  const opens = useMemo(() => item.screens.map((s) => openPlace(s, { w: inner, h: height }, undefined, strips)), [item.screens, inner, height, strips]);
 
   const [view, setView] = useState<View>(still || SHEET_VIEW);
   const [dim, setDim] = useState(false);
@@ -323,7 +428,6 @@ function ChangeBody({ item, width, pageH, arrive, still = null, onView, onMore, 
   const [folded, setFolded] = useState(live && multi && !rm);
   const [deal, setDeal] = useState(arrive === 'enter' && !rm);
   const [switching, setSwitching] = useState<{ from: number; dir: 1 | -1 } | null>(null);
-  const pictureRef = useRef<HTMLDivElement>(null);
   const timers = useRef<number[]>([]);
   const later = (fn: () => void, ms: number) => { timers.current.push(window.setTimeout(fn, ms)); };
   const whenDone = (anim: Animation | undefined, fn: () => void, ms: number) => {
@@ -334,6 +438,26 @@ function ChangeBody({ item, width, pageH, arrive, still = null, onView, onMore, 
   };
   useEffect(() => () => { timers.current.forEach(clearTimeout); }, []);
   useEffect(() => { onView?.(view); }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The summary grows into the whole description in place, and back: its
+  // height is animated from what it was to what it is, and the picture, which
+  // takes what is left, gives way with it. Read before the change is drawn.
+  const aboutRef = useRef<HTMLDivElement>(null);
+  const wasOpen = useRef(open);
+  const grewFrom = useRef<number | null>(null);
+  if (wasOpen.current !== open) {
+    grewFrom.current = aboutRef.current ? aboutRef.current.getBoundingClientRect().height : null;
+    wasOpen.current = open;
+  }
+  useLayoutEffect(() => {
+    const el = aboutRef.current;
+    const from = grewFrom.current;
+    grewFrom.current = null;
+    if (!el || from == null || rm) return;
+    const to = el.getBoundingClientRect().height;
+    if (Math.abs(to - from) < 1) return;
+    el.animate([{ height: `${from}px`, overflow: 'hidden' }, { height: `${to}px`, overflow: 'hidden' }], { duration: GROW_MS, easing: EASE });
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const viewRef = useRef(view);
   viewRef.current = view;
@@ -445,37 +569,34 @@ function ChangeBody({ item, width, pageH, arrive, still = null, onView, onMore, 
 
   const visual = item.screens.length > 0 || !!(item.pair && (item.pair.after || item.pair.before));
   const shown = [switching ? switching.from : null, view.shot].filter((k): k is number => k != null);
-  const line = view.shot != null && view.phase !== 'closing' ? screenLine(item, item.screens[view.shot] || null) : item.line;
+  // The summary is the change's own description, two lines of it at rest and
+  // all of it open; the project's name is in the card's top row, not here.
+  const text = item.summary || item.line;
   const ready = live && !switching && (view.phase === 'sheet' || view.phase === 'live');
+  const pills = { before: t('communities:review.compare.pillBefore'), after: t('communities:review.compare.pillAfter') };
   return (
-    <div className="rf-page-body" data-rf-body={item.key} data-rf-view={view.shot == null ? 'sheet' : `screen-${view.shot}`}>
-      {/* The line is a way in too: a tap anywhere on it opens the change in
-          full, as the bar's ⌄ does. The copy Next leaves behind is still. */}
-      {onMore ? (
-        <button type="button" className="rf-claim-row" onClick={onMore} aria-controls="rf-desc" data-rf-more="">
-          <span className="rf-claim" key={line || 'none'}>
-            {appName ? (
-              // The space belongs to the line's own text run: a bare `{' '}`
-              // here would be a second text child beside it, which cannot
-              // survive hydration (React #418).
-              <><strong className="rf-claim-app">{appName}</strong>{` ${line}`}</>
-            ) : line}
-          </span>
-          <span className="sr-only">{t('communities:review.desc.show')}</span>
-        </button>
-      ) : (
-        <div className="rf-claim-row">
-          <p className="rf-claim" key={line || 'none'}>
-            {appName ? (
-              // The space belongs to the line's own text run: a bare `{' '}`
-              // here would be a second text child beside it, which cannot
-              // survive hydration (React #418).
-              <><strong className="rf-claim-app">{appName}</strong>{` ${line}`}</>
-            ) : line}
-          </p>
-        </div>
-      )}
-      <div ref={pictureRef} className="rf-picture" style={{ height, background: item.ground }} data-rf-picture="">
+    <div className="rf-page-body" data-rf-body={item.key} data-rf-view={view.shot == null ? 'sheet' : `screen-${view.shot}`} data-rf-open={open ? '' : undefined}>
+      {/* The title: two lines at most; a tap opens the change in full, and folds it again. */}
+      <h2 className="rf-title">
+        {onToggle ? (
+          <button type="button" className="rf-title-btn" onClick={onToggle} aria-expanded={open} aria-controls="rf-about">{item.title}</button>
+        ) : item.title}
+      </h2>
+      {/* The summary, then (open) who made it and the ways to look closer. The copy Next leaves behind is still. */}
+      {about ? (
+      <div ref={aboutRef} className="rf-about" id={onToggle ? 'rf-about' : undefined} data-open={open ? '' : undefined}>
+        {onToggle && !open ? (
+          <button type="button" className="rf-summary" onClick={onToggle} aria-expanded={false} aria-controls="rf-about" data-rf-more="">
+            <span className="rf-claim">{text}</span>
+            <span className="sr-only">{t('communities:review.desc.show')}</span>
+          </button>
+        ) : (
+          <div className="rf-summary"><p className="rf-claim">{text}</p></div>
+        )}
+        {open ? <Details item={item} onHelp={onHelp} /> : null}
+      </div>
+      ) : null}
+      <div ref={pictureRef} className="rf-picture" style={{ background: item.ground }} data-rf-picture="">
         {item.screens.length ? (
           <>
             <div className="rf-plates" role="group" aria-label={t('communities:review.thumbs.label')} style={settled ? undefined : { visibility: 'hidden' }}>
@@ -515,12 +636,14 @@ function ChangeBody({ item, width, pageH, arrive, still = null, onView, onMore, 
                   place={opens[k].place}
                   veil={{ cut: opens[k].cut, on: dim }}
                   onTouch={() => { if (dim) { setDim(false); } }}
+                  pills={pills}
+                  strips={strips}
                 />
               </div>
             ))}
           </>
         ) : visual ? (
-          <CompareSlider screen={null} pair={item.pair} ground={item.ground} width={inner} height={height} marks={live} />
+          <CompareSlider screen={null} pair={item.pair} ground={item.ground} width={inner} height={height} marks={live} pills={pills} strips={strips} />
         ) : (
           <div className="rf-hero-drawn" style={{ width: inner, height, background: item.ground }}>
             <Drawn item={item} width={inner} height={height} play={live} />
@@ -584,23 +707,21 @@ export function ReviewFlow({ items, error, capped, onDone, doneLabel, onAnswered
   const anchorRef = useRef<HTMLDivElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
-  const barRef = useRef<HTMLDivElement>(null);
-  const foldedBar = useRef(0);
+  // The card's room, read off the page as it is drawn (pageRoom), and the
+  // picture's last box, which a change that arrives is first drawn at.
+  const [room, setRoom] = useState<number | null>(null);
+  const pictureBox = useRef<PictureBox | null>(null);
   const safeRef = useRef<HTMLDivElement>(null);
-  // What the change does in full, dropped from under the bar over the page.
+  // The change in full: its summary grown in place into the whole
+  // description, with who made it and the ways to look closer (⌄).
   const [desc, setDesc] = useState(false);
   // On a large screen a project's own Needs you keeps that card open beside the change instead of under the arrow
   // (./project-needs.tsx useDescBeside, asked 20 Nov 2026). Needs you's own page (#needs, every project's) draws it
   // the same way (asked 2 Dec 2026), so the two pages read alike.
   const beside = useDescBeside(slug, project, header === 'communities');
-  const [barTop, setBarTop] = useState(0);
   // The run is fixed once it starts: a vote takes its change out of the
   // controller's feed, and the run must not move under you.
   const [list, setList] = useState<ReviewItem[] | null>(null);
-  // #6199: which kind of vote the run shows. Starts on All every time the
-  // run opens; the choice is not remembered.
-  const [filter, setFilter] = useState<VoteFilter>('all');
   const [index, setIndex] = useState(0);
   const [from, setFrom] = useState<{ index: number; view: View; dir: 1 | -1 } | null>(null);
   // #6919: the changes this run has shown, as item keys, behind and ahead of
@@ -651,7 +772,7 @@ export function ReviewFlow({ items, error, capped, onDone, doneLabel, onAnswered
     // (the empty line, the list of pages, the end) the page opens on the
     // first change that arrived.
     if (!grows) return;
-    const took = takeRead({ list, index, done, votes, skipped }, shaped, (all) => filterByVoteType(all, filter, voteTypeOf));
+    const took = takeRead({ list, index, done, votes, skipped }, shaped);
     if (took.list === list) return;
     setList(took.list);
     if (took.open == null) return;
@@ -673,10 +794,9 @@ export function ReviewFlow({ items, error, capped, onDone, doneLabel, onAnswered
     setList(list.map((it) => fresh.get(it.key) || it));
   }, [dark, items]);
 
-  const run = list ? filterByVoteType(list, filter, voteTypeOf) : [];
-  // The chips count the whole run, whatever kind is picked: they say how
-  // much of each kind the feed holds.
-  const tallies = useMemo(() => voteTallies(list || [], voteTypeOf), [list]);
+  // The run is the feed as it came, the votes that decide first (#6199: the
+  // vote-type chips that narrowed it are gone, Dec 2026).
+  const run = list || [];
   const passed = useMemo(() => ({ ...skipped, ...votes }), [skipped, votes]);
   const item = run[index] && run[index].kind !== 'governance' ? run[index] : null;
   const leaving = from ? run[from.index] : null;
@@ -690,41 +810,45 @@ export function ReviewFlow({ items, error, capped, onDone, doneLabel, onAnswered
   const hasPrev = prev.index >= 0;
   const open = !!item && !done;
 
-  // The page's size once it is up; again if the window changes.
+  // The card's room once it is up; again if the window or the pane changes.
+  // It is read off the page as drawn, not assumed: where the card's top is,
+  // and where the room it can use ends (visibleBottom), on a phone with its
+  // tab bar underneath, on the iPhone Duo held sideways with the bar a column
+  // at the side, in a short window and in the panel from 768px alike. The
+  // card fills it; the picture takes what its other parts leave.
   useLayoutEffect(() => {
     const page = pageRef.current;
     if (!open || !page) return undefined;
+    const scroller = scrollerOf(page);
     const measure = () => {
       // A hidden pane (the Communities screen keeps it mounted) has no top to
-      // measure from: keep the last size, and measure again once it shows.
+      // measure from: keep the last room, and measure again once it shows.
       if (!page.getClientRects().length) return;
-      // From 768px the panel is as tall as what it holds, up to its room:
-      // app.css's, read with this page's own clamp taken off, then clamped to
-      // what the window leaves below the panel's top (pageRoom). The clamp is
-      // set as the page's `--rf-room`, so the page's max height, the vote
-      // sheet's (a No's reason) and the picture all keep to the one budget.
-      page.style.removeProperty('--rf-room');
-      const pr = page.getBoundingClientRect();
-      const css = parseFloat(getComputedStyle(page).maxHeight);
       const wide = typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 768px)').matches;
-      const max = pageRoom(css, pr.top, window.innerHeight, wide);
-      if (max !== css && Number.isFinite(max)) page.style.setProperty('--rf-room', `${max}px`);
-      // Less the bar over it, which on a phone also holds the status bar's
-      // inset, and the home indicator's inset the vote bar keeps clear of.
       const safe = safeRef.current ? safeRef.current.offsetHeight : 0;
-      // The folded bar's: open, it grows to the whole title over the page.
-      if (barRef.current && !barRef.current.hasAttribute('data-open')) foldedBar.current = barRef.current.getBoundingClientRect().height;
-      const bar = foldedBar.current;
-      const h = (Number.isFinite(max) && max > 0 ? max : pr.height) - bar - safe;
-      // Beside its details the change has a wider column of its own (app.css `--wip-needs-main`): the stage's own width.
-      const stageW = beside && stageRef.current ? stageRef.current.getBoundingClientRect().width : 0;
-      setSize({ w: stageW > 0 ? stageW : Math.min(COLUMN, pr.width), h });
+      // Where the card's top would be with its pane scrolled to the top.
+      const top = page.getBoundingClientRect().top + (scroller ? scroller.scrollTop : 0);
+      let next = pageRoom(top, visibleBottom(page, scroller, safe), wide ? FOOT_CLEAR : PHONE_CLEAR);
+      page.style.setProperty('--rf-room', `${next}px`);
+      // A margin or padding the pane keeps under the card must fit too: what
+      // still overflows is taken off the room, once.
+      if (scroller) {
+        const over = scroller.scrollHeight - scroller.clientHeight;
+        if (over > 0 && over <= TRIM_MAX) {
+          next = Math.max(ROOM_FLOOR, next - over);
+          page.style.setProperty('--rf-room', `${next}px`);
+        }
+      }
+      setRoom(next);
     };
     measure();
     // Again once what is above it has settled (a project's header and tabs
-    // can land a frame later and move the panel's top), and on every resize.
+    // can land a frame later and move the card's top), and on every resize,
+    // of the window or the pane (a keyboard, a banner).
     const frame = window.requestAnimationFrame(measure);
     window.addEventListener('resize', measure);
+    const resized = typeof ResizeObserver === 'function' && scroller ? new ResizeObserver(() => measure()) : null;
+    if (resized && scroller) resized.observe(scroller);
     // And when a hidden pane comes back into view.
     const seen = typeof IntersectionObserver === 'function'
       ? new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) measure(); })
@@ -733,6 +857,7 @@ export function ReviewFlow({ items, error, capped, onDone, doneLabel, onAnswered
     return () => {
       window.cancelAnimationFrame(frame);
       window.removeEventListener('resize', measure);
+      if (resized) resized.disconnect();
       if (seen) seen.disconnect();
     };
   }, [open, beside]);
@@ -752,9 +877,9 @@ export function ReviewFlow({ items, error, capped, onDone, doneLabel, onAnswered
   const swipeStart = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
     const stage = stageRef.current;
-    if (!item || !stage || stage.scrollTop > 0 || sheetOpen(sheet) || desc || busy.current) return;
+    if (!item || !stage || stage.scrollTop > 0 || sheetOpen(sheet) || panelOpen(sheet) || desc || busy.current) return;
     const el = e.target as Element | null;
-    if (el?.closest('[data-rf-picture], .rf-sheet, .rf-desc-wrap[data-open], button, a, input, textarea')) return;
+    if (el?.closest('[data-rf-picture], .rf-sheet, .rf-desc-wrap, button, a, input, textarea')) return;
     swipe.current = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY };
   };
   const swipeMove = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -840,8 +965,11 @@ export function ReviewFlow({ items, error, capped, onDone, doneLabel, onAnswered
     // #6101: castVote calls this when the refusal means the change is no
     // longer up for a vote, so the run drops it instead of asking again.
     let settled = false;
+    // The line goes with either answer (a No's always leads with its
+    // answer), as the change page's vote sends it: the reason the server
+    // keeps beside the vote. None written is none sent.
     const opts = {
-      ...(v === 'no' ? { reason: reason || '' } : { reason: null }),
+      reason: reason || null,
       onSettled: () => { settled = true; },
     };
     let ok = false;
@@ -891,72 +1019,58 @@ export function ReviewFlow({ items, error, capped, onDone, doneLabel, onAnswered
     setBehind([]);
     setAhead([]);
   };
-  // #6199: a new kind of vote. The run restarts at the first change of that
-  // kind with no vote or skip yet, else at its first change, so a press lands
-  // where there is still something to decide.
-  const pickFilter = (key: VoteFilter) => {
-    if (key === filter) return;
-    stop();
-    setFilter(key);
-    setDone(false);
-    const nextRun = list ? filterByVoteType(list, key, voteTypeOf) : [];
-    const first = nextRun.findIndex((it) => it.kind !== 'governance' && !passed[it.key]);
-    setIndex(first >= 0 ? first : Math.max(0, nextRun.findIndex((it) => it.kind !== 'governance')));
-    setBehind([]);
-    setAhead([]);
+  // A help sheet over the card, from its open details. The details stay
+  // open under it, so closing the sheet comes back to them.
+  const help = (to: SheetState) => { setSheet(to); };
+  // The change in full, and back: folded, its middle scrolls back to the top.
+  const toggleDesc = () => {
+    setDesc((d) => {
+      if (d && stageRef.current) stageRef.current.scrollTop = 0;
+      return !d;
+    });
   };
-  // A help sheet over the page, from the card: the card folds first.
-  const help = (to: SheetState) => { setDesc(false); setSheet(to); };
 
   // The page is drawn in the tab now, so going anywhere else (a tab, another
   // place, Back) unmounts the pane and the run with it. Nothing to take down
   // from here.
 
-  // Escape closes the help first, then leaves the run.
+  // Escape closes what is open first (a help sheet, a Yes or No panel, the
+  // change in full), then leaves the run.
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (desc) setDesc(false);
-      else if (sheetOpen(sheet)) setSheet(item && votes[item.key] ? 'voted' : 'ask');
+      const rest = item && votes[item.key] ? 'voted' : 'ask';
+      if (sheetOpen(sheet) || panelOpen(sheet)) setSheet(rest);
+      else if (desc) toggleDesc();
       else onDone();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [open, desc, sheet, item, votes, onDone]);
-  // Open, the bar holds the whole title, so the card starts where it ends.
-  useLayoutEffect(() => {
-    if (barRef.current) setBarTop(barRef.current.getBoundingClientRect().height);
-  }, [desc, item ? item.key : '', size]); // eslint-disable-line react-hooks/exhaustive-deps
-  // The card folds away when the run moves on.
+  }, [open, desc, sheet, item, votes, onDone]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The change folds again when the run moves on.
   const itemKey = item ? item.key : '';
   useEffect(() => { setDesc(false); }, [itemKey]);
 
   const nextItem = onward >= 0 ? run[onward] : null;
-  const pw = size ? size.w : Math.min(COLUMN, typeof window !== 'undefined' ? window.innerWidth : 390);
-  const ph = size ? size.h : (typeof window !== 'undefined' ? window.innerHeight - 64 : 700);
+  // Where a change that arrives is first drawn: the last picture's box, or a
+  // guess from the window until there has been one.
+  const seed: PictureBox = pictureBox.current || {
+    w: Math.max(1, Math.min(COLUMN, typeof window !== 'undefined' ? window.innerWidth : 390) - 56),
+    h: Math.max(PICTURE_MIN, (room || (typeof window !== 'undefined' ? window.innerHeight - 160 : 640)) - 300),
+  };
   // The next change's stills are read ahead, so it lands at once.
   useEffect(() => { if (nextItem) readInks(nextItem.screens); }, [nextItem]);
   // How far the run is: the changes still waiting after this one (Next's
-  // number, and the Communities badge's).
+  // number, and the Communities badge's), and where this one stands in it.
   const changes = run.filter((it) => it.kind !== 'governance');
   const after = item ? changes.filter((it) => it.key !== item.key && !passed[it.key]).length : 0;
-
-  // The bar: Back, the change's title and ⌄. ⌄, the title or the line under
-  // the bar opens the change in full: the bar grows to the whole title, and
-  // a card under it holds what the change does and the way on to its whole
-  // page.
-  // Back is the arrow alone, so the title has the row; its name says where
-  // it goes: All communities, or the project a project's own Needs you was
-  // opened from. The shell's header steps aside for it on a phone, as it did
-  // for the run's old head.
-  const toProject = header === 'project' && item && item.app ? item.app.name : '';
-  // Across all projects, the line and the card start with the project's name:
-  // nothing else on this page says which one a change is for. Inside a
-  // project's own Needs you it is already on screen, so it stays as it was.
-  const appName = header === 'communities' && item && item.app ? item.app.name : '';
-  const leavingAppName = header === 'communities' && leaving && leaving.app ? leaving.app.name : '';
-  const backName = t('communities:review.back.label', { place: toProject || t('core:tabs.home') });
+  const position = item ? changes.findIndex((it) => it.key === item.key) + 1 : 0;
+  // The card's back says where it goes: Home from Needs you, the project from
+  // a project's own Needs you (its hub).
+  const backName = t('communities:review.back.label', {
+    place: header === 'project' && item && item.app ? item.app.name : t('core:tabs.home'),
+  });
 
   /* ── Drawing ── */
   if (error) {
@@ -972,7 +1086,6 @@ export function ReviewFlow({ items, error, capped, onDone, doneLabel, onAnswered
     // a small stack, with one way to look at them again.
     return (
       <div ref={anchorRef} className="rf-run rf-feed-done" data-review-flow="">
-        {filter !== 'all' ? <VoteTypeChips tallies={tallies} pressed={filter} onPress={pickFilter} /> : null}
         {waiting.length ? (
           <div className="rf-end rf-end-alone" data-rf-end="" data-rf-end-waiting={waiting.length}>
             {/* A picture of the brand's, for a look that draws the end as a page of its own (app.css `.rf-end-art`); hidden elsewhere. */}
@@ -1058,73 +1171,93 @@ export function ReviewFlow({ items, error, capped, onDone, doneLabel, onAnswered
         onPointerCancel={(e) => swipeEnd(e, true)}
       >
         <div ref={safeRef} className="rf-safe-probe" aria-hidden="true" />
-        <div ref={barRef} className="rf-bar" data-open={desc ? '' : undefined}>
-          <button type="button" className="rf-back" onClick={onDone} aria-label={backName} data-rf-back="">
-            <ChevronLeftIcon aria-hidden="true" width={24} height={24} strokeWidth="2.2" />
-          </button>
-          <h1 className="rf-bar-title" key={item.key}>
-            <button type="button" className="rf-bar-title-btn" onClick={() => setDesc((d) => !d)} aria-expanded={desc} aria-controls="rf-desc">{item.title}</button>
-          </h1>
+        {/* The top row: back out of Needs you, the project and where this change stands in the run, and ⌄. */}
+        <div className="rf-top" data-rf-top="">
+          {/* The page's way back (the chevron the shell's back disc draws): Home, or the project's hub. Its name says which. */}
           <button
             type="button"
-            className="rf-bar-toggle"
+            className="rf-round rf-back"
+            data-rf-back=""
+            aria-label={backName}
+            onClick={onDone}
+          >
+            <ChevronLeftIcon aria-hidden="true" width={18} height={18} strokeWidth="2.4" />
+          </button>
+          <p className="rf-top-where" data-rf-where="">
+            {item.app ? (
+              <span className="app-icon-tile rf-top-tile" data-icon={appIconKind(item.app as never)} aria-hidden="true">
+                <AppIconContent app={item.app as never} />
+              </span>
+            ) : null}
+            {/* Name text, not interface text: the project as its people named it. */}
+            {item.app ? <span className="rf-top-name">{item.app.name}</span> : null}
+            <span className="rf-top-pos" data-rf-pos={position}>
+              <span aria-hidden="true">{'· '}</span>
+              {t('communities:review.top.position', { n: position, total: changes.length })}
+            </span>
+          </p>
+          <button
+            type="button"
+            className="rf-round rf-bar-toggle"
             aria-expanded={desc}
-            aria-controls="rf-desc"
+            aria-controls="rf-about"
             aria-label={desc ? t('communities:review.desc.hide') : t('communities:review.desc.show')}
-            onClick={() => setDesc((d) => !d)}
+            onClick={toggleDesc}
             data-rf-desc-toggle=""
           >
             <ChevronDownIcon aria-hidden="true" width={18} height={18} strokeWidth="2.4" />
           </button>
-          <VoteTypeChips tallies={tallies} pressed={filter} onPress={pickFilter} />
         </div>
-        <div className="rf-desc-wrap" data-open={desc ? '' : undefined} style={beside ? undefined : { top: barTop }} aria-hidden={!desc && !beside} inert={(!desc && !beside) || undefined}>
-          {/* Over the change it dims the page behind the card and a tap folds the card. Beside the change it is laid over
-              the card while a sheet is up (app.css `[data-rf-beside] .rf-desc-dim`), and a tap puts the sheet away, as
-              one on the scrim does. */}
-          <div className="rf-desc-dim" onClick={() => (beside ? setSheet(votes[item.key] ? 'voted' : 'ask') : setDesc(false))} />
-          <div className="rf-desc" id="rf-desc" data-rf-desc="">
-            {appName ? <p className="rf-desc-app">{appName}</p> : null}
-            <p className="rf-desc-text">{item.summary || item.line}</p>
-            {item.author ? <p className="rf-desc-by">{t('communities:review.desc.by', { name: item.author })}</p> : null}
-            <div
-              className="rf-desc-foot"
-              // #7045: a change opened from Needs you (every community's, `#needs`) goes back here: its page's chip reads the origin noted as the link is followed.
-              onClickCapture={(event) => {
-                try {
-                  if ((event.target as HTMLElement).closest('.rf-desc-go') && window.location.hash === '#needs') {
-                    (window as unknown as { Improve?: { enterTopicFrom?: (href: string) => void } }).Improve?.enterTopicFrom?.('#needs');
-                  }
-                } catch { /* the page opens all the same */ }
-              }}
-            >
-              {item.app ? (
-                <a className="rf-desc-go" href={changeHref(item.app.slug, item.id, item.number)}>{t('communities:review.more.open')}</a>
-              ) : null}
+        {beside ? (
+          // From 1280px what the change does is a card of its own beside it
+          // (app.css `[data-rf-beside]`), with no ⌄ to open it. While a sheet is
+          // up on the change it is dimmed too, and a tap puts the sheet away.
+          <div className="rf-desc-wrap">
+            <div className="rf-desc-dim" onClick={() => setSheet(votes[item.key] ? 'voted' : 'ask')} />
+            <div className="rf-desc" id="rf-desc" data-rf-desc="">
+              <p className="rf-desc-text">{item.summary || item.line}</p>
+              {item.author ? <p className="rf-desc-by">{t('communities:review.desc.by', { name: item.author })}</p> : null}
+              <div
+                className="rf-desc-foot"
+                // #7045: a change opened from Needs you (every community's, `#needs`) goes back here: its page's chip reads the origin noted as the link is followed.
+                onClickCapture={(event) => {
+                  try {
+                    if ((event.target as HTMLElement).closest('.rf-desc-go') && window.location.hash === '#needs') {
+                      (window as unknown as { Improve?: { enterTopicFrom?: (href: string) => void } }).Improve?.enterTopicFrom?.('#needs');
+                    }
+                  } catch { /* the page opens all the same */ }
+                }}
+              >
+                {item.app ? (
+                  <a className="rf-desc-go" href={changeHref(item.app.slug, item.id, item.number)}>{t('communities:review.more.open')}</a>
+                ) : null}
+              </div>
+              <nav className="rf-desc-help" aria-label={t('communities:review.help.label')} data-rf-desc-help="">
+                <button type="button" className="rf-help-row" data-rf-help="askq" onClick={() => help('askq')}><SparklesIcon aria-hidden="true" width={20} height={20} /><span>{t('communities:review.help.ask')}</span><ChevronRightIcon aria-hidden="true" width={18} height={18} /></button>
+                <button type="button" className="rf-help-row" data-rf-help="talk" onClick={() => help('talk')}><ChatIcon aria-hidden="true" width={20} height={20} /><span>{t('communities:review.help.talk')}</span><ChevronRightIcon aria-hidden="true" width={18} height={18} /></button>
+                <button type="button" className="rf-help-row" data-rf-help="try" onClick={() => help('try')}><PlayIcon aria-hidden="true" width={20} height={20} /><span>{t('communities:review.help.try')}</span><ChevronRightIcon aria-hidden="true" width={18} height={18} /></button>
+              </nav>
             </div>
-            <nav className="rf-desc-help" aria-label={t('communities:review.help.label')} data-rf-desc-help="">
-              <button type="button" className="rf-help-row" data-rf-help="askq" onClick={() => help('askq')}><SparklesIcon aria-hidden="true" width={20} height={20} /><span>{t('communities:review.help.ask')}</span><ChevronRightIcon aria-hidden="true" width={18} height={18} /></button>
-              <button type="button" className="rf-help-row" data-rf-help="talk" onClick={() => help('talk')}><ChatIcon aria-hidden="true" width={20} height={20} /><span>{t('communities:review.help.talk')}</span><ChevronRightIcon aria-hidden="true" width={18} height={18} /></button>
-              <button type="button" className="rf-help-row" data-rf-help="try" onClick={() => help('try')}><PlayIcon aria-hidden="true" width={20} height={20} /><span>{t('communities:review.help.try')}</span><ChevronRightIcon aria-hidden="true" width={18} height={18} /></button>
-            </nav>
           </div>
-        </div>
-        <div ref={stageRef} className="rf-stage">
+        ) : null}
+        <div ref={stageRef} className="rf-stage" data-open={desc ? '' : undefined}>
           {leaving && from ? (
             <div className="rf-stage-layer rf-stage-leaving" data-rf-leaving="" aria-hidden="true" inert>
-              <ChangeBody item={leaving} width={pw} pageH={ph} arrive="still" still={from.view} appName={leavingAppName} />
+              <ChangeBody item={leaving} seed={seed} arrive="still" still={from.view} about={!beside} />
             </div>
           ) : null}
           <div className={leaving ? 'rf-stage-layer rf-stage-arriving' : 'rf-stage-layer'} data-rf-arriving="">
             <ChangeBody
               key={item.key}
               item={item}
-              width={pw}
-              pageH={ph}
+              seed={seed}
               arrive={from ? 'push' : 'enter'}
-              appName={appName}
+              about={!beside}
+              open={desc && !beside}
+              onToggle={toggleDesc}
+              onHelp={help}
               onView={(v) => { views.current[item.key] = v; }}
-              onMore={() => setDesc(true)}
+              onSize={(b) => { pictureBox.current = b; }}
             />
           </div>
         </div>
@@ -1138,7 +1271,7 @@ export function ReviewFlow({ items, error, capped, onDone, doneLabel, onAnswered
           onUndo={undo}
           onNext={goNext}
           hasNext={onward >= 0}
-          maxHeight={Math.max(240, (typeof window !== 'undefined' ? window.innerHeight : 800) * 0.82)}
+          maxHeight={Math.max(200, (room || (typeof window !== 'undefined' ? window.innerHeight * 0.82 : 640)) - 24)}
           left={after}
           onSkip={skip}
           onPrev={goBack}

@@ -163,7 +163,7 @@ test('radioGroupKeys: a key on another control inside the group is not the group
 
 test('a group whose pick casts a vote is left to Tab and Enter', () => {
   const sheet = read('frontend/src/features/review-flow/vote-sheet.tsx');
-  const pair = sheet.match(/<div className="rf-pair"[^>]*>/);
+  const pair = sheet.match(/<div className="rf-choice"[^>]*>/);
   assert.ok(pair, 'the Yes and No pair is still drawn');
   assert.doesNotMatch(pair[0], /onKeyDown/, 'an arrow key does not vote');
   const ballot = read('frontend/src/features/dev-board/topic/thread-changes.tsx').match(/<div className="dev-change-gate-act"[^>]*>/);

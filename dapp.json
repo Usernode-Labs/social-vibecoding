@@ -2367,9 +2367,9 @@
       "expectSelector": "#dev-workshop [data-rf-project=\"usernode-2d5619\"] [data-review-flow]"
     },
     {
-      "name": "Needs you draws the review flow's change page in place in the pane, not over the shell, with its own Back (#6276); the old #workshop?ws=needs address lands on it (One Home, #6361)",
+      "name": "Needs you draws the review flow's change card in place in the pane, not over the shell, with no vote-type chips above it: its top row led by its own back, its vote row by the previous-change arrow (#6276; the card redone, Dec 2026); the old #workshop?ws=needs address lands on it (One Home, #6361)",
       "path": "/?demo=1&ws=needs#workshop",
-      "expectSelector": "body:not(:has(> [data-rf-page])) #workshop-screen:not(.hidden) [data-workshop-pane=\"needs\"] [data-rf-page] [data-rf-back]"
+      "expectSelector": "body:not(:has(> [data-rf-page])) #workshop-screen:not(.hidden) [data-workshop-pane=\"needs\"]:not(:has([data-needs-vote-chips])) [data-rf-page]:has([data-rf-top] > [data-rf-back]:first-child) [data-rf-vrow] > [data-rf-prev]:first-child"
     },
     {
       "name": "#2761: on the Workshop the menu's Go to community hub row is a plain link, not a selected toggle segment",
@@ -2965,9 +2965,9 @@
       "expectText": "New community"
     },
     {
-      "name": "Needs you (#needs) is the review flow, one change's page in the pane with its vote bar (#6276; One Home, #6361)",
+      "name": "Needs you (#needs) is the review flow, one change's card in the pane with its vote row at its foot (#6276; One Home, #6361; the card redone, Dec 2026)",
       "path": "/?demo=1&shot=needs-approve#needs",
-      "expectSelector": "#workshop-screen:not(.hidden) [data-workshop-pane=\"needs\"] [data-rf-page] [data-rf-back]",
+      "expectSelector": "#workshop-screen:not(.hidden) [data-workshop-pane=\"needs\"] [data-rf-page] [data-rf-vote=\"yes\"]",
       "expectText": "Skip"
     },
     {
