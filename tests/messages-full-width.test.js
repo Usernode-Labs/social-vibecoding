@@ -77,7 +77,9 @@ test('a conversation, a group and #general: at the right of the header, just bef
   assert.match(header, /<FullWidthToggle \/>\s*<div className="relative">\s*<button ref=\{menuBtnRef\} type="button" onClick=\{toggleMenu\}[^>]*aria-label=\{t\('messages:header\.actions'\)\}/,
     'immediately before the ⋯ menu');
   // #3407: #general's way back to its hub leads the row; the toggle does not.
-  assert.match(header, /<header className="messages-thread-header">\s*\{channel \? <PageBackButton /, 'no longer leading the row');
+  // 10 Dec 2026 (MESSAGES IS THE WORKSHOP'S CARD): a conversation's way back
+  // to the list leads it too, drawn only where the chat stands over the list.
+  assert.match(header, /<header className="messages-thread-header">\s*(?:\{\/\*[\s\S]*?\*\/\}\s*)?\{channel\s*\? <PageBackButton /, 'no longer leading the row');
 });
 
 test('an app\'s channel: at the end of its header, where it draws nothing — a channel is always full width', () => {

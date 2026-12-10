@@ -95,12 +95,25 @@ test('09: the handle is drawn from 768px only, and not where nothing stands besi
     'the standard look\'s two-up page has one');
 });
 
-test('09: the heading reads DMs & groups', () => {
-  assert.equal(message('messages:inbox.section.people'), 'DMs & groups');
-  const entry = JSON.parse(read('frontend/locales/en/messages.json'))['inbox.section.people'];
+test('09: the list says what it is in its title, and its parts in small caps (10 Dec 2026)', () => {
+  // "DMs & groups" (desktop polish 09) headed the one section until the
+  // list became a panel of the Workshop's card: its title says Messages,
+  // and its parts are Unread, then Earlier.
+  assert.throws(() => message('messages:inbox.section.people'));
+  assert.equal(message('messages:inbox.title'), 'Messages');
+  const entry = JSON.parse(read('frontend/locales/en/messages.json'))['inbox.title'];
   assert.match(entry.description, /direct messages and group chats/);
   // Small caps are the stylesheet's: the words stay a sentence.
-  assert.match(SCREEN, /<span className="messages-section-name">\{t\('messages:inbox\.section\.people'\)\}<\/span>/);
+  assert.match(SCREEN, /<span className="messages-section-name">\{section === 'unread' \? t\('messages:inbox\.section\.unreadHead', \{ count \}\) : t\('messages:inbox\.section\.earlier'\)\}<\/span>/);
+});
+
+test('the divider stands on the panel\'s line of the Workshop\'s card, where the chat is beside the list (10 Dec 2026)', () => {
+  // One remembered width, Messages' own (LIST_WIDTH_KEY), its default the
+  // Workshop's panel; no line to drag where the list is compact or alone.
+  assert.match(CSS, /--msg-list-w: var\(--messages-list-chosen-w, var\(--ws-panel-w\)\);/);
+  assert.match(CSS, /\.messages-layout\[data-messages-card\] > \.messages-list-pane > \.messages-list-divider \{ display: block; inset-inline-end: -12px; \}/);
+  assert.match(CSS, /\[data-messages-room="compact"\] > \.messages-list-pane > \.messages-list-divider \{ display: none; \}/);
+  assert.match(CSS, /\[data-messages-room="over"\] > \.messages-list-pane > \.messages-list-divider \{ display: none; \}/);
 });
 
 test('10: Jump to bottom, a chat\'s Jump to latest that floats on the list, which is not masked for it', () => {
