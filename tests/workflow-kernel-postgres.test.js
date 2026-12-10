@@ -1587,6 +1587,39 @@ test('workflow kernel against the full PostgreSQL schema', { timeout: 180000 }, 
       'thirteen days of history are kept');
   });
 
+  await t.test('receipts of the kernel\'s own requests go after two weeks though their instance never ends; others stay', async () => {
+    const work = `work:${crypto.randomUUID()}:1`;
+    const internal = ['timer:900001', 'msg:900001:0', work];
+    const others = ['want:900001:abc', 'msg:900001:r2', 'msg:900001', 'timer:900001:again', 'x-timer:900001', 'work:a-b-c:1', `${work}:x`];
+    await create('k22');
+    const c = await pool.connect();
+    const add = (key, days) => c.query(
+      `INSERT INTO wf_receipts (machine, key, request_key, payload_hash, outcome, event_id, created_at)
+       SELECT 'kt-counter', 'k22', k, 'h', '{}'::jsonb, 1, now() - make_interval(days => $2) FROM unnest($1::text[]) k`, [key, days]);
+    try {
+      await c.query('BEGIN');
+      await c.query(`SET LOCAL app.wf_writer = 'transition'`);
+      await add([...internal, ...others], 15);
+      await add(['timer:900002', 'msg:900002:0'], 13);
+      await c.query('COMMIT');
+    } finally { c.release(); }
+    const had = (await pool.query(`SELECT request_key FROM wf_receipts WHERE key = 'k22'`)).rows.map((r) => r.request_key);
+    const state = (await inst('k22')).state;
+    assert.equal(await rt.purge({ batchSize: 2 }), true);
+    const has = (await pool.query(`SELECT request_key FROM wf_receipts WHERE key = 'k22'`)).rows.map((r) => r.request_key);
+    assert.deepEqual(has.sort(), had.filter((k) => !internal.includes(k)).sort(), 'only the kernel\'s own, past two weeks');
+    assert.equal((await inst('k22')).state, state, 'the instance stays');
+  });
+
+  await t.test('every request key the kernel makes is one it knows as its own', async () => {
+    const { INTERNAL_KEYS } = await import('../src/workflow/kernel/timers.ts');
+    const { rows } = await pool.query(`SELECT request_key, source->>'kind' AS kind FROM wf_events
+      WHERE source->>'kind' IN ('timer', 'message', 'service') AND request_key <> 'foreign'`); // a test's own, by hand
+    const kinds = new Set(rows.map((r) => r.kind));
+    assert.deepEqual([...kinds].sort(), ['message', 'service', 'timer'], 'this suite made each of the three');
+    for (const r of rows) assert.match(r.request_key, new RegExp(INTERNAL_KEYS), r.kind);
+  });
+
   await t.test('a large backlog is purged in small transactions, carried on by the next run when its time is spent', async () => {
     await pool.query(`BEGIN; SET LOCAL app.wf_writer = 'transition';
       INSERT INTO wf_events (machine, key, app_id, type, payload, source, request_key, status, result, created_at, processed_at)

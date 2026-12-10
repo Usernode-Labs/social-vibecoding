@@ -56,7 +56,9 @@ export async function nextDeadlineMs(pool: Pool): Promise<number | null> {
 // Retention: processed events and settled work after `eventsDays` /
 // `workDays` (a machine's own `retainDays` when it keeps less), receipts
 // `receiptsDays` after their instance went terminal (approximated by its
-// last update). Instances themselves are kept.
+// last update). A receipt of the kernel's own (INTERNAL_KEYS) goes after
+// `internalReceiptsDays`, ended instance or not. Instances themselves are
+// kept.
 //
 // Fourteen days: nothing decides from an older event. What a reader needs
 // for longer is kept on the instance (the shots declaration's time and
@@ -65,6 +67,17 @@ export async function nextDeadlineMs(pool: Pool): Promise<number | null> {
 // and a duplicate request is answered from its receipt, which outlives
 // the event.
 export const RETAIN_DAYS = 14;
+
+// The request keys the kernel makes itself: a fired timer's (fireDueTimers),
+// a message's (pipeline.ts) and a work result's (services.ts). Each event is
+// appended once, in the transaction that uses up what it came from (the
+// deadline cleared, the sending event processed, the claim reported), so
+// its key is never asked again and its receipt only says what happened.
+// Some machines never end (an app's merge queue), and theirs would be kept
+// for good. A route's, a boot's or an agent's key may be asked again late,
+// and keeps its receipt by the rules above.
+export const INTERNAL_KEYS = '^(timer:[0-9]+|msg:[0-9]+:[0-9]+'
+  + '|work:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[0-9]+)$';
 
 // The purge deletes in small transactions, each up to `batchSize` rows of
 // one rule, walking the table's primary key, so a large backlog (the first
@@ -79,7 +92,7 @@ type Rule = { table: string; keys: string[]; where: string; params: unknown[] };
 export async function purge(pool: Pool, opts: {
   lockTimeoutMs: number; statementTimeoutMs: number;
   machines: ReadonlyMap<string, Machine<any, any>>; eventsDays?: number; receiptsDays?: number; workDays?: number;
-  batchSize?: number; budgetMs?: number;
+  internalReceiptsDays?: number; batchSize?: number; budgetMs?: number;
 }): Promise<boolean> {
   const client = await checkout(pool);
   const batch = opts.batchSize ?? PURGE_BATCH;
@@ -119,6 +132,10 @@ export async function purge(pool: Pool, opts: {
                   AND i.state = ANY($2::text[]) AND i.updated_at < now() - make_interval(days => $3))`,
         params: [machine, [...terminal], opts.receiptsDays ?? 30] });
     }
+    // Last: it names no machine, so it reads the whole table.
+    rules.push({ table: 'wf_receipts', keys: ['machine', 'key', 'request_key'],
+      where: `request_key ~ $1 AND created_at < now() - make_interval(days => $2)`,
+      params: [INTERNAL_KEYS, opts.internalReceiptsDays ?? RETAIN_DAYS] });
     for (const rule of rules) {
       if (!(await purgeRule(client, opts, rule, batch, until))) break;
     }

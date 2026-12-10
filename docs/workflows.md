@@ -378,12 +378,14 @@ All of it is in `src/db/schema.sql`. The tables are `staging:private`.
 | `wf_settings` | Settings the triggers read: `enabled:<machine>`, written at every boot. |
 
 **Retention.** The pipeline purges every hour:
-- processed events after 90 days;
-- settled work after 90 days;
-- receipts 30 days after their instance ends.
+- processed events after 14 days;
+- settled work after 14 days;
+- receipts 30 days after their instance ends;
+- receipts of the kernel's own requests (a timer, a message, a work result) after 14 days,
+  whether or not their instance has ended: those are appended once and never asked again.
 
 A machine whose history is mostly a clock's ticks keeps less (its definition's `retainDays`):
-the `clock` machine keeps a week.
+the `clock` machine keeps two days.
 
 Instances keep their latest state indefinitely.
 
