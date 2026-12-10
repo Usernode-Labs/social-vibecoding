@@ -22,10 +22,10 @@ export function AdminPreviewSection() {
         </SectionHeading>
         {/* A neutral wrapper (looks v2); see ./dev-console.tsx. */}
         <div className="ui-card ui-swrow">
-          <SwitchRow id="view-as-non-admin">
+          <SwitchRow id="view-as-non-admin" describedBy="view-as-non-admin-note">
             {t('settings:adminPreview.toggle.label')}
           </SwitchRow>
-          <p className="text-xs text-zinc-500 dark:text-zinc-500 mt-2 leading-relaxed">
+          <p id="view-as-non-admin-note" className="text-xs text-zinc-500 dark:text-zinc-500 mt-2 leading-relaxed">
             {t('settings:adminPreview.toggle.description')}
           </p>
         </div>
