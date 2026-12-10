@@ -463,7 +463,7 @@ test('a drag does not stop the ride: a keyboard-sized step is still ridden', () 
 
 test('app.css pads a surface into the band, puts a sheet\'s foot on it, and clears Safari\'s toolbar under the story', () => {
   const block = APP_CSS.slice(APP_CSS.indexOf('/* A FULL-SCREEN SURFACE KEEPS ITS FIELD AND ITS BUTTON ABOVE THE KEYS'));
-  const rules = block.slice(block.indexOf('@media (max-width: 767px) {'), block.indexOf('\n}\n') + 2);
+  const rules = block.slice(block.indexOf('@media (max-width: 767.98px) {'), block.indexOf('\n}\n') + 2);
   assert.match(rules, /html\.platform-kb-open \.platform-kb-surface \{\s*padding-top: var\(--platform-vv-top, 0px\);\s*padding-bottom: var\(--platform-kb-cover, 0px\);\s*\}/);
   assert.match(rules, /html\.platform-kb-open \.platform-kb-sheet \{\s*bottom: var\(--platform-kb-cover, 0px\);\s*max-height: calc\(100% - var\(--platform-vv-top, 0px\) - var\(--platform-kb-cover, 0px\) - 12px\);/);
   // Nothing assumes a height for what iOS draws above the keys.
@@ -481,7 +481,7 @@ test('app.css pads a surface into the band, puts a sheet\'s foot on it, and clea
   // foot, clear of Safari's toolbar, and its height is capped to that
   // viewport; the keyboard rule above is more specific, so it still wins.
   const svh = APP_CSS.slice(APP_CSS.indexOf('/* THE SHEET\'S BUTTON CLEARS SAFARI\'S TOOLBAR WITH THE KEYS DOWN (#4593).'));
-  assert.match(svh, /@media \(max-width: 767px\) \{\s*@supports \(height: 100svh\) \{\s*html \.platform-kb-sheet \{\s*bottom: max\(0px, calc\(100% - 100svh\)\);\s*max-height: 92svh;\s*\}/);
+  assert.match(svh, /@media \(max-width: 767\.98px\) \{\s*@supports \(height: 100svh\) \{\s*html \.platform-kb-sheet \{\s*bottom: max\(0px, calc\(100% - 100svh\)\);\s*max-height: 92svh;\s*\}/);
   // The sign-in screen's foot had the same rule, with the story switched
   // off; that screen is gone, and #signup is the sheet above.
   assert.doesNotMatch(APP_CSS, /data-browser-scroller="auth-login-screen"/);
@@ -530,7 +530,7 @@ test('the wallet sheet\'s Send form keeps the amount and Send above the number p
   // the keys down `--un-kb-inset` is 0 and the cap is the same 75vh.
   const wallet = APP_CSS.slice(APP_CSS.indexOf('.wallet-sheet-panel'));
   assert.match(wallet, /max-height: 75vh;/);
-  assert.match(wallet, /@media \(max-width: 767px\) \{\s*\.wallet-sheet-panel \{\s*max-height: min\(75vh, calc\(100dvh - max\(env\(safe-area-inset-top, 0px\), 12px\)\s*- var\(--un-kb-inset, 0px\) - 3rem\)\);/);
+  assert.match(wallet, /@media \(max-width: 767\.98px\) \{\s*\.wallet-sheet-panel \{\s*max-height: min\(75vh, calc\(100dvh - max\(env\(safe-area-inset-top, 0px\), 12px\)\s*- var\(--un-kb-inset, 0px\) - 3rem\)\);/);
 });
 
 // ── 6. Opening the sheet ────────────────────────────────────────────────

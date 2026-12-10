@@ -87,7 +87,12 @@ const MODE_SRC = require('typescript').transpile(fs.readFileSync(path.join(FEATU
 // import binds the sandbox's PlatformI18n.agoStamp, which is that module's own
 // function (tests/lib/platform-i18n.js), as the shell's classic scripts read it.
 const TIMESTAMP_BINDING = 'var agoStamp = (...args) => PlatformI18n.agoStamp(...args);';
+// The shell's layout widths (frontend/src/lib/layout.ts): the import binds
+// the module's own query, read from its text.
+const LAYOUT_TS = fs.readFileSync(path.join(FEATURE_DIR, '..', '..', 'lib', 'layout.ts'), 'utf8');
+const DESKTOP_QUERY_BINDING = `var DESKTOP_QUERY = ${JSON.stringify(/export const DESKTOP_QUERY = '([^']+)';/.exec(LAYOUT_TS)[1])};`;
 const HOME_SRC = HOME_RAW
+  .replace(/^import \{ DESKTOP_QUERY \} from '\.\.\/\.\.\/lib\/layout';$/m, () => DESKTOP_QUERY_BINDING)
   .replace(/^import \{ readInterfaceMode \}.*$/m, MODE_SRC)
   .replace(/^import \{ agoStamp \} from '\.\.\/\.\.\/lib\/timestamp';$/m, () => TIMESTAMP_BINDING)
   .replace(I18N_IMPORT, () => I18N_BINDINGS)

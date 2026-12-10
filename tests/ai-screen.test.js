@@ -1807,7 +1807,8 @@ test('the chat stands beside the list where a project\'s Workshop has room for i
   // a card of 700px from 768px, measured off this page's box beside the rail.
   assert.match(src, /const sideRoom = useSideRoomOf\(aiRoomBox\);\s*const sideWide = sideRoom === 'wide' \|\| sideRoom === 'compact';/);
   assert.match(src, /const aiRoomBox = \(\): Element \| null => document\.querySelector\('#ai-screen > \.dev-ws-room'\);/);
-  assert.match(read('frontend/src/features/dev-board/workshop/panel-target.ts'), /export const WORKSHOP_SIDE_QUERY = '\(min-width: 1180px\)';/);
+  assert.match(read('frontend/src/features/dev-board/workshop/panel-target.ts'), /export \{ WORKSHOP_SIDE_QUERY \} from '\.\.\/\.\.\/\.\.\/lib\/layout';/);
+  assert.match(read('frontend/src/lib/layout.ts'), /export const WORKSHOP_SIDE_QUERY = '\(min-width: 1180px\)';/);
   assert.doesNotMatch(src, /const WIDE = |useWidths|data-ai-docked|id="ai-main-pane"/, 'no column of the page\'s own');
   // The column is a page, else (where the chat has its place) a new chat or a thread.
   assert.match(src, /const column: Column = !mounted \|\| !botId \? null\s+: panelRoute \? \{ at: 'page', route: panelRoute \}\s+: !chatPlace \? null\s+: blank \? \{ at: 'new' \}\s+: openRoot \? \{ at: 'thread', rootId: openRoot \} : null;/);
@@ -1888,7 +1889,8 @@ test('on a phone the list is the screen, and a thread or a new chat stands over 
   const src = read('frontend/src/features/ai/index.tsx');
   assert.ok(!fs.existsSync(path.join(__dirname, '..', 'frontend/src/features/ai/phone-drawer.tsx')), 'no drawer of the page\'s own');
   assert.ok(!fs.existsSync(path.join(__dirname, '..', 'frontend/src/features/ai/new-chat-bar.ts')), 'nor the bar it borrowed');
-  assert.match(read('frontend/src/features/ai/phone.ts'), /export const PHONE_QUERY = '\(max-width: 767\.98px\)';/);
+  assert.match(read('frontend/src/features/ai/phone.ts'), /import \{ PHONE_QUERY \} from '\.\.\/\.\.\/lib\/layout';\n\nexport \{ PHONE_QUERY \};/);
+  assert.match(read('frontend/src/lib/layout.ts'), /export const PHONE_QUERY = '\(max-width: 767\.98px\)';/);
   // The chat over the list is the Workshop's: its head's list button, or Back, brings the list back.
   assert.match(src, /const overUp = chatOver && !chatBeside && visible && signedIn && !!botId;\s+useEffect\(\(\) => \{\s+if \(!overUp\) return undefined;\s+return showWsChatOver\(leaveOver\);\s+\}, \[overUp, leaveOver\]\);/);
   assert.match(src, /const leaveOver = useCallback\(\(\) => \{\s+setChatOver\(false\);\s+setAt\(null\);\s+closeNewThread\(\);\s+\}, \[\]\);/);

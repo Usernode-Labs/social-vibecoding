@@ -124,7 +124,7 @@ test('U04: the standard look\'s Duo strip reads the page\'s ink, not the blue ba
   assert.match(APP_CSS, /html:root\[data-side-strip\] \.platform-tab:not\(\[aria-current="page"\]\) \{\n    color: var\(--text-muted\);\n  \}/);
   // It is the Duo strip's rule, inside that block's phone media query.
   const at = APP_CSS.search(rule);
-  const media = APP_CSS.lastIndexOf('@media (max-width: 767px) {', at);
+  const media = APP_CSS.lastIndexOf('@media (max-width: 767.98px) {', at);
   assert.ok(media !== -1 && media < at, 'inside the Duo strip phone media query');
   assert.doesNotMatch(APP_CSS.slice(media, at), /\n@media /, 'not a media query of its own');
 });

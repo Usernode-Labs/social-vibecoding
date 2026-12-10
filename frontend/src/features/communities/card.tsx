@@ -59,6 +59,7 @@ import { AppIconContent, appIconKind } from '../apps/app-card-view';
 import {
   CORNER, CORNER_PIN, CORNER_UNPIN, MinusGlyph, VOTES, WIGGLE, openHub,
 } from '../home/pinned-communities';
+import { WIDTH } from '../../lib/layout';
 
 /** What a card draws of a community. A number left out says nothing. */
 export interface CardCommunity {
@@ -96,7 +97,7 @@ const count = (n: number | null | undefined) => Math.max(0, Math.floor(Number(n)
  * the card draws: cards come from data loaded after the first render.
  */
 function cardPictureWidth(): number {
-  return typeof window !== 'undefined' && window.innerWidth >= 768 ? 1024 : 512;
+  return typeof window !== 'undefined' && window.innerWidth >= WIDTH.desktop ? 1024 : 512;
 }
 
 /** What goes over a picture: drawn as it is, or asked whether the picture itself is shown (a preview loop plays only over one). */

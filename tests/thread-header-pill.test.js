@@ -263,7 +263,7 @@ test("app.css: the reply box is the discussion card's foot, in all four places t
   // thread's its own card colour.
   assert.match(block, /\{\n  --foot-fill: var\(--one-surface\);\n  --foot-line: var\(--one-hair\);\n\}/);
   assert.match(block, /\{\n  --foot-fill: var\(--thread-card-solid\);\n  --foot-line: var\(--app-sheet-line\);\n\}/);
-  assert.match(block, /--foot-clear: max\(var\(--platform-tabs-h, 0px\), var\(--platform-safe-bottom, 0px\)\);/);
+  assert.match(block, /--foot-clear: var\(--platform-foot\);/);
   assert.match(block, /html:is\(\.un-kb, \.platform-kb-open\):root [^{]+\{ --foot-clear: 0px; \}/, 'no tab-bar gap over the keyboard');
   // With no replies the request's card is not drawn, so the foot is the whole card.
   assert.match(block, /:has\(#gc-thread-messages:empty\) \.dev-request-sheet > :is\(\.messages-composer, \.platform-safe-bar\) \{\n  border-radius: var\(--foot-r\);\n  box-shadow: inset 0 0 0 1px var\(--foot-line\);\n\}/);

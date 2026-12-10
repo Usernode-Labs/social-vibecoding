@@ -67,6 +67,7 @@ import { FeaturedIllustrationEditor } from '../apps/featured-illustration-editor
 import { SuggestBackDialog, suggestBackTarget, versionOfApp } from './suggest-back-dialog';
 import { UpdatesSheet } from '../versions/updates-sheet';
 import { VisitorView } from '../guest/visitor-view';
+import { isPhoneWidth } from '../../lib/layout';
 
 export interface DevActionsRowProps {
   illustrationApp?: any;
@@ -414,7 +415,7 @@ export function DevPlusMenu({
   const openDirect = () => {
     if (openAs) { setOpenAs(null); return; }
     const ui = (window as any).PlatformUI;
-    const narrow = typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 767.98px)').matches;
+    const narrow = isPhoneWidth();
     const panel = panelRef.current;
     const sheetRows = (window as any).AppView?._plusSheetActions;
     if ((narrow || ui?.isTouch?.()) && ui?.actionSheet && panel && sheetRows) {

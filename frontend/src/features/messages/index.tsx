@@ -117,6 +117,7 @@ import { ThreadActivityCard } from '../message-actions/thread-activity';
 import { INBOX_QUERY_MAX, buildInbox, savedInboxQuery } from './inbox';
 import { useSidebarRows } from '../nav/sidebar-rows';
 import type { ConversationMessage, ConversationSummary, DiscussionMessage } from './types';
+import { FLOOR } from '../../lib/layout';
 
 /*
  * ── The screen, in the widget language ─────────────────────────────────
@@ -1695,8 +1696,8 @@ function ReplyRowSkeleton() {
 // device's own, under a key of its own, kept
 // between the thread's floor and the room the chat has to keep.
 const REPLY_WIDTH_KEY = 'messages-reply-width-v1';
-const REPLY_MIN_WIDTH = 320;
-const REPLY_CHAT_MIN_WIDTH = 360;
+const REPLY_MIN_WIDTH = FLOOR.replyPane;
+const REPLY_CHAT_MIN_WIDTH = FLOOR.replyChat;
 /** The strip's margins beside the chat and right of the thread. */
 const REPLY_MARGINS = 24;
 

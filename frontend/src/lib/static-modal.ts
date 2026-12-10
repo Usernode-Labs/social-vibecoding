@@ -57,6 +57,7 @@ import { reducedMotion } from './reduced-motion';
 import { adoptKitSurface, type KitAdoption } from './kit-surface';
 import { useIsomorphicLayoutEffect } from './legacy-dom';
 import { lockPage } from './page-lock';
+import { PHONE_TOUCH_QUERY } from './layout';
 
 /**
  * The gesture guard `AppView.revealModal` used to stamp.
@@ -185,12 +186,12 @@ export const SHEET_TRANSITION_MS = 200;
 
 /**
  * The keyboard handling's own phone test (lib/keyboard-open.ts `PHONE_QUERY`),
- * inlined rather than imported: importing that module would run its keyboard
- * tracker on load, and a dialog presenting has no business starting it (a
- * second set of listeners in the app, and the dialogs' own tests mount with a
- * bare document).
+ * read from lib/layout.ts rather than from that module: importing it would
+ * run its keyboard tracker on load, and a dialog presenting has no business
+ * starting it (a second set of listeners in the app, and the dialogs' own
+ * tests mount with a bare document).
  */
-const PHONE_QUERY = '(max-width: 767px) and (pointer: coarse)';
+const PHONE_QUERY = PHONE_TOUCH_QUERY;
 
 /** Whether this screen presents sheets: the keyboard's own phone test. */
 function isPhoneViewport(): boolean {

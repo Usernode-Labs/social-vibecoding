@@ -170,7 +170,7 @@ test('app.css: the locked page does not scroll, the paged document included', ()
 
 test('app.css: in a phone browser on iOS the first-run screens\' ground runs on under the status bar', () => {
   const block = APP_CSS.slice(APP_CSS.indexOf('/* AND OVER THEIR TOP, UNDER THE STATUS BAR'));
-  const rule = /^[^]*?\*\/\n@media \(max-width: 767px\) \{\n  (.+) \{\n    box-shadow: ([^;]+);\n  \}\n\}\n/.exec(block);
+  const rule = /^[^]*?\*\/\n@media \(max-width: 767\.98px\) \{\n  (.+) \{\n    box-shadow: ([^;]+);\n  \}\n\}\n/.exec(block);
   assert.ok(rule, 'phone only');
   // The make and made roots and the invite's held frame, not from Create (under the header).
   assert.equal(rule[1], 'html.un-ios.web-browser-chrome :is([data-first-session-make], [data-first-session-made], [data-first-session-welcome]):not(.platform-under-header)');
