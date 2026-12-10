@@ -58,13 +58,16 @@ async function runProjectTests({
   }
   try {
     out(`Testing against ${host.url} (database ${db}).\n`);
+    const env = { ...process.env, HOMEROOM_DEV_URL: host.url, HOMEROOM_DEV_PROJECT: root, NODE_OPTIONS: '' };
+    // Project tests are a separate suite even when the CLI is invoked from node:test.
+    delete env.NODE_TEST_CONTEXT;
     const code = await new Promise((resolve) => {
       const child = spawn(process.execPath, [
         '--test', '--test-concurrency=1', '--import', pathToFileURL(PRELOAD).href, ...extraArgs, ...tests,
       ], {
         cwd: root,
         stdio: 'inherit',
-        env: { ...process.env, HOMEROOM_DEV_URL: host.url, HOMEROOM_DEV_PROJECT: root, NODE_OPTIONS: '' },
+        env,
       });
       child.on('exit', (c, signal) => resolve(signal ? 1 : c));
       child.on('error', () => resolve(1));

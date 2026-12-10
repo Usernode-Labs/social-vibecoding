@@ -8,6 +8,7 @@
 // before it pushes.
 
 const fs = require('node:fs');
+const crypto = require('node:crypto');
 const path = require('node:path');
 const D = require('../declarations');
 
@@ -136,6 +137,7 @@ function readProject(dir, { appName = null } = {}) {
     declarations,
     declHash: declarations ? D.declarationsHash(declarations) : null,
     functions,
+    moduleHash: crypto.createHash('sha256').update(D.canonicalJson(sources)).digest('hex'),
     migrations,
     frontend,
     usesIntl,

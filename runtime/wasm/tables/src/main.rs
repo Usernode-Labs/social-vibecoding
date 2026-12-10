@@ -29,7 +29,8 @@ fn main() -> Result<()> {
             live: live::Config { max: env_or("LIVE_MAX", defaults.max).max(1), per_app: env_or("LIVE_PER_APP", defaults.per_app).max(1), ..defaults },
         };
         let port: u16 = env_or("PORT", 3000u16);
-        let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await.with_context(|| format!("listening on {port}"))?;
+        let host = env_or("WASM_BIND_ADDR", String::from("0.0.0.0"));
+        let listener = tokio::net::TcpListener::bind((host.as_str(), port)).await.with_context(|| format!("listening on {port}"))?;
         wasm_tables::serve(cfg, listener).await
     })
 }

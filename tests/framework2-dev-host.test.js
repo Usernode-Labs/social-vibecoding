@@ -1,12 +1,7 @@
 'use strict';
 
-// The new framework's local loop, without a database (app framework v2,
-// step 2, B13): the dev host's copy of the table service writes the SQL the
-// Rust one writes (runtime/wasm/tables/src/sql.rs's own golden cases), its
-// function checks answer as the runner's (runtime/wasm/runner/src/
-// functions.rs), and the persona, live, project, starter, SDK-in-Node and
-// CLI pieces each do their one job. tests/framework2-conformance.test.js
-// runs the whole loop against PostgreSQL.
+// Unit coverage for the dev host and CLI. The PostgreSQL conformance suite
+// exercises the Rust services, live updates and hot reload together.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -15,104 +10,15 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 
-const T = require('../src/framework2/dev-host/tables');
 const { mayCall, checkInput } = require('../src/framework2/dev-host/functions');
 const P = require('../src/framework2/dev-host/persona');
-const { Live } = require('../src/framework2/dev-host/live');
 const { readProject } = require('../src/framework2/dev-host/project');
 const { databaseName } = require('../src/framework2/dev-host/database');
 const { homeroomFor } = require('../src/framework2/dev-host/node-sdk');
-const { opKey, personSettings } = require('../src/framework2/dev-host/data');
 const starter = require('../src/framework2/starter');
-const { checkDeclarations, normalizeDeclarations } = require('../src/framework2/declarations');
+const { checkDeclarations } = require('../src/framework2/declarations');
 const { buildFrontend } = require('../src/framework2/frontend-build');
 const { main } = require('../src/cli/main');
-
-// runtime/wasm/tables/src/decl.rs's SAMPLE, as dapp.json would say it.
-const SAMPLE = normalizeDeclarations({
-  tables: {
-    lists: { read: 'members', write: 'members', onOwnerDeleted: 'keep', columns: { name: { type: 'text', required: true, maxLength: 80, sort: 'natural' } } },
-    items: {
-      read: 'members', write: 'members',
-      columns: {
-        list: { type: 'ref', to: 'lists', required: true, onDelete: 'cascade' },
-        title: { type: 'text', required: true },
-        done: { type: 'bool', default: false },
-        due: { type: 'timestamp' },
-        day: { type: 'date' },
-        rank: { type: 'number', min: 0, max: 100 },
-        size: { type: 'int', oneOf: [1, 2, 3] },
-        meta: { type: 'json' },
-        tz: { type: 'zone' },
-        who: { type: 'user' },
-      },
-      index: [['list', 'created_at']],
-      unique: [['list', 'title']],
-    },
-    notes: { read: 'owner', write: 'owner', columns: { body: { type: 'text' } } },
-    secrets: { read: 'none', write: 'none', columns: {} },
-  },
-  functions: { claimSpot: { input: {} } },
-});
-const ALL = '"id", "owner_id", "created_at", "updated_at", "day", "done", "due", "list", "meta", "rank", "size", "title", "tz", "who"';
-const tables = T.readTables(SAMPLE);
-const items = tables.get('items');
-const NO_BODY = Buffer.alloc(0);
-const lq = (q) => T.parse('GET', items, 'table', q, NO_BODY).q;
-const listSql = (q, user = 42) => T.listSql(items, lq(q), user);
-const after = (order, vals) => {
-  const o = lq(`order=${order}`).order;
-  const c = T.encodeCursor('items', o, vals, 41);
-  return listSql(`order=${order}&cursor=${c}&limit=10`);
-};
-
-test('the table API writes the SQL the table service writes', () => {
-  assert.deepEqual(items.columns.map((c) => c.name).join(', '), ALL.replace(/"/g, ''));
-  assert.equal(listSql('').sql, `SELECT ${ALL} FROM public."items" ORDER BY "id" LIMIT 51`);
-  assert.equal(listSql('limit=200').sql, `SELECT ${ALL} FROM public."items" ORDER BY "id" LIMIT 201`);
-  const several = T.listSql(items, lq('where=done.eq.false&where=list.eq.12&mine=1'), null);
-  assert.equal(several.sql, `SELECT ${ALL} FROM public."items" WHERE "done" = $1::boolean AND "list" = $2::bigint AND "owner_id" = $3::bigint ORDER BY "id" LIMIT 51`);
-  assert.deepEqual(several.params, ['false', '12', null]);
-  assert.equal(listSql('order=-id').sql, `SELECT ${ALL} FROM public."items" ORDER BY "id" DESC LIMIT 51`);
-  assert.equal(listSql('order=title').sql, `SELECT ${ALL} FROM public."items" ORDER BY "title", "id" LIMIT 51`);
-  assert.equal(listSql('order=-due,title').sql, `SELECT ${ALL}, "due"::text AS "_k0" FROM public."items" ORDER BY "due" DESC, "title", "id" LIMIT 51`);
-  assert.equal(listSql('select=title').sql, 'SELECT "id", "title" FROM public."items" ORDER BY "id" LIMIT 51');
-  assert.equal(after('id', []).sql, `SELECT ${ALL} FROM public."items" WHERE "id" > $1::bigint ORDER BY "id" LIMIT 11`);
-  assert.equal(after('title', ['Milk']).sql,
-    `SELECT ${ALL} FROM public."items" WHERE "title" >= $1::text AND ("title" > $1::text OR ("title" = $1::text AND "id" > $2::bigint)) ORDER BY "title", "id" LIMIT 11`);
-  const page = (w) => `(SELECT ${ALL} FROM public."items" WHERE ${w} ORDER BY "rank", "id" LIMIT 11)`;
-  const rank = after('rank', [2.5]);
-  assert.equal(rank.sql, `SELECT * FROM (${page('"rank" >= $1::double precision AND ("rank" > $1::double precision OR ("rank" = $1::double precision AND "id" > $2::bigint))')} UNION ALL ${page('"rank" IS NULL')}) AS "r" ORDER BY "rank", "id" LIMIT 11`);
-  assert.deepEqual(rank.params, ['2.5', '41']);
-  assert.equal(after('rank', [null]).sql, `SELECT ${ALL} FROM public."items" WHERE "rank" IS NULL AND "id" > $1::bigint ORDER BY "rank", "id" LIMIT 11`);
-  const create = (b) => T.parse('POST', items, 'table', '', Buffer.from(b)).rows;
-  const one = T.insertSql(items, create('{"list": 3, "title": "Milk"}'));
-  assert.equal(one.sql, `INSERT INTO public."items" ("list", "title") VALUES ($1::bigint, $2::text) RETURNING ${ALL}`);
-  assert.deepEqual(one.params, ['3', 'Milk']);
-  const two = T.insertSql(items, create('[{"list": 3, "title": "a", "due": null}, {"list": 3, "title": "b", "rank": 2}]'));
-  assert.equal(two.sql, `INSERT INTO public."items" ("due", "list", "rank", "title") VALUES ($1::timestamptz, $2::bigint, DEFAULT, $3::text), (DEFAULT, $4::bigint, $5::double precision, $6::text) RETURNING ${ALL}`);
-  assert.deepEqual(two.params, [null, '3', 'a', '3', '2', 'b']);
-  assert.equal(T.deleteSql(items, 9).sql, 'DELETE FROM public."items" WHERE "id" = $1::bigint RETURNING "id"');
-  assert.equal(T.existsSql(items, 7).sql, 'SELECT EXISTS (SELECT 1 FROM public."items" WHERE "id" = $1::bigint) AS "e"');
-});
-
-test('the table API refuses what the table service refuses, with the same codes', () => {
-  const bad = (fn, field) => assert.throws(fn, (e) => e instanceof T.ApiError && e.status === 400 && (field === undefined || e.field === field));
-  bad(() => T.parse('POST', items, 'table', '', Buffer.from('{"list": 3, "title": "a", "owner_id": 1}')), 'owner_id');
-  bad(() => T.parse('POST', items, 'table', '', Buffer.from('{"list": 3, "title": "a", "size": 4}')), 'size');
-  bad(() => T.parse('POST', items, 'table', '', Buffer.from('{"list": 3}')), 'title');
-  bad(() => T.parse('GET', items, 'table', 'where=rank.eq.0x10', NO_BODY));
-  bad(() => T.parse('GET', items, 'table', 'limit=201', NO_BODY));
-  bad(() => T.parse('GET', items, 'table', 'nope=1', NO_BODY), 'nope');
-  const may = (t, method, role) => {
-    try { T.may(tables.get(t), { kind: method === 'POST' ? 'create' : 'list' }, role); return null; } catch (e) { return `${e.status} ${e.code}`; }
-  };
-  assert.equal(may('items', 'POST', 'guest'), '401 account_required');
-  assert.equal(may('items', 'POST', 'signed_in'), '403 join_required');
-  assert.equal(may('items', 'POST', 'member'), null);
-  assert.equal(may('secrets', 'GET', 'admin'), '403 forbidden');
-  assert.equal(may('secrets', 'POST', 'admin'), '403 forbidden');
-});
 
 test('a function\'s caller and input are checked as the runner checks them', () => {
   const code = (fn) => { try { fn(); return null; } catch (e) { return `${e.status} ${e.code}${e.field ? ` ${e.field}` : ''}`; } };
@@ -131,15 +37,6 @@ test('a function\'s caller and input are checked as the runner checks them', () 
   assert.deepEqual(checkInput({ input: {} }, Buffer.from('  ')), {}, 'an empty body is no parameters');
 });
 
-test('the data service\'s keys and settings are the ones dsvc uses', () => {
-  assert.equal(opKey(7, 'op'), require('node:crypto').createHash('sha256').update('7:op').digest('hex'));
-  assert.equal(opKey(null, 'op'), require('node:crypto').createHash('sha256').update(':op').digest('hex'));
-  assert.equal(personSettings('app_x', { id: 7, role: 'member' }),
-    'SET LOCAL homeroom."user" = \'7\'; SET LOCAL homeroom.role = \'member\'; SET LOCAL ROLE "app_x_tbl"');
-  assert.equal(personSettings('app_x', { id: null, role: 'guest' }),
-    'SET LOCAL homeroom."user" = \'\'; SET LOCAL homeroom.role = \'guest\'; SET LOCAL ROLE "app_x_tbl"');
-});
-
 test('who is asking: a name, a role, the same id every run', () => {
   const ana = P.persona('ana', 'member');
   assert.equal(ana.id, P.userId('ana'));
@@ -153,28 +50,6 @@ test('who is asking: a name, a role, the same id every run', () => {
   assert.deepEqual(P.fromRequest({ headers: {} }), { id: P.userId('dev'), username: 'dev', role: 'member' });
   assert.equal(P.cookieFromQuery(new URLSearchParams('x=1')), null);
   assert.throws(() => P.cookieFromQuery(new URLSearchParams('role=owner')), /role is one of/);
-});
-
-test('live: a change is told at once, then at most every 100 ms', async () => {
-  const live = new Live({ every: 50, heartbeat: 60000 });
-  const writes = [];
-  const fake = () => {
-    const ev = new Map();
-    return {
-      req: { on: (n, f) => ev.set(`req:${n}`, f) },
-      res: { writeHead() {}, write: (s) => writes.push(s), end() {}, on: (n, f) => ev.set(`res:${n}`, f) },
-    };
-  };
-  const a = fake();
-  live.open(a.req, a.res);
-  assert.equal(writes[0], 'retry: 3000\n\n');
-  live.signal();
-  live.signal();
-  live.signal();
-  assert.equal(writes.filter((w) => w.startsWith('event: change')).length, 1, 'the first at once');
-  await new Promise((r) => setTimeout(r, 80));
-  assert.equal(writes.filter((w) => w.startsWith('event: change')).length, 2, 'the rest as one');
-  live.close();
 });
 
 function tmpdir(t) {

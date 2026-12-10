@@ -197,8 +197,9 @@ pub async fn serve(hub: Arc<Hub>, key: PassKey, mode: Mode, sock: tokio::net::Tc
 }
 
 /// Listens on the watch port, and ends expired subscriptions every second.
-pub async fn listen(hub: Arc<Hub>, key: PassKey, mode: Mode, port: u16) -> anyhow::Result<()> {
-    let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await.map_err(|e| anyhow::anyhow!("listening on {port}: {e}"))?;
+pub async fn listen(hub: Arc<Hub>, key: PassKey, mode: Mode, host: &str, port: u16) -> anyhow::Result<u16> {
+    let listener = tokio::net::TcpListener::bind((host, port)).await.map_err(|e| anyhow::anyhow!("listening on {port}: {e}"))?;
+    let port = listener.local_addr()?.port();
     let h2 = hub.clone();
     tokio::spawn(async move {
         loop {
@@ -217,7 +218,7 @@ pub async fn listen(hub: Arc<Hub>, key: PassKey, mode: Mode, port: u16) -> anyho
             }
         }
     });
-    Ok(())
+    Ok(port)
 }
 
 #[cfg(test)]

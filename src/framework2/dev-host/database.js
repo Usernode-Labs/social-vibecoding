@@ -11,7 +11,6 @@ const crypto = require('node:crypto');
 const { Client } = require('pg');
 const S = require('../schema');
 const D = require('../declarations');
-const { migrationRunner } = require('./data');
 
 const DB_RE = /^[a-z_][a-z0-9_]{0,56}$/;
 
@@ -48,16 +47,15 @@ class ReleaseRefused extends Error {
 }
 
 /**
- * Makes `db` if needed (with a new Wasm login password, answered) and
+ * Makes `db` if needed with the data service's login password and
  * applies `project`'s declarations and migrations as a release. Answers {
- * password, release, secondYes: [message], breaking: [message], applied:
+ * release, secondYes: [message], breaking: [message], applied:
  * report }. `breaking` is what pages of the last release may still call
  * (A4): on Homeroom such a change must raise dapp.json's apiVersion.
  */
-async function applyProject({ serverUrl, db, project }) {
+async function applyProject({ serverUrl, db, project, password, runStatement }) {
   if (!DB_RE.test(db)) throw new Error(`Not a database name: ${db}`);
   if (!project.declarations) throw new Error('dapp.json\'s declarations are refused: fix them first');
-  const password = crypto.randomBytes(32).toString('hex');
   const admin = await open(at(serverUrl, maintenanceOf(serverUrl)));
   const clients = [];
   try {
@@ -77,9 +75,9 @@ async function applyProject({ serverUrl, db, project }) {
       declHash: project.declHash,
       release,
       migrations: project.migrations,
-      runStatement: migrationRunner({ url: serverUrl, db, password }),
+      runStatement,
     });
-    return { password, release, secondYes: cmp.secondYes.map((s) => s.message), breaking: cmp.breaking.map((b) => b.message), applied: report };
+    return { release, secondYes: cmp.secondYes.map((s) => s.message), breaking: cmp.breaking.map((b) => b.message), applied: report };
   } finally {
     for (const c of clients) await c.end().catch(() => {});
     await admin.end().catch(() => {});

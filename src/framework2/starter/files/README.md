@@ -24,8 +24,12 @@ social-vibecoding app dev           # serve it at http://127.0.0.1:4400, reloadi
 social-vibecoding app test          # run tests/*.test.js against a fresh database
 ```
 
-`app dev` and `app test` need PostgreSQL 17 or 18: `DATABASE_URL` (a
-superuser login), else Docker. In the browser, `?as=ana&role=member` (or
+In a Homeroom build workspace, both commands use the worker's bundled Rust
+services and local PostgreSQL. On your own machine, install Cargo and
+libclang or set `HOMEROOM_WASM_BIN_DIR` to the matching prebuilt services.
+Use a local PostgreSQL 17 or 18 superuser `DATABASE_URL` or Docker.
+
+In the browser, `?as=ana&role=member` (or
 `admin`, `signed_in`, `guest`) makes you someone else, in every tab of that
 browser. There is no `package.json` and nothing to install: Homeroom
 compiles `public/tailwind.css` from `styles/tailwind-input.css` (leave

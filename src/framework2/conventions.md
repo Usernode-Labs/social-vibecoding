@@ -339,8 +339,7 @@ SQL with other values silently gets the first attempt's result. So **decide
 from the database and `ctx.now`, never from `Date.now()`, `new Date()`,
 `Math.random()` or anything else that changes between attempts**: a random
 pick or an id made in SQL is replayed with the statement. Check, then write,
-in one `db.tx`. Locally, `app dev` keeps the first two rules but does not
-replay statements, so a test cannot show this case.
+in one `db.tx`. The dev host sends these statements through the same data service.
 
 ## Dates, numbers and text
 
@@ -430,10 +429,14 @@ social-vibecoding app test            # tests/*.test.js against a fresh database
 social-vibecoding app conventions     # this document
 ```
 
-- They need PostgreSQL 17 or 18: `DATABASE_URL` (a superuser login), else
-  Docker (`postgres:17`, started for you). The rules are the real ones: the
-  same roles, policies and constraints as on Homeroom, the same checks on
-  functions (role, input, no `fetch`, no `Intl` unless named).
+- In the Homeroom build workspace both commands are installed. They use the
+  worker's PostgreSQL and the bundled production Rust table and data services.
+  Run `social-vibecoding app dev --port "$INLOOP_PORT"` to browse a change.
+- On your own machine, use a source checkout with Cargo and libclang
+  (the worker builds with Rust 1.97.1), or point `HOMEROOM_WASM_BIN_DIR`
+  at matching `wasm-tables` and `wasm-data` binaries. The first source
+  build takes time. Cargo caches it across runs. Use local PostgreSQL 17
+  or 18 with a superuser `DATABASE_URL`, or let the CLI start it in Docker.
 - **Be someone else:** open `http://127.0.0.1:4400/?as=ana&role=member`, then
   `?as=ben`, `?as=boss&role=admin`, `?role=signed_in`, `?role=guest`. The
   choice is a cookie, so it stays until you change it and is the same in

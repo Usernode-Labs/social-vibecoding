@@ -4,8 +4,16 @@
 node_modules
 **/node_modules
 # Host-managed state includes the database-only CNPG credential. Dockerfile
-# uses `COPY . .`, so the entire directory must stay outside the build context.
+# uses `COPY . .`. Include only the source used to build the hosted app services.
 runtime
+!runtime/wasm/Cargo.toml
+!runtime/wasm/Cargo.lock
+!runtime/wasm/common
+!runtime/wasm/dsvc
+!runtime/wasm/tables
+!runtime/wasm/runner/Cargo.toml
+!runtime/wasm/runner/src/main.rs
+!runtime/wasm/runner/analyzer/analyze.js
 public/index.html
 public/css/tailwind.css
 # The shell build's output folder: the image's shell stage makes it and the

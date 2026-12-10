@@ -40,6 +40,7 @@ function buildBaseline({ component, revision, output, root = path.join(__dirname
       exec(process.execPath, [path.join(source, 'scripts/security-starter.js'), context], source);
       dockerfile = path.join(context, 'Dockerfile');
     } else {
+      if (component === 'worker' && fs.existsSync(path.join(source, 'worker/Dockerfile.dockerignore'))) context = '.';
       dockerfile = path.join(source, dockerfile);
       context = path.join(source, context);
     }

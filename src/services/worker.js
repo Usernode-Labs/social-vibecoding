@@ -2217,12 +2217,12 @@ async function ensureWorkerImage() {
   // old CLI emits the legacy thinking shape. Day-granular so steady-state
   // session bootstraps stay cache-fast (no per-session npm reinstall).
   const path = require('path');
-  const workerDir = path.join(__dirname, '../../worker');
+  const contextDir = path.join(__dirname, '../..');
   const cacheBust = new Date().toISOString().slice(0, 10); // YYYY-MM-DD (UTC)
-  log.info('worker', 'Building worker image', { dir: workerDir, cacheBust });
-  await docker.buildImage(workerDir, WORKER_IMAGE, {
+  log.info('worker', 'Building worker image', { dir: contextDir, cacheBust });
+  await docker.buildImage(contextDir, WORKER_IMAGE, {
     CLAUDE_CODE_CACHE_BUST: cacheBust,
-  });
+  }, { dockerfile: path.join(contextDir, 'worker/Dockerfile'), timeoutMs: 30 * 60 * 1000 });
 }
 
 // Docker-volume name used to persist Claude Code's on-disk session

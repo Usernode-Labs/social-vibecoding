@@ -110,15 +110,98 @@ test('the dev host serves the frontend as built, and refuses what the build refu
   assert.ok(logs.some((l) => l.level === 'warn' && /functions\.stats.*raised above the serving release's \(this project says 1\)/.test(l.text)), JSON.stringify(logs));
 });
 
+test('one open live stream follows function commits across a watched project edit', async (t) => {
+  if (!(await serverOrSkip(t))) return;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fw2-watch-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const root = path.join(dir, 'app');
+  starter.writeStarter(root);
+  const manifestFile = path.join(root, 'dapp.json');
+  const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
+  manifest.functions.stats.input = { action: 'text' };
+  fs.writeFileSync(manifestFile, JSON.stringify(manifest));
+  const fn = path.join(root, 'functions/stats.js');
+  const source = `export default async ({ action }, { db, fail }) => {
+    if (action === 'read') return (await db.query('SELECT count(*)::int AS n FROM notes')).rows[0].n;
+    const save = q => q.query('INSERT INTO notes (body) VALUES ($1)', ['version one']);
+    if (action === 'single') await save(db);
+    else await db.tx(async tx => {
+      await save(tx);
+      if (action === 'abort') fail(409, 'cancelled', 'cancelled');
+    });
+    return 'version one';
+  };`;
+  fs.writeFileSync(fn, source);
+  const host = await startDevHost({
+    dir: root, databaseUrl: BASE, db: `app_watch_${crypto.randomBytes(4).toString('hex')}`, watch: true, strict: true,
+  });
+  const ctrl = new AbortController();
+  t.after(async () => { ctrl.abort(); await host.close({ drop: true }); });
+  const api = host.url + '/_homeroom/v1';
+  const stream = await fetch(api + '/live', { signal: ctrl.signal });
+  assert.equal(stream.status, 200);
+  let seen = '';
+  const reading = (async () => {
+    for await (const chunk of stream.body) seen += Buffer.from(chunk).toString();
+  })();
+  reading.catch(() => {}); // Aborted during cleanup.
+  const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+  async function until(predicate, description) {
+    for (let i = 0; i < 200; i++) {
+      if (await predicate()) return;
+      await delay(25);
+    }
+    assert.fail(description);
+  }
+  const changes = () => (seen.match(/event: change\ndata: \{\}\n\n/g) || []).length;
+  async function call(action, status = 200, op = crypto.randomUUID()) {
+    const res = await fetch(api + '/f/stats', { method: 'POST', body: JSON.stringify({ action }), headers: { 'x-homeroom-op': op } });
+    const body = await res.json();
+    assert.equal(res.status, status, JSON.stringify(body));
+    return body;
+  }
+  await until(() => seen.includes('retry: 3000'), 'stream did not open');
+  const readOp = crypto.randomUUID();
+  assert.equal(await call('read', 200, readOp), 0);
+  let count = changes();
+  assert.equal(await call('single'), 'version one');
+  await until(() => changes() > count, 'standalone function write did not notify');
+  assert.equal(await call('read', 200, readOp), 1, 'a repeated read sees the latest data');
+
+  // Change the declaration and the function. Let the filesystem watcher
+  // apply both while the original browser subscription stays connected.
+  manifest.tables.notes.columns.label = { type: 'text' };
+  fs.writeFileSync(manifestFile, JSON.stringify(manifest));
+  fs.writeFileSync(fn, source.replaceAll('version one', 'version two'));
+  await until(() => host.project.declarations.tables.notes.columns.label, 'new declaration was not published');
+  await delay(250); // Drain the watch service's 100 ms coalescing window.
+  count = changes();
+  await call('abort', 409);
+  await delay(250);
+  assert.equal(changes(), count, 'a rolled-back function write must stay silent');
+  assert.equal(await call('read', 200, readOp), 1);
+
+  const op = crypto.randomUUID();
+  assert.equal(await call('commit', 200, op), 'version two');
+  await until(() => changes() > count, 'committed transaction did not notify the existing stream after reload');
+  assert.equal(await call('commit', 200, op), 'version two');
+  const rows = await (await fetch(api + '/t/notes?order=id')).json();
+  assert.deepEqual(rows.rows.map(row => row.body), ['version one', 'version two']);
+  assert.ok(rows.rows.every(row => row.label === null));
+});
+
 test('`app test` runs the starter\'s tests and they pass', async (t) => {
   if (!(await serverOrSkip(t))) return;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fw2-test-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   starter.writeStarter(path.join(dir, 'app'));
+  fs.writeFileSync(path.join(dir, 'app', 'tests', 'sentinel.test.cjs'),
+    "require('node:test')('the runner executed this suite', () => require('node:fs').writeFileSync('ran-tests', 'yes'));");
   let err = '';
   const code = await runProjectTests({
     dir: path.join(dir, 'app'), databaseUrl: BASE, out: () => {}, err: (s) => { err += s; },
     extraArgs: ['--test-reporter=dot'],
   });
   assert.equal(code, 0, err);
+  assert.equal(fs.readFileSync(path.join(dir, 'app', 'ran-tests'), 'utf8'), 'yes', 'the nested runner actually executed the project tests');
 });

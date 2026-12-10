@@ -82,10 +82,13 @@ async fn serve() -> Result<()> {
     };
     let port: u16 = env_or("PORT", 3000u16);
     let watch_port: u16 = env_or("DSVC_WATCH_PORT", 3001u16);
+    let host = env_or("WASM_BIND_ADDR", String::from("0.0.0.0"));
+    let listener = tokio::net::TcpListener::bind((host.as_str(), port)).await.with_context(|| format!("listening on {port}"))?;
+    let port = listener.local_addr()?.port();
+    let hub = Arc::new(watch::Hub::default());
+    let watch_port = watch::listen(hub.clone(), key.clone(), mode, &host, watch_port).await?;
     let started = json!({ "mode": mode.name(), "port": port, "watch_port": watch_port, "pg": format!("{}:{}", cfg.host, cfg.port), "cap": cfg.cap, "per_app": cfg.per_db, "logins": cfg.logins, "idle_ms": cfg.idle.as_millis() as u64 });
     let pools = Pools::new(cfg);
-    let hub = Arc::new(watch::Hub::default());
-    watch::listen(hub.clone(), key.clone(), mode, watch_port).await?;
     let svc = Arc::new(Service::new(key, pools.clone(), mode, hub));
 
     // Idle connections close after IDLE_MS; a stats line each minute something changed.
@@ -108,7 +111,6 @@ async fn serve() -> Result<()> {
         }
     });
 
-    let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await.with_context(|| format!("listening on {port}"))?;
     log::info("data service listening", started);
     loop {
         let (mut sock, _) = match listener.accept().await {

@@ -965,7 +965,7 @@ test('the worker and the host read one definition of the API error notice', () =
   assert.equal(live.failedClaudeTurn({ agentHarness: 'claude', ccExit: 0, exitCode: 1, lastResultText: API_ERROR }), `it ended on an API error: ${API_ERROR}`);
   assert.equal(live.failedClaudeTurn({ agentHarness: 'claude', ccExit: 0, exitCode: 0, lastResultText: 'Fixed the API error handling.' }), null);
   // The image ships it beside the runner that calls it.
-  assert.match(fs.readFileSync(path.join(ROOT, 'worker', 'Dockerfile'), 'utf8'), /COPY agent-api-failure\.js \/usr\/local\/bin\/agent-api-failure\.js/);
+  assert.match(fs.readFileSync(path.join(ROOT, 'worker', 'Dockerfile'), 'utf8'), /COPY worker\/agent-api-failure\.js \/usr\/local\/bin\/agent-api-failure\.js/);
   assert.match(fs.readFileSync(path.join(ROOT, 'worker', 'run-cc.sh'), 'utf8'), /node "\$\(dirname "\$0"\)\/agent-api-failure\.js" "\$TURN_JOURNAL"/);
 });
 

@@ -26,6 +26,7 @@ function repository(t) {
     'capture/capture.js', 'shots/hosted-app-fixture.js', 'src/services/visible-changes.js',
     '.github/workflows/build-kubernetes-images.yml', '.github/actions/build-kubernetes-image/action.yml',
     'scripts/resolve-kubernetes-image.js', 'frontend/ui.js']) write(file, `original ${file}\n`);
+  write('worker/Dockerfile.dockerignore', fs.readFileSync(path.join(__dirname, '../worker/Dockerfile.dockerignore')));
   write('capture/Dockerfile.dockerignore', fs.readFileSync(path.join(__dirname, '../capture/Dockerfile.dockerignore')));
   // Real Git trees, without commits or user Git signing hooks/configuration.
   const revision = () => { git('add', '.'); return git('write-tree'); };
@@ -108,11 +109,13 @@ test('worker and capture inputs are independent', t => {
     assert.notEqual(next, capture);
     capture = next;
   }
-  // The capture image no longer carries the replay runner or the evidence
-  // declaration schema, so a change to that schema rebuilds neither image.
+  // The worker now ships the platform CLI source. Capture still excludes it.
   repo.write('src/services/visible-changes.js', 'new declaration schema\n');
   assert.equal(resolve(repo, { component: 'capture' }).reuse_tag, capture);
-  assert.equal(resolve(repo).reuse_tag, worker);
+  assert.notEqual(resolve(repo).reuse_tag, worker);
+  const previous = resolve(repo).reuse_tag;
+  repo.write('runtime/wasm/tables/src/http.rs', 'new table behavior');
+  assert.notEqual(resolve(repo).reuse_tag, previous);
 });
 
 test('the resolved Claude Code version invalidates only the worker image', t => {

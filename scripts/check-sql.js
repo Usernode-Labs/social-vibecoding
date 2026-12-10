@@ -415,7 +415,6 @@ function conciseError(error) {
 function catalogFor(source) {
   if (source.startsWith('src/framework2/conformance/project/')) return 'conformance/project';
   if (source.startsWith('src/framework2/starter/files/')) return 'starter/files';
-  if (source === 'src/framework2/dev-host/data.js' || source === 'src/framework2/dev-host/function-worker.js') return 'runtime';
   return 'platform';
 }
 
@@ -428,11 +427,9 @@ async function validateAppQueries(baseUrl, catalog, queries) {
     try {
       await client.connect();
       for (const sql of schema.platform.bootstrapStatements()) await client.query(sql);
-      if (catalog !== 'runtime') {
-        const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/framework2', catalog, 'dapp.json'), 'utf8'));
-        for (const table of schema.model.build(normalizeDeclarations(manifest)).tables.values()) {
-          await client.query(schema.apply.createTableSql(table));
-        }
+      const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/framework2', catalog, 'dapp.json'), 'utf8'));
+      for (const table of schema.model.build(normalizeDeclarations(manifest)).tables.values()) {
+        await client.query(schema.apply.createTableSql(table));
       }
     } finally { await client.end(); }
     return await validateQueries({ queries }, shadow.shadowUrl);

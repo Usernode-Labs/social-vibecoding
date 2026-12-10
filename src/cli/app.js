@@ -43,7 +43,7 @@ function parse(args, allowed) {
 function postgresOf(options) {
   const version = options.postgres || '17';
   if (!['17', '18'].includes(version)) throw new Error('--postgres is 17 or 18');
-  return { postgresVersion: version, databaseUrl: options.database_url || process.env.DATABASE_URL || null };
+  return { postgresVersion: version, databaseUrl: options.database_url || process.env.INLOOP_DATABASE_URL || process.env.DATABASE_URL || null };
 }
 
 function projectDir(dir) {

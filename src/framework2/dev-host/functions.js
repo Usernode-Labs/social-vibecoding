@@ -12,8 +12,7 @@
 
 const path = require('node:path');
 const { Worker } = require('node:worker_threads');
-const { ApiError, Refusal, fromJson, DEFAULT_MAX_LENGTH, ZONE_MAX_LENGTH, badRequest } = require('./tables');
-const { opKey } = require('./data');
+const { ApiError, Refusal, fromJson, DEFAULT_MAX_LENGTH, ZONE_MAX_LENGTH, badRequest } = require('./function-input');
 
 const MAX_INPUT = 1 << 20;
 const STATE_PATH = path.join(__dirname, '..', '..', '..', 'app-runtime', 'homeroom', 'state.js');
@@ -69,14 +68,9 @@ function checkInput(fn, body) {
 }
 
 class FunctionHost {
-  /**
-   * `project` from project.js; `connection` the data service's login
-   * (data.js serviceConfig); `onChange()` the live signal; `log(level, text)`.
-   */
-  constructor({ project, connection, onChange = () => {}, log = () => {} }) {
+  constructor({ project, runtime, log = () => {} }) {
     this.project = project;
-    this.connection = connection;
-    this.onChange = onChange;
+    this.runtime = runtime;
     this.log = log;
     this.worker = null;
     this.ready = null;
@@ -94,7 +88,7 @@ class FunctionHost {
         dir: this.project.dir,
         functions: [...this.project.functions.values()].map((f) => ({ name: f.name, file: f.file })),
         intl: this.project.usesIntl,
-        connection: this.connection,
+        dataAddr: this.runtime.dataAddr,
         statePath: STATE_PATH,
       },
       env: {},
@@ -107,22 +101,33 @@ class FunctionHost {
         if (msg.type === 'ready') { this.loadErrors = msg.errors; resolve(msg.errors); } else if (msg.type === 'reply') {
           const w = this.waiting.get(msg.id);
           if (w) { this.waiting.delete(msg.id); w.resolve({ status: msg.status, body: msg.body }); }
-        } else if (msg.type === 'change') this.onChange();
-        else if (msg.type === 'log') this.log(msg.level, msg.text);
+        } else if (msg.type === 'log') this.log(msg.level, msg.text);
       });
       worker.on('error', (err) => {
         this.log('error', `The functions' worker stopped: ${err && err.stack ? err.stack : err}`);
-        for (const w of this.waiting.values()) w.resolve({ status: 500, body: JSON.stringify({ error: { code: 'function_failed', message: 'The function failed: its worker stopped' } }) });
-        this.waiting.clear();
         reject(err);
       });
-      worker.on('exit', () => { if (this.worker === worker) this.worker = null; });
+      worker.on('exit', () => {
+        if (this.worker === worker) this.worker = null;
+        for (const w of this.waiting.values()) w.resolve({ status: 503, body: JSON.stringify({ error: { code: 'unavailable', message: 'The function worker stopped. Retry the call.' } }) });
+        this.waiting.clear();
+        reject(new Error('The function worker stopped'));
+      });
     });
     this.ready.catch(() => {});
     return this.ready;
   }
 
-  async stop() {
+  async stop({ drain = false } = {}) {
+    if (drain && this.inFlight.size) {
+      let timer;
+      try {
+        await Promise.race([
+          Promise.allSettled(this.inFlight.values()),
+          new Promise(resolve => { timer = setTimeout(resolve, 30000); }),
+        ]);
+      } finally { clearTimeout(timer); }
+    }
     const w = this.worker;
     this.worker = null;
     if (w) await w.terminate().catch(() => {});
@@ -140,7 +145,7 @@ class FunctionHost {
     try {
       mayCall(fn.call, person.role);
       const input = checkInput(fn, body);
-      const key = op ? opKey(person.id, op) : null;
+      const key = op ? JSON.stringify([person.id, op]) : null;
       if (key && this.inFlight.has(key)) return await this.inFlight.get(key);
       const p = this.send({ name, input, person, op });
       if (key) {
@@ -160,7 +165,7 @@ class FunctionHost {
     const id = ++this.seq;
     return new Promise((resolve) => {
       this.waiting.set(id, { resolve });
-      this.worker.postMessage({ type: 'call', id, name, input, person: { id: person.id, username: person.username, role: person.role }, op: op || null });
+      this.worker.postMessage({ type: 'call', id, name, input, pass: this.runtime.sign('fn', this.project.declHash, person, this.project.moduleHash), person: { id: person.id, username: person.username, role: person.role }, op: op || null });
     });
   }
 }

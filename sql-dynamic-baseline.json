@@ -115,48 +115,6 @@
       "preview": "`INSERT INTO ${t} (owner_id, label) VALUES ($1, $2) RETURNING id`"
     },
     {
-      "source": "src/framework2/dev-host/data.js",
-      "kind": "runtime-built-identifier",
-      "fingerprint": "4ec7c53222c8a758c722",
-      "count": 1,
-      "preview": "sql"
-    },
-    {
-      "source": "src/framework2/dev-host/data.js",
-      "kind": "runtime-built-identifier",
-      "fingerprint": "ab599b4cfb1edeb3a6a1",
-      "count": 2,
-      "preview": "{ text: sql, values: params, rowMode: 'array' }"
-    },
-    {
-      "source": "src/framework2/dev-host/data.js",
-      "kind": "runtime-expression",
-      "fingerprint": "bd2c3e5af7fa868c8cee",
-      "count": 1,
-      "preview": "personSettings(this.db, person)"
-    },
-    {
-      "source": "src/framework2/dev-host/data.js",
-      "kind": "structural-template",
-      "fingerprint": "8a6302cbcc7e3cda7a82",
-      "count": 1,
-      "preview": "`BEGIN READ ONLY; ${personSettings(this.db, person)}`"
-    },
-    {
-      "source": "src/framework2/dev-host/data.js",
-      "kind": "structural-template",
-      "fingerprint": "d60ce8cca40ec4c1629d",
-      "count": 1,
-      "preview": "`BEGIN; ${MIGRATE_TIMEOUT}; SET LOCAL ROLE ${S.names.ident(S.roles(db).mig)}`"
-    },
-    {
-      "source": "src/framework2/dev-host/data.js",
-      "kind": "structural-template",
-      "fingerprint": "ea1e203aaa32b551e1d5",
-      "count": 1,
-      "preview": "`SET LOCAL ROLE ${S.names.ident(S.roles(this.db).fn)}`"
-    },
-    {
       "source": "src/framework2/dev-host/database.js",
       "kind": "structural-template",
       "fingerprint": "0379fac8ba19d61bcce5",
@@ -176,20 +134,6 @@
       "fingerprint": "d8b4637b1e7e0fd9778c",
       "count": 1,
       "preview": "`TRUNCATE ${names.map((n) => S.names.table(n)).join(', ')} RESTART IDENTITY CASCADE`"
-    },
-    {
-      "source": "src/framework2/dev-host/function-worker.js",
-      "kind": "runtime-built-identifier",
-      "fingerprint": "4ab7c369110e7b11e996",
-      "count": 1,
-      "preview": "{ text: st.text, values: st.values || [], rowMode: st.rowMode, queryMode: 'extended' }"
-    },
-    {
-      "source": "src/framework2/dev-host/function-worker.js",
-      "kind": "runtime-built-identifier",
-      "fingerprint": "702d5208cae6c43e96c2",
-      "count": 2,
-      "preview": "personSql"
     },
     {
       "source": "src/framework2/frontend-reader-role.js",

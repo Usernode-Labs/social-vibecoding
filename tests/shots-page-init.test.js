@@ -168,7 +168,7 @@ test('every shots browser loads it, and the image puts it where they look', () =
   assert.ok(config.includes(`'--init-script', '${IMAGE_PATH}'`),
     'browserArgs passes the init script to Playwright MCP');
   const dockerfile = read('worker/Dockerfile');
-  assert.ok(dockerfile.includes(`COPY shots-page-init.js ${IMAGE_PATH}`),
+  assert.ok(dockerfile.includes(`COPY worker/shots-page-init.js ${IMAGE_PATH}`),
     'the worker image copies the script to the path the config names');
 });
 

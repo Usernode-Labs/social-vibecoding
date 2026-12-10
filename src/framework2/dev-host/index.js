@@ -8,13 +8,12 @@
 //                              (frontend-build.js: the stylesheet compiled,
 //                              hashed names, the API version stamped)
 //   /usernode-bridge/ …        the platform's page library, from this checkout
-//   /_homeroom/v1/t/…, /me     the table API (tables.js, a copy of the table service)
-//   /_homeroom/v1/live         live updates (live.js)
+//   /_homeroom/v1/t/…, /me     the production Rust table service
+//   /_homeroom/v1/live         the same service’s live stream
 //   /_homeroom/v1/f/<name>     the functions (functions.js, function-worker.js)
 //
 // The database is made with the platform's schema step (database.js) on a
-// local PostgreSQL (postgres.js) and used as the data service uses it
-// (data.js). Who is asking comes from `?as=<name>&role=<role>` or the
+// local PostgreSQL (postgres.js) and used through the production data service. Who is asking comes from `?as=<name>&role=<role>` or the
 // tests' headers (persona.js). Editing a file reloads what it touches:
 // dapp.json and migrations/ are applied as a new release, refused as the
 // build would refuse them.
@@ -27,10 +26,9 @@ const { buildFrontend } = require('../frontend-build');
 const { readProject } = require('./project');
 const { ensurePostgres } = require('./postgres');
 const { applyProject, databaseName, emptyTables, dropDatabase } = require('./database');
-const { DataService, serviceConfig } = require('./data');
-const { readTables, handleTable, ApiError, notFound, methodNotAllowed } = require('./tables');
+const { startRuntime } = require('./runtime');
+const { ApiError, notFound, methodNotAllowed } = require('./function-input');
 const { FunctionHost } = require('./functions');
-const { Live } = require('./live');
 const P = require('./persona');
 
 const PLATFORM_PUBLIC = path.join(__dirname, '..', '..', '..', 'public');
@@ -95,12 +93,12 @@ async function startDevHost({
   watch = false, persona = P.DEFAULT, strict = false, allowReset = false, log = () => {},
 } = {}) {
   const root = path.resolve(dir);
-  const live = new Live();
   const state = {
-    project: null, problems: [], tables: new Map(), data: null, functions: null, files: new Map(), spa: false, password: null,
+    project: null, problems: [], functions: null, files: new Map(), spa: false,
   };
   const pg = await ensurePostgres({ databaseUrl, version: postgresVersion, log: (t) => log('info', t) });
   const dbName = db || databaseName(root);
+  const runtime = await startRuntime({ serverUrl: pg.url, db: dbName, log });
 
   async function load() {
     const project = readProject(root, { appName });
@@ -116,8 +114,7 @@ async function startDevHost({
     }
     if (!problems.length) {
       try {
-        const applied = await applyProject({ serverUrl: pg.url, db: dbName, project });
-        state.password = applied.password;
+        const applied = await applyProject({ serverUrl: pg.url, db: dbName, project, password: runtime.password, runStatement: runtime.runStatement });
         for (const m of applied.secondYes) log('info', `On Homeroom this change needs a second person's Yes: ${m}`);
         if (applied.breaking.length) {
           const v = Number.isSafeInteger(project.manifest.apiVersion) ? project.manifest.apiVersion : 1;
@@ -136,29 +133,30 @@ async function startDevHost({
       log('error', new ProjectProblems(problems).message);
       return;
     }
-    if (state.functions) await state.functions.stop();
-    if (state.data) await state.data.close();
-    const connection = serviceConfig({ url: pg.url, db: dbName, password: state.password });
-    state.data = new DataService({ url: pg.url, db: dbName, password: state.password, onChange: () => live.signal() });
-    state.functions = new FunctionHost({ project, connection, onChange: () => live.signal(), log });
-    const loadErrors = await state.functions.start();
+    const previous = state.functions;
+    const next = new FunctionHost({ project, runtime, log });
+    let loadErrors;
+    try {
+      loadErrors = await next.start();
+      if (strict && loadErrors.length) throw new ProjectProblems(loadErrors.map(e => `functions/${e.name}.js did not load: ${e.message}`));
+    } catch (err) {
+      await next.stop();
+      throw err;
+    }
     for (const e of loadErrors) log('error', `functions/${e.name}.js did not load: ${e.message}`);
-    if (strict && loadErrors.length) throw new ProjectProblems(loadErrors.map((e) => `functions/${e.name}.js did not load: ${e.message}`));
-    state.tables = readTables(project.declarations);
+    state.functions = next;
+    runtime.publish(project);
     state.files = new Map(built.files.map((f) => [f.path, f]));
     state.spa = !!(project.manifest && project.manifest.frontend && project.manifest.frontend.spa === true);
     state.project = project;
     state.problems = [];
+    if (previous) await previous.stop({ drain: true });
   }
 
   async function api(req, res, url, kind) {
     const who = P.fromRequest(req, persona);
     if (kind === 'none') throw notFound('no such path');
-    if (kind === 'live') {
-      if (req.method !== 'GET') throw methodNotAllowed();
-      live.open(req, res);
-      return;
-    }
+    if (kind === 'live' && req.method !== 'GET') throw methodNotAllowed();
     const limit = routes.BODY_LIMITS[kind] ?? 0;
     const body = await readBody(req, limit);
     if (body === null) {
@@ -174,16 +172,21 @@ async function startDevHost({
       send(res, r.status, r.body);
       return;
     }
-    if (url.pathname === routes.ME_PATH) {
-      if (req.method !== 'GET' && req.method !== 'HEAD') throw methodNotAllowed();
-      send(res, 200, who.role === 'guest' ? 'null' : JSON.stringify({ id: who.id, username: who.username, role: who.role }));
-      return;
-    }
-    const r = await handleTable({
-      tables: state.tables, data: state.data, person: who, method: req.method,
-      rest: url.pathname.slice(routes.TABLES_PREFIX.length), query: url.search.slice(1), body, op,
+    const pass = kind === 'live' ? runtime.sign('watch', null, who) : runtime.sign('tables', state.project.declHash, who);
+    // Only forward the identity and operation issued here. Pipe the Rust
+    // response verbatim, including SSE, and cancel it when the browser goes.
+    const headers = { 'x-usernode-pass': pass, ...(op && { 'x-usernode-op': op }) };
+    const upstream = http.request(runtime.tablesUrl, { path: req.url, method: req.method, headers }, reply => {
+      res.writeHead(reply.statusCode, reply.headers);
+      res.flushHeaders();
+      reply.on('error', () => res.destroy());
+      reply.pipe(res);
     });
-    send(res, r.status, req.method === 'HEAD' ? '' : r.body);
+    res.once('close', () => upstream.destroy());
+    upstream.once('error', () => {
+      if (!res.headersSent && !res.destroyed) sendError(res, new ApiError(503, 'unavailable', 'The table service is unavailable', { retryAfter: 1 }));
+    });
+    upstream.end(body);
   }
 
   function platformAsset(res, pathname) {
@@ -267,14 +270,21 @@ async function startDevHost({
     frontendFile(req, res, url);
   }
 
-  await load();
   const server = http.createServer((req, res) => {
     handle(req, res).catch((err) => {
       log('error', String(err && err.stack ? err.stack : err));
       if (!res.headersSent) send(res, 500, JSON.stringify({ error: { code: 'internal', message: 'the request failed' } }));
     });
   });
-  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve); });
+  try {
+    await load();
+    await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve); });
+  } catch (err) {
+    await state.functions?.stop();
+    await runtime.close();
+    if (allowReset) await dropDatabase({ serverUrl: pg.url, db: dbName }).catch(() => {});
+    throw err;
+  }
   const address = server.address();
   const url = `http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${address.port}`;
 
@@ -284,8 +294,8 @@ async function startDevHost({
     return reloading;
   };
   let watcher = null;
+  let timer = null;
   if (watch) {
-    let timer = null;
     watcher = fs.watch(root, { recursive: true }, (_event, name) => {
       const rel = String(name || '').split(path.sep).join('/');
       if (!rel || /(^|\/)(node_modules|\.git|\.homeroom)(\/|$)/.test(rel) || rel === 'public/tailwind.css') return;
@@ -306,10 +316,11 @@ async function startDevHost({
     reset: () => emptyTables({ serverUrl: pg.url, db: dbName }),
     async close({ drop = false } = {}) {
       if (watcher) watcher.close();
-      live.close();
+      clearTimeout(timer);
+      await reloading;
       await new Promise((resolve) => { server.close(() => resolve()); server.closeAllConnections?.(); });
       if (state.functions) await state.functions.stop();
-      if (state.data) await state.data.close();
+      await runtime.close();
       if (drop) await dropDatabase({ serverUrl: pg.url, db: dbName });
     },
   };
