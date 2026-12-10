@@ -1319,6 +1319,46 @@
     "text": "On, the sidebar stays beside an app you open, and the sidebar button at the top left hides it. Off, an app takes the whole window and has a close button instead.",
     "description": "Explanation under the \"Keep sidebar open in apps\" switch in Settings. \"Off\" and \"On\" are the two positions of that switch."
   },
+  "accessibility.preview.title": {
+    "text": "Preview",
+    "description": "Heading of the first part of Settings > Accessibility: a sample of Homeroom drawn with the choices on this page."
+  },
+  "accessibility.preview.intro": {
+    "text": "A sample of how Homeroom looks with the choices below. They apply everywhere as soon as you pick them.",
+    "description": "Line under the Preview heading in Settings > Accessibility."
+  },
+  "accessibility.preview.sampleTitle": {
+    "text": "Weekend garden club",
+    "description": "Made-up name of a project, the title of the sample row in the Preview of Settings > Accessibility. Only a picture of a row: nothing happens when it is pressed."
+  },
+  "accessibility.preview.sampleText": {
+    "text": "Three people voted on the new watering plan today.",
+    "description": "Made-up line under the sample row's title in the Preview of Settings > Accessibility."
+  },
+  "accessibility.preview.sampleTag": {
+    "text": "Going live",
+    "description": "Made-up status on the sample row in the Preview of Settings > Accessibility, drawn with a turning mark that stops when motion is reduced."
+  },
+  "accessibility.preview.summary.size": {
+    "text": "Text size: {{percent}}%.",
+    "description": "First sentence of the line under the Preview in Settings > Accessibility, saying the text size it shows. {{percent}} is a whole number from 100 to 150, where 100 is the normal size."
+  },
+  "accessibility.preview.summary.contrastOn": {
+    "text": "High contrast is on.",
+    "description": "Sentence of the line under the Preview in Settings > Accessibility, when the High contrast switch is on."
+  },
+  "accessibility.preview.summary.contrastOff": {
+    "text": "High contrast is off.",
+    "description": "Sentence of the line under the Preview in Settings > Accessibility, when the High contrast switch is off."
+  },
+  "accessibility.preview.summary.motionPlays": {
+    "text": "Motion plays.",
+    "description": "Last sentence of the line under the Preview in Settings > Accessibility, when animations play."
+  },
+  "accessibility.preview.summary.motionReduced": {
+    "text": "Motion is reduced, so moving things stay still.",
+    "description": "Last sentence of the line under the Preview in Settings > Accessibility, when Reduce motion or the device's own setting stills animations."
+  },
   "accessibility.textSize.title": {
     "text": "Text size",
     "description": "Heading of the Text size part of Settings > Accessibility."

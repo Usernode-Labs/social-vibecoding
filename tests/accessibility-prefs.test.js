@@ -363,3 +363,42 @@ test('the project page is the main landmark, like every other screen', () => {
   assert.match(root[0], /role="main"/);
   assert.equal((html.match(/role="main"|<main\b/g) || []).length, 1, 'and holds no second one');
 });
+
+// ── The Preview (#6510) ──────────────────────────────────────────────────
+
+test('the pane opens on a Preview drawn with the shell\'s own row and tag', () => {
+  const html = renderComponent(
+    'frontend/src/features/settings/sections/accessibility.tsx',
+    'AccessibilitySection',
+  );
+  const at = html.indexOf('id="settings-accessibility-preview"');
+  assert.ok(at > 0, 'the Preview renders');
+  assert.ok(at < html.indexOf('id="settings-text-size-track"'), 'above Text size');
+  const card = html.slice(at, html.indexOf('id="settings-text-size-track"'));
+  assert.ok(card.includes(message('settings:accessibility.preview.title')));
+  // The sample is the shared row and tag, so the root attributes restyle it.
+  assert.match(card, /class="ui-glist[^"]*"[^>]*aria-hidden="true"/, 'the sample is for the eye only');
+  assert.match(card, /class="ui-lrow /);
+  assert.ok(card.includes(message('settings:accessibility.preview.sampleTitle')));
+  assert.match(card, /data-state-tag="working"[\s\S]*dc-status-spinner-arc/,
+    'its tag turns, as the mark reduce motion stills does');
+  assert.doesNotMatch(card, /<(button|a|input)\b/, 'nothing in it can be pressed');
+  // The first render says nothing: the settings are read in an effect.
+  assert.match(card, /<p id="settings-accessibility-preview-summary"[^>]*aria-live="polite"[^>]*><\/p>/,
+    'the summary is empty in the prerender');
+});
+
+test('the Preview reads every setting it describes and follows each change', () => {
+  const src = sectionSrc();
+  const fn = src.slice(src.indexOf('function PreviewCard'), src.indexOf('function HighContrastRow'));
+  for (const read of ['getTextSize', 'getContrast', 'reducedMotion()', 'Display?.onChange?.(sync)',
+    'onReducedMotionChange(sync)', "useWindowEvent('usernode:settings-section', sync)"]) {
+    assert.ok(fn.includes(read), `the Preview uses ${read}`);
+  }
+  assert.doesNotMatch(fn, /set(TextSize|Contrast|Motion)\(/, 'it sets nothing');
+  for (const id of ['title', 'intro', 'sampleTitle', 'sampleText', 'sampleTag', 'summary.size',
+    'summary.contrastOn', 'summary.contrastOff', 'summary.motionPlays', 'summary.motionReduced']) {
+    assert.ok(message(`settings:accessibility.preview.${id}`), `preview.${id} resolves`);
+  }
+  assert.equal(message('settings:accessibility.preview.summary.size'), 'Text size: {{percent}}%.');
+});
