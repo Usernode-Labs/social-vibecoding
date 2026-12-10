@@ -111,8 +111,13 @@ const FOCUS = 'outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent)]
  * The row's own button. Its hover and press are the row's fill; its pill
  * (`group`) answers both, so the pill reads as the button it is. Complete
  * literals: Tailwind's extractor reads source text.
+ *
+ * 10 Dec 2026 (request #7628): STRIPE_ROW below, every second row in a band
+ * on a very soft tint, so the eye can follow one row across to its pill or
+ * status. It is the same literal as ROW plus that wash.
  */
 const ROW = `group relative flex min-h-[44px] w-full min-w-0 items-center gap-3 rounded-xl px-3 py-2 text-start hover:bg-zinc-900/[0.035] active:bg-zinc-900/[0.06] dark:hover:bg-white/[0.05] dark:active:bg-white/[0.08] ${FOCUS}`;
+const STRIPE_ROW = `group relative flex min-h-[44px] w-full min-w-0 items-center gap-3 rounded-xl px-3 py-2 text-start bg-zinc-900/[0.02] dark:bg-white/[0.03] hover:bg-zinc-900/[0.035] active:bg-zinc-900/[0.06] dark:hover:bg-white/[0.05] dark:active:bg-white/[0.08] ${FOCUS}`;
 // Where you are: the row whose thread is in the column, on the lit tint.
 const LIT_ROW = `group relative flex min-h-[44px] w-full min-w-0 items-center gap-3 rounded-xl px-3 py-2 text-start bg-[color:var(--lit-tint)] text-[color:var(--lit-ink)] ${FOCUS}`;
 // A row with its ⋯: lit whole, the ⋯ inside the tint (phone review #140).
@@ -180,7 +185,7 @@ function RowTile({ app, pic, glyph }: { app: AiApp | null; pic?: RowPicture | nu
   );
 }
 
-function RowButton({ line, inLitRow = false }: { line: Line; inLitRow?: boolean }): ReactNode {
+function RowButton({ line, inLitRow = false, striped = false }: { line: Line; inLitRow?: boolean; striped?: boolean }): ReactNode {
   const t = useMessages('messages');
   // #6421: a thread that holds several requests says how many after its title.
   const many = Number(line.requests) > 1;
@@ -197,7 +202,8 @@ function RowButton({ line, inLitRow = false }: { line: Line; inLitRow?: boolean 
   return (
     <button
       type="button"
-      className={line.lit ? (inLitRow ? LIT_INK_ROW : LIT_ROW) : line.closes ? CLOSE_ROW : ROW}
+      className={line.lit ? (inLitRow ? LIT_INK_ROW : LIT_ROW) : line.closes ? CLOSE_ROW : striped ? STRIPE_ROW : ROW}
+      data-ai-striped={!line.lit && !line.closes && striped ? '' : undefined}
       onClick={line.open}
       title={tooltip}
       data-ai-line={line.kind}
@@ -273,7 +279,7 @@ const ROW_ACTION = `inline-flex min-h-[44px] md:min-h-[36px] shrink-0 items-cent
  * with its own `action` (an archived Done row's Unarchive, #7377) has that
  * button there instead, outside the ⋯'s room so a phone keeps it.
  */
-export function Row({ line }: { line: Line }): ReactNode {
+export function Row({ line, striped = false }: { line: Line; striped?: boolean }): ReactNode {
   const t = useMessages('messages');
   const done = line.done;
   const dismiss = line.dismiss;
@@ -299,7 +305,7 @@ export function Row({ line }: { line: Line }): ReactNode {
   const whole = !!line.lit && (!!done || !!dismiss || !!action);
   return (
     <div className={whole ? LIT_ROW_WHOLE : 'flex min-w-0 items-center'} data-ai-row="" data-ai-line-done={done ? '' : undefined}>
-      <div className="min-w-0 flex-1"><RowButton line={line} inLitRow={whole} /></div>
+      <div className="min-w-0 flex-1"><RowButton line={line} inLitRow={whole} striped={striped} /></div>
       {dismiss ? (
         <button
           type="button"
@@ -424,13 +430,13 @@ function NewLine({ since }: { since: string }): ReactNode {
 }
 
 /** Rows, with the band's line before `before` (./visit.ts lineBefore) when it is one of them. */
-function RowsWithLine({ lines, before, since }: { lines: Line[]; before: string | null; since: string }): ReactNode {
+function RowsWithLine({ lines, before, since, from = 0 }: { lines: Line[]; before: string | null; since: string; from?: number }): ReactNode {
   return (
     <>
-      {lines.map((line) => (
+      {lines.map((line, i) => (
         <Fragment key={line.key}>
           {before && since && line.key === before ? <NewLine since={since} /> : null}
-          <Row line={line} />
+          <Row line={line} striped={(from + i) % 2 === 1} />
         </Fragment>
       ))}
     </>
@@ -474,10 +480,10 @@ export function BandRows({ lines, first, since = '', lift = true, more = null }:
   const further = !!more && (!hidden || open);
   return (
     <>
-      <RowsWithLine lines={visible} before={before} since={since} />
+      <RowsWithLine lines={visible} before={before} since={since} from={0} />
       {further ? (
         <>
-          {hidden ? <RowsWithLine lines={folded} before={before} since={since} /> : null}
+          {hidden ? <RowsWithLine lines={folded} before={before} since={since} from={visible.length} /> : null}
           <button
             type="button"
             className={MORE}
@@ -499,7 +505,7 @@ export function BandRows({ lines, first, since = '', lift = true, more = null }:
           data-ai-group-rest=""
         >
           <div className={FOLD_CLIP}>
-            <RowsWithLine lines={folded} before={before} since={since} />
+            <RowsWithLine lines={folded} before={before} since={since} from={visible.length} />
           </div>
         </div>
       ) : null}
