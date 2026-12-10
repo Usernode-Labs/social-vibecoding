@@ -92,8 +92,11 @@ test('Fix it in the thread: the change\'s own box as it is, a request\'s box sen
 test('where Fix it writes in the thread, the quiet button under the change is the private way instead', () => {
   const button = read('frontend/src/features/dev-board/topic/work-with-bot.tsx');
   assert.match(button, /: instead \? t\('project:topic\.change\.gate\.fixPrivately'\)\s*: voting \? t\('project:topic\.workWithBot\.suggest'\) : t\('project:topic\.workWithBot\.ask'\)\}/);
-  assert.match(read('frontend/src/features/dev-board/topic/change-head.tsx'), /instead=\{!!v\.testing\.fix\?\.inThread\}/);
-  assert.match(read('frontend/src/features/dev-board/topic/thread-changes.tsx'), /instead=\{!!view\?\.v\.testing\?\.fix\?\.inThread\}/);
+  // 10 Dec 2026: a row of the page's ⋯ where the status card is the one
+  // place to vote, with the same words (useWorkWithBotRow).
+  assert.match(button, /label: instead \? t\('project:topic\.change\.gate\.fixPrivately'\)\s*: voting \? t\('project:topic\.workWithBot\.suggest'\) : t\('project:topic\.workWithBot\.ask'\),/);
+  assert.match(read('frontend/src/features/dev-board/topic/change-head.tsx'), /instead: !!v\.testing\.fix\?\.inThread,/);
+  assert.match(read('frontend/src/features/dev-board/topic/thread-changes.tsx'), /instead: !!view\?\.v\.testing\?\.fix\?\.inThread,/);
 });
 
 test('the router holds the flag for the page before it rewrites the route without it', () => {

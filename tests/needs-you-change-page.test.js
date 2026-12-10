@@ -90,6 +90,29 @@ const render = (av, item, kind = 'proposal') => {
   return { v, page, details, html: page + details };
 };
 
+// 10 Dec 2026 (one place to vote): the status card over the reply box is
+// where a change is voted on and acted on, and the vote panel that sat under
+// its summary is gone. The page portals the card into a host the shell draws
+// (#gc-thread-status), which a render on its own does not have, so the card
+// is built here as change-head.tsx ChangeThreadHead builds it: the same
+// parts, the same model and the same buttons.
+const statusCard = (av, item, kind = 'proposal', viewer = { signedIn: true, member: true }) => {
+  const parts = loadTsx('frontend/src/features/dev-board/topic/status-parts.tsx');
+  const model = loadTsx('frontend/src/features/dev-board/topic/status-card-model.ts');
+  const { panelDetail } = loadTsx('frontend/src/features/dev-board/topic/change-head.tsx');
+  const { StatusCard } = loadTsx('frontend/src/features/dev-board/topic/status-card.tsx');
+  const t = av._topicViewFor(kind, item);
+  const v = t.body.thread;
+  const p = parts.changePartsOf(item.id, t.card, v);
+  const view = model.statusView({
+    kind: 'change', row: v.work || null, phase: p.phase, fix: p.fix, tally: p.tally, myVote: p.mine,
+    detail: panelDetail(v, p.phase, { myVote: p.mine }), viewer,
+    can: { ...parts.changeCan(p, { onRequestPage: false }), takeBack: !!(p.yes && p.mine) },
+  });
+  const buttons = parts.changeButtons(p, { slug: 'example', open: () => {} });
+  return { view, ids: view.actions.map((a) => `${a.primary ? '*' : ''}${a.id}`), html: renderToHtml(createElement(StatusCard, { view, buttons })) };
+};
+
 test('the page is the thread’s root post, the steps are in Details, and nothing the old shape had (#4455)', () => {
   const av = context();
   const { html, page, details } = render(av, PR);
@@ -230,9 +253,13 @@ test('D1: a first version\'s Votes card says it goes live without a vote, and as
   // Once it is live it reads as any merged change, and a later change of
   // the bot's asks for its vote as before.
   assert.equal(av._topicViewFor('proposal', { ...first, status: 'merged', merged_at: '2026-10-13T00:00:00Z' }).body.thread.votes.figure, 'Voted in');
-  const later = render(av, { ...first, first_version: false, votes_required: 1 });
+  assert.doesNotMatch(statusCard(av, first).html, /data-status-act="(?:approve|askChanges)"/, 'and its status card asks for no vote either');
+  const laterItem = { ...first, first_version: false, votes_required: 1 };
+  const later = render(av, laterItem);
   assert.equal(later.v.body.thread.votes.figure, 'Needs 1 more yes');
-  assert.match(later.page, /dev-vote-btn/);
+  // The vote is the status card's (10 Dec 2026), the one place to vote.
+  assert.doesNotMatch(later.page, /dev-vote-btn/);
+  assert.match(statusCard(av, laterItem).html, /data-status-act="approve"/);
 });
 
 // Flat 4B Chores, 5 Oct 2026: the first version (PR 3) was up for a vote
@@ -398,17 +425,29 @@ test('a stale flag without any saved summary points to the current description',
   assert.doesNotMatch(render(av, PR).page, /data-topic-part="description"/);
 });
 
-test('Vote is the Votes card’s button and Preview the Testing card’s; everything else is the sheet’s ⋯ (#4455)', () => {
+test('the vote and the preview are the status card’s; everything else is the sheet’s ⋯ (#4455; one place to vote, 10 Dec 2026)', () => {
   const av = context();
   const { v, page } = render(av, PR);
   const votes = page.slice(page.indexOf('data-change-gate="votes"'), page.indexOf('data-change-gate="testing"'));
-  const testing = page.slice(page.indexOf('data-change-gate="testing"'));
   // Under the card look (thread-card.tsx) the two cards are put away in the
-  // layer their steps open, and the card's foot holds their buttons, once
-  // each: Preview, then Vote.
+  // layer their steps open. 10 Dec 2026: the vote panel that held their
+  // buttons under the summary is gone; the status card over the reply box
+  // is the one place to vote, with Try it for the preview.
   assert.doesNotMatch(votes, /dev-vote-btn|dev-change-gate-act/, 'put away, the Votes card carries no button');
-  assert.match(testing, /<div class="dev-thread-foot-acts">(?:(?!<\/div>)[\s\S])*<button type="button" class="gc-vote-btn gc-vote-btn-preview" aria-label="Open preview"(?:(?!<\/div>)[\s\S])*<button type="button" class="dev-vote-btn"/);
-  assert.equal((page.match(/class="dev-vote-btn"/g) || []).length, 1, 'one Vote on the page');
+  assert.doesNotMatch(page, /dev-thread-foot|class="dev-vote-btn"|gc-vote-btn-preview/, 'no vote panel under the summary');
+  const card = statusCard(av, PR);
+  assert.deepEqual(card.ids, ['*approve', 'askChanges', 'tryIt'], 'Approve first, then Ask for changes, then Try it');
+  assert.match(card.html, /<span class="contents" data-status-act="approve" data-status-primary=""><button[^>]*class="dev-request-primary"[^>]*data-vote-face="yes"/);
+  assert.match(card.html, /<span class="contents" data-status-act="askChanges"><button[^>]*class="gc-vote-btn"[^>]*data-vote-face="no"/);
+  assert.match(card.html, /<button type="button" class="gc-vote-btn" data-act="swapToStagingForSession" data-status-act="tryIt">Try it<\/button>/);
+  // What the panel said of the vote is the card's detail line.
+  assert.match(card.html, /<p class="dev-status-detail" data-status-detail="">[^<]*You haven’t voted[^<]*<\/p>/);
+  // Its preview still being built: Try it is the disabled pill the panel drew
+  // (the declared check "Imported proposal mid-build shows the Preview
+  // building pill" selects on it).
+  const building = statusCard(av, { ...PR, staging_url: null, staging_building: true, check_state: 'pending' });
+  assert.ok(building.ids.includes('tryIt'), building.ids.join());
+  assert.match(building.html, /<span class="contents" data-status-act="tryIt"><button type="button" class="gc-vote-btn gc-vote-btn-building gc-checks-running-badge" disabled=""[^>]*>[\s\S]*?Preview building…<\/button><\/span>/);
   assert.doesNotMatch(page, /gc-explore-chat-btn|>Share<|gc-card-actions/, 'no action band');
   const menu = av._cardMenuItems(v.card.rail.menuKey).map((a) => a.label);
   for (const row of ['Details', 'Explore in a coding agent', 'Share to…', 'View PR on GitHub']) {
@@ -572,14 +611,22 @@ test('a failed run says what went wrong in plain words, and offers its author Fi
   const { page, details } = render(own, FAILED);
   const testing = unescape(page.slice(page.indexOf('data-change-gate="testing"')));
   // Under the card look the Testing card is put away in the layer its step
-  // opens, with the re-run and Preview. 17 Nov 2026: the card's foot says the
-  // failure plainly and offers See what failed, then the one action that
-  // moves it on, Fix it (the foot had four buttons and a red paragraph).
-  assert.match(testing, /<div class="dev-thread-foot-acts"><button[^>]*data-thread-foot-see="checks"[^>]*>See what failed<\/button>(?:<[^>]*data-vote-btn[^>]*>[\s\S]*?)?<span class="contents" data-thread-foot-next=""><button type="button" class="gc-vote-btn gc-vote-btn-accent" data-change-fix-checks="4090">Fix it<\/button><\/span><\/div>/);
-  assert.match(testing, /<div class="dev-thread-foot" data-thread-foot="failed" data-thread-foot-tone="bad" role="group"><div class="dev-thread-foot-st" role="status"><b class="dev-thread-foot-head">Tests failed<\/b>/);
+  // opens, with the re-run and Preview. 17 Nov 2026: the card's foot said the
+  // failure plainly and offered See what failed, then the one action that
+  // moves it on, Fix it. 10 Dec 2026: the status card over the reply box is
+  // the one place for them, and the foot under the summary is gone.
+  assert.doesNotMatch(page, /dev-thread-foot/);
+  const status = statusCard(own, FAILED);
+  assert.equal(status.view.key, 'waitingFix');
+  assert.equal(status.ids[0], '*fix', 'Fix it is its main button');
+  assert.ok(status.ids.includes('seeFailed'));
+  assert.ok(!status.ids.includes('rerun'), 'with Fix it, the re-run waits in the layer See what failed opens');
+  assert.match(status.html, /<span class="contents" data-status-act="fix" data-status-primary=""><button type="button" class="dev-request-primary" data-change-fix-checks="4090">Fix it<\/button><\/span>/);
+  assert.match(unescape(status.html), /<p class="dev-status-detail" data-status-detail="">Found a problem · [^<]*One of this change’s tests failed\.<\/p>/, 'what failed, as the foot said it');
+  assert.doesNotMatch(status.html, /castRecheck/);
   assert.doesNotMatch(testing.slice(0, testing.indexOf('dev-change-gate-why')), /castRecheck/);
   assert.match(testing, /<p class="dev-change-gate-why" data-change-gate-why="own-words">One of this change’s tests failed\. The test “every message the server can send has a Spanish wording” failed with: Spanish for: Pick a date, or choose I don't remember\.<\/p>/);
-  assert.doesNotMatch(testing.slice(0, testing.indexOf('dev-thread-foot')), /dev-change-gate-fix/, 'the card offers them itself only once its layer is open');
+  assert.doesNotMatch(testing, /dev-change-gate-fix/, 'the card offers them itself only once its layer is open');
   assert.match(testing, /<p class="dev-change-gate-note">Fix it opens your chat with Homeroom bot about this change, where you can ask it to fix what failed\. <button type="button" class="dev-change-gate-link">See what failed<\/button><\/p>/);
 
   // Details › Checks: the app's own tests by what they are, the test that
@@ -614,8 +661,9 @@ test('Fix it on a change made in a coding tool writes a ready message to Homeroo
   const { page } = render(own, item);
   const testing = unescape(page.slice(page.indexOf('data-change-gate="testing"')));
   assert.match(testing, new RegExp(`<p class="dev-change-gate-note">${message('project:topic.change.gate.fixNoteThread').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} <button type="button" class="dev-change-gate-link">See what failed</button></p>`));
-  // The same Fix it button the declared checks select on.
-  assert.match(testing, /<button type="button" class="gc-vote-btn gc-vote-btn-accent" data-change-fix-checks="4090">Fix it<\/button>/);
+  // The same Fix it button the declared checks select on, the status card's
+  // main one now (10 Dec 2026).
+  assert.match(statusCard(own, item).html, /<span class="contents" data-status-act="fix" data-status-primary=""><button type="button" class="dev-request-primary" data-change-fix-checks="4090">Fix it<\/button><\/span>/);
 
   const { fixMessage, withFixMessage } = loadTsx('frontend/src/features/dev-board/topic/failed-checks.ts');
   const t = (id, values = {}) => message(id).replace(/\{\{(\w+)\}\}/g, (_, k) => String(values[k]));
@@ -713,7 +761,9 @@ test('#6234: the card of a change the bot is fixing says so, and its re-run is d
   const testing = page.slice(page.indexOf('data-change-gate="testing"'));
   assert.match(testing, /^data-change-gate="testing" data-done="false" data-tone="muted" data-change-bot-fix="fixing"/);
   assert.match(testing, /<span class="dev-change-gate-figure" title="Fixing">Fixing<\/span>/);
-  assert.match(testing, /<button class="gc-vote-btn gc-vote-btn-accent" disabled="" title="Homeroom bot is fixing this\. Re-running now would restart its fix\.">Re-run checks<\/button>/);
+  // The re-run, disabled with its reason, is the status card's (10 Dec 2026).
+  const fixingCard = statusCard(admin, botChange({ state: 'fixing', since, reason: null }));
+  assert.match(fixingCard.html, /<span class="contents" data-status-act="rerun"><button class="gc-vote-btn" disabled="" title="Homeroom bot is fixing this\. Re-running now would restart its fix\.">Re-run checks<\/button><\/span>/);
   assert.match(testing, /<p class="dev-change-gate-note">Homeroom bot is fixing this, started 10 min ago\. Re-running the checks now would restart its fix\. <button type="button" class="dev-change-gate-link">See what failed<\/button><\/p>/);
   assert.doesNotMatch(testing, /Its author needs to fix this/);
   // Given up: who takes it from here, on the red card, with a live re-run.
@@ -721,12 +771,13 @@ test('#6234: the card of a change the bot is fixing says so, and its re-run is d
   const handedCard = handed.slice(handed.indexOf('data-change-gate="testing"'));
   assert.match(handedCard, /^data-change-gate="testing" data-done="false" data-tone="bad" data-change-bot-fix="handed_off"/);
   assert.match(handedCard, /<p class="dev-change-gate-note">Homeroom bot couldn’t fix this on its own\. The person who asked for it, or any member of this project, can take it from here\. <button/);
-  assert.match(handedCard, /<button class="gc-vote-btn gc-vote-btn-accent" title="[^"]*" data-act="castRecheck">Re-run checks<\/button>/);
+  assert.match(statusCard(admin, botChange({ state: 'handed_off', since: null, reason: null })).html, /<span class="contents" data-status-act="rerun"><button class="gc-vote-btn" title="[^"]*" data-act="castRecheck">Re-run checks<\/button><\/span>/);
   // A member, who could not: the same line without the re-run's sentence, and no button.
   const member = unescape(render(context(), botChange({ state: 'fixing', since, reason: null })).page);
   const memberCard = member.slice(member.indexOf('data-change-gate="testing"'));
   assert.match(memberCard, /<p class="dev-change-gate-note">Homeroom bot is fixing this, started 10 min ago\. <button type="button" class="dev-change-gate-link">See what failed<\/button><\/p>/);
   assert.doesNotMatch(memberCard, /Re-run checks/);
+  assert.doesNotMatch(statusCard(context(), botChange({ state: 'fixing', since, reason: null })).html, /Re-run checks|data-status-act="rerun"/);
   // A person's failed change, and the bot's with nothing recorded: as before.
   assert.doesNotMatch(unescape(render(admin, FAILED).page), /data-change-bot-fix/);
   assert.doesNotMatch(unescape(render(admin, botChange(null)).page), /data-change-bot-fix/);
@@ -1061,9 +1112,13 @@ test('before review the page is the same shape: not up for a vote yet, and the s
     ['github', 'pending', 'Merge', null],
   ]);
   assert.doesNotMatch(html, /Where it stands|dev-ledger-text/);
-  // The one Submit for review is the Votes card's button; the step does not repeat it.
-  assert.equal((html.match(/>Submit for review</g) || []).length, 1);
-  assert.match(page.slice(page.indexOf('data-change-gate="votes"')), /^[^]*?data-act="runChangeAction">Submit for review</);
+  // The one Submit for review is the status card's (10 Dec 2026: the vote
+  // panel that held it is gone); the step does not repeat it.
+  assert.equal((html.match(/>Submit for review</g) || []).length, 0);
+  const draftCard = statusCard(av, mine, 'session');
+  assert.ok(draftCard.ids.includes('propose'));
+  assert.equal((draftCard.html.match(/>Submit for review</g) || []).length, 1);
+  assert.match(draftCard.html, /<span class="contents" data-status-act="propose"><button class="gc-vote-btn"[^>]*data-act="runChangeAction">Submit for review<\/button><\/span>/);
   // The spec stands in for the technical half, behind the ⋯ row.
   const menu = av._cardMenuItems(v.card.rail.menuKey).map((a) => a.label);
   assert.ok(menu.includes('Details'));
@@ -1652,7 +1707,8 @@ test('#6807: a change waiting on a fix for the check it fails on says so, and ke
   // The tests did fail, so the card says so, red, and the bot is on it.
   assert.match(testing, /^data-change-gate="testing" data-done="false" data-tone="bad" data-change-bot-fix="fixing"/);
   assert.ok(testing.includes(note));
-  // A re-run cannot undo a fix that lives in another request: it stays on offer.
-  assert.match(testing, /<button class="gc-vote-btn gc-vote-btn-accent" title="[^"]*" data-act="castRecheck">Re-run checks<\/button>/);
+  // A re-run cannot undo a fix that lives in another request: it stays on
+  // offer, on the status card (10 Dec 2026).
+  assert.match(statusCard(admin, botChange(flaky)).html, /<span class="contents" data-status-act="rerun"><button class="gc-vote-btn" title="[^"]*" data-act="castRecheck">Re-run checks<\/button><\/span>/);
   assert.doesNotMatch(testing, /Its author needs to fix this/);
 });

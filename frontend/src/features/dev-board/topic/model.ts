@@ -790,6 +790,8 @@ export type GithubFailedCheck = { name: string; url: string | null; findings: st
 
 /** #4455: what a change's page says about the change itself, as the thread's root post. */
 export interface ChangeThreadView {
+  /** 10 Dec 2026: the viewer owns the change's session (AppView._changeThreadView), for the status card's Stop. */
+  mine?: boolean;
   /** The pull request's number, for "Change #N"; null before it has one. */
   number: number | null;
   /**

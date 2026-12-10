@@ -550,7 +550,13 @@ test('full card has one submission, one preview, contextual recovery and an inde
   assert.ok(compactMenu.some((a) => a.label === 'View checks'));
   const { ChangeDetail } = loadTsx('frontend/src/features/dev-board/topic/topic-head.tsx');
   const html = renderToHtml(createElement(ChangeDetail, { ...v, item }));
-  assert.equal((html.match(/>Submit for review</g) || []).length, 1);
+  // 10 Dec 2026 (one place to vote): its one Submit for review is the
+  // status card's over the reply box, from the same spec, not the page's.
+  assert.equal((html.match(/>Submit for review</g) || []).length, 0);
+  const { changePartsOf, changeCan } = loadTsx('frontend/src/features/dev-board/topic/status-parts.tsx');
+  const parts = changePartsOf(item.id, v.card, v.body.thread);
+  assert.equal(parts.propose.label, 'Submit for review');
+  assert.equal(changeCan(parts, { onRequestPage: false }).propose, true);
   assert.equal(menu.filter((a) => a.label === 'Continue building').length, 0, 'no Build door: the dev chat it opened is retired');
   assert.doesNotMatch(html, /dev-topic-gh/);
 });

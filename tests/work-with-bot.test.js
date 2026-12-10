@@ -311,22 +311,33 @@ test('a change gets the quiet version: under its cards, on its request\'s page a
   // summary, before and after, Votes and Testing cards); not inside a
   // ballot's fold, where the ballot is what asks something. #6392: its vote
   // lines pick the words, and the bot building or fixing it leaves it out.
-  assert.match(changes, /const workWithBot = \(\s*<WorkWithBotButton\s+slug=\{pageSlug\(\)\}\s+number=\{item\.number\}\s+voting=\{!!view\?\.v\.votes\.facts\?\.length\}\s+botAtWork=\{changeBotAtWork\(item, view\)\}\s+instead=\{!!view\?\.v\.testing\?\.fix\?\.inThread\}\s*\/>\s*\);/);
-  // Under the card look a change with a foot carries it at the foot's end,
-  // inside the band; otherwise it is the last thing in the change's section.
-  assert.match(changes, /<ChangeBody item=\{item\} view=\{view\} plan=\{plan\} request=\{request\} tail=\{footed \? workWithBot : null\} covered=\{thread\.card && sole && !!thread\.covers\} row=\{sole \? thread\.row \|\| null : null\} \/>\s*\{footed \? null : workWithBot\}/);
+  assert.match(changes, /const privately = \{\s*slug: pageSlug\(\),\s*number: item\.number,\s*voting: !!view\?\.v\.votes\.facts\?\.length,\s*botAtWork: changeBotAtWork\(item, view\),\s*instead: !!view\?\.v\.testing\?\.fix\?\.inThread,\s*\};/);
+  // 10 Dec 2026 (one place to vote): the request's one change, which the
+  // status card speaks for, has no foot, so the same press is a row of the
+  // page's ⋯; any other change keeps the button, at its foot's end under the
+  // card look, else the last thing in its section.
+  assert.match(changes, /const carded = leads && thread\.carded === item\.id;[\s\S]*?useWorkWithBotRow\(carded \? thread\.menu : null, privately\);\s*const workWithBot = carded \? null : <WorkWithBotButton \{\.\.\.privately\} \/>;/);
+  assert.match(changes, /<ChangeBody item=\{item\} view=\{view\} plan=\{plan\} request=\{request\} tail=\{footed \? workWithBot : null\} covered=\{thread\.card && sole && !!thread\.covers\} row=\{sole \? thread\.row \|\| null : null\} carded=\{carded\} \/>\s*\{footed \? null : workWithBot\}/);
   // `botAtWork` is the bot still building it, or fixing or about to fix its
   // failing checks; a fix it handed back, stopped or found to be the
   // platform's is not the bot at work.
   assert.match(changes, /function changeBotAtWork\(item: ThreadItem, view: ChangeView \| null\): boolean \{\s*if \(item\.byBot && item\.state === 'underway' && !item\.ready\) return true;\s*const fix = view\?\.v\.testing\.botFix;\s*return fix === 'fixing' \|\| fix === 'queued';\s*\}/);
+  // The request's page names the change its status card speaks for: its one
+  // change, while no vote to close it is open.
+  assert.match(read('frontend/src/features/dev-board/topic/request-head.tsx'), /const cardedId = layout\.changes\.length === 1 && !\(layout\.close && layout\.close\.status === 'open'\) \? layout\.changes\[0\]\.id : null;/);
+  // The request's ⋯ shows for a signed-in viewer of a request with one change.
+  assert.match(read('frontend/src/features/dev-board/topic/request-head.tsx'), /const threadMenu = ownAgent \|\| !!threadRead\.data\?\.follow \|\| \(signedIn && layout\.changes\.length === 1\);/);
   const page = read('frontend/src/features/dev-board/topic/change-head.tsx');
-  // The root post ends in its foot (thread-card.tsx), so the button is the
-  // last thing in the post.
-  assert.match(page, /const workWithBot = \(\s*<WorkWithBotButton\s+slug=\{slug\}\s+number=\{v\.number\}\s+voting=\{!!v\.votes\.facts\?\.length\}\s+botAtWork=\{v\.testing\.botFix === 'fixing' \|\| v\.testing\.botFix === 'queued'\}\s+instead=\{!!v\.testing\.fix\?\.inThread\}\s*\/>\s*\);/,
+  // The change's own page: a row of its ⋯, with the same two signals, and
+  // no button and no foot on the page.
+  assert.match(page, /useWorkWithBotRow\(menuKey, \{\s*slug,\s*number: v\.number,\s*voting: !!v\.votes\.facts\?\.length,\s*botAtWork: v\.testing\.botFix === 'fixing' \|\| v\.testing\.botFix === 'queued',\s*instead: !!v\.testing\.fix\?\.inThread,\s*\}\);/,
     'the change page\'s own, with the same two signals');
-  // In the foot (thread-card.test.js), the card's last thing, and nowhere else.
-  assert.match(page, /<ChangeFoot id=\{id\} card=\{card\} v=\{v\} page=\{page\} tail=\{workWithBot\} \/>/);
-  assert.doesNotMatch(page, /[^=]\{workWithBot\}/);
+  assert.doesNotMatch(page, /<WorkWithBotButton|<ChangeFoot /);
+  // The row's words and its icon, and none while the bot is at work.
+  const mod2 = read('frontend/src/features/dev-board/topic/work-with-bot.tsx');
+  assert.match(mod2, /const offered = !!slug && !!number && number > 0 && canWork\(\) && !botAtWork;/);
+  assert.match(mod2, /icon: 'chat',/);
+  assert.match(mod2, /useThreadMenu\(menuKey, 'privately', rows\);/);
 });
 
 test('the bot tab says Waiting for you to OK the plan', () => {

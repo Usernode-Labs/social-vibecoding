@@ -13,20 +13,63 @@
  * request's own version is its page's one action (AppView.workOnIssueWithBot);
  * this is the neutral one beside a change's Votes and Testing cards, which
  * keep the accent.
+ *
+ * 10 Dec 2026 (one place to vote): wherever the status card over the reply
+ * box speaks for the change (its own page, and a request's page with one
+ * change), the vote panel this rode in is gone, and the same press is a row
+ * of the page's ⋯ instead (`useWorkWithBotRow`), with the same words.
  */
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { useMessages } from '../../../lib/i18n/react';
 import { openThreadAbout } from '../../../lib/thread-about';
 import { Button } from '@/components/ui/button';
+import { useThreadMenu, type ThreadMenuRow } from './thread-menu';
 
 /** Whether this viewer may open a thread with the bot here: signed in, on a board they can act on. */
 function canWork(): boolean {
   if (typeof window === 'undefined') return false;
   const w = window as any;
   return !!w.App?.user && !w.App.user.isSynthetic && !w.AppView?.readOnly;
+}
+
+interface WorkWithBotProps {
+  slug: string | null | undefined;
+  /** The change's pull request number (or the request's). */
+  number: number | null | undefined;
+  kind?: 'request' | 'change';
+  /** The change is up for a vote, so what it offers is a revision of it. */
+  voting?: boolean;
+  /** Homeroom bot is building or fixing this change: no button, it is on it. */
+  botAtWork?: boolean;
+  /** The change's Fix it writes its message in the page's thread: this is the private way instead. */
+  instead?: boolean;
+}
+
+/**
+ * The same press as a row of the page's ⋯ (./thread-menu.ts), where the
+ * status card is the one place to vote (10 Dec 2026). `menuKey` is the ⋯'s
+ * key; no key, or nothing to offer, publishes no row.
+ */
+export function useWorkWithBotRow(menuKey: string | null | undefined, { slug, number, kind = 'change', voting = false, botAtWork = false, instead = false }: WorkWithBotProps): void {
+  const t = useMessages('project');
+  const busy = useRef(false);
+  const offered = !!slug && !!number && number > 0 && canWork() && !botAtWork;
+  const rows: ThreadMenuRow[] = offered ? [{
+    label: instead ? t('project:topic.change.gate.fixPrivately')
+      : voting ? t('project:topic.workWithBot.suggest') : t('project:topic.workWithBot.ask'),
+    title: voting && !instead ? t('project:topic.workWithBot.suggestTitle') : t('project:topic.workWithBot.askTitle'),
+    icon: 'chat',
+    act: () => {
+      if (busy.current) return;
+      busy.current = true;
+      void openThreadAbout(slug!, number!, kind, { failed: t('project:topic.workWithBot.failed') })
+        .finally(() => { busy.current = false; });
+    },
+  }] : [];
+  useThreadMenu(menuKey, 'privately', rows);
 }
 
 export function WorkWithBotButton({ slug, number, kind = 'change', voting = false, botAtWork = false, instead = false }: {

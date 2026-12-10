@@ -114,7 +114,8 @@ test('a change page\'s thread list is in the same project it was painted for (#6
   assert.match(src, /const slug = useContext\(TopicPageContext\)\.slug \|\| pageSlug\(\);/,
     'the painted project wins, with pageSlug only as the fallback');
   assert.match(src, /<ThreadItems slug=\{slug\}/);
-  assert.match(src, /<WorkWithBotButton\s+slug=\{slug\}/);
+  // 10 Dec 2026: the private suggestion is a row of the page's ⋯ now, for the same project.
+  assert.match(src, /useWorkWithBotRow\(menuKey, \{\s*slug,/);
   assert.doesNotMatch(src, /<ThreadItems slug=\{pageSlug\(\)\}/,
     'never the global read alone');
 });
