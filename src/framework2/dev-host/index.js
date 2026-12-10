@@ -79,10 +79,10 @@ function problemPage(problems) {
  * Starts the dev host. Options: dir (the project), port (0 for any), host,
  * databaseUrl (else Docker), postgresVersion, db (a database name), appName,
  * watch (reload on edits), persona (the default { name, role }), allowReset
- * (POST /__homeroom_dev/reset empties the tables: `app test` only), log(level,
+ * (POST /__homeroom_dev/reset empties the tables in a temporary preview or test database), log(level,
  * text). Answers { url, db, serverUrl, project, reload(), reset(), close() }.
  * Throws ProjectProblems when the project cannot be served at all and
- * `strict` is set (app test); otherwise serves a page that lists them.
+ * `strict` is set (tests and temporary previews); otherwise serves a page that lists them.
  */
 async function startDevHost({
   dir, port = 0, host = '127.0.0.1', databaseUrl = null, postgresVersion = '17', db = null, appName = null,
@@ -222,7 +222,7 @@ async function startDevHost({
   async function handle(req, res) {
     const url = new URL(req.url, 'http://dev.localhost');
     if (PLATFORM_ASSETS.some((a) => url.pathname.startsWith(a))) return platformAsset(res, url.pathname);
-    // The tests' reset(): only under `app test`, never a path an app has.
+    // Tests and review captures may reset the temporary database they own.
     if (allowReset && url.pathname === RESET_PATH && req.method === 'POST') {
       await emptyTables({ serverUrl: pg.url, db: dbName });
       send(res, 200, '{"ok":true}');

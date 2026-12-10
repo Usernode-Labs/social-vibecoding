@@ -15,7 +15,7 @@ const EXCERPT_CHARS = 1500;
 
 export function mainCheckServices({ config, pool }: Deps): Record<string, WorkHandler> {
   const watch = () => legacy('services/main-watch');
-  const app = async (id: number) => (await pool.query('SELECT id, slug, repo_url FROM apps WHERE id = $1', [id])).rows[0] || null;
+  const app = async (id: number) => (await pool.query('SELECT id, slug, repo_url, framework FROM apps WHERE id = $1', [id])).rows[0] || null;
   return {
     // One run of the repo's unit suite on the commit (main-watch.js
     // runMainSuite): its checks-queue slot, its Jobs, its verdict. The

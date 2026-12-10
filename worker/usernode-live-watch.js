@@ -68,6 +68,7 @@ const WORKSPACE = CONFIG.workspace || '/home/node/workspace';
 const APP_DIR = path.join(DIR, 'app');
 const STREAM = path.join(DIR, 'stream.ndjson');
 const PORT = Number(CONFIG.port) || 3300;
+const TABLES = Number(CONFIG.framework) === 2;
 const DATABASE_URL = CONFIG.databaseUrl || 'postgres://postgres:postgres@127.0.0.1:5432/usernode_live';
 const VIEWPORT = { width: 390, height: 760 };
 const MIN_RESTART_MS = Number(CONFIG.minRestartMs) || 30000;
@@ -257,15 +258,16 @@ function freshDatabase() {
     const pgdata = process.env.INLOOP_PGDATA || '/home/node/pgdata';
     spawnSync('pg_ctl', ['-D', pgdata, '-w', '-l', '/tmp/inloop-postgres.log', 'start'], { timeout: 60000 });
   }
+  if (TABLES) return psql('SELECT 1').status === 0;
   psql(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '${name}' AND pid <> pg_backend_pid()`);
   const dropped = psql(`DROP DATABASE IF EXISTS "${name}"`);
   const made = psql(`CREATE DATABASE "${name}"`);
   return dropped.status === 0 && made.status === 0;
 }
 
-function probe() {
+function probe(route = '/health') {
   return new Promise((resolve) => {
-    const req = http.get({ host: '127.0.0.1', port: PORT, path: '/health', timeout: 3000 }, (res) => {
+    const req = http.get({ host: '127.0.0.1', port: PORT, path: route, timeout: 3000 }, (res) => {
       res.resume();
       resolve(res.statusCode || 0);
     });
@@ -310,14 +312,14 @@ async function portFree(ms = 5000) {
 async function bootApp(lib, identity) {
   let pkg = {};
   try { pkg = JSON.parse(fs.readFileSync(path.join(APP_DIR, 'package.json'), 'utf8')); } catch { pkg = {}; }
-  const command = lib.startCommand(pkg, (f) => fs.existsSync(path.join(APP_DIR, f)));
+  const command = lib.previewLaunch({ framework: CONFIG.framework, port: PORT, pkg,
+    exists: (f) => fs.existsSync(path.join(APP_DIR, f)), launcher: CONFIG.launcher });
   const env = {
     ...process.env,
-    INLOOP_BROWSER: '1', INLOOP_ENV: 'staging', INLOOP_PORT: String(PORT), INLOOP_DATABASE_URL: DATABASE_URL,
+    INLOOP_BROWSER: '1', INLOOP_ENV: 'staging', INLOOP_PORT: String(PORT), INLOOP_DATABASE_URL: TABLES ? new URL('/postgres', DATABASE_URL).href : DATABASE_URL,
     USERNODE_JWT_PUBLIC_KEY: identity.publicKeyPem, USERNODE_APP_ID: String(Number(CONFIG.appId) || 1),
   };
-  const launcher = CONFIG.launcher || '/usr/local/bin/usernode-run-inloop';
-  const child = spawn(process.execPath, [launcher, ...command], { cwd: APP_DIR, env, detached: true, stdio: 'ignore' });
+  const child = spawn(command[0], command.slice(1), { cwd: APP_DIR, env, detached: true, stdio: 'ignore' });
   app = child;
   try { fs.writeFileSync(path.join(DIR, 'app.pgid'), String(child.pid)); } catch { /* best effort */ }
   let exited = false;
@@ -327,8 +329,8 @@ async function bootApp(lib, identity) {
   while (Date.now() < deadline && !stopping) {
     if (exited) return 'the app exited while starting';
     // eslint-disable-next-line no-await-in-loop
-    const status = await probe();
-    if (status && status !== 502) return null;
+    const status = await probe(TABLES ? '/' : '/health');
+    if (TABLES ? status === 200 : status && status !== 502) return null;
     // eslint-disable-next-line no-await-in-loop
     await sleep(1000);
   }

@@ -412,7 +412,7 @@ function issueLine(it, i) {
  * for six issues took twelve minutes, told to re-read the repository and to
  * make the build's whole visual sweep again. Pure.
  */
-function fixBrowserLines({ readsImages = false, issues = [], lean = false } = {}) {
+function fixBrowserLines({ framework = 1, readsImages = false, issues = [], lean = false } = {}) {
   const live = require('./homeroom-bot-live');
   const look = readsImages
     ? 'take a screenshot (`browser_take_screenshot`)'
@@ -423,7 +423,7 @@ function fixBrowserLines({ readsImages = false, issues = [], lean = false } = {}
     '',
     'The in-loop browser, as the platform\'s dev chat describes it. For you, "commit" in it means finishing your turn,',
     'since your working tree is committed for you:',
-    live.inLoopGuidance({ lean }),
+    live.inLoopGuidance({ lean, framework }),
     '- For you, in this fix turn, check ONLY what the issues name. Once your fixes are in, boot the app once and, for',
     `  each issue, open its screen at the size, look and state it names and ${look}. Fix what is still wrong there.`,
     '  Do not check other widths, looks or states, and do not run rounds of looking and polishing: the reviewer',
@@ -464,7 +464,7 @@ function fixClockLines(clock) {
  * text.
  */
 function fixPrompt({
-  seed = '', spec = '', issues = [], round = 1, maxRounds = 1, readsImages = false, platformRepo = false, locale = null,
+  seed = '', spec = '', issues = [], round = 1, maxRounds = 1, readsImages = false, platformRepo = false, framework = 1, locale = null,
   clock = null,
   // L2: the runner holds the turn to the app's own declared checks
   // (homeroom-bot-live.js appChecksLines).
@@ -503,9 +503,8 @@ function fixPrompt({
     buildContract.buildContractBlock({ heading: 'Make exactly these fixes, and nothing else:', commits: 'harness' }),
     ...live.requestRulesLines(),
     ...(platformRepo ? live.PLATFORM_TEST_NOTE : []),
-    ...fixBrowserLines({ readsImages, issues, lean }),
-    ...live.APP_SERVER_LINES,
-    ...(platformRepo ? [] : live.serverStateLines()),
+    ...fixBrowserLines({ framework, readsImages, issues, lean }),
+    ...live.appRuntimeLines(framework, platformRepo),
     ...(appChecks ? live.appChecksLines({ lean, firstVersion: true }) : []),
     '',
     `End with two or three sentences saying what you changed. ${live.localeRule(locale)} Do not write a DESCRIPTION block: the proposal's description`,

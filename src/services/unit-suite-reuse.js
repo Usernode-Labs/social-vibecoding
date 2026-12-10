@@ -414,8 +414,8 @@ function reusedFrom(pass) {
  * copies it all the same (rules/check-store.ts recordEarned), without
  * touching the app's counts. `shapeOutcome` is unit-suite.js's own.
  */
-function reusedOutcome(shapeOutcome, pass) {
-  const shaped = shapeOutcome({ passed: true, reason: '', graduated: true, summary: pass.summary || null });
+function reusedOutcome(shapeOutcome, pass, framework) {
+  const shaped = shapeOutcome({ framework, passed: true, reason: '', graduated: true, summary: pass.summary || null });
   return {
     row: { ...shaped.row, reused: reusedFrom(pass) },
     history: null,

@@ -112,7 +112,6 @@ async function collectForWorkflow(config, pool, { runKey, session, app, signal }
   const kubernetes = require('./kubernetes');
   const unitSuite = require('./unit-suite');
   const checkHistory = require('./check-history');
-  const appManifest = require('./app-manifest');
   if (!isEnabled(config)) return null;
   // The newest claim of the run that launched its Jobs.
   const { rows: [row] } = await pool.query(
@@ -165,11 +164,11 @@ async function collectForWorkflow(config, pool, { runKey, session, app, signal }
   if (signal?.aborted) throw signal.reason;
   if (capture && (capture.state === 'gone' || capture.state === 'aborted')) return null;
   const graduated = (await checkHistory.loadGraduated(pool, app.id, { sessionId, strict: true }))
-    .has(appManifest.checkKey(unitSuite.UNIT_CHECK_NAME, unitSuite.UNIT_CHECK_PATH));
+    .has(unitSuite.suiteIdentity(app.framework).checkKey);
   let unitOutcome = reusedUnit ? { row: reusedUnit.row, history: null, earned: reusedUnit.earned || null } : null;
   if (!unitOutcome && unit && (unit.state === 'succeeded' || unit.state === 'failed' || unit.state === 'timeout')) {
     unitOutcome = await unitSuite.outcomeFromLog({
-      pool, appId: app.id, sessionId, succeeded: unit.state === 'succeeded',
+      pool, appId: app.id, framework: app.framework, sessionId, succeeded: unit.state === 'succeeded',
       stdout: unit.stdout, stderr: unit.stderr, timedOut: unit.timedOut || unit.state === 'timeout',
       exitCode: unit.exitCode, graduated, tracker: unitTracker, timings: unit.timings || null,
     });

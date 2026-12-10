@@ -850,6 +850,14 @@ function startCommand(pkg, exists = () => true) {
   return ['node', 'server.js'];
 }
 
+// All hosted views boot through this decision, including the first-version Live watcher.
+function previewLaunch({ framework, port, pkg, exists, launcher }) {
+  if (Number(framework) === 2) {
+    return ['social-vibecoding', 'app', 'dev', '--temporary', '--port', String(port)];
+  }
+  return [process.execPath, launcher || '/usr/local/bin/usernode-run-inloop', ...startCommand(pkg, exists)];
+}
+
 /** The statement that empties every table the app made, keeping the tables. Pure. */
 function emptyDatabaseSql() {
   return `DO $$ DECLARE r record; BEGIN
@@ -902,10 +910,10 @@ function databaseName(url) {
 }
 
 /** The worker's own helper when it is there; else recreate the database with psql (a local run). */
-function freshDatabase(env) {
+function freshDatabase(env, startOnly = false) {
   const helper = env.BENCH_INLOOP_DB_SCRIPT || '/usr/local/bin/start-inloop-db.sh';
   if (fs.existsSync(helper)) {
-    const r = spawnSync('sh', [helper], { encoding: 'utf8', timeout: 120000, env });
+    const r = spawnSync('sh', startOnly ? [helper, '--start-only'] : [helper], { encoding: 'utf8', timeout: 120000, env });
     const out = `${r.stdout || ''}${r.stderr || ''}`;
     if (/__USERNODE_WARN__/.test(out)) return { ok: false, error: clip(out, 300) };
     return { ok: r.status === 0, ...(r.status === 0 ? {} : { error: clip(out, 300) }) };
@@ -916,6 +924,10 @@ function freshDatabase(env) {
   const admin = new URL(url);
   admin.pathname = '/postgres';
   const run = (sql) => spawnSync('psql', [admin.toString(), '-v', 'ON_ERROR_STOP=1', '-q', '-c', sql], { encoding: 'utf8', timeout: 60000 });
+  if (startOnly) {
+    const result = run('SELECT 1');
+    return { ok: result.status === 0, ...(result.status === 0 ? {} : { error: clip(result.stderr, 300) }) };
+  }
   run(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '${name}' AND pid <> pg_backend_pid()`);
   const dropped = run(`DROP DATABASE IF EXISTS "${name}"`);
   const made = run(`CREATE DATABASE "${name}"`);
@@ -927,9 +939,9 @@ function emptyDatabase(env) {
   return r.status === 0 ? { ok: true } : { ok: false, error: clip(r.stderr || r.stdout, 300) };
 }
 
-function probe(port) {
+function probe(port, route = '/health') {
   return new Promise((resolve) => {
-    const req = http.get({ host: '127.0.0.1', port, path: '/health', timeout: 3000 }, (res) => {
+    const req = http.get({ host: '127.0.0.1', port, path: route, timeout: 3000 }, (res) => {
       res.resume();
       resolve(res.statusCode || 0);
     });
@@ -956,11 +968,10 @@ async function clearPort({ env, port, launcher = env.BENCH_RUN_INLOOP || '/usr/l
   return { ok: true };
 }
 
-/** Launch the app through usernode-run-inloop and wait until it answers. */
-async function bootApp({ dir, env, command, port }) {
-  const launcher = env.BENCH_RUN_INLOOP || '/usr/local/bin/usernode-run-inloop';
+/** Launch the selected runtime and wait until it serves the project. */
+async function bootApp({ dir, env, command, port, tables }) {
   let log = '';
-  const child = spawn(process.execPath, [launcher, ...command], { cwd: dir, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(command[0], command.slice(1), { cwd: dir, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
   const keep = (chunk) => { log = tail(log + chunk.toString('utf8')); };
   child.stdout.on('data', keep);
   child.stderr.on('data', keep);
@@ -971,9 +982,9 @@ async function bootApp({ dir, env, command, port }) {
   while (Date.now() < deadline) {
     if (exited) break;
     // eslint-disable-next-line no-await-in-loop
-    const status = await probe(port);
+    const status = await probe(port, tables ? '/' : '/health');
     // 502 is the front proxy saying the app is not listening yet.
-    if (status && status !== 502) return { ok: true, child, log: () => log };
+    if (tables ? status === 200 : status && status !== 502) return { ok: true, child, log: () => log };
     // eslint-disable-next-line no-await-in-loop
     await sleep(1000);
   }
@@ -1330,12 +1341,13 @@ async function main() {
   let pkg = {};
   try { pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')); } catch { pkg = {}; }
 
-  result.steps.install = installDependencies(dir);
+  const tables = Number(env.BENCH_APP_FRAMEWORK) === 2;
+  result.steps.install = tables ? { ok: true, skipped: true } : installDependencies(dir);
   if (!result.steps.install.ok) {
     result.error = `dependencies would not install: ${result.steps.install.error}`;
     return emit();
   }
-  result.steps.database = freshDatabase(env);
+  result.steps.database = freshDatabase(env, tables);
   if (!result.steps.database.ok) {
     result.error = `the local database would not start: ${result.steps.database.error}`;
     return emit();
@@ -1346,14 +1358,20 @@ async function main() {
     INLOOP_BROWSER: '1', INLOOP_ENV: 'staging', INLOOP_PORT: String(port),
     USERNODE_JWT_PUBLIC_KEY: identity.publicKeyPem, USERNODE_APP_ID: String(Number(env.BENCH_APP_ID) || 1),
   };
-  const command = startCommand(pkg, (f) => fs.existsSync(path.join(dir, f)));
-  result.steps.boot = { command: command.join(' ') };
+  if (tables) {
+    const maintenance = new URL(env.INLOOP_DATABASE_URL);
+    maintenance.pathname = '/postgres';
+    appEnv.INLOOP_DATABASE_URL = maintenance.href;
+  }
+  const command = previewLaunch({ framework: env.BENCH_APP_FRAMEWORK, port, pkg,
+    exists: (f) => fs.existsSync(path.join(dir, f)), launcher: env.BENCH_RUN_INLOOP });
+  result.steps.boot = { command: (tables ? command : command.slice(2)).join(' ') };
   const cleared = await clearPort({ env: appEnv, port });
   if (!cleared.ok) {
     result.error = cleared.error;
     return emit();
   }
-  const booted = await bootApp({ dir, env: appEnv, command, port });
+  const booted = await bootApp({ dir, env: appEnv, command, port, tables });
   if (!booted.ok) {
     result.error = booted.error;
     result.steps.boot.log = redact(booted.log(), [identity.token, identity.publicKeyPem]);
@@ -1397,7 +1415,11 @@ async function main() {
           overflow.push(await overflowAt360(browser, baseUrl, identity.token, look));
         }
       }
-      if (shot.state === 'empty' && !result.steps.emptied) result.steps.emptied = emptyDatabase(env);
+      if (shot.state === 'empty' && !result.steps.emptied) {
+        result.steps.emptied = tables
+          ? { ok: (await fetch(new URL('/__homeroom_dev/reset', baseUrl), { method: 'POST' })).ok }
+          : emptyDatabase(env);
+      }
       if (shot.state === 'result') {
         const earlier = skippedAt.get(shot.viewport);
         if (earlier) {
@@ -1498,6 +1520,7 @@ module.exports = {
   lintTells,
   summarizeChecks,
   startCommand,
+  previewLaunch,
   emptyDatabaseSql,
   redact,
 };

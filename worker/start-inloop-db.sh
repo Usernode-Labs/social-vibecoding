@@ -16,6 +16,9 @@ if ! pg_ctl -D "$INLOOP_PGDATA" status >/dev/null 2>&1; then
   fi
 fi
 
+# A tables preview uses its own temporary database on this server.
+[ "${1:-}" != "--start-only" ] || exit 0
+
 # A prior turn may have left its local app connected to the same server.
 psql -h 127.0.0.1 -U postgres -d postgres -c \
   "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'inloop' AND pid <> pg_backend_pid()" \

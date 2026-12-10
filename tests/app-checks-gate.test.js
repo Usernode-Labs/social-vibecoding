@@ -458,3 +458,19 @@ test('the gate and the detached capture each have an off switch', () => {
   assert.equal(live.detachedCaptureOn({}), true);
   assert.equal(live.detachedCaptureOn({ HOMEROOM_BOT_DETACHED_CAPTURE: '0' }), false);
 });
+
+test('hosted tables builds, review fixes and captures use the framework launcher', () => {
+  const pkg = { scripts: { start: 'node other.js' } };
+  assert.deepEqual(step.previewLaunch({ framework: 2, port: 3300, pkg }),
+    ['social-vibecoding', 'app', 'dev', '--temporary', '--port', '3300']);
+  assert.deepEqual(step.previewLaunch({ port: 3300, pkg, launcher: '/inloop' }),
+    [process.execPath, '/inloop', 'npm', 'start']);
+  assert.match(worker.buildAppCheckCommand(42, 2), /BENCH_APP_FRAMEWORK=2/);
+  assert.doesNotMatch(worker.buildAppCheckCommand(42), /BENCH_APP_FRAMEWORK/);
+  const build = live.buildPrompt({ seed: 'Add a table', buildNote: 'Plan', framework: 2, firstVersion: true });
+  for (const prompt of [build, review.fixPrompt({ framework: 2 })]) {
+    assert.match(prompt, /social-vibecoding app dev/);
+    assert.match(prompt, /social-vibecoding app test/);
+    assert.doesNotMatch(prompt, /usernode-run-inloop node server\.js/);
+  }
+});

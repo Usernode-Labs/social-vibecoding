@@ -300,6 +300,7 @@ export function previewServices({ config, pool }: Deps): Record<string, WorkHand
         // Jobs would be thrown away. Asked with the trigger of the run this
         // build is for; the lookup reads the proposal's own request.
         const reusable = await unitSuite.reusablePass({
+          framework: a.framework,
           config, pool, appId: input.appId, sessionId: input.sessionId, repoOwner: repo.owner, repoName: repo.repo,
           commitSha: input.head, trigger: input.trigger ?? null,
         });
@@ -316,6 +317,7 @@ export function previewServices({ config, pool }: Deps): Record<string, WorkHand
         // recorded for reuse, for the commit it judged.
         try {
           await unitSuite.maybeRunUnitSuite({
+            framework: a.framework,
             config, pool, appId: input.appId, sessionId: input.sessionId, repoOwner: repo.owner, repoName: repo.repo,
             ref: input.head, prNumber: Number(row.pr_number) || null,
             signal, previewRunId: runId, jobNamePrefix: 'sv-unit-early', commitSha: input.head, strict: true,

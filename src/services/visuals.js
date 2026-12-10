@@ -2421,6 +2421,7 @@ async function captureForSession(config, session, app, commitHash, stagingResult
     if (!shotsOnly && !earlyUnitRunId) {
       reusedUnit = await unitSuite.reusablePass({
         config, pool, appId: app.id, sessionId: session.id, repoOwner, repoName, commitSha: commitHash, trigger,
+        framework: app.framework,
       });
       if (reusedUnit) {
         log.info('visuals', 'Reusing an earlier unit-suite pass of this commit', {
@@ -2492,6 +2493,7 @@ async function captureForSession(config, session, app, commitHash, stagingResult
     // broke is a run that could not say (below), never a run without its
     // suite.
     const ownUnitSuite = () => unitSuite.maybeRunUnitSuite({
+      framework: app.framework,
       config, pool, appId: app.id, sessionId: session.id,
       repoOwner, repoName, ref: commitHash || gitRef,
       prNumber: Number(session.pr_number) || null,
@@ -2505,6 +2507,7 @@ async function captureForSession(config, session, app, commitHash, stagingResult
     const unitSuitePromise = (shotsOnly ? Promise.resolve(null) : reusedUnit
       ? Promise.resolve({ row: reusedUnit.row, history: null, earned: reusedUnit.earned || null }) : earlyUnitRunId
       ? unitSuite.collectUnitSuite({
+        framework: app.framework,
         config, pool, appId: app.id, sessionId: session.id, previewRunId: earlyUnitRunId,
         onProgress: progress.observeUnit, signal: operation.signal,
       }).then(async (outcome) => {
@@ -3200,7 +3203,7 @@ async function settleCaptureRun(config, pool, run) {
       // always did: nothing runs, whatever the commit's history. The pass
       // evidence below is about the repository's content only.
       const switchedOff = !unitSuite.isEnabled() || !github.isEnabled();
-      const applies = switchedOff ? false : await unitSuite.suiteApplies({ repoOwner, repoName, ref: commitHash });
+      const applies = switchedOff ? false : await unitSuite.suiteApplies({ repoOwner, repoName, ref: commitHash, framework: app.framework });
       if (switchedOff
           || (applies === false && !(await require('./unit-suite-reuse').hasAnyPass(pool, { appId: app.id, commitSha: commitHash })))) {
         checksResult.unitSuiteAbsent = true;

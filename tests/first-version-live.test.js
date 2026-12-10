@@ -259,6 +259,9 @@ test('the watcher\'s files: its config, the capture step\'s boot helpers, and rr
   assert.match(files[1].content, /g\["rrweb"\] = f\(\)/);
   const config = JSON.parse(/^const LIVE = (.*);$/m.exec(files[2].content)[1]);
   assert.equal(config.appId, 12);
+  assert.notEqual(config.framework, 2);
+  const tablesWatcher = live.watcherFiles({ appId: 12, framework: 2 }).at(-1);
+  assert.equal(JSON.parse(/^const LIVE = (.*);$/m.exec(tablesWatcher.content)[1]).framework, 2);
   assert.equal(config.port, 3300);
   assert.equal(config.startHeadroomMb, 768);
   assert.equal(config.runHeadroomMb, 384);

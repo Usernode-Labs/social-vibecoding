@@ -392,7 +392,7 @@ test('maybeRunUnitSuite observes its container and reports once more at the end'
   // The last report also says when the suite never reached `npm test`, so
   // the card does not call a refused Job "finished with failures".
   assert.match(src, /const finalSnap = tracker\.finish\(passed, \{ notRun: !!\(notRun \|\| setupFailed\) \}\);\n\s+report\(finalSnap\);/);
-  assert.match(src, /echo "\$\{CLONED_SENTINEL\}"\nif \[ -f package-lock\.json \]/, 'the cloned marker precedes npm ci');
+  assert.match(require('../src/services/unit-suite').RUN_SCRIPT, /echo "__UNIT_SUITE_CLONED__"\nif \[ -f package-lock\.json \]/, 'the cloned marker precedes npm ci');
   assert.match(src, /\.\.\.\(summary \? \{ summary \} : \{\}\),/, 'the TAP summary rides the row');
 });
 

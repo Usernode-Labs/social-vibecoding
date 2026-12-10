@@ -3170,7 +3170,7 @@ const PLATFORM_TEST_NOTE = Object.freeze([
 // TWEAKS): even so, the median build turn spent 40% of its time between its
 // first and last browser call, and the review still asked for fixes in 18 of
 // 21 runs. Under the tweak the build's check is one look, and it stops.
-function browserLines({ readsImages = false, clocked = false, reviewed = false, oneLook = false, lean = false } = {}) {
+function browserLines({ framework = 1, readsImages = false, clocked = false, reviewed = false, oneLook = false, lean = false } = {}) {
   const look = readsImages
     ? 'take screenshots (`browser_take_screenshot`) of each changed screen'
     : 'walk each changed screen through its accessibility snapshot (`browser_snapshot`; you read text, not images)';
@@ -3182,7 +3182,7 @@ function browserLines({ readsImages = false, clocked = false, reviewed = false, 
     'The in-loop browser, as the platform\'s dev chat describes it. For you, "commit" in it means finishing your turn,',
     'since your working tree is committed for you, and its TESTING block\'s `path:` lines are the routes your change',
     'shows on:',
-    inLoopGuidance({ lean }),
+    inLoopGuidance({ lean, framework }),
     ...(reviewed && oneLook ? oneLookLines({ readsImages }) : reviewed ? [
       '- For you, the Homeroom bot, one check is EXPECTED, not optional: boot the app and, at 390x844 only, do its main',
       '  thing once (below), enough to know it runs and its main flow works, and fix what that shows is broken. Do not',
@@ -3222,7 +3222,12 @@ const LEAN_IN_LOOP_CHECKS = [
  * paragraph is gone, so a rewrite of the guidance cannot silently keep it.
  * Pure.
  */
-function inLoopGuidance({ lean = false } = {}) {
+function inLoopGuidance({ lean = false, framework = 1 } = {}) {
+  if (Number(framework) === 2) return [
+    'Run `social-vibecoding app dev --port "$INLOOP_PORT" &` from the checkout and save its PID.',
+    'Open its URL in the browser as a member and check the changed flow. Stop that PID when done.',
+    'Run `social-vibecoding app test` for the project tests with a fresh database.',
+  ].join('\n');
   if (!lean) return IN_LOOP_BROWSER_GUIDANCE;
   const at = IN_LOOP_BROWSER_GUIDANCE.indexOf(IN_LOOP_RUN_CHECKS_AT);
   if (at < 0) throw new Error('The in-loop browser guidance no longer has its paragraph on running the declared checks');
@@ -3506,6 +3511,11 @@ const APP_SERVER_LINES = Object.freeze([
   'hold the turn open long after you finish. The platform\'s own commands (`usernode-run-inloop`, `usernode-run-checks`, the checks',
   'command it names, the stop hook) are tools to run, not code to read: run them and act on what they print.',
 ]);
+
+function appRuntimeLines(framework, platformRepo) {
+  if (Number(framework) === 2) return ['', require('../framework2/conventions').getWorkOrderEssentials()];
+  return [...APP_SERVER_LINES, ...(platformRepo ? [] : serverStateLines())];
+}
 
 // A first version's build follows its spec's "Build order"
 // (FIRST_VERSION_SIZE_LINES): the must-haves first, the rest with time left.
@@ -3825,7 +3835,7 @@ function specForBuild(specMd, startingScreens = null) {
 
 function buildPrompt({
   seed, buildNote, spec = null, platformRepo = false, readsImages = false, firstVersion = false, guidance = null,
-  clock = null, starter = null,
+  clock = null, starter = null, framework = 1,
   // #6209: the spec is the plan the person who asked for the change approved
   // before the build (Build it). The build makes the feature it plans; the
   // plan itself is already on the request and is never committed as a doc.
@@ -3900,8 +3910,7 @@ function buildPrompt({
     ...(firstVersion ? (on('lean_plan') ? LEAN_PLAN_ORDER_LINES : FIRST_VERSION_ORDER_LINES) : []),
     ...(on('one_go') ? ONE_GO_LINES : []),
     ...BATCH_STEPS_LINES,
-    ...APP_SERVER_LINES,
-    ...(platformRepo ? [] : serverStateLines()),
+    ...appRuntimeLines(framework, platformRepo),
     // The picture line reaches the platform's own builds too: the spec prompt
     // already does, and the platform is an app on Homeroom like any other
     // place a request can ask for a made picture (#7584).
@@ -3916,7 +3925,7 @@ function buildPrompt({
     ...requestRulesLines(),
     ...(platformRepo ? PLATFORM_TEST_NOTE : []),
     ...time,
-    ...browserLines({ readsImages, clocked: time.length > 0, reviewed, oneLook, lean }),
+    ...browserLines({ readsImages, framework, clocked: time.length > 0, reviewed, oneLook, lean }),
     ...(appChecks ? appChecksLines({ lean, firstVersion }) : []),
     '',
     // #3737: the platform's design guidance (#2817).
@@ -4757,7 +4766,7 @@ async function waitOutShotsRun(sessionId, deps = {}) {
 }
 
 function buildTurnRunner({
-  pool, config, bot, session, model, branchName, containerName, deps,
+  pool, config, bot, session, model, branchName, containerName, deps, framework = 1,
   harness = 'auto', telemetry = null, onProgress = null,
   // A configuration's effort for the build's turns (and a review's fixes),
   // or null for the session's own.
@@ -4838,7 +4847,7 @@ function buildTurnRunner({
     let gate = null;
     if (checksGate && typeof worker.writeAppCheck === 'function') {
       try {
-        await worker.writeAppCheck(session.id, { source: require('./bench/capture').scriptSource(), appId: session.app_id });
+        await worker.writeAppCheck(session.id, { source: require('./bench/capture').scriptSource(), appId: session.app_id, framework });
         // A first version must also declare its checks where the platform
         // reads them (build-stop-hook.js manifestProblem).
         gate = { deadlineMs: null, ...(firstVersion ? { requireTests: true } : {}) };
@@ -5617,7 +5626,7 @@ async function buildAndPropose({
     || (buildHarness === 'auto' && require('../agents/registry').openRouterHarnessForModel(model, config) === 'claude');
   const runBuildTurn = buildTurnRunner({
     pool, config, bot, session, model, branchName, containerName, deps,
-    harness: buildHarness, telemetry, onProgress, checksGate: appChecksOn(platformRepo),
+    framework: app.framework, harness: buildHarness, telemetry, onProgress, checksGate: appChecksOn(platformRepo),
     firstVersion, tweaks: buildTweaks, reasoningEffort: (efforts && efforts.build) || null,
   });
   await step('build_turn', { budgetMs: turnBudgetMs });
@@ -5625,7 +5634,7 @@ async function buildAndPropose({
   // timer). A nudge runs on what is left of it, a restart included.
   const turnStartedMs = Number(await steps.once('build_clock', async () => Date.now())) || Date.now();
   const prompt = buildPrompt({
-    seed, buildNote, spec: spec.ok ? specForBuild(spec.specMd, startingScreens) : null, platformRepo, readsImages, firstVersion, starter, guidance: buildGuidance,
+    seed, buildNote, framework: app.framework, spec: spec.ok ? specForBuild(spec.specMd, startingScreens) : null, platformRepo, readsImages, firstVersion, starter, guidance: buildGuidance,
     approvedPlan: checkedFirst,
     clock: { startedAt: turnStartedMs, budgetMs: turnBudgetMs },
     reviewed: Boolean(review?.reviewer),
@@ -6053,7 +6062,7 @@ async function captureBuildState({
   }
   const step = captureRound || ((args) => require('./bench/capture').captureTrial(args));
   const out = await step({
-    pool, trialId: owner.trialId ?? null, worker, containerName, appId: app.id,
+    pool, trialId: owner.trialId ?? null, worker, containerName, appId: app.id, framework: app.framework,
     store: (kept) => require('./bot-review').storeRoundShots(pool, { ...owner, round: index }, kept),
     detached: detach ? { sessionId: session.id, prior, onStarted, ensure, ...(fence ? { fence } : {}) } : null,
   });
@@ -6164,7 +6173,7 @@ async function reviewLanded({
     const turn = await runBuildTurn({
       key: `fix:${round}`,
       prompt: botReview.fixPrompt({
-        seed, spec, issues, round, maxRounds: reviewer.maxRounds, readsImages, platformRepo, locale,
+        seed, spec, issues, round, maxRounds: reviewer.maxRounds, readsImages, platformRepo, framework: app.framework, locale,
         clock: { startedAt: Date.now(), budgetMs: fixBudgetMs }, appChecks: appChecksOn(platformRepo), tweaks,
       }),
       budgetMs: fixBudgetMs,
@@ -6485,6 +6494,7 @@ module.exports = {
   FIRST_VERSION_SIZE_LINES,
   FIRST_VERSION_ORDER_LINES,
   APP_SERVER_LINES,
+  appRuntimeLines,
   SERVER_STATE_SLUG,
   serverStateLines,
   LEAN_PLAN_SCOPE_LINES,

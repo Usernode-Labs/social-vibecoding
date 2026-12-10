@@ -86,6 +86,11 @@ test('unit-suite reuse through the preview machine, against the full PostgreSQL 
   // A person presses "Run checks again" while the run is going: what the
   // route does (markFreshOwed), then the machine joins the request to it.
   const during = { press: null };
+  // Rechecking inspects the preview that the fake prepare service reports below.
+  t.mock.method(require('../src/services/application-runtime'), 'inspect', async (_config, ref) => {
+    assert.match(ref.runtimeName, /^sv-preview-1-s\d+$/);
+    return { status: 'running' };
+  });
   const fake = (kind) => ({
     maxAttempts: 2, backoffMs: () => 0, leaseMs: 600,
     async run({ input }) {

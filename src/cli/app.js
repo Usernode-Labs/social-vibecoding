@@ -15,7 +15,7 @@ const path = require('node:path');
 
 const USAGE = [
   'Usage:',
-  '  social-vibecoding app dev [directory] [--port <n>] [--as <name>] [--role <role>] [--name <app name>] [--postgres 17|18] [--database-url <url>]',
+  '  social-vibecoding app dev [directory] [--port <n>] [--temporary] [--as <name>] [--role <role>] [--name <app name>] [--postgres 17|18] [--database-url <url>]',
   '  social-vibecoding app test [directory] [test files...] [--postgres 17|18] [--database-url <url>]',
   '  social-vibecoding app conventions [section | --list]',
 ].join('\n');
@@ -79,7 +79,7 @@ async function appConventions(args, io) {
  * called once it serves, for callers that drive it.
  */
 async function appDev(args, io, { until = null, onStart = null } = {}) {
-  const { options, positional } = parse(args, new Set(['--port', '--as', '--role', '--name', '--postgres', '--database-url']));
+  const { options, positional } = parse(args, new Set(['--port', '--temporary', '--as', '--role', '--name', '--postgres', '--database-url']));
   if (positional.length > 1) throw new Error('app dev takes one project directory');
   const dir = projectDir(positional[0]);
   const port = options.port == null ? 4400 : Number(options.port);
@@ -89,6 +89,11 @@ async function appDev(args, io, { until = null, onStart = null } = {}) {
   const persona = { name: options.as || P.DEFAULT.name, role: options.role || P.DEFAULT.role };
   const { startDevHost } = require('../framework2/dev-host');
   const host = await startDevHost({
+    // Worker captures take independent snapshots, even while the author's dev server is running.
+    ...(options.temporary ? {
+      db: 'app_dev_' + require('node:crypto').randomBytes(8).toString('hex'),
+      allowReset: true, strict: true,
+    } : {}),
     dir, port, ...postgresOf(options), appName: options.name || null, watch: true, persona,
     log: (level, text) => (level === 'info' ? io.out : io.err)(`${text}\n`),
   });
@@ -102,7 +107,7 @@ async function appDev(args, io, { until = null, onStart = null } = {}) {
     process.once('SIGINT', resolve);
     process.once('SIGTERM', resolve);
   }));
-  await host.close();
+  await host.close({ drop: !!options.temporary });
   return 0;
 }
 

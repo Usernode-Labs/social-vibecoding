@@ -5596,7 +5596,7 @@ const APP_CHECK_PORT = 3191;
 const APP_CHECK_DATABASE_URL = 'postgres://postgres:postgres@127.0.0.1:5432/inloop_checks';
 
 /** The command that runs the app's declared checks (see above), for app `appId`. Pure. */
-function buildAppCheckCommand(appId) {
+function buildAppCheckCommand(appId, framework) {
   const id = Number(appId);
   if (!Number.isInteger(id) || id <= 0) throw new Error(`writeAppCheck: invalid app id ${appId}`);
   return [
@@ -5605,7 +5605,7 @@ function buildAppCheckCommand(appId) {
     '# Run from the repository root; it prints each result. Written by the platform.',
     'cd "${1:-/home/node/workspace}" 2>/dev/null || cd /home/node/workspace || exit 2',
     `exec env BENCH_CAPTURE_MODE=checks INLOOP_PORT=${APP_CHECK_PORT} INLOOP_DATABASE_URL=${APP_CHECK_DATABASE_URL} `
-      + `BENCH_INLOOP_DB_SCRIPT=/nonexistent BENCH_APP_ID=${id} node ${APP_CHECK_SCRIPT_PATH}`,
+      + `BENCH_INLOOP_DB_SCRIPT=/nonexistent BENCH_APP_ID=${id}${Number(framework) === 2 ? ' BENCH_APP_FRAMEWORK=2' : ''} node ${APP_CHECK_SCRIPT_PATH}`,
     '',
   ].join('\n');
 }
@@ -5614,13 +5614,13 @@ function buildAppCheckCommand(appId) {
  * Write the check script and its command into a session's worker (see
  * above). Throws when it cannot: the caller runs its turn without the gate.
  */
-async function writeAppCheck(sessionId, { source, appId } = {}) {
+async function writeAppCheck(sessionId, { source, appId, framework } = {}) {
   const meta = _registryGet(sessionId);
   if (!meta) throw new Error(`writeAppCheck: no warm worker registered for session ${sessionId}`);
   if (typeof source !== 'string' || !source) throw new Error('writeAppCheck: no script');
   const script = [
     buildTurnContextFileScript(source, APP_CHECK_SCRIPT_PATH),
-    buildTurnContextFileScript(buildAppCheckCommand(appId), APP_CHECK_COMMAND_PATH),
+    buildTurnContextFileScript(buildAppCheckCommand(appId, framework), APP_CHECK_COMMAND_PATH),
     `chmod 0755 ${APP_CHECK_COMMAND_PATH}`,
     '',
   ].join('\n');
