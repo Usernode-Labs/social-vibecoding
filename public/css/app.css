@@ -39082,8 +39082,8 @@ html.dark:root {
 
 /* A PHONE HAS NO CARD: the List is the screen, on the panel's tint, and the
    chat over it is the screen on the card's white, from edge to edge and
-   down to the tab bar (the column itself runs on under the bar, as it did,
-   so only its ground stops there). */
+   down to the tab bar (the column over the Workshop ends there too: THE
+   CHAT OVER THE WORKSHOP STOPS AT THE BARS, below). */
 @media (max-width: 767.98px) {
   html:root body #dev-forum-scroll:has(> #dev-body > #dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"]) { flex: 1 0 auto; background-color: var(--ws-panel); }
   html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side { inset-inline-start: 0; }
@@ -39097,6 +39097,43 @@ html.dark:root {
   }
   html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-pane-head::before,
   html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-pane-head::after { content: none; }
+}
+
+/* THE CHAT OVER THE WORKSHOP STOPS AT THE BARS (iPhone, 10 Dec 2026). On a
+   phone the chat over the Workshop ran to the screen's foot (`bottom: 0`,
+   THE CHAT OVER THE WORKSHOP above) and only its ground stopped at the
+   Resume strip and the tab bar. The column is a fixed layer at z-index 40,
+   over the strip's 29 and the bar's 30, so its clear lower part lay on
+   both and took every tap: the strip's ✕ forgot nothing, Resume resumed
+   nothing and no tab went anywhere, on New chat and in an open thread
+   alike (a tap at the ✕ landed on the new chat's scroller, or the thread's
+   replies). Here the column itself ends where its ground did, on top of
+   whatever the foot holds (`--platform-tabs-h`: the bar, the strip on it,
+   or 0 with the keyboard up), so nothing of it is over the bars.
+   Inside it nothing is left to clear: every scroller, reply box and foot
+   in the chat reserves `max(--platform-tabs-h, --platform-safe-bottom)`
+   (THE SAFE-AREA UTILITIES), so its children are handed a bar of 0 and
+   only what the home-indicator strip asks beyond the bars, which is 0
+   while the bar is up and the whole inset when it is not. The box ends
+   exactly where those clearances did, so the reply box sits directly on
+   the strip or the bar as before, and with the keyboard up (the band 0)
+   the column reaches the foot and everything is as it was. The ground's
+   own clearance, read on the column, shrinks by the same amount.
+   Declared on the column and read by its children, because a custom
+   property's var()s resolve where it is declared: the children's own
+   `--platform-tabs-h` cannot also be the value the column ends at. The
+   desktop and a tablet (from 768px) keep their card and never had a bar
+   below it. */
+@media (max-width: 767.98px) {
+  html:root[data-ws-chat-over] body > #dev-ws-chat.dev-ws-side {
+    --ws-over-safe: max(0px, calc(var(--platform-safe-bottom, 0px) - var(--platform-tabs-h, 0px)));
+    bottom: var(--platform-tabs-h, 0px);
+  }
+  html:root[data-ws-chat-over] body > #dev-ws-chat.dev-ws-side::before { bottom: var(--ws-over-safe); }
+  html:root[data-ws-chat-over] body > #dev-ws-chat.dev-ws-side > * {
+    --platform-tabs-h: 0px;
+    --platform-safe-bottom: var(--ws-over-safe);
+  }
 }
 
 /* ── THE LIST, QUIET (10 Dec 2026) ────────────────────────────────────────
