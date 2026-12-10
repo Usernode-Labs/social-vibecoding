@@ -748,6 +748,10 @@ const STAGING_SEEDS = Object.freeze([
   // Hearts and plays on that project, for its card, its hub and its
   // signed-out page (services/app-popularity.js).
   stagingSeed('seedStagingHeartsAndPlays', async (pool, config) => seedStagingHeartsAndPlays(pool)),
+  // The signed-out page about private communities (/communities, 10 Dec
+  // 2026) draws Communities on Homeroom from the featured list, so that
+  // project is featured too, at the list's end.
+  stagingSeed('seedStagingFeaturedCommunity', async (pool, config) => seedStagingFeaturedCommunity(pool)),
   // #7396's shots: a request closed while its thread stayed open and its
   // stored state still said it waited for its asker, so Needs you listed it.
   stagingSeed('seedStagingClosedRequestWaiting', async (pool, config) => { await seedStagingClosedRequestWaiting(pool); }),
@@ -3238,6 +3242,32 @@ async function seedDiscussionFiles(db, { appId, userId, content, at, files, root
 // of its own fake members, and three days of visitors' plays. Fake people on
 // a fake project only, and nothing here is read to decide anything.
 // Idempotent: every row is ON CONFLICT DO NOTHING. A no-op outside staging.
+// Communities on Homeroom, on the signed-out page about private communities
+// (frontend/src/features/guest/guest-communities.tsx), lists the featured
+// communities the public directory carries. The featured fixtures
+// seedStagingFeaturedApps adds are not in that directory (it lists only
+// public, running, unflagged projects), so a fresh copy drew no section at
+// all. The busy public project seedStagingGuestProjectPage makes is in it,
+// with a picture-less card, members and changes live this week: it is
+// featured here, after whatever the list already holds, so nothing an admin
+// ordered moves. Only that synthetic project, only if it is ours (its id and
+// slug), created_by NULL. Idempotent (ON CONFLICT keeps its place); strictly
+// a no-op outside staging.
+async function seedStagingFeaturedCommunity(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return undefined;
+  const { rows: [app] } = await pool.query(
+    "SELECT id FROM apps WHERE id = 901300 AND slug = 'staging-guest-page-busy'"
+  );
+  if (!app) return seedSkipped('no project staging-guest-page-busy');
+  await pool.query(
+    `INSERT INTO featured_apps (app_id, sort_order, created_by)
+     SELECT $1, COALESCE(MAX(sort_order), -1) + 1, NULL FROM featured_apps
+     ON CONFLICT (app_id) DO NOTHING`,
+    [app.id]
+  );
+  return undefined;
+}
+
 async function seedStagingHeartsAndPlays(pool) {
   if (process.env.USERNODE_ENV !== 'staging') return;
   try {
