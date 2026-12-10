@@ -1,0 +1,1 @@
+ALTER TABLE users ADD COLUMN can_create_tables_projects BOOLEAN NOT NULL DEFAULT FALSE;

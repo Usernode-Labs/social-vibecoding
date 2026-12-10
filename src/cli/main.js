@@ -2441,7 +2441,7 @@ function usage() {
     '  social-vibecoding claude setup [--profile <name>]',
     '  social-vibecoding opencode setup [--profile <name>]',
     '  social-vibecoding mcp [--profile <name>]',
-    '  social-vibecoding app new|dev|test|conventions ...   (a project on the new framework, served locally)',
+    '  social-vibecoding app dev|test|conventions ...   (a project on the new framework, served locally)',
   ].join('\n');
 }
 

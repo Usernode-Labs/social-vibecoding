@@ -1,5 +1,5 @@
-# Shared checklist
+# Building this project
 
-Community members can add items and check them off together. Changes appear on other open checklists.
+Edit the frontend in `public/` and declare the tables your project needs in `dapp.json`. The initial table declaration is empty.
 
-Run `social-vibecoding app dev` to open the project locally and `social-vibecoding app test` to check it.
+Run `social-vibecoding app dev` to open the project with hot reload. Run `social-vibecoding app test` to test it with a fresh database. Both commands use Homeroom's Rust tables and data services.

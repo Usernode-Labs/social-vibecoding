@@ -5,7 +5,7 @@ const { isDeepStrictEqual } = require('node:util');
 function sourceProblems(files, declarations) {
   const problems = [];
   if (Object.keys(declarations.functions).length || files.some(p => p.startsWith('functions/') || p === 'server.js')) {
-    problems.push('This starter supports frontend files and declared tables. Custom functions and app servers are unsupported.');
+    problems.push('The tables framework supports frontend files and declared tables. Custom functions and app servers are unsupported.');
   }
   if (files.some(p => p.startsWith('migrations/')) || declarations.drop.tables.length || Object.keys(declarations.drop.columns).length) {
     problems.push('Use additive table declarations. App migrations and drops are unsupported.');

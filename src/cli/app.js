@@ -5,7 +5,6 @@
 // Homeroom: the project is served from this machine, with a local
 // PostgreSQL (DATABASE_URL, a superuser login, else Docker).
 //
-//   app new <dir>          a new project from the starter
 //   app dev [dir]          serve it on one local address, reloading on edits
 //   app test [dir] [files] run its tests/*.test.js against a fresh database
 //   app conventions        print the conventions an agent builds it by (one
@@ -16,7 +15,6 @@ const path = require('node:path');
 
 const USAGE = [
   'Usage:',
-  '  social-vibecoding app new <directory>',
   '  social-vibecoding app dev [directory] [--port <n>] [--as <name>] [--role <role>] [--name <app name>] [--postgres 17|18] [--database-url <url>]',
   '  social-vibecoding app test [directory] [test files...] [--postgres 17|18] [--database-url <url>]',
   '  social-vibecoding app conventions [section | --list]',
@@ -49,7 +47,7 @@ function postgresOf(options) {
 function projectDir(dir) {
   const root = path.resolve(dir || '.');
   if (!fs.existsSync(path.join(root, 'dapp.json'))) {
-    throw new Error(`${root} has no dapp.json: run this in a project's directory, or make one with \`social-vibecoding app new <directory>\``);
+    throw new Error(`${root} has no dapp.json: run this in a project's directory or pass its directory to this command.`);
   }
   return root;
 }
@@ -73,19 +71,6 @@ async function appConventions(args, io) {
     return 0;
   }
   io.out(prompts.getAppConventions(app));
-  return 0;
-}
-
-async function appNew(args, io) {
-  const { positional } = parse(args, new Set());
-  if (positional.length !== 1) throw new Error('app new takes the new project\'s directory');
-  const written = require('../framework2/starter').writeStarter(positional[0]);
-  io.out(`Made ${path.resolve(positional[0])} from the starter (${written.length} files).\n`
-    + 'Next:\n'
-    + `  cd ${positional[0]}\n`
-    + '  social-vibecoding app dev       serve it at http://127.0.0.1:4400\n'
-    + '  social-vibecoding app test      run tests/*.test.js\n'
-    + '  social-vibecoding app conventions   how to build on it\n');
   return 0;
 }
 
@@ -135,7 +120,6 @@ async function appTest(args, io) {
 
 async function appCommand(args, io, opts = {}) {
   const [sub, ...rest] = args;
-  if (sub === 'new') return appNew(rest, io);
   if (sub === 'dev') return appDev(rest, io, opts);
   if (sub === 'test') return appTest(rest, io);
   if (sub === 'conventions') return appConventions(rest, io);

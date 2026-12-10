@@ -75,7 +75,7 @@ const IN_LOOP_BROWSER_GUIDANCE = `- OPTIONAL in-loop browser (encouraged, NOT re
   before you commit. Skip it entirely for backend-only / refactor / docs
   changes where rendering tells you nothing; this is a tool in reach, not a
   gate you must pass every turn.
-  - For a framework 2 app (tables and functions in \`dapp.json\`), run
+  - For a framework 2 app (tables in \`dapp.json\`), run
     \`social-vibecoding app dev --port "$INLOOP_PORT" &\` and open its URL.
     The worker includes its services and database. Run \`social-vibecoding app test\`
     for the project's tests.

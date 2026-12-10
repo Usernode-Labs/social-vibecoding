@@ -246,8 +246,6 @@ migration:
       ephemeral-storage: 2Gi
 
 config:
-  # Comma-separated IDs of members who may create a tables-only checklist.
-  tablesChecklistCreators: ""
   # Prefer the external CNPG primary's zone for previews, production apps and
   # the platform's own Pods (web and conductor), with normal scheduler
   # fallback. Uses postgresql.namespace and podSelector["cnpg.io/cluster"].

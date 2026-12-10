@@ -1,26 +1,3 @@
 {
-  "category": "other",
-  "tables": {
-    "items": {
-      "preset": "members",
-      "columns": {
-        "title": {
-          "type": "text",
-          "required": true,
-          "maxLength": 160
-        },
-        "checked": {
-          "type": "bool",
-          "default": false
-        }
-      }
-    }
-  },
-  "tests": [
-    {
-      "name": "Members can open their checklist",
-      "path": "/",
-      "expectSelector": "#add-item input[name=\"title\"]"
-    }
-  ]
+  "tables": {}
 }

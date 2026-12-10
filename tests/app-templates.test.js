@@ -101,7 +101,7 @@ test('the allow-list: Empty, the default, the twenty ready-made apps and the fou
   assert.equal(appTemplates.isTemplate('_game-room'), false);
   // The route reads the import flag and the template from the same call.
   const route = fs.readFileSync(path.join(ROOT, 'src/routes/apps.js'), 'utf8');
-  assert.match(route, /createOptions\.parseCreateOptions\([^,\n]+?[\s\S]*?req\.body, \{ imported: !!repoUrl \}\)/);
+  assert.match(route, /createOptions\.parseCreateOptions\(req\.body, \{ imported: !!repoUrl \}\)/);
   assert.match(fs.readFileSync(path.join(ROOT, 'src/db/schema.sql'), 'utf8'),
     /ALTER TABLE apps ADD COLUMN IF NOT EXISTS template VARCHAR\(40\);/);
   for (const id of appTemplates.TEMPLATE_IDS) assert.ok(id.length <= 40, `${id} fits apps.template`);

@@ -27,7 +27,7 @@ async function serverCapacity(pool, user, maxApps) {
 // is the one every caller had before.
 async function read(pool, user, opts = {}) {
   const { rows } = await pool.query(
-    `SELECT u.app_quota, u.app_quota_requested_at,
+    `SELECT u.app_quota, u.app_quota_requested_at, u.can_create_tables_projects,
             (NOT u.has_platform_access AND NOT u.is_admin
               AND u.private_member_since IS NOT NULL) AS private_member,
             (SELECT COUNT(*)::int FROM apps owned_app
@@ -50,6 +50,7 @@ async function read(pool, user, opts = {}) {
   }
   const result = {
     quota: { used, limit, remaining: limit === null ? null : Math.max(0, limit - used) },
+    ...(rows[0].can_create_tables_projects ? { canCreateTablesProjects: true } : {}),
     canCreateApps: limit === null || used < limit,
     requestedAt: rows[0].app_quota_requested_at || null,
   };

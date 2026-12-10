@@ -29,7 +29,7 @@ let cached = null;
 
 // App framework v2, step 2: an app made on the new framework (apps.framework
 // = 2, set only by the platform when it makes the project) is built by
-// different rules: no server, tables declared in dapp.json, named functions.
+// different rules: no server, tables declared in dapp.json.
 // Its agents read src/framework2/conventions.md instead of this document.
 // This is the one hand-off: every loader below takes the app (anything with
 // a `framework`) as an optional last argument, and without one, or for an

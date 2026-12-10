@@ -4,25 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{APP_NAME}}</title>
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/tailwind.css">
   <script src="/usernode-bridge/v1/bridge.js"></script>
-  <script defer src="/app.js"></script>
 </head>
 <body class="min-h-screen bg-ground text-fg">
-  <main class="page-column mx-auto flex flex-col gap-5 px-4 py-8">
+  <main class="page-column mx-auto px-4 py-8">
     <h1 class="text-title">{{APP_NAME}}</h1>
-    <form id="add-item" class="flex flex-col gap-2" hidden>
-      <label for="title" class="section-label">New item</label>
-      <div class="flex gap-2">
-        <input id="title" name="title" class="field min-w-0 flex-1" maxlength="160" required>
-        <button type="submit" class="btn-primary">Add</button>
-      </div>
-    </form>
-    <p id="status" class="text-small text-muted" role="status">Loading checklist…</p>
-    <ul id="items" class="flex flex-col gap-2" aria-label="Checklist items"></ul>
-    <button id="more" class="btn-secondary self-start" hidden>Show more</button>
-    <p id="error" class="text-small text-danger" role="alert"></p>
   </main>
 </body>
 </html>

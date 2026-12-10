@@ -245,7 +245,6 @@ the chart's context plus processRole: "" (all: serves and stands for leader),
             - {name: USERNODE_LEGACY_APPS_DOMAIN, value: {{ .Values.config.legacyAppsDomain | default "" | quote }}}
             - {name: USERNODE_PREVIEWS_DOMAIN, value: {{ .Values.config.previewsDomain | default "" | quote }}}
             - {name: BROWSER_SITE_ISOLATION, value: {{ include "social-vibecoding-platform.browserSiteIsolation" . | quote }}}
-            - {name: TABLES_CHECKLIST_CREATORS, value: {{ .Values.config.tablesChecklistCreators | default "" | quote }}}
             - {name: APP_GATE, value: {{ .Values.config.appGate | default "on" | quote }}}
             {{- if .Values.frontendServer.enabled }}
             - {name: GATE_FRONTEND_URL, value: {{ printf "http://%s-frontend.%s.svc.%s:3000" (include "social-vibecoding-platform.fullname" .) .Release.Namespace .Values.clusterDomain | quote }}}

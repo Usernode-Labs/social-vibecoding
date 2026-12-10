@@ -363,6 +363,24 @@ test('framework2-release against the full PostgreSQL schema', { timeout: 240000 
     assert.deepEqual([after.release_seq, after.wasm_twin, after.staging_url], [null, null, null]);
   });
 
+  await t.test('a blank Homeroom project can publish its first declared table', async () => {
+    const project = await app();
+    const files = require('../src/services/app-creator').starterFiles(project);
+    COMMITS.set(SHA('0'), files);
+    try {
+      await deploy(project, SHA('0'));
+      const first = (await appRow(project)).current_release;
+      assert.ok(first);
+      assert.match(await pageOf(project, first), /<h1[^>]*>Notes<\/h1>/);
+      assert.deepEqual((await releases(project))[0].declarations.tables, {});
+      await deploy(project, SHA('1'));
+      assert.ok((await appRow(project)).current_release > first);
+      assert.ok((await columns(prodDb(project), 'notes')).includes('title'));
+    } finally {
+      COMMITS.delete(SHA('0'));
+    }
+  });
+
   await t.test('deleting the app drops its database with its roles', async () => {
     const retention = require('../src/services/app-data-retention');
     await retention.purgeData(pool, config, { appId: a.id, dbName: db, framework: 2 }, { skip: ['template', 'files'] });

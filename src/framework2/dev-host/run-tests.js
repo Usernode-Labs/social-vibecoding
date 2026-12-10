@@ -40,7 +40,7 @@ async function runProjectTests({
   const root = path.resolve(dir);
   const tests = files.length ? files.map((f) => path.resolve(root, f)) : testFiles(root);
   if (!tests.length) {
-    err('No tests found: write tests/<something>.test.js (see tests/notes.test.js in the starter).\n');
+    err('No tests found: write tests/<something>.test.js (see tests/project.test.js in the starter).\n');
     return 1;
   }
   for (const f of tests) if (!fs.existsSync(f)) { err(`No such test file: ${f}\n`); return 1; }

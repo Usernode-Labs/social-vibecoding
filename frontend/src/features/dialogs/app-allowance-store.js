@@ -1,7 +1,7 @@
 import { t } from '../../lib/i18n/runtime';
 import { createStore } from '../../lib/plain-store.js';
 
-export const appAllowanceStore = createStore({ quota: null, server: null, requestedAt: null, loading: false, error: '' });
+export const appAllowanceStore = createStore({ canCreateTablesProjects: false, quota: null, server: null, requestedAt: null, loading: false, error: '' });
 let pending = null;
 let revision = 0;
 
@@ -28,6 +28,7 @@ export function seedAppAllowance(user) {
   revision++;
   pending = null;
   appAllowanceStore.set({
+    canCreateTablesProjects: user?.canCreateTablesProjects === true,
     quota: normalizeQuota(user?.appCreationQuota),
     server: normalizeServer(user?.appServerCapacity),
     requestedAt: user?.appQuotaRequestedAt || null,
@@ -39,7 +40,7 @@ export function seedAppAllowance(user) {
 function publish(data) {
   const quota = normalizeQuota(data?.quota);
   if (!quota) throw new Error(t('dialogs:allowance.error.load'));
-  appAllowanceStore.set({ quota, server: normalizeServer(data?.server), requestedAt: data.requestedAt || null, error: '' });
+  appAllowanceStore.set({ canCreateTablesProjects: data?.canCreateTablesProjects === true, quota, server: normalizeServer(data?.server), requestedAt: data.requestedAt || null, error: '' });
   if (typeof window !== 'undefined' && window.App?.user) {
     Object.assign(window.App.user, {
       appCreationQuota: quota,

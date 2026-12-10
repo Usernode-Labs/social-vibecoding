@@ -790,6 +790,11 @@
       "id": "apps-framework",
       "sha256": "4754afa4210f99782594f356b1d3a7a00311009af604618f6ca1dbd5c7c7ef27",
       "schemaSha256": "cc1dbee2be09008fb1705249a7ceb4028e9dd96953d752b605928a074e5b8b4d"
+    },
+    {
+      "id": "users-tables-framework-access",
+      "sha256": "e6530e960301ad01c34952813cc220e22fe6478b20ee617f4b5c9f6194fc338c",
+      "schemaSha256": "58ad6b3200f34be57462d5b9cdd4c64b855f680873a92317eabc4d387f353cdd"
     }
   ]
 }

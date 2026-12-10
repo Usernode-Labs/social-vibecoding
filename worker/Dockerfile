@@ -427,8 +427,8 @@ RUN node /usr/local/bin/verify-shots-browser-auth.js
 # database. The worker image keeps its original, stopped cluster.
 RUN set -eu; tmp=$(mktemp -d); cp -R /home/node/pgdata "$tmp/pgdata"; \
     INLOOP_PGDATA="$tmp/pgdata" start-inloop-db.sh; \
-    social-vibecoding app new "$tmp/notes"; \
-    INLOOP_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/inloop social-vibecoding app test "$tmp/notes"; \
+    node -e 'const fs = require("node:fs"), path = require("node:path"); for (const file of require("/opt/homeroom/src/framework2/starter").starterFiles()) { const dest = path.join(process.argv[1], file.path); fs.mkdirSync(path.dirname(dest), {recursive: true}); fs.writeFileSync(dest, file.content); }' "$tmp/project"; \
+    INLOOP_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/inloop social-vibecoding app test "$tmp/project"; \
     pg_ctl -D "$tmp/pgdata" -w stop; rm -rf "$tmp"
 
 

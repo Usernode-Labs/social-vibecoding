@@ -334,17 +334,6 @@ test('"Make it" makes a private community through the dialog\'s own route', () =
   }
 });
 
-test('the pilot organizer choice has a complete sentence and makes the tables checklist', () => {
-  const { FRONT, PILOT_FRONT, readyMadeOf, sentence } = loadTsx(`${DIR}/examples.ts`);
-  const organizer = PILOT_FRONT.find(t => t.key === 'organizer');
-  assert.equal(readyMadeOf(FRONT.find(t => t.key === 'organizer'), 'checklist'), null);
-  assert.deepEqual(readyMadeOf(organizer, 'checklist'), { template: 'tables-checklist', emoji: '📋' });
-  const description = sentence(organizer, 'checklist', '');
-  assert.equal(description.blank, false, 'Make it must accept the choice without typing');
-  assert.equal(description.fill, 'shared checklist');
-  assert.equal(description.text, 'A shared checklist we can update together.');
-});
-
 // Evan, 8 Oct 2026: every choice that needs no typing makes one of
 // Homeroom's ready-made apps (services/app-templates.js), so there is no
 // first version to wait for. Your own words, and every game, still go to
@@ -426,6 +415,21 @@ test('nothing under Make it says what you write is public on GitHub', () => {
 // #6842: somebody who has never made an app saw a pale Make it with no
 // reason at all on any door but Create, and the refusal said they had used
 // their slots. Every door now says which limit it is, in one line.
+test('only accounts granted tables access see the unchecked option in the custom project form', () => {
+  for (const canCreateTablesProjects of [false, true]) {
+    const html = renderComponent(`${DIR}/make.tsx`, 'MakeScreen',
+      { who: 'Jordan', entry: 'create', onMade() {}, onClose() {} }, { stubs: {
+        '../dialogs/app-allowance': {
+          useAppAllowance: () => ({ blocked: false, canCreateTablesProjects }),
+          AppAllowance: () => null,
+        },
+      } });
+    const label = 'Use the tables framework for this project';
+    assert.equal(html.includes(label), canCreateTablesProjects);
+    if (canCreateTablesProjects) assert.match(html, /<input type="checkbox"\/>Use the tables framework for this project/);
+  }
+});
+
 test('a blocked Make it says which limit it is, outside Create too', () => {
   const render = (reason, entry = 'first-session', extra = {}) => renderComponent(
     `${DIR}/make.tsx`,

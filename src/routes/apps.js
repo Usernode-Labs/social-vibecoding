@@ -85,7 +85,7 @@ const validateVisibilityCombo = createOptions.visibilityComboError;
 // reject the known race before creating another async failure row.
 function forkSourceReadinessError(sourceApp) {
   if (!sourceApp) return 'The project this version came from no longer exists.';
-  if (Number(sourceApp.framework) === 2) return 'Making a version of a checklist project is unavailable during the pilot.';
+  if (Number(sourceApp.framework) === 2) return 'Making a copy of a tables-only project is not supported yet.';
   if (sourceApp.self_hosted) return 'You cannot make your own version of Homeroom itself.';
   if (sourceApp.status === 'creating') {
     return 'This project is still being set up. Try making your own version again once it is ready.';
@@ -1345,15 +1345,19 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
     // Who it is for, who is invited and who approves (communities, stage
     // 3; services/create-options.js). A body with none of them is an older
     // client and keeps today's visibility fields and defaults.
-    const checklist = req.body.template === 'tables-checklist';
-    if (checklist && (!require('../framework2/pilot').canCreate(req.user) || repoUrl)) {
-      return res.status(403).json({ error: 'This checklist starter is unavailable.' });
-    }
-    const options = createOptions.parseCreateOptions(checklist ? { ...req.body, template: 'empty' } : req.body, { imported: !!repoUrl });
+    const options = createOptions.parseCreateOptions(req.body, { imported: !!repoUrl });
     if (options.error) {
       return res.status(400).json({ error: options.error });
     }
     const { collabVisibility, viewVisibility, invitees, inviteEmails, governance: rule, description, template } = options;
+
+    const framework = req.body.framework === undefined ? 1 : req.body.framework;
+    if (framework !== 1 && framework !== 2) {
+      return res.status(400).json({ error: 'Unsupported project framework.' });
+    }
+    if (framework === 2 && (repoUrl || template !== appTemplates.DEFAULT_TEMPLATE)) {
+      return res.status(400).json({ error: 'The tables framework is available only for new custom projects.' });
+    }
 
     // An import is paused (GET /api/github/verify-access above): refused with
     // the Check's own answer, so a client that skipped Check (or a script
@@ -1479,7 +1483,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
       // src/workflow/app-creation/, through the apps_wf_enrol_creation
       // trigger), and its setup reads the rule, the description, the starter
       // and the card owed from the row once this commits.
-      const readyMade = checklist || appTemplates.isReadyMade(template);
+      const readyMade = appTemplates.isReadyMade(template);
       const owesFirstVersion = !readyMade && !!homeroomBotDm.normalizeBrief(req.body.brief);
       // #6632: a described project's first version is the bot building for
       // its maker. With the bot for verified accounts only, an unverified
@@ -1497,7 +1501,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
       // app-templates as before, and linked as an older copy. Never a
       // reason the create fails: without a link it is made as before.
       let originalLink = null;
-      if (readyMade && !checklist) {
+      if (readyMade) {
         try {
           originalLink = await require('../services/originals').linkFor(config, pool, template);
         } catch (err) {
@@ -1520,6 +1524,15 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
       };
       try {
         await db.query('BEGIN');
+        if (framework === 2) {
+          // Serialize the decision with an admin granting or revoking access.
+          const { rows } = await db.query(
+            'SELECT can_create_tables_projects FROM users WHERE id = $1 FOR SHARE', [req.user.id]);
+          if (!rows[0]?.can_create_tables_projects) {
+            await db.query('ROLLBACK');
+            return res.status(403).json({ error: 'Your account does not have access to create tables-framework projects.' });
+          }
+        }
         // The CTE makes app row + creator membership atomic — the creator
         // must always have a member row (it's what makes a collab-private
         // app reachable by anyone at all). Its insert starts its making
@@ -1536,7 +1549,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
              ON CONFLICT (app_id, user_id) DO NOTHING
            )
            SELECT * FROM new_app`,
-          [name.trim(), slug, null, req.user.id, collabVisibility, viewVisibility, checklist ? 2 : 1]
+          [name.trim(), slug, null, req.user.id, collabVisibility, viewVisibility, framework]
         );
 
         appRow = rows[0];

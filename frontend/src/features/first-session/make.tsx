@@ -169,7 +169,7 @@ import { MakeRuleLine } from '../who-decides/make-rule';
 import { DEFAULT_PRESET, type PresetKey } from '../who-decides/model';
 import { AppAllowance, useAppAllowance } from '../dialogs/app-allowance';
 import { deviceTimeZone, postCreateApp } from '../dialogs/post-create-app';
-import { descriptionOf, firstChoice, FRONT, PILOT_FRONT, MORE, OWN, readyMadeOf, sentence, starterOf, suggestedName, type Template } from './examples';
+import { descriptionOf, firstChoice, FRONT, MORE, OWN, readyMadeOf, sentence, starterOf, suggestedName, type Template } from './examples';
 import { ImportForm, type RepoManifest } from './import-repo';
 import { MoreSheet } from './more-sheet';
 import { ExampleMark } from './example-mark';
@@ -538,7 +538,7 @@ export function MakeScreen({
   // pale and the row above says why (the retired dialog's rule: never offer
   // a submit the server will refuse). Never pale for a missing answer.
   // #6842: `reason` says which limit it is, so the line names it truthfully.
-  const { blocked: quotaBlocks, reason: quotaReason } = useAppAllowance();
+  const { blocked: quotaBlocks, reason: quotaReason, canCreateTablesProjects } = useAppAllowance();
   // Make it, or (from Create only) Import it.
   const [mode, setMode] = useState<'make' | 'import'>(fromCreate && startImport ? 'import' : 'make');
   // N9: Create's form as it was last left (keptDraft), read once at mount.
@@ -744,6 +744,19 @@ export function MakeScreen({
   // What Make it sends as the description: the sentence, or the plain box.
   const text = templated && said ? said.text : brief;
   // INSTANT OR CUSTOM: the line above Who can change it.
+  // The template's description, emoji and invite note while its sentence
+  // is still the template's: words of their own in the plain box let go
+  // of it (`picked` is Your own idea then), and are theirs to describe later.
+  const example = template;
+  // A choice that needs no typing, its sentence as drawn, is one of the
+  // ready-made apps: it is made from that, with nothing for Homeroom bot
+  // to build, so no brief.
+  const ready = templated && example ? readyMadeOf(example, choice) : null;
+  // A game preset starts the project from its working game: the brief is
+  // still built, on it.
+  const starter = templated && example ? starterOf(example, choice) : null;
+  const offerTables = canCreateTablesProjects && !ready && !starter;
+  const [useTables, setUseTables] = useState(false);
   const speed = makeSpeed(picked, choice, written, brief);
   /*
    * #7471: a name from the description, as the feedback dialog fills its
@@ -892,21 +905,11 @@ export function MakeScreen({
     makingRef.current = true;
     setBusy(true);
     setError(null);
-    // The template's description, emoji and invite note while its sentence
-    // is still the template's: words of their own in the plain box let go
-    // of it (`picked` is Your own idea then), and are theirs to describe later.
-    const example = template;
-    // A choice that needs no typing, its sentence as drawn, is one of the
-    // ready-made apps: it is made from that, with nothing for Homeroom bot
-    // to build, so no brief.
-    const ready = templated && example ? readyMadeOf(example, choice) : null;
-    // A game preset starts the project from its working game: the brief is
-    // still built, on it.
-    const starter = templated && example ? starterOf(example, choice) : null;
     const timeZone = deviceTimeZone();
     try {
       const reply = await postCreateApp({
         name: name.trim(),
+        ...(offerTables && useTables ? { framework: 2 } : {}),
         audience,
         ...(ready ? { template: ready.template } : { brief: text.trim(), ...(starter ? { template: starter.template } : {}) }),
         // #6784: the thread the plan was agreed in, never with a ready-made
@@ -944,12 +947,11 @@ export function MakeScreen({
       makingRef.current = false;
       setBusy(false);
     }
-  }, [dictating, busy, templated, said, text, name, template, choice, rule, entry, onMade]);
+  }, [dictating, busy, templated, said, text, name, example, choice, ready, starter, offerTables, useTables, audience, threadRootId, rule, entry, onMade]);
   const needed = neededLine(missing, text, !!template?.finish);
   // The chips under the sentence: Your own… last, or first for the game.
   const ownChip = { key: OWN, label: 'onboarding:firstSession.make.ownChip' };
-  const choices = template?.choices ?? [];
-  const chips = !template ? [] : template.finish ? [ownChip, ...choices] : [...choices, ownChip];
+  const chips = !template ? [] : template.finish ? [ownChip, ...template.choices] : [...template.choices, ownChip];
   // The game's box shows an example of the rest: the starter's, or its own
   // (a message id: the box's whole placeholder).
   const boxExample = template ? (choice !== OWN && template.choices.find((c) => c.key === choice)?.example) || template.own.example : '';
@@ -1050,7 +1052,7 @@ export function MakeScreen({
           </div>
           <p className="mt-6 pb-2 text-[13px] text-zinc-500 dark:text-zinc-400">{t('onboarding:firstSession.make.startFromIdea')}</p>
           <div className="grid grid-cols-2 gap-2" role="group" aria-label={t('onboarding:firstSession.make.ideasLabel')}>
-            {(typeof window !== 'undefined' && window.App?.user?.tablesChecklistPilot ? PILOT_FRONT : FRONT).map((example) => {
+            {FRONT.map((example) => {
               const on = picked === example;
               return (
                 <button
@@ -1272,6 +1274,13 @@ export function MakeScreen({
               </p>
             ))}
           </div>
+          {offerTables ? (
+            <label className="my-3 flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={useTables} disabled={busy}
+                onChange={(event) => setUseTables(event.target.checked)} />
+              {t('onboarding:firstSession.make.tablesFramework')}
+            </label>
+          ) : null}
           <MakeRuleLine preset={rule} onPick={setRule} who={who} />
           {allowance}
           {error ? <p role="alert" className="mt-3 text-[14px] text-red-700 dark:text-red-400">{error}</p> : null}

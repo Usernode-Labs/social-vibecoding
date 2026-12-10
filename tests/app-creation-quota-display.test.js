@@ -131,7 +131,7 @@ test('the make screen loads and renders the quota without reset copy', () => {
   // Make it and Import it are pale at the limit, and only then or while busy.
   // #6842: the screen reads the reason too, so the pale button's line names
   // the limit that actually applies.
-  assert.match(source, /const \{ blocked: quotaBlocks, reason: quotaReason \} = useAppAllowance\(\);/);
+  assert.match(source, /const \{ blocked: quotaBlocks, reason: quotaReason, canCreateTablesProjects \} = useAppAllowance\(\);/);
   assert.match(source, /disabled=\{dictating \|\| busy \|\| quotaBlocks\}/,
     'the visible at-limit screen must not offer a submit the server will refuse');
   assert.match(source, /blocked=\{quotaBlocks\}/);
