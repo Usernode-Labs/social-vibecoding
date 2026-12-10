@@ -676,20 +676,24 @@
     "description": "Note under \"Profile photo\" in the Edit profile sheet: the accepted image formats, and that any file size is accepted because it is made smaller before it is used. Keep the format names."
   },
   "edit.photo.noteNew": {
-    "text": "New photo, not saved yet. Press Save to use it.",
-    "description": "Note under \"Profile photo\" in the Edit profile sheet after a new photo was chosen. \"Save\" is the button at the foot of the sheet."
+    "text": "New picture, not saved yet. Press Save to use it.",
+    "description": "Note under the profile picture in the Edit profile sheet after a new photo was chosen or an avatar was made. \"Save\" is the button at the foot of the sheet."
   },
   "edit.photo.noteRemoved": {
     "text": "Your photo will be removed when you press Save.",
     "description": "Note under \"Profile photo\" in the Edit profile sheet after \"Remove photo\" was pressed. \"Save\" is the button at the foot of the sheet."
   },
   "edit.photo.change": {
-    "text": "Change photo",
-    "description": "Row in the Edit profile sheet: opens the file picker to choose a new profile photo. \"Change\" is a verb."
+    "text": "Upload a photo",
+    "description": "Row in the Edit profile sheet's Photo group: opens the file picker to choose a photo for the profile picture."
   },
   "edit.photo.remove": {
     "text": "Remove photo",
     "description": "Row in the Edit profile sheet: removes the profile photo once the sheet is saved."
+  },
+  "edit.photo.make": {
+    "text": "Make an avatar",
+    "description": "Row in the Edit profile sheet's Photo group: opens a dialog where the person draws their own profile picture from shapes or a face, instead of uploading a photo."
   },
   "edit.photo.unusable": {
     "text": "That image could not be used. Try a PNG, JPEG or WebP.",
@@ -914,6 +918,66 @@
   "crop.use": {
     "text": "Use photo",
     "description": "Button in the photo-positioning dialog: accepts the chosen part of the photo."
+  },
+  "avatar.title": {
+    "text": "Make your avatar",
+    "description": "Title of the \"Make your avatar\" dialog, opened from Edit profile."
+  },
+  "avatar.help": {
+    "text": "Pick a person and a colour, then press Use avatar. Nothing is saved until you press Save.",
+    "description": "Line under the title of the \"Make your avatar\" dialog, opened from Edit profile. \"Use avatar\" is this dialog's button; \"Save\" is the Edit profile sheet's own button."
+  },
+  "avatar.preview": {
+    "text": "Your avatar",
+    "description": "Accessible name of the large picture at the top of the \"Make your avatar\" dialog, opened from Edit profile: the avatar as it stands."
+  },
+  "avatar.shuffle": {
+    "text": "Shuffle",
+    "description": "Button under the picture in the \"Make your avatar\" dialog, opened from Edit profile: shows another person on another colour."
+  },
+  "avatar.background": {
+    "text": "Colour",
+    "description": "Label over the background colour swatches in the \"Make your avatar\" dialog, opened from Edit profile."
+  },
+  "avatar.ground.blue": {
+    "text": "Blue",
+    "description": "Accessible name of a background colour swatch in the \"Make your avatar\" dialog, opened from Edit profile."
+  },
+  "avatar.ground.yellow": {
+    "text": "Yellow",
+    "description": "Accessible name of a background colour swatch in the \"Make your avatar\" dialog, opened from Edit profile."
+  },
+  "avatar.ground.green": {
+    "text": "Green",
+    "description": "Accessible name of a background colour swatch in the \"Make your avatar\" dialog, opened from Edit profile."
+  },
+  "avatar.ground.cream": {
+    "text": "Cream",
+    "description": "Accessible name of a background colour swatch in the \"Make your avatar\" dialog, opened from Edit profile."
+  },
+  "avatar.ground.terracotta": {
+    "text": "Terracotta",
+    "description": "Accessible name of a background colour swatch in the \"Make your avatar\" dialog, opened from Edit profile."
+  },
+  "avatar.portrait": {
+    "text": "Person",
+    "description": "Label over the grid of illustrated people to choose from in the \"Make your avatar\" dialog, opened from Edit profile."
+  },
+  "avatar.portraitN": {
+    "text": "Person {{number}}",
+    "description": "Accessible name of one illustrated person in the grid in the \"Make your avatar\" dialog, opened from Edit profile. {{number}} is its place in the grid, 1 to 70."
+  },
+  "avatar.use": {
+    "text": "Use avatar",
+    "description": "Main button of the \"Make your avatar\" dialog, opened from Edit profile: puts the picture in Edit profile, ready for Save."
+  },
+  "avatar.preparing": {
+    "text": "Preparing…",
+    "description": "Shown on the Use avatar button of the \"Make your avatar\" dialog, opened from Edit profile while the picture is being made."
+  },
+  "avatar.failed": {
+    "text": "That avatar could not be made. Try again.",
+    "description": "Error under the Photo group in Edit profile when the drawn avatar could not be turned into a picture."
   },
   "staking.title": {
     "text": "Staking",
