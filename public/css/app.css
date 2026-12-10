@@ -33681,7 +33681,8 @@ html:root:where([data-motion="reduce"]) :is(#ai-screen, #dev-board-list) :is(.bo
 }
 
 /* THE WORKSHOP'S LOOK (9 Dec 2026, list/list-card.tsx `look="workshop"`):
-   the project's own list only. The name a size up (18px, and 21px where
+   the Workshop's list and All workshop threads' (#dev-board-list and
+   #ai-board-list, the same rules). The name a size up (18px, and 21px where
    the list is 600px wide or more), its icon 20px (22px).
    The line is said, not shown, while the card has something to open
    (`data-board-card-quiet`): its words are a small label over the bar while
@@ -33705,7 +33706,8 @@ html:root #dev-board-list .board-card[data-board-card-quiet] .board-card-top > .
 }
 html:root #dev-board-list .board-card[data-board-card-look="workshop"] :is(.board-card-text, .board-card-bar, .board-card-days) { position: relative; }
 html:root #dev-board-list .board-card[data-board-card-look="workshop"] :is(.board-card-bar, .board-card-days)::before { content: ""; position: absolute; inset: -10px -6px; }
-html:root #dev-board-list .board-card-tip {
+html:root #dev-board-list .board-card-tip,
+html:root #ai-board-list .board-card-tip {
   position: absolute; z-index: 10; inset-inline-start: -10px; bottom: 18px;
   display: flex; align-items: center; gap: 14px; padding: 8px 12px; border-radius: 12px;
   background: var(--one-surface); color: var(--one-ink);
@@ -33713,26 +33715,40 @@ html:root #dev-board-list .board-card-tip {
   font-size: 0.8125rem; font-weight: 550; line-height: 1.125rem; white-space: nowrap;
   pointer-events: none; opacity: 0; transition: opacity .12s ease;
 }
-html:root #dev-board-list .board-card-days ~ .board-card-tip { bottom: 44px; }
-html:root #dev-board-list .board-card-tip > .board-card-fact { gap: 7px; }
+html:root #dev-board-list .board-card-days ~ .board-card-tip,
+html:root #ai-board-list .board-card-days ~ .board-card-tip { bottom: 44px; }
+html:root #dev-board-list .board-card-tip > .board-card-fact,
+html:root #ai-board-list .board-card-tip > .board-card-fact { gap: 7px; }
 html:root #dev-board-list .board-card[data-board-card-look="workshop"] :is(.board-card-bar, .board-card-days):hover ~ .board-card-tip,
-html:root #dev-board-list .board-card[data-board-card-look="workshop"] .board-card-head:focus-visible .board-card-tip { opacity: 1; }
-html:root #dev-board-list .board-card[data-board-card="open"] .board-card-tip { display: none; }
-html:root #dev-board-list .board-card-fold { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr; transition: grid-template-rows .28s cubic-bezier(.2, .7, .2, 1); }
-html:root #dev-board-list .board-card-fold[data-fold="shut"] { grid-template-rows: 0fr; }
-html:root #dev-board-list .board-card-fold-in { min-width: 0; min-height: 0; overflow: hidden; transition: opacity .22s ease; }
-html:root #dev-board-list .board-card-fold[data-fold="open"] > .board-card-fold-in {
+html:root #ai-board-list .board-card[data-board-card-look="workshop"] :is(.board-card-bar, .board-card-days):hover ~ .board-card-tip,
+html:root #dev-board-list .board-card[data-board-card-look="workshop"] .board-card-head:focus-visible .board-card-tip,
+html:root #ai-board-list .board-card[data-board-card-look="workshop"] .board-card-head:focus-visible .board-card-tip { opacity: 1; }
+html:root #dev-board-list .board-card[data-board-card="open"] .board-card-tip,
+html:root #ai-board-list .board-card[data-board-card="open"] .board-card-tip { display: none; }
+html:root #dev-board-list .board-card-fold,
+html:root #ai-board-list .board-card-fold { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr; transition: grid-template-rows .28s cubic-bezier(.2, .7, .2, 1); }
+html:root #dev-board-list .board-card-fold[data-fold="shut"],
+html:root #ai-board-list .board-card-fold[data-fold="shut"] { grid-template-rows: 0fr; }
+html:root #dev-board-list .board-card-fold-in,
+html:root #ai-board-list .board-card-fold-in { min-width: 0; min-height: 0; overflow: hidden; transition: opacity .22s ease; }
+html:root #dev-board-list .board-card-fold[data-fold="open"] > .board-card-fold-in,
+html:root #ai-board-list .board-card-fold[data-fold="open"] > .board-card-fold-in {
   overflow: visible; transition: opacity .22s ease, overflow 0s .3s; transition-behavior: allow-discrete;
 }
-html:root #dev-board-list .board-card-fold[data-fold="shut"] > .board-card-fold-in { opacity: 0; transition-duration: .14s; }
+html:root #dev-board-list .board-card-fold[data-fold="shut"] > .board-card-fold-in,
+html:root #ai-board-list .board-card-fold[data-fold="shut"] > .board-card-fold-in { opacity: 0; transition-duration: .14s; }
 @starting-style {
-  html:root #dev-board-list .board-card-fold[data-fold="open"] { grid-template-rows: 0fr; }
-  html:root #dev-board-list .board-card-fold[data-fold="open"] > .board-card-fold-in { overflow: hidden; opacity: 0; }
+  html:root #dev-board-list .board-card-fold[data-fold="open"],
+  html:root #ai-board-list .board-card-fold[data-fold="open"] { grid-template-rows: 0fr; }
+  html:root #dev-board-list .board-card-fold[data-fold="open"] > .board-card-fold-in,
+  html:root #ai-board-list .board-card-fold[data-fold="open"] > .board-card-fold-in { overflow: hidden; opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  html:root #dev-board-list :is(.board-card-fold, .board-card-fold-in, .board-card-tip) { transition: none; }
+  html:root #dev-board-list :is(.board-card-fold, .board-card-fold-in, .board-card-tip),
+  html:root #ai-board-list :is(.board-card-fold, .board-card-fold-in, .board-card-tip) { transition: none; }
 }
-html:root:where([data-motion="reduce"]) #dev-board-list :is(.board-card-fold, .board-card-fold-in, .board-card-tip) { transition: none; }
+html:root:where([data-motion="reduce"]) #dev-board-list :is(.board-card-fold, .board-card-fold-in, .board-card-tip),
+html:root:where([data-motion="reduce"]) #ai-board-list :is(.board-card-fold, .board-card-fold-in, .board-card-tip) { transition: none; }
 @container ai-list (max-width: 519.98px) {
   html:root #dev-board-list .board-card[data-board-card-look="workshop"] .board-card-name { font-size: 1rem; line-height: 1.25rem; }
   html:root #dev-board-list .board-card[data-board-card-look="workshop"] .board-card-icon > svg { width: 19px; height: 19px; }
