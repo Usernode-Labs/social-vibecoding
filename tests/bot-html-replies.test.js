@@ -302,6 +302,31 @@ test('phone review #97 and #29: the frame keeps the chat\'s leading, and a block
   assert.match(source, /'pre\{margin:0 0 \.6em;padding:10px 12px;border-radius:8px;background:var\(--surface-2\);overflow-x:auto;white-space:pre;line-height:1\.5\}/);
 });
 
+test('owner\'s report, 10 Dec 2026: on iOS a long answer is drawn at the chat\'s size, not enlarged', () => {
+  // In the Homeroom app (a WKWebView) on a wide, unfolded iPhone, a long
+  // laid-out answer came out about twice the size of the chat around it.
+  // The frame is a document of its own, which the shell's text-size-adjust
+  // never reached, so WebKit's text autosizing enlarged its long text.
+  const frame = loadTsx('frontend/src/features/messages/bot-html.tsx');
+  const docs = loadTsx('frontend/src/features/artifact/frame-doc.ts');
+  const look = {
+    vars: Object.fromEntries(frame.REPLY_TOKENS.map(([name, , fallback]) => [name, fallback])),
+    dark: false, font: 'system-ui, sans-serif', size: '15px',
+  };
+  const adjust = /html,body\{[^}]*-webkit-text-size-adjust:100%;text-size-adjust:100%[^}]*\}/;
+  const reply = frame.replyFrameDoc('<p>A long answer.</p><p>In two paragraphs.</p>', look);
+  assert.match(reply, adjust);
+  // And so it stays once the frame puts its policy and helper in.
+  assert.match(docs.artifactFrameDoc(reply, { mode: 'helper', origin: 'https://h.test', site: false, nonce: 'n0nce' }), adjust);
+
+  // The shell's own words: the root, and the words and bubbles themselves,
+  // so no container between them can turn autosizing back on.
+  const css = read('public/css/app.css');
+  assert.match(css, /html, body \{[^}]*-webkit-text-size-adjust: 100%;\s*text-size-adjust: 100%;[^}]*\}/);
+  assert.match(css, /\n\.messages-bubble,\n\.messages-markdown,\n\.messages-bot-html,\n\.gc-msg-content \{\n {2}-webkit-text-size-adjust: 100%;\n {2}text-size-adjust: 100%;\n\}/);
+  assert.doesNotMatch(css, /text-size-adjust:\s*(auto|none)\b/, 'nothing turns it back on');
+});
+
 test('phone review #30: a card under a reply is drawn before its questions and buttons', () => {
   const row = read('frontend/src/features/messages/message-row.tsx');
   const card = row.indexOf('<BotRichCard message={message}');
