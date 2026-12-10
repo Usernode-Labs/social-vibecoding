@@ -828,9 +828,10 @@ function solidPng([r, g, b], size = 64) {
   ]);
 }
 
-// #7133: the profile's project cards, for their before & after shots. Three
+// #7133: the profile's project cards, for their before & after shots. Eight
 // obviously fake projects, each with one live merged change by the capture
-// member, so the card row has more than the demo's one project to show. The
+// member, so the card row has more than the demo's one project to show, and
+// more than its first two rows hold before Show more. The
 // merged insert trigger fills live_at. Each carries its own logo (#7153), so
 // the cards show the pictures the change puts there. Staging only and
 // idempotent.
@@ -850,6 +851,23 @@ async function seedStagingProfileProjects(pool) {
       { id: 900811, slug: 'staging-demo-profile-notes', name: 'Staging demo notes',
         title: 'Staging demo: pin a note to the top', hoursAgo: 3,
         iconId: 'facade00facade00facade00facade13', rgb: [242, 167, 160] },
+      // Five more, so the section has more than two rows of cards on a phone
+      // and on a wide screen, and folds the rest behind Show more.
+      { id: 900840, slug: 'staging-demo-profile-kites', name: 'Staging demo kites',
+        title: 'Staging demo: wind speed on the launch page', hoursAgo: 4,
+        iconId: 'facade00facade00facade00facade14', rgb: [91, 170, 233] },
+      { id: 900841, slug: 'staging-demo-profile-bakery', name: 'Staging demo bakery',
+        title: 'Staging demo: a timer for the second rise', hoursAgo: 5,
+        iconId: 'facade00facade00facade00facade15', rgb: [214, 170, 92] },
+      { id: 900842, slug: 'staging-demo-profile-trails', name: 'Staging demo trails',
+        title: 'Staging demo: mark a trail as muddy', hoursAgo: 6,
+        iconId: 'facade00facade00facade00facade16', rgb: [96, 176, 120] },
+      { id: 900843, slug: 'staging-demo-profile-choir', name: 'Staging demo choir',
+        title: 'Staging demo: the running order for Sunday', hoursAgo: 7,
+        iconId: 'facade00facade00facade00facade17', rgb: [176, 110, 200] },
+      { id: 900844, slug: 'staging-demo-profile-library', name: 'Staging demo library',
+        title: 'Staging demo: hold a book for a friend', hoursAgo: 8,
+        iconId: 'facade00facade00facade00facade18', rgb: [120, 128, 140] },
     ];
     for (const project of projects) {
       await pool.query(
