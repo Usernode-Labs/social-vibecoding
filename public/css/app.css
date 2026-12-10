@@ -9521,6 +9521,8 @@ html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data
 html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-round { width: 2.25rem; height: 2.25rem; margin: 0; border-radius: var(--wip-radius-pill); background-color: var(--wip-hero-glass); box-shadow: inset 0 0 0 1px var(--wip-hero-glass-line); color: var(--wip-ink); }
 html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-round:is(:hover, :focus-visible):not(:disabled) { background-color: var(--wip-soft-bg-on); }
 html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-round > svg { width: 1.125rem; height: 1.125rem; }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-vrow > .rf-prev { width: 2.75rem; height: 2.75rem; }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-vrow > .rf-prev > svg { width: 1.25rem; height: 1.25rem; }
 /* BESIDE THE CHANGE, WHAT IT DOES IS SAID ONCE (proposal, 20 Nov 2026): the card's summary gives way to the full text
    at its side, which scrolls in its own room, in the look's reading ink, so the way to the change's page and the three
    doors under it are always in view. */
@@ -21793,11 +21795,6 @@ html[data-browser-scroller] .dev-ws { min-height: var(--ws-area); }
   margin: 4px 16px 0;
   display: flex; flex-direction: column;
 }
-/* #6199: the vote-type chips sit INSIDE this box, above the deck, so the feed
-   is still the pane's one child (tests/communities-followups.test.js, #3516).
-   The box already carries the page's inset, so the rail's own 16px would set
-   the chips 16px in from the card's edge; they line up with it instead. */
-.workshop-needs-feed > .needs-vote-chips { padding-inline: 0; }
 /* ON A PHONE THE FEED ENDS WHERE #workshop-screen'S CLEARANCE BEGINS (#3516).
 
    It was `height: calc(100dvh - 180px - var(--browser-banner-h, 0px))`: the
@@ -30707,13 +30704,32 @@ html:root body:has(> .dev-ws-side) > #connection-status { z-index: 41; }
 /* On the Communities tab the card's top row says what it is, so the pane's
    "Needs you" head steps aside while a change is open. */
 [data-workshop-pane="needs"]:has([data-rf-page]) [data-workshop-needs-head] { display: none; }
-/* #6199: the vote-type chips, when the feed holds both kinds, are the card's
-   first row and take its gap, not their own. */
-.rf-page > .needs-vote-chips { flex: none; margin: 0; padding: 0; }
-/* The top row: the previous change, the project and where this change stands
-   in the run, then ⌄. Both round buttons are 36px, bordered alike. */
+/* The top row: back (out of Needs you, review-flow.tsx `data-rf-back`), the
+   project and where this change stands in the run, then ⌄. Both round
+   buttons are 36px, bordered alike, and pressed at 44 (the ring of room
+   round each). */
 .rf-top { flex: none; display: flex; align-items: center; gap: 10px; min-height: 36px; }
-.rf-round { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 9999px; background: var(--rf-page); box-shadow: inset 0 0 0 1px var(--rf-edge); color: var(--rf-ink); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.rf-round { position: relative; flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 9999px; background: var(--rf-page); box-shadow: inset 0 0 0 1px var(--rf-edge); color: var(--rf-ink); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.rf-top > .rf-round::after { content: ""; position: absolute; inset: -4px; border-radius: 9999px; }
+/* The card carries the page's way back, so the header's own back disc for the
+   page steps aside while it is up (one way out on screen, as the admin
+   console's bar does). Only while a card with its back shows; the end, the
+   empty line and a hidden pane leave the header's back where it was. */
+body:has(#workshop-screen:not(.hidden) [data-workshop-pane="needs"] [data-rf-back]) #platform-header #back-btn,
+body:has(#dev-workshop:not(.hidden) .dev-ws[data-ws-tab="needs"] [data-rf-back]) #platform-header #back-btn { display: none; }
+/* …except on the iPhone Duo held sideways, where every screen's back is the
+   disc at the top of the side strip, under the clock, as the phone's own apps
+   have it (features/nav/strip-back.tsx): there the card's back is the one
+   that steps aside, so the back is still in one place, and the only one. */
+@media (max-width: 767px) {
+  html[data-side-strip] body:not(:has(#platform-header.hidden)):has(#platform-side-strip-back:not(.hidden):not([data-back="close"])) .rf-top > .rf-back { display: none; }
+}
+/* …and on a project's own Needs you on a phone, where the bar's white disc
+   (the drawer's, header-drawer.tsx DrawerBack) already reads "Back to the
+   Hub", the one place the card's back goes: every place of a community has
+   its back there, and a back in the page steps aside to it, as a request's
+   chip and the plan's do (ONE BACK WHERE THE DRAWER LENDS ITS DISC). */
+html:root body:has(#platform-header [data-nav-drawer-back]) .rf-top > .rf-back { display: none; }
 .rf-round:active:not(:disabled) { scale: .94; }
 .rf-round:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* With nothing behind it, the platform's disabled look: faded, not pressable. */
@@ -30899,8 +30915,12 @@ button.rf-summary:active .rf-claim { color: var(--rf-ink); }
 /* Yes and No: equal widths. Yes is the card's main action, filled; No is
    plain, bordered. */
 .rf-choice { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.rf-vote-btn { position: relative; min-width: 0; height: 48px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: 9999px; font-size: 17px; font-weight: 650; line-height: 1; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background-color .2s, color .2s, box-shadow .2s, scale .12s ease-out; }
-.rf-vote-btn > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rf-vote-btn { position: relative; min-width: 0; height: 48px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: 9999px; font-size: 17px; font-weight: 650; line-height: 1; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background-color .2s, color .2s, box-shadow .2s, scale .12s ease-out; }
+/* With the previous change in the row a narrow phone leaves each answer about
+   100px: a longer answer (a just-you project's "Don't approve") takes a
+   second line, balanced, rather than an ellipsis; a single word too long for
+   its button still ends in one. */
+.rf-vote-btn > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: normal; text-wrap: balance; line-height: 19px; max-height: 38px; text-align: center; }
 .rf-vote-yes { background: var(--rf-yes-bg); color: var(--rf-yes-ink); box-shadow: var(--rf-yes-edge); }
 .rf-vote-yes:active:not([aria-disabled="true"]) { box-shadow: none; transform: var(--one-press, none); }
 .rf-vote-no { background: var(--rf-page); color: var(--rf-ink); box-shadow: inset 0 0 0 1.5px var(--rf-edge); }
@@ -30910,11 +30930,20 @@ button.rf-summary:active .rf-claim { color: var(--rf-ink); }
    other is plain, and the loud thing is Next. */
 .rf-choice[data-rf-voted] .rf-vote-btn { background: var(--rf-page); color: var(--rf-ink); box-shadow: inset 0 0 0 1.5px var(--rf-edge); transform: none; }
 .rf-choice[data-rf-voted] .rf-vote-btn[aria-pressed="true"] { background: var(--rf-fill); box-shadow: inset 0 0 0 1.5px var(--rf-ink); }
+/* Next takes more of the row than Skip did, so a long answer that does not fit
+   beside its mark (a just-you project's "Approve" on a phone) puts the mark
+   above it; Yes and No keep theirs on one line. */
+.rf-choice[data-rf-voted] .rf-vote-btn { padding-inline: 4px; flex-wrap: wrap; align-content: center; row-gap: 0; }
 .rf-vote-mark { display: flex; flex: none; }
 /* #6098: shown busy, not switched off, so it keeps keyboard focus while the
    vote is sent. */
 .rf-vote-btn[aria-disabled="true"] { opacity: .6; }
 .rf-vote-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* #6919: the previous change, first in the row: the top row's round bordered
+   arrow, a size up, its 44px the hit it needs. Greyed out on the first change
+   (.rf-round:disabled). It goes with the row while a Yes or No panel takes
+   its place. */
+.rf-vrow > .rf-prev { width: 44px; height: 44px; }
 /* Skip: quiet words, never the main action. Once you have answered the same
    place is Next (or Done), the card's main action then; Next's number is the
    word's size, lighter, in figures of one width. */
@@ -32053,8 +32082,6 @@ html:root:is(:not(.dark):not([data-app-tone="dark"]), .dark:not([data-app-tone="
 @media (min-width: 768px) {
   html:root:is(:not(.dark):not([data-app-tone="dark"]), .dark:not([data-app-tone="light"])) :where(#dev-topic-thread) :is(.rf-run, .rf-page-wrap) { --rf-page: var(--bl-card); --rf-sheet: var(--bl-card); --rf-fill: var(--bl-page); }
   html:root:is(:not(.dark):not([data-app-tone="dark"]), .dark:not([data-app-tone="light"])) :where(#dev-topic-thread) .rf-page { box-shadow: 0 0 0 1px var(--app-sheet-line), var(--bl-lift-home); }
-  html:root:is(:not(.dark):not([data-app-tone="dark"]), .dark:not([data-app-tone="light"])) :where(#dev-topic-thread) .rf-page > .needs-vote-chips [aria-pressed="false"] { background-color: var(--bl-raise); box-shadow: var(--bl-raise-edge); }
-  html:root:is(:not(.dark):not([data-app-tone="dark"]), .dark:not([data-app-tone="light"])) :where(#dev-topic-thread) .rf-page > .needs-vote-chips [aria-pressed="false"]:hover { background-color: var(--bl-page); }
 }
 html:root:not(.dark):not([data-app-tone="dark"]) :where(#dev-topic-thread) .bg-zinc-50 { background-color: var(--thread-f4f1dc); }
 html:root:not(.dark):not([data-app-tone="dark"]) :where(#dev-topic-thread) .bg-zinc-100,

@@ -1,10 +1,14 @@
 /**
  * The change card's vote, pinned at its foot.
  *
- * At rest it is a row on the card, never a sheet over it: Yes, filled, the
- * card's main action; No, plain and bordered, the same width; then Skip as
- * quiet words. On a project that is just yours the two say Approve and Don't
- * approve, in the same shapes.
+ * At rest it is a row on the card, never a sheet over it: first the round
+ * step-back arrow to the change shown just before this one (#6919; greyed
+ * out and out of the keyboard's way on the first change), then Yes, filled,
+ * the card's main action; No, plain and bordered, the same width; then Skip
+ * as quiet words. On a project that is just yours the two say Approve and
+ * Don't approve, in the same shapes. The arrow stays once a vote is in (going
+ * back is as useful after a vote as before), and goes with the row while a
+ * panel takes its place, so a panel never has less room than it had.
  *
  * Nothing is cast on the first tap (agreed redesign, Dec 2026). Yes or No
  * turns the row, in place, into a small panel on the card: no sheet, no dim,
@@ -40,7 +44,7 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 
-import { CheckIcon, ChevronLeftIcon, SparklesIcon, XIcon } from '@/components/ui/icons';
+import { CheckIcon, ChevronLeftIcon, SparklesIcon, StepBackIcon, XIcon } from '@/components/ui/icons';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 import { useMessages } from '../../lib/i18n/react';
@@ -116,7 +120,7 @@ const Icon = {
 
 type AskMsg = { who: 'you' | 'ai'; text: string; pending?: boolean };
 
-export function VoteSheet({ item, vote, state, setState, onVote, onUndo, onNext, hasNext, maxHeight, left = 0, onSkip }: {
+export function VoteSheet({ item, vote, state, setState, onVote, onUndo, onNext, hasNext, maxHeight, left = 0, onSkip, onPrev, hasPrev = false }: {
   item: ReviewItem;
   vote: Vote | null;
   state: SheetState;
@@ -133,6 +137,10 @@ export function VoteSheet({ item, vote, state, setState, onVote, onUndo, onNext,
   left?: number;
   /** Turn the page: on to the next change, or the end, with nothing recorded. */
   onSkip: () => void;
+  /** #6919: back to the change shown just before this one. */
+  onPrev?: () => void;
+  /** Whether there is one: on the first change the arrow is greyed out. */
+  hasPrev?: boolean;
 }) {
   const t = useMessages('communities');
   const restRef = useRef<HTMLElement>(null);
@@ -372,7 +380,18 @@ export function VoteSheet({ item, vote, state, setState, onVote, onUndo, onNext,
     restBody = (
       <div className="rf-vote">
         {why ? <div className="rf-why">{why}</div> : null}
-        <div className="rf-vrow">
+        <div className="rf-vrow" data-rf-vrow="">
+          {/* #6919: the previous change, first in the row; the native disabled attribute keeps it out of the keyboard's order on the first change. */}
+          <button
+            type="button"
+            className="rf-round rf-prev"
+            data-rf-prev=""
+            disabled={!hasPrev}
+            aria-label={t('communities:review.vote.prevLabel')}
+            onClick={onPrev}
+          >
+            <StepBackIcon aria-hidden="true" width={20} height={20} strokeWidth="2.2" />
+          </button>
           <div className="rf-choice" role="group" aria-label={t('communities:review.sheet.label')} data-rf-voted={vote || undefined}>
             <button type="button" className="rf-vote-btn rf-vote-yes" aria-pressed={vote === 'yes'} data-rf-vote="yes" aria-disabled={busy || undefined} onClick={() => tap('yes')}>
               {vote === 'yes' ? <span className="rf-vote-mark">{Icon.check}</span> : null}

@@ -183,8 +183,7 @@ export function useRailFade(ref: RefObject<HTMLElement | null>): { edges: RailEd
  * rail is finger-scrolled on the surface this language targets, and a visible
  * bar under a row of circles reads as a rendering fault.
  *
- * Its users are Needs you's vote kinds (features/workshop/vote-filter.tsx),
- * the notification kinds, the share sheet's two rows, Home's kind chips
+ * Its users are the notification kinds, the share sheet's two rows, Home's kind chips
  * (features/home/communities-to-join.tsx) and the AI page's History kinds
  * (features/ai/lists.tsx). A caller passes the spacing its surface needs,
  * since the rail sits in the page's gutter. The AI page's PROJECT chips

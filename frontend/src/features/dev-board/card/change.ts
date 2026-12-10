@@ -5,8 +5,7 @@
  * stands, its checks and what this person can do about it) used to be put
  * together by each place that summarises it, each its own way: the Needs you
  * review (../../review-flow/model.ts), the Needs you rows
- * (../../workshop/needs-reel.tsx), the vote-type chips above them
- * (../../workshop/vote-filter.tsx), the vote card under a line about a change
+ * (../../workshop/needs-reel.tsx), the vote card under a line about a change
  * in a chat (../../group-chat/vote-card.tsx) and the preview's bar
  * (../../staging/staging-overlay.tsx). Two of them flattened a summary with
  * the same function, word for word; three said which votes are advisory with
@@ -111,20 +110,6 @@ export function changeFromFeed(item: NeedsFeedItem): ChangeModel {
     uncounted: !!item.uncounted,
     codeMissing: !!item.codeMissing,
   };
-}
-
-/** The two kinds a vote falls into (#6199): one that decides, and one that is advice. */
-export type VoteType = 'deciding' | 'advisory';
-
-/**
- * Whether this person's vote decides: advisory when they are outside the
- * change's deciders or theirs is a test account's vote, recorded but not
- * counted. Everything else decides: a plain change, a group decision, a
- * ballot, the bot's question. Reads the marks off a change, a feed row, or a
- * row's Yes, which carries the same two.
- */
-export function voteTypeOf(marks: { advisory?: boolean | null; uncounted?: boolean | null } | null | undefined): VoteType {
-  return marks && (marks.advisory || marks.uncounted) ? 'advisory' : 'deciding';
 }
 
 /**

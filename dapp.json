@@ -2367,9 +2367,9 @@
       "expectSelector": "#dev-workshop [data-rf-project=\"usernode-2d5619\"] [data-review-flow]"
     },
     {
-      "name": "Needs you draws the review flow's change card in place in the pane, not over the shell, its top row led by the previous-change arrow (#6276; the card redone, Dec 2026); the old #workshop?ws=needs address lands on it (One Home, #6361)",
+      "name": "Needs you draws the review flow's change card in place in the pane, not over the shell, with no vote-type chips above it: its top row led by its own back, its vote row by the previous-change arrow (#6276; the card redone, Dec 2026); the old #workshop?ws=needs address lands on it (One Home, #6361)",
       "path": "/?demo=1&ws=needs#workshop",
-      "expectSelector": "body:not(:has(> [data-rf-page])) #workshop-screen:not(.hidden) [data-workshop-pane=\"needs\"] [data-rf-page] [data-rf-top] [data-rf-prev]"
+      "expectSelector": "body:not(:has(> [data-rf-page])) #workshop-screen:not(.hidden) [data-workshop-pane=\"needs\"]:not(:has([data-needs-vote-chips])) [data-rf-page]:has([data-rf-top] > [data-rf-back]:first-child) [data-rf-vrow] > [data-rf-prev]:first-child"
     },
     {
       "name": "#2761: on the Workshop the menu's Go to community hub row is a plain link, not a selected toggle segment",

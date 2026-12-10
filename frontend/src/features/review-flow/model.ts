@@ -562,7 +562,7 @@ export function growRun(run: ReviewItem[], read: ReviewItem[]): ReviewItem[] {
 /** Where a run stands when a later read lands (review-flow.tsx's own state). */
 export interface RunStanding {
   list: ReviewItem[];
-  /** The change on show, as an index into the run the vote-type chips leave. */
+  /** The change on show, as an index into the run. */
   index: number;
   /** The end is on show. */
   done: boolean;
@@ -580,20 +580,13 @@ export interface RunStanding {
  *     elsewhere, the end): the page opens on the first change that has no
  *     vote or skip from you, which is one that arrived. Changes skipped
  *     earlier keep their skip, and wait at the end as they did.
- *
- * `shown` is the run the vote-type chips leave (filterByVoteType); `index`
- * and `open` count in it.
  */
-export function takeRead(
-  run: RunStanding,
-  read: ReviewItem[],
-  shown: (list: ReviewItem[]) => ReviewItem[] = (list) => list,
-): { list: ReviewItem[]; open: number | null } {
+export function takeRead(run: RunStanding, read: ReviewItem[]): { list: ReviewItem[]; open: number | null } {
   const list = growRun(run.list, read);
   if (list === run.list) return { list, open: null };
-  const here = shown(run.list)[run.index];
+  const here = run.list[run.index];
   if (!run.done && !!here && here.kind !== 'governance') return { list, open: null };
-  const first = shown(list).findIndex((it) => it.kind !== 'governance' && !run.votes[it.key] && !run.skipped[it.key]);
+  const first = list.findIndex((it) => it.kind !== 'governance' && !run.votes[it.key] && !run.skipped[it.key]);
   return { list, open: first >= 0 ? first : null };
 }
 

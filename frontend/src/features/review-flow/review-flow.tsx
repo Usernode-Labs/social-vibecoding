@@ -4,15 +4,18 @@
  *
  * ── The run ─────────────────────────────────────────────────────────────
  * Needs you opens straight on the first change waiting on you, across your
- * communities, in the feed's own order (GET /api/workshop/needs-feed). There
- * is no list to pick from. The page sits in the tab, below the shell's header
- * (whose own back leaves the run, for Home or the project's hub), above or
- * beside its tab bar, as one card.
+ * communities, in the feed's own order (GET /api/workshop/needs-feed): the
+ * votes that decide first (the server's `decidingFirst`). There is no list to
+ * pick from and nothing to narrow it by. The page sits in the tab, below the
+ * shell's header, above or beside its tab bar, as one card, and the card's
+ * own back (the chevron at the start of its top row) leaves the run, for Home
+ * or the project's hub; where the shell would draw a back of its own for the
+ * page, that one steps aside (app.css), so there is one way out on screen.
  * Next PUSHES the next change in from the side; it goes only to a change you
  * have not voted on or skipped, and carries how many are left after this one
- * (the same number the Communities tab's badge shows). The round arrow at the
- * start of the card's top row goes back to the change shown just before this
- * one (#6919), sliding the page in the other direction; Next and Skip then
+ * (the same number the Communities tab's badge shows). The round step-back
+ * arrow at the start of the vote row goes back to the change shown just
+ * before this one (#6919), sliding the page in the other direction; Next and Skip then
  * bring you forward to the change you came back from before looking for a
  * new one. Before you answer, Skip holds Next's place: it turns the page at
  * once and records nothing. With none left the button says Done, and Done
@@ -23,9 +26,10 @@
  *
  * ── A change's card (agreed redesign, Dec 2026) ─────────────────────────
  * One column, one gap between every part and as much padding round them:
- * the top row (the previous change, the project's tile and name, "3 of 22",
- * ⌄), the title (two lines at most), the summary (two lines of the change's
- * description), the picture and its strip, and the vote pinned at the foot.
+ * the top row (back, the project's tile and name, "3 of 22", ⌄), the title
+ * (two lines at most), the summary (two lines of the change's description),
+ * the picture and its strip, and the vote pinned at the foot (the previous
+ * change, Yes, No, Skip).
  * The card is as tall as the room read off the page (pageRoom, visibleBottom),
  * so it never scrolls at rest on any screen shape: a phone with its tab bar
  * underneath, the iPhone Duo held sideways with the bar a column at its side,
@@ -63,7 +67,7 @@ import { reducedMotion } from '../../lib/reduced-motion';
 import { ProjectNeedsEmpty, ProjectWaysIn, useDescBeside } from './project-needs';
 
 import { GroupedList, ListRow } from '@/components/ui/grouped-list';
-import { ArrowTopRightOnSquareIcon, ChatIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, PlayIcon, SparklesIcon, StepBackIcon } from '@/components/ui/icons';
+import { ArrowTopRightOnSquareIcon, ChatIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, PlayIcon, SparklesIcon } from '@/components/ui/icons';
 
 import { useMessages } from '../../lib/i18n/react';
 import { changeHref } from '../../lib/change-href';
@@ -75,8 +79,6 @@ import { WORK_CHANGED_EVENT } from '../messages/bot-shared';
 import { AppIconContent, appIconKind } from '../apps/app-card-view';
 import { callAppView } from '../dev-board/card/fold';
 import type { NeedsFeedItem } from '../workshop/needs-reel';
-import { voteTypeOf } from '../dev-board/card/change';
-import { filterByVoteType, voteTallies, VoteTypeChips, type VoteFilter } from '../workshop/vote-filter';
 import { CompareSlider } from './compare';
 import { Illustration } from './illustrations';
 import { readInks, useInks } from './ink';
@@ -720,9 +722,6 @@ export function ReviewFlow({ items, error, capped, onDone, doneLabel, onAnswered
   // The run is fixed once it starts: a vote takes its change out of the
   // controller's feed, and the run must not move under you.
   const [list, setList] = useState<ReviewItem[] | null>(null);
-  // #6199: which kind of vote the run shows. Starts on All every time the
-  // run opens; the choice is not remembered.
-  const [filter, setFilter] = useState<VoteFilter>('all');
   const [index, setIndex] = useState(0);
   const [from, setFrom] = useState<{ index: number; view: View; dir: 1 | -1 } | null>(null);
   // #6919: the changes this run has shown, as item keys, behind and ahead of
@@ -773,7 +772,7 @@ export function ReviewFlow({ items, error, capped, onDone, doneLabel, onAnswered
     // (the empty line, the list of pages, the end) the page opens on the
     // first change that arrived.
     if (!grows) return;
-    const took = takeRead({ list, index, done, votes, skipped }, shaped, (all) => filterByVoteType(all, filter, voteTypeOf));
+    const took = takeRead({ list, index, done, votes, skipped }, shaped);
     if (took.list === list) return;
     setList(took.list);
     if (took.open == null) return;
@@ -795,10 +794,9 @@ export function ReviewFlow({ items, error, capped, onDone, doneLabel, onAnswered
     setList(list.map((it) => fresh.get(it.key) || it));
   }, [dark, items]);
 
-  const run = list ? filterByVoteType(list, filter, voteTypeOf) : [];
-  // The chips count the whole run, whatever kind is picked: they say how
-  // much of each kind the feed holds.
-  const tallies = useMemo(() => voteTallies(list || [], voteTypeOf), [list]);
+  // The run is the feed as it came, the votes that decide first (#6199: the
+  // vote-type chips that narrowed it are gone, Dec 2026).
+  const run = list || [];
   const passed = useMemo(() => ({ ...skipped, ...votes }), [skipped, votes]);
   const item = run[index] && run[index].kind !== 'governance' ? run[index] : null;
   const leaving = from ? run[from.index] : null;
@@ -1021,20 +1019,6 @@ export function ReviewFlow({ items, error, capped, onDone, doneLabel, onAnswered
     setBehind([]);
     setAhead([]);
   };
-  // #6199: a new kind of vote. The run restarts at the first change of that
-  // kind with no vote or skip yet, else at its first change, so a press lands
-  // where there is still something to decide.
-  const pickFilter = (key: VoteFilter) => {
-    if (key === filter) return;
-    stop();
-    setFilter(key);
-    setDone(false);
-    const nextRun = list ? filterByVoteType(list, key, voteTypeOf) : [];
-    const first = nextRun.findIndex((it) => it.kind !== 'governance' && !passed[it.key]);
-    setIndex(first >= 0 ? first : Math.max(0, nextRun.findIndex((it) => it.kind !== 'governance')));
-    setBehind([]);
-    setAhead([]);
-  };
   // A help sheet over the card, from its open details. The details stay
   // open under it, so closing the sheet comes back to them.
   const help = (to: SheetState) => { setSheet(to); };
@@ -1082,6 +1066,11 @@ export function ReviewFlow({ items, error, capped, onDone, doneLabel, onAnswered
   const changes = run.filter((it) => it.kind !== 'governance');
   const after = item ? changes.filter((it) => it.key !== item.key && !passed[it.key]).length : 0;
   const position = item ? changes.findIndex((it) => it.key === item.key) + 1 : 0;
+  // The card's back says where it goes: Home from Needs you, the project from
+  // a project's own Needs you (its hub).
+  const backName = t('communities:review.back.label', {
+    place: header === 'project' && item && item.app ? item.app.name : t('core:tabs.home'),
+  });
 
   /* ── Drawing ── */
   if (error) {
@@ -1097,7 +1086,6 @@ export function ReviewFlow({ items, error, capped, onDone, doneLabel, onAnswered
     // a small stack, with one way to look at them again.
     return (
       <div ref={anchorRef} className="rf-run rf-feed-done" data-review-flow="">
-        {filter !== 'all' ? <VoteTypeChips tallies={tallies} pressed={filter} onPress={pickFilter} /> : null}
         {waiting.length ? (
           <div className="rf-end rf-end-alone" data-rf-end="" data-rf-end-waiting={waiting.length}>
             {/* A picture of the brand's, for a look that draws the end as a page of its own (app.css `.rf-end-art`); hidden elsewhere. */}
@@ -1183,19 +1171,17 @@ export function ReviewFlow({ items, error, capped, onDone, doneLabel, onAnswered
         onPointerCancel={(e) => swipeEnd(e, true)}
       >
         <div ref={safeRef} className="rf-safe-probe" aria-hidden="true" />
-        {/* #6199: which kind of vote the run shows, when the feed holds both. */}
-        <VoteTypeChips tallies={tallies} pressed={filter} onPress={pickFilter} />
-        {/* The top row: back to the change before this one, the project and where this change stands in the run, and ⌄. */}
+        {/* The top row: back out of Needs you, the project and where this change stands in the run, and ⌄. */}
         <div className="rf-top" data-rf-top="">
+          {/* The page's way back (the chevron the shell's back disc draws): Home, or the project's hub. Its name says which. */}
           <button
             type="button"
-            className="rf-round rf-prev"
-            data-rf-prev=""
-            disabled={!hasPrev}
-            aria-label={t('communities:review.vote.prevLabel')}
-            onClick={goBack}
+            className="rf-round rf-back"
+            data-rf-back=""
+            aria-label={backName}
+            onClick={onDone}
           >
-            <StepBackIcon aria-hidden="true" width={18} height={18} strokeWidth="2.2" />
+            <ChevronLeftIcon aria-hidden="true" width={18} height={18} strokeWidth="2.4" />
           </button>
           <p className="rf-top-where" data-rf-where="">
             {item.app ? (
@@ -1288,6 +1274,8 @@ export function ReviewFlow({ items, error, capped, onDone, doneLabel, onAnswered
           maxHeight={Math.max(200, (room || (typeof window !== 'undefined' ? window.innerHeight * 0.82 : 640)) - 24)}
           left={after}
           onSkip={skip}
+          onPrev={goBack}
+          hasPrev={hasPrev}
         />
       </div>
     </div>
