@@ -149,6 +149,7 @@ const DENIED_COLUMNS = {
     'password_reset_expires_at',
     'waitlist_ip',              // topochain (SPEC §6)
     'profile_disabled_reason',  // private moderator rationale
+    'invalid_note',             // an admin's note on why an account is invalid
     'github_oauth_token_enc',   // verified GitHub link: the user's OAuth token
   ],
   apps: [

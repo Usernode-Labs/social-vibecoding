@@ -358,7 +358,7 @@ test('each sender knows who it is writing to', () => {
   assert.match(SOURCE('src/routes/auth.js'), /emailSignup\.requestCode\(pool, config, req\.body\?\.email, \{ locale: mailLanguage\.requestLanguage\(req\) \}\)/);
   assert.match(SOURCE('src/routes/profile.js'), /req\.body\?\.currentPassword, \{ locale: req\.user\.locale \}\)/);
   assert.match(SOURCE('src/routes/profile.js'), /requestUsernameCode\(pool, config, req\.user\.id, \{ locale: req\.user\.locale \}\)/);
-  assert.match(SOURCE('src/services/activity-mail.js'), /SELECT email, email_confirmed, activity_email, is_synthetic, locale FROM users/);
+  assert.match(SOURCE('src/services/activity-mail.js'), /SELECT email, email_confirmed, activity_email, is_synthetic, locale(?:, invalid_at)? FROM users/);
   assert.match(SOURCE('src/services/waitlist.js'), /AS recipient_locale/);
   assert.match(SOURCE('src/services/test-accounts.js'), /locale: release\.account\.locale/);
   assert.match(SOURCE('src/routes/public-api.js'), /mailLanguage\.requestLanguage\(req\)/);

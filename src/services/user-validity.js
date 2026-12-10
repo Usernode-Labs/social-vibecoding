@@ -19,8 +19,9 @@ class ValidityError extends Error {
 }
 
 // What the console shows: the four columns and who set it, by name.
-const SHOWN = `u.id, u.invalid_at, u.invalid_reason, u.invalid_note,
-  (SELECT b.username FROM users b WHERE b.id = u.invalid_by) AS invalid_by_username`;
+const SHOWN_SQL = `SELECT u.id, u.invalid_at, u.invalid_reason, u.invalid_note,
+  (SELECT b.username FROM users b WHERE b.id = u.invalid_by) AS invalid_by_username
+  FROM users u WHERE u.id = $1`;
 
 function cleanNote(note) {
   if (note == null) return null;
@@ -86,7 +87,7 @@ async function setValidity(pool, { userId, invalid, reason = null, note = null, 
     await record(pool, events.EVENT_TYPES.USER_MARKED_VALID, userId, { was: before.invalid_reason, by });
     log.info('admin', 'User marked valid', { id: userId, was: before.invalid_reason, by });
   }
-  const { rows: [shown] } = await pool.query(`SELECT ${SHOWN} FROM users u WHERE u.id = $1`, [userId]);
+  const { rows: [shown] } = await pool.query(SHOWN_SQL, [userId]);
   return shown;
 }
 
@@ -116,4 +117,25 @@ async function markBounced(pool, recipient, provider) {
   }
 }
 
-module.exports = { REASONS, NOTE_MAX, ValidityError, setValidity, markBounced };
+/**
+ * A newly confirmed address (./account-email.js verifyCode): an account
+ * marked "Invalid email" is marked valid again. Another reason stays.
+ * Best-effort: never throws, the address is confirmed either way.
+ */
+async function clearForNewEmail(pool, userId) {
+  try {
+    const { rows } = await pool.query(
+      `UPDATE users SET invalid_at = NULL, invalid_by = NULL, invalid_reason = NULL, invalid_note = NULL
+        WHERE id = $1 AND invalid_reason = 'invalid_email' RETURNING id`,
+      [userId]
+    );
+    if (!rows.length) return false;
+    await record(pool, events.EVENT_TYPES.USER_MARKED_VALID, userId, { was: 'invalid_email', by: 'new_email' });
+    return true;
+  } catch (err) {
+    log.warn('admin', 'Could not clear an invalid mark on a new address', { message: err.message });
+    return false;
+  }
+}
+
+module.exports = { REASONS, NOTE_MAX, ValidityError, setValidity, markBounced, clearForNewEmail };
