@@ -35406,14 +35406,21 @@ html:root #dev-topic-thread .dev-request:is([data-thread-page="request"], [data-
 .dev-request-next:empty { display: none; }
 /* 10 Dec 2026: on a wide page this is a grid item, and auto inline margins
    shrink a grid item to its content instead of stretching it (it floated as a
-   narrow strip mid-page), so it is given the replies card's full width. */
+   narrow strip mid-page), so it is given the replies card's full width.
+   The replies card's width, not 900px (10 Dec 2026): the old topic page's
+   900px cap and centring (`#dev-topic-thread #gc-thread-messages`) were
+   lifted from the replies card on a request's and a change's page long ago
+   ("The stream: no sheet of its own"), and the reply box under it never had
+   them. Kept here, they drew this part 900px wide in the middle of a replies
+   column that is wider from a window of about 1530px, with the page showing
+   on either side of it, so the one card looked cut in two over the box. It
+   takes the box's edges and the box's fill. */
 html:root #dev-topic-thread#dev-topic-thread .dev-request[data-thread-page="request"]:has(.dev-thread-card) #gc-thread-next:not(:empty) {
   min-width: 0;
-  width: 100%;
-  max-width: 900px;
-  margin-inline: auto;
+  max-width: none;
+  margin-inline: 0;
   padding: 0 16px calc(12px + var(--composer-tuck, 0px) + var(--composer-reach, 0px));
-  background-color: var(--one-surface);
+  background-color: var(--foot-fill, var(--one-surface));
   box-shadow: inset 1px 0 0 var(--foot-line), inset -1px 0 0 var(--foot-line);
 }
 html:root #dev-topic-thread#dev-topic-thread .dev-request[data-thread-page="request"]:has(.dev-thread-card):has(#gc-thread-next:not(:empty)) #gc-thread-messages:not(:empty) { padding-bottom: 12px; }
@@ -35499,16 +35506,25 @@ html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:is([data
    so the replies, the card and the box read as one card. With no replies
    (and no plan waiting) it is that card's top. New replies arrive above it,
    and once it scrolls out of view the head's shortcut (`.dev-status-jump`,
-   below) takes the reader back to its main button. */
+   below) takes the reader back to its main button.
+   ITS STRIP IS THE REPLY BOX'S WIDTH (10 Dec 2026): it carried the old topic
+   page's 900px cap and centring, which the replies card and the reply box
+   do not have, so from a window of about 1530px (a replies column wider
+   than 900px beside "How it got here") it stood 900px wide in the middle,
+   the page's own ground on either side, and the card looked cut in two
+   between the replies and the box. It fills its column as they do, with no
+   cap and no auto margins (a grid item's auto margins would shrink it), and
+   is painted with the box's own fill, so the replies, this strip and the
+   box are one card at every width. The card inside keeps its hairline and
+   corners. tests/thread-status-width-browser.test.js holds it. */
 .dev-thread-status:empty { display: none; }
 html:root #dev-topic-thread#dev-topic-thread .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(.dev-thread-card) #gc-thread-status:not(:empty) {
   box-sizing: border-box;
-  width: 100%;
   min-width: 0;
-  max-width: 900px;
-  margin-inline: auto;
+  max-width: none;
+  margin-inline: 0;
   padding: 12px 16px calc(12px + var(--composer-tuck, 0px) + var(--composer-reach, 0px));
-  background-color: var(--one-surface);
+  background-color: var(--foot-fill, var(--one-surface));
   box-shadow: inset 1px 0 0 var(--foot-line), inset -1px 0 0 var(--foot-line);
 }
 /* What came before it is no longer the card's last part. */
