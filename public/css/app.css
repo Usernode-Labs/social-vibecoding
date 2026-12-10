@@ -33079,7 +33079,8 @@ html:root:not([data-side-strip]) #platform-tabs .platform-tabs-marker { inset: 0
      system column, as #notifications-sheet does, and this rule, equal in weight and later, would undo them. */
   html:root:not([data-side-strip]):not([data-side-corner]) #platform-header { padding-inline-end: 10px; }
   /* The bell is the mock's: 21px at a 1.8 stroke, centred on the same 28px box. The Homeroom mark is 28px, 14px
-     after the bell, its chevron 12px from the screen's edge. */
+     after the bell less the bell's own end margin (H's PHONE BAR, below, keeps the glyph 13.5px from the tile),
+     its chevron 12px from the screen's edge. */
   html:root #platform-header #notifications-btn > svg { width: 21px; height: 21px; }
   html:root #platform-header > .ms-auto { gap: 14px; }
   html:root #platform-header #platform-mark-btn .platform-mark-tile { width: 28px; height: 28px; border-radius: 8px; }
@@ -36268,7 +36269,7 @@ html:root #leaderboard-screen .tc-se-card[data-challenge-state="done"] > span:la
 /* ── PHONE AUDIT (request 7164, points 2 and 5): A FINGER'S REACH AND 16PX BOXES ──
    Under 768px only, in the standard look; nothing here is read on a desktop.
    TAP AREAS. The bar's own controls (Back, the bell, the Homeroom menu) carry .un-touch-target, whose ::after is a
-   44px box, and the bar's 14px gap keeps the bell's box off the menu's, so they needed nothing. A conversation's
+   44px box, and the bell's reach stops 2px short of the menu's box (H's PHONE BAR, below), so they needed nothing. A conversation's
    discs (its members and its actions, and a reply thread's back and close) moved onto its title card with One look,
    where they are 34px with no box beyond the disc: each gets 5px of reach on every side, 44px in all. The card's gap
    is 12px, so two boxes stop 2px short of each other and neither takes its neighbour's taps.
@@ -37162,7 +37163,21 @@ html:root.dark .home-h-band-logo { filter: invert(0.9); }
   }
   html:root:not([data-community-tint]):not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #header-title-name > svg { height: 28px; width: auto; }
   html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header :is(#notifications-btn, #platform-mark-btn) { min-height: 44px; margin-block: -8px; }
-  html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #notifications-btn { min-width: 44px; }
+  /* THE BELL SITS BY THE MENU (10 Dec 2026: "the homeroom button and bell are
+     now too far apart"). The bell has no disc at rest (#2798), so its box is
+     empty space: the 44px box put 11.5px of it on each side of the 21px glyph,
+     and with the group's 14px gap the glyph stood 25.5px from the mark's tile
+     (about 28px to its ink). Its end margin takes the empty part back until
+     the glyph is 13.5px from the tile (about 16px of ink), which leaves the
+     count below 7px clear of the tile at any width, as on a computer (it grows
+     away from the menu). 11.5px was tried: a "12" or "99+" then crowded the
+     tile. The bell's reach still stops 2px short of the menu's box: the 44px
+     box gives up 12px of the gap, and the 28px box (a screen without the tab
+     bar), whose .un-touch-target reach is 8px beyond it, gives up 4px. The
+     tap box keeps its size, and the title gets the width. Logical, so a
+     right-to-left bar mirrors it. */
+  html:root #platform-header #notifications-btn { margin-inline-end: -4px; }
+  html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #notifications-btn { min-width: 44px; margin-inline-end: -12px; }
   /* The bell's count was placed for the 28px desktop box (-top-1 -end-1, 4px
      outside it). The 44px touch target above grows the box around the same
      21px glyph, so the same -4px leaves the count floating 15.5px off the

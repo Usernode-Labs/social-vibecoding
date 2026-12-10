@@ -333,6 +333,40 @@ test('#7593: the phone bell\'s badge sits on the bell\'s corner, not the touch t
     'the tab-bar-scoped phone box puts the badge 4px in, on the glyph\'s corner');
 });
 
+test('the phone bell sits by the menu: its glyph 12 to 16px from the tile, its count clear of it', () => {
+  // The bell has no disc at rest (#2798), so the empty part of its box read as
+  // a gap: 25.5px from glyph to the mark's tile on the tab bar's screens
+  // ("the homeroom button and bell are now too far apart"). On a phone its end
+  // margin takes the empty part back, for the 44px box and for the 28px box a
+  // screen without the tab bar keeps, so the glyph stands at one distance from
+  // the tile on every screen. A computer keeps its spacing.
+  const start = css.indexOf("H's PHONE BAR (7 Dec 2026)");
+  const end = css.indexOf('/* ── THE SIGNED-OUT HOME', start);
+  const media = css.slice(start, end).match(/@media \(max-width: 767\.98px\) \{([\s\S]*)\n\}/);
+  assert.ok(media, "H's phone bar block is a phone media query");
+  const m28 = media[1].match(/\n {2}html:root #platform-header #notifications-btn \{ margin-inline-end: -(\d+(?:\.\d+)?)px; \}/);
+  const m44 = media[1].match(/html:root body:has\(> #platform-tabs:not\(\.hidden\):not\(\.platform-tabs-route-hidden\)\):not\(:has\(#admin-screen:not\(\.hidden\)\)\) #platform-header #notifications-btn \{ min-width: 44px; margin-inline-end: -(\d+(?:\.\d+)?)px; \}/);
+  assert.ok(m28, 'the 28px bell has a phone end margin, logical so a right-to-left bar mirrors it');
+  assert.ok(m44, 'and so does the 44px bell, under the same scope that grows its box');
+  assert.equal((css.match(/#notifications-btn \{[^}]*margin-inline/g) || []).length, 2,
+    'only those two rules move the bell, both inside the phone block: a computer is untouched');
+  const gap = Number(css.match(/html:root #platform-header > \.ms-auto \{ gap: (\d+)px; \}/)[1]);
+  const glyph = Number(css.match(/html:root #platform-header #notifications-btn > svg \{ width: (\d+)px; height: \d+px; \}/)[1]);
+  const toTile = (box, margin) => (box - glyph) / 2 + gap - Number(margin);
+  assert.equal(toTile(28, m28[1]), toTile(44, m44[1]),
+    'the glyph is as far from the tile with the tab bar as without it');
+  const d = toTile(44, m44[1]);
+  assert.ok(d >= 12 && d <= 16, `the glyph is ${d}px from the tile, between 12 and 16`);
+  // The count is anchored by its end edge (inset-inline-end: 0.25rem, inside
+  // the bell's 1px border), so a "12" or "99+" grows away from the menu and
+  // its clearance does not depend on the number.
+  const platform = BARS.find((b) => b.id === 'platform-header').slice;
+  assert.match(platform, /id="notifications-btn"[\s\S]{0,120}className="[^"]*\bborder border-transparent\b/,
+    'the bell\'s 1px transparent border, which the count is placed inside');
+  const clear = gap - Number(m44[1]) + 1 + 4;
+  assert.ok(clear >= 6, `the count stands ${clear}px clear of the tile`);
+});
+
 test('the invariant is documented where the next editor will look', () => {
   assert.match(css, /Header height invariant/,
     'public/css/app.css carries the "Header height invariant" block');
