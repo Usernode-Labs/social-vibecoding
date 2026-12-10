@@ -438,14 +438,32 @@ test('a request whose client gave up first still costs what it took, counted as 
   const finished = [];
   const app = express();
   app.use(requestCounts({ counts: c, health: { noteFinished: (e) => finished.push(e) } }));
-  app.get('/api/slow', (_req, res) => { setTimeout(() => { if (!res.writableEnded) res.json({ late: true }); }, 600); });
-  app.get('/api/events', (_req, res) => { res.writeHead(200, { 'Content-Type': 'text/event-stream' }); res.write('data: 1\n\n'); });
+  // The middleware times a request from when it arrives on the server, so
+  // starting the 250ms below when `fetch` is called would let undici's lazy
+  // start and the TCP connect eat part of it on a loaded runner, and the
+  // recorded time could fall under the asserted lower bound. Each handler
+  // signals that its request has arrived; the loop waits for that first.
+  const arrived = new Map(['/api/slow', '/api/events'].map((p) => {
+    let resolve;
+    const promise = new Promise((r) => { resolve = r; });
+    return [p, { promise, resolve }];
+  }));
+  app.get('/api/slow', (_req, res) => {
+    arrived.get('/api/slow').resolve();
+    setTimeout(() => { if (!res.writableEnded) res.json({ late: true }); }, 600);
+  });
+  app.get('/api/events', (_req, res) => {
+    arrived.get('/api/events').resolve();
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    res.write('data: 1\n\n');
+  });
   const server = await listen(app);
   const base = `http://127.0.0.1:${server.address().port}`;
   try {
     for (const p of ['/api/slow', '/api/events']) {
       const ac = new AbortController();
       const r = fetch(`${base}${p}`, { signal: ac.signal }).then((res) => res.body?.getReader().read()).catch(() => null);
+      await arrived.get(p).promise;
       await new Promise((t) => setTimeout(t, 250));
       ac.abort();
       await r;
