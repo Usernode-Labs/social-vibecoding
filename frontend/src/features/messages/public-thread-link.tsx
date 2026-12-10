@@ -12,9 +12,10 @@
  * in that thread; every other surface keeps its links as they were.
  */
 
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 
 import { useMessages } from '../../lib/i18n/react';
+import { recordObjectOrigin } from './format';
 
 /**
  * Pure: where a change's public thread is: its request's page when it was
@@ -31,12 +32,22 @@ export function publicThreadOf({ request, change, issueNumber, firstVersion = fa
   return change || null;
 }
 
-/** The one link, drawn as the cards' own quiet pill (app.css .bot-plan-link). */
+/**
+ * The one link, drawn as the cards' own quiet pill (app.css .bot-plan-link).
+ * A press records the thread it was pressed in (./format.tsx
+ * recordObjectOrigin), as a shared card's does, so the page's back, its
+ * chip, the header's disc and the device's Back, steps back onto this
+ * thread, open, rather than to the Workshop's list.
+ */
 export function PublicThreadLink({ href, hook = { 'data-thread-public-link': '' } }: {
   href: string;
   /** Its data attribute, for the card it is on. */
   hook?: Record<string, string>;
 }): ReactNode {
   const t = useMessages('messages');
-  return <a className="bot-plan-link" href={href} {...hook}>{t('messages:threadChanges.openPublic')}</a>;
+  return (
+    <a className="bot-plan-link" href={href} {...hook} onClick={(event: MouseEvent<HTMLAnchorElement>) => recordObjectOrigin(event, href)}>
+      {t('messages:threadChanges.openPublic')}
+    </a>
+  );
 }

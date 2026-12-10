@@ -50,6 +50,7 @@ import { EditorButton, editorButtonShown } from './editor-button';
 import { ThreadChanges } from './thread-changes';
 import { ThreadBuildingCard, ThreadChangeCard, ThreadChangePins, cardPlaces, createPinStore } from './thread-change-cards';
 import { ThreadCardsContext, threadCardsOf } from './thread-cards';
+import { useThreadReturn } from './thread-return';
 import { requestPageOf } from './request-page';
 import { RequestTag, stripGroups, summaryParts } from './bot-strip';
 import { useTrackOf } from './bot-track';
@@ -1934,6 +1935,9 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
     setFlashId(wanted);
     window.setTimeout(() => setFlashId((id) => (id === wanted ? null : id)), 2400);
   }, [wanted, thread?.messages.length, thread?.loading]);
+  // 10 Dec 2026: back from a link out of a Workshop thread, it opens where
+  // it was read (./thread-return.ts).
+  useThreadReturn(scroller, { rootId: rootId || null, ready: !!thread && !thread.loading && !wanted, pinned });
   // #6148: scrolling up near the top of the replies reads the earlier page
   // in, one at a time, as a conversation's top does (#5019), in place of the
   // "Load earlier replies" button that used to stop it. The top is where the
