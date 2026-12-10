@@ -1995,13 +1995,46 @@ async function notePausedForWeek(pool, { settings, bot, userId, apps = [] }) {
 
 // ── The request's news, in the DM ────────────────────────────────────────
 
+// A heading's line, in a request's body (offer_request's `details`).
+const ASKED_HEADING_LINE = /^[ \t]{0,3}#{1,6}[ \t].*$/m;
+
+/**
+ * Pure (10 Dec 2026): what somebody asked for, as plain words. A request the
+ * bot files has its body in parts under headings ("### What is asked",
+ * "### How it fits", in the request's own language: homeroom-bot-mayor.js
+ * offer_request), and its cards led with "You asked: ### What is asked The
+ * project shows a plain lett…". The words before the first heading, else the
+ * first part's (what is asked), with the markup gone: a link or a picture is
+ * its words, and emphasis, code, list and quote marks go. The client says an
+ * older card's line the same way (frontend/src/features/messages/plain-text.ts
+ * askedPlain).
+ */
+function askedWords(text) {
+  const raw = String(text || '').replace(/\r\n?/g, '\n').trim();
+  if (!raw) return '';
+  const body = ASKED_HEADING_LINE.test(raw)
+    ? raw.split(new RegExp(ASKED_HEADING_LINE.source, 'gm')).map((part) => part.trim()).find(Boolean) || ''
+    : raw;
+  return body
+    .replace(/^[ \t]*(```|~~~)[^\n]*$/gm, '')
+    .replace(/!\[([^\]\n]*)\]\([^)\n]*\)/g, '$1')
+    .replace(/\[([^\]\n]+)\]\([^)\n]*\)/g, '$1')
+    .replace(/^[ \t]*(?:>[ \t]?)+/gm, '')
+    .replace(/^[ \t]*[-*+][ \t]+(?:\[[ xX]\][ \t]+)?/gm, '')
+    .replace(/^[ \t]*\d{1,9}[.)][ \t]+/gm, '')
+    .replace(/(\*\*|__|~~)(?=\S)([\s\S]*?\S)\1/g, '$2')
+    .replace(/(^|[^\w*])\*([^\s*](?:[^*\n]*?[^\s*])?)\*(?![\w*])/g, '$1$2')
+    .replace(/`+([^`\n]*)`+/g, '$1');
+}
+
 /**
  * Pure (B4): what somebody asked for, in their own words, as one line of
  * about `max` characters, cut at a word: what their activity card leads with.
- * Null for nothing.
+ * Null for nothing. 10 Dec 2026: in plain words (askedWords), never a filed
+ * request's markdown.
  */
 function askedLine(text, max = 120) {
-  const flat = String(text || '').replace(/\s+/g, ' ').trim();
+  const flat = askedWords(text).replace(/\s+/g, ' ').trim();
   if (!flat) return null;
   if (flat.length <= max) return flat;
   const cut = flat.slice(0, max);

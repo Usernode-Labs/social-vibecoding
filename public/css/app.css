@@ -38626,10 +38626,13 @@ html:root #home-screen .home-challenges-note::before {
    A private thread with Homeroom bot holds a change's whole story, so its
    page says where each change stands and what can be done about it:
 
-     - THE THREAD'S LINES (features/messages/thread-changes.tsx): the
-       changes going in the thread, in the discussion card under its opening
-       message, so they scroll with it; what holds under the head is each
-       change's own row (A CHANGE'S CARD IN ITS PART OF THE THREAD, below). One line
+     - EACH CHANGE'S ONE BAR, on the thread's page: held under the head as
+       its card is scrolled past (A CHANGE'S BAR, PINNED UNDER THE THREAD'S
+       HEAD, below). Since 10 Dec 2026 nothing else there says the steps:
+       the lines no longer stand under the opening message, and the bot's
+       cards in the thread draw no step bar.
+     - THE THREAD'S LINES (features/messages/thread-changes.tsx), loose
+       under the header where the thread is drawn beside the chat. One line
        is open, with the five steps under it (Ask, Plan, Build, Vote, Live)
        and the way to its public thread; the others are folded to their
        step's name and the turn. The turn is the one tag (`.one-tag`), which
@@ -38668,20 +38671,13 @@ html:root :is(#ai-screen, #dev-ws-chat) .dev-request.dev-private-thread:has(.dev
    into the replies: square below. */
 html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread [data-thread-page-post] .dev-thread-foot[data-thread-foot-end] { border-end-start-radius: 0; border-end-end-radius: 0; }
 
-/* The lines sit in the card's opening part, under its message and as wide
-   as its words, and scroll with the discussion: what is held under the head
-   is each change's own row, as its card is scrolled past (A CHANGE'S CARD IN
-   ITS PART OF THE THREAD, below). A thread begun from New chat has no
-   message to show, and the lines lead the card. */
+/* The lines: a column of rows, the open one with its steps. */
 .thread-changes {
   display: flex;
   flex-direction: column;
   min-width: 0;
   border-top: 1px solid var(--app-sheet-line);
 }
-html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread .dev-thread-card > .thread-changes { margin-top: 12px; }
-html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread .dev-thread-card > .thread-changes:first-child { display: flex; margin-top: 0; border-top: 0; }
-html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread .dev-request-root.dev-thread-card:has(> .thread-changes:first-child) { padding-top: 6px; }
 .thread-changes-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .thread-changes-more { flex: none; }
 .thread-change + .thread-change,
@@ -38793,57 +38789,67 @@ html:is(.un-kb, .platform-kb-open) .thread-changes-loose :is(.thread-change-body
 html:is(.un-kb, .platform-kb-open) .thread-changes-loose .thread-change[data-open] .thread-change-stepword { display: inline; }
 html:is(.un-kb, .platform-kb-open) .thread-changes-loose .thread-change-head { min-height: 40px; padding-block: 4px; }
 
-/* A CHANGE'S CARD IN ITS PART OF THE THREAD (8 Dec 2026, request #7529,
-   features/messages/thread-change-cards.tsx). Each change going in the
-   thread has a card where its part begins: its title and project, whose
-   turn it is (the one tag), and its five steps as short bars with the step
-   in words. Scrolled past, it is HELD UNDER THE HEAD as a row of the same
-   words: the layer `.thread-change-pins` lies over the top of the scroller,
-   from the line under the head and as wide as the discussion card. Each
-   row's inset, corners and padding are set from the scroll as it flattens
-   from the card into the row (its words stay where they were), so only its
-   surface and outline are drawn here. The card under a row is hidden while
-   the row stands over it. */
-.thread-change-card,
-.thread-change-pin {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-  padding: 10px 14px;
-  background: var(--messages-surface);
-  color: var(--text-primary);
-  text-align: start;
-}
+/* A CHANGE'S BAR, PINNED UNDER THE THREAD'S HEAD (8 Dec 2026, request #7529;
+   10 Dec 2026, pinned bar, plain card; features/messages/thread-change-cards.tsx).
+   Each change going in the thread has a card where its part begins. Its
+   face is the change's one bar: its title, whose turn it is (the one tag),
+   and its five steps with their names, as the lines above draw them (the
+   done ones ticked, the one it is at lit in --lit-ink, all green once it is
+   live). Under the face, the card's foot: its project and the way to its
+   public thread. Scrolled past, the face is HELD UNDER THE HEAD as a row of
+   the same words, about 74px on a phone: the layer `.thread-change-pins`
+   lies over the top of the scroller, from the line under the head and as
+   wide as the discussion card. Each row's inset, corners and padding are
+   set from the scroll as it flattens from the card into the row (its words
+   stay where they were), so only its surface and outline are drawn here.
+   The face under a row is hidden while the row stands over it; the foot
+   scrolls on under it. A row that holds on with another held under it folds
+   to one line, 44px: its title, its step's name and its turn. */
 .thread-change-card {
   margin: 10px 16px 6px;
   border-radius: 16px;
+  background: var(--messages-surface);
   box-shadow: inset 0 0 0 1px var(--app-sheet-line);
+  color: var(--text-primary);
 }
-.thread-change-card[data-grabbed] { visibility: hidden; }
+.thread-change-face,
+.thread-change-pin {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 14px;
+  text-align: start;
+}
+.thread-change-pin { background: var(--messages-surface); color: var(--text-primary); }
+.thread-change-card[data-grabbed] > .thread-change-face { visibility: hidden; }
 .thread-change-card-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.thread-change-card-names { flex: 1 1 0; min-width: 0; display: flex; align-items: baseline; gap: 6px; overflow: hidden; }
 .thread-change-card-title {
+  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.9375rem;
+  font-size: 1rem;
   line-height: 1.3125rem;
-  font-weight: 650;
+  font-weight: 600;
 }
-.thread-change-card-app { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.75rem; line-height: 1rem; color: var(--text-muted); }
-/* On a phone the title has the line: the project's name cut to "Staging de…"
-   beside it said nothing and took the title's room. */
-@media (max-width: 519.98px) { .thread-change-card-app { display: none; } }
+/* The step's name is said by the steps under it; a folded row has none. */
+.thread-change-card-stepword { display: none; flex: none; font-size: 0.8125rem; line-height: 1.125rem; color: var(--text-secondary); }
 html:root .thread-change-card-top > .one-tag { flex: 0 1 auto; min-width: 0; max-width: 55%; }
-.thread-change-card-steps { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.thread-change-card-segs { flex: none; display: grid; grid-template-columns: repeat(5, 22px); gap: 3px; }
-.thread-change-card-seg { display: block; height: 4px; border-radius: 999px; background: var(--one-line); }
-.thread-change-card-seg[data-state="done"] { background: var(--one-ink-3); }
-.thread-change-card-seg[data-state="now"] { background: var(--lit-ink); }
-:is(.thread-change-card, .thread-change-pin)[data-live] .thread-change-card-seg { background: var(--state-ok); }
-.thread-change-card-step { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.75rem; line-height: 0.875rem; color: var(--text-secondary); }
+:is(.thread-change-card, .thread-change-pin)[data-live] .thread-change-seg { background: var(--state-ok); }
+:is(.thread-change-card, .thread-change-pin)[data-live] .thread-change-check { color: var(--state-ok); }
+.thread-change-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 14px 10px;
+  border-top: 1px solid var(--app-sheet-line);
+}
+.thread-change-card-app { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8125rem; line-height: 1.125rem; color: var(--text-secondary); }
+.thread-change-card-foot > .thread-change-open { flex: none; margin-inline-start: auto; }
 /* The layer: nothing in it takes a tap but its rows. Under the head (z 6),
    over the replies. */
 .thread-change-pins { position: absolute; z-index: 5; height: 0; pointer-events: none; }
@@ -38853,11 +38859,16 @@ html:root .thread-change-card-top > .one-tag { flex: 0 1 auto; min-width: 0; max
   box-sizing: border-box;
   margin: 0;
   border: 0;
+  overflow: hidden;
   pointer-events: auto;
   cursor: pointer;
   font: inherit;
   box-shadow: inset 0 0 0 1px var(--app-sheet-line);
+  transition: height 140ms ease;
 }
+.thread-change-pin[data-folded] { justify-content: center; padding-block: 0; }
+.thread-change-pin[data-folded] > .thread-change-steps { display: none; }
+.thread-change-pin[data-folded] .thread-change-card-stepword { display: inline; }
 /* Flattened, it is a row of the discussion card: its sides and lower edge
    are the card's hairline, and a soft shadow falls on the replies under it. */
 .thread-change-pin[data-flat] {
@@ -38870,7 +38881,7 @@ html:root .thread-change-card-top > .one-tag { flex: 0 1 auto; min-width: 0; max
 /* WITH THE KEYBOARD UP no row is held: the reply box keeps its room, and
    each card stays in its place in the thread. */
 html:is(.un-kb, .platform-kb-open) .thread-change-pins { display: none; }
-html:is(.un-kb, .platform-kb-open) .thread-change-card[data-grabbed] { visibility: visible; }
+html:is(.un-kb, .platform-kb-open) .thread-change-card[data-grabbed] > .thread-change-face { visibility: visible; }
 
 /* THE BUILDING CARD, the discussion card's last block while Homeroom bot
    builds a change of the thread or one waits its turn: what it is, how long
@@ -39020,6 +39031,29 @@ html:root .bot-plan-acts > .bot-plan-link { min-height: 36px; }
 /* On a card the quiet answers are outlined: the card's ground is their own
    fill in the dark, where a filled one would be bare words. */
 .messages-bot-answers.bot-plan-acts .messages-bot-secondary { background: transparent; box-shadow: inset 0 0 0 1px var(--one-field-line, var(--app-sheet-line)); }
+/* The ready card's answers (bot-ready.tsx), the same outlined pills beside
+   the one filled Approve, and its Open public thread: on a phone each is a
+   whole 44px tap target, the filled one as tall as the others. */
+@media (max-width: 767.98px) {
+  html:root .messages-bot-answers.bot-ready-acts :is(button, .bot-plan-link) { min-height: 44px; padding-inline: 16px; }
+}
+/* It's live, as one card (bot-merged-card.tsx): Open <app> stays one line,
+   a long name cut with an ellipsis (its accessible name is whole). */
+.messages-bot-answers .bot-merged-open { min-width: 0; }
+.messages-bot-answers .bot-merged-open > span { min-width: 0; }
+/* Mark done on the card that ends a change (private-thread-done.tsx), once
+   done: settled, so no fill, a check and the word, and a small Reopen. */
+.bot-thread-done { display: inline-flex; align-items: center; gap: 10px; min-height: 36px; font-size: 0.8125rem; line-height: 1; }
+.bot-thread-done-word { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: var(--text-secondary); }
+.bot-thread-done-word > svg { width: 16px; height: 16px; flex: none; }
+html:root .messages-bot-answers .bot-thread-reopen {
+  min-height: 0; padding: 0; border-radius: 0; background: none; box-shadow: none;
+  color: var(--text-secondary); font-weight: 600; text-decoration: underline; text-underline-offset: 2px;
+}
+@media (max-width: 767.98px) {
+  html:root .messages-bot-answers .bot-thread-done { min-height: 44px; }
+  html:root .messages-bot-answers.bot-ready-acts .bot-thread-reopen { min-height: 44px; padding-inline: 4px; }
+}
 .draft-card-note { margin: 2px 0 0; padding-top: 10px; border-top: 1px solid var(--app-sheet-line); font-size: 0.8125rem; line-height: 1.125rem; color: var(--text-muted); }
 .bot-plan-replaced { margin: 4px 0 0; font-size: 0.8125rem; line-height: 1.125rem; color: var(--text-muted); }
 
@@ -39047,14 +39081,14 @@ html:root .bot-plan-acts > .bot-plan-link { min-height: 36px; }
 .bot-earlier-chevron { flex: none; width: 14px; height: 14px; transition: transform 160ms ease; }
 .bot-earlier[data-bot-earlier="open"] .bot-earlier-chevron { transform: rotate(180deg); }
 @media (hover: hover) { .bot-earlier-line:hover { color: var(--text-primary); } }
-@media (prefers-reduced-motion: reduce) { .bot-earlier-chevron { transition: none; } }
-:where(html[data-motion="reduce"]) .bot-earlier-chevron { transition: none; }
+@media (prefers-reduced-motion: reduce) { :is(.bot-earlier-chevron, .thread-change-pin) { transition: none; } }
+:where(html[data-motion="reduce"]) :is(.bot-earlier-chevron, .thread-change-pin) { transition: none; }
 
 /* From 768px rows read at a desktop's distance: a size down, as every row. */
 @media (min-width: 768px) {
   .thread-changes.thread-changes-loose { max-height: min(40dvh, 19rem); }
   .thread-change-head { min-height: 44px; }
-  .thread-change-title { font-size: 0.9375rem; line-height: 1.25rem; }
+  :is(.thread-change-title, .thread-change-card-title) { font-size: 0.9375rem; line-height: 1.25rem; }
   .thread-change-open, .bot-plan-link { min-height: 32px; padding: 0 12px; }
   .bot-plan-title { font-size: 1rem; line-height: 1.3125rem; }
 }
