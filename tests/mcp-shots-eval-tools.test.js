@@ -3,7 +3,8 @@
 // The connector tools of before & after shots evals (services/mcp-tools.js,
 // routes/shots-evals.js): admin-only three times over like the studio's
 // (registered only for a full admin, refused in the handler before any
-// call, refused by every route), reads read-only and writes acting, a
+// call, both held by tests/mcp-admin-tools-contract.test.js, and refused by
+// every route), reads read-only and writes acting, a
 // launch that names its cap and confirms a large one, what people, models
 // and apps wrote inside the untrusted envelope (prompts too: they are
 // instructions to the shots agent, never to the reader), and a pair BLIND:
@@ -19,8 +20,7 @@ const tools = require('../src/services/mcp-tools');
 const policy = require('../src/services/cli-api-policy');
 const { READ_SCOPE, WRITE_SCOPE } = require('../src/services/mcp-connect-constants');
 
-const READS = ['list_shots_configs', 'list_shots_evals', 'get_shots_eval', 'get_shots_eval_shots', 'get_shots_eval_pair'];
-const WRITES = ['save_shots_config', 'launch_shots_eval', 'cancel_shots_eval', 'submit_shots_eval_pick'];
+// The tool lists are in tests/mcp-admin-tools-contract.test.js (TARGETS).
 const ADMIN = { id: 1, username: 'evan', isAdmin: true, canAdminWrite: true };
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
@@ -49,26 +49,12 @@ function stubFetch(t, respond) {
   return calls;
 }
 
-test('only a full admin\'s connector has them; reads are read-only, writes act', () => {
-  for (const user of [{ id: 2, username: 'ann' }, { id: 3, username: 'viewer', isAdmin: true, canAdminWrite: false }]) {
-    const { specs } = register({ user });
-    for (const name of [...READS, ...WRITES]) assert.ok(!specs.has(name), `${name} is not offered to ${user.username}`);
-  }
+// Who is offered them, and that their descriptions fit, is held with every
+// other admin-only group's in
+// tests/mcp-admin-tools-contract.test.js: offered only to a full admin, reads
+// read-only and writes acting, and every handler refusing before any call.
+test('a launch asks first and names its cap, a pair is blind, and the schemas refuse what the routes would', () => {
   const { specs } = register({ user: { ...ADMIN } });
-  for (const name of READS) {
-    assert.ok(specs.has(name), name);
-    assert.equal(specs.get(name).annotations.readOnlyHint, true, `${name} is a read`);
-    assert.ok(!tools.ACTING_TOOLS.includes(name));
-    assert.match(specs.get(name).description, /^Admin only\./);
-    assert.ok(specs.get(name).description.length <= 1800, `${name}'s description fits`);
-  }
-  for (const name of WRITES) {
-    assert.ok(specs.has(name), name);
-    assert.equal(specs.get(name).annotations.readOnlyHint, false, `${name} is a write`);
-    assert.ok(tools.ACTING_TOOLS.includes(name), `${name} acts`);
-    assert.match(specs.get(name).description, /^Admin only\./);
-    assert.ok(specs.get(name).description.length <= 1800, `${name}'s description fits`);
-  }
   assert.match(specs.get('launch_shots_eval').description, /ask the person first/);
   assert.match(specs.get('launch_shots_eval').description, /never a proposal author's/);
   assert.match(specs.get('get_shots_eval_pair').description, /you must not try to tell/);
@@ -76,29 +62,6 @@ test('only a full admin\'s connector has them; reads are read-only, writes act',
   assert.equal(specs.get('launch_shots_eval').inputSchema.capUsd.isOptional(), false, 'a launch names its cap');
   assert.equal(specs.get('save_shots_config').inputSchema.recipe.safeParse({ agentMinutes: 30 }).success, false);
   assert.equal(specs.get('submit_shots_eval_pick').inputSchema.pick.safeParse('both').success, false);
-});
-
-test('every handler refuses before any call when the user is no longer a full admin, or the scope is missing', async (t) => {
-  const calls = stubFetch(t, () => ({ body: {} }));
-  const user = { ...ADMIN };
-  const { handlers } = register({ user });
-  user.canAdminWrite = false;
-  const args = { recipe: { guidance: 'x' }, evalId: 4, sessionId: 9, sessionIds: [9], capUsd: 5, pairId: 'abcdefgh12', pick: 'left' };
-  for (const name of [...READS, ...WRITES]) {
-    // eslint-disable-next-line no-await-in-loop
-    assert.equal((await handlers.get(name)(args)).structuredContent.code, 'admin_only', name);
-  }
-  const readOnly = register({ user: { ...ADMIN }, scopes: [READ_SCOPE] });
-  for (const name of WRITES) {
-    // eslint-disable-next-line no-await-in-loop
-    assert.equal((await readOnly.handlers.get(name)(args)).structuredContent.code, 'insufficient_scope', name);
-  }
-  const noRead = register({ user: { ...ADMIN }, scopes: [] });
-  for (const name of READS) {
-    // eslint-disable-next-line no-await-in-loop
-    assert.equal((await noRead.handlers.get(name)(args)).structuredContent.code, 'insufficient_scope', name);
-  }
-  assert.equal(calls.length, 0, 'nothing reached the platform');
 });
 
 test('a cap over $100 is refused until the person confirmed it; the launch says what it will run', async (t) => {

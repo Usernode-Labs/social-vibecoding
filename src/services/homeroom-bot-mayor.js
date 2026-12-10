@@ -1457,7 +1457,7 @@ const TOOLS = [
           },
           named: { type: 'string', description: 'The project\'s name exactly as they wrote it, when they named one. A name that is not exactly the project\'s is asked about on the card ("Did you mean ...?").' },
           title: { type: 'string', description: 'A short title for the request, in their words.' },
-          details: { type: 'string', description: 'The request on its own, for somebody who never saw this chat: what is asked and why it matters, in their words where they gave them, and how it fits what the project already does, all told by what people see and do in the app, never by file, line or function names unless they used them. At most 8,000 characters. Past one paragraph, put a short heading over each part (in English these are ### What is asked and ### How it fits; write them in the language of the rest of the request) and never open a paragraph with a label. What is still undecided goes in undecided, not here. Never refer to, compare with, or say it replaces or revises an earlier draft.' },
+          details: { type: 'string', description: 'The request on its own, for somebody who never saw this chat: what is asked and why it matters, in their words where they gave them, and how it fits what the project already does, all told by what people see and do in the app, never by file, line or function names unless they used them. At most 8,000 characters. Past one paragraph, put a short heading over each part (in English these are ### What is asked and ### How it fits; write them in the language of the rest of the request) and never open a paragraph with a label. What is still undecided goes in undecided, not here. Never refer to, compare with, or say it replaces or revises an earlier draft. When what they want is a picture (someone shown wearing the pieces, a room with new furniture), say what the picture shows, never how it is put together (cut out and drag each piece) unless they asked for exactly that.' },
           undecided: {
             type: 'array', maxItems: 3,
             items: { type: 'string' },
@@ -8231,12 +8231,9 @@ async function copyRequestPictures(pool, { ids, conversationId, userId }) {
       log.info('homeroom-bot-mayor', 'A picture named for a request is gone from the chat; filing without it', { userId, pictureId: id });
       continue;
     }
-    const copy = crypto.randomBytes(16).toString('hex');
-    await pool.query(
-      `INSERT INTO issue_screenshots (id, user_id, content_type, size_bytes, data) VALUES ($1, $2, $3, $4, $5)`,
-      [copy, Number(userId), row.content_type, Number(row.size_bytes) || row.data.length, row.data],
-    );
-    out.push(copy);
+    out.push(await require('./issue-screenshots').saveIssueScreenshot(pool, {
+      userId, contentType: row.content_type, data: row.data,
+    }));
   }
   return out;
 }
@@ -8263,12 +8260,9 @@ async function copyThreadPictures(pool, { appId, ids, userId }) {
       log.info('homeroom-bot-mayor', 'A picture named for a report is gone from the thread; filing without it', { userId, pictureId: id });
       continue;
     }
-    const copy = crypto.randomBytes(16).toString('hex');
-    await pool.query(
-      `INSERT INTO issue_screenshots (id, user_id, content_type, size_bytes, data) VALUES ($1, $2, $3, $4, $5)`,
-      [copy, Number(userId), row.content_type, Number(row.size_bytes) || row.data.length, row.data],
-    );
-    out.push(copy);
+    out.push(await require('./issue-screenshots').saveIssueScreenshot(pool, {
+      userId, contentType: row.content_type, data: row.data,
+    }));
   }
   return out;
 }

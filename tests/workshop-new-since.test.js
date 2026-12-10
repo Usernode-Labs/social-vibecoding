@@ -2,8 +2,10 @@
 
 // 1 Dec 2026: the Workshop's List marks what is new since your last visit to
 // THAT project's list, as the Homeroom bot tab marks its own: a dot on each
-// new row, the new rows first with the accent line under them, and "2 new"
-// on each card's tag or band's heading, drawn by the tab's own code.
+// new row, the new rows first, and the count on each card's tag, drawn by
+// the tab's own code. 10 Dec 2026: this list says when the visit was in
+// that tag ("2 new since 9:40") and draws no line under the new rows; the
+// tab keeps its accent line (tests/ai-new-since.test.js).
 // frontend/src/features/dev-board/list/visit-marks.ts (the rules),
 // board-list.tsx (the wiring), ../../ai/use-visit.ts (the visit, `app`);
 // the server half is tests/ai-visits-postgres.test.js (scopes) and the demo
@@ -28,6 +30,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { loadTsx } = require('./lib/render-tsx');
+const { message } = require('./lib/platform-i18n');
 
 const MARKS = 'frontend/src/features/dev-board/list/visit-marks.ts';
 const LIST = 'frontend/src/features/dev-board/list/board-list.tsx';
@@ -95,18 +98,21 @@ test('the list as wired: a visit per project while it is on screen, the tab\'s m
   assert.match(ws, /const listOnScreen = pageShown && screen === 'app-view';/, 'and leaves when the person goes to another screen');
   // Every band: new first, the tab's line, its count.
   for (const band of ['needsMarked', 'othersMarked', 'movingMarked']) assert.match(list, new RegExp(`const ${band} = newFirst\\(`));
-  // The old Workshop's four bands, then the new one's cards: their line and
-  // tags are the shared cards' (1 Dec 2026, one task list, task-cards.tsx),
-  // and Done's runs through its weeks.
-  assert.equal((list.match(/since=\{newSince\}/g) || []).length, 6, 'four bands on the old Workshop, the cards and Done\'s weeks on the new');
+  // The cards: their line and tags are the shared cards' (1 Dec 2026, one
+  // task list, task-cards.tsx), and Done's runs through its weeks. (The old
+  // Workshop's four bands went on 9 Dec 2026.)
+  // 10 Dec 2026: when the visit was is said in each card's tag, and no line
+  // is drawn for it: not under a card's new rows, not under Done's.
+  assert.equal((list.match(/since=\{newSince\}/g) || []).length, 1, 'the cards are told when the visit was; Done\'s weeks are not');
   const shared = read('frontend/src/features/dev-board/list/task-cards.tsx');
-  assert.equal((shared.match(/since=\{since\}/g) || []).length, 3, 'each open card\'s rows');
+  assert.match(shared, /const inHead = look === 'workshop';\s+const rowSince = inHead \? '' : since;/, 'the Workshop\'s list hands its rows no time, so they draw no line');
+  assert.equal((shared.match(/since=\{rowSince\}/g) || []).length, 3, 'each open card\'s rows');
+  assert.doesNotMatch(shared, /since=\{since\}/);
   assert.match(shared, /const fresh = newCount\(lines\);/);
-  assert.match(shared, /badge=\{settled && fresh \? \{ text: tp\('project:boardList\.card\.fresh', \{ count: fresh \}\), state: 'needs' \} : null\}/, 'the cards\' tags');
-  assert.match(list, /news=\{newCount\(othersLines\)\}/);
-  assert.match(list, /waitingNeeds \? 0 : newCount\(needLines\)\)/);
-  // Only your work's bands are the tab's, marked against the same visit.
-  assert.match(list, /visit: shownVisit,/);
+  assert.match(shared, /const freshWords = inHead && since\s+\? tp\('project:boardList\.card\.freshSince', \{ count: fresh, time: since \}\)\s+: tp\('project:boardList\.card\.fresh', \{ count: fresh \}\);/, 'the tag says how many and since when');
+  assert.match(shared, /badge=\{settled && fresh \? \{ text: freshWords, state: 'needs' \} : null\}/, 'the cards\' tags');
+  assert.equal(message('project:boardList.card.freshSince', { count: 2, time: '9:40 AM' }), '2 new since 9:40 AM');
+  assert.equal(message('project:boardList.card.fresh', { count: 2 }), '2 new', 'the tab\'s cards, and a list with no visit to name');
   // Opening a row clears its own mark at once: the record learns it, and its unread dot goes.
   assert.match(list, /setCleared\(\(had\) => \(had\.has\(line\.key\) \? had : new Set\(\[\.\.\.had, line\.key\]\)\)\);\s+seeOpened\(\[band, line\.key, as\]\);\s+open\(\);/);
   assert.match(list, /if \(cleared\.has\(line\.key\)\) return \{ \.\.\.line, fresh: false, isNew: false \};/);

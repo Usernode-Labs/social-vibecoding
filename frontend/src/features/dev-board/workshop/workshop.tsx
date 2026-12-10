@@ -117,13 +117,11 @@ import { liveStartWaiting } from '../../messages/new-chat-carry';
 import { showWsChatOver } from './list-closed';
 import { BoardList } from '../list/board-list';
 import { ListSwitch } from '../list/list-switch';
-import { BackToHub, WorkshopHeadHero } from './workshop-head';
+import { WorkshopHeadHero } from './workshop-head';
 import { NewChatButton } from '../../ai/new-chat-button';
 import { botNewAddress } from '../../ai/door';
 import { setPrefs, usePrefs, type BoardView } from '../list/prefs';
 import { openCard } from '../list/open-cards';
-import { newWorkshopOn, useNewWorkshop } from '../../../lib/new-workshop';
-import { PageBack } from './page-back';
 import { BotSlotsPage, warmBotSlots } from './bot-slots';
 import { readAskStream } from './ask-stream';
 import {
@@ -131,7 +129,6 @@ import {
 } from './work-row';
 import { TopicSidePanel } from './side-panel';
 import { WeekPage } from './week-pages';
-import { WorkshopFront } from './front-page';
 import { PrivateRequestsDoor, PrivateRequestsPage } from './private-requests';
 import { EarlierWeeks } from './week-pages';
 
@@ -199,28 +196,26 @@ function hubSkeletonOthers(slug: string): boolean {
 }
 
 /**
- * Where a page's back button goes: All items and the bot's slots to the
- * Workshop, the rest (the plan, #4074) to the hub. A channel, Needs you and
- * the Workshop go to the hub too (#4417: the places list's "up a level").
- * With the new Workshop on (`newWorkshop`, ../../../lib/new-workshop.ts),
- * All items IS the Workshop, a place, so it goes up to the hub.
+ * Where a page's back button goes: the bot's slots to the Workshop, the rest
+ * (the plan, #4074) to the hub. A channel, Needs you and the Workshop go to
+ * the hub too (#4417: the places list's "up a level"). All items IS the
+ * Workshop, a place, so it goes up to the hub.
  */
-export function pageParent(tab: TabKey, newWorkshop = false): TabKey {
-  if (tab === 'all') return newWorkshop ? 'status' : 'workshop';
+export function pageParent(tab: TabKey): TabKey {
   return tab === 'bot' ? 'workshop' : 'status';
 }
 
 /**
- * 30 Nov 2026: the page a place key is drawn as. With the new Workshop on,
- * the Workshop place draws All items (`all`), its list, and its front page
- * is not drawn (AppView._canonicalPlace says the same for what it stores
- * and links); off, every key is its own page. 6 Dec 2026: the Discussion
- * has no page of its own, so `discussion` and `posts` are drawn as the Hub,
- * whose Discussion card shows the whole of it.
+ * 30 Nov 2026: the page a place key is drawn as. The Workshop place draws
+ * All items (`all`), its list (AppView._canonicalPlace says the same for
+ * what it stores and links; the old Workshop's front page went on 9 Dec
+ * 2026). 6 Dec 2026: the Discussion has no page of its own, so `discussion`
+ * and `posts` are drawn as the Hub, whose Discussion card shows the whole
+ * of it.
  */
-export function canonicalTab(tab: TabKey, newWorkshop: boolean): TabKey {
+export function canonicalTab(tab: TabKey): TabKey {
   if (tab === 'discussion' || tab === 'posts') return 'status';
-  return newWorkshop && tab === 'workshop' ? 'all' : tab;
+  return tab === 'workshop' ? 'all' : tab;
 }
 
 /** All items' two views, in drawn order (../list/prefs.ts). */
@@ -990,7 +985,7 @@ export function sinceWeekStateKey(week: Pick<SinceWeek, 'startMs'>): string {
   return String(week.startMs);
 }
 
-/** The Workshop front page's Earlier weeks and Private requests, open in the tab as a week's page is (keys no week has). */
+/** The Workshop's Earlier weeks and Private requests, open in the tab as a week's page is (keys no week has). */
 export const EARLIER_WEEKS = '@earlier';
 export const PRIVATE_PAGE = '@private';
 
@@ -1484,9 +1479,8 @@ export function DevWorkshop(): ReactNode {
   );
   // #4457: the week whose page is open in the tab, by its Monday
   // (sinceWeekStateKey), or null for the tab itself.
-  // 24 Nov 2026: the Workshop's front page
-  // (./front-page.tsx) opens two more pages in the tab the same way, by a key
-  // no week has: Earlier weeks (EARLIER_WEEKS) and Private requests
+  // 24 Nov 2026: two more pages open in the tab the same way, by a key no
+  // week has: Earlier weeks (EARLIER_WEEKS) and Private requests
   // (PRIVATE_PAGE). `weekFromEarlier` says a week's page was opened from
   // Earlier weeks, so its way back goes there.
   const [openWeek, setOpenWeek] = useState<string | null>(null);
@@ -1518,17 +1512,10 @@ export function DevWorkshop(): ReactNode {
   // has since left. The first render is the loading skeleton either way, so
   // the prerendered page is unchanged; the publish is the fallback where
   // AppView is not there to ask.
-  // 30 Nov 2026: with the new Workshop on, every way a tab arrives (a press,
-  // a door, Back, a deep link) goes through canonicalTab, so the Workshop
-  // place is its list.
-  const newWorkshop = useNewWorkshop();
-  const newWorkshopRef = useRef(newWorkshop);
-  newWorkshopRef.current = newWorkshop;
-  const [tab, setTabState] = useState<TabKey>(() => canonicalTab(freshTab(v.slug) || v.tab || 'status', newWorkshopOn()));
-  const setTab = useCallback((next: TabKey) => setTabState(canonicalTab(next, newWorkshopRef.current)), []);
-  useEffect(() => {
-    if (newWorkshop) setTabState((cur) => canonicalTab(cur, true));
-  }, [newWorkshop]);
+  // 30 Nov 2026: every way a tab arrives (a press, a door, Back, a deep
+  // link) goes through canonicalTab, so the Workshop place is its list.
+  const [tab, setTabState] = useState<TabKey>(() => canonicalTab(freshTab(v.slug) || v.tab || 'status'));
+  const setTab = useCallback((next: TabKey) => setTabState(canonicalTab(next)), []);
   // Moving between the hub and its pages, remembered the way a tab press
   // always was (AppView._setWorkshopTab), and back to the top: a page opened
   // from a door lower down should start at its own head — in the element
@@ -1552,11 +1539,11 @@ export function DevWorkshop(): ReactNode {
   const tabRef = useRef<TabKey>(tab);
   tabRef.current = tab;
   const openTab = (asked: TabKey) => {
-    const next = canonicalTab(asked, newWorkshop);
+    const next = canonicalTab(asked);
     setTab(next);
     callAppView('_setWorkshopTab', next, v.slug);
     const was = tabRef.current;
-    const up = (was === 'all' || was === 'bot') && next === canonicalTab(pageParent(was, newWorkshop), newWorkshop) && !!callAppView('_upWorkshopTab', v.slug, next);
+    const up = (was === 'all' || was === 'bot') && next === canonicalTab(pageParent(was)) && !!callAppView('_upWorkshopTab', v.slug, next);
     if (!up) callAppView('_pushWorkshopTab', v.slug, was, next);
     callAppView('_saveFeedScroll', v.slug, 0);
     scrollToHead(hostRef.current);
@@ -1575,7 +1562,7 @@ export function DevWorkshop(): ReactNode {
   // Workshop. It pushed the Hub on top instead, so Back from the Hub came
   // straight back to the page just left.
   const upTab = (asked: TabKey) => {
-    const next = canonicalTab(asked, newWorkshop);
+    const next = canonicalTab(asked);
     const was = tabRef.current;
     setTab(next);
     callAppView('_setWorkshopTab', next);
@@ -1591,8 +1578,7 @@ export function DevWorkshop(): ReactNode {
   // where the page scrolls, for the press that takes a tab to its top.
   const climb = () => {
     const was = tabRef.current;
-    const nw = newWorkshopRef.current;
-    const next = canonicalTab(pageParent(was, nw), nw);
+    const next = canonicalTab(pageParent(was));
     setTab(next);
     callAppView('_setWorkshopTab', next, v.slug);
     callAppView('_pushWorkshopTab', v.slug, was, next);
@@ -1686,7 +1672,7 @@ export function DevWorkshop(): ReactNode {
   // Nothing runs while the tab is hidden or on another page (a channel, All
   // items, the plan), and the effect cleans up after itself on every change.
   useEffect(() => {
-    const isHubPlace = tab === 'status' || tab === 'needs' || tab === 'workshop';
+    const isHubPlace = tab === 'status' || tab === 'needs';
     if (!v.slug || !isHubPlace || typeof document === 'undefined') return undefined;
     const tick = () => {
       if (document.visibilityState !== 'visible') return;
@@ -1811,7 +1797,7 @@ export function DevWorkshop(): ReactNode {
   // and the wide window; a week's page goes with the tab and the project.
   useEffect(() => {
     setSideItem(null);
-    if (tab !== 'workshop') setOpenWeek(null);
+    setOpenWeek(null);
   }, [tab]);
   // #7045: A WEEK'S PAGE IS OPEN, NOT NAVIGATED TO, so it had no history
   // entry and Back from it left the Workshop for whatever place came before.
@@ -1957,7 +1943,7 @@ export function DevWorkshop(): ReactNode {
     // The route settled somewhere other than All items or the Workshop (a
     // `?ws=` place, a remembered place, another screen): forget the arrival
     // so it does not open the thread later by surprise.
-    if (tab !== 'all' && tab !== 'workshop') { dropThreadArrival(v.slug); return; }
+    if (tab !== 'all') { dropThreadArrival(v.slug); return; }
     const rootId = takeThreadArrival(v.slug);
     if (rootId == null) return;
     if (!signedIn) { restoreThreadAddress(v.slug); return; }
@@ -2008,7 +1994,7 @@ export function DevWorkshop(): ReactNode {
   // ../list/beside-chat.tsx takes the carry and starts the preview. Its
   // place after the reset above means it wins over that reset.
   useEffect(() => {
-    if (!signedIn || !v.slug || (tab !== 'all' && tab !== 'workshop')) return;
+    if (!signedIn || !v.slug || tab !== 'all') return;
     if (!liveStartWaiting()) return;
     newChatBeside();
   }, [v.slug, tab]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -2053,11 +2039,11 @@ export function DevWorkshop(): ReactNode {
   useEffect(() => {
     let live = true;
     const take = () => {
-      // 1 Dec 2026: with the new Workshop on, the Workshop place draws
-      // All items, its List (canonicalTab), so the item left for it is taken
-      // there. Before, it waited for a 'workshop' tab that never came, and
-      // the column's Open in Workshop landed on the List with nothing open.
-      if (!v.slug || tab !== canonicalTab('workshop', newWorkshop) || !sideWide || !pageShown) return;
+      // 1 Dec 2026: the Workshop place draws All items, its List
+      // (canonicalTab), so the item left for it is taken there. Before, it
+      // waited for a 'workshop' tab that never came, and the column's Open
+      // in Workshop landed on the List with nothing open.
+      if (!v.slug || tab !== 'all' || !sideWide || !pageShown) return;
       const slug = v.slug;
       void takeWorkshopPanelItem(slug).then((ref) => {
         if (live && ref && slug === v.slug) setSideItem(ref);
@@ -2079,7 +2065,7 @@ export function DevWorkshop(): ReactNode {
       window.clearTimeout(timer);
       window.removeEventListener('usernode:workshop-panel-target', onTarget);
     };
-  }, [v.slug, tab, sideWide, pageShown, newWorkshop]);
+  }, [v.slug, tab, sideWide, pageShown]);
   // 7 Dec 2026: A RELOAD WITH A ROW OPEN BESIDE THE LIST. The reload's entry
   // is the page again (AppView._resumePanelAddress), and the row that was
   // open waits for this page to take it, once: the same row, so it is the
@@ -2088,7 +2074,7 @@ export function DevWorkshop(): ReactNode {
   // panel is drawn (`sideOpen`'s places) in room for it, on screen.
   useEffect(() => {
     if (!v.slug || !sideWide || !pageShown) return;
-    if (tab !== 'workshop' && tab !== 'all' && tab !== 'bot') return;
+    if (tab !== 'all' && tab !== 'bot') return;
     const ref = callAppView('_takeResumedPanel', v.slug) as TopicRef | null | undefined;
     if (ref && (ref.kind === 'issue' || ref.kind === 'proposal' || ref.kind === 'gov') && Number(ref.id) > 0) {
       setSideItem({ kind: ref.kind, id: Number(ref.id) });
@@ -2228,7 +2214,7 @@ export function DevWorkshop(): ReactNode {
     return () => { undo(); };
   }, [v.slug]);
   // The bot's slots page (?ws=bot) opens its rows beside it too.
-  const sideOpen = !!sideItem && (tab === 'workshop' || tab === 'all' || tab === 'bot');
+  const sideOpen = !!sideItem && (tab === 'all' || tab === 'bot');
 
   // The hub is drawn once, with its community record (ONE DRAW, NOT TWO,
   // ./community-card.tsx communityPending).
@@ -2242,10 +2228,7 @@ export function DevWorkshop(): ReactNode {
   // are in. The other places keep the card list, which is their shape.
   const pending = v.loading || communityPending(v.slug || '');
   const channelHere = isChannelPlace(tab);
-  // The Workshop's front page draws its own shape while the board is read
-  // (./front-page.tsx): its words first, its numbers as they land.
-  const frontHere = tab === 'workshop' && !openWeek;
-  if (pending && (!v.slug || (tab !== 'status' && !channelHere && !frontHere))) {
+  if (pending && (!v.slug || (tab !== 'status' && !channelHere))) {
     return <div ref={hostRef}><CardSkeleton n={4} label={t('project:page.loading')} /></div>;
   }
   const nextUp = v.nextUp && v.nextUp.t === 'card' ? v.nextUp : null;
@@ -2301,10 +2284,10 @@ export function DevWorkshop(): ReactNode {
      what the pinned pane head and its band are measured against (`setBar`).
      The back bar scrolls away under it. */
   const projectName = app.name || community?.name || slug;
-  // 9 Dec 2026: the new Workshop's List, for someone signed in: its head card
+  // 9 Dec 2026: the Workshop's List, for someone signed in: its head card
   // leads with the project (./workshop-head.tsx), Back to Hub starts its
   // controls, and the project's switch is its name rather than a pill.
-  const headCard = !!(newWorkshop && tab === 'all' && group === 'stage' && listView && slug && signedInViewer());
+  const headCard = !!(tab === 'all' && group === 'stage' && listView && slug && signedInViewer());
   // #6111: the empty board's one start action. `v.emptyNote` is set only
   // when the board itself holds nothing (never for a search or a filter),
   // so a failed load is the one case that has to be taken out again; a
@@ -2370,9 +2353,9 @@ export function DevWorkshop(): ReactNode {
   // bot tab's now (the Your work card opens it), and here it is news like
   // anyone's, marked You.
   const sinceList = v.since || EMPTY_SINCE;
-  // With the new Workshop on, its list is the Workshop: Done lists the weeks
-  // before this one, and each opens its page here, as the front page's did.
-  const weekPages = tab === 'workshop' || (newWorkshop && tab === 'all');
+  // The list is the Workshop: Done lists the weeks before this one, and
+  // each opens its page here.
+  const weekPages = tab === 'all';
   const weeks = weekPages ? sinceWeeks(sinceList, v.dashboard ? v.dashboard.weeks : null, Date.now()) : [];
   const thisWeek = weeks.length && weeks[0].live ? weeks[0] : null;
   const pastWeeks = thisWeek ? weeks.slice(1) : weeks;
@@ -2398,7 +2381,7 @@ export function DevWorkshop(): ReactNode {
     callAppView('closeWorkshopWeek');
     scrollToHead(hostRef.current);
   };
-  // The front page's two other pages (./front-page.tsx), and a week opened from Earlier weeks.
+  // The Workshop's two other pages (Earlier weeks, Private requests), and a week opened from Earlier weeks.
   const openFrontPage = (key: typeof EARLIER_WEEKS | typeof PRIVATE_PAGE) => {
     weekFromEarlier.current = false;
     setOpenWeek(key);
@@ -2430,10 +2413,10 @@ export function DevWorkshop(): ReactNode {
       // one width whether or not an item is open beside it (app.css).
       data-ws-view={listView ? 'list' : undefined}
       data-ws-list-split={listView && sideWide ? '' : undefined}
-      // 30 Nov 2026: the new Workshop (an experiment, ../../../lib/new-workshop.ts):
-      // this page is the Workshop itself, and app.css draws its head for it.
-      data-ws-new={newWorkshop && tab === 'all' ? '' : undefined}
-      // 9 Dec 2026: the new Workshop's List leads its head card with who this
+      // 30 Nov 2026: this page is the Workshop itself, and app.css draws
+      // its head for it.
+      data-ws-new={tab === 'all' ? '' : undefined}
+      // 9 Dec 2026: the Workshop's List leads its head card with who this
       // is (./workshop-head.tsx), and app.css draws the page around it.
       data-ws-headcard={headCard ? '' : undefined}
     >
@@ -2643,7 +2626,7 @@ export function DevWorkshop(): ReactNode {
                 </div>
                 <CardSkeleton n={2} label={t('project:page.loading')} />
               </section>
-            ) : <RecentlyLive slug={slug} rows={v.recentLive} onAll={() => { if (newWorkshop) openCard('done'); openTab('workshop'); }} own={ownLive} ident={recentIdent} month={community?.activity?.shipped_month} />}
+            ) : <RecentlyLive slug={slug} rows={v.recentLive} onAll={() => { openCard('done'); openTab('workshop'); }} own={ownLive} ident={recentIdent} month={community?.activity?.shipped_month} />}
             {/* TOP CONTRIBUTORS (request 6837): who took part most, by name and a
                 count in words, after Recently live. Nothing until two people
                 have taken part. See ./hub-cards.tsx ContributorsCard. */}
@@ -2721,7 +2704,7 @@ export function DevWorkshop(): ReactNode {
           seen={markSeen}
         />
       ) : null}
-      {/* ── THE FRONT PAGE'S OTHER PAGES (24 Nov 2026) ── Earlier weeks (every
+      {/* ── THE WORKSHOP'S OTHER PAGES (24 Nov 2026) ── Earlier weeks (every
           week before this one) and Private requests, each with "‹ Workshop"
           back; the tab stays lit. ./week-pages.tsx, ./private-requests.tsx. */}
       {weekPages && frontPage === EARLIER_WEEKS ? (
@@ -2733,37 +2716,7 @@ export function DevWorkshop(): ReactNode {
           onWeek={(w) => { openWeekPage(sinceWeekStateKey(w)); weekFromEarlier.current = true; }}
         />
       ) : null}
-      {(tab === 'workshop' || (newWorkshop && tab === 'all')) && frontPage === PRIVATE_PAGE && slug ? <PrivateRequestsPage slug={slug} onBack={closeFrontPage} /> : null}
-      {/* ── THE WORKSHOP'S FRONT PAGE (24 Nov 2026) ──
-          The hero (the question, its box and starts, Your work), the path
-          a change travels, Lately and Live by week, and Private requests'
-          row for admins. ./front-page.tsx. */}
-      {tab === 'workshop' && !weekUp && !frontPage ? (
-        <WorkshopFront
-          slug={slug}
-          name={projectName}
-          loading={!!v.loading}
-          dash={v.dashboard || null}
-          mergedPending={!!v.mergedPending}
-          owed={owed}
-          viewer={!!(v.mine && v.mine.viewer)}
-          selfHosted={!!actions.selfHosted}
-          filtered={!!(v.meta && v.meta.filtered)}
-          since={!!v.since}
-          thisWeek={thisWeek}
-          pastWeeks={pastWeeks}
-          recentLive={v.recentLive || []}
-          openKey={sideKey}
-          onOpenItem={openItem}
-          onBoard={() => { callAppView('clearWorkshopStage'); openTab('all'); }}
-          onStage={(stage) => { callAppView('openWorkshopStage', stage); openTab('all'); }}
-          onBuilds={() => openTab('bot')}
-          onNeeds={() => openTab('needs')}
-          onWeek={(w) => openWeekPage(sinceWeekStateKey(w))}
-          onEarlier={() => openFrontPage(EARLIER_WEEKS)}
-          onPrivate={() => openFrontPage(PRIVATE_PAGE)}
-        />
-      ) : null}
+      {weekPages && frontPage === PRIVATE_PAGE && slug ? <PrivateRequestsPage slug={slug} onBack={closeFrontPage} /> : null}
 
       {/* ── The item's page, beside the list (#4457) or the board (#4486) ── ./side-panel.tsx */}
       {sideOpen && sideItem ? <TopicSidePanel item={sideItem} onClose={closeSide} /> : null}
@@ -2799,11 +2752,10 @@ export function DevWorkshop(): ReactNode {
           onOpen={openItem}
         />
       ) : null}
-      {/* With the new Workshop on, this is the Workshop itself: its list or
-          its board (30 Nov 2026, ../../../lib/new-workshop.ts), and its
-          pages, a week's, Earlier weeks and Private requests, take its
-          place while one is open. */}
-      {tab === 'all' && !(newWorkshop && (frontPage || weekUp)) ? (
+      {/* This is the Workshop itself: its list or its board (30 Nov 2026),
+          and its pages, a week's, Earlier weeks and Private requests, take
+          its place while one is open. */}
+      {tab === 'all' && !(frontPage || weekUp) ? (
         <>
           {/* ── The two ways to read the same board ──────────────────────
               The eyebrow here used to say "12 categories" and nothing else:
@@ -2844,33 +2796,23 @@ export function DevWorkshop(): ReactNode {
               name={projectName}
               iconUrl={own ? app.iconUrl : null}
               iconEmoji={own ? app.iconEmoji : null}
+              onHub={() => upTab('status')}
             />
           ) : null}
           <div className="dev-ws-pane-head">
-            {/* #4486: ONE ROW, the page's own bar: the way back and the
-                page's name ("All items", no "Workshop" eyebrow: the lit
-                Workshop tab above says where it hangs), then the search and
-                the filters. It wraps on a narrow window and on a phone
-                (app.css `.dev-ws-allbar`). The "By category" / "By stage"
-                switch stood between the two until request 6708: the page
-                has one view now, the board by stage. */}
+            {/* #4486: ONE ROW, the page's own bar: the way up to the hub,
+                the List and Board switch, then the search and the filters.
+                It wraps on a narrow window and on a phone (app.css
+                `.dev-ws-allbar`). The "By category" / "By stage" switch
+                stood here until request 6708; the old Workshop's way back
+                and the page's name, until 9 Dec 2026. */}
             <div className="dev-ws-allbar" data-ws-allbar="">
-              {/* With the new Workshop on, this is the place itself: no way
-                  back and no name of its own, the place's name being said
-                  right above it (the top bar, else the place bar). */}
-              {newWorkshop ? null : (
-                <PageBack
-                  label={t('project:page.backToWorkshop')}
-                  title={pageTitle(tab)}
-                  onBack={() => openTab(pageParent(tab))}
-                  eyebrow={false}
-                />
-              )}
-              {/* 28 Nov 2026: the two ways to read All items, and, on the
-                  list, the viewer's own work alone (the Homeroom bot tab's
-                  lists for this project). */}
-              {/* 9 Dec 2026: the way up to the hub starts the head card's controls. */}
-              {headCard ? <BackToHub onHub={() => upTab('status')} /> : null}
+              {/* This is the place itself: no way back and no name of its
+                  own, the place's name being said right above it (the top
+                  bar, else the place bar). 28 Nov 2026: the two ways to read
+                  it, the list and the board. */}
+              {/* 10 Dec 2026: the way up to the hub ends the title's line, over
+                  these (./workshop-head.tsx). */}
               {group === 'stage' ? (
                 <div className="dev-ws-viewbar" data-ws-viewbar="">
                   <Tabs
@@ -2885,18 +2827,8 @@ export function DevWorkshop(): ReactNode {
                       <TabsTrigger value="list" data-board-view-option="list">{t('project:boardList.view.list')}</TabsTrigger>
                     </TabsList>
                   </Tabs>
-                  {/* (With the new Workshop on, the filters' Yours chip is the
-                      one switch for your own work, on either view.) */}
-                  {listView && signedInViewer() && !newWorkshop ? (
-                    <label className="dev-ws-yours" data-board-yours="">
-                      <input
-                        type="checkbox"
-                        checked={boardPrefs.yours}
-                        onChange={(e) => setPrefs({ yours: e.target.checked })}
-                      />
-                      {t('project:boardList.yours.label')}
-                    </label>
-                  ) : null}
+                  {/* (The filters' Yours chip is the one switch for your own
+                      work, on either view.) */}
                 </div>
               ) : null}
               {/* The search and the filters. NOT the ⋯: that is the hub's, in
@@ -2925,15 +2857,14 @@ export function DevWorkshop(): ReactNode {
               ) : null}
               {/* 1 Dec 2026: the pencil, right after the switch: this
                   project's Settings & rules, opened at once
-                  (../settings-pencil.tsx). The new Workshop's List only. */}
-              {newWorkshop && group === 'stage' && listView && slug && signedInViewer() ? (
+                  (../settings-pencil.tsx). The List only. */}
+              {group === 'stage' && listView && slug && signedInViewer() ? (
                 <SettingsPencil slug={slug} name={projectName} cog />
               ) : null}
-              {/* 1 Dec 2026: with the new Workshop on, the head is the list's
-                  one box: Board/List and the switch, then New chat at the end
+              {/* 1 Dec 2026: the head is the list's one box: Board/List and the switch, then New chat at the end
                   of the same line (app.css `.dev-ws-newchat`), the search,
                   Filters and Yours on the line under it, over the cards. */}
-              {newWorkshop && group === 'stage' && listView && slug && signedInViewer() ? (
+              {group === 'stage' && listView && slug && signedInViewer() ? (
                 <span className="dev-ws-newchat" data-ws-new-chat="">
                   <NewChatButton onOpen={openNewChatFromHead} />
                 </span>
@@ -2968,8 +2899,7 @@ export function DevWorkshop(): ReactNode {
                       openKey={sideKey}
                       openRef={openRefBeside}
                       openThread={openThreadBeside}
-                      onNewChat={newChatBeside}
-                      weeks={newWorkshop ? weeks : undefined}
+                      weeks={weeks}
                       onWeek={(w) => openWeekPage(sinceWeekStateKey(w))}
                       onEarlier={() => openFrontPage(EARLIER_WEEKS)}
                       shown={listOnScreen}
@@ -3052,8 +2982,8 @@ export function DevWorkshop(): ReactNode {
           )}
           </div>
           </section>
-          {/* Private requests' quiet row for admins, under the new Workshop's list (#5048). */}
-          {newWorkshop && slug ? <PrivateRequestsDoor slug={slug} onOpen={() => openFrontPage(PRIVATE_PAGE)} /> : null}
+          {/* Private requests' quiet row for admins, under the Workshop's list (#5048). */}
+          {slug ? <PrivateRequestsDoor slug={slug} onOpen={() => openFrontPage(PRIVATE_PAGE)} /> : null}
         </>
       ) : null}
 

@@ -834,11 +834,9 @@ async function pictureToScreenshot(pool, config, { user, image, deps = {} }) {
   const row = await imageForMember(pool, { userId: user.id, id: image.id });
   if (!row) return { ok: false, status: 404, error: 'No such picture' };
   const data = await imageBytes(config, row, deps);
-  const id = crypto.randomBytes(16).toString('hex');
-  await pool.query(
-    `INSERT INTO issue_screenshots (id, user_id, content_type, size_bytes, data) VALUES ($1, $2, $3, $4, $5)`,
-    [id, Number(user.id), row.content_type, data.length, data],
-  );
+  const id = await require('./issue-screenshots').saveIssueScreenshot(pool, {
+    userId: user.id, contentType: row.content_type, data, store: deps.store,
+  });
   const domain = deps.domain !== undefined ? deps.domain : require('./caddy').USERNODE_DOMAIN;
   return { ok: true, id, url: domain ? `https://${domain}/issue-images/${id}` : `/issue-images/${id}` };
 }

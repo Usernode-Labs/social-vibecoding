@@ -407,5 +407,31 @@ test('the platform preview identity is marked and cannot authorize production re
   const claims = platformJwt.verifyAppIdentityToken(res.body.token, { appId: app.id, allowPreview: true });
   assert.equal(claims.env, 'preview');
   assert.equal(claims.username, `preview-user-${VIEWER.id}`);
-  assert.throws(() => platformJwt.verifyAppIdentityToken(res.body.token, { appId: app.id, allowPreview: false }), /preview identity/);
+  // Refused by its key: a preview identity is signed with the preview key.
+  assert.throws(() => platformJwt.verifyAppIdentityToken(res.body.token, { appId: app.id, allowPreview: false }), /invalid signature/);
+});
+
+// A preview runs unvoted code that reads its token, so the shell frames it
+// with a preview identity (AppView._mintToken's `preview`): signed with the
+// preview key, which the production app's container and the gate at its
+// production address never trust (platform-jwt.js, "Preview identities").
+test('preview=1 mints a preview identity that the production app refuses and a preview takes', async () => {
+  const { res } = await call({ query: { app: PUBLIC_APP.slug, preview: '1' }, pool: makePool({ apps: [PUBLIC_APP] }) });
+  assert.equal(res.statusCode, 200);
+  const token = res.body.token;
+  assert.throws(() => platformJwt.verifyAppIdentityToken(token, { appId: PUBLIC_APP.id }), /invalid signature/,
+    'the production app’s identities');
+  assert.throws(() => jwt.verify(token, process.env.IFRAME_JWT_PUBLIC_KEY.replace(/\\n/g, '\n')), /invalid signature/,
+    'the production container’s own check, legacy or not');
+  const claims = platformJwt.verifyAppIdentityToken(token, { appId: PUBLIC_APP.id, previewOnly: true });
+  assert.deepEqual([claims.id, claims.username, claims.env], [VIEWER.id, VIEWER.username, 'preview'],
+    'the viewer, signed in inside the preview');
+  assert.ok(res.body.permissions, 'the same answer’s shape');
+
+  // Without it, the app's own identity, as before.
+  const { res: own } = await call({ query: { app: PUBLIC_APP.slug }, pool: makePool({ apps: [PUBLIC_APP] }) });
+  assert.equal(platformJwt.verifyAppIdentityToken(own.body.token, { appId: PUBLIC_APP.id }).env, 'production');
+  // And only `1` asks for a preview's.
+  const { res: other } = await call({ query: { app: PUBLIC_APP.slug, preview: 'yes' }, pool: makePool({ apps: [PUBLIC_APP] }) });
+  assert.equal(platformJwt.verifyAppIdentityToken(other.body.token, { appId: PUBLIC_APP.id }).env, 'production');
 });

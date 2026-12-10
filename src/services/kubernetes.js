@@ -332,8 +332,25 @@ function buildkitRuntime() {
 // TTL frees the quota, so it is not a verdict to remember. Under
 // `buildkit` the failure surfaces, because that setting is the way to find
 // out the lane is not actually being used.
+//
+// `detach`: a build nobody waits on, made ahead of a caller that will want
+// its image (shots-environment.warmBaseImage). It goes to the BuildKit lane
+// or nowhere (`{ skipped }`): kpack is the lane's fallback for a build
+// somebody waits on, and too heavy to spend on one that may go unused.
 async function createBuild(config, params) {
   const { engine } = buildkit.selectEngine(config, params.sourceDir);
+  if (params.detach) {
+    if (engine !== buildkit.ENGINE) return { skipped: 'not_buildkit' };
+    const remembered = buildkit.unavailableReason();
+    if (remembered) return { skipped: 'lane_unavailable' };
+    try {
+      return await buildkit.createBuild(config, params, buildkitRuntime());
+    } catch (err) {
+      if (!err?.engineUnavailable) throw err;
+      if (!err.laneFull) buildkit.noteUnavailable(err);
+      return { skipped: err.laneFull ? 'lane_full' : 'lane_unavailable' };
+    }
+  }
   if (engine !== buildkit.ENGINE) return createKpackBuild(config, params);
   const strict = config.kubernetes.buildEngine === buildkit.ENGINE;
   const remembered = strict ? null : buildkit.unavailableReason();
@@ -1935,7 +1952,14 @@ function wasmLabels(name) {
 // A pool's runners: the previews' (`production` false) or production's. Each
 // gets only its own side's pass key, data service and token (the runner
 // refuses both sides at once), and production's never takes test hooks.
-function wasmRunnerManifest({ namespace, cfg, name, platformUrl, production = false }) {
+// `identityKeyDigest` (the previews' pool only): a digest of the identity
+// key its Secret holds, on the pod template, so a new key rolls the runners
+// onto it. A runner reads the key once, at start, and the previews' key is
+// the preview identity key, which changes with the production signing key
+// (platform-jwt.js, "Preview identities"). Production's pool is never
+// given one here: its template moves only with its own checked roll
+// (writeProductionRunner, services/wasm-rolls.js).
+function wasmRunnerManifest({ namespace, cfg, name, platformUrl, production = false, identityKeyDigest = null }) {
   const selectorLabels = { 'social.usernode.io/runtime-name': name };
   const health = { httpGet: { path: WASM_RUNNER_HEALTH, port: 'http' } };
   const secret = production ? WASM_PROD_KEYS_SECRET : WASM_KEYS_SECRET;
@@ -1958,7 +1982,11 @@ function wasmRunnerManifest({ namespace, cfg, name, platformUrl, production = fa
       strategy: { type: 'RollingUpdate', rollingUpdate: { maxUnavailable: 1, maxSurge: 0 } },
       selector: { matchLabels: selectorLabels },
       template: {
-        metadata: { labels: { ...wasmLabels(name), ...selectorLabels } },
+        metadata: {
+          labels: { ...wasmLabels(name), ...selectorLabels },
+          ...(!production && identityKeyDigest
+            ? { annotations: { 'social.usernode.io/identity-key': identityKeyDigest } } : {}),
+        },
         spec: {
           runtimeClassName: cfg.wasmRuntimeClass || 'kata',
           serviceAccountName: cfg.generatedAppServiceAccount,
@@ -2123,8 +2151,13 @@ async function productionDatabaseAddress() {
 // tokens' public half, as every app container gets them
 // (app-identity-env.js). Without the guest key an app served from Wasm takes
 // a guest for a stranger and refuses every read (The Best Color, 7 Dec 2026).
-function wasmIdentityKeys() {
-  const identityKey = process.env.IFRAME_JWT_PUBLIC_KEY || process.env.USERNODE_JWT_PUBLIC_KEY || '';
+// `preview`: the previews' pool, whose twins are previews and are signed in
+// with preview identities, so it holds the PREVIEW identity key, as a
+// preview container does (staging-env.js); production's pool keeps
+// production's, so neither pool takes the other side's identities.
+function wasmIdentityKeys({ preview = false } = {}) {
+  const identityKey = (preview && require('./platform-jwt').previewPublicKeyPem())
+    || process.env.IFRAME_JWT_PUBLIC_KEY || process.env.USERNODE_JWT_PUBLIC_KEY || '';
   if (!identityKey) throw new Error('The identity public key is not set; runners cannot check who is signed in');
   const guestKey = require('./platform-jwt').guestPublicKeyPem();
   return { 'identity-pubkey': identityKey, ...(guestKey ? { 'guest-pubkey': guestKey } : {}) };
@@ -2157,6 +2190,7 @@ async function ensureWasmBackends(config, { readyTimeoutMs = 240000, retryAfterM
     const runnerToken = process.env.WASM_RUNNER_TOKEN || '';
     if (runnerToken.length < 32) throw new Error('WASM_RUNNER_TOKEN is not set (32 characters at least)');
     const identity = wasmIdentityKeys();
+    const previewIdentity = wasmIdentityKeys({ preview: true });
     const namespace = cfg.appNamespace;
     const { core, apps } = getClients();
     const pg = await previewDatabaseAddress();
@@ -2167,7 +2201,7 @@ async function ensureWasmBackends(config, { readyTimeoutMs = 240000, retryAfterM
     const stringData = {
       'pass-pubkey': previews.passPublicKey(),
       'runner-token': runnerToken,
-      ...identity,
+      ...previewIdentity,
       'db-secret': (() => { previews.dbPassword('app_x_staging_s1_000000_w'); return process.env.WASM_DB_SECRET; })(),
     };
     await upsert(core, 'readNamespacedSecret', 'createNamespacedSecret', 'replaceNamespacedSecret', namespace, {
@@ -2195,7 +2229,10 @@ async function ensureWasmBackends(config, { readyTimeoutMs = 240000, retryAfterM
         wasmDataManifest({ namespace, cfg, name: production.DATA_NAME, pgHost: prodPg.host, pgPort: prodPg.port, production: true }));
     }
     await upsert(apps, 'readNamespacedDeployment', 'createNamespacedDeployment', 'replaceNamespacedDeployment', namespace,
-      wasmRunnerManifest({ namespace, cfg, name: previews.RUNNER_NAME, platformUrl }));
+      wasmRunnerManifest({
+        namespace, cfg, name: previews.RUNNER_NAME, platformUrl,
+        identityKeyDigest: crypto.createHash('sha256').update(previewIdentity['identity-pubkey']).digest('hex').slice(0, 16),
+      }));
     // Production's runners: the image marked ready for them, never this
     // build's own (writeProductionRunner). None to write (the ready image
     // could not be read): they are left as they are, and the roll's next

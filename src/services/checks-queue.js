@@ -50,6 +50,17 @@
 // fill the slots, would leave more of those merges unchecked for longer. So
 // the cluster holds at most CHECKS_MAX_CONCURRENT_RUNS proposal runs plus one
 // main-watch run, or more main-watch runs only in slots no proposal is using.
+//
+// One main-watch run per app at a time, as a CI concurrency group: a run for
+// a newer merge waits while its app's run is under way, and passes over
+// nobody else. While it waits, a newer merge still takes the row from it and
+// it leaves the line (main-watch.js takeSlot), so a burst of merges is the
+// run under way and then one run of the newest commit. On 9 Dec 2026 the
+// platform's main ran four times at once, twice, after merges seconds apart
+// (12:00 and 14:03): every run of the unit suite on the cluster took twice
+// as long while they did (a median 165 s alone, 353 s beside two others).
+// The run under way may be stopped for the waiting one (main-watch.js
+// verdictUnread, 'newer_waiting').
 // The overflow pilot can add one proposal-only slot alongside an existing
 // extra main-watch run. It keeps the four-proposal ceiling and requires the
 // dedicated pool's per-node capacity plan to support five shared slots.
@@ -335,12 +346,17 @@ function planAdmission(rows, {
   // If the pilot is turned off or capacity drops, count the holder as ordinary.
   const overflowDiscount = pilotBudget && overflowHolders === 1 ? 1 : 0;
   const canGrantOverflow = pilotBudget && overflowHolders === 0 && mains > 1;
+  // The apps with a main-watch run holding a slot: one at a time per app.
+  const mainApps = new Set(runs.filter((r) => r.holding && r.kind === 'main' && r.appId != null).map((r) => r.appId));
   const admit = [];
   let proposalOverflowRunId = null;
   for (const run of runs) {
     if (!run.waiting) continue;
     if (!available) break;
     const mainRun = run.kind === 'main';
+    // A newer merge's run waits for its app's run under way, rather than
+    // running beside it: it is passed over, not the end of the line.
+    if (mainRun && run.appId != null && mainApps.has(run.appId)) continue;
     const hasOrdinarySlot = (mainRun && mains === 0)
       || (sharedUsed() - overflowDiscount < sharedCap && (mainRun || proposals < sharedCap));
     if (!hasOrdinarySlot) {
@@ -348,7 +364,10 @@ function planAdmission(rows, {
       if (mainRun) continue;
       proposalOverflowRunId = run.runId;
     }
-    if (mainRun) mains += 1; else proposals += 1;
+    if (mainRun) {
+      mains += 1;
+      if (run.appId != null) mainApps.add(run.appId);
+    } else proposals += 1;
     run.waiting = false;
     run.holding = true;
     run.admitted = true;
@@ -465,29 +484,39 @@ async function queueRows(client) {
 async function reserveEarlyUnitSlot(config, pool, { runId, sessionId, appId, attempt, commitSha }) {
   const capacity = await require('./kubernetes').checkPoolCapacity(config);
   const cap = Math.min(maxConcurrentRuns(), capacity.cap);
-  if (!capacity.available || cap < 2) return false;
-  const reserved = await withAdmissionLock(pool, async (client) => {
+  // One line per refusal, its reason a fixed word, so a log query can count
+  // the reasons per day (app-reviews/SELF-EDIT-CHECKS-PLAN.md, step 1).
+  const refuse = (reason, extra = {}) => {
+    log.info('checks-queue', 'Early unit-suite slot refused', { reason, cap, sessionId, runId, ...extra });
+    return false;
+  };
+  if (!capacity.available) return refuse('pool_unavailable');
+  if (cap < 2) return refuse('cap_below_2');
+  const outcome = await withAdmissionLock(pool, async (client) => {
     const rows = await queueRows(client);
     const plan = planAdmission(rows, { cap, available: false });
     const shared = plan.holding.proposal + Math.max(0, plan.holding.main - 1);
-    if (plan.waiting || shared >= cap - 1 || rows.some((row) => {
-      const run = plan.byRun.get(row.run_id);
-      return run.holding && (row.early_unit === true || run.sessionId === sessionId);
-    })) return false;
+    const held = { waiting: plan.waiting, shared, heldProposal: plan.holding.proposal, heldMain: plan.holding.main };
+    if (plan.waiting) return { reason: 'runs_waiting', held };
+    if (shared >= cap - 1) return { reason: 'no_free_slot', held };
+    const holding = rows.filter((row) => plan.byRun.get(row.run_id).holding);
+    if (holding.some((row) => row.early_unit === true)) return { reason: 'early_suite_held', held };
+    if (holding.some((row) => plan.byRun.get(row.run_id).sessionId === sessionId)) return { reason: 'same_session_held', held };
     const preparing = await client.query(
       `SELECT 1 FROM wf_instances WHERE machine = 'preview' AND key = $1
         AND data->'preparing'->>'n' = $2 AND data->'preparing'->>'head' = $3 FOR UPDATE`,
       [`session:${sessionId}`, String(attempt), commitSha]);
-    if (!preparing.rowCount) return false;
+    if (!preparing.rowCount) return { reason: 'not_preparing', held };
     const created = await client.query(
       `INSERT INTO check_runs (run_id, session_id, app_id, kind, commit_sha, owner, manifest, admitted_at)
        VALUES ($1, $2, $3, 'proposal', $4, $5, '{"workflow":true,"earlyUnit":true}', NOW())
        ON CONFLICT (run_id) DO NOTHING`,
       [runId, sessionId, appId, commitSha, checkRuns.selfOwner()]);
-    return created.rowCount === 1;
+    return created.rowCount === 1 ? { reserved: true } : { reason: 'run_exists', held };
   });
-  if (reserved) log.info('checks-queue', 'Reserved an early unit-suite slot', { sessionId, runId, commitSha });
-  return reserved;
+  if (!outcome.reserved) return refuse(outcome.reason, outcome.held);
+  log.info('checks-queue', 'Reserved an early unit-suite slot', { sessionId, runId, commitSha });
+  return true;
 }
 
 // Transfer the slot and its accounting to the capture claim in one write,

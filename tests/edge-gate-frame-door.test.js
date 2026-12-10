@@ -146,9 +146,12 @@ function gate({ host = PRIV_HOST, uri = '/', method = 'GET', cookie, dest, site,
   });
 }
 
-const token = (id = MEMBER_ID, appId = PRIV_APP_ID) => platformJwt.signAppIdentityToken({
-  appId, user: { id, username: `u${id}` },
+const token = (id = MEMBER_ID, appId = PRIV_APP_ID, environment = 'production') => platformJwt.signAppIdentityToken({
+  appId, user: { id, username: `u${id}` }, environment,
 });
+// A preview's door is traded for a preview identity (the shell's preview frame,
+// AppView.handleFrameDoorMessage), signed with the preview key.
+const previewToken = (id = MEMBER_ID, appId = PRIV_APP_ID) => token(id, appId, 'preview');
 const setCookies = (r) => r.headers['set-cookie'] || [];
 const accessSet = (r) => setCookies(r).find((v) => v.startsWith('__Host-usernode_access='));
 const doorValue = (r) => /^__Host-usernode_access=([^;]+)/.exec(accessSet(r))[1];
@@ -428,9 +431,17 @@ test('the trade opens the partitioned door for a member’s token, from a frame'
   const lost = await gate({ uri: r.headers.location, dest: 'iframe' });
   assert.equal(lost.headers.location, '/notes?id=3&__ua=1');
 
-  // The screenshot fixture, on a preview only.
-  assert.ok(accessSet(await trade(token(CAPTURE_ID), '/', { host: PREVIEW_HOST })));
+  // The screenshot fixture, on a preview only: a preview identity, as every
+  // capture token is (visuals.mintCaptureToken).
+  assert.ok(accessSet(await trade(previewToken(CAPTURE_ID), '/', { host: PREVIEW_HOST })));
+  assert.equal(accessSet(await trade(previewToken(CAPTURE_ID), '/')), undefined);
   assert.equal(accessSet(await trade(token(CAPTURE_ID), '/')), undefined);
+});
+
+test('a preview’s door takes a preview identity only, and the production door a production one only', async () => {
+  assert.ok(accessSet(await trade(previewToken(), '/', { host: PREVIEW_HOST })), 'a member’s preview identity opens the preview’s door');
+  assert.equal(accessSet(await trade(token(), '/', { host: PREVIEW_HOST })), undefined, 'never a production identity');
+  assert.equal(accessSet(await trade(previewToken(), '/')), undefined, 'and a preview identity never opens production’s');
 });
 
 test('the trade refuses anything but a member’s token for this app, from a frame, onto the loop marker', async () => {

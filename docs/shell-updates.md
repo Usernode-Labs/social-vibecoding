@@ -50,3 +50,40 @@ server access. It exercises multiple revisions at one origin without clearing
 caches, including a CSS-only update that reuses JavaScript with relative lazy
 imports. The fixture supplements the required deterministic lifecycle tests;
 it does not test every browser engine or live user data.
+
+## The commit id in the image build
+
+**In `Dockerfile.kubernetes` the commit id comes after the bundle and the
+stylesheet, and nothing above it may read it.** A build arg above a `RUN`
+is part of that step's cache key. With `GIT_SHA` above the Vite step, every
+commit rebuilt the bundle and the stylesheet whatever it had changed (167
+of 167 preview builds in the logs that prompted the move). So the shell
+stage runs `build-shell.mjs --keep-prerender` and the Tailwind compile
+first, declares `ARG GIT_SHA`, and only then runs
+`build-shell.mjs --document`, the release file and the precompressed
+copies. `--document` runs no Vite: it renders again with the prerender
+bundle the first run kept and rewrites `public/index.html` alone. The id
+may reach the document and nothing else. Read it in either Vite pass, or
+move a step that needs it above the `ARG`, and the reuse is gone with no
+test of the output failing. Tailwind therefore scans a `dev` document;
+`tests/tailwind-build.test.js` holds that an id adds no class, and
+`tests/kubernetes-deployment-contract.test.js` pins the order. Run with no
+flag, as every local flow does, the script still does everything in one go.
+
+## The Tailwind build
+
+The platform shell's Tailwind is **compiled**, not loaded from a CDN:
+`tailwind.config.js` + `styles/tailwind-input.css` build to
+`public/css/tailwind.css` via `npm run build:css`. The Dockerfile runs that
+command in a disposable builder stage on every production/staging image and
+copies only the result into the production-only runtime stage.
+
+The compiler scans `public/index.html`, `public/js/**`, the usernode-native
+demo, and `frontend/**`. The frontend tree is scanned because shadcn variant
+tables hold classes that appear in no static markup.
+
+`tests/tailwind-build.test.js` performs a fresh compile into a temporary
+directory, validates representative utilities and palette semantics, and
+pins the Docker builder/copy contract. Its `public/index.html` input is the
+ignored output materialized by the test preflight, never a committed
+artifact.

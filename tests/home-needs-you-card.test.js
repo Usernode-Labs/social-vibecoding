@@ -294,10 +294,8 @@ test('The standard look: the Workshop opens on its overview, and the board is th
   assert.deepEqual(hiding, [], 'nothing hides the board\'s way back');
   // "All items" is the page's one heading, so the place's name over it is the quiet one, as "Hub" is over the hub.
   assert.ok(css.includes('html:root #dev-workshop .dev-ws[data-ws-tab="all"] > .dev-ws-placebar .dev-ws-place-title { font-size: var(--wip-title-size); font-weight: 600; color: var(--wip-ink-muted); }'));
-  // The Workshop tab's declared checks: the overview is the front page there (front-page.tsx, 24 Nov 2026).
-  const front = JSON.parse(read('dapp.json')).tests.filter((check) => (check.expectSelector || '').includes('[data-ws-front'));
-  assert.ok(front.length >= 4, 'the front page has declared checks');
-  for (const check of front) assert.doesNotMatch(check.path, /[?&]skin=/, `"${check.name}" runs in the standard look`);
+  // The front page that replaced the overview went with the old Workshop (9 Dec 2026), and its checks with it.
+  assert.ok(!JSON.parse(read('dapp.json')).tests.some((check) => (check.expectSelector || '').includes('[data-ws-front')));
   assert.ok(!JSON.parse(read('dapp.json')).tests.some((check) => (check.expectSelector || '').includes('[data-ws-part="overview"]')), 'and nothing looks for the overview it replaced');
 });
 

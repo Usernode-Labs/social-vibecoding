@@ -1222,10 +1222,14 @@ async function settlePairs(pool, botRunId, { random = crypto.randomInt } = {}) {
 
 // ── Keeping the review's screenshots ────────────────────────────────────
 
-// How long a review round's screenshots (bot_capture_artifacts) are kept:
-// long enough for the pairs they show to be picked. A pair still waiting
-// keeps its run's for as long as it waits.
-const CAPTURE_RETENTION_DAYS = 30;
+// How long a review round's screenshots (bot_capture_artifacts) are kept.
+// Once its build ends nothing reads a capture but a blind pair: the build's
+// own rounds are taken within minutes (21 at most, 9 Dec 2026), its real
+// screens are copied into first_version_screens, and a pair is made at most
+// 5 days after its run (23 minutes typically). A pair still waiting keeps its
+// run's for as long as it waits. 30 days until 9 Dec 2026, when no pair had
+// been made for seven weeks; 7 is ~0.45 GB at ~64 MB a day, 30 was ~1.9 GB.
+const CAPTURE_RETENTION_DAYS = 7;
 // At most this many rows a sweep, and a sweep at most this often.
 const CAPTURE_PRUNE_BATCH = 2000;
 const CAPTURE_PRUNE_EVERY_MS = 6 * 60 * 60 * 1000;
@@ -1276,17 +1280,24 @@ function clip(text, max) {
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 }
 
-/** Stored screenshots by id, from either store (a round's or a bench trial's). */
+/**
+ * Stored screenshots by id, from either table (a round's or a bench
+ * trial's), each with its bytes as `data`, read from the media store.
+ * Throws when a screenshot cannot be read.
+ */
 async function readArtifactsById(pool, ids) {
   const list = [...new Set((ids || []).filter((x) => typeof x === 'string' && /^[0-9a-f]{32}$/.test(x)))];
   if (!list.length) return new Map();
   const { rows } = await pool.query(
-    `SELECT id, content_type, data FROM bot_capture_artifacts WHERE id = ANY($1::text[])
+    `SELECT id, content_type, object_key FROM bot_capture_artifacts WHERE id = ANY($1::text[])
      UNION ALL
-     SELECT id, content_type, data FROM bench_trial_artifacts WHERE id = ANY($1::text[])`,
+     SELECT id, content_type, object_key FROM bench_trial_artifacts WHERE id = ANY($1::text[])`,
     [list],
   );
-  return new Map(rows.map((r) => [r.id, r]));
+  if (!rows.length) return new Map();
+  const media = require('./media-store');
+  const store = media.getStore();
+  return new Map(await Promise.all(rows.map(async (r) => [r.id, { ...r, data: await media.bytes(store, r) }])));
 }
 
 /**

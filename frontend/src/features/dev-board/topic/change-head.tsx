@@ -70,6 +70,8 @@ import { NoPicture, StepLayer, ThreadBarTile, ThreadCardContext, ThreadFoot, Thr
 import { ThreadExits, ThreadShowList } from './thread-exits';
 import { askFix, useChecksExplanation, useFixFromAddress } from './failed-checks';
 import { RequestWords, sentences } from './request-head';
+import { changeSteps } from './request-steps';
+import { StepLine } from '../../messages/thread-changes';
 import { openRequestSpec } from './request-model';
 import { TopicPageContext } from './topic-store';
 import { ThreadItems, pageSlug } from './thread-items';
@@ -137,6 +139,9 @@ export function ChangeBar({ v, menuKey, detailsId = null, titleSpec = null }: {
       {own ? <TitleContent t={{ ...own, edit: undefined, editing: undefined }} /> : title}
     </span>
   );
+  // 10 Dec 2026: the five steps under the title, as a request's head draws
+  // them (./request-steps.ts `changeSteps`), off the phase the foot reads.
+  const steps = changeSteps(phaseOf(v));
   // 20 Nov 2026: the card every thread page leads with (./thread-head.tsx),
   // measured and tightened as the thread scrolls.
   return (
@@ -186,6 +191,11 @@ export function ChangeBar({ v, menuKey, detailsId = null, titleSpec = null }: {
         </button>
       ) : null}
       exits={<ThreadExits />}
+      below={steps ? (
+        <div className="dev-thread-head-steps" data-change-steps={steps.step} data-live={steps.live ? '' : undefined}>
+          <StepLine change={{ step: steps.step, turn: steps.live ? 'live' : 'waiting', busy: steps.busy }} />
+        </div>
+      ) : null}
     />
   );
 }

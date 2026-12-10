@@ -10,20 +10,27 @@
  * In order:
  *
  *   * the heading, "Discover more apps" ("Open apps" until round 1 of the
- *     home page, request #7528), with the sort (Most active, New, Most
- *     built this week) in the platform's own sort pill, 36px tall to line
- *     up with the arrows that move the Featured row;
+ *     home page, request #7528);
  *   * the kind chips (All, then every kind the directory has);
- *   * FEATURED, a sideways row of picture cards, what an admin featured in
- *     their order, of the chosen kind, left out while a search is typed. A
- *     card's foot says how lively it is in words, "3 changes live this week"
- *     or else "12 active this week", behind H's still green dot (asked for
- *     on 7 Dec 2026, AGENTS.md);
- *   * MORE APPS, every other community of the kind in the chosen sort, as a
+ *   * FEATURED, what an admin featured in their order, of the chosen kind,
+ *     left out while a search is typed. It is ROWS ON THE PAGE, every one
+ *     of them in view at once, never a sideways row to scroll (9 Dec 2026;
+ *     a row with arrows from 7 Dec, which showed four of ten): its first
+ *     row LARGER (../communities/card.tsx useLeadCount: three on a laptop,
+ *     the whole width on a phone) and the rest in the card grid under it.
+ *     A featured app is drawn with the card More apps uses, so its picture
+ *     runs to the card's edge with its icon standing on it, its foot says
+ *     its week in words, and its preview loop plays over the picture. One
+ *     featured app where the row has room for more is the whole row, its
+ *     picture a band (`lone`);
+ *   * MORE APPS, every other community of the kind, as a
  *     grid of the landing's community cards (../guest/guest-discover.tsx
  *     Card: picture band, icon, name, members, sentence and this week;
  *     "New" where it is), four across where four fit and two on a phone,
- *     eight to a page with "1–8 of 40" over it and one row of page numbers
+ *     eight to a page. Its head carries "1–8 of 40" and the sort (Most
+ *     active, New, Most built this week) in the platform's own sort pill:
+ *     the sort orders this list alone, so it sits on it, not on the
+ *     section's heading a screen of Featured above. One row of page numbers
  *     on the page under it (round 1, #7528: no white sheet round them):
  *     the first and last page and the page you are on with a neighbour each
  *     side (just the current page on a narrow phone), "…" where pages are
@@ -37,7 +44,7 @@
  *     communities with the most people active, from the whole directory)
  *     and the month's figures, "55 people built here this month" over
  *     "1,099 changes voted in", which ride the directory's own answer
- *     (publicMonthActivity). Its faces are drawn placeholders, not people.
+ *     (publicMonthActivity). Its faces are illustrated portraits, not people.
  *     The signed-in Home has neither beside it since #7528: the month's
  *     figures are in its footer (./home-footer.tsx), and Most active this
  *     week is not drawn.
@@ -45,14 +52,14 @@
 import { type CSSProperties, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { Chip, FadeRail } from '@/components/ui/chip';
-import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from '@/components/ui/icons';
+import { ChevronDownIcon } from '@/components/ui/icons';
 import { Select } from '@/components/ui/select';
 
 import { useMessages } from '../../lib/i18n/react';
 import { useMinWidth } from '../../lib/use-min-width';
 import { AppsLoadError } from '../apps/load-error';
-import { CommunityCardSkeleton } from '../communities/card';
-import { Card, GuestCover, GuestIcon, ProjectLink } from '../guest/guest-discover';
+import { CommunityCardSkeleton, useLeadCount } from '../communities/card';
+import { Card, GuestIcon, ProjectLink } from '../guest/guest-discover';
 import { featuredApps, presentCategories, sortApps, type GuestApp } from '../guest/guest-data';
 import { directoryMonth } from './communities-to-join';
 import { SectionHeading } from './panels/ui';
@@ -65,7 +72,7 @@ export const OPEN_PAGE = 8;
 /** How many Most active this week names. */
 export const MOST_ACTIVE = 5;
 
-/** The sorts the heading offers, in the order it shows them. */
+/** The sorts More apps' head offers, in the order it shows them. */
 export const OPEN_SORTS = ['trending', 'new', 'week'] as const;
 export type OpenSort = (typeof OPEN_SORTS)[number];
 
@@ -98,11 +105,15 @@ export function pageWindow(pages: number, at: number, near: number): Array<numbe
   return out;
 }
 
-/** The words at a card's foot: changes live this week, else people active, else nothing. */
 /** A count as the reader writes numbers (1,099). */
 // The page's language, read only where there is a page (a server render has none).
 const fmt = (n: number) => new Intl.NumberFormat((typeof document !== 'undefined' && document.documentElement.lang) || undefined).format(n);
 
+/**
+ * An app's week in words: changes live this week, else people active, else
+ * nothing. The signed-out hero's wheel of cards says it (../guest/guest-home.tsx);
+ * a card of this section says its own, the community card's.
+ */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function liveLine(app: GuestApp, t: (id: any, p?: any) => string): string | null {
   const week = Math.max(0, Number(app.merged_week) || 0);
@@ -123,17 +134,12 @@ export function mostActive(apps: readonly GuestApp[], n = MOST_ACTIVE): GuestApp
     .map((x) => x.app);
 }
 
-/** Four drawn faces for the people box (app.css draws each from its tone): placeholders, never a person's picture. */
-/** Version H's pastel panels for a featured project with no picture, in turn. */
-const TINTS = ['#e5f0fc', '#e8f3e2', '#fff6ac', '#fde7dc', '#ece8fb'];
-
-/** Four drawn people for the month's box: ground, skin, hair and shirt. Pictures, not anybody's face. */
-const FACES = [
-  { bg: '#3c7bd8', skin: '#f1c7a1', hair: '#3a2418', shirt: '#ffee6f' },
-  { bg: '#a9cf97', skin: '#8d5a3b', hair: '#15140f', shirt: '#fffeea' },
-  { bg: '#f6b8cf', skin: '#f6d5b8', hair: '#c4672f', shirt: '#3c7bd8' },
-  { bg: '#ffee6f', skin: '#c48a62', hair: '#4a3020', shirt: '#e86a4a' },
-];
+/**
+ * Four drawn people for the month's box: the illustrated portraits Homeroom
+ * already ships (public/brand/groups, flat colour on a blue ground). Pictures,
+ * not anybody's face, so no alt text: the figure beside them says it.
+ */
+const FACES = ['f1', 'm3', 'f4', 'm4'];
 
 /**
  * The month's figures: four drawn people over "55 people built here this
@@ -146,7 +152,7 @@ export function PeopleBox({ month }: { month: { contributors: number; changes: n
   return (
     <div className="home-h-people" data-home-h-people="">
       <span className="home-h-faces">
-        {FACES.map((f) => <span key={f.bg} className="home-h-face" style={{ '--face-bg': f.bg, '--face-skin': f.skin, '--face-hair': f.hair, '--face-shirt': f.shirt } as CSSProperties} />)}
+        {FACES.map((f) => <img key={f} className="home-h-face" src={`/brand/groups/avatar-${f}.webp`} alt="" width={42} height={42} decoding="async" />)}
       </span>
       <b className="home-h-people-big">{t('home:open.people', { count: month.contributors, n: fmt(month.contributors) })}</b>
       <span className="home-h-row-sub">{t('home:open.changes', { count: month.changes, n: fmt(month.changes) })}</span>
@@ -206,8 +212,8 @@ export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kind
   sectionId?: string;
   /**
    * The signed-out Home's phone (under 768px), as version H draws it there:
-   * "1–8 of 238" at the heading's end in place of the sort, and More apps
-   * grows by a page under "Show more apps →" rather than paging.
+   * no sort (app.css), and More apps grows by a page under
+   * "Show more apps →" rather than paging.
    */
   visitor?: boolean;
   /** The month's figures, when the caller reads them itself (the signed-out Home). */
@@ -224,7 +230,11 @@ export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kind
   const setKind = (k: string | null) => { if (onKind) onKind(k); else setOwnKind(k); };
   const [sort, setSort] = useState<OpenSort>('trending');
   const [page, setPage] = useState(0);
-  const rail = useRef<HTMLUListElement | null>(null);
+  const featuredId = useId();
+  // Featured's first row is larger: as many as useLeadCount reads off an
+  // empty grid of the rest's kind (`probe`).
+  const [probe, setProbe] = useState<HTMLUListElement | null>(null);
+  const leadCount = useLeadCount(probe);
   const listTop = useRef<HTMLDivElement | null>(null);
 
   const pool = useMemo(() => apps || [], [apps]);
@@ -242,6 +252,10 @@ export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kind
     );
   }, [pool, sort, kind, query, featured]);
   useEffect(() => { setPage(0); setShown(OPEN_PAGE); }, [kind, query, sort]);
+  const lead = featured.slice(0, leadCount);
+  // One featured app where the row has room for more is the whole row.
+  const lone = lead.length === 1 && leadCount > 1;
+  const leadStyle = { '--cm-lead-cols': String(lone ? 1 : leadCount) } as CSSProperties;
 
   const pages = Math.max(1, Math.ceil(list.length / OPEN_PAGE));
   const at = Math.min(page, pages - 1);
@@ -250,12 +264,6 @@ export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kind
   const active = useMemo(() => mostActive(all || []), [all]);
   const month = monthProp !== undefined ? monthProp : apps ? directoryMonth() : null;
 
-  const move = (dir: 1 | -1) => {
-    const el = rail.current;
-    if (!el) return;
-    const rtl = getComputedStyle(el).direction === 'rtl' ? -1 : 1;
-    el.scrollBy({ left: dir * rtl * (el.clientWidth * 0.8), behavior: 'smooth' });
-  };
   const goPage = (n: number) => {
     setPage(n);
     listTop.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -280,17 +288,6 @@ export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kind
       <ChevronDownIcon className="wip-sort-mark" aria-hidden="true" />
     </span>
   );
-  const arrows = featured.length > 1 ? (
-    <span className="home-h-arrows">
-      <button type="button" className="home-h-arrow" aria-label={t('home:open.prev')} data-home-h-prev="" onClick={() => move(-1)}>
-        <ChevronLeftIcon className="h-4 w-4 rtl:-scale-x-100" aria-hidden="true" />
-      </button>
-      <button type="button" className="home-h-arrow" aria-label={t('home:open.next')} data-home-h-next="" onClick={() => move(1)}>
-        <ChevronRightIcon className="h-4 w-4 rtl:-scale-x-100" aria-hidden="true" />
-      </button>
-    </span>
-  ) : null;
-
   let body: ReactNode;
   if (failed) {
     body = (
@@ -382,14 +379,7 @@ export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kind
 
   return (
     <section id={sectionId} data-home-join-section="" data-home-h="" className="px-3 pb-6" aria-busy={apps || failed ? undefined : true}>
-      <SectionHeading action={(
-        <span className="home-h-tools">
-          {list.length > 1 ? sortMenu : null}{arrows}
-          {visitor && list.length ? <span className="home-h-range-head" aria-hidden="true">{range}</span> : null}
-        </span>
-      )}>
-        {t('home:open.heading')}
-      </SectionHeading>
+      <SectionHeading>{t('home:open.heading')}</SectionHeading>
       {!query && kinds.length ? (
         <FadeRail role="group" aria-label={ta('auth:guest.categories.label')} className="-mx-3 gap-2 px-3 pt-1 pb-3">
           <Chip size="bar" className="min-h-11" selected={!kind} data-home-join-kind="all" onClick={() => setKind(null)}>
@@ -403,38 +393,47 @@ export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kind
         </FadeRail>
       ) : null}
       {featured.length ? (
-        <ul ref={rail} className="home-h-rail" data-home-join-lead={featured.length} aria-label={t('home:join.featured')}>
-          {featured.map((app, i) => {
-            const live = liveLine(app, t);
-            return (
-              <li key={app.slug} className="home-h-fcard" data-guest-featured={app.slug} data-guest-lead="">
-                {app.illustration_url ? (
-                  <GuestCover app={app} className="home-h-fcover" />
-                ) : (
-                  // H draws a project with no picture as a plain pastel panel, its icon only in the line below.
-                  <span className="home-h-fcover home-h-ftint" style={{ '--home-h-tint': TINTS[i % TINTS.length] } as CSSProperties} aria-hidden="true" />
-                )}
-                <div className="home-h-fwords">
-                  <span className="home-h-who">
-                    <GuestIcon app={app} size="md" eager={i < 4} className="home-h-ic" />
-                    <span className="min-w-0">
-                      <ProjectLink slug={app.slug} className="home-h-fname" data-guest-card-link="">{app.name}</ProjectLink>
-                      {app.member_count ? <small className="home-h-row-sub">{t('home:join.members', { count: app.member_count })}</small> : null}
-                    </span>
-                  </span>
-                  {app.description ? <p className="home-h-fdesc">{app.description}</p> : null}
-                  {live ? <span className="home-h-live" data-home-h-live="">{live}</span> : null}
-                </div>
+        <div className="home-h-featured" data-home-h-featured="">
+          <h3 id={featuredId} className="home-h-cap">
+            {kind ? t('home:join.featuredKind', { kind: ta(`auth:guest.category.${kind}`) }) : t('home:join.featured')}
+          </h3>
+          {/* An empty grid of the rest's kind, which useLeadCount reads. */}
+          <ul ref={setProbe} className="cm-grid home-h-grid" data-cm-grid="join" data-cm-probe="" aria-hidden="true" />
+          <ul
+            className="cm-grid home-h-grid"
+            aria-labelledby={featuredId}
+            data-cm-grid="lead"
+            data-cm-lone={lone ? '' : undefined}
+            data-home-join-lead={lead.length}
+            style={leadStyle}
+          >
+            {lead.map((app) => (
+              <li key={app.slug} className="home-h-gitem">
+                <Card app={app} eager featured lead />
               </li>
-            );
-          })}
-        </ul>
+            ))}
+          </ul>
+          {featured.length > lead.length ? (
+            <ul className="cm-grid home-h-grid" aria-labelledby={featuredId} data-cm-grid="join" data-home-join-featured-rest="">
+              {featured.slice(lead.length).map((app) => (
+                <li key={app.slug} className="home-h-gitem">
+                  <Card app={app} eager={false} featured />
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
       ) : null}
       <div className={aside ? "home-h-split" : "home-h-split home-h-split-solo"}>
         <div className="min-w-0" ref={listTop}>
           <div className="home-h-listhead">
             <h3 className="home-h-cap" data-home-join-rest="">{title}</h3>
-            {list.length ? <span className="home-h-range" data-home-h-range="">{range}</span> : null}
+            {list.length ? (
+              <span className="home-h-listtools">
+                <span className="home-h-range" data-home-h-range="">{range}</span>
+                {list.length > 1 ? sortMenu : null}
+              </span>
+            ) : null}
           </div>
           {body}
         </div>

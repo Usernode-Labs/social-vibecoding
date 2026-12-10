@@ -37,7 +37,6 @@ import { Wordmark } from '@/components/ui/wordmark';
 
 import { useMessages } from '../../lib/i18n/react';
 import { useIsomorphicLayoutEffect } from '../../lib/legacy-dom';
-import { newWorkshopOn, useNewWorkshop } from '../../lib/new-workshop';
 import { useStoreState } from '../../lib/use-store-state';
 import { topicBack } from '../dev-board/topic/topic-page';
 import { useTopicBackName } from '../dev-board/topic/topic-back';
@@ -111,18 +110,18 @@ const BACK_CLASS = 'nav-drawer-back inline-flex items-center justify-center w-7 
 
 /**
  * Where "up" from a place goes: a page under a place (All items, the bot's
- * slots, the plan) to that place, any other place to the Hub. With the new
- * Workshop on, All items IS the Workshop, drawn as that place, so its parent
- * is the Hub and not the page itself. This is the page's own rule
+ * slots, the plan) to that place, any other place to the Hub. All items IS
+ * the Workshop, drawn as that place, so its parent is the Hub and not the
+ * page itself. This is the page's own rule
  * (../dev-board/workshop/workshop.tsx `pageParent`), kept here rather than
  * imported: the header must not pull in the whole page module.
  */
-export function upTarget(place: string, newWorkshop: boolean): PlaceKey {
+export function upTarget(place: string): PlaceKey {
   const key = place as PlaceKey;
   const lit = litPlace(key);
   if (lit === key) return 'status';
-  // The new Workshop draws its place as All items: a parent drawn as this very page is no step up.
-  if (newWorkshop && lit === 'workshop' && key === 'all') return 'status';
+  // The Workshop draws its place as All items: a parent drawn as this very page is no step up.
+  if (lit === 'workshop' && key === 'all') return 'status';
   return lit;
 }
 
@@ -134,7 +133,7 @@ export function upTarget(place: string, newWorkshop: boolean): PlaceKey {
 export function upFromPlace(slug: string | null, place: string): void {
   if (!slug) return;
   // #7045: up, not across: a step Back when the parent is the entry below, so Back from it does not return here.
-  openPlace(slug, upTarget(place, newWorkshopOn()), { up: true });
+  openPlace(slug, upTarget(place), { up: true });
 }
 
 /**
@@ -151,7 +150,6 @@ export function toHome(): void {
 export function DrawerBack(): ReactNode {
   const t = useMessages('core');
   const mode = useDrawerMode();
-  const newWorkshop = useNewWorkshop();
   const { shown } = useStoreState(drawerStore);
   const { subTab } = useStoreState(improveStore) as { subTab: string | null };
   const topicName = useTopicBackName();
@@ -170,8 +168,8 @@ export function DrawerBack(): ReactNode {
   if (shown.place === 'status') {
     return <BackDisc mode={mode} label={t('core:header.drawer.toHome')} onBack={toHome} />;
   }
-  // The new Workshop reads "Back to <project>'s Hub" here, as Needs you and a channel do.
-  const up = upTarget(shown.place, newWorkshop);
+  // The Workshop reads "Back to <project>'s Hub" here, as Needs you and a channel do.
+  const up = upTarget(shown.place);
   const label = up !== shown.place && up !== 'status'
     ? t('core:header.drawer.toPlace', { place: placeName(up) })
     : t('core:header.drawer.toHub', { community: shown.name });

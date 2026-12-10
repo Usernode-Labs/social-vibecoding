@@ -177,6 +177,8 @@ test(`bot builds and bench trials carried on through a crash at every step they 
     LOG_LEVEL: process.env.BOT_BUILD_CRASH_DEBUG ? 'INFO' : 'ERROR',
     NODE_COMPILE_CACHE: compileCache,
     BOT_BUILD_CRASH_TS_CACHE: path.join(compileCache, 'stripped'),
+    // The media store every child shares (bot-build-crash-child.js).
+    BOT_BUILD_CRASH_MEDIA: path.join(compileCache, 'media'),
   };
   t.after(async () => {
     await Promise.all(lanes.map((lane) => lane.close().catch(() => {})));

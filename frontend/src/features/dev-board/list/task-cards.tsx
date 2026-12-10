@@ -35,7 +35,7 @@ import { newCount } from '../../ai/visit';
 import { ListCard, type CardFact } from './list-card';
 import type { DayBar } from './done-weeks';
 import type { CardKey, OpenCards } from './open-cards';
-import { cardShown, factsOf, placeRows, tagOf, type TaskWords } from './task-model';
+import { cardPeople, cardShown, factsOf, placeRows, tagOf, type TaskWords } from './task-model';
 
 type OpenKey = Exclude<CardKey, 'done'>;
 
@@ -70,7 +70,15 @@ export interface TaskCardsProps {
   narrowed: boolean;
   /** The line under a card with nothing in it (Waiting on someone is not drawn then: cardShown). */
   none: (key: Exclude<OpenKey, 'others'>) => string;
-  /** "New since 9:40": the line under the rows new since your last visit. */
+  /**
+   * "New since 9:40": when your last visit was. The tab draws it as a line
+   * under the rows new since then. The Workshop's own list (`look`) says it
+   * in the card's tag instead ("2 new since 9:40", 10 Dec 2026) and draws no
+   * line: in that quiet list a rule between two rows was the strongest
+   * divider on the page, stronger than the cards' own names, and the tag
+   * still says it while the card is shut. The new rows stay first, each with
+   * its dot.
+   */
   since?: string;
   /** Drawn under a card's rows (a note the list has for it). */
   extra?: Partial<Record<OpenKey, ReactNode>>;
@@ -148,11 +156,17 @@ export function TaskCards({
     .map((f) => ({ text: say(f), n: f.n }));
   const sentence = (list: readonly CardFact[]) => joinFacts(list.map((f) => f.text), tp);
   const first = (n: number) => (narrowed ? Infinity : n);
+  // The Workshop's list says when the last visit was in each card's tag, and draws no line for it.
+  const inHead = look === 'workshop';
+  const rowSince = inHead ? '' : since;
 
   const card = (key: OpenKey, icon: ReactNode, lines: Line[], body: ReactNode) => {
     const settled = ready[key];
     const list = facts(key, lines);
     const fresh = newCount(lines);
+    const freshWords = inHead && since
+      ? tp('project:boardList.card.freshSince', { count: fresh, time: since })
+      : tp('project:boardList.card.fresh', { count: fresh });
     return (
       <ListCard
         id={key}
@@ -163,9 +177,10 @@ export function TaskCards({
         count={settled ? lines.length : null}
         line={settled ? (lines.length ? sentence(list) : key === 'others' ? '' : none(key)) : reading(key)}
         facts={settled ? list : undefined}
-        badge={settled && fresh ? { text: tp('project:boardList.card.fresh', { count: fresh }), state: 'needs' } : null}
+        badge={settled && fresh ? { text: freshWords, state: 'needs' } : null}
         owe={key === 'needs'}
         peeks={lines}
+        people={look === 'workshop' ? cardPeople(key, lines) : null}
         open={opened[key]}
         some={lines.length > 0 || !!extra[key] || !!more[key]}
         held={narrowed}
@@ -184,14 +199,14 @@ export function TaskCards({
       {top}
       {card('needs', <UserIcon />, needs.held, (
         <div ref={needs.ref as Ref<HTMLDivElement>} {...needs.handlers}>
-          <BandRows lines={needs.held} first={first(BAND_FIRST.needs)} since={since} more={more.needs || null} />
+          <BandRows lines={needs.held} first={first(BAND_FIRST.needs)} since={rowSince} more={more.needs || null} />
         </div>
       ))}
       {cardShown('others', others.held.length, !!more.others || !!extra.others, ready.others)
         ? card('others', <UserGroupIcon />, others.held, others.held.length || more.others
           ? (
             <div ref={others.ref as Ref<HTMLDivElement>} {...others.handlers}>
-              <BandRows lines={others.held} first={first(BAND_FIRST.busy)} since={since} lift="moved" more={more.others || null} />
+              <BandRows lines={others.held} first={first(BAND_FIRST.busy)} since={rowSince} lift="moved" more={more.others || null} />
             </div>
           )
           : null)
@@ -199,7 +214,7 @@ export function TaskCards({
       {card('progress', <ClockIcon />, progress.held, progress.held.length || more.progress
         ? (
           <div ref={progress.ref as Ref<HTMLDivElement>} {...progress.handlers}>
-            <BandRows lines={progress.held} first={first(BAND_FIRST.busy)} since={since} lift="moved" more={more.progress || null} />
+            <BandRows lines={progress.held} first={first(BAND_FIRST.busy)} since={rowSince} lift="moved" more={more.progress || null} />
           </div>
         )
         : null)}

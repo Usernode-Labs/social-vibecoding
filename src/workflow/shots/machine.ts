@@ -93,6 +93,10 @@ export interface Data {
   n: number;
   cleaning: Cleaning[];
   declaredBy?: number;             // the event whose declaration stands
+  // When the standing declaration was made and by whom (the event's actor),
+  // kept here so the change page reads it after the event log is trimmed.
+  declaredAt?: string;
+  declaredActor?: string | null;
   // The proposal's head when the standing declaration was made (request
   // #7146): a later turn's "none" is held when this is not the head that
   // turn works on, so a fix that changes nothing a person sees cannot drop
@@ -549,7 +553,7 @@ const declared: Handler = (s, e, f, ctx, deps) => {
     && s.data.head === head;
   if (same) return step(s);
   let d: Data = { ...s.data, declared: { intent, required }, head, last: null, notStarted: null, declaredBy: e.id,
-    declaredOn: f.session?.head ?? s.data.head ?? null };
+    declaredOn: f.session?.head ?? s.data.head ?? null, declaredAt: ctx.now.toISOString(), declaredActor: e.actor ?? null };
   let cancel: WorkRef[] = [];
   let work: WorkRequest[] = [];
   if (live(s)) ({ d, cancel, work } = endRun({ name: s.name, data: d } as Live, f, { worker: false }));
@@ -664,7 +668,8 @@ const closed: Handler = (s, e, f, ctx) => {
 const retryRequested: Handler = (s, e, f, ctx, deps) => {
   const p = e.payload;
   let d: Data = { ...s.data, head: headOf(s.data, f, null), last: null };
-  if (p.intent) d = { ...d, declared: { intent: p.intent, required: requiredForIntent(p.intent) } };
+  if (p.intent) d = { ...d, declared: { intent: p.intent, required: requiredForIntent(p.intent) },
+    declaredAt: ctx.now.toISOString(), declaredActor: e.actor ?? null };
   const slot = slotDetail(d);
   const writes: DomainWrite[] = p.intent ? [{ type: 'declared', sessionId: d.sessionId, head: d.head, keepHead: false,
     state: slot.state, detail: slot.detail, cancelCode: 'intent_changed', cancelReason: 'The author changed the declared changes.' }] : [];

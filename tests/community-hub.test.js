@@ -101,19 +101,18 @@ test('a project page is its places, Hub, Needs you and Workshop, and the Discuss
   assert.equal(places.placeName('discussion'), 'Hub');
   assert.deepEqual(rows.topics, []);
   assert.equal(places.litPlace('all'), 'workshop', 'the Workshop stays lit over All items');
-  assert.equal(pageParent('all'), 'workshop', 'All items goes back to the Workshop');
+  assert.equal(pageParent('all'), 'status', 'All items is the Workshop: it goes up to the Hub (9 Dec 2026)');
   // #4417: a channel's page is called by its handle: #general (was
   // Discussion), and a topic's channel by its own. A page's title is what
   // the English catalog holds for it.
   assert.deepEqual(['needs', 'workshop', 'all', 'discussion', 'c:onboarding', 'status'].map(pageTitle),
     ['Needs you', 'Workshop', 'All items', 'Hub', '#onboarding', 'Hub']);
   assert.equal(message('project:page.title.hub'), 'Hub');
-  // The place bar on every page; All items adds its way back under it, the
-  // first thing in its pinned head's one row (#4486), with no eyebrow, and
-  // back is the Workshop place.
+  // The place bar on every page. All items is the Workshop place itself
+  // (9 Dec 2026): no way back of its own in its pinned head's row (#4486).
   assert.ok(!/pageBar/.test(LANDER), 'no back bar of its own');
   assert.equal(message('project:page.backToWorkshop'), 'Workshop');
-  assert.match(LANDER, /<div className="dev-ws-allbar" data-ws-allbar="">[\s\S]{0,400}?\{newWorkshop \? null : \(\s*<PageBack\s+label=\{t\('project:page\.backToWorkshop'\)\}\s+title=\{pageTitle\(tab\)\}\s+onBack=\{\(\) => openTab\(pageParent\(tab\)\)\}\s+eyebrow=\{false\}/);
+  assert.doesNotMatch(LANDER, /<PageBack/);
   assert.match(LANDER, /\{band\}\s*\{tray\}/);
   // The hub's order, as agreed (the hub as the project's summary; 15 Oct
   // 2026): the hero (what it is, who is around, what you can do), the first
@@ -150,7 +149,7 @@ test('a project page is its places, Hub, Needs you and Workshop, and the Discuss
   // no page of its own.
   assert.match(hub, /onNeeds=\{\(\) => openTab\('needs'\)\}\s+onWork=\{\(\) => openTab\('workshop'\)\}\s+onDiscussion=\{openDiscussion\}/);
   assert.match(LANDER, /if \(app\?\.openDiscussionInHub\) app\.openDiscussionInHub\(v\.slug\);/, 'the door opens the Discussion on the Hub');
-  assert.match(hub, /<RecentlyLive slug=\{slug\} rows=\{v\.recentLive\} onAll=\{\(\) => \{ if \(newWorkshop\) openCard\('done'\); openTab\('workshop'\); \}\} own=\{ownLive\} ident=\{recentIdent\} month=\{community\?\.activity\?\.shipped_month\} \/>/, 'All in Workshop is the Workshop place, and so is "N more live this month"');
+  assert.match(hub, /<RecentlyLive slug=\{slug\} rows=\{v\.recentLive\} onAll=\{\(\) => \{ openCard\('done'\); openTab\('workshop'\); \}\} own=\{ownLive\} ident=\{recentIdent\} month=\{community\?\.activity\?\.shipped_month\} \/>/, 'All in Workshop is the Workshop place, and so is "N more live this month"');
   const { ForYouCard } = loadTsx(HUB);
   const quiet = renderToHtml(createElement(ForYouCard, {
     slug: 'garden', queue: [], mine: null, alone: true,
@@ -167,13 +166,12 @@ test('a project page is its places, Hub, Needs you and Workshop, and the Discuss
   assert.match(read('public/css/app.css'), /@media \(min-width: 1024px\) \{\n  html:root #dev-workshop \.dev-ws\[data-ws-tab="status"\] > \.dev-ws-tabbody \.dev-ws-hub-cols\[data-ws-hub-cols="two"\] \{\n    display: grid;\n    grid-template-columns: minmax\(0, 340px\) minmax\(0, 1fr\);/);
   // Discussion is the channel whole; #4417: and so is each topic's channel.
   assert.match(LANDER, /\{isChannelPlace\(tab\) && tab !== 'discussion' \? \(\s*<ProjectDiscussion\s+slug=\{slug\}/);
-  // The Workshop tab is the front page (./front-page.tsx;
-  // tests/workshop-front-page.test.js). The brand look's tab (Overview, Your
-  // work, What happened) went with that look, 26 Nov 2026.
-  assert.match(LANDER, /\{tab === 'workshop' && !weekUp && !frontPage \? \(\n\s*<WorkshopFront\n/);
+  // The Workshop place is its list, All items. The brand look's tab
+  // (Overview, Your work, What happened) went with that look, 26 Nov 2026,
+  // and the old Workshop's front page on 9 Dec 2026.
+  assert.doesNotMatch(LANDER, /<WorkshopFront|from '\.\/front-page'/);
   assert.ok(!/data-ws-dashboard|data-ws-happened|<ThisWeek|<WeekRow/.test(LANDER), 'no second Workshop tab');
-  // The approval rule is the front page's line (front-page.tsx), and only there.
-  assert.equal(LANDER.split('<ApprovalLine').length - 1, 0, 'not on the lander');
+  assert.equal(LANDER.split('<ApprovalLine').length - 1, 0, 'no approval line on the lander');
   const all = LANDER.slice(LANDER.indexOf("{tab === 'all' ? ("));
   assert.ok(!all.slice(0, all.indexOf('data-ws-pane=""')).includes('<ApprovalLine'), 'and All items does not lead with it');
   // `?ws=discussion` is a deep link like the others, and so is `?ws=plan`,

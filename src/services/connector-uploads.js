@@ -255,11 +255,7 @@ async function storeUpload(pool, { uploadId, userId, kind, contentType, body }) 
       mediaRow
     );
   } else {
-    await pool.query(
-      `INSERT INTO issue_screenshots (id, user_id, content_type, size_bytes, data)
-       VALUES ($1, $2, $3, $4, $5)`,
-      mediaRow
-    );
+    await require('./issue-screenshots').saveIssueScreenshot(pool, { id: mediaId, userId, contentType, data: body });
   }
   const { rows } = await pool.query(
     `UPDATE connector_uploads
@@ -336,11 +332,13 @@ async function takeImage(pool, { userId, uploadId, field }) {
   const taken = await takeUpload(pool, { userId, uploadId, kind: 'screenshot', field });
   if (!taken.ok) return taken;
   const { rows } = await pool.query(
-    `SELECT data FROM issue_screenshots
+    `SELECT object_key FROM issue_screenshots
       WHERE id = $1 AND user_id = $2 AND issue_number IS NULL`,
     [taken.mediaId, userId]
   );
-  const data = rows && rows[0] && Buffer.isBuffer(rows[0].data) ? rows[0].data : null;
+  const row = rows && rows[0];
+  const media = require('./media-store');
+  const data = row ? await media.bytes(media.getStore(), row) : null;
   if (!data) {
     return fail('upload_not_found', `Upload ${taken.uploadId}'s picture is gone. Ask prepare_upload for a new command and send it again.`);
   }

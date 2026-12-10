@@ -189,6 +189,9 @@ export interface Data {
   promoting: Promoting | null;
   answer: Answer | null;
   reason: string | null;                       // closed: why
+  // When it was last reopened: the never-built archive's sign of activity
+  // (services/never-built-archive.js), kept here once the event log is trimmed.
+  reopenedAt?: string;
   claim: { n: number; at: string } | null;     // merging: the merge attempt that holds it
   // The GitHub move under way (its work key), and the ones to run after it,
   // in order.
@@ -885,7 +888,7 @@ const reopen: Handler = (s, e, f, ctx, deps) => {
   // Its worker's destroy and its CC volume's purge, if still owed, go: the
   // session is back.
   const spared = spare(s.data, SPARE_ALL);
-  let d: Data = { ...spared.data, n, reason: null, slot: slotFor(s.data) };
+  let d: Data = { ...spared.data, n, reason: null, slot: slotFor(s.data), reopenedAt: ctx.now.toISOString() };
   const pr = repoInput(f);
   let work: WorkRequest[] = [];
   if (pr) ({ data: d, work } = prMove(d, { kind: WORK.reopen, key: `reopen:${n}`, input: { sessionId: d.sessionId, ...pr } }));

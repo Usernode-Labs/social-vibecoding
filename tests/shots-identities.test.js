@@ -284,7 +284,7 @@ test('persona warnings say no shots browser is a child app\'s creator or admin',
   ], { selfApp: true }), []);
 });
 
-test('all Homeroom shots personas carry preview-only authority', async () => {
+test('every shots persona carries preview-only authority, Homeroom’s and an authored app’s', async () => {
   require('./platform-keys').setPlatformKeys();
   const platformJwt = require('../src/services/platform-jwt');
   const pool = { async query() { return { rows: [
@@ -299,9 +299,14 @@ test('all Homeroom shots personas carry preview-only authority', async () => {
   };
   for (const [persona, token] of Object.entries(tokens)) {
     assert.equal(platformJwt.verifyAppIdentityToken(token, { appId: 42, allowPreview: true }).env, 'preview', persona);
-    assert.throws(() => platformJwt.verifyAppIdentityToken(token, { appId: 42, allowPreview: false }), /preview identity/, persona);
+    assert.throws(() => platformJwt.verifyAppIdentityToken(token, { appId: 42, allowPreview: false }), /invalid signature/, persona);
   }
-  // Authored apps keep their current platform integrations in this batch.
+  // An authored app's shots copies are preview containers too (shots-environment.js
+  // builds them with staging-env.js, the preview key), so its personas are
+  // preview identities: its production container refuses them.
   const appTokens = await identities.mintShotsAuthTokens(pool, 43);
-  assert.equal(platformJwt.verifyAppIdentityToken(appTokens.member, { appId: 43, allowPreview: false }).env, 'production');
+  for (const [persona, token] of Object.entries(appTokens)) {
+    assert.equal(platformJwt.verifyAppIdentityToken(token, { appId: 43, previewOnly: true }).env, 'preview', persona);
+    assert.throws(() => platformJwt.verifyAppIdentityToken(token, { appId: 43 }), /invalid signature/, persona);
+  }
 });

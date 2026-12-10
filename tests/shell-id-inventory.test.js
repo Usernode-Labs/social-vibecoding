@@ -507,6 +507,8 @@ const RETIRED_IDS = {
 
 // Ids a conversion chunk deliberately added, each with the reason.
 const ADDED_IDS = {
+  // ── The old Workshop retired (9 Dec 2026) ───────────────────────────
+  'board-filters-kind': 'The board Filters dialog\'s Kind select (features/dialogs/board-filters.tsx): drawn only once the new Workshop\'s switch was read, so absent from the prerendered document; with the switch gone it is always drawn.',
   // ── The signed-out Home, version H (8 Dec 2026) ─────────────────────
   'gh-hero-title': 'The signed-out Home\'s hero headline, "Apps you build together", which its section is labelled by (features/guest/guest-home.tsx).',
   'guest-open-apps': 'Open apps on the signed-out Home: the signed-in Home\'s section under its own id, so the two never share one (features/home/open-apps.tsx sectionId).',

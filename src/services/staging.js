@@ -481,6 +481,32 @@ async function buildAndDeployStagingInner(config, session, app, commitHash, { at
     timings.sourceFetchMs = imageBuildStartedAt - buildStartedAt;
     reportBuildStep(config, session, 'image_build', timings, imageBuildStartedAt);
     const imageProgress = makeImageProgressReporter(config, session, timings, imageBuildStartedAt);
+    // The before side of the shots this head is built for, its image started
+    // on the BuildKit lane once this one's build has reported (so it has its
+    // place on the lane first) and not waited for
+    // (shots-environment.warmBaseImage). Its own checkout, never the
+    // preview's failure, and never awaited: the preview does not wait on a
+    // guess. What it starts lives on the cluster (a Job), and a restart
+    // only loses the log line below.
+    let baseWarmStarted = false;
+    const startBaseWarm = () => {
+      if (baseWarmStarted) return;
+      baseWarmStarted = true;
+      require('./shots-environment').warmBaseImage(config, { app, session })
+        .then((warmed) => {
+          if (warmed?.pending || warmed?.reused) {
+            log.info('staging', 'Shots base image started ahead', {
+              sessionId: session.id, buildRef: warmed.buildRef || null, reused: !!warmed.reused,
+            });
+          }
+        }, (err) => log.warn('staging', 'Shots base image could not be started ahead', {
+          sessionId: session.id, err: err?.message || String(err),
+        }));
+    };
+    const reportImage = (image) => {
+      startBaseWarm();
+      imageProgress.report(image);
+    };
     let imageFinished = false;
     let cloneFinished = false;
     let cloneStartedAt;
@@ -489,7 +515,7 @@ async function buildAndDeployStagingInner(config, session, app, commitHash, { at
       try {
         result = await applicationRuntime.build(config, {
           app, revision: resolvedRevision, environment: 'staging', sessionId: session.id,
-          sourceDir: cloneDir, dockerImage: imageName, onProgress: imageProgress.report,
+          sourceDir: cloneDir, dockerImage: imageName, onProgress: reportImage,
         });
         return result;
       } finally {

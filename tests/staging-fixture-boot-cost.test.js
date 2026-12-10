@@ -48,15 +48,18 @@ test('a demo screenshot is the same bytes it was when every pixel was drawn', ()
   for (const [args, digest] of cases) assert.equal(sha(demo.demoPng(...args)).slice(0, 16), digest);
 });
 
-test('the taste and studio demos draw twenty pictures, not 152, and store the same 152', async () => {
+test('the taste and studio demos draw twenty pictures, not 152, and store the same 152', async (t) => {
   process.env.USERNODE_ENV = 'staging';
+  // The screenshots' bytes go to the media store, their keys on the rows.
+  const store = require('./lib/media-store').useMemoryMedia(t);
   const stored = [];
   const pool = {
     async query(sql, params) {
       if (/FROM apps/.test(sql)) return { rows: [{ id: 7, slug: 'demo' }] };
-      if (/INSERT INTO bench_trial_artifacts/.test(sql)) stored.push(params);
+      if (/INSERT INTO bench_trial_artifacts/.test(sql)) stored.push([...params.slice(0, 6), store.files.get(params[6]).data, ...params.slice(7)]);
       return { rows: [], rowCount: 0 };
     },
+    async connect() { return { query: (sql, params) => pool.query(sql, params), release() {} }; },
   };
   const deflate = zlib.deflateSync;
   let drawn = 0;

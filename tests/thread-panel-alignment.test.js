@@ -158,9 +158,9 @@ test('the head\'s topic is the item\'s own: the board\'s placement stays on the 
 });
 
 test('the column\'s Open in Workshop is taken on the new Workshop\'s List', () => {
-  assert.match(WORKSHOP, /if \(!v\.slug \|\| tab !== canonicalTab\('workshop', newWorkshop\) \|\| !sideWide \|\| !pageShown\) return;/);
-  assert.match(WORKSHOP, /\}, \[v\.slug, tab, sideWide, pageShown, newWorkshop\]\);/);
+  assert.match(WORKSHOP, /if \(!v\.slug \|\| tab !== 'all' \|\| !sideWide \|\| !pageShown\) return;/);
+  assert.match(WORKSHOP, /\}, \[v\.slug, tab, sideWide, pageShown\]\);/);
   // The List is where the panel opens.
-  assert.match(WORKSHOP, /const sideOpen = !!sideItem && \(tab === 'workshop' \|\| tab === 'all' \|\| tab === 'bot'\);/);
-  assert.match(WORKSHOP, /return newWorkshop && tab === 'workshop' \? 'all' : tab;/);
+  assert.match(WORKSHOP, /const sideOpen = !!sideItem && \(tab === 'all' \|\| tab === 'bot'\);/);
+  assert.match(WORKSHOP, /return tab === 'workshop' \? 'all' : tab;/);
 });

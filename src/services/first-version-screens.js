@@ -405,13 +405,17 @@ async function keepRealScreens(pool, runId, capture) {
   if (!ids.length) return 0;
   try {
     const { rows } = await pool.query(
-      `SELECT id, data, width, height FROM bot_capture_artifacts
+      `SELECT id, object_key, width, height FROM bot_capture_artifacts
         WHERE bot_run_id = $1 AND id = ANY($2::text[]) AND content_type = 'image/png'`,
       [Number(runId), ids],
     );
     const byId = new Map(rows.map((r) => [r.id, r]));
-    const images = ids.map((id) => byId.get(id)).filter(Boolean)
-      .map((r) => ({ data: r.data, width: r.width, height: r.height }));
+    const media = require('./media-store');
+    const kept = ids.map((id) => byId.get(id)).filter(Boolean);
+    if (!kept.length) return 0;
+    const store = media.getStore();
+    const images = await Promise.all(kept
+      .map(async (r) => ({ data: await media.bytes(store, r), width: r.width, height: r.height })));
     if (!images.length) return 0;
     await storeScreens(pool, runId, 'real', images);
     return images.length;

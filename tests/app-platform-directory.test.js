@@ -4,8 +4,7 @@
 // appPlatformAuth in src/middleware/app-llm-auth.js, and the shared
 // matcher in src/services/user-directory.js.
 //
-// Covers: the auth matrix (private-IP gate, missing/malformed/unknown
-// app token, missing/forged/cross-app user token, and the #1213
+// Covers: the directory's own part of the auth matrix (the #1213
 // user-token-only path staging previews use — including that the feed's
 // plain appPlatformAuth config still rejects it), the FIELD ALLOWLIST
 // (only id + username ever reach the wire, even when the row carries
@@ -181,14 +180,10 @@ test.beforeEach(() => {
 });
 
 // ── Auth matrix ──────────────────────────────────────────────────────
-
-test('non-private source IP is rejected', async () => {
-  const { status, body } = await lookup({
-    qs: '?username=alice', headers: { 'x-forwarded-for': '8.8.8.8' },
-  });
-  assert.equal(status, 403);
-  assert.equal(body.code, 'forbidden_ip');
-});
+//
+// The rejections every app-facing door shares are pinned once, over all
+// of them, in tests/app-token-door-contract.test.js. Here: the directory's
+// own cases.
 
 test('neither credential is still missing_app_token — the pre-#1213 contract', async () => {
   for (const path of ['lookup', 'search']) {
@@ -200,36 +195,6 @@ test('neither credential is still missing_app_token — the pre-#1213 contract',
   }
 });
 
-test('malformed app token is rejected without a lookup', async () => {
-  for (const bad of ['deadbeef', 'Z'.repeat(64), 'a'.repeat(63)]) {
-    const { status, body } = await lookup({ token: bad, qs: '?username=alice' });
-    assert.equal(status, 401);
-    assert.equal(body.code, 'missing_app_token');
-  }
-});
-
-test('unknown app token is rejected', async () => {
-  const { status, body } = await lookup({ token: 'f'.repeat(64), qs: '?username=alice' });
-  assert.equal(status, 401);
-  assert.equal(body.code, 'bad_app_token');
-});
-
-// The directory is the user-token variant — unlike the governance feed,
-// which is app-token only. An app token on its own must not read it.
-test('app token alone is not enough — the user token is required', async () => {
-  for (const path of ['lookup', 'search']) {
-    const { status, body } = await call(path, { userToken: null, qs: '?username=a&q=a' });
-    assert.equal(status, 401);
-    assert.equal(body.code, 'missing_user_token');
-  }
-});
-
-test('garbage user token is rejected', async () => {
-  const { status, body } = await lookup({ userToken: 'not.a.jwt', qs: '?username=alice' });
-  assert.equal(status, 401);
-  assert.equal(body.code, 'bad_user_token');
-});
-
 test('a deleted account cannot reuse its signed identity on either directory authentication path', async () => {
   state.callerExists = false;
   try {
@@ -239,36 +204,6 @@ test('a deleted account cannot reuse its signed identity on either directory aut
       assert.equal(result.body.code, 'bad_user_token');
     }
   } finally { state.callerExists = true; }
-});
-
-test('expired user token is rejected', async () => {
-  const { status, body } = await lookup({ userToken: userJwt({ ttl: -60 }), qs: '?username=alice' });
-  assert.equal(status, 401);
-  assert.equal(body.code, 'bad_user_token');
-});
-
-// The cross-app replay closure: a token minted for app A carries
-// audience usernode:app:1 and must not be spendable through app B.
-test('a user token minted for another app is rejected', async () => {
-  state.users = [user(42, 'alice')];
-  const { status, body } = await lookup({
-    token: APP_B_TOKEN,
-    userToken: userJwt({ appId: APP_A_ID }),
-    qs: '?username=alice',
-  });
-  assert.equal(status, 401);
-  assert.equal(body.code, 'bad_user_token');
-});
-
-test('a scoped infrastructure token is rejected even when otherwise valid', async () => {
-  const forged = jwt.sign(
-    { id: 7, username: 'tester', pur: 'iframe', env: 'production', scope: 'infra' },
-    keys.IFRAME_JWT_PRIVATE_KEY,
-    { algorithm: 'RS256', issuer: 'usernode', audience: `usernode:app:${APP_A_ID}`, expiresIn: '1h' }
-  );
-  const { status, body } = await lookup({ userToken: forged, qs: '?username=alice' });
-  assert.equal(status, 403);
-  assert.equal(body.code, 'bad_user_token');
 });
 
 // ── User-token-only (staging previews, #1213) ────────────────────────
@@ -544,11 +479,21 @@ test('canonical platform preview tokens cannot fetch production directory data',
 });
 
 
-test('marked preview identities cannot read the production directory through either auth path', async () => {
+// A preview's viewer carries a preview identity, signed with the preview key
+// (src/services/platform-jwt.js, "Preview identities"), and a preview holds no
+// app token: the user-token-only path is a preview's (#1213), so it takes one,
+// as it took the production identity previews were framed with before. With
+// an app token (a production container's call), production identities only.
+test('a preview identity reads the directory through the preview’s path only, never beside an app token', async () => {
+  state.users = [user(42, 'alice')];
   const userToken = platformJwt.signAppIdentityToken({ appId: APP_A_ID, user: { id: 7, username: 'tester' }, environment: 'preview' });
-  for (const token of [APP_A_TOKEN, null]) {
-    const result = await lookup({ token, userToken, qs: '?username=alice' });
-    assert.equal(result.status, 401);
-    assert.equal(result.body.code, 'bad_user_token');
-  }
+  const viaApp = await lookup({ token: APP_A_TOKEN, userToken, qs: '?username=alice' });
+  assert.equal(viaApp.status, 401);
+  assert.equal(viaApp.body.code, 'bad_user_token');
+  const viaPreview = await lookup({ token: null, userToken, qs: '?username=alice' });
+  assert.equal(viaPreview.status, 200);
+  assert.equal(viaPreview.body.user.username, 'alice');
+  // Still bound to the app it was minted for.
+  const other = platformJwt.signAppIdentityToken({ appId: APP_A_ID + 1000, user: { id: 7, username: 'tester' }, environment: 'preview' });
+  assert.equal((await lookup({ token: null, userToken: other, qs: '?username=alice' })).status, 401);
 });

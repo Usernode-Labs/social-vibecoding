@@ -207,8 +207,13 @@ test('the prerendered document is a fraction of what it was', () => {
   // hidden section, about 42 elements. Main stood at 1174, so the bound
   // failed on the change itself; the rest of the headroom is for ordinary
   // edits.
+  //
+  // 1225 → 1250 with the old Workshop retired (9 Dec 2026): the board's
+  // Filters dialog, which prerenders, always draws the Kind select now (a
+  // label, the field and its five options), where it was drawn only once the
+  // new Workshop's switch was read. The document stood at 1231.
   const html = read('public/index.html');
   const elements = (html.match(/<[a-zA-Z]/g) || []).length;
-  assert.ok(elements < 1225,
+  assert.ok(elements < 1250,
     `public/index.html carries ${elements} elements; the two mount-on-reveal interiors alone were 681`);
 });

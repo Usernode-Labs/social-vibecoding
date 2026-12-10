@@ -42,6 +42,8 @@ test('the taste eval against the full PostgreSQL schema and its routes', { timeo
   const realGetPool = poolMod.getPool;
   poolMod.getPool = () => pool;
   let server;
+  // Screenshots and request pictures go to the media store (media-store.js).
+  require('./lib/media-store').useMemoryMedia(t);
   t.after(async () => {
     poolMod.getPool = realGetPool;
     if (server) await new Promise((r) => server.close(r));

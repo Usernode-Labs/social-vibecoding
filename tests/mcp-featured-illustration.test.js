@@ -23,6 +23,16 @@ const tools = require('../src/services/mcp-tools');
 const policy = require('../src/services/cli-api-policy');
 const { READ_SCOPE, WRITE_SCOPE } = require('../src/services/mcp-connect-constants');
 
+// The pictures' files, in the platform media store a picture's row names.
+const mediaStore = require('./lib/media-store').memoryMediaStore();
+const media = require('../src/services/media-store');
+media.getStore = () => mediaStore;
+const stored = (data) => {
+  const key = media.objectKey(data);
+  mediaStore.files.set(key, { data, contentType: 'image/png', lastModified: new Date() });
+  return key;
+};
+
 const ORIGIN = 'https://app.onhomeroom.com';
 const BASE = 'http://platform.internal';
 const LIGHT = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(64, 1)]);
@@ -58,7 +68,7 @@ function fakePool(queries) {
       if (sql.includes('FROM issue_screenshots')) {
         assert.match(sql, /user_id = \$2 AND issue_number IS NULL/, 'only the caller\'s own unlinked picture');
         const data = Number(params[1]) === 7 ? byMedia.get(params[0]) : null;
-        return { rows: data ? [{ data }] : [] };
+        return { rows: data ? [{ object_key: stored(data) }] : [] };
       }
       if (sql.includes('FROM issue_videos')) {
         assert.match(sql, /user_id = \$2 AND issue_number IS NULL/, 'only the caller\'s own unlinked video');

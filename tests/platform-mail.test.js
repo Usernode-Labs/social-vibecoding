@@ -246,6 +246,7 @@ function makePool({ history = [], globalCount = 0, failWrites = false } = {}) {
     inserted,
     async query(sql, params) {
       if (/SELECT reason FROM mail_suppressions/.test(sql)) return { rows: [] };
+      if (/SELECT invalid_reason FROM users/.test(sql)) return { rows: [] };
       if (/INSERT INTO mail_deliveries/.test(sql)) {
         if (failWrites) throw new Error('disk on fire');
         inserted.push({
@@ -292,6 +293,37 @@ test('a successful send is recorded as sent, with its provider', async () => {
   assert.deepEqual(pool.inserted, [{
     kind: 'otp', recipient: 'a@b.invalid', provider: 'gmail', status: 'sent', error: null,
   }]);
+});
+
+test('an invalid-account read that breaks still sends (fails open, as the bounce list does)', async () => {
+  const pool = makePool();
+  const query = pool.query;
+  pool.query = async (sql, params) => {
+    if (/SELECT invalid_reason FROM users/.test(sql)) throw new Error('database away');
+    return query(sql, params);
+  };
+  const sent = [];
+  await withPool(pool, () => mail.send(
+    cfg({ mailTransport: { provider: 'gmail', send: async (m) => { sent.push(m); } } }),
+    { kind: 'project_invite', to: 'a@b.invalid', url: 'https://example.invalid/x' }
+  ));
+  assert.equal(sent.length, 1);
+  assert.equal(pool.inserted[0].status, 'sent');
+});
+
+test('a compliance report is never held back by an invalid account on the same address', async () => {
+  const pool = makePool();
+  const query = pool.query;
+  pool.query = async (sql, params) => {
+    if (/SELECT invalid_reason FROM users/.test(sql)) return { rows: [{ invalid_reason: 'other' }] };
+    return query(sql, params);
+  };
+  const sent = [];
+  await withPool(pool, () => mail.send(
+    cfg({ mailTransport: { provider: 'gmail', send: async (m) => { sent.push(m); } } }),
+    { kind: 'content_report', to: 'compliance@b.invalid', reportId: 1, reason: 'spam', targetType: 'message', url: 'https://example.invalid/r' }
+  ));
+  assert.equal(pool.inserted[0].status, 'sent');
 });
 
 test('a provider failure is recorded as failed and still resolves', async () => {

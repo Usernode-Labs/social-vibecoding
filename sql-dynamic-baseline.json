@@ -1895,7 +1895,7 @@
     {
       "source": "src/services/media-store.js",
       "kind": "structural-template",
-      "fingerprint": "d8331bb2edcffc591bd4",
+      "fingerprint": "5f5f37b6284ab36c0d0e",
       "count": 1,
       "preview": "`SELECT EXISTS ( SELECT 1 FROM shot_run_files WHERE object_key = $1 OR dense_object_key = $1${sizedOf('shot_run_files')} UNION ALL SELECT 1 FROM shot_artifacts "
     },
@@ -2829,6 +2829,20 @@
       "fingerprint": "d40268ced7a32c38374d",
       "count": 1,
       "preview": "`BEGIN; SET LOCAL lock_timeout = '${Math.max(0, Math.floor(lockTimeoutMs))}ms'`"
+    },
+    {
+      "source": "src/workflow/kernel/timers.ts",
+      "kind": "structural-template",
+      "fingerprint": "5e098e2583ed8a3912a5",
+      "count": 1,
+      "preview": "`SELECT ${cols} FROM ${rule.table} WHERE ${rule.where}${past} ORDER BY ${cols} LIMIT ${batch}`"
+    },
+    {
+      "source": "src/workflow/kernel/timers.ts",
+      "kind": "structural-template",
+      "fingerprint": "bd3563e03212f1957472",
+      "count": 1,
+      "preview": "`DELETE FROM ${rule.table} WHERE ${rule.where}${past}${upTo}`"
     },
     {
       "source": "src/workflow/merge-followups/facts.ts",

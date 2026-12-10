@@ -392,11 +392,39 @@ test('a live start waiting opens the Workshop\'s chat column at once (Open edito
   const workshop = read('frontend/src/features/dev-board/workshop/workshop.tsx');
   assert.match(workshop, /import \{ liveStartWaiting \} from '\.\.\/\.\.\/messages\/new-chat-carry';/);
   assert.match(workshop,
-    /if \(!signedIn \|\| !v\.slug \|\| \(tab !== 'all' && tab !== 'workshop'\)\) return;\s*if \(!liveStartWaiting\(\)\) return;\s*newChatBeside\(\);/,
+    /if \(!signedIn \|\| !v\.slug \|\| tab !== 'all'\) return;\s*if \(!liveStartWaiting\(\)\) return;\s*newChatBeside\(\);/,
     'the arrival opens the column, over the Workshop where there is no room beside its list');
   const chat = read('frontend/src/features/dev-board/list/beside-chat.tsx');
   assert.match(chat, /import \{ liveStartWaiting \} from '\.\.\/\.\.\/messages\/new-chat-carry';/);
   assert.match(chat,
     /if \(!threadOpen && !asked\.current && liveStartWaiting\(\)\) \{\s*startNewThread\(botId, \{ project: slug, builder: 'homeroom' \}\);\s*return;\s*\}/,
     'the resting new chat is started again so it takes the carry');
+});
+
+test('the Workshop\'s new chat holds still as the list beside it opens and shuts (9 Dec 2026)', () => {
+  const { restingHeight } = loadTsx('frontend/src/features/dev-board/list/beside-chat.tsx');
+  const seen = new Map();
+  const shut = [
+    { key: 'needs', height: 92, resting: true },
+    { key: 'others', height: 92, resting: true },
+    { key: 'progress', height: 92, resting: true },
+    { key: 'done', height: 114, resting: true },
+  ];
+  // All shut: the list as it is (what it holds besides its sections counts too), and each section is kept.
+  assert.equal(restingHeight(400, shut, seen), 400);
+  assert.equal(seen.get('progress'), 92);
+  // In progress open (or still folding away): it counts at the height it rested at, so the foot stays put.
+  const open = shut.map((s) => (s.key === 'progress' ? { key: 'progress', height: 520, resting: false } : s));
+  assert.equal(restingHeight(828, open, seen), 400);
+  // Opened before it was ever seen shut: a resting sibling's height, never Done's.
+  assert.equal(restingHeight(828, open, new Map()), 400);
+  const doneOpen = shut.map((s) => (s.key === 'done' ? { key: 'done', height: 600, resting: false } : s));
+  assert.equal(restingHeight(886, doneOpen, new Map()), 378, 'Done never seen shut: a sibling\'s height, the nearest there is');
+  assert.equal(restingHeight(886, doneOpen, seen), 400);
+  // Nothing resting and nothing seen: as it is.
+  assert.equal(restingHeight(500, [{ key: 'needs', height: 500, resting: false }], new Map()), 500);
+
+  const chat = read('frontend/src/features/dev-board/list/beside-chat.tsx');
+  assert.match(chat, /bottom: rect\.top \+ by \+ restingHeight\(rect\.height, sectionsOf\(list\), seen\)/, 'the band\'s foot is the list at rest');
+  assert.match(chat, /resting: el\.dataset\.boardCard === 'shut' && \(!fold \|\| fold\.getBoundingClientRect\(\)\.height < 0\.5\),/, 'a section folding away is not at rest yet');
 });

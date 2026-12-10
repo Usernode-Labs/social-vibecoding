@@ -177,19 +177,22 @@ export type MenuAccount = {
  * active this week, on a shorter window; shorter still, what is above the
  * corner scrolls by itself, so the foot is never out of reach.
  */
-export function GuestMenu({ apps, kind, onKind, month, account = null }: {
+export function GuestMenu({ apps, kind, onKind, month, account = null, onHow }: {
   apps: readonly GuestApp[];
-  kind: string | null;
+  /** The kind picked; null is All; undefined, none (a project's page is not a list of apps). */
+  kind: string | null | undefined;
   onKind: (kind: string | null) => void;
   month: MonthActivity | null;
   /** Sign in and Sign up at the menu's foot. None for an account on the waitlist, which is signed in. */
   account?: MenuAccount | null;
+  /** How it works, where the page has no How it works of its own (a project's page goes to Home's). */
+  onHow?: () => void;
 }) {
   const t = useMessages('auth');
   const root = useRef<HTMLElement>(null);
   const [more, setMore] = useState(false);
   const kinds = presentCategories(apps);
-  const shown = menuKinds(kinds, kind, more);
+  const shown = menuKinds(kinds, kind ?? null, more);
   const folded = kinds.length - shown.length;
   const active = mostActive(apps, MENU_ACTIVE);
   const pick = (k: string | null) => {
@@ -218,7 +221,7 @@ export function GuestMenu({ apps, kind, onKind, month, account = null }: {
         {kinds.length ? (
           <nav aria-label={t('auth:guest.h.menu')}>
             <div className="gh-menu-cap">{t('auth:guest.h.menu')}</div>
-            <button type="button" className="gh-row" aria-pressed={!kind} data-guest-h-kind="all" onClick={() => pick(null)}>
+            <button type="button" className="gh-row" aria-pressed={kind === null} data-guest-h-kind="all" onClick={() => pick(null)}>
               <SquaresFourIcon className="gh-row-icon" strokeWidth="1.7" aria-hidden="true" />
               <span className="gh-row-words">{t('auth:guest.category.all')}</span>
             </button>
@@ -255,7 +258,7 @@ export function GuestMenu({ apps, kind, onKind, month, account = null }: {
         {/* Not a heading here: the menu comes before the hero's h1. */}
         <MostActive apps={active} className="gh-menu-active" plainHeading />
         <nav className="gh-menu-foot" aria-label={t('auth:guest.h.how')}>
-          <button type="button" className="gh-row" data-guest-h-how="" onClick={() => scrollToPart(GUEST_HOW_ID)}>
+          <button type="button" className="gh-row" data-guest-h-how="" onClick={onHow ?? (() => scrollToPart(GUEST_HOW_ID))}>
             <QuestionCircleIcon className="gh-row-icon" strokeWidth="1.7" aria-hidden="true" />
             <span className="gh-row-words">{t('auth:guest.h.how')}</span>
           </button>

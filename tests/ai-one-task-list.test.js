@@ -227,13 +227,13 @@ test('the tab keeps which cards are open under a key of its own; the Workshop ke
 test('the new Workshop lists your private threads about the project as Only you rows, in the card their state puts them in', () => {
   const src = read('frontend/src/features/dev-board/list/board-list.tsx');
   assert.match(src, /const onlyYou = \(line: Line\): Line => \(line\.done \|\| line\.kind === 'private' \|\| line\.kind === 'closed'\s*\? \{ \.\.\.line, project: '', ref: tm\('messages:ai\.short\.private'\), pic: null \}/);
-  assert.match(src, /item\.line \? \[newWorkshop \? onlyYou\(/, 'a private thread in Needs you');
-  assert.match(src, /const closedMine = newWorkshop && !filtering \? lines\.liveLines\.filter\(\(line\) => line\.kind === 'closed'\)/, 'one marked done this week in Done');
-  assert.match(src, /pictures: newWorkshop,/, 'picture rows only with the new Workshop on');
+  assert.match(src, /item\.line \? \[onlyYou\(/, 'a private thread in Needs you');
+  assert.match(src, /const closedMine = !filtering \? lines\.liveLines\.filter\(\(line\) => line\.kind === 'closed'\)/, 'one marked done this week in Done');
+  assert.match(src, /pictures: true,/, 'picture rows');
 });
 
-test('AGENTS.md describes the page as the cards', () => {
-  const agents = read('AGENTS.md');
+test('the map of the screens for agents describes the page as the cards', () => {
+  const agents = read('docs/agents/product-map.md');
   assert.match(agents, /It is the new Workshop's list for\s+everyone, scoped to all your threads/);
   assert.match(agents, /\*\*The Homeroom bot tab left\s+both bars on 1 Dec 2026\*\*/);
 });
