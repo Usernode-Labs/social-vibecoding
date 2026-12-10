@@ -7169,15 +7169,15 @@
   },
   "topic.card.foot.build": {
     "text": "Build it",
-    "description": "Main button at the foot of a request's card while Homeroom bot's plan for it waits: starts building what the plan describes, with the answers picked in the plan's card. Any member of the community may press it. The same words as the button on the plan card in the chat with Homeroom bot."
+    "description": "Main button of the status card over the reply box on a request's page while Homeroom bot's plan for it waits: starts building what the plan describes, with the answers picked in the plan's card. Any member of the community may press it. The same words as the button on the plan card in the chat with Homeroom bot."
   },
   "topic.card.foot.buildWithChoices_one": {
     "text": "Build with this",
-    "description": "Main button under Homeroom bot's plan where a request's discussion ends, when the person who asked for it already said Build it and the plan waits only for one choice: builds what the plan describes with the answer picked in the plan's card. Any member of the community may press it. The same words as the button on the plan card in the chat with Homeroom bot. English needs no number; a translation may use {{count}}."
+    "description": "Main button of the status card over the reply box on a request's page, when the person who asked for it already said Build it and the plan waits only for one choice: builds what the plan describes with the answer picked in the plan's card. Any member of the community may press it. The same words as the button on the plan card in the chat with Homeroom bot. English needs no number; a translation may use {{count}}."
   },
   "topic.card.foot.buildWithChoices_other": {
     "text": "Build with these",
-    "description": "Main button under Homeroom bot's plan where a request's discussion ends, when the person who asked for it already said Build it and the plan waits only for its choices: builds what the plan describes with the answers picked in the plan's card. Any member of the community may press it. The same words as the button on the plan card in the chat with Homeroom bot. {{count}} is how many choices (2); English needs no number."
+    "description": "Main button of the status card over the reply box on a request's page, when the person who asked for it already said Build it and the plan waits only for its choices: builds what the plan describes with the answers picked in the plan's card. Any member of the community may press it. The same words as the button on the plan card in the chat with Homeroom bot. {{count}} is how many choices (2); English needs no number."
   },
   "topic.card.foot.changePlan": {
     "text": "Give input on the plan",

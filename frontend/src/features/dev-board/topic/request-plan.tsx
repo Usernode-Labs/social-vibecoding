@@ -212,9 +212,10 @@ const REFUSALS: Record<string, string> = {
 
 /**
  * The request's plan, read once for its page, and what its card does with it
- * (1 Dec 2026): the card draws it to be read, with its questions, and draws
- * Build it and Change something (`PlanActions`) directly under it; Build it
- * sends the answers picked in the card.
+ * (1 Dec 2026): the card draws it to be read, with its questions; Build it
+ * and Change something are the status card's over the reply box (10 Dec
+ * 2026, ./status-card.tsx, labelled by `planBuildLabel`). Build it sends the
+ * answers picked in the card.
  */
 export interface RequestPlanControl {
   plan: RequestBotPlan | null;
@@ -317,6 +318,18 @@ export function useRequestPlan(slug: string, number: number, enabled = true): Re
 /** Pure: the plan waits for Build it, and nothing pressed here is on its way: the plan's card offers it. */
 export function planWaitsForBuild(ctl: Pick<RequestPlanControl, 'plan' | 'busy'>): boolean {
   return !!ctl.plan && planCardState(ctl.plan) === 'open' && !ctl.busy;
+}
+
+/**
+ * Pure: the words of the status card's Build button (./status-card.tsx).
+ * #7617: a plan the person who asked already said Build it to, which waits
+ * only for its choices, says Build with this (or these), as the plan card in
+ * the chat with Homeroom bot does; any other plan says Build it.
+ */
+export function planBuildLabel(plan: Pick<RequestBotPlan, 'choicesOnly' | 'choices'> | null): { id: string; values?: Record<string, number> } {
+  return plan?.choicesOnly
+    ? { id: 'project:topic.card.foot.buildWithChoices', values: { count: plan.choices.length } }
+    : { id: 'project:topic.card.foot.build' };
 }
 
 /** Pure: the answer each of the plan's questions goes with, a question left alone with its suggested one. */

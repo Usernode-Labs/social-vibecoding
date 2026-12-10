@@ -48,7 +48,7 @@ import type { StatusPillState } from '../card/model';
 import { normalizeBotTrack } from '../../messages/api';
 import { normalizeWorkState, type Standing, type WorkState } from '../../../lib/work-state';
 import { TrackCard, trackEyebrow, trackLinks } from '../../messages/bot-track';
-import { PlanPost, PlanRefused, RequestPlan, planWaitsForBuild, showPlanPost, useRequestPlan } from './request-plan';
+import { PlanPost, PlanRefused, RequestPlan, planBuildLabel, planWaitsForBuild, showPlanPost, useRequestPlan } from './request-plan';
 import type { RequestStatusView, RequestView } from './model';
 import { TranslateNote, useTranslate } from '../../messages/translate';
 import { ThreadHeadCard } from './thread-head';
@@ -911,7 +911,11 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
       label: t('project:topic.status.action.readQuestion'),
       run: () => (window as any).GroupChat?.revealInThread?.(appSlug, question),
     } : undefined,
-    build: { label: t('project:topic.card.foot.build'), run: () => planCtl.build() },
+    build: (() => {
+      // #7617: Build with this (or these) when the plan waits only for its choices.
+      const label = planBuildLabel(planCtl.plan);
+      return { label: t(label.id, label.values), run: () => planCtl.build() };
+    })(),
     readPlan: {
       label: t('project:topic.card.foot.readPlan'),
       run: (from) => {
