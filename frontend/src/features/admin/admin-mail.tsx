@@ -140,6 +140,7 @@ const STATUS_TONES: Record<string, string> = {
   no_transport: 'amber',
   failed: 'red',
   suppressed_bounce: 'red',
+  suppressed_invalid: 'red',
   no_template: 'red',
   invalid_recipient: 'red',
 };
@@ -158,6 +159,7 @@ function outcomeHeadline(outcome: Outcome): string {
     case 'no_transport': return 'Nothing was sent: no mail transport is configured.';
     case 'no_template': return 'Nothing was sent: no email template could be loaded or rendered.';
     case 'suppressed_bounce': return 'Nothing was sent: this address has bounced or reported spam.';
+    case 'suppressed_invalid': return 'Nothing was sent: this account is marked invalid (Admin › Users).';
     case 'suppressed_rate_limit': return 'Held back by the outbound throttle.';
     case 'invalid_recipient': return 'Nothing was sent: that address could not be used.';
     default: return 'The send finished with an unexpected result.';
@@ -638,7 +640,7 @@ function TrackingReports({ reports, failed, onRefresh }: { reports: MailReports 
 // Statuses that mean nothing went out and something is wrong. The throttle
 // (`suppressed_rate_limit`) is counted on its own, and a staging preview's
 // `skipped_staging` is what "sent" means there.
-const NOT_SENT = ['failed', 'no_transport', 'no_template', 'suppressed_bounce', 'invalid_recipient'];
+const NOT_SENT = ['failed', 'no_transport', 'no_template', 'suppressed_bounce', 'suppressed_invalid', 'invalid_recipient'];
 
 function mailFigures(
   status: MailStatus | null, last24h: Record<string, number> | null, reports: MailReports | null,
