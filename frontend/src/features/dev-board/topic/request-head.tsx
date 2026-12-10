@@ -68,7 +68,7 @@ import { projectChangesOnGithub } from '../../../lib/change-ref';
 import { closeStep, openStep, useLead, useOpenStep, useParts } from './step-store';
 import { StatusCard, StatusShortcut, joinButton, useStatusViewer, type StatusButtons } from './status-card';
 import { statusView } from './status-card-model';
-import { changeButtons, changeCan } from './status-parts';
+import { changeButtons, changeCan, mayStop, stopButton } from './status-parts';
 import { shortDate } from '../../../lib/timestamp';
 import { StepLayer, ThreadBarTile, ThreadCardContext, ThreadFoot, ThreadKicker, WordsBy, threadProjectName } from './thread-card';
 import { ThreadExits, ThreadShowList } from './thread-exits';
@@ -761,7 +761,10 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
       act: () => setAgentOpen(true),
     }] : []),
   ]);
-  const threadMenu = ownAgent || !!threadRead.data?.follow;
+  // 10 Dec 2026: with one change, its private suggestion is a ⋯ row
+  // (./work-with-bot.tsx useWorkWithBotRow).
+  const signedIn = typeof window !== 'undefined' && !!(window as any).App?.user;
+  const threadMenu = ownAgent || !!threadRead.data?.follow || (signedIn && layout.changes.length === 1);
   // "How it got here": the thread's big events, beside the card on a wide
   // page and under it on a narrow one (./thread-rail.tsx).
   const rail = host('gc-thread-rail');
@@ -820,7 +823,13 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
     () => (standing && !r.status.closed ? { ...standing, mine: yours } : null),
     [standing, r.status.closed, yours],
   );
-  const cardContext = useMemo(() => ({ card: true, page, covers, row }), [page, covers, row]);
+  // 10 Dec 2026: and the ⋯'s key, where its one change puts its private
+  // suggestion now that the status card is the one place to vote.
+  // And which change its status card speaks for: the one change, while no
+  // vote to close it is open (`lone` below), whose section then draws no
+  // vote panel.
+  const cardedId = layout.changes.length === 1 && !(layout.close && layout.close.status === 'open') ? layout.changes[0].id : null;
+  const cardContext = useMemo(() => ({ card: true, page, covers, row, menu: menuKey, carded: cardedId }), [page, covers, row, menuKey, cardedId]);
   /** One of the ballot's changes, which the card look opens over the card (./thread-changes.tsx LookedChange). */
   const competes = (id: number) => typeof document !== 'undefined' && !!document.querySelector(`#gc-thread-head [data-thread-look="${id}"]`);
   const openRail = (open: RailOpen) => {
@@ -875,6 +884,8 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
   const appData = typeof window !== 'undefined' ? (window as any).AppView?.appData : null;
   const appRuns = !!appSlug && !appData?.self_hosted;
   const box = typeof document !== 'undefined' && !!document.getElementById('gc-thread-input');
+  const stopSession = track && track.busy && track.sessionId ? track.sessionId : null;
+  const watchable = !!track && !working && !r.status.closed;
   const status = statusView({
     kind: 'request',
     row: standing,
@@ -889,6 +900,8 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
     attempt: track ? track.try : null,
     // The page's own sentence for who is on it, where no row speaks for it.
     own: r.status.words ? null : r.status.lead || null,
+    // What its one change's vote panel said that the card's words do not.
+    detail: leadParts?.detail || null,
     viewer: { signedIn: viewer.signedIn, member: viewer.member },
     can: {
       join: viewer.canJoin,
@@ -901,6 +914,13 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
       changePlan: planWaits,
       ...(leadParts ? changeCan(leadParts, { onRequestPage: true }) : {}),
       openApp: leadParts?.openApp ? true : appRuns,
+      // Stop, while Homeroom bot is at work on it this minute, in the
+      // session it reads, plans, builds and fixes it in: the person who
+      // asked, the project's managers or a write admin (./status-parts.tsx).
+      stop: !!stopSession && mayStop((r.standing as { mine?: boolean } | null | undefined)?.mine === true),
+      // Watch it work: Homeroom bot's progress card, while it is the
+      // timeline's layer (no change in the thread yet).
+      watch: watchable,
     },
   }, leadParts?.liveAt ? shortDate(leadParts.liveAt) : null);
   const buttons: StatusButtons = {
@@ -924,6 +944,8 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
       },
     },
     changePlan: { label: t('project:topic.card.foot.changePlan'), run: () => planCtl.change() },
+    watch: { label: t('project:topic.status.action.watch'), run: () => openRail({ kind: 'track' }) },
+    ...(stopSession ? { stop: stopButton(stopSession) } : {}),
     ownAgent: {
       label: t('project:topic.status.action.ownAgent'),
       run: (from) => {

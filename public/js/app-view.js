@@ -8522,6 +8522,10 @@ const AppView = {
       // (src/services/work-state.js). The foot words its headline and line
       // from it, so this page and the Homeroom bot tab cannot disagree.
       work: item && item.work && typeof item.work === 'object' ? item.work : null,
+      // 10 Dec 2026: the viewer owns the change's session, so the status
+      // card may offer Stop for a turn running on it (POST
+      // /api/sessions/:id/stop answers for its owner).
+      mine: !!(typeof App !== 'undefined' && App.user && item && Number(item.user_id) === Number(App.user.id)),
       // #7117 discussion: an update after the first is an event on the
       // timeline, as the Discussion line it wrote is (src/routes/votes.js).
       updates: item && Array.isArray(item.updates) ? item.updates : [],

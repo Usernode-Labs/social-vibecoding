@@ -60,7 +60,7 @@ import { useInlineImageViewer } from '../../image-viewer/image-viewer';
 import { ActionButton, ChangeTag, TitleContent, TitleEditButton, VoteButton, isVoteSpec, useSavedVote } from '../card/dev-card';
 import { StatusCard, StatusShortcut, joinButton, useStatusViewer, type StatusButtons } from './status-card';
 import { statusView } from './status-card-model';
-import { changeButtons, changeCan, changePartsOf } from './status-parts';
+import { changeButtons, changeCan, changePartsOf, mayStop, stopButton } from './status-parts';
 import type { ActionSpec, DevCardModel, StatusPillState, TitleSpec } from '../card/model';
 import { ThreadHeadCard } from './thread-head';
 import type { ChangeGateView, ChangeMergeView, ChangeThreadView, ChangeUpstreamView, FixChecksView, GithubFailedCheck, TopicBody } from './model';
@@ -85,7 +85,7 @@ import { ShotsViewer } from '../../review-flow/shots-viewer';
 import { openShotsDetail } from './shots-detail';
 import { usePanelHead } from '../../side-panel/head-store';
 import { TopicBack } from './topic-back';
-import { WorkWithBotButton } from './work-with-bot';
+import { useWorkWithBotRow } from './work-with-bot';
 import { holdVotesInView, onVotesAsked, takeVotesInView } from './votes-in-view';
 import { IncludedIn, IssueAssociations, ProposalBody, SummaryMore } from './topic-head';
 import { dotLine } from './topic-page';
@@ -948,6 +948,59 @@ function ChecksSummary({ v, actions }: { v: ChangeThreadView; actions: ReactNode
   );
 }
 
+/**
+ * 10 Dec 2026 (one place to vote): what a change's old vote panel said that
+ * the status card's own words do not, as the card's one quiet detail line
+ * (./status-card-model.ts `detail`), in the page's own words:
+ *
+ *   - its vote open: how many said yes and no and how many may still vote,
+ *     when a countdown ends and, until they vote, "You haven't voted" (a vote
+ *     they cast is the card's own sentence); then, up for a vote, the vote's
+ *     sentences (who said yes, who may vote, an update on its way);
+ *   - tests running: how far they are; failed: what failed and why ("The
+ *     preview didn't start"), unless the card's own fact counts them;
+ *   - approved, going live or stuck: what the merge waits on, or who said
+ *     yes; when Homeroom's own release reaches everyone;
+ *   - live or closed: the vote's sentences (why it was closed, reload to get
+ *     it), less a bare "It's live.".
+ *
+ * The card's title says where it stands and its tally ("0 of 1 yes"), so
+ * neither is said again. Null when there is nothing more to say.
+ */
+export function panelDetail(v: Pick<ChangeThreadView, 'votes' | 'testing' | 'merge' | 'work'>, phase: ChangePhase, { myVote = null, release = null }: {
+  myVote?: 'yes' | 'no' | null;
+  release?: string | null;
+} = {}): string | null {
+  const bare = (text: string | null | undefined) => String(text || '').replace(/[.\s]+$/, '');
+  const facts = (v.votes.facts || [])
+    .filter((f) => !(f.key === 'mine' && myVote))
+    .map((f) => bare(f.text))
+    .filter(Boolean);
+  const notes = (v.votes.note || []).filter(Boolean);
+  const merge = v.merge || null;
+  // The card's own fact counts failing tests when the row says how many.
+  const counted = v.work?.line?.code === 'checks_failing' && !!v.work.line.failing;
+  let lead: string[] = [];
+  let rest: string[] = [];
+  switch (phase) {
+    case 'vote': lead = facts; rest = notes; break;
+    // Tests still running, or failed: how far they are, or what failed, then
+    // the open vote's facts, as the panel said them.
+    case 'testing': lead = [bare(v.testing.figure), ...facts]; break;
+    case 'failed': lead = [counted ? '' : bare(v.testing.figure), ...facts]; rest = v.testing.note || []; break;
+    case 'approved': lead = merge ? [bare(merge.figure)] : []; rest = merge ? [] : notes; break;
+    case 'going':
+      lead = merge ? [bare(merge.figure)] : [];
+      rest = release ? [translate('project:topic.change.gate.release', { release })] : [];
+      break;
+    case 'stuck': rest = merge && merge.tone === 'bad' ? [merge.figure, ...merge.note] : notes; break;
+    case 'live': rest = notes.filter((n) => n !== translate('changes:page.votes.note.live')); break;
+    case 'closed': rest = notes; break;
+    default: break;
+  }
+  return dotLine([...lead.filter(Boolean), sentences(rest.filter(Boolean))]) || null;
+}
+
 /** The one phase a change is in (./card-model.ts), from its page's view. */
 export function phaseOf(v: ChangeThreadView): ChangePhase {
   return changePhase({ status: v.status ? { key: v.status.key, label: v.status.label } : null, votes: v.votes, testing: v.testing, merge: v.merge || null });
@@ -1067,10 +1120,11 @@ export function ChangeThreadHead({ id, card, body, v, linkedIssues, onIssuesSave
   useEffect(() => {
     let release: (() => void) | null = null;
     const show = () => {
-      // Under the card look the vote is the card's foot, and the Votes card
-      // is in the layer. Found from the pair itself, never by a
-      // document-wide lookup: another pane can hold the same change (#4640).
-      const card = pair.current?.closest('[data-thread-card]')?.querySelector<HTMLElement>('.dev-thread-foot')
+      // 10 Dec 2026: the vote is the status card over the reply box, the one
+      // place to vote; the Votes card is in the layer. Found from the pair
+      // itself, never by a document-wide lookup: another pane can hold the
+      // same change (#4640).
+      const card = pair.current?.closest('.dev-request')?.querySelector<HTMLElement>('#gc-thread-status .dev-status-card')
         || pair.current?.querySelector<HTMLElement>('[data-change-gate="votes"]');
       if (!card || !takeVotesInView(id)) return;
       release?.();
@@ -1117,40 +1171,52 @@ export function ChangeThreadHead({ id, card, body, v, linkedIssues, onIssuesSave
   const cardContext = useMemo(() => ({ card: true, page }), [page]);
   // 10 Dec 2026 (one status card): where the change stands, said once, in
   // the card over the reply box (./status-card.tsx), with its vote, its
-  // preview and its tests as buttons (./status-parts.tsx). The vote panel
-  // above keeps its own Vote: the one press drawn twice on purpose.
+  // preview and its tests as buttons (./status-parts.tsx). It is the one
+  // place to vote: the vote panel that sat under the summary is gone, and
+  // what it said that the card's own words do not is the card's detail line
+  // (`panelDetail`).
   const statusHost = host('gc-thread-status');
   const viewer = useStatusViewer(slug || '');
   const parts = id ? changePartsOf(id, card, v) : null;
   const savedVote = useSavedVote(parts?.yes || null);
   const myVote = savedVote || parts?.mine || null;
+  const now = useReleaseNow(v.votes.release);
+  const release = v.votes.release ? releaseSentence(v.votes.release, now) : null;
+  const phase = parts ? parts.phase : phaseOf(v);
   const status = statusView({
     kind: 'change',
     row: v.work || null,
-    phase: parts ? parts.phase : phaseOf(v),
+    phase,
     fix: parts ? parts.fix : null,
     tally: parts ? parts.tally : null,
     myVote,
+    detail: panelDetail(v, phase, { myVote, release }),
     viewer: { signedIn: viewer.signedIn, member: viewer.member },
-    can: { join: viewer.canJoin, ...(parts ? { ...changeCan(parts, { onRequestPage: false }), takeBack: !!(parts.yes && myVote) } : {}) },
+    can: {
+      join: viewer.canJoin,
+      ...(parts ? { ...changeCan(parts, { onRequestPage: false }), takeBack: !!(parts.yes && myVote) } : {}),
+      // Stop, for a turn on the change's own session: its owner, its
+      // project's managers or a write admin (./status-parts.tsx mayStop).
+      stop: !!id && mayStop(v.mine === true),
+    },
   }, v.liveAt ? shortDate(v.liveAt) : null);
   const buttons: StatusButtons = {
     ...(parts ? changeButtons({ ...parts, mine: myVote }, { slug: slug || '', open: openRail }) : {}),
+    ...(id ? { stop: stopButton(id) } : {}),
     join: joinButton(slug || '', translate('core:join.prompt.join')),
   };
   const primary = status.primary ? buttons[status.primary] : null;
   const shortcut = <StatusShortcut primary={status.primary} label={primary ? primary.short || primary.label : ''} stateKey={status.key} />;
   // 1 Nov 2026: ask about it, or sketch a revision, privately. #6392: the
-  // words say so, and the bot building or fixing it leaves this out.
-  const workWithBot = (
-    <WorkWithBotButton
-      slug={slug}
-      number={v.number}
-      voting={!!v.votes.facts?.length}
-      botAtWork={v.testing.botFix === 'fixing' || v.testing.botFix === 'queued'}
-      instead={!!v.testing.fix?.inThread}
-    />
-  );
+  // words say so, and the bot building or fixing it leaves this out. 10 Dec
+  // 2026: a row of the ⋯, now that the vote panel it rode in is gone.
+  useWorkWithBotRow(menuKey, {
+    slug,
+    number: v.number,
+    voting: !!v.votes.facts?.length,
+    botAtWork: v.testing.botFix === 'fixing' || v.testing.botFix === 'queued',
+    instead: !!v.testing.fix?.inThread,
+  });
   return (
     <>
       {back ? createPortal(<TopicBack />, back) : null}
@@ -1202,12 +1268,12 @@ export function ChangeThreadHead({ id, card, body, v, linkedIssues, onIssuesSave
           <ChangeGates ref={pair} id={id} card={card} v={v} />
           {v.upstream ? <UpstreamDecline u={v.upstream} id={id} /> : null}
           {v.shots ? <ShotsCard s={v.shots} single status={v.status?.key || null} /> : null}
-          {/* The card look: with nothing to picture it says so; then the foot,
-              which says where it stands once. Votes and Testing above are the
-              content of the layer their steps open, kept in the page. */}
+          {/* The card look: with nothing to picture it says so. Votes and
+              Testing above are the content of the layer their steps open,
+              kept in the page. Where it stands, and the vote, are the status
+              card's over the reply box (10 Dec 2026: the vote panel that
+              said it again here is gone). */}
           {!v.shots ? <NoPicture none={!!v.shotsNone} phase={phaseOf(v)} stopped={fixStanding(v.testing) === 'stopped'} diagram={body.diagram} diagramLed={!!readDiagram(body.diagram)} /> : null}
-          {/* The private suggestion rides at the foot's end, inside its band. */}
-          <ChangeFoot id={id} card={card} v={v} page={page} tail={workWithBot} />
         </div>
       </article>
       </ThreadCardContext.Provider>

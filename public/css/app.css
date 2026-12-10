@@ -34908,6 +34908,9 @@ html:root #dev-topic-thread .dev-request:is([data-thread-page="request"], [data-
 .dev-status-state { min-width: 0; font-size: 15px; line-height: 20px; font-weight: 650; color: var(--text-primary); overflow-wrap: anywhere; }
 .dev-status-fact { flex: none; margin-inline-start: auto; font-size: 13px; line-height: 20px; color: var(--text-muted); white-space: nowrap; }
 .dev-status-sentence { margin: 2px 0 0; font-size: 13px; line-height: 18px; color: var(--text-muted); overflow-wrap: anywhere; }
+/* The page's own facts the card's words do not say (a vote's who and when,
+   why it was closed): one quieter line under the sentence. */
+.dev-status-detail { margin: 2px 0 0; font-size: 13px; line-height: 18px; color: var(--text-muted); overflow-wrap: anywhere; }
 .dev-status-steps[data-live] .thread-change-step .thread-change-seg { background: var(--state-ok); }
 .dev-status-steps[data-failed] .thread-change-step[data-state="now"] .thread-change-seg { background: var(--state-blocked); }
 .dev-status-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -34929,14 +34932,17 @@ html:root #dev-topic-thread#dev-topic-thread .dev-status-acts .dev-request-prima
 @media (max-width: 520px) {
   /* On a phone the buttons share their rows, so none is a small pill beside empty space. */
   .dev-status-acts > :is(button, a, span) { flex: 1 1 auto; }
-  .dev-status-acts > span > :is(button, a) { width: 100%; }
+  /* A button drawn by its owner sits in a box-less wrapper: it shares the
+     rows the same way, rather than taking one of its own (10 Dec 2026, now
+     that the vote, the re-run and Fix it are all drawn so). */
+  .dev-status-acts > span > :is(button, a) { flex: 1 1 auto; }
   .dev-status-acts :is(button, a) { justify-content: center; }
 }
 /* With the keyboard up on a phone, the card folds to its title line: the
    replies keep the little room there is. */
 @media (max-width: 767.98px) {
   html:is(.un-kb, .platform-kb-open) .dev-status-card { gap: 0; padding-block: 8px; }
-  html:is(.un-kb, .platform-kb-open) .dev-status-card :is(.dev-status-sentence, .dev-status-steps, .dev-status-acts, [data-request-plan-refused]) { display: none; }
+  html:is(.un-kb, .platform-kb-open) .dev-status-card :is(.dev-status-sentence, .dev-status-detail, .dev-status-steps, .dev-status-acts, [data-request-plan-refused]) { display: none; }
   html:is(.un-kb, .platform-kb-open) .dev-status-top { align-items: center; }
   html:is(.un-kb, .platform-kb-open) .dev-status-icon { width: 28px; height: 28px; }
   html:is(.un-kb, .platform-kb-open) .dev-status-icon > svg { width: 16px; height: 16px; }

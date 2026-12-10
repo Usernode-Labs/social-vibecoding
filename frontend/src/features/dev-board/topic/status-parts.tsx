@@ -12,6 +12,22 @@
  *   - Fix it is its Testing card's (./failed-checks.ts askFix).
  *   - Open the change is its own page, from a request's page.
  *   - Open the app is the Open app its card gives a merged change.
+ *   - Submit for review is its author's own (its card's `propose-change`,
+ *     AppView.runChangeAction 'promote').
+ *   - Its Testing card's own presses (run the checks again, start the
+ *     preview again, sync with main) and, once Homeroom bot stopped fixing
+ *     its tests, Let it try again (AppView.letBotTryAgain): the same specs
+ *     that card draws, in the card's own button style.
+ *
+ * Until 10 Dec 2026 a change's page also drew its old vote panel under the
+ * summary, with Preview, Vote, its tests' presses and Submit for review; the
+ * card is the one place for all of them now.
+ *
+ * Stop (`stopButton`) is drawn by both pages: the turn running on a session
+ * (a change's own, or the one Homeroom bot builds a request in) is stopped
+ * through POST /api/sessions/:id/stop, which lets its owner, a write admin,
+ * and for Homeroom bot's build the person who asked or the project's
+ * managers (services/homeroom-bot-steer.js mayStopBotBuild) stop it.
  *
  * A request's page draws its one change's section and its status card in
  * two places (./thread-changes.tsx, ./request-head.tsx), so the section
@@ -24,7 +40,7 @@ import type { ReactNode } from 'react';
 import { t as translate } from '../../../lib/i18n/runtime';
 import { changeHref } from '../../../lib/change-href';
 import type { Standing } from '../../../lib/work-state';
-import { VoteButton, isVoteSpec } from '../card/dev-card';
+import { ActionButton, VoteButton, isVoteSpec } from '../card/dev-card';
 import type { ActionSpec, DevCardModel } from '../card/model';
 import { votedSide } from '../card/model';
 import { changePhase, fixStanding, type ChangePhase } from './card-model';
@@ -48,6 +64,18 @@ export interface ChangeParts {
   preview: { sessionId: number; url: string } | null;
   /** Open app, once it is merged. */
   openApp: ActionSpec | null;
+  /** Its author's Submit for review, while it is not up for a vote yet. */
+  propose: ActionSpec | null;
+  /** The Testing card's own presses (run the checks again, start the preview again, sync with main). */
+  rerun: ActionSpec[];
+  /** Let it try again: Homeroom bot stopped fixing its tests, and this viewer may let it try once more. */
+  tryAgain: ActionSpec | null;
+  /**
+   * A request's page: what the change's vote panel said that the card's own
+   * words do not (./change-head.tsx panelDetail), published by its section
+   * with the rest.
+   */
+  detail?: string | null;
   fixSpec: FixChecksView | null;
   tally: { yes: number; needed: number } | null;
   work: Standing | null;
@@ -72,11 +100,76 @@ export function changePartsOf(id: number, card: Pick<DevCardModel, 'actions'>, v
     mine: votedSide(yes) || votedSide(no) || v.work?.myVote || null,
     preview: preview && preview.state === 'live' ? { sessionId: preview.sessionId, url: preview.url } : null,
     openApp: all.find((a) => a.key === 'open-app') || null,
+    propose: all.find((a) => a.key === 'propose-change') || null,
+    // With Fix it on the card, the re-run waits in the layer See what failed
+    // opens, beside what failed, as it did under the vote panel.
+    rerun: v.testing.fix ? [] : (v.testing.actions || []).filter((a) => a.key !== 'tryAgain'),
+    tryAgain: (v.testing.actions || []).find((a) => a.key === 'tryAgain') || null,
     fixSpec: v.testing.fix || null,
     tally: needed > 0 ? { yes: Math.max(0, Number(v.status?.yes) || 0), needed } : null,
     work: v.work || null,
     liveAt: v.liveAt || null,
   };
+}
+
+/**
+ * Pure: whether this viewer may stop a turn on a session, as far as the page
+ * can tell: a write admin, the project's managers, or `own` (the change's
+ * author, or the person who asked for the request). The server decides.
+ */
+export function mayStop(own: boolean): boolean {
+  if (typeof window === 'undefined') return false;
+  const w = window as any;
+  const user = w.App?.user;
+  if (!user || user.isSynthetic || w.AppView?.readOnly) return false;
+  return own || user.canAdminWrite === true || w.AppView?.appData?.can_manage === true;
+}
+
+/**
+ * Stop, for the turn running on session `sessionId`: asked once (the work
+ * stops where it is, and nothing it had not finished is kept), then sent.
+ * The page hears the stop through its own live reads; the toast says it
+ * went, or that it did not.
+ */
+export function stopButton(sessionId: number): NonNullable<StatusButtons['stop']> {
+  return {
+    label: translate('project:topic.status.action.stop'),
+    run: () => { void stopTurn(sessionId); },
+  };
+}
+
+let stopping = 0;
+
+async function stopTurn(sessionId: number): Promise<void> {
+  const ui = typeof window !== 'undefined' ? (window as any).PlatformUI : null;
+  if (stopping === sessionId) return;
+  if (ui?.confirm) {
+    const ok = await ui.confirm({
+      title: translate('project:topic.status.stop.confirmTitle'),
+      message: translate('project:topic.status.stop.confirmMessage'),
+      confirmLabel: translate('project:topic.status.action.stop'),
+      danger: true,
+    });
+    if (!ok) return;
+  }
+  stopping = sessionId;
+  try {
+    const res = await fetch(`/api/sessions/${sessionId}/stop`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    ui?.toast?.(translate(res.ok ? 'project:topic.status.stop.done' : 'project:topic.status.stop.failed'));
+    if (res.ok) {
+      (window as any).AppView?.refreshDevData?.('stop');
+      window.dispatchEvent?.(new CustomEvent('change-detail-refresh', { detail: sessionId }));
+    }
+  } catch {
+    ui?.toast?.(translate('project:topic.status.stop.failed'));
+  } finally {
+    stopping = 0;
+  }
 }
 
 function call(fn: string, args: unknown[]): void {
@@ -97,6 +190,23 @@ export function changeCan(parts: ChangeParts, { onRequestPage }: { onRequestPage
     seeMerge: true,
     openChange: onRequestPage,
     openApp: !!parts.openApp,
+    propose: !!parts.propose,
+    rerun: (parts.rerun || []).length > 0,
+    tryAgain: !!parts.tryAgain,
+  };
+}
+
+/**
+ * The change's own specs drawn as one of the card's buttons: its words, its
+ * handler and its `data-act`, in the card's class rather than its own (an
+ * accent re-run would read as a second main button).
+ */
+function specButton(specs: readonly ActionSpec[]): StatusButtons[StatusActionId] {
+  const first = specs[0];
+  return {
+    label: first.label,
+    act: first.act?.fn,
+    render: (cls: string): ReactNode => <>{specs.map((a) => <ActionButton key={a.key} a={{ ...a, cls }} />)}</>,
   };
 }
 
@@ -123,9 +233,20 @@ export function changeButtons(parts: ChangeParts, { slug, open }: { slug: string
     const p = parts.preview;
     out.tryIt = { label: translate('project:topic.status.action.tryIt'), act: 'swapToStagingForSession', run: () => call('swapToStagingForSession', [p.sessionId, p.url]) };
   }
+  if (parts.propose) out.propose = specButton([parts.propose]);
+  if (parts.rerun && parts.rerun.length) out.rerun = specButton(parts.rerun);
+  if (parts.tryAgain) out.tryAgain = specButton([parts.tryAgain]);
   if (parts.fixSpec) {
     const fix = parts.fixSpec;
-    out.fix = { label: translate('project:topic.change.gate.fix'), run: () => askFix(fix) };
+    const label = translate('project:topic.change.gate.fix');
+    // The Testing card's own Fix it, with its `data-change-fix-checks`, which
+    // the declared checks and the vote panel's Fix it carried.
+    out.fix = {
+      label,
+      render: (cls: string): ReactNode => (
+        <button type="button" className={cls} data-change-fix-checks={fix.changeId} onClick={() => askFix(fix)}>{label}</button>
+      ),
+    };
   }
   if (slug) out.openChange = { label: translate('project:topic.status.action.openChange'), href: changeHref(slug, parts.id, parts.number) };
   if (parts.openApp?.act) {

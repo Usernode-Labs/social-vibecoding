@@ -16,13 +16,18 @@
  * it (`StatusButtons`): the card never decides what a press does.
  *
  * THE SHORTCUT. The head card stays pinned while the thread scrolls. Once the
- * card's main button has scrolled out of view (and, for a vote, the vote
- * panel's too), the head draws one small filled button named after it, with
- * a down arrow ("Build it ↓"). It does not act: it brings the card, or the
- * vote panel if that is nearer, back into view and moves focus to its button.
+ * card's main button has scrolled out of view, the head draws one small
+ * filled button named after it, with a down arrow ("Build it ↓"). It does not
+ * act: it brings the card back into view and moves focus to its button.
  * Where the card is is read by an IntersectionObserver over the scroller,
  * less the head over its top and the reply box over its foot; a browser
  * without one draws no shortcut.
+ *
+ * ONE PLACE TO VOTE (10 Dec 2026, the follow-up to #7620). A change's page
+ * drew its old vote panel under the summary as well (headline, facts,
+ * Preview and Vote): two places to vote. Wherever this card speaks for a
+ * change it is the only one, so the panel is gone there, and what it said
+ * that the card's own words do not is the card's `detail` line.
  */
 
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
@@ -35,7 +40,7 @@ import { reducedMotion } from '../../../lib/reduced-motion';
 import type { Phrase } from '../../../lib/work-state';
 import { StepLine } from '../../messages/thread-changes';
 import { useCachedCommunity } from '../workshop/community-card';
-import { showShortcut, shortcutTarget, type StatusActionId, type StatusIcon, type StatusView } from './status-card-model';
+import { showShortcut, type StatusActionId, type StatusIcon, type StatusView } from './status-card-model';
 
 /** One of the card's buttons, as the page hands it in. */
 export interface StatusButton {
@@ -108,6 +113,7 @@ export function StatusCard({ view, buttons, note = null }: { view: StatusView; b
             {view.fact ? <span className="dev-status-fact">{say(view.fact)}</span> : null}
           </p>
           {view.sentence ? <p className="dev-status-sentence">{say(view.sentence)}</p> : null}
+          {view.detail ? <p className="dev-status-detail" data-status-detail="">{view.detail}</p> : null}
         </div>
       </div>
       {view.steps ? (
@@ -157,11 +163,6 @@ export function joinButton(slug: string, label: string): StatusButton {
 
 // ── The shortcut in the pinned head ──────────────────────────────────────
 
-interface Seen {
-  card: boolean | null;
-  vote: boolean | null;
-}
-
 /** The thread page a node is in, and its scroller. */
 function pageOf(node: Element | null): { page: HTMLElement; scroller: HTMLElement } | null {
   const page = node?.closest<HTMLElement>('.dev-request') || null;
@@ -169,8 +170,8 @@ function pageOf(node: Element | null): { page: HTMLElement; scroller: HTMLElemen
   return page && scroller ? { page, scroller } : null;
 }
 
-/** The card's main button (else the card), and the vote panel's vote button, on one page. */
-function targetsOf(page: HTMLElement): { card: HTMLElement | null; vote: HTMLElement | null } {
+/** The card's main button, else the card, on one page. */
+function targetOf(page: HTMLElement): HTMLElement | null {
   const card = page.querySelector<HTMLElement>('#gc-thread-status .dev-status-card');
   const marked = card?.querySelector<HTMLElement>('[data-status-primary]') || null;
   // A button drawn by its own owner (the vote picker's Approve) sits in a
@@ -179,9 +180,7 @@ function targetsOf(page: HTMLElement): { card: HTMLElement | null; vote: HTMLEle
   const primary = marked?.classList.contains('contents')
     ? marked.querySelector<HTMLElement>('button, a[href]') || null
     : marked;
-  // The change's vote panel: its foot's vote button, in the card at the top.
-  const vote = page.querySelector<HTMLElement>('#gc-thread-head .dev-thread-foot-acts .dev-vote-btn');
-  return { card: primary || card, vote };
+  return primary || card;
 }
 
 /**
@@ -198,14 +197,14 @@ function marginsOf(page: HTMLElement, scroller: HTMLElement): string {
 }
 
 /**
- * Whether the card's main button and the vote panel are on screen, read
- * from a node in the head. `key` names what is drawn (the state and its main
- * button), so the observer is set up again when the card's button changes.
+ * Whether the card's main button is on screen, read from a node in the
+ * head. `key` names what is drawn (the state and its main button), so the
+ * observer is set up again when the card's button changes.
  */
-function useSeen(slot: RefObject<HTMLElement | null>, key: string, active: boolean): Seen {
-  const [seen, setSeen] = useState<Seen>({ card: null, vote: null });
+function useSeen(slot: RefObject<HTMLElement | null>, key: string, active: boolean): boolean | null {
+  const [seen, setSeen] = useState<boolean | null>(null);
   useEffect(() => {
-    setSeen({ card: null, vote: null });
+    setSeen(null);
     const where = active ? pageOf(slot.current) : null;
     if (!where || typeof IntersectionObserver !== 'function') return undefined;
     const { page, scroller } = where;
@@ -213,22 +212,14 @@ function useSeen(slot: RefObject<HTMLElement | null>, key: string, active: boole
     let frame = 0;
     const watch = () => {
       io?.disconnect();
-      const { card, vote } = targetsOf(page);
-      if (!card) { setSeen({ card: null, vote: null }); return; }
+      const card = targetOf(page);
+      if (!card) { setSeen(null); return; }
       io = new IntersectionObserver((entries) => {
-        setSeen((was) => {
-          let next = was;
-          for (const entry of entries) {
-            const on = entry.isIntersecting && entry.intersectionRatio >= 0.5;
-            if (entry.target === card) next = { ...next, card: on };
-            else if (entry.target === vote) next = { ...next, vote: on };
-          }
-          return next.card === was.card && next.vote === was.vote ? was : next;
-        });
+        for (const entry of entries) {
+          if (entry.target === card) setSeen(entry.isIntersecting && entry.intersectionRatio >= 0.5);
+        }
       }, { root: scroller, rootMargin: marginsOf(page, scroller), threshold: [0, 0.5, 1] });
       io.observe(card);
-      if (vote) io.observe(vote);
-      else setSeen((was) => (was.vote === false ? was : { ...was, vote: false }));
     };
     // After the card's own portal has landed.
     frame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(watch) : 0;
@@ -246,34 +237,16 @@ function useSeen(slot: RefObject<HTMLElement | null>, key: string, active: boole
   return seen;
 }
 
-/** The distance from the part of the scroller on screen to a node, in pixels. */
-function distance(node: HTMLElement | null, scroller: HTMLElement): number | null {
-  if (!node) return null;
-  const view = scroller.getBoundingClientRect();
-  const r = node.getBoundingClientRect();
-  if (r.bottom < view.top) return view.top - r.bottom;
-  if (r.top > view.bottom) return r.top - view.bottom;
-  return 0;
-}
-
-/**
- * Bring the card, or the vote panel when that is nearer, into view, and
- * move focus to its button.
- */
-export function goToStatus(from: Element | null, primary: StatusActionId | null): void {
+/** Bring the card into view and move focus to its main button. */
+export function goToStatus(from: Element | null): void {
   const where = pageOf(from);
   if (!where) return;
-  const { card, vote } = targetsOf(where.page);
-  const target = shortcutTarget(primary, {
-    toCard: distance(card, where.scroller) ?? Number.POSITIVE_INFINITY,
-    toVote: distance(vote, where.scroller),
-  });
-  const node = target === 'vote' ? vote : card;
+  const node = targetOf(where.page);
   if (!node) return;
   // The card's host, whose foot clears the reply box the thread runs on
   // under, so the card lands whole over the box.
-  const into = target === 'vote' ? node : (node.closest<HTMLElement>('#gc-thread-status') || node);
-  into.scrollIntoView?.({ block: target === 'vote' ? 'center' : 'end', behavior: reducedMotion() ? 'auto' : 'smooth' });
+  const into = node.closest<HTMLElement>('#gc-thread-status') || node;
+  into.scrollIntoView?.({ block: 'end', behavior: reducedMotion() ? 'auto' : 'smooth' });
   node.focus?.({ preventScroll: true });
 }
 
@@ -292,7 +265,7 @@ export function StatusShortcut({ primary, label, stateKey }: {
   const t = useMessages('project');
   const slot = useRef<HTMLSpanElement>(null);
   const seen = useSeen(slot, `${stateKey}:${primary || ''}`, !!primary);
-  const show = showShortcut({ primary, cardSeen: seen.card, voteSeen: seen.vote });
+  const show = showShortcut({ primary, cardSeen: seen });
   return (
     <span ref={slot} className="contents" data-status-jump-slot="">
       {show ? (
@@ -302,7 +275,7 @@ export function StatusShortcut({ primary, label, stateKey }: {
           data-status-jump={primary || ''}
           aria-label={t('project:topic.status.shortcut', { action: label })}
           title={t('project:topic.status.shortcut', { action: label })}
-          onClick={(event) => goToStatus(event.currentTarget, primary)}
+          onClick={(event) => goToStatus(event.currentTarget)}
         >
           <span className="dev-status-jump-words">{label}</span>
           <ArrowUpIcon className="dev-status-jump-arrow rotate-180" aria-hidden="true" />

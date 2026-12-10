@@ -72,11 +72,13 @@ import { Skeleton, SkeletonGroup } from '@/components/ui/skeleton';
 import { ActionButton, ChangeTag, VoteButton } from '../card/dev-card';
 import type { Standing } from '../../../lib/work-state';
 import type { ActionSpec, DevCardModel } from '../card/model';
-import { ChangeFoot, ChangeGates, PreviousShotsLine, ShotsCard , headPill, phaseOf } from './change-head';
+import { ChangeFoot, ChangeGates, PreviousShotsLine, ShotsCard , headPill, phaseOf, panelDetail } from './change-head';
 import { ballotHeadline, fixStanding } from './card-model';
 import { StepLayer, ThreadCardContext, ThreadFoot , NoPicture } from './thread-card';
 import { closeStep, openStep, publishLead, publishParts, useOpenStep } from './step-store';
 import { changePartsOf } from './status-parts';
+import { releaseSentence } from '../../../lib/release-eta';
+import { useReleaseNow } from '../../../lib/use-release-now';
 import { dotLine } from './topic-page';
 import { changeDetailAsk, mergeChangePatch } from './change-detail-refresh';
 import type { ChangeThreadView, TopicBody } from './model';
@@ -88,7 +90,7 @@ import { holdVotesInView, onVotesAsked, takeVotesInView } from './votes-in-view'
 import { openShotsDetail } from './shots-detail';
 import { pageSlug } from './thread-items';
 import { useThreadMenu } from './thread-menu';
-import { WorkWithBotButton } from './work-with-bot';
+import { WorkWithBotButton, useWorkWithBotRow } from './work-with-bot';
 import {
   alsoCloses,
   ballotOf,
@@ -521,7 +523,7 @@ function ShotsPair({ id, number, s }: {
  * address, a vote's card or notification) know only its id, so this
  * section, which has its state, is where that is decided.
  */
-function useInView(id: number, ready: boolean, box: RefObject<HTMLElement | null>, settled = false, target = '[data-change-gate="votes"]'): void {
+function useInView(id: number, ready: boolean, box: RefObject<HTMLElement | null>, settled = false, target = '[data-change-gate="votes"]', carded = false): void {
   useEffect(() => {
     if (!ready) return undefined;
     let release: (() => void) | null = null;
@@ -530,7 +532,10 @@ function useInView(id: number, ready: boolean, box: RefObject<HTMLElement | null
       const el = box.current;
       // A lone change under the card look votes from its foot; its Votes
       // card is in the layer (./thread-card.tsx), put away until opened.
-      const card = el ? (el.querySelector<HTMLElement>('.dev-thread-foot') || el.querySelector<HTMLElement>(target) || el) : null;
+      // 10 Dec 2026: the request's one change votes from the status card
+      // over the reply box (`carded`), found from the section's own page.
+      const status = carded ? el?.closest('.dev-request')?.querySelector<HTMLElement>('#gc-thread-status .dev-status-card') || null : null;
+      const card = el ? (status || el.querySelector<HTMLElement>('.dev-thread-foot') || el.querySelector<HTMLElement>(target) || el) : null;
       if (!card || !takeVotesInView(id)) return;
       release?.();
       release = holdVotesInView(card);
@@ -538,7 +543,7 @@ function useInView(id: number, ready: boolean, box: RefObject<HTMLElement | null
     show();
     const off = onVotesAsked(show);
     return () => { off(); release?.(); };
-  }, [id, ready, settled, target]);
+  }, [id, ready, settled, target, carded]);
 }
 
 /** "#6159, #6210, #6212, and 6 more": the numbers, as the language lists them. */
@@ -760,9 +765,15 @@ function LookFacts({ v }: { v: ChangeThreadView }): ReactNode {
   );
 }
 
-function ChangeBody({ item, view, plan = null, ballot = false, request, tail = null, covered = false, look = false, row = null }: {
+function ChangeBody({ item, view, plan = null, ballot = false, request, tail = null, covered = false, look = false, row = null, carded = false }: {
   /** Opened from its row in a ballot (the card look's Look): its summary, two facts and its picture. */
   look?: boolean;
+  /**
+   * 10 Dec 2026: the request's status card over the reply box speaks for this
+   * change (its one change): the card is the one place to vote, so the
+   * change draws no vote panel (foot) of its own.
+   */
+  carded?: boolean;
   /** The request's own stored row, for the foot of its one change (./change-head.tsx ChangeFoot). */
   row?: Standing | null;
   item: ThreadItem; view: ChangeView | null; plan?: RequestSpecCard | null; ballot?: boolean; request: number;
@@ -799,7 +810,7 @@ function ChangeBody({ item, view, plan = null, ballot = false, request, tail = n
       {/* On its own under the request's card, its foot says where it stands;
           the pair below is then the content of the layer the timeline's
           steps open (change-head.tsx ChangeGates). */}
-      {lone && view && item.state !== 'underway' && hasCards(item)
+      {lone && !carded && view && item.state !== 'underway' && hasCards(item)
         ? <ChangeFoot id={item.id} card={view.card} v={view.v} page={thread.page} tail={tail} row={row} /> : null}
       {item.state === 'underway' || !hasCards(item) ? (
         propose.can ? (
@@ -851,13 +862,16 @@ function ChangeBlock({ item, plan = null, request, onChanged, sole = false }: {
   const box = useRef<HTMLDivElement>(null);
   const propose = useProposeChange(item, onChanged);
   const thread = useContext(ThreadCardContext);
-  useInView(item.id, !!view || item.state === 'underway', box, item.state === 'merged');
   // Under the card look a change that is past being built has a foot, which
   // says where it stands and holds what there is to press.
   const footed = thread.card && !!view && item.state !== 'underway' && hasCards(item);
   // The request's one change tells the request's timeline where it stands
   // (./step-store.ts leadStore), so the timeline ends on this foot's phase.
   const leads = footed && sole;
+  // 10 Dec 2026: the request's status card speaks for it (./request-head.tsx
+  // `carded`), so it is voted on there and draws no vote panel here.
+  const carded = leads && thread.carded === item.id;
+  useInView(item.id, !!view || item.state === 'underway', box, item.state === 'merged', undefined, carded);
   // As text, so a re-read that changes nothing publishes nothing: the view
   // is a new object on every render, and the request's head re-renders on
   // each publish.
@@ -884,26 +898,35 @@ function ChangeBlock({ item, plan = null, request, onChanged, sole = false }: {
   // 10 Dec 2026: and what the request's status card offers for it (its
   // vote, its preview, Fix it: ./status-parts.tsx), as text for the same
   // reason.
-  const partsText = leads && view ? JSON.stringify(changePartsOf(item.id, view.card, view.v, item.number ?? view.v.number ?? null)) : '';
+  // The vote panel's facts ride with them, for the card's detail line
+  // (./change-head.tsx panelDetail), since the card is the one place to vote.
+  const releaseNow = useReleaseNow(view?.v.votes.release);
+  const partsText = leads && view ? JSON.stringify((() => {
+    const parts = changePartsOf(item.id, view.card, view.v, item.number ?? view.v.number ?? null);
+    const release = view.v.votes.release ? releaseSentence(view.v.votes.release, releaseNow) : null;
+    return { ...parts, detail: panelDetail(view.v, parts.phase, { myVote: parts.mine, release }) };
+  })()) : '';
   useEffect(() => { publishParts(thread.page, partsText ? JSON.parse(partsText) : null); }, [partsText, thread.page]);
   useEffect(() => () => publishParts(thread.page, null), [thread.page]);
   // 1 Nov 2026: ask about it, or sketch a revision, privately. #6392: the
   // words say so, and the bot building or fixing it leaves this out.
-  const workWithBot = (
-    <WorkWithBotButton
-      slug={pageSlug()}
-      number={item.number}
-      voting={!!view?.v.votes.facts?.length}
-      botAtWork={changeBotAtWork(item, view)}
-      instead={!!view?.v.testing?.fix?.inThread}
-    />
-  );
+  const privately = {
+    slug: pageSlug(),
+    number: item.number,
+    voting: !!view?.v.votes.facts?.length,
+    botAtWork: changeBotAtWork(item, view),
+    instead: !!view?.v.testing?.fix?.inThread,
+  };
+  // 10 Dec 2026: the request's one change, which its status card speaks
+  // for, has no vote panel: the same press is a row of the page's ⋯.
+  useWorkWithBotRow(carded ? thread.menu : null, privately);
+  const workWithBot = carded ? null : <WorkWithBotButton {...privately} />;
   return (
     <div ref={box} className="mt-3" data-thread-change={item.id} data-thread-change-state={item.state || ''}>
       <ChangeLine item={item} view={view} propose={propose} footed={footed} sole={thread.card && sole} />
-      {/* The request's one change: its foot says where the REQUEST stands
-          (the request's own row), as the timeline's last step does. */}
-      <ChangeBody item={item} view={view} plan={plan} request={request} tail={footed ? workWithBot : null} covered={thread.card && sole && !!thread.covers} row={sole ? thread.row || null : null} />
+      {/* The request's one change: the status card over the reply box says
+          where the REQUEST stands and is where it is voted on (10 Dec 2026). */}
+      <ChangeBody item={item} view={view} plan={plan} request={request} tail={footed ? workWithBot : null} covered={thread.card && sole && !!thread.covers} row={sole ? thread.row || null : null} carded={carded} />
       {footed ? null : workWithBot}
     </div>
   );

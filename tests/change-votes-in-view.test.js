@@ -127,10 +127,15 @@ test('the card is brought into view and held there while the page settles, until
 test('the change page takes its ask when it draws the Votes card, or hears one while it is up', () => {
   const head = read('frontend/src/features/dev-board/topic/change-head.tsx');
   assert.match(head, /import \{ holdVotesInView, onVotesAsked, takeVotesInView \} from '\.\/votes-in-view';/);
-  // Under the card look the vote is the card's foot (the Votes card is in
-  // the layer its step opens), so the foot is what is brought into view;
-  // under the frame's looks it is the Votes card as before.
-  assert.match(head, /const card = pair\.current\?\.closest\('\[data-thread-card\]'\)\?\.querySelector<HTMLElement>\('\.dev-thread-foot'\)\n\s+\|\| pair\.current\?\.querySelector<HTMLElement>\('\[data-change-gate="votes"\]'\);\n\s+if \(!card \|\| !takeVotesInView\(id\)\) return;/);
+  // 10 Dec 2026: the vote is the status card over the reply box, the one
+  // place to vote (the Votes card is in the layer its step opens), so the
+  // status card is what is brought into view, found from the pair's own
+  // page; under the frame's looks it is the Votes card as before.
+  assert.match(head, /const card = pair\.current\?\.closest\('\.dev-request'\)\?\.querySelector<HTMLElement>\('#gc-thread-status \.dev-status-card'\)\n\s+\|\| pair\.current\?\.querySelector<HTMLElement>\('\[data-change-gate="votes"\]'\);\n\s+if \(!card \|\| !takeVotesInView\(id\)\) return;/);
+  // A request's one change, which its status card speaks for, the same.
+  const changes = read('frontend/src/features/dev-board/topic/thread-changes.tsx');
+  assert.match(changes, /const status = carded \? el\?\.closest\('\.dev-request'\)\?\.querySelector<HTMLElement>\('#gc-thread-status \.dev-status-card'\) \|\| null : null;/);
+  assert.match(changes, /useInView\(item\.id, !!view \|\| item\.state === 'underway', box, item\.state === 'merged', undefined, carded\);/);
   assert.match(head, /const off = onVotesAsked\(show\);\n\s+return \(\) => \{ off\(\); release\?\.\(\); \};\n\s+\}, \[id\]\);/);
   assert.match(head, /<ChangeGates ref=\{pair\} id=\{id\} card=\{card\} v=\{v\} \/>/);
   assert.match(head, /<div\s+ref=\{setPair\}\s+className="dev-change-pair"/, 'the pair the ref is on leads with Votes');
