@@ -415,6 +415,10 @@ const App = {
     // needs the popstate/hashchange wiring too (auth screens are
     // hash-routed).
     App.bindEvents();
+    // An app's face changed (frontend/src/lib/app-face.ts): the router's own
+    // records take it too. The bundle has run by now (a module script runs
+    // before DOMContentLoaded), so its bridge is there.
+    App._subscribeAppFace();
 
     // The side panel's document draws no chrome. head.html's class hid the
     // header and the bar before the first paint (public/css/app.css); this
@@ -3780,6 +3784,8 @@ const App = {
     // is the mounted one, so calling both is free.
     if (window.AdminConsole?.isOpen?.()) AdminConsole.loadStagingReap?.();
     App.loadVersion();
+    // A face push missed while the socket was down (app-face.ts).
+    App._refreshAppFaces();
     // #4177: everything that registered with live reads re-reads what it
     // shows — a change's page (topic-head.tsx's ChangeDetail), its vote
     // rosters, every loaded chat stream. The lines above are the screens not
@@ -4065,45 +4071,16 @@ const App = {
   },
 
   handleAppUpdate(data) {
-    if (data.action === 'renamed') {
-      // Update home card (if visible) and header (if we're on this app).
-      const card = document.querySelector(`.app-card[data-slug="${data.slug}"]`);
-      if (card) {
-        const nameEl = card.querySelector('.font-medium');
-        if (nameEl) nameEl.textContent = data.newName;
-        // Only letter-fallback tiles track the name; a custom icon
-        // (emoji/image from dapp.json) must not be clobbered by a rename.
-        const avatar = card.querySelector('[data-icon]') || card.querySelector('div.rounded-xl');
-        if (avatar && (avatar.dataset?.icon || 'letter') === 'letter') {
-          avatar.textContent = (data.newName || '?').charAt(0).toUpperCase();
-        }
-      }
-      if (App.currentApp === data.slug) {
-        App.setHeaderTitle(data.newName);
-        if (typeof AppView !== 'undefined' && AppView.applyRename) {
-          AppView.applyRename(data.newName);
-        }
-      }
-    } else if (data.action === 'illustration_changed') {
-      // #2086: a featured-illustration proposal was voted in (or admin
-      // applied). The editor used to patch these caches itself the moment
-      // it saved; the vote apply is what changes the app now, so every
-      // open client patches them from the broadcast instead.
-      if (typeof Home !== 'undefined' && Array.isArray(Home._apps)) {
-        const cached = Home._apps.find((a) => a.slug === data.slug);
-        if (cached) cached.featured_illustration = data.illustration || null;
-        if (Home.render) Home.render();
-      }
-      if (App.currentApp === data.slug && typeof AppView !== 'undefined' && AppView.appData) {
-        AppView.appData.featured_illustration = data.illustration || null;
-      }
-    } else if (data.action === 'icon_changed') {
-      // A deploy reconciled this app's dapp.json icon block (emoji /
-      // image / cleared back to the letter). Patch the mounted home
-      // tile in place — no full Home.load().
-      if (typeof Home !== 'undefined' && Home.updateAppCardIcon) {
-        Home.updateAppCardIcon(data.slug, data.iconEmoji, data.iconUrl);
-      }
+    if (data.action === 'renamed' || data.action === 'icon_changed' || data.action === 'illustration_changed') {
+      // An app's FACE changed: its name (a vote, or a deploy's dapp.json
+      // `name`), its icon and colour (a deploy's dapp.json `icon`), or its
+      // card picture (#2086). One call tells every place that keeps a copy,
+      // here and in the bundle (frontend/src/lib/app-face.ts): the open
+      // project's header, hero and colour, the Resume strip, the sidebar and
+      // the switcher, Home, Messages. It used to patch Home's tile alone, so
+      // an owner on the project's hub kept the old letter tile and colour
+      // until they left, and the Resume strip kept it after (10 Dec 2026).
+      App._applyAppFaceUpdate(data);
     } else if (data.action === 'lock_changed') {
       // The admin-gated change lock flipped on this app (see
       // POST /api/apps/:slug/lock in routes/apps.js). Refresh the
@@ -6558,6 +6535,105 @@ const App = {
       icon_color: known.iconColor || null,
       self_hosted: !!known.selfHosted,
     };
+  },
+
+  // ── An app's face (frontend/src/lib/app-face.ts) ──────────────────────
+  //
+  // The router keeps two copies of an app's face of its own: the record the
+  // app view loaded (AppView.appData), which the page and its later reads
+  // draw from, and the running app's capture (`_runningApp`), which is what
+  // gets parked when you leave it. Both take a new face the moment it is
+  // heard, so leaving an app parks its new icon rather than the one captured
+  // on the way in. Every other copy subscribes in the bundle.
+  _appFaceSubscribed: false,
+  _subscribeAppFace() {
+    if (App._appFaceSubscribed) return true;
+    const bridge = window.UsernodeReact?.appFace;
+    if (!bridge || typeof bridge.subscribe !== 'function') return false;
+    bridge.subscribe(App._onAppFace);
+    App._appFaceSubscribed = true;
+    return true;
+  },
+
+  // The face push (`app_update`: renamed, icon_changed, illustration_changed).
+  _applyAppFaceUpdate(data) {
+    App._subscribeAppFace();
+    try {
+      window.UsernodeReact?.appFace?.applyUpdate?.(data);
+    } catch (err) {
+      console.warn('[app] an app face update failed', err);
+    }
+  },
+
+  // The raw image id an `/app-icons/<id>` address names, or null.
+  _appIconIdOf(url) {
+    const m = typeof url === 'string' ? /^\/app-icons\/([^/?#]+)$/.exec(url) : null;
+    return m ? m[1] : null;
+  },
+
+  _onAppFace(patch, source) {
+    if (!patch || !patch.slug) return;
+    const view = typeof AppView !== 'undefined' ? AppView : null;
+    const rec = view && view.appData && view.appData.slug === patch.slug ? view.appData : null;
+    if (rec) {
+      if (patch.iconUrl !== undefined) {
+        rec.icon_url = patch.iconUrl || null;
+        if ('icon_image_id' in rec) rec.icon_image_id = App._appIconIdOf(patch.iconUrl);
+      }
+      if (patch.iconEmoji !== undefined) rec.icon_emoji = patch.iconEmoji || null;
+      if (patch.iconColor !== undefined) rec.icon_color = patch.iconColor || null;
+      if (patch.featuredIllustration !== undefined) rec.featured_illustration = patch.featuredIllustration || null;
+    }
+    const running = App._runningApp;
+    if (running && running.slug === patch.slug) {
+      App._runningApp = {
+        ...running,
+        ...(patch.name ? { name: patch.name } : {}),
+        ...(patch.iconUrl !== undefined ? { iconUrl: patch.iconUrl || null } : {}),
+        ...(patch.iconEmoji !== undefined ? { iconEmoji: patch.iconEmoji || null } : {}),
+      };
+    }
+    if (!patch.name) return;
+    // A rename the server announced, on the app on screen: the header says
+    // it, and the board re-reads what it names (AppView.applyRename).
+    if (source === 'push' && App.currentApp === patch.slug) {
+      App.setHeaderTitle(patch.name);
+      if (view && view.applyRename) view.applyRename(patch.name);
+      return;
+    }
+    if (rec) rec.name = patch.name;
+  },
+
+  // A face push missed while the socket was down or the tab was asleep stays
+  // missed. On a reconnect, and on coming back to the tab (at most once every
+  // FOREGROUND_STALE_MS, with the board's own re-read), the records of the
+  // two apps whose faces stand on screen are read again: the open one's and
+  // the one in the Resume strip. An answer the SERVER gave reaches every
+  // copy (app-face.ts applyAppRecord); the worker's saved copy, which is
+  // what answers on a link too slow to wait for, is never taken for one.
+  // The same address the app view reads, so the answer also replaces the
+  // copy the worker keeps of it.
+  _refreshAppFaces() {
+    try {
+      if (!App.user || typeof fetch !== 'function') return;
+      if (window.Offline && Offline.isOffline && Offline.isOffline()) return;
+      const bridge = window.UsernodeReact?.appFace;
+      if (!bridge || typeof bridge.applyRecord !== 'function') return;
+      const slugs = new Set();
+      if (App.currentApp) slugs.add(App.currentApp);
+      const parked = window.UsernodeReact?.nav?.parked?.();
+      if (parked && parked.slug) slugs.add(parked.slug);
+      for (const slug of slugs) {
+        const changed = typeof bridge.changed === 'function' && bridge.changed(slug);
+        const url = `/api/apps/${encodeURIComponent(slug)}?manifest=summary`;
+        (changed ? fetch(url, { cache: 'no-store' }) : fetch(url)).then(async (res) => {
+          if (!res || !res.ok) return;
+          if (res.headers && typeof res.headers.get === 'function' && res.headers.get('sw-cached-at')) return;
+          const body = await res.json().catch(() => null);
+          if (body && body.app && body.app.slug === slug) bridge.applyRecord(body.app);
+        }).catch(() => { /* the next reconnect asks again */ });
+      }
+    } catch (_) { /* bare sandboxes */ }
   },
 
   // ── #workshop — the app Workshop you left (#2776) ───────────────────
@@ -9820,6 +9896,8 @@ App._foregroundResync = () => {
       try { AppView.refreshDevData('all'); } catch { /* bare sandboxes */ }
     }
     try { App._resyncVoteSnapshot(); } catch { /* bare sandboxes */ }
+    // …and a face push missed while it was asleep (App._refreshAppFaces).
+    App._refreshAppFaces();
   }
 };
 // Guarded: app.js is loaded into bare vm sandboxes by several unit tests,
