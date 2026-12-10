@@ -775,6 +775,11 @@
       "id": "user-invalid",
       "sha256": "9f96c62f531528a4ff3715effe297da4dee731d4fa90011e8d7de6ef6bc4af99",
       "schemaSha256": "90433e33507c13249ffbfcf27ffe2b1feb594fa4144d8a771f1dd6a87f63aaef"
+    },
+    {
+      "id": "homeroom-bot-reply-style",
+      "sha256": "38752e52fff6301980864eca1277c44e7de6fe0c20145c861d8595cdd2ddec81",
+      "schemaSha256": "7a67ae5bef060a41f9cfe33681d4ec622511fc9d50a93e83c4b6f75597a9c74d"
     }
   ]
 }
