@@ -314,7 +314,7 @@ test('a change gets the quiet version: under its cards, on its request\'s page a
   assert.match(changes, /const workWithBot = \(\s*<WorkWithBotButton\s+slug=\{pageSlug\(\)\}\s+number=\{item\.number\}\s+voting=\{!!view\?\.v\.votes\.facts\?\.length\}\s+botAtWork=\{changeBotAtWork\(item, view\)\}\s+instead=\{!!view\?\.v\.testing\?\.fix\?\.inThread\}\s*\/>\s*\);/);
   // Under the card look a change with a foot carries it at the foot's end,
   // inside the band; otherwise it is the last thing in the change's section.
-  assert.match(changes, /<ChangeBody item=\{item\} view=\{view\} plan=\{plan\} request=\{request\} tail=\{footed \? workWithBot : null\} covered=\{thread\.card && sole && !!thread\.covers\} row=\{sole \? thread\.row \|\| null : null\}\s+mirror=\{thread\.card && sole \? thread\.next \|\| null : null\} \/>\s*\{footed \? null : workWithBot\}/);
+  assert.match(changes, /<ChangeBody item=\{item\} view=\{view\} plan=\{plan\} request=\{request\} tail=\{footed \? workWithBot : null\} covered=\{thread\.card && sole && !!thread\.covers\} row=\{sole \? thread\.row \|\| null : null\} \/>\s*\{footed \? null : workWithBot\}/);
   // `botAtWork` is the bot still building it, or fixing or about to fix its
   // failing checks; a fix it handed back, stopped or found to be the
   // platform's is not the bot at work.
@@ -325,7 +325,7 @@ test('a change gets the quiet version: under its cards, on its request\'s page a
   assert.match(page, /const workWithBot = \(\s*<WorkWithBotButton\s+slug=\{slug\}\s+number=\{v\.number\}\s+voting=\{!!v\.votes\.facts\?\.length\}\s+botAtWork=\{v\.testing\.botFix === 'fixing' \|\| v\.testing\.botFix === 'queued'\}\s+instead=\{!!v\.testing\.fix\?\.inThread\}\s*\/>\s*\);/,
     'the change page\'s own, with the same two signals');
   // In the foot (thread-card.test.js), the card's last thing, and nowhere else.
-  assert.match(page, /<ChangeFoot id=\{id\} card=\{card\} v=\{v\} page=\{page\} tail=\{workWithBot\} float \/>/);
+  assert.match(page, /<ChangeFoot id=\{id\} card=\{card\} v=\{v\} page=\{page\} tail=\{workWithBot\} \/>/);
   assert.doesNotMatch(page, /[^=]\{workWithBot\}/);
 });
 
