@@ -481,8 +481,9 @@ test('the story keeps the landing bar', () => {
 // band across the top, and the header's row moves up into it. The bar stays
 // 28px of controls and keeps its rounded foot; what changes is padding, from
 // one rule for BOTH bars, so the two shells cannot drift apart there either.
-// Its height below becomes whichever is taller, the band or the ordinary
-// 52px, so nothing on the screen jumps.
+// Since 10 Dec 2026 (the opened Duo, whose tray is a pill in the band's right
+// corner) the bar is the phone's own 48px bar at the top of the band, beside
+// the pill, and what is below it starts at its foot.
 test('#6070: the Duo\'s top band lays both bars into the band, in parity', () => {
   const start = css.indexOf('THE TOP BAND — iPhone Duo');
   const end = css.indexOf('/* ── #platform-parked — the app you left', start);
@@ -491,24 +492,19 @@ test('#6070: the Duo\'s top band lays both bars into the band, in parity', () =>
 
   // ONE rule, both bars: the same padding pair as each other, whatever the
   // band turns out to be. A rule written for one bar and not the other is
-  // the parity break this file exists for.
-  const bars = block.match(/html\[data-top-band\] :is\(#platform-header, #landing-header\)\.un-safe-top-extend,[^{]*\{([^}]*)\}/);
+  // the parity break this file exists for. It is the phone bar's own rule
+  // (doubled ids under body:has()) with the band added, so it outranks it.
+  const bars = block.match(/html:root\[data-top-band\] body:has\(:is\(#platform-header, #landing-header\)\) :is\(#platform-header#platform-header, #landing-header#landing-header\)\.un-safe-top-extend \{([^}]*)\}/);
   assert.ok(bars, 'both bars take the band override from one rule');
-  // The 28px row sits on the clock's line, whose middle is 34px above the
-  // band's foot (1 Nov 2026): a 20px foot under the row and the rest of the
-  // band over it, so the bar is still exactly the band's height.
-  assert.match(bars[1], /padding-top: max\(0\.5rem, calc\(var\(--platform-band-h\) - 3rem\)\) !important;/,
-    'the inset leaves the top padding, the band less row and foot over the row, the 8px pad the floor (the #2305 rule is !important)');
-  assert.match(bars[1], /padding-bottom: 1\.25rem;/,
-    'a 20px foot under the row puts its middle on the clock\'s, and the bar\'s foot meets the band\'s foot');
-  assert.doesNotMatch(bars[1], /align-items: flex-start;/,
-    'the row is on the clock\'s line, not pinned to the band\'s top');
-  assert.match(bars[1], /padding-right: calc\(0\.5rem \+ 130px\);/,
+  assert.match(bars[1], /padding-top: 10px !important;/,
+    'the inset leaves the top padding: the phone bar\'s 10px over the row (its own rule is !important)');
+  assert.match(bars[1], /padding-bottom: 10px;/, 'and its 10px under the row: a 48px bar');
+  assert.match(bars[1], /padding-right: calc\(10px \+ var\(--platform-tray-right, 0px\)\);/,
     'the right group keeps clear of the clock and Wi-Fi pill, about 130px across the band\'s corner');
   assert.doesNotMatch(bars[1], /\bheight:/, 'the row still sets the height; no fixed box');
 
-  // Everything below is placed by this token, so it loses exactly what the
-  // band now covers: header-h plus the safe inset stays max(52px, band).
-  assert.match(block, /html\[data-top-band\] \{\s*--platform-header-h: max\(0px, calc\(3\.25rem - var\(--platform-band-h\)\)\);/,
+  // Everything below is placed by this token plus the safe inset, so it is
+  // the bar less the band: the two together are the bar's 48px.
+  assert.match(block, /html:root\[data-top-band\] \{\s*--platform-header-h: calc\(3rem - var\(--platform-band-h\)\);/,
     'the height below is re-derived from the band in the same block');
 });

@@ -113,6 +113,8 @@ const PLATFORM_NAME = 'Homeroom';
 
 export function HeaderTitle({ titleRef }: { titleRef: RefObject<HTMLDivElement | null> }) {
   const t = useMessages();
+  // The project's places are named in its own catalog (the App place's "App").
+  const tProject = useMessages('project');
   const { text, subtitle } = useStoreState(headerTitleStore);
   const { slug, tab, subTab, name, iconUrl, iconEmoji, selfHosted } = useStoreState(improveStore);
   const { screen } = useStoreState(navStore);
@@ -150,6 +152,12 @@ export function HeaderTitle({ titleRef }: { titleRef: RefObject<HTMLDivElement |
   // its title. Under 768px the name is the switcher, as it was.
   const sidebarRows = useSidebarRows();
   const communityPage = onWorkshop || onCard;
+  // THE APP PLACE (10 Dec 2026): the project's own app running in the frame
+  // is the first of its places (../dev-board/workshop/project-places.tsx,
+  // App above Hub), so the bar says it as the Hub and the Workshop say
+  // theirs: the project's name over "App". Not Homeroom's own community,
+  // which has no App place (the platform is its app).
+  const appPlace = inApp && tab === 'app' && !selfHosted && !!slug;
   // At every width (#3295): the Workshop draws no chip of its own any more.
   const appSwitch = communityPage && !sidebarRows;
   // Beside the sidebar, the community's name where the switcher would be.
@@ -267,6 +275,8 @@ export function HeaderTitle({ titleRef }: { titleRef: RefObject<HTMLDivElement |
             </span>
             {/* The place's name beside the sidebar too, for a look that names the page in this bar (app.css shows it; hidden everywhere else). */}
             {communityPage ? <HeaderPlaceName slug={slug} fallback={onCard ? 'workshop' : undefined} /> : null}
+            {/* The App place's name, drawn as the other places' (app.css shows it under the name from 768px and as the small tag on a phone). */}
+            {appPlace ? <span className="header-place-name" data-header-place="" aria-hidden="true">{tProject('project:places.bar.app')}</span> : null}
             {showSubtitle && !communityName ? (
               <span
                 id="header-subtitle"

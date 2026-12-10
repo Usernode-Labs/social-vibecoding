@@ -255,3 +255,41 @@ test('a place is trusted while its community\'s record is unread, and never a ch
     /pageUp && slug\s*\? livePlace\(slug, placed\.place\)[\s\S]{0,240}: keepPlace\(rememberedPlace\(\), slug \? cachedTopics\(slug\) : null\)/,
     'the drawer checks the page\'s own place too, and its fallback keeps only what the community has');
 });
+
+// ── THE OPENED iPHONE DUO (10 Dec 2026) ────────────────────────────────
+//
+// The App place (the project's own app running in the frame) drew Homeroom's
+// logotype and then, 260px in, the app's tile and name: a running app that
+// reports its tone kept the project's colour on the bar (#7525), but the
+// rules that put the project's name in the logotype's place read
+// `:not([data-app-tone])`. It is the Hub's and the Workshop's bar now: the
+// tile, the project's name over "App", no logotype.
+test('the App place says the project over "App", with no logotype, toned or not', () => {
+  const src = read('frontend/src/features/header/header-title.tsx');
+  assert.match(src, /const appPlace = inApp && tab === 'app' && !selfHosted && !!slug;/,
+    'only while the project\'s own app runs, and never on Homeroom\'s own community, which has no App place');
+  assert.match(src, /\{appPlace \? <span className="header-place-name" data-header-place="" aria-hidden="true">\{tProject\('project:places\.bar\.app'\)\}<\/span> : null\}/,
+    'drawn as the other places\' names, so app.css lays it out the same way');
+  const catalog = JSON.parse(read('frontend/locales/en/project.json'));
+  assert.equal(catalog['places.bar.app'].text, 'App');
+  const H = 'html:root\\[data-app-tone\\]\\[data-project-color\\] body:has\\(> #platform-tabs:not\\(\\.hidden\\):not\\(\\.platform-tabs-route-hidden\\)\\):not\\(:has\\(#admin-screen:not\\(\\.hidden\\)\\)\\):has\\(#app-view:not\\(\\.hidden\\)\\) #platform-header';
+  assert.match(CSS, new RegExp(`${H} \\.admin-header-home \\{ display: none; \\}`), 'no logotype over a toned app');
+  assert.match(CSS, new RegExp(`${H}#platform-header \\{ padding-inline-start: calc\\(var\\(--h-brand-x\\) - 16px \\+ 4px \\+ var\\(--platform-edge-inset-start, var\\(--platform-float-start, 0px\\)\\)\\); \\}`),
+    'the tile where the logotype stands, as on the Hub');
+});
+
+// The bar's row started past the open menu's whole width whatever the menu
+// was doing, so on Homeroom's own pages, which name no page in it, the back
+// disc stood on its own in the middle of the bar (All workshop threads with
+// the menu folded, the Duo held sideways). It follows the fold button and
+// the logotype now. And from 768px the bar's end clears the whole inset on
+// that side, the opened Duo's tray the page now runs under.
+test('the bar\'s back disc follows its logotype; its end clears the tray', () => {
+  const RAIL = 'html:root:is\\(:not\\(\\[data-app-tone\\]\\), \\[data-project-color\\]\\) body:has\\(> #platform-tabs:not\\(\\.hidden\\):not\\(\\.platform-tabs-route-hidden\\)\\):not\\(:has\\(#admin-screen:not\\(\\.hidden\\)\\)\\)';
+  assert.match(CSS, new RegExp(`${RAIL}:not\\(:has\\(#app-view:not\\(\\.hidden\\)\\)\\) #platform-header#platform-header \\{\\s*padding-inline-start: calc\\(var\\(--h-brand-x\\) \\+ 92px \\+ 16px \\+ var\\(--platform-edge-inset-start, var\\(--platform-float-start, 0px\\)\\)\\);`),
+    'the logotype\'s word (92px of its 106px box) and the bar\'s 16px gap, the menu open or folded');
+  assert.match(CSS, new RegExp(`${RAIL} #platform-header#platform-header \\{\\s*padding-inline-end: calc\\(24px \\+ var\\(--platform-edge-inset-end, var\\(--platform-float-end, 0px\\)\\)\\);`),
+    'the bell and the menu stand in by the whole inset at the bar\'s end');
+  assert.match(CSS, /\nhtml\[dir="rtl"\] body \{\n  --platform-tray-start: var\(--platform-tray-right\);\n  --platform-tray-end: var\(--platform-tray-left\);\n  --platform-float-start: var\(--platform-float-right\);\n  --platform-float-end: var\(--platform-float-left\);/,
+    'in reading order, so Arabic mirrors it');
+});

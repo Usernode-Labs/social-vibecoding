@@ -276,9 +276,13 @@ const appRef = (slug) => {
   const a = appBySlug(slug);
   return { slug, name: a.name, icon_url: null, icon_emoji: a.icon_emoji };
 };
+// `work` is the row's standing (frontend/src/lib/work-state.ts WorkState),
+// which the lists read for every row: without it the Communities page and
+// All workshop threads threw on `work.line` and drew nothing.
 const workItem = (threadId, number, kind, title, slug, what, minutes, extra = {}) => ({
   threadId, number, kind, title, app: appRef(slug), change: null,
-  href: `#app/${slug}/dev/issues/${number}`, group: slug, what, at: ago(minutes), ...extra,
+  href: `#app/${slug}/dev/issues/${number}`, group: slug, what, at: ago(minutes),
+  work: { stage: 'review', line: null }, ...extra,
 });
 
 const AI_WORK = {

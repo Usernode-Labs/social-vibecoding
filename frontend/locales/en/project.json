@@ -5931,6 +5931,10 @@
     "text": "Workshop",
     "description": "Title of the bar at the top of a project's page while its Workshop (or the All items page under it) is on show: names the place you are on. A noun, the name of the place."
   },
+  "places.bar.app": {
+    "text": "App",
+    "description": "Shown in the top bar under the project's name while the project's own app is running (its App place, the first of the project's places): names the place you are on, as Hub and Workshop do. A noun: the app the project builds."
+  },
   "places.bar.button": {
     "text": "{{project}}'s places",
     "description": "Accessible name of the button on the bar at the top of a project's page that opens the list of the project's places (its Hub, Needs you, Workshop and channels). {{project}} is the project's name."

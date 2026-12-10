@@ -9252,6 +9252,14 @@ html:root #dev-workshop .dev-ws[data-ws-tab="bot"] [data-ws-bot-slots-body] > .u
     border-radius: var(--wip-card-radius);
     box-shadow: var(--wip-card-shadow);
   }
+  /* A RUNNING APP STAYS BESIDE THE OPENED DUO'S TRAY (10 Dec 2026). From
+     768px the page runs under the tray (THE PAGE'S SIDES AND THE TRAY), but
+     an app is drawn in a frame that is handed no insets, so its own bar's
+     last button would sit under the clock: the app's card keeps the tray's
+     width clear at its end, as does the app with the whole window (the bar
+     hidden). 0 everywhere else. */
+  html:root body:not(:has(#platform-header.hidden)) #app-frame-host { margin-inline-end: calc(var(--wip-gutter) + var(--platform-tray-end, 0px)); }
+  html:root body:has(#platform-header.hidden) #app-frame-host { margin-inline-end: var(--platform-tray-end, 0px); }
 }
 
 /* ── A place's name is in the top bar ───────────────────────── */
@@ -10757,6 +10765,11 @@ html:root :is(#home-new-project-top, #communities-new-top) {
   font-weight: var(--wip-btn-weight);
   box-shadow: var(--wip-btn-edge);
 }
+/* It ends the page's first row at the screen's end, under the opened Duo's
+   tray where the page runs under it (THE PAGE'S SIDES AND THE TRAY): it
+   steps in by the tray, and the search field beside it gives up the room.
+   0 everywhere else. */
+html:root :is(#home-new-project-top, #communities-new-top) { margin-inline-end: var(--platform-tray-end, 0px); }
 html:root :is(#home-new-project-top, #communities-new-top):hover { background: var(--wip-btn-1-hover); transform: none; }
 html:root :is(#home-new-project-top, #communities-new-top):active {
   box-shadow: none;
@@ -11746,6 +11759,17 @@ html:root #settings-profile-card .settings-profile-camera svg { width: 1.125rem;
 html:root:not(.in-side-panel) body .gc-tab-body:not(:has(> .gc-spec-side-panel-open)) #dev-topic-thread:not(.dev-ws-side-page) .dev-request,
 html:root:not(.in-side-panel) body .gc-tab-body:not(:has(> .gc-spec-side-panel-open)) #dev-topic-thread:not(.dev-ws-side-page) .dev-request:has(.dev-request-rail:not(:empty)) { max-width: none; margin-inline: 0; padding-inline: var(--wip-gutter); }
 html:root:not(.in-side-panel) body .gc-tab-body:not(:has(> .gc-spec-side-panel-open)) #dev-topic-thread:not(.dev-ws-side-page) .dev-request:has(#gc-thread-head:empty) .dev-request-sheet { background: none; border-top-color: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+/* A REQUEST'S OR A CHANGE'S PAGE KEEPS 16PX EACH SIDE (opened iPhone Duo, 10 Dec 2026). It sat in the project page's
+   24px gutter (`--platform-gutter`, on #app-content) with its own 12px inside that (`--wip-gutter`, above): 36px of
+   bare page each side of its column, on a window about 890px wide, which read as a narrow card adrift. From 768px
+   the page's content box is the window beside the menu, and the page keeps 16px each side of it, as a phone's
+   cards do, up to its two columns' 1132px. Only the sides move: the reply box is in the same column and widens
+   with it, and its foot is untouched. A decision's page and a page in a side panel or beside the Workshop keep
+   their own widths. */
+@media (min-width: 768px) {
+  html:root:not(.in-side-panel) body #app-view[data-app-surface="platform"] > #app-content:has(#dev-topic-thread:not(.dev-ws-side-page) > .dev-request:is([data-thread-page="request"], [data-thread-page="change"])) { padding-inline: 0; }
+  html:root:not(.in-side-panel) body .gc-tab-body:not(:has(> .gc-spec-side-panel-open)) #dev-topic-thread:not(.dev-ws-side-page) > .dev-request:is([data-thread-page="request"], [data-thread-page="change"]) { padding-inline: 16px; }
+}
 /* A DECISION'S DISCUSSION LINES UP WITH THE POST ABOVE IT (asked 23 Nov 2026, #7052): a request's and a change's
    replies run the page's width, with no card (the rule at "The stream: no sheet of its own", further down). A
    decision kept the base card's 900px cap and centred it, so on the widened page it floated in the middle under a
@@ -22048,20 +22072,29 @@ body:has(#ai-screen:not(.hidden)) {
     --ai-main-floor: max(320px, calc(var(--ai-room) - var(--ai-list-max)));
   }
 }
+/* TWO EDGES SINCE THE PAGE RUNS UNDER THE TRAY (10 Dec 2026, THE PAGE'S
+   SIDES AND THE TRAY). `--ai-edge` is what the columns' contents keep clear
+   of: what the body pads at that side, which from 768px no longer counts
+   the Duo's tray, so the chat, its cards and its reply box run under it.
+   `--ai-head-edge` is the whole inset, which the columns' heads clear: they
+   stay put at the top, where the tray is. On a phone the two are the same. */
 html[data-side-strip="right"] body:has(#ai-screen:not(.hidden)) {
-  --ai-edge: var(--platform-strip-w, 0px);
+  --ai-edge: var(--platform-page-pad-right);
+  --ai-head-edge: var(--platform-strip-w, 0px);
 }
 /* A NOTCH ON THE RIGHT (an iPhone held sideways, THE NOTCH below) is an
    edge the same way, for the columns' width and their heads. Unlike the
    Duo's column it is the camera island halfway down, not plain screen, so
-   Main's chat and the page in its place keep clear of it too. */
+   Main's chat and the page in its place keep clear of it too: the body
+   still pads a notch reported on both sides. */
 html:not([data-side-strip]):not([data-side-corner]) body:has(#ai-screen:not(.hidden)) {
-  --ai-edge: var(--platform-notch-right, 0px);
+  --ai-edge: var(--platform-page-pad-right);
+  --ai-head-edge: var(--platform-notch-right, 0px);
 }
 /* Main stands on the left in Arabic, so the edge beside it is that side's. */
-html[dir="rtl"][data-side-strip="right"] body:has(#ai-screen:not(.hidden)) { --ai-edge: 0px; }
-html[dir="rtl"][data-side-strip="left"] body:has(#ai-screen:not(.hidden)) { --ai-edge: var(--platform-strip-w, 0px); }
-html[dir="rtl"]:not([data-side-strip]):not([data-side-corner]) body:has(#ai-screen:not(.hidden)) { --ai-edge: var(--platform-notch-left, 0px); }
+html[dir="rtl"][data-side-strip="right"] body:has(#ai-screen:not(.hidden)) { --ai-edge: 0px; --ai-head-edge: 0px; }
+html[dir="rtl"][data-side-strip="left"] body:has(#ai-screen:not(.hidden)) { --ai-edge: var(--platform-page-pad-left); --ai-head-edge: var(--platform-strip-w, 0px); }
+html[dir="rtl"]:not([data-side-strip]):not([data-side-corner]) body:has(#ai-screen:not(.hidden)) { --ai-edge: var(--platform-page-pad-left); --ai-head-edge: var(--platform-notch-left, 0px); }
 html:not([data-side-strip]):not([data-side-corner]) #ai-screen .ai-main-pane > .messages-layout,
 html:not([data-side-strip]):not([data-side-corner]) body:has(#ai-screen:not(.hidden)) .side-panel-body {
   padding-inline-end: var(--ai-edge, 0px);
@@ -22274,7 +22307,7 @@ body:has(#ai-screen[data-ai-docked][data-ai-open][data-ai-list-closed]:not(.hidd
 /* New chat's head is the column's head too (phone review #70, 23 Nov 2026):
    unpadded, its ✕ sat under the Duo's Wi-Fi ring held sideways. */
 :is(#ai-screen, #dev-ws-chat) .ai-main-pane [data-bot-new-thread-pane] > .messages-thread-header {
-  padding-inline-end: calc(16px + var(--ai-edge, 0px));
+  padding-inline-end: calc(16px + var(--ai-head-edge, var(--ai-edge, 0px)));
 }
 /* A WIDER COLUMN KEEPS A READABLE LINE (3 Nov 2026). With the 720px cap
    gone the column is 800px or more on a wide window, and a plan card's
@@ -22522,7 +22555,7 @@ html:root :is(#ai-screen, #dev-ws-chat) .ai-main-pane .messages-layout > [data-b
   grid-row: 1;
   margin-inline: var(--thread-gutter);
   padding-block: 14px;
-  padding-inline: 16px calc(12px + var(--ai-edge, 0px));
+  padding-inline: 16px calc(12px + var(--ai-head-edge, var(--ai-edge, 0px)));
   border-radius: var(--thread-card-r);
   background: var(--thread-card-solid);
   box-shadow: var(--thread-card-edge);
@@ -26273,9 +26306,12 @@ body {
   --platform-float-w: calc(100vw - var(--platform-float-left) - var(--platform-float-right));
   /* The rail comes off whichever side it stands on: the left, or in Arabic
      the right (--rtl-sign is -1 there, so one factor is 0 and the other 1). */
-  --platform-usable-left: calc(var(--platform-float-left) + var(--platform-rail-w, 0px) * (1 + var(--rtl-sign)) / 2);
-  --platform-usable-right: calc(var(--platform-float-right) + var(--platform-rail-w, 0px) * (1 - var(--rtl-sign)) / 2);
-  --platform-usable-w: calc(var(--platform-float-w) - var(--platform-rail-w, 0px));
+  /* The page's box starts and ends where the body's padding does
+     (`--platform-page-pad-*`, THE PAGE'S SIDES AND THE TRAY below): the float
+     box's sides, less the tray a wide page runs under. */
+  --platform-usable-left: calc(var(--platform-page-pad-left) + var(--platform-rail-w, 0px) * (1 + var(--rtl-sign)) / 2);
+  --platform-usable-right: calc(var(--platform-page-pad-right) + var(--platform-rail-w, 0px) * (1 - var(--rtl-sign)) / 2);
+  --platform-usable-w: calc(var(--platform-float-w) + var(--platform-float-left) + var(--platform-float-right) - var(--platform-page-pad-left) - var(--platform-page-pad-right) - var(--platform-rail-w, 0px));
 }
 /* The column, on the side the body pads it out: at every width for the
    strip, and on a phone for the corner, exactly as THE SIDE STRIP and THE
@@ -26286,6 +26322,85 @@ html[data-side-strip="right"] body { --platform-float-right: var(--platform-stri
   html[data-side-corner="left"] body { --platform-float-left: var(--platform-corner-w, 0px); }
   html[data-side-corner="right"] body { --platform-float-right: var(--platform-corner-w, 0px); }
 }
+/* ── THE PAGE'S SIDES AND THE TRAY (opened iPhone Duo, 10 Dec 2026) ───────
+   Opened, the Duo keeps its clock and Wi-Fi in a tray at the top corner:
+   a tall pill held sideways (handed over as a one-sided side inset, THE
+   NOTCH from 768px, or THE SIDE STRIP's column where it reports 64px or
+   more), and the band across the top held upright (THE TOP BAND). The body
+   padded a side inset the whole height of the screen, so every page was
+   narrowed by the tray's width from top to bottom, for a tray about 100px
+   tall. From 768px the page now runs under it, as a native app's scrolling
+   content does: what scrolls passes under and around the tray, and only
+   what stays put at the top of the trailing edge (the top bar's bell and
+   menu, a pinned thread head's ⋯ and its other buttons) steps in by its
+   width.
+
+     --platform-page-pad-left / -right   what the body pads on each side:
+                                         the float box's sides (the
+                                         column, the folded corner, the
+                                         notch), less the tray from 768px.
+     --platform-tray-left / -right       the tray the page runs under on
+                                         that side: what a pinned control
+                                         at the top of that edge adds to
+                                         its own inset. 0 everywhere else.
+     --platform-tray-start / -end        the same two in reading order.
+     --platform-float-start / -end       the float box's sides in reading
+                                         order (the whole inset, what the
+                                         top bar's own ends clear).
+
+   Only at the page's END. Its start is the menu's side, which stands
+   there top to bottom and is laid out beside the inset already, so the
+   body keeps padding it. A notch reported on BOTH sides is an iPhone held
+   sideways, whose camera island is halfway down a side rather than in a
+   corner: the body keeps padding what the two sides share (`min()`), so
+   that phone is laid out as before, and a one-sided tray is given up. On
+   a phone the column and the folded corner keep the body's padding (THE
+   SIDE STRIP stands the tab capsule in that column), and the band's pill
+   is the top bar's row's neighbour (THE TOP BAND), so the tray there is
+   only the pill's width at the trailing end. */
+/* direction: physical — the tray is a corner of the HARDWARE, named by the
+   insets and `data-side-strip`, and does not mirror in Arabic; only the
+   page's end does (`[dir]` below). */
+body {
+  --platform-page-pad-left: var(--platform-float-left);
+  --platform-page-pad-right: var(--platform-float-right);
+  --platform-tray-left: 0px;
+  --platform-tray-right: 0px;
+  --platform-tray-start: var(--platform-tray-left);
+  --platform-tray-end: var(--platform-tray-right);
+  --platform-float-start: var(--platform-float-left);
+  --platform-float-end: var(--platform-float-right);
+}
+html[dir="rtl"] body {
+  --platform-tray-start: var(--platform-tray-right);
+  --platform-tray-end: var(--platform-tray-left);
+  --platform-float-start: var(--platform-float-right);
+  --platform-float-end: var(--platform-float-left);
+}
+@media (min-width: 768px) {
+  html:not([dir="rtl"])[data-side-strip="right"] body {
+    --platform-page-pad-right: 0px;
+    --platform-tray-right: var(--platform-strip-w, 0px);
+  }
+  html[dir="rtl"][data-side-strip="left"] body {
+    --platform-page-pad-left: 0px;
+    --platform-tray-left: var(--platform-strip-w, 0px);
+  }
+  html:not([dir="rtl"]):not([data-side-strip]):not([data-side-corner]) body {
+    --platform-page-pad-right: min(var(--platform-notch-left), var(--platform-notch-right));
+    --platform-tray-right: calc(var(--platform-notch-right) - min(var(--platform-notch-left), var(--platform-notch-right)));
+  }
+  html[dir="rtl"]:not([data-side-strip]):not([data-side-corner]) body {
+    --platform-page-pad-left: min(var(--platform-notch-left), var(--platform-notch-right));
+    --platform-tray-left: calc(var(--platform-notch-left) - min(var(--platform-notch-left), var(--platform-notch-right)));
+  }
+}
+@media (max-width: 767px) {
+  /* THE TOP BAND's clock pill, measured on the Duo simulator (iOS 27.1):
+     the right 130px of the band. */
+  html[data-top-band] body { --platform-tray-right: 130px; }
+}
+/* direction: logical */
 /* `:not(.platform-tabs-peek)` because a PEEKING bar reserves nothing: the
    router still says the bar is hidden (see features/nav/tab-bar.tsx), the app
    under it is full width, and a rail that claimed 224px on the way in would
@@ -27138,12 +27253,14 @@ body {
        bot tab's room (`--ai-room`) leaves it out. */
     --platform-float-left: var(--platform-notch-left);
     --platform-float-right: var(--platform-notch-right);
-    padding-left: var(--platform-notch-left);
-    padding-right: var(--platform-notch-right);
+    /* What the body pads: all of the notch at the page's start, and at its
+       end only what both sides report (THE PAGE'S SIDES AND THE TRAY). */
+    padding-left: var(--platform-page-pad-left);
+    padding-right: var(--platform-page-pad-right);
   }
   html:not([data-side-strip]):not([data-side-corner]) #platform-header {
-    margin-left: calc(-1 * var(--platform-notch-left));
-    margin-right: calc(-1 * var(--platform-notch-right));
+    margin-left: calc(-1 * var(--platform-page-pad-left));
+    margin-right: calc(-1 * var(--platform-page-pad-right));
     padding-left: calc(1rem + var(--platform-notch-left));
     padding-right: calc(1rem + var(--platform-notch-right));
   }
@@ -27240,12 +27357,18 @@ html[dir="rtl"] body {
    moves all of them at once, and the wallpaper (the body's own background)
    still runs under the clock the way a native app's ground does. Fixed
    surfaces are not in the body's content box and are placed one by one
-   below. */
+   below.
+
+   …ON A PHONE. From 768px the column is empty below its tray (the clock,
+   the camera and the Wi-Fi ring, about 100px down), so at the page's end
+   the body pads nothing and the page runs under it (THE PAGE'S SIDES AND
+   THE TRAY): `--platform-page-pad-*` is the strip's width wherever the body
+   still pads it. */
 html[data-side-strip="right"] body {
-  padding-right: var(--platform-strip-w, 0px);
+  padding-right: var(--platform-page-pad-right);
 }
 html[data-side-strip="left"] body {
-  padding-left: var(--platform-strip-w, 0px);
+  padding-left: var(--platform-page-pad-left);
 }
 /* The signed-out shell is a fixed full-screen root of its own, so it pads
    itself: its ground still fills the screen, its content does not. */
@@ -27263,11 +27386,11 @@ html[data-side-strip="left"] #auth-landing-screen {
    camera and the clock sit over it there, as a status bar sits over a
    phone's header. */
 html[data-side-strip="right"] #platform-header {
-  margin-right: calc(-1 * var(--platform-strip-w, 0px));
+  margin-right: calc(-1 * var(--platform-page-pad-right));
   padding-right: calc(1rem + var(--platform-strip-w, 0px));
 }
 html[data-side-strip="left"] #platform-header {
-  margin-left: calc(-1 * var(--platform-strip-w, 0px));
+  margin-left: calc(-1 * var(--platform-page-pad-left));
   padding-left: calc(1rem + var(--platform-strip-w, 0px));
 }
 
@@ -28020,46 +28143,64 @@ html[data-side-strip="left"] .un-action-sheet { left: var(--platform-strip-w, 0p
 
    and this is the layout. The header's row moves UP into the band beside
    the system controls, as the header already runs into the folded Duo's
-   column above: the inset leaves its padding-top, the row sits on the
-   clock's line, its foot falls on the band's foot, and its right group
-   keeps clear of the clock and camera's corner.
-   `--platform-header-h` loses what the band now covers, so the bar plus the
-   safe inset is still max(52px, band) under the bar and under every screen
-   and sheet below it.
+   column above: the inset leaves its padding-top and its right group keeps
+   clear of the clock and camera's corner.
+
+   AT THE BAR'S OWN HEIGHT, AT THE TOP OF THE BAND (opened iPhone Duo,
+   10 Dec 2026). The row first sat on the clock's line with its foot on the
+   band's foot, so the bar was as tall as the band; and when the phone's bar
+   became 48px (#7088, the doubled-id rules further down) those rules
+   outweighed these, so the bar put the whole inset over its row again: a
+   148px bar with 100px of empty blue over the controls, on the opened Duo
+   whose tray is a pill in the band's right corner and leaves the rest of
+   the band free. Now the bar is the phone's ordinary bar, its 28px row 10px
+   under the top of the screen and 10px over its foot, in the band beside
+   the pill, with its right end clear of the pill (`--platform-tray-right`,
+   THE PAGE'S SIDES AND THE TRAY: the pill is about 130px wide, measured on
+   the Duo simulator, iOS 27.1, from x 540 to the edge of the 669px screen;
+   at 84px the account button's chevron sat under the clock).
+   `--platform-header-h` is what the bar adds to the safe inset, so with the
+   band it is the bar less the band (below 0): the bar plus the safe inset is
+   the bar's 48px under the bar, under every screen and every sheet that
+   reads the two, and what scrolls passes under the pill. A thread's head
+   card, which stays put under the bar, clears the pill by the same width.
 
    Nothing here applies without the attribute, and only on a phone: ordinary
    phones reserve 47 to 62px, landscape reports 0, and a browser tab never
    sets it (#2509, applyTopBand). */
 @media (max-width: 767px) {
   @supports (padding: env(safe-area-inset-top)) {
-    html[data-top-band] {
-      --platform-header-h: max(0px, calc(3.25rem - var(--platform-band-h)));
+    html:root[data-top-band] {
+      --platform-header-h: calc(3rem - var(--platform-band-h));
     }
-    /* THE BARS: one rule, both of them, so parity survives the band (the
-       #2305 rule above is `!important`, hence the `!important` here). The
-       second selector repeats the community tint's app-view rule with
-       `html[data-top-band]` added, so it outranks that rule too. The bar
-       drops the inset and puts its 28px row on the clock's line: the
-       clock's digits are centred 34px above the band's foot (measured on the
-       Duo simulator, iOS 27.1: digits from y 42 to 54 of an 82px band), so
-       the row keeps a 20px foot under it and the band's rest over it, and
-       the bar's foot still meets the band's foot with the -mb-2 notch
-       unchanged. Pinned to the top of the band the row sat about 25px above
-       the clock's line, and centred in the band about 7px above it
-       (1 Nov 2026). The 8px floor over the row is the ordinary bar's, for a
-       band under 56px. The right padding keeps the bell and the account
-       button clear of the corner the clock and Wi-Fi ring use, with an 8px
-       gap. That corner is a pill about 130px wide across the band's top right
-       (measured on the Duo simulator, iOS 27.1: from x 540 to the edge of the
-       669px screen), not the folded Duo's 84px column: at 84px the account
-       button's chevron sat under the clock. */
-    html[data-top-band] :is(#platform-header, #landing-header).un-safe-top-extend,
-    html[data-top-band][data-community-tint] body:has(#app-view:not(.hidden)) #platform-header.un-safe-top-extend {
-      padding-top: max(0.5rem, calc(var(--platform-band-h) - 3rem)) !important;
-      padding-bottom: 1.25rem;
-      padding-right: calc(0.5rem + 130px);
+    /* THE BARS: one rule, both of them, so parity survives the band. The
+       phone's bar rules (THE TOP BAR, ONE STYLE ON EVERY PAGE) are doubled
+       ids under `body:has()`, `!important` on the top; this is the same
+       selector with `[data-top-band]` added, so it outranks them, and the
+       community tint's app-view rule too. */
+    html:root[data-top-band] body:has(:is(#platform-header, #landing-header)) :is(#platform-header#platform-header, #landing-header#landing-header).un-safe-top-extend {
+      padding-top: 10px !important;
+      padding-bottom: 10px;
+      padding-right: calc(10px + var(--platform-tray-right, 0px));
+    }
+    /* H's PHONE BAR on Homeroom's own pages is 56px tall under the safe
+       inset; beside the band it is 56px from the top of the screen. */
+    html:root[data-top-band]:not([data-community-tint]):not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header {
+      min-height: 56px;
     }
   }
+  /* WHAT STAYS PUT UNDER THE BAR CLEARS THE PILL TOO. The page now starts
+     at the bar's foot, inside the band, so a control pinned at the top of
+     the trailing edge would be under the clock: a conversation's discs (the
+     members and ⋯, Messages' drawer) and the Needs you card's bar. A
+     thread's head card does the same in its own rule. */
+  html:root[data-top-band] .messages-layout.messages-drawer > .messages-thread-pane > .messages-thread-header {
+    inset-inline-end: calc(12px + var(--platform-tray-end, 0px));
+  }
+  html:root[data-top-band] .messages-layout.messages-drawer > .messages-thread-pane > .messages-thread-header:not(:has(+ [data-bot-strip])) {
+    padding-inline-end: calc(12px + var(--platform-tray-end, 0px));
+  }
+  html:root[data-top-band] .rf-bar { padding-inline-end: calc(16px + var(--platform-tray-end, 0px)); }
 }
 
 /* ═══════════════════════════════════════════════════════════════════
@@ -29983,7 +30124,7 @@ body:has(#ai-screen:not(.hidden)) .side-panel-head {
   height: auto;
   min-height: 63px;
   gap: 10px;
-  padding-block: 12px; padding-inline: 18px calc(18px + var(--ai-edge, 0px));
+  padding-block: 12px; padding-inline: 18px calc(18px + var(--ai-head-edge, var(--ai-edge, 0px)));
   background-color: var(--dc-sheet-fill);
 }
 /* AND ITS FOOT CLEARS THE KEYBOARD (1 Nov 2026). In the Homeroom app beside
@@ -31368,7 +31509,7 @@ html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev
   align-items: flex-start;
   gap: 12px;
   height: auto;
-  padding: 14px 12px 14px 16px;
+  padding: 14px calc(12px + var(--platform-tray-right, 0px)) 14px calc(16px + var(--platform-tray-left, 0px));
   border-radius: 20px;
   background: var(--thread-card-solid, var(--dc-sheet-solid));
   box-shadow: var(--thread-card-edge, inset 0 0 0 1px var(--app-sheet-line));
@@ -31556,7 +31697,7 @@ html.in-side-panel.side-panel-beside-ai.side-panel-list-hidden .dev-thread-show-
    the small line, and a shadow under it now that the cards go up behind. */
 html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request[data-thread-head-tight]:has(.dev-thread-card) .dev-request-bar .messages-thread-header {
   align-items: center;
-  padding: 10px 12px 10px 14px;
+  padding: 10px calc(12px + var(--platform-tray-right, 0px)) 10px calc(14px + var(--platform-tray-left, 0px));
   box-shadow: var(--thread-card-edge, inset 0 0 0 1px var(--app-sheet-line)), 0 10px 24px -14px rgba(17, 24, 39, 0.22);
 }
 html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request[data-thread-head-tight]:has(.dev-thread-card) .dev-thread-bar-tile { width: 36px; height: 36px; border-radius: 11px; font-size: 16px; }
@@ -31593,7 +31734,7 @@ html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev
 }
 /* A phone's head: the same card, a size down. */
 @media (max-width: 767px) {
-  html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card) .dev-request-bar .messages-thread-header { gap: 10px; padding: 12px 10px 12px 12px; }
+  html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card) .dev-request-bar .messages-thread-header { gap: 10px; padding: 12px calc(10px + var(--platform-tray-right, 0px)) 12px calc(12px + var(--platform-tray-left, 0px)); }
   html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card):not([data-thread-head-tight]) .dev-thread-bar-tile { width: 40px; height: 40px; border-radius: 12px; font-size: 18px; }
   html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card):not([data-thread-head-tight]) :is(#gc-thread-bar, .dev-request-bar) .dev-thread-bar-text > .messages-thread-name { font-size: 18px; line-height: 24px; }
   html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card):not([data-thread-head-tight]) .dev-request-bar .messages-thread-header > :is(.messages-thread-action, .dev-thread-exits, [data-private-thread-menu]) { margin-top: 2px; }
@@ -31753,7 +31894,7 @@ html:root .dev-request:has(.dev-thread-card) > .dev-request-back .dev-topic-back
 html:root .dev-request:has(.dev-thread-card) > .dev-request-back .dev-topic-back .dev-topic-back-icon { width: 18px; height: 18px; margin: 0; }
 html:root .dev-request:has(.dev-thread-card) > .dev-request-back .dev-topic-backs > .dev-topic-back ~ .dev-topic-back { display: none; }
 html:root:not(.side-panel-beside-ai) :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card):has(> .dev-request-back:not(:empty)) .dev-request-bar .messages-thread-header {
-  padding-inline-start: 56px;
+  padding-inline-start: calc(56px + var(--platform-tray-start, 0px));
 }
 
 /* THE WORKSHOP'S PANEL DRAWS NO SHEET. The page lies on the Workshop's own
@@ -34407,6 +34548,10 @@ html:root .messages-message.messages-message-bubble.messages-message-saved .mess
   html:root #messages-screen .messages-layout.messages-list-collapsed > .messages-thread-pane:not(.messages-no-selection) { margin-inline: auto; }
   html:root #messages-screen .messages-layout.messages-list-collapsed.messages-has-reply-thread > .messages-thread-pane:not(.messages-no-selection) { margin-inline: 0; }
   html:root #messages-screen .messages-layout > :is(.messages-thread-pane:not(.messages-no-selection), .messages-reply-pane) > .messages-thread-header { min-height: 66px; padding: 12px 14px; margin-bottom: 12px; }
+  /* The conversation's head at the screen's end stays put at the top, so its buttons (↗, ⋯) clear the opened Duo's
+     tray (THE PAGE'S SIDES AND THE TRAY): the reply pane's when one is open beside it, else the conversation's. */
+  html:root #messages-screen .messages-layout:not(.messages-has-reply-thread) > .messages-thread-pane:not(.messages-no-selection) > .messages-thread-header,
+  html:root #messages-screen .messages-layout > .messages-reply-pane > .messages-thread-header { padding-inline-end: calc(14px + var(--platform-tray-end, 0px)); }
   html:root #messages-screen .messages-thread-header .messages-thread-name { font-size: 18px; line-height: 22px; }
   html:root #messages-screen .messages-thread-header .messages-thread-sub { font-size: 13px; line-height: 16px; }
   html:root #messages-screen .messages-thread-header .messages-thread-action { width: 32px; height: 32px; }
@@ -34924,7 +35069,7 @@ html:root #platform-header .platform-header-left:has(> [data-nav-drawer-back]) >
    as All items' is; the charter's head held nothing else, so the head goes with it. */
 html:root body:has(#platform-header [data-nav-drawer-back]) .dev-ws-planhead > [data-ws-page-back] { display: none; }
 html:root body:has(#platform-header [data-nav-drawer-back]) .dev-ws-planhead:not(:has(> :not([data-ws-page-back]))) { display: none; }
-html:root body:has(#platform-header [data-nav-drawer-back]) #dev-topic-thread .dev-request:has(.dev-thread-card) .dev-request-bar .messages-thread-header { padding-inline-start: 16px; }
+html:root body:has(#platform-header [data-nav-drawer-back]) #dev-topic-thread .dev-request:has(.dev-thread-card) .dev-request-bar .messages-thread-header { padding-inline-start: calc(16px + var(--platform-tray-start, 0px)); }
 html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) > .dev-request-back .dev-topic-back {
   background: var(--one-surface);
   color: var(--one-ink);
@@ -34936,7 +35081,7 @@ html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) 
   background-color: var(--one-surface);
   box-shadow: var(--one-card-edge);
 }
-html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card):not([data-thread-head-tight]) .dev-request-bar .messages-thread-header { padding-block: 14px; padding-inline-end: 16px; }
+html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card):not([data-thread-head-tight]) .dev-request-bar .messages-thread-header { padding-block: 14px; padding-inline-end: calc(16px + var(--platform-tray-end, 0px)); }
 html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) .dev-thread-bar-tile {
   border: 0;
   background-color: #ffffff;
@@ -38501,6 +38646,42 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
   /* H's bar names no page. A project's page keeps its name there, which is its switcher. */
   html:root:is(:not([data-app-tone]), [data-project-color]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):not(:has(#app-view:not(.hidden))) #platform-header #header-title { display: none; }
   html:root:is(:not([data-app-tone]), [data-project-color]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #header-title:empty { display: none; }
+  /* THE BAR'S END CLEARS THE TRAY (opened iPhone Duo, 10 Dec 2026). The bar
+     reaches the screen's edge at the page's end, where the page now runs
+     under the Duo's tray (THE PAGE'S SIDES AND THE TRAY), so the bell and
+     the menu stand in by the whole inset on that side: the tray, or the
+     notch the body pads. 0 wherever nothing is reported. (#7615 adds the
+     same inset in the bar's own rule above, as `--platform-edge-inset-*`,
+     which these read first; `--platform-float-*` is the same value.) */
+  html:root:is(:not([data-app-tone]), [data-project-color]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header#platform-header {
+    padding-inline-end: calc(24px + var(--platform-edge-inset-end, var(--platform-float-end, 0px)));
+  }
+  /* THE BACK DISC LEADS THE BAR, AT ITS START (10 Dec 2026). The bar's row
+     started past the open menu's whole width (`--wip-nav-w` + 1rem, 260px)
+     whatever the menu was doing, and Homeroom's own pages name no page in
+     it, so the back disc was the row's only thing at its start and stood on
+     its own in the bar: folded (the Duo held sideways, and on All workshop
+     threads at every width), the menu is 64px and the disc stood 200px past
+     Homeroom's name, over the list and the chat beside it. It follows the
+     bar's leading controls now, the fold button and the logotype, with the
+     bar's 16px gap after the word (its file draws 24px tall at 280:73, so
+     92px of the 106px box), the menu open or folded, as it follows the
+     bar's edge on a phone. A project's page keeps its own start (the tile
+     and the project's name, below). */
+  html:root:is(:not([data-app-tone]), [data-project-color]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):not(:has(#app-view:not(.hidden))) #platform-header#platform-header {
+    padding-inline-start: calc(var(--h-brand-x) + 92px + 16px + var(--platform-edge-inset-start, var(--platform-float-start, 0px)));
+  }
+  /* THE APP IS ONE OF THE PROJECT'S PLACES IN THE BAR TOO (10 Dec 2026). A
+     running app that reports its tone (`data-app-tone`) still wears its
+     project's colour (#7525), but the rules above that put the project's
+     tile and name in the logotype's place read `:not([data-app-tone])`, so
+     the App place drew Homeroom's logotype and then, 260px in, the app's
+     tile and name: two headers in one bar. It is the Hub's and the
+     Workshop's bar now, the tile and the project's name over "App"
+     (header-title.tsx), and no logotype. */
+  html:root[data-app-tone][data-project-color] body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):has(#app-view:not(.hidden)) #platform-header .admin-header-home { display: none; }
+  html:root[data-app-tone][data-project-color] body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):has(#app-view:not(.hidden)) #platform-header#platform-header { padding-inline-start: calc(var(--h-brand-x) - 16px + 4px + var(--platform-edge-inset-start, var(--platform-float-start, 0px))); }
+  html:root[data-app-tone][data-project-color] body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):has(#app-view:not(.hidden)) #platform-header #header-title > span > #header-app-tile { display: flex; width: 30px; height: 30px; border-radius: 8px; }
   /* A project's pause notice hung in the old bar; H's bar is full, so it is a line at the page's top. */
   html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)) #app-view #dev-forum-scroll#dev-forum-scroll > #dev-code-pause-notice#dev-code-pause-notice#dev-code-pause-notice:not(.hidden) { position: relative; inset: auto; z-index: auto; height: auto; padding: 8px var(--wip-gutter, 12px) 0; display: block; pointer-events: auto; }
   html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)) #app-view #dev-forum-scroll#dev-forum-scroll > #dev-code-pause-notice#dev-code-pause-notice#dev-code-pause-notice > [data-code-pause] { max-width: none; margin-top: 0; }
