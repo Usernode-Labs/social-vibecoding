@@ -1683,14 +1683,14 @@ function ConversationThread({ embedded = false }: { embedded?: boolean } = {}) {
             {/* #6148: scrolling down to here reads the newer pages in, so
                 the row says "Loading…" while one loads and offers "Load
                 newer messages" only to retry a failed load, as the top's
-                row does. Jump to present stays, quiet, for a reader a long
-                way back. */}
+                row does. The way straight to the present is Jump to latest
+                below, which stays up for the whole window (10 Dec 2026: it
+                was a second, worded "Jump to present" in this row). */}
             {snap.loadingOlder
               ? <span role="status" className="text-[13px] text-zinc-500 dark:text-zinc-400">{t('messages:thread.loadingNewer')}</span>
               : newerFailed
                 ? <button type="button" onClick={() => { setNewerFailed(false); void loadNewer().then((ok) => { if (!ok) setNewerFailed(true); }); }} className="messages-load-older">{t('messages:thread.loadNewer')}</button>
                 : null}
-            <button type="button" className="messages-jump-present" onClick={() => { pinned.current = true; jumpToPresent(); }}>{t('messages:thread.jumpToPresent')}</button>
           </div>
         ) : null}
       </div>
@@ -1699,9 +1699,11 @@ function ConversationThread({ embedded = false }: { embedded?: boolean } = {}) {
           transcript's foot, just above the composer (@/components/ui/chat
           TranscriptOverlay). Above the typing line since 1 November 2026,
           as in every chat: it rises with the transcript when a name
-          appears rather than covering it. */}
+          appears rather than covering it. In a window a message link opened
+          part-way back (#2387) it is up even at the window's foot, which is
+          not the present: there it is the way to the newest messages. */}
       <TranscriptOverlay edge="foot">
-        <JumpToLatestButton shown={unread.jump} dot={unread.arrived > 0} aria-label={jumpLabel(unread.arrived)} title={t('messages:thread.jumpToLatest')} onClick={jumpToLatest} />
+        <JumpToLatestButton shown={unread.jump || !!snap.nextAfter} dot={unread.arrived > 0} aria-label={jumpLabel(unread.arrived)} title={t('messages:thread.jumpToLatest')} onClick={jumpToLatest} />
       </TranscriptOverlay>
       <ChatStatusLine className="messages-typing">{typingLine(t, typing)}</ChatStatusLine>
       <MessageComposer scroller={scroller} />
