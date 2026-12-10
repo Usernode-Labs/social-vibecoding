@@ -476,7 +476,7 @@ test('#1771: both clone paths converge on one place that sets the ceiling', () =
     'the template path and the direct path each land on it');
   // After the copy, never before: pg_restore opens its own connections and a
   // ceiling applied mid-restore would cap the restore itself.
-  const direct = body.indexOf('cloneDatabaseDirect(sourceDb, targetDb, { server })');
+  const direct = body.indexOf('await cloneDatabaseDirect(sourceDb, targetDb,');
   assert.ok(direct > 0 && direct < body.lastIndexOf('applyStagingConnectionLimit'));
 });
 
