@@ -1311,6 +1311,14 @@
     "text": "System",
     "description": "Choice in the theme control in Settings: follow the device's own light or dark setting."
   },
+  "theme.sidebar.title": {
+    "text": "Sidebar",
+    "description": "Heading over the \"Keep sidebar open in apps\" switch in Settings > Appearance, shown on a wide window only."
+  },
+  "theme.sidebar.intro": {
+    "text": "Where the sidebar goes when you open an app, on a wide window.",
+    "description": "Explanation under the Sidebar heading in Settings > Appearance."
+  },
   "theme.railPinned.label": {
     "text": "Keep sidebar open in apps",
     "description": "Label of a switch in Settings > Theme, on a computer: keeps Homeroom's sidebar visible beside an app that is open."
