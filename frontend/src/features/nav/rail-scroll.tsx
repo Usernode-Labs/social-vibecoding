@@ -15,7 +15,9 @@
  * this element, holds the pinned communities and the recent ones
  * (./rail-pinned.tsx, ./rail-communities.tsx) and gives up height when the
  * column is too short: it scrolls, so the foot is always at the window's
- * foot and the top always at its top. The column still scrolls as a whole
+ * foot and the top always at its top. The column's bottom padding (app.css,
+ * the menu's look block) is 8px, or the home indicator's inset where the
+ * device reports one, whichever is larger (#7634). The column still scrolls as a whole
  * only when even two rows of the middle do not fit (app.css).
  *
  * ── It says when there is more ───────────────────────────────────────

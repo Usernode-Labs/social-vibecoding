@@ -571,7 +571,8 @@ export function railBoxFor(el: HTMLElement, bar: HTMLElement): Omit<TabMarkerBox
   if (node !== bar) return null;
   // You and Settings stand at the sidebar's foot, under the space that takes
   // up what the rows leave, so a part opening or shutting above them does not
-  // move them.
+  // move them. They rest 8px from the column's bottom edge, more only where
+  // a home indicator inset is reported (app.css, #7634).
   const atFoot = el.matches('#platform-tab-me, #platform-rail-settings');
   for (const part of atFoot ? [] : Array.from(bar.querySelectorAll<HTMLElement>('.platform-rail-nest'))) {
     if (part.contains(el)) continue;
@@ -1431,7 +1432,9 @@ export function PlatformTabs() {
         // row (18 Oct 2026); the row is the tab again and opens its page.
         // THE MIDDLE THAT SCROLLS (./rail-scroll.tsx, 10 Dec 2026): both
         // sections in one scroller, so the top three and You and Settings
-        // at the foot stay on screen at any height.
+        // at the foot stay on screen at any height. You and Settings rest
+        // 8px from the sidebar's bottom edge (more only for a reported home
+        // indicator inset), #7634.
         key === 'workshop' ? (
           <RailScroll key="recents">
             <RailPinned />

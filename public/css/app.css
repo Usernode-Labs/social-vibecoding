@@ -38854,7 +38854,10 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
     top: calc(var(--browser-banner-h, 0px) + var(--h-bar-h) + var(--platform-safe-top, 0px));
     font-family: var(--h-font);
     padding-top: 22px;
-    padding-bottom: 28px;
+    /* The foot rests on the column's edge, 8px off it, like the menu's other
+       edges. A home indicator is cleared only by the inset the device
+       reports, not on top of the 8px (#7634). */
+    padding-bottom: max(8px, var(--platform-safe-bottom, 0px));
     background: var(--h-menu-bg); /* see-through, no blur: the shell draws none (tests/no-glass-one-scheme) */
     box-shadow: inset -1px 0 0 var(--h-menu-line);
   }
