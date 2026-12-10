@@ -98,7 +98,8 @@ test('the head card draws the private thread\'s step line under its title, green
   assert.match(src, /below=\{steps \? \(\s*<div className="dev-thread-head-steps" data-request-steps=\{steps\.step\} data-live=\{steps\.live \? '' : undefined\}>\s*<StepLine change=\{\{ step: steps\.step, turn: steps\.live \? 'live' : 'waiting', busy: steps\.busy \}\} \/>/);
   assert.match(src, /holding \? null : requestSteps\(\{ standing, changes: layout\.changes, closed: !!r\.status\.closed \}\)/, 'not while the thread is still being read');
   assert.match(src, /<RequestBar r=\{r\} pill=\{pill\} threadMenu=\{threadMenu\} title=\{shownTitle\} steps=\{steps\} shortcut=\{shortcut\} \/>/);
-  assert.match(read(LINE), /export function StepLine\(\{ change \}: \{ change: Pick<ThreadChange, 'step' \| 'turn' \| 'busy'> \}\)/);
+  // 10 Dec 2026: `inline` draws the same line with spans, for a held bar (a button).
+  assert.match(read(LINE), /export function StepLine\(\{ change, inline = false \}: \{ change: Pick<ThreadChange, 'step' \| 'turn' \| 'busy'>; inline\?: boolean \}\)/);
 
   const css = read('public/css/app.css');
   assert.match(css, /\.messages-thread-header:has\(> \.dev-thread-head-steps\) \{ flex-wrap: wrap; row-gap: 8px; \}/, '8px under the title');
@@ -153,7 +154,7 @@ test('where it stands is said once, in the status card, never again where the di
 
   const css = read('public/css/app.css');
   assert.match(css, /\.dev-request-next:empty \{ display: none; \}/);
-  assert.match(css, /#gc-thread-next:not\(:empty\) \{\s+min-width: 0;\s+max-width: 900px;\s+margin-inline: auto;\s+padding: 0 16px calc\(12px \+ var\(--composer-tuck, 0px\) \+ var\(--composer-reach, 0px\)\);/, 'the discussion card runs on under it, as wide as the replies card');
+  assert.match(css, /#gc-thread-next:not\(:empty\) \{\s+min-width: 0;\s+width: 100%;\s+max-width: 900px;\s+margin-inline: auto;\s+padding: 0 16px calc\(12px \+ var\(--composer-tuck, 0px\) \+ var\(--composer-reach, 0px\)\);/, 'the discussion card runs on under it to the reply box, as wide as the replies card, and spans its column on a wide page');
   assert.match(css, /#gc-thread-next \{ grid-column: 1; grid-row: 3; \}/, 'on a wide page, in the cards\' column under the replies');
   assert.doesNotMatch(css, /\.dev-thread-next \{|\.dev-thread-float \{/);
 });

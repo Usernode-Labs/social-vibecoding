@@ -2112,17 +2112,20 @@ test('the column is held inside the window, and the panel takes its place at its
   // clock, camera and Wi-Fi sit; below them the chat and the panel's page
   // run under it (padded, they left a band of another colour). A design's
   // preview pads it, its ✕ at its top. Off the Duo both are 0.
-  assert.match(css, /html\[data-side-strip="right"\] body:has\(#ai-screen:not\(\.hidden\)\) \{\s+--ai-edge: var\(--platform-strip-w, 0px\);\s+\}/);
+  // 10 Dec 2026 (the opened Duo): the contents clear what the body pads
+  // (`--platform-page-pad-*`: the strip on a phone, nothing at the page's end
+  // from 768px, where the page runs under the tray), the heads the whole strip.
+  assert.match(css, /html\[data-side-strip="right"\] body:has\(#ai-screen:not\(\.hidden\)\) \{\s+--ai-edge: var\(--platform-page-pad-right\);\s+--ai-head-edge: var\(--platform-strip-w, 0px\);\s+\}/);
   assert.match(css, /#ai-screen \.ai-main-pane \{[^}]*inset-inline-end: 0;[^}]*width: calc\(var\(--ai-main-w\) \+ var\(--ai-edge, 0px\)\);/);
   // A thread alone in the column has its own head, which pads by the Duo's column (1 Nov 2026).
   // Phone review #70 (23 Nov 2026): and New chat's head, whose ✕ sat under the Wi-Fi ring held sideways.
-  assert.match(css, /:is\(#ai-screen, #dev-ws-chat\) \.ai-main-pane \.messages-thread-header\[data-reply-head="alone"\],\n[^\n]*\n[^\n]*\n:is\(#ai-screen, #dev-ws-chat\) \.ai-main-pane \[data-bot-new-thread-pane\] > \.messages-thread-header \{\s+padding-inline-end: calc\(16px \+ var\(--ai-edge, 0px\)\);\s+\}/,
+  assert.match(css, /:is\(#ai-screen, #dev-ws-chat\) \.ai-main-pane \.messages-thread-header\[data-reply-head="alone"\],\n[^\n]*\n[^\n]*\n:is\(#ai-screen, #dev-ws-chat\) \.ai-main-pane \[data-bot-new-thread-pane\] > \.messages-thread-header \{\s+padding-inline-end: calc\(16px \+ var\(--ai-head-edge, var\(--ai-edge, 0px\)\)\);\s+\}/,
     'a thread\'s title and New chat\'s ✕ stop beside the column, not under the clock');
   assert.match(read('frontend/src/features/messages/index.tsx'), /<header className="messages-thread-header" data-reply-head=\{alone \? 'alone' : undefined\}>/);
   assert.doesNotMatch(css, /\.messages-layout \{[^}]*padding-inline-end: var\(--ai-edge/, 'the chat runs under the column, below its head');
   assert.match(css, /#ai-screen \.ai-preview-pane \{[^}]*inset-inline-end: 0;[^}]*width: calc\(var\(--ai-preview-w\) \+ var\(--ai-edge, 0px\)\);\s+padding-inline-end: var\(--ai-edge, 0px\);/);
   assert.match(css, /body:has\(#ai-screen:not\(\.hidden\)\) \.side-panel \{\s+width: calc\(var\(--ai-main-w\) \+ var\(--ai-edge, 0px\)\);/);
-  assert.match(css, /body:has\(#ai-screen:not\(\.hidden\)\) \.side-panel-head \{[^}]*padding-block: 12px; padding-inline: 18px calc\(18px \+ var\(--ai-edge, 0px\)\);/);
+  assert.match(css, /body:has\(#ai-screen:not\(\.hidden\)\) \.side-panel-head \{[^}]*padding-block: 12px; padding-inline: 18px calc\(18px \+ var\(--ai-head-edge, var\(--ai-edge, 0px\)\)\);/);
   // Only a notch (an iPhone held sideways, THE NOTCH) pads the chat and the
   // panel's page: its island is halfway down, not plain screen.
   const unNotched = css.replace(/html:not\(\[data-side-strip\]\):not\(\[data-side-corner\]\)[^{]*\{[^}]*\}/g, '');

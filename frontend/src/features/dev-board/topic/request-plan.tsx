@@ -60,6 +60,11 @@ export interface RequestBotPlan {
   summary: string;
   lines: Array<{ n: number | null; text: string }>;
   choices: Array<{ question: string; answers: string[] }>;
+  /**
+   * 10 Dec 2026: the person who asked for it said Build it already: the plan
+   * waits only for the answers to its choices, and its button builds with them.
+   */
+  choicesOnly?: boolean;
   spec: { sessionId: number; version: number | null; chars?: number | null } | null;
   postId: number | null;
   requester: string | null;
@@ -124,6 +129,7 @@ export function planFromRead(body: unknown): RequestBotPlan | null {
     reason: plan.reason === 'change_closed' ? 'change_closed' : plan.reason === 'build_failed' ? 'build_failed' : null,
     lines: Array.isArray(plan.lines) ? plan.lines.filter((l) => l && typeof l.text === 'string') : [],
     choices: Array.isArray(plan.choices) ? plan.choices : [],
+    choicesOnly: plan.choicesOnly === true && Array.isArray(plan.choices) && plan.choices.length > 0,
     work: plan.state === 'waiting' ? null : planWorkOf(plan.work),
   };
 }
@@ -414,6 +420,7 @@ export function RequestPlan({ slug, number, ctl, specs = [] }: {
     bullets: plan.lines.map((line) => line.text),
     questions: plan.choices,
     complicated: true,
+    ...(plan.choicesOnly ? { choicesOnly: true } : {}),
   } as HomeroomBotPlan;
   const sub = planSubOf(plan, number);
   const settled = planSettledLineOf(plan);

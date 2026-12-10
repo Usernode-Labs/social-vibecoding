@@ -13,6 +13,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const { Client, Pool } = require('pg');
+const schemaDb = require('./lib/schema-db');
 const { waitFor } = require('./lib/wait-for');
 
 const DSN = process.env.TEST_DATABASE_URL || process.env.DATABASE_URL || 'postgres://postgres:postgres@127.0.0.1:5432/postgres';
@@ -38,18 +39,37 @@ async function call(handler, req) {
 }
 
 test('governance routes through the workflow machine', { timeout: 120000 }, async (t) => {
-  const admin = new Pool({ connectionString: DSN, connectionTimeoutMillis: 2000 });
-  try { await admin.query('SELECT 1'); } catch (err) {
+  // A connection this suite opens can be refused while neighbouring suites
+  // hold every slot the shared test server allows (SQLSTATE 53300, or 53400
+  // while it is briefly over its limit). Wait for a slot to free instead of
+  // failing a subtest; any other error is this suite's own and is raised at
+  // once. The wait is bounded, so a server that stays full still fails.
+  const withRoom = (label, fn) => waitFor(async () => {
+    try {
+      return { value: await fn() };
+    } catch (err) {
+      if (err && (err.code === '53300' || err.code === '53400')) return false;
+      throw err;
+    }
+  }, { label: `a connection slot on the test server for ${label}`, timeoutMs: 30000, everyMs: 100 }).then((r) => r.value);
+
+  // One connection for admin work, held open: this suite's own footprint
+  // against the shared server stays small.
+  const admin = new Pool({ connectionString: DSN, connectionTimeoutMillis: 2000, max: 1, idleTimeoutMillis: 0 });
+  try { await withRoom('the availability probe', () => admin.query('SELECT 1')); } catch (err) {
     await admin.end();
     if (process.env.TEST_DATABASE_URL) throw err;
     t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check'); return;
   }
   const dbName = 'wf_gov_routes_' + crypto.randomBytes(6).toString('hex');
-  await admin.query(`CREATE DATABASE ${dbName}`);
   const url = new URL(DSN); url.pathname = '/' + dbName;
-  const pool = new Pool({ connectionString: String(url), max: 8 });
-  const schema = fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8');
-  await pool.query(schema);
+  await withRoom('the database copy', () => schemaDb.create(admin, dbName));
+  // Four connections, opened now and held open (idle clients never close), so
+  // every later query and route call reuses one rather than asking a full
+  // server for a new backend partway through the run.
+  const pool = new Pool({ connectionString: String(url), max: 4, idleTimeoutMillis: 0 });
+  await Promise.all(Array.from({ length: 4 }, (_, n) => withRoom(`the test pool connection ${n + 1}`, () => pool.connect())
+    .then((client) => client.release())));
 
   // Stubs: the request pool is the test pool; WS pushes and GitHub record.
   const pushes = [];
@@ -78,14 +98,22 @@ test('governance routes through the workflow machine', { timeout: 120000 }, asyn
   });
   const config = {
     databaseUrl: String(url), dataEncryptionKey: 'synthetic-key',
-    wfPoolMax: 4, wfSlots: 2, wfOwnershipMode: 'raise',
+    // Two runtime connections and one pipeline slot keep this suite's share
+    // of the shared server small. Each subtest drives one decision at a time,
+    // so a second slot is never needed.
+    wfPoolMax: 2, wfSlots: 1, wfOwnershipMode: 'raise',
   };
   // What the machine tells browsers arrives on the WebSocket bus's channel,
   // published in its transaction (platform.ts publishPushes), as every web
   // process hears it.
   const heard = [];
-  const listener = new Client({ connectionString: String(url) });
-  await listener.connect();
+  // A pg Client that failed to connect cannot be connected again, so each
+  // attempt gets a fresh one.
+  let listener;
+  await withRoom('the LISTEN connection', async () => {
+    listener = new Client({ connectionString: String(url) });
+    await listener.connect();
+  });
   listener.on('notification', (m) => { const e = JSON.parse(m.payload); if (e.i === 'workflow') heard.push(e); });
   await listener.query('LISTEN usernode_ws');
   const platform = require('../src/workflow/platform.ts');
@@ -129,9 +157,9 @@ test('governance routes through the workflow machine', { timeout: 120000 }, asyn
       await quiet();
     } finally {
       await platform.stopWorkflow();
-      await listener.end();
+      if (listener) await listener.end();
       await pool.end();
-      await admin.query(`DROP DATABASE ${dbName}`);
+      await withRoom('the database copy to be dropped', () => admin.query(`DROP DATABASE ${dbName}`));
       await admin.end();
     }
   });

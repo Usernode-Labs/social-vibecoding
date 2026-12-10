@@ -169,7 +169,7 @@ test('app.css: the head floats over the scroller, the panels draw no sheet, the 
   assert.match(block, /:is\(#dev-topic-thread, #ai-screen, #dev-ws-chat\) \.dev-request:has\(\.dev-thread-card\) \.dev-request-bar \{\s+display: block !important;\s+position: absolute;/);
   // 19 Nov 2026: a card, the cards' 20px corners and edge, its tile and ⋯
   // level at the top, where the capsule was a pill with a drop shadow.
-  assert.match(block, /\.dev-request-bar \.messages-thread-header \{\s+pointer-events: auto;\s+display: flex;\s+align-items: flex-start;[\s\S]{0,140}border-radius: 20px;\s+background: var\(--thread-card-solid, var\(--dc-sheet-solid\)\);\s+box-shadow: var\(--thread-card-edge, inset 0 0 0 1px var\(--app-sheet-line\)\);\n\}/);
+  assert.match(block, /\.dev-request-bar \.messages-thread-header \{\s+pointer-events: auto;\s+display: flex;\s+align-items: flex-start;[\s\S]{0,140}padding: 14px calc\(12px \+ var\(--platform-tray-right, 0px\)\) 14px calc\(16px \+ var\(--platform-tray-left, 0px\)\);\s+border-radius: 20px;\s+background: var\(--thread-card-solid, var\(--dc-sheet-solid\)\);\s+box-shadow: var\(--thread-card-edge, inset 0 0 0 1px var\(--app-sheet-line\)\);\n\}/);
   assert.doesNotMatch(block.slice(0, block.indexOf('THE VOTE FOLDS INTO THE HEADER')), /border-radius: 999px;\s+background: var\(--thread-card-solid/, 'no capsule');
   // The scroller starts under the head's measured height (thread-head-fit.ts).
   assert.match(block, /--pill-h: var\(--thread-head-h, 104px\);/);
