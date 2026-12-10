@@ -797,8 +797,10 @@ html.un-kb:is([data-browser-scroller="settings-screen"], [data-browser-scroller=
    sat on the bar with nothing under it; and with the keys up the list ran
    on behind them, so its last results could not be scrolled above them.
 
-   - The list ends a lane past the bar: the pill's 36px and 12px each side,
+   - The list ends a lane past the bar: the pill's 32px and 12px each side,
      so the last row stops clear of where the pill floats and of the bar.
+     (56px since 10 Dec 2026, when the pill became a chat's Jump to latest,
+     32px tall and wordless; the worded pill was 36px, the lane 60px.)
      The second class outranks `.platform-safe-scroll`, which this restates
      with the lane added.
    - (The list used to fade out across that lane while the pill was up,
@@ -808,7 +810,7 @@ html.un-kb:is([data-browser-scroller="settings-screen"], [data-browser-scroller=
      keyboard's height (the kit's two keyboard-up rules zero this padding,
      hence the weight), and the pill rides on them (its own `bottom`). */
 .messages-list-scroll.platform-safe-scroll {
-  --inbox-lane: 60px;
+  --inbox-lane: 56px;
   padding-bottom: calc(max(var(--platform-tabs-h, 0px), var(--platform-safe-bottom)) + var(--inbox-lane)) !important;
 }
 html:is(.un-kb, .platform-kb-open) .messages-list-scroll.platform-safe-scroll {
@@ -821,8 +823,9 @@ html:is(.un-kb, .platform-kb-open) .messages-list-scroll.platform-safe-scroll {
    was the list's own last rows, drawn again under a strip of bare page, as
    if the list had been cut in two; and on any screen a list that goes dim
    around a button is not what a list with a way down looks like anywhere
-   else. The pill is an opaque button with its own shadow, as Jump to latest
-   is in a chat, so it sits on top and the rows pass under it whole. The
+   else. The pill is an opaque button with its own shadow (since 10 Dec 2026
+   the very Jump to latest a chat draws), so it sits on top and the rows
+   pass under it whole. The
    list still ends a lane past the bar (above), so its last row comes to
    rest clear of where the pill floats. No mask here at any width. */
 /* THE HISTORY ABOVE A COMPOSER reserves no band at its foot, only the
@@ -2654,26 +2657,11 @@ html:root .messages-message.messages-message-end .messages-message-author { flex
 
 /* A linked page stops short of the present (#2387). #6148: scrolling down
    reads the newer pages in, so the row holds the "Loading…" line, or the
-   retry after a failed load, beside Jump to present: muted words on no
-   fill, a quiet way straight to the present for a reader a long way
-   back. The row keeps its height whichever of them it holds. */
+   retry after a failed load. The way straight to the present is the
+   chat's own Jump to latest, up for the whole window (10 Dec 2026: this
+   row also held a worded "Jump to present" until then). The row keeps its
+   height whichever of them it holds, or with neither. */
 .messages-newer { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 8px 0; }
-.messages-jump-present {
-  display: inline-flex;
-  align-items: center;
-  height: 32px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 9999px;
-  color: var(--text-muted);
-  background: transparent;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-}
-.messages-jump-present:hover,
-.messages-jump-present:focus-visible { color: var(--text-primary); text-decoration: underline; }
 
 /* #2883: THE TRANSCRIPT READS ONE STEP DOWN ON A DESKTOP. 17px is the phone's
    reading size, and the phone keeps it; beside a 22rem list whose previews
