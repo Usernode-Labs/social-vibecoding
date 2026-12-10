@@ -21,7 +21,9 @@
 //     overflow: the middle took the cut;
 //   - the middle scrolls, and scrolling it to its end moves neither the top
 //     three nor the foot, and shows its last row above the foot;
-//   - in a tall window nothing scrolls and the foot is still at the bottom.
+//   - in a tall window nothing scrolls, the foot rests 8px off the window's
+//     bottom edge (and a reported home indicator pushes it down by its
+//     inset), and Settings shares You's line.
 //
 // Skipped (with the reason) where Chromium cannot launch.
 //
@@ -151,7 +153,7 @@ test('the sidebar\'s foot stays on screen at a short height, and its middle scro
       });
     }
 
-    await t.test('a tall window: nothing scrolls, and the foot is at the bottom', async () => {
+    await t.test('a tall window: nothing scrolls, and the foot rests on the bottom edge', async () => {
       const context = await browser.newContext({ viewport: { width: 1280, height: 1000 } });
       const page = await context.newPage();
       try {
@@ -159,7 +161,15 @@ test('the sidebar\'s foot stays on screen at a short height, and its middle scro
         const at = await measure(page);
         assert.ok(at.middle.scrollH <= at.middle.clientH + 1, 'the middle shows all it holds');
         assert.ok(at.bar.scrollH <= at.bar.clientH, 'the sidebar fits');
-        assert.ok(at.vh - at.me.bottom < 40, `You is at the window's foot (${at.me.bottom}px of ${at.vh}px)`);
+        assert.ok(at.vh - at.me.bottom <= 12, `You rests 8px off the window's foot (${at.me.bottom}px of ${at.vh}px)`);
+        assert.ok(Math.abs(at.settings.bottom - at.me.bottom) <= 4, `Settings shares You's line (${at.settings.bottom} vs ${at.me.bottom})`);
+        // A device reporting a home indicator: the inset is counted once, not
+        // added to the 8px, so the foot moves up by about the inset.
+        await page.evaluate(() => document.documentElement.style.setProperty('--un-safe-inset-bottom', '34px'));
+        const inset = await measure(page);
+        const gap = inset.vh - inset.me.bottom;
+        assert.ok(gap >= 30 && gap <= 38, `a 34px inset lifts You to a ${gap}px gap`);
+        assert.ok(Math.abs(inset.settings.bottom - inset.me.bottom) <= 4, `Settings still shares You's line (${inset.settings.bottom} vs ${inset.me.bottom})`);
       } finally {
         await context.close();
       }

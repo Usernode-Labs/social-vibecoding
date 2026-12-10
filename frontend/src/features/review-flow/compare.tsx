@@ -115,7 +115,7 @@ export function withinStrips(place: Placement): Placement {
   return { ...place, ty: place.ty + CAP_STRIP };
 }
 
-export function CompareSlider({ screen, pair, ground, width, height, marks, near = true, place: given = null, veil = null, onTouch, captions = null }: {
+export function CompareSlider({ screen, pair, ground, width, height, marks, near = true, place: given = null, veil = null, onTouch, captions = null, pills = null, strips: keepStrips = true }: {
   screen: ReviewScreen | null;
   /** An older change's capture pair, with no regions: drawn whole. */
   pair?: { before: string | null; after: string | null } | null;
@@ -134,16 +134,29 @@ export function CompareSlider({ screen, pair, ground, width, height, marks, near
   onTouch?: () => void;
   /** The words printed on each side, where the page has its own (a change that is already live, or closed). */
   captions?: { before: string; after: string } | null;
+  /**
+   * Each side named by a small plain pill in sentence case ("Before",
+   * "After"), where the page draws them so (Needs you's card, Dec 2026), in
+   * place of the spaced mono capitals.
+   */
+  pills?: { before: string; after: string } | null;
+  /**
+   * Whether the caption and switch strips are kept (the default). A picture
+   * too short for them (the Needs you card's, giving way to a Yes or No
+   * panel) draws the screen alone, still draggable, with no strips.
+   */
+  strips?: boolean;
 }) {
   const t = useMessages('communities');
   const W = width;
   const before = screen ? screen.before.url : pair?.before || null;
   const after = screen ? screen.after.url : pair?.after || null;
   const canCompare = !!before && !!after;
+  const strips = canCompare && keepStrips;
 
   // A page that framed the screen placed it between the strips itself.
   const place: Placement | null = screen && W > 0
-    ? given || (canCompare
+    ? given || (strips
       ? withinStrips(placeBox(screen, focusBox(screen, ['before', 'after'], 16), { w: W, h: Math.max(1, height - CAP_STRIP - FOOT_STRIP) }, densityOf(screen)))
       : placeBox(screen, focusBox(screen, ['before', 'after'], 16), { w: W, h: height }, densityOf(screen)))
     : null;
@@ -357,7 +370,7 @@ export function CompareSlider({ screen, pair, ground, width, height, marks, near
 
   const layerStyle = (sat: number): CSSProperties => (place
     ? { width: screen!.width, transform: `translate(${place.tx}px, ${place.ty}px) scale(${place.scale})`, transformOrigin: '0 0', filter: sat >= 0.999 ? 'none' : `grayscale(${(1 - sat).toFixed(3)})` }
-    : { width: '100%', ...(canCompare ? { top: CAP_STRIP } : null), filter: sat >= 0.999 ? 'none' : `grayscale(${(1 - sat).toFixed(3)})` });
+    : { width: '100%', ...(strips ? { top: CAP_STRIP } : null), filter: sat >= 0.999 ? 'none' : `grayscale(${(1 - sat).toFixed(3)})` });
 
   // The dim rides the layer's own transform, so it is on from the first frame
   // of a move and never trails it; it comes on at once and fades out.
@@ -432,7 +445,7 @@ export function CompareSlider({ screen, pair, ground, width, height, marks, near
       ref={rootRef}
       className={`rf-compare${dragging ? ' rf-dragging' : ''}${canCompare ? '' : ' rf-compare-still'}`}
       style={{ width: W, height, background: ground }}
-      data-rf-strips={canCompare ? '' : undefined}
+      data-rf-strips={strips ? '' : undefined}
       role={canCompare ? 'slider' : 'img'}
       aria-label={canCompare ? t('communities:review.compare.label') : t('communities:review.alt.after')}
       aria-valuemin={canCompare ? 0 : undefined}
@@ -449,26 +462,35 @@ export function CompareSlider({ screen, pair, ground, width, height, marks, near
       data-rf-compare=""
     >
       <div className="rf-layer" style={layerStyle(satAfter)} aria-hidden="true" data-rf-cam="">{img(after ? 'after' : 'before', after ? 'after' : 'before')}{closeups(after ? 'after' : 'before')}{veilAt}</div>
-      {canCompare ? (
+      {strips ? (
         <div className="rf-cap rf-cap-after" style={{ opacity: marks ? 1 : 0 }} aria-hidden="true">
-          <span className="rf-cap-line">
-            {captions ? captions.after : <RichMessage id="communities:review.compare.captionAfter" components={[<span className="rf-cap-dim" />]} />}
-            <SparklesIcon width={13} height={13} strokeWidth="2" />
-          </span>
+          {pills ? <span className="rf-cap-line rf-cap-pill" data-rf-cap-side="after">{pills.after}</span> : (
+            <span className="rf-cap-line">
+              {captions ? captions.after : <RichMessage id="communities:review.compare.captionAfter" components={[<span className="rf-cap-dim" />]} />}
+              <SparklesIcon width={13} height={13} strokeWidth="2" />
+            </span>
+          )}
         </div>
       ) : null}
       {canCompare ? (
         <div className="rf-layer-clip" style={{ clipPath: `inset(0 ${(W - shown).toFixed(2)}px 0 0)` }} aria-hidden="true">
           <div className="rf-layer" style={layerStyle(satBefore)} data-rf-cam="">{img('before', 'before')}{veilAt}</div>
+          {strips ? (
           <div className="rf-cap rf-cap-before" style={{ opacity: marks ? 1 : 0 }}>
-            <span className="rf-cap-line">
-              <HistoryIcon width={13} height={13} strokeWidth="2.2" />
-              {captions ? captions.before : <RichMessage id="communities:review.compare.captionBefore" components={[<span className="rf-cap-dim" />]} />}
-            </span>
+            {pills ? <span className="rf-cap-line rf-cap-pill" data-rf-cap-side="before">{pills.before}</span> : (
+              <span className="rf-cap-line">
+                <HistoryIcon width={13} height={13} strokeWidth="2.2" />
+                {captions ? captions.before : <RichMessage id="communities:review.compare.captionBefore" components={[<span className="rf-cap-dim" />]} />}
+              </span>
+            )}
           </div>
+          ) : null}
         </div>
       ) : null}
-      {canCompare ? (
+      {canCompare && !strips ? (
+        <span className="rf-seam" style={{ transform: `translateX(${shown.toFixed(2)}px)`, opacity: marks ? 1 : 0 }} aria-hidden="true" />
+      ) : null}
+      {strips ? (
         <>
           <span className="rf-foot" style={{ opacity: marks ? 1 : 0 }} aria-hidden="true" />
           <span className="rf-seam" style={{ transform: `translateX(${shown.toFixed(2)}px)`, opacity: marks ? 1 : 0 }} aria-hidden="true" />

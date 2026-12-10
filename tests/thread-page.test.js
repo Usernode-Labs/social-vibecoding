@@ -283,7 +283,8 @@ test('the bar\'s pill says where the request\'s work stands', () => {
   const layoutOf = (items) => threadLayout(payload([request, ...items]), here);
   const review = { type: 'change', id: 51, number: 8, title: 'A', status: 'promoted', state: 'review', replies: 0, closes: [7] };
   assert.equal(requestPill(layoutOf([]), null), null, 'nothing has moved');
-  assert.equal(requestPill(layoutOf([review]), 'closed'), null, 'a closed request says how it ended in its line');
+  // 10 Dec 2026 (one status card): the head always says where it stands, closed included.
+  assert.equal(requestPill(layoutOf([review]), 'closed').key, 'closed', 'a closed request says Closed in its pill');
   assert.equal(requestPill(layoutOf([review]), null).key, 'vote');
   assert.equal(requestPill(layoutOf([review, { ...review, id: 52 }]), null).key, 'choosing');
   assert.equal(requestPill(layoutOf([{ ...close, target: 7 }]), null).key, 'close');

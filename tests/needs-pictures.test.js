@@ -183,9 +183,9 @@ test('staging holds each picture under ?demo=1', () => {
   // The reel's `?shot=needs-diagram`/`needs-touches` and the picture check
   // it opened went with the reel (#6276); the review flow draws its own
   // pictures. The demo rows above are still what the feed serves, and the
-  // flow's change page is what a declared check covers now.
-  const check = require('../dapp.json').tests.find((t) => /change page in place in the pane/.test(t.name));
-  assert.ok(check, 'the review flow’s change page is covered by a declared check');
+  // flow's change card is what a declared check covers now.
+  const check = require('../dapp.json').tests.find((t) => /change card in place in the pane/.test(t.name));
+  assert.ok(check, 'the review flow’s change card is covered by a declared check');
   assert.ok(check.expectSelector.length <= appManifest.MAX_TEST_SELECTOR_LEN,
     `the selector fits the runner's cap (${appManifest.MAX_TEST_SELECTOR_LEN} characters)`);
 });

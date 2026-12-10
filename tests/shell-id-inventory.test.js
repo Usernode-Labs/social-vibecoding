@@ -559,6 +559,9 @@ const ADDED_IDS = {
   'settings-high-contrast-note': 'The sentence under the High contrast switch (features/settings/sections/accessibility.tsx), named by the switch\'s aria-describedby so a screen reader reads it with the switch (#6510).',
   'settings-reduce-motion-note': 'The sentence under the Reduce motion switch, named by the switch\'s aria-describedby (#6510).',
   'settings-card-previews-note': 'The sentence under the Play previews switch, named by the switch\'s aria-describedby (#6510).',
+  'settings-rail-pinned-note': 'The sentence under the Keep sidebar open in apps switch in Settings > Appearance (features/settings/sections/theme.tsx), named by the switch\'s aria-describedby as the Accessibility switches are (#7369).',
+  'dev-console-always-show-note': 'The sentence under the developer console switch in Settings > Developer (features/settings/sections/dev-console.tsx), named by the switch\'s aria-describedby (#7369).',
+  'view-as-non-admin-note': 'The sentence under the View as non-admin switch in Settings > Developer (features/settings/sections/admin-preview.tsx), named by the switch\'s aria-describedby (#7369).',
   // ── #7325: Invite several, in Members ──────────────────────────────
   // features/dialogs/members.tsx inside #members-invite-section: a paste of
   // many usernames, each sent as its own single invite to the existing route,

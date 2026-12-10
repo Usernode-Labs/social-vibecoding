@@ -37,13 +37,15 @@ Switch.displayName = 'Switch';
 export interface SwitchRowProps {
   /** The switch's id — settings.js binds every one of them by id. */
   id: string;
+  /** The id of the sentence under the row, read with the switch (#6632). */
+  describedBy?: string;
   children: React.ReactNode;
 }
 
-function SwitchRow({ id, children }: SwitchRowProps) {
+function SwitchRow({ id, describedBy, children }: SwitchRowProps) {
   return (
     <label className="flex items-center gap-2 cursor-pointer select-none">
-      <Switch id={id} />
+      <Switch id={id} aria-describedby={describedBy} />
       <span className="text-sm text-zinc-800 dark:text-zinc-200">
         {children}
       </span>

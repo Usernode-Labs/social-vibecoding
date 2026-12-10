@@ -321,6 +321,35 @@ test('a pin lands at once and the account\'s answer stands; a refusal reads the 
   }
 });
 
+test('a pin moves one place up or down at once, then the account\'s order stands (#7544)', async () => {
+  makeStorage();
+  try {
+    const mod = loadTsx(STORE);
+    mod.pinnedAppsStore.set({ apps: [pin('chess'), pin('gym'), pin('run')] });
+    assert.deepEqual(mod.pinMoves('chess'), { up: false, down: true }, 'the first goes no higher');
+    assert.deepEqual(mod.pinMoves('gym'), { up: true, down: true });
+    assert.deepEqual(mod.pinMoves('run'), { up: true, down: false }, 'the last no lower');
+    assert.deepEqual(mod.pinMoves('dice'), { up: false, down: false }, 'not pinned: neither');
+    let calls = withFetch(() => ({ body: { pins: [pin('run'), pin('chess'), pin('gym')] } }));
+    assert.equal(mod.movePin('run', 'up', 'ana'), true);
+    assert.deepEqual(mod.pinnedAppsStore.get().apps.map((a) => a.slug), ['chess', 'run', 'gym'], 'under the press');
+    await settled();
+    assert.deepEqual(calls.map((c) => [c.method, c.url, c.body]),
+      [['PATCH', '/api/me/community-pins/run', { direction: 'up' }]]);
+    assert.deepEqual(mod.pinnedAppsStore.get().apps.map((a) => a.slug), ['run', 'chess', 'gym'], 'the account\'s order');
+    // Past the ends, or not pinned: nothing moves and nothing is sent.
+    calls = withFetch(() => ({ body: { pins: [] } }));
+    assert.equal(mod.movePin('run', 'up', 'ana'), false);
+    assert.equal(mod.movePin('gym', 'down', 'ana'), false);
+    assert.equal(mod.movePin('dice', 'down', 'ana'), false);
+    assert.equal(mod.movePin('chess', 'sideways', 'ana'), false);
+    await settled();
+    assert.equal(calls.length, 0);
+  } finally {
+    delete global.window;
+  }
+});
+
 test('sign-in reads the account\'s pins, and a community left loses its pin', () => {
   const fs = require('node:fs');
   const path = require('node:path');

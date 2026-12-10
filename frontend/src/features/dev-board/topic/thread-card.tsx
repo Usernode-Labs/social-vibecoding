@@ -6,8 +6,11 @@
  *     "Change #N", over the title. It replaces the author row and the number
  *     in the sheet's header, which app.css puts away on these pages.
  *   - `WordsBy`: the line under the card's words that says whose they are.
- *   - `ThreadFoot`: where the thread stands, in one headline and one line
- *     under it, with the action beside them (./card-model.ts).
+ *   - `ThreadFoot`: a band at the foot of a card: a change's vote panel
+ *     (its headline, its facts, its buttons; ./card-model.ts), a ballot's,
+ *     a vote to close, or the request's own rows (the bot's overlap
+ *     question, a claim's lapse). Where the thread stands is said once, in
+ *     the status card over the reply box (./status-card.tsx, 10 Dec 2026).
  *   - `StepLayer`: a step of "How it got here" (./thread-rail.tsx), opened
  *     over the card. It lies over the card's content and never changes the
  *     card's height; × on its right, Escape, or a press on the dimmed card
@@ -19,7 +22,6 @@
  */
 
 import { createContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode , type CSSProperties } from 'react';
-import { createPortal } from 'react-dom';
 
 import { SparklesIcon, XIcon } from '@/components/ui/icons';
 
@@ -46,12 +48,6 @@ export const ThreadCardContext = createContext<{
    * own page, which reads the change's row.
    */
   row?: Standing | null;
-  /**
-   * 8 Dec 2026: a request's page, where its discussion ends
-   * (`#gc-thread-next`): the foot of its one change is drawn again there
-   * (`ThreadFoot` `mirror`).
-   */
-  next?: Element | null;
 }>({ card: false, page: '' });
 
 function appData(): { slug: string; name: string; icon_emoji: string | null; icon_url: string | null } | null {
@@ -135,9 +131,10 @@ export function WordsBy({ who, name = null, basis = null }: {
   );
 }
 
-export function ThreadFoot({ what, headline, sub, tone = null, progress = null, busy = false, children = null, extra = null, float = null, mirror = null, mirrorOnly = false }: {
+export function ThreadFoot({ what, headline, sub, tone = null, progress = null, busy = false, children = null, extra = null }: {
   /** For `data-thread-foot`: what the foot is saying. */
   what: string;
+  /** Its bold first line; empty draws none (a request's foot holds only its rows). */
   headline: string;
   sub?: string | null;
   tone?: FootTone;
@@ -148,21 +145,6 @@ export function ThreadFoot({ what, headline, sub, tone = null, progress = null, 
   children?: ReactNode;
   /** A full-width row under the status and its actions. */
   extra?: ReactNode;
-  /**
-   * What folds into the header pill once the foot has gone up behind it
-   * (`FootFloat`): its short line and the actions it keeps. Null draws none.
-   */
-  float?: { sub: string | null; actions: ReactNode } | null;
-  /**
-   * 8 Dec 2026: where a request's discussion ends (`#gc-thread-next`,
-   * ../../group-chat/thread-shell.tsx). The foot is drawn again there, its
-   * headline, its line, its bar and its buttons (`FootCopy`), so a reader
-   * who has read down to the newest reply has the next step under it, as a
-   * private thread always does. Null draws no copy.
-   */
-  mirror?: Element | null;
-  /** Only the copy: the card has no foot of its own here (a change still being built). */
-  mirrorOnly?: boolean;
 }): ReactNode {
   const pct = progress == null ? null : Math.round(Math.max(0, Math.min(1, progress)) * 100);
   // Whether the foot ends its card: nothing drawn follows it, at any level
@@ -184,131 +166,25 @@ export function ThreadFoot({ what, headline, sub, tone = null, progress = null, 
     }
     el.toggleAttribute('data-thread-foot-end', end);
   });
-  const copy = mirror ? (
-    <FootCopy host={mirror} what={what} tone={tone} headline={headline} sub={sub || null} pct={pct} busy={busy} status={mirrorOnly}>
-      {children}
-    </FootCopy>
-  ) : null;
-  if (mirrorOnly) return copy;
+  // 10 Dec 2026: a foot with no headline is a request's rows alone (the
+  // bot's overlap question, a claim's lapse): where the request stands is
+  // the status card's (./status-card.tsx), never a bold line here again.
+  const said = !!headline || !!sub || pct != null;
   return (
     <div ref={box} className="dev-thread-foot" data-thread-foot={what} data-thread-foot-tone={tone || undefined} role="group">
-      <div className="dev-thread-foot-st" role="status">
-        <b className="dev-thread-foot-head">{headline}</b>
-        {sub ? <span className="dev-thread-foot-sub">{sub}</span> : null}
-        {pct != null ? (
-          <span className="dev-thread-foot-bar" data-busy={busy ? '' : undefined} aria-hidden="true"><i style={{ width: `${pct}%` }} /></span>
-        ) : null}
-      </div>
+      {said ? (
+        <div className="dev-thread-foot-st" role="status">
+          {headline ? <b className="dev-thread-foot-head">{headline}</b> : null}
+          {sub ? <span className="dev-thread-foot-sub">{sub}</span> : null}
+          {pct != null ? (
+            <span className="dev-thread-foot-bar" data-busy={busy ? '' : undefined} aria-hidden="true"><i style={{ width: `${pct}%` }} /></span>
+          ) : null}
+        </div>
+      ) : null}
       {children ? <div className="dev-thread-foot-acts">{children}</div> : null}
       {extra ? <div className="dev-thread-foot-extra">{extra}</div> : null}
-      {float ? <FootFloat foot={box} what={what} tone={tone} headline={headline} sub={float.sub} actions={float.actions} /> : null}
-      {copy}
     </div>
   );
-}
-
-/**
- * THE NEXT STEP AGAIN WHERE THE DISCUSSION ENDS (8 Dec 2026). A private
- * thread with Homeroom bot always ends on something to press; a request's
- * page said its next step only in its card's foot, at the top, which the
- * reader has scrolled away from by the time they reach the newest reply. The
- * foot is drawn again under the replies: the same headline, line and bar,
- * the same buttons (the same elements, so a press does what the foot's
- * does).
- *
- * Like the header's row (`FootFloat`), it wears none of the foot's own class
- * or data attributes, so whatever looks for the foot finds the foot; its
- * parts take the foot's part classes, so it is drawn alike. Its line is not
- * a status of its own, since the foot already announces it, unless it is the
- * only one (`status`).
- */
-function FootCopy({ host, ...view }: FootCopyProps & { host: Element }): ReactNode {
-  return createPortal(<FootCopyView {...view} />, host);
-}
-
-interface FootCopyProps {
-  what: string;
-  tone: FootTone;
-  headline: string;
-  sub: string | null;
-  pct: number | null;
-  busy: boolean;
-  status: boolean;
-  children: ReactNode;
-}
-
-/** The copy itself, drawn where `FootCopy` puts it. */
-export function FootCopyView({ what, tone, headline, sub, pct, busy, status, children }: FootCopyProps): ReactNode {
-  return (
-    <div className="dev-thread-next" data-thread-next={what} data-thread-next-tone={tone || undefined} role="group" aria-label={headline}>
-      <div className="dev-thread-foot-st" role={status ? 'status' : undefined}>
-        <b className="dev-thread-foot-head">{headline}</b>
-        {sub ? <span className="dev-thread-foot-sub">{sub}</span> : null}
-        {pct != null ? (
-          <span className="dev-thread-foot-bar" data-busy={busy ? '' : undefined} aria-hidden="true"><i style={{ width: `${pct}%` }} /></span>
-        ) : null}
-      </div>
-      {children ? <div className="dev-thread-foot-acts">{children}</div> : null}
-    </div>
-  );
-}
-
-/**
- * THE VOTE FOLDS INTO THE HEADER (18 Nov 2026). While a thread waits on the
- * reader's vote, its foot's headline, its short facts and its buttons fold
- * into the header pill as a second row once the foot itself has gone up
- * behind it, so the header and the vote read as one card and the reader can
- * still vote from "How it got here" and the replies. It goes again when the
- * foot is back in view.
- *
- * Drawn into the sheet's bar (`#gc-thread-bar`, outside the scroller) right
- * after the header, found from the foot itself and never by a document-wide
- * id: another pane can hold the same page (#4640). The bar lies over the
- * scroller, so the row coming or going moves nothing in the page (#6615's
- * rule); app.css squares the header's lower corners while it is there. It is
- * rendered only while it shows, and wears none of the foot's own classes or
- * data attributes, so whatever looks for the foot finds the foot. A browser
- * without an observer draws no row.
- */
-function FootFloat({ foot, what, tone, headline, sub, actions }: {
-  foot: { current: HTMLDivElement | null };
-  what: string;
-  tone: FootTone;
-  headline: string;
-  sub: string | null;
-  actions: ReactNode;
-}): ReactNode {
-  const [bar, setBar] = useState<HTMLElement | null>(null);
-  const [shown, setShown] = useState(false);
-  useEffect(() => {
-    const el = foot.current;
-    const scroller = el?.closest<HTMLElement>('.dev-request-scroll') || null;
-    const host = scroller?.parentElement?.querySelector<HTMLElement>(':scope > .dev-request-bar') || null;
-    const pill = host?.querySelector<HTMLElement>('.messages-thread-header') || null;
-    if (!el || !scroller || !host || !pill || typeof IntersectionObserver !== 'function') return undefined;
-    setBar(host);
-    // The foot counts as gone once its last line is behind the pill: the
-    // observer's top edge is the pill's lower edge, measured in the scroller.
-    const under = Math.max(0, Math.round(pill.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top));
-    const io = new IntersectionObserver((entries) => {
-      const entry = entries[entries.length - 1];
-      if (!entry) return;
-      const top = entry.rootBounds?.top ?? 0;
-      setShown(!entry.isIntersecting && entry.boundingClientRect.bottom <= top + 1);
-    }, { root: scroller, rootMargin: `-${under}px 0px 0px 0px` });
-    io.observe(el);
-    return () => { io.disconnect(); setShown(false); };
-  }, [foot]);
-  if (!bar || !shown) return null;
-  return createPortal((
-    <div className="dev-thread-float" data-thread-float={what} data-thread-float-tone={tone || undefined} role="group" aria-label={headline}>
-      <div className="dev-thread-float-st">
-        <b className="dev-thread-float-head">{headline}</b>
-        {sub ? <span className="dev-thread-float-sub">{sub}</span> : null}
-      </div>
-      <div className="dev-thread-float-acts">{actions}</div>
-    </div>
-  ), bar);
 }
 
 /**

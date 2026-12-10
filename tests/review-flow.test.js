@@ -202,7 +202,7 @@ test('a still press of a third of a second opens the magnifier; moving early doe
   assert.match(css, /\.rf-compare \{[^}]*\-webkit-touch-callout: none;/);
   assert.match(
     css,
-    /@media \(prefers-reduced-motion: reduce\) \{\n  \.rf-sheet, \.rf-scrim, \.rf-seam, \.rf-cap, \.rf-foot, \.rf-switch, [^}]*\{ transition: none; \}\n  \.rf-lens \{ animation: none; \}/,
+    /@media \(prefers-reduced-motion: reduce\) \{\n  \.rf-sheet-over, \.rf-scrim, \.rf-seam, \.rf-cap, \.rf-foot, \.rf-switch, [^}]*\{ transition: none; \}\n  \.rf-lens, \.rf-details, \.rf-panel \{ animation: none; \}/,
     'the magnifier opens at once when motion is reduced',
   );
 });
@@ -212,7 +212,13 @@ test('each side carries its own caption, and the seam wipes it with its picture'
   // The After caption lies over the after picture; the Before caption is
   // inside the clip with the before picture, so the seam cuts both alike.
   assert.match(src, /<div className="rf-cap rf-cap-after"[\s\S]*?<div className="rf-layer-clip"/);
-  assert.match(src, /<div className="rf-layer-clip"[^>]*>\s*<div className="rf-layer"[^>]*>\{img\('before', 'before'\)\}\{veilAt\}<\/div>\s*<div className="rf-cap rf-cap-before"/);
+  assert.match(src, /<div className="rf-layer-clip"[^>]*>\s*<div className="rf-layer"[^>]*>\{img\('before', 'before'\)\}\{veilAt\}<\/div>\s*\{strips \? \(\s*<div className="rf-cap rf-cap-before"/);
+  // Needs you's card names each side with a small plain pill in sentence
+  // case (agreed redesign, Dec 2026); every other page keeps the capitals.
+  assert.match(src, /\{pills \? <span className="rf-cap-line rf-cap-pill" data-rf-cap-side="after">\{pills\.after\}<\/span> : \(/);
+  assert.equal(message('communities:review.compare.pillAfter'), 'After');
+  assert.equal(message('communities:review.compare.pillBefore'), 'Before');
+  assert.match(read('public/css/app.css'), /\.rf-cap-line\.rf-cap-pill \{[^}]*border-radius: 9999px;[^}]*text-transform: none;/);
   // The landing dim rides each side's own picture, so the seam wipes it too.
   assert.match(src, /data-rf-cam="">\{img\(after \? 'after' : 'before', after \? 'after' : 'before'\)\}\{closeups\(after \? 'after' : 'before'\)\}\{veilAt\}<\/div>/);
   assert.match(src, /RichMessage id="communities:review\.compare\.captionAfter"/);
@@ -288,57 +294,62 @@ test('the switch flips the view and its knob says which side, a press leans the 
   assert.match(css, /\.rf-knob \{ position: absolute; top: 2\.5px; inset-inline-start: 34\.5px;/, 'After at the end edge');
 });
 
-test('the picture takes the page\'s free height, up to 3:2, and gives way to 2:1 before the line does', () => {
+test('the picture takes what the card leaves, and gives way first: the room is read off the page, not assumed', () => {
   const flow = loadTsx('frontend/src/features/review-flow/review-flow.tsx');
-  // The page holds the line it leads with (6 + 42 + 14, .rf-claim) and the vote at rest (120).
-  assert.equal(flow.heroHeight(351, 704, false), 704 - 182, 'a phone: what the page leaves');
-  assert.equal(flow.heroHeight(351, 300, false), Math.round(351 * 0.5), 'a short window: 2:1 at least');
-  assert.equal(flow.heroHeight(351, 2000, false), Math.round(351 * 1.5), 'a tall one stops at 3:2');
-  assert.equal(flow.heroHeight(351, 704, true), 704 - 182 - 56, 'the strip takes its row: 12 above, 44 tall');
-  assert.match(read('frontend/src/features/review-flow/review-flow.tsx'), /const PAGE_CHROME = 6 \+ 42 \+ 14 \+ 120;/);
-  assert.match(read('public/css/app.css'), /\.rf-claim \{ flex: none; margin: 0 0 14px; padding: 6px 16px 0; min-height: 42px;/, 'the budget is the line\'s own box');
-});
-test('#6356: from 768px the panel\'s room stops at the window\'s foot, whatever is above it', () => {
-  const flow = loadTsx('frontend/src/features/review-flow/review-flow.tsx');
-  // Under the platform header alone (top 72 in a 965 window) app.css's room already fits.
-  assert.equal(flow.pageRoom(845, 72, 965, true), 845, 'the card under the header keeps app.css\'s room');
-  // Under a project's header and tabs (top 240) the room is what the window leaves, 16px clear.
-  assert.equal(flow.pageRoom(845, 240, 965, true), 965 - 240 - 16, 'a project page: the vote stays on screen');
-  // A very short window keeps a floor: the stage scrolls inside, the window past it.
-  assert.equal(flow.pageRoom(845, 500, 600, true), 360, 'never under the floor');
-  // A phone's page has no max height and is left exactly as it was.
-  assert.ok(Number.isNaN(flow.pageRoom(NaN, 240, 844, true)), 'no max height: nothing to clamp');
-  assert.equal(flow.pageRoom(700, 240, 844, false), 700, 'under 768px: unchanged');
-  // The picture is sized from the same clamped budget as the page itself.
+  // The card is as tall as from its top to where its room ends, less the clearance under it.
+  assert.equal(flow.pageRoom(68, 788, 12), 788 - 68 - 12, 'a phone: down to the tab bar, 12px clear');
+  assert.equal(flow.pageRoom(68, 678, 12), 678 - 68 - 12, 'the iPhone Duo held sideways: the tab bar is at the side, the room runs to the foot');
+  assert.equal(flow.pageRoom(147, 640, 16), 640 - 147 - 16, 'a project page from 768px: under its own header, 16px clear');
+  assert.equal(flow.pageRoom(500, 600, 16), 240, 'never under the floor: past it the card\'s middle scrolls, never the window');
+  assert.equal(flow.PICTURE_MIN, 140);
+  assert.equal(flow.STRIPS_MIN, 180, 'a shorter picture drops the slider\'s strips');
   const src = read('frontend/src/features/review-flow/review-flow.tsx');
-  assert.match(src, /page\.style\.removeProperty\('--rf-room'\);\s*const pr = page\.getBoundingClientRect\(\);\s*const css = parseFloat\(getComputedStyle\(page\)\.maxHeight\);/);
-  assert.match(src, /window\.matchMedia\('\(min-width: 768px\)'\)\.matches;\s*const max = pageRoom\(css, pr\.top, window\.innerHeight, wide\);/);
-  assert.match(src, /if \(max !== css && Number\.isFinite\(max\)\) page\.style\.setProperty\('--rf-room', `\$\{max\}px`\);/);
-  assert.match(src, /const h = \(Number\.isFinite\(max\) && max > 0 \? max : pr\.height\) - bar - safe;/);
+  assert.doesNotMatch(src, /heroHeight|PAGE_CHROME/, 'no height budget that assumes a tab bar underneath');
+  // The picture is a flexible part of the column, measured as it is laid out.
+  assert.match(src, /const watch = typeof ResizeObserver === 'function' \? new ResizeObserver\(read\) : null;/);
+  assert.match(src, /const strips = height >= STRIPS_MIN;/);
+  const css = read('public/css/app.css');
+  assert.match(css, /\n\.rf-picture \{ position: relative; flex: 1 1 0; min-height: 140px; border-radius: 16px; overflow: hidden; isolation: isolate; \}/);
+  assert.match(css, /\.rf-page:has\(> \.rf-sheet-rest \.rf-panel\) \.rf-picture \{ min-height: 0; \}/, 'with a panel open it gives way further rather than being cut');
+});
+test('#6356 and the Duo: the card\'s room ends where the space it can use does, whatever is above or beside it', () => {
+  const src = read('frontend/src/features/review-flow/review-flow.tsx');
+  // Its pane's visible foot, less the pane's own bottom padding (a bar's room), a tab bar drawn across the foot under
+  // the card (never the Duo's side column nor the sidebar), and the home indicator's strip.
+  assert.match(src, /bottom = Math\.min\(bottom, box\.top \+ scroller\.clientTop \+ scroller\.clientHeight - pad\);/);
+  assert.match(src, /if \(bar\.height > 0 && bar\.top > card\.top && bar\.left <= card\.left \+ 1 && bar\.right >= card\.right - 1\) bottom = Math\.min\(bottom, bar\.top\);/);
+  assert.match(src, /let next = pageRoom\(top, visibleBottom\(page, scroller, safe\), wide \? FOOT_CLEAR : PHONE_CLEAR\);/);
+  assert.match(src, /page\.style\.setProperty\('--rf-room', `\$\{next\}px`\);/);
+  // What still overflows the pane (a trailing margin) is taken off once, so the pane never scrolls.
+  assert.match(src, /if \(over > 0 && over <= TRIM_MAX\) \{/);
   assert.match(src, /window\.addEventListener\('resize', measure\);/, 'measured again on a resize');
-  assert.match(src, /if \(!page\.getClientRects\(\)\.length\) return;/, 'a hidden pane keeps its last size');
+  assert.match(src, /new ResizeObserver\(\(\) => measure\(\)\)/, 'and when the pane changes size');
+  assert.match(src, /if \(!page\.getClientRects\(\)\.length\) return;/, 'a hidden pane keeps its last room');
   assert.match(src, /new IntersectionObserver\(/, 'measured again when a hidden pane shows');
+  const css = read('public/css/app.css');
+  assert.match(css, /\.rf-page \{ position: relative; width: min\(100%, 520px\); margin-inline: auto; box-sizing: border-box; height: var\(--rf-room, calc\(/);
 });
 // ── 2b. The preview card ────────────────────────────────────────────────
 
-test('the page leads with what the change does, then its picture, then the strip', () => {
+test('the card is one column: the top row, the title, the summary, the picture and its strip, then the vote', () => {
   const src = read('frontend/src/features/review-flow/review-flow.tsx');
-  assert.match(src, /const INSET = 12;/);
-  assert.match(src, /const inner = Math\.max\(0, width - INSET \* 2\);/);
   const body = src.slice(src.indexOf('<div className="rf-page-body"'), src.indexOf('/* ── The run'));
-  const claim = body.indexOf('className="rf-claim-row"');
+  const title = body.indexOf('<h2 className="rf-title">');
+  const about = body.indexOf('className="rf-about"');
   const picture = body.indexOf('className="rf-picture"');
   const strip = body.indexOf('<Strip');
-  assert.ok(claim > 0 && claim < picture && picture < strip, 'the line, the picture, the strip');
-  // The title is the bar's, one line; the line under it is body text.
+  assert.ok(title > 0 && title < about && about < picture && picture < strip, 'the title, the summary, the picture, the strip');
+  // The summary is the change's own description, with no project name before it: the top row has that.
+  assert.match(src, /const text = item\.summary \|\| item\.line;/);
+  assert.doesNotMatch(src, /rf-claim-app|appName/, 'the project is named once, in the top row');
   assert.match(src, /className="rf-page"\s+role="region"\s+aria-label=\{item\.title\}/);
-  assert.doesNotMatch(src, /rf-head|rf-preview|rf-thumbs|planTitleFlight|coverGhost/, 'no old head, no feed card, no flight');
+  assert.doesNotMatch(src, /rf-head|rf-preview|rf-thumbs|planTitleFlight|coverGhost|rf-bar-title/, 'no old head, no feed card, no flight, no bar');
   const css = read('public/css/app.css');
-  assert.match(css, /\.rf-claim \{ flex: none; margin: 0 0 14px; padding: 6px 16px 0; min-height: 42px; font-size: 15px; font-weight: 400; line-height: 21px; color: var\(--rf-muted\);/, 'body text under the title, not a second title');
-  assert.match(css, /\.rf-bar-title \{ [^}]*font-size: 17px; font-weight: 650;/, 'the title is the one strong line');
-  assert.match(css, /\.rf-claim \{ display: -webkit-box; -webkit-line-clamp: 2;/);
-  assert.match(css, /\.rf-picture \{ position: relative; margin: 0 12px; border-radius: 32px; overflow: hidden; isolation: isolate; \}/);
-  assert.match(css, /\.rf-strip \{ position: relative; flex: none; height: 44px; margin: 12px 12px 0; \}/);
+  assert.match(css, /\.rf-page \{[^}]*display: flex; flex-direction: column; gap: 16px; padding: 16px;/, 'one gap between every part, and as much padding round them');
+  assert.match(css, /\n\.rf-title \{ flex: none; margin: 0; font-size: 18px; font-weight: 700;/, 'the title is the one strong line');
+  assert.match(css, /\.rf-title-btn \{ display: -webkit-box; -webkit-line-clamp: 2;/, 'two lines at most');
+  assert.match(css, /\n\.rf-claim \{ margin: 0; font-size: 15px; font-weight: 400; line-height: 21px; color: var\(--rf-muted\);/, 'body text under the title, not a second title');
+  assert.match(css, /\.rf-strip \{ position: relative; flex: none; height: 44px; margin: 0; \}/);
 });
 
 test('the strip is pictograms: an outline per screen, a bar on every place it changed, on grey tiles', () => {
@@ -368,14 +379,16 @@ test('the strip is pictograms: an outline per screen, a bar on every place it ch
 });
 // ── 3. The vote ──────────────────────────────────────────────────────────
 
-test('votes go through castVote with the epoch, a No may carry a line, a vote taken back goes through retractVote', () => {
+test('votes go through castVote with the epoch, with the line written for either answer; a vote taken back goes through retractVote', () => {
   const src = read('frontend/src/features/review-flow/review-flow.tsx');
   assert.match(src, /callAppView\('castVote', item\.id, v, item\.epoch, opts\)/);
-  assert.match(src, /v === 'no' \? \{ reason: reason \|\| '' \} : \{ reason: null \}/);
+  // A Yes carries its line as the change page's vote does (dev-card.tsx send(spec, trimmed || null)).
+  assert.match(src, /reason: reason \|\| null,/);
   assert.match(src, /callAppView\('retractVote', item\.id, item\.epoch\)/);
   assert.match(src, /onAnswered\?\.\(item\.id, item\.epoch\)/);
   assert.match(src, /onRetracted\?\.\(item\.id\)/);
   assert.equal(sheet.NO_LINE_MAX, 280, 'the server\'s VOTE_REASON_MAX');
+  assert.match(read('frontend/src/features/dev-board/card/dev-card.tsx'), /send\(spec, trimmed \|\| null\);/, 'the change page sends a Yes\'s line the same way');
 });
 
 test('the page lives in the pane, so leaving the place unmounts it with the pane', () => {
@@ -385,69 +398,60 @@ test('the page lives in the pane, so leaving the place unmounts it with the pane
   assert.match(src, /<div ref=\{anchorRef\} className="rf-run" data-review-flow="" hidden=\{open\} \/>/);
 });
 
-test('the run\'s bar: back, the title and ⌄; the title, ⌄ or the line opens the change in full', () => {
+test('the card\'s top row: back out of Needs you, the project and where it stands, then ⌄; ⌄, the title or the summary open the change in full', () => {
   const src = read('frontend/src/features/review-flow/review-flow.tsx');
-  // Back is the arrow alone, named for where it goes, and it leaves the run.
-  assert.match(src, /const toProject = header === 'project' && item && item\.app \? item\.app\.name : '';/);
-  assert.match(src, /t\('communities:review\.back\.label', \{ place: toProject \|\| t\('core:tabs\.home'\) \}\)/);
-  assert.match(src, /<button type="button" className="rf-back" onClick=\{onDone\} aria-label=\{backName\} data-rf-back="">/);
-  assert.match(src, /header="project"/);
+  const top = src.slice(src.indexOf('<div className="rf-top" data-rf-top="">'), src.indexOf('{beside ? ('));
+  // The page's way back, the chevron the shell's back disc draws (never the step-back glyph), leaving the run.
+  assert.match(top, /className="rf-round rf-back"\s+data-rf-back=""\s+aria-label=\{backName\}\s+onClick=\{onDone\}/);
+  assert.match(top, /<ChevronLeftIcon /);
+  assert.doesNotMatch(top, /StepBackIcon|data-rf-prev/, 'the previous change is in the vote row');
+  assert.match(src, /const backName = t\('communities:review\.back\.label', \{\s*place: header === 'project' && item && item\.app \? item\.app\.name : t\('core:tabs\.home'\),\s*\}\);/, 'its name says where it goes');
+  assert.equal(message('communities:review.back.label', { place: 'Home' }), 'Back to Home');
+  assert.match(top, /<AppIconContent app=\{item\.app as never\} \/>/, 'the project\'s icon tile');
+  assert.match(top, /<span className="rf-top-name">\{item\.app\.name\}<\/span>/, 'and its name');
+  assert.match(top, /t\('communities:review\.top\.position', \{ n: position, total: changes\.length \}\)/, 'where this change is in the run');
+  assert.match(top, /className="rf-round rf-bar-toggle"\s+aria-expanded=\{desc\}\s+aria-controls="rf-about"/);
+  assert.ok(top.indexOf('data-rf-back') < top.indexOf('rf-top-name') && top.indexOf('rf-top-name') < top.indexOf('rf-bar-toggle'), 'in that order');
+  assert.equal(message('communities:review.top.position', { n: 3, total: 22 }), '3 of 22');
   assert.match(read('frontend/src/features/workshop/index.tsx'), /onDone=\{leaveNeeds\}/, 'from Needs you, back to Home (One Home, #6361)');
   assert.match(read('frontend/src/features/dev-board/workshop/workshop.tsx'), /<ProjectReviewFlow slug=\{slug\} onDone=\{\(\) => upTab\('status'\)\} project=\{projectName\} \/>/, 'from a project, back to its hub');
-  // Three ways in, one state.
-  assert.match(src, /<button type="button" className="rf-bar-title-btn" onClick=\{\(\) => setDesc\(\(d\) => !d\)\} aria-expanded=\{desc\} aria-controls="rf-desc">\{item\.title\}<\/button>/);
-  assert.match(src, /className="rf-bar-toggle"\s+aria-expanded=\{desc\}/);
-  assert.match(src, /<button type="button" className="rf-claim-row" onClick=\{onMore\} aria-controls="rf-desc" data-rf-more="">/);
-  assert.match(src, /onMore=\{\(\) => setDesc\(true\)\}/);
-  // The card: what the change does in full, and the way on to its page.
-  assert.match(src, /<p className="rf-desc-text">\{item\.summary \|\| item\.line\}<\/p>/);
-  assert.match(src, /<a className="rf-desc-go" href=\{changeHref\(item\.app\.slug, item\.id, item\.number\)\}>\{t\('communities:review\.more\.open'\)\}<\/a>/);
-  assert.match(src, /if \(desc\) setDesc\(false\);\s*else if \(sheetOpen\(sheet\)\)/, 'Escape folds the card first');
+  // Three ways in, one state, and the summary grows in place: no card over the page.
+  assert.match(src, /<button type="button" className="rf-title-btn" onClick=\{onToggle\} aria-expanded=\{open\} aria-controls="rf-about">\{item\.title\}<\/button>/);
+  assert.match(src, /<button type="button" className="rf-summary" onClick=\{onToggle\} aria-expanded=\{false\} aria-controls="rf-about" data-rf-more="">/);
+  assert.match(src, /el\.animate\(\[\{ height: `\$\{from\}px`, overflow: 'hidden' \}, \{ height: `\$\{to\}px`, overflow: 'hidden' \}\], \{ duration: GROW_MS, easing: EASE \}\);/, 'its height is animated');
+  assert.match(src, /if \(!el \|\| from == null \|\| rm\) return;/, 'not with reduced motion');
+  assert.match(src, /if \(sheetOpen\(sheet\) \|\| panelOpen\(sheet\)\) setSheet\(rest\);\s*else if \(desc\) toggleDesc\(\);\s*else onDone\(\);/, 'Escape closes what is open first');
   assert.match(src, /useEffect\(\(\) => \{ setDesc\(false\); \}, \[itemKey\]\);/, 'folded on every new change');
-  // The shell's header is main's: the run covers it on a phone.
-  assert.ok(!fs.existsSync(path.join(ROOT, 'frontend/src/features/header/review-run-store.js')));
-  assert.doesNotMatch(read('frontend/src/features/header/header-title.tsx'), /reviewRun/);
-  assert.doesNotMatch(read('frontend/src/features/header/platform-header.tsx'), /reviewRun/);
-  const css = read('public/css/app.css');
-  // A page inside the tab: drawn in place, below the header and above the tab
-  // bar, never over the shell. The vote bar clears the home indicator itself,
-  // and the page's height budget counts that inset.
-  assert.match(css, /\n\.rf-page-wrap \{ position: relative; \}/);
-  assert.match(css, /\.rf-page \{ position: relative; width: min\(100%, 520px\); margin-inline: auto; height: calc\(100dvh - var\(--browser-banner-h, 0px\) - var\(--platform-header-h\) - var\(--platform-safe-top, 0px\) - var\(--platform-tabs-h, 0px\)\);/);
-  assert.match(css, /\[data-workshop-pane="needs"\]:has\(\[data-rf-page\]\) \[data-workshop-needs-head\] \{ display: none; \}/);
   assert.doesNotMatch(src, /createPortal/, 'the page is drawn in place');
-  assert.doesNotMatch(css, /\.rf-page-dim/, 'nothing dims the pane');
   assert.match(src, /<div ref=\{anchorRef\} className="rf-run" data-review-flow="" hidden=\{open\} \/>/);
-  assert.match(src, /role="region"\s+aria-label=\{item\.title\}/);
-  assert.match(css, /\.rf-sheet-inner \{ display: flex; flex-direction: column; max-height: inherit; padding: 0 16px calc\(10px \+ var\(--platform-safe-bottom, 0px\)\); \}/);
+  const css = read('public/css/app.css');
+  assert.match(css, /\n\.rf-page-wrap \{ position: relative; \}/);
+  assert.match(css, /\[data-workshop-pane="needs"\]:has\(\[data-rf-page\]\) \[data-workshop-needs-head\] \{ display: none; \}/);
+  assert.doesNotMatch(css, /\.rf-page-dim/, 'nothing dims the pane');
+  assert.match(css, /\.rf-round \{ position: relative; flex: none; display: grid; place-items: center; width: 36px; height: 36px;[^}]*box-shadow: inset 0 0 0 1px var\(--rf-edge\);/, 'both round buttons 36px and bordered alike');
+  assert.match(css, /\.rf-top > \.rf-round::after \{ content: ""; position: absolute; inset: -4px;/, 'pressed at 44');
+  assert.match(css, /\.rf-round:disabled \{ opacity: \.4; cursor: default; \}/, 'the previous change greyed out on the first change');
+  // One way out on screen: the shell's own back for the page steps aside while the card's is up.
+  assert.match(css, /body:has\(#workshop-screen:not\(\.hidden\) \[data-workshop-pane="needs"\] \[data-rf-back\]\) #platform-header #back-btn,/);
+  // Where the shell's back has a place of its own the card's steps aside instead: the iPhone Duo's strip, and a
+  // community's drawer disc on a phone (both go where the card's would).
+  assert.match(css, /html\[data-side-strip\] body:not\(:has\(#platform-header\.hidden\)\):has\(#platform-side-strip-back:not\(\.hidden\):not\(\[data-back="close"\]\)\) \.rf-top > \.rf-back \{ display: none; \}/);
+  assert.match(css, /html:root body:has\(#platform-header \[data-nav-drawer-back\]\) \.rf-top > \.rf-back \{ display: none; \}/);
+  assert.match(css, /\.rf-bar-toggle\[aria-expanded="true"\] svg \{ transform: rotate\(180deg\); \}/, '⌄ becomes ⌃');
+  assert.match(css, /\.rf-about\[data-open\] \.rf-claim \{ display: block; white-space: pre-line; \}/, 'open, the whole description');
+  assert.match(css, /\.rf-stage \{[^}]*overflow-y: auto;/, 'only the middle may scroll, once open in full');
   assert.match(css, /\.rf-safe-probe \{ [^}]*height: var\(--platform-safe-bottom, 0px\);/);
-  assert.match(src, /const h = \(Number\.isFinite\(max\) && max > 0 \? max : pr\.height\) - bar - safe;/);
-  assert.match(css, /\.rf-bar\[data-open\] \.rf-bar-title \{ white-space: normal;/, 'open, the whole title');
-  assert.match(css, /\.rf-bar-toggle\[aria-expanded="true"\] svg \{ transform: rotate\(180deg\); \}/);
-  assert.match(css, /\.rf-desc-wrap\[data-open\] \.rf-desc \{ transform: none;/);
 });
 
-test('across all projects, the line and the card lead with the project\'s name in bold', () => {
+test('both Needs you pages name the project once, in the top row: its tile and name, in ink, then where the change stands', () => {
   const src = read('frontend/src/features/review-flow/review-flow.tsx');
-  // Only the all-projects Needs you: a project's own page already names it.
-  assert.match(src, /const appName = header === 'communities' && item && item\.app \? item\.app\.name : '';/);
-  const claim = src.slice(src.indexOf('className="rf-claim-row"'), src.indexOf('className="rf-picture"'));
-  assert.equal((claim.match(/<strong className="rf-claim-app">\{appName\}<\/strong>/g) || []).length, 2,
-    'both forms of the line, the button\'s span and the plain p, lead with the name');
-  assert.ok(claim.indexOf('rf-claim-app') < claim.indexOf('{line}'), 'the name comes before the line');
-  // The opened card: the name on its own line, before the full description.
-  const card = src.slice(src.indexOf('className="rf-desc"'), src.indexOf('className="rf-desc-foot"'));
-  assert.match(card, /\{appName \? <p className="rf-desc-app">\{appName\}<\/p> : null\}\s*<p className="rf-desc-text">\{item\.summary \|\| item\.line\}<\/p>/, 'the name, then the description as it was');
-  assert.match(src, /<ChangeBody item=\{leaving\} width=\{pw\} pageH=\{ph\} arrive="still" still=\{from\.view\} appName=\{leavingAppName\} \/>/, 'the copy Next leaves behind keeps the name it had');
-  assert.match(src, /appName=\{appName\}/);
+  assert.doesNotMatch(src, /const appName = /, 'not only across all projects: a project\'s own Needs you draws the same card');
   // It is name text, not interface text: no catalog entry.
   assert.doesNotMatch(src, /t\('communities:[^']*app[^']*name/i);
-
   const css = read('public/css/app.css');
-  assert.match(css, /\.rf-desc-app \{ margin: 0 0 4px; font-size: 15px; line-height: 21px; font-weight: 650; color: var\(--rf-ink\); overflow-wrap: anywhere; \}/);
-  assert.match(css, /\.rf-claim-app \{ font-weight: 650; color: var\(--rf-ink\); \}/);
-  assert.match(css, /\n\.rf-claim \{[^}]*font-weight: 400;/, 'the line itself stays body weight and muted');
-  assert.match(css, /\n\.rf-desc-text \{[^}]*color: var\(--rf-muted\);/);
+  assert.match(css, /\.rf-top-where \{[^}]*font-size: 13px; line-height: 18px; color: var\(--rf-muted\);/, 'small, muted');
+  assert.match(css, /\.rf-top-name \{[^}]*font-weight: 650; color: var\(--rf-ink\); \}/, 'the name in ink');
+  assert.match(css, /\.rf-top-tile \{ flex: none; width: 20px; height: 20px;/);
 });
 
 test('Next change goes to the next change with no vote, wraps to an earlier one, and skips what you voted on', () => {
@@ -463,9 +467,13 @@ test('Next change goes to the next change with no vote, wraps to an earlier one,
   assert.equal(model.nextIndex(withDecision, 2, { a: 'yes' }), -1, 'and it does not keep all-done from showing');
 });
 
-test('the sheet covers the page while its help, menu or reason list is open', () => {
-  for (const s of ['ask', 'voted']) assert.equal(sheet.sheetOpen(s), false, s);
-  for (const s of ['reason', 'askq', 'talk', 'try']) assert.equal(sheet.sheetOpen(s), true, s);
+test('a help sheet covers the card; a Yes or No panel takes the row\'s place, with no dim', () => {
+  for (const s of ['ask', 'voted', 'yes', 'reason']) assert.equal(sheet.sheetOpen(s), false, s);
+  for (const s of ['askq', 'talk', 'try']) assert.equal(sheet.sheetOpen(s), true, s);
+  for (const s of ['yes', 'reason']) assert.equal(sheet.panelOpen(s), true, s);
+  for (const s of ['ask', 'voted', 'askq', 'talk', 'try']) assert.equal(sheet.panelOpen(s), false, s);
+  const src = read('frontend/src/features/review-flow/review-flow.tsx');
+  assert.match(src, /<div className=\{sheetOpen\(sheet\) \? 'rf-scrim rf-scrim-on' : 'rf-scrim'\}/, 'the dim is a help sheet\'s alone');
 });
 
 function sheetHtml(props) {
@@ -503,44 +511,59 @@ test('the end is done only when everything had your vote; skipped changes wait a
   assert.equal(message('communities:review.end.throughAll'), "You've been through them all");
   assert.equal(message('communities:review.end.again_other'), 'Look at the {{count}} again');
 });
-test('at rest the vote is part of the page: Yes | No and Skip, no sheet', () => {
+test('at rest the vote is a row on the card: Yes filled, No bordered, equal widths, then Skip as quiet words', () => {
   const html = sheetHtml({});
   assert.match(html, /class="rf-sheet rf-sheet-rest"/);
-  assert.doesNotMatch(html, /rf-grab/, 'no handle while it rests');
-  assert.match(html, /role="radiogroup"/);
-  assert.match(html, /data-rf-vote="yes"[\s\S]*rf-pair-div[\s\S]*data-rf-vote="no"/);
+  assert.doesNotMatch(html, /rf-grab|rf-sheet-over/, 'no handle and no sheet while it rests');
+  assert.match(html, /<div class="rf-choice" role="group"/);
+  assert.match(html, /class="rf-vote-btn rf-vote-yes" aria-pressed="false" data-rf-vote="yes"[\s\S]*class="rf-vote-btn rf-vote-no" aria-pressed="false" data-rf-vote="no"/);
   assert.match(html, /data-rf-morph="skip"[^>]*data-rf-skip=""/);
   assert.ok(html.includes(`aria-label="${message('communities:review.vote.skipLabel')}"`));
-  assert.ok(html.includes(`>${message('communities:review.vote.skip')}</span>`), 'Skip, in the same type as Yes and No');
+  assert.ok(html.includes(`>${message('communities:review.vote.skip')}</span>`));
+  // #6919: the previous change leads the row, before Yes | No.
+  assert.match(html, /<div class="rf-vrow" data-rf-vrow=""><button type="button" class="rf-round rf-prev" data-rf-prev="" disabled="" aria-label="[^"]+">[\s\S]*?<\/button><div class="rf-choice"/);
   // Skip turns the page: it is the run's skip, not a vote.
   assert.match(read('frontend/src/features/review-flow/vote-sheet.tsx'), /onClick=\{vote \? onNext : onSkip\}/);
   const css = read('public/css/app.css');
-  assert.match(css, /\.rf-morph \{ position: relative; flex: none; width: 128px;/, 'Skip holds Next\'s place, at Next\'s width');
-  assert.match(html, /class="rf-why rf-why-off"/, 'the room for a reason is kept, empty');
+  assert.match(css, /\.rf-choice \{ flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; \}/, 'equal widths');
+  assert.match(css, /\.rf-vote-btn > span:last-child \{[^}]*white-space: normal; text-wrap: balance; line-height: 19px; max-height: 38px;/, 'a long answer takes a second line beside the previous change');
+  assert.match(css, /\.rf-vote-yes \{ background: var\(--rf-yes-bg\); color: var\(--rf-yes-ink\); box-shadow: var\(--rf-yes-edge\); \}/, 'Yes is the main action');
+  assert.match(css, /\.rf-vote-no \{ background: var\(--rf-page\); color: var\(--rf-ink\); box-shadow: inset 0 0 0 1\.5px var\(--rf-edge\); \}/, 'No is plain and bordered');
+  assert.match(css, /\.rf-morph \{[^}]*background: none; color: var\(--rf-muted\);/, 'Skip is quiet words, never the main action');
+  assert.match(css, /--rf-yes-bg: var\(--one-sun, var\(--accent\)\);/);
+  // A just-you project's words, in the same shapes.
+  const [mine] = model.toReviewItems([feedItem({ approve: true })], () => ({ screens: [SCREEN] }));
+  const approve = renderToHtml(createElement(sheet.VoteSheet, {
+    item: mine, vote: null, state: 'ask', setState() {}, onVote: async () => true, onUndo: async () => true,
+    onNext() {}, onSkip() {}, hasNext: true, maxHeight: 600,
+  }));
+  const esc = (text) => text.replace(/'/g, '&#x27;');
+  assert.ok(approve.includes(`<span>${esc(message('communities:review.vote.approve'))}</span>`));
+  assert.ok(approve.includes(`<span>${esc(message('communities:review.vote.dontApprove'))}</span>`));
 });
 
-// #6919: a round back arrow at the start of the vote row, left of Yes | No,
-// which returns to the change shown just before this one. With nothing
-// behind it, it is greyed out and cannot be pressed.
-test('#6919: the back arrow sits left of Yes and No, and is grey with nothing behind', () => {
-  const off = sheetHtml({});
-  assert.ok(off.indexOf('data-rf-prev=""') > 0, 'the arrow is drawn on the change page');
-  assert.ok(off.indexOf('data-rf-prev=""') < off.indexOf('data-rf-vote="yes"'), 'left of the pair');
-  assert.match(off, /data-rf-prev="" disabled=""/, 'the first change has nothing to go back to');
-  assert.ok(off.includes(`aria-label="${message('communities:review.vote.prevLabel')}"`), 'named for a screen reader');
-  const on = sheetHtml({ hasPrev: true });
-  assert.doesNotMatch(on, /data-rf-prev="" disabled=""/, 'enabled once there is a change behind');
-  assert.equal(message('communities:review.vote.prevLabel'), 'Go back to the previous change');
-  // Only the resting row carries it: a help sheet's pair is not the change page.
-  assert.doesNotMatch(sheetHtml({ state: 'talk' }), /data-rf-prev/);
-  // The arrow's own tap goes back; the native disabled attribute keeps it out
-  // of the keyboard's order and the platform's disabled look fades it.
+// #6919: a round step-back arrow at the start of the vote row, left of
+// Yes | No, which returns to the change shown just before this one. With
+// nothing behind it, it is greyed out and cannot be pressed. It stays once a
+// vote is in, and goes with the row while a Yes or No panel takes its place.
+test('#6919: the previous change is a round arrow at the start of the vote row, grey with nothing behind', () => {
+  const flow = read('frontend/src/features/review-flow/review-flow.tsx');
   const vs = read('frontend/src/features/review-flow/vote-sheet.tsx');
-  assert.match(vs, /disabled=\{!hasPrev\}/);
-  assert.match(vs, /onClick=\{onPrev\}/);
+  assert.match(vs, /className="rf-round rf-prev"\s+data-rf-prev=""\s+disabled=\{!hasPrev\}\s+aria-label=\{t\('communities:review\.vote\.prevLabel'\)\}\s+onClick=\{onPrev\}/, 'the native disabled attribute keeps it out of the keyboard\'s order');
+  assert.match(vs, /<StepBackIcon /);
+  assert.match(flow, /onPrev=\{goBack\}\s+hasPrev=\{hasPrev\}/);
+  assert.doesNotMatch(flow, /data-rf-prev/, 'gone from the top row');
+  assert.equal(message('communities:review.vote.prevLabel'), 'Go back to the previous change');
+  // Pressable with a change behind it, at rest and once voted; gone while a panel is open.
+  const first = sheetHtml({});
+  assert.match(first, /data-rf-prev="" disabled=""/, 'greyed out on the first change');
+  assert.match(sheetHtml({ hasPrev: true }), /data-rf-prev="" aria-label=/, 'pressable with one behind it');
+  const voted = sheetHtml({ hasPrev: true, state: 'voted', vote: 'yes' });
+  assert.ok(voted.indexOf('data-rf-prev') >= 0 && voted.indexOf('data-rf-prev') < voted.indexOf('data-rf-vote="yes"') && voted.indexOf('data-rf-vote="no"') < voted.indexOf('data-rf-next'), 'voted: back, your answer, the other, then Next');
+  for (const state of ['yes', 'reason']) assert.doesNotMatch(sheetHtml({ hasPrev: true, state }), /data-rf-prev/, `not while the ${state} panel is open`);
   const css = read('public/css/app.css');
-  assert.match(css, /\.rf-prev \{ flex: none; display: grid; place-items: center; width: 52px; height: 52px;/, 'the size and fill of Skip');
-  assert.match(css, /\.rf-prev:disabled \{ opacity: \.4; cursor: default; scale: 1; \}/, 'greyed out, the platform\'s disabled look');
+  assert.match(css, /\.rf-vrow > \.rf-prev \{ width: 44px; height: 44px; \}/, 'pressed at 44, a round bordered disc');
+  assert.match(css, /\.rf-vrow > \.rf-prev \{ width: 2\.75rem; height: 2\.75rem; \}/, 'and so under the look\'s round control too');
 });
 
 test('#6919: back then forward returns to the same change', () => {
@@ -569,30 +592,41 @@ test('#6919: back then forward returns to the same change', () => {
   // The push multiplies both sides by which way the page goes.
   assert.match(flow, /const sign = dirSign\(\) \* from\.dir;/);
   assert.match(flow, /setFrom\(\{ index, view: views\.current\[item\.key\] \|\| SHEET_VIEW, dir \}\);/);
-  // Picking another kind of vote, or looking again, starts a fresh run.
+  // Looking again starts a fresh run.
   assert.match(flow, /setDone\(false\);\s*setBehind\(\[\]\);\s*setAhead\(\[\]\);\s*\};/, 'Look again clears the trail');
-  assert.match(flow, /setIndex\(first >= 0 \? first : Math\.max\(0, nextRun\.findIndex[\s\S]*?setBehind\(\[\]\);\s*setAhead\(\[\]\);/, 'a vote kind starts a fresh run');
 });
 
-test('help is in the bar\'s card: Ask privately, Discussion and Try it, each opened over the page', () => {
+test('help is under the change opened in full, as chips: Try it, Discussion, Ask privately and its page; each but the page opens a sheet over the card', () => {
   const src = read('frontend/src/features/review-flow/review-flow.tsx');
-  for (const to of ['askq', 'talk', 'try']) assert.match(src, new RegExp(`data-rf-help="${to}" onClick=\\{\\(\\) => help\\('${to}'\\)\\}`));
-  assert.match(src, /const help = \(to: SheetState\) => \{ setDesc\(false\); setSheet\(to\); \};/, 'the card folds, the sheet opens');
-  assert.match(src, /t\('communities:review\.desc\.by', \{ name: item\.author \}\)/, 'who made it, from the old About');
+  const details = src.slice(src.indexOf('function Details('), src.indexOf('function ChangeBody('));
+  const order = ['data-rf-help="try" onClick', 'data-rf-help="talk" onClick', 'data-rf-help="askq" onClick', 'data-rf-help="open" href'].map((k) => details.indexOf(k));
+  assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), 'in that order');
+  for (const to of ['askq', 'talk', 'try']) assert.match(details, new RegExp(`data-rf-help="${to}" onClick=\\{help\\('${to}'\\)\\}`));
+  assert.match(details, /<a className="rf-help-chip" data-rf-help="open" href=\{changeHref\(item\.app\.slug, item\.id, item\.number\)\}>/);
+  assert.match(details, /t\('communities:review\.desc\.by', \{ name: item\.author \}\)/, 'who made it, above them');
+  assert.match(details, /closest\('\[data-rf-help="open"\]'\) && window\.location\.hash === '#needs'/, '#7045: the change page knows it came from Needs you');
+  assert.equal(message('communities:review.help.open'), 'Open the change');
+  // A help sheet opens over the card; the details stay open under it.
+  assert.match(src, /const help = \(to: SheetState\) => \{ setSheet\(to\); \};/);
   const vs = read('frontend/src/features/review-flow/vote-sheet.tsx');
   assert.doesNotMatch(vs, /'unsure'|'about'/, 'no help sheet and no About of its own');
   assert.match(vs, /aria-label=\{t\('communities:review\.sheet\.close'\)\} onClick=\{\(\) => setState\(rest\)\}/, 'a help sheet\'s back closes it');
   const html = sheetHtml({ state: 'talk' });
-  assert.match(html, /class="rf-sheet"/);
+  assert.match(html, /class="rf-sheet rf-sheet-over"[^>]*data-rf-sheet="talk"/);
+  assert.match(html, /class="rf-sheet rf-sheet-rest"[^>]*inert=""/, 'the row stays where it is, under the dim');
   assert.ok(html.includes(message('communities:review.help.talk')));
+  const css = read('public/css/app.css');
+  assert.match(css, /\.rf-sheet-over \{ position: absolute; z-index: 6;[^}]*background: var\(--rf-page\);/, 'opaque, in the card\'s colour');
+  assert.match(css, /\.rf-help-chip \{ display: inline-flex;[^}]*height: 36px;[^}]*box-shadow: inset 0 0 0 1px var\(--rf-edge\);/);
 });
 
-test('after a vote the row stays: the pair shows the choice, Skip becomes Next with how many still wait', () => {
+test('after a vote the row stays: your answer carries its mark, and Skip becomes Next with how many still wait', () => {
   const html = sheetHtml({ vote: 'yes', state: 'voted', left: 2 });
   assert.match(html, /data-rf-voted="yes"/);
-  assert.match(html, /aria-checked="true"[^>]*data-rf-vote="yes"/);
+  assert.match(html, /aria-pressed="true" data-rf-vote="yes"/);
+  assert.match(html, /aria-pressed="false" data-rf-vote="no"/);
   assert.match(html, /data-rf-morph="next"[^>]*data-rf-next=""/);
-  assert.ok(html.includes(`>${message('communities:review.said.nextShort')}</span>`), 'the word, with no glyph and no chevron');
+  assert.ok(html.includes(`<span>${message('communities:review.said.nextShort')}</span>`), 'the word, with no glyph and no chevron');
   assert.ok(html.includes(`aria-label="${message('communities:review.said.nextLeft_other').replace('{{count}}', '2')}"`));
   assert.match(html, /<span class="rf-count" data-rf-count="" aria-hidden="true">2<\/span>/, 'the number alone, no ring');
   assert.ok(html.includes(message('communities:review.said.yes')), 'said for a screen reader');
@@ -600,52 +634,71 @@ test('after a vote the row stays: the pair shows the choice, Skip becomes Next w
   assert.match(sheetHtml({ vote: 'yes', state: 'voted', left: 29 }), /data-rf-count="" aria-hidden="true">29<\/span>/);
   assert.match(sheetHtml({ vote: 'yes', state: 'voted', left: 140 }), /data-rf-count="" aria-hidden="true">99\+<\/span>/, 'past 99 it says 99+');
   const css = read('public/css/app.css');
-  assert.match(css, /\.rf-morph\[data-rf-morph="next"\] \{ width: 128px;/);
-  // The word's size and baseline, a lighter weight, full white (contrast),
-  // figures of one width so the pair holds still as it counts down.
+  // A state that is done gets no fill (AGENTS.md): the quiet fill and a mark; the loud thing is Next.
+  assert.match(css, /\.rf-choice\[data-rf-voted\] \.rf-vote-btn\[aria-pressed="true"\] \{ background: var\(--rf-fill\);/);
+  assert.match(css, /\.rf-morph\[data-rf-morph="next"\] \{[^}]*background: var\(--rf-yes-bg\);/);
   assert.match(css, /\.rf-count \{ font-weight: 400; font-variant-numeric: tabular-nums;/);
-  assert.doesNotMatch(css, /\.rf-count \{[^}]*opacity/, 'never dimmed on the blue');
   assert.doesNotMatch(css, /\.rf-ring\b/);
   const last = sheetHtml({ vote: 'yes', state: 'voted', hasNext: false });
   assert.ok(last.includes(message('communities:review.said.done')));
   assert.doesNotMatch(last, /rf-count/, 'Done is the word alone');
   const src = read('frontend/src/features/review-flow/vote-sheet.tsx');
-  assert.match(src, /if \(vote === v\) \{ void undo\(\); return; \}/);
+  assert.match(src, /if \(vote === v\) \{ void undo\(\); return; \}\s*ask\(v\);/, 'your own answer takes it back; the other opens its panel');
 });
 
-test('a No asks why first: four answers and the optional line, and nothing is cast until Send', () => {
+test('nothing is cast on the first tap: Yes and No each open a panel in the row\'s place, with an optional line, and Send casts', () => {
   const src = read('frontend/src/features/review-flow/vote-sheet.tsx');
-  assert.match(src, /if \(v === 'yes'\) \{ setShared\(null\); void cast\(v\); return; \}\s*setChoice\(null\);\s*setLine\(''\);\s*setState\('reason'\);/,
-    'a No opens the reason list instead of casting');
-  const asked = sheetHtml({ state: 'reason' });
-  assert.match(asked, /class="rf-sheet"[^>]*data-rf-sheet="reason"/, 'it covers the page like the help sheet');
-  assert.match(asked, /class="rf-grab"/, 'with the handle that closes it, counting nothing');
-  assert.ok(asked.includes(`<h2 class="rf-why-head">${message('communities:review.why.title')}</h2>`));
-  // The answers are the shared strip's radio kind in its chip look
-  // (@/components/ui/tabs.tsx), which writes the group's role and each
-  // answer's, so the sheet's own .rf-chips / .rf-chip are gone.
-  assert.ok(asked.includes(`<div role="radiogroup" aria-label="${message('communities:review.why.title')}"`));
+  assert.match(src, /setState\(v === 'yes' \? 'yes' : 'reason'\);/, 'a tap opens its answer\'s panel');
+  // Yes: its question, Cancel, one optional line for whoever made it, Send yes.
+  const yes = sheetHtml({ state: 'yes' });
+  assert.match(yes, /class="rf-sheet rf-sheet-rest"[^>]*data-rf-sheet="yes"/, 'in the row\'s place, not a sheet');
+  assert.doesNotMatch(yes, /rf-sheet-over|rf-grab/);
+  assert.match(yes, /class="rf-panel" role="group" aria-labelledby="[^"]+" data-rf-panel="yes"/);
+  assert.ok(yes.includes(`>${message('communities:review.panel.yesHead')}</h3>`));
+  assert.ok(yes.includes(`data-rf-cancel="">${message('core:common.cancel')}</button>`));
+  assert.ok(yes.includes(`placeholder="${message('communities:review.note.placeholder', { name: 'ines' })}"`));
+  assert.match(yes, /maxLength="280"/);
+  assert.ok(yes.includes(`data-rf-send="yes">${message('communities:review.panel.sendYes')}</button>`), 'Send yes is not held back');
+  assert.equal(message('communities:review.panel.yesHead'), 'Yes. Anything to add?');
+  assert.equal(message('communities:review.note.placeholder', { name: 'evan' }), 'One line for evan (optional)');
+  // No: its question, the four answers (one is picked), the same line, Send no.
+  const no = sheetHtml({ state: 'reason' });
+  assert.match(no, /data-rf-panel="no"/);
+  assert.ok(no.includes(`>${message('communities:review.panel.noHead')}</h3>`));
   for (const key of ['notWorking', 'approach', 'notNeeded', 'other']) {
-    assert.match(asked, new RegExp(`role="radio" aria-checked="false" data-rf-why-choice="${key}"`));
-    assert.ok(asked.includes(message(`communities:review.why.${key}`)), key);
+    assert.match(no, new RegExp(`role="radio" aria-checked="false" data-rf-why-choice="${key}"`));
+    assert.ok(no.includes(message(`communities:review.why.${key}`)), key);
   }
-  assert.ok(asked.includes(`<p class="rf-line">${message('communities:review.why.detailLabel')}</p>`), 'the line stays optional');
-  assert.match(asked, /<input aria-label="Add more, if you like\."[^>]*maxLength="280"/);
-  assert.ok(asked.includes(`<button type="submit" class="rf-go" disabled="">${message('communities:review.no.send')}</button>`),
-    'Send is off until an answer is picked');
+  assert.match(no, /<button type="submit" class="rf-panel-send" data-rf-send="no" disabled="">/, 'Send no waits for an answer');
   assert.match(src, /onValueChange=\{\(next\) => setChoice\(next as NoChoice\)\}/, 'a chip picks the answer');
   assert.match(src, /if \(!choice\) return;/, 'nothing is sent without one');
-  // The composed reason is the answer, then the line when one is written,
-  // within the server's limit.
+  // Send: a Yes with its line, a No led by its answer, within the server's limit.
+  assert.match(src, /sent\(await cast\('yes', detail \|\| undefined\), 'yes', detail \|\| null, from, key\);/);
   assert.match(src, /const text = \(detail\s*\? t\('communities:review\.why\.withDetail', \{ choice: choiceText, detail \}\)\s*: choiceText\)\.slice\(0, NO_LINE_MAX\);/);
-  // #6098: a sent No comes back to No, so the next Tab carries on from it.
-  assert.match(src, /if \(await cast\('no', text\)\) \{ setShared\(text\); setRefocus\(\(n\) => n \+ 1\); \}/);
-  // A No this page did not cast has no known line: the link opens the sheet.
+  // A vote the server refused puts its panel back, the line still in it.
+  assert.match(src, /if \(!ok\) \{ setState\(from\); return; \}/);
+  // Cancel puts the row back with nothing cast, and Escape is Cancel.
+  assert.match(src, /const cancel = \(\) => \{\s*const from: Vote = state === 'yes' \? 'yes' : 'no';\s*setState\(rest\);/);
+  assert.match(src, /if \(e\.key !== 'Escape'\) return;[\s\S]*?cancel\(\);/);
+  // A just-you project's words.
+  const [mine] = model.toReviewItems([feedItem({ approve: true })], () => ({ screens: [SCREEN] }));
+  const approve = renderToHtml(createElement(sheet.VoteSheet, {
+    item: mine, vote: null, state: 'yes', setState() {}, onVote: async () => true, onUndo: async () => true,
+    onNext() {}, onSkip() {}, hasNext: true, maxHeight: 600,
+  }));
+  assert.ok(approve.includes(message('communities:review.panel.approveHead')));
+  assert.ok(approve.includes(`>${message('communities:review.panel.sendApprove')}</button>`));
+  // A No this page did not cast has no known line: the link opens the No panel.
   const offered = sheetHtml({ vote: 'no', state: 'voted' });
   assert.match(offered, /data-rf-voted="no"/);
   assert.match(offered, /data-rf-why=""/);
   assert.ok(offered.includes(message('communities:review.reason.add')));
   assert.doesNotMatch(sheetHtml({ vote: 'yes', state: 'voted' }), /data-rf-why=""/, 'a Yes is not asked why');
+  // No dim over the card for either panel; readable in both looks.
+  const css = read('public/css/app.css');
+  assert.match(css, /\.rf-panel-send:disabled \{ opacity: \.45; box-shadow: none; cursor: not-allowed; \}/);
+  assert.match(css, /html\.dark \.rf-panel-send:disabled \{ opacity: 1;/);
+  assert.match(css, /\.rf-panel \.rf-why-chips \[role="radio"\]\[aria-checked="false"\] \{[^}]*box-shadow: inset 0 0 0 1px var\(--rf-edge\);/, 'each answer reads as one to press');
 });
 
 // ── 4. The copy ──────────────────────────────────────────────────────────
@@ -907,9 +960,9 @@ test('on a wide window the run is one column as wide as the page', () => {
   const css = read('public/css/app.css');
   const cap = Number((src.match(/^const COLUMN = (\d+);$/m) || [])[1]);
   assert.equal(cap, 520, 'the change page\'s own width');
-  assert.match(src, /setSize\(\{ w: stageW > 0 \? stageW : Math\.min\(COLUMN, pr\.width\), h \}\)/);
-  // Beside its details (a project's Needs you on a large screen) the change's column is wider, and the picture is the stage's own width.
-  assert.match(src, /const stageW = beside && stageRef\.current \? stageRef\.current\.getBoundingClientRect\(\)\.width : 0;/);
+  // The picture is drawn to the box it gets, whatever the column's width (beside its details it is wider);
+  // the window's width only seeds the first change's guess.
+  assert.match(src, /w: Math\.max\(1, Math\.min\(COLUMN, typeof window !== 'undefined' \? window\.innerWidth : 390\) - 56\),/);
   assert.doesNotMatch(src, /Math\.min\(520\b/, 'one number, not two copies of it');
   const col = css.match(/\.rf-run, \.rf-feed-note \{([^}]*)\}/);
   assert.ok(col, 'the run\'s pane and its notes share one column rule');
@@ -1022,19 +1075,15 @@ test('_workshopVisuals passes a screen\'s close-ups through, and only valid ones
   assert.match(src, /const closeups = \(head\.theme \|\| 'light'\) !== 'light' \? \[\] : /);
 });
 
-test('from 768px the change page is a panel in the pane, its vote sheet at its foot, and nothing behind it dimmed', () => {
+test('from 768px the change card is a panel in the pane, as tall as its room, and nothing behind it dimmed', () => {
   const src = read('frontend/src/features/review-flow/review-flow.tsx');
   const css = read('public/css/app.css');
-  const at = css.indexOf('/* From 768px the change page is a panel inside the pane.');
+  const at = css.indexOf('/* From 768px the change card is a panel inside the pane:');
   assert.ok(at > 0, 'the wide-window block is there');
   const block = css.slice(at, css.indexOf('\n}\n', css.indexOf('@media (min-width: 768px) {', at)) + 3);
-  assert.match(block, /@media \(min-width: 768px\) \{/, 'a phone keeps the full page');
-  assert.match(block, /--rf-room: calc\(100dvh - var\(--browser-banner-h, 0px\) - var\(--platform-header-h\) - var\(--platform-safe-top, 0px\) - var\(--platform-tabs-h, 0px\) - 32px\);/, '16px clear above and below');
-  // A rounded panel as tall as what it holds, up to the room; the stage scrolls past it.
-  assert.match(block, /\.rf-page \{ height: auto; max-height: var\(--rf-room\); border-radius: 20px; box-shadow: 0 0 0 1px var\(--rf-line\); \}/);
-  assert.match(block, /\.rf-stage \{ flex: 0 1 auto; \}/);
-  // The vote sheet is the panel's foot, not a sheet pinned to the window.
-  assert.match(block, /\.rf-sheet \{ max-height: calc\(var\(--rf-room\) - 52px\); border-radius: 0; box-shadow: inset 0 1px 0 var\(--rf-line\); \}/);
+  assert.match(block, /@media \(min-width: 768px\) \{\n  \.rf-page \{ border-radius: 20px; box-shadow: 0 0 0 1px var\(--rf-line\); \}/, 'rounded, one hairline');
+  // Its room is read off the page with 16px clear under it, on a phone 12.
+  assert.match(src, /const PHONE_CLEAR = 12;\nconst FOOT_CLEAR = 16;/);
   // Nothing behind the page is dimmed or clickable, and no shadow lifts it.
   assert.doesNotMatch(block, /rf-page-dim/);
   assert.doesNotMatch(block, /0 24px 64px/);
@@ -1045,9 +1094,9 @@ test('a downward swipe on a change moves on: Skip before a vote, Next after one,
   const src = read('frontend/src/features/review-flow/review-flow.tsx');
   // Touch and pen only, and only from the top of the stage.
   assert.match(src, /if \(e\.pointerType !== 'touch' && e\.pointerType !== 'pen'\) return;/);
-  assert.match(src, /const stage = stageRef\.current;\s*if \(!item \|\| !stage \|\| stage\.scrollTop > 0 \|\| sheetOpen\(sheet\) \|\| desc \|\| busy\.current\) return;/);
+  assert.match(src, /const stage = stageRef\.current;\s*if \(!item \|\| !stage \|\| stage\.scrollTop > 0 \|\| sheetOpen\(sheet\) \|\| panelOpen\(sheet\) \|\| desc \|\| busy\.current\) return;/);
   // The picture keeps its own gestures, and controls their taps.
-  assert.match(src, /el\?\.closest\('\[data-rf-picture\], \.rf-sheet, \.rf-desc-wrap\[data-open\], button, a, input, textarea'\)/);
+  assert.match(src, /el\?\.closest\('\[data-rf-picture\], \.rf-sheet, \.rf-desc-wrap, button, a, input, textarea'\)/);
   // On release: down, and clearly down rather than sideways.
   assert.match(src, /if \(dy >= 72 && dy > 2 \* Math\.abs\(dx\)\) \{/);
   assert.match(src, /onPointerMove=\{swipeMove\}/);
@@ -1066,52 +1115,51 @@ test('a downward swipe on a change moves on: Skip before a vote, Next after one,
 // keyboard focus to the page. It is shown busy (`aria-disabled`) instead, so
 // it keeps focus, and a No sent with its reason comes back to No.
 
-test('#6098: the vote pair is shown busy, not switched off, so it keeps keyboard focus', () => {
+test('#6098: Yes and No are shown busy, not switched off, so they keep keyboard focus; a panel gives focus back to its answer', () => {
   const vs = read('frontend/src/features/review-flow/vote-sheet.tsx');
-  assert.doesNotMatch(vs, /rf-pair-btn"[^>]*disabled=\{busy\}/, 'no pair button is switched off mid-vote');
+  assert.doesNotMatch(vs, /rf-vote-btn[^"]*"[^>]*disabled=\{busy\}/, 'no answer is switched off mid-vote');
   assert.match(vs, /data-rf-vote="yes" aria-disabled=\{busy \|\| undefined\}/);
   assert.match(vs, /data-rf-vote="no" aria-disabled=\{busy \|\| undefined\}/);
   // A button that can still be pressed has to refuse the press itself.
   assert.match(vs, /const tap = \(v: Vote\) => \{\s*\/\/[\s\S]*?if \(busy\) return;/);
-  // The rendered pair carries no disabled attribute, at rest or on a vote.
+  // The rendered answers carry no disabled attribute, at rest or on a vote.
   for (const props of [{}, { state: 'voted', vote: 'yes' }]) {
-    assert.doesNotMatch(sheetHtml(props), /rf-pair-btn[^>]*\sdisabled=/, JSON.stringify(props));
+    assert.doesNotMatch(sheetHtml(props), /rf-vote-btn[^>]*\sdisabled=/, JSON.stringify(props));
   }
-  // A No sent with its reason comes back to No once the sheet has redrawn.
-  assert.match(vs, /await cast\('no', text\)\) \{ setShared\(text\); setRefocus\(\(n\) => n \+ 1\); \}/);
-  assert.match(vs, /querySelector<HTMLElement>\('\[data-rf-vote="no"\]'\)\?\.focus\(\{ preventScroll: true \}\)/);
-  assert.match(read('public/css/app.css'), /\.rf-pair-btn\[aria-disabled="true"\] \{ opacity: \.6; \}/);
+  // A panel opens on its first thing to do, and Send or Cancel comes back to the answer it was about.
+  assert.match(vs, /if \(state === 'yes'\) sendRef\.current\?\.focus\(\{ preventScroll: true \}\);/, 'Send, not the optional box: no keyboard raised for a one-tap Yes');
+  assert.match(vs, /querySelector<HTMLElement>\(`\[data-rf-vote="\$\{refocus\.to\}"\]`\)\?\.focus\(\{ preventScroll: true \}\)/);
+  assert.match(read('public/css/app.css'), /\.rf-vote-btn\[aria-disabled="true"\] \{ opacity: \.6; \}/);
 });
 
 // #6199: the run's order is the feed's — the changes that decide come first
-// (the server's decidingFirst) — and the vote-type chips narrow the run
-// without reordering it. A fresh or remounted run opens on the first change,
-// so a feed of [deciding, advisory] opens on the deciding one rather than on
-// the advisory row below it.
-test('#6199: the run opens on the change that decides, and a filter holds only its kind', () => {
-  const voteFilter = loadTsx('frontend/src/features/workshop/vote-filter.tsx');
+// (the server's decidingFirst). A fresh or remounted run opens on the first
+// change, so a feed of [deciding, advisory] opens on the deciding one rather
+// than on the advisory row below it. The vote-type chips that narrowed the run
+// to one kind are gone (Dec 2026): nothing above the card, on either page.
+test('#6199: the run opens on the change that decides, with no vote-type chips to narrow it', () => {
   const src = read('frontend/src/features/review-flow/review-flow.tsx');
-  assert.match(src, /const \[filter, setFilter\] = useState<VoteFilter>\('all'\);/);
-  // The kind is the one model of a change's (dev-board/card/change.ts voteTypeOf).
-  assert.match(src, /const run = list \? filterByVoteType\(list, filter, voteTypeOf\) : \[\];/);
+  assert.match(src, /const run = list \|\| \[\];/, 'the run is the feed as it came');
+  assert.doesNotMatch(src, /VoteTypeChips|filterByVoteType|voteTallies|pickFilter|vote-filter/);
+  assert.ok(!fs.existsSync(path.join(ROOT, 'frontend/src/features/workshop/vote-filter.tsx')), 'the chips\' module is gone');
+  assert.doesNotMatch(read('public/css/app.css'), /needs-vote-chips/);
+  // The card's first row is its top row.
+  const card = src.slice(src.indexOf('<div ref={safeRef} className="rf-safe-probe"'));
+  assert.match(card, /^<div ref=\{safeRef\} className="rf-safe-probe" aria-hidden="true" \/>\s*\{\/\*[^*]*\*\/\}\s*<div className="rf-top" data-rf-top="">/);
   const feed = [feedItem({ id: 41 }), feedItem({ id: 42, advisory: true })];
   const shaped = model.orderForReview(model.toReviewItems(feed, () => null));
-  const openOn = (which) => {
-    const run = voteFilter.filterByVoteType(shaped, which, (it) => (it.advisory || it.uncounted ? 'advisory' : 'deciding'));
-    return run.find((it) => it.kind !== 'governance');
-  };
-  assert.equal(openOn('all').id, 41, 'the deciding change is where a remounted run opens');
-  assert.equal(openOn('deciding').id, 41);
-  assert.equal(openOn('advisory').id, 42, 'the advisory filter holds only the advisory change');
+  assert.equal(shaped.find((it) => it.kind !== 'governance').id, 41, 'the deciding change is where a remounted run opens');
   assert.equal(shaped.filter((it) => it.advisory).length, 1, 'the advisory mark survives to the flow');
+  // The server still puts the votes that decide first.
+  assert.match(read('src/routes/workshop-overview.js'), /decidingFirst/);
 });
 
-test('a long URL or word wraps in the change line and its card instead of running off the side', () => {
+test('a long URL or word wraps in the summary and the side card instead of running off the side', () => {
   const css = read('public/css/app.css');
-  // The card under the bar: the description in full, wrapped at any point.
   assert.match(css, /\n\.rf-desc-text \{[^}]*white-space: pre-line; overflow-wrap: anywhere; \}/);
-  // The line keeps its two-line clamp; a long run wraps inside it and ends in the ellipsis.
-  assert.match(css, /\n\.rf-claim \{ display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; \}/);
+  // The summary keeps its two-line clamp; a long run wraps inside it and ends in the ellipsis.
+  assert.match(css, /\n\.rf-claim \{[^}]*overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; \}/);
+  assert.match(css, /\.rf-title-btn \{[^}]*overflow-wrap: anywhere;/, 'and the title');
 });
 
 // ── Frames: what each change is about (PR 6958) ──────────────────────────

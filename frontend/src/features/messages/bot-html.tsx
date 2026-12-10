@@ -223,7 +223,12 @@ const cssValue = (value: string) => String(value).replace(/[<>{};]/g, '');
 
 // The fragment's own small stylesheet: the chat's rhythm, before the fragment's styles.
 const BASE_CSS = [
-  'html,body{margin:0;padding:0;background:transparent}',
+  // The frame is a document of its own, so the shell's text-size-adjust
+  // (app.css, html, body) does not reach it. Without this, iOS WebKit's
+  // text autosizing enlarged a long answer to about twice the size of the
+  // chat around it, more in landscape and on a wide (unfolded) screen,
+  // while short messages and the bar stayed as drawn.
+  'html,body{margin:0;padding:0;background:transparent;-webkit-text-size-adjust:100%;text-size-adjust:100%}',
   // break-word, not anywhere: a table's columns still size to their words.
   '.reply{display:flow-root;overflow-x:auto;overflow-wrap:break-word}',
   '.reply>:first-child,.reply>style:first-child+*{margin-top:0}.reply>:last-child{margin-bottom:0}',

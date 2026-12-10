@@ -688,7 +688,21 @@ export function useSavedVote(yes: ActionSpec | null | undefined): 'yes' | 'no' |
   return savedSideFor(yes, saved);
 }
 
-export function VoteButton({ yes, no }: { yes: ActionSpec; no: ActionSpec }): ReactNode {
+/**
+ * 10 Dec 2026 (the status card over the reply box,
+ * ../topic/status-card.tsx): the same vote drawn as one of the card's
+ * buttons, Approve or Ask for changes. It opens this very picker, on that
+ * side, so a vote cast from the card is the vote panel's own, with its line,
+ * its No's reason and its one send at a time. Its words and class are the
+ * card's; it wears no `data-vote-btn`, which names the panel's face.
+ */
+export interface VoteFace {
+  side: 'yes' | 'no';
+  label: string;
+  className: string;
+}
+
+export function VoteButton({ yes, no, face = null }: { yes: ActionSpec; no: ActionSpec; face?: VoteFace | null }): ReactNode {
   const t = useMessages('project');
   const [open, setOpen] = useState(false);
   const [rect, setRect] = useState<{ top: number; bottom: number; right: number } | null>(null);
@@ -745,7 +759,7 @@ export function VoteButton({ yes, no }: { yes: ActionSpec; no: ActionSpec }): Re
   const sendKey = `${yes.act?.fn}:${String(yes.act?.args?.[0] ?? '')}`;
   const sendingAll = useStoreState(voteSendingStore);
   const sending = isVote ? (sendingAll[sendKey] || null) : null;
-  const startSide = (): 'yes' | 'no' => (mine === 'no' ? 'no' : 'yes');
+  const startSide = (): 'yes' | 'no' => (face ? face.side : (mine === 'no' ? 'no' : 'yes'));
   const shut = () => {
     setOpen(false);
     setLine('');
@@ -898,7 +912,7 @@ export function VoteButton({ yes, no }: { yes: ActionSpec; no: ActionSpec }): Re
     const h = popRef.current?.scrollHeight;
     if (h && h !== measuredH) setMeasuredH(h);
   }, [open, side, measuredH]);
-  const face = approve
+  const faceWord = approve
     ? (mine === 'yes'
       ? t('project:card.vote.face.approved')
       : (mine === 'no' ? t('project:card.vote.face.notApproved') : t('project:card.vote.face.approve')))
@@ -1027,8 +1041,9 @@ export function VoteButton({ yes, no }: { yes: ActionSpec; no: ActionSpec }): Re
       <button
         ref={btnRef}
         type="button"
-        className={`dev-vote-btn${approve ? ' dev-vote-btn-approve' : ''}${mine ? ` dev-vote-btn-${mine}` : (prior === 'yes' ? ' dev-vote-btn-prior' : '')}`}
-        data-vote-btn={faceKey}
+        className={face ? face.className : `dev-vote-btn${approve ? ' dev-vote-btn-approve' : ''}${mine ? ` dev-vote-btn-${mine}` : (prior === 'yes' ? ' dev-vote-btn-prior' : '')}`}
+        data-vote-btn={face ? undefined : faceKey}
+        data-vote-face={face ? face.side : undefined}
         aria-haspopup="dialog"
         aria-expanded={open || !!sheetEl ? 'true' : undefined}
         title={sending ? t('project:card.vote.title.sending') : title}
@@ -1040,11 +1055,11 @@ export function VoteButton({ yes, no }: { yes: ActionSpec; no: ActionSpec }): Re
         disabled={disabled || approved}
         onClick={toggle}
       >
-        {sending ? t('project:card.vote.sending') : (
+        {sending ? t('project:card.vote.sending') : face ? face.label : (
           <>
             {mine === 'yes' ? <CheckIcon aria-hidden="true" /> : null}
             {mine === 'no' ? <XIcon aria-hidden="true" /> : null}
-            {face}
+            {faceWord}
             {approved ? null : <ChevronDownIcon className="dev-vote-caret" aria-hidden="true" />}
           </>
         )}

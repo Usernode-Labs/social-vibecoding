@@ -61,6 +61,29 @@ test('every rule that draws the Workshop\'s List from its page draws All worksho
   assert.ok(twins > 100, `the rules found (${twins}) are the Workshop's List's`);
 });
 
+test('a Workshop look rule for a fold and its tip draws All workshop threads\' list too', () => {
+  // The fold rules name their host id directly (`html:root #dev-board-list`),
+  // so the first test's host swap never sees them; here each part that names
+  // the fold, its inner or the tip must hold the same rule for #ai-board-list,
+  // or All workshop threads' sections do not fold (request #7633).
+  const root = postcss.parse(read('public/css/app.css').replace('#f87171; } }', '#f87171; }'));
+  let found = 0;
+  const missing = [];
+  root.walkRules((rule) => {
+    const parts = postcss.list.comma(rule.selector).map((p) => p.replace(/\s+/g, ' ').trim());
+    for (const part of parts) {
+      // Only the rules that name the list's id straight after the root; a
+      // rule through #dev-workshop's host is the first test's business.
+      if (!/^html:root(?:\[[^\]]*\]|:where\([^)]*\))? #dev-board-list /.test(part)) continue;
+      if (!/\.board-card-(?:fold|tip)\b/.test(part)) continue;
+      found += 1;
+      if (!parts.includes(part.replace(/#dev-board-list/g, '#ai-board-list'))) missing.push(part);
+    }
+  });
+  assert.deepEqual(missing, [], 'a fold or tip rule with no #ai-board-list twin: add it to the same rule');
+  assert.ok(found > 10, `the fold and tip rules found (${found}) are the Workshop look's`);
+});
+
 test('the two pages draw one pane, one title line and one chat column', () => {
   const pane = read('frontend/src/features/dev-board/list/list-pane.tsx');
   assert.match(pane, /<section className="dev-ws-pane" data-ws-pane="" \{\.\.\.marks\}>\s*\{hero\}\s*<div className="dev-ws-pane-head">\s*<div className="dev-ws-allbar" data-ws-allbar="">\{bar\}<\/div>/);

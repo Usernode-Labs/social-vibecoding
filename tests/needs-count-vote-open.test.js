@@ -279,13 +279,6 @@ test('a later read: the change on show stays; with nothing on show the page open
   const skippedEnd = standing({ list: [p(1), p(2)], index: 1, done: true, votes: { 'proposal:1': 'yes' }, skipped: { 'proposal:2': true } });
   assert.equal(takeRead(skippedEnd, [p(2)]).list, skippedEnd.list, 'the skipped change read again adds nothing');
   assert.deepEqual(plain(takeRead(skippedEnd, [p(2), p(3)])), { list: [p(1), p(2), p(3)], open: 2 });
-
-  // Under a vote-type chip, places count in the run the chip leaves; an
-  // arrival the chip hides opens nothing.
-  const onlyOdd = (list) => list.filter((it) => it.kind === 'governance' || Number(it.key.split(':')[1]) % 2 === 1);
-  const chip = standing({ list: [p(1)], index: 0, done: true, votes: { 'proposal:1': 'yes' } });
-  assert.deepEqual(plain(takeRead(chip, [p(2)], onlyOdd)), { list: [p(1), p(2)], open: null });
-  assert.deepEqual(plain(takeRead(chip, [p(2), p(3)], onlyOdd)), { list: [p(1), p(2), p(3)], open: 1 });
 });
 
 test('only a project\'s own run grows', () => {
@@ -293,7 +286,7 @@ test('only a project\'s own run grows', () => {
   assert.match(project, /useEffect\(\(\) => watchProjectFeed\(slug, \{/);
   assert.match(project, /\s+grows\n/, 'the project\'s flow takes in later reads');
   assert.match(FLOW_SRC, /header = 'communities', project, grows = false \}/, 'Needs you\'s own run stays what its first read held');
-  assert.match(FLOW_SRC, /if \(!grows\) return;\s+const took = takeRead\(\{ list, index, done, votes, skipped \}, shaped, \(all\) => filterByVoteType\(all, filter, voteTypeOf\)\);\s+if \(took\.list === list\) return;\s+setList\(took\.list\);/);
+  assert.match(FLOW_SRC, /if \(!grows\) return;\s+const took = takeRead\(\{ list, index, done, votes, skipped \}, shaped\);\s+if \(took\.list === list\) return;\s+setList\(took\.list\);/);
   assert.match(FLOW_SRC, /if \(took\.open == null\) return;\s+setSheet\('ask'\);\s+setIndex\(took\.open\);\s+setDone\(false\);/);
 });
 
