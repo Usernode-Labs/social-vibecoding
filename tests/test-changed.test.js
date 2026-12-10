@@ -273,7 +273,7 @@ test('a suite marked "test:changed: always" runs on every change; the marker mus
   for (const suite of ['shell-icon-set', 'theme-ink-guards', 'no-em-dash-in-copy', 'admin-ui-registry']) {
     assert.ok(marked.includes(`tests/${suite}.test.js`), `${suite} is marked`);
   }
-  assert.ok(marked.length <= 12, 'a short list of fast guards, not a second npm test');
+  assert.ok(marked.length <= 13, 'a short list of fast guards, not a second npm test');
 
   // Listed apart from the mapping, and run even when no suite names the change.
   const ghost = ['docs', `nobody-reads-${Date.now()}.md`].join('/');

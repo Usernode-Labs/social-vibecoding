@@ -142,6 +142,8 @@ selects a skill.
 Before you change anything people see, read the document that applies, and
 change a rule in the document that holds it:
 
+- `docs/agents/brand.md`: the brand's palette, type, voice, logo files
+  and the four design references.
 - `docs/agents/interface-design.md`: "One language, two surfaces — keep the
   boundary", "Type and colour on the platform shell — one scale, one
   accent" (rows, one tag, small caps, cards, one accent, "say it in words",

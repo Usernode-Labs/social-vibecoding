@@ -2,8 +2,18 @@
 
 The visual rules of the platform's two surfaces, the shell and the admin
 console, and each page's own look. Read this before you change anything
-people see. The always-on rules in `AGENTS.md` (generated files,
-translatable text, the shell's CSS) apply too.
+people see. The brand itself, with its palette, type, voice and logo files,
+is in `docs/agents/brand.md`. The always-on rules in `AGENTS.md` (generated
+files, translatable text, the shell's CSS) apply too.
+
+## Change only what was named
+
+- Change only the element, the screen and the look the request named. "The
+  toggles" means the toggles, not the status labels beside them.
+- When it is unclear which element, screen or look is meant, ask before
+  changing anything.
+- Anything else worth changing goes in the reply as a suggestion, not into
+  the diff.
 
 ## One language, two surfaces — keep the boundary
 
