@@ -43,6 +43,7 @@ test('the drip sends only what it knows, and only while its template is live', (
   assert.match(drip.REACHABLE_SQL, /u\.email_confirmed IS TRUE/);
   assert.match(drip.REACHABLE_SQL, /u\.activity_email IS NOT FALSE/);
   assert.match(drip.REACHABLE_SQL, /mail_suppressions/);
+  assert.match(drip.REACHABLE_SQL, /u\.invalid_at IS NULL/, 'an account marked invalid is never picked (10 Dec 2026)');
 });
 
 test('a throttled send is owed again only when the hourly budget refused it', () => {
