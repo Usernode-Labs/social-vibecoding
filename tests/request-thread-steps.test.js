@@ -12,12 +12,14 @@
 //   2. The head card draws the private thread's own step line as a row under
 //      its title, all green once live; app.css wraps the head onto it and,
 //      tightened, keeps the bars and drops their names.
-//   3. The foot is drawn again where the discussion ends (`#gc-thread-next`),
-//      without the foot's own class or data attributes; a change being built
-//      gets that copy alone.
-//   4. While the plan waits for Build it, it is Homeroom bot's post there,
-//      with Give input on the plan and Build it under it; the card's foot
-//      offers See the plan; a reply quoting the plan says so in the box.
+//   3. Where it stands is said once, in the status card over the reply box
+//      (`#gc-thread-status`, the scroller's last child; 10 Dec 2026): the
+//      foot is no longer drawn again where the discussion ends, nor folded
+//      into the head. tests/thread-status-card.test.js pins the card.
+//   4. While the plan waits for Build it, it is Homeroom bot's post where the
+//      discussion ends, with no buttons of its own: Build it, Read plan and
+//      Give input on the plan are the status card's, directly under it; a
+//      reply quoting the plan says so in the box.
 //
 // Run with: node --test tests/request-thread-steps.test.js
 
@@ -95,7 +97,7 @@ test('the head card draws the private thread\'s step line under its title, green
   const src = read(HEAD);
   assert.match(src, /below=\{steps \? \(\s*<div className="dev-thread-head-steps" data-request-steps=\{steps\.step\} data-live=\{steps\.live \? '' : undefined\}>\s*<StepLine change=\{\{ step: steps\.step, turn: steps\.live \? 'live' : 'waiting', busy: steps\.busy \}\} \/>/);
   assert.match(src, /holding \? null : requestSteps\(\{ standing, changes: layout\.changes, closed: !!r\.status\.closed \}\)/, 'not while the thread is still being read');
-  assert.match(src, /<RequestBar r=\{r\} pill=\{pill\} threadMenu=\{threadMenu\} title=\{shownTitle\} steps=\{steps\} \/>/);
+  assert.match(src, /<RequestBar r=\{r\} pill=\{pill\} threadMenu=\{threadMenu\} title=\{shownTitle\} steps=\{steps\} shortcut=\{shortcut\} \/>/);
   // 10 Dec 2026: `inline` draws the same line with spans, for a held bar (a button).
   assert.match(read(LINE), /export function StepLine\(\{ change, inline = false \}: \{ change: Pick<ThreadChange, 'step' \| 'turn' \| 'busy'>; inline\?: boolean \}\)/);
 
@@ -129,46 +131,35 @@ test('a change\'s own page draws the same line, off the phase its foot reads', (
   assert.match(src, /below=\{steps \? \(\s*<div className="dev-thread-head-steps" data-change-steps=\{steps\.step\} data-live=\{steps\.live \? '' : undefined\}>\s*<StepLine change=\{\{ step: steps\.step, turn: steps\.live \? 'live' : 'waiting', busy: steps\.busy \}\} \/>\s*<\/div>\s*\) : null\}/);
 });
 
-test('the foot is drawn again where the discussion ends, without the foot\'s own class or data attributes', () => {
-  const { FootCopyView, ThreadFoot } = loadTsx(CARD);
-  const button = createElement('button', { type: 'button', className: 'dev-request-primary', 'data-thread-foot-build': '' }, 'Build it');
-  const copy = renderToHtml(createElement(FootCopyView, {
-    what: 'vote', tone: null, headline: 'Up for a vote', sub: '1 of 2 yes', pct: 50, busy: false, status: false,
-  }, button));
-  assert.match(copy, /^<div class="dev-thread-next" data-thread-next="vote" role="group" aria-label="Up for a vote"><div class="dev-thread-foot-st"><b class="dev-thread-foot-head">Up for a vote<\/b><span class="dev-thread-foot-sub">1 of 2 yes<\/span><span class="dev-thread-foot-bar" aria-hidden="true"><i style="width:50%"><\/i><\/span><\/div><div class="dev-thread-foot-acts"><button/);
-  assert.doesNotMatch(copy, /class="dev-thread-foot"|data-thread-foot=/, 'whatever looks for the foot finds the foot');
-  assert.doesNotMatch(copy, /role="status"/, 'the foot already announces it');
-  // Alone (a change still being built), it is the status.
-  assert.match(renderToHtml(createElement(FootCopyView, { what: 'building', tone: null, headline: 'Building', sub: null, pct: null, busy: false, status: true })),
-    /<div class="dev-thread-foot-st" role="status"><b class="dev-thread-foot-head">Building<\/b><\/div><\/div>$/);
-  // With no host the foot is as it was.
+test('where it stands is said once, in the status card, never again where the discussion ends or in the head', () => {
+  const { ThreadFoot } = loadTsx(CARD);
+  const button = createElement('button', { type: 'button', className: 'dev-request-primary' }, 'Vote');
   const foot = renderToHtml(createElement(ThreadFoot, { what: 'vote', headline: 'Up for a vote' }, button));
-  assert.match(foot, /^<div class="dev-thread-foot" data-thread-foot="vote" role="group">/);
-  assert.doesNotMatch(foot, /dev-thread-next/);
+  assert.match(foot, /^<div class="dev-thread-foot" data-thread-foot="vote" role="group"><div class="dev-thread-foot-st" role="status"><b class="dev-thread-foot-head">Up for a vote<\/b><\/div>/);
+  // A foot with no headline is a request's rows alone: no bold line, no status.
+  const rows = renderToHtml(createElement(ThreadFoot, { what: 'reading', headline: '', sub: null, extra: createElement('p', { 'data-thread-foot-fine': '' }, 'Lapses') }));
+  assert.equal(rows, '<div class="dev-thread-foot" data-thread-foot="reading" role="group"><div class="dev-thread-foot-extra"><p data-thread-foot-fine="">Lapses</p></div></div>');
 
   const card = read(CARD);
-  assert.match(card, /if \(mirrorOnly\) return copy;/);
-  assert.match(card, /return createPortal\(<FootCopyView \{\.\.\.view\} \/>, host\);/);
-  // The host: a request's page only, after its replies.
+  assert.doesNotMatch(card, /FootCopy|FootFloat|mirror/, 'no copy of the foot, and nothing folded into the head');
+  // The hosts: the plan's post where a request's discussion ends, then the
+  // status card, the scroller's last child, on a request's and a change's page.
   const shell = read('frontend/src/features/group-chat/thread-shell.tsx');
-  assert.match(shell, /<div id="gc-thread-messages" \/>[\s\S]{0,400}\{change \|\| decision \? null : <div id="gc-thread-next" className="dev-request-next" \/>\}\s*<\/ThreadPage>/);
-  // The request's own foot, the foot of its one change, or the request's foot alone while that change is built.
+  assert.match(shell, /<div id="gc-thread-messages" \/>[\s\S]{0,400}\{change \|\| decision \? null : <div id="gc-thread-next" className="dev-request-next" \/>\}[\s\S]{0,400}\{decision \? null : <div id="gc-thread-status" className="dev-thread-status" \/>\}\s*<\/ThreadPage>/);
   const head = read(HEAD);
-  assert.match(head, /const next = host\('gc-thread-next'\);/);
-  assert.match(head, /mirror=\{planPosted \|\| layout\.changes\.length \? null : next\} seePlan=\{planPosted\}/);
-  assert.match(head, /\) : building \? \(\s*<RequestFoot s=\{r\.status\} specs=\{specs\} standing=\{standing\} yours=\{yours\} track=\{track\} echo=\{echo\} mirror=\{next\} mirrorOnly \/>/);
-  assert.match(head, /layout\.changes\[0\]\.state === 'underway'/);
-  assert.match(read(`${TOPIC}/thread-changes.tsx`), /mirror=\{thread\.card && sole \? thread\.next \|\| null : null\}/, 'one change on its own, never a ballot');
-  assert.match(read(`${TOPIC}/change-head.tsx`), /float=\{floating\}\s+mirror=\{mirror\}/);
+  assert.doesNotMatch(head, /mirror|mirrorOnly|seePlan|echo=/);
+  assert.match(head, /\{statusHost \? createPortal\(<StatusCard view=\{status\} buttons=\{buttons\} note=\{<PlanRefused ctl=\{planCtl\} \/>\} \/>, statusHost\) : null\}/);
+  assert.doesNotMatch(read(`${TOPIC}/thread-changes.tsx`), /mirror=/);
+  assert.doesNotMatch(read(`${TOPIC}/change-head.tsx`), /float=|mirror=/);
 
   const css = read('public/css/app.css');
   assert.match(css, /\.dev-request-next:empty \{ display: none; \}/);
   assert.match(css, /#gc-thread-next:not\(:empty\) \{\s+min-width: 0;\s+width: 100%;\s+max-width: 900px;\s+margin-inline: auto;\s+padding: 0 16px calc\(12px \+ var\(--composer-tuck, 0px\) \+ var\(--composer-reach, 0px\)\);/, 'the discussion card runs on under it to the reply box, as wide as the replies card, and spans its column on a wide page');
-  assert.match(css, /\.dev-thread-next \{ display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding-top: 12px; border-top: 1px solid var\(--one-line\); \}/);
   assert.match(css, /#gc-thread-next \{ grid-column: 1; grid-row: 3; \}/, 'on a wide page, in the cards\' column under the replies');
+  assert.doesNotMatch(css, /\.dev-thread-next \{|\.dev-thread-float \{/);
 });
 
-test('the waiting plan is Homeroom bot\'s post where the discussion ends, and the card\'s foot offers See the plan', () => {
+test('the waiting plan is Homeroom bot\'s post where the discussion ends, and its decision is the status card\'s', () => {
   const card = loadTsx(PLAN);
   const waiting = card.planFromRead({ plan: {
     runId: 4436, state: 'waiting', title: 'Night theme', summary: 'A dark green look on all six screens.',
@@ -179,16 +170,20 @@ test('the waiting plan is Homeroom bot\'s post where the discussion ends, and th
   assert.match(post, new RegExp(`<article class="messages-message dev-request-plan-post" data-request-plan-post="" tabindex="-1" aria-label="${message('project:topic.request.botPlan.postLabel').replace(/'/g, '&#x27;')}"><img src="/brand/homeroom-mark.png"`));
   assert.match(post, new RegExp(`<span class="messages-message-author">${message('project:topic.request.botPlan.by')}</span>`));
   assert.match(post, /data-request-plan="open"/);
-  assert.match(post, /data-request-plan-acts=""><button type="button" class="gc-vote-btn" data-thread-foot-revise="">Give input on the plan<\/button><button type="button" class="dev-request-primary" data-thread-foot-build="">Build it<\/button>/);
+  assert.doesNotMatch(post, /data-request-plan-acts|data-thread-foot-build|data-thread-foot-revise/, 'its buttons are the status card\'s');
   assert.equal(message('project:topic.card.foot.changePlan'), 'Give input on the plan');
-  assert.equal(message('project:topic.card.foot.seePlan'), 'See the plan');
+  assert.equal(message('project:topic.card.foot.build'), 'Build it');
   assert.equal(message('project:topic.request.botPlan.by'), 'Homeroom bot');
 
   const head = read(HEAD);
   assert.match(head, /const planPosted = planShown && !!slug && !!next && planWaitsForBuild\(planCtl\);/);
   assert.match(head, /\{planShown && slug && !planPosted \? <RequestPlan slug=\{slug\} number=\{r\.number\} ctl=\{planCtl\} specs=\{specs\} \/> : null\}/, 'drawn once');
   assert.match(head, /\{planPosted && slug && next \? createPortal\(<PlanPost slug=\{slug\} number=\{r\.number\} ctl=\{planCtl\} specs=\{specs\} \/>, next\) : null\}/);
-  assert.match(head, /className=\{yours && !a \? 'dev-request-primary' : 'gc-vote-btn'\}\s+data-thread-foot-see-plan=""\s+onClick=\{\(event\) => \{ showPlanPost\(event\.currentTarget, !reducedMotion\(\)\); \}\}/);
+  // The status card's Build it, Read plan and Give input on the plan are the plan's own.
+  // #7617: Build with this (or these) when the plan waits only for its choices (request-plan.tsx planBuildLabel).
+  assert.match(head, /const label = planBuildLabel\(planCtl\.plan\);\s+return \{ label: t\(label\.id, label\.values\), run: \(\) => planCtl\.build\(\) \};/);
+  assert.match(head, /if \(planPosted && showPlanPost\(from, !reducedMotion\(\)\)\) return;/);
+  assert.match(head, /changePlan: \{ label: t\('project:topic\.card\.foot\.changePlan'\), run: \(\) => planCtl\.change\(\) \},/);
   const plan = read(PLAN);
   assert.match(plan, /const page = from\?\.closest\('\.dev-request'\) \|\| null;/, 'found from the press, never by a document-wide id');
   assert.match(plan, /waitingPlanPost\.set\(\{ postId \}\);/);

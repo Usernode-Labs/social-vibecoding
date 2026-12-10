@@ -767,8 +767,9 @@ test('the group chat\'s channel and threads get it beside their scrollers, at th
   assert.doesNotMatch(fill, /data-transcript-strip/, 'no strip of its own');
   for (const kind of ['change', 'request']) {
     const page = renderComponent('frontend/src/features/group-chat/thread-shell.tsx', 'ThreadShell', { ...props, fill: true, [kind]: true });
-    // 8 Dec 2026: a request's page ends its scroller on the next step's host (tests/request-thread-steps.test.js).
-    assert.match(page, /<div id="gc-thread-messages"><\/div>(?:<div id="gc-thread-next" class="dev-request-next"><\/div>)?<\/div><div class="relative z-10 h-0 shrink-0" data-transcript-overlay="foot">[\s\S]*?data-jump-latest=""/,
+    // 8 Dec 2026: a request's page ends its scroller on the waiting plan's
+    // host, and 10 Dec 2026 both on the status card's (tests/thread-status-card.test.js).
+    assert.match(page, /<div id="gc-thread-messages"><\/div>(?:<div id="gc-thread-next" class="dev-request-next"><\/div>)?<div id="gc-thread-status" class="dev-thread-status"><\/div><\/div><div class="relative z-10 h-0 shrink-0" data-transcript-overlay="foot">[\s\S]*?data-jump-latest=""/,
       `a ${kind}'s page floats the button over its transcript's foot`);
     assert.doesNotMatch(page, /data-transcript-strip/, `no strip cuts a ${kind}'s transcript off`);
   }

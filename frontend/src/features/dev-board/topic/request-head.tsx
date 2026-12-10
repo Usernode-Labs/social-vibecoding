@@ -46,21 +46,17 @@ import { useInlineImageViewer } from '../../image-viewer/image-viewer';
 import { ChangeTag, TitleContent } from '../card/dev-card';
 import type { StatusPillState } from '../card/model';
 import { normalizeBotTrack } from '../../messages/api';
-import type { BotTrack } from '../../messages/types';
 import { normalizeWorkState, type Standing, type WorkState } from '../../../lib/work-state';
-import { TrackCard, trackClock, trackEyebrow, trackLinks } from '../../messages/bot-track';
-import { PlanPost, RequestPlan, planWaitsForBuild, showPlanPost, useRequestPlan, type RequestPlanControl } from './request-plan';
+import { TrackCard, trackEyebrow, trackLinks } from '../../messages/bot-track';
+import { PlanPost, PlanRefused, RequestPlan, planBuildLabel, planWaitsForBuild, showPlanPost, useRequestPlan } from './request-plan';
 import type { RequestStatusView, RequestView } from './model';
 import { TranslateNote, useTranslate } from '../../messages/translate';
 import { ThreadHeadCard } from './thread-head';
 import { requestSteps, type RequestSteps } from './request-steps';
 import { StepLine } from '../../messages/thread-changes';
 import {
-  STAGES,
-  newestSpecVersion,
   openRequestSpec,
   publishRequestChanges,
-  requestStage,
   requestThreadStore,
   type RequestAsk,
   type RequestSpecCard,
@@ -69,8 +65,11 @@ import { FootAsk } from './request-ask';
 import { requestShots, togglePinShot } from './request-shots';
 import { newestPlan, requestRail, type RailOpen } from './rail-model';
 import { projectChangesOnGithub } from '../../../lib/change-ref';
-import { requestFoot } from './card-model';
-import { closeStep, openStep, useLead, useOpenStep } from './step-store';
+import { closeStep, openStep, useLead, useOpenStep, useParts } from './step-store';
+import { StatusCard, StatusShortcut, joinButton, useStatusViewer, type StatusButtons } from './status-card';
+import { statusView } from './status-card-model';
+import { changeButtons, changeCan } from './status-parts';
+import { shortDate } from '../../../lib/timestamp';
 import { StepLayer, ThreadBarTile, ThreadCardContext, ThreadFoot, ThreadKicker, WordsBy, threadProjectName } from './thread-card';
 import { ThreadExits, ThreadShowList } from './thread-exits';
 import { ThreadItems, pageSlug, useThreadPayload } from './thread-items';
@@ -112,6 +111,13 @@ function showChangeSection(id: number): void {
 /** One of the layout's empty hosts, or null when the shell is not the request layout. */
 function host(id: string): Element | null {
   return typeof document === 'undefined' ? null : document.getElementById(id);
+}
+
+/** The thread's reply box, brought into view and focused (the status card's Add a detail). */
+function focusReplyBox(): void {
+  const input = typeof document === 'undefined' ? null : document.getElementById('gc-thread-input') as HTMLTextAreaElement | null;
+  input?.scrollIntoView?.({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
+  input?.focus?.({ preventScroll: true });
 }
 
 /**
@@ -167,9 +173,11 @@ export function summaryWords(text: string): string {
  * as a change's status pill rides beside "Change #N" (./change-head.tsx
  * ChangeBar), once its thread is read (`pill`).
  */
-export function RequestBar({ r, pill = null, threadMenu = false, title = null, steps = null }: {
+export function RequestBar({ r, pill = null, threadMenu = false, title = null, steps = null, shortcut = null }: {
   r: RequestView;
   pill?: StatusPillState | null;
+  /** 10 Dec 2026: the shortcut to the status card's main button, before ⋯ (./status-card.tsx StatusShortcut). */
+  shortcut?: ReactNode;
   /** 8 Dec 2026: how far it has come, the five steps under the title (./request-steps.ts). */
   steps?: RequestSteps | null;
   /** The thread has ⋯ rows of its own (./thread-menu.ts): the ⋯ shows even when the request has none. */
@@ -180,11 +188,10 @@ export function RequestBar({ r, pill = null, threadMenu = false, title = null, s
   const t = useMessages('project');
   // F18 (#5683): the bar names the request itself, under a small-caps line
   // that says its number and, once it is settled, how it ended.
-  const kicker = r.status.closed
-    ? t('project:topic.request.bar.kickerClosed', { number: r.number })
-    : r.status.stage === 'voted'
-      ? t('project:topic.request.bar.kickerDone', { number: r.number })
-      : t('project:topic.request.bar.title', { number: r.number });
+  // 10 Dec 2026: a closed request's pill says Closed, so its line does not.
+  const kicker = r.status.stage === 'voted'
+    ? t('project:topic.request.bar.kickerDone', { number: r.number })
+    : t('project:topic.request.bar.title', { number: r.number });
   // #6431: beside the Homeroom bot page this bar is not drawn at all (app.css),
   // and the column's heading carries its pill and its rows instead. Publishing
   // them is all this does there; nowhere else does it publish anything.
@@ -218,18 +225,23 @@ export function RequestBar({ r, pill = null, threadMenu = false, title = null, s
       sub={r.category
         ? <div className="messages-thread-sub" data-request-category="">{where}</div>
         : where ? <div className="messages-thread-sub">{where}</div> : null}
-      menu={menuKey ? (
-        <button
-          type="button"
-          className="messages-thread-action dev-card-menu-btn"
-          data-card-menu={menuKey}
-          aria-haspopup="true"
-          aria-label={t('project:topic.request.bar.more')}
-          title={t('project:topic.request.bar.more')}
-        >
-          <EllipsisHorizontalIcon aria-hidden="true" />
-        </button>
-      ) : null}
+      menu={(
+        <>
+          {shortcut}
+          {menuKey ? (
+            <button
+              type="button"
+              className="messages-thread-action dev-card-menu-btn"
+              data-card-menu={menuKey}
+              aria-haspopup="true"
+              aria-label={t('project:topic.request.bar.more')}
+              title={t('project:topic.request.bar.more')}
+            >
+              <EllipsisHorizontalIcon aria-hidden="true" />
+            </button>
+          ) : null}
+        </>
+      )}
       exits={<ThreadExits />}
       below={steps ? (
         <div className="dev-thread-head-steps" data-request-steps={steps.step} data-live={steps.live ? '' : undefined}>
@@ -586,126 +598,28 @@ export function plansByChange(
 }
 
 /**
- * The foot of a request's card with no change built for it yet: where it
- * stands, said once, and its one action. It replaced the stepper and the
- * sentence box under the words and Homeroom bot's progress card, which the
- * timeline's last step now opens over the card.
+ * The foot of a request's card with no change built for it yet: its own
+ * rows, when it has any. Homeroom bot's overlap question for the reader is
+ * asked here (./request-ask.tsx), and when a claim on it lapses is said here.
  *
- * 1 Dec 2026 (the decision sits under the plan): a request's decision is
- * drawn under the plan's card above (./request-plan.tsx PlanActions), where
- * the plan is read. The foot keeps the line saying where the request stands,
- * and Read plan is only for a plan with no card (a plan posted by a person,
- * or the bot's copy on GitHub). Read plan opens the reader beside the
- * thread, as every other way to read a plan does.
+ * 10 Dec 2026 (one status card): where the request stands, its one action,
+ * Read plan and See the plan are the status card's, over the reply box
+ * (./status-card.tsx). The foot used to say where it stands in a bold line
+ * that often had nothing under it (the sentence was the timeline's), and
+ * said it again where the discussion ends; with no rows it draws nothing.
  */
-function RequestFoot({ s, specs, standing, yours, track, plan: planCtl = null, ask = null, echo = '', mirror = null, mirrorOnly = false, seePlan = false }: {
-  /**
-   * 8 Dec 2026: where the discussion ends (`#gc-thread-next`): the foot is
-   * drawn again there (./thread-card.tsx ThreadFoot `mirror`). With
-   * `mirrorOnly` it is drawn only there, saying where things stand with no
-   * button: the card's change is still being built, and its line says so.
-   */
-  mirror?: Element | null;
-  mirrorOnly?: boolean;
-  /**
-   * 8 Dec 2026: Homeroom bot's plan waits in the discussion, as its post
-   * (./request-plan.tsx PlanPost): the foot offers See the plan, which
-   * brings it into view. It is the main button while the plan waits on the
-   * reader and the foot has no other.
-   */
-  seePlan?: boolean;
-  /** The note under the timeline's current step: a sentence it carries is not repeated here. */
-  echo?: string;
+function RequestFoot({ s, standing, ask = null }: {
   s: RequestStatusView;
-  specs: RequestSpecCard[];
   standing: WorkState | null;
-  yours: boolean;
-  track: BotTrack | null;
-  /** Homeroom bot's plan, when its card is drawn above: Read plan stays here only for a plan with no card. */
-  plan?: RequestPlanControl | null;
   /** Homeroom bot's overlap question for the reader, asked in a row of the foot (./request-ask.tsx). */
   ask?: RequestAsk | null;
 }): ReactNode {
-  const t = useMessages('project');
-  const stage = requestStage(s.stage, specs.length);
-  const foot = standing ? requestFoot(standing, yours) : null;
-  const stageLabel = STAGES.find((step) => step.key === stage)?.label;
-  const headline = s.closed
-    ? t('core:work.stage.closed')
-    : track ? trackEyebrow(track)
-      : foot ? t(foot.headline.id, foot.headline.values) : stageLabel ? t(stageLabel) : '';
-  const version = newestSpecVersion(specs);
-  const specLine = stage === 'spec' && !s.botSays
-    ? (version ? t('project:topic.request.status.specVersionReady', { version }) : t('project:topic.request.status.specReady'))
-    : null;
-  // The page's own sentence for where it is, when it has one; else the
-  // server's line for the stage, else the plain one.
-  const own = s.closed || sentences([s.lead, s.note || specLine]);
-  const said = foot?.sub ? t(foot.sub.id, foot.sub.values) : '';
-  // With Homeroom bot's progress known, the headline is its stage and try,
-  // so the page's own "Building." would only repeat it.
-  const picked = track && !s.closed ? (said || own) : (own || said);
-  // A sentence that only repeats the headline ("Voted in" over "Voted in.") is left out.
-  const plain = (text: string) => text.replace(/[.\s]+$/, '').toLowerCase();
-  // 17 Nov 2026: nor one the timeline's current step says under its title,
-  // which is where the explanation lives; the foot keeps the headline, the
-  // clock and what there is to press.
-  const said2 = plain(picked);
-  const noted = plain(echo);
-  const repeats = !!said2 && !!noted && (noted.includes(said2) || said2.includes(noted));
-  const sub = said2 === plain(headline) || repeats ? '' : picked;
-  const clock = track ? trackClock(track, new Date()) : null;
-  // A button that only says Homeroom bot is busy is not something to press:
-  // the headline and the timeline already say it.
-  const a = !mirrorOnly && s.action && !(s.action.disabled && foot?.busy) ? s.action : null;
-  // The newest plan still standing, for a plan with no card of its own: the
-  // bot's card above has its own Read the whole plan.
-  const plan = s.closed || planCtl?.plan || mirrorOnly ? null : newestPlan(specs);
-  const extra = mirrorOnly ? [] : [
+  const rows = [
     ask && !s.closed ? <FootAsk key="ask" ask={ask} /> : null,
     s.fine ? <p key="fine" className="dev-thread-foot-also" data-thread-foot-fine="">{s.fine}</p> : null,
   ].filter(Boolean);
-  return (
-    <ThreadFoot
-      what={s.closed ? 'closed' : foot?.key || stage}
-      headline={headline}
-      sub={dotLine([clock, sub]) || null}
-      tone={s.closed ? 'muted' : foot?.tone || null}
-      extra={extra.length ? <>{extra}</> : null}
-      mirror={mirror}
-      mirrorOnly={mirrorOnly}
-    >
-      {seePlan ? (
-        <button
-          type="button"
-          className={yours && !a ? 'dev-request-primary' : 'gc-vote-btn'}
-          data-thread-foot-see-plan=""
-          onClick={(event) => { showPlanPost(event.currentTarget, !reducedMotion()); }}
-        >
-          {t('project:topic.card.foot.seePlan')}
-        </button>
-      ) : null}
-      {plan ? (
-        <button type="button" className="gc-vote-btn" data-thread-foot-plan={plan.key} onClick={() => { void openRequestSpec(plan); }}>
-          {t('project:topic.card.foot.readPlan')}
-        </button>
-      ) : null}
-      {a ? (a.href ? (
-        <a className="dev-request-primary" href={a.href} title={a.title}>{a.label}</a>
-      ) : (
-        <button
-          type="button"
-          className="dev-request-primary"
-          title={a.title}
-          disabled={!!a.disabled}
-          data-act={a.act?.fn}
-          onClick={() => { if (a.act) call(a.act.fn, a.act.args || []); }}
-        >
-          {a.label}
-        </button>
-      )) : null}
-    </ThreadFoot>
-  );
+  if (!rows.length) return null;
+  return <ThreadFoot what={s.closed ? 'closed' : standing?.stage || s.stage} headline="" sub={null} extra={<>{rows}</>} />;
 }
 
 export function RequestHead({ r }: { r: RequestView }): ReactNode {
@@ -804,10 +718,15 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
   // Its word and tone are the standing's, as its requester or anyone else
   // reads them; the thread's changes only add detail.
   const standing = useMemo(() => normalizeWorkState(r.standing) || track?.work || null, [r.standing, track]);
+  // 10 Dec 2026: and always one, once the thread is read: with no row and
+  // nothing in its thread, nobody has started on it (the status card says
+  // the same).
   const pill = requestPill(
     layout, r.status.closed ? 'closed' : standing, (id, values) => translate(id, values),
     (r.standing as { mine?: boolean } | null | undefined)?.mine !== false,
-  );
+  ) || (holding ? null : {
+    tier: 1, yes: 0, no: 0, majority: 1, advisory: 0, lock: false, key: 'not_started', label: translate('core:work.stage.notStarted'), tone: 'neutral',
+  });
   // 8 Dec 2026: the five steps under the head's title, read off the same
   // standing and the thread's changes (./request-steps.ts). Not while the
   // thread is still being read: its changes may move the line.
@@ -884,10 +803,6 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
     spunOut: threadRead.data?.spunOut || null,
     github: projectChangesOnGithub(),
   }), [r.asker, r.askedAt, r.bodyMarkdown, r.standing, r.status.closed, r.status.closedHow, r.status.closedAt, specs, layout.changes, standing, track, letters, ballotNow, lead, threadRead.data?.spunOut]);
-  // What the timeline's current step already says under its title: the foot
-  // does not say it again.
-  const nowNote = railSteps.find((step) => step.now)?.note || null;
-  const echo = nowNote ? (typeof nowNote === 'string' ? nowNote : t(nowNote.id, nowNote.values)) : '';
   // The page draws the card the thread design agreed (./thread-card.tsx),
   // and a step of the timeline opens over it.
   const page = `request:${r.number}`;
@@ -905,13 +820,7 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
     () => (standing && !r.status.closed ? { ...standing, mine: yours } : null),
     [standing, r.status.closed, yours],
   );
-  // `next`: where the discussion ends, under the newest reply
-  // (../../group-chat/thread-shell.tsx): the next step is drawn again there.
-  const cardContext = useMemo(() => ({ card: true, page, covers, row, next }), [page, covers, row, next]);
-  // A change still being built has no foot of its own (its line says it is
-  // under way), so the request's foot says where things stand there alone.
-  const building = !r.status.closed && !holding && layout.changes.length === 1
-    && layout.changes[0].state === 'underway' && !(layout.close && layout.close.status === 'open');
+  const cardContext = useMemo(() => ({ card: true, page, covers, row }), [page, covers, row]);
   /** One of the ballot's changes, which the card look opens over the card (./thread-changes.tsx LookedChange). */
   const competes = (id: number) => typeof document !== 'undefined' && !!document.querySelector(`#gc-thread-head [data-thread-look="${id}"]`);
   const openRail = (open: RailOpen) => {
@@ -947,12 +856,111 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
     }
     showChangeSection(open.changeId);
   };
+  // 10 Dec 2026 (one status card): where the request stands, said once, in
+  // the card over the reply box (./status-card.tsx), with what there is to
+  // press: its own next step, the plan's Build it, and, with one change,
+  // that change's vote, preview and tests (./status-parts.tsx, published by
+  // its section). The head's shortcut takes a reader who scrolled away back
+  // to its main button.
+  const statusHost = host('gc-thread-status');
+  const parts = useParts(page);
+  const viewer = useStatusViewer(slug || '');
+  const lone = layout.changes.length === 1 && !(layout.close && layout.close.status === 'open');
+  const leadParts = lone && parts && parts.id === layout.changes[0].id ? parts : null;
+  const action = r.status.action && !r.status.action.disabled ? r.status.action : null;
+  const writtenPlan = r.status.closed || planCtl.plan ? null : newestPlan(specs);
+  const question = standing?.asks?.question?.messageId || null;
+  const planWaits = planShown && planWaitsForBuild(planCtl);
+  const appSlug = slug || '';
+  const appData = typeof window !== 'undefined' ? (window as any).AppView?.appData : null;
+  const appRuns = !!appSlug && !appData?.self_hosted;
+  const box = typeof document !== 'undefined' && !!document.getElementById('gc-thread-input');
+  const status = statusView({
+    kind: 'request',
+    row: standing,
+    yours,
+    closed: !!r.status.closed,
+    phase: leadParts ? leadParts.phase : null,
+    fix: leadParts ? leadParts.fix : null,
+    changes: layout.changes,
+    tally: leadParts ? leadParts.tally : null,
+    myVote: leadParts?.mine || (r.standing as { myVote?: 'yes' | 'no' | null } | null | undefined)?.myVote || null,
+    // Homeroom bot's try, the fact of a working state from the second on.
+    attempt: track ? track.try : null,
+    // The page's own sentence for who is on it, where no row speaks for it.
+    own: r.status.words ? null : r.status.lead || null,
+    viewer: { signedIn: viewer.signedIn, member: viewer.member },
+    can: {
+      join: viewer.canJoin,
+      next: !!action,
+      ownAgent,
+      addDetail: box,
+      readQuestion: !!question && !!appSlug,
+      build: planWaits,
+      readPlan: planPosted || !!writtenPlan,
+      changePlan: planWaits,
+      ...(leadParts ? changeCan(leadParts, { onRequestPage: true }) : {}),
+      openApp: leadParts?.openApp ? true : appRuns,
+    },
+  }, leadParts?.liveAt ? shortDate(leadParts.liveAt) : null);
+  const buttons: StatusButtons = {
+    ...(leadParts ? changeButtons(leadParts, { slug: appSlug, open: openRail }) : {}),
+    join: joinButton(appSlug, translate('core:join.prompt.join')),
+    addDetail: { label: t('project:topic.status.action.addDetail'), run: () => focusReplyBox() },
+    readQuestion: question ? {
+      label: t('project:topic.status.action.readQuestion'),
+      run: () => (window as any).GroupChat?.revealInThread?.(appSlug, question),
+    } : undefined,
+    build: (() => {
+      // #7617: Build with this (or these) when the plan waits only for its choices.
+      const label = planBuildLabel(planCtl.plan);
+      return { label: t(label.id, label.values), run: () => planCtl.build() };
+    })(),
+    readPlan: {
+      label: t('project:topic.card.foot.readPlan'),
+      run: (from) => {
+        if (planPosted && showPlanPost(from, !reducedMotion())) return;
+        if (writtenPlan) void openRequestSpec(writtenPlan);
+      },
+    },
+    changePlan: { label: t('project:topic.card.foot.changePlan'), run: () => planCtl.change() },
+    ownAgent: {
+      label: t('project:topic.status.action.ownAgent'),
+      run: (from) => {
+        setAgentOpen(true);
+        requestAnimationFrame(() => from.closest('.dev-request')?.querySelector<HTMLElement>('[data-request-own-agent]')
+          ?.scrollIntoView?.({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' }));
+      },
+    },
+  };
+  if (action) {
+    const act = action.act;
+    buttons.next = {
+      label: action.label,
+      title: action.title,
+      href: action.href,
+      act: act?.fn,
+      run: act ? () => call(act.fn, act.args || []) : undefined,
+      short: act?.fn === 'answerBotOnRequest' ? t('project:topic.status.short.answer') : undefined,
+    };
+  }
+  if (!leadParts?.openApp && appRuns) {
+    const name = appData?.name || '';
+    buttons.openApp = {
+      label: name ? t('project:topic.status.action.openAppNamed', { name }) : t('project:topic.status.action.openApp'),
+      act: 'openLiveApp',
+      run: () => call('openLiveApp', [appSlug]),
+    };
+  }
+  const primary = status.primary ? buttons[status.primary] : null;
+  const shortcut = <StatusShortcut primary={status.primary} label={primary ? primary.short || primary.label : ''} stateKey={status.key} />;
   return (
     <>
       {back ? createPortal(<TopicBack />, back) : null}
-      {bar ? createPortal(<RequestBar r={r} pill={pill} threadMenu={threadMenu} title={shownTitle} steps={steps} />, bar) : null}
+      {bar ? createPortal(<RequestBar r={r} pill={pill} threadMenu={threadMenu} title={shownTitle} steps={steps} shortcut={shortcut} />, bar) : null}
       {rail ? createPortal(<ThreadRail steps={railSteps} onOpen={openRail} current={openNow} />, rail) : null}
       {planPosted && slug && next ? createPortal(<PlanPost slug={slug} number={r.number} ctl={planCtl} specs={specs} />, next) : null}
+      {statusHost ? createPortal(<StatusCard view={status} buttons={buttons} note={<PlanRefused ctl={planCtl} />} />, statusHost) : null}
       {images.viewer}
       <article className="messages-message dev-request-root dev-thread-card" data-ref-issue={r.number} data-request-root={r.number} data-thread-card="request">
         <PersonAvatar name={r.asker} size={36} aria-hidden="true" />
@@ -1067,12 +1075,11 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
               <ChangeSectionSkeleton />
             ) : null}
           </ThreadCardContext.Provider>
-          {/* The foot: where a request with no change yet stands, and its action. */}
+          {/* The foot: a request with no change yet keeps its own rows here
+              (the bot's overlap question, a claim's lapse); where it stands
+              is the status card's, over the reply box. */}
           {!working || r.status.closed ? (
-            <RequestFoot s={r.status} specs={specs} standing={r.status.closed ? null : standing} yours={yours} track={working ? null : track} plan={planShown ? planCtl : null} ask={ask} echo={echo}
-              mirror={planPosted || layout.changes.length ? null : next} seePlan={planPosted} />
-          ) : building ? (
-            <RequestFoot s={r.status} specs={specs} standing={standing} yours={yours} track={track} echo={echo} mirror={next} mirrorOnly />
+            <RequestFoot s={r.status} standing={r.status.closed ? null : standing} ask={ask} />
           ) : null}
           {openNow?.kind === 'request' ? (
             <StepLayer open name="request" title={t('project:topic.rail.asked')} sub={r.asker ? t('project:topic.card.layer.requestSub', { name: r.asker }) : null} when={r.askedTime || null} onClose={closeStep}>
