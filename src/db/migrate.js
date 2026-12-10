@@ -7000,6 +7000,44 @@ async function seedStagingBotPlanWaiting(pool) {
         WHERE NOT EXISTS (SELECT 1 FROM homeroom_bot_runs WHERE app_id = $1 AND issue_number = $2 AND mode = 'live')`,
       [appId, number, JSON.stringify(plan)],
     );
+    // 10 Dec 2026 (one status card): a discussion long enough to scroll, so
+    // the shots can show the head's shortcut to the status card ("Build it ↓")
+    // once the card is out of view. A few people talk it over before the
+    // plan was posted (each reply is older than the run), so nothing here is
+    // a reply to the plan, and a staging copy never acts on its queue.
+    // Obviously fake; idempotent on content.
+    const voices = (await pool.query(
+      "SELECT id FROM users WHERE username IN ('usernode-capture', 'staging-demo-user', 'usernode-capture-admin') ORDER BY username",
+    )).rows.map((row) => row.id);
+    const said = [
+      'Staging demo: the poster is hard to read from across the hall.',
+      'Staging demo: agreed, the title gets lost next to the prices.',
+      'Staging demo: last year we printed it bigger and it worked.',
+      'Staging demo: can we keep the date where it is?',
+      'Staging demo: yes, only the first line should change.',
+      'Staging demo: I can check it on the printer at school.',
+      'Staging demo: the cookie picture could stay the same size too.',
+      'Staging demo: sounds good, nothing else needs to move.',
+      'Staging demo: I will ask Homeroom bot for a plan.',
+      'Staging demo: thanks, we can look at the plan when it is ready.',
+      'Staging demo: one more note: the poster is A3, not A4.',
+      'Staging demo: noted, that does not change the plan.',
+    ];
+    const replies = said.map((content, i) => ({ user_id: voices[i % voices.length], content, seconds_ago: 3540 - i * 20 }));
+    if (voices.length) {
+      await pool.query(
+        `INSERT INTO chat_messages (app_id, user_id, content, msg_type, thread_type, thread_ref, created_at)
+         SELECT $1::int, m.user_id, m.content, 'message', 'issue', $2::int, NOW() - (m.seconds_ago * INTERVAL '1 second')
+           FROM jsonb_to_recordset($3::jsonb) AS m(user_id int, content text, seconds_ago int)
+          WHERE NOT EXISTS (
+            SELECT 1 FROM chat_messages existing
+             WHERE existing.app_id = $1 AND existing.thread_type = 'issue'
+               AND existing.thread_ref = $2 AND existing.content = m.content
+          )
+          ORDER BY m.seconds_ago DESC`,
+        [appId, number, JSON.stringify(replies)],
+      );
+    }
     // 10 Dec 2026 (rct-reference-guide request #3): a plan whose requester
     // already said Build it, on the plan card the request was filed from,
     // waits only for the answers to its two choices: "2 choices before I
