@@ -37163,6 +37163,12 @@ html:root.dark .home-h-band-logo { filter: invert(0.9); }
   html:root:not([data-community-tint]):not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #header-title-name > svg { height: 28px; width: auto; }
   html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header :is(#notifications-btn, #platform-mark-btn) { min-height: 44px; margin-block: -8px; }
   html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #notifications-btn { min-width: 44px; }
+  /* The bell's count was placed for the 28px desktop box (-top-1 -end-1, 4px
+     outside it). The 44px touch target above grows the box around the same
+     21px glyph, so the same -4px leaves the count floating 15.5px off the
+     glyph's corner. 11.5px (the glyph's inset) minus the desktop's 7.5px
+     overhang puts it back on the glyph's corner, as on a computer. */
+  html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #notifications-btn > #notifications-badge { top: 0.25rem; inset-inline-end: 0.25rem; }
 }
 /* ── THE SIGNED-OUT HOME, VERSION H (8 Dec 2026) ──────────────────────────
    The Round 2 home designs' version H as a visitor with no account sees it

@@ -316,6 +316,23 @@ test('badges still overflow the row rather than being clipped', () => {
     + 'count that used to sit there)');
 });
 
+test('#7593: the phone bell\'s badge sits on the bell\'s corner, not the touch target\'s', () => {
+  // The 44px phone touch target grows around the same 21px glyph, so the
+  // badge's desktop -4px offset (-top-1 -end-1 on the 28px box) left it
+  // floating off the bell on a phone. The phone bar block moves it in to the
+  // glyph's own corner, matching the desktop overlap, under the same tab-bar
+  // scope that grows the box.
+  const start = css.indexOf("H's PHONE BAR (7 Dec 2026)");
+  const end = css.indexOf('/* ── THE SIGNED-OUT HOME', start);
+  assert.ok(start > 0 && end > start, "H's phone bar block is in app.css");
+  const block = css.slice(start, end);
+  const media = block.match(/@media \(max-width: 767\.98px\) \{([\s\S]*)\n\}/);
+  assert.ok(media, 'the block is a phone media query');
+  assert.match(media[1],
+    /html:root body:has\(> #platform-tabs:not\(\.hidden\):not\(\.platform-tabs-route-hidden\)\):not\(:has\(#admin-screen:not\(\.hidden\)\)\) #platform-header #notifications-btn > #notifications-badge \{ top: 0\.25rem; inset-inline-end: 0\.25rem; \}/,
+    'the tab-bar-scoped phone box puts the badge 4px in, on the glyph\'s corner');
+});
+
 test('the invariant is documented where the next editor will look', () => {
   assert.match(css, /Header height invariant/,
     'public/css/app.css carries the "Header height invariant" block');
