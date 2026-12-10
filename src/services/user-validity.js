@@ -40,15 +40,18 @@ function record(pool, type, userId, metadata) {
  * Mark an account invalid ({ invalid: true, reason, note }) or valid again
  * ({ invalid: false }), as the admin `actor` ({ id, username }). Marking an
  * account already marked rewrites its reason and note and who set them.
- * Marking an "Invalid email" account valid also lifts its address off the
- * bounce list, so mail really does start again; a spam complaint stays.
+ * Marking an account valid also lifts its address off the bounce list, so
+ * mail really does start again; a spam complaint stays. Nobody marks their
+ * own account invalid, but anyone may mark their own valid again.
  * Returns the row as the console shows it; throws ValidityError.
  */
 async function setValidity(pool, { userId, invalid, reason = null, note = null, actor }) {
   if (typeof invalid !== 'boolean') throw new ValidityError(400, 'Say whether the account is invalid.');
   if (invalid && !REASONS.includes(reason)) throw new ValidityError(400, 'Choose a reason: Invalid email or Other.');
   const cleaned = invalid ? cleanNote(note) : null;
-  if (actor && Number(actor.id) === Number(userId)) throw new ValidityError(400, 'You cannot mark your own account.');
+  // Never yourself invalid; yourself valid again is fine (a hard bounce marks
+  // an admin's own account too, and the only admin must be able to undo it).
+  if (invalid && actor && Number(actor.id) === Number(userId)) throw new ValidityError(400, 'You cannot mark your own account invalid.');
 
   const client = await pool.connect();
   let before;
@@ -67,7 +70,10 @@ async function setValidity(pool, { userId, invalid, reason = null, note = null, 
         'UPDATE users SET invalid_at = NULL, invalid_by = NULL, invalid_reason = NULL, invalid_note = NULL WHERE id = $1',
         [userId]
       );
-      if (before.invalid_reason === 'invalid_email' && before.email) {
+      // Valid means mail goes: lift a bounce block on the address whatever
+      // the reason was (a hard bounce re-marked Other is still a bounce). A
+      // spam complaint stays: that person asked for no more mail.
+      if (before.invalid_reason && before.email) {
         await client.query("DELETE FROM mail_suppressions WHERE recipient = lower($1) AND reason = 'bounce'", [before.email]);
       }
     }

@@ -161,6 +161,6 @@ test('the Access card shows whether the account is invalid, and a full admin can
   assert.match(src, /INVALID_REASONS[^\n]*=\s*\[\s*\['invalid_email', 'Invalid email'\],\s*\['other', 'Other'\]/);
   assert.match(src, /Mark invalid/);
   assert.match(src, /Mark valid/);
-  assert.match(src, /canWrite && !user\.is_self/, 'no switch for a view-only admin, nor on yourself');
+  assert.match(src, /canWrite && \(user\.invalid_at \|\| !user\.is_self\)/, 'no switch for a view-only admin; on yourself only Mark valid');
   assert.match(src, /data-user-invalid=\{user\.id\}/, 'the list row tags an invalid account');
 });

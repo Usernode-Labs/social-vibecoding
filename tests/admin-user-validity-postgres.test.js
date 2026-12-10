@@ -112,6 +112,25 @@ test('an admin marks an account invalid and valid again', { timeout: 120000 }, a
     assert.equal((await eventsOf('user_marked_valid')).length, 1);
   });
 
+  await t.test('mark valid lifts a bounce block whatever the reason, never a spam complaint', async () => {
+    await pool.query("INSERT INTO mail_suppressions (recipient, reason) VALUES ('person@example.invalid', 'bounce'), ('other@example.invalid', 'complaint')");
+    // A hard bounce marked it, then an admin re-marked it Other: Valid must still mean mail goes.
+    await request('POST', '/api/admin/users/2/validity', { invalid: true, reason: 'other' });
+    await request('POST', '/api/admin/users/2/validity', { invalid: false });
+    await request('POST', '/api/admin/users/3/validity', { invalid: true, reason: 'invalid_email' });
+    await request('POST', '/api/admin/users/3/validity', { invalid: false });
+    const { rows } = await pool.query('SELECT recipient, reason FROM mail_suppressions ORDER BY recipient');
+    assert.deepEqual(rows, [{ recipient: 'other@example.invalid', reason: 'complaint' }]);
+  });
+
+  await t.test('an admin marked invalid by a bounce can mark their own account valid, never invalid', async () => {
+    await pool.query("UPDATE users SET invalid_at = NOW(), invalid_reason = 'invalid_email' WHERE id = 1");
+    const res = await request('POST', '/api/admin/users/1/validity', { invalid: false });
+    assert.equal(res.status, 200);
+    assert.equal(res.data.invalid_at, null);
+    assert.equal((await request('POST', '/api/admin/users/1/validity', { invalid: true, reason: 'other' })).status, 400);
+  });
+
   await t.test('confirming a new address clears "Invalid email", not Other', async () => {
     const accountEmail = require('../src/services/account-email');
     const prove = async (userId, previous, next) => {

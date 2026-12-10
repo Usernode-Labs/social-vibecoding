@@ -311,6 +311,21 @@ test('an invalid-account read that breaks still sends (fails open, as the bounce
   assert.equal(pool.inserted[0].status, 'sent');
 });
 
+test('a compliance report is never held back by an invalid account on the same address', async () => {
+  const pool = makePool();
+  const query = pool.query;
+  pool.query = async (sql, params) => {
+    if (/SELECT invalid_reason FROM users/.test(sql)) return { rows: [{ invalid_reason: 'other' }] };
+    return query(sql, params);
+  };
+  const sent = [];
+  await withPool(pool, () => mail.send(
+    cfg({ mailTransport: { provider: 'gmail', send: async (m) => { sent.push(m); } } }),
+    { kind: 'content_report', to: 'compliance@b.invalid', reportId: 1, reason: 'spam', targetType: 'message', url: 'https://example.invalid/r' }
+  ));
+  assert.equal(pool.inserted[0].status, 'sent');
+});
+
 test('a provider failure is recorded as failed and still resolves', async () => {
   const pool = makePool();
   const result = await withPool(pool, () => mail.send(

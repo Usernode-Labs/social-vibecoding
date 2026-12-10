@@ -251,6 +251,9 @@ async function suppressionOf(pool, to) {
 // marked by mistake could not get back in to fix their address. Read failing
 // OPEN, as the suppression list is.
 const ASKED_FOR = new Set(['otp', 'password_reset', 'account_email', 'username_change', 'waitlist_code']);
+// Mail to the platform's own compliance inbox is not mail to a person: an
+// account that happens to hold that address never holds a report back.
+const NOT_TO_A_PERSON = new Set(['content_report']);
 async function invalidRecipient(pool, to) {
   if (!pool) return null;
   try {
@@ -361,7 +364,7 @@ async function send(config, { kind, to, locale, ...payload } = {}) {
       await record(pool, { kind, to, messageId, provider, status: 'suppressed_bounce', error: blocked });
       return;
     }
-    if (!ASKED_FOR.has(kind)) {
+    if (!ASKED_FOR.has(kind) && !NOT_TO_A_PERSON.has(kind)) {
       const invalid = await invalidRecipient(pool, to);
       if (invalid) {
         await record(pool, { kind, to, messageId, provider, status: 'suppressed_invalid', error: invalid });

@@ -377,8 +377,8 @@ function AppSlotRequest({ user, canWrite, onReload }: { user: User; canWrite: bo
 // email but the codes it asks for, and no phone alerts, until it is marked
 // valid again. It still signs in. A hard bounce marks it on its own, with
 // "Invalid email" and no admin's name; confirming a new address clears that.
-// A full admin changes it here (POST /api/admin/users/:id/validity), never on
-// their own account; a view-only admin reads it.
+// A full admin changes it here (POST /api/admin/users/:id/validity): never
+// their own account invalid, though their own valid again; a view-only admin reads it.
 const INVALID_REASONS: ReadonlyArray<readonly [string, string]> = [['invalid_email', 'Invalid email'], ['other', 'Other']];
 const INVALID_LABEL: Record<string, string> = Object.fromEntries(INVALID_REASONS);
 
@@ -413,7 +413,7 @@ function ValidityRow({ user, canWrite, onReload }: { user: User; canWrite: boole
           {user.invalid_note ? <span className="text-xs text-zinc-500 dark:text-zinc-400">{`"${user.invalid_note}"`}</span> : null}
         </span>
       ) : <span data-user-validity="valid">Valid</span>}
-      {canWrite && !user.is_self ? (
+      {canWrite && (user.invalid_at || !user.is_self) ? (
         user.invalid_at ? (
           <button type="button" className={`admin-validity-clear ${AdminUI.btn.outlineSm}`} disabled={busy}
             onClick={() => save(false)}>Mark valid</button>
