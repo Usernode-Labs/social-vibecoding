@@ -661,7 +661,7 @@ test('the conversation opens at the line, draws it once, and measures after its 
   // The banner only with a mark (nothing for none); the button always there, hidden at the bottom.
   assert.match(THREAD, /\{mark \? \(\s*<TranscriptOverlay edge="top">\s*<NewMessagesBanner shown=\{unread\.banner\} onClick=\{toLine\}>\{newMessagesLabel\(mark\.count\)\}<\/NewMessagesBanner>\s*<\/TranscriptOverlay>\s*\) : null\}/);
   assert.equal(message('messages:thread.jumpToLatest'), 'Jump to latest');
-  assert.match(THREAD, /<JumpToLatestButton shown=\{unread\.jump\} dot=\{unread\.arrived > 0\} aria-label=\{jumpLabel\(unread\.arrived\)\} title=\{t\('messages:thread\.jumpToLatest'\)\} onClick=\{jumpToLatest\} \/>/);
+  assert.match(THREAD, /<JumpToLatestButton shown=\{unread\.jump \|\| !!snap\.nextAfter\} dot=\{unread\.arrived > 0\} aria-label=\{jumpLabel\(unread\.arrived\)\} title=\{t\('messages:thread\.jumpToLatest'\)\} onClick=\{jumpToLatest\} \/>/);
   // Both boxes sit beside the scroller, which keeps its class string.
   assert.match(THREAD, /<\/TranscriptOverlay>\s*\) : null\}\s*\{\/\*[\s\S]*?\*\/\}\s*<div ref=\{scroller\} className="messages-thread-scroll platform-safe-scroll chat-transcript" aria-live="polite">/);
   // Hung from the transcript's foot, just above the composer, and above the
@@ -669,7 +669,7 @@ test('the conversation opens at the line, draws it once, and measures after its 
   // @/components/ui/chat): it rises with the transcript when a name appears.
   // #6426: Main Chat's Welcome back card sits between the typing line and
   // the message box; nothing else changed about the order.
-  assert.match(THREAD, /<\/div>\s*\{\/\*[\s\S]*?\*\/\}\s*<TranscriptOverlay edge="foot">\s*<JumpToLatestButton shown=\{unread\.jump\}[^\n]*\/>\s*<\/TranscriptOverlay>\s*<ChatStatusLine className="messages-typing">\{typingLine\(t, typing\)\}<\/ChatStatusLine>\s*(?:\{mainChat && botDm && conversationId \? <WelcomeBack[^\n]*\/> : null\}\s*)?<MessageComposer scroller=\{scroller\} \/>/,
+  assert.match(THREAD, /<\/div>\s*\{\/\*[\s\S]*?\*\/\}\s*<TranscriptOverlay edge="foot">\s*<JumpToLatestButton shown=\{unread\.jump \|\| !!snap\.nextAfter\}[^\n]*\/>\s*<\/TranscriptOverlay>\s*<ChatStatusLine className="messages-typing">\{typingLine\(t, typing\)\}<\/ChatStatusLine>\s*(?:\{mainChat && botDm && conversationId \? <WelcomeBack[^\n]*\/> : null\}\s*)?<MessageComposer scroller=\{scroller\} \/>/,
     'the button hangs between the transcript and the typing line');
   // A linked window's latest is not drawn: the button goes to the present.
   assert.match(THREAD, /if \(snap\.nextAfter\) \{ pinned\.current = true; jumpToPresent\(\); return; \}\s*toLatest\(\);/);

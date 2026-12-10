@@ -1449,6 +1449,29 @@ function issueRoutes(config) {
         return { ...withGate, payload: { ...rest, hasValue: !!valueEnc } };
       });
 
+      // #7595: mark each open governance row with the Needs you feed's own
+      // owed rule (routes/workshop-overview.js OWED_GOVERNANCE_WHERE), so a
+      // project's figure counts exactly what its Needs you page lists: a
+      // close vote a promoted change would carry out is not owed on its own.
+      // Best effort, and a guest reads every row as owed. Staging mock rows
+      // are appended below and carry no mark.
+      const govIds = sanitized.filter((r) => isGovernanceKind(r.kind)).map((r) => r.id);
+      if (req.user?.id && govIds.length) {
+        try {
+          const { OWED_GOVERNANCE_WHERE } = require('./workshop-overview');
+          const { rows: owedRows } = await pool.query(
+            `SELECT i.id FROM issues i WHERE i.id = ANY($2::int[]) AND ${OWED_GOVERNANCE_WHERE}`,
+            [req.user.id, govIds],
+          );
+          const owedSet = new Set(owedRows.map((r) => Number(r.id)));
+          for (const row of sanitized) {
+            if (isGovernanceKind(row.kind)) row.owed = owedSet.has(Number(row.id));
+          }
+        } catch (err) {
+          log.warn('issues', 'Failed to read owed decisions', { message: err.message });
+        }
+      }
+
       // Staging-only demo mode (?demo=1): append mock governance proposals
       // spanning the gate regimes (countdown + contested). No-op in prod.
       if (IS_STAGING && req.query.demo === '1') {

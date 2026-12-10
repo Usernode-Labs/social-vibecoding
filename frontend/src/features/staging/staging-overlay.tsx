@@ -75,8 +75,15 @@ const PREVIEW_VIEWS = ['preview', 'shots'] as const;
  * The first visit's line. A project that is just yours goes live when you
  * vote it in; anywhere else members try the change before they vote. Either
  * way the preview's data is its own.
+ *
+ * 10 Dec 2026: a thread's live draft (the editor, or "Edit a live preview")
+ * has nothing up for a vote yet, so "your change... when you vote it in" was
+ * wrong there. An open draft's preview says it shows the changes so far, on
+ * a test version, to try before proposing them. Once the draft is proposed
+ * it is a change up for a vote, and the two lines above are right again.
  */
-export function previewBannerText(solo: boolean): string {
+export function previewBannerText(solo: boolean, draft = false): string {
+  if (draft) return translate('devchat:staging.banner.draft');
   return solo
     ? translate('devchat:staging.banner.solo')
     : translate('devchat:staging.banner.group');
@@ -401,10 +408,12 @@ export function StagingOverlay(): ReactNode {
           {/*
               The first visit's line (#16): the change is not live yet, and what
               is added here stays in the preview, which runs on its own copy of
-              the app's data. Put away for good on this device with Got it.
+              the app's data. An open live draft's says it is the changes so
+              far, to try before proposing them. Put away for good on this
+              device with Got it, whichever of the lines it was.
           */}
           <span id="staging-note" ref={noteRef} className="staging-context-item">
-            <span>{previewBannerText(state.solo)}</span>
+            <span>{previewBannerText(state.solo, liveDraft?.state === 'open')}</span>
             <button type="button" className="staging-link" onClick={() => stagingHandlers.onNoteSeen?.()}>
               {t('devchat:staging.gotIt')}
             </button>

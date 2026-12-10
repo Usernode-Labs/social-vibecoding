@@ -41,6 +41,7 @@
  * mismatch.
  */
 
+import { patchFace } from '../../lib/app-face';
 import { createStore } from '../../lib/plain-store.js';
 
 const KEY = 'usernode_community_pins_v1';
@@ -253,6 +254,22 @@ export function forgetPin(slug, owner) {
   const current = pinnedAppsStore.get().apps;
   if (!slug || !current.some((a) => a.slug === slug)) return;
   const apps = current.filter((a) => a.slug !== slug);
+  pinnedAppsStore.set({ apps });
+  store(owner, apps);
+}
+
+/**
+ * A pinned community's face changed (../../lib/app-face.ts): the sidebar
+ * draws the new one, and the copy kept for `owner` says so too. Nothing is
+ * sent: the account keeps which communities are pinned, not their faces.
+ *
+ * @param {import('../../lib/app-face').AppFacePatch} patch
+ * @param {string|null} owner
+ */
+export function patchPinnedApps(patch, owner) {
+  const current = pinnedAppsStore.get().apps;
+  const apps = current.map((app) => patchFace(app, patch, ['name', 'iconUrl', 'iconEmoji']));
+  if (!apps.some((app, i) => app !== current[i])) return;
   pinnedAppsStore.set({ apps });
   store(owner, apps);
 }

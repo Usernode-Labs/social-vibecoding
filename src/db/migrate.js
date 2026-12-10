@@ -367,6 +367,10 @@ const STAGING_SEEDS = Object.freeze([
   stagingSeed('seedStagingThreadAtVoteShots', async (pool, config) => { await seedStagingThreadAtVoteShots(pool); }),
   // 10 Dec 2026: a private thread whose change went live, its news one card (seedStagingThreadLive).
   stagingSeed('seedStagingThreadLive', async (pool, config) => { await seedStagingThreadLive(pool); }),
+  // 10 Dec 2026: a plan card on the project its thread is about, which the
+  // person chose, so it offers no Change project. Staging has no model, so
+  // the card is stored. Obviously fake, staging only.
+  stagingSeed('seedStagingPlanOnThreadProject', async (pool, config) => { await seedStagingPlanOnThreadProject(pool); }),
   // #6901's shots: while the server is full, Admin → Limits says how many
   // people were turned away, and the bell has a refusal notice. A fresh
   // staging copy has no run of refusals at all, and staging notifies nobody,
@@ -601,7 +605,11 @@ const STAGING_SEEDS = Object.freeze([
   stagingSeed('seedStagingShotsScreens', async (pool, config) => { await seedStagingShotsScreens(pool); }),
   // 1 Dec 2026: two changes with verified shots, for their rows' one picture.
   stagingSeed('seedStagingRowPictures', async (pool, config) => { await seedStagingRowPictures(pool); }),
-  stagingSeed('seedStagingCompetingChanges', async (pool, config) => { await seedStagingCompetingChanges(pool); }),
+  // The answered ballot (#7595) runs right after the two changes it points at.
+  stagingSeed('seedStagingCompetingChanges', async (pool, config) => {
+    await seedStagingCompetingChanges(pool);
+    await seedStagingAnsweredBallot(pool);
+  }),
   stagingSeed('seedStagingShotsFailed', async (pool, config) => { await seedStagingShotsFailed(pool); }),
   stagingSeed('seedStagingLeaderboardProfile', async (pool, config) => { await seedStagingLeaderboardProfile(pool); }),
   stagingSeed('seedStagingGeneralChannel', async (pool, config) => { await seedStagingGeneralChannel(pool); }),
@@ -833,9 +841,10 @@ function solidPng([r, g, b], size = 64) {
   ]);
 }
 
-// #7133: the profile's project cards, for their before & after shots. Three
+// #7133: the profile's project cards, for their before & after shots. Eight
 // obviously fake projects, each with one live merged change by the capture
-// member, so the card row has more than the demo's one project to show. The
+// member, so the card row has more than the demo's one project to show, and
+// more than its first two rows hold before Show more. The
 // merged insert trigger fills live_at. Each carries its own logo (#7153), so
 // the cards show the pictures the change puts there. Staging only and
 // idempotent.
@@ -855,6 +864,23 @@ async function seedStagingProfileProjects(pool) {
       { id: 900811, slug: 'staging-demo-profile-notes', name: 'Staging demo notes',
         title: 'Staging demo: pin a note to the top', hoursAgo: 3,
         iconId: 'facade00facade00facade00facade13', rgb: [242, 167, 160] },
+      // Five more, so the section has more than two rows of cards on a phone
+      // and on a wide screen, and folds the rest behind Show more.
+      { id: 900840, slug: 'staging-demo-profile-kites', name: 'Staging demo kites',
+        title: 'Staging demo: wind speed on the launch page', hoursAgo: 4,
+        iconId: 'facade00facade00facade00facade14', rgb: [91, 170, 233] },
+      { id: 900841, slug: 'staging-demo-profile-bakery', name: 'Staging demo bakery',
+        title: 'Staging demo: a timer for the second rise', hoursAgo: 5,
+        iconId: 'facade00facade00facade00facade15', rgb: [214, 170, 92] },
+      { id: 900842, slug: 'staging-demo-profile-trails', name: 'Staging demo trails',
+        title: 'Staging demo: mark a trail as muddy', hoursAgo: 6,
+        iconId: 'facade00facade00facade00facade16', rgb: [96, 176, 120] },
+      { id: 900843, slug: 'staging-demo-profile-choir', name: 'Staging demo choir',
+        title: 'Staging demo: the running order for Sunday', hoursAgo: 7,
+        iconId: 'facade00facade00facade00facade17', rgb: [176, 110, 200] },
+      { id: 900844, slug: 'staging-demo-profile-library', name: 'Staging demo library',
+        title: 'Staging demo: hold a book for a friend', hoursAgo: 8,
+        iconId: 'facade00facade00facade00facade18', rgb: [120, 128, 140] },
     ];
     for (const project of projects) {
       await pool.query(
@@ -6620,6 +6646,93 @@ async function seedStagingThreadLive(pool) {
     );
   } catch (err) {
     log.warn('db', 'Staging thread gone live seeding failed', { message: err.message });
+  }
+}
+
+// 10 Dec 2026: Homeroom bot's plan card offers Change project only where
+// the project was the bot's pick (its guess at a name, or a thread about no
+// project). On the project a thread is about, which the person chose (a
+// Workshop chat, New chat's About), it offers none: the plan offer says so
+// (`chosen`, homeroom-bot-mayor.js planPlace). A staging copy runs no model,
+// so the thread is stored for the shots: the shots' member fixture
+// (usernode-capture) opened a thread about their own fake project and asked
+// for one thing, and the bot's plan card waits for its answer. Nothing here
+// is a signal the code reads to decide anything: staging runs no bot.
+// Idempotent through the root message's key and the thread's unique root;
+// strictly a no-op outside staging.
+async function seedStagingPlanOnThreadProject(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  try {
+    const app = (await pool.query("SELECT id, name, slug FROM apps WHERE slug = 'staging-demo-recipe-box' LIMIT 1")).rows[0];
+    if (!app) return seedSkipped('no project staging-demo-recipe-box');
+    const name = app.name || app.slug;
+    const people = await pool.query(
+      "SELECT id, username FROM users WHERE username IN ('usernode-capture', 'homeroom_bot')",
+    );
+    const member = people.rows.find((row) => row.username === 'usernode-capture');
+    const bot = people.rows.find((row) => row.username === 'homeroom_bot');
+    if (!member || !bot || member.id === bot.id) return seedSkipped('no user usernode-capture or Homeroom bot');
+    const conversationId = (await pool.query(
+      'SELECT conversation_id FROM conversation_direct_pairs WHERE user_low_id = $1 AND user_high_id = $2',
+      [Math.min(member.id, bot.id), Math.max(member.id, bot.id)],
+    )).rows[0]?.conversation_id;
+    if (!conversationId) return seedSkipped('no chat between usernode-capture and Homeroom bot');
+    const key = 'staging-demo-plan-on-thread-project';
+    let rootId = (await pool.query(
+      'SELECT id FROM conversation_messages WHERE conversation_id = $1 AND sender_id = $2 AND idempotency_key = $3',
+      [conversationId, bot.id, key],
+    )).rows[0]?.id;
+    if (!rootId) {
+      // The thread's first line, as New chat's About writes it (private-threads.js startThread).
+      rootId = (await pool.query(
+        `INSERT INTO conversation_messages (conversation_id, sender_id, content, metadata, idempotency_key, created_at)
+         VALUES ($1, $2, $3, $4::jsonb, $5, NOW() - INTERVAL '4 minutes') RETURNING id`,
+        [conversationId, bot.id, `New thread, about ${name}.`,
+          JSON.stringify({ homeroomBot: { kind: 'opened_thread', changeKind: 'any', appSlug: app.slug, appName: name } }), key],
+      )).rows[0].id;
+      await pool.query(
+        `INSERT INTO conversation_messages (conversation_id, sender_id, content, thread_root_id, created_at)
+         VALUES ($1, $2, 'Staging demo: could each recipe say how many people it serves?', $3, NOW() - INTERVAL '3 minutes')`,
+        [conversationId, member.id, rootId],
+      );
+      const title = 'Staging demo: servings on each recipe';
+      const details = 'Staging demo: each recipe says how many people it serves, under its name.';
+      const steps = ['Add a servings line under each recipe\'s name', 'Ask for it when a recipe is added'];
+      const card = (await pool.query(
+        `INSERT INTO bot_cards (place, user_id, conversation_id, app_id, kind, title, details, status, created_at, expires_at)
+         VALUES ('dm', $1, $2, $3, 'file_request', $4, $5, 'open', NOW() - INTERVAL '2 minutes', NOW() + INTERVAL '14 days')
+         RETURNING id`,
+        [member.id, conversationId, app.id, title, details],
+      )).rows[0];
+      const message = (await pool.query(
+        `INSERT INTO conversation_messages (conversation_id, sender_id, content, thread_root_id, metadata, created_at)
+         VALUES ($1, $2, $3, $4, $5::jsonb, NOW() - INTERVAL '2 minutes') RETURNING id`,
+        [conversationId, bot.id, `Here is what I would build.\n\n**${name}** · new request: ${title}\n\n${details}`, rootId,
+          JSON.stringify({
+            homeroomBot: {
+              kind: 'confirm', appSlug: app.slug, appName: name, actionId: Number(card.id),
+              question: `Build this on ${name}?`, answers: ['Build it', 'Just post it'],
+              actions: [
+                { id: 'yes', label: 'Build it', style: 'primary', type: 'server' },
+                { id: 'post', label: 'Just post it', style: 'secondary', type: 'server' },
+              ],
+              status: 'open', mirrors: false,
+              planOffer: { title, steps, editor: true, chosen: true },
+            },
+          })],
+      )).rows[0];
+      await pool.query('UPDATE bot_cards SET message_id = $2 WHERE id = $1', [card.id, message.id]);
+    }
+    await pool.query(
+      `INSERT INTO private_threads (user_id, conversation_id, root_message_id, app_id, kind, state, title, title_source,
+                                    last_read_message_id)
+       VALUES ($1, $2, $3, $4, 'ask', 'open', 'Staging demo: servings on each recipe', 'person',
+               (SELECT MAX(id) FROM conversation_messages WHERE id = $3 OR thread_root_id = $3))
+       ON CONFLICT (root_message_id) DO NOTHING`,
+      [member.id, conversationId, rootId, app.id],
+    );
+  } catch (err) {
+    log.warn('db', 'Staging plan on a thread\'s project seeding failed', { message: err.message });
   }
 }
 
@@ -15481,6 +15594,62 @@ async function seedStagingCompetingChanges(pool) {
   }
 }
 
+// #7595's shots: the shots' member fixture has already answered the ballot,
+// so this project's Needs you page says "You're all caught up". The figure
+// beside Needs you used to count the ballot's other change and an open close
+// vote anyway (it checked only "not voted on"); after the fix it is gone, as
+// the page is. The vote and the close vote are stored rows, never asked for,
+// and obviously fake like the changes.
+//
+// Kept out of seedStagingCompetingChanges (which another test pins to exactly
+// its two change rows) and run right after it by the same seed entry.
+//
+// The two changes carry no branch name: a promoted row with a branch and a
+// reviewed head is handed to the preview machine, whose build of the demo app
+// (it has no repo) fails and turns their checks to 'error', closing the ballot
+// a fresh copy otherwise has. The checks columns are the workflow machine's to
+// write, so this keeps the passing verdict the insert above gave them rather
+// than re-pinning it.
+async function seedStagingAnsweredBallot(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  try {
+    await pool.query(
+      `UPDATE chat_sessions SET branch_name = NULL
+        WHERE id = ANY($1::int[]) AND status = 'promoted'`,
+      [STAGING_COMPETING_SESSION_IDS]
+    );
+    await pool.query(
+      `INSERT INTO app_collaborators (app_id, user_id, status)
+       SELECT 900001, u.id, 'member' FROM users u
+        WHERE u.username = 'usernode-capture'
+       ON CONFLICT DO NOTHING`
+    );
+    await pool.query(
+      `INSERT INTO pr_votes (session_id, user_id, vote, approval_epoch)
+       SELECT cs.id, u.id, 'yes', cs.approval_epoch
+         FROM chat_sessions cs, users u
+        WHERE cs.id = $1::int AND u.username = 'usernode-capture'
+          AND NOT EXISTS (
+            SELECT 1 FROM pr_votes pv WHERE pv.session_id = cs.id AND pv.user_id = u.id)`,
+      [STAGING_COMPETING_SESSION_IDS[1]]
+    );
+    await pool.query(
+      `INSERT INTO issues (id, app_id, kind, title, payload, status, created_by)
+       SELECT 900172, 900001, 'close_issue', '[Mock] Staging demo: close the request',
+              jsonb_build_object('issueNumber', 900001, 'issueTitle', 'Staging demo issue',
+                                 'reason', 'Staging demo reason.'),
+              'open', u.id
+         FROM users u
+        WHERE u.username = 'staging-demo-collab'
+          AND EXISTS (SELECT 1 FROM apps WHERE id = 900001)
+       ON CONFLICT (id) DO NOTHING`
+    );
+    log.info('db', 'Staging answered ballot seeded', { sessionIds: STAGING_COMPETING_SESSION_IDS });
+  } catch (err) {
+    log.warn('db', 'Staging answered ballot seeding failed', { message: err.message });
+  }
+}
+
 // The failed sibling of the two shots fixtures above (#6551): a change
 // waiting for a vote whose before & after screenshots could not be taken.
 // Authored by the shots' own member fixture (usernode-capture), who is a
@@ -21946,6 +22115,7 @@ module.exports = {
   seedStagingThreadAtVote,
   seedStagingThreadAtVoteShots,
   seedStagingThreadLive,
+  seedStagingPlanOnThreadProject,
   migrateAppDbsToPerRole,
   markChangesWithoutWorkState,
   seedStagingTranslations,

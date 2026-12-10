@@ -327,7 +327,7 @@ test('Edit profile: Return in the name goes on to the bio, where it is a new lin
     ['profile-edit-username', null],
   ]);
   assert.match(read('frontend/src/features/profile/profile-edit-sheet.tsx'),
-    /<div id="profile-edit-sheet" ref=\{panelRef\} className=\{CARD_CLASS\} inert=\{cropping\} onKeyDown=\{returnKeyHandler\(\)\}>/);
+    /<div id="profile-edit-sheet" ref=\{panelRef\} className=\{CARD_CLASS\} inert=\{cropping \|\| building\} onKeyDown=\{returnKeyHandler\(\)\}>/);
 });
 
 test('Suggest an improvement: Return in the title goes on to the description; ⌘/Ctrl+Enter still posts', () => {

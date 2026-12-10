@@ -872,7 +872,8 @@ const AppView = {
     let res;
     const askedAt = Date.now();
     try {
-      res = await fetch(`/api/apps/${slug}?manifest=summary`);
+      const init = AppView._recordReadInit(slug);
+      res = await (init ? fetch(`/api/apps/${slug}?manifest=summary`, init) : fetch(`/api/apps/${slug}?manifest=summary`));
     } catch (err) {
       window.UITelemetry?.outcome?.(telemetryAttempt, 'failure', { errorCode: 'network' });
       throw err;
@@ -3686,6 +3687,36 @@ const AppView = {
     // Run six: the maker's Live Activity follows every answer the server
     // gave, never the worker's copy (a project live since would start one).
     if (!cached) AppView._syncBuildActivity(record);
+    // The app's face as it stands now (frontend/src/lib/app-face.ts): every
+    // copy kept of it (the Resume strip, the sidebar, Home, the header)
+    // takes the name, icon and colour this answer gives. The worker's copy
+    // is the old face, so it is never handed on.
+    if (!cached) AppView._publishAppFace(record);
+  },
+
+  /** Hand a record the server answered to every copy of the app's face (app-face.ts applyAppRecord). */
+  _publishAppFace(record) {
+    try {
+      const react = typeof window !== 'undefined' ? window.UsernodeReact : null;
+      const face = react && react.appFace;
+      if (face && typeof face.applyRecord === 'function') face.applyRecord(record);
+    } catch { /* the screen comes first */ }
+  },
+
+  /**
+   * How to ask for `slug`'s record: past every saved copy (`no-store`) when
+   * its face changed since the worker saved one (app-face.ts `changed`), so
+   * a slow link never opens the project on its old icon and the worker
+   * retires that copy (public/sw.js, its `no-store` branch); else null, the
+   * ordinary read.
+   */
+  _recordReadInit(slug) {
+    try {
+      const face = typeof window !== 'undefined' && window.UsernodeReact && window.UsernodeReact.appFace;
+      return face && typeof face.changed === 'function' && face.changed(slug) ? { cache: 'no-store' } : null;
+    } catch {
+      return null;
+    }
   },
 
   /**
@@ -15879,9 +15910,14 @@ const AppView = {
     // denominator behind the ring. `needsVote` above is the same population
     // minus the ones they have already answered, so `total - count` is what
     // they have done and the ring can state progress instead of a debt.
-    const votable = buckets.inReview.filter((x) => (x.kind === 'proposal'
-      ? x.item.status === 'promoted'
-      : true));
+    // #7595: a row the ballot rule says is not owed (a rival carried by the
+    // one vote, a close vote a change would carry out) is no vote of theirs
+    // to cast, so the ring counts it as neither done nor waiting.
+    const votable = buckets.inReview.filter((x) => {
+      if (x.kind === 'proposal' && x.item.status !== 'promoted') return false;
+      if (x.item && x.item.owed === false && !x.item.my_vote) return false;
+      return true;
+    });
     const votes = {
       count: owed.length,
       total: votable.length,
@@ -16899,10 +16935,18 @@ const AppView = {
         // this), and its own page still takes an early vote. A row without
         // the field (an older saved copy, a demo row) reads as open, so a
         // vote is never hidden for want of it.
+        // #7595: `owed` is the Needs you page's own ballot rule (#6019),
+        // marked on the row by /promoted: competing changes for one request
+        // are one vote, carried by the oldest, and none once the viewer
+        // voted on any of them. Without it the figure said 1 while the page
+        // listed nothing.
         if (!(it.status === 'promoted' && !it.my_vote && it.first_version !== true && it.votes_in !== true
-          && it.vote_open !== false)) return false;
+          && it.vote_open !== false && it.owed !== false)) return false;
       } else if (kind === 'gov') {
         if (it.my_vote) return false;
+        // #7595: a close vote a promoted change already carries is not owed
+        // on its own (the Needs you page's OWED_GOVERNANCE_WHERE).
+        if (it.owed === false) return false;
       } else {
         return false;
       }

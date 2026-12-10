@@ -46,6 +46,7 @@
  * hydration mismatch, and a console error on any route fails proposal checks.
  */
 
+import { patchFace } from '../../lib/app-face';
 import { createStore } from '../../lib/plain-store.js';
 
 const KEY = 'usernode_parked_app_v1';
@@ -115,6 +116,29 @@ export function setParked(app) {
   }
 }
 
+/**
+ * The parked app's face changed (../../lib/app-face.ts): the strip draws the
+ * new one, and storage keeps it for the next reload. The STORED entry is
+ * patched as well as the store, because the strip reads storage only once it
+ * mounts, and an entry patched in memory alone would come back old.
+ *
+ * @param {import('../../lib/app-face').AppFacePatch} patch
+ */
+export function patchParked(patch) {
+  const fields = ['name', 'iconUrl', 'iconEmoji'];
+  const shown = parkedStore.get().app;
+  const next = shown ? patchFace(shown, patch, fields) : shown;
+  if (next !== shown) parkedStore.set({ app: next });
+  const stored = readParked();
+  const kept = stored ? patchFace(stored, patch, fields) : stored;
+  if (kept === stored) return;
+  try {
+    window.localStorage.setItem(KEY, JSON.stringify(kept));
+  } catch {
+    // The strip on screen has the new face; a reload reads the old one.
+  }
+}
+
 /** Exported for the test that pins the key, so it cannot drift silently. */
 export const PARKED_KEY = KEY;
 
@@ -130,6 +154,18 @@ export const PARKED_KEY = KEY;
  * first, which is what the prerender shows.
  */
 export const runningAppStore = createStore({ app: null });
+
+/**
+ * The app on screen's face changed (../../lib/app-face.ts). Not persisted,
+ * like the store itself.
+ *
+ * @param {import('../../lib/app-face').AppFacePatch} patch
+ */
+export function patchRunningApp(patch) {
+  const shown = runningAppStore.get().app;
+  const next = shown ? patchFace(shown, patch, ['name', 'iconUrl', 'iconEmoji']) : shown;
+  if (next !== shown) runningAppStore.set({ app: next });
+}
 
 /** @param {ParkedApp|null} app */
 export function setRunningApp(app) {
