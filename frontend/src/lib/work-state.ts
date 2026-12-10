@@ -38,7 +38,7 @@
  * since merged or closed, whose own status is newer than any row.
  */
 
-import { isStage, stagePhrase, STAGES, type KnownReason, type KnownWhy, type Stage } from './work-stages';
+import { isStage, QUESTION_WORDS, stagePhrase, STAGES, type KnownReason, type KnownWhy, type Stage } from './work-stages';
 
 export { isStage, STAGES, type Stage };
 
@@ -209,12 +209,37 @@ export function voteOpen(state: WorkState | null | undefined): boolean {
 }
 
 /**
+ * Pure (10 Dec 2026): whether its plan waits only for its requester's answers
+ * to its choices: they said Build it already (#7617), so what it asks of them
+ * is an answer, not an OK. Its row keeps `why: 'plan'` (the plan's Build with
+ * these hangs off it) and the server says it with the question's words
+ * (src/services/work-state.js stagePhrase), which every row carries, the tab's
+ * compact ones included: so it is read off those words, as the server chose
+ * them, never guessed from the code.
+ */
+export function waitsForChoices(state: WorkState | null | undefined): boolean {
+  if (!state || state.stage !== 'waiting_for_you' || state.why !== 'plan' || !state.words) return false;
+  const { stage, stageOthers } = state.words;
+  return (!!stage && QUESTION_WORDS.has(stage.id)) || (!!stageOthers && QUESTION_WORDS.has(stageOthers.id));
+}
+
+/**
  * Pure: whether it waits for its plan to be OK'd ("Review plan"): only a
  * standing waiting for its requester because of the plan, never one being
- * built.
+ * built, and never a plan they said Build it to that waits only for the
+ * answers to its choices (waitsForChoices).
  */
 export function waitsForPlan(state: WorkState | null | undefined): boolean {
-  return !!state && state.stage === 'waiting_for_you' && state.why === 'plan';
+  return !!state && state.stage === 'waiting_for_you' && state.why === 'plan' && !waitsForChoices(state);
+}
+
+/**
+ * Pure (10 Dec 2026): whether it waits for its requester's answer: the bot's
+ * question, or a plan's choices (waitsForChoices). Said "Waiting for your
+ * answer", with Needs reply.
+ */
+export function waitsForAnswer(state: WorkState | null | undefined): boolean {
+  return !!state && state.stage === 'waiting_for_you' && (state.why === 'question' || waitsForChoices(state));
 }
 
 const MOVES: ReadonlySet<string> = new Set(['bot', 'requester', 'group', 'builder']);

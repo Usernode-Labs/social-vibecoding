@@ -64,7 +64,7 @@ test('each button notes itself as its sheet opens', () => {
     'frontend/src/features/auth/story.tsx': ['story', 'story_sign_in'],
     // The bar's two buttons, the Browse menu's sign-in corner, a shared link's own sheet.
     'frontend/src/features/auth/landing.tsx': ['header_sign_in', 'header_sign_up', 'menu_sign_in', 'menu_sign_up', 'link'],
-    // The page about private communities, from either of its two buttons.
+    // The page about private communities, from any of its ways in.
     'frontend/src/features/guest/guest-communities.tsx': ['groups'],
   };
   for (const [file, kinds] of Object.entries(where)) {

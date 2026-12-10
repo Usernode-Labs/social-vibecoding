@@ -36,7 +36,7 @@
  * (`can`) are offered. A state none of them fits shows the card alone.
  */
 
-import { lineWords, stageWords, type Phrase, type WorkState } from '../../../lib/work-state';
+import { lineWords, stageWords, waitsForAnswer, waitsForChoices, waitsForPlan, type Phrase, type WorkState } from '../../../lib/work-state';
 import { FAILING_LINES, NOT_STARTED, READY, WAITING_LINES } from '../../../lib/work-stages';
 import { SETTLED_PHASES, stageNote, type ChangePhase } from './card-model';
 import { changeSteps, requestSteps, type RequestSteps } from './request-steps';
@@ -217,7 +217,9 @@ export function statusKey(input: Pick<StatusInput, 'kind' | 'row' | 'closed' | '
       return NOT_STARTED.has(code) || said === 'core:work.stage.notStarted' ? 'notStarted' : 'reading';
     case 'planning': return 'planning';
     case 'waiting_for_you':
-      return row.why === 'question' ? 'question' : row.why === 'plan' ? 'plan' : row.why === 'already_works' ? 'alreadyWorks' : 'waiting';
+      // 10 Dec 2026: a plan whose choices are all it waits for asks an
+      // answer, as its words say (waitsForAnswer), not the plan's OK.
+      return waitsForAnswer(row) ? 'question' : waitsForPlan(row) ? 'plan' : row.why === 'already_works' ? 'alreadyWorks' : 'waiting';
     case 'building':
       return READY.has(code) || said === 'core:work.stage.readyToBuild' ? 'readyToBuild' : 'building';
     case 'checking':
@@ -399,7 +401,9 @@ export const STATE_ACTIONS: Readonly<Record<StatusKey, readonly StatusActionId[]
   notStarted: ['next', 'ownAgent', 'readPlan'],
   reading: ['stop', 'addDetail', 'watch', 'readPlan'],
   planning: ['stop', 'addDetail', 'watch', 'readPlan'],
-  question: ['next', 'readQuestion', 'readPlan'],
+  // `build` and `changePlan` only for a plan's choices (statusActions):
+  // picked in the plan's card, Build with these sends them.
+  question: ['next', 'build', 'readQuestion', 'readPlan', 'changePlan'],
   plan: ['build', 'readPlan', 'changePlan'],
   alreadyWorks: ['next', 'readPlan'],
   waiting: ['next', 'readPlan'],
@@ -464,21 +468,27 @@ export function takesPart(id: StatusActionId): boolean {
  *   - A member gets each of the state's actions they can press now (`can`);
  *     the one the state expects of them is primary.
  */
-export function statusActions(key: StatusKey, input: Pick<StatusInput, 'viewer' | 'can' | 'myVote'>): StatusAction[] {
+export function statusActions(key: StatusKey, input: Pick<StatusInput, 'viewer' | 'can' | 'myVote'> & { row?: WorkState | null }): StatusAction[] {
   const { viewer, can } = input;
   if (!viewer.signedIn) return [];
   // Once they voted, Take back my vote stands where Approve and Ask for
   // changes were, in every state the vote is open in.
   const voted = !!input.myVote;
+  // 10 Dec 2026: the question a plan's choices ask is answered in the plan's
+  // own card, and its Build with these is the answer (lib/work-state.ts
+  // waitsForChoices). A question of the bot's is answered in the replies,
+  // whatever plan waits beside it (#6219).
+  const choices = key === 'question' && waitsForChoices(input.row);
   const wanted = STATE_ACTIONS[key].filter((id) => {
     if (voted && (id === 'approve' || id === 'askChanges')) return false;
     if (!voted && id === 'takeBack') return false;
+    if (key === 'question' && (id === 'build' || id === 'changePlan') && !choices) return false;
     return !!can[id];
   });
   const outsider = viewer.member === false;
   const kept = outsider ? wanted.filter((id) => !takesPart(id)) : wanted;
   const joins = outsider && wanted.some(takesPart) && !!can.join;
-  const expected = key === 'vote' && voted ? null : (EXPECTED[key] || []).find((id) => wanted.includes(id)) || null;
+  const expected: StatusActionId | null = key === 'vote' && voted ? null : choices ? 'build' : (EXPECTED[key] || []).find((id) => wanted.includes(id)) || null;
   let primary: StatusActionId | null = null;
   if (expected && wanted.includes(expected)) primary = outsider && takesPart(expected) ? (joins ? 'join' : null) : expected;
   const ids: StatusActionId[] = joins ? ['join', ...kept] : kept;

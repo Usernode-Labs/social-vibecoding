@@ -7084,6 +7084,23 @@ const AppView = {
     closed: 'core:work.stage.closed',
   },
 
+  // 10 Dec 2026: the words a wait for an answer is said with, its
+  // requester's and anyone else's (the table's `question` why; lib/
+  // work-stages.ts QUESTION_WORDS). The server says a plan its requester
+  // said Build it to, which waits only for the answers to its choices, with
+  // them too (work-state.js stagePhrase): _waitsFor.
+  STANDING_ANSWER_IDS: ['core:work.why.question', 'core:work.whyOthers.question'],
+
+  // What a request waiting for its requester waits for, as the Workshop's
+  // list files it: its why, except that a plan whose choices are all it
+  // waits for asks an answer, not the plan's OK (lib/work-state.ts
+  // waitsForChoices reads the same words).
+  _waitsFor(s) {
+    if (!s || s.why !== 'plan' || !s.words || typeof s.words !== 'object') return (s && s.why) || null;
+    const said = [s.words.stage, s.words.stageOthers].map((p) => (p && typeof p.id === 'string' ? p.id : ''));
+    return said.some((id) => AppView.STANDING_ANSWER_IDS.includes(id)) ? 'question' : 'plan';
+  },
+
   // The standing's own words, as this viewer reads them: the requester's
   // (`mine`, and a row that does not say), or anyone else's. The same phrase
   // ids lib/work-state.ts stageWords and lineWords hand every React screen.
@@ -13814,7 +13831,7 @@ const AppView = {
       // up. No who, so the tag takes the list's unknown-author words
       // ("Waiting on someone"). Its author line still names the bot (`who`).
       const waits = st && (st.stage === 'waiting_for_you' || st.stage === 'stopped')
-        ? { why: st.stage === 'stopped' ? 'stopped' : (st.why || null), who: isBot ? '' : String(it.created_by_username || it.user || '') }
+        ? { why: st.stage === 'stopped' ? 'stopped' : AppView._waitsFor(st), who: isBot ? '' : String(it.created_by_username || it.user || '') }
         : null;
       // 1 Dec 2026 (one task list): claimed or being made by the viewer, as
       // well as filed by them, is theirs: the List's Needs you takes it when

@@ -33,7 +33,8 @@ const pageProps = (extra = {}) => ({
 test('landing turns H on for a project page: the screen, its bar and a full-width column', () => {
   const src = read(LANDING);
   assert.match(src, /const guestProjectPage = guestPages && !!guestProject && !openApp && !gate && !linkPending;/);
-  assert.match(src, /const guestHPage = guestHomePage \|\| guestProjectPage;/);
+  // And the page about private communities (10 Dec 2026, tests/guest-communities.test.js).
+  assert.match(src, /const guestHPage = guestHomePage \|\| guestProjectPage \|\| guestGroupsPage;/);
     assert.match(src, /data-guest-h=\{mounted && guestHPage \? '' : undefined\}/);
   assert.match(src, /\{guestBarH \? \(\s*<GuestBarSearch /);
   assert.match(src, /\{guestBarH && !session \? \(\s*<button[^>]*\n\s*type="button"\n\s*data-guest-h-bar-how=""/);
@@ -56,7 +57,7 @@ test('the project page stands in Home\'s frame: the Browse menu, the page in the
 
 test('the menu\'s How it works and kinds go where the page sends them', () => {
   const home = read(HOME);
-  assert.match(home, /export function GuestMenu\(\{ apps, kind, onKind, month, account = null, onHow \}/);
+  assert.match(home, /export function GuestMenu\(\{ apps, kind, onKind, month, account = null, onHow, here = null \}/);
   assert.match(home, /data-guest-h-how="" onClick=\{onHow \?\? \(\(\) => scrollToPart\(GUEST_HOW_ID\)\)\}/);
   const page = read(PAGE);
   assert.match(page, /<GuestMenu apps=\{apps \|\| \[\]\} kind=\{undefined\} onKind=\{onKind\} month=\{month\} onHow=\{onHow\} account=\{project\.signedIn \? null : account\} \/>/);
@@ -68,7 +69,7 @@ test('the menu\'s How it works and kinds go where the page sends them', () => {
 test('the search and How it works on a project page go Home, carrying what was asked', () => {
   const src = read(LANDING);
   assert.match(src, /const toHome = useCallback\(\(ask: \{ query\?: string; kind\?: string \| null; part\?: string \}\) =>/);
-  assert.match(src, /if \(guestProject && value\.trim\(\)\) \{ toHome\(\{ query: value \}\); return; \}/);
+  assert.match(src, /if \(\(guestProject \|\| groupsPage\) && value\.trim\(\)\) \{ toHome\(\{ query: value \}\); return; \}/);
   // popstate's restore keeps the words the page carried Home.
   assert.match(src, /const pending = homeAsk\.current\.query;/);
   assert.match(src, /onHow=\{\(\) => toHome\(\{ part: GUEST_HOW_ID \}\)\}/);
@@ -130,7 +131,7 @@ test('one CSS block draws it from tokens, declared for light and for dark', () =
 // there keeps the app's bar as it was, with no H search or How it works.
 test('inside the Homeroom app a project page keeps its bar: no H search or How it works', () => {
   const src = read(LANDING);
-  assert.match(src, /const guestBarH = guestTop && \(guestHomePage \|\| \(guestProjectPage && !\(storyOn && inApp\)\)\);/);
+  assert.match(src, /const guestBarH = guestTop && \(guestHomePage \|\| \(\(guestProjectPage \|\| guestGroupsPage\) && !\(storyOn && inApp\)\)\);/);
 });
 
 test('what a project page asked Home for never outlives the visit: cleared once neither page is drawn', () => {

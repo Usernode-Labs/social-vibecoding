@@ -2193,6 +2193,10 @@ function bellSaid(bell, item, { group = false } = {}) {
     if (item.why === 'decide' || item.why === 'needs_detail') {
       return require('./bot-stop-cause').saidOfCause(cause) || WHY_SAID[item.why];
     }
+    // 10 Dec 2026: a plan its requester said Build it to already waits for
+    // their answers alone, as its row says (stagePhrase): "Question for
+    // you", never "Plan to approve".
+    if (item.why === 'plan' && planAsksChoices(item)) return WHY_SAID.question;
     return WHY_SAID[item.why] || 'question';
   }
   if (bell === 'ready') return group ? 'ready_group' : 'ready';
