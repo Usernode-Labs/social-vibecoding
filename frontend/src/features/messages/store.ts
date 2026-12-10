@@ -402,6 +402,59 @@ function unreachable(error: unknown): boolean {
   return !(error instanceof api.MessagesApiError);
 }
 
+// The one look again after a read with no answer (lookAgainSoon).
+const NO_ANSWER_LOOK_MS = 3000;
+let noAnswerTimer: ReturnType<typeof setTimeout> | null = null;
+let noAnswerLooked = false;
+
+/**
+ * WHAT FAILED FOR WANT OF A CONNECTION IS READ AGAIN WHEN IT IS BACK
+ * (10 Dec 2026). An iPhone on Wi-Fi that passed no traffic showed a private
+ * thread in a project's Workshop as "Couldn't load this thread." with Try
+ * again as the only way out: the thread was read again on the browser's
+ * `online` event alone, and a network that is joined but carries nothing
+ * never fires it (`navigator.onLine` stays true throughout). The shell's own
+ * probe hears such a network (../../lib/offline.ts), and its word that the
+ * connection is back (`usernode:offline-change`) reads again too: the inbox
+ * and the conversation open when their reads got no answer, and the thread
+ * open when its read failed at all, as the `online` event always did.
+ */
+function readUnansweredAgain(): void {
+  noAnswerLooked = false;
+  if (state.error && state.errorOffline) void loadConversations(true);
+  const route = state.route;
+  const conversationId = route.conversationId;
+  if (!conversationId) return;
+  if (onScreen(conversationId) && state.threadError && state.threadErrorOffline && !state.messages.length) {
+    void loadThread(conversationId, true);
+  }
+  if (route.threadRootId && state.thread?.error
+      && state.thread.conversationId === conversationId && state.thread.rootId === route.threadRootId) {
+    void loadReplyThread(conversationId, route.threadRootId, true);
+  }
+}
+
+/**
+ * A READ WITH NO ANSWER ON A CONNECTION THAT IS NOT DOWN. The words say "when
+ * you're back", and the shell's probe, which every such failure nudges
+ * (../../lib/read-timeout.ts), decides within NO_ANSWER_LOOK_MS whether the
+ * connection is down: then its end reads again (readUnansweredAgain). When it
+ * still is not down, the network dropped one request (an iPhone's pooled
+ * connection after the phone wakes answers "Load failed" once), nothing would
+ * ever say it is back, and the words would stand over a working connection:
+ * so what failed is read again, once, until a read is answered or the
+ * connection comes back.
+ */
+function lookAgainSoon(): void {
+  if (noAnswerTimer || noAnswerLooked) return;
+  noAnswerTimer = setTimeout(() => {
+    noAnswerTimer = null;
+    if (offlineNow()) return;
+    readUnansweredAgain();
+    noAnswerLooked = true;
+  }, NO_ANSWER_LOOK_MS);
+}
+
 /**
  * The channels the viewer can name — #general and their apps' (#2783).
  *
@@ -641,6 +694,7 @@ export async function loadConversations(force = false): Promise<void> {
       listLoaded: true,
       online: true,
     });
+    noAnswerLooked = false;
     noteBotConversation(conversations.find((item) => item.homeroomBot && item.kind !== 'channel')?.id);
     resolvePendingChannel();
     channelToHub();
@@ -669,6 +723,7 @@ export async function loadConversations(force = false): Promise<void> {
         : state.conversations.length ? null : t('messages:store.error.unreachableList'),
       errorOffline: noAnswer,
     });
+    if (noAnswer) lookAgainSoon();
     resolvePendingChannel();
   } finally {
     clearTimeout(early);
@@ -869,6 +924,7 @@ export async function loadThread(conversationId: number, force = false): Promise
       ? state.unreadMark
       : preserveVisibleThread ? null : markFor(conversationId, active);
     publish({ active, messages, nextBefore: page.nextBefore, nextAfter: page.nextAfter, loadingThread: false, online: true, unreadMark });
+    noAnswerLooked = false;
     upsertConversation(active);
     // #6674: in the chat with Homeroom bot, ask what it is doing in the place
     // on screen, so a thread opened while it works draws the card at once.
@@ -913,6 +969,7 @@ export async function loadThread(conversationId: number, force = false): Promise
       // A 404 is an answer, not a failure: trying again reads the same one.
       threadGone: error instanceof api.MessagesApiError && error.status === 404 ? 'missing' : null,
     });
+    if (noAnswer) lookAgainSoon();
   } finally {
     if (early) clearTimeout(early);
   }
@@ -2783,7 +2840,7 @@ export async function loadReplyThread(conversationId: number, rootId: number, fo
   const request = ++replyThreadRequest;
   publish({
     thread: same && current
-      ? { ...current, loading: true, error: null, errorStatus: null }
+      ? { ...current, loading: true, error: null, errorStatus: null, errorOffline: false }
       : { conversationId, rootId, root: findRow(rootId) || null, messages: [], loading: true, error: null, errorStatus: null, nextBefore: null, discussion: null },
   });
   try {
@@ -2814,6 +2871,7 @@ export async function loadReplyThread(conversationId: number, rootId: number, fo
       openRequestPage(story);
       return;
     }
+    noAnswerLooked = false;
     publish({
       thread: {
         conversationId, rootId, root: page.root || findRow(rootId) || null,
@@ -2853,9 +2911,17 @@ export async function loadReplyThread(conversationId: number, rootId: number, fo
     // a connection or server failure that Try again, or a connection coming
     // back, can change (7 Dec 2026).
     const errorStatus = error instanceof api.MessagesApiError ? error.status : null;
+    // 10 Dec 2026: no answer at all says so, as the conversation's own read
+    // does (unreachableThread), rather than blaming the thread; it is read
+    // again when the connection is back (readUnansweredAgain).
+    const noAnswer = unreachable(error);
     publish({
-      thread: thread ? { ...thread, loading: false, error: errorMessage(error, t('messages:store.error.loadReplies')), errorStatus } : null,
+      thread: thread ? {
+        ...thread, loading: false, errorStatus, errorOffline: noAnswer,
+        error: noAnswer ? t('messages:store.error.unreachableReplies') : errorMessage(error, t('messages:store.error.loadReplies')),
+      } : null,
     });
+    if (noAnswer) lookAgainSoon();
   }
 }
 
@@ -3481,24 +3547,21 @@ export function initializeMessagesStore(): () => void {
     void flushQueued();
     // 7 Dec 2026: a thread that failed to read with no answer is read again
     // by itself when the connection comes back, as its Try again would.
-    const route = state.route;
-    if (route.conversationId && route.threadRootId
-        && state.thread?.error
-        && state.thread.conversationId === route.conversationId
-        && state.thread.rootId === route.threadRootId) {
-      void loadReplyThread(route.conversationId, route.threadRootId, true);
-    }
+    readUnansweredAgain();
   };
   const onOffline = () => publish({ online: false });
   // Offline test, finding 1: the shell's own probe of the connection
   // (../../lib/offline.ts), which also hears a network that connects and
   // passes nothing, where the browser never fires `online`. Back online by
-  // its word, what waited goes.
+  // its word, what waited goes, and what failed for want of it is read
+  // again (10 Dec 2026, readUnansweredAgain).
   const onConnectivity = (event: Event) => {
     const offline = (event as CustomEvent<{ offline?: boolean }>).detail?.offline;
     if (typeof offline !== 'boolean') return;
     publish({ online: !offline });
-    if (!offline) void flushQueued();
+    if (offline) return;
+    void flushQueued();
+    readUnansweredAgain();
   };
   // #2783: the app channels too, so a `#name` for one chips in any chat — an
   // app's own discussion included — before Messages has ever been opened.
@@ -3547,6 +3610,8 @@ export function initializeMessagesStore(): () => void {
   } catch { /* storage unavailable */ }
   publish({ online: navigator.onLine, demo: browserDemo(), listCollapsed, showMoreChannels });
   return () => {
+    if (noAnswerTimer) clearTimeout(noAnswerTimer);
+    noAnswerTimer = null;
     window.removeEventListener('online', onOnline);
     window.removeEventListener('offline', onOffline);
     window.removeEventListener('usernode:offline-change', onConnectivity);

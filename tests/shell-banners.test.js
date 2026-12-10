@@ -65,6 +65,21 @@ test('the connection status prerenders hidden, saying "Connecting…"', () => {
   assert.doesNotMatch(INDEX_HTML, /id="offline-banner"/, 'the old strip is not in the shell');
 });
 
+test("the connection status stays over the Workshop's column while one is open", () => {
+  // 10 Dec 2026: on a phone the column (chat, or an item's page) is the whole
+  // screen, fixed at the header's foot at z-index 40, and the status at 30
+  // was up underneath it while a thread there said it could not load.
+  const CSS = read('public/css/app.css');
+  const statusZ = Number((STATUS.match(/className="connection-status[^"]*\bz-(\d+)\b/) || [])[1]);
+  const side = CSS.match(/\n\.dev-ws-side \{[^}]*?z-index:\s*(\d+)/);
+  const lifted = CSS.match(/html:root body:has\(> \.dev-ws-side\) > #connection-status \{ z-index: (\d+); \}/);
+  assert.ok(side, 'app.css has the column\'s own z-index');
+  assert.ok(lifted, 'app.css lifts the status while a column is open');
+  assert.ok(statusZ < Number(side[1]), 'without a column the status sits at its own layer, under the overlays at 40');
+  assert.ok(Number(lifted[1]) > Number(side[1]), 'with one open it is drawn over the column');
+  assert.ok(Number(lifted[1]) < 45, 'and still under what covers the column on purpose (45 and up)');
+});
+
 test('"Switch back" is owned by the banner component, and only by it', () => {
   assert.match(BANNERS, /id="view-as-non-admin-disable"/);
   assert.match(BANNERS, /localStorage\.removeItem\('viewAsNonAdmin'\)/);

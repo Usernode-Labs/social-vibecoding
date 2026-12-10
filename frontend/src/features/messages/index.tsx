@@ -2254,7 +2254,7 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
               {discussion?.more ? <a className="messages-load-older" href={issueRefHref(discussion.appSlug, String(discussion.issueNumber))}>{t('messages:replies.discussion.more')}</a> : null}
             </div>
           ) : null}
-          {thread?.error ? <div className="messages-state messages-state-error"><p>{thread.error}</p><button type="button" onClick={() => void loadReplyThread(conversationId, rootId, true)}>{t('core:common.tryAgain')}</button></div> : null}
+          {thread?.error ? <div className={thread.errorOffline ? 'messages-state' : 'messages-state messages-state-error'}><p>{thread.error}</p><button type="button" onClick={() => void loadReplyThread(conversationId, rootId, true)}>{t('core:common.tryAgain')}</button></div> : null}
           {merged.map((entry) => {
             const divider = tryDivider(entry.message.createdAt);
             if (entry.kind === 'discussion') {
