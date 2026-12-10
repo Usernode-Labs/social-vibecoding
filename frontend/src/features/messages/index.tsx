@@ -1,6 +1,6 @@
 import { openReport } from '../dialogs/report';
 import {
-  Fragment, memo, useDeferredValue, useCallback, useEffect, useMemo, useRef, useState,
+  Fragment, memo, useContext, useDeferredValue, useCallback, useEffect, useMemo, useRef, useState,
   type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
@@ -46,7 +46,7 @@ import { useLiveDraftState } from './live-draft-bar';
 import { ArtifactsButton } from './artifacts-button';
 import { DraftChangesCard, DraftThreadContext } from './draft-changes-card';
 import { EarlierCard, earlierCards } from './earlier-cards';
-import { EditorButton, editorButtonShown } from './editor-button';
+import { EditorButton, EditorInMenu, editorButtonShown } from './editor-button';
 import { ThreadChanges } from './thread-changes';
 import { ThreadBuildingCard, ThreadChangeCard, ThreadChangePins, cardPlaces, createPinStore } from './thread-change-cards';
 import { requestPageOf } from './request-page';
@@ -1854,6 +1854,10 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
       <ListBulletIcon aria-hidden="true" />
     </button>
   ) : null;
+  // 10 Dec 2026: the surface's head has no room for the Editor button (the
+  // Workshop's chat over the Workshop on a phone): the editor is the ⋯'s
+  // first item instead (./editor-button.tsx).
+  const editorInMenu = useContext(EditorInMenu);
   const conversationId = snap.route.conversationId;
   const rootId = snap.route.threadRootId;
   // #6254: this thread is its own drop area — a file dropped on the reply box
@@ -2386,8 +2390,9 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
               menu={(
                 <>
                   {isDesignRoot(root) && !snap.route.embedded ? <DesignViewSwitch onView={setDesignView} /> : null}
-                  {/* 4 Dec 2026: the Editor button starts the thread's draft, or shows and hides its pane. */}
-                  {editorShown && privateRoot ? (
+                  {/* 4 Dec 2026: the Editor button starts the thread's draft, or shows and hides its pane.
+                      Where the head has no room for it, it is the ⋯'s first item (editorInMenu). */}
+                  {editorShown && privateRoot && !editorInMenu ? (
                     <EditorButton rootId={privateRoot} draft={liveDraft} enabled={editorOn}
                       className="messages-thread-action messages-thread-preview dev-thread-head-text" />
                   ) : null}
@@ -2401,7 +2406,8 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
                   {privateMine && privateRoot && privateWhere ? (
                     <ThreadDoneMenu rootId={privateRoot} done={privateWhere.state === 'done'} name={aloneTitle}
                       onChanged={(state) => setPrivateWhere({ ...privateWhere, state })}
-                      onRenamed={(title) => setPrivateWhere({ ...privateWhere, title, titled: 'person' })} />
+                      onRenamed={(title) => setPrivateWhere({ ...privateWhere, title, titled: 'person' })}
+                      editor={editorInMenu && editorShown ? { draft: liveDraft, enabled: editorOn } : null} />
                   ) : null}
                 </>
               )}

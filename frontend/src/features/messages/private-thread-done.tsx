@@ -16,6 +16,8 @@ import { plainErrorText } from '../../lib/error-text';
 import { useMenu } from '../../lib/menu';
 import { noteThreadName } from './private-thread-bar';
 import type { PrivateThreadState } from './private-thread-bar';
+import { EditorMenuItem } from './editor-button';
+import type { LiveDraft } from './live-draft-bar';
 
 /** POST a thread's Mark done or Reopen; resolves its new state, or null when it did not go through. */
 async function threadDoor(rootId: number, door: 'done' | 'reopen'): Promise<PrivateThreadState['state'] | null> {
@@ -46,9 +48,11 @@ async function renameThread(rootId: number, title: string): Promise<PrivateThrea
 /**
  * The ⋯ of a private thread (its head in the bot tab's column, and its row on
  * the Homeroom bot page): Rename, then Mark done, or Reopen when it is done.
- * Drawn as a conversation header's ⋯ in Messages.
+ * Drawn as a conversation header's ⋯ in Messages. 10 Dec 2026: where its head
+ * has no room for the Editor button (./editor-button.tsx EditorInMenu), the
+ * editor is its first item.
  */
-export function ThreadDoneMenu({ rootId, done, name = null, onChanged, onRenamed, className = '' }: {
+export function ThreadDoneMenu({ rootId, done, name = null, onChanged, onRenamed, editor = null, className = '' }: {
   rootId: number;
   done: boolean;
   /** #6764: the thread's name now, as the prompt starts from it. */
@@ -56,6 +60,8 @@ export function ThreadDoneMenu({ rootId, done, name = null, onChanged, onRenamed
   onChanged: (state: PrivateThreadState['state']) => void;
   /** #6764: the new name, once the PATCH went through. */
   onRenamed?: (title: string) => void;
+  /** The thread's editor, first in the menu, when the head does not draw its button. */
+  editor?: { draft: LiveDraft | null; enabled: boolean } | null;
   className?: string;
 }): ReactNode {
   const t = useMessages('messages');
@@ -63,6 +69,11 @@ export function ThreadDoneMenu({ rootId, done, name = null, onChanged, onRenamed
   const menuRef = useRef<HTMLDivElement>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
   const close = () => setOpen(false);
+  // An item's press: the menu goes and the focus goes back to the ⋯ first.
+  const leave = () => {
+    setOpen(false);
+    btnRef.current?.focus({ preventScroll: true });
+  };
   // The Menu (lib/menu.ts): a press outside, Escape, Back, the rows' keys,
   // and focus in and back to the ⋯.
   const { panelProps } = useMenu(open, { trigger: btnRef, panel: menuRef, onClose: close });
@@ -115,6 +126,7 @@ export function ThreadDoneMenu({ rootId, done, name = null, onChanged, onRenamed
       </button>
       {open ? (
         <div ref={menuRef} className="messages-thread-menu" role="menu" aria-label={t('messages:privateThread.menu')} {...panelProps}>
+          {editor ? <EditorMenuItem rootId={rootId} draft={editor.draft} enabled={editor.enabled} onPressed={leave} /> : null}
           <button type="button" role="menuitem" data-private-thread-act="rename" onClick={(e) => { e.stopPropagation(); void rename(); }}>
             {t('messages:privateThread.rename')}
           </button>

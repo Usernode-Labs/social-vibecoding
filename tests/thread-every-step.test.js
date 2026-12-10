@@ -542,6 +542,40 @@ test('the head has an Editor button wherever a draft exists or can start', () =>
   assert.equal(draw(EDITOR, 'EditorButton', { rootId: 77, draft: null, enabled: false, className: 'x' }), '');
 });
 
+// 10 Dec 2026: over the Workshop on a phone the head is ≡, the face, the name
+// and ⋯. The ✕ did what ≡ does there, and the Editor button is the ⋯'s first
+// item, in words, pressing the same action as the head's button.
+test('over the Workshop on a phone the editor is the ⋯\'s first item, and the head has no ✕', () => {
+  const start = draw(EDITOR, 'EditorMenuItem', { rootId: 77, draft: null, enabled: true, onPressed() {} });
+  assert.equal(start, '<button type="button" role="menuitem" data-private-thread-act="editor" data-thread-editor="start">Open the editor</button>');
+  assert.match(draw(EDITOR, 'EditorMenuItem', { rootId: 77, draft: DRAFT_BASE, enabled: false, onPressed() {} }),
+    /data-thread-editor="draft">Show the editor<\/button>$/);
+  assert.equal(draw(EDITOR, 'EditorMenuItem', { rootId: 77, draft: null, enabled: false, onPressed() {} }), '', 'no draft and none can start: no item');
+  assert.equal(message('messages:threadEditor.hide'), 'Hide the editor');
+
+  const editor = read(EDITOR);
+  assert.match(editor, /export const EditorInMenu = createContext\(false\);/, 'every other head keeps its button');
+  assert.equal((editor.match(/useEditorAction\(rootId, draft\)/g) || []).length, 2, 'the button and the item press one action');
+
+  const menu = read(`${DIR}/private-thread-done.tsx`);
+  assert.match(menu, /\{editor \? <EditorMenuItem rootId=\{rootId\} draft=\{editor\.draft\} enabled=\{editor\.enabled\} onPressed=\{leave\} \/> : null\}\n\s*<button type="button" role="menuitem" data-private-thread-act="rename"/,
+    'first, above Rename');
+
+  const index = read(`${DIR}/index.tsx`);
+  assert.match(index, /\{editorShown && privateRoot && !editorInMenu \? \(\s*<EditorButton /, 'the head draws the button only where the ⋯ does not hold it');
+  assert.match(index, /editor=\{editorInMenu && editorShown \? \{ draft: liveDraft, enabled: editorOn \} : null\} \/>/,
+    'by the same condition as the head\'s button');
+
+  const chat = read('frontend/src/features/dev-board/list/beside-chat.tsx');
+  assert.match(chat, /const phone = usePhoneWidth\(\);\n\s*const editorInMenu = over && phone;/);
+  assert.match(chat, /<EditorInMenu\.Provider value=\{editorInMenu\}>[^]*?<EmbeddedConversation conversationId=\{botId\} active at=\{at\} threadsOnly host=\{WORKSHOP_CHAT_HOST\} \/>[^]*?<\/EditorInMenu\.Provider>/,
+    'around the Workshop\'s chat alone: the tab\'s column and its drawer keep the head as it is');
+
+  const css = read('public/css/app.css');
+  assert.match(css, /\n#dev-ws-chat\[data-ws-chat-over\] \.dev-private-thread \.dev-thread-exits \{ display: none; \}\n/,
+    'over the Workshop the ✕ and its line are not drawn; beside the list they stay');
+});
+
 test('earlier cards of one request fold to a line; a card still open never does', () => {
   const { earlierCardOf, earlierCards } = loadTsx(EARLIER);
   const planCard = (id, meta) => offer({ planOffer: PLAN_OFFER, ...meta }, { id });
