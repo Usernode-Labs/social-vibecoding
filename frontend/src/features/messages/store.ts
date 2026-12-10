@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 
 import { t } from '../../lib/i18n/runtime';
 import { ACTION_OUTBOX_EVENT, actionOutbox, type ActionOutcome } from '../../lib/action-outbox';
+import { onAppFace, patchFace } from '../../lib/app-face';
 import { KEPT_DRAW_MS, keptLoaded } from '../../lib/kept-copies';
 import { isOffline, probe } from '../../lib/offline';
 import { startThreadAbout } from '../../lib/thread-about';
@@ -276,6 +277,22 @@ function publish(next: Partial<InternalState>): void {
   for (const listener of [...listeners]) listener();
   if (next.conversations || next.discussions || next.route || next.active) syncTabBadge();
 }
+
+/**
+ * A project's face changed (../../lib/app-face.ts): its channel's row and the
+ * open channel's header tile take the new name and icon. Nothing is fetched.
+ */
+onAppFace((patch) => {
+  const fields = ['name', 'iconUrl', 'iconEmoji'] as const;
+  const discussions = state.discussions.map((row) => patchFace(row, patch, fields));
+  const context = state.discussionContext ? patchFace(state.discussionContext, patch, fields) : null;
+  const rowsMoved = discussions.some((row, i) => row !== state.discussions[i]);
+  if (!rowsMoved && context === state.discussionContext) return;
+  publish({
+    ...(rowsMoved ? { discussions } : {}),
+    ...(context !== state.discussionContext ? { discussionContext: context } : {}),
+  });
+});
 
 /**
  * The Messages tab's badge (#2794): how many conversations have something
