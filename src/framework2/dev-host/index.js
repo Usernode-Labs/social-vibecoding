@@ -10,13 +10,11 @@
 //   /usernode-bridge/ …        the platform's page library, from this checkout
 //   /_homeroom/v1/t/…, /me     the production Rust table service
 //   /_homeroom/v1/live         the same service’s live stream
-//   /_homeroom/v1/f/<name>     the production Wasm function runner
 //
 // The database is made with the platform's schema step (database.js) on a
 // local PostgreSQL (postgres.js) and used through the production data service. Who is asking comes from `?as=<name>&role=<role>` or the
 // tests' headers (persona.js). Editing a file reloads what it touches:
-// dapp.json and migrations/ are applied as a new release, refused as the
-// build would refuse them.
+// additive declaration edits use the release schema step.
 
 const fs = require('node:fs');
 const http = require('node:http');
@@ -92,7 +90,7 @@ async function startDevHost({
 } = {}) {
   const root = path.resolve(dir);
   const state = {
-    project: null, problems: [], rejected: [], moduleHash: null, files: new Map(), spa: false,
+    project: null, problems: [], rejected: [], files: new Map(), spa: false,
   };
   const pg = await ensurePostgres({ databaseUrl, version: postgresVersion, log: (t) => log('info', t) });
   const dbName = db || databaseName(root);
@@ -113,7 +111,7 @@ async function startDevHost({
     }
     if (!problems.length && (!previous || previous.declHash !== project.declHash || !isDeepStrictEqual(previous.migrations, project.migrations))) {
       try {
-        const applied = await applyProject({ serverUrl: pg.url, db: dbName, project, password: runtime.password, runStatement: runtime.runStatement });
+        const applied = await applyProject({ serverUrl: pg.url, db: dbName, project, password: runtime.password });
         for (const m of applied.secondYes) log('info', `On Homeroom this change needs a second person's Yes: ${m}`);
         if (applied.breaking.length) {
           const v = Number.isSafeInteger(project.manifest.apiVersion) ? project.manifest.apiVersion : 1;
@@ -148,11 +146,11 @@ async function startDevHost({
   async function api(req, res, url, kind) {
     const who = P.fromRequest(req, persona);
     if (kind === 'none' || kind === 'fn') return sendError(res, 404, 'not_found', 'no such path');
-    if ((kind === 'live' && req.method !== 'GET') || (kind === 'fn' && req.method !== 'POST')) return sendError(res, 405, 'method_not_allowed', 'this path does not take that method');
+    if (kind === 'live' && req.method !== 'GET') return sendError(res, 405, 'method_not_allowed', 'this path does not take that method');
     const limit = routes.BODY_LIMITS[kind] ?? 0;
     const body = await readBody(req, limit);
     if (body === null) {
-      return sendError(res, 413, 'too_large', kind === 'fn' ? 'a function\'s input is at most 1 MiB' : `a table write is at most ${limit >> 10} KiB`);
+      return sendError(res, 413, 'too_large', `a table write is at most ${limit >> 10} KiB`);
     }
     const op = routes.isWrite(req.method)
       ? routes.operationId({ app: `dev:${dbName}`, op: req.headers['x-homeroom-op'], method: req.method, path: req.url, body })
@@ -170,7 +168,7 @@ async function startDevHost({
     });
     res.once('close', () => upstream.destroy());
     upstream.once('error', () => {
-      if (!res.headersSent && !res.destroyed) sendError(res, 503, 'unavailable', `The ${kind === 'fn' ? 'function runner' : 'table service'} is unavailable`);
+      if (!res.headersSent && !res.destroyed) sendError(res, 503, 'unavailable', 'The table service is unavailable');
     });
     upstream.end(body);
   }

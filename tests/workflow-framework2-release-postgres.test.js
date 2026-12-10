@@ -333,6 +333,11 @@ test('framework2-release against the full PostgreSQL schema', { timeout: 240000 
     assert.equal(twin, require('../src/services/wasm-previews').twinDb(i.data.serving.db));
     assert.equal(row.staging_url, `https://${a.slug}--s${s.id}.apps.test`);
     assert.equal(row.staging_runtime_kind, 'wasm');
+    const recovery = require('../src/services/staging-recovery');
+    assert.equal(await recovery.tablesPreviewStatus(row, SHA('8')), 'ready');
+    assert.equal(await recovery.stagingNeedsRebuild(row, { headSha: SHA('8') }), false);
+    assert.equal(await recovery.tablesPreviewStatus(row, SHA('3')), 'missing');
+    assert.equal(await recovery.tablesPreviewStatus({ ...row, release_seq: null }), 'missing');
     const r = (await releases(a)).at(-1);
     assert.equal(r.commit_sha, SHA('8'));
     assert.equal(row.release_seq, r.seq);

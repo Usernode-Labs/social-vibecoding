@@ -48,12 +48,12 @@ class ReleaseRefused extends Error {
 
 /**
  * Makes `db` if needed with the data service's login password and
- * applies `project`'s declarations and migrations as a release. Answers {
+ * applies the project's additive declarations as a release. Answers {
  * release, secondYes: [message], breaking: [message], applied:
  * report }. `breaking` is what pages of the last release may still call
  * (A4): on Homeroom such a change must raise dapp.json's apiVersion.
  */
-async function applyProject({ serverUrl, db, project, password, runStatement }) {
+async function applyProject({ serverUrl, db, project, password }) {
   if (!DB_RE.test(db)) throw new Error(`Not a database name: ${db}`);
   if (!project.declarations) throw new Error('dapp.json\'s declarations are refused: fix them first');
   const admin = await open(at(serverUrl, maintenanceOf(serverUrl)));
@@ -64,9 +64,7 @@ async function applyProject({ serverUrl, db, project, password, runStatement }) 
     const client = await connect(db);
     const cur = await S.catalog.read(client);
     const last = S.catalog.lastSwitch(cur.records);
-    const applied = new Set(cur.records.filter((r) => r.kind === 'migrate_file').map((r) => r.name));
-    const added = project.migrations.filter((m) => !applied.has(m.name)).map((m) => `migrations/${m.name}`);
-    const cmp = D.compareDeclarations(last ? last.declarations : null, project.declarations, { addedMigrations: last ? added : [] });
+    const cmp = D.compareDeclarations(last?.declarations, project.declarations);
     for (const message of require('../tables-only').changeProblems(last?.declarations, project.declarations)) {
       cmp.refusals.push({ message });
     }
@@ -77,8 +75,6 @@ async function applyProject({ serverUrl, db, project, password, runStatement }) 
       declarations: project.declarations,
       declHash: project.declHash,
       release,
-      migrations: project.migrations,
-      runStatement,
     });
     return { release, secondYes: cmp.secondYes.map((s) => s.message), breaking: cmp.breaking.map((b) => b.message), applied: report };
   } finally {

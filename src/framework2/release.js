@@ -11,7 +11,6 @@ const frontendBuild = require('./frontend-build');
 const tablesOnly = require('./tables-only');
 
 const MANIFEST = 'dapp.json';
-const MIGRATION_RE = /^migrations\/([^/]+\.sql)$/;
 const SHA_RE = /^[0-9a-f]{40}$/;
 const DB_RE = /^[a-z_][a-z0-9_]{0,62}$/;
 const MAX_TREE_FILES = 5000;
@@ -65,8 +64,7 @@ async function readTree(dir) {
 
 /**
  * One commit of the project's repository: `sha`, or the tip of `branch`.
- * Answers { sha, files: [{ path, content: Buffer }], archive } (`archive`,
- * the gzip tar a runner builds functions from, only when there are any).
+ * Answers { sha, files: [{ path, content: Buffer }] }.
  * The checkout is a temporary directory, gone when this answers.
  */
 async function readCommit(config, app, { sha = null, branch = 'main' } = {}) {
@@ -119,16 +117,6 @@ function declarationsOf(manifest) {
     if (err instanceof D.DeclarationError) throw new ReleaseRefused('declarations', err.message);
     throw err;
   }
-}
-
-/** The data migrations, in name order (apply.js sorts them the same way). */
-function migrationsOf(files) {
-  const out = [];
-  for (const f of files) {
-    const m = MIGRATION_RE.exec(f.path);
-    if (m) out.push({ name: m[1], sql: Buffer.isBuffer(f.content) ? f.content.toString('utf8') : String(f.content) });
-  }
-  return out.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
 /**
@@ -386,7 +374,7 @@ async function releasePreview(config, pool, { sessionId, appId, n, head, db }, {
     const release = row;
     const copied = await steps.once('copy', () => io.copyDatabase(app, twin));
     const where = io.address(app, sessionId);
-    const twinRecord = { db: twin, url: where.url, host: where.host, name: where.name, release: release.seq, framework: 2 };
+    const twinRecord = { db: twin, url: where.url, host: where.host, name: where.name, release: release.seq, commit: release.commitSha, framework: 2 };
     // The preview's pointer: its release and its copy, together, while the
     // preview machine still prepares this attempt.
     const movePointer = async () => {
@@ -466,6 +454,6 @@ const io = {
 
 module.exports = {
   ReleaseRefused, io,
-  readTree, manifestOf, apiVersionOf, migrationsOf, versionsOf, asRefusal, currentRelease, releaseRow,
+  readTree, manifestOf, apiVersionOf, versionsOf, asRefusal, currentRelease, releaseRow,
   buildRelease, backendUnchanged, releaseProduction, releasePreview, retirePreview, stillPreparing,
 };

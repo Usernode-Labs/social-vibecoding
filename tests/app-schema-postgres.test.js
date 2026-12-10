@@ -44,8 +44,6 @@ function rustConst(file, name) {
   return m[1].replace(/\\(.)/g, '$1');
 }
 const DSVC_REVOKE_CHECK = rustConst('pool.rs', 'REVOKE_CHECK');
-const DSVC_MIGRATE_GET = rustConst('fw.rs', 'MIGRATE_GET');
-const DSVC_MIGRATE_PUT = rustConst('fw.rs', 'MIGRATE_PUT');
 // What the data service's check finds open for a database's roles: it names
 // them as `pool.rs` revokes_hold does (<db>_tbl, <db>_fn, <db>_mig).
 async function dsvcRevokeCheck(client, r) {
@@ -428,23 +426,7 @@ const V1 = () => decl({
   },
 });
 
-// The data service's `migrate` frame (fw.rs): as <db>_mig, the record
-// looked up, the statement and its record in one transaction. `before`
-// runs ahead of each statement (the serving release writing meanwhile).
-function dsvcMigrate(svc, { before = null, ran = [] } = {}) {
-  return async ({ decl, seq, sql, stmt }) => {
-    if (before) await before(seq);
-    const answer = await svc.asMig(async (c) => {
-      const { rows: [got] } = await c.query(DSVC_MIGRATE_GET, [decl, String(seq)]);
-      if (got) return got.stmt === stmt ? 'done' : 'retry_diverged';
-      await c.query(sql);
-      await c.query(DSVC_MIGRATE_PUT, [decl, String(seq), stmt]);
-      return 'ran';
-    }, { commit: true });
-    if (answer === 'retry_diverged') throw Object.assign(new Error('retry_diverged'), { code: 'retry_diverged' });
-    ran.push(`${answer}:${seq}`);
-  };
-}
+
 
 async function constraintState(client, table, name) {
   const { rows: [r] } = await client.query(`SELECT convalidated FROM pg_catalog.pg_constraint
@@ -698,237 +680,6 @@ test('release: rows that break a new rule fail the release and leave the serving
   await svc.as(m, (c) => c.query('INSERT INTO public."items" ("list", "title") SELECT "id", \'another long one\' FROM public."lists"'), { commit: true });
 });
 
-test('release: a tightened rule waits for the switch, is validated after it, and is left NOT VALID with an answer when a row breaks it', { timeout: 60000 }, async (t) => {
-  const v1 = V1();
-  const f = await walled(t, v1);
-  if (!f) return;
-  const svc = await service(f);
-  const m = PERSONAS.member;
-  // The serving release (v1) knows neither new column.
-  const oldInsert = (name) => svc.as(m, (c) => c.query('INSERT INTO public."lists" ("name") VALUES ($1)', [name]), { commit: true });
-  await oldInsert('a');
-  await oldInsert('b');
-  const v2 = JSON.parse(JSON.stringify(v1));
-  v2.tables.lists.columns.rank = { required: true, type: 'int' };
-  v2.tables.lists.columns.color = { default: 'blue', maxLength: 20, required: true, sort: 'standard', type: 'text' };
-  v2.tables.lists.columns.name.maxLength = 40;
-  const model = S.model.build(v2).tables.get('lists');
-  const rankRule = model.checks.find((k) => k.column === 'rank' && k.rule === 'required').name;
-  const nameRule = model.checks.find((k) => k.column === 'name' && k.rule === 'maxLength').name;
-  const colorRule = model.checks.find((k) => k.column === 'color' && k.rule === 'required').name;
-
-  // A required column with no default, on a table with rows and no data
-  // migration to fill it: the pre-check fails the release, nothing moved.
-  await assert.rejects(S.applySchema(f.client, { db: f.db, declarations: v2, declHash: hashOf(v2), release: 2 }),
-    (err) => err.code === 'validation_failed' && err.detail.phase === 'precheck' && err.detail.column === 'rank');
-  assert.equal(await constraintState(f.client, 'lists', rankRule), 'absent');
-  assert.equal(await constraintState(f.client, 'lists', nameRule), 'absent', 'the tightened maxLength waits for the switch');
-  assert.equal(await constraintState(f.client, 'lists', colorRule), 'valid', 'a new column with a default carries its rules from expand');
-  const { rows: switches } = await f.client.query('SELECT "decl" FROM public."_homeroom_schema" WHERE "kind" = \'switch\'');
-  assert.deepEqual(switches.map((r) => r.decl), [hashOf(v1)]);
-  await oldInsert('after the failed release');
-
-  // With a data migration that fills it: the serving release's inserts go
-  // on during expand and migrate, and after the pre-check, until the switch.
-  const fill = { name: '001_rank.sql', sql: 'UPDATE public."lists" SET "rank" = 0 WHERE "rank" IS NULL' };
-  const prepared = await S.apply.prepare(f.client, {
-    db: f.db, declarations: v2, declHash: hashOf(v2), release: 2, migrations: [fill],
-    runStatement: dsvcMigrate(svc, { before: () => oldInsert('during migrate') }),
-  });
-  assert.equal(prepared.precheck.length, 3, 'the tightened rules read: rank required, rank within int, name maxLength');
-  await oldInsert('between the pre-check and the switch');
-  const { rows: written } = await f.client.query('SELECT "name", "rank", "color" FROM public."lists" ORDER BY "id"');
-  assert.deepEqual(written.map((r) => [r.name, r.rank, r.color]), [
-    ['a', '0', 'blue'], ['b', '0', 'blue'], ['after the failed release', '0', 'blue'], ['during migrate', '0', 'blue'],
-    ['between the pre-check and the switch', null, 'blue'],
-  ]);
-  await S.apply.switchTo(f.client, prepared.handle);
-  assert.equal(await constraintState(f.client, 'lists', rankRule), 'not valid');
-  const after = await S.apply.validateAfterSwitch(f.client, prepared.handle);
-  assert.deepEqual(after.notValid, [{ table: 'lists', column: 'rank', rule: 'required', constraint: rankRule, reason: 'rows' }]);
-  assert.ok(after.validated.includes(nameRule));
-  assert.equal(await constraintState(f.client, 'lists', rankRule), 'not valid', 'left NOT VALID, not dropped');
-  await S.apply.contract(f.client, prepared.handle);
-  // New writes are checked.
-  assert.equal(await outcome(svc.as(m, (c) => c.query('INSERT INTO public."lists" ("name") VALUES (\'no rank\')'))), '23514');
-  assert.equal(await outcome(svc.as(m, (c) => c.query('INSERT INTO public."lists" ("name", "rank") VALUES (\'ranked\', 1)'))), 'ok');
-  const { rows: [event] } = await f.client.query('SELECT "detail" FROM public."_homeroom_schema" WHERE "kind" = \'validate_after\' ORDER BY "id" DESC LIMIT 1');
-  assert.equal(event.detail.notValid[0].constraint, rankRule);
-
-  // The next release validates it again.
-  const refill = { name: '002_rank_again.sql', sql: 'UPDATE public."lists" SET "rank" = 0 WHERE "rank" IS NULL' };
-  const next = await S.applySchema(f.client, { db: f.db, declarations: v2, declHash: hashOf(v2), release: 3, migrations: [fill, refill], runStatement: dsvcMigrate(svc) });
-  assert.deepEqual(next.afterSwitch, { validated: [rankRule], notValid: [] });
-  assert.equal(await constraintState(f.client, 'lists', rankRule), 'valid');
-});
-
-test('release: a data migration in a database\'s first release, and on tables restored without grants, runs as mig', { timeout: 60000 }, async (t) => {
-  const v1 = V1();
-  const f = await walled(t);
-  if (!f) return;
-  const svc = await service(f);
-  const first = { name: '001_seed.sql', sql: 'INSERT INTO public."lists" ("name") VALUES (\'seeded\')' };
-  await S.applySchema(f.client, { db: f.db, declarations: v1, declHash: hashOf(v1), release: 1, migrations: [first], runStatement: dsvcMigrate(svc) });
-  const { rows } = await f.client.query('SELECT "name" FROM public."lists"');
-  assert.deepEqual(rows.map((r) => r.name), ['seeded']);
-  // A preview copy is restored without privileges: mig has nothing on the
-  // tables already there until the switch writes the grants again.
-  await f.client.query(`REVOKE ALL ON public."lists", public."_homeroom_schema" FROM "${f.roles.mig}"`);
-  const second = { name: '002_mark.sql', sql: 'UPDATE public."lists" SET "name" = "name" || \'!\'' };
-  await S.applySchema(f.client, { db: f.db, declarations: v1, declHash: hashOf(v1), release: 2, migrations: [first, second], runStatement: dsvcMigrate(svc) });
-  const after = await f.client.query('SELECT "name" FROM public."lists"');
-  assert.deepEqual(after.rows.map((r) => r.name), ['seeded!']);
-});
-
-test('release: data migrations run as mig through the data service\'s records, resumed, and refused when changed', { timeout: 60000 }, async (t) => {
-  const v1 = V1();
-  const f = await walled(t, v1);
-  if (!f) return;
-  const svc = await service(f);
-  await svc.as(PERSONAS.member, (c) => c.query('INSERT INTO public."lists" ("name") VALUES (\'a\'), (\'b\')'), { commit: true });
-  const file = {
-    name: '001_mark.sql',
-    sql: `-- the names get a mark; ; in a comment
-UPDATE public."lists" SET "name" = "name" || '!';
-UPDATE public."lists" SET "name" = "name" || $$;$$;
-INSERT INTO public."tags" ("label") SELECT "name" FROM public."lists"`,
-  };
-  let failAt = 1;
-  const ran = [];
-  const runStatement = dsvcMigrate(svc, {
-    ran,
-    before: (seq) => { if (seq === failAt) { failAt = -1; throw Object.assign(new Error('the runner stopped'), { code: '57014' }); } },
-  });
-  const v2 = JSON.parse(JSON.stringify(v1));
-  await assert.rejects(S.applySchema(f.client, { db: f.db, declarations: v2, declHash: hashOf(v2), release: 2, migrations: [file], runStatement }),
-    (err) => err.code === 'migration_failed' && err.detail.seq === 1);
-  // Resumed at the statement that failed, even under other declarations.
-  const v2b = JSON.parse(JSON.stringify(v2));
-  v2b.tables.tags.columns.note = { type: 'text', maxLength: 100, required: false, sort: 'standard' };
-  await S.applySchema(f.client, { db: f.db, declarations: v2b, declHash: hashOf(v2b), release: 2, migrations: [file], runStatement });
-  assert.deepEqual(ran, ['ran:0', 'ran:1', 'ran:2']);
-  const { rows } = await f.client.query('SELECT "label" FROM public."tags" ORDER BY 1');
-  assert.deepEqual(rows.map((r) => r.label), ['a!;', 'b!;']);
-  const { rows: recs } = await f.client.query('SELECT "decl", "seq" FROM public."_homeroom_schema" WHERE "kind" = \'migrate\' ORDER BY "seq"');
-  assert.deepEqual(recs.map((r) => [r.decl === hashOf(v2) ? 'v2' : 'v2b', r.seq]), [['v2', 0], ['v2b', 1], ['v2b', 2]]);
-  // An applied file runs once; a new one goes on from the next number.
-  const second = { name: '002_more.sql', sql: 'UPDATE public."tags" SET "note" = \'x\'' };
-  await S.applySchema(f.client, { db: f.db, declarations: v2b, declHash: hashOf(v2b), release: 3, migrations: [file, second], runStatement });
-  assert.deepEqual(ran, ['ran:0', 'ran:1', 'ran:2', 'ran:3']);
-  await assert.rejects(S.applySchema(f.client, { db: f.db, declarations: v2b, release: 4, migrations: [{ ...file, sql: `${file.sql};` }, second], runStatement }),
-    (err) => err.code === 'migration_changed');
-  await assert.rejects(S.applySchema(f.client, { db: f.db, declarations: v2b, release: 4, migrations: [file, second, { name: '000_early.sql', sql: 'SELECT 1' }], runStatement }),
-    (err) => err.code === 'migration_order' && /rename the new file 000_early.sql so it sorts after 002_more.sql/.test(err.message));
-  await assert.rejects(S.applySchema(f.client, { db: f.db, declarations: v2b, release: 4, migrations: [] }),
-    (err) => err.code === 'migration_changed');
-  // The same statement recorded twice is refused by the table itself.
-  assert.equal(await outcome(svc.asMig((c) => c.query(DSVC_MIGRATE_PUT, [hashOf(v2), '0', 'x']))), '23505');
-  // A migration changes rows, never the schema, and writes no record but its own statement's.
-  for (const sql of [
-    'ALTER TABLE public."lists" ADD COLUMN "x" int', 'DROP TABLE public."tags"', 'DELETE FROM public."_homeroom_schema"',
-    'UPDATE public."_homeroom_schema" SET "stmt" = \'x\'',
-    'INSERT INTO public."_homeroom_schema" ("kind", "declarations") VALUES (\'switch\', \'{}\')',
-    'INSERT INTO public."_homeroom_schema" ("kind", "name", "stmt") VALUES (\'migrate_file\', \'003_x.sql\', \'x\')',
-    'INSERT INTO public."_homeroom_schema" ("kind", "decl", "seq", "stmt", "declarations") VALUES (\'migrate\', \'d\', 9, \'x\', \'{}\')',
-  ]) {
-    assert.equal(await outcome(svc.asMig((c) => c.query(sql))), '42501', sql);
-  }
-  // A function's role has no grant on the records at all.
-  assert.equal(await outcome(svc.asFn((c) => c.query(DSVC_MIGRATE_GET, [hashOf(v2), '0']))), '42501');
-  assert.equal(await outcome(svc.asFn((c) => c.query(DSVC_MIGRATE_PUT, [hashOf(v2), '7', 'x']))), '42501');
-  // But it reaches the app's rows as fn does.
-  assert.equal(await outcome(svc.asMig((c) => c.query('UPDATE public."lists" SET "owner_id" = NULL'))), 'ok');
-});
-
-// ── A preview's copy (B11) ──────────────────────────────────────────────
-
-function hasBinary(name) {
-  const r = spawnSync(name, ['--version'], { encoding: 'utf8' });
-  return r.status === 0;
-}
-
-function dumpRestore(source, target, as) {
-  return new Promise((resolve, reject) => {
-    const dump = spawn('pg_dump', ['-Fc', '--dbname', at(source)], { stdio: ['ignore', 'pipe', 'pipe'] });
-    const restore = spawn('pg_restore', ['--exit-on-error', '--no-owner', '--no-privileges', '--dbname', at(target, as)], { stdio: ['pipe', 'ignore', 'pipe'] });
-    dump.stdout.pipe(restore.stdin);
-    let err = '';
-    dump.stderr.on('data', (d) => { err += d; });
-    restore.stderr.on('data', (d) => { err += d; });
-    let left = 2;
-    const codes = [];
-    const done = (code) => { codes.push(code); left -= 1; if (!left) { if (codes.every((c) => c === 0)) resolve(); else reject(new Error(`dump/restore failed: ${err}`)); } };
-    dump.on('close', done);
-    restore.on('close', done);
-  });
-}
-
-test('preview copy: private tables empty, its own roles walled and working', { timeout: 120000 }, async (t) => {
-  if (!hasBinary('pg_dump') || !hasBinary('pg_restore')) { t.skip('pg_dump and pg_restore are not on PATH'); return; }
-  const declarations = decl({
-    tables: {
-      lists: { read: 'members', write: 'members', onOwnerDeleted: 'keep', columns: { name: { type: 'text', required: true }, tz: { type: 'zone' } } },
-      diary: { read: 'owner', write: 'owner', columns: { body: { type: 'text' } } },
-      secrets: { read: 'members', write: 'members', private: true, columns: { body: { type: 'text' } } },
-    },
-  });
-  const f = await walled(t, declarations);
-  if (!f) return;
-  const svc = await service(f);
-  await svc.as(PERSONAS.member, async (c) => {
-    await c.query('INSERT INTO public."lists" ("name", "tz") VALUES (\'shared\', \'Asia/Calcutta\')');
-    await c.query('INSERT INTO public."diary" ("body") VALUES (\'dear diary\')');
-    await c.query('INSERT INTO public."secrets" ("body") VALUES (\'s3cret\')');
-  }, { commit: true });
-  await f.client.query('INSERT INTO public."_ops" ("op", "seq", "user_id", "stmt", "reply") VALUES (\'op1\', 0, 6, \'x\', \'{}\'::jsonb)');
-
-  // As db-manager clones: the copy's owner logs in for the restore.
-  const copy = `${f.db}_staging_s1_abcdef`.slice(0, 57);
-  const copyRoles = S.roles(copy);
-  const ownerPassword = crypto.randomBytes(16).toString('hex');
-  t.after(() => dropWalled(f.admin, copy));
-  await f.admin.query(`CREATE ROLE "${copyRoles.owner}" LOGIN PASSWORD '${ownerPassword}'`);
-  await f.admin.query(`CREATE DATABASE "${copy}" OWNER "${copyRoles.owner}" TEMPLATE template0 ENCODING 'UTF8'`);
-  await dumpRestore(f.db, copy, { user: copyRoles.owner, password: ownerPassword });
-  const copyClient = await f.open(copy);
-  const execute = async (db, sql, opts = {}) => {
-    assert.equal(db, copy);
-    const result = await copyClient.query({ text: sql, rowMode: 'array' });
-    return opts.tuplesOnly ? result.rows.map((row) => row.join('|')).join('\n') : '';
-  };
-  const copyPassword = crypto.randomBytes(32).toString('hex');
-  // Not emptied yet: the copy is refused.
-  await assert.rejects(S.prepareCopy({ admin: f.admin, connect: (name) => f.open(name), db: copy, password: copyPassword }), /private tables/);
-  const { truncated } = await truncatePrivateTables(copy, execute);
-  assert.deepEqual(truncated.sort(), ['public._ops', 'public.diary', 'public.secrets']);
-  const prepared = await S.prepareCopy({ admin: f.admin, connect: (name) => f.open(name), db: copy, password: copyPassword });
-  assert.equal(prepared.declHash, hashOf(declarations));
-  assert.deepEqual(await S.checkWall(copyClient, copy), []);
-  const { rows: [owner] } = await f.admin.query('SELECT rolcanlogin FROM pg_catalog.pg_roles WHERE rolname = $1', [copyRoles.owner]);
-  assert.equal(owner.rolcanlogin, false, 'the copy\'s owner no longer logs in');
-  // The source's roles reach nothing in the copy, and cannot connect to it.
-  const { rows: [reach] } = await copyClient.query(`SELECT pg_catalog.has_table_privilege($1, 'public."lists"', 'SELECT') AS fn,
-    pg_catalog.has_table_privilege($2, 'public."lists"', 'SELECT') AS tbl, pg_catalog.has_database_privilege($3, $4, 'CONNECT') AS connect`,
-  [f.roles.fn, f.roles.tbl, f.roles.wasm, copy]);
-  assert.deepEqual(reach, { fn: false, tbl: false, connect: false });
-  const copySvc = await service(f, { db: copy, password: copyPassword });
-  const seen = await copySvc.as(PERSONAS.member, async (c) => ({
-    lists: (await c.query('SELECT "name", "tz" FROM public."lists"')).rows,
-    diary: (await c.query('SELECT count(*)::int AS n FROM public."diary"')).rows[0].n,
-    secrets: (await c.query('SELECT count(*)::int AS n FROM public."secrets"')).rows[0].n,
-    inserted: (await c.query('INSERT INTO public."lists" ("name", "tz") VALUES (\'new\', \'US/Eastern\') RETURNING "tz"')).rows[0].tz,
-  }));
-  assert.deepEqual(seen, { lists: [{ name: 'shared', tz: 'Asia/Kolkata' }], diary: 0, secrets: 0, inserted: 'America/New_York' });
-  assert.equal(await outcome(copySvc.as(PERSONAS.guest, (c) => c.query('INSERT INTO public."lists" ("name") VALUES (\'x\')'))), '42501');
-  // A release applied to the copy goes on from what production holds.
-  const next = JSON.parse(JSON.stringify(declarations));
-  next.tables.lists.columns.color = { type: 'text', maxLength: 20, required: false, sort: 'standard' };
-  const report = await S.applySchema(copyClient, { db: copy, declarations: next, declHash: hashOf(next), release: 2 });
-  assert.ok(report.expand.some((sql) => /ADD COLUMN "color"/.test(sql)) && report.expand.every((sql) => !/CREATE TABLE/.test(sql)), report.expand.join('\n'));
-});
-
-// ── A person's data (B10) ───────────────────────────────────────────────
-
 test('person data: export and erasure reach every table, user columns and kept data', { timeout: 60000 }, async (t) => {
   const v1 = decl({
     tables: {
@@ -1001,7 +752,7 @@ test('person data: export and erasure reach every table, user columns and kept d
 
 // ── db-manager's side ───────────────────────────────────────────────────
 
-test('db-manager: a new-framework database is made, walled, applied, copied and dropped with all its roles', { timeout: 120000 }, async (t) => {
+test('db-manager: a new-framework database is made, walled, applied and dropped with all its roles', { timeout: 120000 }, async (t) => {
   if (!(await serverOrSkip(t))) return;
   const dbManager = require('../src/services/db-manager');
   const saved = {};
@@ -1084,18 +835,5 @@ test('db-manager: a new-framework database is made, walled, applied, copied and 
     await check.query("INSERT INTO public._ops(op, seq, reply) VALUES ('private', 0, 'answer')");
     await check.query("SELECT setval(pg_get_serial_sequence('public.lists','id'), 9007199254740993)");
   } finally { await check.end(); }
-  await dbManager.cloneDatabase(db, staging, { framework: 2 });
-  await dbManager.prepareFramework2Copy(staging, { password: crypto.randomBytes(32).toString('hex') });
-  const copy = await open(staging);
-  try {
-    assert.deepEqual(await S.checkWall(copy, staging), []);
-    assert.deepEqual((await copy.query('SELECT title, payload IS NULL AS absent FROM public.items ORDER BY id')).rows, [
-      { title: 'item', absent: false }, { title: 'other', absent: true },
-    ]);
-    assert.equal((await copy.query('SELECT count(*)::int AS n FROM public._ops')).rows[0].n, 0);
-    assert.equal((await copy.query("INSERT INTO public.lists(name) VALUES ('another') RETURNING id")).rows[0].id, '9007199254740994');
-    await assert.rejects(copy.query("INSERT INTO public.items(list, title) VALUES (-99, 'missing')"), { code: '23503' });
-  } finally { await copy.end(); }
-  await dbManager.dropDatabase(staging, { strict: true, framework: 2 });
   await dbManager.dropDatabase(db, { strict: true, framework: 2 });
 });

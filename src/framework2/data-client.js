@@ -1,34 +1,12 @@
 'use strict';
 
-// The platform's side of the data service's `migrate` scope, for a
-// new-framework release's data migrations (app framework v2, step 2: build
-// contract section 9; runtime/wasm/README.md, "Data service"). The schema
-// step (framework2/schema/apply.js migrate) hands each statement of a new
-// migration file here, in order, with its position in the app's whole
-// migration log; it is sent to the data service as one frame,
-//
-//   { pass, r, s, p: [], seq }
-//
-// a little-endian u32 length and JSON, and the service runs it as `<db>_mig`,
-// committed on its own and recorded in the database's `_homeroom_schema`
-// under the pass's `decl` and this `seq`. Asked again for a statement it
-// already recorded it answers `done` without running it, so a release that
-// failed halfway is resumed by sending the same statements again: whichever
-// replica is asked, and however often.
-//
-// Which replica: the data service's pods, by the name of their headless
-// service (`<DATA_NAME>-pods`, as the runners are given), heaviest first by
-// the runners' own rendezvous weight (runtime/wasm/common/src/rank.rs), so a
-// database's statements go where its connections already are; a replica
-// that cannot be reached is passed over for the next.
-
-const net = require('node:net');
+// Send the data service a signed account-erasure transaction. Rank replicas
+// the same way as the Rust services so each database reuses its connections.
 const dns = require('node:dns');
 
 const PORT = 3000;
 const MAX_FRAME = 64 << 20;
 const CONNECT_TIMEOUT_MS = 10 * 1000;
-// The service cuts a migration's statement at 300 s.
 const ANSWER_TIMEOUT_MS = 330 * 1000;
 
 const MASK = (1n << 64n) - 1n;
@@ -134,41 +112,6 @@ function serviceHost(config, { production = false } = {}) {
   return `${name}-pods.${namespace}.svc`;
 }
 
-/**
- * The `runStatement` the schema step's migrate calls (apply.js), sending
- * each statement under a pass `sign({ declHash })` makes for this database's
- * `migrate` scope. `resolve` answers the replicas to try (tests give their
- * own). Answers the service's result; throws its error, with its `code`
- * (`retry_diverged` for a statement that differs from the one recorded at
- * this seq, `refused`, `pass`, or a SQLSTATE).
- */
-function migrationRunner({ db, sign, resolve, signal = null, send = exchange }) {
-  let r = 0;
-  return async ({ decl, seq, sql }) => {
-    if (!Number.isInteger(seq) || seq < 0) throw new Error('A migration statement needs its position');
-    const addrs = order(await resolve(), db);
-    if (!addrs.length) throw Object.assign(new Error('No data service replica to send the migration to'), { transport: true });
-    r += 1;
-    const frame = encodeFrame({ pass: sign({ declHash: decl }), r, s: String(sql), p: [], seq });
-    let last = null;
-    for (const addr of addrs) {
-      let answer;
-      try {
-        answer = await send(addr, frame, { signal });
-      } catch (err) {
-        if (!err || !err.transport || signal?.aborted) throw err;
-        last = err;
-        continue;
-      }
-      if (answer && typeof answer.e === 'string') {
-        throw Object.assign(new Error(answer.e), { code: answer.code || null, dataService: true });
-      }
-      return answer;
-    }
-    throw last;
-  };
-}
-
 // A held client and its transaction live on one replica connection. Losing it
 // rolls back uncommitted work; replaying a committed erasure is idempotent.
 async function erase(config, target, statements, userId, declHash, { resolve = replicas } = {}) {
@@ -194,5 +137,5 @@ async function erase(config, target, statements, userId, declHash, { resolve = r
 }
 
 module.exports = {
-  PORT, MAX_FRAME, addrString, weight, order, encodeFrame, exchange, replicas, serviceHost, migrationRunner, erase,
+  PORT, MAX_FRAME, addrString, weight, order, encodeFrame, exchange, replicas, serviceHost, erase,
 };

@@ -7948,11 +7948,6 @@
       apiVersion: Number(apiVersion),
       HomeroomError: HomeroomError,
       table: table,
-      call: function (name, input) {
-        if (typeof name !== "string" || !name) return Promise.reject(new HomeroomError("A function is named", 400, "bad_request", null));
-        // The function's own return value, as it returned it (contract section 9).
-        return request("POST", "/f/" + encodeURIComponent(name), input === undefined ? {} : input);
-      },
       // Who is asking, read once a page: { id, username, role } or null.
       me: function () {
         if (!mePromise) {

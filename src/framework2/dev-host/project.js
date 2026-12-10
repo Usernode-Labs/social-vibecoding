@@ -54,7 +54,6 @@ function readProject(dir, { appName = null } = {}) {
   }
 
   if (declarations) problems.push(...require('../tables-only').sourceProblems(files, declarations));
-  const migrations = [];
 
   const frontend = files.filter((p) => p.startsWith('public/') || FRONTEND_FILES.has(p)).map((p) => ({ path: p, content: read(p) }));
 
@@ -65,7 +64,6 @@ function readProject(dir, { appName = null } = {}) {
     manifest,
     declarations,
     declHash: declarations ? D.declarationsHash(declarations) : null,
-    migrations,
     frontend,
     problems,
   };

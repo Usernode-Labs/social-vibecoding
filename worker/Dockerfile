@@ -376,6 +376,26 @@ RUN chmod +x /usr/local/bin/worker-run.sh \
   && mkdir -p /home/node/workspace /home/node/.claude \
   && chown -R node:node /home/node
 
+# Install the app CLI outside the author's checkout, with the tools and
+# frontend assets it reads at runtime. No per-project npm install is needed.
+WORKDIR /opt/homeroom
+COPY package.json package-lock.json ./
+COPY vendor/decode-uri-component ./vendor/decode-uri-component
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+COPY src ./src
+COPY .agents/hooks ./.agents/hooks
+COPY app-templates ./app-templates
+COPY app-runtime ./app-runtime
+COPY public/usernode-bridge ./public/usernode-bridge
+COPY public/usernode-native ./public/usernode-native
+COPY public/usernode-tailwind ./public/usernode-tailwind
+COPY tools/social-vibecoding ./tools/social-vibecoding
+COPY --from=app-services /usr/local/bin/wasm-data /opt/homeroom/bin/wasm-data
+COPY --from=app-services /usr/local/bin/wasm-tables /opt/homeroom/bin/wasm-tables
+ENV HOMEROOM_WASM_BIN_DIR=/opt/homeroom/bin
+RUN ln -s /opt/homeroom/tools/social-vibecoding /usr/local/bin/social-vibecoding
+
+
 USER node
 WORKDIR /home/node/workspace
 
@@ -403,29 +423,6 @@ RUN cd /usr/local/lib/node_modules/@playwright/mcp \
 RUN node /usr/local/bin/verify-shots-browser-mcp.js
 RUN node /usr/local/bin/verify-shots-browser-auth.js
 
-USER root
-# Install the app CLI outside the author's checkout, with the tools and
-# frontend assets it reads at runtime. No per-project npm install is needed.
-WORKDIR /opt/homeroom
-COPY package.json package-lock.json ./
-COPY vendor/decode-uri-component ./vendor/decode-uri-component
-RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
-COPY src ./src
-COPY .agents/hooks ./.agents/hooks
-COPY app-templates ./app-templates
-COPY app-runtime ./app-runtime
-COPY public/usernode-bridge ./public/usernode-bridge
-COPY public/usernode-native ./public/usernode-native
-COPY public/usernode-tailwind ./public/usernode-tailwind
-COPY runtime/wasm/runner/analyzer/analyze.js ./runtime/wasm/runner/analyzer/analyze.js
-COPY tools/social-vibecoding ./tools/social-vibecoding
-COPY --from=app-services /usr/local/bin/wasm-data /opt/homeroom/bin/wasm-data
-COPY --from=app-services /usr/local/bin/wasm-tables /opt/homeroom/bin/wasm-tables
-ENV HOMEROOM_WASM_BIN_DIR=/opt/homeroom/bin
-RUN ln -s /opt/homeroom/tools/social-vibecoding /usr/local/bin/social-vibecoding
-
-USER node
-WORKDIR /home/node/workspace
 # Exercise the packaged CLI as the build agent with a throwaway copy of its
 # database. The worker image keeps its original, stopped cluster.
 RUN set -eu; tmp=$(mktemp -d); cp -R /home/node/pgdata "$tmp/pgdata"; \

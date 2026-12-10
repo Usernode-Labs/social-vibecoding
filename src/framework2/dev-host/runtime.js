@@ -125,8 +125,8 @@ async function startRuntime({ serverUrl, db, log }) {
     const tables = await launch(tablesFile, { ...shared, DSVC_URLS: dataAddr, DSVC_WATCH_PORT: String(data.watch_port),
       PLATFORM_INTERNAL_URL: `http://${LOOPBACK}:${control.address().port}`, WASM_RUNNER_TOKEN: token,
     }, 'table service listening', children, log);
-    function sign(scope, declHash, person, moduleHash) {
-      const claims = passClaims({ appId: 1, ses: 0, db, scope, declHash, moduleHash,
+    function sign(scope, declHash, person) {
+      const claims = passClaims({ appId: 1, ses: 0, db, scope, declHash,
         userId: person?.id, username: person?.username, role: person?.role });
       const body = Buffer.from(JSON.stringify(claims)).toString('base64url');
       return body + '.' + crypto.sign(null, Buffer.from(body), privateKey).toString('base64url');

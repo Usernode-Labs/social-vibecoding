@@ -1050,7 +1050,7 @@ export function MakeScreen({
           </div>
           <p className="mt-6 pb-2 text-[13px] text-zinc-500 dark:text-zinc-400">{t('onboarding:firstSession.make.startFromIdea')}</p>
           <div className="grid grid-cols-2 gap-2" role="group" aria-label={t('onboarding:firstSession.make.ideasLabel')}>
-            {(window.App?.user?.tablesChecklistPilot ? PILOT_FRONT : FRONT).map((example) => {
+            {(typeof window !== 'undefined' && window.App?.user?.tablesChecklistPilot ? PILOT_FRONT : FRONT).map((example) => {
               const on = picked === example;
               return (
                 <button
