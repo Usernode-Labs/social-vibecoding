@@ -52,3 +52,4 @@ test('an invalid account gets no mail but the codes it asks for', { timeout: 180
   await mail.send(config, { kind: 'project_invite', to: 'bounced@example.invalid', url: 'https://example.invalid/x' });
   assert.equal(sent.length, 2, 'marked valid again, mail goes');
 });
+

@@ -93,6 +93,10 @@ async function recordProviderEvent(pool, delivery, { type, provider, eventKey, h
        reason = CASE WHEN mail_suppressions.reason = 'complaint' THEN 'complaint' ELSE EXCLUDED.reason END`,
     [delivery.id, type, eventKey, hardBounce, isTracked(delivery.kind), delivery.recipient, reason, provider]
   );
+  // A dead address (10 Dec 2026): the account on it is marked invalid with
+  // "Invalid email", so it gets no phone alerts either. A complaint is not a
+  // dead address. Best-effort; never throws.
+  if (reason === 'bounce') await require('../user-validity').markBounced(pool, delivery.recipient, provider);
 }
 
 // What Brevo's transactional webhook reports, in mail_events' words.
