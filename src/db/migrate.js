@@ -2342,13 +2342,15 @@ async function seedCaptureUser(pool) {
       }
       // #7283: a verified address gives the Account page's Email & recovery
       // row its Verified badge and the Two-factor sign-in row somewhere to
-      // send a code, so the shots can show both. Obviously fake, staging only.
+      // send a code, so the shots can show both. Since 10 Dec 2026 it is the
+      // team's own mailbox: the @example.com address hard-bounced and the
+      // account was marked invalid. An address already set is kept.
       await pool.query(
         `UPDATE users SET email = COALESCE(NULLIF(email, ''), $2),
                 email_confirmed = TRUE,
                 email_confirmed_at = COALESCE(email_confirmed_at, NOW())
           WHERE id = $1`,
-        [rows[0].id, 'usernode-capture@example.com']
+        [rows[0].id, 'usernode-capture@usernodelabs.org']
       );
       log.debug('db', 'Capture user already exists');
       return;
@@ -2365,7 +2367,7 @@ async function seedCaptureUser(pool) {
          email = COALESCE(NULLIF(users.email, ''), EXCLUDED.email),
          email_confirmed = TRUE,
          email_confirmed_at = COALESCE(users.email_confirmed_at, NOW())`,
-      ['usernode-capture', hash, previewPersonaId('usernode-capture') ?? null, 'usernode-capture@example.com']
+      ['usernode-capture', hash, previewPersonaId('usernode-capture') ?? null, 'usernode-capture@usernodelabs.org']
     );
     log.info('db', 'Capture user created', { username: 'usernode-capture' });
   } catch (err) {

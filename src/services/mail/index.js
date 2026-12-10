@@ -244,6 +244,29 @@ async function suppressionOf(pool, to) {
   }
 }
 
+// An account an admin (or a hard bounce) marked invalid (users.invalid_at,
+// 10 Dec 2026) gets no mail, except the codes a person asks for in the moment:
+// signing in (and the two-step code, also `otp`), a password reset, confirming
+// a new address or a username change, a waitlist code. Without those, somebody
+// marked by mistake could not get back in to fix their address. Read failing
+// OPEN, as the suppression list is.
+const ASKED_FOR = new Set(['otp', 'password_reset', 'account_email', 'username_change', 'waitlist_code']);
+// Mail to the platform's own compliance inbox is not mail to a person: an
+// account that happens to hold that address never holds a report back.
+const NOT_TO_A_PERSON = new Set(['content_report']);
+async function invalidRecipient(pool, to) {
+  if (!pool) return null;
+  try {
+    const { rows } = await pool.query(
+      'SELECT invalid_reason FROM users WHERE lower(email) = lower($1) AND invalid_at IS NOT NULL LIMIT 1', [to]
+    );
+    return rows[0]?.invalid_reason || null;
+  } catch (err) {
+    log.warn('platform-mail', 'Could not read invalid accounts: sending anyway', { message: err.message });
+    return null;
+  }
+}
+
 // ─── the words ──────────────────────────────────────────────────────────
 
 // What a send renders with: the stored template and layout for `kind`, each in
@@ -341,6 +364,13 @@ async function send(config, { kind, to, locale, ...payload } = {}) {
       await record(pool, { kind, to, messageId, provider, status: 'suppressed_bounce', error: blocked });
       return;
     }
+    if (!ASKED_FOR.has(kind) && !NOT_TO_A_PERSON.has(kind)) {
+      const invalid = await invalidRecipient(pool, to);
+      if (invalid) {
+        await record(pool, { kind, to, messageId, provider, status: 'suppressed_invalid', error: invalid });
+        return;
+      }
+    }
     const { recipientHistory, globalCount } = await readHistory(pool, { kind, to });
     const budget = rateLimit.budgetOf(kind);
     const decision = rateLimit.decide({
@@ -425,7 +455,7 @@ async function send(config, { kind, to, locale, ...payload } = {}) {
 //
 // It still never throws. A caller gets an outcome object with a `status`
 // drawn from the same vocabulary mail_deliveries uses:
-//   sent | skipped_staging | failed | no_transport | suppressed_rate_limit | suppressed_bounce | no_template
+//   sent | skipped_staging | failed | no_transport | suppressed_rate_limit | suppressed_bounce | suppressed_invalid | no_template
 // plus `invalid_recipient` for a request that never reached a provider.
 //
 // `preview`, from the email template editor, sends a template that is not
@@ -538,6 +568,13 @@ async function sendTest(config, { to, preview = null } = {}) {
       outcome.status = 'suppressed_bounce';
       outcome.error = blocked;
       outcome.deliveryId = await record(pool, { kind: 'admin_test', to, messageId, provider, status: outcome.status, error: blocked });
+      return outcome;
+    }
+    const invalid = await invalidRecipient(pool, to);
+    if (invalid) {
+      outcome.status = 'suppressed_invalid';
+      outcome.error = invalid;
+      outcome.deliveryId = await record(pool, { kind: 'admin_test', to, messageId, provider, status: outcome.status, error: invalid });
       return outcome;
     }
     const { recipientHistory, globalCount } = await readHistory(pool, { kind: 'admin_test', to });

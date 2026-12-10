@@ -70,6 +70,7 @@ const shotsDensity = require('../services/shots-density');
 const shotsReplay = require('../services/shots-replay');
 const welcomeDm = require('../services/welcome-dm');
 const onboarding = require('../services/onboarding');
+const userValidity = require('../services/user-validity');
 const journeyLeftOut = require('../services/journey-left-out');
 const journey = require('../services/journey');
 const journeyDemoData = require('../services/journey-demo');
@@ -448,6 +449,10 @@ function adminRoutes(config) {
                 -- flips; the same column the v4 toggle-exclude-podium route
                 -- updates.
                 u.exclude_podium,
+                -- 10 Dec 2026: marked invalid (no mail, no phone alerts), and
+                -- by whom; services/user-validity.js.
+                u.invalid_at, u.invalid_reason, u.invalid_note,
+                (SELECT b.username FROM users b WHERE b.id = u.invalid_by) AS invalid_by_username,
                 EXISTS (
                   SELECT 1 FROM user_social_identities identity
                    WHERE identity.user_id = u.id
@@ -905,6 +910,31 @@ function adminRoutes(config) {
     } catch (err) {
       log.error('admin', 'Password reset failed', { message: err.message });
       res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
+  // Mark an account invalid, with a reason ("Invalid email" or Other) and an
+  // optional note, or valid again (10 Dec 2026). While it is invalid Homeroom
+  // sends it no mail but the codes it asks for, and no phone alerts; it still
+  // signs in. Full admins only, never on themselves. services/user-validity.js.
+  router.post('/api/admin/users/:id/validity', requireAdminWrite, async (req, res) => {
+    const userId = parseInt(req.params.id, 10);
+    if (!Number.isFinite(userId) || userId <= 0 || userId > 2147483647) {
+      return res.status(400).json({ error: 'Invalid user id' });
+    }
+    try {
+      const shown = await userValidity.setValidity(pool, {
+        userId,
+        invalid: req.body?.invalid,
+        reason: req.body?.reason ?? null,
+        note: req.body?.note ?? null,
+        actor: { id: req.user.id, username: req.user.username },
+      });
+      return res.json({ ok: true, ...shown });
+    } catch (err) {
+      if (err instanceof userValidity.ValidityError) return res.status(err.status).json({ error: err.message });
+      log.error('admin', 'Set user validity failed', { message: err.message });
+      return res.status(500).json({ error: 'Internal server error' });
     }
   });
 

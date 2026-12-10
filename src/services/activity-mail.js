@@ -146,12 +146,14 @@ async function emailIfNoPush(pool, {
   const unsubscribe = unsubscribeUrl(userId);
   if (!unsubscribe) return 'off';
   const { rows } = await pool.query(
-    `SELECT email, email_confirmed, activity_email, is_synthetic, locale FROM users WHERE id = $1`,
+    `SELECT email, email_confirmed, activity_email, is_synthetic, locale, invalid_at FROM users WHERE id = $1`,
     [userId],
   );
   const user = rows[0];
   if (!user || user.is_synthetic || !user.email || !user.email_confirmed) return 'no_email';
   if (user.activity_email === false) return 'turned_off';
+  // Marked invalid (Admin › Users, or a hard bounce): no mail until marked valid.
+  if (user.invalid_at) return 'invalid';
   if (!EVEN_WITH_PUSH.has(kind) && await canPush(pool, userId)) return 'push';
   let words = null;
   let root = threadRootId;

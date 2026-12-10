@@ -140,6 +140,51 @@ function scrollTarget(raw) {
 // so a name like "Add to cart" stays whole (and is then not read, unquoted).
 const PURPOSE = /^(.+?)\s+to\s+(?:start|begin|open|show|see|reveal|close|shut|save|submit|send|play|launch|expand|collapse|confirm|continue|bring up|switch|turn|view|use|apply|finish)\b.*$/i;
 
+// Words after a name that only say where it is or what the copy holds
+// (Dec 2026, read off the declared steps after the first fix): "the Eraser
+// button in the drawing bar", "the Sudah tidak ada chip at the start of the
+// filter row", "Journal from the side menu", "Stylist with the sample
+// wardrobe", "the Search button on the right of the place search box".
+// They are dropped only when what is left is a name as the screen writes it
+// (quoted, or starting with a capital letter or a digit): "the status on the
+// first row" keeps its place and goes to the model. Dropping is safe because
+// a step acts only on the one visible thing with that name (findOne): if the
+// place was what told two of them apart, the step fails and the model takes
+// the change.
+const PLACE_TAIL = /\s+(?:(?:in|on|at|from|inside|within|under|near|beside)\s+(?:the|a|an|its|your)\s+\S.*|on\s+the\s+(?:left|right)\b.*|with\s+(?:the\s+|its\s+|some\s+)?(?:staging\s+|seeded\s+)?(?:demo|sample|example|seeded|test|staging|fake)\b.*)$/i;
+
+function withoutPlace(words) {
+  const text = String(words || '').trim();
+  const match = PLACE_TAIL.exec(text);
+  if (!match) return null;
+  const name = text.slice(0, match.index).trim();
+  const bare = name.replace(/^the\s+/i, '');
+  if (!/^(?:["“‘`'][^"”’`']+["”’`']|[A-Z0-9])/.test(bare)) return null;
+  return name;
+}
+
+// A condition said before the step ("With the demo player bar showing, tap
+// the Speed button"): the page is in that state or the step fails, so only
+// the step is read.
+const LEADING_CONDITION = /^(?:with|while|once|when|after)\s+[^,]{1,80},\s*(.+)$/i;
+
+// One step of two actions ("Tap Timed Challenge, then Start the clock"):
+// read as two steps. The second takes the first's verb when it has none of
+// its own. Returns the parts, or the step alone.
+const THEN = /\s*(?:,\s*(?:and\s+)?then|;\s*then|\s+and\s+then|\s+then)\s+/i;
+const CLICK_VERB = /^(click|tap|press|select|choose|pick|open|expand|toggle)\s+/i;
+
+function splitThen(raw) {
+  const text = String(raw || '').trim().replace(/[.!]+$/, '').trim();
+  // A quoted name may hold the word itself: such a step is not split.
+  if (/["“”‘’`]/.test(text)) return [raw];
+  const parts = text.split(THEN).map((p) => p.trim()).filter(Boolean);
+  if (parts.length !== 2) return [raw];
+  const verb = CLICK_VERB.exec(parts[0]);
+  if (verb && !parseStep(parts[1])) parts[1] = `${verb[1]} ${parts[1]}`;
+  return parts;
+}
+
 /**
  * One step as an action, or null when it is not one of the shapes read here.
  */
@@ -209,16 +254,19 @@ function parseStep(raw) {
   // places its target ("the status on the first row") is not read, so the
   // model finds the place the author meant.
   if ((match = /^(?:look at|see|view|notice|observe|find|read)\s+(.+)$/i.exec(text))) {
-    const target = plainName(match[1]);
+    const placed = plainName(match[1]) ? null : withoutPlace(match[1]);
+    const target = plainName(placed ?? match[1]);
     return target ? { action: 'look', text: target.name } : null;
   }
-  if ((match = /^(?:click|tap|press|select|choose|open|expand|toggle)\s+(?:on\s+)?(.+)$/i.exec(text))) {
+  if ((match = /^(?:click|tap|press|select|choose|pick|open|expand|toggle)\s+(?:on\s+)?(.+)$/i.exec(text))) {
     let words = match[1];
     const purpose = QUOTED.test(words.trim()) ? null : PURPOSE.exec(words);
     if (purpose) words = purpose[1];
+    if (!plainName(words)) words = withoutPlace(words) ?? words;
     const target = plainName(words);
     return target ? { action: 'click', name: target.name, ...(target.role ? { role: target.role } : {}) } : null;
   }
+  if ((match = LEADING_CONDITION.exec(text))) return parseStep(match[1]);
   return null;
 }
 
@@ -260,7 +308,13 @@ function restatesStart(raw, { startPath, persona }) {
   const match = /^(?:open|go to|visit|load|start (?:on|at|from)|begin (?:on|at)|be on|navigate to)\s+(.+)$/i.exec(text);
   if (!match) return false;
   // What follows a semicolon, colon, comma or dash describes the page.
-  const named = match[1].split(/\s*[;:,—–]\s*|\s+-\s+/)[0].trim();
+  // So do the words that say how it was reached or what the copy holds
+  // ("Open the Journal from the side menu", "Open the Dashboard with the
+  // staging demo data").
+  const named = match[1].split(/\s*[;:,—–]\s*|\s+-\s+/)[0]
+    .replace(/\s+(?:from|via|through)\s+(?:the|a|an|its|your)\s+.+$/i, '')
+    .replace(/\s+with\s+(?:the\s+|its\s+|some\s+)?(?:staging\s+|seeded\s+)?(?:demo|sample|example|seeded|test|staging|fake)\b.*$/i, '')
+    .trim();
   if (!named || /^\//.test(named)) return false;
   const lower = named.toLowerCase();
   const signedOut = /\b(?:signed|logged)[\s-]out\b|\bas a guest\b|\bas a visitor\b/.test(lower);
@@ -346,9 +400,10 @@ function planStory(story, { statePersonas = null } = {}) {
     // Only the first step can be the start restated: after any other step
     // the page has moved.
     if (i === 0 && restatesStart(declared[i], { startPath: intent.startPath, persona: story.persona })) continue;
-    const step = parseStep(declared[i]);
-    if (!step) return { ok: false, reason: 'step_unread' };
-    steps.push(step);
+    const whole = parseStep(declared[i]);
+    const parts = whole ? [whole] : splitThen(declared[i]).map((part) => parseStep(part));
+    if (!parts.length || parts.some((step) => !step)) return { ok: false, reason: 'step_unread' };
+    steps.push(...parts);
   }
   return { ok: true, steps, expect };
 }
@@ -1012,6 +1067,7 @@ async function main() {
 if (require.main === module) main();
 
 module.exports = {
-  EXIT_ALL_DONE, EXIT_SOME_LEFT, REASONS, parseStep, planStory, plainName, restatesStart, setupAsksNothing, withQuery,
+  EXIT_ALL_DONE, EXIT_SOME_LEFT, REASONS, parseStep, planStory, plainName, restatesStart, setupAsksNothing, splitThen,
+  withoutPlace, withQuery,
   proxyFor, replay,
 };

@@ -316,6 +316,7 @@ class MobilePushWorker {
               n.id AS notification_id, n.user_id AS notification_user_id,
               n.kind, n.read_at, n.detail, n.conversation_id, n.chat_message_id,
               recipient.locale AS recipient_locale,
+              recipient.invalid_at AS recipient_invalid_at,
               EXISTS (SELECT 1 FROM user_app_blocks b WHERE b.user_id = n.user_id AND b.app_id = n.app_id) AS app_blocked,
               a.name AS app_name,
               a.self_hosted AS app_self_hosted,
@@ -389,6 +390,8 @@ class MobilePushWorker {
 
   invalidReason(row) {
     if (row.read_at) return 'notification_read';
+    // An account marked invalid (Admin › Users, or a hard bounce) gets no phone alerts.
+    if (row.recipient_invalid_at) return 'recipient_invalid';
     if (row.app_blocked) return 'app_blocked';
     const isConversationKind = CONVERSATION_NOTIFICATION_KINDS.has(row.kind);
     // Schema references are nullable for legacy kinds, so enforce the domain
