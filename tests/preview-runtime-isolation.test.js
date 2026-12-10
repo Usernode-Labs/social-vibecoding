@@ -35,7 +35,7 @@ for (const runtime of [undefined, 'docker', 'kubernetes']) {
     const resources = t.mock.method(kubernetes, 'listStatusResources', async () => { throw new Error('unexpected cluster access'); });
     const capacity = t.mock.method(kubernetes, 'listNamespaceCapacity', async () => { throw new Error('unexpected cluster access'); });
     const host = t.mock.method(os, 'totalmem', () => { throw new Error('unexpected host metrics'); });
-    const build = t.mock.method(docker, 'buildImage', async () => { throw new Error('unexpected worker build'); });
+    const build = t.mock.method(docker, 'execFileAsync', async () => { throw new Error('unexpected worker build'); });
     const deployment = t.mock.method(kubernetes, 'getPlatformDeployStatus', async () => { throw new Error('unexpected rollout access'); });
     const config = { appRuntime: runtime };
 
@@ -70,8 +70,12 @@ test('production Kubernetes status still observes real runtime resources', async
 
 test('production Docker still prepares its worker image', async (t) => {
   env(t, { USERNODE_ENV: 'production', APP_RUNTIME: 'docker', WORKER_RUNTIME: 'docker' });
-  const build = t.mock.method(docker, 'buildImage', async () => {});
+  const build = t.mock.method(docker, 'execFileAsync', async () => {});
   await worker.ensureWorkerImage();
   assert.equal(build.mock.callCount(), 1);
-  assert.equal(build.mock.calls[0].arguments[1], 'usernode-worker:latest');
+  const [command, args] = build.mock.calls[0].arguments;
+  assert.equal(command, 'docker');
+  assert.deepEqual(args.slice(0, 5), ['buildx', 'bake', '-f', 'worker/docker-bake.hcl', '--load']);
+  assert.ok(args.includes('worker.tags=usernode-worker:latest'));
+  assert.equal(args.at(-1), 'worker');
 });
