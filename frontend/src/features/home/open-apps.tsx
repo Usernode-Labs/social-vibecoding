@@ -52,7 +52,7 @@
  */
 import { type CSSProperties, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 
-import { Chip, FadeRail, useRailFade } from '@/components/ui/chip';
+import { Chip, FadeRail } from '@/components/ui/chip';
 import { ChevronDownIcon } from '@/components/ui/icons';
 import { Select } from '@/components/ui/select';
 
@@ -236,16 +236,11 @@ export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kind
   // empty grid of the rest's kind (`probe`).
   const [probe, setProbe] = useState<HTMLUListElement | null>(null);
   // Under 640px every featured app is one of a sideways row, each at the
-  // first row's larger size; from 640px the first row is larger (`leadCount`).
+  // first row's larger size and a little under two thirds of the row's width
+  // so the next one shows; from 640px the first row is larger (`leadCount`).
   // Unknown width (a prerender) is the phone.
   const roomy = useMinWidth(640);
   const leadCount = useLeadCount(probe);
-  // The row mounts once the directory has loaded (Featured is empty until
-  // then), so the fade's ref changes with the node: the hook measures it when
-  // it is really there, not once before it exists.
-  const [stripEl, setStripEl] = useState<HTMLUListElement | null>(null);
-  const stripRef = useMemo(() => ({ current: stripEl }), [stripEl]);
-  const stripFade = useRailFade(stripRef);
   const listTop = useRef<HTMLDivElement | null>(null);
 
   const pool = useMemo(() => apps || [], [apps]);
@@ -412,14 +407,10 @@ export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kind
           <ul ref={setProbe} className="cm-grid home-h-grid" data-cm-grid="join" data-cm-probe="" aria-hidden="true" />
           {!roomy ? (
             <ul
-              ref={setStripEl}
               className="cm-grid home-h-grid home-h-strip"
               aria-labelledby={featuredId}
               data-cm-grid="lead"
               data-home-h-strip=""
-              data-fade-start={stripFade.edges.start ? '' : undefined}
-              data-fade-end={stripFade.edges.end ? '' : undefined}
-              style={stripFade.style}
             >
               {featured.map((app, i) => (
                 <li key={app.slug} className="home-h-gitem">

@@ -255,10 +255,10 @@ test('a card says who it is and this week in words: its icon, its name over the 
 test('Featured is rows on the page, its first row larger, More apps a grid of the landing\'s cards eight to a page, with no Build a new app row (#7528)', () => {
   const html = renderComponent(DISCOVER, 'GuestDiscover', discoverProps());
   // A render with no window draws the phone (#7646): every featured app is
-  // one sideways row of equal cards, each at the first row's larger lead
-  // size, scrolled by finger and fading where more are hidden. The probe
-  // stays, for useLeadCount. From 640px the first row is larger, the rest in
-  // the card grid under it (9 Dec 2026).
+  // one sideways row of equal cards, each at the first row's larger size and
+  // a little under two thirds of the row's width, scrolled by finger, with
+  // no edge fade. The probe stays, for useLeadCount. From 640px the first
+  // row is larger, the rest in the card grid under it (9 Dec 2026).
   const featured = html.slice(html.indexOf('data-home-h-featured=""'), html.indexOf('class="home-h-split'));
   assert.match(featured, /<h3 id="([^"]+)" class="home-h-cap">Featured<\/h3><ul class="cm-grid home-h-grid" data-cm-grid="join" data-cm-probe="" aria-hidden="true"><\/ul><ul class="cm-grid home-h-grid home-h-strip" aria-labelledby="\1" data-cm-grid="lead" data-home-h-strip="">/);
   assert.deepEqual([...featured.matchAll(/<article data-guest-featured="([^"]+)"( data-guest-lead="")?( data-cm-size="lead")?/g)].map((m) => [m[1], !!m[2], !!m[3]]),
@@ -269,7 +269,9 @@ test('Featured is rows on the page, its first row larger, More apps a grid of th
   assert.match(open, /const roomy = useMinWidth\(640\);/, 'the phone row under 640px');
   assert.match(open, /const lead = featured\.slice\(0, leadCount\);/, 'from 640px as many in the first row as useLeadCount reads off the grid');
   const css = read('public/css/app.css');
-  assert.match(css, /\.home-h-grid\.home-h-strip \{[^}]*grid-auto-flow: column;[^}]*grid-auto-columns: 100%;[^}]*overflow-x: auto;/);
+  assert.match(css, /\.home-h-grid\.home-h-strip \{[^}]*grid-auto-flow: column;[^}]*grid-auto-columns: 64%;[^}]*overflow-x: auto;/);
+  assert.doesNotMatch(featured, /data-fade-/, 'no blurred edge fade on the row');
+  assert.doesNotMatch(read('frontend/src/features/home/open-apps.tsx'), /stripFade|useRailFade\(stripRef\)/, 'the strip does not fade');
   assert.match(css, /\.cm-week-dot \{[^}]*background: var\(--state-ok\);/);
   assert.doesNotMatch(css, /\.home-h-(?:rail|arrows?|fcard|fname)\b/);
   // The count and the sort are on More apps' head, the list they are about.
