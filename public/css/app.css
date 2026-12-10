@@ -31428,6 +31428,13 @@ html.in-side-panel.side-panel-beside-ai.side-panel-list-hidden .dev-thread-show-
 .dev-thread-exit svg { width: 18px; height: 18px; }
 :is(.dev-ws-side, html.in-side-panel.side-panel-beside-ai) .dev-thread-exits,
 :is(#ai-screen, #dev-ws-chat) .dev-private-thread .dev-thread-exits { display: inline-flex; }
+/* 10 Dec 2026: OVER THE WORKSHOP A PRIVATE THREAD'S HEAD HAS NO ✕. Where the
+   Workshop's chat is drawn over the Workshop (a phone, a window under
+   1180px), its ✕ and ≡ both went back to the Workshop
+   (features/dev-board/list/beside-chat.tsx), so ≡ is the way back and the ✕
+   and its thin line are not drawn. Beside the list the ✕ stays: there it
+   starts a new chat in the column. */
+#dev-ws-chat[data-ws-chat-over] .dev-private-thread .dev-thread-exits { display: none; }
 .messages-thread-header > :is([data-card-menu], [data-private-thread-menu]) + .dev-thread-exits::before {
   content: "";
   width: 1px;

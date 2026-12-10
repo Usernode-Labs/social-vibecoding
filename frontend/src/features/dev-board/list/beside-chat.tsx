@@ -23,10 +23,11 @@
  * tab's column rules, scoped to `#dev-ws-chat` too.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 
 import { EmbeddedConversation } from '../../messages';
+import { EditorInMenu } from '../../messages/editor-button';
 import { openBotConversation } from '../../messages/api';
 import { NewThreadDocked, NewThreadLook, startNewThread, useNewThread } from '../../messages/new-thread';
 import { closeThread, useMessagesSnapshot } from '../../messages/store';
@@ -34,6 +35,7 @@ import type { MessagesSnapshot, ReplyThreadState } from '../../messages/types';
 import { knownBotConversation, noteBotConversation } from '../../ai/door';
 import { liveStartWaiting } from '../../messages/new-chat-carry';
 import { ListScopeContext } from '../../ai/list-closed';
+import { PHONE_QUERY } from '../../ai/phone-drawer';
 import { closeDetail, detailEntry, useDetail, useDetailLayout, type DetailEntry } from '../../ai/detail';
 import { WORKSHOP_FLOORS } from '../../detail/arrangement';
 import { DetailPane } from '../../detail/detail-pane';
@@ -108,6 +110,24 @@ export function threadRefused(
   if (thread) return thread.errorStatus != null && REFUSED_STATUSES.has(thread.errorStatus);
   if (snap.threadGone === 'missing') return true;
   return snap.threadErrorStatus != null && REFUSED_STATUSES.has(snap.threadErrorStatus);
+}
+
+/**
+ * Whether the window is a phone's width now, read at once: the column is
+ * never prerendered (it is portalled in on the client), so there is no first
+ * paint to disagree with, and the head is drawn right from its first frame.
+ */
+function subscribePhone(listener: () => void): () => void {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => {};
+  const mq = window.matchMedia(PHONE_QUERY);
+  mq.addEventListener('change', listener);
+  return () => mq.removeEventListener('change', listener);
+}
+function phoneNow(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(PHONE_QUERY).matches;
+}
+function usePhoneWidth(): boolean {
+  return useSyncExternalStore(subscribePhone, phoneNow, () => false);
 }
 
 /** The space above and below the resting chat's card that centres it on the list's column. */
@@ -281,6 +301,13 @@ export function BesideChat({ botId, slug, at, over = false, arrived = null, onAr
   const threadOpen = here && !!snap.route.threadRootId;
   const asideRef = useRef<HTMLElement | null>(null);
   const band = useListBand(asideRef, !over);
+  // A PHONE'S HEAD (10 Dec 2026): over the Workshop on a phone a thread's head
+  // is ≡, the bot's face, its name and ⋯. Its ✕ did what ≡ does (both go back
+  // to the Workshop, the effect below), so it is not drawn there (app.css,
+  // `#dev-ws-chat[data-ws-chat-over]`), and the Editor button is the ⋯'s first
+  // item (../../messages/editor-button.tsx EditorInMenu), so the name has room.
+  const phone = usePhoneWidth();
+  const editorInMenu = over && phone;
   // A PREVIEW BESIDE THE THREAD (1 Dec 2026), as on the Homeroom bot tab: a
   // design's Open preview, or a request draft's, opens the one detail column
   // (../../ai/detail.ts, drawn by ../../detail/detail-pane.tsx) beside the
@@ -412,12 +439,15 @@ export function BesideChat({ botId, slug, at, over = false, arrived = null, onAr
         {/* The column's resting new chat has no ✕ of its own (NewThreadDocked), as on the tab.
             Its heads' list button brings back the Workshop's list, not the tab's (1 Dec 2026). */}
         <ListScopeContext.Provider value={WS_LIST}>
-          {/* 9 Dec 2026: the resting new chat in the Workshop's own look, one short card (../../messages/new-thread.tsx NewThreadLook). */}
-          <NewThreadLook.Provider value="workshop">
-            <NewThreadDocked.Provider value>
-              <EmbeddedConversation conversationId={botId} active at={at} threadsOnly host={WORKSHOP_CHAT_HOST} />
-            </NewThreadDocked.Provider>
-          </NewThreadLook.Provider>
+          {/* 10 Dec 2026: a phone's head over the Workshop holds the editor in its ⋯ (editorInMenu, above). */}
+          <EditorInMenu.Provider value={editorInMenu}>
+            {/* 9 Dec 2026: the resting new chat in the Workshop's own look, one short card (../../messages/new-thread.tsx NewThreadLook). */}
+            <NewThreadLook.Provider value="workshop">
+              <NewThreadDocked.Provider value>
+                <EmbeddedConversation conversationId={botId} active at={at} threadsOnly host={WORKSHOP_CHAT_HOST} />
+              </NewThreadDocked.Provider>
+            </NewThreadLook.Provider>
+          </EditorInMenu.Provider>
         </ListScopeContext.Provider>
       </div>
       {previewHere && detail ? (
