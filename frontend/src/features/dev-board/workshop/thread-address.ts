@@ -186,7 +186,7 @@ export function useWorkshopChatRoot(slug: string): number | null {
   return useSyncExternalStore(subscribeRoot, () => workshopChatRoot(slug), () => null);
 }
 
-// ── Which project each column thread was opened for (11 Dec 2026, #7651) ──
+// ── Which project each column thread was opened for (11 Dec 2026, request 7651) ──
 //
 // A chat thread open in the messages store outlives a project change: moving
 // from one project's Workshop to another's left the first project's thread
