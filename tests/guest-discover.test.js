@@ -1022,10 +1022,10 @@ const SHEET = 'frontend/src/features/auth/sign-in-sheet.tsx';
 
 test('the ways in are the sheet\'s: Apple, Google and email, and a phone number on the landing\'s sheets', () => {
   const sheet = read(SHEET);
-  // A phone where it is offered but not first: the link under the email.
-  // An invite's Join draws its own (`inviteWays`, tests/invite-join-sheet.test.js).
-  assert.match(sheet, /\{phoneLink && !phone \? \(/);
-  assert.match(sheet, /className=\{QUIET\} onClick=\{\(\) => \{ setError\(null\); setStep\('phone'\); \}\}>\{t\('auth:signInSheet\.toPhoneLink'\)\}<\/button>/);
+  // A phone where it is offered but not first: the first screen's Continue
+  // with phone (tests/sign-in-sheet-flow.test.js draws it).
+  assert.match(sheet, /const phoneOffered = phone \|\| phoneLink;/);
+  assert.match(sheet, /\{phoneOffered \? \(\s+<Button type="button" data-sign-in-provider="phone" data-sign-in-sheet-to-phone="" disabled=\{busy\} onClick=\{\(\) => toStep\('phone'\)\}/);
   const landing = read(LANDING);
   // The story's sheet (Sign up, Sign in), a project page's, a shared link's
   // and a sign-in address's (#login, #signup, …): each offers it, and asks

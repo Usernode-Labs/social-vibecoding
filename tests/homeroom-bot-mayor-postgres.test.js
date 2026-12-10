@@ -3118,4 +3118,38 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     await pool.query('DELETE FROM bot_cards WHERE source_issue_number = 8802');
   });
 
+  // 10 Dec 2026: a plan card offered Wrong project on every project, which
+  // read as a warning. In a thread about the project, which she chose, the
+  // card says so (`chosen`) and offers no Change project; on another project,
+  // or a name that is only the bot's guess, it keeps one.
+  await t.test('a plan on the project her thread is about is hers; any other project is the bot\'s pick', async () => {
+    const started = await require('../src/services/private-threads').startThread(pool, {
+      user: ada, project: 'note-board', ungated: true, deps: { bot },
+    });
+    assert.equal(started.ok, true);
+    const rootId = Number(started.rootId);
+    const { rows: [row] } = await pool.query('SELECT kind, app_id FROM private_threads WHERE root_message_id = $1', [rootId]);
+    assert.deepEqual([row.kind, Number(row.app_id)], ['ask', Number(notes.id)], 'a thread she opened about Note board');
+    const offer = async (text, args) => {
+      const seen = [];
+      const sent = await turn(text, scripted([
+        [['offer_request', { details: 'Staging demo words.', doneWhen: ['It does what was asked.'], ...args }]],
+        [['reply', { text: 'Here is the plan.' }]],
+      ], seen), { input: { thread_root_id: rootId }, deps: { threadRootId: rootId } });
+      const msg = await read(sent);
+      assert.equal(msg.threadRootId, rootId, 'in her thread');
+      return { plan: msg.metadata.homeroomBot.planOffer, shown: lastToolResult(seen.at(-1), 'offer_request')?.shown || '' };
+    };
+    const own = await offer('pin notes to the top', { project: 'note-board', title: 'Pinned notes' });
+    assert.equal(own.plan.chosen, true, 'the thread\'s own project');
+    assert.equal(own.plan.guess, undefined);
+    assert.match(own.shown, /Note board is the project this thread is about, so the card has no Change project link\./);
+    const other = await offer('and a swap list on seed swap', { project: 'seed-swap', title: 'Swap list' });
+    assert.equal(other.plan.chosen, undefined, 'another project is the bot\'s pick');
+    const guessed = await offer('sort notes on notebord', { project: 'note-board', named: 'Notebord', title: 'Sorted notes' });
+    assert.deepEqual([guessed.plan.guess, guessed.plan.chosen], [true, undefined], 'a guess is never hers');
+    assert.match(guessed.shown, /Note board is your guess at the project they named, and the card has a Change project link\./);
+    await pool.query(`UPDATE bot_cards SET status = 'declined' WHERE user_id = $1 AND kind = 'file_request' AND status = 'open'`, [ada.id]);
+  });
+
 });

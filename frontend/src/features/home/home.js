@@ -3683,32 +3683,57 @@ const Home = {
     return out;
   },
 
-  // Targeted icon refresh for a single app card, called from the WS
-  // app_update handler (app.js handleAppUpdate, action 'icon_changed')
-  // after a deploy reconciled the dapp.json icon block. Same shape as
-  // updateAppCardLock: patch the Home._apps cache + the mounted tile in
-  // place, no full Home.load() that would blow away hover/scroll state.
-  // Safe no-op if the card isn't mounted.
+  // An app's face changed (frontend/src/lib/app-face.ts: a rename, a new
+  // icon or colour, a new card picture), heard through ./index.tsx. Same
+  // shape as updateAppCardLock: patch the Home._apps cache in place, no full
+  // Home.load() that would blow away hover/scroll state. In place because
+  // the router reads these rows as the launcher's record
+  // (AppView.launchRecordFor) and parks an app from it, so a copy would
+  // leave that reader on the old face. The fields are app-face.ts patchRow's,
+  // spelled out here because the suites run this file with its imports
+  // stripped. Returns whether anything changed.
+  applyAppFace(patch) {
+    if (!patch || !patch.slug) return false;
+    const app = (Home._apps || []).find((a) => a && a.slug === patch.slug);
+    if (!app) return false;
+    const fields = [
+      ['name', 'name'], ['iconUrl', 'icon_url'], ['iconEmoji', 'icon_emoji'],
+      ['iconColor', 'icon_color'], ['featuredIllustration', 'featured_illustration'],
+    ];
+    const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+    let changed = false;
+    for (const [from, to] of fields) {
+      if (patch[from] === undefined) continue;
+      if (from === 'name' && !patch.name) continue;
+      const value = patch[from] ?? null;
+      if (same(app[to] ?? null, value)) continue;
+      app[to] = value;
+      changed = true;
+    }
+    // The raw image id beside the address, so a reader that falls back to it
+    // never draws the old picture.
+    if (patch.iconUrl !== undefined && 'icon_image_id' in app) {
+      const m = typeof patch.iconUrl === 'string' ? /^\/app-icons\/([^/?#]+)$/.exec(patch.iconUrl) : null;
+      const id = m ? m[1] : null;
+      if ((app.icon_image_id ?? null) !== id) { app.icon_image_id = id; changed = true; }
+    }
+    // #1191: the tile is React-owned, so this re-renders instead of writing
+    // into it. The cache update above IS the change; Home.render() publishes
+    // it and React repaints the one tile whose face moved. Writing
+    // `tile.innerHTML` here would make this a SECOND writer inside a subtree
+    // React reconciles, the hazard the stateful-island rule in AGENTS.md
+    // exists to prevent, and the next store push would paint the old icon
+    // straight back.
+    if (changed) Home.render();
+    return changed;
+  },
+
+  // A new icon for one app card (an emoji, an image, or neither, which is
+  // the letter). The face push reaches applyAppFace above; this is its
+  // older spelling, kept for its callers.
   updateAppCardIcon(slug, iconEmoji, iconUrl) {
     if (!slug) return;
-    const app = (Home._apps || []).find((a) => a.slug === slug);
-    if (app) {
-      app.icon_emoji = iconEmoji || null;
-      app.icon_url = iconUrl || null;
-    }
-    // #1191: the tile is React-owned now, so this re-renders instead of
-    // writing into it. The cache update above IS the change; Home.render()
-    // publishes it and React repaints the one tile whose icon moved.
-    //
-    // Writing `tile.innerHTML` here would have made this a SECOND writer
-    // inside a subtree React reconciles — the exact hazard the stateful-island
-    // rule in AGENTS.md exists to prevent. It would also have been silently
-    // temporary: the next store push would paint the old icon straight back.
-    //
-    // The comment above still holds and is now free rather than hand-managed —
-    // a reconcile touches the changed tile and nothing else, so hover and
-    // scroll state on every other card survive without a special path.
-    Home.render();
+    Home.applyAppFace({ slug, iconEmoji: iconEmoji || null, iconUrl: iconUrl || null });
   },
 
   // ===== "…" card actions menu =====

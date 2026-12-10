@@ -24,7 +24,11 @@
  * would cut a pill hanging below it. So the shell renders it beside the
  * header, fixed at the header's foot (`--platform-header-h`, under any
  * install strip). Below the sign-in screens' overlays (z-40), which have
- * their own offline words, and below dialogs and the drawer.
+ * their own offline words, and below dialogs and the drawer. One layer at 40
+ * is page, not overlay: the Workshop's column (`.dev-ws-side`, the whole
+ * screen on a phone), and app.css lifts this just above it while it is open
+ * (10 Dec 2026: an iPhone on a network that passed nothing showed a thread
+ * there saying it could not load, with this status up underneath it).
  *
  * ── Hydration ──────────────────────────────────────────────────────────
  *
