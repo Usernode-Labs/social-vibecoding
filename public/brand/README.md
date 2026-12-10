@@ -188,35 +188,53 @@ by the stylesheet when that page is drawn, so they are not in
 soft sky behind the closing band of the page about private communities
 (`.site-sky-soft`).
 
-## `groups/` — the pictures on the page about private communities
+## `groups/` — the faces and the green on the page about private communities
 
-Fifteen WebP files drawn by the signed-out page at `/communities`
-(`frontend/src/features/guest/guest-communities.tsx`, the B3 design), all
-named in `public/css/app.css` ("THE PAGE ABOUT PRIVATE COMMUNITIES") except
-the six `benefit-*` drawings, which the component names by its card's key.
+Eight WebP files drawn by the signed-out page at `/communities`
+(`frontend/src/features/guest/guest-communities.tsx` and
+`community-pictures.tsx`), all named in `public/css/app.css` ("THE PAGE
+ABOUT PRIVATE COMMUNITIES, VERSION H").
 
 **Where they came from.** Every one was taken out of the B3 design file the
 product owner supplied on 23 Nov 2026 (`private-communities-B3.html`, a
 single page with its pictures embedded) and committed as embedded: the same
 bytes, no resize and no re-encoding. The design file does not say where its
-pictures came from, so neither can this table. **The three photographs
-(`friends.webp`, `avatar-kai.webp`, `avatar-zoe.webp`) show real people:
-their source and the right to use them were not recorded with the design and
-should be confirmed by whoever supplied it.** Replace a file here with one of
-the same name and the page follows.
+pictures came from, so neither can this table. **The two photographs
+(`avatar-kai.webp`, `avatar-zoe.webp`) show real people: their source and
+the right to use them were not recorded with the design and should be
+confirmed by whoever supplied it.** Replace a file here with one of the same
+name and the page follows. (Version 2 of the page, 10 Dec 2026, no longer
+draws B3's six `benefit-*` drawings or its `friends.webp`; they were removed.)
 
 | File | What it is | Dimensions | Size |
 |---|---|---|---|
-| `groups/stars.webp` | the brand green with pale stars, behind "What your group gets" and "Your group, your rules" | 1200 × 675 | 71.6 KB |
-| `groups/friends.webp` | a photograph of three friends, on the "Friend groups" card | 1100 × 580 | 36.0 KB |
-| `groups/benefit-private.webp` | brand drawing: two people | 96 × 96 | 4.5 KB |
-| `groups/benefit-around.webp` | brand drawing: an eye | 96 × 96 | 3.4 KB |
-| `groups/benefit-vote.webp` | brand drawing: a party popper | 96 × 96 | 7.5 KB |
-| `groups/benefit-comment.webp` | brand drawing: a pencil | 96 × 96 | 4.2 KB |
-| `groups/benefit-talk.webp` | brand drawing: a speech bubble | 96 × 96 | 4.7 KB |
-| `groups/benefit-credit.webp` | brand drawing: a trophy | 96 × 96 | 4.9 KB |
-| `groups/avatar-f1.webp`, `groups/avatar-f3.webp`, `groups/avatar-f4.webp`, `groups/avatar-m3.webp`, `groups/avatar-m4.webp` | brand characters, as the faces of made-up members in the hero's walk-through; `avatar-m3` (boy) and `avatar-f3` (girl) are also the profile picture's no-photo fallback | 96 × 96 | 1.6 to 2.3 KB each |
+| `groups/stars.webp` | the brand green with pale stars, behind "It's not all on one person anymore." | 1200 × 675 | 71.6 KB |
+| `groups/avatar-f1.webp`, `groups/avatar-f3.webp`, `groups/avatar-f4.webp`, `groups/avatar-m3.webp`, `groups/avatar-m4.webp` | brand characters, as the faces of made-up members on the page and in its walk-through; `avatar-m3` (boy) and `avatar-f3` (girl) are also the profile picture's no-photo fallback | 96 × 96 | 1.6 to 2.3 KB each |
 | `groups/avatar-kai.webp`, `groups/avatar-zoe.webp` | photographs of two faces, for two more made-up members | 96 × 96 | 1.8 and 2.0 KB |
+
+## `communities/` — the photographs on the page about private communities
+
+Six WebP photographs on Version 2 of the page at `/communities` (10 Dec
+2026): the photograph beside each kind of group's templates, and the covers
+of the example communities (the same six, cropped by `background-position`
+in the component). All named in `public/css/app.css` ("THE PAGE ABOUT
+PRIVATE COMMUNITIES, VERSION H") or in `guest-communities.tsx` COMMUNITIES.
+
+**Where they came from.** The product owner supplied the six source images
+on 10 Dec 2026 with the page's mockup, as the pictures the mockup's were
+made from. Each was re-encoded to WebP (`cwebp`), the three wide ones
+narrowed to 1200px; the three square ones keep their size. The source of the
+originals and the right to use them were not recorded; **`friends.webp`
+shows real people**, and should be confirmed by whoever supplied it.
+
+| File | What it is | Dimensions | Size |
+|---|---|---|---|
+| `communities/friends.webp` | three friends on steps: Friend groups; the Friday Supper Club's cover | 1200 × 634 | 34.5 KB |
+| `communities/school.webp` | books on a table: School clubs & classes; Room 4B's and Year 9 Readers' covers | 1200 × 800 | 51.5 KB |
+| `communities/doorstep.webp` | a parcel on a doorstep: Elm St. Bakers' cover | 1200 × 676 | 56.2 KB |
+| `communities/studio.webp` | pottery on a wheel: Small businesses & studios; Studio Coffee Rota's cover | 503 × 506 | 20.3 KB |
+| `communities/street.webp` | a street with flowers: Neighborhoods & towns; Lisbon Crew's and Millbrook Volunteers' covers | 505 × 506 | 51.8 KB |
+| `communities/club.webp` | a tennis court: Local clubs; Sunday Run Club's cover | 495 × 507 | 34.1 KB |
 
 They are decoration (empty `alt`, or a background behind words that read
 without it) and are not in `SHELL_ASSETS`: an offline visitor loses the

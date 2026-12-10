@@ -1826,9 +1826,9 @@
       "allowConsoleErrors": true
     },
     {
-      "name": "Signed out: /communities is the page about private communities, in the guest Discover's place, with its walk through a community, the approval rules and its own way in",
+      "name": "Signed out: /communities is the private communities page in Home's H frame, with its walk-through, rules and ways in",
       "path": "/communities?shot=anon",
-      "expectSelector": "#auth-landing-screen:not(.hidden):not(:has([data-guest-discover])) [data-guest-groups]:has([data-guest-groups-demo]):has(button[data-guest-groups-start]):has(a[data-guest-groups-public][href=\"/\"]) [data-guest-groups-rule=\"you_or_the_group\"] h3",
+      "expectSelector": "#auth-landing-screen[data-guest-h]:not(.hidden):not(:has([data-guest-discover])) [data-guest-groups]:has([data-guest-groups-demo]):has(button[data-guest-groups-start]):has(a[aria-current=\"page\"][href=\"/communities\"]) [data-guest-groups-rule=\"you_or_the_group\"] h3",
       "expectText": "You or the group",
       "allowConsoleErrors": true
     },
