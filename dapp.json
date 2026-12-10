@@ -4104,9 +4104,9 @@
       "expectSelector": "#notifications-sheet[data-open]:has(.notifications-row-slot > [data-notif-id=\"990211\"] + button[data-notification-clear=\"990211\"][aria-label=\"Clear notification\"]) [data-notif-id=\"990211\"] .text-xs + .text-sm.font-semibold"
     },
     {
-      "name": "#login opens the sign-in sheet at its password step, with the Email code | Password switch",
+      "name": "#login opens the sign-in sheet at its password step: back to the email step, Use a code instead and Forgot password?",
       "path": "/?shot=anon#login",
-      "expectSelector": "[data-sign-in-sheet=\"password\"] [data-sign-in-sheet-method-password][aria-checked=\"true\"]",
+      "expectSelector": "[data-sign-in-sheet=\"password\"]:has([data-sign-in-sheet-back=\"email\"]) form:has(#sign-in-sheet-identifier) [data-sign-in-sheet-use-code] + [data-sign-in-sheet-forgot]",
       "expectText": "Forgot password?",
       "allowConsoleErrors": true
     },
@@ -4641,10 +4641,10 @@
       "allowConsoleErrors": true
     },
     {
-      "name": "Signed out: the sign-in sheet offers Email code and Password before sending a code (#6003, #6553)",
+      "name": "Signed out: Sign in opens on its ways in with no tabs, Continue with email or username among them, or with the email alone that step and Use a password instead (#6003, #6553)",
       "path": "/?shot=anon&login=1",
       "persona": "guest",
-      "expectSelector": "#auth-landing-screen [data-sign-in-sheet]:has(#sign-in-sheet-title) [data-sign-in-sheet-method] [data-sign-in-sheet-method-password]",
+      "expectSelector": "#auth-landing-screen :is([data-sign-in-sheet=\"choose\"]:has(#sign-in-sheet-title) [data-sign-in-provider=\"email\"], [data-sign-in-sheet=\"email\"]:has(#sign-in-sheet-title) form:has(#sign-in-sheet-email) [data-sign-in-sheet-use-password])",
       "allowConsoleErrors": true
     },
     {

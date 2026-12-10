@@ -385,8 +385,10 @@ test('the conversation follows a reader who was at the bottom before the message
     'another conversation opens at its newest line');
   assert.match(THREAD, /shownFocus\.current = focusId;\s*previousLast\.current = last;\s*pinned\.current = false;/,
     'a message link lands on its message, and late growth does not take it to the bottom');
-  assert.equal(message('messages:thread.jumpToPresent'), 'Jump to present');
-  assert.match(THREAD, /onClick=\{\(\) => \{ pinned\.current = true; jumpToPresent\(\); \}\}>\{t\('messages:thread\.jumpToPresent'\)\}</);
+  // The way back to the present is Jump to latest, up for the whole linked
+  // window (10 Dec 2026; a worded "Jump to present" at its foot before).
+  assert.match(THREAD, /<JumpToLatestButton shown=\{unread\.jump \|\| !!snap\.nextAfter\}[^\n]*onClick=\{jumpToLatest\} \/>/);
+  assert.match(THREAD, /if \(snap\.nextAfter\) \{ pinned\.current = true; jumpToPresent\(\); return; \}/);
 });
 
 // ── 4. #4511: your own send follows you only from the bottom ────────────

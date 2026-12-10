@@ -18,10 +18,29 @@
 
 import { flushSync } from 'react-dom';
 
+import { onAppFace, patchFace } from '../../lib/app-face';
 import { Improve } from './improve-controller.js';
 import { improveStore } from './improve-store.js';
 
 improveStore.setFlush(flushSync);
+
+/**
+ * THE OPEN PROJECT'S FACE CHANGED (../../lib/app-face.ts, 10 Dec 2026): the
+ * header's tile, the hub's hero tile and the project's colour (the bar, the
+ * hero's tint: ../header/community-tint.ts reads it off this record) all draw
+ * from this store, so one write repaints them in place, with no reload and no
+ * navigation. Before, a project's new icon showed only after leaving its page
+ * and coming back. Only the target the store is about takes it. Subscribed
+ * here rather than in ./improve-controller.js, which the suites run with its
+ * imports stubbed.
+ */
+onAppFace((patch) => {
+  const cur = improveStore.get() as { slug: string | null; name: string; iconUrl: string | null; iconEmoji: string | null; iconColor: string | null };
+  if (!cur.slug || cur.slug !== patch.slug) return;
+  const next = patchFace(cur, patch);
+  if (next === cur) return;
+  improveStore.set({ name: next.name, iconUrl: next.iconUrl, iconEmoji: next.iconEmoji, iconColor: next.iconColor });
+});
 
 export { improveStore, Improve };
 

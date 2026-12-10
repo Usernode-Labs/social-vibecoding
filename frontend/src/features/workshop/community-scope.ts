@@ -64,6 +64,7 @@
  * named); the rest arrives from effects and from app.js.
  */
 
+import { onAppFace, patchFace } from '../../lib/app-face';
 import { createStore } from '../../lib/plain-store.js';
 import { BOT_TAB, goBotAddress } from '../ai/door';
 import { sharedJson } from '../../lib/shared-read';
@@ -387,6 +388,26 @@ export function describe(slug: string, patch: Partial<CommunityInfo>): void {
   communityScopeStore.set({ info, ...(cur.list ? sums(cur.list, info) : {}) });
   if (cur.slug === slug) saveInfo(next);
 }
+
+/**
+ * A community's face changed (../../lib/app-face.ts): its row in the sidebar,
+ * the switcher, the phone's drawer and every other reader of `info` draws the
+ * new one, and the copies kept for the next cold paint (the chosen one's
+ * description and the list) say so too. A community this device does not
+ * know yet is not described from a face alone: the next read brings it.
+ */
+onAppFace((patch) => {
+  const cur = communityScopeStore.get();
+  const prev = cur.info[patch.slug];
+  if (!prev) return;
+  const next = patchFace(prev, patch);
+  if (next === prev) return;
+  describe(patch.slug, {
+    name: next.name, iconUrl: next.iconUrl, iconEmoji: next.iconEmoji, iconColor: next.iconColor,
+  });
+  const now = communityScopeStore.get();
+  if (now.list && now.list.includes(patch.slug)) saveList(navStore.get().viewer, now.list, now.info);
+});
 
 export function openSwitcher(from: SwitcherFrom, anchorEl?: Element | null): void {
   let anchor: CommunityScopeState['anchor'] = null;

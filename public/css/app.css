@@ -797,8 +797,10 @@ html.un-kb:is([data-browser-scroller="settings-screen"], [data-browser-scroller=
    sat on the bar with nothing under it; and with the keys up the list ran
    on behind them, so its last results could not be scrolled above them.
 
-   - The list ends a lane past the bar: the pill's 36px and 12px each side,
+   - The list ends a lane past the bar: the pill's 32px and 12px each side,
      so the last row stops clear of where the pill floats and of the bar.
+     (56px since 10 Dec 2026, when the pill became a chat's Jump to latest,
+     32px tall and wordless; the worded pill was 36px, the lane 60px.)
      The second class outranks `.platform-safe-scroll`, which this restates
      with the lane added.
    - (The list used to fade out across that lane while the pill was up,
@@ -808,7 +810,7 @@ html.un-kb:is([data-browser-scroller="settings-screen"], [data-browser-scroller=
      keyboard's height (the kit's two keyboard-up rules zero this padding,
      hence the weight), and the pill rides on them (its own `bottom`). */
 .messages-list-scroll.platform-safe-scroll {
-  --inbox-lane: 60px;
+  --inbox-lane: 56px;
   padding-bottom: calc(max(var(--platform-tabs-h, 0px), var(--platform-safe-bottom)) + var(--inbox-lane)) !important;
 }
 html:is(.un-kb, .platform-kb-open) .messages-list-scroll.platform-safe-scroll {
@@ -821,8 +823,9 @@ html:is(.un-kb, .platform-kb-open) .messages-list-scroll.platform-safe-scroll {
    was the list's own last rows, drawn again under a strip of bare page, as
    if the list had been cut in two; and on any screen a list that goes dim
    around a button is not what a list with a way down looks like anywhere
-   else. The pill is an opaque button with its own shadow, as Jump to latest
-   is in a chat, so it sits on top and the rows pass under it whole. The
+   else. The pill is an opaque button with its own shadow (since 10 Dec 2026
+   the very Jump to latest a chat draws), so it sits on top and the rows
+   pass under it whole. The
    list still ends a lane past the bar (above), so its last row comes to
    rest clear of where the pill floats. No mask here at any width. */
 /* THE HISTORY ABOVE A COMPOSER reserves no band at its foot, only the
@@ -2654,26 +2657,11 @@ html:root .messages-message.messages-message-end .messages-message-author { flex
 
 /* A linked page stops short of the present (#2387). #6148: scrolling down
    reads the newer pages in, so the row holds the "Loading…" line, or the
-   retry after a failed load, beside Jump to present: muted words on no
-   fill, a quiet way straight to the present for a reader a long way
-   back. The row keeps its height whichever of them it holds. */
+   retry after a failed load. The way straight to the present is the
+   chat's own Jump to latest, up for the whole window (10 Dec 2026: this
+   row also held a worded "Jump to present" until then). The row keeps its
+   height whichever of them it holds, or with neither. */
 .messages-newer { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 8px 0; }
-.messages-jump-present {
-  display: inline-flex;
-  align-items: center;
-  height: 32px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 9999px;
-  color: var(--text-muted);
-  background: transparent;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-}
-.messages-jump-present:hover,
-.messages-jump-present:focus-visible { color: var(--text-primary); text-decoration: underline; }
 
 /* #2883: THE TRANSCRIPT READS ONE STEP DOWN ON A DESKTOP. 17px is the phone's
    reading size, and the phone keeps it; beside a 22rem list whose previews
@@ -30375,6 +30363,16 @@ body {
   background: var(--dc-sheet-solid, var(--bg-primary));
   box-shadow: 0 16px 48px rgba(0, 0, 0, .28), inset 0 0 0 1px var(--app-sheet-line);
 }
+/* THE CONNECTION'S WORD STAYS OVER THE WORKSHOP'S COLUMN (10 Dec 2026). The
+   header's connection status (features/header/connection-status.tsx) is
+   fixed at the header's foot at z-index 30, and this column, its chat or an
+   item's page, is fixed at 40 from the same foot down; on a phone it is the
+   whole screen. An iPhone on Wi-Fi that passed no traffic showed a private
+   thread here with "Couldn't load this thread." and no "Connecting…": the
+   status was up, under the column. While a column is open the status rises
+   just above it, still under what is drawn over the column on purpose (45
+   and up: a sign-in from a link, every dialog). */
+html:root body:has(> .dev-ws-side) > #connection-status { z-index: 41; }
 .dev-ws-side-bar {
   flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 10px;
   border-bottom: 1px solid var(--app-sheet-line);
@@ -31440,6 +31438,13 @@ html.in-side-panel.side-panel-beside-ai.side-panel-list-hidden .dev-thread-show-
 .dev-thread-exit svg { width: 18px; height: 18px; }
 :is(.dev-ws-side, html.in-side-panel.side-panel-beside-ai) .dev-thread-exits,
 :is(#ai-screen, #dev-ws-chat) .dev-private-thread .dev-thread-exits { display: inline-flex; }
+/* 10 Dec 2026: OVER THE WORKSHOP A PRIVATE THREAD'S HEAD HAS NO ✕. Where the
+   Workshop's chat is drawn over the Workshop (a phone, a window under
+   1180px), its ✕ and ≡ both went back to the Workshop
+   (features/dev-board/list/beside-chat.tsx), so ≡ is the way back and the ✕
+   and its thin line are not drawn. Beside the list the ✕ stays: there it
+   starts a new chat in the column. */
+#dev-ws-chat[data-ws-chat-over] .dev-private-thread .dev-thread-exits { display: none; }
 .messages-thread-header > :is([data-card-menu], [data-private-thread-menu]) + .dev-thread-exits::before {
   content: "";
   width: 1px;
@@ -33079,7 +33084,8 @@ html:root:not([data-side-strip]) #platform-tabs .platform-tabs-marker { inset: 0
      system column, as #notifications-sheet does, and this rule, equal in weight and later, would undo them. */
   html:root:not([data-side-strip]):not([data-side-corner]) #platform-header { padding-inline-end: 10px; }
   /* The bell is the mock's: 21px at a 1.8 stroke, centred on the same 28px box. The Homeroom mark is 28px, 14px
-     after the bell, its chevron 12px from the screen's edge. */
+     after the bell less the bell's own end margin (H's PHONE BAR, below, keeps the glyph 13.5px from the tile),
+     its chevron 12px from the screen's edge. */
   html:root #platform-header #notifications-btn > svg { width: 21px; height: 21px; }
   html:root #platform-header > .ms-auto { gap: 14px; }
   html:root #platform-header #platform-mark-btn .platform-mark-tile { width: 28px; height: 28px; border-radius: 8px; }
@@ -36268,7 +36274,7 @@ html:root #leaderboard-screen .tc-se-card[data-challenge-state="done"] > span:la
 /* ── PHONE AUDIT (request 7164, points 2 and 5): A FINGER'S REACH AND 16PX BOXES ──
    Under 768px only, in the standard look; nothing here is read on a desktop.
    TAP AREAS. The bar's own controls (Back, the bell, the Homeroom menu) carry .un-touch-target, whose ::after is a
-   44px box, and the bar's 14px gap keeps the bell's box off the menu's, so they needed nothing. A conversation's
+   44px box, and the bell's reach stops 2px short of the menu's box (H's PHONE BAR, below), so they needed nothing. A conversation's
    discs (its members and its actions, and a reply thread's back and close) moved onto its title card with One look,
    where they are 34px with no box beyond the disc: each gets 5px of reach on every side, 44px in all. The card's gap
    is 12px, so two boxes stop 2px short of each other and neither takes its neighbour's taps.
@@ -37162,7 +37168,21 @@ html:root.dark .home-h-band-logo { filter: invert(0.9); }
   }
   html:root:not([data-community-tint]):not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #header-title-name > svg { height: 28px; width: auto; }
   html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header :is(#notifications-btn, #platform-mark-btn) { min-height: 44px; margin-block: -8px; }
-  html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #notifications-btn { min-width: 44px; }
+  /* THE BELL SITS BY THE MENU (10 Dec 2026: "the homeroom button and bell are
+     now too far apart"). The bell has no disc at rest (#2798), so its box is
+     empty space: the 44px box put 11.5px of it on each side of the 21px glyph,
+     and with the group's 14px gap the glyph stood 25.5px from the mark's tile
+     (about 28px to its ink). Its end margin takes the empty part back until
+     the glyph is 13.5px from the tile (about 16px of ink), which leaves the
+     count below 7px clear of the tile at any width, as on a computer (it grows
+     away from the menu). 11.5px was tried: a "12" or "99+" then crowded the
+     tile. The bell's reach still stops 2px short of the menu's box: the 44px
+     box gives up 12px of the gap, and the 28px box (a screen without the tab
+     bar), whose .un-touch-target reach is 8px beyond it, gives up 4px. The
+     tap box keeps its size, and the title gets the width. Logical, so a
+     right-to-left bar mirrors it. */
+  html:root #platform-header #notifications-btn { margin-inline-end: -4px; }
+  html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #notifications-btn { min-width: 44px; margin-inline-end: -12px; }
   /* The bell's count was placed for the 28px desktop box (-top-1 -end-1, 4px
      outside it). The 44px touch target above grows the box around the same
      21px glyph, so the same -4px leaves the count floating 15.5px off the

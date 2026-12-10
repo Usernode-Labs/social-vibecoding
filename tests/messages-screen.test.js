@@ -257,12 +257,14 @@ test('#6148: a linked window loads newer messages as the reader scrolls to its f
   // A window too short to scroll reads its next page without being asked;
   // a hidden one (no height, under a thread on a phone) is not short.
   assert.match(thread, /if \(!el \|\| !el\.clientHeight\) return;\s*if \(needsMoreHistory\(el\)\) maybeLoadNewer\(\);\s*\/\/ eslint-disable-next-line react-hooks\/exhaustive-deps\s*\}, \[snap\.messages, snap\.nextAfter, snap\.loadingOlder\]\);/);
-  // The foot: "Loading…" while a page loads, the retry only after a
-  // failure, and Jump to present, quiet, always.
+  // The foot: "Loading…" while a page loads, and the retry only after a
+  // failure. Jump to present is not a row of words here any more (10 Dec
+  // 2026): Jump to latest stays up for the whole window instead.
   const foot = thread.slice(thread.indexOf('<div className="messages-newer" data-load-newer="">'), thread.indexOf('</div>', thread.indexOf('<div className="messages-newer" data-load-newer="">')));
   assert.ok(foot.length > 0);
   assert.match(foot, /\{snap\.loadingOlder\s*\? <span role="status" className="text-\[13px\] text-zinc-500 dark:text-zinc-400">\{t\('messages:thread\.loadingNewer'\)\}<\/span>\s*: newerFailed\s*\? <button type="button" onClick=\{\(\) => \{ setNewerFailed\(false\); void loadNewer\(\)\.then\(\(ok\) => \{ if \(!ok\) setNewerFailed\(true\); \}\); \}\} className="messages-load-older">\{t\('messages:thread\.loadNewer'\)\}<\/button>\s*: null\}/);
-  assert.match(foot, /<button type="button" className="messages-jump-present" onClick=\{\(\) => \{ pinned\.current = true; jumpToPresent\(\); \}\}>\{t\('messages:thread\.jumpToPresent'\)\}<\/button>/);
+  assert.doesNotMatch(thread, /messages-jump-present|messages:thread\.jumpToPresent/, 'no worded Jump to present');
+  assert.match(thread, /<JumpToLatestButton shown=\{unread\.jump \|\| !!snap\.nextAfter\}/, 'the round one is up for the whole window');
   assert.doesNotMatch(thread, /disabled=\{snap\.loadingOlder\} onClick=\{\(\) => void loadNewer\(\)\}/,
     'no button to press for every page');
   assert.equal(message('messages:thread.loadingNewer'), 'Loading…');
@@ -270,7 +272,7 @@ test('#6148: a linked window loads newer messages as the reader scrolls to its f
   const css = read('public/css/app.css');
   assert.match(css, /\.messages-newer \{ display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 8px 0; \}/,
     'the row keeps its height whatever it holds');
-  assert.match(css, /\.messages-jump-present \{[^}]*color: var\(--text-muted\);[^}]*background: transparent;/, 'muted words on no fill');
+  assert.doesNotMatch(css, /\.messages-jump-present/, 'its style went with it');
   // loadNewer says whether it read a page, as loadOlder does.
   const loadNewer = store.slice(store.indexOf('export async function loadNewer('), store.indexOf('export function jumpToPresent('));
   assert.match(loadNewer, /Promise<boolean>/);
