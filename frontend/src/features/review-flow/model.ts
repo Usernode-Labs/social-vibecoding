@@ -1159,13 +1159,15 @@ export function tileCrop(screen: ReviewScreen, size: number, display?: number, i
  * the largest change at that framing, in screen points: the hole the
  * landing dim leaves around it.
  */
-export function openPlace(screen: ReviewScreen, view: { w: number; h: number }, display?: number): { place: Placement; cut: Box | null } {
+export function openPlace(screen: ReviewScreen, view: { w: number; h: number }, display?: number, strips = true): { place: Placement; cut: Box | null } {
   // Phone review #27 (23 Nov 2026): the slider's caption and switch are on
   // solid strips across its top and foot (compare.tsx CAP_STRIP,
   // FOOT_STRIP), so the screen is always placed in the room between them,
   // not only when its change would have been under the caption or the switch.
-  const CAP = 30;
-  const BOT = 64;
+  // A picture too short to keep them (`strips` false: the card's picture
+  // giving way to a Yes or No panel) is the screen alone, edge to edge.
+  const CAP = strips ? 30 : 0;
+  const BOT = strips ? 64 : 0;
   const focus = changeFocus(screen, 16);
   const max = densityOf(screen, display);
   const big = changeOf(screen);

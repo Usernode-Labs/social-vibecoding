@@ -177,7 +177,7 @@ test('each owed-vote query asks the project\'s take-part rule, and leaves questi
 // ── The project's own Needs you, and the experimental run ──────────────
 
 
-test('the experimental run filters its run and draws the chips under its bar', () => {
+test('the experimental run filters its run and draws the chips as the card\'s first row', () => {
   const SRC = read('frontend/src/features/review-flow/review-flow.tsx');
   assert.match(SRC, /const \[filter, setFilter\] = useState<VoteFilter>\('all'\);/);
   // Each item's kind is the one model of a change's (voteTypeOf).
@@ -186,12 +186,11 @@ test('the experimental run filters its run and draws the chips under its bar', (
   // The press restarts the run at the first change of that kind with no vote
   // or skip yet, so it lands where there is still something to decide.
   assert.match(SRC, /const first = nextRun\.findIndex\(\(it\) => it\.kind !== 'governance' && !passed\[it\.key\]\);/);
-  // Inside the bar, so the folded bar's measurement includes the chips; and
-  // on the end card, so the other kind is one press away.
-  const bar = SRC.slice(SRC.indexOf('className="rf-bar"'), SRC.indexOf('className="rf-desc-wrap"'));
-  assert.match(bar, /<VoteTypeChips tallies=\{tallies\} pressed=\{filter\} onPress=\{pickFilter\} \/>/);
+  // The card's first row, above its top row, so the card's room counts the
+  // chips; and on the end card, so the other kind is one press away.
+  const card = SRC.slice(SRC.indexOf('<div ref={safeRef} className="rf-safe-probe"'), SRC.indexOf('<div className="rf-top" data-rf-top="">'));
+  assert.match(card, /<VoteTypeChips tallies=\{tallies\} pressed=\{filter\} onPress=\{pickFilter\} \/>/);
   assert.match(SRC, /filter !== 'all' \? <VoteTypeChips tallies=\{tallies\} pressed=\{filter\} onPress=\{pickFilter\} \/> : null/);
-  assert.match(read('public/css/app.css'), /\.rf-bar \{ position: relative; z-index: 9; flex: none; display: flex; flex-wrap: wrap;/,
-    'the chips wrap to a row under the title');
-  assert.match(read('public/css/app.css'), /\.rf-bar \.needs-vote-chips \{ flex-basis: 100%; \}/);
+  assert.match(read('public/css/app.css'), /\.rf-page > \.needs-vote-chips \{ flex: none; margin: 0; padding: 0; \}/,
+    'a row of the card, taking its gap and not its own');
 });

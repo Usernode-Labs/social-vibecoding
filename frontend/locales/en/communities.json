@@ -495,9 +495,17 @@
     "text": "Show the screen before the change",
     "description": "Accessible name of the small switch at the foot of the before and after picture (Needs you flow). On: the before screen fills the picture. Off: the after screen."
   },
+  "review.compare.pillBefore": {
+    "text": "Before",
+    "description": "Small label in a pill on the before side of a change's picture in Needs you, naming the screen as it is today."
+  },
+  "review.compare.pillAfter": {
+    "text": "After",
+    "description": "Small label in a pill on the after side of a change's picture in Needs you, naming the screen as it would be if the change goes in."
+  },
   "review.sheet.label": {
     "text": "Your vote",
-    "description": "Accessible name of the vote sheet at the foot of a change's page (Needs you flow)."
+    "description": "Accessible name of the vote at the foot of a change's card (Needs you flow)."
   },
   "review.sheet.more": {
     "text": "More about voting",
@@ -509,11 +517,11 @@
   },
   "review.vote.yes": {
     "text": "Yes",
-    "description": "Button in the vote sheet on a change's page: vote for the change going live."
+    "description": "Button at the foot of a change's card in Needs you: opens a small panel to send a Yes (for the change going live), with an optional line."
   },
   "review.vote.no": {
     "text": "No",
-    "description": "Button in the vote sheet on a change's page: vote against the change. It asks for one line on what would make it a yes."
+    "description": "Button at the foot of a change's card in Needs you: opens a small panel to send a No, with a short answer on what is not working and an optional line."
   },
   "review.vote.approve": {
     "text": "Approve",
@@ -525,7 +533,7 @@
   },
   "review.vote.skip": {
     "text": "Skip",
-    "description": "Button beside the Yes | No pair at the foot of a change's page in Needs you. It moves on to the next change at once without a vote; nothing is recorded and the change keeps waiting in Needs you. After a vote the same place shows Next. One word."
+    "description": "Quiet button after the Yes and No buttons at the foot of a change's card in Needs you. It moves on to the next change at once without a vote; nothing is recorded and the change keeps waiting in Needs you. After a vote the same place shows Next. One word."
   },
   "review.vote.skipLabel": {
     "text": "Skip this change for now",
@@ -533,23 +541,55 @@
   },
   "review.vote.prevLabel": {
     "text": "Go back to the previous change",
-    "description": "Screen-reader name of the round step-back arrow at the left of the Yes | No pair in Needs you. It shows the change seen just before this one; it is greyed out on the first change of a run."
+    "description": "Screen-reader name of the round step-back arrow at the start of the top row of a change's card in Needs you. It shows the change seen just before this one; it is greyed out on the first change of a run."
   },
-  "review.no.placeholder": {
-    "text": "One line for {{name}}",
-    "description": "Placeholder in the optional one-line box under the answers for a No vote's reason. {{name}} is the username of the person who made the change."
+  "review.top.position": {
+    "text": "{{n}} of {{total}}",
+    "description": "In the top row of a change's card in Needs you, after the project's name: where this change is in the run of changes waiting on you. {{n}} is its place, {{total}} how many there are."
   },
-  "review.no.placeholderNoName": {
-    "text": "One line for whoever made it",
-    "description": "Placeholder in the optional one-line box under the answers for a No vote's reason, when the change's maker is not known."
+  "review.panel.yesHead": {
+    "text": "Yes. Anything to add?",
+    "description": "Heading of the small panel that replaces the Yes and No buttons on a change's card in Needs you after tapping Yes, before the Yes is sent. A line can be added; nothing is cast until Send yes."
   },
-  "review.no.send": {
-    "text": "Send",
-    "description": "Button that sends a No vote, with the picked answer as its reason, in the vote sheet on a change's page (Needs you). It is off until an answer is picked."
+  "review.panel.approveHead": {
+    "text": "Approve. Anything to add?",
+    "description": "The same heading as 'Yes. Anything to add?' on a project that is just yours, where Yes is called Approve."
+  },
+  "review.panel.noHead": {
+    "text": "No. What’s not working for you?",
+    "description": "Heading of the small panel that replaces the Yes and No buttons on a change's card in Needs you after tapping No. Four short answers follow, then an optional line and Send no."
+  },
+  "review.panel.dontApproveHead": {
+    "text": "Don’t approve. What’s not working for you?",
+    "description": "The same heading as 'No. What’s not working for you?' on a project that is just yours, where No is called Don’t approve."
+  },
+  "review.panel.sendYes": {
+    "text": "Send yes",
+    "description": "Button in the Yes panel on a change's card in Needs you: casts the Yes vote, with the optional line when one was written."
+  },
+  "review.panel.sendNo": {
+    "text": "Send no",
+    "description": "Button in the No panel on a change's card in Needs you: casts the No vote with the picked answer and the optional line. Off until an answer is picked."
+  },
+  "review.panel.sendApprove": {
+    "text": "Approve",
+    "description": "The Send button of the Yes panel on a project that is just yours: approves the change, with the optional line."
+  },
+  "review.panel.sendDontApprove": {
+    "text": "Don’t approve",
+    "description": "The Send button of the No panel on a project that is just yours: sends the 'don't approve' answer with the picked reason."
+  },
+  "review.note.placeholder": {
+    "text": "One line for {{name}} (optional)",
+    "description": "Placeholder (and screen-reader name) of the one-line box in the Yes and No panels on a change's card in Needs you. {{name}} is the username of the person who made the change."
+  },
+  "review.note.placeholderNoName": {
+    "text": "One line for whoever made it (optional)",
+    "description": "The same one-line box's placeholder when the change's author is not known."
   },
   "review.reason.add": {
     "text": "Add a reason",
-    "description": "Quiet link above the vote buttons after someone voted No on a change (Needs you flow). It opens the sheet that asks why."
+    "description": "Quiet link above the vote buttons after someone voted No on a change elsewhere (Needs you). It opens the panel that asks why."
   },
   "review.reason.label": {
     "text": "Your reason, optional",
@@ -558,10 +598,6 @@
   "review.reason.share": {
     "text": "Share",
     "description": "Button inside the one-line reason field: sends the reason with the No vote (Needs you flow)."
-  },
-  "review.why.title": {
-    "text": "What’s not working for you?",
-    "description": "Heading of the sheet that asks why someone is voting No on a change (Needs you flow)."
   },
   "review.why.notWorking": {
     "text": "It does not work",
@@ -578,10 +614,6 @@
   "review.why.other": {
     "text": "Something else",
     "description": "Answer someone can pick as the reason for a No vote when none of the other answers fits; the optional line is where they say more."
-  },
-  "review.why.detailLabel": {
-    "text": "Add more, if you like.",
-    "description": "Label over the optional one-line box under the answers for a No vote's reason."
   },
   "review.why.withDetail": {
     "text": "{{choice}}: {{detail}}",
@@ -601,19 +633,19 @@
   },
   "review.desc.show": {
     "text": "What this change does",
-    "description": "Accessible name of the ⌄ button beside the change's title at the top of Needs you flow: drops the change's full description over the page."
+    "description": "Accessible name of the round ⌄ button at the end of the top row of a change's card in Needs you (also said on the two-line summary): grows the summary, in place, into the change's full description, with who made it and ways to look closer."
   },
   "review.desc.hide": {
     "text": "Hide what this change does",
-    "description": "Accessible name of the same button while the change's full description is open (Needs you flow): folds it away."
+    "description": "Accessible name of the same button while the change's full description is open (Needs you): folds it back to two lines."
   },
   "review.desc.by": {
     "text": "Made by {{name}}",
-    "description": "Small line under a change's description in the card that opens from the bar of Needs you. {{name}} is the person who made the change."
+    "description": "Small line under a change's full description in Needs you, when it is open. {{name}} is the person who made the change."
   },
   "review.help.label": {
     "text": "Help with this change",
-    "description": "Screen-reader name of the help rows (Ask privately, Discussion, Try it) at the foot of the card that opens from the bar of Needs you."
+    "description": "Screen-reader name of the ways to look closer at a change (Try it, Discussion, Ask privately, its page) under its full description in Needs you."
   },
   "review.help.ask": {
     "text": "Ask privately",
@@ -627,9 +659,9 @@
     "text": "Try it",
     "description": "Help row in the card that opens from the bar of Needs you. Opens a live copy of the app with this change, when one is running."
   },
-  "review.back.label": {
-    "text": "Back to {{place}}",
-    "description": "Accessible name of the back control at the top of Needs you flow. {{place}} is the place it goes back to: Home, or the project's name."
+  "review.help.open": {
+    "text": "Open the change",
+    "description": "Chip under a change's full description in Needs you that opens the change's own page."
   },
   "review.said.nextShort": {
     "text": "Next",

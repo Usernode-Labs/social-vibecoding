@@ -47,8 +47,8 @@ const WIP_HIDES = [
   // you's own page (#needs) draws it the same (2 Dec 2026). Its dim
   // stays, unseen, until a sheet is up on the change, when it dims the side card as the scrim does the change (24 Nov 2026).
   'html:root :is(#dev-workshop, #workshop-screen) .rf-page-wrap[data-rf-beside] .rf-bar-toggle',
-  // And the short claim over the picture: the full text is beside it, so it is said once, and Needs you's own page (#needs) draws it the same (2 Dec 2026).
-  'html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-page-wrap[data-rf-beside] .rf-claim-row',
+  // (The short claim over the picture beside it is not drawn at all now: the card leaves its summary out when the
+  // full text is at its side, Dec 2026.)
   // Messages' empty pane holds the guide from 768px: its own heading and line give way to the guide's.
   'html:root .messages-layout.messages-list-page > .messages-thread-pane.messages-no-selection > :is(h2, p)',
   // (24 Nov 2026: the Workshop's four figure cards, and the dot they hid, went with its front page: the path's stops say it.)

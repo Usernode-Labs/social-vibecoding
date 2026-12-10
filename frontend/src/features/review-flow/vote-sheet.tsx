@@ -1,37 +1,46 @@
 /**
- * The change page's vote, at its foot above the tab bar.
+ * The change card's vote, pinned at its foot.
  *
- * At rest it is part of the page, not a sheet over it: one pair, Yes | No,
- * and Skip beside it. The row never moves. A round arrow at its start
- * (#6919) brings back the change shown just before this one; on the first
- * change of a run it is there, greyed out. A tap on Yes counts at once; the
- * pair shows the choice (a filled thumb under it, with its mark), and Skip's
- * place becomes Next change, or Done on the last one. A tap on the other
- * answer changes the vote; a tap on your own answer takes it back (the server
- * takes a vote back while voting is open, DELETE /api/sessions/:id/vote
- * through `AppView.retractVote`).
+ * At rest it is a row on the card, never a sheet over it: Yes, filled, the
+ * card's main action; No, plain and bordered, the same width; then Skip as
+ * quiet words. On a project that is just yours the two say Approve and Don't
+ * approve, in the same shapes.
  *
- * A No asks why before it is cast: tapping No raises a sheet with four short
- * answers and the optional one-line box, and Send counts the No with the
- * answer (and the line, when one is written) as its reason. Closing the sheet
- * counts nothing, and a Yes already cast stays. On a No cast elsewhere,
- * "Add a reason" opens the same sheet.
+ * Nothing is cast on the first tap (agreed redesign, Dec 2026). Yes or No
+ * turns the row, in place, into a small panel on the card: no sheet, no dim,
+ * nothing over the picture, which only gives up the room the panel takes.
+ *
+ * - Yes: "Yes. Anything to add?", Cancel at its end, one optional line for
+ *   whoever made it, and Send yes. Send casts the Yes with the line as its
+ *   reason, the way the change page's vote sends its added line
+ *   (dev-board/card/dev-card.tsx `send(spec, trimmed || null)`): one
+ *   `AppView.castVote` with `reason`, so the server keeps it beside the vote.
+ * - No: "No. What's not working for you?", the four short answers (one is
+ *   picked), the same optional line and Send no. The No is sent only with an
+ *   answer, which leads its reason ("It does not work: …"), as on the change
+ *   page.
+ *
+ * Cancel puts the row back with nothing cast. Once a vote is in, the row
+ * shows it: your answer carries its mark, a tap on it takes the vote back
+ * (DELETE /api/sessions/:id/vote through `AppView.retractVote`), a tap on the
+ * other answer opens that answer's panel, and Skip's place becomes Next
+ * change, or Done on the last one, with how many still wait.
  *
  * Skip is not an answer: it turns the page. The next change slides in at
  * once, nothing is recorded, and the change keeps waiting in Needs you.
- * Help (Ask privately, Discussion, Try it) is in the bar's ⌄ card, under the
- * change in full; each opens here as a sheet over the page. Next carries how
- * many changes are still waiting after this one, as a quieter figure after
- * the word: the Communities tab's badge, said where you press to go on.
+ *
+ * Help (Ask privately, Discussion, Try it) is opened from the card's details
+ * (⌄); each is a sheet over the card, with the card dimmed under it. The row
+ * stays where it is under the dim, so nothing moves when the sheet goes.
  *
  * Votes go through the platform's own `AppView.castVote`, with the approval
  * epoch the server checks, so every other screen hears about them the usual
  * way.
  */
 
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 
-import { CheckIcon, ChevronLeftIcon, SparklesIcon, StepBackIcon, XIcon } from '@/components/ui/icons';
+import { CheckIcon, ChevronLeftIcon, SparklesIcon, XIcon } from '@/components/ui/icons';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 import { useMessages } from '../../lib/i18n/react';
@@ -74,76 +83,98 @@ function ThreadTalk({ item }: { item: ReviewItem }): ReactNode {
   return <FeedThread slug={item.app.slug} type={anchor.type} refId={anchor.ref} canPost />;
 }
 
-export type SheetState = 'ask' | 'voted' | 'reason' | 'askq' | 'talk' | 'try';
+/**
+ * Where the vote is: at rest ('ask', or 'voted' once a vote is in), one of
+ * the two panels on the card ('yes', or 'reason' for a No), or a help sheet
+ * over the card.
+ */
+export type SheetState = 'ask' | 'voted' | 'yes' | 'reason' | 'askq' | 'talk' | 'try';
 export type Vote = 'yes' | 'no';
 
-/** The longest line a No may carry (the server's VOTE_REASON_MAX). */
+/** The longest line a vote may carry (the server's VOTE_REASON_MAX). */
 export const NO_LINE_MAX = 280;
 
 /** The answers a No picks from; "Something else" takes the same optional line. */
 export type NoChoice = 'notWorking' | 'approach' | 'notNeeded' | 'other';
 
-/** Whether the sheet covers the page (everything but the vote row's own states). */
+/** Whether a help sheet is up over the card, dimming it. */
 export function sheetOpen(state: SheetState): boolean {
-  return state !== 'ask' && state !== 'voted';
+  return state === 'askq' || state === 'talk' || state === 'try';
+}
+
+/** Whether the row has become a Yes or No panel on the card (no dim). */
+export function panelOpen(state: SheetState): boolean {
+  return state === 'yes' || state === 'reason';
 }
 
 const Icon = {
   check: <CheckIcon aria-hidden="true" width={18} height={18} strokeWidth="2.4" />,
   x: <XIcon aria-hidden="true" width={16} height={16} strokeWidth="2.4" />,
   back: <ChevronLeftIcon aria-hidden="true" width={22} height={22} strokeWidth="2.2" />,
-  // S4: the previous change is a step back through the run, not a Back.
-  prev: <StepBackIcon aria-hidden="true" width={22} height={22} strokeWidth="2.2" />,
   spark: <SparklesIcon aria-hidden="true" width={20} height={20} />,
 };
 
 type AskMsg = { who: 'you' | 'ai'; text: string; pending?: boolean };
 
-export function VoteSheet({ item, vote, state, setState, onVote, onUndo, onNext, hasNext, maxHeight, left = 0, onSkip, onPrev, hasPrev = false }: {
+export function VoteSheet({ item, vote, state, setState, onVote, onUndo, onNext, hasNext, maxHeight, left = 0, onSkip }: {
   item: ReviewItem;
   vote: Vote | null;
   state: SheetState;
   setState: (s: SheetState) => void;
-  /** Cast a vote; resolves once the server has it (false: it did not take). */
+  /** Cast a vote with its line, if any; resolves once the server has it (false: it did not take). */
   onVote: (vote: Vote, reason?: string) => Promise<boolean>;
   onUndo: () => Promise<boolean>;
   /** Next change, or Done on the last one: the flow decides where it goes. */
   onNext: () => void;
   hasNext: boolean;
+  /** The tallest a help sheet may be: the card's own room, less a little. */
   maxHeight: number;
   /** How many changes still wait after this one (Next's number). */
   left?: number;
   /** Turn the page: on to the next change, or the end, with nothing recorded. */
   onSkip: () => void;
-  /** #6919: back to the change shown just before this one, in this run. */
-  onPrev?: () => void;
-  /** Whether there is such a change; without one the arrow is greyed out. */
-  hasPrev?: boolean;
 }) {
   const t = useMessages('communities');
-  const ref = useRef<HTMLElement>(null);
+  const restRef = useRef<HTMLElement>(null);
+  const overRef = useRef<HTMLElement>(null);
   const [height, setHeight] = useState<number | null>(null);
   const [line, setLine] = useState('');
   // The answer a No picks from the reason list; the No is only sent with one.
   const [choice, setChoice] = useState<NoChoice | null>(null);
-  // The reason sent with this change's No, shown where it was written.
+  // The line sent with this change's vote, shown above the row.
   const [shared, setShared] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [asks, setAsks] = useState<AskMsg[]>([]);
-  // #6098: bumped once a No with its reason has gone, so the pair takes focus
-  // back after the sheet has redrawn on that vote.
-  const [refocus, setRefocus] = useState(0);
+  // #6098: where focus goes once the row is drawn again: the answer just
+  // sent, or the one whose panel was cancelled.
+  const [refocus, setRefocus] = useState<{ to: Vote; n: number } | null>(null);
+  const headId = useId();
+  const lineRef = useRef<HTMLInputElement>(null);
+  // The change on show, so an answer that comes back late is not drawn on the next one.
+  const keyRef = useRef(item.key);
+  keyRef.current = item.key;
 
   // A new change starts with an empty line, no answer and no questions.
   useEffect(() => { setLine(''); setChoice(null); setShared(null); setAsks([]); }, [item.key]);
 
-  // #6098: the reason sheet's Send unmounts with the vote, which would drop
-  // focus to the page. It comes back to No as the cause of the sheet, so the
-  // next Tab carries on from the answer just given.
+  // #6098: a panel's Send or Cancel unmounts it, which would drop focus to
+  // the page. It comes back to the answer it was about, so the next Tab
+  // carries on from there.
   useEffect(() => {
     if (!refocus) return;
-    ref.current?.querySelector<HTMLElement>('[data-rf-vote="no"]')?.focus({ preventScroll: true });
+    restRef.current?.querySelector<HTMLElement>(`[data-rf-vote="${refocus.to}"]`)?.focus({ preventScroll: true });
   }, [refocus]);
+
+  // A panel opens on its first thing to do: the line for a Yes, the answers
+  // for a No (the picked one, else the first, as the strip's tab stop).
+  useEffect(() => {
+    if (state === 'yes') lineRef.current?.focus({ preventScroll: true });
+    else if (state === 'reason') {
+      const root = restRef.current;
+      (root?.querySelector<HTMLElement>('[data-rf-why-choice][aria-checked="true"]')
+        || root?.querySelector<HTMLElement>('[data-rf-why-choice]'))?.focus({ preventScroll: true });
+    }
+  }, [state]);
 
   const whyChoices: { key: NoChoice; text: string }[] = [
     { key: 'notWorking', text: t('communities:review.why.notWorking') },
@@ -156,11 +187,11 @@ export function VoteSheet({ item, vote, state, setState, onVote, onUndo, onNext,
   const whyValues = whyChoices.map((c) => c.key);
   // The whole reason stays within the server's limit: the line gets what the
   // answer and its ": " leave.
-  const lineMax = choice ? Math.max(0, NO_LINE_MAX - choiceText.length - 2) : NO_LINE_MAX;
+  const lineMax = state === 'reason' && choice ? Math.max(0, NO_LINE_MAX - choiceText.length - 2) : NO_LINE_MAX;
 
-  // The sheet grows and shrinks to what it holds, animated (app.css .rf-sheet).
+  // A help sheet grows and shrinks to what it holds, animated (app.css .rf-sheet-over).
   useLayoutEffect(() => {
-    const el = ref.current;
+    const el = overRef.current;
     if (!el) return;
     const inner = el.firstElementChild as HTMLElement | null;
     if (!inner) return;
@@ -215,64 +246,176 @@ export function VoteSheet({ item, vote, state, setState, onVote, onUndo, onNext,
       if (await onUndo()) { setShared(null); setLine(''); setChoice(null); }
     } finally { setBusy(false); }
   };
-  // Your own answer again takes the vote back; the other one changes it. A
-  // No asks why first: the vote is cast only when the reason sheet is sent.
+  const rest = vote ? 'voted' : 'ask';
+  // A panel for an answer: empty, with nothing picked.
+  const ask = (v: Vote) => {
+    setChoice(null);
+    setLine('');
+    setState(v === 'yes' ? 'yes' : 'reason');
+  };
+  // Your own answer again takes the vote back; the other one opens its
+  // panel. Nothing is cast until the panel is sent.
   const tap = (v: Vote) => {
     // #6098: `aria-disabled` (below) keeps the button focusable while a vote
     // is on its way, so the press itself has to be refused here.
     if (busy) return;
     if (vote === v) { void undo(); return; }
-    if (v === 'yes') { setShared(null); void cast(v); return; }
-    setChoice(null);
-    setLine('');
-    setState('reason');
+    ask(v);
   };
-  const shareReason = async () => {
-    if (!choice) return;
+  const cancel = () => {
+    const from: Vote = state === 'yes' ? 'yes' : 'no';
+    setState(rest);
+    setRefocus((r) => ({ to: from, n: (r ? r.n : 0) + 1 }));
+  };
+  // A vote the server did not take puts its panel back as it was, the line
+  // and the answer still in it, so nothing written is lost.
+  const sent = (ok: boolean, v: Vote, text: string | null, from: SheetState, key: string) => {
+    if (keyRef.current !== key) return;
+    if (!ok) { setState(from); return; }
+    setShared(text);
+    setRefocus((r) => ({ to: v, n: (r ? r.n : 0) + 1 }));
+  };
+  const send = async () => {
     const detail = line.replace(/\s+/g, ' ').trim();
+    const from = state;
+    const key = item.key;
+    if (state === 'yes') {
+      // A Yes carries its line, when one is written, as the change page's does.
+      sent(await cast('yes', detail || undefined), 'yes', detail || null, from, key);
+      return;
+    }
+    if (!choice) return;
     const text = (detail
       ? t('communities:review.why.withDetail', { choice: choiceText, detail })
       : choiceText).slice(0, NO_LINE_MAX);
-    if (await cast('no', text)) { setShared(text); setRefocus((n) => n + 1); }
+    sent(await cast('no', text), 'no', text, from, key);
   };
-  const rest = vote ? 'voted' : 'ask';
+  // Escape inside a panel cancels it (the run's own Escape leaves the run).
+  const panelKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Escape') return;
+    e.stopPropagation();
+    e.nativeEvent.stopImmediatePropagation();
+    cancel();
+  };
 
-  const grab = (
-    <button
-      type="button"
-      className="rf-grab"
-      aria-label={t('communities:review.sheet.close')}
-      onClick={() => setState(rest)}
-    ><span /></button>
-  );
-  const pair = () => (
-    <div className="rf-pair" role="radiogroup" aria-label={t('communities:review.sheet.label')} data-rf-voted={vote || undefined}>
-      <span className="rf-pair-thumb" aria-hidden="true" />
-      <button type="button" role="radio" aria-checked={vote === 'yes'} className="rf-pair-btn" data-rf-vote="yes" aria-disabled={busy || undefined} onClick={() => tap('yes')}>
-        <span className="rf-pair-mark">{Icon.check}</span>
-        <span>{item.approve ? t('communities:review.vote.approve') : t('communities:review.vote.yes')}</span>
-      </button>
-      <span className="rf-pair-div" aria-hidden="true" />
-      <button type="button" role="radio" aria-checked={vote === 'no'} className="rf-pair-btn" data-rf-vote="no" aria-disabled={busy || undefined} onClick={() => tap('no')}>
-        <span className="rf-pair-mark">{Icon.x}</span>
-        <span>{item.approve ? t('communities:review.vote.dontApprove') : t('communities:review.vote.no')}</span>
-      </button>
-    </div>
-  );
-  // A help sheet's head: its back arrow closes it, back to the page.
+  const yesWord = item.approve ? t('communities:review.vote.approve') : t('communities:review.vote.yes');
+  const noWord = item.approve ? t('communities:review.vote.dontApprove') : t('communities:review.vote.no');
+  const placeholder = item.author
+    ? t('communities:review.note.placeholder', { name: item.author })
+    : t('communities:review.note.placeholderNoName');
+  const href = item.app ? changeHref(item.app.slug, item.id, item.number) : '';
+
+  let restBody: ReactNode;
+  if (panelOpen(state)) {
+    const yes = state === 'yes';
+    const head = yes
+      ? (item.approve ? t('communities:review.panel.approveHead') : t('communities:review.panel.yesHead'))
+      : (item.approve ? t('communities:review.panel.dontApproveHead') : t('communities:review.panel.noHead'));
+    const sendWord = yes
+      ? (item.approve ? t('communities:review.panel.sendApprove') : t('communities:review.panel.sendYes'))
+      : (item.approve ? t('communities:review.panel.sendDontApprove') : t('communities:review.panel.sendNo'));
+    restBody = (
+      // The row, turned into its answer's panel in the same place.
+      <div className="rf-panel" role="group" aria-labelledby={headId} data-rf-panel={yes ? 'yes' : 'no'} onKeyDown={panelKey}>
+        <div className="rf-panel-head">
+          <h3 className="rf-panel-title" id={headId}>{head}</h3>
+          <button type="button" className="rf-panel-cancel" data-rf-cancel="" onClick={cancel}>{t('core:common.cancel')}</button>
+        </div>
+        {yes ? null : (
+          // The shared strip's radio kind in the chip look (@/components/ui/tabs.tsx):
+          // one tab stop, and the arrow keys pick. The four answers wrap rather
+          // than scroll, so none is ever out of sight.
+          <Tabs kind="radio" look="chip" values={whyValues} value={choice || ''} onValueChange={(next) => setChoice(next as NoChoice)}>
+            <TabsList className="rf-why-chips flex-wrap overflow-visible" aria-label={head}>
+              {whyChoices.map((c) => (
+                <TabsTrigger key={c.key} value={c.key} data-rf-why-choice={c.key}>{c.text}</TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        )}
+        <form className="rf-panel-form" onSubmit={(e: FormEvent) => { e.preventDefault(); void send(); }}>
+          <input
+            ref={lineRef}
+            className="rf-panel-line"
+            aria-label={placeholder}
+            placeholder={placeholder}
+            maxLength={lineMax}
+            value={line}
+            onChange={(e) => setLine(e.target.value)}
+            data-rf-line=""
+          />
+          <button
+            type="submit"
+            className="rf-panel-send"
+            data-rf-send={yes ? 'yes' : 'no'}
+            // A No goes with one of its answers; a Yes needs nothing more.
+            disabled={busy || (!yes && !choice)}
+          >{sendWord}</button>
+        </form>
+      </div>
+    );
+  } else {
+    // At rest: the row on the card. A line sent with the vote shows above it;
+    // a No cast elsewhere, with no known line, offers to add one.
+    let why: ReactNode = null;
+    if (vote && shared) {
+      why = <span className="rf-why-said" data-rf-why-said="">&ldquo;{shared}&rdquo;</span>;
+    } else if (vote === 'no') {
+      why = (
+        <button type="button" className="rf-why-add" data-rf-why="" onClick={() => ask('no')}>
+          {t('communities:review.reason.add')}
+        </button>
+      );
+    }
+    restBody = (
+      <div className="rf-vote">
+        {why ? <div className="rf-why">{why}</div> : null}
+        <div className="rf-vrow">
+          <div className="rf-choice" role="group" aria-label={t('communities:review.sheet.label')} data-rf-voted={vote || undefined}>
+            <button type="button" className="rf-vote-btn rf-vote-yes" aria-pressed={vote === 'yes'} data-rf-vote="yes" aria-disabled={busy || undefined} onClick={() => tap('yes')}>
+              {vote === 'yes' ? <span className="rf-vote-mark">{Icon.check}</span> : null}
+              <span>{yesWord}</span>
+            </button>
+            <button type="button" className="rf-vote-btn rf-vote-no" aria-pressed={vote === 'no'} data-rf-vote="no" aria-disabled={busy || undefined} onClick={() => tap('no')}>
+              {vote === 'no' ? <span className="rf-vote-mark">{Icon.x}</span> : null}
+              <span>{noWord}</span>
+            </button>
+          </div>
+          <button
+            type="button"
+            className="rf-morph"
+            data-rf-morph={vote ? 'next' : 'skip'}
+            data-rf-next={vote ? '' : undefined}
+            data-rf-skip={vote ? undefined : ''}
+            aria-label={vote ? (hasNext ? t('communities:review.said.nextLeft', { count: left }) : t('communities:review.said.done')) : t('communities:review.vote.skipLabel')}
+            onClick={vote ? onNext : onSkip}
+          >
+            {vote ? (
+              <span className="rf-morph-in" aria-hidden="true">
+                <span>{hasNext ? t('communities:review.said.nextShort') : t('communities:review.said.done')}</span>
+                {hasNext && left > 0 ? <span className="rf-count" data-rf-count="" aria-hidden="true">{capCount(left)}</span> : null}
+              </span>
+            ) : <span className="rf-morph-in" aria-hidden="true">{t('communities:review.vote.skip')}</span>}
+          </button>
+        </div>
+        <p className="sr-only" role="status" data-rf-said={vote || undefined}>
+          {vote === 'yes' ? t('communities:review.said.yes') : vote === 'no' ? t('communities:review.said.no') : ''}
+        </p>
+      </div>
+    );
+  }
+
+  // A help sheet's head: its back arrow closes it, back to the card.
   const sub = (title: string) => (
     <div className="rf-sub">
       <button type="button" aria-label={t('communities:review.sheet.close')} onClick={() => setState(rest)}>{Icon.back}</button>
       <h2>{title}</h2>
     </div>
   );
-  const href = item.app ? changeHref(item.app.slug, item.id, item.number) : '';
-
-  let body: ReactNode;
+  let over: ReactNode = null;
   if (state === 'askq') {
-    body = (
+    over = (
       <>
-        {pair()}
         {sub(t('communities:review.help.ask'))}
         <div className="rf-body">
           <p className="rf-note">{t('communities:review.ask.inAiNote')}</p>
@@ -287,9 +430,8 @@ export function VoteSheet({ item, vote, state, setState, onVote, onUndo, onNext,
       </>
     );
   } else if (state === 'talk') {
-    body = (
+    over = (
       <>
-        {pair()}
         {sub(t('communities:review.help.talk'))}
         <div className="rf-body rf-thread">
           <ThreadTalk item={item} />
@@ -297,9 +439,8 @@ export function VoteSheet({ item, vote, state, setState, onVote, onUndo, onNext,
       </>
     );
   } else if (state === 'try') {
-    body = (
+    over = (
       <>
-        {pair()}
         {sub(t('communities:review.help.try'))}
         <div className="rf-body">
           {item.stagingUrl ? (
@@ -321,98 +462,33 @@ export function VoteSheet({ item, vote, state, setState, onVote, onUndo, onNext,
         </div>
       </>
     );
-  } else if (state === 'reason') {
-    // A No asks why before it is cast: four short answers, then the optional
-    // line. Send stays off until an answer is picked; closing counts nothing.
-    body = (
-      <>
-        <h2 className="rf-why-head">{t('communities:review.why.title')}</h2>
-        {/* The shared strip's radio kind in the chip look (@/components/ui/tabs.tsx):
-            one tab stop, and the arrow keys pick. The four answers wrap rather
-            than scroll, so none is ever out of sight. */}
-        <Tabs kind="radio" look="chip" values={whyValues} value={choice || ''} onValueChange={(next) => setChoice(next as NoChoice)}>
-          <TabsList className="flex-wrap overflow-visible" aria-label={t('communities:review.why.title')}>
-            {whyChoices.map((c) => (
-              <TabsTrigger key={c.key} value={c.key} data-rf-why-choice={c.key}>{c.text}</TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-        <p className="rf-line">{t('communities:review.why.detailLabel')}</p>
-        <form className="rf-ask-form" onSubmit={(e: FormEvent) => { e.preventDefault(); void shareReason(); }}>
-          <input
-            aria-label={t('communities:review.why.detailLabel')}
-            placeholder={item.author ? t('communities:review.no.placeholder', { name: item.author }) : t('communities:review.no.placeholderNoName')}
-            maxLength={lineMax}
-            value={line}
-            onChange={(e) => setLine(e.target.value)}
-          />
-          <button type="submit" className="rf-go" disabled={!choice || busy}>{t('communities:review.no.send')}</button>
-        </form>
-      </>
-    );
-  } else {
-    // At rest: the row on the page. The room above it is kept for a No's
-    // reason, so nothing moves when one appears.
-    let why: ReactNode = null;
-    if (vote === 'no' && shared) {
-      why = <span className="rf-why-said" data-rf-why-said="">&ldquo;{shared}&rdquo;</span>;
-    } else if (vote === 'no') {
-      // A No cast elsewhere has no known line; this opens the same sheet.
-      why = (
-        <button type="button" className="rf-why-add" data-rf-why="" onClick={() => { setChoice(null); setLine(''); setState('reason'); }}>
-          {t('communities:review.reason.add')}
-        </button>
-      );
-    }
-    body = (
-      <div className="rf-vote">
-        <div className={why ? 'rf-why' : 'rf-why rf-why-off'}>{why}</div>
-        <div className="rf-vrow">
-          <button
-            type="button"
-            className="rf-prev"
-            data-rf-prev=""
-            disabled={!hasPrev}
-            aria-label={t('communities:review.vote.prevLabel')}
-            onClick={onPrev}
-          >{Icon.prev}</button>
-          {pair()}
-          <button
-            type="button"
-            className="rf-morph"
-            data-rf-morph={vote ? 'next' : 'skip'}
-            data-rf-next={vote ? '' : undefined}
-            data-rf-skip={vote ? undefined : ''}
-            aria-label={vote ? (hasNext ? t('communities:review.said.nextLeft', { count: left }) : t('communities:review.said.done')) : t('communities:review.vote.skipLabel')}
-            onClick={vote ? onNext : onSkip}
-          >
-            <span className="rf-morph-in rf-morph-skip" aria-hidden="true">{t('communities:review.vote.skip')}</span>
-            <span className="rf-morph-in rf-morph-next" aria-hidden="true">
-              <span>{hasNext ? t('communities:review.said.nextShort') : t('communities:review.said.done')}</span>
-              {hasNext && left > 0 ? <span className="rf-count" data-rf-count="" aria-hidden="true">{capCount(left)}</span> : null}
-            </span>
-          </button>
-        </div>
-        <p className="sr-only" role="status" data-rf-said={vote || undefined}>
-          {vote === 'yes' ? t('communities:review.said.yes') : vote === 'no' ? t('communities:review.said.no') : ''}
-        </p>
-      </div>
-    );
   }
 
-  const open = sheetOpen(state);
   return (
-    <section
-      ref={ref}
-      className={open ? 'rf-sheet' : 'rf-sheet rf-sheet-rest'}
-      aria-label={t('communities:review.sheet.label')}
-      style={height == null ? undefined : { height }}
-      data-rf-sheet={state}
-    >
-      <div className="rf-sheet-inner">
-        {open ? grab : null}
-        {body}
-      </div>
-    </section>
+    <>
+      <section
+        ref={restRef}
+        className="rf-sheet rf-sheet-rest"
+        aria-label={t('communities:review.sheet.label')}
+        data-rf-sheet={panelOpen(state) ? state : rest}
+        inert={sheetOpen(state) || undefined}
+      >
+        <div className="rf-sheet-inner">{restBody}</div>
+      </section>
+      {over ? (
+        <section
+          ref={overRef}
+          className="rf-sheet rf-sheet-over"
+          aria-label={t('communities:review.sheet.label')}
+          style={height == null ? { maxHeight } : { height, maxHeight }}
+          data-rf-sheet={state}
+        >
+          <div className="rf-sheet-inner">
+            <button type="button" className="rf-grab" aria-label={t('communities:review.sheet.close')} onClick={() => setState(rest)}><span /></button>
+            {over}
+          </div>
+        </section>
+      ) : null}
+    </>
   );
 }
