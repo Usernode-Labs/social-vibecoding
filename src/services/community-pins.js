@@ -9,8 +9,9 @@
 // a community drops its pin, and pinning one you are not in is answered
 // `join_required`, which the client's fetch wrapper turns into a Join prompt
 // and a retry (frontend/src/lib/join-required.ts). Ten at most, in the order
-// they were pinned. Each change runs under a lock on the person's own row,
-// so two tabs pinning at once cannot pass the cap between them.
+// they were pinned until one is moved up or down. Each change runs under a
+// lock on the person's own row, so two tabs pinning at once cannot pass the
+// cap between them.
 
 const appAccess = require('./app-access');
 
@@ -112,6 +113,42 @@ function unpin(pool, user, slug) {
 }
 
 /**
+ * Move a pin one place up or down the sidebar, swapping it with the pin
+ * beside it as the sidebar draws them (a pin to a project the person has
+ * blocked is not drawn, so it is stepped over). The order is then written
+ * back as 0..n-1, which also settles any tie older rows left. Moving the
+ * first one up, the last one down or one that is not pinned changes
+ * nothing. Throws 400 for any other direction. Returns the pins.
+ */
+function move(pool, user, slug, direction) {
+  if (direction !== 'up' && direction !== 'down') fail(400, { error: 'Say up or down.', code: 'bad_direction' });
+  return locked(pool, user, async (db) => {
+    const { rows } = await db.query(
+      `SELECT p.community_id,
+              EXISTS (SELECT 1 FROM apps a WHERE a.community_id = p.community_id AND a.slug = $2) AS target,
+              EXISTS (SELECT 1 FROM apps a JOIN user_app_blocks b ON b.app_id = a.id AND b.user_id = p.user_id
+                       WHERE a.community_id = p.community_id) AS blocked
+         FROM community_pins p
+        WHERE p.user_id = $1
+        ORDER BY p.position, p.pinned_at, p.community_id`,
+      [user.id, slug]
+    );
+    const shown = rows.map((r, i) => (r.blocked ? -1 : i)).filter((i) => i >= 0);
+    const at = shown.findIndex((i) => rows[i].target);
+    const to = at + (direction === 'up' ? -1 : 1);
+    if (at < 0 || to < 0 || to >= shown.length) return;
+    const order = rows.map((r) => r.community_id);
+    [order[shown[at]], order[shown[to]]] = [order[shown[to]], order[shown[at]]];
+    await db.query(
+      `UPDATE community_pins p SET position = o.n - 1
+         FROM unnest($2::int[]) WITH ORDINALITY AS o(community_id, n)
+        WHERE p.user_id = $1 AND p.community_id = o.community_id`,
+      [user.id, order]
+    );
+  });
+}
+
+/**
  * Take in the pins a device kept before they were the account's, in its
  * order, after any the account has: the ones it may pin, while there is
  * room. A community it is not in, or cannot see, is skipped without a word,
@@ -132,4 +169,4 @@ function importPins(pool, user, slugs) {
   });
 }
 
-module.exports = { PINS_MAX, list, pin, unpin, importPins };
+module.exports = { PINS_MAX, list, pin, unpin, move, importPins };
