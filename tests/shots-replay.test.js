@@ -35,9 +35,12 @@ test('reads only the plain step shapes', () => {
   assert.deepEqual(parseStep('Scroll to "Plans, pricing and billing", about halfway'), { action: 'scroll', text: 'Plans, pricing and billing' });
   assert.deepEqual(parseStep('Scroll to Recently live'), { action: 'scroll', text: 'Recently live' });
   assert.deepEqual(parseStep('Look at the header'), { action: 'look', text: 'header' });
-  // Words that place a thing, or say more than a name, are not read.
+  // A place after a name the screen writes is dropped: only one visible
+  // Save may answer, or the step fails and the model takes the change.
+  assert.deepEqual(parseStep('Click Save in the dialog'), { action: 'click', name: 'Save' });
+  // Words that place a thing described in lower case, or say more than a
+  // name, are not read.
   for (const step of [
-    'Click Save in the dialog',
     'Open the ⋯ menu on the first row',
     'Click Approve, then Confirm',
     'Sign in as the admin',
@@ -579,4 +582,44 @@ test('a pass follows the new step shapes, and a side that fails stops the other 
   assert.deepEqual(out.reasons, { navigation: 1 });
   assert.ok(Date.now() - started < 1_500, `took ${Date.now() - started} ms`);
   assert.equal(control.saved.length, 0);
+});
+
+test('a name with its place, a condition before it, or a second action after it is read', () => {
+  const { parseStep, restatesStart, splitThen, planStory } = replayer;
+  // Read off the steps declared on 9 Dec 2026, after the first widening.
+  assert.deepEqual(parseStep('Click the Eraser button in the drawing bar'), { action: 'click', name: 'Eraser', role: 'button' });
+  assert.deepEqual(parseStep('Tap the Sudah tidak ada chip at the start of the filter row'), { action: 'click', name: 'Sudah tidak ada' });
+  assert.deepEqual(parseStep('Tap Replace on the Your photo card'), { action: 'click', name: 'Replace' });
+  assert.deepEqual(parseStep('Open Stylist with the sample wardrobe'), { action: 'click', name: 'Stylist' });
+  assert.deepEqual(parseStep('Pick 1.25× from the list'), { action: 'click', name: '1.25×' });
+  assert.deepEqual(parseStep('Look at the Search button on the right of the place search box.'), { action: 'look', text: 'Search' });
+  assert.deepEqual(parseStep('With the demo player bar showing, tap the Speed button'), { action: 'click', name: 'Speed', role: 'button' });
+  // A place is kept, and the step left to the model, when what it places
+  // is described rather than named.
+  for (const step of [
+    'Tap the green line running across the lower part of the demo drawing',
+    'Look at an idea card with wardrobe items.',
+    'Open the ⋯ menu on the first row',
+    'Look at the status on the first row',
+    'Use the dark theme',
+  ]) assert.equal(parseStep(step), null, step);
+  // Two actions in one step are two steps; the second borrows the verb.
+  assert.deepEqual(splitThen('Tap Timed Challenge, then Start the clock').map(parseStep), [
+    { action: 'click', name: 'Timed Challenge' }, { action: 'click', name: 'Start the clock' },
+  ]);
+  assert.deepEqual(splitThen('Click Approve, then Confirm').map(parseStep), [
+    { action: 'click', name: 'Approve' }, { action: 'click', name: 'Confirm' },
+  ]);
+  assert.deepEqual(splitThen('Click "Save, then close"'), ['Click "Save, then close"']);
+  const plan = planStory({ id: 'c', persona: 'member', intent: {
+    startPath: '/', steps: ['Tap Timed Challenge, then Start the clock'], hints: { expectText: ['Time up'] },
+  } });
+  assert.deepEqual(plan.steps, [{ action: 'click', name: 'Timed Challenge' }, { action: 'click', name: 'Start the clock' }]);
+  // How the start was reached, or what its copy holds, still restates it.
+  const member = (startPath) => ({ startPath, persona: 'member' });
+  assert.equal(restatesStart('Open the Journal from the side menu.', member('/?demo=1#journal')), true);
+  assert.equal(restatesStart('Open the Dashboard with the staging demo data.', member('/?demo=1#dashboard')), true);
+  assert.equal(restatesStart('Open the event page from the events list.', member('/event/900001')), true);
+  assert.equal(restatesStart('Open Stylist with the sample data.', member('/?demo=1')), false);
+  assert.equal(restatesStart('Open Members from the side menu', member('/home')), false);
 });
