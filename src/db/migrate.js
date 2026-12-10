@@ -6498,6 +6498,50 @@ async function seedStagingBotPlanWaiting(pool) {
         WHERE NOT EXISTS (SELECT 1 FROM homeroom_bot_runs WHERE app_id = $1 AND issue_number = $2 AND mode = 'live')`,
       [appId, number, JSON.stringify(plan)],
     );
+    // 10 Dec 2026 (rct-reference-guide request #3): a plan whose requester
+    // already said Build it, on the plan card the request was filed from,
+    // waits only for the answers to its two choices: "2 choices before I
+    // build", Build with these, and "Waiting for your answer". Its own
+    // request, #9123, beside #9122's plan that waits for Build it. `builtIt`
+    // names no real card: nothing here is read to decide anything, and a
+    // staging copy never acts on it. Its plan is in a shape main reads too,
+    // so the before copy shows the same plan waiting for a second Build it.
+    const choices = 9123;
+    const choicesTitle = 'Staging demo: the bake sale poster gets a sign-up sheet';
+    await pool.query(
+      `INSERT INTO requests (app_id, number, title, body, created_by, created_at, updated_at)
+       SELECT $1, $2, $3, 'Staging demo: obviously fake. Build it was said on its plan card; two choices are left.', $4,
+              NOW() - INTERVAL '40 minutes', NOW() - INTERVAL '30 minutes'
+        WHERE NOT EXISTS (SELECT 1 FROM requests WHERE app_id = $1 AND number = $2)`,
+      [appId, choices, choicesTitle, userId],
+    );
+    await pool.query(
+      `INSERT INTO homeroom_bot_requesters (app_id, issue_number, user_id, issue_title)
+       VALUES ($1, $2, $3, $4) ON CONFLICT (app_id, issue_number) DO NOTHING`,
+      [appId, choices, userId, choicesTitle],
+    );
+    const choicesPlan = {
+      complicated: true,
+      builtIt: { cardId: 900813, userId: Number(userId) },
+      questions: [
+        { question: 'Staging demo: who can sign up?', answers: ['Staging demo: anyone in the group', 'Staging demo: only bakers'] },
+        { question: 'Staging demo: where does the sheet go?', answers: ['Staging demo: under the poster', 'Staging demo: on its own page'] },
+      ],
+      bullets: ['Staging demo: the poster gets a sign-up sheet for bakers.'],
+      card: {
+        summary: 'Staging demo: the poster gets a sign-up sheet, so people can say what they will bake.',
+        lines: [
+          { n: 1, text: 'Staging demo: a sign-up sheet lists who bakes what.' },
+          { n: null, text: 'Staging demo: the poster itself stays as it is.' },
+        ],
+      },
+    };
+    await pool.query(
+      `INSERT INTO homeroom_bot_runs (app_id, issue_number, mode, verdict, plan, complicated, awaiting_go_at, created_at)
+       SELECT $1, $2, 'live', 'ready', $3::jsonb, TRUE, NOW() - INTERVAL '30 minutes', NOW() - INTERVAL '35 minutes'
+        WHERE NOT EXISTS (SELECT 1 FROM homeroom_bot_runs WHERE app_id = $1 AND issue_number = $2 AND mode = 'live')`,
+      [appId, choices, JSON.stringify(choicesPlan)],
+    );
   } catch (err) {
     log.warn('db', 'Staging Homeroom bot plan seeding failed', { message: err.message });
   }

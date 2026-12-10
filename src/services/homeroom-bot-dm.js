@@ -3061,6 +3061,12 @@ function planCardText({ appName, plan, issueNumber = null }) {
     : '';
   // #4488: a complicated change on a project that already exists: its plan,
   // and its before and after screens, are on the request too.
+  if (plan?.complicated && plan.choicesOnly && plan.questions?.length) {
+    // 10 Dec 2026: they said Build it already: only its choices are theirs now.
+    const line = issueNumber ? `**${appName}** request #${issueNumber}` : `your request on **${appName}**`;
+    return `${plan.questions.length === 1 ? 'One choice' : 'Two choices'} before I build ${line}. I picked what I suggest; `
+      + `change ${plan.questions.length === 1 ? 'it' : 'either'} and tap Build with ${plan.questions.length === 1 ? 'this' : 'these'}, or Change something.\n\n${bullets}`;
+  }
   if (plan?.complicated) {
     const line = issueNumber ? `**${appName}** request #${issueNumber}` : `your request on **${appName}**`;
     return `Before I build ${line}, here's my plan:\n\n${bullets}${asks}\n\nIts before and after screens are on the request. `
@@ -3120,7 +3126,9 @@ async function sendPlanCard(pool, { app, issueNumber, runId, plan, bot, ws = nul
   const sent = await sendDm(pool, {
     bot,
     userId: requester.userId,
-    content: planCardText({ appName: name, plan: { bullets: plan.bullets, questions, complicated }, issueNumber }),
+    content: planCardText({
+      appName: name, plan: { bullets: plan.bullets, questions, complicated, choicesOnly: complicated && !!plan.builtIt && questions.length > 0 }, issueNumber,
+    }),
     idempotencyKey: `hrbot-plan-${runId}`,
     card: { kind: 'build_plan', appId: app.id, title: clip(`The plan for ${name}`, 200), sourceIssueNumber: Number(issueNumber) },
     metadata: {
@@ -3133,6 +3141,9 @@ async function sendPlanCard(pool, { app, issueNumber, runId, plan, bot, ws = nul
       plan: {
         bullets: plan.bullets, questions,
         ...(complicated ? { complicated: true, ...(plan.spec ? { spec: plan.spec } : {}), ...(plan.card ? { card: plan.card } : {}) } : {}),
+        // 10 Dec 2026: its requester said Build it already, on the plan card
+        // the request was filed from: the card asks its choices alone.
+        ...(complicated && plan.builtIt && questions.length ? { choicesOnly: true } : {}),
       },
       actionId: null, status: 'open',
     },

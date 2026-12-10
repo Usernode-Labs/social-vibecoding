@@ -1467,6 +1467,22 @@
     "text": "Change something",
     "description": "Secondary button on Homeroom bot's plan card: lets the person write what to change in the plan. \"Change\" is a verb."
   },
+  "bot.plan.choicesHead_one": {
+    "text": "One choice before I build",
+    "description": "On Homeroom bot's plan card, above its question, when the person who asked for the change already said Build it (on the plan card they filed it from): the plan waits only for their answer to this one choice, with the suggested answer already picked. English spells the one out; a translation may use {{count}}."
+  },
+  "bot.plan.choicesHead_other": {
+    "text": "{{count}} choices before I build",
+    "description": "On Homeroom bot's plan card, above its questions, when the person who asked for the change already said Build it (on the plan card they filed it from): the plan waits only for their answers to these choices, with the suggested answers already picked. {{count}} is how many (2)."
+  },
+  "bot.plan.buildWithChoices_one": {
+    "text": "Build with this",
+    "description": "Main button on Homeroom bot's plan card when the person who asked for the change already said Build it and only one choice was left: builds the plan with the answer picked above it (the suggested one unless they picked another). \"Build\" is a verb. English needs no number; a translation may use {{count}}."
+  },
+  "bot.plan.buildWithChoices_other": {
+    "text": "Build with these",
+    "description": "Main button on Homeroom bot's plan card when the person who asked for the change already said Build it and only its choices were left: builds the plan with the answers picked above it (the suggested ones unless they picked others). \"Build\" is a verb. {{count}} is how many choices (2); English needs no number."
+  },
   "bot.plan.building": {
     "text": "Building",
     "description": "Tooltip of the small spinning ring beside \"Building it\" on Homeroom bot's plan card."
