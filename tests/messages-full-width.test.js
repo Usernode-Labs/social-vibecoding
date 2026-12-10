@@ -68,27 +68,28 @@ test('a conversation, a group and #general: at the right of the header, just bef
   // Phone review #131 (23 Nov 2026): the discs are one fragment, drawn after
   // the title in the page's row. (Drawing them in the phone's bar was the
   // brand look's, removed 26 Nov 2026.)
-  const row = header.slice(header.indexOf('<header className="messages-thread-header">'));
-  assert.ok(row.indexOf('{discs}') > row.indexOf('className="min-w-0 text-start flex-1"'), 'after the title, which takes the free width');
+  // Dec 2026: the row is the thread's header frame (../dev-board/topic/thread-head.tsx), whose actions follow its words.
+  const row = header.slice(header.indexOf('<HeadRow'));
+  assert.ok(row.indexOf('actions={discs}') > row.indexOf('textClassName="min-w-0 text-start flex-1"'), 'after the title, which takes the free width');
   assert.equal(message('messages:header.groupMembers'), 'Group members');
   assert.ok(at > header.indexOf("aria-label={t('messages:header.groupMembers')}"), 'after a group\'s members disc');
   // The ⋯ is a keyboard menu button with refs of its own (QA 2026-09-24 Q18).
   assert.equal(message('messages:header.actions'), 'Conversation actions');
-  assert.match(header, /<FullWidthToggle \/>\s*<div className="relative">\s*<button ref=\{menuBtnRef\} type="button" onClick=\{toggleMenu\}[^>]*aria-label=\{t\('messages:header\.actions'\)\}/,
+  assert.match(header, /<FullWidthToggle \/>\s*<ThreadMenu menu=\{menu\} label=\{t\('messages:header\.actions'\)\}>/,
     'immediately before the ⋯ menu');
   // #3407: #general's way back to its hub leads the row; the toggle does not.
   // 10 Dec 2026 (MESSAGES IS THE WORKSHOP'S CARD): a conversation's way back
   // to the list leads it too, drawn only where the chat stands over the list.
-  assert.match(header, /<header className="messages-thread-header">\s*(?:\{\/\*[\s\S]*?\*\/\}\s*)?\{channel\s*\? <PageBackButton /, 'no longer leading the row');
+  assert.match(header, /<HeadRow\s*(?:\/\/[^\n]*\n\s*)*lead=\{channel\s*\? <PageBackButton /, 'no longer leading the row');
 });
 
 test('an app\'s channel: at the end of its header, where it draws nothing — a channel is always full width', () => {
   const pane = fn('AppDiscussionThread');
   assert.equal(message('messages:discussion.subtitle.everyone'), 'Everyone building this project');
   assert.equal(message('messages:discussion.subtitle.channel', { channel: 'notes' }), '#notes · Everyone building this project');
-  assert.match(pane, /t\('messages:discussion\.subtitle\.everyone'\)\}\s*<\/span>\s*<\/span>\s*<FullWidthToggle \/>\s*<\/header>/);
+  assert.match(pane, /t\('messages:discussion\.subtitle\.everyone'\)\}\s*<\/span>\s*<\/>\s*\)\}\s*actions=\{<FullWidthToggle \/>\}\s*\/>/);
   // #3407: the channel's way back to its hub leads the row, then the tile.
-  assert.match(pane, /<header className="messages-thread-header">\s*<PageBackButton [^\n]*\/>\s*<AppIconLink\s+slug=\{slug\}\s+name=\{name\}\s+data-icon=/, 'no longer leading the row');
+  assert.match(pane, /<HeadRow\s*lead=\{<PageBackButton [^\n]*\/>\}\s*tile=\{\(\s*<AppIconLink\s+slug=\{slug\}\s+name=\{name\}\s+data-icon=/, 'no longer leading the row');
   // A channel is its community's room and opens with no list beside it, so
   // the toggle for that list stands down on it.
   assert.match(fn('FullWidthToggle'),

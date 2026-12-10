@@ -123,11 +123,14 @@ test('Q18: the conversation ⋯ is a keyboard menu, and New message\'s To field 
   assert.match(pane, /role="option"\s+aria-selected=\{index === active\}/);
   // The conversation's ⋯ is the Menu's (lib/menu.ts): the keys, an outside
   // press, Escape and Back, and focus in and back to its button.
+  // Dec 2026: drawn by the thread's ⋯ (../dev-board/topic/thread-menu-host.tsx), as a private thread's is.
   const head = src.slice(src.indexOf('function ThreadHeader()'), src.indexOf('/** The day a message was sent'));
-  assert.match(head, /useMenu\(menu, \{ trigger: menuBtnRef, panel: menuRef, onClose: closeMenu \}\);/, 'an outside press and Escape close it');
-  assert.match(head, /className="messages-thread-menu"\s+role="menu"[\s\S]{0,120}?\{\.\.\.menuPanelProps\}/);
-  assert.match(head, /aria-haspopup="menu" aria-expanded=\{menu\}/);
-  assert.match(head, /className="messages-thread-menu"\s+role="menu"/);
+  assert.match(head, /const menu = useThreadMenu\(\);/);
+  assert.match(head, /<ThreadMenu menu=\{menu\} label=\{t\('messages:header\.actions'\)\}>/);
+  const host = read('frontend/src/features/dev-board/topic/thread-menu-host.tsx');
+  assert.match(host, /useMenu\(menu\.open, \{ trigger: menu\.button, panel, onClose: menu\.close \}\);/, 'an outside press and Escape close it');
+  assert.match(host, /className="messages-thread-menu" role="menu" aria-label=\{label\} \{\.\.\.panelProps\}/);
+  assert.match(host, /aria-haspopup="menu"\s+aria-expanded=\{menu\.open\}/);
   // Includes Rename group and the conversation-level Report user action.
   // The Homeroom bot DM's "Activity & history" (#3692) left the menu: the
   // bot's name block in the header opens the panel now. Polish N15: the bot

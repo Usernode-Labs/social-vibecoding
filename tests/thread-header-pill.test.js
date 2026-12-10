@@ -436,7 +436,9 @@ test('the head measures itself while full and tightens once the thread scrolls (
   // itself; both bars draw it, and a private thread with the bot draws it too.
   const card = read('frontend/src/features/dev-board/topic/thread-head.tsx');
   assert.match(card, /const head = useRef<HTMLElement>\(null\);\s+useThreadHeadFit\(head, true\);/);
-  assert.match(card, /<header \{\.\.\.attrs\} ref=\{head\} className="messages-thread-header">/);
+  // Dec 2026: drawn in the thread's header frame, which every conversation's head is.
+  assert.match(card, /<ThreadHeader\s+headRef=\{head\}\s+attrs=\{attrs\}/);
+  assert.match(card, /<header \{\.\.\.attrs\} ref=\{headRef\} className="messages-thread-header">/);
   for (const file of [CHANGE, REQUEST]) {
     const src = read(file);
     assert.match(src, /<ThreadHeadCard\s+lead=\{<ThreadShowList \/>\}\s+tile=\{<ThreadBarTile \/>\}/,
@@ -534,7 +536,8 @@ test('a private thread with the bot is drawn on the public thread\'s page, from 
   assert.match(messages, /<EditorButton rootId=\{privateRoot\} draft=\{liveDraft\} enabled=\{editorOn\}\n\s*className="messages-thread-action messages-thread-preview dev-thread-head-text" \/>/);
   assert.match(read('frontend/src/features/messages/artifacts-button.tsx'), /<button type="button" className=\{className\} data-reply-preview="" data-reply-artifacts=""/);
   // The opening message is the first card, its foot where the thread went; the replies the second.
-  assert.match(messages, /<div className="dev-thread-page-post" data-thread-page-post="">\s*<div className="dev-request-root dev-thread-card" data-thread-card="">/);
+  assert.match(messages, /<div className="dev-thread-page-post" data-thread-page-post="">\s*<ThreadRootPost as="div" message=\{false\} className="dev-thread-card" attrs=\{\{ 'data-thread-card': '' \}\}>/,
+    'the first post, drawn as every thread page\'s (../dev-board/topic/thread-root.tsx)');
   assert.match(messages, /<PrivateThreadFoot where=\{privateWhere\}/);
   assert.match(messages, /<div className="dev-thread-page-replies" data-thread-page-replies="">\{repliesPart\}<\/div>/);
   const page = read('frontend/src/features/group-chat/thread-page.tsx');

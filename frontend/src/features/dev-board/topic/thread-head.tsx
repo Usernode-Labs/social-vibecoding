@@ -19,7 +19,7 @@
  * (`sub`), then `menu` and `exits`.
  */
 
-import { useRef, type HTMLAttributes, type ReactNode } from 'react';
+import { useRef, type ElementType, type HTMLAttributes, type ReactNode, type Ref } from 'react';
 
 import { useThreadHeadFit } from './thread-head-fit';
 
@@ -51,17 +51,61 @@ export function ThreadHeadCard({ lead = null, tile, line = null, title, sub = nu
   const head = useRef<HTMLElement>(null);
   useThreadHeadFit(head, true);
   return (
-    <header {...attrs} ref={head} className="messages-thread-header">
+    <ThreadHeader
+      headRef={head}
+      attrs={attrs}
+      lead={lead}
+      tile={tile}
+      textClassName="min-w-0 flex-1 dev-thread-bar-text"
+      text={<>{line}{title}{sub}</>}
+      actions={<>{menu}{exits}{below}</>}
+    />
+  );
+}
+
+/**
+ * THE THREAD'S HEADER, ONE FRAME FOR EVERY CONVERSATION'S HEAD (Dec 2026).
+ *
+ * Every conversation leads with the same row, `.messages-thread-header`: what
+ * comes first (a way back, the list's button), the picture (a project's tile,
+ * a person's face, a channel's #), a column of words (the name over its small
+ * line) and then the head's own buttons (⋯, Preview, ✕, the column's ways
+ * out). It was written out by hand in seven places: a Messages conversation,
+ * a channel in Messages, a reply thread, an app's reply thread, New chat, a
+ * decision's page, and the head card above, each a copy of the row with its
+ * own children. They render this now, so the row has one owner.
+ *
+ * The words' column keeps each place's own element and classes (`textAs`,
+ * `textClassName`, `textProps`): a conversation's is a button that opens its
+ * members, a channel's a span, and the head card's carries the class its
+ * grid is drawn from. The header's own attributes (`attrs`) carry what a
+ * place's checks find it by.
+ */
+export function ThreadHeader({
+  lead = null, tile = null, text, textAs = 'div', textClassName = 'min-w-0 flex-1', textProps, actions = null, attrs, headRef,
+}: {
+  /** What comes before the picture: a way back, the list's button. */
+  lead?: ReactNode;
+  /** The picture: a tile, a face, a channel's #. */
+  tile?: ReactNode;
+  /** The words: the name over its small line (`.messages-thread-name`, `.messages-thread-sub`). */
+  text: ReactNode;
+  /** The words' element: a div, or a span, or a button that opens the conversation's members. */
+  textAs?: ElementType;
+  textClassName?: string;
+  textProps?: Record<string, unknown>;
+  /** The head's own buttons, after the words. */
+  actions?: ReactNode;
+  attrs?: HTMLAttributes<HTMLElement> & Record<`data-${string}`, string | undefined>;
+  headRef?: Ref<HTMLElement>;
+}): ReactNode {
+  const Text = textAs;
+  return (
+    <header {...attrs} ref={headRef} className="messages-thread-header">
       {lead}
       {tile}
-      <div className="min-w-0 flex-1 dev-thread-bar-text">
-        {line}
-        {title}
-        {sub}
-      </div>
-      {menu}
-      {exits}
-      {below}
+      <Text {...textProps} className={textClassName}>{text}</Text>
+      {actions}
     </header>
   );
 }

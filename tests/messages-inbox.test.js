@@ -521,7 +521,8 @@ test('bug h: the discussion header draws the tile the inbox row draws', () => {
   // and the fetched app record when there is no row.
   assert.match(body, /icon_url: row \? row\.iconUrl : \(ready \? context\.iconUrl : null\),/);
   assert.match(body, /icon_emoji: row \? row\.iconEmoji : \(ready \? context\.iconEmoji : null\),/);
-  const header = body.slice(body.indexOf('<header className="messages-thread-header">'));
+  const header = body.slice(body.indexOf('<HeadRow'));
+  assert.ok(header.length < body.length, 'the header is the thread\'s header frame');
   assert.match(header, /data-icon=\{appIconKind\(iconRecord as never\)\}/);
   assert.match(header, /<AppIconContent app=\{iconRecord as never\} \/>/);
   assert.doesNotMatch(header, /\{ name \} as never/, 'never the name alone again');

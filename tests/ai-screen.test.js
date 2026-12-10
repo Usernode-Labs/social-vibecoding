@@ -2821,13 +2821,16 @@ test('the way back to the list: a round head button first in a thread\'s head an
   const bar = messages.slice(messages.indexOf('<ThreadHeadCard\n              attrs={{ \'data-reply-head\': \'alone\' }}'));
   assert.match(bar.slice(0, 600), /lead=\{showListButton\}/,
     'the compact sheet the bot tab draws a private thread as leads its head with it');
-  const header = messages.slice(messages.indexOf('<header className="messages-thread-header" data-reply-head={alone ? \'alone\' : undefined}>'));
-  assert.match(header.slice(0, 400), /\{showListButton\}/,
+  // The plain header is the thread's header frame (../dev-board/topic/thread-head.tsx ThreadHeader).
+  const header = messages.slice(messages.indexOf('<HeadRow\n            attrs={{ \'data-reply-head\': alone ? \'alone\' : undefined }}'));
+  assert.ok(header.length < messages.length, 'the plain header is the shared frame');
+  assert.match(header.slice(0, 600), /\{showListButton\}/,
     'and so does the plain header, before any other head button');
   assert.ok(header.indexOf('{showListButton}') < header.indexOf('data-reply-back'),
     'first in the head');
   const fresh = read('frontend/src/features/messages/new-thread.tsx');
-  const freshHead = fresh.slice(fresh.indexOf('<header className="messages-thread-header">'));
+  const freshHead = fresh.slice(fresh.indexOf('<ThreadHeader\n        lead={('));
+  assert.ok(freshHead.length < fresh.length, 'a new chat\'s head is the shared frame');
   assert.match(freshHead.slice(0, 600),
     /\{showList \? \(\s+<button type="button" className="messages-thread-action messages-thread-back" data-reply-show-list=""[^]*?onClick=\{restoreList\}/,
     'a new chat, under its own head, has it too');
