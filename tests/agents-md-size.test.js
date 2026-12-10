@@ -26,7 +26,7 @@ test('AGENTS.md stays under the 32 KiB Codex reads', () => {
 test('the documents AGENTS.md sends interface work to exist and hold the sections it names', () => {
   const agents = read('AGENTS.md');
   const docs = [...new Set(agents.match(/docs\/agents\/[a-z-]+\.md/g) || [])];
-  assert.deepEqual(docs.sort(), ['docs/agents/interface-design.md', 'docs/agents/product-map.md']);
+  assert.deepEqual(docs.sort(), ['docs/agents/brand.md', 'docs/agents/interface-design.md', 'docs/agents/product-map.md']);
   for (const doc of docs) assert.ok(fs.existsSync(path.join(root, doc)), `${doc} exists`);
 
   // A comment in the code that cites AGENTS.md by one of these names is sent
@@ -43,4 +43,5 @@ test('the documents AGENTS.md sends interface work to exist and hold the section
     assert.match(agents, new RegExp(words), `AGENTS.md names "${heading}"`);
   }
   assert.match(read('docs/agents/product-map.md'), /^# Where things are on screen$/m);
+  assert.match(read('docs/agents/brand.md'), /^## Colour: the palette and nothing else$/m);
 });

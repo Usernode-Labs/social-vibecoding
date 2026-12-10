@@ -43,7 +43,7 @@ import { SidePanelDivider } from '../../side-panel/side-panel';
 import { MIN_PANEL_W, WS_PREVIEW_WIDTH_KEY, inlineStartOf, probeLayout } from '../../side-panel/resize';
 import { useMessages } from '../../../lib/i18n/react';
 import { WS_LIST, restoreWsList, useWsPreview } from '../workshop/list-closed';
-import { followThreadAddress, noteWorkshopChatRoot, restoreThreadAddress } from '../workshop/thread-address';
+import { followThreadAddress, noteWorkshopChatRoot, restoreThreadAddress, restoreThreadAddressSoon } from '../workshop/thread-address';
 import { SideDivider } from '../workshop/side-divider';
 
 /** This page's name for the chat it embeds (../../messages/store.ts `host`). */
@@ -398,9 +398,12 @@ export function BesideChat({ botId, slug, at, over = false, arrived = null, onAr
   // Leaving the column (another place, an item in the panel, the page gone):
   // the Workshop's address comes back, unless something else has written its
   // own over it.
+  // 10 Dec 2026: a task later, so a page written in the same task (Open the
+  // app, another place) leaves the thread's entry at its own address for
+  // Back to reopen (../workshop/thread-address.ts restoreThreadAddressSoon).
   const slugForAddress = useRef(slug);
   slugForAddress.current = slug;
-  useEffect(() => () => { restoreThreadAddress(slugForAddress.current); }, []);
+  useEffect(() => () => { restoreThreadAddressSoon(slugForAddress.current); }, []);
   // A THREAD THE ADDRESS NAMED THAT CANNOT OPEN (7 Dec 2026: somebody else's
   // root id, a thread gone, signed out) falls back to the column's new chat,
   // quietly: the failed thread is not drawn (a layout effect keeps the

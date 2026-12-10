@@ -598,6 +598,16 @@ test('the glyphs that do NOT prerender are the ones that render behind state', (
     'M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3',
     'M12 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16z',
     'M12 8v8M14.5 9.5c-1-1-4-1-4 .8 0 2 4 1.2 4 3.2 0 1.8-3 2-4.3.8',
+    // HOMEROOM BOT'S MARK (HomeroomBotIcon, four paths) left the cold
+    // document on 10 Dec 2026: the Communities page's All workshop threads
+    // card drew it before its name, and the twin cards draw no glyph
+    // (features/communities/summary-card.tsx). Its other users (the
+    // communities switcher, a project's Needs you, the platform limits
+    // notice, the guest's communities) draw behind state.
+    'M9.8 7.2 7.4 19',
+    'M14.8 5.6 13.4 13.8C12.9 16.8 14 17.7 15.3 17.6 16.4 17.5 17.4 16.5 18.1 15.3',
+    'M2.9 17C2.9 14.6 5.6 13.2 9 12.8 10.6 12.6 12.1 12.5 13.3 12.2',
+    'M19.6 3.6Q20.18 6.62 23.2 7.2 20.18 7.78 19.6 10.8 19.02 7.78 16 7.2 19.02 6.62 19.6 3.6Z',
   ];
   assert.deepEqual(absent.sort(), expected.sort());
 });
