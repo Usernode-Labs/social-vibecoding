@@ -116,6 +116,7 @@ const BOOT_ORDER = [
   'seedStagingBotBuiltDeleteApp', 'seedStagingPhoneFailures', 'seedStagingPlatformMail', 'seedStagingPinnedCommunities',
   'seedStagingEmojiThreadRequest', 'seedStagingDiscussion', 'seedStagingHubContributors',
   'seedStagingGuestProjectPage', 'seedStagingGuestDiscussion', 'seedStagingHeartsAndPlays',
+  'seedStagingFeaturedCommunity',
   'seedStagingClosedRequestWaiting', 'seedStagingInviteLinkJoined', 'seedStagingFeedback',
 ];
 
