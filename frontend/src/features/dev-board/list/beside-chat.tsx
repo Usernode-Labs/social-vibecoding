@@ -424,6 +424,8 @@ export function BesideChat({
   // Back to reopen (../workshop/thread-address.ts restoreThreadAddressSoon).
   const slugForAddress = useRef(slug);
   slugForAddress.current = slug;
+  // (All workshop threads mounts the column with no project: its own
+  // #homeroom-bot addresses say where the thread is, ../../ai/index.tsx.)
   useEffect(() => () => { if (slugForAddress.current != null) restoreThreadAddressSoon(slugForAddress.current); }, []);
   // A THREAD THE ADDRESS NAMED THAT CANNOT OPEN (7 Dec 2026: somebody else's
   // root id, a thread gone, signed out) falls back to the column's new chat,

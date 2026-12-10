@@ -39427,10 +39427,15 @@ html.dark:root {
   html:root body:has(#dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"][data-ws-list-compact]) {
     --dev-ws-side-list-w: clamp(260px, calc((var(--platform-usable-w) - var(--ws-card-gap-start) - var(--ws-card-gap-end)) * 0.36), 300px) !important;
   }
+  /* All workshop threads' List, the same (ALL WORKSHOP THREADS IS THE WORKSHOP, below). */
+  html:root body:has(> #ai-screen:not(.hidden) > .dev-ws[data-ws-tab="all"][data-ws-view="list"][data-ws-list-compact]) {
+    --dev-ws-side-list-w: clamp(260px, calc((var(--platform-usable-w) - var(--ws-card-gap-start) - var(--ws-card-gap-end)) * 0.36), 300px) !important;
+  }
   html:root body:has(.dev-ws[data-ws-view="list"][data-ws-list-compact]) > .dev-ws-side.dev-ws-side > .dev-ws-side-divider { display: none; }
   /* A section's name (Needs you, In progress, Done this week) is kept
      whole; its own words for being empty give way, as the tag saying since
      when does. */
+  html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"][data-ws-list-compact] #ai-board-list .board-card-head .board-card-name > .truncate,
   html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"][data-ws-list-compact] #dev-board-list .board-card-head .board-card-name > .truncate {
     flex-shrink: 0;
   }
@@ -39999,6 +40004,15 @@ html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="lis
    own panel holds one of its project's. */
 /* The tools' box passes its controls through to the bar, as the Workshop's do. */
 #ai-screen > .dev-ws[data-ws-view="list"] .dev-ws-allbar > [data-ai-tools] { display: contents; }
+/* THE PAGE'S BOX BESIDE THE RAIL, which a project's Workshop measures as
+   #app-content to know whether its List and chat fit side by side
+   (features/dev-board/workshop/side-room.ts): an empty line as wide as the
+   page's usable width, measured by this page. */
+#ai-screen:has(> .dev-ws[data-ws-view="list"]) > .dev-ws-room {
+  position: fixed; top: 0; inset-inline-start: 0;
+  width: var(--platform-usable-w); height: 0;
+  visibility: hidden; pointer-events: none;
+}
 /* THE PANEL, FROM 768px: the screen is the card's List (THE WORKSHOP IS ONE
    CARD), placed as #dev-forum-scroll is, from the side menu's edge. */
 @media (min-width: 768px) {
