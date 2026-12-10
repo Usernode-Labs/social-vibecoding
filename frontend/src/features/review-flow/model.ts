@@ -562,7 +562,7 @@ export function growRun(run: ReviewItem[], read: ReviewItem[]): ReviewItem[] {
 /** Where a run stands when a later read lands (review-flow.tsx's own state). */
 export interface RunStanding {
   list: ReviewItem[];
-  /** The change on show, as an index into the run the vote-type chips leave. */
+  /** The change on show, as an index into the run. */
   index: number;
   /** The end is on show. */
   done: boolean;
@@ -580,20 +580,13 @@ export interface RunStanding {
  *     elsewhere, the end): the page opens on the first change that has no
  *     vote or skip from you, which is one that arrived. Changes skipped
  *     earlier keep their skip, and wait at the end as they did.
- *
- * `shown` is the run the vote-type chips leave (filterByVoteType); `index`
- * and `open` count in it.
  */
-export function takeRead(
-  run: RunStanding,
-  read: ReviewItem[],
-  shown: (list: ReviewItem[]) => ReviewItem[] = (list) => list,
-): { list: ReviewItem[]; open: number | null } {
+export function takeRead(run: RunStanding, read: ReviewItem[]): { list: ReviewItem[]; open: number | null } {
   const list = growRun(run.list, read);
   if (list === run.list) return { list, open: null };
-  const here = shown(run.list)[run.index];
+  const here = run.list[run.index];
   if (!run.done && !!here && here.kind !== 'governance') return { list, open: null };
-  const first = shown(list).findIndex((it) => it.kind !== 'governance' && !run.votes[it.key] && !run.skipped[it.key]);
+  const first = list.findIndex((it) => it.kind !== 'governance' && !run.votes[it.key] && !run.skipped[it.key]);
   return { list, open: first >= 0 ? first : null };
 }
 
@@ -1159,13 +1152,15 @@ export function tileCrop(screen: ReviewScreen, size: number, display?: number, i
  * the largest change at that framing, in screen points: the hole the
  * landing dim leaves around it.
  */
-export function openPlace(screen: ReviewScreen, view: { w: number; h: number }, display?: number): { place: Placement; cut: Box | null } {
+export function openPlace(screen: ReviewScreen, view: { w: number; h: number }, display?: number, strips = true): { place: Placement; cut: Box | null } {
   // Phone review #27 (23 Nov 2026): the slider's caption and switch are on
   // solid strips across its top and foot (compare.tsx CAP_STRIP,
   // FOOT_STRIP), so the screen is always placed in the room between them,
   // not only when its change would have been under the caption or the switch.
-  const CAP = 30;
-  const BOT = 64;
+  // A picture too short to keep them (`strips` false: the card's picture
+  // giving way to a Yes or No panel) is the screen alone, edge to edge.
+  const CAP = strips ? 30 : 0;
+  const BOT = strips ? 64 : 0;
   const focus = changeFocus(screen, 16);
   const max = densityOf(screen, display);
   const big = changeOf(screen);

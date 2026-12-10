@@ -22,6 +22,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { legacyScript } = require('./lib/legacy-script');
 const { renderComponent } = require('./lib/render-tsx');
+const { message } = require('./lib/platform-i18n');
 
 const ROOT = path.join(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
@@ -331,7 +332,10 @@ test('the Settings switch renders checked, desktop only, and writes through App'
   const input = html.slice(html.lastIndexOf('<input', at), html.indexOf('>', at) + 1);
   assert.match(input, /checked/, 'the prerender is the default, on; the stored value arrives in an effect');
   assert.match(html, /Keep sidebar open in apps/);
-  assert.match(html, /class="hidden md:block[^"]*"[^>]*>\s*<label/, 'hidden below 768px');
+  const wrap = html.match(/<div class="hidden md:block[^"]*"[^>]*>([^]*?)<label/);
+  assert.ok(wrap, 'hidden below 768px');
+  assert.match(wrap[1], /<h3[^>]*>Sidebar<\/h3>/, 'under its own Sidebar heading (#7369), which a phone does not show either');
+  assert.ok(wrap[1].includes(message('settings:theme.sidebar.intro')), 'with its one line');
 
   const src = read('frontend/src/features/settings/sections/theme.tsx');
   assert.match(src, /RAIL_PINNED_KEY = 'usernode:rail-pinned'/);

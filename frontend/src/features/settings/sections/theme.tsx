@@ -178,11 +178,20 @@ function RailPinnedRow() {
   useIsomorphicLayoutEffect(() => { sync(); }, [sync]);
   useWindowEvent('usernode:settings-section', sync);
 
+  // Its own heading and line (#7369), so the page reads as two groups: how
+  // the shell looks, then where the sidebar goes. Inside the desktop-only
+  // wrapper, so a phone, which has no sidebar, shows neither. The switch is
+  // read with its sentence, as the Accessibility switches are (#6632).
   return (
-    <div className="hidden md:block ui-card ui-swrow mt-6 pt-6 border-t border-zinc-200 dark:border-zinc-800">
+    <div className="hidden md:block mt-6 pt-6 border-t border-zinc-200 dark:border-zinc-800">
+      <SectionHeading title={t('settings:theme.sidebar.title')}>
+        {t('settings:theme.sidebar.intro')}
+      </SectionHeading>
+      <div className="ui-card ui-swrow">
       <label className="flex items-center gap-2 cursor-pointer select-none">
         <Switch
           id="settings-rail-pinned"
+          aria-describedby="settings-rail-pinned-note"
           checked={pinned}
           onChange={(e) => {
             const next = e.currentTarget.checked;
@@ -194,9 +203,10 @@ function RailPinnedRow() {
           {t('settings:theme.railPinned.label')}
         </span>
       </label>
-      <p className="text-xs text-zinc-500 dark:text-zinc-500 mt-2 leading-relaxed">
+      <p id="settings-rail-pinned-note" className="text-xs text-zinc-500 dark:text-zinc-500 mt-2 leading-relaxed">
         {t('settings:theme.railPinned.description')}
       </p>
+      </div>
     </div>
   );
 }

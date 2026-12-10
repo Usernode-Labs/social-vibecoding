@@ -14,7 +14,7 @@ import type { MouseEvent } from 'react';
 
 import { t } from '../../lib/i18n/runtime';
 import { navStore } from './nav-store.js';
-import { pinApp, pinnedAppsStore, unpinApp } from './pinned-apps-store.js';
+import { movePin, pinApp, pinMoves, pinnedAppsStore, unpinApp } from './pinned-apps-store.js';
 
 /** What a pin draws before anything has loaded: the community's project's name and face. */
 export interface PinTarget {
@@ -54,13 +54,17 @@ export function togglePin(target: PinTarget): void {
 }
 
 /**
- * The right-click menu of a community's row: Pin or Unpin, and Open in new
- * tab, which the browser's own menu offered for the link this replaces.
+ * The right-click menu of a community's row: Pin or Unpin, Move up and Move
+ * down on a pinned row (#7544; neither past the ends of the list), and Open
+ * in new tab, which the browser's own menu offered for the link this
+ * replaces.
  */
 export function openPinMenu(event: MouseEvent<HTMLElement>, target: PinTarget, href: string): void {
   const kit = ui();
   if (!kit?.menu) return;
   event.preventDefault();
+  const moves = pinMoves(target.slug);
+  const viewer = () => navStore.get().viewer;
   kit.menu({
     anchorEl: event.currentTarget,
     title: target.name,
@@ -69,6 +73,14 @@ export function openPinMenu(event: MouseEvent<HTMLElement>, target: PinTarget, h
         label: isPinned(target.slug) ? t('core:rail.pin.unpin') : t('core:rail.pin.add'),
         handler: () => { togglePin(target); },
       },
+      ...(moves.up ? [{
+        label: t('core:rail.pin.moveUp'),
+        handler: () => { movePin(target.slug, 'up', viewer()); },
+      }] : []),
+      ...(moves.down ? [{
+        label: t('core:rail.pin.moveDown'),
+        handler: () => { movePin(target.slug, 'down', viewer()); },
+      }] : []),
       {
         label: t('core:rail.pin.newTab'),
         handler: () => { window.open(href, '_blank', 'noopener'); },
