@@ -777,14 +777,19 @@
       "schemaSha256": "90433e33507c13249ffbfcf27ffe2b1feb594fa4144d8a771f1dd6a87f63aaef"
     },
     {
+      "id": "homeroom-bot-reply-style",
+      "sha256": "38752e52fff6301980864eca1277c44e7de6fe0c20145c861d8595cdd2ddec81",
+      "schemaSha256": "7a67ae5bef060a41f9cfe33681d4ec622511fc9d50a93e83c4b6f75597a9c74d"
+    },
+    {
       "id": "frontend-releases",
       "sha256": "3a6cf8a73dd2eed8f7f1303a5ab9e648c02c4c2f7746c9be974216058a2432e9",
-      "schemaSha256": "d27b97f8c7bf01657981d32a0acd090f00fcbe838f85b08d07095136ec3a7293"
+      "schemaSha256": "cb35d755ae22f90bf1c64fb4fdb0674e64b7fdcbfae8195091195655b2dba393"
     },
     {
       "id": "apps-framework",
       "sha256": "4754afa4210f99782594f356b1d3a7a00311009af604618f6ca1dbd5c7c7ef27",
-      "schemaSha256": "5dfaa6c3bd4d632c2265226e5bc841610bb5e48bc6894d8de738315ba6389c95"
+      "schemaSha256": "cc1dbee2be09008fb1705249a7ceb4028e9dd96953d752b605928a074e5b8b4d"
     }
   ]
 }

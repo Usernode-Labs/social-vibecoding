@@ -39,6 +39,7 @@ const { validatePassword } = require('../services/password-policy');
 const passwordCheck = require('../services/password-check');
 const usernames = require('../services/usernames');
 const contactPrivacy = require('../services/contact-privacy');
+const botReplyStyle = require('../services/homeroom-bot-style');
 const contactPreferences = require('../services/contact-preferences');
 const linkedPhones = require('../services/linked-phones');
 const linkedBrowsers = require('../services/linked-browsers');
@@ -1460,6 +1461,41 @@ function authRoutes(config) {
       res.json(settings);
     } catch (err) {
       log.error('settings', 'Failed to save contact privacy', { userId: req.user.id, err: err.message });
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
+  // 10 Dec 2026: Settings › Experimental, "Short, simple answers from
+  // Homeroom bot". How the bot writes to this account: 'detailed' (today's
+  // answers, the default) or 'simple' (services/homeroom-bot-style.js).
+  // Admins only while it is tried: anybody else is refused, and the bot
+  // honours a stored 'simple' only while the account is an admin.
+  router.get('/api/me/bot-style', async (req, res) => {
+    if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
+    if (!req.user.isAdmin) return res.status(403).json({ error: 'Admins only' });
+    res.set('Cache-Control', 'private, no-store');
+    try {
+      const settings = await botReplyStyle.readSettings(pool, req.user.id);
+      if (!settings) return res.status(404).json({ error: 'Not found' });
+      res.json(settings);
+    } catch (err) {
+      log.error('settings', 'Failed to read bot reply style', { userId: req.user.id, err: err.message });
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
+  router.post('/api/me/bot-style', sameOriginBrowserOnly, async (req, res) => {
+    if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
+    if (!req.user.isAdmin) return res.status(403).json({ error: 'Admins only' });
+    const parsed = botReplyStyle.parseUpdate(req.body);
+    if (!parsed.ok) return res.status(400).json({ error: parsed.error });
+    try {
+      const settings = await botReplyStyle.saveSettings(pool, req.user.id, parsed.value);
+      if (!settings) return res.status(404).json({ error: 'Not found' });
+      log.info('settings', 'Bot reply style changed', { userId: req.user.id, ...settings });
+      res.json(settings);
+    } catch (err) {
+      log.error('settings', 'Failed to save bot reply style', { userId: req.user.id, err: err.message });
       res.status(500).json({ error: 'Internal server error' });
     }
   });

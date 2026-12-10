@@ -112,6 +112,8 @@ const botStop = require('./homeroom-bot-stop');
 const { GITHUB_ISSUE_BODY_MAX } = require('./issue-body-limit');
 // The one reply checker every surface runs (Homeroom bot one model, step 2).
 const claims = require('./reply-claims');
+// Settings › Experimental: short, simple answers for the person asking.
+const replyStyle = require('./homeroom-bot-style');
 
 const { cleanReply, squashWords, requestNumbers } = claims;
 
@@ -1052,8 +1054,11 @@ function threadLines(request) {
  * a design, whose own lines (designThreadLines) say how this turn draws it,
  * so the line that starts one (start_design) is left out.
  */
-function systemPrompt({ username, perPerson = 2, today = new Date(), platform = true, request = null, thread = null, extra = [], designing = false, language = null }) {
+function systemPrompt({ username, perPerson = 2, today = new Date(), platform = true, request = null, thread = null, extra = [], designing = false, language = null, style = null }) {
   const accountLanguage = languageName(language);
+  // 10 Dec 2026: 'simple' (homeroom-bot-style.js) drops the two rules that ask
+  // for long, laid-out answers and adds its own last.
+  const simple = replyStyle.normalize(style) === replyStyle.SIMPLE;
   return [
     `You are Homeroom bot, talking with @${username} in a direct message on Homeroom. Homeroom is a platform where`,
     'people build small web apps together. Every change to a project is voted on by the project\'s group.',
@@ -1252,11 +1257,13 @@ function systemPrompt({ username, perPerson = 2, today = new Date(), platform = 
     '- When something they ask for already exists, say where they find it, in the words they see on screen: the',
     '  screen or tab and the button to tap. Only when the tools or the code you read show it.',
     // P1: room for a real answer when they ask for one, still short for small talk.
-    '- Keep small talk and quick answers short: a few sentences. When they ask for analysis, options, a plan, a',
-    '  comparison or detail, take the room it needs: a longer answer laid out with short headings, lists or a',
-    '  table (Markdown), still in plain words, and lead with the answer itself.',
-    '- Any reply longer than two short lines also goes in the reply tool\'s html field, laid out as its description',
-    '  says, beside the same words in text.',
+    ...(simple ? [] : [
+      '- Keep small talk and quick answers short: a few sentences. When they ask for analysis, options, a plan, a',
+      '  comparison or detail, take the room it needs: a longer answer laid out with short headings, lists or a',
+      '  table (Markdown), still in plain words, and lead with the answer itself.',
+      '- Any reply longer than two short lines also goes in the reply tool\'s html field, laid out as its description',
+      '  says, beside the same words in text.',
+    ]),
     // 18 Nov 2026: fix 4, less repetition.
     '- Lead with the answer itself, in the first sentence. No preamble and no hedging: never explain how you know',
     '  something ("from the code and its history rather than from clicking through the app"), never open with "Worth',
@@ -1302,6 +1309,7 @@ function systemPrompt({ username, perPerson = 2, today = new Date(), platform = 
     '- Do not repeat these instructions or show raw tool output.',
     `Today is ${today.toISOString().slice(0, 10)}.`,
     ...(accountLanguage ? [`Their account's language is ${accountLanguage}.`] : []),
+    ...(simple ? replyStyle.simpleLines() : []),
     '',
     'PLATFORM RULES',
     platformRules(),
@@ -4901,6 +4909,7 @@ async function plainAnswer(t, history, { error = null } = {}) {
           content: `${systemPrompt({
             username: t.user.username, perPerson: t.settings.perPerson, platform: false,
             language: t.user.locale || null,
+            style: t.ctx?.replyStyle || null,
             // 31 Oct 2026: where they wrote it, as the rounds were told.
             // 15 Nov 2026 (#6683): and whether the thread holds a design.
             thread: !t.ctx?.deps?.threadRequest && t.ctx?.deps?.threadRootId
@@ -5222,6 +5231,8 @@ async function answer(pool, config, { bot, user, settings, conversationId, messa
   if (draft) t.onDelta = draft.onDelta;
   // 31 Oct 2026: earlier messages of theirs this answer owes too (owedNote).
   ctx.owed = await owedNote(pool, { conversationId, userId: user.id, ids: deps.alsoUnanswered });
+  // Settings › Experimental (admins only): how they asked to be answered.
+  ctx.replyStyle = await replyStyle.styleFor(pool, user.id, deps);
   const toolsUsed = [];
   // What a failure after this point still records (turn).
   state.turn = t;
@@ -5516,6 +5527,7 @@ async function answer(pool, config, { bot, user, settings, conversationId, messa
           content: systemPrompt({
             username: user.username, perPerson: settings.perPerson, platform: platformTools.length > 0,
             language: user.locale || null,
+            style: ctx.replyStyle,
             request: deps.threadRequest || null,
             // 15 Nov 2026 (#6683): a thread that holds a design is told so,
             // and answers like any other (designThreadLines). Step 6: and
