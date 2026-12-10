@@ -1546,7 +1546,8 @@ test('there is no Main Chat row: Needs you leads the lists, a private thread\'s 
   // Mobile 04: lit whole with its Dismiss too. 2 Dec 2026 (#7377): and its own action (Unarchive).
   assert.match(src, /const whole = !!line\.lit && \(!!done \|\| !!dismiss \|\| !!action\);/);
   assert.match(src, /<div className=\{whole \? LIT_ROW_WHOLE : 'flex min-w-0 items-center'\} data-ai-row="" data-ai-line-done=\{done \? '' : undefined\}>/);
-  assert.match(src, /<RowButton line=\{line\} inLitRow=\{whole\} \/>/);
+  // 10 Dec 2026 (#7628): the row's stripes reach its button through `striped`.
+  assert.match(src, /<RowButton line=\{line\} inLitRow=\{whole\} striped=\{striped\} \/>/);
   assert.doesNotMatch(src, /MainChatRow|MAIN_LIT|main\.(lit|unread|open)/);
   // 24 Nov 2026: the lit row's title is in the lit ink too (its button's).
   assert.match(quiet, /data-ai-lit=""[^>]*>[\s\S]*?class="ai-row-title [^"]*font-semibold" data-ai-line-title="">A darker header</);
