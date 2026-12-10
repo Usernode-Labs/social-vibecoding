@@ -39831,6 +39831,12 @@ html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws
 html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .board-card.board-card {
   margin: 0; padding: 0; border-radius: 0; background: none; box-shadow: none;
 }
+/* 10 Dec 2026: a small space above each section after the first
+   (Waiting on someone, In progress, Done), so the sections read as groups.
+   Needs you stays flush under the toolbar: only a card after another card
+   takes it, never the first one nor the search-empty sheet. */
+html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .ai-lists > .board-card.board-card + .board-card,
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .ai-lists > .board-card.board-card + .board-card { margin-block-start: 10px; }
 html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .board-card-head,
 html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .board-card-head {
   display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; min-height: 32px; padding: 0 6px;
