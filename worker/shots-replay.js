@@ -36,7 +36,9 @@ const EXIT_SOME_LEFT = 10;
 const DEFAULT_MAX_MS = 120_000;
 // How long a step waits for what it names to appear, and how long the after
 // side is given to show every expected word (both shorter in the tests).
-const waits = { step: 8_000, expect: 10_000 };
+// A step's wait was 8 s until the first live runs (9 Dec 2026) spent 11 s and
+// 16 s on a target that never came; the page has settled before each step.
+const waits = { step: 5_000, expect: 10_000 };
 const NAVIGATION_TIMEOUT_MS = 30_000;
 // A page's own requests and markup settle for at most this long before a
 // shot, as the shots browsers' screenshots wait (patch-playwright-mcp.js).
@@ -97,6 +99,47 @@ function plainName(raw) {
   return { name: text, ...(role ? { role } : {}) };
 }
 
+// What a scroll step names, from the words authors write (Dec 2026, read off
+// the first runs' declared steps): "the Discover more apps heading near the
+// foot of the page", "the section headed Discover more apps so its Featured
+// cards are in view", "past the hero to the Featured apps". The words that
+// only say why or roughly where (", about one screen down", "so … in view",
+// "near the foot of the page") are dropped; what is left must be one plain
+// name, found on screen as a heading first when the author called it one.
+function scrollTarget(raw) {
+  const whole = String(raw || '').trim().replace(/^the\s+/i, '');
+  // A quoted name is taken whole, commas and all, whatever follows it.
+  const quoted = /^["“‘`]([^"”’`]+)["”’`]/.exec(whole);
+  if (quoted) {
+    const name = quoted[1].trim();
+    return name && name.length <= 60 ? { text: name } : null;
+  }
+  let text = whole
+    .replace(/\s*,.*$/, '')
+    .replace(/\s+so\s+(?:that\s+)?.*$/i, '')
+    .replace(/\s+(?:near|at|towards?|by)\s+the\s+(?:foot|bottom|top|end|middle|head)\b.*$/i, '')
+    .replace(/\s+about\s+.*$/i, '')
+    .replace(/^the\s+/i, '');
+  if (/^(?:bottom|foot|end)(?:\s+of\s+(?:the\s+)?(?:page|screen))?$/i.test(text)) return { bottom: true };
+  let heading = false;
+  let match;
+  if ((match = /^(?:section|part|card)\s+(?:headed|titled|called|named)\s+(.+)$/i.exec(text))) {
+    text = match[1];
+    heading = true;
+  } else if ((match = /^(.+?)\s+(?:heading|section|header|title)$/i.exec(text))) {
+    text = match[1];
+    heading = true;
+  }
+  const target = plainName(text);
+  if (!target || target.role) return null;
+  return { text: target.name, ...(heading ? { heading: true } : {}) };
+}
+
+// A click's purpose, said after its name ("Press Gas to start the race"): the
+// name is what comes before it. Only a verb from this list starts a purpose,
+// so a name like "Add to cart" stays whole (and is then not read, unquoted).
+const PURPOSE = /^(.+?)\s+to\s+(?:start|begin|open|show|see|reveal|close|shut|save|submit|send|play|launch|expand|collapse|confirm|continue|bring up|switch|turn|view|use|apply|finish)\b.*$/i;
+
 /**
  * One step as an action, or null when it is not one of the shapes read here.
  */
@@ -108,6 +151,32 @@ function parseStep(raw) {
   if ((match = /^(?:go to|open|visit|navigate to|load|start at)\s+(\/\S*)$/i.exec(text))) {
     return { action: 'goto', path: match[1] };
   }
+  // Waiting for a page or a part of it to load, described in lower-case
+  // words ("the garage", "the project card and its sections"): the page's
+  // own requests and markup settle, as after every step, and what it shows
+  // is checked by the change's expected words. A name that reads as the
+  // screen's own label ("Wait for Results to load", quoted or capitalised)
+  // is still waited for as text, below.
+  if ((match = /^wait\s+(?:for|until)\s+(?:the\s+)?(.+?)\s+(?:to\s+(?:finish\s+)?load(?:ing)?|(?:has|have)\s+loaded|loads?|to\s+settle|is\s+ready|are\s+ready)$/i.exec(text))
+    && /^[a-z][a-z0-9 '-]*$/.test(match[1])) {
+    return { action: 'settle' };
+  }
+  if (/^wait\s+for\s+(?:the\s+)?(?:page|screen|app)(?:\s+to\s+(?:finish\s+)?load(?:ing)?)?$/i.test(text)) {
+    return { action: 'settle' };
+  }
+  if ((match = /^wait\s+(?:for\s+)?(\d{1,2})\s*(?:s|secs?|seconds?)$/i.exec(text))) {
+    const seconds = Number(match[1]);
+    return seconds > 0 && seconds <= 5 ? { action: 'pause', ms: seconds * 1000 } : null;
+  }
+  // Words that only say how the screen should be framed when the shot is
+  // taken ("Stop with the heading at the top of the screen, so the cards
+  // under it are in view"): the shot frames the change's focus itself.
+  if (/^(?:stop|stay|pause|hold)\s+(?:with|so|when|once)\b.*\b(?:in view|on screen|visible|at the top|at the bottom)\b/i.test(text)) {
+    return { action: 'frame' };
+  }
+  // Watching something: nothing is pressed. The shot is taken where the
+  // steps end, and the change's expected words still have to show.
+  if (/^watch\s+\S/i.test(text)) return { action: 'frame' };
   if ((match = /^(?:press|hit)\s+(?:the\s+)?(enter|escape|esc|tab)(?:\s+key)?$/i.exec(text))) {
     const key = match[1].toLowerCase();
     return { action: 'key', key: key === 'esc' || key === 'escape' ? 'Escape' : key === 'tab' ? 'Tab' : 'Enter' };
@@ -127,9 +196,13 @@ function parseStep(raw) {
     const target = plainName(match[1]);
     return target ? { action: 'wait', text: target.name } : null;
   }
-  if ((match = /^scroll(?:\s+down)?\s+to\s+(.+)$/i.exec(text))) {
-    const target = plainName(match[1]);
-    return target ? { action: 'scroll', text: target.name } : null;
+  if ((match = /^scroll(?:\s+(?:down|up))?(?:\s+past\s+.+?)?\s+(?:to|until)\s+(.+)$/i.exec(text))) {
+    const target = scrollTarget(match[1]);
+    return target ? { action: 'scroll', ...target } : null;
+  }
+  if (/^scroll\s+(?:all\s+the\s+way\s+)?down(?:\s+to\s+the\s+(?:bottom|end|foot))?(?:\s+of\s+the\s+page)?$/i.test(text)
+    && /\b(?:bottom|end|foot|all the way)\b/i.test(text)) {
+    return { action: 'scroll', bottom: true };
   }
   // Words that only say where to look: read only when they name one plain
   // thing, which must then be on screen (it is brought into view). One that
@@ -140,10 +213,117 @@ function parseStep(raw) {
     return target ? { action: 'look', text: target.name } : null;
   }
   if ((match = /^(?:click|tap|press|select|choose|open|expand|toggle)\s+(?:on\s+)?(.+)$/i.exec(text))) {
-    const target = plainName(match[1]);
+    let words = match[1];
+    const purpose = QUOTED.test(words.trim()) ? null : PURPOSE.exec(words);
+    if (purpose) words = purpose[1];
+    const target = plainName(words);
     return target ? { action: 'click', name: target.name, ...(target.role ? { role: target.role } : {}) } : null;
   }
   return null;
+}
+
+// ── Where the steps start ───────────────────────────────────────────────
+//
+// A first step often only restates where the change starts ("Open the title
+// screen", "Open Home", "Open the page while signed out", "Open the Homeroom
+// project's Workshop on a desktop-width window; it opens on its List"): the
+// start address already put the browser there. Read as a click, it named
+// nothing on screen and cost a step's whole wait before the model took over.
+// Such a step is passed over only when every word it names is a word of the
+// start address or a word that names a page in general, and its signed-in or
+// signed-out matches the persona; anything else is read as before.
+
+const PAGE_WORDS = new Set([
+  'the', 'a', 'an', 'this', 'its', 'their', 'your', 'page', 'screen', 'address', 'url', 'app', 'site', 'view',
+  'copy', 'project', "project's", 'homeroom', "homeroom's", 'with', 'while', 'on', 'in', 'as', 'window',
+  'browser', 'desktop', 'desktop-width', 'wide', 'wider', 'phone', 'phone-width', 'mobile', 'narrow', 'width',
+  'signed', 'out', 'signed-out', 'signed-in', 'logged', 'logged-out', 'logged-in',
+]);
+// Words a root address ("/", "/#home", "/?demo=1") answers to.
+const ROOT_WORDS = ['home', 'landing', 'title', 'start', 'main', 'front', 'homepage', 'home page'];
+
+function startWords(startPath) {
+  let url;
+  try { url = new URL(startPath, 'http://start.invalid'); } catch { return new Set(); }
+  const hash = url.hash.replace(/^#/, '');
+  const words = new Set(`${url.pathname} ${url.search} ${hash}`.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean));
+  const firstHash = hash.split(/[/?]/)[0].toLowerCase();
+  if (url.pathname === '/' && ['', 'home', 'apps'].includes(firstHash)) for (const w of ROOT_WORDS) words.add(w);
+  return words;
+}
+
+/**
+ * Whether a first step only says to open the page the change starts on.
+ */
+function restatesStart(raw, { startPath, persona }) {
+  const text = String(raw || '').trim().replace(/[.!]+$/, '');
+  const match = /^(?:open|go to|visit|load|start (?:on|at|from)|begin (?:on|at)|be on|navigate to)\s+(.+)$/i.exec(text);
+  if (!match) return false;
+  // What follows a semicolon, colon, comma or dash describes the page.
+  const named = match[1].split(/\s*[;:,—–]\s*|\s+-\s+/)[0].trim();
+  if (!named || /^\//.test(named)) return false;
+  const lower = named.toLowerCase();
+  const signedOut = /\b(?:signed|logged)[\s-]out\b|\bas a guest\b|\bas a visitor\b/.test(lower);
+  const signedIn = /\b(?:signed|logged)[\s-]in\b/.test(lower);
+  if (signedOut && persona !== 'guest') return false;
+  if (signedIn && persona === 'guest') return false;
+  const known = startWords(startPath);
+  // A query the step names ("with ?demo=1") must be the start's own, each
+  // key with its value.
+  let names = 0;
+  const startQuery = new URL(startPath, 'http://start.invalid').searchParams;
+  for (const query of named.match(/\?\S+/g) || []) {
+    for (const [key, value] of new URLSearchParams(query.slice(1))) {
+      if (!startQuery.has(key) || startQuery.get(key) !== value) return false;
+      names += 1;
+    }
+  }
+  const words = lower.replace(/\bas a (?:guest|visitor)\b/g, ' ').replace(/\?\S+/g, ' ')
+    .split(/[^a-z0-9'-]+/).filter(Boolean);
+  if (!words.length && !names) return false;
+  for (const word of words) {
+    const bare = word.replace(/'s$/, '');
+    if (known.has(bare) || known.has(word)) { names += 1; continue; }
+    if (PAGE_WORDS.has(word) || PAGE_WORDS.has(bare)) continue;
+    return false;
+  }
+  if (names > 0) return true;
+  // "Open the page" says nothing of which page: only the start can be meant.
+  // Words that could name another place ("the project page") need a word of
+  // the start address beside them.
+  return words.every((w) => PLAIN_PAGE.has(w)) && words.some((w) => ['page', 'screen', 'address', 'url', 'app', 'site'].includes(w));
+}
+const PLAIN_PAGE = new Set([
+  'the', 'a', 'an', 'this', 'its', 'page', 'screen', 'address', 'url', 'app', 'site', 'while', 'with', 'as', 'on',
+  'in', 'signed', 'out', 'signed-out', 'signed-in', 'logged', 'logged-out', 'logged-in', 'window', 'browser',
+  'desktop', 'desktop-width', 'wide', 'phone', 'phone-width', 'mobile', 'narrow',
+]);
+
+// ── Setup hints ─────────────────────────────────────────────────────────
+//
+// hints.setup is guidance for the model, and hints are never executed
+// (AGENTS.md). This pass takes a change despite its setup only when every
+// part of the setup asks for nothing: one that says nothing needs making
+// ("Nothing to create or sign in to …", "It needs no click, only a scroll"),
+// one that says any of a kind will do ("Any public project in the directory
+// works"), and a fallback for when the copy lacks something ("if Game Corner
+// is missing on the copy, open Home…"): a missing thing leaves the after side
+// without the change's expected words, and the model takes the change. A
+// setup that asks for anything (data, a click) leaves the change to the
+// model. Returns true when the setup asks for nothing.
+
+function setupAsksNothing(setup) {
+  const parts = String(setup || '').split(/(?<=[.;!])\s+|[;]\s*/).map((p) => p.trim()).filter(Boolean);
+  for (const part of parts) {
+    const clause = part.replace(/[.;!]+$/, '').trim();
+    if (!clause) continue;
+    if (/^(?:nothing|none|no\s+(?:setup|data|set-up)|not needed|no need)\b/i.test(clause)) continue;
+    if (/^(?:it|this|the (?:change|state|section|screen))\s+needs\s+(?:no|nothing)\b/i.test(clause)) continue;
+    if (/^any\b.+\b(?:works?|will do|is fine|does)$/i.test(clause)) continue;
+    if (/^if\b/i.test(clause)) continue;
+    return false;
+  }
+  return true;
 }
 
 /**
@@ -154,15 +334,19 @@ function planStory(story, { statePersonas = null } = {}) {
   const intent = story?.intent || {};
   if (intent.animation === 'motion') return { ok: false, reason: 'motion' };
   if (intent.controlledFailurePath || intent.controlledReply) return { ok: false, reason: 'controlled' };
-  if (intent.hints?.setup) return { ok: false, reason: 'setup' };
+  if (intent.hints?.setup && !setupAsksNothing(intent.hints.setup)) return { ok: false, reason: 'setup' };
   if (intent.baseState === 'not_present') return { ok: false, reason: 'not_present' };
   const expect = Array.isArray(intent.hints?.expectText) ? intent.hints.expectText.filter((t) => String(t || '').trim()) : [];
   if (!expect.length) return { ok: false, reason: 'no_expect_text' };
   if (statePersonas && !statePersonas.includes(story.persona)) return { ok: false, reason: 'persona' };
   if (typeof intent.startPath !== 'string' || !intent.startPath.startsWith('/')) return { ok: false, reason: 'step_unread' };
   const steps = [];
-  for (const raw of intent.steps || []) {
-    const step = parseStep(raw);
+  const declared = Array.isArray(intent.steps) ? intent.steps : [];
+  for (let i = 0; i < declared.length; i += 1) {
+    // Only the first step can be the start restated: after any other step
+    // the page has moved.
+    if (i === 0 && restatesStart(declared[i], { startPath: intent.startPath, persona: story.persona })) continue;
+    const step = parseStep(declared[i]);
     if (!step) return { ok: false, reason: 'step_unread' };
     steps.push(step);
   }
@@ -205,14 +389,16 @@ async function visibleOf(locator, limit = 12) {
 
 // The one visible thing a step names, polled until it appears; null when it
 // never does, or when more than one thing answers to the name.
-async function findOne(candidates, deadline) {
+// `abort` is the screen's shared flag: once the other side has failed, this
+// one stops looking at once rather than waiting out its step.
+async function findOne(candidates, deadline, abort = null) {
   for (;;) {
     for (const make of candidates) {
       const found = await visibleOf(make());
       if (found.length === 1) return found[0];
       if (found.length > 1) return null;
     }
-    if (Date.now() >= deadline) return null;
+    if (Date.now() >= deadline || abort?.reason) return null;
     await sleep(250);
   }
 }
@@ -246,6 +432,10 @@ function fieldCandidates(page, name) {
 
 function textCandidates(page, text) {
   return [() => page.getByText(exactly(text)), () => page.getByText(text)];
+}
+
+function scrollCandidates(page, { text, heading }) {
+  return [...(heading ? [() => page.getByRole('heading', { name: exactly(text) })] : []), ...textCandidates(page, text)];
 }
 
 function focusLocator(page, target) {
@@ -290,19 +480,26 @@ async function openPath(page, origin, pathText) {
   await settle(page);
 }
 
-async function takeStep(page, origin, step, deadline) {
+async function takeStep(page, origin, step, deadline, abort = null) {
   const until = Math.min(deadline, Date.now() + waits.step);
   switch (step.action) {
     case 'goto': return openPath(page, origin, step.path);
     case 'key': await page.keyboard.press(step.key); break;
+    // Settling follows every step below; these add nothing more.
+    case 'settle': case 'frame': break;
+    case 'pause': {
+      const end = Math.min(deadline, Date.now() + step.ms);
+      while (Date.now() < end && !abort?.reason) await sleep(Math.min(250, end - Date.now()));
+      break;
+    }
     case 'click': {
-      const target = await findOne(clickCandidates(page, step), until);
+      const target = await findOne(clickCandidates(page, step), until, abort);
       if (!target) throw new ReplayStop('step_failed');
       await target.click({ timeout: waits.step }).catch(() => { throw new ReplayStop('step_failed'); });
       break;
     }
     case 'fill': {
-      const field = await findOne(fieldCandidates(page, step.field), until);
+      const field = await findOne(fieldCandidates(page, step.field), until, abort);
       if (!field) throw new ReplayStop('step_failed');
       await field.fill(step.value, { timeout: waits.step }).catch(() => { throw new ReplayStop('step_failed'); });
       break;
@@ -317,19 +514,23 @@ async function takeStep(page, origin, step, deadline) {
       break;
     }
     case 'wait': {
-      if (!await findOne(textCandidates(page, step.text), Math.min(deadline, Date.now() + waits.expect))) {
+      if (!await findOne(textCandidates(page, step.text), Math.min(deadline, Date.now() + waits.expect), abort)) {
         throw new ReplayStop('step_failed');
       }
       break;
     }
     case 'scroll': {
-      const target = await findOne(textCandidates(page, step.text), until);
+      if (step.bottom) {
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight)).catch(() => {});
+        break;
+      }
+      const target = await findOne(scrollCandidates(page, step), until, abort);
       if (!target) throw new ReplayStop('step_failed');
       await target.scrollIntoViewIfNeeded({ timeout: waits.step }).catch(() => {});
       break;
     }
     case 'look': {
-      const target = await findOne(textCandidates(page, step.text), until);
+      const target = await findOne(textCandidates(page, step.text), until, abort);
       if (!target) throw new ReplayStop('step_failed');
       await target.scrollIntoViewIfNeeded({ timeout: 3_000 }).catch(() => {});
       break;
@@ -341,13 +542,13 @@ async function takeStep(page, origin, step, deadline) {
   return undefined;
 }
 
-async function showsAll(page, words, deadline) {
+async function showsAll(page, words, deadline, abort = null) {
   for (const word of words) {
     const until = Math.min(deadline, Date.now() + waits.expect);
     let seen = false;
     while (!seen) {
       seen = (await visibleOf(page.getByText(String(word)), 4)).length > 0;
-      if (seen || Date.now() >= until) break;
+      if (seen || Date.now() >= until || abort?.reason) break;
       await sleep(250);
     }
     if (!seen) return false;
@@ -384,7 +585,8 @@ const shotAt = (density) => ({ ...SHOT, scale: density > 1 ? 'device' : 'css' })
 // desktop's density, at the declared size), its steps followed, its light
 // shots taken. The page stays open for the close-ups and the dark shot
 // (darkShot); `close` ends it.
-async function openSide({ browser, devices, options, story, viewport, plan, side, origin, deadline }) {
+async function openSide({ browser, devices, options, story, viewport, plan, side, origin, deadline, abort = null }) {
+  if (abort?.reason) throw new ReplayStop(abort.reason);
   const context = await browser.newContext({
     ...device.screenContextOptions({ devices, phone: options.phone, deviceDensity: options.deviceDensity, viewport }),
     storageState: options.storageState,
@@ -392,15 +594,20 @@ async function openSide({ browser, devices, options, story, viewport, plan, side
     serviceWorkers: 'block',
   });
   const close = () => context.close().catch(() => {});
+  // Closed by the other side's failure: whatever this side is waiting on
+  // (a navigation, a click) ends there and then.
+  if (abort) abort.closers.push(close);
   try {
+    if (abort?.reason) throw new ReplayStop(abort.reason);
     if (fs.existsSync(PAGE_INIT_SCRIPT)) await context.addInitScript({ path: PAGE_INIT_SCRIPT });
     const page = await context.newPage();
     const shot = shotAt(options.density);
     const follow = async (startPath) => {
       await openPath(page, origin, startPath);
       for (const step of plan.steps) {
+        if (abort?.reason) throw new ReplayStop(abort.reason);
         if (Date.now() >= deadline) throw new ReplayStop('time');
-        await takeStep(page, origin, step, deadline);
+        await takeStep(page, origin, step, deadline, abort);
       }
     };
     // Brought into view: the element the hints point at, else on the after
@@ -418,7 +625,10 @@ async function openSide({ browser, devices, options, story, viewport, plan, side
       return element;
     };
     await follow(options.startPath);
-    if (side === 'after' && !await showsAll(page, plan.expect, deadline)) throw new ReplayStop('expect_missing');
+    if (side === 'after' && !await showsAll(page, plan.expect, deadline, abort)) {
+      throw new ReplayStop(abort?.reason || 'expect_missing');
+    }
+    if (abort?.reason) throw new ReplayStop(abort.reason);
     const element = await bringIntoView();
     if (new URL(page.url()).origin !== origin) throw new ReplayStop('off_app');
     // The whole address but its origin: a tab or filter kept in the query is
@@ -719,14 +929,25 @@ async function replay({ env = process.env, playwright = null, fetchImpl = fetch,
             };
             if (now() >= deadline) throw new ReplayStop('time');
             const sides = afterOnly ? ['after'] : ['before', 'after'];
+            // The first side to fail stops the other at once: the change is
+            // the model's either way, so its time is not spent waiting.
+            const abort = { reason: null, closers: [] };
             const opened = await Promise.allSettled(sides.map((side) => openSide({
               browser, devices: pw.devices, options, story, viewport, plan, side,
-              origin: sideOrigin[side], deadline,
+              origin: sideOrigin[side], deadline, abort,
+            }).catch((error) => {
+              if (!abort.reason) {
+                abort.reason = error instanceof ReplayStop ? error.reason : 'error';
+                for (const close of abort.closers) close();
+              }
+              throw error;
             })));
             const taken = Object.fromEntries(sides.map((side, i) => [side, opened[i].value]));
             try {
+              // The side that failed first names the reason: the other only
+              // stopped because of it.
               const failed = opened.find((one) => one.status === 'rejected');
-              if (failed) throw failed.reason;
+              if (failed) throw abort.reason ? new ReplayStop(abort.reason) : failed.reason;
               // Both sides must have ended on the same page: a before side
               // that landed elsewhere (a sign-in page, a redirect) is not the
               // state the after side shows.
@@ -791,5 +1012,6 @@ async function main() {
 if (require.main === module) main();
 
 module.exports = {
-  EXIT_ALL_DONE, EXIT_SOME_LEFT, REASONS, parseStep, planStory, plainName, withQuery, proxyFor, replay,
+  EXIT_ALL_DONE, EXIT_SOME_LEFT, REASONS, parseStep, planStory, plainName, restatesStart, setupAsksNothing, withQuery,
+  proxyFor, replay,
 };

@@ -8231,12 +8231,9 @@ async function copyRequestPictures(pool, { ids, conversationId, userId }) {
       log.info('homeroom-bot-mayor', 'A picture named for a request is gone from the chat; filing without it', { userId, pictureId: id });
       continue;
     }
-    const copy = crypto.randomBytes(16).toString('hex');
-    await pool.query(
-      `INSERT INTO issue_screenshots (id, user_id, content_type, size_bytes, data) VALUES ($1, $2, $3, $4, $5)`,
-      [copy, Number(userId), row.content_type, Number(row.size_bytes) || row.data.length, row.data],
-    );
-    out.push(copy);
+    out.push(await require('./issue-screenshots').saveIssueScreenshot(pool, {
+      userId, contentType: row.content_type, data: row.data,
+    }));
   }
   return out;
 }
@@ -8263,12 +8260,9 @@ async function copyThreadPictures(pool, { appId, ids, userId }) {
       log.info('homeroom-bot-mayor', 'A picture named for a report is gone from the thread; filing without it', { userId, pictureId: id });
       continue;
     }
-    const copy = crypto.randomBytes(16).toString('hex');
-    await pool.query(
-      `INSERT INTO issue_screenshots (id, user_id, content_type, size_bytes, data) VALUES ($1, $2, $3, $4, $5)`,
-      [copy, Number(userId), row.content_type, Number(row.size_bytes) || row.data.length, row.data],
-    );
-    out.push(copy);
+    out.push(await require('./issue-screenshots').saveIssueScreenshot(pool, {
+      userId, contentType: row.content_type, data: row.data,
+    }));
   }
   return out;
 }

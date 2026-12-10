@@ -70,11 +70,17 @@ test('AGENTS keeps always-on rules and routes conditional work to skills', () =>
   // from React now (#1120 slice 35), so the guidance is about adding a NEW
   // section rather than converting an old one.
   assert.match(guidance, /The console is React — add a section the same way/);
+  // Both sections live in the interface document now, which AGENTS.md names
+  // section by section so a comment that cites one still leads there.
+  assert.match(guidance, /docs\/agents\/interface-design\.md/);
+  const design = fs.readFileSync(path.join(root, 'docs/agents/interface-design.md'), 'utf8');
+  assert.match(design, /One language, two surfaces/);
+  assert.match(design, /The console is React — add a section the same way/);
   // The two rules that are easy to lose to React's defaults, and that cost a
   // real bug each: a search box that drives a paged query must not fire per
   // keystroke, and a cross-screen jump needs an explicit export.
-  assert.match(guidance, /commits on blur or Enter/);
-  assert.match(guidance, /cross-screen jump needs an explicit export/);
+  assert.match(design, /commits on blur or Enter/);
+  assert.match(design, /cross-screen jump needs an explicit export/);
   assert.doesNotMatch(guidance, /open `\/hooks`/);
   assert.doesNotMatch(guidance, /social-vibecoding codex setup/);
 });

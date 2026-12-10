@@ -188,3 +188,32 @@ rolls back the replacement; any orphaned upload is left to `media-gc`.
 Both historical backfills are complete and removed from this build. IDs,
 timestamps, capture provenance, merged history and the old full-body ETag
 survive the migration.
+
+## Step 5: review screenshots, bench screenshots and request pictures
+
+`bot_capture_artifacts`, `bench_trial_artifacts` and `issue_screenshots`
+follow the same order as the shots and check visuals, in four releases:
+
+1. **Readers and schema** (`media-captures-and-request-pictures.sql`): a
+   nullable `object_key` with its registry foreign key and index, `data`
+   nullable, and `<table>_storage_check` holding exactly one of the two.
+   Every reader goes through `media-store.js rowBytes`: a key is read from
+   the store, an unmoved row from its bytes. `/issue-images/:id` still
+   sends the whole file, so its Express ETag and 304s are unchanged. The
+   cleanup's reference lookup names the three tables.
+2. **Writers and backfill**: every writer uploads and inserts its key in
+   one transaction (`bot-review.js storeRoundShots`, `bench/capture.js
+   storeShots`, and `issue-screenshots.js saveIssueScreenshot` for the five
+   request-picture writers). The `media-step5-backfill` clock moves one row
+   per transaction (`FOR UPDATE SKIP LOCKED`, SHA-256 checked where the
+   table keeps one) and reports what remains per table.
+3. **Cleanup**, once the clock reports `done: true`: readers use
+   `media.bytes` and stop selecting `data`; `rowBytes`, the backfill and
+   its clock go (a clock job a release no longer defines is retired by
+   that release).
+4. **Drop the bytes**, once every process runs release 3:
+   `media-captures-and-request-pictures-drop-bytes.sql` refuses any
+   remaining bytes or missing key, drops `data` and makes `object_key`
+   mandatory; the two screenshot tables also hold their key to their own
+   hash (`object_key = 'media/sha256/' || sha256`), as step 4's tables do. `VACUUM FULL` of the three
+   tables is separate maintenance at a quiet time, as after step 4.

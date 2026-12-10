@@ -36,6 +36,10 @@ const { asTransition } = require('./lib/as-transition');
 const DSN = process.env.TEST_DATABASE_URL || process.env.DATABASE_URL
   || 'postgres://postgres:postgres@127.0.0.1:5432/postgres';
 
+// A stored screenshot's key is its bytes' hash (the storage check), as a
+// real capture computes it.
+const sha256Of = (text) => crypto.createHash('sha256').update(text).digest('hex');
+
 const OPUS = 'anthropic/claude-opus-5.5';
 const GLM = 'z-ai/glm-5.3-flash';
 
@@ -59,6 +63,8 @@ test('bot configurations against the full PostgreSQL schema', { timeout: 180000 
   const url = new URL(DSN); url.pathname = `/${name}`;
   const pool = new Pool({ connectionString: String(url), max: 8 });
   const bot = require('../src/services/homeroom-bot');
+  // Screenshots and request pictures go to the media store (media-store.js).
+  require('./lib/media-store').useMemoryMedia(t);
   t.after(async () => {
     bot._resetForTests();
     await pool.end();
@@ -276,7 +282,7 @@ test('bot configurations against the full PostgreSQL schema', { timeout: 180000 
 
   await t.test('the live build\'s outcome and its round-0 snapshot become results; a side trial\'s too; then blind pairs', async () => {
     // The review's screenshots, stored per round.
-    const kept = [{ id: 'phone-light-populated', viewport: 'phone', look: 'light', state: 'populated', data: Buffer.from('png0'), width: 390, height: 844, bytes: 4, sha256: 'c'.repeat(64) }];
+    const kept = [{ id: 'phone-light-populated', viewport: 'phone', look: 'light', state: 'populated', data: Buffer.from('png0'), width: 390, height: 844, bytes: 4, sha256: sha256Of('png0') }];
     const ids0 = await review.storeRoundShots(pool, { botRunId: runId, round: 0 }, kept);
     const ids2 = await review.storeRoundShots(pool, { botRunId: runId, round: 2 }, kept);
     const r0 = { booted: true, shots: [{ ...shots('r0')[0], artifactId: ids0['phone-light-populated'] }] };
@@ -591,15 +597,19 @@ test('bot configurations against the full PostgreSQL schema', { timeout: 180000 
     await pool.query("DELETE FROM platform_settings WHERE key = 'bot_config_side_weekly_cents'");
   });
 
-  await t.test('review screenshots older than 30 days go, unless a pair still waiting for a pick shows them', async () => {
-    const kept = [{ id: 'phone-light-populated', viewport: 'phone', look: 'light', state: 'populated', data: Buffer.from('png'), width: 390, height: 844, bytes: 3, sha256: 'd'.repeat(64) }];
+  await t.test('review screenshots older than 7 days go, unless a pair still waiting for a pick shows them', async () => {
+    const kept = [{ id: 'phone-light-populated', viewport: 'phone', look: 'light', state: 'populated', data: Buffer.from('png'), width: 390, height: 844, bytes: 3, sha256: sha256Of('png') }];
     const old = await runRow({ issue: 31 });
     const waiting = await runRow({ issue: 32 });
     await review.storeRoundShots(pool, { botRunId: old, round: 0 }, kept);
     await review.storeRoundShots(pool, { botRunId: old, round: 1 }, kept);
     await review.storeRoundShots(pool, { botRunId: waiting, round: 0 }, kept);
+    assert.equal(configs.CAPTURE_RETENTION_DAYS, 7);
     await pool.query(
-      "UPDATE bot_capture_artifacts SET created_at = NOW() - INTERVAL '40 days' WHERE round = 0 AND bot_run_id = ANY($1::int[])", [[old, waiting]],
+      "UPDATE bot_capture_artifacts SET created_at = NOW() - INTERVAL '8 days' WHERE round = 0 AND bot_run_id = ANY($1::int[])", [[old, waiting]],
+    );
+    await pool.query(
+      "UPDATE bot_capture_artifacts SET created_at = NOW() - INTERVAL '6 days' WHERE round = 1 AND bot_run_id = $1", [old],
     );
     for (const [version, source, sha] of [[current.id, 'live', 'w1'], [noReview.id, 'round0', 'w0']]) {
       // eslint-disable-next-line no-await-in-loop
@@ -610,7 +620,7 @@ test('bot configurations against the full PostgreSQL schema', { timeout: 180000 
     const { rows } = await pool.query(
       'SELECT bot_run_id, round FROM bot_capture_artifacts WHERE bot_run_id = ANY($1::int[]) ORDER BY bot_run_id, round', [[old, waiting]],
     );
-    assert.deepEqual(rows.map((r) => [r.bot_run_id, r.round]), [[old, 1], [waiting, 0]], 'the recent one, and the one a waiting pair shows');
+    assert.deepEqual(rows.map((r) => [r.bot_run_id, r.round]), [[old, 1], [waiting, 0]], 'the six-day-old one, and the one a waiting pair shows');
     assert.equal(await configs.pruneCaptureArtifacts(pool), 0);
     await pool.query("UPDATE bot_config_pairs SET status = 'picked', pick = 'tie' WHERE bot_run_id = $1", [waiting]);
     assert.equal(await configs.pruneCaptureArtifacts(pool), 1, 'once it is picked, it goes too');

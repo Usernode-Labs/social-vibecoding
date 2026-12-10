@@ -86,13 +86,18 @@
 // A run takes a slot in the checks queue (services/checks-queue.js) before
 // its Job exists, like a proposal's run: first in line, with a slot of its
 // own besides the proposals' cap, because it gates every merge on the app
-// and its suite runs against a Postgres in its own pod. A run still waiting
-// when a newer merge claims the row leaves the line; nobody would read it.
+// and its suite runs against a Postgres in its own pod. One app's runs go
+// one at a time (checks-queue.js planAdmission): a newer merge's run waits
+// for the one under way, so a burst of merges is that run and then one run
+// of the newest commit, never four suites of one main side by side (9 Dec
+// 2026). A run still waiting when a newer merge claims the row leaves the
+// line; nobody would read it.
 // A run already running when a newer merge claims the row runs on, because
 // a superseded green is still read (main-red-fix.js takes the newest green
 // before a red to tell which merges broke main), unless its verdict is one
-// nobody reads: then it is stopped, its Jobs deleted and its slot freed at
-// once (watchVerdict).
+// nobody reads, or it has barely started and the newest merge's run waits
+// behind it: then it is stopped, and its slot freed once its Jobs' Pods
+// have ended (watchVerdict).
 
 const crypto = require('crypto');
 const log = require('./logger');
@@ -349,14 +354,22 @@ async function takeSlot(config, pool, app, mergeSha, { onRunId = null, signal = 
     runId, kind: 'main', appId: app.id, commitSha: mergeSha, manifest: { kind: 'main' },
   });
   if (!place) return none;
-  // The run's name, kept by the caller (the main-check machine's work
-  // checkpoints it) before its Jobs exist: an attempt after a crash adopts them.
-  if (onRunId) await onRunId(runId);
   const stopHeartbeat = checkRuns.startHeartbeat(pool, runId);
   const release = async () => { stopHeartbeat(); await checkRuns.finish(pool, runId); };
-  const slot = await checksQueue.waitForSlot(pool, {
-    runId, signal, stillWanted: () => stillTheMerge(pool, app.id, mergeSha),
-  });
+  let slot;
+  try {
+    // The run's name, kept by the caller (the main-check machine's work
+    // checkpoints it) before its Jobs exist: an attempt after a crash adopts them.
+    if (onRunId) await onRunId(runId);
+    slot = await checksQueue.waitForSlot(pool, {
+      runId, signal, stillWanted: () => stillTheMerge(pool, app.id, mergeSha),
+    });
+  } catch (err) {
+    // Its checkpoint or its wait aborted (a lost lease): the row goes, or
+    // one app's next run would wait behind a run that never starts.
+    await release().catch(() => {});
+    throw err;
+  }
   if (slot.outcome === 'superseded') {
     await release();
     log.info('main-watch', 'Left the checks queue: a newer merge took the row', {
@@ -367,7 +380,9 @@ async function takeSlot(config, pool, app, mergeSha, { onRunId = null, signal = 
   if (slot.waitedMs >= checksQueue.POLL_MS) {
     log.info('main-watch', 'Checks slot granted', { appId: app.id, sha: mergeSha, waitedMs: slot.waitedMs });
   }
-  return { superseded: false, runId, release };
+  // `keep()`: a run whose Jobs may still be on the cluster leaves its row
+  // counted until their deadline (check-runs.linger), heartbeat stopped.
+  return { superseded: false, runId, release, keep: stopHeartbeat };
 }
 
 // ── A run whose verdict nobody reads ─────────────────────────────────────
@@ -401,6 +416,22 @@ async function takeSlot(config, pool, app, mergeSha, { onRunId = null, signal = 
 //                  suspects. The tip copying a pass of its tree
 //                  (unit-suite-reuse.js) is the common way.
 //
+//   'newer_waiting' a run for the newer commit the row is about waits for
+//                  this one's slot (one run per app at a time,
+//                  checks-queue.js planAdmission), and this one has run for
+//                  less than MAIN_WATCH_PREEMPT_MS: the newest commit's
+//                  verdict is the one every gate reads, and a run barely
+//                  started is cheaper to drop than to wait for. Its green
+//                  could have narrowed a later red's suspects by its one
+//                  merge; that is the price. A run past the window runs on,
+//                  and once a run has given way no other run of the app
+//                  does until a verdict is stored (or an hour has passed),
+//                  so merges that keep coming can never starve main of a
+//                  verdict.
+//
+// Every stop keeps the app's slot until the run's Pods have ended
+// (watchVerdict), so a stopped run never overlaps the one after it.
+//
 // The run for the commit the row is about is never stopped, nor one this
 // process does not hold: the stop takes the run's check_runs row only from
 // its own owner, so a run another process adopted (adoptRun's claim) is that
@@ -412,6 +443,18 @@ function stopPollMs() {
   return Math.max(100, Number(process.env.MAIN_WATCH_STOP_POLL_MS) || 15_000);
 }
 
+// How long a run under way may be dropped for a newer merge's run waiting
+// behind it (verdictUnread 'newer_waiting'), counted from its admission.
+// 0 never drops one.
+function preemptMs() {
+  const raw = process.env.MAIN_WATCH_PREEMPT_MS;
+  if (raw == null || String(raw).trim() === '') return 60_000;
+  const n = Number.parseInt(raw, 10);
+  // An hour at most: the run is far past its start by then, and the value
+  // stays within the SQL int it is read as.
+  return Number.isFinite(n) && n >= 0 ? Math.min(n, 3_600_000) : 60_000;
+}
+
 // Why nobody reads this run's verdict any more, or null while somebody may.
 // `runId` is its checks-queue row, whose start is when the run began.
 async function verdictUnread(pool, appId, { sha, phase, runId }) {
@@ -419,52 +462,127 @@ async function verdictUnread(pool, appId, { sha, phase, runId }) {
     `SELECT a.main_check_sha,
             EXISTS (SELECT 1 FROM main_watch_verdicts v JOIN check_runs cr ON cr.run_id = $3
                      WHERE v.app_id = a.id AND v.state = 'passing' AND v.superseded = FALSE
-                       AND v.sha <> $2 AND v.created_at >= cr.started_at) AS newer_green
+                       AND v.sha <> $2 AND v.created_at >= cr.started_at) AS newer_green,
+            (EXISTS (SELECT 1 FROM check_runs cr
+                      WHERE cr.run_id = $3
+                        AND COALESCE(cr.admitted_at, cr.started_at) >= NOW() - ($4::int * INTERVAL '1 millisecond'))
+             AND NOT EXISTS (SELECT 1 FROM events e
+                              WHERE e.event_type = 'main_check_stopped' AND e.app_id = a.id
+                                AND e.metadata->>'why' = 'newer_waiting'
+                                AND e.created_at >= NOW() - INTERVAL '1 hour'
+                                AND e.created_at > COALESCE((SELECT MAX(v.created_at) FROM main_watch_verdicts v
+                                                              WHERE v.app_id = a.id), '-infinity'::timestamptz))
+             AND EXISTS (SELECT 1 FROM check_runs w
+                          WHERE w.kind = 'main' AND w.app_id = a.id AND w.run_id <> $3
+                            AND w.admitted_at IS NULL
+                            AND LOWER(w.commit_sha) = LOWER(a.main_check_sha)
+                            AND w.heartbeat_at >= NOW() - ($5::int * INTERVAL '1 millisecond'))) AS newer_waiting
        FROM apps a WHERE a.id = $1`,
-    [appId, String(sha).toLowerCase(), runId]
+    [appId, String(sha).toLowerCase(), runId, preemptMs(), Math.round(checkRuns.ORPHAN_MS)]
   );
   // The row is about this commit (or cannot be read): its verdict is the one.
   if (!r || !r.main_check_sha || sameSha(r.main_check_sha, sha)) return null;
   if (phase === 'recheck') return { why: 'recheck', tipSha: r.main_check_sha };
   if (r.newer_green === true) return { why: 'newer_green', tipSha: r.main_check_sha };
+  if (r.newer_waiting === true) return { why: 'newer_waiting', tipSha: r.main_check_sha };
   return null;
 }
 
-// Watch a run that holds its slot, and stop it once its verdict is unread:
-// its queue row taken from its owner (this process) in one compare-and-swap,
-// so the slot is free at once and no adopter can take the run after; its
-// Jobs deleted; `signal` aborted, so the suite's runner returns. A read that
-// fails stops nothing. `end()` stops the watch; `stopped()` says whether it
-// stopped the run.
+// How long a stop waits for the run's runner to return (its in-flight Job
+// creations settled) before it stops the run's Jobs regardless.
+const RUNNER_SETTLE_MS = 60_000;
+
+// Watch a run that holds its slot, and stop it once its verdict is unread.
+// The stop keeps the app's slot until the run is over on the cluster, since
+// one app's runs go one at a time: it records the stop (which the next
+// 'newer_waiting' decision reads), aborts `signal` so the suite's runner
+// returns, waits for the runner (a Job it was creating then exists, and is
+// found), stops the run's Jobs and waits for their Pods to end (a minute at
+// most, then a background delete), and only then takes the queue row from
+// its owner (this process) in one compare-and-swap and frees the slot. The
+// row stays heartbeated until then, so no adopter takes the run meanwhile.
+// A read that fails stops nothing. `follow(promise)` hands the watch the
+// runner; `end()` stops the watch; `stopped()` says whether it stopped the
+// run; `drained()` resolves once a stop under way has finished.
 function watchVerdict(config, pool, app, { sha, phase = null, runId, everyMs = stopPollMs() }) {
   const controller = new AbortController();
   const startedAt = Date.now();
   let ended = false;
   let busy = false;
   let stopped = null;
+  let stopping = null;
+  let runner = null;
+  let lingering = false;
+  // Wait for the runner to return, a minute at most; true when it has.
+  const settle = async () => {
+    if (!runner) return true;
+    let timer = null;
+    const done = await Promise.race([
+      Promise.resolve(runner).then(() => true, () => true),
+      new Promise((resolve) => { timer = setTimeout(() => resolve(false), RUNNER_SETTLE_MS); }),
+    ]);
+    clearTimeout(timer);
+    return done;
+  };
+  const stop = async (unread) => {
+    const { rows: [mine] } = await pool.query(
+      'UPDATE check_runs SET heartbeat_at = NOW() WHERE run_id = $1 AND owner = $2 RETURNING run_id', [runId, checkRuns.selfOwner()]);
+    // Gone already (the run settled meanwhile), or another process's now.
+    if (!mine || ended) return;
+    const ranMs = Date.now() - startedAt;
+    const metadata = { runId, sha: String(sha).toLowerCase(), tipSha: String(unread.tipSha).toLowerCase(), phase, why: unread.why, ranMs };
+    // Recorded before anything stops, as events.record would write it but
+    // with its failure reported: the next decision to give way reads it, so
+    // a run that cannot record giving way does not give way.
+    try {
+      await pool.query(
+        `INSERT INTO events (user_id, app_id, session_id, event_type, metadata)
+         VALUES ($1, $2, $3, $4, $5::jsonb)`,
+        [null, app.id, null, require('./events').EVENT_TYPES.MAIN_CHECK_STOPPED, JSON.stringify(metadata)]);
+    } catch (err) {
+      if (unread.why === 'newer_waiting') throw err;
+      log.warn('main-watch', 'Could not record a stopped check of main (non-fatal)', { appId: app.id, runId, err: err.message });
+    }
+    stopped = unread;
+    log.info('main-watch', 'Stopping a check of main nobody would read', {
+      appId: app.id, slug: app.slug, runId, sha, tipSha: unread.tipSha, phase, why: unread.why, ranMs,
+    });
+    controller.abort(new Error(unread.why === 'newer_waiting'
+      ? 'The newest merge\'s check of main is waiting for this one\'s slot'
+      : 'A newer merge made this check of main one nobody reads'));
+    const kubernetes = require('./kubernetes');
+    let over = false;
+    try {
+      // The runner first (two minutes at most): a Job whose creation was in
+      // flight exists once it has returned, and the scan below finds it.
+      const settled = (await settle()) || (await settle());
+      await kubernetes.cancelPreviewChecks(config, mainSessionId(app), runId);
+      over = settled;
+    } catch (err) {
+      log.warn('main-watch', 'A stopped check of main did not end in time (non-fatal)', { appId: app.id, runId, err: err.message });
+    }
+    if (!over) {
+      // Not known to have ended: its row stays counted, holding the app's
+      // turn, until its Jobs' deadline (check-runs.linger, checks-queue.js
+      // `lingering`; a row whose linger mark failed is held the same way
+      // once its heartbeat stops), and its Jobs are deleted in the background.
+      log.warn('main-watch', 'A stopped check of main is held until its Jobs\' deadline', { appId: app.id, runId });
+      await kubernetes.deleteRunCheckJobs(config, { sessionId: mainSessionId(app), previewRunId: runId }).catch(() => {});
+      await checkRuns.linger(pool, runId);
+      lingering = true;
+      return;
+    }
+    await pool.query('DELETE FROM check_runs WHERE run_id = $1 AND owner = $2', [runId, checkRuns.selfOwner()]);
+    checksQueue.slotFreed();
+  };
   const tick = async () => {
     if (ended || busy || stopped) return;
     busy = true;
     try {
       const unread = await verdictUnread(pool, app.id, { sha, phase, runId });
       if (!unread || ended) return;
-      const { rows: [taken] } = await pool.query(
-        'DELETE FROM check_runs WHERE run_id = $1 AND owner = $2 RETURNING run_id', [runId, checkRuns.selfOwner()]);
-      // Gone already (the run settled meanwhile), or another process's now.
-      if (!taken || ended) return;
-      stopped = unread;
-      const ranMs = Date.now() - startedAt;
-      checksQueue.slotFreed();
-      await require('./kubernetes').deleteRunCheckJobs(config, { sessionId: mainSessionId(app), previewRunId: runId });
-      controller.abort(new Error('A newer merge made this check of main one nobody reads'));
-      log.info('main-watch', 'Stopped a check of main nobody would read', {
-        appId: app.id, slug: app.slug, runId, sha, tipSha: unread.tipSha, phase, why: unread.why, ranMs,
-      });
-      const events = require('./events');
-      events.record(pool, {
-        type: events.EVENT_TYPES.MAIN_CHECK_STOPPED, appId: app.id,
-        metadata: { runId, sha: String(sha).toLowerCase(), tipSha: String(unread.tipSha).toLowerCase(), phase, why: unread.why, ranMs },
-      });
+      stopping = stop(unread);
+      await stopping;
     } catch (err) {
       log.warn('main-watch', 'Could not tell whether a check of main is still read (non-fatal)', {
         appId: app.id, runId, err: err.message,
@@ -477,7 +595,11 @@ function watchVerdict(config, pool, app, { sha, phase = null, runId, everyMs = s
   if (typeof timer.unref === 'function') timer.unref();
   return {
     signal: controller.signal,
+    follow: (promise) => { runner = promise; },
     stopped: () => !!stopped,
+    drained: () => (stopping ? stopping.catch(() => {}) : Promise.resolve()),
+    // The stop left the run's row counted until its Jobs' deadline.
+    lingering: () => lingering,
     end: () => { ended = true; clearInterval(timer); },
   };
 }
@@ -523,7 +645,7 @@ async function runSuite(config, pool, app, parsed, mergeSha, { adopt = null, onR
     // Its Jobs hold a slot from here: watched for a newer merge that makes
     // its verdict one nobody reads.
     if (slot.runId) watch = watchVerdict(config, pool, app, { sha: mergeSha, phase, runId: slot.runId });
-    const outcome = await unitSuite.maybeRunUnitSuite({
+    const running = unitSuite.maybeRunUnitSuite({
       config, pool, appId: app.id,
       // Not a proposal's run: named for the app so a session's own cleanup
       // (kubernetes.cancelPreviewChecks matches on `s<sessionId>-`) cannot
@@ -535,6 +657,8 @@ async function runSuite(config, pool, app, parsed, mergeSha, { adopt = null, onR
       ...(watch ? { signal: watch.signal } : {}),
       repoOwner: parsed.owner, repoName: parsed.repo, ref: mergeSha, prNumber: null,
     });
+    watch?.follow(running);
+    const outcome = await running;
     if (watch?.stopped()) return { state: 'superseded', detail: {} };
     return classify(outcome);
   } catch (err) {
@@ -542,7 +666,10 @@ async function runSuite(config, pool, app, parsed, mergeSha, { adopt = null, onR
     return { state: 'error', detail: { failureReason: String(err && err.message || err).slice(0, 600) } };
   } finally {
     watch?.end();
-    if (slot) await slot.release().catch(() => {});
+    // A run giving way holds its slot until its Pods have stopped.
+    await watch?.drained();
+    if (slot && watch?.lingering()) slot.keep();
+    else if (slot) await slot.release().catch(() => {});
     // The test-durations baseline, read at the merge commit: past a tenth of
     // the test files with no entry or a placeholder, one low-priority request
     // asks for a refresh. Never a failure, never a pause, and never throws.

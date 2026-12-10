@@ -111,6 +111,24 @@ async function put(tx, store, data, contentType = 'application/octet-stream') {
   return key;
 }
 
+// A writer's transaction on a client of its own, which put and putMany
+// need: the upload and the rows naming its key commit together or not at
+// all. Resolves what `fn(tx)` resolves.
+async function inTransaction(pool, fn) {
+  const tx = await pool.connect();
+  try {
+    await tx.query('BEGIN');
+    const out = await fn(tx);
+    await tx.query('COMMIT');
+    return out;
+  } catch (err) {
+    await tx.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    tx.release();
+  }
+}
+
 async function stream(store, key, range = null) {
   return requireStore(store).getObjectStream(checkedKey(key), range);
 }
@@ -121,17 +139,6 @@ async function bytes(store, row, { key = 'object_key' } = {}) {
   const chunks = [];
   for await (const chunk of await stream(store, row[key])) chunks.push(Buffer.from(chunk));
   return Buffer.concat(chunks);
-}
-
-// Step 5's tables (bot_capture_artifacts, bench_trial_artifacts,
-// issue_screenshots) while their backfill runs: a row with a key is read
-// from the store, one without from its own bytes. A keyed row's failure
-// propagates: its `data` is empty, and reading that would hide a missing
-// object. Gone with the backfill once every row has a key.
-async function rowBytes(store, row) {
-  if (row.object_key) return bytes(store, row);
-  if (row.data == null) throw new Error('Media row has neither an object key nor bytes');
-  return Buffer.isBuffer(row.data) ? row.data : Buffer.from(row.data);
 }
 
 // Access checks, status and cache/ETag headers belong to the caller. S3
@@ -263,4 +270,4 @@ async function sweep(pool, store, {
   return out;
 }
 
-module.exports = { PREFIX, ORPHAN_AGE_MS, objectKey, createMediaStore, getStore, put, putMany, stream, bytes, rowBytes, respond, sweep };
+module.exports = { PREFIX, ORPHAN_AGE_MS, objectKey, createMediaStore, getStore, put, putMany, inTransaction, stream, bytes, respond, sweep };

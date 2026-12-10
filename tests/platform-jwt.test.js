@@ -433,7 +433,8 @@ test('single-line PEMs with literal \\n escapes work (the .env convention)', () 
 
 test('preview identities cannot be replayed at production consumers', () => {
   const token = pj.signAppIdentityToken({ appId: APP_ID, user: USER, environment: 'preview' });
-  assert.throws(() => pj.verifyAppIdentityToken(token, { appId: APP_ID, allowPreview: false }), /preview identity/);
+  // Refused by its key: the preview key is not one production trusts.
+  assert.throws(() => pj.verifyAppIdentityToken(token, { appId: APP_ID, allowPreview: false }), /invalid signature/);
   const claims = pj.verifyAppIdentityToken(token, { appId: APP_ID, allowPreview: true });
   assert.equal(claims.env, 'preview');
   assert.equal(claims.id, USER.id);
@@ -446,11 +447,77 @@ test('a preview process also restricts identities it mints for nested apps', () 
     process.env.USERNODE_ENV = 'staging';
     const token = pj.signAppIdentityToken({ appId: APP_ID, user: USER });
     assert.equal(pj.verifyAppIdentityToken(token, { appId: APP_ID }).env, 'preview');
-    assert.throws(() => pj.verifyAppIdentityToken(token, { appId: APP_ID, allowPreview: false }), /preview identity/);
+    // This process holds a production signing key, so the preview key signed
+    // it, and production's key refuses it (a clone with no key would refuse
+    // it by its claim: tests/staging-self-signed-identity.test.js).
+    assert.throws(() => pj.verifyAppIdentityToken(token, { appId: APP_ID, allowPreview: false }), /invalid signature/);
   } finally {
     if (previous === undefined) delete process.env.USERNODE_ENV;
     else process.env.USERNODE_ENV = previous;
   }
+});
+
+// ── Preview identities: a key of their own ────────────────────────────
+//
+// No app's server checks `env` (the legacy middleware checks only the
+// signature, today's scaffold the algorithm, issuer, audience and `pur`), so
+// a preview's token must fail on the production app by its KEY.
+
+const SCAFFOLD_OPTS = { algorithms: ['RS256'], issuer: 'usernode', audience: `usernode:app:${APP_ID}` };
+
+test('a preview identity is signed with a key of its own, derived from the identity key', () => {
+  const previewPem = pj.previewPublicKeyPem();
+  const previewKey = crypto.createPublicKey(previewPem);
+  assert.equal(previewKey.asymmetricKeyType, 'rsa');
+  assert.equal(previewKey.asymmetricKeyDetails.modulusLength, 2048);
+  assert.equal(previewKey.asymmetricKeyDetails.publicExponent, 65537n);
+  assert.notEqual(previewPem.trim(), publicKey.trim(), 'never the production key');
+  // One key per identity key, however the identity key is written down: every
+  // replica signs with the same one, and the preview env's fingerprint is stable.
+  assert.equal(pj._derivePreviewPair(privateKey).publicPem, previewPem);
+  const pkcs1 = crypto.createPrivateKey(privateKey).export({ type: 'pkcs1', format: 'pem' });
+  assert.equal(pj._derivePreviewPair(pkcs1).publicPem, previewPem);
+  const other = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' });
+  assert.notEqual(pj._derivePreviewPair(other).publicPem, previewPem, 'a new identity key is a new preview key');
+});
+
+test('a preview identity fails on the production app’s container, the legacy and today’s verifiers alike, and passes in a preview’s', () => {
+  const preview = pj.signAppIdentityToken({ appId: APP_ID, user: USER, environment: 'preview' });
+  const production = pj.signAppIdentityToken({ appId: APP_ID, user: USER });
+  const previewPem = pj.previewPublicKeyPem();
+  // The production container: JWT_SECRET / USERNODE_JWT_PUBLIC_KEY hold production's half.
+  assert.throws(() => jwt.verify(preview, publicKey), /invalid signature/, 'the pre-cutover two-line middleware');
+  assert.throws(() => jwt.verify(preview, publicKey, SCAFFOLD_OPTS), /invalid signature/, 'today’s scaffold');
+  // A preview container: the same three names hold the preview half (staging-env.js).
+  const claims = jwt.verify(preview, previewPem, SCAFFOLD_OPTS);
+  assert.deepEqual([claims.id, claims.pur, claims.env], [USER.id, 'iframe', 'preview']);
+  assert.equal(jwt.verify(preview, previewPem).id, USER.id, 'the legacy middleware signs the viewer in there');
+  assert.throws(() => jwt.verify(production, previewPem), /invalid signature/, 'and a preview never takes a production identity');
+});
+
+test('each verifier takes its own kinds: production’s by default, previews’ on a preview, both where a preview calls', () => {
+  const preview = pj.signAppIdentityToken({ appId: APP_ID, user: USER, environment: 'preview' });
+  const production = pj.signAppIdentityToken({ appId: APP_ID, user: USER });
+  assert.equal(pj.verifyAppIdentityToken(production, { appId: APP_ID }).env, 'production');
+  assert.throws(() => pj.verifyAppIdentityToken(preview, { appId: APP_ID }), /invalid signature/);
+  assert.equal(pj.verifyAppIdentityToken(preview, { appId: APP_ID, previewOnly: true }).env, 'preview');
+  assert.throws(() => pj.verifyAppIdentityToken(production, { appId: APP_ID, previewOnly: true }), /invalid signature/);
+  assert.equal(pj.verifyAppIdentityToken(preview, { appId: APP_ID, allowPreview: true }).env, 'preview');
+  assert.equal(pj.verifyAppIdentityToken(production, { appId: APP_ID, allowPreview: true }).env, 'production');
+  // The preview key signs preview identities only: one claiming production is refused wherever it is taken.
+  const { privatePem } = pj._derivePreviewPair(privateKey);
+  const forged = jwt.sign({ ...USER, pur: 'iframe', env: 'production' }, privatePem, {
+    algorithm: 'RS256', issuer: 'usernode', audience: `usernode:app:${APP_ID}`, expiresIn: '1h',
+  });
+  for (const mode of [{ allowPreview: true }, { previewOnly: true }]) {
+    assert.throws(() => pj.verifyAppIdentityToken(forged, { appId: APP_ID, ...mode }), /invalid app identity environment/);
+  }
+  // The audience still binds a preview identity to its app.
+  assert.throws(() => pj.verifyAppIdentityToken(preview, { appId: OTHER_APP_ID, previewOnly: true }), /audience/);
+});
+
+test('the boot check derives the preview pair and proves production refuses it', () => {
+  assert.deepEqual(pj.assertIframeKeyPair(), { bits: 2048 });
 });
 
 // Every signer has marked its identities since #5873 (an iframe token lives an

@@ -767,9 +767,14 @@
       "schemaSha256": "a75cbbabd5697f969efc54325af8c5a3dc071408cf90f2278be3c5f8b030145a"
     },
     {
+      "id": "media-captures-and-request-pictures-drop-bytes",
+      "sha256": "cf49a44a4db1e2a0e8eb72cdcc4f3d117442b659cc6c1360d8887dcea83c3a1a",
+      "schemaSha256": "6e9e985a5f880354f1f24b096347fc8776a5e5da769d3807fbad731924daed0d"
+    },
+    {
       "id": "user-avatar-styles",
       "sha256": "9d18fd74539569b40c00f1435f7298b84bf4712725fc5e9c89d14c7deb3bda16",
-      "schemaSha256": "2ad17d9a612ffe0d4ce16c4dfacc3f4701bffa9cecb0c3a2e7a71fff0787d407"
+      "schemaSha256": "4bc77395d082ac104eb07eae851988c56669519763d2eef1e39625ea7f9dbfea"
     }
   ]
 }

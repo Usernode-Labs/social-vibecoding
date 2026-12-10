@@ -96,7 +96,8 @@ function loadDurations(file = DURATIONS_FILE) {
  * placeholders pass a fifth of all files, `missingAdvisory` one naming the
  * files with no entry at all; either is null when there is nothing to say.
  * Only a broken baseline (loadDurations throws for one) is an error.
- */function baselineGaps(files, raw) {
+ */
+function baselineGaps(files, raw) {
   const known = new Set(Object.keys((raw && raw.files) || {}));
   const present = new Set(files);
   const missing = files.filter((file) => !known.has(file));
@@ -114,6 +115,31 @@ function loadDurations(file = DURATIONS_FILE) {
       + `  npm run test:durations -- --add ${missing.join(',')}`
     : null;
   return { missing, unmeasured, advisory, missingAdvisory };
+}
+
+/**
+ * The baseline's entries for files that are no longer test files:
+ * `{ stale, staleError }`. `stale` lists every name in `files` or
+ * `overrides` that is not one of `files` (the current test files), sorted;
+ * `staleError` is the message that names them and the command that drops
+ * them, or null. Unlike a missing entry this is a FAILURE: an entry for a
+ * deleted or renamed file is planned for nothing, and 43 of them had piled
+ * up by 9 Dec 2026, unseen because nothing looked. The change that deletes
+ * or renames a test file drops its entry (test:changed says so).
+ */
+function staleEntries(files, raw) {
+  const present = new Set(files);
+  const names = new Set([
+    ...Object.keys((raw && raw.files) || {}),
+    ...Object.keys((raw && raw.overrides) || {}),
+  ]);
+  const stale = [...names].filter((name) => !present.has(name)).sort();
+  const staleError = stale.length
+    ? `tests/baselines/test-durations.json names ${stale.length} file(s) that are not test files`
+      + ` (${stale.slice(0, 20).join(', ')}${stale.length > 20 ? `, …and ${stale.length - 20} more` : ''});`
+      + ' drop them with:\n  npm run test:durations -- --prune'
+    : null;
+  return { stale, staleError };
 }
 
 /**
@@ -204,5 +230,5 @@ function parseShard(value) {
 }
 
 module.exports = {
-  CONCURRENCY, CPUS, DURATIONS_FILE, listTestFiles, loadDurations, baselineGaps, plan, estimate, verifyPartition, planId, parseShard,
+  CONCURRENCY, CPUS, DURATIONS_FILE, listTestFiles, loadDurations, baselineGaps, staleEntries, plan, estimate, verifyPartition, planId, parseShard,
 };

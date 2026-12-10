@@ -992,6 +992,30 @@ test('the Workshop list\'s head card, its cards\' own look and the new chat besi
   for (const id of ['messages:newThread.workshop.title', 'messages:newThread.workshop.sub', 'messages:newThread.builder.chipAgent']) assert.ok(message(id), id);
 });
 
+test('the head card wears its wash and its edge, its line parts with a dot, and the chat beside it reads from the start (9 Dec 2026)', () => {
+  // As designed for #7551, which shipped without them: the hub hero's washes in the project's hue, one hairline round both halves.
+  const css = read('public/css/app.css');
+  const HC = 'html:root #dev-workshop .dev-ws[data-ws-headcard]';
+  const LH = 'html:root #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"][data-ws-headcard]';
+  assert.ok(css.includes('--ws-headcard-crown: radial-gradient(60% 105% at 96% 10%, var(--wip-hero-wash-a), transparent 75%);'), 'the hero\'s wash, gone before the head overlaps it');
+  assert.ok(css.includes('--ws-headcard-foot: radial-gradient(40% 120% at 0% 100%, var(--wip-hero-wash-c), transparent 70%);'), 'the head\'s, gone by its top');
+  assert.ok(css.includes(`${HC} .dev-ws-headhero {\n    padding: 15px 15px 8px;\n    border: 1px solid var(--one-hair); border-block-end: 0;\n    background-image: var(--ws-headcard-crown);`));
+  assert.ok(css.includes(`${LH} .dev-ws-pane-head {\n    border: 1px solid var(--one-hair); border-block-start: 0;\n    background-image: var(--ws-headcard-foot);\n    box-shadow: var(--one-lift);`), 'the lift under the card\'s foot');
+  assert.ok(css.includes(`${LH}[data-ws-head-pinned] .dev-ws-pane-head {\n    border-color: transparent; background-image: none;`), 'pinning moves nothing: the border stays, unseen');
+  assert.ok(css.includes(`${LH}[data-ws-head-pinned] .dev-ws-pane-head::before {\n    inset: -1px;\n    background-image: var(--ws-headcard-foot);\n    box-shadow: var(--one-card-edge);`));
+  // The dot between who it is for and who was active, clipped when the faces lead a line of their own.
+  assert.match(css, /\.dev-ws-headhero-meta \{ overflow-x: clip; \}/);
+  assert.match(css, /\.dev-ws-headhero-meta > \.dev-ws-hero-active::before \{\n  content: "\\00B7"; content: "\\00B7" \/ "";\n  position: absolute; inset-block: 0; inset-inline-start: -14px; width: 14px;/);
+  // The chat: its mark, question and line from the start side, the starts too, and the Workshop's own words in the box.
+  const ASK = 'html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"]';
+  assert.ok(css.includes(`${ASK} .messages-ws-ask-card {\n  display: flex; flex-direction: column; align-items: stretch; gap: 0;`));
+  assert.ok(css.includes(`${ASK} .messages-ws-ask-hello { display: flex; flex-direction: column; align-items: flex-start; text-align: start; }`));
+  assert.ok(css.includes(`${ASK} .messages-ws-starts {\n  display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 6px;`));
+  const pane = read('frontend/src/features/messages/new-thread.tsx');
+  assert.match(pane, /\(workshop \? t\('messages:newThread\.workshop\.placeholder'\) : t\('messages:newThread\.placeholder'\)\)/);
+  assert.equal(message('messages:newThread.workshop.placeholder'), 'Tell Homeroom bot what to change…');
+});
+
 test('the Workshop\'s four cards are one card, and the chat beside them is centred on them (9 Dec 2026)', () => {
   // The join is drawn: each section stays the list's own child (a declared check selects them so).
   const css = read('public/css/app.css');

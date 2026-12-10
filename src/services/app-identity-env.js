@@ -118,7 +118,13 @@ function platformOrigin() {
 // process.env keeps this usable from a boot path that runs before
 // config.load() and keeps the two sources provably identical (config's
 // own `iframeJwtPublicKey` is this exact expression).
-function appIdentityEnv(app, config = null) {
+// `preview`: the container runs a preview (staging-env.js), so it is given
+// the PREVIEW identity key's public half under all three names instead of
+// production's (platform-jwt.js, "Preview identities: a key of their own").
+// The identities the platform hands a preview are signed with that key, so
+// they verify there, and fail on the production container, which keeps
+// production's half. Nothing in the app's own code changes.
+function appIdentityEnv(app, config = null, { preview = false } = {}) {
   const appId = Number(app && app.id);
   if (!Number.isInteger(appId) || appId <= 0) {
     // A wrong audience is a silent total auth failure inside the
@@ -128,7 +134,8 @@ function appIdentityEnv(app, config = null) {
   }
 
   const publicPem = normalizePem(
-    (config && config.iframeJwtPublicKey) || process.env.IFRAME_JWT_PUBLIC_KEY
+    (preview && platformJwt.previewPublicKeyPem())
+      || (config && config.iframeJwtPublicKey) || process.env.IFRAME_JWT_PUBLIC_KEY
   );
   if (!publicPem) {
     // NOT a throw: IFRAME_JWT_PUBLIC_KEY is in config.js's REQUIRED_PROD,

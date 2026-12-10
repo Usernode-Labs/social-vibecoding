@@ -203,6 +203,50 @@ test("a token minted host-side verifies using only appIdentityEnv's own output",
   }
 });
 
+// A preview runs code nobody has voted on, so it is handed the preview
+// key's public half and nothing else: what Homeroom frames a preview with
+// verifies there, and the production app's identities do not. The
+// production container keeps production's half, which refuses the
+// preview's identities: that refusal is what keeps a preview's token out of
+// the production app. Checked with a bare verify, as the oldest scaffold
+// does it, so it holds for an app that checks no claim at all.
+test('a preview container holds the preview key only; a production container keeps production’s', () => {
+  const jwt = require('jsonwebtoken');
+  const { platformStagingEnv } = require('../src/services/staging-env');
+  const { publicKey, privateKey } = keyPair();
+  const savedPriv = process.env.IFRAME_JWT_PRIVATE_KEY;
+  try {
+    process.env.IFRAME_JWT_PRIVATE_KEY = privateKey;
+    const config = { iframeJwtPublicKey: publicKey };
+    const previewPem = platformJwt.previewPublicKeyPem();
+    assert.notEqual(previewPem.trim(), publicKey.trim());
+
+    const production = appIdentityEnv({ id: 42 }, config);
+    const preview = appIdentityEnv({ id: 42 }, config, { preview: true });
+    const staging = platformStagingEnv({ id: 42 }, config);
+    for (const [where, env] of [['preview', preview], ['platformStagingEnv', staging]]) {
+      for (const name of ['USERNODE_JWT_PUBLIC_KEY', 'JWT_SECRET', 'IFRAME_JWT_PUBLIC_KEY']) {
+        assert.equal(env[name].trim(), previewPem.trim(), `${where} ${name}`);
+      }
+      const flat = JSON.stringify(env);
+      assert.ok(!/PRIVATE/.test(flat), `${where} carries no private key`);
+      assert.ok(!flat.includes(publicKey.trim().split('\n')[1]), `${where} carries no production key`);
+    }
+    assert.equal(production.USERNODE_JWT_PUBLIC_KEY.trim(), publicKey.trim());
+
+    const user = { id: 1, username: 'alice', usernode_pubkey: null, locale: 'en' };
+    const previewToken = platformJwt.signAppIdentityToken({ appId: 42, user, environment: 'preview' });
+    const productionToken = platformJwt.signAppIdentityToken({ appId: 42, user });
+    assert.equal(jwt.verify(previewToken, preview.USERNODE_JWT_PUBLIC_KEY).env, 'preview');
+    assert.throws(() => jwt.verify(productionToken, preview.USERNODE_JWT_PUBLIC_KEY), /invalid signature/);
+    assert.equal(jwt.verify(productionToken, production.USERNODE_JWT_PUBLIC_KEY).username, 'alice');
+    assert.throws(() => jwt.verify(previewToken, production.USERNODE_JWT_PUBLIC_KEY), /invalid signature/);
+  } finally {
+    if (savedPriv === undefined) delete process.env.IFRAME_JWT_PRIVATE_KEY;
+    else process.env.IFRAME_JWT_PRIVATE_KEY = savedPriv;
+  }
+});
+
 // ── 1a-bis. No legacy token authority survives anywhere ─────────────────
 //
 // platform-jwt.js briefly carried ONE temporary legacy verify+mint path,

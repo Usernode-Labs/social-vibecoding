@@ -84,21 +84,6 @@ test('reads require a key and never fall back to database bytes', async () => {
   await assert.rejects(media.stream(memoryMediaStore(), 'some/other/prefix'), /Invalid media object key/);
 });
 
-test('step 5 rows read their key when they have one, their own bytes until then', async () => {
-  const store = memoryMediaStore();
-  const key = media.objectKey(Buffer.from('moved'));
-  await store.putObject(key, Buffer.from('moved'), 'image/png');
-  // A keyed row is the store's, even with stale bytes beside it.
-  assert.equal((await media.rowBytes(store, { object_key: key, data: Buffer.from('stale') })).toString(), 'moved');
-  // A row the backfill has not reached needs no store at all.
-  assert.equal((await media.rowBytes(null, { object_key: null, data: Buffer.from('old') })).toString(), 'old');
-  assert.ok(Buffer.isBuffer(await media.rowBytes(null, { data: new Uint8Array([1, 2]) })));
-  // A keyed row never falls back to its bytes: a missing object is an error.
-  const gone = media.objectKey(Buffer.from('gone'));
-  await assert.rejects(media.rowBytes(store, { object_key: gone, data: Buffer.from('old') }), { code: 'NoSuchKey' });
-  await assert.rejects(media.rowBytes(store, { object_key: null, data: null }), /neither an object key nor bytes/);
-});
-
 test('unconfigured cleanup skips; listing is paged and young or unknown objects never reach the database', async () => {
   assert.deepEqual(await media.sweep(null, null), { skipped: 'unconfigured' });
   const store = memoryMediaStore();

@@ -23,6 +23,8 @@ const {
   appChatReadLimiter,
   appChatLoadLimiter,
   appOpenMarkLimiter,
+  botChatOpenLimiter,
+  conversationMessageLimiter,
 } = require('../src/middleware/rate-limits');
 
 let server;
@@ -54,6 +56,9 @@ test.before(async () => {
   app.post('/read-mark', appChatReadLimiter, (_req, res) => res.json({ ok: true }));
   // The marks a page sends as it opens (visit, seen, opened, threads/read).
   app.post('/open-mark', appOpenMarkLimiter, (_req, res) => res.json({ ok: true }));
+  // What a page sends as the chat with Homeroom bot opens, and a message sent in it.
+  app.post('/bot-chat-open', botChatOpenLimiter, (_req, res) => res.json({ ok: true }));
+  app.post('/conversation-message', conversationMessageLimiter, (_req, res) => res.status(201).json({ ok: true }));
 
   await new Promise((resolve) => { server = app.listen(0, '127.0.0.1', resolve); });
   base = `http://127.0.0.1:${server.address().port}`;
@@ -253,4 +258,47 @@ test('page-open marks use the open-mark bucket; what a person does stays on the 
   assert.match(aiWork, /router\.post\('\/api\/apps\/:slug\/threads\/mentions\/dismiss', appChatReadLimiter,/);
   assert.match(chat, /router\.post\('\/api\/apps\/:slug\/messages\/read', appChatReadLimiter,/);
   assert.match(chat, /router\.post\('\/api\/apps\/:slug\/messages\/unread', appChatReadLimiter,/);
+});
+
+// 9 Dec 2026: every Workshop a check run opens on a desktop-width window
+// asks for the chat with Homeroom bot and its missing cards as it opens.
+// While those two posts spent `conversation-message` (60 a minute), a run went
+// past it and the 429 failed About's check on proposals that did not touch it.
+test('what a page sends as the bot chat opens has its own 600-a-minute bucket', async () => {
+  const user = 'check-run-bot-chat';
+  for (let i = 0; i < 300; i++) {
+    const r = await post('/bot-chat-open', { user });
+    assert.equal(r.status, 200, `bot chat open #${i + 1} should pass`);
+  }
+  // A check run's chat opens leave the bucket for sending messages whole.
+  for (let i = 0; i < 60; i++) {
+    const r = await post('/conversation-message', { user });
+    assert.equal(r.status, 201, `message #${i + 1} should pass after 300 chat opens`);
+  }
+  assert.equal((await post('/conversation-message', { user })).status, 429, 'sending messages keeps its own ceiling');
+  for (let i = 300; i < 600; i++) {
+    const r = await post('/bot-chat-open', { user });
+    assert.equal(r.status, 200, `bot chat open #${i + 1} should pass`);
+  }
+  const blocked = await post('/bot-chat-open', { user });
+  assert.equal(blocked.status, 429, 'a runaway client is still stopped');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src/middleware/rate-limits.js'), 'utf8');
+  const def = src.slice(src.indexOf('const botChatOpenLimiter = makeLimiter({'));
+  assert.match(def.slice(0, 200), /max: 600,\n  name: 'bot-chat-open',\n  keyByUser: true,/);
+});
+
+test('the bot chat\'s opening posts use the bot-chat-open bucket; what a person does stays on conversation-message', () => {
+  const conv = fs.readFileSync(path.join(__dirname, '..', 'src/routes/conversations.js'), 'utf8');
+  assert.match(conv, /router\.post\('\/api\/conversations\/homeroom-bot', botChatOpenLimiter,/);
+  assert.match(conv, /router\.post\('\/api\/conversations\/homeroom-bot\/activity', botChatOpenLimiter,/);
+  for (const route of [
+    "router.post('/api/conversations/:id/messages', conversationMessageLimiter,",
+    "router.patch('/api/conversations/:id/messages/:messageId', conversationMessageLimiter,",
+    "router.delete('/api/conversations/:id/messages/:messageId', conversationMessageLimiter,",
+    "router.post('/api/conversations/:id/read', conversationMessageLimiter,",
+    "router.post('/api/conversations/homeroom-bot/actions/:actionId', conversationMessageLimiter,",
+    "router.post('/api/conversations/homeroom-bot/cards/:messageId', conversationMessageLimiter,",
+  ]) {
+    assert.ok(conv.includes(route), route);
+  }
 });

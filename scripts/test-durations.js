@@ -27,6 +27,7 @@
 //   node scripts/test-durations.js --from F   write it from an earlier run's records
 //   node scripts/test-durations.js --add a,b  add entries for new test files, at the default
 //   node scripts/test-durations.js --add      add an entry for every test file missing one
+//   node scripts/test-durations.js --prune    drop the entries of files that are no longer test files
 //   node scripts/test-durations.js --force "why"   write even on the wrong machine
 
 const fs = require('node:fs');
@@ -178,6 +179,28 @@ function withUntimed(raw, current) {
   return addEntries(raw, current.filter((name) => !timed.has(name))).raw;
 }
 
+/**
+ * `{ raw, dropped }`: the baseline without the entries (and overrides, and
+ * unmeasured names) of files that are not among `current`, the test files.
+ * Pure; what is left is untouched. tests/test-shard-plan.test.js fails while
+ * the baseline names a file that does not exist (staleEntries).
+ */
+function pruneEntries(raw, current) {
+  const keep = new Set(current);
+  const dropped = new Set();
+  const pick = (obj) => {
+    const out = {};
+    for (const [name, value] of Object.entries(obj || {})) {
+      if (keep.has(name)) out[name] = value;
+      else dropped.add(name);
+    }
+    return out;
+  };
+  const next = { ...raw, files: pick(raw.files), overrides: pick(raw.overrides) };
+  if (Array.isArray(raw.unmeasured)) next.unmeasured = raw.unmeasured.filter((name) => keep.has(name));
+  return { raw: next, dropped: [...dropped].sort() };
+}
+
 function readBaseline() {
   try { return JSON.parse(fs.readFileSync(shardPlan.DURATIONS_FILE, 'utf8')); } catch {
     throw new Error(`no readable baseline at ${path.relative(ROOT, shardPlan.DURATIONS_FILE)}; run a full refresh first`);
@@ -201,9 +224,20 @@ function addToBaseline(names) {
   return 0;
 }
 
+/** `--prune`: drop every entry whose file is no longer a test file. */
+function pruneBaseline() {
+  const { raw, dropped } = pruneEntries(readBaseline(), shardPlan.listTestFiles(ROOT));
+  writeBaseline(raw);
+  process.stdout.write(`test:durations: dropped ${dropped.length} ${dropped.length === 1 ? 'entry' : 'entries'}`
+    + `${dropped.length ? ` (${dropped.join(', ')})` : ''}\n`);
+  return 0;
+}
+
 async function main(argv = process.argv.slice(2), probes = {}) {
   let records;
   const forced = parseForce(argv);
+  // Measures nothing, so it works anywhere, like --add.
+  if (forced.argv[0] === '--prune') return pruneBaseline();
   if (forced.argv[0] === '--add') {
     // No measurement is written, so any machine may add an entry.
     return addToBaseline(forced.argv.slice(1).flatMap((arg) => arg.split(',')).map((s) => s.trim()).filter(Boolean));
@@ -237,7 +271,9 @@ async function main(argv = process.argv.slice(2), probes = {}) {
   try { overrides = JSON.parse(fs.readFileSync(shardPlan.DURATIONS_FILE, 'utf8')).overrides || {}; } catch { /* a first baseline */ }
   const note = `${new Date().toISOString().slice(0, 10)}, node ${process.version}, ${os.availableParallelism()} CPUs available`
     + (forced.reason ? `, forced: ${forced.reason}` : '');
-  const next = withUntimed(baseline(files, note, overrides), shardPlan.listTestFiles(ROOT));
+  // An override for a file that is gone goes with it; the rest are kept.
+  const current = shardPlan.listTestFiles(ROOT);
+  const next = withUntimed(pruneEntries(baseline(files, note, overrides), current).raw, current);
   writeBaseline(next);
   const untimed = next.unmeasured ? next.unmeasured.length : 0;
   process.stdout.write(`test:durations: ${Object.keys(files).length} files measured${untimed ? `, ${untimed} not timed and given the default` : ''}; written to ${path.relative(ROOT, shardPlan.DURATIONS_FILE)}\n`);
@@ -252,6 +288,6 @@ if (require.main === module) {
 }
 
 module.exports = {
-  summarise, baseline, addEntries, withUntimed, writeBaseline,
+  summarise, baseline, addEntries, pruneEntries, withUntimed, writeBaseline,
   databaseTarget, postgresReachable, measurementMachineProblem, parseForce, main,
 };

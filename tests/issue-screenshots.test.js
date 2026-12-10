@@ -15,12 +15,18 @@ const assert = require('node:assert/strict');
 const poolMod = require('../src/db/pool');
 let poolQueries = [];
 let poolHandler = async () => ({ rows: [] });
+const fakeQuery = async (sql, params) => {
+  poolQueries.push({ sql: String(sql), params });
+  return poolHandler(String(sql), params);
+};
+// A screenshot is saved on a client of its own, in one transaction, its
+// bytes in the media store (services/issue-screenshots.js).
 poolMod.getPool = () => ({
-  query: async (sql, params) => {
-    poolQueries.push({ sql: String(sql), params });
-    return poolHandler(String(sql), params);
-  },
+  query: fakeQuery,
+  connect: async () => ({ query: fakeQuery, release() {} }),
 });
+const mediaStore = require('./lib/media-store').memoryMediaStore();
+require('../src/services/media-store').getStore = () => mediaStore;
 
 const llm = require('../src/services/llm');
 llm.generateIssueTitle = async () => ({ title: 'Generated title', usage: undefined, model: 'claude-haiku-4-5' });
@@ -123,6 +129,7 @@ test('POST /api/feedback/screenshot stores a PNG and returns a 32-hex id', async
     assert.equal(insert.params[1], 7); // req.user.id
     assert.equal(insert.params[2], 'image/png');
     assert.equal(insert.params[3], PNG.length);
+    assert.ok(mediaStore.files.get(insert.params[4]).data.equals(PNG), 'its bytes in the media store, its key on the row');
   } finally {
     server.close();
   }
@@ -231,7 +238,9 @@ test('GET /issue-images/:id serves stored bytes with the immutable cache header'
   poolHandler = async (sql, params) => {
     if (sql.includes('FROM issue_screenshots')) {
       assert.deepEqual(params, [GOOD_ID]);
-      return { rows: [{ content_type: 'image/png', data: PNG }] };
+      const key = require('../src/services/media-store').objectKey(PNG);
+      mediaStore.files.set(key, { data: PNG, contentType: 'image/png', lastModified: new Date() });
+      return { rows: [{ content_type: 'image/png', object_key: key }] };
     }
     return { rows: [] };
   };

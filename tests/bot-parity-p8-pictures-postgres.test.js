@@ -244,10 +244,11 @@ test('pictures and the compare card against the full schema', { timeout: 120000 
     assert.equal(out.ok, true, JSON.stringify(out));
     assert.match(out.url, /^https:\/\/h\.test\/issue-images\/[a-f0-9]{32}$/);
     const id = out.url.split('/').pop();
-    const { rows: [shot] } = await pool.query('SELECT user_id, content_type, size_bytes, data FROM issue_screenshots WHERE id = $1', [id]);
+    const { rows: [shot] } = await pool.query('SELECT user_id, content_type, size_bytes, object_key FROM issue_screenshots WHERE id = $1', [id]);
     assert.equal(shot.user_id, ada.id);
     assert.equal(shot.content_type, 'image/png');
-    assert.equal(shot.data.readUInt32BE(16), 1024);
+    // Its bytes are in the media store, named by the row's key.
+    assert.equal(store.files.get(shot.object_key).data.readUInt32BE(16), 1024);
     const { rows: [msg] } = await pool.query('SELECT metadata FROM conversation_messages WHERE id = $1', [messageId]);
     assert.deepEqual(msg.metadata.homeroomBot.card.used, [{ id: card.images[0].id, url: out.url }]);
     // Somebody not in the chat cannot tap it.
