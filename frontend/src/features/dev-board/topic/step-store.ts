@@ -15,6 +15,7 @@
 import { createStore } from '../../../lib/plain-store.js';
 import { useStoreState } from '../../../lib/use-store-state';
 import type { ChangeRailInput, RailOpen } from './rail-model';
+import type { ChangeParts } from './status-parts';
 
 export interface StepState {
   page: string | null;
@@ -72,4 +73,25 @@ export function publishLead(page: string, lead: ChangeRailInput | null): void {
 export function useLead(page: string): ChangeRailInput | null {
   const state = useStoreState<{ page: string | null; lead: ChangeRailInput | null }>(leadStore as any);
   return state.page === page ? state.lead : null;
+}
+
+/**
+ * 10 Dec 2026: what a request's one change brings to the request's status
+ * card (./status-parts.tsx ChangeParts): its vote's specs, its preview, its
+ * Fix it. The change's section reads them and the card is drawn by the
+ * request's head, so the section publishes them here, as plain data, the
+ * way it publishes what the timeline reads.
+ */
+export const partsStore = createStore<{ page: string | null; parts: ChangeParts | null }>({ page: null, parts: null });
+
+export function publishParts(page: string, parts: ChangeParts | null): void {
+  const now = partsStore.get();
+  if (!parts && now.page !== page) return;
+  partsStore.set({ page: parts ? page : null, parts });
+}
+
+/** The one change's parts published for `page`, or null. */
+export function useParts(page: string): ChangeParts | null {
+  const state = useStoreState<{ page: string | null; parts: ChangeParts | null }>(partsStore as any);
+  return state.page === page ? state.parts : null;
 }

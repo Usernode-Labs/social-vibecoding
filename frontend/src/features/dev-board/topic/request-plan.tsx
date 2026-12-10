@@ -11,11 +11,12 @@
  * Read the whole plan, and its questions with the answers picked.
  *
  * 1 Dec 2026 (the decision sits under the plan): the page reads the plan
- * once (`useRequestPlan`), this card draws it to be read, and directly under
- * it `PlanActions` draws Build it and Change something, which send the
- * answers picked here. A refused Build it is said under them (`PlanRefused`).
- * The card's foot (./request-head.tsx RequestFoot) keeps the line saying
- * where the request stands, and Read plan only for a plan with no card.
+ * once (`useRequestPlan`) and this card draws it to be read, with its
+ * questions and the answers picked. 10 Dec 2026 (one status card): its
+ * decision, Build it and Give input on the plan, which send the answers
+ * picked here, is the status card's, directly under the plan's post over
+ * the reply box (./status-card.tsx), with Read plan; a refused Build it is
+ * said under them (`PlanRefused`).
  *
  *   - Build it (POST …/bot-plan/build): any member; a non-member's press
  *     meets the Join prompt (../../../lib/join-required.ts), and the
@@ -317,28 +318,7 @@ export function answersOf(plan: RequestBotPlan, picked: ReadonlyArray<string | n
   return plan.choices.map((q, i) => picked[i] || q.answers[0] || '');
 }
 
-/**
- * The plan's decision directly under its card (RequestPlan below): Give
- * input on the plan (until 8 Dec 2026, Change something), then Build it, the
- * main button, while the plan waits for it. Nothing once it is pressed: the
- * card says it is building.
- */
-export function PlanActions({ ctl }: { ctl: RequestPlanControl }): ReactNode {
-  const t = useMessages('project');
-  if (!planWaitsForBuild(ctl)) return null;
-  return (
-    <>
-      <button type="button" className="gc-vote-btn" data-thread-foot-revise="" onClick={ctl.change}>
-        {t('project:topic.card.foot.changePlan')}
-      </button>
-      <button type="button" className="dev-request-primary" data-thread-foot-build="" onClick={ctl.build}>
-        {t('project:topic.card.foot.build')}
-      </button>
-    </>
-  );
-}
-
-/** What a Build it pressed met instead, under the buttons; null when it went through. */
+/** What a Build it pressed met instead, under the status card's buttons; null when it went through. */
 export function PlanRefused({ ctl }: { ctl: RequestPlanControl }): ReactNode {
   const t = useMessages('project');
   if (!ctl.refused) return null;
@@ -349,11 +329,11 @@ export function PlanRefused({ ctl }: { ctl: RequestPlanControl }): ReactNode {
  * THE PLAN IS HOMEROOM BOT'S POST IN THE DISCUSSION (8 Dec 2026). While the
  * plan waits for Build it, it is drawn where the request's discussion ends
  * (`#gc-thread-next`, ../../group-chat/thread-shell.tsx), as the bot's own
- * post, with its decision under it, as a private thread with the bot draws
- * a plan in its stream. The request's card keeps its foot, which says where
- * the request stands and offers See the plan (./request-head.tsx). Once
- * Build it is pressed the plan goes back into the card, where what became of
- * it is said.
+ * post, as a private thread with the bot draws a plan in its stream. Its
+ * decision is the status card's, directly under it over the reply box
+ * (10 Dec 2026, ./status-card.tsx), and the card's Read plan brings the post
+ * into view (`showPlanPost`). Once Build it is pressed the plan goes back
+ * into the card, where what became of it is said.
  *
  * While it is drawn its post is the waiting plan (waitingPlanPost): a reply
  * quoting it is input on the plan, and the reply box says so.
@@ -401,8 +381,7 @@ export function showPlanPost(from: Element | null, smooth = true): boolean {
 /**
  * The plan's card, drawn to be read: its title, who it waits for, its
  * summary and lines, its screens, Read the whole plan and its questions.
- * Its decision sits directly under it (`PlanActions`), with a refused
- * Build it's words under the buttons (`PlanRefused`).
+ * Its decision is the status card's (./status-card.tsx).
  */
 export function RequestPlan({ slug, number, ctl, specs = [] }: {
   slug: string;
@@ -447,7 +426,7 @@ export function RequestPlan({ slug, number, ctl, specs = [] }: {
         state={planCardState(plan)}
         busy={ctl.busy}
         building={plan.state === 'building'}
-        // The decision is the foot's; the answers picked here go with it.
+        // The decision is the status card's; the answers picked here go with it.
         actions={false}
         picked={ctl.picked}
         onPick={ctl.pick}
@@ -488,12 +467,6 @@ export function RequestPlan({ slug, number, ctl, specs = [] }: {
           </a>
         ) : null}
       />
-      {planWaitsForBuild(ctl) ? (
-        <div className="dev-thread-foot-acts dev-request-plan-acts" data-request-plan-acts="">
-          <PlanActions ctl={ctl} />
-        </div>
-      ) : null}
-      <PlanRefused ctl={ctl} />
     </div>
   );
 }

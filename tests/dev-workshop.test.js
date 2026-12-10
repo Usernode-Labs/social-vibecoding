@@ -4712,7 +4712,7 @@ test('#6987: a vote to close and a decision\'s vote say "Sending…" through the
   const src = read('frontend/src/features/dev-board/topic/thread-changes.tsx');
   assert.match(src, /act: \{ fn: 'castIssueVote', args: \[id, 'up'\] \}/);
   assert.match(CARD_TSX, /const sendKey = `\$\{yes\.act\?\.fn\}:\$\{String\(yes\.act\?\.args\?\.\[0\] \?\? ''\)\}`;/);
-  assert.match(CARD_TSX, /\{sending \? t\('project:card\.vote\.sending'\) : \(/, 'the face says it is on its way');
+  assert.match(CARD_TSX, /\{sending \? t\('project:card\.vote\.sending'\) : face \? face\.label : \(/, 'the face says it is on its way');
   assert.doesNotMatch(src, /disabled=\{busy\}/, 'never switched off mid-vote, so focus stays');
 });
 

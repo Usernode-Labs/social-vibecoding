@@ -168,10 +168,11 @@ const requestView = (status) => ({
 
 // The standard look and the brand look draw the root post as the thread's
 // card (thread-card.tsx): the kicker, the title, the words and whose they
-// are, then a foot that says where it stands once. The stepper and the
-// sentence box it replaced are still what the frame's looks draw
+// are, then its foot's own rows. Where it stands is the status card's, over
+// the reply box (10 Dec 2026, tests/thread-status-card.test.js). The stepper
+// and the sentence box it replaced are still what the frame's looks draw
 // (tests/request-frame.test.js).
-test('the root post is the card: the kicker, the title, the words and whose they are, then a foot that says where it stands', () => {
+test('the root post is the card: the kicker, the title, the words and whose they are, then its foot\'s own rows', () => {
   const html = renderComponent(HEAD, 'RequestHead', { r: requestView() });
   assert.match(html, /<article class="messages-message dev-request-root dev-thread-card" data-ref-issue="4417" data-request-root="4417" data-thread-card="request">/);
   assert.match(html, /<p class="dev-thread-kicker" data-thread-kicker="request"><span class="min-w-0">Request #4417 · Communities &amp; projects<\/span><\/p>/, 'the topic is said in the kicker: its own row above the card is gone');
@@ -182,21 +183,27 @@ test('the root post is the card: the kicker, the title, the words and whose they
   assert.match(html, /class="dev-request-ask"><div class="dev-request-ask-text line-clamp-4"/);
   assert.match(html, /<\/div><p class="dev-thread-by" data-thread-by="asker"><span>Written by evan\.<\/span><\/p>/);
   assert.doesNotMatch(html, /dev-request-steps|data-request-stage=/, 'no stepper: the timeline has the steps');
-  // The foot: the stage, one sentence for who is on it, the action, and the
-  // date the claim lapses under them.
-  assert.match(html, /<div class="dev-thread-foot" data-thread-foot="asked" role="group"><div class="dev-thread-foot-st" role="status"><b class="dev-thread-foot-head">Asked<\/b><span class="dev-thread-foot-sub">You’re working on this\.<\/span><\/div>/);
-  assert.match(html, /<div class="dev-thread-foot-acts"><button type="button" class="dev-request-primary" data-act="openChangeWorkspace">Continue your work<\/button><\/div>/);
-  assert.match(html, /<p class="dev-thread-foot-also" data-thread-foot-fine="">If nothing moves by Oct 15/);
+  // The foot: the date the claim lapses, and no bold line of where it
+  // stands nor its action: the status card says them, once.
+  assert.match(html, /<div class="dev-thread-foot" data-thread-foot="asked" role="group"><div class="dev-thread-foot-extra"><p class="dev-thread-foot-also" data-thread-foot-fine="">If nothing moves by Oct 15/);
+  assert.doesNotMatch(html, /dev-thread-foot-head|data-act="openChangeWorkspace"/);
+  // The status card offers that action, and says who is on it where no row speaks for it.
+  const model = loadTsx('frontend/src/features/dev-board/topic/status-card-model.ts');
+  const card = model.statusView({ kind: 'request', row: null, own: 'You’re working on this.', viewer: { signedIn: true, member: true }, can: { next: true } });
+  assert.equal(card.key, 'notStarted');
+  assert.equal(card.sentence, 'You’re working on this.');
+  assert.equal(card.primary, 'next');
 });
 
-test('voted in says so once; a closed request says closed, in grey, with why', () => {
-  const voted = renderComponent(HEAD, 'RequestHead', { r: requestView({ stage: 'voted', lead: 'Voted in.', action: null }) });
-  assert.match(voted, /data-thread-foot="voted" role="group"><div class="dev-thread-foot-st" role="status"><b class="dev-thread-foot-head">Voted in<\/b><\/div>/,
-    'the page\'s own "Voted in." would only repeat the headline, so it is left out');
-  const closed = renderComponent(HEAD, 'RequestHead', { r: requestView({ closed: 'This request was closed by vote.', action: null }) });
-  assert.doesNotMatch(closed, /dev-request-steps/);
-  assert.match(closed, /data-thread-foot="closed" data-thread-foot-tone="muted"/);
-  assert.match(closed, /dev-thread-foot-head">Closed<\/b><span class="dev-thread-foot-sub">This request was closed by vote\.<\/span>/);
+test('voted in and closed say so in the status card and the pill, never in a bold line on the card', () => {
+  const voted = renderComponent(HEAD, 'RequestHead', { r: requestView({ stage: 'voted', lead: 'Voted in.', action: null, fine: null }) });
+  assert.doesNotMatch(voted, /dev-thread-foot/, 'a foot with no rows draws nothing');
+  const closed = renderComponent(HEAD, 'RequestHead', { r: requestView({ closed: 'This request was closed by vote.', action: null, fine: null }) });
+  assert.doesNotMatch(closed, /dev-request-steps|dev-thread-foot/);
+  const model = loadTsx('frontend/src/features/dev-board/topic/status-card-model.ts');
+  const card = model.statusView({ kind: 'request', row: null, closed: true, viewer: { signedIn: true, member: true }, can: { next: true } });
+  assert.deepEqual([card.key, card.icon, card.title.id, card.sentence.id, card.steps, card.primary],
+    ['closed', 'idle', 'core:work.stage.closed', 'project:topic.rail.note.closed', null, null], 'Reopen is offered, and nothing is expected');
 });
 
 // #6680: the person whose private Homeroom bot thread filed the request (or
@@ -480,8 +487,10 @@ test('the status card says what Homeroom bot is really doing, or waiting for', (
   assert.equal(lead({ standing: standing('building', { whoseMove: 'bot', line: { code: 'held_builds' } }) }),
     'Ready to build · Waiting for one of the project\'s builds to finish');
   assert.equal(lead({ standing: standing('reading', { whoseMove: 'bot', line: { code: 'queued', place: 2 } }) }), 'Not started yet. Number 2 in Homeroom bot’s line; it starts by itself.');
-  // Its sentence is where the work stands: no "Plan v1 is ready for comments." after it.
-  assert.match(fs.readFileSync(path.join(__dirname, '..', HEAD), 'utf8'), /const specLine = stage === 'spec' && !s\.botSays/);
+  // Its sentence is where the work stands: the status card says the row's
+  // own words (tests/thread-status-card.test.js), and never "Plan v1 is
+  // ready for comments." after them.
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', HEAD), 'utf8'), /specVersionReady|specReady/);
   assert.equal(av._requestStatusView(issue({ standing: plan(false) })).botSays, true);
   assert.equal(av._requestStatusView(issue()).botSays, false);
   // Up for a vote: the standing's words, whatever the vote panel counts.
@@ -895,7 +904,8 @@ test('the bar shows the request\'s own title under a kicker that says its number
     'the request\'s own title, up to two lines');
   assert.match(open, /messages-thread-sub" data-request-category="">Communities &amp; projects<\/div>/, 'the category stays under it');
   assert.match(bar({ stage: 'voted' }), /data-request-kicker="">Request #4417 · done<\/div>/);
-  assert.match(bar({ closed: 'This request was closed by vote.' }), /data-request-kicker="">Request #4417 · closed<\/div>/);
+  // 10 Dec 2026: a closed request's pill says Closed, so its kicker does not.
+  assert.match(bar({ closed: 'This request was closed by vote.' }), /data-request-kicker="">Request #4417<\/div>/);
   // The title the root post draws is unchanged (the declared check reads it).
   const page = renderComponent(HEAD, 'RequestHead', { r: requestView() });
   assert.match(page, /<h1 class="dev-request-title" data-issue-title="4417">Add topics as discussion containers<\/h1>/);

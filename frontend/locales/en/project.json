@@ -3635,10 +3635,6 @@
     "text": "Request #{{number}} · done",
     "description": "Small line above the title in the header of a request's page, once the request has been built and voted in. {{number}} is the request's number. \"Request\" is a noun: something a member asked to have built or fixed."
   },
-  "topic.request.bar.kickerClosed": {
-    "text": "Request #{{number}} · closed",
-    "description": "Small line above the title in the header of a request's page, once the request was closed without anything being built for it. {{number}} is the request's number. \"Request\" is a noun: something a member asked to have built or fixed."
-  },
   "topic.request.words.showMore": {
     "text": "Show more",
     "description": "Button under a request's own words on its page, and under a change's summary on a change's page, while the text is folded after four lines: unfolds all of it."
@@ -3718,14 +3714,6 @@
   "topic.request.ownAgent.needs.done": {
     "text": "Done",
     "description": "Screen-reader text after a \"You need\" item on a request's page that is already set up, read in place of the tick."
-  },
-  "topic.request.status.specVersionReady": {
-    "text": "Plan v{{version}} is ready for comments.",
-    "description": "Sentence in the status card on a request's page once a plan (the written description of the change that would answer the request) has been posted. {{version}} is the plan's version number; \"v\" abbreviates version."
-  },
-  "topic.request.status.specReady": {
-    "text": "A plan is ready for comments.",
-    "description": "Sentence in the status card on a request's page once a plan (the written description of the change that would answer the request) has been posted and its version is not known."
   },
   "topic.request.stage.asked": {
     "text": "Asked",
@@ -6971,6 +6959,98 @@
     "text": "Nothing more happens here unless it is reopened.",
     "description": "Sentence under the last step in the \"How it got here\" timeline on a request's or a change's page (the list of the thread's big events, beside its card), and under the status at the foot of the card, once the request or the change is closed."
   },
+  "topic.status.label": {
+    "text": "Where it stands",
+    "description": "Accessible name of the status card over the reply box on a request's or a change's page: the card that says where the request or change stands, in one line and one sentence, with its five steps and what can be done next."
+  },
+  "topic.status.actions": {
+    "text": "What you can do",
+    "description": "Accessible name of the row of buttons at the foot of the status card over the reply box on a request's or a change's page."
+  },
+  "topic.status.fact.tally": {
+    "text": "{{yes}} of {{needed}} yes",
+    "description": "Short fact at the end of the title of the status card over the reply box on a request's or a change's page while it is up for a vote: {{yes}} is how many members said yes so far and {{needed}} how many yes votes it needs, for example \"1 of 2 yes\"."
+  },
+  "topic.status.note.notStarted": {
+    "text": "Nobody has started on it yet.",
+    "description": "Sentence under \"Not started yet\" in the status card over the reply box on a request's or a change's page, when nobody (neither Homeroom bot nor a person) is working on the request."
+  },
+  "topic.status.note.syncing": {
+    "text": "Homeroom is bringing it up to date with the project's latest version, then it carries on.",
+    "description": "Sentence under \"Syncing with main\" in the status card over the reply box on a request's or a change's page: the change is being updated to the newest version of the project's code before it moves on."
+  },
+  "topic.status.note.waitingToMerge": {
+    "text": "It has the yes votes it needs. It goes live once GitHub lets it merge.",
+    "description": "Sentence under \"Waiting to merge\" in the status card over the reply box on a request's or a change's page: the change was approved and waits for GitHub to accept it."
+  },
+  "topic.status.note.stuck": {
+    "text": "It was approved but couldn't go live. See what's wrong says why.",
+    "description": "Sentence under \"Stuck going live\" in the status card over the reply box on a request's or a change's page: the approved change did not reach everyone. \"See what's wrong\" is the name of the button beside it."
+  },
+  "topic.status.note.youApproved": {
+    "text": "You approved it. It goes live once it has all the yes votes it needs.",
+    "description": "Sentence under \"Up for a vote\" in the status card over the reply box on a request's or a change's page, once the person reading has voted yes."
+  },
+  "topic.status.note.youAskedChanges": {
+    "text": "You asked for changes. It goes live only if it still gets the yes votes it needs.",
+    "description": "Sentence under \"Up for a vote\" in the status card over the reply box on a request's or a change's page, once the person reading has voted no (asked for changes)."
+  },
+  "topic.status.action.addDetail": {
+    "text": "Add a detail",
+    "description": "Button in the status card over the reply box on a request's or a change's page while Homeroom bot reads or plans the request: moves the cursor to the reply box, so the person can add something it should know."
+  },
+  "topic.status.action.readQuestion": {
+    "text": "Read the question",
+    "description": "Button in the status card over the reply box on a request's or a change's page while Homeroom bot waits for an answer: scrolls the replies to the bot's question."
+  },
+  "topic.status.action.seeChecks": {
+    "text": "See checks",
+    "description": "Button in the status card over the reply box on a request's or a change's page while the change's automatic tests run: opens the panel that shows how far they are."
+  },
+  "topic.status.action.seeMerge": {
+    "text": "See what's wrong",
+    "description": "Main button in the status card over the reply box on a request's or a change's page when an approved change got stuck on its way live: opens the panel that says why."
+  },
+  "topic.status.action.approve": {
+    "text": "Approve",
+    "description": "Main button in the status card over the reply box on a request's or a change's page while the change is up for a vote and the person reading has not voted: opens their vote with Yes picked."
+  },
+  "topic.status.action.askChanges": {
+    "text": "Ask for changes",
+    "description": "Button in the status card over the reply box on a request's or a change's page while the change is up for a vote: opens the person's vote with No picked, where they say what should change."
+  },
+  "topic.status.action.takeBack": {
+    "text": "Take back my vote",
+    "description": "Button in the status card over the reply box on a request's or a change's page once the person reading has voted on the change: removes their vote."
+  },
+  "topic.status.action.tryIt": {
+    "text": "Try it",
+    "description": "Button in the status card over the reply box on a request's or a change's page: opens the running preview of the change, so the person can try it before it goes live."
+  },
+  "topic.status.action.openChange": {
+    "text": "Open the change",
+    "description": "Button in the status card over the reply box on a request's or a change's page on a request's page: opens the page of the change built for the request."
+  },
+  "topic.status.action.openApp": {
+    "text": "Open the app",
+    "description": "Main button in the status card over the reply box on a request's or a change's page once the change is live, when the project's name is not known: opens the project's app."
+  },
+  "topic.status.action.openAppNamed": {
+    "text": "Open {{name}}",
+    "description": "Main button in the status card over the reply box on a request's or a change's page once the change is live: opens the project's app. {{name}} is the project's name, which the button shortens when it is long."
+  },
+  "topic.status.action.ownAgent": {
+    "text": "I'll build it",
+    "description": "Button in the status card over the reply box on a request's or a change's page when nobody has started on the request: opens the panel that lets the person build it with their own Claude Code."
+  },
+  "topic.status.short.answer": {
+    "text": "Answer",
+    "description": "Short name of the \"Answer Homeroom bot's question\" button, shown on the small button in the pinned header of a request's page that scrolls down to it."
+  },
+  "topic.status.shortcut": {
+    "text": "Go to {{action}} below",
+    "description": "Accessible name and tooltip of the small button in the pinned header of a request's or a change's page, shown once the status card has scrolled out of view: it scrolls down to the card's main button. {{action}} is that button's name, for example \"Build it\"."
+  },
   "topic.card.ownWords": {
     "text": "Written by {{name}}.",
     "description": "Small line under the request's text on a request's page: the text above is exactly what the person who asked wrote, not a summary. {{name}} is their username."
@@ -7074,10 +7154,6 @@
   "topic.card.foot.changePlan": {
     "text": "Give input on the plan",
     "description": "Button under Homeroom bot's plan where a request's discussion ends while the plan waits, beside Build it: starts a reply on the request that quotes the plan, so the bot reads the reply and writes a new version of the plan."
-  },
-  "topic.card.foot.seePlan": {
-    "text": "See the plan",
-    "description": "Button at the foot of a request's card while Homeroom bot's plan for it waits: brings the plan into view where the request's discussion ends, where it can be built or given input on."
   },
   "topic.card.foot.ask.overlaps": {
     "text": "Request #{{other}} changes the same part of the app. Which should be built first?",
