@@ -756,6 +756,9 @@ const STAGING_SEEDS = Object.freeze([
   // waiting". A fresh staging copy has no such link. Obviously fake,
   // idempotent and a no-op outside staging.
   stagingSeed('seedStagingInviteLinkJoined', async (pool, config) => { await seedStagingInviteLinkJoined(pool); }),
+  // #7646's shots: a featured app with a change live this week, so the green
+  // dot before its week has a card to show.
+  stagingSeed('seedStagingFeaturedLiveChange', async (pool, config) => { await seedStagingFeaturedLiveChange(pool); }),
   // #4803: feedback is private in clones and GitHub writes are unavailable.
   stagingSeed('seedStagingFeedback', async (pool, config) => { await require('../services/staging-feedback').seedStagingFeedback(pool, config); }),
 ]);
@@ -14555,6 +14558,43 @@ async function seedStagingFeaturedKinds(pool) {
     log.info('db', 'Staging featured-app kinds seeded');
   } catch (err) {
     log.warn('db', 'Staging featured-app kinds seeding failed', { message: err.message });
+  }
+}
+
+// #7646's shots: one featured card with a change live this week, so the
+// green dot before "N changes live this week" has a card to show (the
+// featured fixtures above have no changes). Obviously fake, idempotent on
+// every boot, and strictly a no-op outside staging.
+async function seedStagingFeaturedLiveChange(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  const CHANGE_ID = 9076461;
+  try {
+    const { rows: [app] } = await pool.query(
+      `SELECT id FROM apps
+        WHERE slug = 'staging-demo-word-garden'
+          AND created_by = (SELECT id FROM users WHERE username = 'staging-demo-user')`
+    );
+    if (!app) return;
+    // merged_at is the merge-followups machine's column, so a seed never
+    // updates it: a row inserted as merged is the seed's own (schema.sql's
+    // chat_sessions_inserted_merged_live). The fixture is removed and
+    // re-inserted each boot, which is what keeps it this week's change on a
+    // long-lived copy, leaving only rows that are unmistakably this one.
+    await pool.query(
+      `DELETE FROM chat_sessions
+        WHERE id = $1 AND user_id IS NULL AND reviewed_head_sha = $2`,
+      [CHANGE_ID, 'd'.repeat(40)]
+    );
+    await pool.query(
+      `INSERT INTO chat_sessions (id, app_id, user_id, status, pr_title, reviewed_head_sha, created_at, merged_at)
+       VALUES ($1, $2, NULL, 'merged', 'Sample: show this week in the garden', $3,
+               NOW() - INTERVAL '3 days', NOW() - INTERVAL '2 days')
+       ON CONFLICT DO NOTHING`,
+      [CHANGE_ID, app.id, 'd'.repeat(40)]
+    );
+    log.info('db', 'Staging featured live-change fixture seeded');
+  } catch (err) {
+    log.warn('db', 'Staging featured live-change seeding failed', { message: err.message });
   }
 }
 

@@ -116,7 +116,8 @@ const BOOT_ORDER = [
   'seedStagingBotBuiltDeleteApp', 'seedStagingPhoneFailures', 'seedStagingPlatformMail', 'seedStagingPinnedCommunities',
   'seedStagingEmojiThreadRequest', 'seedStagingDiscussion', 'seedStagingHubContributors',
   'seedStagingGuestProjectPage', 'seedStagingGuestDiscussion', 'seedStagingHeartsAndPlays',
-  'seedStagingClosedRequestWaiting', 'seedStagingInviteLinkJoined', 'seedStagingFeedback',
+  'seedStagingClosedRequestWaiting', 'seedStagingInviteLinkJoined',
+  'seedStagingFeaturedLiveChange', 'seedStagingFeedback',
 ];
 
 test('the extracted list is exactly the boot order main ran, seed for seed', () => {
