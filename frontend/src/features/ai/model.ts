@@ -28,7 +28,7 @@
  * are drawn, so this module needs no i18n runtime and its tests read it bare.
  */
 
-import { lineWords, normalizeWorkState, stageWords, standingOfPush, waitsForPlan, withoutClosedVote } from '../../lib/work-state';
+import { lineWords, normalizeWorkState, stageWords, standingOfPush, waitsForChoices, waitsForPlan, withoutClosedVote } from '../../lib/work-state';
 import type { WorkState, WorkStatePush } from '../../lib/work-state';
 import { dayKeyOf } from '../../lib/time-zone';
 import { FAILING_LINES, NOT_STARTED, READY } from '../../lib/work-stages';
@@ -733,6 +733,9 @@ function waitingRow(reasons: string[]) {
 function needKind(work: WorkState): string {
   if (work.stage === 'stopped') return work.reason === 'fix_stopped' ? 'fix_stopped' : 'stopped';
   if (work.stage !== 'waiting_for_you') return 'needs';
+  // 10 Dec 2026: a plan its requester said Build it to already waits for
+  // their answers to its choices alone: Needs reply, never "Review plan".
+  if (waitsForChoices(work)) return 'question';
   if (waitsForPlan(work)) return 'plan';
   if (work.why === 'already_works') return 'works';
   if (work.why === 'needs_detail') return 'detail';
@@ -766,6 +769,8 @@ export const DECIDE_KINDS: Readonly<Record<string, string>> = {
  */
 export const NEED_PILLS: Readonly<Record<string, string>> = {
   plan: 'messages:ai.pill.buildIt',
+  // A plan's choices left to answer (needKind): its answer, as a question's is.
+  question: 'messages:ai.pill.answer',
   decide: 'messages:ai.pill.decide',
   // T2.10: who decides it, a move offered, a close vote offered.
   others_decide: 'messages:ai.pill.othersDecide',
@@ -1413,7 +1418,11 @@ export function threadTask(t: AiThread): TaskFacts {
   // checks say: In progress, "Fixing". Never Needs you while it runs.
   if (code === 'fixing' || code === 'fixing_check') return { stage: 'checking', yours, word: { id: 'core:work.stage.fixing' } };
   // It waits on its requester: when that is you (you filed it), the move is yours (rule 2b).
-  if (stage === 'waiting_for_you') return { stage: 'answer', yours, yourMove: t.whoYou === true, waitsOn: t.whoYou ? null : t.who || null, waitsFor: t.work.why || null };
+  // 10 Dec 2026: a plan's choices wait for an answer, not for the plan's OK (waitsForChoices).
+  if (stage === 'waiting_for_you') {
+    const waitsFor = waitsForChoices(t.work) ? 'question' : t.work.why || null;
+    return { stage: 'answer', yours, yourMove: t.whoYou === true, waitsOn: t.whoYou ? null : t.who || null, waitsFor };
+  }
   if (stage === 'up_for_vote') {
     const v = t.votes || null;
     return { stage: 'approval', yours, vote: v ? { yes: v.yes, need: v.need, mine: t.myVote || null } : null };

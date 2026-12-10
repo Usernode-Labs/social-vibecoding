@@ -96,6 +96,14 @@ export const APPROVED_LINES: ReadonlySet<string> = linesWhere((l) => l.approved 
 /** The lines that say a change's tests fail: its own checks, GitHub's, or a fix of them that failed (`failing`). */
 export const FAILING_LINES: ReadonlySet<string> = linesWhere((l) => l.failing === true);
 
+/**
+ * The words a wait for an answer is said with, as its requester reads them
+ * and as anyone else does (the `question` why's phrases). The server also
+ * says a plan that waits only for the answers to its choices with them
+ * (src/services/work-state.js stagePhrase): lib/work-state.ts waitsForChoices.
+ */
+export const QUESTION_WORDS: ReadonlySet<string> = new Set([table.whys.question.phrase, table.whys.question.phraseOthers]);
+
 // ── The client's own look of each stage ─────────────────────────────────
 
 /** How a stage is tinted where a row is drawn: the foot's and the timeline's tones. */

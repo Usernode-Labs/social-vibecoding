@@ -9,7 +9,7 @@
  * press away, in the layer a step of the timeline opens.
  */
 
-import { lineWords, stageWords, type Phrase, type Standing, type WorkState } from '../../../lib/work-state';
+import { lineWords, stageWords, waitsForChoices, type Phrase, type Standing, type WorkState } from '../../../lib/work-state';
 import { FAILING_LINES, lookOf, type KnownWhy, type Stage } from '../../../lib/work-stages';
 
 export type FootTone = 'bad' | 'ok' | 'muted' | null;
@@ -340,6 +340,9 @@ export const WHY_NOTES: Readonly<Record<KnownWhy, string | null>> = Object.freez
 export function stageNote(standing: WorkState): Phrase | null {
   const stage = standing.stage;
   if (!Object.prototype.hasOwnProperty.call(STAGE_NOTES, stage)) return null;
+  // 10 Dec 2026: a plan its requester said Build it to already waits for the
+  // answers to its choices: the question's note, never "The plan is ready".
+  if (waitsForChoices(standing)) return { id: WHY_NOTES.question as string };
   if (stage === 'waiting_for_you' && standing.why && Object.prototype.hasOwnProperty.call(WHY_NOTES, standing.why)) {
     const id = WHY_NOTES[standing.why as KnownWhy];
     if (id) return { id };
