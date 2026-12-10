@@ -2379,6 +2379,10 @@
     "text": "Couldn’t load this thread.",
     "description": "Error in place of a thread's replies when they could not be fetched."
   },
+  "store.error.unreachableReplies": {
+    "text": "You’re offline. This thread will load when you’re back.",
+    "description": "Shown in the ordinary text colour, not as an error, in place of a thread's replies when Homeroom could not be reached at all, usually because the phone has no working connection. The thread loads by itself once the connection returns; a Try again button stays under it."
+  },
   "store.error.loadEarlierReplies": {
     "text": "Couldn’t load earlier replies.",
     "description": "Error in a thread when fetching the earlier page of replies failed."
@@ -4206,10 +4210,6 @@
   "newThread.workshop.titleAny": {
     "text": "What should change?",
     "description": "The heading of the new chat beside a project's Workshop list (wide screens) once About is set to Any project: no project is named."
-  },
-  "newThread.workshop.sub": {
-    "text": "Pick a start, or just type.",
-    "description": "The line under the heading of the new chat beside a project's Workshop list: the person may press one of the starts under the message box, or write their own message."
   },
   "newThread.workshop.placeholder": {
     "text": "Tell Homeroom bot what to change…",
@@ -7267,13 +7267,13 @@
     "text": "{{project}} (my guess)",
     "description": "On the plan card Homeroom bot sends in a private thread: what it would build for a request, with buttons to go ahead. The line naming the project the request would go to, when Homeroom bot guessed which project is meant. {{project}} is the project's name. \"my\" is Homeroom bot's."
   },
-  "planOffer.wrongProject": {
-    "text": "Wrong project",
-    "description": "On the plan card Homeroom bot sends in a private thread: what it would build for a request, with buttons to go ahead. A small link beside the project's name: the person says the request belongs to another project, and Homeroom bot asks which."
+  "planOffer.changeProject": {
+    "text": "Change project",
+    "description": "On the plan card Homeroom bot sends in a private thread: what it would build for a request, with buttons to go ahead. A small link beside the project's name, shown only when Homeroom bot picked the project (its guess, or a thread about no project): the person asks to put the request on another project, and Homeroom bot asks which. A verb: change which project it is for."
   },
-  "planOffer.wrongProjectWords": {
-    "text": "Wrong project",
-    "description": "The words sent as the person's own message in the thread when they tap Wrong project on Homeroom bot's plan card. Homeroom bot reads them and asks which project is meant."
+  "planOffer.changeProjectWords": {
+    "text": "Put it on another project",
+    "description": "The words sent as the person's own message in the thread, quoting the plan card, when they tap Change project on Homeroom bot's plan card. Homeroom bot reads them and asks which project it is for."
   },
   "planOffer.build": {
     "text": "Build it",

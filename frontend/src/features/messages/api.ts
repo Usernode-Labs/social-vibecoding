@@ -446,6 +446,7 @@ export function normalizePlanOffer(input: unknown): BotPlanOffer | null {
     ...(pick(row, 'join') === true ? { join: true } : {}),
     ...(pick(row, 'editor') === true ? { editor: true } : {}),
     ...(pick(row, 'guess') === true ? { guess: true } : {}),
+    ...(pick(row, 'chosen') === true && pick(row, 'guess') !== true ? { chosen: true } : {}),
   };
 }
 

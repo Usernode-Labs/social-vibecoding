@@ -332,6 +332,9 @@ test('the glyphs that do NOT prerender are the ones that render behind state', (
     // screen", drawn only after mount for a private member on a phone.
     'M8 2.5h8a2 2 0 012 2v15a2 2 0 01-2 2H8a2 2 0 01-2-2v-15a2 2 0 012-2z',
     'M12 9v6M9 12h6',
+    // DevicePhoneIcon (Dec 2026): the sign-in sheet's Continue with phone,
+    // drawn only once the sheet is opened. Its body is PhonePlusIcon's above.
+    'M10.5 18.5h3',
     // PersonSilhouetteIcon: the waiting seats in the made screen's people row,
     // which renders only once the first session opens it.
     'M12 4.4a4.6 4.6 0 100 9.2 4.6 4.6 0 100-9.2zM2.5 24c.9-5.2 4.6-8.4 9.5-8.4s8.6 3.2 9.5 8.4z',

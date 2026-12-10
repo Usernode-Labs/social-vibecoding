@@ -5,6 +5,17 @@ console, and each page's own look. Read this before you change anything
 people see. The always-on rules in `AGENTS.md` (generated files,
 translatable text, the shell's CSS) apply too.
 
+Two things come before any rule below:
+
+- **The brand.** `docs/agents/brand.md` holds the palette, type, logo use,
+  voice and the four design references. Start a new design from those
+  references, not from memory.
+- **Change only what was named.** Apply feedback to the element, the
+  screen and the look it names, and leave the rest as it is: layout, menus,
+  features, other looks. If it is unclear which element or which look is
+  meant, ask before editing. Suggest anything else in your reply instead of
+  doing it.
+
 ## One language, two surfaces — keep the boundary
 
 This repo ships **one** visual vocabulary in **two tunings**, and the split
