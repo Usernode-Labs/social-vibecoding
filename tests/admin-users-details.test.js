@@ -146,3 +146,21 @@ test('details cards come from the shared parts and link to Support', () => {
   assert.match(USERS, /location\.hash = `#admin\/support\/\$\{user\.id\}`/);
   assert.match(USERS, /data-open-support=\{user\.id\}/);
 });
+
+// 10 Dec 2026: an account marked invalid gets no mail but the codes it asks
+// for and no phone alerts. The Access card says so and holds the switch; the
+// list tags it. A view-only admin reads the status and gets no control.
+test('the Access card shows whether the account is invalid, and a full admin can change it', () => {
+  const src = code(USERS);
+  assert.match(src, /function ValidityRow\(/);
+  assert.match(src, /<ValidityRow user=\{user\} canWrite=\{canWrite\}/);
+  assert.match(src, /`\/api\/admin\/users\/\$\{user\.id\}\/validity`/);
+  assert.match(src, /invalid_at\?: string \| null/);
+  assert.match(src, /invalid_reason\?: 'invalid_email' \| 'other' \| null/);
+  // "Invalid email" is the first reason offered.
+  assert.match(src, /INVALID_REASONS[^\n]*=\s*\[\s*\['invalid_email', 'Invalid email'\],\s*\['other', 'Other'\]/);
+  assert.match(src, /Mark invalid/);
+  assert.match(src, /Mark valid/);
+  assert.match(src, /canWrite && !user\.is_self/, 'no switch for a view-only admin, nor on yourself');
+  assert.match(src, /data-user-invalid=\{user\.id\}/, 'the list row tags an invalid account');
+});
