@@ -207,17 +207,23 @@ test('on a phone the chat over the Workshop stops at the Resume strip and the ta
   assert.ok(zColumn > zStrip && zColumn > zBar, `the column (${zColumn}) is over the strip (${zStrip}) and the bar (${zBar})`);
 
   // So on a phone it ends where its ground did, on whatever the foot holds.
-  const column = all.filter((r) => r.selector === OVER);
-  assert.equal(column.length, 1, 'one rule, the phone\'s');
+  // (From 768px a rule of the same selector hands what is in the card its
+  // clearances and moves nothing: the next test's.)
+  const overRules = all.filter((r) => r.selector === OVER);
+  const column = overRules.filter((r) => !/min-width/.test(inMedia(r) || ''));
+  assert.equal(column.length, 1, 'one rule on a phone');
   assert.match(inMedia(column[0]) || '', /max-width: 767\.98px/, 'a tablet and the desktop keep their card');
+  for (const r of overRules) {
+    if (r !== column[0]) assert.equal(value(r, 'bottom'), null, `the card's foot is not moved from 768px (${inMedia(r)})`);
+  }
   assert.equal(value(column[0], 'bottom'), 'var(--platform-tabs-h, 0px)', 'the column ends on the strip, or the bar, or the keyboard\'s 0');
   assert.equal(value(column[0], '--ws-over-safe'), 'max(0px, calc(var(--platform-safe-bottom, 0px) - var(--platform-tabs-h, 0px)))',
     'what the home-indicator strip asks beyond the bars, read on the column');
   const [ground] = all.filter((r) => r.selector === `${OVER}::before`);
   assert.ok(ground && inMedia(ground) === inMedia(column[0]), 'its ground, in the same query');
   assert.equal(value(ground, 'bottom'), 'var(--ws-over-safe)', 'the ground ends with the column, not a bar\'s height above it');
-  const [inside] = all.filter((r) => r.selector === `${OVER} > *`);
-  assert.ok(inside && inMedia(inside) === inMedia(column[0]), 'what is in it, in the same query');
+  const inside = all.find((r) => r.selector === `${OVER} > *` && inMedia(r) === inMedia(column[0]));
+  assert.ok(inside, 'what is in it, in the same query');
   assert.equal(value(inside, '--platform-tabs-h'), '0px', 'nothing in the column clears a bar it no longer runs under');
   assert.equal(value(inside, '--platform-safe-bottom'), 'var(--ws-over-safe)');
 
@@ -282,6 +288,69 @@ test('on a phone the chat over the Workshop stops at the Resume strip and the ta
   // Workshop, and the phone's ground that stopped short of the bars.
   assert.ok(weighed.has('html:root[data-ws-chat-over] body > .dev-ws-side'), 'the chat over the Workshop\'s own foot was weighed');
   assert.ok(weighed.has(`${COLUMN}::before`), 'the phone\'s ground was weighed');
+});
+
+// THE CHAT OVER THE WORKSHOP RESTS ON ITS CARD'S FOOT (iPhone Duo held
+// sideways, 10 Dec 2026). From 768px to 1179px the chat over the Workshop is
+// a card standing 12px off the window's foot, beside the rail, with no tab
+// bar under it; inside it a private thread's reply box still cleared the
+// home-indicator inset, so on the Duo (34px) it ended 46px over the card's
+// foot instead of 12px, over an empty band of card. The column hands what is
+// in it a bar of 0 and only the inset the card does not clear already, so
+// the box rests where it does on a desktop. Pinned at a mid width by working
+// the foot out from the sheet's own values for the Duo's inset, an iPad's
+// and none; tests/workshop-chat-foot-browser.test.js lays it out.
+test('from 768px to 1179px the chat over the Workshop rests its reply box on its card\'s foot, whatever the home-indicator inset', () => {
+  const sheet = postcss.parse(css.replace('#f87171; } }', '#f87171; }'));
+  const OVER = 'html:root[data-ws-chat-over] body > #dev-ws-chat.dev-ws-side';
+  const MID = '(min-width: 768px) and (max-width: 1179.98px)';
+  const all = [];
+  sheet.walkRules((r) => { all.push(r); });
+
+  // The range is the one the chat is drawn over the List in: from the phone's
+  // query to the width the chat stands beside it (WORKSHOP_SIDE_QUERY).
+  const side = fs.readFileSync(path.join(ROOT, 'frontend/src/features/dev-board/workshop/panel-target.ts'), 'utf8');
+  assert.match(side, /WORKSHOP_SIDE_QUERY = '\(min-width: 1180px\)'/, 'the chat stands beside the List from 1180px');
+  const mid = all.filter((r) => r.selector === OVER && /min-width/.test(inMedia(r) || ''));
+  assert.equal(mid.length, 1, 'one rule from 768px');
+  assert.equal(inMedia(mid[0]), MID, 'from the phone\'s query up to where the chat stands beside the List, which keeps its look');
+  assert.equal(value(mid[0], 'bottom'), null, 'the card keeps its own foot');
+  assert.equal(value(mid[0], '--ws-over-safe'), 'max(0px, calc(var(--platform-safe-bottom, 0px) - var(--ws-card-gap-foot) - 24px))',
+    'what the home-indicator strip asks beyond the card\'s foot gap and the 24px the reply box keeps over it');
+  const inside = all.filter((r) => r.selector === `${OVER} > *` && inMedia(r) === MID);
+  assert.equal(inside.length, 1, 'what is in it, in the same query');
+  assert.equal(value(inside[0], '--platform-tabs-h'), '0px', 'no bar under the card');
+  assert.equal(value(inside[0], '--platform-safe-bottom'), 'var(--ws-over-safe)');
+  assert.equal(all.filter((r) => r.selector === `${OVER}::before` && inMedia(r) === MID).length, 0, 'the card draws no ground of its own');
+
+  // The foot, worked out from the sheet. The card stands its gap off the
+  // window's foot; a thread's reply box keeps 12px to the thread card's foot,
+  // which ends 12px plus its clearance inside the card.
+  const px = (v) => { const m = /^(\d+(?:\.\d+)?)px$/.exec(String(v).trim()); assert.ok(m, `${v} is a length`); return Number(m[1]); };
+  const gap = px(value(rules('html:root')[0], '--ws-card-gap-foot'));
+  const THREAD = 'html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:is([data-thread-page="request"], [data-thread-page="change"], [data-thread-page="private"]):has(.dev-thread-card)';
+  const threadVars = all.find((r) => r.selector === THREAD && !inMedia(r) && value(r, '--foot-clear'));
+  assert.equal(value(threadVars, '--foot-clear'), 'max(var(--platform-tabs-h, 0px), var(--platform-safe-bottom, 0px))');
+  const foot = all.find((r) => r.selector === `${THREAD} .dev-request-sheet > :is(.messages-composer, .platform-safe-bar)` && !inMedia(r) && value(r, 'margin-bottom'));
+  assert.equal(value(foot, 'margin-bottom'), 'calc(12px + var(--foot-clear))', 'the thread card ends 12px plus its clearance inside the card');
+  assert.equal(value(foot, 'padding'), '12px 16px', 'and the reply box 12px inside the thread card');
+  const resting = (inset) => {
+    // From 768px the bar's band is the inset (`--platform-tabs-h` on body).
+    const handed = Math.max(0, inset - gap - 24);
+    // --foot-clear: max(the bar the card hands in, 0px; the strip it hands in).
+    const clear = Math.max(0, handed);
+    const overCard = 12 + clear + 12;
+    return { overCard, overWindow: gap + overCard };
+  };
+  const desktop = resting(0);
+  assert.equal(desktop.overCard, 24, 'on a desktop window the box rests 24px over the card\'s foot');
+  for (const [device, inset] of [['the iPhone Duo held sideways', 34], ['an iPad', 20], ['an iPhone Pro Max held sideways', 21]]) {
+    const at = resting(inset);
+    assert.equal(at.overCard, desktop.overCard, `on ${device} (${inset}px) the box rests where it does on a desktop`);
+    assert.ok(at.overWindow >= inset, `and clear of its home-indicator strip (${at.overWindow}px over the window's foot)`);
+  }
+  // A deeper strip than any shipped today still keeps the box clear of it.
+  assert.equal(resting(60).overWindow, 60);
 });
 
 test('on a phone a thread is cards from edge to edge, 12px apart, round where they meet a gap', () => {
