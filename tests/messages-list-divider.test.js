@@ -5,8 +5,9 @@
 //
 //   09 the line between the list and the pane beside it is a handle, and
 //      the list's heading says DMs & groups;
-//   10 the list's foot says Jump to bottom, and on a desktop the list fades
-//      out under it to its bottom edge;
+//   10 the list's foot has a way to its bottom (Jump to bottom in words
+//      until 10 Dec 2026, a chat's wordless Jump to latest since), and on a
+//      desktop the list faded out under it to its bottom edge (until 5 Dec);
 //   11 a continuation line's hover bar sits on its bubble.
 //
 // They run the real modules where there is something to run (the width's
@@ -102,8 +103,7 @@ test('09: the heading reads DMs & groups', () => {
   assert.match(SCREEN, /<span className="messages-section-name">\{t\('messages:inbox\.section\.people'\)\}<\/span>/);
 });
 
-test('10: Jump to bottom, an opaque pill that floats on the list, which is not masked for it', () => {
-  assert.equal(message('messages:inbox.toEnd.label'), 'Jump to bottom');
+test('10: Jump to bottom, a chat\'s Jump to latest that floats on the list, which is not masked for it', () => {
   assert.equal(message('messages:inbox.toEnd.name'), 'Jump to the bottom of the list');
   // 5 Dec 2026: the list faded out around the pill (and on a folded Duo came
   // back under it). It is a button on top of the rows now, at every width.
@@ -111,7 +111,15 @@ test('10: Jump to bottom, an opaque pill that floats on the list, which is not m
   assert.ok(!css.includes('.messages-list-scroll:has(+ [data-inbox-to-end]'), 'no rule masks the list while the pill is up');
   assert.ok(!css.includes('--inbox-foot'), 'the mask\'s own measure went with it');
   const pill = read('frontend/src/features/messages/inbox-to-end.tsx');
-  assert.match(pill, /rounded-full bg-white [^"`]*dark:bg-zinc-800/, 'the pill has a ground of its own in both modes');
+  // 10 Dec 2026: the same control a chat draws, not a look-alike with words.
+  assert.match(pill, /import \{ JumpToLatestButton \} from '@\/components\/ui\/chat';/);
+  assert.match(pill, /<JumpToLatestButton\s+shown=\{shown\} aria-label=\{name\} title=\{name\}\s+onClick=/,
+    'named and titled, with no dot: the end of the list is its oldest chats');
+  assert.doesNotMatch(pill, /dot=/);
+  assert.doesNotMatch(pill, /inbox\.toEnd\.label|<ChevronDownIcon/, 'no words beside the chevron');
+  const chat = read('frontend/@/components/ui/chat.tsx');
+  assert.match(chat, /'pointer-events-auto relative flex h-8 w-14 items-center justify-center rounded-full bg-white [^\n]*dark:bg-zinc-800 dark:text-zinc-200'/,
+    'which has a ground of its own in both modes');
   assert.match(pill, /className="relative z-10 shrink-0" data-inbox-to-end=""/, 'and stands over the list');
 });
 

@@ -1024,6 +1024,16 @@ export const PhonePlusIcon = stroked('PhonePlusIcon', [
   'M12 9v6M9 12h6',
 ]);
 
+/**
+ * A phone, with its home bar: the sign-in sheet's "Continue with phone", the
+ * first screen's way to the phone number (features/auth/sign-in-sheet.tsx).
+ * The same body as PhonePlusIcon's.
+ */
+export const DevicePhoneIcon = stroked('DevicePhoneIcon', [
+  'M8 2.5h8a2 2 0 012 2v15a2 2 0 01-2 2H8a2 2 0 01-2-2v-15a2 2 0 012-2z',
+  'M10.5 18.5h3',
+]);
+
 /** Food & drink, a category of the emoji picker: a cup with steam. */
 export const CupIcon = stroked('CupIcon', [
   'M17 8h1a4 4 0 1 1 0 8h-1',

@@ -872,7 +872,8 @@ const AppView = {
     let res;
     const askedAt = Date.now();
     try {
-      res = await fetch(`/api/apps/${slug}?manifest=summary`);
+      const init = AppView._recordReadInit(slug);
+      res = await (init ? fetch(`/api/apps/${slug}?manifest=summary`, init) : fetch(`/api/apps/${slug}?manifest=summary`));
     } catch (err) {
       window.UITelemetry?.outcome?.(telemetryAttempt, 'failure', { errorCode: 'network' });
       throw err;
@@ -3686,6 +3687,36 @@ const AppView = {
     // Run six: the maker's Live Activity follows every answer the server
     // gave, never the worker's copy (a project live since would start one).
     if (!cached) AppView._syncBuildActivity(record);
+    // The app's face as it stands now (frontend/src/lib/app-face.ts): every
+    // copy kept of it (the Resume strip, the sidebar, Home, the header)
+    // takes the name, icon and colour this answer gives. The worker's copy
+    // is the old face, so it is never handed on.
+    if (!cached) AppView._publishAppFace(record);
+  },
+
+  /** Hand a record the server answered to every copy of the app's face (app-face.ts applyAppRecord). */
+  _publishAppFace(record) {
+    try {
+      const react = typeof window !== 'undefined' ? window.UsernodeReact : null;
+      const face = react && react.appFace;
+      if (face && typeof face.applyRecord === 'function') face.applyRecord(record);
+    } catch { /* the screen comes first */ }
+  },
+
+  /**
+   * How to ask for `slug`'s record: past every saved copy (`no-store`) when
+   * its face changed since the worker saved one (app-face.ts `changed`), so
+   * a slow link never opens the project on its old icon and the worker
+   * retires that copy (public/sw.js, its `no-store` branch); else null, the
+   * ordinary read.
+   */
+  _recordReadInit(slug) {
+    try {
+      const face = typeof window !== 'undefined' && window.UsernodeReact && window.UsernodeReact.appFace;
+      return face && typeof face.changed === 'function' && face.changed(slug) ? { cache: 'no-store' } : null;
+    } catch {
+      return null;
+    }
   },
 
   /**

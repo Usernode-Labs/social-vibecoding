@@ -454,7 +454,31 @@ function normalizeDiagnostics(event = {}) {
     // noteToolSequence), and how many past its bound were not kept.
     tool_sequence: toolSequence(event.toolSequence),
     tool_sequence_dropped: tokenCount(event.toolSequenceDropped),
+    // shell_tool_ms by kind of command, and how many commands of each kind
+    // (worker.js SHELL_COMMAND_KINDS): shell_tests_all_ms, shell_git_count…
+    // Kinds from a closed set only, never a command's text.
+    ...shellCommandFields(event.shellCommandMs, event.shellCommandCounts),
   });
+}
+
+// The kinds of shell command a coding turn's shell time is split into
+// (worker.js shellCommandKind). A kind not in this list is not kept.
+const SHELL_COMMAND_KIND_NAMES = Object.freeze([
+  'app_boot', 'install', 'tests_changed', 'tests_all', 'tests_file', 'build', 'git', 'look', 'other',
+]);
+const SHELL_COMMAND_METRIC_NAMES = Object.freeze(SHELL_COMMAND_KIND_NAMES
+  .flatMap((kind) => [`shell_${kind}_ms`, `shell_${kind}_count`]));
+
+function shellCommandFields(msByKind, countByKind) {
+  if ((!msByKind || typeof msByKind !== 'object') && (!countByKind || typeof countByKind !== 'object')) return {};
+  const out = {};
+  for (const kind of SHELL_COMMAND_KIND_NAMES) {
+    const ms = msByKind && Object.hasOwn(msByKind, kind) ? finiteNonnegative(msByKind[kind]) : null;
+    const count = countByKind && Object.hasOwn(countByKind, kind) ? tokenCount(countByKind[kind]) : null;
+    if (ms != null) out[`shell_${kind}_ms`] = ms;
+    if (count != null) out[`shell_${kind}_count`] = count;
+  }
+  return out;
 }
 
 function requestSizeFields(prefix, size) {
@@ -622,7 +646,7 @@ const DIAGNOSTIC_METRIC_NAMES = Object.freeze([
   'image_sent_count', 'image_moved_count', 'image_omitted_count',
   'model_request_ms', 'browser_tool_ms', 'shell_tool_ms', 'edit_tool_ms', 'read_tool_ms',
   'other_tool_ms', 'first_file_change_ms', 'first_app_boot_ms', 'first_browser_call_ms',
-  'last_browser_call_ms', 'stop_hook_blocks', 'stop_hook_servers_stopped',
+  'last_browser_call_ms', ...SHELL_COMMAND_METRIC_NAMES, 'stop_hook_blocks', 'stop_hook_servers_stopped',
   'worker_memory_peak_mib', 'worker_memory_limit_mib', 'worker_oom_kill_count',
   'turn_duration_ms', 'turn_invocation_count', 'turn_result_count',
 ]);
@@ -1364,6 +1388,7 @@ async function helperCallsReport(pool, { days = 7 } = {}) {
 
 module.exports = {
   toolSequenceName,
+  SHELL_COMMAND_KIND_NAMES,
   EVENT_TYPE,
   MAX_REPORT_DAYS,
   init,

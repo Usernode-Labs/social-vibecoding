@@ -15,11 +15,17 @@
 //        Back again leaves the page;
 //      - a New chat whose first message wrote the address first: the claim
 //        still sits at /workshop and spends cleanly.
+//   3. 10 Dec 2026: a thread read with no answer says the reader is offline,
+//      is read again when the shell's probe says the connection is back
+//      (`usernode:offline-change`, the only word a network that passes no
+//      traffic gives), and once more a few seconds after a dropped request
+//      on a connection that is not down.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { loadTsx } = require('./lib/render-tsx');
+const { message } = require('./lib/platform-i18n');
 
 const helpers = loadTsx('frontend/src/features/dev-board/workshop/thread-address.ts');
 const { createBackStack } = loadTsx('frontend/src/lib/back-stack.ts');
@@ -139,6 +145,100 @@ test('the online event re-reads a thread whose read failed', async () => {
     handlers.get('online')();
     await settle(); await settle();
     assert.ok(calls > before, 'and is asked for again when the connection comes back');
+  } finally {
+    restore();
+  }
+});
+
+// 10 Dec 2026: an iPhone on Wi-Fi that passed no traffic. The browser's
+// `online` event never fires on such a network; the shell's probe does
+// (`usernode:offline-change`), and a read with no answer says so.
+
+const threadPage = (rootId) => ({
+  root: { id: rootId, sender: { id: 2, bot: true }, content: 'Hello', createdAt: 'now' },
+  messages: [], nextBefore: null, discussion: null, firstUnreadId: null,
+});
+
+test('a thread read with no answer says the reader is offline, in place of blaming the thread', async () => {
+  let fail = 'network';
+  let ApiError = null;
+  const loaded = loadStore(async (_id, rootId) => {
+    if (fail === 'network') throw new TypeError('Load failed');
+    if (fail) throw new ApiError(fail, '');
+    return threadPage(rootId);
+  });
+  ApiError = loaded.ApiError;
+  const { store, restore } = loaded;
+  try {
+    store.embed(77, { threadRootId: 5, focusMessageId: null }, { threadsOnly: true, host: 'workshop' });
+    await settle(); await settle();
+    let thread = store.messagesSnapshot().thread;
+    assert.equal(thread.error, message('messages:store.error.unreachableReplies'));
+    assert.equal(thread.error, 'You’re offline. This thread will load when you’re back.');
+    assert.equal(thread.errorOffline, true, 'drawn in the ordinary text colour, not as an error');
+    assert.equal(thread.errorStatus, null, 'and still no refusal: the Workshop keeps it open');
+    fail = 500;
+    await store.loadReplyThread(77, 5, true);
+    thread = store.messagesSnapshot().thread;
+    assert.equal(thread.error, message('messages:store.error.loadReplies'), 'a server that answered keeps its words');
+    assert.equal(thread.errorOffline, false);
+    fail = null;
+    await store.loadReplyThread(77, 5, true);
+    assert.equal(store.messagesSnapshot().thread.error, null);
+  } finally {
+    restore();
+  }
+});
+
+test("the shell's word that the connection is back re-reads a thread that got no answer", async () => {
+  let calls = 0;
+  let down = true;
+  const { store, handlers, restore } = loadStore(async (_id, rootId) => {
+    calls += 1;
+    if (down) throw new TypeError('Load failed');
+    return threadPage(rootId);
+  });
+  try {
+    store.embed(77, { threadRootId: 5, focusMessageId: null }, { threadsOnly: true, host: 'workshop' });
+    await settle(); await settle();
+    assert.equal(store.messagesSnapshot().thread.errorOffline, true, 'the read got no answer');
+    const before = calls;
+    handlers.get('usernode:offline-change')({ detail: { offline: true } });
+    await settle();
+    assert.equal(calls, before, 'going offline reads nothing');
+    down = false;
+    handlers.get('usernode:offline-change')({ detail: { offline: false } });
+    await settle(); await settle();
+    assert.equal(calls, before + 1, 'coming back reads the thread again, with no `online` event');
+    const thread = store.messagesSnapshot().thread;
+    assert.equal(thread.error, null);
+    assert.equal(thread.root.id, 5);
+  } finally {
+    restore();
+  }
+});
+
+test('a read with no answer on a connection that is not down is read again once, a few seconds later', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let calls = 0;
+  const { store, restore } = loadStore(async () => {
+    calls += 1;
+    throw new TypeError('Load failed');
+  });
+  try {
+    store.embed(77, { threadRootId: 5, focusMessageId: null }, { threadsOnly: true, host: 'workshop' });
+    await settle(); await settle();
+    assert.equal(store.messagesSnapshot().thread.errorOffline, true);
+    const before = calls;
+    t.mock.timers.tick(2999);
+    await settle();
+    assert.equal(calls, before, 'the probe has its few seconds to say the connection is down');
+    t.mock.timers.tick(1);
+    await settle(); await settle();
+    assert.equal(calls, before + 1, 'it did not: one request was dropped, so the thread is asked for again');
+    t.mock.timers.tick(10000);
+    await settle(); await settle();
+    assert.equal(calls, before + 1, 'once: a read that keeps getting no answer waits for Try again or the connection');
   } finally {
     restore();
   }

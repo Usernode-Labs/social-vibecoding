@@ -374,6 +374,16 @@ test('7164: the bar\'s controls keep their 44px tap box, and neighbours do not o
   const gap = CSS.match(/html:root #platform-header > \.ms-auto \{ gap: (\d+)px; \}/);
   assert.ok(gap, 'the standard look sets the bar\'s gap on a phone');
   assert.ok(Number(gap[1]) >= 8, `a ${gap[1]}px gap holds the bell's 8px of reach`);
+  // The bell's end margin (H's phone bar) takes part of that gap back, so the
+  // reach is measured against what is left: 8px for the 28px box, nothing for
+  // the 44px box the tab bar's screens give it.
+  const bell28 = CSS.match(/\n {2}html:root #platform-header #notifications-btn \{ margin-inline-end: -(\d+)px; \}/);
+  const bell44 = CSS.match(/#platform-header #notifications-btn \{ min-width: 44px; margin-inline-end: -(\d+)px; \}/);
+  assert.ok(bell28 && bell44, 'the phone bar sets the bell\'s end margin for both of its boxes');
+  assert.ok(Number(gap[1]) - Number(bell28[1]) >= 8,
+    `the 28px bell keeps ${Number(gap[1]) - Number(bell28[1])}px to the menu, enough for its 8px of reach`);
+  assert.ok(Number(gap[1]) - Number(bell44[1]) >= 0,
+    `the 44px bell keeps ${Number(gap[1]) - Number(bell44[1])}px to the menu, so the two boxes do not overlap`);
 });
 
 test('7164: a conversation\'s discs reach 44px on a phone without touching each other', () => {

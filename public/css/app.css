@@ -797,8 +797,10 @@ html.un-kb:is([data-browser-scroller="settings-screen"], [data-browser-scroller=
    sat on the bar with nothing under it; and with the keys up the list ran
    on behind them, so its last results could not be scrolled above them.
 
-   - The list ends a lane past the bar: the pill's 36px and 12px each side,
+   - The list ends a lane past the bar: the pill's 32px and 12px each side,
      so the last row stops clear of where the pill floats and of the bar.
+     (56px since 10 Dec 2026, when the pill became a chat's Jump to latest,
+     32px tall and wordless; the worded pill was 36px, the lane 60px.)
      The second class outranks `.platform-safe-scroll`, which this restates
      with the lane added.
    - (The list used to fade out across that lane while the pill was up,
@@ -808,7 +810,7 @@ html.un-kb:is([data-browser-scroller="settings-screen"], [data-browser-scroller=
      keyboard's height (the kit's two keyboard-up rules zero this padding,
      hence the weight), and the pill rides on them (its own `bottom`). */
 .messages-list-scroll.platform-safe-scroll {
-  --inbox-lane: 60px;
+  --inbox-lane: 56px;
   padding-bottom: calc(max(var(--platform-tabs-h, 0px), var(--platform-safe-bottom)) + var(--inbox-lane)) !important;
 }
 html:is(.un-kb, .platform-kb-open) .messages-list-scroll.platform-safe-scroll {
@@ -821,8 +823,9 @@ html:is(.un-kb, .platform-kb-open) .messages-list-scroll.platform-safe-scroll {
    was the list's own last rows, drawn again under a strip of bare page, as
    if the list had been cut in two; and on any screen a list that goes dim
    around a button is not what a list with a way down looks like anywhere
-   else. The pill is an opaque button with its own shadow, as Jump to latest
-   is in a chat, so it sits on top and the rows pass under it whole. The
+   else. The pill is an opaque button with its own shadow (since 10 Dec 2026
+   the very Jump to latest a chat draws), so it sits on top and the rows
+   pass under it whole. The
    list still ends a lane past the bar (above), so its last row comes to
    rest clear of where the pill floats. No mask here at any width. */
 /* THE HISTORY ABOVE A COMPOSER reserves no band at its foot, only the
@@ -2654,26 +2657,11 @@ html:root .messages-message.messages-message-end .messages-message-author { flex
 
 /* A linked page stops short of the present (#2387). #6148: scrolling down
    reads the newer pages in, so the row holds the "Loading…" line, or the
-   retry after a failed load, beside Jump to present: muted words on no
-   fill, a quiet way straight to the present for a reader a long way
-   back. The row keeps its height whichever of them it holds. */
+   retry after a failed load. The way straight to the present is the
+   chat's own Jump to latest, up for the whole window (10 Dec 2026: this
+   row also held a worded "Jump to present" until then). The row keeps its
+   height whichever of them it holds, or with neither. */
 .messages-newer { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 8px 0; }
-.messages-jump-present {
-  display: inline-flex;
-  align-items: center;
-  height: 32px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 9999px;
-  color: var(--text-muted);
-  background: transparent;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-}
-.messages-jump-present:hover,
-.messages-jump-present:focus-visible { color: var(--text-primary); text-decoration: underline; }
 
 /* #2883: THE TRANSCRIPT READS ONE STEP DOWN ON A DESKTOP. 17px is the phone's
    reading size, and the phone keeps it; beside a 22rem list whose previews
@@ -10502,6 +10490,10 @@ html:root #platform-tabs :is(.platform-rail-votes, .platform-tab-votes, .platfor
   }
   /* Settings has a line of its own above You (open, it rides the end of You's row). */
   html:root #platform-tabs.platform-tabs-folded:not(.platform-tabs-peek) .platform-rail-settings { align-self: center; margin: 0 0 2px; }
+  /* The scrolling middle has no scrollbar on the strip (features/nav/rail-scroll.tsx): it would take its width from the
+     logos and push them off the glyphs' axis. Its fading edge says there is more. */
+  html:root #platform-tabs.platform-tabs-folded:not(.platform-tabs-peek) .platform-rail-scroll { scrollbar-width: none; }
+  html:root #platform-tabs.platform-tabs-folded:not(.platform-tabs-peek) .platform-rail-scroll::-webkit-scrollbar { width: 0; height: 0; }
   html:root #platform-tabs.platform-tabs-folded:not(.platform-tabs-peek) #platform-tab-me { padding-inline-end: 0; }
   /* The fold button has the logo's line to itself (it was Homeroom's mark, 20 Nov 2026). */
   html:root #platform-tabs.platform-tabs-folded:not(.platform-tabs-peek)::before { content: none; }
@@ -28720,7 +28712,10 @@ html.un-android #back-btn > #back-icon-arrow:not(.hidden) + .back-icon-android {
        indicator's strip. Me's auto margin still pins it to the foot when
        there is room; when there is not, it follows the rest and scrolls,
        and the padding above keeps it clear of the home indicator at the
-       end. Sideways it never scrolls: nothing in it is wider than it. */
+       end. Sideways it never scrolls: nothing in it is wider than it.
+       From 768px the middle scrolls first (10 Dec 2026, `.platform-rail-scroll`
+       in the sidebar's block below): the top and You stay put, and this is
+       left for a column too short for even two rows of the middle. */
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -28861,7 +28856,8 @@ html.un-android #back-btn > #back-icon-arrow:not(.hidden) + .back-icon-android {
    The parts only the sidebar draws are in the markup at every width and
    drawn only here. */
 .platform-rail-communities,
-.platform-rail-pinned {
+.platform-rail-pinned,
+.platform-rail-scroll {
   display: none;
 }
 
@@ -29112,6 +29108,50 @@ html.un-android #back-btn > #back-icon-arrow:not(.hidden) + .back-icon-android {
   }
   .platform-rail-pinned > .platform-rail-nest {
     margin-top: -1px;
+  }
+
+  /* ── THE MIDDLE SCROLLS, ITS ENDS DO NOT (features/nav/rail-scroll.tsx,
+     10 Dec 2026) ──
+     The pinned communities and the recent ones are one scroller between
+     the top three (Home, Communities, Messages) and the foot (the rule,
+     Settings, You). When the column is too short it is the middle that
+     gives up height, so You and Settings stay at the window's foot: on an
+     iPhone Duo held sideways with an app open they were 72px under it.
+     Its floor is two rows; only under that does the whole column scroll
+     (`.platform-tabs`' own overflow, above). It is positioned, so its rows
+     are offset from it and the lit row's pill can take its scroll off
+     (tab-bar.tsx railBoxFor). It reaches 4px into the column's padding at
+     either side, given back as its own, so a row's focus ring is not cut
+     at its edge. */
+  .platform-rail-scroll {
+    position: relative;
+    display: flex;
+    flex: 0 1 auto;
+    flex-direction: column;
+    gap: inherit;
+    min-height: 76px;
+    margin-inline: -4px;
+    padding: 0 4px 2px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    /* Clear of the fade, where the Tab key brings a row into view. */
+    scroll-padding-block: 20px;
+  }
+  /* THE EDGE WITH MORE BEYOND IT FADES (`data-more-above`/`-below`, set by
+     rail-scroll.tsx), as the Workshop's stage strip says it scrolls. */
+  .platform-rail-scroll[data-more-above] {
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 20px);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 20px);
+  }
+  .platform-rail-scroll[data-more-below] {
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent 100%);
+  }
+  .platform-rail-scroll[data-more-above][data-more-below] {
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 20px, #000 calc(100% - 20px), transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 20px, #000 calc(100% - 20px), transparent 100%);
   }
   /* THE "PIN HERE" SLOT (#5323): the one row the section draws while a My
      apps tile is in the air, after the pins. A dashed tile in the lit colour
@@ -30435,6 +30475,16 @@ body {
   background: var(--dc-sheet-solid, var(--bg-primary));
   box-shadow: 0 16px 48px rgba(0, 0, 0, .28), inset 0 0 0 1px var(--app-sheet-line);
 }
+/* THE CONNECTION'S WORD STAYS OVER THE WORKSHOP'S COLUMN (10 Dec 2026). The
+   header's connection status (features/header/connection-status.tsx) is
+   fixed at the header's foot at z-index 30, and this column, its chat or an
+   item's page, is fixed at 40 from the same foot down; on a phone it is the
+   whole screen. An iPhone on Wi-Fi that passed no traffic showed a private
+   thread here with "Couldn't load this thread." and no "Connecting…": the
+   status was up, under the column. While a column is open the status rises
+   just above it, still under what is drawn over the column on purpose (45
+   and up: a sign-in from a link, every dialog). */
+html:root body:has(> .dev-ws-side) > #connection-status { z-index: 41; }
 .dev-ws-side-bar {
   flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 10px;
   border-bottom: 1px solid var(--app-sheet-line);
@@ -31500,6 +31550,13 @@ html.in-side-panel.side-panel-beside-ai.side-panel-list-hidden .dev-thread-show-
 .dev-thread-exit svg { width: 18px; height: 18px; }
 :is(.dev-ws-side, html.in-side-panel.side-panel-beside-ai) .dev-thread-exits,
 :is(#ai-screen, #dev-ws-chat) .dev-private-thread .dev-thread-exits { display: inline-flex; }
+/* 10 Dec 2026: OVER THE WORKSHOP A PRIVATE THREAD'S HEAD HAS NO ✕. Where the
+   Workshop's chat is drawn over the Workshop (a phone, a window under
+   1180px), its ✕ and ≡ both went back to the Workshop
+   (features/dev-board/list/beside-chat.tsx), so ≡ is the way back and the ✕
+   and its thin line are not drawn. Beside the list the ✕ stays: there it
+   starts a new chat in the column. */
+#dev-ws-chat[data-ws-chat-over] .dev-private-thread .dev-thread-exits { display: none; }
 .messages-thread-header > :is([data-card-menu], [data-private-thread-menu]) + .dev-thread-exits::before {
   content: "";
   width: 1px;
@@ -33139,7 +33196,8 @@ html:root:not([data-side-strip]) #platform-tabs .platform-tabs-marker { inset: 0
      system column, as #notifications-sheet does, and this rule, equal in weight and later, would undo them. */
   html:root:not([data-side-strip]):not([data-side-corner]) #platform-header { padding-inline-end: 10px; }
   /* The bell is the mock's: 21px at a 1.8 stroke, centred on the same 28px box. The Homeroom mark is 28px, 14px
-     after the bell, its chevron 12px from the screen's edge. */
+     after the bell less the bell's own end margin (H's PHONE BAR, below, keeps the glyph 13.5px from the tile),
+     its chevron 12px from the screen's edge. */
   html:root #platform-header #notifications-btn > svg { width: 21px; height: 21px; }
   html:root #platform-header > .ms-auto { gap: 14px; }
   html:root #platform-header #platform-mark-btn .platform-mark-tile { width: 28px; height: 28px; border-radius: 8px; }
@@ -33821,10 +33879,11 @@ html:root #dev-board-list .board-card-face-more {
 /* THE WORKSHOP'S NEW CHAT (9 Dec 2026, new-thread.tsx NewThreadLook): beside
    a project's Workshop list the resting new chat is one short card in the
    sky tint, as tall as what it holds and centred on the list beside it: Homeroom
-   bot's mark, the question at a card title's size, its line, About and
-   Agent over the message box, and four small starts under it. The column
-   paints nothing else (no head, no card behind). It reads from the start
-   side, as a card's words do: the mark, the question and its line over the
+   bot's mark, the question at a card title's size, About and Agent over the
+   message box, and four small starts under it (the line under the question
+   went on 10 Dec 2026). The column paints nothing else (no head, no card
+   behind). It reads from the start
+   side, as a card's words do: the mark and the question over the
    box, and the starts under it, none of them centred. About and Agent are white
    with the field's hairline here, not the menu chip's sticker edge, so they
    read as settings beside the starts. The tab's column keeps its pane. */
@@ -33861,7 +33920,6 @@ html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-loo
   margin: 14px 0 0; font-size: 1.75rem; font-weight: 700; line-height: 2.125rem; letter-spacing: -0.015em;
   color: var(--one-ink); text-wrap: balance;
 }
-html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-sub { margin: 6px 0 0; font-size: 0.9375rem; line-height: 1.375rem; color: var(--one-ink-2); }
 html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card > .messages-composer {
   width: 100%; margin: 20px 0 0; padding: 0 !important;
   background: none; border: 0; box-shadow: none;
@@ -36328,7 +36386,7 @@ html:root #leaderboard-screen .tc-se-card[data-challenge-state="done"] > span:la
 /* ── PHONE AUDIT (request 7164, points 2 and 5): A FINGER'S REACH AND 16PX BOXES ──
    Under 768px only, in the standard look; nothing here is read on a desktop.
    TAP AREAS. The bar's own controls (Back, the bell, the Homeroom menu) carry .un-touch-target, whose ::after is a
-   44px box, and the bar's 14px gap keeps the bell's box off the menu's, so they needed nothing. A conversation's
+   44px box, and the bell's reach stops 2px short of the menu's box (H's PHONE BAR, below), so they needed nothing. A conversation's
    discs (its members and its actions, and a reply thread's back and close) moved onto its title card with One look,
    where they are 34px with no box beyond the disc: each gets 5px of reach on every side, 44px in all. The card's gap
    is 12px, so two boxes stop 2px short of each other and neither takes its neighbour's taps.
@@ -37222,7 +37280,21 @@ html:root.dark .home-h-band-logo { filter: invert(0.9); }
   }
   html:root:not([data-community-tint]):not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #header-title-name > svg { height: 28px; width: auto; }
   html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header :is(#notifications-btn, #platform-mark-btn) { min-height: 44px; margin-block: -8px; }
-  html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #notifications-btn { min-width: 44px; }
+  /* THE BELL SITS BY THE MENU (10 Dec 2026: "the homeroom button and bell are
+     now too far apart"). The bell has no disc at rest (#2798), so its box is
+     empty space: the 44px box put 11.5px of it on each side of the 21px glyph,
+     and with the group's 14px gap the glyph stood 25.5px from the mark's tile
+     (about 28px to its ink). Its end margin takes the empty part back until
+     the glyph is 13.5px from the tile (about 16px of ink), which leaves the
+     count below 7px clear of the tile at any width, as on a computer (it grows
+     away from the menu). 11.5px was tried: a "12" or "99+" then crowded the
+     tile. The bell's reach still stops 2px short of the menu's box: the 44px
+     box gives up 12px of the gap, and the 28px box (a screen without the tab
+     bar), whose .un-touch-target reach is 8px beyond it, gives up 4px. The
+     tap box keeps its size, and the title gets the width. Logical, so a
+     right-to-left bar mirrors it. */
+  html:root #platform-header #notifications-btn { margin-inline-end: -4px; }
+  html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #notifications-btn { min-width: 44px; margin-inline-end: -12px; }
   /* The bell's count was placed for the 28px desktop box (-top-1 -end-1, 4px
      outside it). The 44px touch target above grows the box around the same
      21px glyph, so the same -4px leaves the count floating 15.5px off the
@@ -39125,8 +39197,8 @@ html.dark:root {
 
 /* A PHONE HAS NO CARD: the List is the screen, on the panel's tint, and the
    chat over it is the screen on the card's white, from edge to edge and
-   down to the tab bar (the column itself runs on under the bar, as it did,
-   so only its ground stops there). */
+   down to the tab bar (the column over the Workshop ends there too: THE
+   CHAT OVER THE WORKSHOP STOPS AT THE BARS, below). */
 @media (max-width: 767.98px) {
   html:root body #dev-forum-scroll:has(> #dev-body > #dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"]) { flex: 1 0 auto; background-color: var(--ws-panel); }
   html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side { inset-inline-start: 0; }
@@ -39140,6 +39212,43 @@ html.dark:root {
   }
   html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-pane-head::before,
   html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-pane-head::after { content: none; }
+}
+
+/* THE CHAT OVER THE WORKSHOP STOPS AT THE BARS (iPhone, 10 Dec 2026). On a
+   phone the chat over the Workshop ran to the screen's foot (`bottom: 0`,
+   THE CHAT OVER THE WORKSHOP above) and only its ground stopped at the
+   Resume strip and the tab bar. The column is a fixed layer at z-index 40,
+   over the strip's 29 and the bar's 30, so its clear lower part lay on
+   both and took every tap: the strip's ✕ forgot nothing, Resume resumed
+   nothing and no tab went anywhere, on New chat and in an open thread
+   alike (a tap at the ✕ landed on the new chat's scroller, or the thread's
+   replies). Here the column itself ends where its ground did, on top of
+   whatever the foot holds (`--platform-tabs-h`: the bar, the strip on it,
+   or 0 with the keyboard up), so nothing of it is over the bars.
+   Inside it nothing is left to clear: every scroller, reply box and foot
+   in the chat reserves `max(--platform-tabs-h, --platform-safe-bottom)`
+   (THE SAFE-AREA UTILITIES), so its children are handed a bar of 0 and
+   only what the home-indicator strip asks beyond the bars, which is 0
+   while the bar is up and the whole inset when it is not. The box ends
+   exactly where those clearances did, so the reply box sits directly on
+   the strip or the bar as before, and with the keyboard up (the band 0)
+   the column reaches the foot and everything is as it was. The ground's
+   own clearance, read on the column, shrinks by the same amount.
+   Declared on the column and read by its children, because a custom
+   property's var()s resolve where it is declared: the children's own
+   `--platform-tabs-h` cannot also be the value the column ends at. The
+   desktop and a tablet (from 768px) keep their card and never had a bar
+   below it. */
+@media (max-width: 767.98px) {
+  html:root[data-ws-chat-over] body > #dev-ws-chat.dev-ws-side {
+    --ws-over-safe: max(0px, calc(var(--platform-safe-bottom, 0px) - var(--platform-tabs-h, 0px)));
+    bottom: var(--platform-tabs-h, 0px);
+  }
+  html:root[data-ws-chat-over] body > #dev-ws-chat.dev-ws-side::before { bottom: var(--ws-over-safe); }
+  html:root[data-ws-chat-over] body > #dev-ws-chat.dev-ws-side > * {
+    --platform-tabs-h: 0px;
+    --platform-safe-bottom: var(--ws-over-safe);
+  }
 }
 
 /* ── THE LIST, QUIET (10 Dec 2026) ────────────────────────────────────────
@@ -39393,7 +39502,25 @@ html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data
 }
 html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-hello { align-items: center; text-align: center; }
 html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-title { font-size: 1.625rem; line-height: 2rem; }
-html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card .messages-project-row { justify-content: center; }
+/* ABOUT AND AGENT ON ONE LINE, OVER THE BOX, AT EVERY WIDTH (10 Dec 2026),
+   as the bot tab's phone drawer keeps them (#ai-screen .ai-drawer, above):
+   the pane's row wraps, and on a phone a project's long name put Agent on
+   a line of its own. Agent keeps its words; About takes what is left, its
+   project's name giving way with an ellipsis. The two are centred while
+   they fit, and fill the line when they do not. Under 768px they are set
+   closer, as the drawer sets them, and a little closer still at the
+   chevron's end, so "About: Homeroom" fits whole beside Agent in the box's
+   342px on a 390px phone (the drawer's line is 12px wider). The bot tab and
+   Messages keep the pane's row. */
+html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card .messages-project-row { flex-wrap: nowrap; justify-content: center; min-width: 0; }
+html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card .messages-project-chip.one-chip[data-bot-new-thread-project] { flex: 0 1 auto; min-width: 0; }
+html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card .messages-project-chip.one-chip[data-bot-new-thread-builder] { flex: none; }
+html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card .messages-project-chip-name { min-width: 0; }
+@media (max-width: 767.98px) {
+  html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card .messages-project-row { gap: 6px; }
+  html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card .messages-project-chip.one-chip { padding-inline: 9px 6px; font-size: 13px; }
+  html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card .messages-project-chip.one-chip:has(> .messages-project-chip-tile) { padding-inline-start: 5px; }
+}
 html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-starts { justify-content: center; gap: 8px; }
 html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-start { height: 36px; padding: 0 14px 0 12px; font-size: 0.84375rem; font-weight: 500; }
 
