@@ -33185,26 +33185,43 @@ html:root [data-bot-new-thread-pane] .messages-project-chip.one-chip:hover { bac
 html:root [data-bot-new-thread-pane] .messages-project-chip.one-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 html:root [data-bot-new-thread-pane] .messages-project-chip.one-chip .one-chip-lead { font-weight: 400; color: var(--one-ink-2); }
 html:root [data-bot-new-thread-pane] .messages-project-chip.one-chip .messages-project-chip-chev { width: 15px; height: 15px; stroke-width: 2; color: var(--one-ink); }
-/* The message box: a white pill with the field's hairline, lifted a little. */
-html:root [data-bot-new-thread-pane] .messages-composer-card {
-  min-height: 48px; padding-block: 6px; padding-inline: 6px 6px; border-radius: 24px; background: var(--one-surface);
+/* THE MESSAGE BOX IS ONE BOX (10 Dec 2026): a white pill with the field's hairline, lifted a little. New chat's,
+   Messages' panes, a request's replies and a private thread's (whose box must not change under the person's hands
+   when New chat's first message opens its thread in the same column) wear this one edge, declared once here; each
+   keeps its own size below, and its own ring. A list of three selectors, never one `:is()`: `:is()` weighs as its
+   heaviest argument, which would lift New chat's attribute selector to an id's weight. */
+html:root [data-bot-new-thread-pane] .messages-composer-card,
+html:root :is(#messages-screen .messages-thread-pane, #messages-screen .messages-reply-pane, #dev-topic-thread .dev-request-sheet) .messages-composer-card,
+html:root :is(#ai-screen, #dev-ws-chat) .dev-request.dev-private-thread .dev-request-sheet > .messages-composer .messages-composer-card {
+  background: var(--one-surface);
   box-shadow: inset 0 0 0 1px var(--one-field-line), 0 6px 18px -10px rgb(18 26 14 / 0.35);
 }
-html:root [data-bot-new-thread-pane] .messages-composer-card:focus-within {
+html:root [data-bot-new-thread-pane] .messages-composer-card {
+  min-height: 48px; padding-block: 6px; padding-inline: 6px 6px; border-radius: 24px;
+}
+/* Typed in, New chat's box and a private thread's take the accent ring; Messages' and a request's take the sky's
+   (below, with their size). The private thread's had no ring at all before 4 Dec 2026: `.messages-composer-thread
+   .messages-composer-card` is declared after the kit's `:focus-within` and ties it. */
+html:root [data-bot-new-thread-pane] .messages-composer-card:focus-within,
+html:root :is(#ai-screen, #dev-ws-chat) .dev-request.dev-private-thread .dev-request-sheet > .messages-composer .messages-composer-card:focus-within {
   box-shadow: inset 0 0 0 2px var(--accent), 0 6px 18px -10px rgb(18 26 14 / 0.35);
 }
 html:root [data-bot-new-thread-pane] .messages-composer-row { align-items: center; }
 html:root [data-bot-new-thread-pane] .messages-composer-input { font-size: 16px; }
 /* The box's question stays on its one line, cut at the box's edge (with an ellipsis where the browser draws one in a
-   textarea): in a 320px column it wrapped onto a second line under the box's foot. */
-html:root [data-bot-new-thread-pane] .messages-composer-input::placeholder { color: var(--one-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-html:root [data-bot-new-thread-pane] .messages-composer-action { color: var(--one-ink-2); }
+   textarea): in a 320px column it wrapped onto a second line under the box's foot. Messages' and a request's box too:
+   a name too long for it is cut rather than wrapped onto a hidden second line. */
+html:root [data-bot-new-thread-pane] .messages-composer-input::placeholder,
+html:root :is(#messages-screen .messages-thread-pane, #messages-screen .messages-reply-pane, #dev-topic-thread .dev-request-sheet) .messages-composer-input::placeholder { color: var(--one-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html:root [data-bot-new-thread-pane] .messages-composer-action,
+html:root :is(#messages-screen .messages-thread-pane, #messages-screen .messages-reply-pane, #dev-topic-thread .dev-request-sheet) .messages-composer-action { color: var(--one-ink-2); }
 /* Send: the sun disc once there is something to send (flat, no edge), a quiet grey disc until then. */
 html:root [data-bot-new-thread-pane] .messages-send {
   width: 36px; height: 36px; background: var(--one-sun); color: #121a0e; box-shadow: none; opacity: 1;
 }
 html:root [data-bot-new-thread-pane] .messages-send:hover:not(:disabled) { background: var(--one-sun); filter: brightness(.96); }
-html:root [data-bot-new-thread-pane] .messages-send svg { width: 19px; height: 19px; stroke-width: 2.2; }
+html:root [data-bot-new-thread-pane] .messages-send svg,
+html:root :is(#messages-screen .messages-thread-pane, #messages-screen .messages-reply-pane, #dev-topic-thread .dev-request-sheet) .messages-composer-card .messages-send svg { width: 19px; height: 19px; stroke-width: 2.2; }
 html:root [data-bot-new-thread-pane] .messages-composer-card .messages-send:disabled,
 html:root [data-bot-new-thread-pane] .messages-composer-card:not([data-gc-files]):has(textarea:placeholder-shown) .messages-send:not(.messages-send-open) {
   background: var(--one-quiet); color: var(--one-ink-3); opacity: 1;
@@ -33650,21 +33667,18 @@ html:root #messages-screen .messages-layout > :is(.messages-thread-pane:not(.mes
   padding: 0 12px 12px !important;
   background: transparent;
 }
-/* The message bar's card: a white pill with one hairline and a soft lift, inside the stream's card; the same part
-   under a request's replies. */
+/* The message bar's card, inside the stream's card; the same part under a request's replies. Its edge is the one
+   message box's (THE MESSAGE BOX IS ONE BOX); its size is its own. */
 html:root :is(#messages-screen .messages-thread-pane, #messages-screen .messages-reply-pane, #dev-topic-thread .dev-request-sheet) .messages-composer-card {
   padding-inline: 6px 4px;
   border-radius: 22px;
-  background: var(--one-surface);
-  box-shadow: inset 0 0 0 1px var(--one-field-line), 0 6px 18px -10px rgb(18 26 14 / 0.35);
 }
 html:root :is(#messages-screen .messages-thread-pane, #messages-screen .messages-reply-pane, #dev-topic-thread .dev-request-sheet) .messages-composer-card:focus-within {
   box-shadow: inset 0 0 0 1.5px var(--one-sky), 0 6px 18px -10px rgb(18 26 14 / 0.35);
 }
 html:root :is(#messages-screen .messages-thread-pane, #messages-screen .messages-reply-pane, #dev-topic-thread .dev-request-sheet) .messages-composer-input { font-size: 1rem; line-height: 1.375rem; }
-/* A name too long for the box is cut at its edge rather than wrapped onto a hidden second line. */
-html:root :is(#messages-screen .messages-thread-pane, #messages-screen .messages-reply-pane, #dev-topic-thread .dev-request-sheet) .messages-composer-input::placeholder { color: var(--one-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-html:root :is(#messages-screen .messages-thread-pane, #messages-screen .messages-reply-pane, #dev-topic-thread .dev-request-sheet) .messages-composer-action { color: var(--one-ink-2); }
+/* Its placeholder (cut at the box's edge), its actions' ink and its send icon are the one message box's, declared
+   with New chat's (THE MESSAGE BOX IS ONE BOX). */
 /* Send: the sun with ink once there is something to send; a quiet grey disc while there is not. */
 html:root :is(#messages-screen .messages-thread-pane, #messages-screen .messages-reply-pane, #dev-topic-thread .dev-request-sheet) .messages-composer-card .messages-send {
   width: 36px;
@@ -33674,7 +33688,6 @@ html:root :is(#messages-screen .messages-thread-pane, #messages-screen .messages
   color: #121a0e;
   box-shadow: inset 0 0 0 1px rgb(18 26 14 / 0.16);
 }
-html:root :is(#messages-screen .messages-thread-pane, #messages-screen .messages-reply-pane, #dev-topic-thread .dev-request-sheet) .messages-composer-card .messages-send svg { width: 19px; height: 19px; stroke-width: 2.2; }
 html:root :is(#messages-screen .messages-thread-pane, #messages-screen .messages-reply-pane, #dev-topic-thread .dev-request-sheet) .messages-composer-card .messages-send:disabled,
 html:root :is(#messages-screen .messages-thread-pane, #messages-screen .messages-reply-pane, #dev-topic-thread .dev-request-sheet) .messages-composer-card:not([data-gc-files]):has(textarea:placeholder-shown) .messages-send:not([data-bot-stop]) {
   opacity: 1;
@@ -34659,22 +34672,6 @@ html:root #dev-topic-thread .dev-request[data-thread-page="request"]:has(.dev-th
 @container thread-page (min-width: 888px) {
   html:root:not(.thread-page-any) :is(.gc-tab-body, .dev-ws-side-body):not(.thread-page-any) > #dev-topic-thread:not(.thread-page-any) .dev-request:has(.dev-request-rail:not(:empty)) #gc-thread-next { grid-column: 1; grid-row: 3; }
   html:root:not(.thread-page-any) :is(.gc-tab-body, .dev-ws-side-body):not(.thread-page-any) > #dev-topic-thread:not(.thread-page-any) .dev-request:has(.dev-request-rail:not(:empty)):has(#gc-thread-next:not(:empty)) .dev-request-rail { grid-row: 1 / span 3; }
-}
-/* THE REPLY BOX IN A PRIVATE THREAD IS NEW CHAT'S BOX (4 Dec 2026). Sending
-   New chat's first message opens its thread in the same column, and the box
-   changed under the person's hands: New chat's has the field's hairline, a
-   soft lift and the accent ring while it is typed in ("The message box: a
-   white pill", [data-bot-new-thread-pane]); the thread's had only the kit's
-   faint disc shadow, and no ring at all, since `.messages-composer-thread
-   .messages-composer-card` is declared after the kit's `:focus-within` and
-   ties it. The thread's box takes New chat's edge and ring, in the same
-   words, so the box is one box before and after the first message. */
-html:root :is(#ai-screen, #dev-ws-chat) .dev-request.dev-private-thread .dev-request-sheet > .messages-composer .messages-composer-card {
-  background: var(--one-surface);
-  box-shadow: inset 0 0 0 1px var(--one-field-line), 0 6px 18px -10px rgb(18 26 14 / 0.35);
-}
-html:root :is(#ai-screen, #dev-ws-chat) .dev-request.dev-private-thread .dev-request-sheet > .messages-composer .messages-composer-card:focus-within {
-  box-shadow: inset 0 0 0 2px var(--accent), 0 6px 18px -10px rgb(18 26 14 / 0.35);
 }
 /* Somebody typing: the line that says so is inside the card, over its foot. */
 html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:is([data-thread-page="request"], [data-thread-page="change"], [data-thread-page="private"]):has(.dev-thread-card) .dev-request-sheet > .chat-status:not(:empty) {
