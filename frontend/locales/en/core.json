@@ -23,10 +23,6 @@
     "text": "Discover",
     "description": "Tab in the main navigation on a computer's sidebar, and on a phone the name of the Discover page, which Home's Discover section opens: the screen for finding apps and communities to join."
   },
-  "tabs.unreadAi": {
-    "text": "Unread messages from the Homeroom bot",
-    "description": "Spoken name of the small count on the Communities tab in the main navigation, when all it counts is messages from the Homeroom bot the person has not read (the bot's page, All workshop threads, is under Communities)."
-  },
   "tabs.unreadAiTitle_one": {
     "text": "{{count}} unread message from the Homeroom bot",
     "description": "Tooltip on the count badge of the Communities tab in the main navigation, when it counts messages from the Homeroom bot: how many of them the person has not read (the bot's page, All workshop threads, is under Communities)."
@@ -70,6 +66,22 @@
   "tabs.unreadConversations": {
     "text": "Unread conversations",
     "description": "Accessible name of the number badge on the Messages tab. The number counts conversations with something unread, not messages."
+  },
+  "tabs.unreadConversationsCount_one": {
+    "text": "{{count}} unread conversation",
+    "description": "Tooltip and accessible name of the number badge on the Messages tab: how many conversations have something the person has not read (conversations, not messages)."
+  },
+  "tabs.unreadConversationsCount_other": {
+    "text": "{{count}} unread conversations",
+    "description": "Tooltip and accessible name of the number badge on the Messages tab: how many conversations have something the person has not read (conversations, not messages)."
+  },
+  "tabs.unreadChannelsCount_one": {
+    "text": "{{count}} channel with unread messages",
+    "description": "Tooltip and accessible name of the grey number badge on the Communities tab: how many of the person's community channels have messages they have not read."
+  },
+  "tabs.unreadChannelsCount_other": {
+    "text": "{{count}} channels with unread messages",
+    "description": "Tooltip and accessible name of the grey number badge on the Communities tab: how many of the person's community channels have messages they have not read."
   },
   "tabs.unreadChannels": {
     "text": "Channels with unread messages",

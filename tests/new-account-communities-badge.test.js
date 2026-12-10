@@ -184,10 +184,10 @@ test('the tab draws no accent number for an unchosen community, and draws one fo
   assert.doesNotMatch(onHomeroom, /platform-tab-votes/, 'nor with the tab on Homeroom');
 
   const member = workshopTab({ slug: null, info: { homeroom, flat }, list, totalNeeds: 9, badgeNeeds: 1 });
-  assert.match(member, /<span class="platform-tab-votes" aria-label="1 vote waiting on you">1<\/span>/,
+  assert.match(member, /<span class="platform-tab-votes" aria-label="1 vote waiting on you" title="1 vote waiting on you">1<\/span>/,
     'the group\'s one vote, in words for a screen reader, and only that one');
   const taking = workshopTab({ slug: 'homeroom', info: { homeroom: { ...homeroom, unchosen: false } }, list: ['homeroom'], totalNeeds: 8, badgeNeeds: 8 });
-  assert.match(taking, /<span class="platform-tab-votes" aria-label="8 votes waiting on you">8<\/span>/,
+  assert.match(taking, /<span class="platform-tab-votes" aria-label="8 votes waiting on you" title="8 votes waiting on you">8<\/span>/,
     'someone who takes part in Homeroom still sees its votes');
 });
 

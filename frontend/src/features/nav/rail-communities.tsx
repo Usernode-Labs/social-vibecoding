@@ -502,7 +502,7 @@ export function RailCommunityRow({ slug, here, record = null, pin }: {
         {votes > 0 ? <span className="sr-only">{t('core:tabs.votesWaiting', { count: votes })}</span> : null}
       </a>
       {votes > 0 ? (
-        <span className="platform-rail-votes" aria-hidden="true">
+        <span className="platform-rail-votes" aria-hidden="true" title={t('core:tabs.votesWaiting', { count: votes })}>
           {capCount(votes)}
         </span>
       ) : null}

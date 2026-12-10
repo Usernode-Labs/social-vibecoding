@@ -196,7 +196,7 @@ test('in its app, the row\'s votes move to Needs you under it instead of vanishi
   // Folded (another page): the row carries the figure, before its pin (One
   // Home, #6361), and says it in words inside its link.
   const folded = drawRow({ onPage: 'other' }, { info });
-  assert.match(folded, /<span class="platform-rail-votes" aria-hidden="true">2<\/span><button type="button" class="platform-rail-pin"[^>]*>[\s\S]*?<\/button><\/div>/);
+  assert.match(folded, /<span class="platform-rail-votes" aria-hidden="true" title="2 votes waiting on you">2<\/span><button type="button" class="platform-rail-pin"[^>]*>[\s\S]*?<\/button><\/div>/);
   assert.match(folded, new RegExp(`<span class="sr-only">${message('core:tabs.votesWaiting', { count: 2 })}</span></a>`));
   // In its app the part opens: the row gives its figure to Needs you.
   const inApp = drawRow({ onApp: 'chess', live: ['chess'] }, { info });

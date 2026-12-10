@@ -75,7 +75,7 @@ import {
 } from '@/components/ui/icons';
 
 import { useMessages } from '../../lib/i18n/react';
-import { t as translate } from '../../lib/i18n/runtime';
+import { listText, t as translate } from '../../lib/i18n/runtime';
 import { useClassToggle, useHiddenClass } from '../../lib/legacy-dom';
 import { capCount } from '../../lib/count-cap';
 import { useStoreState } from '../../lib/use-store-state';
@@ -211,6 +211,26 @@ export function communitiesAriaLabel(votes = 0): string | undefined {
 }
 
 /**
+ * WHAT EACH GREY COUNT SAYS, in words (#7546). A bare number on a tab left
+ * people guessing what it counted, so each count carries its own phrase, as
+ * its tooltip and as its accessible name, with the real number even when the
+ * badge reads "99+". At zero there is no phrase: the badge is hidden, and its
+ * constant label is what the prerender ships.
+ */
+export function messagesUnreadWords(count = 0): string | undefined {
+  return count > 0 ? translate('core:tabs.unreadConversationsCount', { count }) : undefined;
+}
+
+/** Communities' grey count: the channels with something unread, then the bot's unread messages. */
+export function communitiesUnreadWords(channels = 0, ai = 0): string | undefined {
+  const parts = [
+    channels > 0 ? translate('core:tabs.unreadChannelsCount', { count: channels }) : '',
+    ai > 0 ? translate('core:tabs.unreadAiTitle', { count: ai }) : '',
+  ].filter(Boolean);
+  return parts.length ? listText(parts) : undefined;
+}
+
+/**
  * Home's plain click, routed in place.
  *
  * Copied in shape from `#switcher-row-home` in
@@ -258,7 +278,7 @@ function VotesBadge({ count }: { count: number }) {
   const t = useMessages();
   if (!(count > 0)) return null;
   return (
-    <span className="platform-tab-votes" aria-label={t('core:tabs.votesWaiting', { count })}>
+    <span className="platform-tab-votes" aria-label={t('core:tabs.votesWaiting', { count })} title={t('core:tabs.votesWaiting', { count })}>
       {capCount(count)}
     </span>
   );
@@ -1395,7 +1415,13 @@ export function PlatformTabs() {
                 dissolving this wrapper, so the phone keeps its anchor and a
                 declared check keeps finding it inside the Messages tab.
             */}
-            {key === 'messages' ? <TabBadge count={messages} label={t('core:tabs.unreadConversations')} /> : null}
+            {key === 'messages' ? (
+              <TabBadge
+                count={messages}
+                label={messagesUnreadWords(messages) ?? t('core:tabs.unreadConversations')}
+                title={messagesUnreadWords(messages)}
+              />
+            ) : null}
             {/*
                 THE CHANNELS' COUNT, on Communities. A project's channel lives
                 on its hub now, not in Messages, so "something was said in a
@@ -1414,8 +1440,8 @@ export function PlatformTabs() {
               <TabBadge
                 count={communities + ai}
                 id="platform-tabs-badge-communities"
-                label={ai && !communities ? t('core:tabs.unreadAi') : t('core:tabs.unreadChannels')}
-                title={ai ? t('core:tabs.unreadAiTitle', { count: ai }) : undefined}
+                label={communitiesUnreadWords(communities, ai) ?? t('core:tabs.unreadChannels')}
+                title={communitiesUnreadWords(communities, ai)}
               />
             ) : null}
             {key === 'workshop' ? <VotesBadge count={votes} /> : null}

@@ -88,7 +88,7 @@ test('#5040: with votes waiting, the spoken name says what the blue number count
   // the door to all of them.
   assert.match(openTag(tab), /aria-label="Communities, 5 votes waiting on you"/);
   assert.match(openTag(tab), /title="5 votes waiting on you"/, 'pointed at, it says the same');
-  assert.match(tab, /<span class="platform-tab-votes" aria-label="5 votes waiting on you">5<\/span>/, 'the one number, at both widths');
+  assert.match(tab, /<span class="platform-tab-votes" aria-label="5 votes waiting on you" title="5 votes waiting on you">5<\/span>/, 'the one number, at both widths');
   assert.doesNotMatch(tab, /platform-tab-all-votes|platform-tab-all-label/, 'the sidebar\'s All row is gone with its own count');
   assert.doesNotMatch(openTag(workshopTab(render('recipes'))), /title=/, 'no votes, no tooltip');
 });
