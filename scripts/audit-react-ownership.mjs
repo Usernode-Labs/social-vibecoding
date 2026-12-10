@@ -196,6 +196,10 @@ const OWNED = [
   { sel: '#messages-sheet', when: '#messages' },           // features/messages/index.tsx
   // The AI tab's own page (#6019 follow-up, features/ai/index.tsx).
   { sel: '#ai-screen', when: '#ai' },
+  // All workshop threads is the Workshop's list now, and its chat is the
+  // Workshop's column (features/dev-board/list/beside-chat.tsx), mounted by
+  // the page under its own host name. React's end to end on either page.
+  { sel: '#dev-ws-chat', when: '#ai' },
 
   // The AI-credit row in Settings → Anthropic API key
   // (features/header/ai-budget.tsx). It used to be an empty

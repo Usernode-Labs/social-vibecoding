@@ -121,8 +121,10 @@ test('a thread of the bot\'s chat takes its whole column, alone: the chat is dra
   assert.match(screen, /data-reply-close="" aria-label=\{t\('messages:replies\.close'\)\}/);
   assert.doesNotMatch(screen, /messages:replies\.backToMain/);
   assert.match(screen, /data-reply-back=""\s+aria-label=\{t\('messages:ai\.drawer\.back'\)\}/);
-  assert.match(read('frontend/src/features/ai/index.tsx'), /<EmbeddedConversation [^>]*threadsOnly/);
-  assert.match(read('frontend/src/features/ai/phone-drawer.tsx'), /<EmbeddedConversation [^>]*threadsOnly onBack=\{onBack\}/);
+  // 10 Dec 2026 (one Workshop shell): All workshop threads' chat is the
+  // Workshop's column, beside or over the list; the phone drawer is gone.
+  assert.match(read('frontend/src/features/dev-board/list/beside-chat.tsx'), /<EmbeddedConversation [^>]*threadsOnly/);
+  assert.match(read('frontend/src/features/ai/index.tsx'), /<BesideChat\b/);
 });
 
 test('where a private thread stands says what it is and what a reply answers', async () => {

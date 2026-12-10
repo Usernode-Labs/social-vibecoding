@@ -727,7 +727,7 @@ test('All items is one column until the four fit whole, by its pane, and a switc
   assert.match(filterChips, /const chipsFade = useRailFade\(chipsRef\)\.style;/);
   assert.match(filterChips, /<span id="dev-filter-chips" ref=\{chipsRef\} className="contents" style=\{chipsFade\}>/);
   // One way back on a phone, and one Filters button in words.
-  assert.match(css, /@media \(max-width: 767\.98px\) \{\n  #dev-workshop \.dev-ws\[data-ws-tab="all"\] \.dev-ws-allbar \[data-ws-page-back\] \{ display: none; \}\n\}/);
+  assert.match(css, /@media \(max-width: 767\.98px\) \{\n  (?:[^\n{}]*#ai-screen[^\n{}]*,\n  )?#dev-workshop \.dev-ws\[data-ws-tab="all"\] \.dev-ws-allbar \[data-ws-page-back\] \{ display: none; \}\n\}/);
   const filters = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'src', 'features', 'dev-board', 'kanban-filters.tsx'), 'utf8');
   assert.match(filters, /const fits = measuredFits;/, 'Yours alone fits on a phone too (9 Dec 2026: the old two quick filters are gone)');
 });

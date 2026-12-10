@@ -161,6 +161,8 @@ export function FiltersButton({ kind, onKind, who = null, onWho }: {
     <>
       <button
         type="button"
+        // The Workshop's Filters' own place and look on the shared head (app.css, ONE WORKSHOP SHELL).
+        id="ai-filters-btn"
         className={`inline-flex h-9 min-w-0 shrink-0 items-center gap-1.5 rounded-[10px] px-3 text-[13px] font-semibold text-zinc-900 shadow-[inset_0_0_0_1px_var(--app-sheet-line)] hover:bg-zinc-900/[0.04] active:bg-zinc-900/[0.07] dark:text-zinc-100 dark:hover:bg-white/[0.06] dark:active:bg-white/[0.1] ${FOCUS} one-chip`}
         aria-haspopup="menu"
         aria-expanded={!!anchor}

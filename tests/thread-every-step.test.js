@@ -593,8 +593,10 @@ test('over the Workshop on a phone the editor is the ⋯\'s first item, and the 
 
   const chat = read('frontend/src/features/dev-board/list/beside-chat.tsx');
   assert.match(chat, /const phone = usePhoneWidth\(\);\n\s*const editorInMenu = over && phone;/);
-  assert.match(chat, /<EditorInMenu\.Provider value=\{editorInMenu\}>[^]*?<EmbeddedConversation conversationId=\{botId\} active at=\{at\} threadsOnly host=\{WORKSHOP_CHAT_HOST\} \/>[^]*?<\/EditorInMenu\.Provider>/,
-    'around the Workshop\'s chat alone: the tab\'s column and its drawer keep the head as it is');
+  // 10 Dec 2026 (one Workshop shell): All workshop threads mounts this
+  // column too, so its chat over the list on a phone is the same.
+  assert.match(chat, /<EditorInMenu\.Provider value=\{editorInMenu\}>[^]*?<EmbeddedConversation conversationId=\{botId\} active at=\{at\} threadsOnly host=\{host\} \/>[^]*?<\/EditorInMenu\.Provider>/,
+    'around the Workshop\'s column, on either page: every other head keeps its button');
 
   const css = read('public/css/app.css');
   assert.match(css, /\n#dev-ws-chat\[data-ws-chat-over\] \.dev-private-thread \.dev-thread-exits \{ display: none; \}\n/,

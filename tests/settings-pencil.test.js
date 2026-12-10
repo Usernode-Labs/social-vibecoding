@@ -32,7 +32,7 @@ test('one catalog entry names the pencil, with the project as a named parameter'
   assert.match(ROW, /\{direct\.showName \? <span data-plus-heading-sub="">\{direct\.name\}<\/span> : null\}/);
   assert.match(CSS, /html:root \.dev-ws-pencil-menu \[data-plus-back\] \{ display: none; \}/);
   assert.match(PENCIL, /onLeave=\{null\}/);
-  assert.match(LISTS, /name=\{onlyPicked\.name \|\| onlyPicked\.slug\} showName \/>/);
+  assert.match(LISTS, /name=\{onlyPicked\.name \|\| onlyPicked\.slug\} showName cog \/>/);
 });
 
 test('the pencil renders the ⋯’s own panel, without its first list and without its ids', () => {
@@ -60,13 +60,14 @@ test('wide it is a dropdown under the pencil; under 768px the + menu’s Setting
   assert.match(ROW, /document\.addEventListener\('pointerdown', onDown, true\);/);
 });
 
-test('it sits right after the project chip on both heads, the bot tab’s with one project picked', () => {
+test('it sits on the controls\' line of both heads, the bot tab’s with one project picked', () => {
   const ws = WORKSHOP.slice(WORKSHOP.indexOf('<ListSwitch'));
-  assert.ok(ws.indexOf('<SettingsPencil') > 0 && ws.indexOf('<SettingsPencil') < ws.indexOf('<NewChatButton'), 'after the switch, before New chat');
+  assert.ok(ws.indexOf('<SettingsPencil') > 0 && ws.indexOf('<SettingsPencil') < ws.indexOf('<NewChatLine'), 'after the switch, before New chat');
   assert.match(WORKSHOP, /\{group === 'stage' && listView && slug && signedInViewer\(\) \? \(\s+<SettingsPencil slug=\{slug\} name=\{projectName\} cog \/>/, 'a cog in the head card (9 Dec 2026)');
-  const head = LISTS.slice(LISTS.indexOf('data-ai-project-more=""'));
-  assert.ok(head.indexOf('<SettingsPencil') < head.indexOf('{newChat}'));
-  assert.match(LISTS, /\{onlyPicked \? <SettingsPencil slug=\{onlyPicked\.slug\} name=\{onlyPicked\.name \|\| onlyPicked\.slug\} showName \/> : null\}/);
+  // 10 Dec 2026 (one Workshop shell): on the controls' line, a cog, as the Workshop's is (app.css places it).
+  const head = LISTS.slice(LISTS.indexOf('<AllProjectsSwitch face={face} />'));
+  assert.ok(head.indexOf('{newChat}') < head.indexOf('<SettingsPencil'));
+  assert.match(LISTS, /\{onlyPicked \? <SettingsPencil slug=\{onlyPicked\.slug\} name=\{onlyPicked\.name \|\| onlyPicked\.slug\} showName cog \/> : null\}/);
 });
 
 test('whoever can open Settings & rules from the ⋯ sees it; signed out or read-only, nobody', () => {

@@ -34,15 +34,11 @@ test('the Messages drawer draws and reads its panes in reading direction', () =>
     'the back swipe\'s edge is the inline-start one');
 });
 
-test('the bot tab\'s drawer accepts the mirrored swipe and follows the finger', () => {
-  const src = read('frontend/src/features/ai/phone-drawer.tsx');
-  assert.match(src, /translateX\(\$\{-offset \* width \* dirSign\(\)\}px\)/);
-  assert.match(src, /const dx = \(e\.clientX - p\.x\) \* dirSign\(\);/,
-    'the "only toward the other level" test and the offset both read this delta');
-  assert.match(src, /landingIn\(at, p\.from, now, \(e\.clientX - p\.x\) \* dirSign\(\)\)/,
-    'landingIn reads the sign of dx to pick the way it lands');
-  assert.match(CSS, /\.ai-drawer \.messages-thread-scroll \{ touch-action: pan-y; \}/,
-    'or the browser takes the swipe on the chat and cancels the pointer');
+test('the bot tab has no drawer of its own to mirror: on a phone its chat is the Workshop\'s, over the list (10 Dec 2026)', () => {
+  // The drawer's swipe read dirSign() for its offset and its landing; it went
+  // with the tab's own shell, and Back or the chat's own head leaves the chat.
+  assert.ok(!fs.existsSync(path.join(ROOT, 'frontend/src/features/ai/phone-drawer.tsx')));
+  assert.doesNotMatch(read('frontend/src/features/ai/index.tsx'), /PhoneDrawer|ai-drawer/);
 });
 
 // The suites here read sums as text, and text cannot tell a call from a call

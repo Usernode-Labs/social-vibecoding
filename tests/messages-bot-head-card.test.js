@@ -422,7 +422,9 @@ test('#6207: the staging preview’s declared check finds the bot\'s chat withou
   // head, and the bot's offer to file a request is still a message there,
   // with File it and Not now (the staging fixture moves the demo's old Main
   // Chat under it).
-  assert.equal(check.expectSelector, '#ai-screen:not(.hidden) #ai-main-pane[data-ai-column] > .messages-layout[data-bot-threads] > .messages-reply-pane:has([data-reply-head=alone]) .messages-reply-scroll:not(:has([data-request-tag])) .messages-quote ~ * > [aria-label^="File this"] > button:last-child:not(.messages-bot-other)');
+  // 10 Dec 2026 (one Workshop shell): the thread is in the Workshop's column,
+  // which All workshop threads mounts beside or over its list.
+  assert.equal(check.expectSelector, 'body:has(> #ai-screen:not(.hidden)) > #dev-ws-chat .ai-main-pane[data-ai-column] > .messages-layout[data-bot-threads] > .messages-reply-pane:has([data-reply-head=alone]) .messages-reply-scroll:not(:has([data-request-tag])) .messages-quote ~ * > [aria-label^="File this"] > button:last-child:not(.messages-bot-other)');
   assert.match(read('frontend/src/features/messages/bot-strip.tsx'), /data-request-tag=\{number\}/, 'the tag, as a request\'s number wears it');
   // The rows that wore it in a transcript were the chat's own stream's, which no screen draws.
   assert.doesNotMatch(read('frontend/src/features/messages/message-row.tsx'), /RequestTag/);

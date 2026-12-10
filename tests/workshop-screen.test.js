@@ -1061,13 +1061,17 @@ test('#4486: a row on All items opens its page beside the board on a wide window
 test('#4486: the one-row head and the pipeline pin together under the project’s tabs', () => {
   // Both live in the pane head, which is what pins (position: sticky, under
   // the tabs at the measured offset), so the column names stay on screen.
-  const head = workshopTsx.slice(workshopTsx.indexOf('<div className="dev-ws-pane-head">'), workshopTsx.indexOf('<div className="dev-ws-pane-body">'));
-  assert.match(head, /<div className="dev-ws-allbar" data-ws-allbar="">[\s\S]*?data-ws-viewbar=""[\s\S]*?<DevActionsRow/);
+  // 10 Dec 2026: the pane is list-pane.tsx's (All workshop threads draws it
+  // too): the head is the bar, then what follows it; the Workshop hands both.
+  const pane = fs.readFileSync(path.join(ROOT, 'frontend/src/features/dev-board/list/list-pane.tsx'), 'utf8');
+  assert.match(pane, /<div className="dev-ws-pane-head">\s*<div className="dev-ws-allbar" data-ws-allbar="">\{bar\}<\/div>\s*\{afterBar\}\s*<\/div>/);
+  const head = workshopTsx.slice(workshopTsx.indexOf('bar={('), workshopTsx.indexOf(': null}', workshopTsx.indexOf('afterBar=')) + 7);
+  assert.match(head, /^bar=\{\([\s\S]*?data-ws-viewbar=""[\s\S]*?<DevActionsRow/);
   assert.doesNotMatch(head, /<PageBack/, 'no way back: the Workshop is a place (9 Dec 2026)');
   assert.doesNotMatch(head, /GroupStrip/, 'no grouping switch between them (request 6708)');
   // 28 Nov 2026: the strip names the board's columns, so it goes with them
   // when the page is read as the list (../list/board-list.tsx).
-  assert.match(head, /\{group === 'stage' && !listView \? <StageStrip \/> : null\}/);
+  assert.match(head, /afterBar=\{group === 'stage' && !listView \? <StageStrip \/> : null\}/);
   assert.match(appCss, /\.dev-ws-pane-head \{\s*position: sticky; top: 0; z-index: 20;/);
   assert.match(appCss, /#dev-workshop \.dev-ws-pane-head \{\s*top: calc\(var\(--ws-pin-top, 0px\) \+ var\(--dev-ws-head-top, 0px\)\);/);
   // Pinned, on By stage, the row and the steps take the sheet's colour.

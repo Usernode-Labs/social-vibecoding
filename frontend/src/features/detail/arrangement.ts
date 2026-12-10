@@ -119,10 +119,12 @@ export function useRoom(measure?: () => number | null): number {
  */
 export function workshopRoom(): number | null {
   if (typeof document === 'undefined' || typeof window === 'undefined') return null;
-  const list = document.getElementById('dev-workshop');
+  // The Workshop's list, or All workshop threads', the same list with every
+  // project (../ai/index.tsx): whichever is on screen.
+  const list = [document.querySelector<HTMLElement>('#ai-screen:not(.hidden) > .dev-ws'), document.getElementById('dev-workshop')]
+    .find((el) => !!el && (el.getBoundingClientRect().width > 0 || el.getBoundingClientRect().height > 0));
   if (!list) return null;
   const box = list.getBoundingClientRect();
-  if (box.width <= 0 && box.height <= 0) return null;
   const rtl = getComputedStyle(list).direction === 'rtl';
   return rtl ? box.right : window.innerWidth - box.left;
 }

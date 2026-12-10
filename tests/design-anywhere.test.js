@@ -314,32 +314,24 @@ test('the preview: its own column beside the thread, three where they fit, halve
   assert.equal(preview.previewLayout({ phone: false, three: true }), 'three');
   assert.equal(preview.previewLayout({ phone: false, three: false }), 'halves');
   assert.equal(preview.THREE_COLUMNS, '(min-width: 1500px)');
+  // 10 Dec 2026 (one Workshop shell): All workshop threads' thread is the
+  // Workshop's column (../dev-board/list/beside-chat.tsx), and so is the
+  // preview beside it, on either page: three where they fit, halves where
+  // not. The page draws a detail of its own only beside a page in the column.
   const ai = read('frontend/src/features/ai/index.tsx');
-  // #6230: the preview is one kind of the detail column, drawn by
-  // ../detail/detail-pane.tsx; the page still sets data-ai-preview for it.
-  assert.match(ai, /data-ai-preview=\{previewHere \? layout : undefined\}/);
-  // Artifacts: the column is named for what any preview is (a design, a page, a plan), not for a design.
-  assert.match(ai, /<aside\n\s+ref=\{previewRef\}\n\s+id="ai-preview-pane"\n\s+className="ai-preview-pane"\n\s+data-ai-preview-pane=\{layout\}\n\s+aria-label=\{detail\.kind === 'draft' \? t\('messages:draft\.pane\.label'\) : t\('messages:design\.pane\.labelOpening'\)\}\n\s+>/);
-  // 20 Nov 2026: drawn as cards, with the head card's picker (../detail/detail-card.tsx).
-  assert.match(ai, /probe=\{previewProbe\}\n\s+\/>\n\s+\)\}\n\s+<DetailPane layout=\{layout\} card \/>/);
+  assert.match(ai, /<BesideChat\b/);
+  assert.doesNotMatch(ai, /previewHere|detailHere|holdDetail/, 'the column holds its thread\'s preview, not the page');
+  const chat = read('frontend/src/features/dev-board/list/beside-chat.tsx');
+  assert.match(chat, /const previewHere = chatPreviewHere\(detail, botId, rootId\);/);
+  assert.match(chat, /id="dev-ws-chat-preview"/);
+  assert.match(chat, /<DetailPane layout=\{layout\} card \/>/);
+  // Artifacts: the page's own column is named for what any preview is.
+  assert.match(ai, /<aside\n\s+ref=\{previewRef\}\n\s+id="ai-preview-pane"\n\s+className="ai-preview-pane"\n\s+data-ai-preview-pane=\{pageDetailLayout \|\| undefined\}\n\s+aria-label=\{t\('messages:design\.pane\.labelOpening'\)\}\n\s+>\n\s+<DetailPane layout=\{pageDetailLayout \|\| 'halves'\} card \/>/);
+  assert.match(ai, /data-ai-preview=\{pageDetailLayout \|\| undefined\}/);
   assert.match(read('frontend/src/features/detail/detail-pane.tsx'),
     /onClose=\{closeDetail\}\n\s+closeAs=\{layout === 'full' \? 'back' : 'close'\}/);
-  assert.match(ai, /const detailHere = !!detail && !!botId && ownedHere && \(detail\.kind === 'design'\n\s+\? detail\.ref\.conversationId === botId && openRoot === detail\.ref\.rootId/,
-    'only beside the thread it is the design of');
-  // 20 Nov 2026: the column is its thread's. Another thread in the column, or
-  // the tab, puts it away with its thread; it shows again when the thread does.
-  assert.match(ai, /const ownedHere = !detail\?\.owner \|\| detail\.owner === shown;/);
-  assert.match(ai, /if \(detail\.owner !== shown \|\| \(detail\.kind === 'preview' && !detailHere\)\) holdDetail\(detail\.owner\);/, 'another thread in the column holds it');
-  assert.match(ai, /if \(window\.location\.hash !== BOT_TAB\) return;\s+const entry = detailEntry\(\);\s+if \(entry\?\.owner\) holdDetail\(entry\.owner\);\s+else closeDetail\(\);/, 'the tab brings the list back');
-  assert.match(ai, /if \(was\) holdDetail\(was\);\s+const back = takeHeldDetail\(shown\);\s+if \(back\) reopenDetail\(back\);/, 'and the thread come back to shows what it held');
   const css = read('public/css/app.css');
-  // #6394: the widths are on the body, where the side panel (an island beside
-  // #ai-screen) can read them too; the screen inherits them.
-  assert.match(css, /body:has\(#ai-screen\[data-ai-preview="three"\]:not\(\.hidden\)\) \{\n\s+--ai-preview-auto: max\(360px, calc\(var\(--ai-room\) - 480px - min\(var\(--ai-main-w\), 440px\)\)\);/);
-  assert.match(css, /\n\s+--ai-col-w: max\(320px, min\(var\(--ai-col-chosen-w, min\(var\(--ai-main-w\), 440px\)\), calc\(var\(--ai-room\) - 480px - var\(--ai-preview-w\)\)\)\);/,
-    'until its edge is dragged the thread is Main\'s width, 440px at most');
-  assert.match(css, /#ai-screen\[data-ai-preview="halves"\] \.ai-screen-body \{ display: none; \}/, 'the list steps aside');
-  assert.match(css, /#ai-screen\[data-ai-preview="full"\] \.ai-preview-pane \{\n\s+position: absolute;\n\s+inset: 0;/);
+  assert.match(css, /html:root body > #ai-screen\[data-ai-preview="halves"\]:has\(> \.dev-ws\[data-ws-view="list"\]\) > #ai-preview-pane \{/, 'beside a page, the two share the card in halves');
 });
 
 test('the pane as the tab\'s column: × beside the thread, a back arrow where it is the whole screen, no Chat switch', () => {
