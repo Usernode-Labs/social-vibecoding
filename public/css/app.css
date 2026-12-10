@@ -33761,10 +33761,11 @@ html:root #dev-board-list .board-card-face-more {
 /* THE WORKSHOP'S NEW CHAT (9 Dec 2026, new-thread.tsx NewThreadLook): beside
    a project's Workshop list the resting new chat is one short card in the
    sky tint, as tall as what it holds and centred on the list beside it: Homeroom
-   bot's mark, the question at a card title's size, its line, About and
-   Agent over the message box, and four small starts under it. The column
-   paints nothing else (no head, no card behind). It reads from the start
-   side, as a card's words do: the mark, the question and its line over the
+   bot's mark, the question at a card title's size, About and Agent over the
+   message box, and four small starts under it (the line under the question
+   went on 10 Dec 2026). The column paints nothing else (no head, no card
+   behind). It reads from the start
+   side, as a card's words do: the mark and the question over the
    box, and the starts under it, none of them centred. About and Agent are white
    with the field's hairline here, not the menu chip's sticker edge, so they
    read as settings beside the starts. The tab's column keeps its pane. */
@@ -33801,7 +33802,6 @@ html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-loo
   margin: 14px 0 0; font-size: 1.75rem; font-weight: 700; line-height: 2.125rem; letter-spacing: -0.015em;
   color: var(--one-ink); text-wrap: balance;
 }
-html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-sub { margin: 6px 0 0; font-size: 0.9375rem; line-height: 1.375rem; color: var(--one-ink-2); }
 html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card > .messages-composer {
   width: 100%; margin: 20px 0 0; padding: 0 !important;
   background: none; border: 0; box-shadow: none;
@@ -39330,7 +39330,25 @@ html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data
 }
 html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-hello { align-items: center; text-align: center; }
 html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-title { font-size: 1.625rem; line-height: 2rem; }
-html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card .messages-project-row { justify-content: center; }
+/* ABOUT AND AGENT ON ONE LINE, OVER THE BOX, AT EVERY WIDTH (10 Dec 2026),
+   as the bot tab's phone drawer keeps them (#ai-screen .ai-drawer, above):
+   the pane's row wraps, and on a phone a project's long name put Agent on
+   a line of its own. Agent keeps its words; About takes what is left, its
+   project's name giving way with an ellipsis. The two are centred while
+   they fit, and fill the line when they do not. Under 768px they are set
+   closer, as the drawer sets them, and a little closer still at the
+   chevron's end, so "About: Homeroom" fits whole beside Agent in the box's
+   342px on a 390px phone (the drawer's line is 12px wider). The bot tab and
+   Messages keep the pane's row. */
+html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card .messages-project-row { flex-wrap: nowrap; justify-content: center; min-width: 0; }
+html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card .messages-project-chip.one-chip[data-bot-new-thread-project] { flex: 0 1 auto; min-width: 0; }
+html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card .messages-project-chip.one-chip[data-bot-new-thread-builder] { flex: none; }
+html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card .messages-project-chip-name { min-width: 0; }
+@media (max-width: 767.98px) {
+  html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card .messages-project-row { gap: 6px; }
+  html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card .messages-project-chip.one-chip { padding-inline: 9px 6px; font-size: 13px; }
+  html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card .messages-project-chip.one-chip:has(> .messages-project-chip-tile) { padding-inline-start: 5px; }
+}
 html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-starts { justify-content: center; gap: 8px; }
 html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-start { height: 36px; padding: 0 14px 0 12px; font-size: 0.84375rem; font-weight: 500; }
 

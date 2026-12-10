@@ -4211,10 +4211,6 @@
     "text": "What should change?",
     "description": "The heading of the new chat beside a project's Workshop list (wide screens) once About is set to Any project: no project is named."
   },
-  "newThread.workshop.sub": {
-    "text": "Pick a start, or just type.",
-    "description": "The line under the heading of the new chat beside a project's Workshop list: the person may press one of the starts under the message box, or write their own message."
-  },
   "newThread.workshop.placeholder": {
     "text": "Tell Homeroom bot what to change…",
     "description": "Placeholder of the message box in the new chat beside a project's Workshop list (wide screens), when Homeroom bot is the agent: the person writes what should change in the project. Its accessible name stays \"Message Homeroom bot\"."

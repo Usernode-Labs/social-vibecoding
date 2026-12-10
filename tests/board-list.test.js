@@ -991,7 +991,24 @@ test('the Workshop list\'s head card, its cards\' own look and the new chat besi
   const ask = pane2.slice(pane2.indexOf('<div className="messages-ws-ask-card">'));
   assert.ok(ask.indexOf('{composerBar}') > 0 && ask.indexOf('{composerBar}') < ask.indexOf('className="messages-ws-starts"'), 'the box, then the starts');
   assert.match(pane2, /agent=\{workshop\}/);
-  for (const id of ['messages:newThread.workshop.title', 'messages:newThread.workshop.sub', 'messages:newThread.builder.chipAgent']) assert.ok(message(id), id);
+  for (const id of ['messages:newThread.workshop.title', 'messages:newThread.builder.chipAgent']) assert.ok(message(id), id);
+  // 10 Dec 2026: no line under the question any more, at any width; the tab's and Messages' pane keeps its own.
+  assert.doesNotMatch(ask, /messages-ws-ask-sub|newThread\.workshop\.sub/);
+  assert.throws(() => message('messages:newThread.workshop.sub'), /No English catalog entry/);
+  assert.ok(message('messages:newThread.welcome.sub'), 'the pane\'s line stays');
+});
+
+test('the Workshop\'s new chat keeps About and Agent on one line over the box, at every width (10 Dec 2026)', () => {
+  const css = read('public/css/app.css');
+  const ONE = 'html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card';
+  assert.ok(css.includes(`${ONE} .messages-project-row { flex-wrap: nowrap; justify-content: center; min-width: 0; }`), 'one line, centred while both fit');
+  assert.ok(css.includes(`${ONE} .messages-project-chip.one-chip[data-bot-new-thread-project] { flex: 0 1 auto; min-width: 0; }`), 'About takes what is left');
+  assert.ok(css.includes(`${ONE} .messages-project-chip.one-chip[data-bot-new-thread-builder] { flex: none; }`), 'Agent keeps its words');
+  assert.ok(css.includes(`${ONE} .messages-project-chip-name { min-width: 0; }`), 'so the project\'s name can give way with an ellipsis');
+  assert.match(css, /\.messages-project-chip-name \{ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; \}/);
+  assert.ok(css.includes(`@media (max-width: 767.98px) {\n  ${ONE} .messages-project-row { gap: 6px; }\n  ${ONE} .messages-project-chip.one-chip { padding-inline: 9px 6px; font-size: 13px; }`), 'set closer on a phone, as the bot tab\'s drawer sets them, so a short name fits whole at 390px');
+  // The bot tab and Messages keep the pane's own row, which wraps.
+  assert.match(css, /html:root \[data-bot-new-thread-pane\] \.messages-project-row \{ flex-wrap: wrap; gap: 8px; padding-bottom: 6px; \}/);
 });
 
 test('the head card wears its wash and its edge, its line parts with a dot, and the chat beside it reads from the start (9 Dec 2026)', () => {
