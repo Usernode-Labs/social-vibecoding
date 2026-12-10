@@ -592,7 +592,11 @@ const STAGING_SEEDS = Object.freeze([
   stagingSeed('seedStagingShotsScreens', async (pool, config) => { await seedStagingShotsScreens(pool); }),
   // 1 Dec 2026: two changes with verified shots, for their rows' one picture.
   stagingSeed('seedStagingRowPictures', async (pool, config) => { await seedStagingRowPictures(pool); }),
-  stagingSeed('seedStagingCompetingChanges', async (pool, config) => { await seedStagingCompetingChanges(pool); }),
+  // The answered ballot (#7595) runs right after the two changes it points at.
+  stagingSeed('seedStagingCompetingChanges', async (pool, config) => {
+    await seedStagingCompetingChanges(pool);
+    await seedStagingAnsweredBallot(pool);
+  }),
   stagingSeed('seedStagingShotsFailed', async (pool, config) => { await seedStagingShotsFailed(pool); }),
   stagingSeed('seedStagingLeaderboardProfile', async (pool, config) => { await seedStagingLeaderboardProfile(pool); }),
   stagingSeed('seedStagingGeneralChannel', async (pool, config) => { await seedStagingGeneralChannel(pool); }),
@@ -2338,13 +2342,15 @@ async function seedCaptureUser(pool) {
       }
       // #7283: a verified address gives the Account page's Email & recovery
       // row its Verified badge and the Two-factor sign-in row somewhere to
-      // send a code, so the shots can show both. Obviously fake, staging only.
+      // send a code, so the shots can show both. Since 10 Dec 2026 it is the
+      // team's own mailbox: the @example.com address hard-bounced and the
+      // account was marked invalid. An address already set is kept.
       await pool.query(
         `UPDATE users SET email = COALESCE(NULLIF(email, ''), $2),
                 email_confirmed = TRUE,
                 email_confirmed_at = COALESCE(email_confirmed_at, NOW())
           WHERE id = $1`,
-        [rows[0].id, 'usernode-capture@example.com']
+        [rows[0].id, 'usernode-capture@usernodelabs.org']
       );
       log.debug('db', 'Capture user already exists');
       return;
@@ -2361,7 +2367,7 @@ async function seedCaptureUser(pool) {
          email = COALESCE(NULLIF(users.email, ''), EXCLUDED.email),
          email_confirmed = TRUE,
          email_confirmed_at = COALESCE(users.email_confirmed_at, NOW())`,
-      ['usernode-capture', hash, previewPersonaId('usernode-capture') ?? null, 'usernode-capture@example.com']
+      ['usernode-capture', hash, previewPersonaId('usernode-capture') ?? null, 'usernode-capture@usernodelabs.org']
     );
     log.info('db', 'Capture user created', { username: 'usernode-capture' });
   } catch (err) {
@@ -14992,6 +14998,62 @@ async function seedStagingCompetingChanges(pool) {
     log.info('db', 'Staging competing changes seeded', { sessionIds: STAGING_COMPETING_SESSION_IDS });
   } catch (err) {
     log.warn('db', 'Staging competing changes seeding failed', { message: err.message });
+  }
+}
+
+// #7595's shots: the shots' member fixture has already answered the ballot,
+// so this project's Needs you page says "You're all caught up". The figure
+// beside Needs you used to count the ballot's other change and an open close
+// vote anyway (it checked only "not voted on"); after the fix it is gone, as
+// the page is. The vote and the close vote are stored rows, never asked for,
+// and obviously fake like the changes.
+//
+// Kept out of seedStagingCompetingChanges (which another test pins to exactly
+// its two change rows) and run right after it by the same seed entry.
+//
+// The two changes carry no branch name: a promoted row with a branch and a
+// reviewed head is handed to the preview machine, whose build of the demo app
+// (it has no repo) fails and turns their checks to 'error', closing the ballot
+// a fresh copy otherwise has. The checks columns are the workflow machine's to
+// write, so this keeps the passing verdict the insert above gave them rather
+// than re-pinning it.
+async function seedStagingAnsweredBallot(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  try {
+    await pool.query(
+      `UPDATE chat_sessions SET branch_name = NULL
+        WHERE id = ANY($1::int[]) AND status = 'promoted'`,
+      [STAGING_COMPETING_SESSION_IDS]
+    );
+    await pool.query(
+      `INSERT INTO app_collaborators (app_id, user_id, status)
+       SELECT 900001, u.id, 'member' FROM users u
+        WHERE u.username = 'usernode-capture'
+       ON CONFLICT DO NOTHING`
+    );
+    await pool.query(
+      `INSERT INTO pr_votes (session_id, user_id, vote, approval_epoch)
+       SELECT cs.id, u.id, 'yes', cs.approval_epoch
+         FROM chat_sessions cs, users u
+        WHERE cs.id = $1::int AND u.username = 'usernode-capture'
+          AND NOT EXISTS (
+            SELECT 1 FROM pr_votes pv WHERE pv.session_id = cs.id AND pv.user_id = u.id)`,
+      [STAGING_COMPETING_SESSION_IDS[1]]
+    );
+    await pool.query(
+      `INSERT INTO issues (id, app_id, kind, title, payload, status, created_by)
+       SELECT 900172, 900001, 'close_issue', '[Mock] Staging demo: close the request',
+              jsonb_build_object('issueNumber', 900001, 'issueTitle', 'Staging demo issue',
+                                 'reason', 'Staging demo reason.'),
+              'open', u.id
+         FROM users u
+        WHERE u.username = 'staging-demo-collab'
+          AND EXISTS (SELECT 1 FROM apps WHERE id = 900001)
+       ON CONFLICT (id) DO NOTHING`
+    );
+    log.info('db', 'Staging answered ballot seeded', { sessionIds: STAGING_COMPETING_SESSION_IDS });
+  } catch (err) {
+    log.warn('db', 'Staging answered ballot seeding failed', { message: err.message });
   }
 }
 

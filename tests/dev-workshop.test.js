@@ -85,7 +85,10 @@ function withDevActions(over, fn) {
 
 function makeAppView(over) {
   const o = over || {};
-  const store = o.localStorage || {};
+  // A browser that has read this project's list before: the first read's own
+  // seed, Yours only (10 Dec 2026, tests/dev-kanban-filters.test.js), is not
+  // what these tests are about, and it would narrow every fixture to nothing.
+  const store = o.localStorage || { 'devKanbanYoursGiven:demo-app': '1' };
   const sandbox = {
     console,
     Date,

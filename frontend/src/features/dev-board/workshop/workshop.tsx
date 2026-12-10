@@ -117,7 +117,7 @@ import { liveStartWaiting } from '../../messages/new-chat-carry';
 import { showWsChatOver } from './list-closed';
 import { BoardList } from '../list/board-list';
 import { ListSwitch } from '../list/list-switch';
-import { BackToHub, WorkshopHeadHero } from './workshop-head';
+import { WorkshopHeadHero } from './workshop-head';
 import { NewChatButton } from '../../ai/new-chat-button';
 import { botNewAddress } from '../../ai/door';
 import { setPrefs, usePrefs, type BoardView } from '../list/prefs';
@@ -2796,6 +2796,7 @@ export function DevWorkshop(): ReactNode {
               name={projectName}
               iconUrl={own ? app.iconUrl : null}
               iconEmoji={own ? app.iconEmoji : null}
+              onHub={() => upTab('status')}
             />
           ) : null}
           <div className="dev-ws-pane-head">
@@ -2810,8 +2811,8 @@ export function DevWorkshop(): ReactNode {
                   own, the place's name being said right above it (the top
                   bar, else the place bar). 28 Nov 2026: the two ways to read
                   it, the list and the board. */}
-              {/* 9 Dec 2026: the way up to the hub starts the head card's controls. */}
-              {headCard ? <BackToHub onHub={() => upTab('status')} /> : null}
+              {/* 10 Dec 2026: the way up to the hub ends the title's line, over
+                  these (./workshop-head.tsx). */}
               {group === 'stage' ? (
                 <div className="dev-ws-viewbar" data-ws-viewbar="">
                   <Tabs

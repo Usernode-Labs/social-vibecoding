@@ -449,6 +449,31 @@ const AppView = {
     AppView._kanbanYoursUrlSeed = false;
     return seed;
   },
+  // 10 Dec 2026: whether this project's list starts on Yours only, asked once
+  // per project per browser. Only for a signed-in viewer (Yours is theirs),
+  // and only where the Workshop opens as its List: the Board shows everyone's
+  // work until its viewer narrows it, whether the Board is their kept choice
+  // or this visit's link (`?view=kanban`, `?ws=all`, `#app/<slug>/board`). Never on the
+  // staging demo (`?demo=1`), a fixture of a whole project whose rows are
+  // nobody's: narrowed to yours it would open empty. The note is kept apart
+  // from the filters (`devKanbanYoursGiven:<slug>`), because clearing every
+  // filter removes their key, and a list that came back narrowed each time
+  // would not be the viewer's choice.
+  KANBAN_YOURS_GIVEN_KEY: 'devKanbanYoursGiven',
+  _takeKanbanFirstYours(slug) {
+    if (!slug || !AppView._viewerUsername()) return false;
+    const key = `${AppView.KANBAN_YOURS_GIVEN_KEY}:${slug}`;
+    try {
+      if (window.localStorage.getItem(key)) return false;
+      const search = String((window.location && window.location.search) || '');
+      if (/[?&]demo=1(&|$)/.test(search)) return false;
+      // The same three addresses list/prefs.ts reads as "the board, this visit".
+      if (AppView._boardViewForVisit === 'board' || /[?&](?:view=kanban|ws=all|board=board)(&|$)/.test(search)) return false;
+      if (window.localStorage.getItem('devBoardView') === 'board' || AppView._storedBoardPreference()) return false;
+      window.localStorage.setItem(key, '1');
+      return true;
+    } catch { return false; }
+  },
   _takeKanbanSearchSeed() {
     if (AppView._kanbanSearchUrlSeed === undefined) {
       try {
@@ -501,7 +526,12 @@ const AppView = {
     // `?yours=1`: All items narrowed to your work, as a link (the Homeroom
     // bot tab's rows, a declared check). Consumed on the first load, as `?q=`
     // is, and then an ordinary filter the viewer can clear.
-    const yoursSeed = AppView._takeKanbanYoursSeed();
+    // 10 Dec 2026: THE LIST OPENS ON YOUR OWN WORK. The first time a
+    // project's Workshop list is read in this browser, with no filters stored
+    // for it, Yours only is on. A seed, as `?yours=1` is, not a default: it is
+    // an ordinary filter from then on, and the note that it was given once
+    // (_takeKanbanFirstYours) keeps a cleared one cleared.
+    const yoursSeed = AppView._takeKanbanYoursSeed() || (!raw && AppView._takeKanbanFirstYours(slug));
     if (yoursSeed) stored = { ...stored, yours: true };
     if (stored.yours) AppView._loadYours();
     const seed = AppView._takeKanbanSearchSeed();
@@ -15849,9 +15879,14 @@ const AppView = {
     // denominator behind the ring. `needsVote` above is the same population
     // minus the ones they have already answered, so `total - count` is what
     // they have done and the ring can state progress instead of a debt.
-    const votable = buckets.inReview.filter((x) => (x.kind === 'proposal'
-      ? x.item.status === 'promoted'
-      : true));
+    // #7595: a row the ballot rule says is not owed (a rival carried by the
+    // one vote, a close vote a change would carry out) is no vote of theirs
+    // to cast, so the ring counts it as neither done nor waiting.
+    const votable = buckets.inReview.filter((x) => {
+      if (x.kind === 'proposal' && x.item.status !== 'promoted') return false;
+      if (x.item && x.item.owed === false && !x.item.my_vote) return false;
+      return true;
+    });
     const votes = {
       count: owed.length,
       total: votable.length,
@@ -16869,10 +16904,18 @@ const AppView = {
         // this), and its own page still takes an early vote. A row without
         // the field (an older saved copy, a demo row) reads as open, so a
         // vote is never hidden for want of it.
+        // #7595: `owed` is the Needs you page's own ballot rule (#6019),
+        // marked on the row by /promoted: competing changes for one request
+        // are one vote, carried by the oldest, and none once the viewer
+        // voted on any of them. Without it the figure said 1 while the page
+        // listed nothing.
         if (!(it.status === 'promoted' && !it.my_vote && it.first_version !== true && it.votes_in !== true
-          && it.vote_open !== false)) return false;
+          && it.vote_open !== false && it.owed !== false)) return false;
       } else if (kind === 'gov') {
         if (it.my_vote) return false;
+        // #7595: a close vote a promoted change already carries is not owed
+        // on its own (the Needs you page's OWED_GOVERNANCE_WHERE).
+        if (it.owed === false) return false;
       } else {
         return false;
       }

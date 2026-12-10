@@ -767,19 +767,29 @@
       "schemaSha256": "a75cbbabd5697f969efc54325af8c5a3dc071408cf90f2278be3c5f8b030145a"
     },
     {
+      "id": "media-captures-and-request-pictures-drop-bytes",
+      "sha256": "cf49a44a4db1e2a0e8eb72cdcc4f3d117442b659cc6c1360d8887dcea83c3a1a",
+      "schemaSha256": "6e9e985a5f880354f1f24b096347fc8776a5e5da769d3807fbad731924daed0d"
+    },
+    {
+      "id": "user-invalid",
+      "sha256": "9f96c62f531528a4ff3715effe297da4dee731d4fa90011e8d7de6ef6bc4af99",
+      "schemaSha256": "90433e33507c13249ffbfcf27ffe2b1feb594fa4144d8a771f1dd6a87f63aaef"
+    },
+    {
       "id": "frontend-releases",
       "sha256": "17a36bb6f386cacba38c01f8ecb1bc78492bb09e6a0e3e47c4e19b7a5f716158",
-      "schemaSha256": "cd4842daad3d9ac0082393a32f6c57df49923d937632c80ca16c8c814d496d2f"
+      "schemaSha256": "fce1d1780e00359c87b313509e9cf31705c9bcac3ca19ac7a91eeec2524be94b"
     },
     {
       "id": "apps-framework",
       "sha256": "4754afa4210f99782594f356b1d3a7a00311009af604618f6ca1dbd5c7c7ef27",
-      "schemaSha256": "9d8d0c497a9235afe7f0d19fe5058164bf068721e9d37107d92ead475030e45f"
+      "schemaSha256": "e50cb866579bdda8d7b8fe47cc64b85cb6c50a951f4e040a75827e68f32d37c0"
     },
     {
       "id": "releases-functions-and-spa",
       "sha256": "da2a08e3bb6de71096a6b851d8640c94c6d510eec43ca184efe8215dcdc5c5c8",
-      "schemaSha256": "896d9c01f4a48c0aa75dff24c6fbb40b0a0cdd1a395131406ebd47fa982fea13"
+      "schemaSha256": "c2675ca3b2627b802119b860046ec4b754d27f26ba3445af38fb8a3057972c51"
     }
   ]
 }

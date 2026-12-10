@@ -2,9 +2,9 @@
 
 // Media storage, step 5 (media-captures-and-request-pictures.sql): the
 // review loop's screenshots, a bench trial's and a request's pictures, in
-// the media store. Exactly one of a row's key and bytes is set until the
-// bytes column goes; every reader reads the key; the store's cleanup keeps
-// an object a row of these tables still names.
+// the media store. Every row names its file by a key (a screenshot's is its
+// own hash); every reader reads the key; the store's cleanup keeps an object
+// a row of these tables still names.
 //
 // Skips when no PostgreSQL is reachable, unless TEST_DATABASE_URL insists.
 
@@ -84,22 +84,27 @@ test('step 5 tables hold a key, and every reader reads it from the store', { tim
     return { id, key };
   };
 
-  await t.test('a row holds its key or its bytes, never both and never neither', async () => {
-    const key = await fixtureKey(pool, png('both'));
-    const both = [
-      ['bot_capture_artifacts', `INSERT INTO bot_capture_artifacts (id, bot_run_id, round, shot_id, viewport, look, state, content_type, data, bytes, sha256, object_key)
-        VALUES ($1, ${run.id}, 0, 's', 'phone', 'light', 'populated', 'image/png', $2, 1, '${'a'.repeat(64)}', $3)`],
-      ['bench_trial_artifacts', `INSERT INTO bench_trial_artifacts (id, trial_id, shot_id, viewport, look, state, content_type, data, bytes, sha256, object_key)
-        VALUES ($1, ${trial.id}, 's', 'phone', 'light', 'populated', 'image/png', $2, 1, '${'a'.repeat(64)}', $3)`],
-      ['issue_screenshots', `INSERT INTO issue_screenshots (id, user_id, content_type, size_bytes, data, object_key)
-        VALUES ($1, ${user.id}, 'image/png', 1, $2, $3)`],
+  await t.test('a row names a registered file; a screenshot\'s key is its own hash', async () => {
+    const data = png('keyed');
+    const key = await fixtureKey(pool, data);
+    const { rows: columns } = await pool.query(
+      `SELECT table_name FROM information_schema.columns WHERE column_name = 'data'
+        AND table_name IN ('bot_capture_artifacts', 'bench_trial_artifacts', 'issue_screenshots')`);
+    assert.deepEqual(columns, [], 'no bytes column left');
+    const shots = [
+      ['bot_capture_artifacts', `INSERT INTO bot_capture_artifacts (id, bot_run_id, round, shot_id, viewport, look, state, content_type, bytes, sha256, object_key)
+        VALUES ($1, ${run.id}, 0, 's', 'phone', 'light', 'populated', 'image/png', 1, $2, $3)`],
+      ['bench_trial_artifacts', `INSERT INTO bench_trial_artifacts (id, trial_id, shot_id, viewport, look, state, content_type, bytes, sha256, object_key)
+        VALUES ($1, ${trial.id}, 's', 'phone', 'light', 'populated', 'image/png', 1, $2, $3)`],
     ];
-    for (const [table, sql] of both) {
-      await assert.rejects(pool.query(sql, [hex(), Buffer.from('x'), key]), { code: '23514', constraint: `${table}_storage_check` }, `${table}: both`);
-      await assert.rejects(pool.query(sql, [hex(), null, null]), { code: '23514', constraint: `${table}_storage_check` }, `${table}: neither`);
+    for (const [table, sql] of shots) {
+      await assert.rejects(pool.query(sql, [hex(), 'a'.repeat(64), key]), { code: '23514', constraint: `${table}_storage_check` }, `${table}: another file's key`);
+      await assert.rejects(pool.query(sql, [hex(), sha(data), null]), { code: '23502' }, `${table}: no key`);
     }
+    const picture = `INSERT INTO issue_screenshots (id, user_id, content_type, size_bytes, object_key) VALUES ($1, ${user.id}, 'image/png', 1, $2)`;
+    await assert.rejects(pool.query(picture, [hex(), null]), { code: '23502' }, 'issue_screenshots: no key');
     // A key must be a registered one.
-    await assert.rejects(pool.query(both[2][1], [hex(), null, media.PREFIX + 'f'.repeat(64)]), { code: '23503' });
+    await assert.rejects(pool.query(picture, [hex(), media.PREFIX + 'f'.repeat(64)]), { code: '23503' });
   });
 
   await t.test('the review and the pair views read a capture from the store', async () => {
@@ -225,9 +230,9 @@ test('step 5 writers upload first and store a key', { timeout: 180000 }, async (
     const a = png('round a');
     const b = png('round b');
     const ids = await review.storeRoundShots(pool, { botRunId: run.id, round: 0 }, [shot('phone-light-populated', a), shot('phone-dark-populated', a)]);
-    const { rows } = await pool.query('SELECT id, data, object_key, sha256 FROM bot_capture_artifacts WHERE bot_run_id = $1 ORDER BY shot_id', [run.id]);
+    const { rows } = await pool.query('SELECT id, object_key, sha256 FROM bot_capture_artifacts WHERE bot_run_id = $1 ORDER BY shot_id', [run.id]);
     assert.equal(rows.length, 2);
-    assert.ok(rows.every((r) => r.data === null && r.object_key === media.PREFIX + sha(a)), 'keys, no bytes; one file for two identical screens');
+    assert.ok(rows.every((r) => r.object_key === media.PREFIX + sha(a)), 'one file for two identical screens');
     assert.equal([...store.files.keys()].filter((k) => k === media.PREFIX + sha(a)).length, 1);
     const read = await require('../src/services/bot-configs').readArtifactsById(pool, Object.values(ids));
     assert.ok([...read.values()].every((r) => r.data.equals(a)));
@@ -246,8 +251,7 @@ test('step 5 writers upload first and store a key', { timeout: 180000 }, async (
   await t.test('a request picture is saved to the store, whoever saves it', async () => {
     const data = png('request');
     const id = await saveIssueScreenshot(pool, { userId: user.id, contentType: 'image/png', data });
-    const { rows: [row] } = await pool.query('SELECT data, object_key, size_bytes, content_type FROM issue_screenshots WHERE id = $1', [id]);
-    assert.equal(row.data, null);
+    const { rows: [row] } = await pool.query('SELECT object_key, size_bytes, content_type FROM issue_screenshots WHERE id = $1', [id]);
     assert.equal(row.object_key, media.PREFIX + sha(data));
     assert.equal(row.size_bytes, data.length);
     assert.ok(store.files.get(row.object_key).data.equals(data));

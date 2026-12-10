@@ -541,3 +541,35 @@ test('every app keeps its state in the database and starts cheaply, wherever an 
   assert.ok(!live.buildPrompt({ seed: 's', buildNote: 'n', platformRepo: true }).includes(whole), 'not Homeroom itself, which is no app');
   assert.ok(botReview.fixPrompt({ spec: 'S', issues: [{ id: 'a', severity: 'major', screen: 'Home', problem: 'p', fix: 'f' }] }).includes(whole), 'a review\'s fix');
 });
+
+// 9 Dec 2026 (#7584): when a request asks for a made picture, the bot plans
+// the platform's picture maker rather than hand-assembling a collage. The
+// line reaches the spec and every build, Homeroom's own included.
+test('the spec and the build plan a made picture with v1/images, never a collage', () => {
+  const live = require('../src/services/homeroom-bot-live');
+  const section = getConventionSection('app-llm-access-the-platforms-ai-proxy');
+  assert.ok(section, 'the AI proxy section exists under its slug');
+  assert.match(section.content, /^### Making pictures$/m, 'and holds "Making pictures"');
+
+  const lines = live.PICTURE_PLAN_LINES;
+  const pictureLine = lines.find((line) => /^When a request asks to make, edit or combine a picture/.test(line));
+  assert.ok(pictureLine, 'the guidance names a request that makes, edits or combines a picture');
+
+  const withGuidance = [
+    live.specPrompt({ seed: 's', buildNote: 'n' }),
+    live.specPrompt({ seed: 's', buildNote: 'n', html: true }),
+    live.buildPrompt({ seed: 's', buildNote: 'n' }),
+    live.buildPrompt({ seed: 's', buildNote: 'n', firstVersion: true }),
+    live.buildPrompt({ seed: 's', buildNote: 'n', platformRepo: true }),
+  ];
+  for (const prompt of withGuidance) {
+    for (const line of lines) assert.ok(prompt.includes(line), `carries ${JSON.stringify(line)}`);
+  }
+
+  const joined = lines.join('\n');
+  assert.match(joined, /v1\/images/);
+  assert.match(joined, /requestLlmAccess\(\{ pictures: true \}\)/);
+  assert.match(joined, /Making pictures/);
+  assert.match(joined, /unless the request asks for exactly that/);
+  assert.doesNotMatch(joined, /—/, 'no em dashes');
+});

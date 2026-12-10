@@ -1396,9 +1396,22 @@ say plainly what to do, and it leaves everything else to the model:
   (a trailing "button", "link", "tab", "menu item", … narrows it to that
   role); type "text" into a field named by its label or placeholder; type
   into the focused field; press Enter, Escape or Tab; wait for, scroll to,
-  or look at a name (which must then be on screen). A name with words that place it ("Save in the dialog",
-  "the ⋯ on the first row") is not read. One step not read leaves the whole
+  or look at a name (which must then be on screen). A name described in
+  lower case with words that place it ("the ⋯ on the first row", "the
+  status on the first row") is not read. One step not read leaves the whole
   change to the model.
+- Since 10 Dec 2026 it also reads, off the steps declared the day before:
+  a name as the screen writes it (quoted, or starting with a capital or a
+  digit) followed by its place or by what the copy holds, the tail dropped
+  ("the Eraser button in the drawing bar", "Save in the dialog", "Stylist
+  with the sample wardrobe", "the Search button on the right of …"); a
+  condition before the step ("With the player bar showing, tap Speed");
+  two actions joined by "then", read as two steps, the second taking the
+  first's verb when it has none ("Tap Timed Challenge, then Start the
+  clock"); "Pick" as a click; and a first step restating the start with
+  how it was reached or what the copy holds ("Open the Journal from the
+  side menu", "Open the Dashboard with the staging demo data"). Dropping a
+  place is safe because only one visible thing may answer to the name.
 - It also reads the shapes the first live runs declared (9 Dec 2026, kept
   in `tests/fixtures/shots-replay-declared-2026-12-09.json`): a first step
   that only restates the start ("Open the title screen", "Open Home",

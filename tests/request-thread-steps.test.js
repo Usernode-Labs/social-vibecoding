@@ -107,6 +107,27 @@ test('the head card draws the private thread\'s step line under its title, green
   assert.match(css, /\.dev-request\[data-thread-head-tight\] \.dev-thread-head-steps \.thread-change-seg \{ height: 4px; \}/);
 });
 
+test('a change\'s own page draws the same line, off the phase its foot reads', () => {
+  const { changeSteps } = loadTsx(STEPS);
+  // A change is built already, so it is never before Build.
+  assert.deepEqual(changeSteps('testing'), { step: 'build', live: false, busy: true });
+  assert.deepEqual(changeSteps('failed'), { step: 'build', live: false, busy: false });
+  // Waiting on votes, or with the votes it needs: Vote.
+  assert.deepEqual(changeSteps('vote'), { step: 'vote', live: false, busy: false });
+  assert.deepEqual(changeSteps('approved'), { step: 'vote', live: false, busy: false });
+  // Merging is at Live, not yet done; stalled on its way out is there too.
+  assert.deepEqual(changeSteps('going'), { step: 'live', live: false, busy: true });
+  assert.deepEqual(changeSteps('stuck'), { step: 'live', live: false, busy: false });
+  assert.deepEqual(changeSteps('live'), { step: 'live', live: true, busy: false });
+  // Closed: it went no further, and its pill says how it ended.
+  assert.equal(changeSteps('closed'), null);
+
+  // The head card takes it as the request's does: the same row, the same line.
+  const src = read(`${TOPIC}/change-head.tsx`);
+  assert.match(src, /const steps = changeSteps\(phaseOf\(v\)\);/);
+  assert.match(src, /below=\{steps \? \(\s*<div className="dev-thread-head-steps" data-change-steps=\{steps\.step\} data-live=\{steps\.live \? '' : undefined\}>\s*<StepLine change=\{\{ step: steps\.step, turn: steps\.live \? 'live' : 'waiting', busy: steps\.busy \}\} \/>\s*<\/div>\s*\) : null\}/);
+});
+
 test('the foot is drawn again where the discussion ends, without the foot\'s own class or data attributes', () => {
   const { FootCopyView, ThreadFoot } = loadTsx(CARD);
   const button = createElement('button', { type: 'button', className: 'dev-request-primary', 'data-thread-foot-build': '' }, 'Build it');

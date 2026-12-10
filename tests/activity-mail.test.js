@@ -59,6 +59,8 @@ test('sent only to a confirmed address with no phone, and never once turned off'
   assert.equal(await activityMail.emailIfNoPush(fakePool({ user: { ...CONFIRMED, email_confirmed: false } }), args), 'no_email');
   assert.equal(await activityMail.emailIfNoPush(fakePool({ user: { ...CONFIRMED, activity_email: false } }), args), 'turned_off');
   assert.equal(await activityMail.emailIfNoPush(fakePool({ user: { ...CONFIRMED, is_synthetic: true } }), args), 'no_email');
+  assert.equal(await activityMail.emailIfNoPush(fakePool({ user: { ...CONFIRMED, invalid_at: new Date() } }), args), 'invalid',
+    'an account marked invalid gets no activity mail (10 Dec 2026)');
   assert.equal(await activityMail.emailIfNoPush(fakePool({ user: CONFIRMED }), { ...args, kind: 'otp' }), 'off', 'only its own kinds');
   assert.equal(await activityMail.emailIfNoPush(fakePool({ user: CONFIRMED }), { ...args, kind: 'votes_owed' }), 'off',
     'the vote digest is not emailed any more (#5794)');

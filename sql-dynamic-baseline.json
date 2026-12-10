@@ -600,6 +600,13 @@
     {
       "source": "src/routes/issues.js",
       "kind": "structural-template",
+      "fingerprint": "5b6ab4b00a5d61582fdd",
+      "count": 1,
+      "preview": "`SELECT i.id FROM issues i WHERE i.id = ANY($2::int[]) AND ${OWED_GOVERNANCE_WHERE}`"
+    },
+    {
+      "source": "src/routes/issues.js",
+      "kind": "structural-template",
       "fingerprint": "5ffb4acc0d1788916b3d",
       "count": 1,
       "preview": "`SELECT (COUNT(*) FILTER (WHERE msg_type = 'message'))::int AS cnt, MAX(created_at) AS last_at FROM (SELECT msg_type, created_at FROM chat_messages WHERE app_id"
@@ -1147,7 +1154,7 @@
       "source": "src/routes/votes.js",
       "kind": "structural-template",
       "fingerprint": "d1370a75774417b16bfa",
-      "count": 1,
+      "count": 2,
       "preview": "`SELECT cs.id FROM chat_sessions cs WHERE cs.id = ANY($2::int[]) AND ${OWED_PROPOSALS_WHERE}`"
     },
     {

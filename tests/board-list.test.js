@@ -967,8 +967,10 @@ test('the Workshop list\'s head card, its cards\' own look and the new chat besi
   assert.match(ws, /const headCard = !!\(tab === 'all' && group === 'stage' && listView && slug && signedInViewer\(\)\);/);
   const pane = ws.slice(ws.indexOf('<section className="dev-ws-pane" data-ws-pane="">'));
   assert.ok(pane.indexOf('<WorkshopHeadHero') < pane.indexOf('<div className="dev-ws-pane-head">'), 'the hero stands over the sticky head, not in it');
-  assert.ok(pane.indexOf('<BackToHub') < pane.indexOf('<div className="dev-ws-viewbar"'), 'Back to Hub, then Board | List');
-  assert.match(ws, /\{headCard \? <BackToHub onHub=\{\(\) => upTab\('status'\)\} \/> : null\}/);
+  // 10 Dec 2026: Back to Hub ends the hero's own line, so the controls' line is the filters and the switch alone.
+  assert.match(ws, /<WorkshopHeadHero[^>]*\bonHub=\{\(\) => upTab\('status'\)\}/);
+  assert.doesNotMatch(pane, /<BackToHub/, 'not in the controls any more');
+  assert.match(head, /\{onHub \? <BackToHub onHub=\{onHub\} \/> : null\}\n\s*<\/div>\n\s*\);\n\}/, 'the hero\'s last child');
   for (const id of ['project:workshop.head.backToHub', 'project:boardList.group.doneWeek']) assert.ok(message(id), id);
 
   // The cards: the Workshop's look, its rows folding in and out once opened, and its line a label over the bar.
