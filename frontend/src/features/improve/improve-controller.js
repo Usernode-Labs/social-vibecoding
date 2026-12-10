@@ -48,7 +48,6 @@
  */
 
 import { improveStore } from './improve-store.js';
-import { onAppFace, patchFace } from '../../lib/app-face';
 import { saveShellSnapshot } from '../../lib/shell-snapshot';
 
 const Improve = {
@@ -279,7 +278,7 @@ const Improve = {
   update(patch) {
     if (!patch || !improveStore.get().slug) return;
     const allowed = {};
-    for (const key of ['name', 'repoUrl', 'iconUrl', 'iconEmoji', 'iconColor', 'version', 'deploying', 'appUpdateReady', 'readOnly', 'canShare', 'canReport', 'selfHosted']) {
+    for (const key of ['name', 'repoUrl', 'iconUrl', 'iconEmoji', 'version', 'deploying', 'appUpdateReady', 'readOnly', 'canShare', 'canReport', 'selfHosted']) {
       if (key in patch) allowed[key] = patch[key];
     }
     improveStore.set(allowed);
@@ -594,22 +593,6 @@ const Improve = {
     });
   },
 };
-
-/**
- * THE OPEN PROJECT'S FACE CHANGED (../../lib/app-face.ts, 10 Dec 2026): the
- * header's tile, the hub's hero tile and the project's colour (the bar, the
- * hero's tint: ../header/community-tint.ts reads it off this record) all draw
- * from here, so one write repaints them in place, with no reload and no
- * navigation. Before, a project's new icon showed only after leaving its page
- * and coming back. Only the target the store is about takes it.
- */
-onAppFace((patch) => {
-  const cur = improveStore.get();
-  if (!cur.slug || cur.slug !== patch.slug) return;
-  const next = patchFace(cur, patch);
-  if (next === cur) return;
-  improveStore.set({ name: next.name, iconUrl: next.iconUrl, iconEmoji: next.iconEmoji, iconColor: next.iconColor });
-});
 
 if (typeof window !== 'undefined') {
   window.Improve = Improve;

@@ -5,7 +5,7 @@
 // (window.UsernodeReact.nav, .appFace) are installed only where a `window`
 // exists at load time.
 import '../../frontend/src/features/nav/mount';
-import '../../frontend/src/features/improve/improve-controller.js';
+import '../../frontend/src/features/improve/mount';
 
 export {
   applyAppRecord, applyAppUpdate, faceChanged, faceFromAppUpdate, faceFromRecord, onAppFace, patchFace, patchRow,

@@ -417,8 +417,9 @@ const App = {
     App.bindEvents();
     // An app's face changed (frontend/src/lib/app-face.ts): the router's own
     // records take it too. The bundle has run by now (a module script runs
-    // before DOMContentLoaded), so its bridge is there.
-    App._subscribeAppFace();
+    // before DOMContentLoaded), so its bridge is there. Optional: suites run
+    // this boot with a stand-in App.
+    App._subscribeAppFace?.();
 
     // The side panel's document draws no chrome. head.html's class hid the
     // header and the bar before the first paint (public/css/app.css); this
@@ -3784,8 +3785,9 @@ const App = {
     // is the mounted one, so calling both is free.
     if (window.AdminConsole?.isOpen?.()) AdminConsole.loadStagingReap?.();
     App.loadVersion();
-    // A face push missed while the socket was down (app-face.ts).
-    App._refreshAppFaces();
+    // A face push missed while the socket was down (app-face.ts). Optional:
+    // suites run this sweep with a stand-in App.
+    App._refreshAppFaces?.();
     // #4177: everything that registered with live reads re-reads what it
     // shows — a change's page (topic-head.tsx's ChangeDetail), its vote
     // rosters, every loaded chat stream. The lines above are the screens not
@@ -9897,7 +9899,7 @@ App._foregroundResync = () => {
     }
     try { App._resyncVoteSnapshot(); } catch { /* bare sandboxes */ }
     // …and a face push missed while it was asleep (App._refreshAppFaces).
-    App._refreshAppFaces();
+    App._refreshAppFaces?.();
   }
 };
 // Guarded: app.js is loaded into bare vm sandboxes by several unit tests,

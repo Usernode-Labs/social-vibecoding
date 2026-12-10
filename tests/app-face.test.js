@@ -330,7 +330,7 @@ test('one call in handleAppUpdate, and no write into a React-owned tile', () => 
     "Home's tiles are React-owned: the face reaches them through Home._apps and a render");
   // A reconnect and a return to the tab read the faces on screen again.
   const sweep = APP_JS.slice(APP_JS.indexOf('  resyncCurrentView() {'), APP_JS.indexOf('  resyncCurrentView() {') + 6000);
-  assert.match(sweep, /App\._refreshAppFaces\(\);/);
+  assert.match(sweep, /App\._refreshAppFaces\?\.\(\);/);
   const back = APP_JS.slice(APP_JS.indexOf('App._foregroundResync = () => {'), APP_JS.indexOf('App._foregroundResync = () => {') + 4000);
-  assert.match(back, /App\._refreshAppFaces\(\);/);
+  assert.match(back, /App\._refreshAppFaces\?\.\(\);/);
 });
