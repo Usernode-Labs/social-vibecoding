@@ -300,7 +300,7 @@ test('the coding CLIs reach OpenRouter only through the listeners that deny it',
   assert.match(claudeRunner, /if \[ "\$AGENT_PROVIDER" = "openrouter" \]; then\n\s*OPENROUTER_API_KEY="\$OPENROUTER_TURN_KEY" node "\$\(dirname "\$0"\)\/claude-openrouter-request\.js"/);
   // The worker image copies the helper beside the listeners that require it.
   const dockerfile = fs.readFileSync(path.join(ROOT, 'worker/Dockerfile'), 'utf8');
-  assert.match(dockerfile, /^COPY openrouter-privacy\.js \/usr\/local\/bin\/openrouter-privacy\.js$/m);
+  assert.match(dockerfile, /^COPY worker\/openrouter-privacy\.js \/usr\/local\/bin\/openrouter-privacy\.js$/m);
 });
 
 // Task 2275: the platform's Claude calls and both relays (the worker's and

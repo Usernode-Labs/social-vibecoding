@@ -511,7 +511,7 @@ async function createDatabase(dbName) {
 // (dropOldTarget), because there the time counts. `server` narrows that
 // to one server (the orphan sweep, which decided per server); `execute` is a
 // caller's own session and is used as it is.
-async function dropDatabase(dbName, { strict = false, execute = null, retry = {}, server = null } = {}) {
+async function dropDatabase(dbName, { strict = false, execute = null, retry = {}, server = null, framework = 1 } = {}) {
   log.info('db-manager', 'Dropping database', { dbName });
 
   if (OVERLONG_IDENT.test(dbName)) {
@@ -525,14 +525,14 @@ async function dropDatabase(dbName, { strict = false, execute = null, retry = {}
   }
 
   // `server` with `execute` only names, in the log, the server that session is on.
-  if (execute) return dropDatabaseWith(dbName, { strict, execute, retry, server: server ? serverKey(server) : PRIMARY_SERVER });
+  if (execute) return dropDatabaseWith(dbName, { strict, execute, retry, server: server ? serverKey(server) : PRIMARY_SERVER, framework });
   const servers = server ? [serverKey(server)] : serversHolding(dbName);
   let firstError = null;
   for (const key of servers) {
     try {
       // A bad STAGING_DB_ADMIN_URL throws while the runner is being made;
       // that is a failed drop on that server, not a reason to skip the next.
-      await dropDatabaseWith(dbName, { strict, execute: adminExecutor(key), retry, server: key });
+      await dropDatabaseWith(dbName, { strict, execute: adminExecutor(key), retry, server: key, framework });
     } catch (err) {
       if (!strict) {
         log.warn('db-manager', 'Failed to drop database', { dbName, server: key, err: err.message });
@@ -544,7 +544,7 @@ async function dropDatabase(dbName, { strict = false, execute = null, retry = {}
   if (firstError) throw firstError;
 }
 
-async function dropDatabaseWith(dbName, { strict, execute, retry, server = PRIMARY_SERVER }) {
+async function dropDatabaseWith(dbName, { strict, execute, retry, server = PRIMARY_SERVER, framework = 1 }) {
   try {
     if (isDisposableDb(dbName)) {
       await dropDisposableDatabase(dbName, { execute, retry });
@@ -564,10 +564,22 @@ async function dropDatabaseWith(dbName, { strict, execute, retry, server = PRIMA
   const role = ownerRoleName(dbName);
   if (!SAFE_IDENT.test(role)) return;
 
+  // A new-framework database (`framework: 2`, framework2/schema) has four
+  // roles besides its owner, which own nothing: its Wasm login, a member of
+  // the other three, goes first. Callers that drop one (app deletion, a
+  // preview's retirement, the orphan sweep) must say `framework: 2`. Any other database takes the drop below,
+  // statement for statement as before.
+  if (framework === 2) {
+    for (const extra of require('../framework2/schema').extraRoles(dbName)) {
+      await execute(`DROP ROLE IF EXISTS "${extra}"`).catch((err) => {
+        log.warn('db-manager', 'Failed to drop a new-framework role', { dbName, role: extra, server, err: err.message });
+        if (strict) throw err;
+      });
+    }
   // An app's production database may have a Wasm login (wasmLoginName),
   // which owns nothing: it goes before the owner it may become. Only a name
   // a production pass may name has one (wasm-production.isProductionDb).
-  if (require('./wasm-production').isProductionDb(dbName) && SAFE_IDENT.test(wasmLoginName(dbName))) {
+  } else if (require('./wasm-production').isProductionDb(dbName) && SAFE_IDENT.test(wasmLoginName(dbName))) {
     await execute(`DROP ROLE IF EXISTS ${wasmLoginName(dbName)}`).catch((err) => {
       log.warn('db-manager', 'Failed to drop the Wasm login', { dbName, server, err: err.message });
     });
@@ -826,6 +838,105 @@ async function closeWasmLogin(dbName, { execute = null } = {}) {
     throw new Error(`closeWasmLogin: not a production database ${JSON.stringify(dbName)}`);
   }
   await (execute || execInDb)(`ALTER ROLE ${login} NOLOGIN`);
+}
+
+// ─── New-framework databases (app framework v2, step 2) ─────────────────
+//
+// An app made on the new framework (apps.framework = 2) has a database of
+// its own shape (framework2/schema, app-reviews/STEP2-BACKEND-DESIGN.md
+// B3, B11, B12): made UTF8 from template0, owned by a `<db>_owner` that
+// never logs in, with `<db>_fn`, `<db>_tbl` and `<db>_mig` for the data
+// service to become and `<db>_wasm`, its only login, whose password the data service
+// derives from the name as it does a Wasm login's today (previews' secret
+// for a twin's name, production's for an app's own). The revokes that keep
+// a request from changing its role are made, and checked, by this module's
+// administrative login, which must therefore be a superuser: in split-role
+// mode the bounded bootstrap Job applies the revokes to a sealed template.
+// The provisioner copies it and checks the privileges in every new database. Nothing here is
+// reached for an app on the old framework.
+
+function framework2Password(dbName) {
+  const previews = require('./wasm-previews');
+  if (previews.isTwinDb(dbName)) return previews.dbPassword(dbName);
+  const production = require('./wasm-production');
+  if (production.isProductionDb(dbName)) return production.dbPassword(dbName);
+  throw new Error(`No Wasm login password for ${JSON.stringify(dbName)}: not a twin's or an app's own database name`);
+}
+
+function framework2Template() {
+  return databaseAccess.enabled() ? require('../framework2/schema/wall').templateName(databaseAccess.names().provisioner) : null;
+}
+
+// An administrative connection to `dbName` on `server`, as a node-postgres
+// client, for statements that must share a session (the schema step's SET
+// ROLE, a transaction). Inside an app database the search_path is pinned to
+// pg_catalog, as withDatabaseConnection pins it. The caller ends it.
+async function openAdminClient(dbName, server, as = null) {
+  if (!SAFE_IDENT.test(dbName)) throw new Error(`Unsafe connection database: ${dbName}`);
+  let url;
+  try { url = adminConnection(server); } catch (err) { throw fromPreviewServer(err, server); }
+  url.pathname = `/${dbName}`;
+  if (as) {
+    url.username = as.user;
+    url.password = as.password;
+    url.searchParams.delete('user');
+    url.searchParams.delete('password');
+  }
+  const client = new Client({ ...pgClientConfig(url, server), connectionTimeoutMillis: 30000, application_name: connectionName('dbadmin') });
+  client.on('error', () => {});
+  try { await client.connect(); } catch (err) { throw previewConnectFailure(err, server); }
+  try {
+    if (dbName !== adminDatabase(server)) await client.query({ text: 'SET search_path = pg_catalog', rowMode: 'array' });
+  } catch (err) {
+    await client.end().catch(() => {});
+    throw fromPreviewServer(err, server);
+  }
+  return client;
+}
+
+async function withAdminClient(dbName, fn, { server = PRIMARY_SERVER } = {}) {
+  return onMainServer(server, async () => {
+    const client = await openAdminClient(dbName, server);
+    try {
+      return await fn(client);
+    } catch (err) {
+      throw fromPreviewServer(err, server);
+    } finally {
+      await client.end().catch(() => {});
+    }
+  });
+}
+
+/**
+ * Makes a new-framework app's database with its five roles and its wall
+ * (framework2/schema createDatabase), on `server`, then caps its
+ * connections as an app's or a preview's database is capped. `password`
+ * defaults to the one the data service derives. Throws when a revoke did
+ * not take. The schema step makes the tables afterwards
+ * (applyFramework2Schema).
+ */
+async function createFramework2Database(dbName, { server = PRIMARY_SERVER, password = null } = {}) {
+  if (!SAFE_IDENT.test(dbName)) throw new Error(`createFramework2Database: unsafe dbName ${JSON.stringify(dbName)}`);
+  const appSchema = require('../framework2/schema');
+  const key = serverKey(server);
+  log.info('db-manager', 'Creating a new-framework database', { dbName, server: key });
+  const connectionLimit = isStagingCloneDb(dbName) ? stagingConnectionLimit()
+    : (require('./wasm-production').isProductionDb(dbName) ? appConnectionLimit() : -1);
+  await withAdminClient(adminDatabase(key), (admin) => appSchema.createDatabase({
+    admin, connect: (db) => openAdminClient(db, key), db: dbName,
+    password: password || framework2Password(dbName), connectionLimit, template: framework2Template(),
+  }), { server: key });
+  log.info('db-manager', 'New-framework database created', { dbName, server: key });
+}
+
+/**
+ * The schema step on a new-framework database (framework2/schema
+ * apply.apply): expand, data migrations, validate, switch, `onSwitched`
+ * (the caller moves the release pointer), contract.
+ */
+async function applyFramework2Schema(dbName, options, { server = PRIMARY_SERVER } = {}) {
+  const appSchema = require('../framework2/schema');
+  return withAdminClient(dbName, (client) => appSchema.applySchema(client, { ...options, db: dbName }), { server: serverKey(server) });
 }
 
 function isPreviewSideDb(name) {
@@ -4190,6 +4301,11 @@ module.exports = {
   dropDatabase,
   cloneDatabase,
   setTwinOwnerPassword,
+  // New-framework databases (framework2/schema).
+  createFramework2Database,
+  applyFramework2Schema,
+  withAdminClient,
+  framework2Password,
   wasmLoginName,
   wasmLoginStatements,
   ensureWasmLogin,

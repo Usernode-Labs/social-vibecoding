@@ -27,7 +27,23 @@ const PLATFORM_ORIGIN_TOKEN = '{{PLATFORM_ORIGIN}}';
 
 let cached = null;
 
-function getAppConventions() {
+// App framework v2, step 2: an app made on the new framework (apps.framework
+// = 2, set only by the platform when it makes the project) is built by
+// different rules: no server, tables declared in dapp.json, named functions.
+// Its agents read src/framework2/conventions.md instead of this document.
+// This is the one hand-off: every loader below takes the app (anything with
+// a `framework`) as an optional last argument, and without one, or for an
+// app of framework 1, answers exactly what it answered before.
+function isFramework2(app) {
+  return !!app && typeof app === 'object' && Number(app.framework) === 2;
+}
+
+function framework2() {
+  return require('../framework2/conventions');
+}
+
+function getAppConventions(app) {
+  if (isFramework2(app)) return framework2().getConventions();
   if (cached !== null) return cached;
   try {
     const raw = fs.readFileSync(CONVENTIONS_PATH, 'utf-8');
@@ -251,7 +267,8 @@ const WORK_ORDER_END = '<!-- work-order:end -->';
 
 let cachedEssentials = null;
 
-function getWorkOrderEssentials() {
+function getWorkOrderEssentials(app) {
+  if (isFramework2(app)) return framework2().getWorkOrderEssentials();
   if (cachedEssentials !== null) return cachedEssentials;
   const doc = getAppConventions();
   const start = doc.indexOf(WORK_ORDER_BEGIN);
@@ -341,25 +358,33 @@ function parseSections() {
 
 // The index: one entry per H2 section, without the bodies. `bytes` lets the
 // caller (and the model) see what a section costs before asking for it.
-function getConventionSections() {
-  return parseSections().map(({ slug, title, bytes }) => ({ slug, title, bytes }));
+function getConventionSections(app) {
+  return sectionsFor(app).map(({ slug, title, bytes }) => ({ slug, title, bytes }));
+}
+
+// A new-framework app's sections: its own document's, then the general
+// sections that apply to every app (framework2/conventions.js SHARED_SLUGS).
+function sectionsFor(app) {
+  if (!isFramework2(app)) return parseSections();
+  return framework2().sections((slug) => parseSections().find((s) => s.slug === slug) || null, slugifyHeading);
 }
 
 // One section by slug, or null when the slug is unknown. Returns
 // { slug, title, bytes, content } — `content` includes the heading line.
-function getConventionSection(slug) {
+function getConventionSection(slug, app) {
   const want = typeof slug === 'string' ? slug.trim().toLowerCase() : '';
   if (!want) return null;
-  return parseSections().find((s) => s.slug === want) || null;
+  return sectionsFor(app).find((s) => s.slug === want) || null;
 }
 
 // Exported for the tests, which pin the slug list so a heading edit that
 // silently breaks a slug an agent has already learned shows up as a failure.
-function getConventionSlugs() {
-  return parseSections().map((s) => s.slug);
+function getConventionSlugs(app) {
+  return sectionsFor(app).map((s) => s.slug);
 }
 
 module.exports = {
+  isFramework2,
   getAppConventions,
   getDesignGuidance,
   designGuidanceSource,

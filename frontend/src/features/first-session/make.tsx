@@ -169,7 +169,7 @@ import { MakeRuleLine } from '../who-decides/make-rule';
 import { DEFAULT_PRESET, type PresetKey } from '../who-decides/model';
 import { AppAllowance, useAppAllowance } from '../dialogs/app-allowance';
 import { deviceTimeZone, postCreateApp } from '../dialogs/post-create-app';
-import { descriptionOf, firstChoice, FRONT, MORE, OWN, readyMadeOf, sentence, starterOf, suggestedName, type Template } from './examples';
+import { descriptionOf, firstChoice, FRONT, PILOT_FRONT, MORE, OWN, readyMadeOf, sentence, starterOf, suggestedName, type Template } from './examples';
 import { ImportForm, type RepoManifest } from './import-repo';
 import { MoreSheet } from './more-sheet';
 import { ExampleMark } from './example-mark';
@@ -948,7 +948,8 @@ export function MakeScreen({
   const needed = neededLine(missing, text, !!template?.finish);
   // The chips under the sentence: Your own… last, or first for the game.
   const ownChip = { key: OWN, label: 'onboarding:firstSession.make.ownChip' };
-  const chips = !template ? [] : template.finish ? [ownChip, ...template.choices] : [...template.choices, ownChip];
+  const choices = template?.choices ?? [];
+  const chips = !template ? [] : template.finish ? [ownChip, ...choices] : [...choices, ownChip];
   // The game's box shows an example of the rest: the starter's, or its own
   // (a message id: the box's whole placeholder).
   const boxExample = template ? (choice !== OWN && template.choices.find((c) => c.key === choice)?.example) || template.own.example : '';
@@ -1049,7 +1050,7 @@ export function MakeScreen({
           </div>
           <p className="mt-6 pb-2 text-[13px] text-zinc-500 dark:text-zinc-400">{t('onboarding:firstSession.make.startFromIdea')}</p>
           <div className="grid grid-cols-2 gap-2" role="group" aria-label={t('onboarding:firstSession.make.ideasLabel')}>
-            {FRONT.map((example) => {
+            {(window.App?.user?.tablesChecklistPilot ? PILOT_FRONT : FRONT).map((example) => {
               const on = picked === example;
               return (
                 <button

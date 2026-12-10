@@ -909,7 +909,7 @@ test('run-cc.sh refuses OpenRouter modes and configs it cannot run safely', asyn
 
 test('the worker image ships the adapter beside the runner', () => {
   const dockerfile = fs.readFileSync(path.join(ROOT, 'worker', 'Dockerfile'), 'utf8');
-  assert.match(dockerfile, /COPY claude-openrouter-request\.js \/usr\/local\/bin\/claude-openrouter-request\.js/);
+  assert.match(dockerfile, /COPY worker\/claude-openrouter-request\.js \/usr\/local\/bin\/claude-openrouter-request\.js/);
   const runner = fs.readFileSync(path.join(ROOT, 'worker', 'run-cc.sh'), 'utf8');
   assert.match(runner, /node "\$\(dirname "\$0"\)\/claude-openrouter-request\.js" "\$@"/);
   // Still no platform relay, for either harness.

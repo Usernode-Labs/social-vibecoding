@@ -243,10 +243,15 @@ export const TEMPLATES: readonly Template[] = [
 export const FRONT_KEYS: readonly string[] = ['tier', 'game', 'organizer'];
 
 export const FRONT: readonly Template[] = FRONT_KEYS.map((key) => {
+
   const t = TEMPLATES.find((x) => x.key === key);
   if (!t) throw new Error(`No starting point called ${key}`);
   return t;
 });
+
+const checklist: Choice = { key: 'checklist', label: 'onboarding:firstSession.template.organizer.checklist.label', sentence: 'onboarding:firstSession.template.organizer.checklist.sentence', name: 'onboarding:firstSession.template.organizer.checklist.name', description: 'onboarding:firstSession.template.organizer.checklist.description', template: 'tables-checklist', emoji: '📋' };
+export const PILOT_FRONT = FRONT.map(t => t.key === 'organizer' ? { ...t, choices: [...t.choices, checklist] } : t);
+
 
 /** Every other starting point, behind "Something else…". */
 export const MORE: readonly Template[] = TEMPLATES.filter((t) => !FRONT_KEYS.includes(t.key));

@@ -14,12 +14,19 @@ ARG CARGO_AUDITABLE_VERSION=0.7.8
 # check them, and the SBOM scan has something to scan (a plain Rust binary in
 # a Debian image left it empty, and the release's check refuses an empty one).
 WORKDIR /src
+# The statement check parses with Postgres's own parser (the pg_query crate,
+# libpg_query): its build compiles C and makes its bindings with bindgen,
+# which needs libclang. Without protoc it uses the bindings it ships.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libclang-dev \
+ && rm -rf /var/lib/apt/lists/*
 RUN --mount=type=cache,id=wasm-cargo-registry,target=/usr/local/cargo/registry \
     cargo install --locked "cargo-auditable@${CARGO_AUDITABLE_VERSION}"
 COPY Cargo.toml Cargo.lock ./
 COPY common common
 COPY runner runner
 COPY dsvc dsvc
+COPY tables tables
 RUN --mount=type=cache,id=wasm-cargo-registry,target=/usr/local/cargo/registry \
     --mount=type=cache,id=wasm-data-target,target=/src/target \
     cargo auditable build --release --locked -p wasm-data \
@@ -33,7 +40,8 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --uid 1000 --user-group --no-create-home --shell /usr/sbin/nologin wasm
 COPY --from=build /usr/local/bin/wasm-data /usr/local/bin/wasm-data
-ENV PORT=3000
+# PORT: frames; DSVC_WATCH_PORT: the new framework's change signals.
+ENV PORT=3000 DSVC_WATCH_PORT=3001
 USER 1000:1000
-EXPOSE 3000
+EXPOSE 3000 3001
 ENTRYPOINT ["/usr/local/bin/wasm-data"]

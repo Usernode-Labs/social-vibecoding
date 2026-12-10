@@ -16,6 +16,9 @@ base64 = "0.22"
 bytes = "1"
 fallible-iterator = "0.2"
 futures = "0.3"
+# Postgres's own parser (libpg_query), for the new framework's one-plain-statement
+# check (B3). Its build needs a C compiler and libclang (bindgen).
+pg_query = "18.1"
 postgres-protocol = "0.6"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

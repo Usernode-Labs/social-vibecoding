@@ -128,9 +128,9 @@ test('the shots agent launches Playwright through the content-free timing observ
   assert.match(dockerfile, /command -v playwright-mcp/);
   assert.match(dockerfile, /RUN node \/usr\/local\/bin\/verify-shots-browser-mcp\.js/);
   assert.match(dockerfile, /RUN node \/usr\/local\/bin\/verify-shots-browser-auth\.js/);
-  assert.match(dockerfile, /COPY shots-mcp\.js \/usr\/local\/bin\/shots-mcp\.js/);
+  assert.match(dockerfile, /COPY worker\/shots-mcp\.js \/usr\/local\/bin\/shots-mcp\.js/);
   assert.match(claudeRunner, /command -v playwright-mcp[^\n]*\n\s*\|\| die/);
-  assert.match(dockerfile, /COPY shots-browser-observer\.js \/usr\/local\/bin\/shots-browser-observer\.js/);
+  assert.match(dockerfile, /COPY worker\/shots-browser-observer\.js \/usr\/local\/bin\/shots-browser-observer\.js/);
   assert.match(claudeRunner, /SHOTS_BROWSER_DIAGNOSTIC_FILE/);
   // Every shots turn runs on Claude Code. The Codex runner has no shots
   // path: it refuses MODE=shots and starts no shots browser.
@@ -379,7 +379,7 @@ test('the browsers reach the public internet only through the shots proxy, and t
     fs.rmSync(dir, { recursive: true, force: true });
   }
   // The proxy, the observer and the bridge each load the boundary from the image.
-  assert.match(read('Dockerfile'), /COPY shots-boundary\.js \/usr\/local\/bin\/shots-boundary\.js/);
+  assert.match(read('Dockerfile'), /COPY worker\/shots-boundary\.js \/usr\/local\/bin\/shots-boundary\.js/);
   for (const file of ['shots-origin-proxy.js', 'shots-browser-observer.js', 'shots-mcp.js']) {
     assert.match(read(file), /require\('\.\/shots-boundary'\)/, file);
   }
@@ -1316,7 +1316,7 @@ test('upload_file has the browser\'s observer choose sample files, recorded firs
 test('the sample files are drawn into the image, and only the runner\'s own processes reach a browser\'s control', () => {
   const dockerfile = read('Dockerfile');
   assert.match(dockerfile,
-    /COPY shots-samples\.js \/usr\/local\/bin\/shots-samples\.js\nRUN node \/usr\/local\/bin\/shots-samples\.js \/usr\/local\/share\/usernode\/shots-samples\n/);
+    /COPY worker\/shots-samples\.js \/usr\/local\/bin\/shots-samples\.js\nRUN node \/usr\/local\/bin\/shots-samples\.js \/usr\/local\/share\/usernode\/shots-samples\n/);
   // As root, before the image switches to the node user: read-only to the turn.
   assert.ok(dockerfile.indexOf('RUN node /usr/local/bin/shots-samples.js') < dockerfile.lastIndexOf('\nUSER node\n'));
   assert.equal(require('../worker/shots-samples').SAMPLES_DIR, '/usr/local/share/usernode/shots-samples');
@@ -1337,7 +1337,7 @@ test('the sample files are drawn into the image, and only the runner\'s own proc
 
 test('a shots turn samples the worker\'s memory through the proxy, which the image carries', () => {
   // The image copies the sampler beside the proxy that loads it.
-  assert.match(read('Dockerfile'), /COPY shots-memory\.js \/usr\/local\/bin\/shots-memory\.js/);
+  assert.match(read('Dockerfile'), /COPY worker\/shots-memory\.js \/usr\/local\/bin\/shots-memory\.js/);
   assert.match(read('shots-origin-proxy.js'), /require\('\.\/shots-memory'\)/);
   // The runner asks for a sample every five seconds, before the proxy starts.
   const runner = read('run-cc.sh');

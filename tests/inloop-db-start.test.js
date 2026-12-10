@@ -16,8 +16,8 @@ test('both coding runners prepare the same throwaway database on build turns', (
     assert.match(source, /if \[ "\$MODE" = "build" \]; then\s*\n\s*sh "\$\(dirname "\$0"\)\/start-inloop-db\.sh"/);
   }
   const image = fs.readFileSync(path.join(ROOT, 'worker', 'Dockerfile'), 'utf8');
-  assert.match(image, /COPY start-inloop-db\.sh \/usr\/local\/bin\/start-inloop-db\.sh/);
-  assert.match(image, /COPY usernode-run-inloop \/usr\/local\/bin\/usernode-run-inloop/);
+  assert.match(image, /COPY worker\/start-inloop-db\.sh \/usr\/local\/bin\/start-inloop-db\.sh/);
+  assert.match(image, /COPY worker\/usernode-run-inloop \/usr\/local\/bin\/usernode-run-inloop/);
 });
 
 test('database helper starts Postgres and recreates the inloop DB; failures stay diagnostic', (t) => {

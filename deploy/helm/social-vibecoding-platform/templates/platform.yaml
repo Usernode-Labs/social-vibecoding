@@ -245,7 +245,11 @@ the chart's context plus processRole: "" (all: serves and stands for leader),
             - {name: USERNODE_LEGACY_APPS_DOMAIN, value: {{ .Values.config.legacyAppsDomain | default "" | quote }}}
             - {name: USERNODE_PREVIEWS_DOMAIN, value: {{ .Values.config.previewsDomain | default "" | quote }}}
             - {name: BROWSER_SITE_ISOLATION, value: {{ include "social-vibecoding-platform.browserSiteIsolation" . | quote }}}
+            - {name: TABLES_CHECKLIST_CREATORS, value: {{ .Values.config.tablesChecklistCreators | default "" | quote }}}
             - {name: APP_GATE, value: {{ .Values.config.appGate | default "on" | quote }}}
+            {{- if .Values.frontendServer.enabled }}
+            - {name: GATE_FRONTEND_URL, value: {{ printf "http://%s-frontend.%s.svc.%s:3000" (include "social-vibecoding-platform.fullname" .) .Release.Namespace .Values.clusterDomain | quote }}}
+            {{- end }}
             - {name: APP_HOST_SIGNIN, value: {{ .Values.config.appHostSignin | default "on" | quote }}}
             - {name: APP_OFFLINE_CACHE, value: {{ .Values.config.appOfflineCache | default "on" | quote }}}
             - {name: CLI_CANONICAL_ORIGIN, value: {{ printf "https://%s" .Values.config.domain | quote }}}
@@ -339,6 +343,9 @@ the chart's context plus processRole: "" (all: serves and stands for leader),
             {{- if eq (.Values.config.wasmPreviews | default "off") "on" }}
             - {name: KUBERNETES_WASM_RUNNER_IMAGE, value: {{ include "social-vibecoding-platform.image" .Values.platform.wasmRunnerImage | quote }}}
             - {name: KUBERNETES_WASM_DATA_IMAGE, value: {{ include "social-vibecoding-platform.image" .Values.platform.wasmDataImage | quote }}}
+            {{- if .Values.platform.wasmTablesImage.digest }}
+            - {name: KUBERNETES_WASM_TABLES_IMAGE, value: {{ include "social-vibecoding-platform.image" .Values.platform.wasmTablesImage | quote }}}
+            {{- end }}
             - {name: KUBERNETES_WASM_RUNTIME_CLASS, value: {{ .Values.config.wasmRuntimeClass | default "kata" | quote }}}
             - {name: KUBERNETES_WASM_RUNNER_REPLICAS, value: {{ .Values.config.wasmRunnerReplicas | default 2 | int64 | quote }}}
             - {name: KUBERNETES_WASM_PROD_RUNNER_REPLICAS, value: {{ .Values.config.wasmProdRunnerReplicas | default 2 | int64 | quote }}}

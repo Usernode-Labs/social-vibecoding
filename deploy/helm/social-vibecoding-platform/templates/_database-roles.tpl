@@ -4,6 +4,9 @@
 {{- range $kind := list "web" "conductor" "migrator" "provisioner" }}
 - {name: DATABASE_{{ upper $kind }}_USER, value: {{ index $.Values.databaseRoles $kind | quote }}}
 {{- end }}
+{{- with .Values.databaseRoles.frontend }}
+- {name: DATABASE_FRONTEND_USER, value: {{ . | quote }}}
+{{- end }}
 {{- end -}}
 
 {{- define "social-vibecoding-platform.databaseRoleUrl" -}}
@@ -52,10 +55,18 @@
     {{- end -}}
     {{- $seen = append $seen $user -}}
   {{- end -}}
+  {{- with .Values.databaseRoles.frontend -}}
+    {{- if or (not (regexMatch "^[a-z_][a-z0-9_]{0,62}$" .)) (has . $seen) -}}
+      {{- fail "databaseRoles.frontend must be a lowercase PostgreSQL role name apart from the four platform logins" -}}
+    {{- end -}}
+  {{- end -}}
   {{- if .Values.secrets.create -}}
     {{- $keys := list "webDatabasePassword" "conductorDatabasePassword" "migratorDatabasePassword" "provisionerDatabasePassword" -}}
     {{- if .Values.previewPostgresql.enabled -}}
       {{- $keys = concat $keys (list "previewReadDatabasePassword" "previewProvisionerDatabasePassword") -}}
+    {{- end -}}
+    {{- if .Values.databaseRoles.frontend -}}
+      {{- $keys = append $keys "frontendDatabasePassword" -}}
     {{- end -}}
     {{- range $key := $keys -}}
       {{- if not (regexMatch "^[A-Za-z0-9._~-]{32,}$" (index $.Values.secrets $key)) -}}
@@ -75,5 +86,32 @@
       {{- $secretNames = append $secretNames $name -}}
     {{- end -}}
   {{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+The frontend server's configuration, checked when it is on: the read-only
+login it connects as, the pass's public key, and where its database URL
+comes from.
+*/}}
+{{- define "social-vibecoding-platform.frontendServerValidate" -}}
+{{- if and .Values.enabled .Values.frontendServer.enabled -}}
+  {{- if not (and .Values.databaseRoles.enabled .Values.databaseRoles.frontend) -}}
+    {{- fail "frontendServer.enabled requires databaseRoles.enabled and databaseRoles.frontend: it connects as the frontend tables' read-only login" -}}
+  {{- end -}}
+  {{- if not (regexMatch "^[A-Za-z0-9+/]{43}=$" .Values.frontendServer.passPublicKey) -}}
+    {{- fail "frontendServer.passPublicKey must be the frontend pass's raw 32-byte public key in base64" -}}
+  {{- end -}}
+  {{- if and (not .Values.secrets.create) (not .Values.frontendServer.existingSecret) -}}
+    {{- fail "frontendServer.existingSecret is required with externally managed secrets" -}}
+  {{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "social-vibecoding-platform.frontendServerSecret" -}}
+{{- if .Values.secrets.create -}}
+{{- include "social-vibecoding-platform.fullname" . -}}-frontend
+{{- else -}}
+{{- .Values.frontendServer.existingSecret -}}
 {{- end -}}
 {{- end -}}

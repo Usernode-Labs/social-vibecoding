@@ -5,6 +5,7 @@
 pub mod frame;
 pub mod log;
 pub mod pass;
+pub mod rank;
 
 use ring::hmac;
 
@@ -96,6 +97,33 @@ pub fn production_login(db: &str) -> String {
 /// The role that owns a database the platform made: `<db>_owner`.
 pub fn owner_role(db: &str) -> String {
     format!("{db}_owner")
+}
+
+/// A new-framework database's login for the data service, in previews and
+/// production alike: `<db>_wasm` (B3). It becomes `<db>_fn` as it connects,
+/// `<db>_tbl` for a table call and `<db>_mig` for a data migration, never
+/// the owner.
+pub fn wasm_login(db: &str) -> String {
+    format!("{db}_wasm")
+}
+
+/// A new-framework database's role for functions and erasure: every app
+/// table's rows, BYPASSRLS, owns nothing (B3).
+pub fn fn_role(db: &str) -> String {
+    format!("{db}_fn")
+}
+
+/// A new-framework database's role for table calls: the presets' grants,
+/// under the row policies (B3).
+pub fn tbl_role(db: &str) -> String {
+    format!("{db}_tbl")
+}
+
+/// A new-framework database's role for data migrations: what `<db>_fn`
+/// holds, and the migration records in `_homeroom_schema`, which a
+/// function cannot write (B3, B8).
+pub fn mig_role(db: &str) -> String {
+    format!("{db}_mig")
 }
 
 fn is_hex(s: &str) -> bool {
@@ -257,6 +285,15 @@ mod tests {
         }
         assert_eq!(production_login("app_grocery"), "app_grocery_wasm");
         assert_eq!(owner_role("app_grocery"), "app_grocery_owner");
+        // The new framework's roles fit too: suffixes of at most 6 bytes.
+        assert_eq!(wasm_login(&longest).len(), 62);
+        assert_eq!(fn_role(&longest).len(), 60);
+        assert_eq!(tbl_role(&longest).len(), 61);
+        assert_eq!(mig_role(&longest).len(), 61);
+        assert_eq!(
+            (fn_role("app_x"), tbl_role("app_x"), mig_role("app_x"), wasm_login("app_x")),
+            ("app_x_fn".into(), "app_x_tbl".into(), "app_x_mig".into(), "app_x_wasm".into())
+        );
     }
 
     #[test]

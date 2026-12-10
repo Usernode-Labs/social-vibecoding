@@ -509,15 +509,20 @@ app.use(require('./src/routes/languages').languageRoutes(config));
 // a developer (or Claude Code) running locally against a repo can
 // fetch the current platform rules without cloning the harness.
 // Mounted before authMiddleware so it's open to anyone.
-app.get('/claude.md', (_req, res) => {
+// `?framework=2` serves the conventions of an app made on the new framework
+// (src/framework2/conventions.md), which its work order and CLAUDE.md name.
+app.get('/claude.md', (req, res) => {
   const fs = require('fs');
-  const fp = path.join(__dirname, 'src', 'prompts', 'app-conventions.md');
+  const framework = req.query.framework === '2' ? 2 : 1;
+  const fp = framework === 2
+    ? require('./src/framework2/conventions').PATH
+    : path.join(__dirname, 'src', 'prompts', 'app-conventions.md');
   try {
     // Through the loader, NOT a raw read: the document carries a
     // {{PLATFORM_ORIGIN}} token that services/prompts.js resolves to this
     // deployment's own origin. Reading the file directly here would publish
     // the token itself to the very people this URL exists for.
-    const body = require('./src/services/prompts').getAppConventions();
+    const body = require('./src/services/prompts').getAppConventions({ framework });
     const stat = fs.statSync(fp);
     res.set('Content-Type', 'text/markdown; charset=utf-8');
     res.set('Last-Modified', stat.mtime.toUTCString());

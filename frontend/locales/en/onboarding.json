@@ -511,6 +511,10 @@
     "text": "A game the group builds and plays together",
     "description": "One-line tagline saved as the description of a new project made from the game idea in the maker's own words, shown under the project's name only when Homeroom cannot write one from the maker's own words. It says what the project is for, not its name. At most 90 characters."
   },
+  "firstSession.template.organizer.checklist.label": {"text": "Shared checklist", "description": "Shared checklist starter in the project creator."},
+  "firstSession.template.organizer.checklist.sentence": {"text": "A <0>shared checklist</0> we can update together.", "description": "Shared checklist starter in the project creator."},
+  "firstSession.template.organizer.checklist.name": {"text": "Shared Checklist", "description": "Shared checklist starter in the project creator."},
+  "firstSession.template.organizer.checklist.description": {"text": "Add items and check them off together.", "description": "Shared checklist starter in the project creator."},
   "firstSession.template.organizer.title": {
     "text": "An organizer",
     "description": "Title of one of three examples of what a group can make (an organizer), in the list on the signed-out welcome page."

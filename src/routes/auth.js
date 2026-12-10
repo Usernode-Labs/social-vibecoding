@@ -1142,6 +1142,7 @@ function authRoutes(config) {
         // dialog. A null used/remaining value means the count query was not
         // available, never a fabricated zero.
         canCreateApps: allowance.canCreateApps,
+        tablesChecklistPilot: require('../framework2/pilot').canCreate(req.user),
         appCreationQuota: allowance.quota,
         appQuotaRequestedAt: allowance.requestedAt,
         // QA 2026-09-24 Q33b: the server-wide MAX_APPS cap as this viewer

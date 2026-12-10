@@ -124,14 +124,17 @@ async function underNameLock(pool, { dbName, appId }, step) {
 // that failed. `skip` names steps already done (a retry). The two steps that
 // drop by NAME run under the name lock; files are keyed by the app id, which
 // is never reused.
-async function purgeData(pool, config, { appId, dbName }, { skip = [] } = {}) {
+// `framework: 2`: a new-framework app's database, dropped with its four roles
+// besides its owner (db-manager.dropDatabase).
+async function purgeData(pool, config, { appId, dbName, framework = 1 }, { skip = [] } = {}) {
   const dbManager = require('./db-manager');
   const result = {};
 
   if (!skip.includes('database')) {
     try {
       // strict: a failed drop is reported, not swallowed, so it is recorded.
-      await underNameLock(pool, { dbName, appId }, () => dbManager.dropDatabase(dbName, { strict: true }));
+      await underNameLock(pool, { dbName, appId }, () => dbManager.dropDatabase(dbName,
+        framework === 2 ? { strict: true, framework: 2 } : { strict: true }));
       result.database = true;
       await markStep(pool, appId, 'database');
     } catch (err) {

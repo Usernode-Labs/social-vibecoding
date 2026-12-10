@@ -166,7 +166,7 @@ test('the spec is told to draw the main screen first and save it; the command on
   assert.doesNotMatch(script, /curl|wget|git /, 'nothing is sent from it');
   assert.equal(fs.statSync(path.join(ROOT, 'worker/usernode-screen')).mode & 0o111, 0o111, 'executable');
   const dockerfile = read('worker/Dockerfile');
-  assert.match(dockerfile, /COPY usernode-screen \/usr\/local\/bin\/usernode-screen/);
+  assert.match(dockerfile, /COPY worker\/usernode-screen \/usr\/local\/bin\/usernode-screen/);
   assert.match(dockerfile, /\/usr\/local\/bin\/usernode-screen \\/);
 });
 

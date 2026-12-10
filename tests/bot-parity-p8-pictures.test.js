@@ -357,7 +357,7 @@ test('a build makes pictures with usernode-image, which the contract names and t
   assert.match(contract, /`usernode-image "<what it shows>" --out\n {2}<path>\.png` makes one, paid from this build's allowance/);
   assert.match(contract, /`usernode-image --from <link> --out <path>`\n {2}saves one a request links\./);
   const docker = read('worker/Dockerfile');
-  assert.match(docker, /COPY usernode-image \/usr\/local\/bin\/usernode-image/);
+  assert.match(docker, /COPY worker\/usernode-image \/usr\/local\/bin\/usernode-image/);
   assert.match(docker, /\/usr\/local\/bin\/usernode-image \\/);
   const cli = read('worker/usernode-image');
   assert.match(cli, /^#!\/usr\/bin\/env node/);

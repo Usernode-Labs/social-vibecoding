@@ -392,8 +392,8 @@ test('Codex: a first version\'s build has no visible_changes server, and the con
 
 test('the image carries the bridge and its secret-free config', () => {
   const dockerfile = fs.readFileSync(path.join(ROOT, 'worker', 'Dockerfile'), 'utf8');
-  assert.match(dockerfile, /COPY homeroom-read-mcp\.js \/usr\/local\/bin\/homeroom-read-mcp\.js/);
-  assert.match(dockerfile, /COPY homeroom-mcp\.json \/usr\/local\/share\/usernode\/homeroom-mcp\.json/);
+  assert.match(dockerfile, /COPY worker\/homeroom-read-mcp\.js \/usr\/local\/bin\/homeroom-read-mcp\.js/);
+  assert.match(dockerfile, /COPY worker\/homeroom-mcp\.json \/usr\/local\/share\/usernode\/homeroom-mcp\.json/);
   assert.match(dockerfile, /\/usr\/local\/bin\/homeroom-read-mcp\.js \\\n/);
   const config = JSON.parse(fs.readFileSync(path.join(ROOT, 'worker', 'homeroom-mcp.json'), 'utf8'));
   assert.deepEqual(config, { mcpServers: { homeroom: { command: 'node', args: ['/usr/local/bin/homeroom-read-mcp.js'] } } });

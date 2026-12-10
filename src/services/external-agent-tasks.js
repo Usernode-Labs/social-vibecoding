@@ -652,7 +652,7 @@ function buildWorkOrder({
   appName, appSlug, upstreamUrl, upstreamSlug, forkUrl, forkCloneUrl, forkRepo,
   forkPageUrl, forkStatus, branch, baseSha, issueNumber, issueNumbers, brief, webPath,
   taskId, agentLabelText, platformRules, targetProposal, startedFromWalkthrough, specs = [],
-  patchUpload = null, gitHost = null,
+  patchUpload = null, gitHost = null, framework = 1,
 }) {
   // An app on Homeroom's own git host (gitHostRepoFor): cloned from there,
   // handed in as a patch, no fork anywhere. The fork-shaped sections below
@@ -1945,7 +1945,7 @@ function buildWorkOrder({
   // background guidance, never the base SHA, the push commands or the task
   // id, all of which are above.
   if (platformRules) {
-    lines.push('', ...hostedAssetWarning(webPath), '', 'PLATFORM RULES', platformRules);
+    lines.push('', ...hostedAssetWarning(webPath, framework), '', 'PLATFORM RULES', platformRules);
   }
   return lines.join('\n');
 }
@@ -1979,7 +1979,7 @@ function platformOriginFrom(webPath) {
   return domain ? `https://${domain}` : null;
 }
 
-function hostedAssetWarning(webPath) {
+function hostedAssetWarning(webPath, framework = 1) {
   const origin = platformOriginFrom(webPath);
   const lines = [
     'ABOUT THE APP\'S HOSTED ASSETS (read before you "fix" the styling)',
@@ -2003,7 +2003,7 @@ function hostedAssetWarning(webPath) {
   ];
   if (origin) {
     lines.push(
-      `The full, always-current platform conventions live at ${origin}/claude.md if`,
+      `The full, always-current platform conventions live at ${origin}/claude.md${framework === 2 ? '?framework=2' : ''} if`,
       'you can reach it. The PLATFORM RULES below are the offline excerpt.'
     );
   }
@@ -2765,7 +2765,10 @@ function renderPreparedTask({
     // work — so the badge does not depend on whatever client name the
     // submitting session happens to register.
     agentLabelText: agent,
-    platformRules: workOrderEssentials(prompts),
+    platformRules: workOrderEssentials(prompts, app),
+    // App framework v2: an app made on the new framework reads its own
+    // conventions (src/framework2/conventions.md).
+    framework: app && Number(app.framework) === 2 ? 2 : 1,
     targetProposal: targetProposal || null,
     // A job the browser walkthrough prepared carries `usernode-web:<agent>`
     // as its client id; everything else is a chat assistant's connector.
@@ -2819,10 +2822,12 @@ function renderPreparedTask({
 // caller can omit it (and so tests can pin the work order without reading
 // a 2,400-line markdown file). Never fatal: an appendix that cannot be read
 // costs background guidance, nothing load-bearing.
-function workOrderEssentials(prompts) {
+// An app made on the new framework (apps.framework = 2) gets its own
+// conventions' excerpt (prompts.js hands it over).
+function workOrderEssentials(prompts, app = null) {
   if (!prompts || typeof prompts.getWorkOrderEssentials !== 'function') return '';
   try {
-    return prompts.getWorkOrderEssentials() || '';
+    return (app && Number(app.framework) === 2 ? prompts.getWorkOrderEssentials(app) : prompts.getWorkOrderEssentials()) || '';
   } catch (err) {
     log.warn('external-agent-tasks', 'work-order essentials unavailable', { err: err.message });
     return '';

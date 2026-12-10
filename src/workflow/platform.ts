@@ -23,6 +23,8 @@ import type { Target as BuildTarget } from './bot-build/machine.ts';
 import { botBuildServices } from './bot-build/services.ts';
 import { MACHINE as DELIVERY, appDelivery, appKey } from './app-delivery/machine.ts';
 import { appDeliveryServices } from './app-delivery/services.ts';
+import { framework2Release } from './framework2-release/machine.ts';
+import { framework2ReleaseServices } from './framework2-release/services.ts';
 import { MACHINE as CREATION, appCreation, creationKey } from './app-creation/machine.ts';
 import { appCreationServices } from './app-creation/services.ts';
 import { bootRelease } from './release/boot.ts';
@@ -282,11 +284,13 @@ export async function startWorkflow(config: any, opts: { loops: boolean; preview
   const turns = turnMachine();
   const machines = [machine, merges, builds, deliveries, creations, previews, shotRuns, proposals, queues, campaigns, botChanges, voices, dms, checks, requests, lane, bench, trials, turns, releases, clocks, workerRelease(), workerStop(), workerInterrupt(), platformOperation(),
     // Homeroom bot parity, P3 and P9.
-    botLook(), botInvestigation()];
+    botLook(), botInvestigation(),
+    // A new-framework app's releases, production's and its previews'.
+    framework2Release()];
   knownEvents = new Map(machines.map((m) => [m.name, { types: new Set(m.events.keys()), web: m.web }]));
   const services = {
     ...governanceServices(deps), ...mergeFollowupsServices(deps), ...botBuildServices(deps),
-    ...appDeliveryServices(deps), ...appCreationServices(deps), ...previewServices(deps), ...shotsServices(deps), ...proposalServices(deps),
+    ...appDeliveryServices(deps), ...framework2ReleaseServices(deps), ...appCreationServices(deps), ...previewServices(deps), ...shotsServices(deps), ...proposalServices(deps),
     ...campaignServices(deps), ...botChangeServices(deps), ...botVoiceServices(deps), ...botDmServices(deps),
     ...mainCheckServices(deps), ...botRequestServices(deps), ...botLaneServices(deps), ...benchLaneServices({ config, pool: appPool }),
     ...shotsEvalServices({ config, pool: appPool }),

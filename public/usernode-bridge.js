@@ -7524,6 +7524,449 @@
   })();
   /* __USERNODE_GUEST_END__ */
 
+  // ── Apps made on the new framework: the API version and the SDK ───────
+  //
+  // Framework v2, step 2 (app-reviews/STEP2-FRONTEND-DESIGN.md A4,
+  // STEP2-BACKEND-DESIGN.md B9). Only on a page whose build stamped
+  // <meta name="usernode-api-version" content="N">: on any other page this
+  // block reads that one tag and stops, so nothing here runs for an older app.
+  //
+  //   1. Every request the page makes to its own API (same origin, under
+  //      /_homeroom/), by fetch or XMLHttpRequest, whatever form its headers
+  //      take, carries X-Usernode-Api-Version: N, unless it names one itself.
+  //      Always on: in Homeroom's frame, in the phone app and at the app's
+  //      own address alike (the guests' wrapper above only reads answers,
+  //      and only at the top).
+  //   2. A 426 to one of them means the release no longer serves this page's
+  //      API (the app gate answers it). The page reloads ONCE: the page is
+  //      fetched again past the cache first (`cache: "reload"`), so a copy
+  //      kept for offline use is not what comes back, and a reload of the
+  //      same page within a minute is not made again, so a page that is
+  //      still too old after it stays put rather than loop. With no session
+  //      storage to record that in, it does not reload at all.
+  //   3. `window.homeroom`, the SDK: a table's list, get, count, create,
+  //      update, remove and live; a named function's call; who is asking
+  //      (`me`). Each write is named once (X-Homeroom-Op) and sent again
+  //      with that name when the network loses it (three times over about
+  //      30 s); a 503 with Retry-After is waited out; every refusal is
+  //      thrown as a HomeroomError with its status, code and field. The
+  //      frame's token rides on every call, the live stream's too. One live
+  //      stream per page: each kept list is read again after a change (at
+  //      most once per change, a few changes making one read) and every time
+  //      the stream opens, after a random wait of up to 3 s.
+  //
+  // account_required is the guests' sheet's, as for any request the page
+  // makes; join_required is thrown, and announced on the window as
+  // `homeroom:join-required` for the page (or a later Join sheet) to answer.
+  /* __USERNODE_HOMEROOM_SDK_BEGIN__ */
+  (function () {
+    var VERSION_HEADER = "X-Usernode-Api-Version";
+    var apiVersion = null;
+    try {
+      var meta = document.querySelector('meta[name="usernode-api-version"]');
+      var stamped = meta ? String(meta.getAttribute("content") || "").trim() : "";
+      if (/^[1-9][0-9]{0,9}$/.test(stamped) && Number(stamped) <= 2147483647) apiVersion = stamped;
+    } catch (_) { apiVersion = null; }
+    if (!apiVersion) return;
+    if (window.__usernodeHomeroomSdk) return;
+    window.__usernodeHomeroomSdk = true;
+
+    var API_PREFIX = "/_homeroom/";
+    var V1 = "/_homeroom/v1";
+    var origin;
+    try { origin = location.origin; } catch (_) { return; }
+    // The frame's token, as the page was opened with it (the offline block
+    // above has already moved an `un-token` into the query).
+    var token = null;
+    try { token = new URLSearchParams(location.search).get("token") || null; } catch (_) { token = null; }
+
+    function ownApi(raw) {
+      try {
+        var u = new URL(String(raw), location.href);
+        return u.origin === origin && u.pathname.indexOf(API_PREFIX) === 0;
+      } catch (_) { return false; }
+    }
+
+    // ── 2. One guarded reload ──────────────────────────────────────────
+    var RELOAD_KEY = "usernode:api-reload";
+    var RELOAD_GUARD_MS = 60 * 1000;
+    var reloading = false;
+    var plainFetch = typeof window.fetch === "function" ? window.fetch : null;
+    function reloadOnce() {
+      if (reloading) return false;
+      var store = null;
+      try { store = window.sessionStorage || null; } catch (_) { store = null; }
+      if (!store) return false;
+      var page = String(location.href).split("#")[0];
+      try {
+        var last = JSON.parse(store.getItem(RELOAD_KEY));
+        if (last && last.page === page && typeof last.at === "number" && Date.now() - last.at < RELOAD_GUARD_MS) return false;
+        store.setItem(RELOAD_KEY, JSON.stringify({ page: page, at: Date.now() }));
+      } catch (_) { return false; }
+      reloading = true;
+      var go = function () { try { location.reload(); } catch (_) { /* gone */ } };
+      try {
+        if (!plainFetch) { go(); return true; }
+        Promise.resolve(plainFetch.call(window, page, { cache: "reload", credentials: "same-origin" })).then(go, go);
+      } catch (_) { go(); }
+      return true;
+    }
+
+    // ── 1. The API version on every API request ────────────────────────
+    if (plainFetch) {
+      window.fetch = function (input, init) {
+        var args = arguments;
+        var api = false;
+        try {
+          var url = input && typeof input === "object" && "url" in input ? input.url : input;
+          if (ownApi(url) && typeof Headers === "function") {
+            var given = init && init.headers != null ? init.headers
+              : (input && typeof input === "object" && input.headers) || undefined;
+            var headers = new Headers(given);
+            if (!headers.has(VERSION_HEADER)) headers.set(VERSION_HEADER, apiVersion);
+            var next = {};
+            if (init) for (var k in init) next[k] = init[k];
+            next.headers = headers;
+            args = [input, next];
+            api = true;
+          }
+        } catch (_) { args = arguments; api = false; }
+        var result = plainFetch.apply(this, args);
+        if (!api || !result || typeof result.then !== "function") return result;
+        return result.then(function (res) {
+          if (res && res.status === 426) reloadOnce();
+          return res;
+        });
+      };
+    }
+    if (typeof window.XMLHttpRequest === "function" && window.XMLHttpRequest.prototype) {
+      var xproto = window.XMLHttpRequest.prototype;
+      var xopen = xproto.open;
+      var xset = xproto.setRequestHeader;
+      var xsend = xproto.send;
+      xproto.open = function (method, url) {
+        try {
+          this.__unApi = ownApi(url);
+          this.__unVersioned = false;
+        } catch (_) { this.__unApi = false; }
+        return xopen.apply(this, arguments);
+      };
+      xproto.setRequestHeader = function (name) {
+        try {
+          if (this.__unApi && String(name).toLowerCase() === VERSION_HEADER.toLowerCase()) this.__unVersioned = true;
+        } catch (_) { /* untouched */ }
+        return xset.apply(this, arguments);
+      };
+      xproto.send = function () {
+        try {
+          if (this.__unApi) {
+            if (!this.__unVersioned) {
+              xset.call(this, VERSION_HEADER, apiVersion);
+              this.__unVersioned = true;
+            }
+            if (!this.__unReloadWatch) {
+              this.__unReloadWatch = true;
+              var xhr = this;
+              xhr.addEventListener("loadend", function () { if (xhr.status === 426) reloadOnce(); });
+            }
+          }
+        } catch (_) { /* untouched */ }
+        return xsend.apply(this, arguments);
+      };
+    }
+
+    // ── 3. The SDK ─────────────────────────────────────────────────────
+    function HomeroomError(message, status, code, field, columns) {
+      this.name = "HomeroomError";
+      this.message = String(message || code || "Request failed");
+      this.status = status;
+      this.code = code || null;
+      this.field = field || null;
+      // A unique rule's columns, on a 409 conflict.
+      this.columns = Array.isArray(columns) ? columns.slice() : null;
+      try { this.stack = new Error(this.message).stack; } catch (_) { /* no stack */ }
+    }
+    HomeroomError.prototype = Object.create(Error.prototype);
+    HomeroomError.prototype.constructor = HomeroomError;
+
+    // A request the network lost is sent again after these waits, with its
+    // name if it writes: the service answers a repeat with the first answer.
+    var RETRY_WAITS_MS = [2000, 8000, 20000];
+    var RETRY_AFTER_MAX_MS = 30000;
+
+    function wait(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
+
+    function newOp() {
+      try { if (window.crypto && typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID(); } catch (_) { /* below */ }
+      var b = new Uint8Array(16);
+      try { window.crypto.getRandomValues(b); } catch (_) { for (var i = 0; i < 16; i++) b[i] = Math.floor(Math.random() * 256); }
+      b[6] = (b[6] & 0x0f) | 0x40;
+      b[8] = (b[8] & 0x3f) | 0x80;
+      var h = Array.prototype.map.call(b, function (x) { return (x < 16 ? "0" : "") + x.toString(16); }).join("");
+      return h.slice(0, 8) + "-" + h.slice(8, 12) + "-" + h.slice(12, 16) + "-" + h.slice(16, 20) + "-" + h.slice(20);
+    }
+
+    function announceJoin(err) {
+      try { window.dispatchEvent(new CustomEvent("homeroom:join-required", { detail: { status: err.status, code: err.code } })); } catch (_) { /* no events */ }
+    }
+
+    function errorOf(status, body) {
+      var e = body && body.error;
+      // The gate's own refusals say `{ error: "account_required" }`.
+      if (typeof e === "string") return new HomeroomError((body && body.message) || e, status, e, null);
+      if (e && typeof e === "object") return new HomeroomError(e.message || e.code, status, e.code || null, e.field || null, e.columns);
+      return new HomeroomError("Request failed (" + status + ")", status, "http_" + status, null);
+    }
+
+    function retryAfterMs(res) {
+      var raw = null;
+      try { raw = res.headers && res.headers.get && res.headers.get("retry-after"); } catch (_) { raw = null; }
+      var s = Number(raw);
+      if (!raw || !isFinite(s) || s < 0) return null;
+      return Math.min(s * 1000, RETRY_AFTER_MAX_MS);
+    }
+
+    // One call of the API: `path` under /_homeroom/v1, a body for a write.
+    function request(method, path, body) {
+      var op = method !== "GET" ? newOp() : null;
+      var payload = body === undefined ? undefined : JSON.stringify(body);
+      var tries = 0;
+      function once() {
+        var headers = { accept: "application/json" };
+        if (token) headers["x-usernode-token"] = token;
+        if (op) headers["x-homeroom-op"] = op;
+        var init = { method: method, headers: headers, credentials: "same-origin", cache: "no-store" };
+        if (payload !== undefined) {
+          headers["content-type"] = "application/json";
+          init.body = payload;
+        }
+        return window.fetch(V1 + path, init).then(function (res) {
+          if (res.ok) return res.status === 204 ? null : res.json();
+          var after = res.status === 503 ? retryAfterMs(res) : null;
+          if (after != null && tries < RETRY_WAITS_MS.length) {
+            tries++;
+            return wait(after).then(once);
+          }
+          return Promise.resolve().then(function () { return res.json(); }).catch(function () { return null; }).then(function (parsed) {
+            var err = errorOf(res.status, parsed);
+            if (err.code === "join_required") announceJoin(err);
+            throw err;
+          });
+        }, function (failure) {
+          // Lost on the way (no answer at all): the same request again, under
+          // the same name, so a write the service did receive is not made twice.
+          if (tries < RETRY_WAITS_MS.length) {
+            var ms = RETRY_WAITS_MS[tries];
+            tries++;
+            return wait(ms).then(once);
+          }
+          throw new HomeroomError((failure && failure.message) || "Network error", 0, "network", null);
+        });
+      }
+      return once();
+    }
+
+    function filterText(v) {
+      if (v instanceof Date) return v.toISOString();
+      if (typeof v === "boolean") return v ? "true" : "false";
+      return String(v);
+    }
+    var OPS = { eq: 1, ne: 1, lt: 1, lte: 1, gt: 1, gte: 1, "in": 1, "null": 1 };
+    // `{ where, order, limit, cursor, select, mine }` as B4's query: each
+    // condition `col.op.value`, an `in` list as JSON, a null as `col.null.true`.
+    function listQuery(opts) {
+      var q = new URLSearchParams();
+      opts = opts || {};
+      var where = opts.where || {};
+      Object.keys(where).forEach(function (col) {
+        var v = where[col];
+        if (v === null) { q.append("where", col + ".null.true"); return; }
+        if (Array.isArray(v)) { q.append("where", col + ".in." + JSON.stringify(v)); return; }
+        if (v && typeof v === "object" && !(v instanceof Date)) {
+          Object.keys(v).forEach(function (op) {
+            if (!OPS[op]) throw new HomeroomError("Unknown filter " + op + " on " + col, 400, "bad_request", col);
+            if (op === "in") q.append("where", col + ".in." + JSON.stringify(v[op]));
+            else if (op === "null") q.append("where", col + ".null." + (v[op] ? "true" : "false"));
+            else q.append("where", col + "." + op + "." + filterText(v[op]));
+          });
+          return;
+        }
+        q.append("where", col + ".eq." + filterText(v));
+      });
+      if (opts.order) q.set("order", Array.isArray(opts.order) ? opts.order.join(",") : String(opts.order));
+      if (opts.limit != null) q.set("limit", String(opts.limit));
+      // The page after another: the `next` a list answered.
+      if (opts.cursor) q.set("cursor", String(opts.cursor));
+      if (opts.select) q.set("select", Array.isArray(opts.select) ? opts.select.join(",") : String(opts.select));
+      if (opts.mine) q.set("mine", "1");
+      var s = q.toString();
+      return s ? "?" + s : "";
+    }
+
+    // ── Live lists: one stream per page ──
+    var LIVE_DEBOUNCE_MS = 100;
+    var OPEN_JITTER_MS = 3000;
+    var lives = [];
+    var stream = null;
+    var reconnect = null;
+    var failures = 0;
+
+    function schedule(entry, ms) {
+      if (entry.stopped || entry.timer) return;
+      entry.timer = setTimeout(function () { entry.timer = null; runLive(entry); }, ms);
+    }
+    function runLive(entry) {
+      if (entry.stopped) return;
+      if (entry.running) { entry.again = true; return; }
+      entry.running = true;
+      entry.table.list(entry.opts).then(function (page) {
+        if (!entry.stopped) entry.cb(page.rows, page);
+      }, function (err) {
+        if (!entry.stopped && typeof entry.onError === "function") entry.onError(err);
+      }).then(function () {
+        entry.running = false;
+        if (entry.again) { entry.again = false; schedule(entry, LIVE_DEBOUNCE_MS); }
+      });
+    }
+    function openStream() {
+      if (stream || !lives.length) return;
+      var ctrl = typeof AbortController === "function" ? new AbortController() : null;
+      var s = { ctrl: ctrl, closed: false, retry: 3000, reader: null };
+      stream = s;
+      var headers = { accept: "text/event-stream" };
+      if (token) headers["x-usernode-token"] = token;
+      var init = { method: "GET", headers: headers, credentials: "same-origin", cache: "no-store" };
+      if (ctrl) init.signal = ctrl.signal;
+      function ended() {
+        if (s.closed) return;
+        if (stream === s) stream = null;
+        if (!lives.length) return;
+        var ms = Math.min(s.retry * Math.pow(2, Math.min(failures, 4)), 30000);
+        failures++;
+        reconnect = setTimeout(function () { reconnect = null; openStream(); }, ms);
+      }
+      window.fetch(V1 + "/live", init).then(function (res) {
+        if (s.closed) return null;
+        if (!res.ok || !res.body || typeof res.body.getReader !== "function") throw new Error("live " + res.status);
+        failures = 0;
+        // Opened: whatever changed while it was not, each list reads again,
+        // after a random wait so a platform release does not bring every
+        // page's reads at once.
+        lives.forEach(function (entry) { schedule(entry, Math.floor(Math.random() * OPEN_JITTER_MS)); });
+        var reader = res.body.getReader();
+        s.reader = reader;
+        var decoder = new TextDecoder();
+        var buffer = "";
+        function pump() {
+          return reader.read().then(function (r) {
+            if (r.done || s.closed) return null;
+            buffer += decoder.decode(r.value, { stream: true });
+            var blocks = buffer.split(/\r?\n\r?\n/);
+            buffer = blocks.pop();
+            blocks.forEach(function (block) {
+              var event = "message";
+              block.split(/\r?\n/).forEach(function (line) {
+                if (line.indexOf("event:") === 0) event = line.slice(6).trim();
+                else if (line.indexOf("retry:") === 0) {
+                  var n = Number(line.slice(6).trim());
+                  if (isFinite(n) && n >= 1000 && n <= 60000) s.retry = n;
+                }
+              });
+              if (event === "change") lives.forEach(function (entry) { schedule(entry, LIVE_DEBOUNCE_MS); });
+            });
+            return pump();
+          });
+        }
+        return pump();
+      }).then(ended, ended);
+    }
+    function closeStream() {
+      if (reconnect) { clearTimeout(reconnect); reconnect = null; }
+      if (!stream) return;
+      var s = stream;
+      stream = null;
+      s.closed = true;
+      try { if (s.ctrl) s.ctrl.abort(); } catch (_) { /* gone */ }
+      try { if (s.reader) s.reader.cancel(); } catch (_) { /* gone */ }
+    }
+
+    function table(name) {
+      if (typeof name !== "string" || !name) throw new HomeroomError("A table is named", 400, "bad_request", null);
+      var base = "/t/" + encodeURIComponent(name);
+      var t = {
+        list: function (opts) {
+          return request("GET", base + listQuery(opts)).then(function (body) {
+            return { rows: (body && body.rows) || [], next: (body && body.next) || null };
+          });
+        },
+        get: function (id) {
+          return request("GET", base + "/" + encodeURIComponent(id)).catch(function (err) {
+            if (err && err.status === 404) return null;
+            throw err;
+          });
+        },
+        // `{ count, more }`: counted up to 10,000, `more` past it.
+        count: function (opts) {
+          return request("GET", base + "/count" + listQuery(opts)).then(function (body) {
+            return { count: (body && body.count) || 0, more: !!(body && body.more) };
+          });
+        },
+        create: function (rowOrRows) {
+          return request("POST", base, rowOrRows).then(function (body) {
+            if (body && Array.isArray(body.rows)) return Array.isArray(rowOrRows) ? body.rows : body.rows[0];
+            return body;
+          });
+        },
+        update: function (id, changes) {
+          return request("PATCH", base + "/" + encodeURIComponent(id), changes);
+        },
+        remove: function (id) {
+          return request("DELETE", base + "/" + encodeURIComponent(id));
+        },
+        // Draws `cb(rows)` now and after every change; `stop()` ends it.
+        live: function (opts, cb, onError) {
+          if (typeof opts === "function") { onError = cb; cb = opts; opts = {}; }
+          if (typeof cb !== "function") throw new HomeroomError("live needs a function to draw with", 400, "bad_request", null);
+          var entry = { table: t, opts: opts || {}, cb: cb, onError: onError, timer: null, running: false, again: false, stopped: false };
+          lives.push(entry);
+          schedule(entry, 0);
+          openStream();
+          return function stop() {
+            entry.stopped = true;
+            if (entry.timer) { clearTimeout(entry.timer); entry.timer = null; }
+            var i = lives.indexOf(entry);
+            if (i !== -1) lives.splice(i, 1);
+            if (!lives.length) closeStream();
+          };
+        },
+      };
+      return t;
+    }
+
+    var mePromise = null;
+    window.homeroom = {
+      apiVersion: Number(apiVersion),
+      HomeroomError: HomeroomError,
+      table: table,
+      call: function (name, input) {
+        if (typeof name !== "string" || !name) return Promise.reject(new HomeroomError("A function is named", 400, "bad_request", null));
+        // The function's own return value, as it returned it (contract section 9).
+        return request("POST", "/f/" + encodeURIComponent(name), input === undefined ? {} : input);
+      },
+      // Who is asking, read once a page: { id, username, role } or null.
+      me: function () {
+        if (!mePromise) {
+          mePromise = request("GET", "/me").then(function (body) {
+            return body && typeof body === "object" && body.id != null ? body : null;
+          });
+          mePromise.catch(function () { mePromise = null; });
+        }
+        return mePromise;
+      },
+    };
+  })();
+  /* __USERNODE_HOMEROOM_SDK_END__ */
+
   // #2902: the shell keeps the last few apps loaded in hidden frames so that
   // coming back to one shows it exactly as it was left. A hidden app must not
   // keep playing into the room, so on `hidden` this pauses every <audio> and

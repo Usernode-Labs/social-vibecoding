@@ -230,7 +230,7 @@ test('a Playwright version whose code moved fails the image build instead of sav
 test('the worker image patches the tool right after installing it, and verifies the density after', () => {
   const dockerfile = fs.readFileSync(path.join(root, 'worker', 'Dockerfile'), 'utf8');
   const install = dockerfile.indexOf('npm install -g @playwright/mcp@${PLAYWRIGHT_MCP_VERSION}');
-  const copy = dockerfile.indexOf('COPY patch-playwright-mcp.js /usr/local/bin/patch-playwright-mcp.js');
+  const copy = dockerfile.indexOf('COPY worker/patch-playwright-mcp.js /usr/local/bin/patch-playwright-mcp.js');
   const patch = dockerfile.indexOf('RUN node /usr/local/bin/patch-playwright-mcp.js');
   const verify = dockerfile.indexOf('RUN node /usr/local/bin/verify-shots-browser-mcp.js');
   assert.ok(install >= 0 && install < copy && copy < patch && patch < verify, 'install, patch, then verify');

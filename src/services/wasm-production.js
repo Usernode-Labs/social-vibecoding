@@ -98,7 +98,12 @@ const PASS_VERSION = 1;
 // (WASM_REQUEST_TIMEOUT_MS), and the data service checks the pass at every
 // query, so one saving a long AI answer must still hold. A pass is bound to
 // one app database whatever its age.
-const PASS_TTL_S = new Map([['req', 300], ['setup', 300]]);
+// The new framework's scopes beside them, as the previews sign them
+// (wasm-previews.js, app-reviews/STEP2-BUILD-CONTRACT.md section 2).
+const PASS_TTL_S = new Map([
+  ['req', 300], ['setup', 300],
+  ['tables', 60], ['fn', 300], ['watch', 1800], ['erase', 300], ['migrate', 600],
+]);
 // An app's production database (db-manager.appDbName), short enough for its
 // `<db>_wasm` login and `<db>_owner` role: never a name the preview side
 // builds. The runner and the data service hold the same rule
@@ -276,16 +281,18 @@ function runnerToken() {
  * setup ('setup'): the app, its module, its production database, and who
  * is signed in. No preview (`ses` 0).
  */
-function signPass({ appId, moduleHash, db, userId = null, scope = 'req', env = null }, { now = Date.now() } = {}) {
+function signPass({
+  appId, moduleHash = null, db, userId = null, scope = 'req', env = null,
+  username = null, role = null, declHash = null,
+}, { now = Date.now() } = {}) {
   if (!PASS_TTL_S.has(scope)) throw new Error(`Unknown pass scope ${scope}`);
-  if (!MODULE_RE.test(String(moduleHash || ''))) throw new Error('A pass names its module by its SHA-256');
+  if ((scope === 'req' || scope === 'setup' || scope === 'fn') && !MODULE_RE.test(String(moduleHash || ''))) {
+    throw new Error('A pass names its module by its SHA-256');
+  }
   if (!isProductionDb(db)) throw new Error("A production pass names an app's production database");
-  const claims = {
-    v: PASS_VERSION, app: Number(appId), ses: 0, mod: moduleHash, db,
-    user: userId == null ? null : Number(userId), scope,
-    exp: Math.floor(now / 1000) + PASS_TTL_S.get(scope),
-    ...(env && Object.keys(env).length ? { env } : {}),
-  };
+  const claims = previews.passClaims({
+    appId, ses: 0, moduleHash, db, userId, scope, env, username, role, declHash,
+  }, { now, ttl: PASS_TTL_S });
   const body = Buffer.from(JSON.stringify(claims)).toString('base64url');
   const sig = crypto.sign(null, Buffer.from(body), passKey()).toString('base64url');
   return `${body}.${sig}`;

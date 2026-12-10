@@ -790,6 +790,10 @@ test('on: nothing is repointed until the gate is up and ready', async (t) => {
   kubernetes._resetAppGateForTest();
   const saved = process.env.PLATFORM_INTERNAL_URL;
   process.env.PLATFORM_INTERNAL_URL = 'http://platform.internal:3000';
+  const savedFrontend = process.env.GATE_FRONTEND_URL;
+  const frontendUrl = 'http://custom-frontend.platform.svc.cluster.test:3000';
+  process.env.GATE_FRONTEND_URL = frontendUrl;
+  t.after(() => { if (savedFrontend === undefined) delete process.env.GATE_FRONTEND_URL; else process.env.GATE_FRONTEND_URL = savedFrontend; });
   t.after(() => { if (saved === undefined) delete process.env.PLATFORM_INTERNAL_URL; else process.env.PLATFORM_INTERNAL_URL = saved; });
   const direct = {
     metadata: { name: 'sv-app-1-a', labels: { 'app.kubernetes.io/managed-by': 'social-vibecoding-runtime' } },
@@ -808,7 +812,13 @@ test('on: nothing is repointed until the gate is up and ready', async (t) => {
         if (!ready) notFound();
         return { metadata: { generation: 1 }, spec: { replicas: 2 }, status: { observedGeneration: 1, updatedReplicas: 2, replicas: 2, readyReplicas: 2, availableReplicas: 2 } };
       },
-      createNamespacedDeployment: async ({ body }) => { created.push(body.kind); ready = true; return body; },
+      createNamespacedDeployment: async ({ body }) => {
+        const gate = body.spec.template.spec.containers[0];
+        assert.deepEqual(gate.env.find(e => e.name === 'GATE_FRONTEND_URL'), { name: 'GATE_FRONTEND_URL', value: frontendUrl });
+        created.push(body.kind);
+        ready = true;
+        return body;
+      },
     },
   });
   const r = await kubernetes.reconcileAppGateIngresses({

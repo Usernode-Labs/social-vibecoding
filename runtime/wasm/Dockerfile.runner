@@ -36,11 +36,13 @@ COPY Cargo.toml Cargo.lock ./
 COPY common/Cargo.toml common/Cargo.toml
 COPY runner/Cargo.toml runner/Cargo.toml
 COPY dsvc/Cargo.toml dsvc/Cargo.toml
+COPY tables/Cargo.toml tables/Cargo.toml
 RUN --mount=type=cache,id=wasm-cargo-registry,target=/usr/local/cargo/registry \
-    mkdir -p common/src runner/src dsvc/src \
+    mkdir -p common/src runner/src dsvc/src tables/src \
  && touch common/src/lib.rs \
  && echo 'fn main() {}' > runner/src/main.rs \
  && echo 'fn main() {}' > dsvc/src/main.rs \
+ && touch tables/src/lib.rs \
  && cargo auditable build --release --locked -p wasm-runner \
  && cargo clean --release --locked -p wasm-common -p wasm-runner -p wasm-data \
  && rm -rf common/src runner/src dsvc/src

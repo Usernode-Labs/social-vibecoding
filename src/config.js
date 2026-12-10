@@ -704,6 +704,8 @@ function load() {
       // the RuntimeClass the runners' microVMs use, and how many runners.
       wasmRunnerImage: process.env.KUBERNETES_WASM_RUNNER_IMAGE || '',
       wasmDataImage: process.env.KUBERNETES_WASM_DATA_IMAGE || '',
+      // New-framework apps' table service (runtime/wasm/Dockerfile.tables); none made while unset.
+      wasmTablesImage: process.env.KUBERNETES_WASM_TABLES_IMAGE || '',
       wasmRuntimeClass: process.env.KUBERNETES_WASM_RUNTIME_CLASS || 'kata',
       wasmRunnerReplicas: Math.max(1, parseInt(process.env.KUBERNETES_WASM_RUNNER_REPLICAS || '2', 10) || 2),
       // Production's own runners (services/wasm-production.js), with Wasm in

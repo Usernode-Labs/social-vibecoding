@@ -85,6 +85,7 @@ const validateVisibilityCombo = createOptions.visibilityComboError;
 // reject the known race before creating another async failure row.
 function forkSourceReadinessError(sourceApp) {
   if (!sourceApp) return 'The project this version came from no longer exists.';
+  if (Number(sourceApp.framework) === 2) return 'Making a version of a checklist project is unavailable during the pilot.';
   if (sourceApp.self_hosted) return 'You cannot make your own version of Homeroom itself.';
   if (sourceApp.status === 'creating') {
     return 'This project is still being set up. Try making your own version again once it is ready.';
@@ -1344,7 +1345,11 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
     // Who it is for, who is invited and who approves (communities, stage
     // 3; services/create-options.js). A body with none of them is an older
     // client and keeps today's visibility fields and defaults.
-    const options = createOptions.parseCreateOptions(req.body, { imported: !!repoUrl });
+    const checklist = req.body.template === 'tables-checklist';
+    if (checklist && (!require('../framework2/pilot').canCreate(req.user) || repoUrl)) {
+      return res.status(403).json({ error: 'This checklist starter is unavailable.' });
+    }
+    const options = createOptions.parseCreateOptions(checklist ? { ...req.body, template: 'empty' } : req.body, { imported: !!repoUrl });
     if (options.error) {
       return res.status(400).json({ error: options.error });
     }
@@ -1474,7 +1479,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
       // src/workflow/app-creation/, through the apps_wf_enrol_creation
       // trigger), and its setup reads the rule, the description, the starter
       // and the card owed from the row once this commits.
-      const readyMade = appTemplates.isReadyMade(template);
+      const readyMade = checklist || appTemplates.isReadyMade(template);
       const owesFirstVersion = !readyMade && !!homeroomBotDm.normalizeBrief(req.body.brief);
       // #6632: a described project's first version is the bot building for
       // its maker. With the bot for verified accounts only, an unverified
@@ -1492,7 +1497,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
       // app-templates as before, and linked as an older copy. Never a
       // reason the create fails: without a link it is made as before.
       let originalLink = null;
-      if (readyMade) {
+      if (readyMade && !checklist) {
         try {
           originalLink = await require('../services/originals').linkFor(config, pool, template);
         } catch (err) {
@@ -1522,8 +1527,8 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
         const { rows } = await db.query(
           `WITH new_app AS (
              INSERT INTO apps (name, slug, repo_url, created_by, status,
-                               collab_visibility, view_visibility)
-             VALUES ($1, $2, $3, $4, 'creating', $5, $6)
+                               collab_visibility, view_visibility, framework)
+             VALUES ($1, $2, $3, $4, 'creating', $5, $6, $7)
              RETURNING *
            ), membership AS (
              INSERT INTO app_collaborators (app_id, user_id, status, accepted_at)
@@ -1531,7 +1536,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
              ON CONFLICT (app_id, user_id) DO NOTHING
            )
            SELECT * FROM new_app`,
-          [name.trim(), slug, null, req.user.id, collabVisibility, viewVisibility]
+          [name.trim(), slug, null, req.user.id, collabVisibility, viewVisibility, checklist ? 2 : 1]
         );
 
         appRow = rows[0];
@@ -1960,7 +1965,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
       // banner and the vote picker word themselves by it. `template` is
       // what it started from, for its `exampleChange` below.
       const { rows } = await pool.query(
-        `SELECT ${appAccess.nonSecretAppColumnList()}, template,
+        `SELECT ${appAccess.nonSecretAppColumnList()}, template, framework,
                 ${communities.audienceSql('apps', '(SELECT COUNT(*) FROM community_members m WHERE m.community_id = apps.community_id)')}
                   AS audience
            FROM apps WHERE slug = $1`,
@@ -2127,6 +2132,9 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
       const contributorCount = contributorCounts.get(appRow.id) || 0;
       const appPayload = {
         ...appAccess.stripAppSecrets(appRow),
+        // 2 for an app on the new framework; absent (left out of the JSON)
+        // for every other app, whose answer is unchanged.
+        framework: appAccess.frameworkOf(appRow),
         // `?manifest=summary`: the shell's own reads of an app (the Improve
         // target, AppView) use only the snapshot's description, and the
         // platform's snapshot alone is ~280 KB. Without the flag the whole

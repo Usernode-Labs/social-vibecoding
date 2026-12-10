@@ -81,10 +81,11 @@ function templateOf(row) {
 // (design/sketch.json, its emoji as dapp.json's icon, its tagline as the
 // description it lacks). The same row and card give the same files.
 function starterFiles(row, { repoUrl = null, sketch = null, category = null } = {}) {
-  return getTemplateFiles(row.name, row.slug, null, repoUrl, {
+  const files = getTemplateFiles(row.name, row.slug, null, repoUrl, {
     governance: governanceOf(row), description: descriptionOf(row) || appSketch.taglineOf(sketch),
     template: templateOf(row), sketch, category,
   });
+  return Number(row.framework) === 2 ? require('../framework2/starter').starterFiles(files) : files;
 }
 
 const initMessage = (name) => `Initialize ${name} from Homeroom template`;
@@ -124,6 +125,8 @@ async function setUp(config, pool, appId, ctx) {
     const database = steps.once('database', () => timing.time('database', () => part('database', async () => {
       // Inside a platform preview, which may not make a database itself,
       // production makes it (services/preview-projects-client.js).
+      // The first table release provisions the walled production database.
+      if (Number(row.framework) === 2) return true;
       const { password } = previewProjects.active()
         ? await previewProjects.createDatabase(row)
         : await dbManager.createDatabase(dbManager.appDbName(row.slug));
@@ -175,7 +178,7 @@ async function seedStarter(config, pool, row, sketch, ctx, category = null) {
     // A ready-made made as a version of its original (POST /api/apps wrote
     // the link; services/originals.js sourceFor says what to copy, or that
     // it is made as before).
-    const source = await originals.sourceFor(config, pool, row);
+    const source = Number(row.framework) === 2 ? null : await originals.sourceFor(config, pool, row);
     if (source) return await seedVersion(config, pool, row, sketch, ctx, source, category);
     const botUsername = await github.getBotUsername();
     const made = await repoQueue.withRetries(pool, async () => {
@@ -212,6 +215,7 @@ async function seedStarter(config, pool, row, sketch, ctx, category = null) {
     // layer cache, and a ready-made app's image is built already under its
     // key (services/starter-images.js): both only for this exact commit.
     const key = appTemplates.isReadyMade(template) ? starterImages.contextKey(files, starterImages.buildRecipe(config)) : null;
+    if (Number(row.framework) === 2) return { sha, repoUrl, offer: null };
     return { sha, repoUrl, offer: sha ? { starter: { sha, template, ...(key ? { key } : {}) } } : null };
   } catch (err) {
     // GitHub is enabled but the repository could not be made: the project

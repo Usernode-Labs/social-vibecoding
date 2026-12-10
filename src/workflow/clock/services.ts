@@ -244,6 +244,10 @@ export const JOBS: readonly Job[] = Object.freeze([
     run: (_ctx: WorkContext, { pool }: JobDeps) => legacy('services/ip-retention').purgeExpiredIps(pool),
   },
   {
+    name: 'framework2-kept-retention', everyMs: 24 * HOUR, leaseMs: 30 * MIN,
+    run: (ctx: WorkContext, { pool }: JobDeps) => legacy('framework2/maintenance').expireKept(pool, stopped(ctx)),
+  },
+  {
     // Wallet links read off the chain (services/chain-poller.js): a run
     // every 4 seconds, backing off to a minute while the explorer is down,
     // its cursor the last run's result.

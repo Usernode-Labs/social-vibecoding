@@ -775,6 +775,16 @@
       "id": "user-invalid",
       "sha256": "9f96c62f531528a4ff3715effe297da4dee731d4fa90011e8d7de6ef6bc4af99",
       "schemaSha256": "90433e33507c13249ffbfcf27ffe2b1feb594fa4144d8a771f1dd6a87f63aaef"
+    },
+    {
+      "id": "frontend-releases",
+      "sha256": "3a6cf8a73dd2eed8f7f1303a5ab9e648c02c4c2f7746c9be974216058a2432e9",
+      "schemaSha256": "d27b97f8c7bf01657981d32a0acd090f00fcbe838f85b08d07095136ec3a7293"
+    },
+    {
+      "id": "apps-framework",
+      "sha256": "4754afa4210f99782594f356b1d3a7a00311009af604618f6ca1dbd5c7c7ef27",
+      "schemaSha256": "5dfaa6c3bd4d632c2265226e5bc841610bb5e48bc6894d8de738315ba6389c95"
     }
   ]
 }

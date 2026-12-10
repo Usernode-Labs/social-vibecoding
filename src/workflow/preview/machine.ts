@@ -132,6 +132,10 @@ export interface Data {
   // second failure the sweep leaves the head for a person or a new one: a
   // deterministic build failure cannot pass by being built again.
   buildBroken?: { head: string; line: string; count: number } | null;
+  // An app made on the new framework: each attempt is a release, asked of
+  // framework2-release and answered by it (ReleasePrepared), in place of
+  // the prepare work.
+  framework?: 2;
 }
 
 const STATES = ['idle', 'preparing', 'checking', 'deferred', 'settled', 'failed', 'retiring', 'retired', 'detached'] as const;
@@ -236,6 +240,10 @@ const EVENTS = {
     if (!Number.isInteger(p?.attempt) || p.attempt < 0) throw new Error('attempt must be an attempt number');
     return { attempt: p.attempt as number };
   },
+  // A new-framework app's attempt, released (framework2-release): what its
+  // prepare work would have answered.
+  ReleasePrepared: (p: any) => ({ sessionId: int(p?.sessionId, 'sessionId'), n: int(p?.n, 'n'),
+    result: (p?.result && typeof p.result === 'object' ? p.result : { ok: false, detail: 'No answer' }) as Json }),
 };
 
 // ── Names ───────────────────────────────────────────────────────────────
@@ -412,7 +420,8 @@ function retire(d: Data, a: Attempt, ctx: TransitionContext, deps: Deps, cancell
     entry: { n: a.n, head: a.head, db: a.db, dbs: dbsOf(a), key, ...(cancelled ? { cancelled: true } : {}) },
     work: {
       kind: WORK.retireAttempt, key,
-      input: { sessionId: d.sessionId, appId: d.appId, appSlug: d.appSlug, n: a.n, db: a.db, dbs: dbsOf(a) },
+      input: { sessionId: d.sessionId, appId: d.appId, appSlug: d.appSlug, n: a.n, db: a.db, dbs: dbsOf(a),
+        ...(d.framework === 2 ? { framework: 2 } : {}) },
       ...(cancelled ? { notBefore: new Date(ctx.now.getTime() + deps.retireAfterMs) } : {}),
     },
   };
@@ -459,6 +468,9 @@ function begin(s: Live, head: string, trigger: string | null, ctx: TransitionCon
   // boot, where nothing would ever read it.
   const early: WorkRequest[] = previewOnly || d.streak > 0 ? []
     : [{ kind: WORK.unitEarly, key: unitEarlyKey(n), input: { sessionId: d.sessionId, appId: d.appId, n, head, trigger } }];
+  // A new-framework app's attempt is a release (framework2-release), asked
+  // here and answered by ReleasePrepared.
+  const released = d.framework === 2;
   return step({
     name: 'preparing', data: d,
     cancel: old.cancel,
@@ -466,10 +478,12 @@ function begin(s: Live, head: string, trigger: string | null, ctx: TransitionCon
     // tell it is being built.
     writes: previewOnly ? [] : [pendingWrite(d, head, 'building', trigger),
       { type: 'buildStarted', sessionId: d.sessionId, appId: d.appId, head }],
-    work: [...old.work, { kind: WORK.prepare, key: prepareKey(n), input: {
+    work: [...old.work, ...(released ? [] : [{ kind: WORK.prepare, key: prepareKey(n), input: {
       sessionId: d.sessionId, appId: d.appId, n, head, db: attempt.db, dbs, trigger,
       serving: d.serving ? { n: d.serving.n, head: d.serving.head, runtimeName: d.serving.runtimeName } : null,
-    } }, ...early],
+    } }]), ...early],
+    messages: released ? [{ to: { machine: 'framework2-release', key: `session:${d.sessionId}` }, appId: d.appId,
+      event: { type: 'PreviewRequested', payload: { sessionId: d.sessionId, appId: d.appId, n, head, db: attempt.db } } }] : undefined,
     push: previewOnly ? [] : [...checksPending(d, ctx, head, 'building', trigger)],
     timer: null,
   });
@@ -654,6 +668,7 @@ function adopt(e: Event<any>, f: Facts, prior: Data | null): Data {
     preparing: null, serving, run: null, verdict: null, failure: null, platformFault: false, streak: 0,
     firstFailureAt: null, episode: prior?.episode ?? 0, retiring: [], exit: null, pending: null, closedAt: null,
     operations: prior?.operations ?? [],
+    ...(f.app!.framework === 2 ? { framework: 2 as const } : {}),
   };
 }
 
@@ -1159,6 +1174,7 @@ function rawTransitions(deps: Deps): Record<string, Record<string, Entry>> {
     WorkSucceeded: workResult(name, 'succeeded', deps),
     WorkFailed: workResult(name, 'failed', deps),
     WorkExhausted: workResult(name, 'exhausted', deps),
+    ReleasePrepared: releasePrepared(name, deps),
   });
 
   const created = { RevisionSubmitted: revision, PreviewRequested: request };
@@ -1343,6 +1359,7 @@ function toRetiring(s: Live, reason: string, terminal: boolean, ctx: TransitionC
     work: [...old.work.filter((w) => w.kind !== WORK.retireAttempt), { kind: WORK.retire, key, input: {
       sessionId: d.sessionId, appId: d.appId, appSlug: d.appSlug, attempts: [...attempts.values()] as unknown as Json,
       runtimeName: d0.serving?.runtimeName ?? null, runtimeKind: d0.serving?.runtimeKind ?? null,
+      ...(d.framework === 2 ? { framework: 2 } : {}),
     },
     ...(waits ? { notBefore: new Date(ctx.now.getTime() + deps.retireAfterMs) } : {}) }],
     timer: null,
@@ -1385,6 +1402,15 @@ export interface RunResult {
   unitEarned?: string | null;
   unitObserved?: string | null;
   uiUndeclared?: string | null; // a head whose change touches the UI and declares no visible changes
+}
+
+// A new-framework app's attempt, released: read as its prepare's result.
+function releasePrepared(name: Name, deps: Deps): Entry {
+  return {
+    guard: (s, e) => (s.data?.preparing && s.data.preparing.n === e.payload.n ? ok() : reject('stale_result')),
+    to: (s: Live, e: Event<any>, f: Facts, ctx: TransitionContext) => prepared(s,
+      { ...e, payload: { kind: WORK.prepare, workKey: prepareKey(e.payload.n), result: e.payload.result } }, 'succeeded', f, ctx, deps),
+  };
 }
 
 function workResult(name: Name, outcome: 'succeeded' | 'failed' | 'exhausted', deps: Deps): Entry {
@@ -1758,6 +1784,7 @@ export function preview(deps: Deps): Machine<PState, Facts> {
       IdleDue: retry,
       ChecksDue: retry,
       EnvStale: system,
+      ReleasePrepared: (e) => (e.source.kind === 'message' && e.source.from.machine === 'framework2-release' ? ok() : reject('release_only')),
     },
     transitions: transitions(deps) as any,
     writes: WRITES,

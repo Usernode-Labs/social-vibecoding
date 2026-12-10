@@ -481,7 +481,7 @@ test('every claude invocation of a build carries the guard\'s flags, and the ima
   assert.doesNotMatch(sync, /STOP_GUARD/);
   assert.match(cc, /if \[ "\$MODE" = "build" \] && \[ "\$\{STOP_GUARD:-\}" = "1" \]; then/);
   const dockerfile = fs.readFileSync(path.join(ROOT, 'worker', 'Dockerfile'), 'utf8');
-  assert.match(dockerfile, /COPY build-stop-hook\.js \/usr\/local\/bin\/build-stop-hook\.js/);
+  assert.match(dockerfile, /COPY worker\/build-stop-hook\.js \/usr\/local\/bin\/build-stop-hook\.js/);
 });
 
 // ── The checks gate (L2) ────────────────────────────────────────────────

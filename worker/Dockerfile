@@ -4,12 +4,29 @@
 # scan flags as new in this image, which blocked every release on 9 Nov 2026.
 # So the gate's esbuild is compiled here from the same version's source with
 # a patched Go, and only that one binary reaches the image below.
+ARG RUST_IMAGE=rust:1.97.1-slim-trixie@sha256:8e8cf8f7fd54a2d23d5a743b3a03f56e26b6c774276c33fa0595111704ebb15c
 ARG ESBUILD_VERSION=0.25.12
 FROM golang:1.27.4-trixie AS esbuild-build
 ARG ESBUILD_VERSION
 RUN CGO_ENABLED=0 GOTOOLCHAIN=local GOBIN=/out \
     go install -trimpath "github.com/evanw/esbuild/cmd/esbuild@v${ESBUILD_VERSION}" \
   && test "$(/out/esbuild --version)" = "${ESBUILD_VERSION}"
+
+# The hosted agent has no Docker daemon. Build the production services from
+# this release once, then run the binaries beside the worker's own PostgreSQL.
+FROM ${RUST_IMAGE} AS app-services
+WORKDIR /src
+RUN apt-get update && apt-get install -y --no-install-recommends libclang-dev && rm -rf /var/lib/apt/lists/*
+ARG CARGO_AUDITABLE_VERSION=0.7.8
+RUN cargo install --locked "cargo-auditable@${CARGO_AUDITABLE_VERSION}"
+COPY runtime/wasm/Cargo.toml runtime/wasm/Cargo.lock ./
+COPY runtime/wasm/common ./common
+COPY runtime/wasm/dsvc ./dsvc
+COPY runtime/wasm/tables ./tables
+COPY runtime/wasm/runner/Cargo.toml ./runner/Cargo.toml
+COPY runtime/wasm/runner/src/main.rs ./runner/src/main.rs
+RUN cargo auditable build --release --locked -p wasm-data -p wasm-tables \
+ && cp target/release/wasm-data target/release/wasm-tables /usr/local/bin/
 
 # Debian 13 (trixie), as capture's image: Debian 12 left full security
 # support for LTS in mid-2026 (12 Nov 2026).
@@ -78,7 +95,7 @@ RUN echo "base packages refreshed: ${BASE_PACKAGES_REFRESHED}" \
 # ui-sans-serif and sans-serif at it. Sits before the cache-bust ARG below.
 # fontconfig's answer is not proof of what Chromium draws, so the Chromium
 # smoke test further down also runs verify-shots-browser-fonts.js.
-COPY fonts-local.conf /etc/fonts/local.conf
+COPY worker/fonts-local.conf /etc/fonts/local.conf
 RUN apt-get update && apt-get install -y --no-install-recommends \
     fontconfig fonts-inter \
   && rm -rf /var/lib/apt/lists/* \
@@ -207,7 +224,7 @@ RUN npm install -g @playwright/mcp@${PLAYWRIGHT_MCP_VERSION} \
 # the settle wait, and an action's answer that carries the page snapshot.
 # The patch refuses a version whose code no longer matches;
 # verify-shots-browser-mcp.js below proves the result in a real browser.
-COPY patch-playwright-mcp.js /usr/local/bin/patch-playwright-mcp.js
+COPY worker/patch-playwright-mcp.js /usr/local/bin/patch-playwright-mcp.js
 RUN node /usr/local/bin/patch-playwright-mcp.js
 
 # Kubernetes resolves an exact Claude Code version for the build and the
@@ -231,99 +248,99 @@ RUN install -d -m 700 /var/lib/usernode-codex-bootstrap \
   && chmod 444 /usr/local/share/usernode-codex-bundled-models.json \
   && rm -rf /var/lib/usernode-codex-bootstrap
 
-COPY worker-run.sh   /usr/local/bin/worker-run.sh
-COPY run-cc.sh       /usr/local/bin/run-cc.sh
-COPY run-codex-agent.sh /usr/local/bin/run-codex-agent.sh
-COPY start-inloop-db.sh /usr/local/bin/start-inloop-db.sh
+COPY worker/worker-run.sh   /usr/local/bin/worker-run.sh
+COPY worker/run-cc.sh       /usr/local/bin/run-cc.sh
+COPY worker/run-codex-agent.sh /usr/local/bin/run-codex-agent.sh
+COPY worker/start-inloop-db.sh /usr/local/bin/start-inloop-db.sh
 # Sourced by worker-run.sh and both runners, from their own directory.
-COPY session-branch.sh /usr/local/bin/session-branch.sh
+COPY worker/session-branch.sh /usr/local/bin/session-branch.sh
 # Sourced by both runners: the container's memory for a turn's result line.
-COPY memory-fields.sh /usr/local/bin/memory-fields.sh
+COPY worker/memory-fields.sh /usr/local/bin/memory-fields.sh
 # #5123: required by both OpenRouter adapters below, from their own directory:
 # every request they send denies data collection (no training, no retention).
-COPY openrouter-privacy.js /usr/local/bin/openrouter-privacy.js
-COPY codex-openrouter-request.js /usr/local/bin/codex-openrouter-request.js
+COPY worker/openrouter-privacy.js /usr/local/bin/openrouter-privacy.js
+COPY worker/codex-openrouter-request.js /usr/local/bin/codex-openrouter-request.js
 # #3296: the same per-invocation, worker-local adapter for an OpenRouter turn
 # that Claude Code runs. It holds that turn's key; claude gets a local token.
-COPY claude-openrouter-request.js /usr/local/bin/claude-openrouter-request.js
+COPY worker/claude-openrouter-request.js /usr/local/bin/claude-openrouter-request.js
 # run-cc.sh asks it whether a Homeroom bot turn failed although claude
 # exited 0 (DISCARD_FAILED_TURN); the platform reads the same definition.
-COPY agent-api-failure.js /usr/local/bin/agent-api-failure.js
+COPY worker/agent-api-failure.js /usr/local/bin/agent-api-failure.js
 # #6536: run-cc.sh's sync mode runs this over a Claude-resolved merge before
 # it commits, so no tree that does not parse is ever pushed.
-COPY sync-parse-check.js /usr/local/bin/sync-parse-check.js
+COPY worker/sync-parse-check.js /usr/local/bin/sync-parse-check.js
 # The Homeroom bot's build turns (STOP_GUARD=1): run-cc.sh installs it as a
 # Claude Code Stop hook that sends the agent back to work when it tries to end
 # a turn that has changed nothing.
-COPY process-ownership.js /usr/local/bin/process-ownership.js
-COPY inloop-app-supervisor.js /usr/local/bin/inloop-app-supervisor.js
-COPY build-stop-hook.js /usr/local/bin/build-stop-hook.js
-COPY shots-mcp.js /usr/local/bin/shots-mcp.js
-COPY visible-changes-mcp.js /usr/local/bin/visible-changes-mcp.js
-COPY shots-origin-proxy.js /usr/local/bin/shots-origin-proxy.js
-COPY shots-hosted-origins.js /usr/local/bin/shots-hosted-origins.js
+COPY worker/process-ownership.js /usr/local/bin/process-ownership.js
+COPY worker/inloop-app-supervisor.js /usr/local/bin/inloop-app-supervisor.js
+COPY worker/build-stop-hook.js /usr/local/bin/build-stop-hook.js
+COPY worker/shots-mcp.js /usr/local/bin/shots-mcp.js
+COPY worker/visible-changes-mcp.js /usr/local/bin/visible-changes-mcp.js
+COPY worker/shots-origin-proxy.js /usr/local/bin/shots-origin-proxy.js
+COPY worker/shots-hosted-origins.js /usr/local/bin/shots-hosted-origins.js
 # Where the shots browser may go, and which of its screenshots may be
 # published: used by the proxy, the browser observer and the shots bridge.
-COPY shots-boundary.js /usr/local/bin/shots-boundary.js
+COPY worker/shots-boundary.js /usr/local/bin/shots-boundary.js
 # The worker's memory through a shots turn, sampled by the shots proxy.
-COPY shots-memory.js /usr/local/bin/shots-memory.js
-COPY shots-hosted-app-contract.js /usr/local/bin/shots-hosted-app-contract.js
-COPY shots-browser-observer.js /usr/local/bin/shots-browser-observer.js
+COPY worker/shots-memory.js /usr/local/bin/shots-memory.js
+COPY worker/shots-hosted-app-contract.js /usr/local/bin/shots-hosted-app-contract.js
+COPY worker/shots-browser-observer.js /usr/local/bin/shots-browser-observer.js
 # The only files a shots page can be handed (the shots bridge's upload_file),
 # drawn once into a read-only directory the observer chooses them from.
-COPY shots-samples.js /usr/local/bin/shots-samples.js
+COPY worker/shots-samples.js /usr/local/bin/shots-samples.js
 RUN node /usr/local/bin/shots-samples.js /usr/local/share/usernode/shots-samples
-COPY shots-browser-bootstrap.js /usr/local/bin/shots-browser-bootstrap.js
-COPY session-bootstrap.js /usr/local/bin/session-bootstrap.js
+COPY worker/shots-browser-bootstrap.js /usr/local/bin/shots-browser-bootstrap.js
+COPY worker/session-bootstrap.js /usr/local/bin/session-bootstrap.js
 # The device each shots browser presents as and the density it saves at:
 # read by the config writer, the shots bridge and the first pass alike.
-COPY shots-device.js /usr/local/bin/shots-device.js
-COPY write-shots-mcp-config.js /usr/local/bin/write-shots-mcp-config.js
+COPY worker/shots-device.js /usr/local/bin/shots-device.js
+COPY worker/write-shots-mcp-config.js /usr/local/bin/write-shots-mcp-config.js
 # The shots' deterministic first pass (run-cc.sh, when the platform switches
 # it on): follows each declared change's steps with plain Playwright before
 # the model's turn, and leaves to the model whatever it cannot shoot surely.
-COPY shots-replay.js /usr/local/bin/shots-replay.js
+COPY worker/shots-replay.js /usr/local/bin/shots-replay.js
 # #4087: run in every shots page before its scripts (dismisses the install strip).
-COPY shots-page-init.js /usr/local/share/usernode/shots-page-init.js
+COPY worker/shots-page-init.js /usr/local/share/usernode/shots-page-init.js
 # #2779: the coding agent's read-only Homeroom tools. The config carries no
 # secret: the bridge reads its per-turn grant from the environment.
-COPY homeroom-read-mcp.js /usr/local/bin/homeroom-read-mcp.js
-COPY homeroom-mcp.json /usr/local/share/usernode/homeroom-mcp.json
-COPY verify-shots-browser-mcp.js /usr/local/bin/verify-shots-browser-mcp.js
-COPY verify-shots-browser-auth.js /usr/local/bin/verify-shots-browser-auth.js
-COPY verify-shots-browser-fonts.js /usr/local/bin/verify-shots-browser-fonts.js
-COPY classify-codex-resume.js /usr/local/bin/classify-codex-resume.js
-COPY build-codex-model-catalog.js /usr/local/bin/build-codex-model-catalog.js
+COPY worker/homeroom-read-mcp.js /usr/local/bin/homeroom-read-mcp.js
+COPY worker/homeroom-mcp.json /usr/local/share/usernode/homeroom-mcp.json
+COPY worker/verify-shots-browser-mcp.js /usr/local/bin/verify-shots-browser-mcp.js
+COPY worker/verify-shots-browser-auth.js /usr/local/bin/verify-shots-browser-auth.js
+COPY worker/verify-shots-browser-fonts.js /usr/local/bin/verify-shots-browser-fonts.js
+COPY worker/classify-codex-resume.js /usr/local/bin/classify-codex-resume.js
+COPY worker/build-codex-model-catalog.js /usr/local/bin/build-codex-model-catalog.js
 # usernode-issues is read-only: it GETs the platform's internal issues
 # endpoints (anonymous public-repo fetch happens platform-side) so Claude
 # Code can list the repo's open GitHub issues — or fetch one issue's full
 # untruncated body via `usernode-issues <number>` — in both build and
 # scout modes. Authenticates with the read-only ISSUES_JWT, never WORKER_JWT.
-COPY usernode-issues /usr/local/bin/usernode-issues
+COPY worker/usernode-issues /usr/local/bin/usernode-issues
 # usernode-run-checks runs declared dapp.json assertions against the in-loop
 # app before commit. A manifest can configure a loopback-only fixture login
 # for protected routes. It drives the pinned Chromium and writes nothing
 # back; staging still supplies its own platform-issued capture identity.
-COPY usernode-run-checks /usr/local/bin/usernode-run-checks
-COPY usernode-run-inloop /usr/local/bin/usernode-run-inloop
+COPY worker/usernode-run-checks /usr/local/bin/usernode-run-checks
+COPY worker/usernode-run-inloop /usr/local/bin/usernode-run-inloop
 # usernode-progress (#4387): the first version's build says what it is
 # adding now ("Adding the tier rows"). It only echoes: the platform reads
 # the phrase off the command in the turn's stream.
-COPY usernode-progress /usr/local/bin/usernode-progress
+COPY worker/usernode-progress /usr/local/bin/usernode-progress
 # usernode-screen (13 Oct 2026): a first version's spec saves its main
 # screen first, and the platform draws the app's first look from it while
 # the spec goes on (services/first-version-screens.js). It only writes the
 # screen under /tmp/usernode-screens; nothing is sent from it.
-COPY usernode-screen /usr/local/bin/usernode-screen
+COPY worker/usernode-screen /usr/local/bin/usernode-screen
 # usernode-image (Homeroom bot parity, P8): a build makes a picture for the
 # app on the bot's picture model, paid from whoever pays for the build, or
 # saves one a request links; written into the working tree. Build mode only
 # (WORKER_JWT); the platform makes, bills and checks it.
-COPY usernode-image /usr/local/bin/usernode-image
+COPY worker/usernode-image /usr/local/bin/usernode-image
 # usernode-file (#7136): a build saves a file its request carries into the
 # working tree (usernode-issues <number> lists them with their ids). Build
 # mode only (WORKER_JWT); it writes nothing outside the working tree.
-COPY usernode-file /usr/local/bin/usernode-file
+COPY worker/usernode-file /usr/local/bin/usernode-file
 # usernode-debug (#616) is read-only production debugging for ADMIN
 # sessions on the self-edit app. It calls the platform's prod-debug
 # internal API (deny-listed read-only SQL role, allowlisted container
@@ -332,7 +349,7 @@ COPY usernode-file /usr/local/bin/usernode-file
 # DB on every call. In every other session the script is present but
 # inert (no JWT). No DB credential or docker access ever enters this
 # container.
-COPY usernode-debug /usr/local/bin/usernode-debug
+COPY worker/usernode-debug /usr/local/bin/usernode-debug
 # `.claude` must exist (owned by node) in the image so that when we mount a
 # named volume at that path for persistent CC sessions, Docker initialises the
 # volume with node ownership instead of defaulting to root.
@@ -385,6 +402,38 @@ RUN cd /usr/local/lib/node_modules/@playwright/mcp \
 # Chromium startup through the actual MCP tool before deploy.
 RUN node /usr/local/bin/verify-shots-browser-mcp.js
 RUN node /usr/local/bin/verify-shots-browser-auth.js
+
+USER root
+# Install the app CLI outside the author's checkout, with the tools and
+# frontend assets it reads at runtime. No per-project npm install is needed.
+WORKDIR /opt/homeroom
+COPY package.json package-lock.json ./
+COPY vendor/decode-uri-component ./vendor/decode-uri-component
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+COPY src ./src
+COPY .agents/hooks ./.agents/hooks
+COPY app-templates ./app-templates
+COPY app-runtime ./app-runtime
+COPY public/usernode-bridge ./public/usernode-bridge
+COPY public/usernode-native ./public/usernode-native
+COPY public/usernode-tailwind ./public/usernode-tailwind
+COPY runtime/wasm/runner/analyzer/analyze.js ./runtime/wasm/runner/analyzer/analyze.js
+COPY tools/social-vibecoding ./tools/social-vibecoding
+COPY --from=app-services /usr/local/bin/wasm-data /opt/homeroom/bin/wasm-data
+COPY --from=app-services /usr/local/bin/wasm-tables /opt/homeroom/bin/wasm-tables
+ENV HOMEROOM_WASM_BIN_DIR=/opt/homeroom/bin
+RUN ln -s /opt/homeroom/tools/social-vibecoding /usr/local/bin/social-vibecoding
+
+USER node
+WORKDIR /home/node/workspace
+# Exercise the packaged CLI as the build agent with a throwaway copy of its
+# database. The worker image keeps its original, stopped cluster.
+RUN set -eu; tmp=$(mktemp -d); cp -R /home/node/pgdata "$tmp/pgdata"; \
+    INLOOP_PGDATA="$tmp/pgdata" start-inloop-db.sh; \
+    social-vibecoding app new "$tmp/notes"; \
+    INLOOP_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/inloop social-vibecoding app test "$tmp/notes"; \
+    pg_ctl -D "$tmp/pgdata" -w stop; rm -rf "$tmp"
+
 
 # The worker is "warm-by-default": MODE=warm clones the repo + restores
 # CC config + sleeps forever, and the host drives per-turn work via

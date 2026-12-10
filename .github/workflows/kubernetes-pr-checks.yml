@@ -64,7 +64,7 @@ jobs:
         include:
           - { component: platform, dockerfile: Dockerfile.kubernetes, context: '.' }
           - { component: standalone, dockerfile: Dockerfile, context: '.' }
-          - { component: worker, dockerfile: worker/Dockerfile, context: worker }
+          - { component: worker, dockerfile: worker/Dockerfile, context: '.' }
           - { component: capture, dockerfile: capture/Dockerfile, context: '.' }
           - { component: starter, dockerfile: '', context: '' }
     steps:
@@ -195,7 +195,7 @@ jobs:
             echo "Wasm previews images: unchanged by this change, not built." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          for component in wasm-runner wasm-data; do
+          for component in wasm-runner wasm-data wasm-tables; do
             out="$RUNNER_TEMP/security-$component"
             mkdir -p "$out"
             docker buildx build --load --pull --platform linux/amd64 -t "security-$component" \
@@ -210,6 +210,7 @@ jobs:
           path: |
             ${{ runner.temp }}/security-wasm-runner/
             ${{ runner.temp }}/security-wasm-data/
+            ${{ runner.temp }}/security-wasm-tables/
           if-no-files-found: ignore
           retention-days: 30
       - name: Verify capture browser and media
