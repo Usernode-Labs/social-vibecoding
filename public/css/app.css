@@ -30363,6 +30363,16 @@ body {
   background: var(--dc-sheet-solid, var(--bg-primary));
   box-shadow: 0 16px 48px rgba(0, 0, 0, .28), inset 0 0 0 1px var(--app-sheet-line);
 }
+/* THE CONNECTION'S WORD STAYS OVER THE WORKSHOP'S COLUMN (10 Dec 2026). The
+   header's connection status (features/header/connection-status.tsx) is
+   fixed at the header's foot at z-index 30, and this column, its chat or an
+   item's page, is fixed at 40 from the same foot down; on a phone it is the
+   whole screen. An iPhone on Wi-Fi that passed no traffic showed a private
+   thread here with "Couldn't load this thread." and no "Connecting…": the
+   status was up, under the column. While a column is open the status rises
+   just above it, still under what is drawn over the column on purpose (45
+   and up: a sign-in from a link, every dialog). */
+html:root body:has(> .dev-ws-side) > #connection-status { z-index: 41; }
 .dev-ws-side-bar {
   flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 10px;
   border-bottom: 1px solid var(--app-sheet-line);

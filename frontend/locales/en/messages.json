@@ -2379,6 +2379,10 @@
     "text": "Couldn’t load this thread.",
     "description": "Error in place of a thread's replies when they could not be fetched."
   },
+  "store.error.unreachableReplies": {
+    "text": "You’re offline. This thread will load when you’re back.",
+    "description": "Shown in the ordinary text colour, not as an error, in place of a thread's replies when Homeroom could not be reached at all, usually because the phone has no working connection. The thread loads by itself once the connection returns; a Try again button stays under it."
+  },
   "store.error.loadEarlierReplies": {
     "text": "Couldn’t load earlier replies.",
     "description": "Error in a thread when fetching the earlier page of replies failed."
