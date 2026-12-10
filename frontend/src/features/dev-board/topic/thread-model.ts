@@ -543,7 +543,11 @@ export function requestPill(
   say: (id: string, values?: Record<string, string | number>) => string = (id) => id,
   yours = true,
 ): RequestPill | null {
-  if (stand === 'closed') return null;
+  // 10 Dec 2026 (one status card): the head ALWAYS says where the request
+  // stands once a row says it, closed included, Reading it included; the
+  // card over the reply box explains it. Only a page with no row at all (an
+  // older server) is left to its thread's items.
+  if (stand === 'closed') return { tier: 1, yes: 0, no: 0, majority: 1, advisory: 0, lock: false, key: 'closed', label: say('core:work.stage.closed'), tone: 'neutral' };
   const work = stand && typeof stand === 'object' ? stand : null;
   const items = threadPill(layout, work, say);
   if (!work) return items;
@@ -556,7 +560,10 @@ export function requestPill(
   const named = lookOf(work.stage).named
     || (!!items && items.key !== 'close')
     || layout.changes.some((c) => c.state === 'review');
-  if (!named) return items;
+  // A vote to close it while nothing is built keeps its own pill; any other
+  // stage the header used to leave unnamed (reading, planning, waiting for
+  // its requester) says the row's own words now.
+  if (!named) return items || rowPill(work, say, yours, null);
   return rowPill(work, say, yours, items && items.key === 'choosing' ? say('project:topic.thread.pill.choosing') : null);
 }
 

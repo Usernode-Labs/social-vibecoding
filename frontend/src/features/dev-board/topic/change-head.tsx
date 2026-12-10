@@ -57,7 +57,10 @@ import { CheckIcon, EllipsisHorizontalIcon, XIcon } from '@/components/ui/icons'
 import { AppIconContent, appIconKind } from '../../apps/app-card-view';
 import { askToFit, upstreamAction } from '../../versions/upstream';
 import { useInlineImageViewer } from '../../image-viewer/image-viewer';
-import { ActionButton, ChangeTag, TitleContent, TitleEditButton, VoteButton, isVoteSpec } from '../card/dev-card';
+import { ActionButton, ChangeTag, TitleContent, TitleEditButton, VoteButton, isVoteSpec, useSavedVote } from '../card/dev-card';
+import { StatusCard, StatusShortcut, joinButton, useStatusViewer, type StatusButtons } from './status-card';
+import { statusView } from './status-card-model';
+import { changeButtons, changeCan, changePartsOf } from './status-parts';
 import type { ActionSpec, DevCardModel, StatusPillState, TitleSpec } from '../card/model';
 import { ThreadHeadCard } from './thread-head';
 import type { ChangeGateView, ChangeMergeView, ChangeThreadView, ChangeUpstreamView, FixChecksView, GithubFailedCheck, TopicBody } from './model';
@@ -111,9 +114,11 @@ export function headPill(v: Pick<ChangeThreadView, 'pill' | 'status'>): StatusPi
  * topic (app.css "THE THREAD'S HEAD IS A CARD"). A change with no title of its
  * own yet is named by its number.
  */
-export function ChangeBar({ v, menuKey, detailsId = null, titleSpec = null }: {
+export function ChangeBar({ v, menuKey, detailsId = null, titleSpec = null, shortcut = null }: {
   v: ChangeThreadView;
   menuKey: string;
+  /** 10 Dec 2026: the shortcut to the status card's main button, before ⋯ (./status-card.tsx StatusShortcut). */
+  shortcut?: ReactNode;
   detailsId?: number | null;
   /** The change's own title as its card draws it: its lead and trail runs and the author's pencil. */
   titleSpec?: TitleSpec | null;
@@ -178,18 +183,23 @@ export function ChangeBar({ v, menuKey, detailsId = null, titleSpec = null }: {
       sub={v.category
         ? <div className="messages-thread-sub" data-change-category="">{where}</div>
         : where ? <div className="messages-thread-sub">{where}</div> : null}
-      menu={menuKey ? (
-        <button
-          type="button"
-          className="messages-thread-action dev-card-menu-btn"
-          data-card-menu={menuKey}
-          aria-haspopup="true"
-          aria-label={t('project:topic.change.bar.more')}
-          title={t('project:topic.change.bar.more')}
-        >
-          <EllipsisHorizontalIcon aria-hidden="true" />
-        </button>
-      ) : null}
+      menu={(
+        <>
+          {shortcut}
+          {menuKey ? (
+            <button
+              type="button"
+              className="messages-thread-action dev-card-menu-btn"
+              data-card-menu={menuKey}
+              aria-haspopup="true"
+              aria-label={t('project:topic.change.bar.more')}
+              title={t('project:topic.change.bar.more')}
+            >
+              <EllipsisHorizontalIcon aria-hidden="true" />
+            </button>
+          ) : null}
+        </>
+      )}
       exits={<ThreadExits />}
       below={steps ? (
         <div className="dev-thread-head-steps" data-change-steps={steps.step} data-live={steps.live ? '' : undefined}>
@@ -943,14 +953,8 @@ export function phaseOf(v: ChangeThreadView): ChangePhase {
   return changePhase({ status: v.status ? { key: v.status.key, label: v.status.label } : null, votes: v.votes, testing: v.testing, merge: v.merge || null });
 }
 
-export function ChangeFoot({ id, card, v, page, ballot = false, tail = null, float = false, row = null, mirror = null }: {
+export function ChangeFoot({ id, card, v, page, ballot = false, tail = null, row = null }: {
   id: number | null; card: DevCardModel; v: ChangeThreadView; page: string; ballot?: boolean;
-  /**
-   * 8 Dec 2026: on a request's page with one change, where its discussion
-   * ends (`#gc-thread-next`): the foot is drawn again there (./thread-card.tsx
-   * `ThreadFoot` `mirror`).
-   */
-  mirror?: Element | null;
   /**
    * On a request's page with one change: the REQUEST's stored row, which
    * words the foot's headline and line in place of the change's own row
@@ -959,12 +963,6 @@ export function ChangeFoot({ id, card, v, page, ballot = false, tail = null, flo
   row?: Standing | null;
   /** A quiet row at the foot's end, inside its band (the private suggestion). */
   tail?: ReactNode;
-  /**
-   * 18 Nov 2026: while the foot offers a vote, it folds into the header
-   * pill once it has scrolled up behind it (./thread-card.tsx `FootFloat`).
-   * Only the change's own page asks: a request's page can hold several.
-   */
-  float?: boolean;
 }): ReactNode {
   const t = useMessages('project');
   // The request's row words it on a request's page, as it words the
@@ -996,17 +994,9 @@ export function ChangeFoot({ id, card, v, page, ballot = false, tail = null, flo
   const decided = foot.key === 'approved' || foot.key === 'merging' || foot.key === 'live' || foot.key === 'closed';
   // Short facts lead, a dot between them; the sentences follow.
   const line = (lead: string[], rest: string[]) => dotLine([...lead.map((f) => f.replace(/[.\s]+$/, '')), sentences(rest)]);
-  // The Vote the foot offers, by the same rules as its buttons below: with
-  // failed tests only while the viewer has one to cast, otherwise until the
-  // group has settled it. A ballot votes for its changes elsewhere.
-  const footVote = ballot ? null : (failed ? (v.votes.tone === 'ask' ? voteAction : null) : (decided ? null : voteAction));
-  // Folded into the header the foot keeps its headline, its short facts on
-  // one line, Preview and the Vote; the sentences and the rest stay in the
-  // card.
-  const floating = float && footVote ? {
-    sub: dotLine(facts.map((f) => f.replace(/[.\s]+$/, ''))) || null,
-    actions: <>{failed ? null : testAction}{footVote}</>,
-  } : null;
+  // 10 Dec 2026: the foot used to fold into the header once it scrolled up
+  // behind it (FootFloat); the head's shortcut brings it back into view
+  // instead (./status-card.tsx StatusShortcut).
   return (
     <ThreadFoot
       what={foot.key}
@@ -1016,8 +1006,6 @@ export function ChangeFoot({ id, card, v, page, ballot = false, tail = null, flo
       progress={foot.progress}
       busy={foot.key === 'testing'}
       extra={tail}
-      float={floating}
-      mirror={mirror}
     >
       {tests ? (
         <button type="button" className="gc-vote-btn" data-thread-foot-see="checks" onClick={() => see('checks')}>
@@ -1127,6 +1115,31 @@ export function ChangeThreadHead({ id, card, body, v, linkedIssues, onIssuesSave
     openStep(page, open);
   };
   const cardContext = useMemo(() => ({ card: true, page }), [page]);
+  // 10 Dec 2026 (one status card): where the change stands, said once, in
+  // the card over the reply box (./status-card.tsx), with its vote, its
+  // preview and its tests as buttons (./status-parts.tsx). The vote panel
+  // above keeps its own Vote: the one press drawn twice on purpose.
+  const statusHost = host('gc-thread-status');
+  const viewer = useStatusViewer(slug || '');
+  const parts = id ? changePartsOf(id, card, v) : null;
+  const savedVote = useSavedVote(parts?.yes || null);
+  const myVote = savedVote || parts?.mine || null;
+  const status = statusView({
+    kind: 'change',
+    row: v.work || null,
+    phase: parts ? parts.phase : phaseOf(v),
+    fix: parts ? parts.fix : null,
+    tally: parts ? parts.tally : null,
+    myVote,
+    viewer: { signedIn: viewer.signedIn, member: viewer.member },
+    can: { join: viewer.canJoin, ...(parts ? { ...changeCan(parts, { onRequestPage: false }), takeBack: !!(parts.yes && myVote) } : {}) },
+  }, v.liveAt ? shortDate(v.liveAt) : null);
+  const buttons: StatusButtons = {
+    ...(parts ? changeButtons({ ...parts, mine: myVote }, { slug: slug || '', open: openRail }) : {}),
+    join: joinButton(slug || '', translate('core:join.prompt.join')),
+  };
+  const primary = status.primary ? buttons[status.primary] : null;
+  const shortcut = <StatusShortcut primary={status.primary} label={primary ? primary.short || primary.label : ''} stateKey={status.key} />;
   // 1 Nov 2026: ask about it, or sketch a revision, privately. #6392: the
   // words say so, and the bot building or fixing it leaves this out.
   const workWithBot = (
@@ -1141,8 +1154,9 @@ export function ChangeThreadHead({ id, card, body, v, linkedIssues, onIssuesSave
   return (
     <>
       {back ? createPortal(<TopicBack />, back) : null}
-      {bar ? createPortal(<ChangeBar v={v} menuKey={menuKey} detailsId={id && body.changeId ? id : null} titleSpec={card.title} />, bar) : null}
+      {bar ? createPortal(<ChangeBar v={v} menuKey={menuKey} detailsId={id && body.changeId ? id : null} titleSpec={card.title} shortcut={shortcut} />, bar) : null}
       {rail ? createPortal(<ThreadRail steps={railSteps} onOpen={openRail} current={openNow} />, rail) : null}
+      {statusHost ? createPortal(<StatusCard view={status} buttons={buttons} />, statusHost) : null}
       {images.viewer}
       <ThreadCardContext.Provider value={cardContext}>
       <article className="messages-message dev-request-root dev-change-root dev-thread-card" data-change-root={id ?? ''} data-thread-card="change">
@@ -1193,7 +1207,7 @@ export function ChangeThreadHead({ id, card, body, v, linkedIssues, onIssuesSave
               content of the layer their steps open, kept in the page. */}
           {!v.shots ? <NoPicture none={!!v.shotsNone} phase={phaseOf(v)} stopped={fixStanding(v.testing) === 'stopped'} diagram={body.diagram} diagramLed={!!readDiagram(body.diagram)} /> : null}
           {/* The private suggestion rides at the foot's end, inside its band. */}
-          <ChangeFoot id={id} card={card} v={v} page={page} tail={workWithBot} float />
+          <ChangeFoot id={id} card={card} v={v} page={page} tail={workWithBot} />
         </div>
       </article>
       </ThreadCardContext.Provider>

@@ -831,10 +831,10 @@
       "allowConsoleErrors": true
     },
     {
-      "name": "A closed request offers Propose reopening (#6000)",
+      "name": "A closed request says so in its head's pill, and its status card over the reply box offers Propose reopening (#6000; one status card, 10 Dec 2026)",
       "path": "/?demo=1#app/usernode-2d5619/dev/issues/900032",
       "expectText": "Propose reopening",
-      "expectSelector": "#dev-topic-thread .dev-request-root .dev-thread-foot[data-thread-foot=\"closed\"] button.dev-request-primary[data-act=\"promptReopenIssue\"]"
+      "expectSelector": "#dev-topic-thread .dev-request:has(#gc-thread-bar [data-request-status=\"closed\"]) #gc-thread-status > .dev-status-card[data-status-card=\"closed\"] .dev-status-acts > button[data-status-act=\"next\"][data-act=\"promptReopenIssue\"]"
     },
     {
       "name": "Dev board: session cards carry the live working spinner (#1038)",
@@ -1155,9 +1155,9 @@
       "expectSelector": "#dev-kanban-col-inprogress [data-issue-row=\"900017\"]"
     },
     {
-      "name": "A request's card: the project and its number over the title, whose words it is under them, and a foot that says where it stands once, with the date the claim lapses (#1112, #4453)",
+      "name": "A request's card: the project and its number over the title, whose words it is under them, and a foot with the date the claim lapses and no bold line of where it stands, which the status card over the reply box says once, with its sentence (#1112, #4453; 10 Dec 2026)",
       "path": "/?demo=1#app/usernode-2d5619/dev/issues/900014",
-      "expectSelector": "#gc-thread-head .dev-request-root.dev-thread-card[data-thread-card=\"request\"] > .min-w-0:has(> .dev-thread-kicker[data-thread-kicker=\"request\"]):has(> .dev-request-ask + [data-thread-by=\"asker\"]) > .dev-thread-foot[data-thread-foot] > .dev-thread-foot-st ~ .dev-thread-foot-extra [data-thread-foot-fine]",
+      "expectSelector": "body:has(#gc-thread-status > .dev-status-card .dev-status-words > .dev-status-sentence) #gc-thread-head .dev-request-root.dev-thread-card[data-thread-card=\"request\"] > .min-w-0:has(> .dev-thread-kicker[data-thread-kicker=\"request\"]):has(> .dev-request-ask + [data-thread-by=\"asker\"]) > .dev-thread-foot[data-thread-foot]:not(:has(.dev-thread-foot-head)) > .dev-thread-foot-extra [data-thread-foot-fine]",
       "expectText": "opens up for someone else"
     },
     {
@@ -4132,9 +4132,9 @@
       "allowConsoleErrors": true
     },
     {
-      "name": "#1808: a request's GitHub replies carry a day and a time, and the year once it is not this one; Homeroom bot's spec comment is a line saying it was posted, not a reply, and the plan is the card's Read plan and the timeline's Planned step (#3490, #4453)",
+      "name": "#1808: a request's GitHub replies carry a day and a time, and the year once it is not this one; Homeroom bot's spec comment is a line saying it was posted, not a reply, and the plan is the status card's Read plan and the timeline's Planned step (#3490, #4453; 10 Dec 2026)",
       "path": "/?demo=1#app/usernode-2d5619/dev/issues/900003",
-      "expectSelector": "body:has(#gc-thread-head .dev-thread-foot .dev-thread-foot-acts > [data-thread-foot-plan]):has(#gc-thread-rail [data-rail-press=\"plan\"] [data-rail-open=\"plan\"]):has(#gc-thread-messages .dev-request-event[data-request-event=\"spec\"]) #gc-thread-messages .gc-msg-github .gc-msg-time[title]",
+      "expectSelector": "body:has(#gc-thread-status .dev-status-acts > [data-status-act=\"readPlan\"]):has(#gc-thread-rail [data-rail-press=\"plan\"] [data-rail-open=\"plan\"]):has(#gc-thread-messages .dev-request-event[data-request-event=\"spec\"]) #gc-thread-messages .gc-msg-github .gc-msg-time[title]",
       "expectText": "2024"
     },
     {
@@ -4757,12 +4757,14 @@
       ]
     },
     {
-      "name": "A request's page reads like a private thread: its head card draws the five steps with Plan the current one, and the plan that waits is Homeroom bot's post where the discussion ends, with Give input on the plan and Build it under it, while the card's foot offers See the plan and draws no plan of its own",
+      "name": "A request's page reads like a private thread: its head card draws its pill (waiting for the plan's OK) and the five steps with Plan the current one, the plan that waits is Homeroom bot's post where the discussion ends with no buttons of its own, and under it the status card over the reply box asks for the OK and offers Read plan, while the request's card draws neither the plan nor a bold line of where it stands (one status card, 10 Dec 2026)",
       "path": "/app/staging-demo-plan-waiting/dev/issues/9122",
-      "expectSelector": ".dev-request:has(#gc-thread-bar .dev-thread-head-steps[data-request-steps=\"plan\"] .thread-change-step[data-step-key=\"plan\"][data-state=\"now\"]):has(#gc-thread-head .dev-request-root .dev-thread-foot [data-thread-foot-see-plan]):not(:has(#gc-thread-head .dev-request-plan)) #gc-thread-next > [data-request-plan-post] .dev-request-plan[data-request-plan=\"open\"]:not(:has([data-bot-plan-build])) > [data-request-plan-acts] > [data-thread-foot-revise] + [data-thread-foot-build]",
-      "expectText": "Build it",
+      "expectSelector": ".dev-request:has(#gc-thread-bar [data-request-status=\"waiting_for_you\"]):has(#gc-thread-bar [data-request-steps=\"plan\"] [data-step-key=\"plan\"][data-state=\"now\"]):has(#gc-thread-next > [data-request-plan-post] [data-request-plan=\"open\"]):not(:has([data-request-plan-acts], [data-bot-plan-build], #gc-thread-head .dev-request-plan, #gc-thread-head .dev-thread-foot-head)) #gc-thread-status > [data-status-card=\"plan\"][data-status-icon=\"asks\"] .dev-status-acts > [data-status-act=\"readPlan\"]",
+      "expectText": "Read plan",
       "id": "request-plan-foot",
       "impact": [
+        "frontend/src/features/dev-board/topic/status-card.tsx",
+        "frontend/src/features/dev-board/topic/status-card-model.ts",
         "frontend/src/features/dev-board/topic/request-plan.tsx",
         "frontend/src/features/dev-board/topic/request-head.tsx",
         "frontend/src/features/dev-board/topic/request-steps.ts",

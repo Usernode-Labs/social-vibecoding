@@ -204,13 +204,15 @@ test('the request\'s bar pill is its row\'s word and tone, whatever its thread\'
   assert.equal(waits.key, 'ready_to_build');
   assert.equal(waits.tone, 'neutral');
 
-  // Nothing built yet and nothing in its thread: no pill. A vote to close it
-  // is its own vote, no stage of its work, and keeps its pill.
+  // Nothing built yet and nothing in its thread: the row's own words
+  // (10 Dec 2026, one status card: the head always says where it stands). A
+  // vote to close it is its own vote, no stage of its work, and keeps its pill.
   const waiting = storedRow({ stage: 'reading', line: { code: 'waiting' } });
-  assert.equal(pillOf([], waiting), null);
+  assert.equal(pillOf([], waiting).key, 'reading');
+  assert.equal(pillOf([], waiting).label, message('core:work.stage.notStarted'));
   const close = { type: 'close', id: 5, number: null, title: 'Close #12', status: 'open', replies: 0, folded: [], target: 12 };
   assert.equal(pillOf([close], waiting).key, 'close');
-  // Closed: nothing; and with no row (an older server), the thread's items.
-  assert.equal(requestPill(thread([review]), 'closed', message), null);
+  // Closed: Closed; and with no row (an older server), the thread's items.
+  assert.equal(requestPill(thread([review]), 'closed', message).label, message('core:work.stage.closed'));
   assert.equal(requestPill(thread([review]), null, message).label, 'Up for a vote');
 });

@@ -1,0 +1,485 @@
+/**
+ * THE STATUS CARD OVER THE REPLY BOX (10 Dec 2026). A request's page and a
+ * change's own page said where the thread stands in up to four places: the
+ * head's pill, a bold line at the foot of the request's card, the timeline's
+ * current row with its sentence, and the same bold line again above the reply
+ * box. Two of those were headings with nothing under them. The page now says
+ * it once, in one card glued above the reply box in every state
+ * (./status-card.tsx), as a private thread with Homeroom bot ends on the card
+ * of the same work:
+ *
+ *   ┌ (icon)  Waiting for you to OK the plan              Number 1 in line ┐
+ *   │         The plan is ready. It is built once a member presses Build it.│
+ *   │ ▬▬▬▬▬  ▬▬▬▬▬  ▭▭▭▭▭  ▭▭▭▭▭  ▭▭▭▭▭                                    │
+ *   │ Ask    Plan   Build  Vote   Live                                      │
+ *   └ [Build it]  (Read plan)  (Give input on the plan)                     ┘
+ *
+ * Pure, so tests draw every state without a DOM: from the stored row (the
+ * request's own, or the change's), the phase a change is in, and which of
+ * the page's real actions this viewer has right now, it says
+ *
+ *   - which state it is (`key`), and so its icon: a spinner while the bot or
+ *     the checks are at it, a hand while it waits on a person, a check once a
+ *     step is done (green once live), a cross when something failed, a clock
+ *     while it is queued or idle;
+ *   - its words: the row's own stage words (lib/work-state.ts, THE RULE), a
+ *     short fact at the title's end where there is one, and one sentence
+ *     under it, the timeline's own note where it has one;
+ *   - the five steps, as the head draws them (./request-steps.ts);
+ *   - its buttons, in order, the one thing expected of this viewer first and
+ *     marked `primary`; with nothing expected, every button is secondary.
+ *
+ * It decides nothing a server decides and starts nothing: every action it
+ * names is one the page already has (the request's own next step, Build it on
+ * the plan, the change's vote, its preview, its tests' layer, Fix it, the
+ * reply box), and only the ones the caller says this viewer can press now
+ * (`can`) are offered. A state none of them fits shows the card alone.
+ */
+
+import { lineWords, stageWords, type Phrase, type WorkState } from '../../../lib/work-state';
+import { FAILING_LINES, NOT_STARTED, READY, WAITING_LINES } from '../../../lib/work-stages';
+import { SETTLED_PHASES, stageNote, type ChangePhase } from './card-model';
+import { changeSteps, requestSteps, type RequestSteps } from './request-steps';
+
+/** Every state the card draws. */
+export type StatusKey =
+  | 'notStarted' | 'reading' | 'planning' | 'question' | 'plan' | 'alreadyWorks' | 'waiting'
+  | 'readyToBuild' | 'building' | 'checking' | 'shots' | 'fixing' | 'syncing' | 'waitingFix'
+  | 'vote' | 'approved' | 'goingLive' | 'waitingToMerge' | 'stuck' | 'live' | 'stopped' | 'closed';
+
+/** The round icon at the card's start. */
+export type StatusIcon = 'working' | 'asks' | 'done' | 'live' | 'failed' | 'idle';
+
+/**
+ * Every button the card can draw. Each is a press the page already has
+ * (./status-card.tsx says which handler); none is invented here.
+ */
+export type StatusActionId =
+  /** A non-member's way in: the platform's Join prompt (lib/join-required.ts). */
+  | 'join'
+  /** The request's own next step, as its page always worked it out (AppView._requestStatusView `action`). */
+  | 'next'
+  /** Build it with your own Claude Code: opens its panel on the page (./own-agent-link.tsx). */
+  | 'ownAgent'
+  /** The reply box, focused. */
+  | 'addDetail'
+  /** The bot's question in the replies, brought into view. */
+  | 'readQuestion'
+  /** The plan's own Build it (./request-plan.tsx useRequestPlan `build`). */
+  | 'build'
+  /** The plan, brought into view or opened in the reader. */
+  | 'readPlan'
+  /** A reply quoting the plan (./request-plan.tsx useRequestPlan `change`). */
+  | 'changePlan'
+  /** The change's tests, in the layer the timeline opens. */
+  | 'seeChecks'
+  | 'seeFailed'
+  /** Fix it: Homeroom bot fixes the change's failed tests (./change-head.tsx askFix). */
+  | 'fix'
+  /** The change's preview (AppView.swapToStagingForSession). */
+  | 'tryIt'
+  /** The change's vote, opened on Yes or on No (../card/dev-card.tsx VoteButton). */
+  | 'approve'
+  | 'askChanges'
+  /** AppView.retractVote. */
+  | 'takeBack'
+  /** The change's own page, from a request's page. */
+  | 'openChange'
+  /** Why it is stuck: the merge card, in the layer. */
+  | 'seeMerge'
+  /** The project's app, once its change is live. */
+  | 'openApp';
+
+export interface StatusInput {
+  kind: 'request' | 'change';
+  /** The stored row: the request's on a request's page, the change's on its own. Null from an older server. */
+  row: WorkState | null;
+  /** The viewer asked for it: the row's words are theirs. */
+  yours?: boolean;
+  /** The request is closed (a request's page). */
+  closed?: boolean;
+  /**
+   * The phase of the change the page is about: the change's own page, or a
+   * request's one change. Its own status is newer than any row once it is
+   * live, merging, stuck or (on its own page) closed.
+   */
+  phase?: ChangePhase | null;
+  /** Homeroom bot is fixing the change's failed tests, or has stopped (card-model.ts fixStanding). */
+  fix?: 'fixing' | 'stopped' | 'waiting' | null;
+  /** A request's page: its thread's changes, for its five steps (./request-steps.ts). */
+  changes?: readonly { state?: 'underway' | 'review' | 'merged' | null; liveAt?: string | null }[];
+  /** The vote, when it is up for one: the yes it has and the yes it needs. */
+  tally?: { yes: number; needed: number } | null;
+  /** The viewer's own vote on it this round. */
+  myVote?: 'yes' | 'no' | null;
+  /** When it went live, for "Since Dec 4". */
+  liveSince?: string | null;
+  /**
+   * A request's page: which try Homeroom bot is on (its track's `try`), said
+   * as the fact of a working state from the second try on ("Building · Try 2"),
+   * as the request card's foot said it until 10 Dec 2026.
+   */
+  attempt?: number | null;
+  /**
+   * A request's page: its own sentence about who is on it ("You're working
+   * on this.", "zura started this"), when no stored row speaks for it. Said
+   * under "Not started yet" in place of the card's own sentence.
+   */
+  own?: string | null;
+  /** Who is looking: signed in, and a member of the project's community (null while unknown). */
+  viewer: { signedIn: boolean; member: boolean | null };
+  /** The actions this viewer can press now, by id: only these are offered. */
+  can: Partial<Record<StatusActionId, boolean>>;
+}
+
+export interface StatusAction {
+  id: StatusActionId;
+  primary: boolean;
+}
+
+export interface StatusView {
+  key: StatusKey;
+  icon: StatusIcon;
+  /** The state, in the row's own words. */
+  title: Phrase;
+  /** A short fact said at the title's end ("Number 1 in line", "1 of 2 yes"), or null. */
+  fact: Phrase | null;
+  /** One sentence under the title (a phrase, or the page's own words), or null. */
+  sentence: Phrase | string | null;
+  /** The five steps, or null for none (not started, closed). */
+  steps: RequestSteps | null;
+  /** Its step failed: the lit bar is red. */
+  failed: boolean;
+  /** The buttons, in order; the primary one, if any, first. */
+  actions: StatusAction[];
+  /** The primary button's id, or null when nothing is expected of the viewer. */
+  primary: StatusActionId | null;
+}
+
+const READ_LINES: ReadonlySet<string> = new Set(['syncing', 'sync_wait']);
+
+/**
+ * Pure: the state the card draws, from the stored row by THE RULE (its words
+ * give the state), except where the change's own status is newer: once it is
+ * live, merging or stuck, and on its own page once it is closed.
+ */
+export function statusKey(input: Pick<StatusInput, 'kind' | 'row' | 'closed' | 'phase' | 'fix'>): StatusKey {
+  const { kind, row, closed = false, phase = null, fix = null } = input;
+  if (closed) return 'closed';
+  if (phase && SETTLED_PHASES.has(phase) && (phase !== 'closed' || kind === 'change')) {
+    return phase === 'live' ? 'live' : phase === 'going' ? 'goingLive' : phase === 'stuck' ? 'stuck' : 'closed';
+  }
+  if (!row) return phase ? fromPhase(phase, fix) : 'notStarted';
+  const code = row.line?.code || '';
+  const said = row.words?.stage.id || '';
+  switch (row.stage) {
+    case 'reading':
+      return NOT_STARTED.has(code) || said === 'core:work.stage.notStarted' ? 'notStarted' : 'reading';
+    case 'planning': return 'planning';
+    case 'waiting_for_you':
+      return row.why === 'question' ? 'question' : row.why === 'plan' ? 'plan' : row.why === 'already_works' ? 'alreadyWorks' : 'waiting';
+    case 'building':
+      return READY.has(code) || said === 'core:work.stage.readyToBuild' ? 'readyToBuild' : 'building';
+    case 'checking':
+      if (code === 'shots') return 'shots';
+      if (code === 'fixing_check') return 'fixing';
+      if (READ_LINES.has(code)) return 'syncing';
+      if (FAILING_LINES.has(code)) return 'waitingFix';
+      return 'checking';
+    case 'up_for_vote': return 'vote';
+    case 'going_live':
+      if (code === 'github_wait') return 'waitingToMerge';
+      if (code === 'github_stuck') return 'stuck';
+      return said === 'core:work.stage.approved' ? 'approved' : 'goingLive';
+    case 'live': return 'live';
+    case 'stopped': return 'stopped';
+    case 'closed': return 'closed';
+    default: return 'notStarted';
+  }
+}
+
+/** A change's state with no stored row (an older server): its phase says it. */
+function fromPhase(phase: ChangePhase, fix: StatusInput['fix']): StatusKey {
+  switch (phase) {
+    case 'vote': return 'vote';
+    case 'approved': return 'approved';
+    case 'testing': return 'checking';
+    case 'failed': return fix === 'fixing' ? 'fixing' : fix === 'stopped' ? 'stopped' : 'waitingFix';
+    case 'going': return 'goingLive';
+    case 'stuck': return 'stuck';
+    case 'live': return 'live';
+    default: return 'closed';
+  }
+}
+
+const WORKING: ReadonlySet<StatusKey> = new Set<StatusKey>(['reading', 'planning', 'building', 'checking', 'shots', 'fixing', 'syncing', 'goingLive']);
+const ASKS: ReadonlySet<StatusKey> = new Set<StatusKey>(['question', 'plan', 'alreadyWorks', 'waiting']);
+const FAILED: ReadonlySet<StatusKey> = new Set<StatusKey>(['waitingFix', 'stuck', 'stopped']);
+
+/**
+ * Pure: the card's icon. A vote asks only a viewer who still has one to cast
+ * (`owed`); a viewer who voted, or may not, waits with everyone else. A
+ * working stage whose row says it waits (its turn, a limit, credit) is idle.
+ */
+export function statusIcon(key: StatusKey, { owed = false, waits = false }: { owed?: boolean; waits?: boolean } = {}): StatusIcon {
+  if (ASKS.has(key)) return 'asks';
+  if (key === 'vote') return owed ? 'asks' : 'idle';
+  if (FAILED.has(key)) return 'failed';
+  if (key === 'live') return 'live';
+  if (key === 'approved') return 'done';
+  if (WORKING.has(key)) return waits ? 'idle' : 'working';
+  return 'idle';
+}
+
+/** The words of a state with no row to say them (a change's phase, or nothing stored yet). */
+const KEY_WORDS: Readonly<Record<StatusKey, string>> = Object.freeze({
+  notStarted: 'core:work.stage.notStarted',
+  reading: 'core:work.stage.reading',
+  planning: 'core:work.stage.planning',
+  question: 'core:work.why.question',
+  plan: 'core:work.why.plan',
+  alreadyWorks: 'core:work.why.alreadyWorks',
+  waiting: 'core:work.stage.waitingForYou',
+  readyToBuild: 'core:work.stage.readyToBuild',
+  building: 'core:work.stage.building',
+  checking: 'core:work.stage.checking',
+  shots: 'core:work.stage.shots',
+  fixing: 'core:work.stage.fixing',
+  syncing: 'core:work.stage.syncing',
+  waitingFix: 'project:topic.rail.waitingFix',
+  vote: 'core:work.stage.upForVote',
+  approved: 'core:work.stage.approved',
+  goingLive: 'core:work.stage.goingLive',
+  waitingToMerge: 'core:work.stage.waitingToMerge',
+  stuck: 'core:work.stage.stuck',
+  live: 'core:work.stage.live',
+  stopped: 'core:work.stage.stopped',
+  closed: 'core:work.stage.closed',
+});
+
+/**
+ * The sentence of a state the row has no note for: the four the timeline
+ * never explained (not started, syncing, waiting to merge, stuck), and a
+ * change's phases from the timeline's own notes. Each id is written whole so
+ * the language inventory finds it.
+ */
+const KEY_NOTES: Readonly<Partial<Record<StatusKey, string>>> = Object.freeze({
+  notStarted: 'project:topic.status.note.notStarted',
+  syncing: 'project:topic.status.note.syncing',
+  waitingToMerge: 'project:topic.status.note.waitingToMerge',
+  stuck: 'project:topic.status.note.stuck',
+  reading: 'project:topic.rail.note.reading',
+  planning: 'project:topic.rail.note.planning',
+  question: 'project:topic.rail.note.question',
+  plan: 'project:topic.rail.note.plan',
+  waiting: 'project:topic.rail.note.waiting',
+  alreadyWorks: 'project:topic.rail.note.waiting',
+  readyToBuild: 'project:topic.rail.note.building',
+  building: 'project:topic.rail.note.building',
+  checking: 'project:topic.rail.note.checking',
+  shots: 'project:topic.rail.note.shots',
+  fixing: 'project:topic.rail.note.fixing',
+  waitingFix: 'project:topic.rail.note.waitingFix',
+  vote: 'project:topic.rail.note.vote',
+  approved: 'project:topic.rail.note.approved',
+  goingLive: 'project:topic.rail.note.goingLive',
+  live: 'project:topic.rail.note.live',
+  stopped: 'project:topic.rail.note.stopped',
+  closed: 'project:topic.rail.note.closed',
+});
+
+/** The states whose own sentence says more than the row's stage note would. */
+const OWN_NOTE: ReadonlySet<StatusKey> = new Set<StatusKey>(['notStarted', 'syncing', 'waitingToMerge', 'stuck']);
+
+/**
+ * Pure: the short fact at the title's end. Its place in line; the votes it
+ * has of those it needs; how many tests failed, or about how long they have
+ * left; since when it is live. Null where there is none.
+ */
+export function statusFact(key: StatusKey, input: Pick<StatusInput, 'row' | 'tally' | 'liveSince' | 'attempt'>, sinceText?: string | null): Phrase | null {
+  const line = input.row?.line || null;
+  if (line?.code === 'queued' && line.place) return { id: 'core:work.line.queuedAt', values: { place: line.place } };
+  if (key === 'vote' && input.tally && input.tally.needed > 0) {
+    return { id: 'project:topic.status.fact.tally', values: { yes: Math.max(0, input.tally.yes), needed: input.tally.needed } };
+  }
+  if (line?.code === 'checks_failing' && line.failing) return { id: 'core:work.line.checksFailingCount', values: { count: line.failing } };
+  if (line?.code === 'checks_running' && line.minutes) return { id: 'core:work.line.checksRunning', values: { count: line.minutes } };
+  if (WORKING.has(key) && input.attempt && input.attempt > 1) return { id: 'messages:bot.track.try', values: { number: String(input.attempt) } };
+  if (key === 'live' && sinceText) return { id: 'project:topic.card.foot.since', values: { when: sinceText } };
+  return null;
+}
+
+/** The lines the fact already says, which the sentence does not say again. */
+const FACT_LINES: ReadonlySet<string> = new Set(['queued', 'checks_failing', 'checks_running']);
+
+/**
+ * Pure: the one sentence under the title. Nobody's bot on it, the page's own
+ * words for who is (`own`); after the viewer's own vote, that they voted;
+ * else the row's own second line, unless the fact already says it; else the
+ * timeline's note for the stage, or the card's own for the four states the
+ * timeline never explained.
+ */
+export function statusSentence(key: StatusKey, input: Pick<StatusInput, 'row' | 'myVote' | 'own'>): Phrase | string | null {
+  if (key === 'notStarted' && input.own) return input.own;
+  if (key === 'vote' && input.myVote === 'yes') return { id: 'project:topic.status.note.youApproved' };
+  if (key === 'vote' && input.myVote === 'no') return { id: 'project:topic.status.note.youAskedChanges' };
+  const row = input.row;
+  if (OWN_NOTE.has(key)) return { id: KEY_NOTES[key] as string };
+  if (row && !FACT_LINES.has(row.line?.code || '')) {
+    const line = lineWords(row);
+    if (line) return line;
+  }
+  if (row) {
+    const note = stageNote(row);
+    if (note) return note;
+  }
+  const own = KEY_NOTES[key];
+  return own ? { id: own } : null;
+}
+
+/**
+ * Each state's buttons, in the order the card draws them: the first that the
+ * viewer can press is the primary one when the state expects something of
+ * them (`ASKING`); the rest are secondary.
+ */
+export const STATE_ACTIONS: Readonly<Record<StatusKey, readonly StatusActionId[]>> = Object.freeze({
+  // Read plan stays on offer before a change is built whenever a plan was
+  // posted (the request card's foot offered it, until 10 Dec 2026).
+  notStarted: ['next', 'ownAgent', 'readPlan'],
+  reading: ['addDetail', 'readPlan'],
+  planning: ['addDetail', 'readPlan'],
+  question: ['next', 'readQuestion', 'readPlan'],
+  plan: ['build', 'readPlan', 'changePlan'],
+  alreadyWorks: ['next', 'readPlan'],
+  waiting: ['next', 'readPlan'],
+  readyToBuild: ['readPlan'],
+  building: ['readPlan'],
+  checking: ['seeChecks'],
+  shots: ['seeChecks', 'tryIt'],
+  fixing: ['seeFailed'],
+  syncing: ['openChange'],
+  waitingFix: ['fix', 'seeFailed'],
+  // Read plan last: a request whose row is up for a vote before its thread
+  // shows the change still offers the plan it was voted on.
+  vote: ['approve', 'tryIt', 'askChanges', 'takeBack', 'readPlan'],
+  approved: ['tryIt', 'openChange'],
+  goingLive: ['openChange'],
+  waitingToMerge: ['openChange'],
+  stuck: ['seeMerge', 'openChange'],
+  live: ['openApp'],
+  stopped: ['next', 'readPlan'],
+  closed: ['next'],
+});
+
+/**
+ * The one thing each state expects of the viewer, when it expects anything:
+ * that button is the card's primary one, filled and first. A vote expects
+ * one only until they have voted (`statusActions`). States missing here
+ * expect nothing of anybody reading: every button is secondary.
+ */
+export const EXPECTED: Readonly<Partial<Record<StatusKey, StatusActionId>>> = Object.freeze({
+  notStarted: 'next',
+  question: 'next',
+  plan: 'build',
+  alreadyWorks: 'next',
+  waiting: 'next',
+  waitingFix: 'fix',
+  vote: 'approve',
+  stuck: 'seeMerge',
+  live: 'openApp',
+  stopped: 'next',
+});
+
+/** What a non-member may still press: everything that only reads or moves the page. */
+const READS: ReadonlySet<StatusActionId> = new Set<StatusActionId>(['readQuestion', 'readPlan', 'seeChecks', 'seeFailed', 'tryIt', 'openChange', 'seeMerge', 'openApp']);
+
+/** Pure: whether an action takes part (a write a non-member is refused) rather than reads. */
+export function takesPart(id: StatusActionId): boolean {
+  return !READS.has(id) && id !== 'join';
+}
+
+/**
+ * Pure: the card's buttons for a state and a viewer, primary first.
+ *
+ *   - A signed-out visitor gets none.
+ *   - A non-member keeps the ones that only read; the ones that take part
+ *     (answering, building, voting, a reply) give way to one Join, which is
+ *     the primary button when the state expected one of them.
+ *   - A member gets each of the state's actions they can press now (`can`);
+ *     the one the state expects of them is primary.
+ */
+export function statusActions(key: StatusKey, input: Pick<StatusInput, 'viewer' | 'can' | 'myVote'>): StatusAction[] {
+  const { viewer, can } = input;
+  if (!viewer.signedIn) return [];
+  const voted = key === 'vote' && !!input.myVote;
+  const wanted = STATE_ACTIONS[key].filter((id) => {
+    if (voted && (id === 'approve' || id === 'askChanges')) return false;
+    if (key === 'vote' && !voted && id === 'takeBack') return false;
+    return !!can[id];
+  });
+  const outsider = viewer.member === false;
+  const kept = outsider ? wanted.filter((id) => !takesPart(id)) : wanted;
+  const joins = outsider && wanted.some(takesPart) && !!can.join;
+  const expected = voted ? null : EXPECTED[key] || null;
+  let primary: StatusActionId | null = null;
+  if (expected && wanted.includes(expected)) primary = outsider && takesPart(expected) ? (joins ? 'join' : null) : expected;
+  const ids: StatusActionId[] = joins ? ['join', ...kept] : kept;
+  const ordered = primary ? [primary, ...ids.filter((id) => id !== primary)] : ids;
+  return ordered.map((id) => ({ id, primary: id === primary }));
+}
+
+/** Pure: the card for one thread, whole. */
+export function statusView(input: StatusInput, sinceText: string | null = null): StatusView {
+  const key = statusKey(input);
+  const row = input.row;
+  const code = row?.line?.code || '';
+  // The row gives the words, unless the change's own status is newer, or
+  // nothing is stored yet.
+  const settled = !!input.phase && SETTLED_PHASES.has(input.phase) && (input.phase !== 'closed' || input.kind === 'change');
+  const rowSays = !!row && !settled && !input.closed;
+  const title: Phrase = rowSays ? stageWords(row!, { yours: input.yours !== false }) : { id: KEY_WORDS[key] };
+  const actions = statusActions(key, input);
+  const owed = key === 'vote' && !input.myVote && actions.some((a) => a.id === 'approve');
+  const steps = key === 'notStarted' || key === 'closed' ? null
+    : input.kind === 'change' ? (input.phase ? changeSteps(input.phase) : null)
+      : requestSteps({ standing: row, changes: input.changes || [], closed: !!input.closed });
+  return {
+    key,
+    icon: statusIcon(key, { owed, waits: rowSays && WAITING_LINES.has(code) }),
+    title,
+    fact: statusFact(key, input, sinceText),
+    sentence: statusSentence(key, input),
+    steps,
+    failed: FAILED.has(key),
+    actions,
+    primary: actions.find((a) => a.primary)?.id || null,
+  };
+}
+
+// ── The shortcut in the pinned head ──────────────────────────────────────
+
+/**
+ * Pure: whether the head shows its shortcut to the card ("Build it ↓"):
+ * something is expected of the viewer (the card has a primary button), and
+ * neither the card nor, for a vote, the vote panel is on screen. Before the
+ * observer has said where the card is (`cardSeen` null), none.
+ */
+export function showShortcut({ primary, cardSeen, voteSeen = false }: {
+  primary: StatusActionId | null;
+  cardSeen: boolean | null;
+  voteSeen?: boolean | null;
+}): boolean {
+  if (!primary || cardSeen !== false) return false;
+  if ((primary === 'approve') && voteSeen) return false;
+  return true;
+}
+
+/**
+ * Pure: where the shortcut takes the reader: the card, or, for a vote, the
+ * vote panel when it is nearer the part of the thread on screen. Distances
+ * are from the edge of the view each lies past (0 when unknown).
+ */
+export function shortcutTarget(primary: StatusActionId | null, { toCard, toVote }: { toCard: number; toVote: number | null }): 'card' | 'vote' {
+  if (primary !== 'approve' || toVote == null) return 'card';
+  return toVote < toCard ? 'vote' : 'card';
+}

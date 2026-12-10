@@ -31820,73 +31820,24 @@ html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev
    below (#7171): here, where the rail is in normal flow, a percentage cap
    painted its last step over the replies. */
 
-/* THE VOTE FOLDS INTO THE HEADER (18 Nov 2026, thread-card.tsx `FootFloat`).
-   While a change waits on the reader's vote and its foot has gone up behind
-   the head, the foot's headline, its short facts and its buttons fold into
-   the head as a second row: the head becomes one card, the change on top
-   and what it needs from the reader under a hairline, the way the card
-   carries its own foot band. The row lies in the bar, over the scroller, so
-   nothing in the page moves when it comes or goes. It slides out from under
-   the head (which stands above it) while the head's lower corners ease
-   square, and they ease round again when the row goes. The head gives up
-   its shadow while the row is there, so no shadow falls across the card;
-   the row's shadow is the card's. 19 Nov 2026: at the cards' 20px corners,
-   the head's own, where they were the capsule's round ends. */
+/* THE HEAD'S CORNERS (18 Nov 2026). The head is a card of the cards' 20px
+   corners, as a length it can ease from while it tightens. Until 10 Dec 2026
+   a change's vote folded into it as a second row once its foot had gone up
+   behind it (FootFloat); the head's shortcut to the status card took its
+   place (THE SHORTCUT IN THE PINNED HEAD, topic/status-card.tsx), which
+   brings the vote back into view rather than drawing it a second time. */
 html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card) .dev-request-bar .messages-thread-header {
   position: relative;
   z-index: 1;
   /* The head's corners, as a length they can ease from. */
   border-radius: 20px;
 }
-html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card) .dev-request-bar:has(> .dev-thread-float) .messages-thread-header {
-  border-end-start-radius: 0;
-  border-end-end-radius: 0;
-  box-shadow: inset 0 0 0 1px var(--app-sheet-line);
-}
 .dev-request-bar > .messages-thread-header { transition: border-radius 180ms ease, padding 180ms ease, box-shadow 180ms ease; }
-.dev-thread-float {
-  pointer-events: auto;
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 64px;
-  padding: 10px 12px 10px 16px;
-  border-radius: 0 0 20px 20px;
-  background-color: var(--thread-card-solid, var(--dc-sheet-solid));
-  background-image: linear-gradient(var(--thread-foot, transparent), var(--thread-foot, transparent));
-  box-shadow: var(--thread-card-edge, inset 0 0 0 1px var(--app-sheet-line)), 0 8px 24px rgba(17, 24, 39, 0.08);
-  animation: dev-thread-float-in 180ms ease-out both;
-}
-.dev-thread-float-st { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
-.dev-thread-float-head,
-.dev-thread-float-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dev-thread-float-head { font-size: 15px; line-height: 20px; font-weight: 700; color: var(--text-primary); }
-.dev-thread-float[data-thread-float-tone="bad"] .dev-thread-float-head { color: var(--state-blocked); }
-.dev-thread-float-sub { font-size: 13px; line-height: 18px; color: var(--text-secondary); }
-.dev-thread-float-acts { flex: none; display: flex; align-items: center; gap: 8px; }
-.dev-thread-float-acts :is(button, a) {
-  height: 40px; min-height: 40px; padding-block: 0; padding-inline: 18px; border-radius: 999px;
-  font-size: 15px; font-weight: 650; line-height: 1;
-}
-.dev-thread-float-acts .dev-vote-caret { display: none; }
-@keyframes dev-thread-float-in { from { opacity: 0; transform: translateY(-12px); } }
-/* On a wide page the head, and so the row folded into it, ends where the
-   card does: "How it got here" beside them stays where it is when the row
-   comes or goes (it stepped down by the row's height while the head ran on
-   over it, until 20 Nov 2026). */
 @media (prefers-reduced-motion: reduce) {
-  .dev-thread-float { animation: none; }
   .dev-request-bar > .messages-thread-header { transition: none; }
 }
 /* Reduce motion setting (#6510): the same, when Settings asks for it. */
-:where(html[data-motion="reduce"]) .dev-thread-float { animation: none; }
 :where(html[data-motion="reduce"]) .dev-request-bar > .messages-thread-header { transition: none; }
-@media (max-width: 520px) {
-  .dev-thread-float { gap: 8px; padding-inline-start: 16px; }
-  .dev-thread-float-acts { gap: 6px; }
-  .dev-thread-float-acts :is(button, a) { padding-inline: 14px; }
-}
 
 /* THE PAGE'S WAY BACK, AT THE PILL'S START. Its chip ("‹ Workshop", or
    "‹ Homeroom bot") is the page's, in its own host above the sheet; it is
@@ -32402,9 +32353,6 @@ html:root:is(:not(.dark):not([data-app-tone="dark"]), .dark:not([data-app-tone="
 html:root:is(:not(.dark):not([data-app-tone="dark"]), .dark:not([data-app-tone="light"])) :where(#dev-topic-thread) .dev-thread-foot-acts .dev-request-primary { background: var(--bl-sun); color: var(--bl-on-sun); box-shadow: var(--bl-pill-edge); }
 html:root:is(:not(.dark):not([data-app-tone="dark"]), .dark:not([data-app-tone="light"])) :where(#dev-topic-thread) .dev-thread-foot-acts .dev-request-primary:hover { background: var(--bl-sun-lit); }
 html:root:is(:not(.dark):not([data-app-tone="dark"]), .dark:not([data-app-tone="light"])) :where(#dev-topic-thread) .dev-thread-foot-acts :is(button, a):not(.dev-vote-btn, .dev-request-primary, .dev-change-gate-link) { background: var(--bl-raise); color: var(--text-primary); box-shadow: var(--bl-raise-edge); }
-html:root:is(:not(.dark):not([data-app-tone="dark"]), .dark:not([data-app-tone="light"])) :where(#dev-topic-thread) .dev-thread-float-acts .dev-request-primary { background: var(--bl-sun); color: var(--bl-on-sun); box-shadow: var(--bl-pill-edge); }
-html:root:is(:not(.dark):not([data-app-tone="dark"]), .dark:not([data-app-tone="light"])) :where(#dev-topic-thread) .dev-thread-float-acts .dev-request-primary:hover { background: var(--bl-sun-lit); }
-html:root:is(:not(.dark):not([data-app-tone="dark"]), .dark:not([data-app-tone="light"])) :where(#dev-topic-thread) .dev-thread-float-acts :is(button, a):not(.dev-vote-btn, .dev-request-primary) { background: var(--bl-raise); color: var(--text-primary); box-shadow: var(--bl-raise-edge); }
 html:root:is(:not(.dark):not([data-app-tone="dark"]), .dark:not([data-app-tone="light"])) :where(#dev-topic-thread) .dev-change-pair .dev-change-gate { background: var(--bl-card); box-shadow: inset 0 0 0 1px var(--app-sheet-line); }
 html:root:is(:not(.dark):not([data-app-tone="dark"]), .dark:not([data-app-tone="light"])) :where(#dev-topic-thread) .dev-rail { --rail-now-box: var(--bl-page); --rail-now-box-line: var(--app-sheet-line); --rail-note-plain: transparent; }
 html:root:is(:not(.dark):not([data-app-tone="dark"]), .dark:not([data-app-tone="light"])) :where(#dev-topic-thread) .dev-thread-card { --thread-fact: var(--bl-card); }
@@ -32804,10 +32752,6 @@ html.in-side-panel.side-panel-beside-ai .dev-thread-kicker { display: none; }
   font-size: 15px; font-weight: 650; line-height: 1;
 }
 .dev-thread-foot-acts .dev-vote-caret { display: none; }
-/* The plan's own decision, directly under its card, and a refused Build it
-   under the buttons. */
-.dev-request-plan-acts { margin-top: 12px; }
-.dev-request-plan > [data-request-plan-refused] { margin-top: 8px; }
 .dev-thread-foot-extra { flex-basis: 100%; min-width: 0; }
 .dev-thread-foot-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .dev-thread-foot-q { flex-basis: 100%; margin: 0; font-size: 14.5px; line-height: 20px; font-weight: 650; color: var(--text-primary); }
@@ -35404,15 +35348,13 @@ html:root #dev-topic-thread .dev-request:is([data-thread-page="request"], [data-
     box-shadow: inset 1px 0 0 var(--foot-line), inset -1px 0 0 var(--foot-line), inset 0 -1px 0 var(--foot-line);
   }
 }
-/* THE NEXT STEP AGAIN WHERE THE DISCUSSION ENDS (8 Dec 2026, thread-card.tsx
-   FootCopy). A private thread always ends on something to press; a request's
-   page said its next step only in its card's foot, far up the page by the
-   time the reader reaches the newest reply. The foot is drawn again under
-   the replies, in `#gc-thread-next`: the last part of the discussion card,
-   over a hairline, its sides the card's and the reply box its foot as
-   before, so the replies, the next step and the box read as one card. With
-   no replies it is that card's top. Its words and buttons are drawn as the
-   request card's foot draws them. */
+/* WHERE THE DISCUSSION ENDS (8 Dec 2026): `#gc-thread-next` holds Homeroom
+   bot's plan while it waits for its OK, as the bot's post under the newest
+   reply (request-plan.tsx PlanPost): the last part of the discussion card
+   but for the status card under it (THE STATUS CARD, below), over a
+   hairline, its sides the card's. With no replies it is that card's top.
+   Until 10 Dec 2026 it also held a copy of the request card's foot, a bold
+   line saying where the request stands; the status card says that now. */
 .dev-request-next:empty { display: none; }
 /* 10 Dec 2026: on a wide page this is a grid item, and auto inline margins
    shrink a grid item to its content instead of stretching it (it floated as a
@@ -35443,32 +35385,6 @@ html:root #dev-topic-thread .dev-request[data-thread-page="request"]:has(.dev-th
   html:root:not(.thread-page-any) :is(.gc-tab-body, .dev-ws-side-body):not(.thread-page-any) > #dev-topic-thread:not(.thread-page-any) .dev-request:has(.dev-request-rail:not(:empty)) #gc-thread-next { grid-column: 1; grid-row: 3; }
   html:root:not(.thread-page-any) :is(.gc-tab-body, .dev-ws-side-body):not(.thread-page-any) > #dev-topic-thread:not(.thread-page-any) .dev-request:has(.dev-request-rail:not(:empty)):has(#gc-thread-next:not(:empty)) .dev-request-rail { grid-row: 1 / span 3; }
 }
-.dev-thread-next { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding-top: 12px; border-top: 1px solid var(--one-line); }
-.dev-thread-next[data-thread-next-tone="bad"] .dev-thread-foot-head { color: var(--state-blocked); }
-.dev-thread-next[data-thread-next-tone="ok"] .dev-thread-foot-head { color: var(--state-ok); }
-.dev-thread-next[data-thread-next-tone="muted"] .dev-thread-foot-head { color: var(--text-secondary); }
-html:root #dev-topic-thread#dev-topic-thread #gc-thread-next .dev-thread-foot-st { flex: 1 1 auto; gap: 2px; }
-html:root #dev-topic-thread#dev-topic-thread #gc-thread-next .dev-thread-next:not([data-thread-next-tone]) .dev-thread-foot-head { color: var(--one-ink); }
-html:root #dev-topic-thread#dev-topic-thread #gc-thread-next .dev-thread-foot-head { font-size: 17px; font-weight: 600; line-height: 1.2; }
-html:root #dev-topic-thread#dev-topic-thread #gc-thread-next .dev-thread-foot-sub { font-size: 14px; line-height: 19px; color: var(--one-ink-2); }
-html:root #dev-topic-thread#dev-topic-thread #gc-thread-next .dev-thread-foot-acts { flex: none; max-width: 100%; }
-html:root #dev-topic-thread#dev-topic-thread #gc-thread-next .dev-thread-foot-acts > :is(button, a),
-html:root #dev-topic-thread#dev-topic-thread #gc-thread-next .dev-thread-foot-acts > [data-thread-foot-next] > :is(button, a) { flex: none; width: auto; }
-html:root #dev-topic-thread#dev-topic-thread #gc-thread-next .dev-thread-foot-acts .dev-request-primary {
-  height: 44px;
-  min-height: 0;
-  padding: 0 20px;
-  border-radius: 9999px;
-  background: var(--one-sun);
-  color: #121a0e;
-  box-shadow: var(--one-edge);
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1;
-  white-space: nowrap;
-}
-html:root #dev-topic-thread#dev-topic-thread #gc-thread-next .dev-thread-foot-acts .dev-request-primary:hover { background: var(--one-sun); filter: brightness(1.03); }
-html:root #dev-topic-thread#dev-topic-thread #gc-thread-next .dev-thread-foot-acts .dev-request-primary:active { box-shadow: inset 0 0 0 1px var(--one-edge-line); transform: var(--one-press); }
 /* THE REPLY BOX IN A PRIVATE THREAD IS NEW CHAT'S BOX (4 Dec 2026). Sending
    New chat's first message opens its thread in the same column, and the box
    changed under the person's hands: New chat's has the field's hairline, a
@@ -35526,6 +35442,137 @@ html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:is([data
       overflow-y: clip;
     }
   }
+}
+/* THE STATUS CARD OVER THE REPLY BOX (10 Dec 2026, topic/status-card.tsx).
+   Where a request or a change stands is said once, here: a round icon, the
+   state and a short fact, one sentence, the five steps and what there is to
+   press. It is `#gc-thread-status`, the scroller's last child: the last part
+   of the discussion card, its sides the card's and the reply box its foot,
+   so the replies, the card and the box read as one card. With no replies
+   (and no plan waiting) it is that card's top. New replies arrive above it,
+   and once it scrolls out of view the head's shortcut (`.dev-status-jump`,
+   below) takes the reader back to its main button. */
+.dev-thread-status:empty { display: none; }
+html:root #dev-topic-thread#dev-topic-thread .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(.dev-thread-card) #gc-thread-status:not(:empty) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 900px;
+  margin-inline: auto;
+  padding: 12px 16px calc(12px + var(--composer-tuck, 0px) + var(--composer-reach, 0px));
+  background-color: var(--one-surface);
+  box-shadow: inset 1px 0 0 var(--foot-line), inset -1px 0 0 var(--foot-line);
+}
+/* What came before it is no longer the card's last part. */
+html:root #dev-topic-thread#dev-topic-thread .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(.dev-thread-card):has(#gc-thread-status:not(:empty)) #gc-thread-messages:not(:empty) { padding-bottom: 0; }
+html:root #dev-topic-thread#dev-topic-thread .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(.dev-thread-card):has(#gc-thread-status:not(:empty)) #gc-thread-next:not(:empty) { padding-bottom: 0; }
+html:root #dev-topic-thread#dev-topic-thread .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(.dev-thread-card):has(#gc-thread-status:not(:empty)) :is(#gc-thread-scroll, .dev-request-scroll)::after { height: 0; }
+/* With nothing above it in the discussion, it is the card's top. */
+html:root #dev-topic-thread#dev-topic-thread .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(.dev-thread-card):has(#gc-thread-messages:empty):not(:has(#gc-thread-next:not(:empty))) #gc-thread-status:not(:empty) {
+  margin-top: 12px;
+  border-start-start-radius: var(--foot-r);
+  border-start-end-radius: var(--foot-r);
+  box-shadow: inset 1px 0 0 var(--foot-line), inset -1px 0 0 var(--foot-line), inset 0 1px 0 var(--foot-line);
+}
+html:root #dev-topic-thread .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(.dev-thread-card):has(#gc-thread-messages:empty):has(#gc-thread-status:not(:empty)) .dev-request-sheet > :is(.messages-composer, .platform-safe-bar) {
+  border-radius: 0 0 var(--foot-r) var(--foot-r);
+  box-shadow: inset 1px 0 0 var(--foot-line), inset -1px 0 0 var(--foot-line), inset 0 -1px 0 var(--foot-line);
+}
+@container thread-page (min-width: 888px) {
+  html:root:not(.thread-page-any) :is(.gc-tab-body, .dev-ws-side-body):not(.thread-page-any) > #dev-topic-thread:not(.thread-page-any) .dev-request:has(.dev-request-rail:not(:empty)) #gc-thread-status { grid-column: 1; grid-row: 4; }
+  html:root:not(.thread-page-any) :is(.gc-tab-body, .dev-ws-side-body):not(.thread-page-any) > #dev-topic-thread:not(.thread-page-any) .dev-request:has(.dev-request-rail:not(:empty)):has(#gc-thread-status:not(:empty)) .dev-request-rail { grid-row: 1 / span 4; }
+}
+/* The card: the plane, the cards' 20px and one hairline; a settled one
+   (live, closed) has no fill, only its hairline. */
+.dev-status-card {
+  display: flex; flex-direction: column; gap: 12px;
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: var(--dc-sheet-solid, var(--bg-primary));
+  box-shadow: inset 0 0 0 1px var(--app-sheet-line);
+  outline: none;
+}
+.dev-status-card[data-status-settled] { background: transparent; }
+.dev-status-card:focus-visible { box-shadow: inset 0 0 0 1px var(--app-sheet-line), 0 0 0 2px var(--accent); }
+.dev-status-top { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+.dev-status-icon {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 40px; height: 40px; border-radius: 999px;
+  background: var(--bg-tertiary); color: var(--text-muted);
+}
+.dev-status-icon > svg { width: 20px; height: 20px; }
+/* A spinner while the bot or the checks are at it; a hand on amber while it
+   waits on a person; a check once a step is done, green once live; a cross
+   when something failed; a clock while it is queued or idle. */
+.dev-status-icon[data-icon="working"] { color: var(--lit-ink); }
+.dev-status-icon[data-icon="asks"] { background: #fef3c7; color: #b45309; }
+.dark .dev-status-icon[data-icon="asks"] { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
+.dev-status-icon[data-icon="done"] { background: var(--accent-tint); color: var(--accent); }
+.dev-status-icon[data-icon="live"] { background: color-mix(in srgb, var(--state-ok) 14%, transparent); color: var(--state-ok); }
+.dev-status-icon[data-icon="failed"] { background: color-mix(in srgb, var(--state-blocked) 12%, transparent); color: var(--state-blocked); }
+.dev-status-words { flex: 1 1 auto; min-width: 0; padding-top: 1px; }
+.dev-status-title { display: flex; align-items: baseline; gap: 4px 10px; margin: 0; min-width: 0; }
+.dev-status-state { min-width: 0; font-size: 15px; line-height: 20px; font-weight: 650; color: var(--text-primary); overflow-wrap: anywhere; }
+.dev-status-fact { flex: none; margin-inline-start: auto; font-size: 13px; line-height: 20px; color: var(--text-muted); white-space: nowrap; }
+.dev-status-sentence { margin: 2px 0 0; font-size: 13px; line-height: 18px; color: var(--text-muted); overflow-wrap: anywhere; }
+.dev-status-steps[data-live] .thread-change-step .thread-change-seg { background: var(--state-ok); }
+.dev-status-steps[data-failed] .thread-change-step[data-state="now"] .thread-change-seg { background: var(--state-blocked); }
+.dev-status-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dev-status-acts :is(button, a) {
+  height: 40px; min-height: 40px; padding-block: 0; padding-inline: 18px; border-radius: 999px;
+  font-size: 15px; font-weight: 650; line-height: 1; max-width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.dev-status-acts a { display: inline-flex; align-items: center; text-decoration: none; }
+.dev-status-acts > [data-status-act="openApp"] { max-width: 16rem; }
+.dev-status-card > [data-request-plan-refused] { margin: -4px 0 0; }
+/* On a thread page its main button is the page's main action, as the
+   request card's was; the others are the flat pills beside it. */
+html:root #dev-topic-thread#dev-topic-thread .dev-status-acts .dev-request-primary {
+  background: var(--one-sun); color: #121a0e; box-shadow: var(--one-edge); font-size: 16px; font-weight: 600;
+}
+html:root #dev-topic-thread#dev-topic-thread .dev-status-acts .dev-request-primary:hover { background: var(--one-sun); filter: brightness(1.03); }
+html:root #dev-topic-thread#dev-topic-thread .dev-status-acts .dev-request-primary:active { box-shadow: inset 0 0 0 1px var(--one-edge-line); transform: var(--one-press); }
+@media (max-width: 520px) {
+  /* On a phone the buttons share their rows, so none is a small pill beside empty space. */
+  .dev-status-acts > :is(button, a, span) { flex: 1 1 auto; }
+  .dev-status-acts > span > :is(button, a) { width: 100%; }
+  .dev-status-acts :is(button, a) { justify-content: center; }
+}
+/* With the keyboard up on a phone, the card folds to its title line: the
+   replies keep the little room there is. */
+@media (max-width: 767.98px) {
+  html:is(.un-kb, .platform-kb-open) .dev-status-card { gap: 0; padding-block: 8px; }
+  html:is(.un-kb, .platform-kb-open) .dev-status-card :is(.dev-status-sentence, .dev-status-steps, .dev-status-acts, [data-request-plan-refused]) { display: none; }
+  html:is(.un-kb, .platform-kb-open) .dev-status-top { align-items: center; }
+  html:is(.un-kb, .platform-kb-open) .dev-status-icon { width: 28px; height: 28px; }
+  html:is(.un-kb, .platform-kb-open) .dev-status-icon > svg { width: 16px; height: 16px; }
+}
+/* The timeline's current step keeps its title and its "since"; under the
+   card, where a narrow page puts the timeline, its sentence is the status
+   card's now. Beside the card on a wide page, far from the reply box, it
+   keeps it. */
+@container thread-page (max-width: 887.98px) {
+  .dev-request:has(.dev-status-card) .dev-rail-step[data-rail-now] .dev-rail-note { display: none; }
+}
+/* THE SHORTCUT IN THE PINNED HEAD: once the card's main button has scrolled
+   out of view, a small filled button named after it, with a down arrow,
+   before the ⋯. It only brings the card back. It takes its room from the
+   title, which ellipsises sooner, and on a phone its words shorten before
+   the ⋯ moves. */
+.dev-status-jump {
+  flex: 0 1 auto; align-self: center; min-width: 0; max-width: 42%;
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 32px; padding: 0 12px; border: 0; border-radius: 999px;
+  background: var(--one-sun); color: #121a0e; box-shadow: var(--one-edge);
+  font: inherit; font-size: 13px; font-weight: 650; line-height: 1; cursor: pointer;
+}
+.dev-status-jump:hover { filter: brightness(1.03); }
+.dev-status-jump:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dev-status-jump-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dev-status-jump-arrow { flex: none; width: 14px; height: 14px; }
+@media (max-width: 520px) {
+  .dev-status-jump { max-width: 34%; padding: 0 10px; }
 }
 @media (min-width: 768px) {
   html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) .dev-request-bar .dev-thread-bar-text > :is(.messages-thread-kicker, .messages-thread-sub) { font-size: 13px; line-height: 18px; }
@@ -40072,7 +40119,6 @@ html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="lis
 html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-request:not(.dev-private-thread) :is(#gc-thread-head, #gc-thread-rail) { box-shadow: var(--ws-kard-edge); }
 html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-request:not(.dev-private-thread) #gc-thread-rail:not(:empty) { margin-top: var(--ws-kard-gap); }
 html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-request:not(.dev-private-thread) #gc-thread-messages { margin-top: var(--ws-kard-gap); border-radius: var(--ws-kard-r) var(--ws-kard-r) 0 0; }
-html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-request .dev-thread-float { border-radius: 0 0 var(--ws-kard-r) var(--ws-kard-r); }
 
 /* A PREVIEW (an artifact, a change's running copy) is a window: its bar and
    what it shows are one small card beside the thread's. */

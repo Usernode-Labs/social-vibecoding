@@ -134,7 +134,7 @@ test('a request with one change says it once: the card\'s summary covers the cha
   const changes = read(CHANGES);
   // The card's summary, written from the request and its change, is the one summary.
   assert.match(head, /const covers = !editing && summary\?\.basis === 'change';/);
-  assert.match(head, /useMemo\(\(\) => \(\{ card: true, page, covers, row, next \}\), \[page, covers, row, next\]\)/);
+  assert.match(head, /useMemo\(\(\) => \(\{ card: true, page, covers, row \}\), \[page, covers, row\]\)/);
   assert.match(changes, /covered=\{thread\.card && sole && !!thread\.covers\}/);
   assert.match(changes, /const summary = covered \? '' : view\?\.body\.summaryHtml \|\| '';/);
   assert.equal(message('project:topic.card.summaryByBotChange'), 'Summary by Homeroom bot, from the request and its change.');
@@ -267,10 +267,11 @@ test('the card keeps to itself: the menu on its first line, a reason where a pic
   // The reply box follows a short thread, and a phone's foot buttons share the row.
   assert.match(css, /\.dev-request:has\(\.dev-thread-card\) \.dev-request-scroll \{ flex-grow: 0; \}/);
   assert.match(css, /\.dev-thread-foot-acts > :is\(button, a\), \.dev-thread-foot-acts > \[data-thread-foot-next\] > :is\(button, a\) \{ flex: 1 1 auto; justify-content: center; \}/);
-  // A request's foot does not repeat the timeline's note, nor show a button that only says the bot is busy.
+  // 10 Dec 2026: a request's foot holds only its rows; where it stands is the
+  // status card's, which never shows a button that only says the bot is busy.
   const request = read(REQUEST);
-  assert.match(request, /const repeats = !!said2 && !!noted && \(noted\.includes\(said2\) \|\| said2\.includes\(noted\)\);/);
-  assert.match(request, /const a = !mirrorOnly && s\.action && !\(s\.action\.disabled && foot\?\.busy\) \? s\.action : null;/);
+  assert.match(request, /const action = r\.status\.action && !r\.status\.action\.disabled \? r\.status\.action : null;/);
+  assert.match(request, /return <ThreadFoot what=\{s\.closed \? 'closed' : standing\?\.stage \|\| s\.stage\} headline="" sub=\{null\} extra=\{<>\{rows\}<\/>\} \/>;/);
   // The timeline's notes have three tones, and older steps show their day only.
   assert.match(css, /\.dev-rail-note\[data-rail-note="plain"\] \{ background: var\(--rail-note-plain, /);
   assert.match(css, /\.dev-rail-note\[data-rail-note="bad"\] \{ background: var\(--rail-bad-tint\); \}/);
@@ -369,9 +370,8 @@ test('both heads draw the card, and keep Votes, Testing and the progress card in
   assert.match(change, /const voteAction = shut \? null : acts\.voteAction;/);
   assert.match(change, /if \(useContext\(GatesShut\)\) return null;/, 'Fix it is the foot\'s while the layer is shut');
   // The private suggestion rides at the foot's end, inside its band, so the
-  // foot is the last thing in the card. The change's own page is the one
-  // that folds its vote into the header (the test below).
-  assert.match(change, /<ChangeFoot id=\{id\} card=\{card\} v=\{v\} page=\{page\} tail=\{workWithBot\} float \/>/);
+  // foot is the last thing in the card.
+  assert.match(change, /<ChangeFoot id=\{id\} card=\{card\} v=\{v\} page=\{page\} tail=\{workWithBot\} \/>/);
   assert.doesNotMatch(change, /[^=]\{workWithBot\}/, 'the suggestion is drawn only inside the foot');
   assert.match(change, /\{body\.summaryBy \? <WordsBy who=\{body\.summaryBy\}/);
   assert.match(change, /<ThreadCardContext\.Provider value=\{cardContext\}>/);
@@ -384,7 +384,7 @@ test('both heads draw the card, and keep Votes, Testing and the progress card in
   // A lone change under a request draws the same foot, over the same pair.
   const changes = read(CHANGES);
   assert.match(changes, /const lone = thread\.card && !ballot;/);
-  assert.match(changes, /\{lone && view && item\.state !== 'underway' && hasCards\(item\)\s*\? <ChangeFoot id=\{item\.id\} card=\{view\.card\} v=\{view\.v\} page=\{thread\.page\} tail=\{tail\} row=\{row\} mirror=\{mirror\} \/> : null\}/);
+  assert.match(changes, /\{lone && view && item\.state !== 'underway' && hasCards\(item\)\s*\? <ChangeFoot id=\{item\.id\} card=\{view\.card\} v=\{view\.v\} page=\{thread\.page\} tail=\{tail\} row=\{row\} \/> : null\}/);
 });
 
 test('the layer: over the card, × on its right, Escape and the dimmed card close it', () => {
@@ -511,8 +511,9 @@ test('a request with a summary shows it on the card, says what it was written fr
   assert.match(request, /const summary = r\.summary\?\.text \? r\.summary : null;/);
   assert.match(request, /const \{ plans \} = useMemo\(\(\) => plansByChange\(/);
   assert.doesNotMatch(request, /unbuilt\.map/, 'the plan card gives way to Read plan in the foot');
-  // 1 Dec 2026: Read plan opens the reader beside the thread, as every other way to read a plan does.
-  assert.match(request, /data-thread-foot-plan=\{plan\.key\} onClick=\{\(\) => \{ void openRequestSpec\(plan\); \}\}/);
+  // 1 Dec 2026: Read plan opens the reader beside the thread, as every other
+  // way to read a plan does (the status card's, 10 Dec 2026).
+  assert.match(request, /if \(writtenPlan\) void openRequestSpec\(writtenPlan\);/);
   // The view takes it from the request's read, and only a basis it knows.
   // 1 Dec 2026: the row the page draws from, else the request's own read
   // when that row is the board list's copy (tests/topic-open-reads.test.js).
@@ -686,39 +687,22 @@ test('the Vote button is one paint wherever it is drawn: the bar\'s yellow, and 
   assert.match(card, /className=\{settled \? 'gc-vote-btn' : 'dev-vote-btn'\} data-vote-open=""/);
 });
 
-test('a foot with a vote to cast folds into the header once it has gone up behind it, and moves nothing', () => {
+// 18 Nov 2026 to 10 Dec 2026 a change's vote folded into the header once its
+// foot had gone up behind it (FootFloat). The head's shortcut to the status
+// card took its place: it brings the vote back into view instead of drawing
+// it a second time (tests/thread-status-card.test.js).
+test('nothing folds into the header: the head keeps its corners, and its shortcut goes to the vote', () => {
   const card = read(CARD);
   const change = read(CHANGE);
-  // The foot hands its row to FootFloat, which watches the foot itself in
-  // the thread's own scroller, with the header pill's lower edge as the top.
-  assert.match(card, /\{float \? <FootFloat foot=\{box\} what=\{what\} tone=\{tone\} headline=\{headline\} sub=\{float\.sub\} actions=\{float\.actions\} \/> : null\}/);
-  const body = card.slice(card.indexOf('function FootFloat('));
-  assert.match(body, /const scroller = el\?\.closest<HTMLElement>\('\.dev-request-scroll'\) \|\| null;/, 'found from the foot, never by a document-wide id');
-  assert.match(body, /scroller\?\.parentElement\?\.querySelector<HTMLElement>\(':scope > \.dev-request-bar'\)/);
-  assert.match(body, /const under = Math\.max\(0, Math\.round\(pill\.getBoundingClientRect\(\)\.bottom - scroller\.getBoundingClientRect\(\)\.top\)\);/);
-  assert.match(body, /setShown\(!entry\.isIntersecting && entry\.boundingClientRect\.bottom <= top \+ 1\);/, 'only once the foot is behind the pill, never while it is still below');
-  assert.match(body, /\{ root: scroller, rootMargin: `-\$\{under\}px 0px 0px 0px` \}/);
-  // Rendered only while it shows, into the bar outside the scroller, and in
-  // none of the foot's own classes, so whatever looks for the foot finds it.
-  assert.match(body, /if \(!bar \|\| !shown\) return null;\s*return createPortal\(\(\s*<div className="dev-thread-float" data-thread-float=\{what\}/);
-  assert.doesNotMatch(body, /dev-thread-foot|data-thread-foot/);
-  // What a change's foot folds in: its Vote by the foot's own rules, with
-  // Preview; nothing once the group has settled it or under a ballot.
-  assert.match(change, /const footVote = ballot \? null : \(failed \? \(v\.votes\.tone === 'ask' \? voteAction : null\) : \(decided \? null : voteAction\)\);/);
-  assert.match(change, /const floating = float && footVote \? \{\s*sub: dotLine\(facts\.map\(\(f\) => f\.replace\(\/\[\.\\s\]\+\$\/, ''\)\)\) \|\| null,\s*actions: <>\{failed \? null : testAction\}\{footVote\}<\/>,/);
-  // One card: the header's lower corners go square and its drop shadow
-  // gives way while the row is there; the row ends the card. On a wide page
-  // the head ends where the card does (20 Nov 2026), so the timeline beside
-  // it no longer steps down for the row.
+  assert.doesNotMatch(card, /FootFloat|dev-thread-float/);
+  assert.doesNotMatch(change, /footVote|const floating|float=\{/);
   const css = read('public/css/app.css');
-  const block = css.slice(css.indexOf('THE VOTE FOLDS INTO THE HEADER'), css.indexOf("/* THE PAGE'S WAY BACK, AT THE PILL'S START."));
-  assert.ok(block.length > 0, 'the fold sits in the header pill\'s own block');
-  assert.match(block, /\.dev-request-bar:has\(> \.dev-thread-float\) \.messages-thread-header \{\s*border-end-start-radius: 0;\s*border-end-end-radius: 0;\s*box-shadow: inset 0 0 0 1px var\(--app-sheet-line\);/);
-  // 19 Nov 2026: at the head card's 20px corners, no longer the capsule's ends.
-  assert.match(block, /\.dev-thread-float \{[^}]*border-radius: 0 0 20px 20px;/);
+  assert.doesNotMatch(css, /\.dev-thread-float|THE VOTE FOLDS INTO THE HEADER/);
+  const block = css.slice(css.indexOf("THE HEAD'S CORNERS"), css.indexOf("/* THE PAGE'S WAY BACK, AT THE PILL'S START."));
+  assert.ok(block.length > 0, 'the head\'s corners keep their own block');
   assert.match(block, /\.dev-request-bar \.messages-thread-header \{\s*position: relative;\s*z-index: 1;\s*\/\* The head's corners, as a length they can ease from\. \*\/\s*border-radius: 20px;/);
   assert.match(block, /\.dev-request-bar > \.messages-thread-header \{ transition: border-radius 180ms ease, padding 180ms ease, box-shadow 180ms ease; \}/);
-  assert.doesNotMatch(css, /:has\(\.dev-thread-float\) \.dev-request-rail \{/, 'the row is in the card\'s column, beside the timeline');
+  assert.match(read('frontend/src/features/dev-board/topic/status-card.tsx'), /const vote = page\.querySelector<HTMLElement>\('#gc-thread-head \.dev-thread-foot-acts \.dev-vote-btn'\);/, 'the shortcut finds the vote panel\'s Vote');
 });
 
 test('the picture\'s two sides say what each is for this change', () => {
@@ -963,8 +947,8 @@ test('every way to read a plan opens the reader beside the thread, and no layer 
   const transcript = read('frontend/src/features/group-chat/transcript.tsx');
   // The reader is the detail column's plan.
   assert.match(read('frontend/src/features/dev-board/topic/request-model.ts'), /detail\.open\(\{\s+kind: 'plan',/);
-  // The foot's Read plan, and the timeline's Planned step on a request's and a change's page.
-  assert.match(request, /data-thread-foot-plan=\{plan\.key\} onClick=\{\(\) => \{ void openRequestSpec\(plan\); \}\}/);
+  // The status card's Read plan, and the timeline's Planned step on a request's and a change's page.
+  assert.match(request, /if \(writtenPlan\) void openRequestSpec\(writtenPlan\);/);
   assert.match(request, /if \(open\.kind === 'plan'\) \{\s+const card = specs\.find\(\(spec\) => spec\.key === open\.key\);\s+if \(card\) void openRequestSpec\(card\);\s+return;\s+\}/);
   assert.match(change, /if \(open\.kind === 'plan'\) \{\s+if \(body\.plan\) void openRequestSpec\(body\.plan\);\s+return;\s+\}/);
   // The plan's card's Read the whole plan, and the line in the replies.
