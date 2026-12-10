@@ -166,6 +166,7 @@ const REACHABLE_SQL = `u.email IS NOT NULL
    AND u.test_account_created_at IS NULL
    AND u.anonymised_at IS NULL
    AND u.participation_restricted_at IS NULL
+   AND u.invalid_at IS NULL
    AND NOT EXISTS (SELECT 1 FROM mail_suppressions ms WHERE ms.recipient = lower(u.email))`;
 
 // The welcome is due: an hour after the first sign-in, and not past 48.

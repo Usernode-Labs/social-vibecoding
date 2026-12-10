@@ -104,6 +104,9 @@ async function verifyCode(pool, userId, rawCode) {
   // And an account still waiting has its spot on the waitlist now that it
   // has a confirmed address (#4083). Best-effort; never throws.
   await require('./waitlist').ensureAccountSignup(pool, { userId });
+  // And an account marked "Invalid email" has a working address now: the mark
+  // goes (services/user-validity.js). Another reason stays. Best-effort.
+  await require('./user-validity').clearForNewEmail(pool, userId);
   return result;
 }
 
