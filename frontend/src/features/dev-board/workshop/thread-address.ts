@@ -186,6 +186,42 @@ export function useWorkshopChatRoot(slug: string): number | null {
   return useSyncExternalStore(subscribeRoot, () => workshopChatRoot(slug), () => null);
 }
 
+// ── Which project each column thread was opened for (11 Dec 2026, #7651) ──
+//
+// A chat thread open in the messages store outlives a project change: moving
+// from one project's Workshop to another's left the first project's thread
+// drawn beside the second's list, and wrote its address under the second
+// project. The store's route carries no project, so each column records here
+// which project a thread was opened for, keyed by the page that opened it
+// (../list/beside-chat.tsx `host`) and the thread's root.
+//
+// This is deliberately NOT `chatRoots`: `clearWorkshopChatRoots()` runs on
+// every slug change, which would erase exactly the fact needed to notice the
+// move. It is in memory only, gone on reload (the address then decides).
+
+const chatProjects = new Map<string, string>();
+
+function chatKey(host: string, rootId: number): string {
+  return `${host}\u0000${rootId}`;
+}
+
+/** The column named `host` opened `rootId` for `project` (a bad root or a null project is ignored). */
+export function noteChatProject(host: string, rootId: number, project: string | null | undefined): void {
+  if (!validRoot(rootId) || !validSlug(host) || !validSlug(project)) return;
+  chatProjects.set(chatKey(host, rootId), project);
+}
+
+/** The project `host`'s thread `rootId` was opened for, or null when it was not recorded. */
+export function chatProjectOf(host: string, rootId: number): string | null {
+  if (!validRoot(rootId) || !validSlug(host)) return null;
+  return chatProjects.get(chatKey(host, rootId)) ?? null;
+}
+
+/** Forget every thread's project (a test seam; a page move keeps them on purpose). */
+export function clearChatProjects(): void {
+  chatProjects.clear();
+}
+
 // ── The address writers: the page's address follows the column ───────────
 
 /** The address on screen as a Workshop path, or '' when another screen's. */
