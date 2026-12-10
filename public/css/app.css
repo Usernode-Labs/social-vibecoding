@@ -12280,6 +12280,17 @@ html:root .wip-head-more:active > .wip-fold-pill { box-shadow: none; transform: 
   font-weight: 600;
   color: var(--cm-link);
 }
+/* A small green dot before what went live, on Featured's cards (#7646): the
+   app's existing "ok" green, a mark only, no words of its own. */
+.cm-week-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--state-ok);
+  margin-inline-end: 6px;
+  vertical-align: middle;
+}
 /* FEATURED'S FIRST ROW, LARGER (asked 20 Nov 2026), signed in or out:
    features/communities/card.tsx `useLeadCount` decides how many (one fewer
    than a row of the rest, three at most; the whole width on a phone) and
@@ -36768,12 +36779,28 @@ html:root #home-screen #home-new-project-top {
 @media (max-width: 767.98px) {
   html:root #home-screen #home-join-section > .home-area-label > span:first-child { font-size: 1.6875rem; }
 }
-/* FEATURED IS ROWS ON THE PAGE (9 Dec 2026), never a sideways row: its
-   first row larger (features/communities/card.tsx useLeadCount sets
-   --cm-lead-cols; the card grid's own "lead" rules size it), the rest in the
-   card grid under it, in More apps' own card (.home-h-grid, below). */
+/* FEATURED FROM 640px IS ROWS ON THE PAGE (9 Dec 2026): its first row larger
+   (features/communities/card.tsx useLeadCount sets --cm-lead-cols; the card
+   grid's own "lead" rules size it), the rest in the card grid under it, in
+   More apps' own card (.home-h-grid, below). UNDER 640px IT IS ONE SIDEWAYS
+   ROW (#7646): every featured app a More apps card's size, two across the
+   row and the third showing past its fading edge, scrolled by finger. The
+   fade is features/home/open-apps.tsx's useRailFade, a mask over this same
+   box. */
 .home-h-featured { padding-top: 6px; }
 .home-h-featured > .home-h-cap { padding-bottom: 10px; }
+.home-h-grid.home-h-strip {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% - 12px) / 2);
+  gap: 12px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.home-h-grid.home-h-strip::-webkit-scrollbar { display: none; }
+.home-h-strip > .home-h-gitem { scroll-snap-align: start; }
 .home-h-ic-sm { width: 24px; height: 24px; border-radius: 7px; flex: none; overflow: hidden; }
 /* More apps and, on the signed-out Home under 860px, the column beside it. */
 .home-h-split { display: grid; gap: 22px; padding-top: 18px; }
