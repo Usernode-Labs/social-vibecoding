@@ -16,10 +16,10 @@
  *            one that never chose a username) moves on to
  *            The code is six boxes over one real one-time-code field (#5253),
  *            so the keyboard's suggestion from the mail and a paste fill all
- *            six, and the sixth digit sends it with no Continue to press.
- *            "Sent to <address> · Change" says where it went, a button opens
- *            the address's own mail (Gmail, Outlook, …) when it is one of
- *            theirs, "Nothing? Check spam." sits beside the resend.
+ *            six, and the sixth digit sends it as Sign in would. "We sent a
+ *            6-digit code to <address>." says where it went (the back disc
+ *            fixes a typo in it), and a button opens the address's own mail
+ *            (Gmail, Outlook, …) when it is one of theirs.
  *   account  POST /api/auth/otp/set-password: the username when the account
  *            has none, which mints the session. No password (#4891): the
  *            account signs in with an emailed code, and adds a password in
@@ -29,11 +29,51 @@
  *            rules, shows how others will see it, and its button says
  *            "Create my account", with the code note under it.
  *
- * Continue with Apple and Continue with Google come first when an admin has
- * set them up (`providers`, from the waitlist options), then the terms line
- * (either makes an account in one tap), an "or", the email field with
- * Continue with email, which sends the code from there, and "Use a password"
- * (#5257: one "Continue to Homeroom" sheet for new and returning people).
+ * The first screen (`choose`) has nothing to type: four matching buttons,
+ * Continue with Apple and Continue with Google when an admin has set them up
+ * (`providers`, from the waitlist options), Continue with email or username,
+ * and Continue with phone when the server offers phone sign-in, then the
+ * terms line (Apple, Google and the phone make an account in one go). It
+ * replaced an Email code | Password switch over the providers, an "or", the
+ * email field and a "Use a phone number instead" link (Evan, Dec 2026: "sign
+ * in shouldn't have tabs, plus buttons, plus a phone number link"). With
+ * neither a provider nor the phone there is one way, and the sheet opens on
+ * it, the email step. One "Continue to Homeroom" sheet is still for new and
+ * returning people alike (#5257). Every step after the first has a back
+ * disc beside its title (`backStep`): the email step goes back to the first
+ * screen, and the code and password steps to the email step.
+ *
+ *   email    "Email or username", Send me a code, and "Use a password
+ *            instead". An address gets its code; a username goes straight
+ *            to the password step with what was typed carried over, since a
+ *            code only ever goes to an address somebody typed (see
+ *            "Codes go to typed addresses" below).
+ *   code     "We sent a 6-digit code to <address>.", the boxes, Sign in, and
+ *            "Send it again" beside "Use a password instead".
+ *   password "Email or username" and the password, Sign in, and "Use a code
+ *            instead" beside "Forgot password?".
+ *
+ * The way in that last worked on this device is remembered
+ * (`writeSignInMethod`, localStorage), and the sheet opens on its step next
+ * time: the email step for a code, the password step for a password, the
+ * phone step for a phone. Apple and Google remember nothing: their way back
+ * is the first screen. Only the sheets that sign somebody in read it: an
+ * invite's Join, which makes an account, opens as it always has.
+ *
+ * ── Codes go to typed addresses ────────────────────────────────────────
+ *
+ * The email step takes a username too, but sends no code for one. POST
+ * /api/auth/otp/request answers the same for every well-formed address,
+ * because it mails the address that was typed whether or not an account
+ * has it; that is why it tells nobody which addresses have accounts. A
+ * code for a username would have to look the account up first, so a code
+ * would exist only for usernames that are real: the verify's timing (a hash
+ * compared, or none) and the mail that never comes to an account with no
+ * address would say which handles exist, the private ones a group's invite
+ * makes included, and anybody who can read a public handle could make the
+ * platform mail that person. So a username goes to the password step, with
+ * a line saying why (Dec 2026).
+ *
  * Either provider leaves the page for the provider (GET /api/auth/oauth/:provider/start) and comes
  * back to it signed in, or (`resume`) to this sheet: at
  *
@@ -69,20 +109,20 @@
  *   username    POST /api/auth/phone/finish, the provider's step with the
  *               phone's own route, which mints the session.
  *
- * Under the phone step, past an "or", Continue with Apple and Continue with
- * Google when an admin has set them up (the same buttons as the first step's
- * otherwise), then "Sign up with email instead", the email step making an
- * account (its terms under it), and "Already on Homeroom? Sign in", the
- * email step with the Email code | Password switch, for an account made
- * before (`inviteWays`, `inviteWayTarget`).
+ * Under the phone step an invite opened on, past an "or", Continue with
+ * Apple and Continue with Google when an admin has set them up, then "Sign
+ * up with email instead", the email step making an account (its terms under
+ * it), and "Already on Homeroom? Sign in", the email step taking an email or
+ * a username, for an account made before (`inviteWays`, `inviteWayTarget`).
  *
- * That is on a touch screen. On a computer the Join opens on the email
- * instead (`opensOn`, decided as the sheet opens): Apple, Google and the
- * email when they are set up, else the email step, then "Use a phone
- * number instead" and "Already on Homeroom? Sign in". Signing in, the email
- * ways offer "New to Homeroom? Sign up", back to the step it opened on.
+ * That is on a touch screen. On a computer the Join opens on the first
+ * screen instead (`opensOn`, decided as the sheet opens), whose Continue
+ * with phone is the phone step, and "Already on Homeroom? Sign in" under it.
+ * Signing in, the email ways offer "New to Homeroom? Sign up", back to the
+ * step it opened on. A phone step reached from the first screen has the
+ * back disc, and none of those lines: they are one tap back.
  *
- * "Use a password" is a step of its own here too:
+ * The password is a step of its own:
  *
  *   password POST /api/auth/login with a username or an email
  *            (passwordSignIn in ./shared.ts). Inside the Homeroom app, a
@@ -107,13 +147,13 @@
  * trip, and a bare "Network error" read like a wrong password.
  *
  * Where the sheet may be for an account somebody has (`firstStepLine`
- * 'password'), the email and password steps carry a switch at the top,
- * Email code | Password (#5258), in place of the small links that used to
- * lead from one to the other. The password and reset steps say nothing of
- * the terms: neither can make an account, and the account agreed to them
- * when it was made. Nor does the email step there, since sending a code
- * makes nothing (#5257): the code step, whose right code can, says it.
- * Every step that can make one still says it.
+ * 'password'), the email step takes a username too and offers "Use a
+ * password instead"; an invite's Join, which makes an account, asks for an
+ * email alone. The password and reset steps say nothing of the terms:
+ * neither can make an account, and the account agreed to them when it was
+ * made. Nor does the email step there, since sending a code makes nothing
+ * (#5257): the code step, whose right code can, says it. Every step that
+ * can make one still says it.
  *
  * A waitlist "you're in" link opens the sheet already at work
  * (`releaseToken`): the address its token names filled in and the code
@@ -204,9 +244,8 @@ import { alertVariants } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { PersonAvatar } from '@/components/ui/feed';
 import { PLANE_FILL } from '@/components/ui/grouped-list';
-import { AppleIcon, ChevronLeftIcon, GoogleIcon, KeyIcon, SpinnerArcIcon, XIcon } from '@/components/ui/icons';
+import { AppleIcon, ChevronLeftIcon, DevicePhoneIcon, EnvelopeIcon, GoogleIcon, KeyIcon, SpinnerArcIcon, XIcon } from '@/components/ui/icons';
 import { PasswordInput } from '@/components/ui/password-input';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 import { KB_OPEN_CLASS } from '../../lib/keyboard-open';
 import { useKeyboardSurface } from '../../lib/keyboard-surface';
@@ -362,12 +401,11 @@ const PROVIDER_BUTTON: Record<SignInProvider, string> = {
   apple: 'flex h-[50px] w-full items-center justify-center gap-2 rounded-full bg-black text-[17px] font-[650] text-white dark:bg-white dark:text-black disabled:opacity-60',
   google: 'flex h-[50px] w-full items-center justify-center gap-2 rounded-full bg-white text-[17px] font-[650] text-zinc-900 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.15)] dark:bg-zinc-800 dark:text-zinc-100 dark:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.15)] disabled:opacity-60',
 };
-// "Continue with email" says whether it has an address to send to (#5678):
-// the filled pill once there is one, an outline with muted ink while the
-// field is empty. It stays pressable either way, so a field the browser
-// filled in without saying so is never a dead button.
-export const EMAIL_BUTTON_READY = 'flex h-[50px] w-full items-center justify-center rounded-full bg-zinc-200 text-[17px] font-[650] text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100 disabled:opacity-60';
-export const EMAIL_BUTTON_EMPTY = 'flex h-[50px] w-full items-center justify-center rounded-full bg-transparent text-[17px] font-[650] text-zinc-400 shadow-[inset_0_0_0_1px_var(--app-sheet-line)] dark:text-zinc-500 disabled:opacity-60';
+// The first screen's other two ways, Continue with email or username and
+// Continue with phone, match the provider buttons over them: Google's white
+// pill with its hairline, a glyph before the words. Four buttons that look
+// alike, so none of them reads as the one to press (Dec 2026).
+export const OTHER_WAY_BUTTON = PROVIDER_BUTTON.google;
 
 /**
  * The address the code went to, inside "Sent to <address> · Change"
@@ -492,11 +530,12 @@ export const PHONE_NAME_MAX = 40;
 export { phoneE164 } from './phone-input';
 
 /**
- * What sits under the first step's button (#4037, the owner's ruling of
+ * What sits under the email step's button (#4037, the owner's ruling of
  * 7 October). Where the sheet only makes an account (an invite's Join) it is
  * the terms line alone, since continuing is agreeing
- * (tests/terms-first-run.test.js). Where it may be for an account somebody
- * has, it is "Use a password", and no terms under the email, since sending a
+ * (tests/terms-first-run.test.js), and the field asks for an email. Where it
+ * may be for an account somebody has, it is "Use a password instead", the
+ * field takes a username too, and no terms are under it, since sending a
  * code makes nothing (#5257; the code step says them): Sign in, the story's
  * Continue (#5251: one button for new and returning people, so the password
  * way in is here now that the story has no Sign in of its own), and an
@@ -506,28 +545,82 @@ export function firstStepLine(from: 'invite' | 'story' | 'signin', signIn = fals
   return from === 'invite' && !signIn ? 'terms' : 'password';
 }
 
-/**
- * Whether a step carries the Email code | Password switch (#5258): the email
- * chooser, email and password steps, wherever the sheet may be for an account somebody has.
- * An invite's Join makes an account, so it has no switch until "Already on
- * Homeroom? Sign in" is pressed (`signIn`); a right code for a password
- * account still takes it to the password step, with the old link back.
- */
-export function hasMethodSwitch(step: string, from: 'invite' | 'story' | 'signin', signIn = false): boolean {
-  return (step === 'choose' || step === 'email' || step === 'password') && firstStepLine(from, signIn) === 'password';
-}
-
 /** The steps an invite's Join can open on. */
 export type OpeningStep = 'phone' | 'choose' | 'email';
 
 /**
+ * Whether the sheet has a first screen of buttons (`choose`): when there is
+ * more than one way in, Apple or Google set up or the phone offered beside
+ * the email. With the email alone the sheet opens on the email step.
+ */
+export function hasChooseStep({ providers, phone }: { providers: number; phone: boolean }): boolean {
+  return providers > 0 || phone;
+}
+
+/**
+ * Where a step's back disc goes, or null for a step that has none. `root` is
+ * the step the sheet opens on when it remembers nothing: the first screen,
+ * or the email step when that is the only way, or the phone step an
+ * invite's Join opens on with a touch screen. The email step goes back to
+ * it; the code and password steps to the email step, where what was typed
+ * can be fixed; a phone step the first screen led to goes back there. The
+ * reset steps keep their own "‹ Sign in"; the rest have no way back.
+ */
+export function backStep(step: string, root: OpeningStep): 'choose' | 'email' | 'phone' | null {
+  if (step === 'email') return root === 'email' ? null : root;
+  if (step === 'code' || step === 'password') return 'email';
+  if (step === 'phone') return root === 'phone' ? null : root;
+  return null;
+}
+
+/** The way in that last worked on this device: an emailed code, a password, or a phone's code. */
+export type SignInMethod = 'code' | 'password' | 'phone';
+
+const SIGN_IN_METHOD_KEY = 'usernode:sign-in-method';
+
+/**
+ * The way in remembered on this device, or null. localStorage, so it
+ * outlives the tab and a sign-out; a per-device convenience, never a record
+ * anything else reads. Private mode or a refusal reads as nothing.
+ */
+export function readSignInMethod(): SignInMethod | null {
+  try {
+    const value = localStorage.getItem(SIGN_IN_METHOD_KEY);
+    return value === 'code' || value === 'password' || value === 'phone' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Remember the way in that just worked; null forgets it (Apple and Google, whose way back is the first screen). */
+export function writeSignInMethod(method: SignInMethod | null): void {
+  try {
+    if (method) localStorage.setItem(SIGN_IN_METHOD_KEY, method);
+    else localStorage.removeItem(SIGN_IN_METHOD_KEY);
+  } catch { /* the sheet opens on its first screen next time */ }
+}
+
+/**
+ * The step a remembered way opens on: the email step for a code (nothing
+ * typed is remembered, only the way), the password step for a password, and
+ * the phone step for a phone while the server still offers it. Null for
+ * nothing remembered, and the sheet opens on its first screen.
+ */
+export function rememberedStep(method: SignInMethod | null, { phone }: { phone: boolean }): 'email' | 'password' | 'phone' | null {
+  if (method === 'code') return 'email';
+  if (method === 'password') return 'password';
+  if (method === 'phone' && phone) return 'phone';
+  return null;
+}
+
+/**
  * The step a sheet opens on. An invite's Join with phone sign-in offered
  * (`phone`) opens on the phone number on a touch screen, where the code
- * comes to the same phone; on a computer it opens on the email, with Apple
- * and Google when they are set up (`otherWays`: the choose step, else the
- * email step), and the phone a link away. Every other sheet opens on its
- * other ways. Asked as the sheet opens (`touch` is touchScreen() then),
- * never in the first render, so the prerendered document is unchanged.
+ * comes to the same phone; on a computer it opens on the first screen
+ * (`otherWays`: the choose step, else the email step), whose Continue with
+ * phone is a tap away. Every other sheet opens on its other ways. Asked as
+ * the sheet opens (`touch` is touchScreen() then), never in the first
+ * render, so the prerendered document is unchanged.
  */
 export function opensOn({ phone, touch, otherWays }: { phone: boolean; touch: boolean; otherWays: 'choose' | 'email' }): OpeningStep {
   return phone && touch ? 'phone' : otherWays;
@@ -536,35 +629,35 @@ export function opensOn({ phone, touch, otherWays }: { phone: boolean; touch: bo
 /**
  * A link under an invite's Join steps, with phone sign-in offered:
  *   email-signup  "Sign up with email instead", under the phone step;
- *   phone         "Use a phone number instead", under the email ways;
  *   sign-in       "Already on Homeroom? Sign in", for an account made before;
  *   sign-up       "New to Homeroom? Sign up", back from signing in.
+ * The phone is no link here: it is the first screen's Continue with phone.
  */
-export type InviteWay = 'email-signup' | 'phone' | 'sign-in' | 'sign-up';
+export type InviteWay = 'email-signup' | 'sign-in' | 'sign-up';
 
 /**
  * The links under step `step` of an invite's Join, in order, with phone
  * sign-in offered. `signIn`: "Already on Homeroom? Sign in" was pressed.
  * The phone step offers the email for a new account and the way in for an
- * account made before; the email ways (choose, email) offer the phone and
- * that way in while making an account, and the way back to making one
- * while signing in. No other step has any.
+ * account made before; the email ways (choose, email) offer that way in
+ * while making an account, and the way back to making one while signing
+ * in. No other step has any.
  */
 export function inviteWays(step: string, signIn: boolean): InviteWay[] {
   if (step === 'phone') return ['email-signup', 'sign-in'];
   if (step !== 'choose' && step !== 'email') return [];
-  return signIn ? ['sign-up'] : ['phone', 'sign-in'];
+  return signIn ? ['sign-up'] : ['sign-in'];
 }
 
 /**
  * Where an invite way goes: the step, and whether the sheet is then signing
- * an account in. Signing in is the email step with the Email code | Password
- * switch (`hasMethodSwitch`), where "Other ways to continue" still leads to
- * Apple and Google; signing up again is the step the sheet opened on.
+ * an account in. Signing in is the email step taking an email or a username,
+ * with "Use a password instead" (`firstStepLine` 'password'), whose back disc
+ * still leads to Apple and Google; signing up again is the step the sheet
+ * opened on.
  */
 export function inviteWayTarget(way: InviteWay, openedOn: OpeningStep): { step: OpeningStep; signIn: boolean } {
   if (way === 'email-signup') return { step: 'email', signIn: false };
-  if (way === 'phone') return { step: 'phone', signIn: false };
   if (way === 'sign-in') return { step: 'email', signIn: true };
   return { step: openedOn, signIn: false };
 }
@@ -834,10 +927,11 @@ const QUIET = 'py-1 text-[15px] font-medium text-violet-700 dark:text-violet-400
 // adds nothing to them. The steps the full sign-in pages brought here
 // draw their buttons this way (tests/button-primitive-ratchet.test.js).
 const OWN_CLASSES = { variant: 'unstyled', size: 'none', ink: 'none' } as const;
-// The Email code | Password switch (#5258): the shared strip's segment look
-// (@/components/ui/tabs.tsx), the One look's ink pill on a light track, at
-// the sheet's 44px. A radio strip: the arrow keys move it.
-const SIGN_IN_METHODS = ['email', 'password'] as const;
+// The round grey 44px disc the close ✕ sits in; the back disc is the same
+// one at the title's other end.
+const HEADER_DISC = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-zinc-200 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400';
+// A pair of quiet links under a step's button, one at each end.
+const LINK_ROW = 'flex items-center justify-between gap-3';
 const MAIL_BUTTON = 'flex h-[50px] w-full items-center justify-center rounded-full bg-violet-50 text-[17px] font-[650] text-violet-700 dark:bg-violet-950/50 dark:text-violet-300';
 // The offline note: `.offline-only` first (app.css hides it unless the body
 // is offline, and the declared check finds it by it), then the shell's one
@@ -851,19 +945,15 @@ const FIELD_HINT_ERROR = 'mt-1 text-[13px] leading-snug text-red-600 dark:text-r
 const DONE_NOTE = 'rounded-2xl bg-green-50 px-4 py-3 text-[14px] leading-snug text-green-800 dark:bg-green-950/40 dark:text-green-300';
 
 /**
- * One of an invite's links (`inviteWays`). "Sign up with email instead" and
- * "Use a phone number instead" are the sheet's quiet buttons; "Already on
- * Homeroom? Sign in" and "New to Homeroom? Sign up" are a line of their own,
- * centred under the step, as the way to a password is. `onTake` goes there
- * (`inviteWayTarget`).
+ * One of an invite's links (`inviteWays`). "Sign up with email instead" is
+ * the sheet's quiet button; "Already on Homeroom? Sign in" and "New to
+ * Homeroom? Sign up" are a line of their own, centred under the step.
+ * `onTake` goes there (`inviteWayTarget`).
  */
 export function InviteWayLink({ way, onTake }: { way: InviteWay; onTake: (way: InviteWay) => void }) {
   const t = useMessages('auth');
   if (way === 'email-signup') {
     return <button type="button" data-sign-in-sheet-to-email-signup="" className={QUIET} onClick={() => onTake(way)}>{t('auth:signInSheet.invite.signUpWithEmail')}</button>;
-  }
-  if (way === 'phone') {
-    return <button type="button" data-sign-in-sheet-to-phone="" className={QUIET} onClick={() => onTake(way)}>{t('auth:signInSheet.toPhoneLink')}</button>;
   }
   if (way === 'sign-in') {
     return (
@@ -912,9 +1002,8 @@ export type SignInSheetProps = {
   /** An invite's Join: a phone number first, since a private member signs up with one. */
   phone?: boolean;
   /**
-   * Phone sign-in is offered, but not first: the first step's "Use a phone
-   * number instead" leads to the phone step, as "New to Homeroom? Join with
-   * your phone" does under an invite's. The signed-out front page's sheets
+   * Phone sign-in is offered, but not first: the first screen's Continue
+   * with phone leads to the phone step. The signed-out front page's sheets
    * (./landing.tsx).
    */
   phoneLink?: boolean;
@@ -1015,7 +1104,9 @@ export function SignInSheet({
   route = null, beforeFinish, onClose, primaryClass,
 }: SignInSheetProps) {
   const t = useMessages('auth');
-  const otherWays: Step = providers.length ? 'choose' : 'email';
+  // The phone is offered first (an invite's Join) or a button away.
+  const phoneOffered = phone || phoneLink;
+  const otherWays: Step = hasChooseStep({ providers: providers.length, phone: phoneOffered }) ? 'choose' : 'email';
   const firstStep: Step = phone ? 'phone' : otherWays;
   const [step, setStep] = useState<Step>(route ? route.step : firstStep);
   // The step it opened on (`opensOn`), decided as it opens; until then, and
@@ -1055,9 +1146,10 @@ export function SignInSheet({
   const [error, setError] = useState<string | null>(null);
   const [details, setDetails] = useState<NativeLoginFailureDetails | null>(null);
   const [busy, setBusy] = useState(false);
-  // Whether the choose step's Email field holds anything, for the look of
-  // "Continue with email" (#5678).
-  const [hasAddress, setHasAddress] = useState(false);
+  // Why a step was reached, said under its title: the password step after a
+  // username was typed for a code (`username`), and the email step after
+  // "Use a code instead" from a password step holding a username (`code`).
+  const [whyHere, setWhyHere] = useState<'username' | 'code' | null>(null);
   const [cooldownUntil, setCooldownUntil] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   // Slides up one frame after it mounts, so the transition has a start.
@@ -1095,6 +1187,13 @@ export function SignInSheet({
   // Join also asks there whether this is a touch screen (`opensOn`).
   const firstStepRef = useRef({ phone, otherWays: otherWays as 'choose' | 'email' });
   firstStepRef.current = { phone, otherWays: otherWays as 'choose' | 'email' };
+  // …and so is the way in this device remembers (`rememberedStep`), for the
+  // sheets that sign somebody in: an invite's Join makes an account.
+  const rememberRef = useRef({ reads: firstStepLine(from) === 'password', phone: phoneOffered });
+  rememberRef.current = { reads: firstStepLine(from) === 'password', phone: phoneOffered };
+  // Whether the sheet opened on its own first step, nothing else deciding
+  // it (an address, a provider's way back, a remembered way, a release link).
+  const openedPlain = useRef(false);
   // Read when they are needed, like the first step: the link's state when
   // the sheet opens, and the account's hand-off when a step gets there.
   const linkUsedRef = useRef(linkUsed);
@@ -1178,13 +1277,25 @@ export function SignInSheet({
   // (`opensOn`), and the prerendered document is the same on both.
   // An address (`route`) opens it at its own step: the password step saying
   // what the address's state says, or a reset link that cannot be one saying
-  // so before anything is typed.
+  // so before anything is typed. Otherwise a sheet that signs somebody in
+  // opens on the way that worked last on this device (`rememberedStep`),
+  // its back disc still leading to the first screen; a release link's own
+  // steps below take over from it.
   useEffect(() => {
     if (!open) return;
     const opening = opensOn({ ...firstStepRef.current, touch: touchScreen() });
+    const remembered = rememberRef.current.reads
+      ? rememberedStep(readSignInMethod(), { phone: rememberRef.current.phone })
+      : null;
     setOpenedOn(opening);
+    openedPlain.current = resume == null && !route && remembered == null;
     setSignIn(false);
-    setStep(resume === 'username' ? 'username' : route ? route.step : opening);
+    setWhyHere(null);
+    // Back from Apple or Google for an account that must use its password:
+    // its step, saying so.
+    setStep(resume === 'username' ? 'username'
+      : resume === 'error-password_required' ? 'password'
+        : route ? route.step : remembered ?? opening);
     setWelcome(null);
     setLinkRefused(linkUsedRef.current);
     if (resume === 'username') setUsernameVia('oauth');
@@ -1198,6 +1309,18 @@ export function SignInSheet({
     setDetails(null);
     setBusy(false);
   }, [open, resume, route]);
+
+  // The options that name Apple, Google and the phone can land after the
+  // sheet opened: a `?login=1` link opens it as the page shows. The first
+  // screen is there after all, then. A sheet still on the email step it
+  // opened on by itself, with nothing typed, moves to it; any other keeps
+  // its step and gains its way back to it (`backStep`).
+  useEffect(() => {
+    if (!open || openedOn !== 'email' || otherWays !== 'choose') return;
+    setOpenedOn('choose');
+    if (openedPlain.current && step === 'email' && !busy && !(firstField.current?.value || '').trim()) setStep('choose');
+    openedPlain.current = false;
+  }, [open, openedOn, otherWays, step, busy]);
 
   // The step's first field, and the caret in it when that raises no keys
   // under a moving sheet (`mayFocusByCode`). In the commit, so a hop from a
@@ -1227,14 +1350,6 @@ export function SignInSheet({
               : usernameField;
     if (focus) field.current?.focus({ preventScroll: true });
   }, [open, step, needsUsername]);
-
-  // The choose step's Email field may already hold an address (a release
-  // link, or the step coming back): "Continue with email" starts ready
-  // then, rather than looking empty over a filled field.
-  useEffect(() => {
-    if (!open || step !== 'choose') return;
-    setHasAddress(!!firstField.current?.value.trim());
-  }, [open, step]);
 
   // #signup/<address> (`route.email`): the address filled in and its code
   // sent, once per tab (`addressArrival`), or the code step for a code this
@@ -1408,6 +1523,7 @@ export function SignInSheet({
     const seen = releaseSignIn || releaseToken;
     if (!open || !seen || releaseSeen.current === seen) return undefined;
     releaseSeen.current = seen;
+    openedPlain.current = false;
     let live = true;
     setStep(releaseSignIn ? 'link' : 'email');
     const prefill = () => {
@@ -1520,6 +1636,9 @@ export function SignInSheet({
           : errorText(data) || translate('auth:signInSheet.code.rejected'));
         return;
       }
+      // An emailed code works for this person: the sheet opens on the email
+      // step next time (`rememberedStep`).
+      writeSignInMethod('code');
       if (data.next === 'signed-in') {
         await finish('existing');
         return;
@@ -1639,6 +1758,7 @@ export function SignInSheet({
           : errorText(data) || translate('auth:signInSheet.phoneCode.rejected'));
         return;
       }
+      writeSignInMethod('phone');
       if (data.next === 'signed-in') {
         await finish(data.created === true ? 'new' : 'existing');
         return;
@@ -1696,6 +1816,8 @@ export function SignInSheet({
         setDetails(result.details);
         return;
       }
+      // The password was right, whatever comes next: the password step next time.
+      writeSignInMethod('password');
       // #7283: with two-factor on, the password only opens the code step.
       if (result.twoFactor) {
         setTwoFactorTicket(result.twoFactor.ticket);
@@ -1820,6 +1942,8 @@ export function SignInSheet({
         setDetails(result.details);
         return;
       }
+      // An activation code makes an account with a password.
+      writeSignInMethod('password');
       await finish('new');
     } finally {
       setBusy(false);
@@ -1863,6 +1987,9 @@ export function SignInSheet({
   const continueWith = useCallback(async (provider: SignInProvider) => {
     setError(null);
     if (blockedOffline(setError)) return;
+    // Apple and Google come back through the first screen, so nothing is
+    // remembered: the sheet opens there next time.
+    writeSignInMethod(null);
     setBusy(true);
     if (!native) {
       window.location.assign(providerStartUrl(provider, { from, followInvite, returnTo }));
@@ -1930,18 +2057,47 @@ export function SignInSheet({
 
   if (!open) return null;
 
-  const methodSwitch = hasMethodSwitch(step, from, signIn);
-  const toStep = (next: Step) => {
+  // Signing somebody in (a username or a password may be what they have),
+  // not only making an account (`firstStepLine`).
+  const signsIn = firstStepLine(from, signIn) === 'password';
+  const toStep = (next: Step, why: 'username' | 'code' | null = null) => {
     if (next === 'password' && (step === 'choose' || step === 'email')) {
       const typed = (firstField.current?.value || email).trim();
       identifierPrefill.current = typed;
       setEmail(typed);
+    } else if (next === 'password' && step === 'code') {
+      identifierPrefill.current = email;
     } else if (next === 'email' && step === 'password') {
-      const typed = (identifierField.current?.value || '').trim();
-      if (typed.includes('@')) setEmail(typed);
+      // Back with what was typed, to fix it.
+      setEmail((identifierField.current?.value || '').trim());
     }
+    if (step === 'code') setLinkRefused(false);
+    setWhyHere(why);
     setError(null); setDetails(null); setResetSent(false); setPasswordChanged(false); setRegFieldError(null); setStep(next);
   };
+  // The email step's Send me a code. Where the sheet signs somebody in the
+  // field takes a username too, which goes on to the password step with
+  // what was typed (see "Codes go to typed addresses" above).
+  const submitIdentifier = () => {
+    const typed = (firstField.current?.value || '').trim();
+    if (signsIn && !typed) {
+      setError(translate('auth:signInSheet.identifier.missing'));
+      firstField.current?.focus({ preventScroll: true });
+      return;
+    }
+    if (signsIn && !typed.includes('@')) { toStep('password', 'username'); return; }
+    void requestCode(typed);
+  };
+  // The password step's "Use a code instead": the code itself for an address
+  // in the field, else the email step, asking for one.
+  const useCodeInstead = () => {
+    const typed = (identifierField.current?.value || '').trim();
+    if (typed.includes('@')) { setError(null); setDetails(null); setPasswordChanged(false); setWhyHere(null); void requestCode(typed); return; }
+    toStep('email', typed ? 'code' : null);
+    // A username is not where a code goes: the field comes up empty, asking for the address.
+    if (typed) setEmail('');
+  };
+  const back = backStep(step, startStep);
   // An invite's links (`inviteWays`), each to its step and to signing in or not.
   const takeWay = (way: InviteWay) => {
     const to = inviteWayTarget(way, startStep);
@@ -2005,7 +2161,7 @@ export function SignInSheet({
     : step === 'code' ? t('auth:signInSheet.code.title')
       : step === 'two-factor' ? t('auth:signInSheet.twoFactor.title')
       : step === 'phone-code' ? t('auth:signInSheet.phoneCode.title')
-        : step === 'password' ? (methodSwitch ? title : t('auth:signInSheet.password.title'))
+        : step === 'password' ? (signsIn ? title : t('auth:signInSheet.password.title'))
           : step === 'forgot' ? t('auth:signInSheet.forgot.title')
           : step === 'reset' ? t('auth:signInSheet.reset.title')
           : step === 'register' ? t('auth:signInSheet.register.title')
@@ -2017,12 +2173,18 @@ export function SignInSheet({
   // it, and the field or the providers come next (#4037). An invite's other
   // ways say they are for an account made before only once "Already on
   // Homeroom? Sign in" was pressed: making one, they say nothing either.
-  const sub = step === startStep
+  // Why the step was reached comes first: a username typed for a code, or a
+  // code asked for with a username in the password step.
+  const sub = whyHere === 'username' && step === 'password'
+    ? t('auth:signInSheet.password.usernameLead')
+    : whyHere === 'code' && step === 'email'
+    ? t('auth:signInSheet.identifier.codeNeedsEmail')
+    : step === startStep
     ? intro
     : step === 'choose'
       ? (signIn ? t('auth:signInSheet.choose.lead') : '')
       : step === 'email'
-      ? t('auth:signInSheet.email.lead')
+      ? (signsIn ? '' : t('auth:signInSheet.email.lead'))
       : step === 'phone-code'
         ? t('auth:signInSheet.phoneCode.lead', { lastDigits: phoneNumber.slice(-4) })
       : step === 'link'
@@ -2030,7 +2192,7 @@ export function SignInSheet({
       : step === 'code'
         ? (linkRefused ? t('auth:signInSheet.code.leadLinkUsed', { email }) : '')
         : step === 'password'
-          ? (methodSwitch ? '' : t('auth:signInSheet.password.lead'))
+          ? (signsIn ? '' : t('auth:signInSheet.password.lead'))
           : step === 'forgot'
           ? (resetSent ? '' : t('auth:signInSheet.forgot.lead'))
           : step === 'reset'
@@ -2094,12 +2256,26 @@ export function SignInSheet({
           </Button>
         ) : null}
         <div className="mt-3 flex items-center gap-3">
+          {/* Every step after the first screen has a way back beside its title (`backStep`). */}
+          {back ? (
+            <Button
+              type="button"
+              data-sign-in-sheet-back={back}
+              disabled={busy || leaving}
+              onClick={() => toStep(back)}
+              aria-label={t('core:common.back')}
+              {...OWN_CLASSES}
+              className={`${HEADER_DISC} disabled:opacity-60`}
+            >
+              <ChevronLeftIcon className="h-5 w-5" aria-hidden="true" />
+            </Button>
+          ) : null}
           <h2 id="sign-in-sheet-title" className="min-w-0 flex-1 break-words text-[17px] font-semibold text-zinc-900 dark:text-zinc-100">{heading}</h2>
           <button
             type="button"
             onClick={close}
             aria-label={t('core:common.close')}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-zinc-200 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
+            className={HEADER_DISC}
           >
             <XIcon className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -2113,60 +2289,48 @@ export function SignInSheet({
             <Button type="button" data-offline-retry="" {...OWN_CLASSES} className="mt-2 text-sm font-medium text-amber-800 underline underline-offset-2 dark:text-amber-300">{t('auth:signInSheet.offline.retry')}</Button>
           </div>
         ) : null}
-        {methodSwitch ? (
-          <Tabs kind="radio" look="segment" size="md" fill values={SIGN_IN_METHODS} value={step === 'password' ? 'password' : 'email'} onValueChange={(next) => { if (next === 'password') { if (step !== 'password') toStep('password'); } else if (step === 'password') toStep('email'); }}>
-            <TabsList aria-label={t('auth:signInSheet.method.label')} data-sign-in-sheet-method="" className="mt-4">
-              <TabsTrigger value="email" data-sign-in-sheet-method-email="">{t('auth:signInSheet.method.emailCode')}</TabsTrigger>
-              <TabsTrigger value="password" data-sign-in-sheet-method-password="">{t('auth:signInSheet.method.password')}</TabsTrigger>
-            </TabsList>
-          </Tabs>
-        ) : null}
 
+        {/* The first screen: the ways in, four matching buttons, and nothing to type. */}
         {step === 'choose' ? (
           <div className="mt-5 flex flex-col gap-2.5">
             {providerButtons}
-            {/* Apple and Google make an account in one tap, so their terms sit under them (#5257). */}
-            <TermsNotice />
-            <div data-sign-in-sheet-or="" className="flex items-center gap-3 text-[13px] text-zinc-500 dark:text-zinc-400">
-              <span aria-hidden="true" className="h-px flex-1 bg-[color:var(--app-sheet-line)]" />
-              {t('auth:signInSheet.or')}
-              <span aria-hidden="true" className="h-px flex-1 bg-[color:var(--app-sheet-line)]" />
-            </div>
-            <form className="flex flex-col gap-2.5" onSubmit={(e) => { e.preventDefault(); void requestCode(firstField.current?.value || ''); }}>
-              <div className={FIELD_GROUP}>
-                <div className={FIELD}>
-                  <label htmlFor="sign-in-sheet-email" className={LABEL}>{t('auth:signInSheet.email.label')}</label>
-                  <input ref={firstField} id="sign-in-sheet-email" type="email" autoComplete="email" inputMode="email" enterKeyHint="go" defaultValue={email} className={INPUT} onInput={(e) => setHasAddress(!!e.currentTarget.value.trim())} onChange={(e) => setHasAddress(!!e.currentTarget.value.trim())} onFocus={(e) => setHasAddress(!!e.currentTarget.value.trim())} {...HANDLE_FIELD} />
-                </div>
-              </div>
-              <button type="submit" data-sign-in-provider="email" data-sign-in-email-empty={hasAddress ? undefined : ''} disabled={busy} className={hasAddress ? EMAIL_BUTTON_READY : EMAIL_BUTTON_EMPTY} {...HOLD_FIELD_FOCUS}>
-                {busy ? t('auth:signInSheet.email.sending') : t('auth:signInSheet.continueWithEmail')}
-              </button>
-            </form>
-            {phoneLink && !phone ? (
-              <button type="button" data-sign-in-sheet-to-phone="" className={QUIET} onClick={() => { setError(null); setStep('phone'); }}>{t('auth:signInSheet.toPhoneLink')}</button>
+            <Button type="button" data-sign-in-provider="email" disabled={busy} onClick={() => toStep('email')} {...OWN_CLASSES} className={OTHER_WAY_BUTTON}>
+              <EnvelopeIcon className="h-[18px] w-[18px]" aria-hidden="true" />
+              {signsIn ? t('auth:signInSheet.continueWithIdentifier') : t('auth:signInSheet.continueWithEmail')}
+            </Button>
+            {phoneOffered ? (
+              <Button type="button" data-sign-in-provider="phone" data-sign-in-sheet-to-phone="" disabled={busy} onClick={() => toStep('phone')} {...OWN_CLASSES} className={OTHER_WAY_BUTTON}>
+                <DevicePhoneIcon className="h-[18px] w-[18px]" aria-hidden="true" />
+                {t('auth:signInSheet.continueWithPhone')}
+              </Button>
             ) : null}
-            {/* An invite's Join: the phone, and the way in for an account made before (`inviteWays`). */}
+            {/* Apple, Google and the phone make an account in one go, so the terms sit under them (#5257). */}
+            <TermsNotice />
+            {/* An invite's Join: the way in for an account made before (`inviteWays`). */}
             {ways.map(wayLine)}
           </div>
         ) : null}
 
         {step === 'email' ? (
-          <form className="mt-5 flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void requestCode(firstField.current?.value || ''); }}>
+          <form className="mt-5 flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); submitIdentifier(); }}>
             <div className={FIELD_GROUP}>
               <div className={FIELD}>
-                <label htmlFor="sign-in-sheet-email" className={LABEL}>{t('auth:signInSheet.email.label')}</label>
-                <input ref={firstField} id="sign-in-sheet-email" type="email" autoComplete="email" inputMode="email" enterKeyHint="go" defaultValue={email} className={INPUT} {...HANDLE_FIELD} />
+                <label htmlFor="sign-in-sheet-email" className={LABEL}>{signsIn ? t('auth:signInSheet.identifier.label') : t('auth:signInSheet.email.label')}</label>
+                {/* Signing in, a username is welcome too: text, so the browser does not refuse one as a bad address. */}
+                {signsIn ? (
+                  <input ref={firstField} id="sign-in-sheet-email" name="username" type="text" autoComplete="username" inputMode="email" enterKeyHint="go" defaultValue={email} className={INPUT} {...HANDLE_FIELD} />
+                ) : (
+                  <input ref={firstField} id="sign-in-sheet-email" type="email" autoComplete="email" inputMode="email" enterKeyHint="go" defaultValue={email} className={INPUT} {...HANDLE_FIELD} />
+                )}
               </div>
             </div>
             <button type="submit" disabled={busy} className={`${primaryClass} disabled:opacity-60`} {...HOLD_FIELD_FOCUS}>{busy ? t('auth:signInSheet.email.sending') : t('auth:signInSheet.email.send')}</button>
+            {signsIn ? (
+              <Button type="button" data-sign-in-sheet-use-password="" onClick={() => toStep('password')} {...OWN_CLASSES} className={`${QUIET} self-center`}>
+                {t('auth:signInSheet.usePasswordInstead')}
+              </Button>
+            ) : null}
             {emailFoot}
-            {providers.length ? (
-              <button type="button" className={QUIET} onClick={() => { setError(null); setStep('choose'); }}>{t('auth:signInSheet.email.otherWays')}</button>
-            ) : null}
-            {phoneLink && !phone ? (
-              <button type="button" data-sign-in-sheet-to-phone="" className={QUIET} onClick={() => { setError(null); setStep('phone'); }}>{t('auth:signInSheet.toPhoneLink')}</button>
-            ) : null}
             {ways.map(wayLine)}
           </form>
         ) : null}
@@ -2246,27 +2410,35 @@ export function SignInSheet({
 
         {step === 'code' ? (
           <form className="mt-1 flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void verify(); }}>
-            {/* Where it went, and the way to fix a typo in it, on one line. */}
-            <p data-sign-in-sheet-sent-to="" className="flex min-w-0 items-baseline gap-x-1 whitespace-nowrap text-[15px] leading-snug text-zinc-500 dark:text-zinc-400">
-              <RichMessage id="auth:signInSheet.code.sentTo" values={{ email }} components={[
-              <SentAddress title={email} />,
-              <button type="button" className="shrink-0 font-medium text-violet-700 dark:text-violet-400 hover:underline" onClick={() => { setError(null); setLinkRefused(false); setStep('email'); }} />,
-              ]} />
-            </p>
-            {/* Six boxes drawn under one real field: the keyboard's code from the mail, and a paste, fill all six. */}
+            {/* Where it went; the back disc fixes a typo in it. A release link already said so above. */}
+            {linkRefused ? null : (
+              <p data-sign-in-sheet-sent-to="" className="text-[15px] leading-snug text-zinc-500 dark:text-zinc-400">
+                <RichMessage id="auth:signInSheet.code.sentToAddress" values={{ email }} components={[
+                <SentAddress title={email} />,
+                ]} />
+              </p>
+            )}
+            {/* Six boxes drawn under one real field: the keyboard's code from the mail, and a paste, fill all six, and the sixth sends it. */}
             <div className="mt-2">
               <label htmlFor="sign-in-sheet-code" className="sr-only">{t('auth:signInSheet.code.label')}</label>
               <CodeBoxes id="sign-in-sheet-code" inputRef={codeField} digits={code} onDigits={onCodeInput} />
             </div>
-            <p className="text-[13px] text-zinc-500 dark:text-zinc-400">{busy ? t('auth:signInSheet.code.checking') : t('auth:signInSheet.code.continuesItself')}</p>
+            <button type="submit" disabled={busy} className={`${primaryClass} disabled:opacity-60`} {...HOLD_FIELD_FOCUS}>
+              {busy ? t('auth:signInSheet.code.checking') : from === 'signin' || signIn ? t('auth:signInSheet.code.signIn') : t('auth:signInSheet.code.continue')}
+            </button>
             {mailApp ? (
               <a href={mailApp.url} target="_blank" rel="noopener noreferrer" data-sign-in-sheet-open-mail="" className={MAIL_BUTTON}>{t('auth:signInSheet.code.openMail', { app: mailApp.name })}</a>
             ) : null}
-            <div className="flex items-center justify-between">
-              <span className="text-[15px] text-zinc-500 dark:text-zinc-400">{t('auth:signInSheet.code.checkSpam')}</span>
-              <button type="button" className={`${QUIET} disabled:text-zinc-500 disabled:dark:text-zinc-400 disabled:no-underline`} disabled={busy || waitLeft > 0} onClick={() => { void requestCode(email); }}>
+            <div className={signsIn ? LINK_ROW : 'flex justify-center'}>
+              <Button type="button" data-sign-in-sheet-resend="" disabled={busy || waitLeft > 0} onClick={() => { void requestCode(email); }} {...OWN_CLASSES} className={`${QUIET} disabled:text-zinc-500 disabled:dark:text-zinc-400 disabled:no-underline`}>
                 {waitLeft > 0 ? t('auth:signInSheet.code.resendIn', { count: waitLeft }) : t('auth:signInSheet.code.resend')}
-              </button>
+              </Button>
+              {/* A new account has no password yet: only where the sheet signs somebody in. */}
+              {signsIn ? (
+                <Button type="button" data-sign-in-sheet-use-password="" onClick={() => toStep('password')} {...OWN_CLASSES} className={QUIET}>
+                  {t('auth:signInSheet.usePasswordInstead')}
+                </Button>
+              ) : null}
             </div>
           </form>
         ) : null}
@@ -2285,15 +2457,11 @@ export function SignInSheet({
               </div>
             </div>
             <button type="submit" disabled={busy} className={`${primaryClass} disabled:opacity-60`} {...HOLD_FIELD_FOCUS}>{busy ? t('auth:signInSheet.password.signingIn') : t('auth:signInSheet.password.submit')}</button>
-            <div className="flex items-center justify-between">
-              {/* Picking Password is choosing how to sign in, so this step offers no way back to
-                  Apple and Google: closing the sheet does that (#5616). Without the switch, the
-                  email code is the one other way, and the link goes to that step. */}
-              {!methodSwitch ? (
-                <button type="button" className={QUIET} onClick={() => toStep('email')}>
-                  {t('auth:signInSheet.password.useEmailCode')}
-                </button>
-              ) : <span aria-hidden="true" />}
+            <div className={LINK_ROW}>
+              {/* The code for the address in the field, or the step that asks for one. */}
+              <Button type="button" data-sign-in-sheet-use-code="" disabled={busy} onClick={useCodeInstead} {...OWN_CLASSES} className={QUIET}>
+                {t('auth:signInSheet.password.useEmailCode')}
+              </Button>
               {/* The reset opens here, in the sheet (#5258), not on the sign-in screen's own page. */}
               <button type="button" data-sign-in-sheet-forgot="" className={QUIET} onClick={() => { typedIdentifier.current = (identifierField.current?.value || '').trim(); toStep('forgot'); }}>{t('auth:signInSheet.password.forgot')}</button>
             </div>
@@ -2477,7 +2645,10 @@ export function SignInSheet({
         ) : null}
         <SessionConfirmationNotice completion={completion} />
 
-        {step === 'phone' && providers.length ? (
+        {/* The phone step an invite opened on is its first screen too: past an
+            "or", Apple and Google. Reached from the first screen, they are one
+            tap back, and so are the lines below. */}
+        {step === 'phone' && startStep === 'phone' && providers.length ? (
           <div data-sign-in-sheet-providers="" className="mt-4 flex flex-col gap-2.5">
             <div data-sign-in-sheet-or="" className="flex items-center gap-3 text-[13px] text-zinc-500 dark:text-zinc-400">
               <span aria-hidden="true" className="h-px flex-1 bg-[color:var(--app-sheet-line)]" />
@@ -2489,12 +2660,12 @@ export function SignInSheet({
         ) : null}
         {/* Under the phone and its "or": an invite's email for a new
             account, and the way in for one made before (`inviteWays`). */}
-        {step === 'phone' && ways.length ? (
+        {step === 'phone' && startStep === 'phone' && ways.length ? (
           <div data-sign-in-sheet-ways="" className="mt-4 flex flex-col gap-1.5">
             {ways.map(wayLine)}
           </div>
         ) : null}
-        {/* The landing's sheets, whose phone is a link away: back to the email. */}
+        {/* The landing's sheets, whose phone is a button away: on to the email. */}
         {step === 'phone' && !phone ? (
           <p className="mt-4 text-center text-[13px] text-zinc-500 dark:text-zinc-400">
             <RichMessage id="auth:signInSheet.phone.haveAccount" components={[
