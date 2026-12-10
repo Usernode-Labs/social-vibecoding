@@ -211,12 +211,14 @@ test('#register[/<code>] draws the code, the username and the password, the code
   assert.match(html, /By continuing, you agree/);
 });
 
-test('#login is the password step with the Email code | Password switch and Forgot password?', () => {
+test('#login is the password step: back to the email step, Use a code instead and Forgot password?', () => {
   const html = sheetAt({ step: 'password' });
   assert.match(html, /data-sign-in-sheet="password"/);
-  assert.match(html, /data-sign-in-sheet-method-password=""[^>]*>Password</);
-  assert.match(html, /aria-checked="true" data-sign-in-sheet-method-password=""/);
+  assert.match(html, /data-sign-in-sheet-back="email"/);
+  assert.match(html, /<label for="sign-in-sheet-identifier"[^>]*>Email or username</);
+  assert.match(html, /data-sign-in-sheet-use-code=""[^>]*>Use a code instead</);
   assert.match(html, /data-sign-in-sheet-forgot=""/);
+  assert.doesNotMatch(html, /role="radiogroup"|data-sign-in-sheet-method/, 'no tabs');
 });
 
 // ─── the exchanges ──────────────────────────────────────────────────
@@ -246,7 +248,9 @@ test('the activation code makes the account through the session-mint boundary, a
     assert.equal((await registerWithCode('ABC', 'ada', 'correct horse')).error, message('auth:signInSheet.register.failed'));
   });
   // The step finishes like every other sign-in, a new account.
-  assert.match(read(SHEET), /setError\(result\.error\);\s+setDetails\(result\.details\);\s+return;\s+\}\s+await finish\('new'\);/);
+  // An activation code makes an account with a password: the sheet opens on
+  // the password step next time.
+  assert.match(read(SHEET), /setError\(result\.error\);\s+setDetails\(result\.details\);\s+return;\s+\}\s+\/\/ An activation code makes an account with a password\.\s+writeSignInMethod\('password'\);\s+await finish\('new'\);/);
 });
 
 test('inside the Homeroom app, a linked wallet still signs in and resets, and outside it nothing is asked', async () => {
