@@ -491,7 +491,12 @@ test('communities against the full PostgreSQL schema', { timeout: 180000 }, asyn
     discussion.resetDiscussionSinceForTest();
     const since = await discussion.discussionSince(pool);
     assert.ok(since, 'the marker is stamped by the reference data');
-    const before = new Date(Date.parse(since) - 3600000).toISOString();
+    // A month before the marker, which the reference data stamped as this
+    // run began: outside the activity trend's fourteen days below at any
+    // hour. An hour before it put the old message and its reply on
+    // yesterday's bar whenever the suite ran in the first hour after
+    // midnight (proposal #7590's checks, 10 Dec 2026).
+    const before = new Date(Date.parse(since) - 30 * 86400000).toISOString();
     const { rows: [past] } = await pool.query(
       `INSERT INTO chat_messages (app_id, user_id, content, created_at) VALUES ($1, $2, 'old', $3) RETURNING id`,
       [other.id, owner.id, before]);
