@@ -290,38 +290,39 @@ test('on a phone the chat over the Workshop stops at the Resume strip and the ta
   assert.ok(weighed.has(`${COLUMN}::before`), 'the phone\'s ground was weighed');
 });
 
-// THE CHAT OVER THE WORKSHOP RESTS ON ITS CARD'S FOOT (iPhone Duo held
-// sideways, 10 Dec 2026). From 768px to 1179px the chat over the Workshop is
-// a card standing 12px off the window's foot, beside the rail, with no tab
-// bar under it; inside it a private thread's reply box still cleared the
-// home-indicator inset, so on the Duo (34px) it ended 46px over the card's
-// foot instead of 12px, over an empty band of card. The column hands what is
-// in it a bar of 0 and only the inset the card does not clear already, so
-// the box rests where it does on a desktop. Pinned at a mid width by working
-// the foot out from the sheet's own values for the Duo's inset, an iPad's
-// and none; tests/workshop-chat-foot-browser.test.js lays it out.
-test('from 768px to 1179px the chat over the Workshop rests its reply box on its card\'s foot, whatever the home-indicator inset', () => {
+// THE WORKSHOP'S COLUMN RESTS ON ITS CARD'S FOOT (iPhone Duo held sideways,
+// 10 Dec 2026). From 768px to 1179px the chat over the Workshop, or the
+// column beside a compact List, is the card (or its side of it), standing
+// 12px off the window's foot, beside the rail, with no tab bar under it;
+// inside it a private thread's reply box still cleared the home-indicator
+// inset, so on the Duo (34px) it ended 46px over the card's foot instead of
+// 12px, over an empty band of card. The column hands what is in it a bar of
+// 0 and only the inset the card does not clear already, so the box rests
+// where it does on a desktop. Pinned at a mid width by working the foot out
+// from the sheet's own values for the Duo's inset, an iPad's and none;
+// tests/workshop-chat-foot-browser.test.js lays it out, over the Workshop
+// and beside a compact List.
+test('from 768px to 1179px the Workshop\'s column rests its reply box on its card\'s foot, whatever the home-indicator inset', () => {
   const sheet = postcss.parse(css.replace('#f87171; } }', '#f87171; }'));
-  const OVER = 'html:root[data-ws-chat-over] body > #dev-ws-chat.dev-ws-side';
+  const COL = COLUMN;
   const MID = '(min-width: 768px) and (max-width: 1179.98px)';
   const all = [];
   sheet.walkRules((r) => { all.push(r); });
 
-  // The range is the one the chat is drawn over the List in: from the phone's
-  // query to the width the chat stands beside it (WORKSHOP_SIDE_QUERY).
+  // From the phone's query up to the width the column has always stood
+  // beside the List at (WORKSHOP_SIDE_QUERY), which keeps its look.
   const side = fs.readFileSync(path.join(ROOT, 'frontend/src/features/dev-board/workshop/panel-target.ts'), 'utf8');
-  assert.match(side, /WORKSHOP_SIDE_QUERY = '\(min-width: 1180px\)'/, 'the chat stands beside the List from 1180px');
-  const mid = all.filter((r) => r.selector === OVER && /min-width/.test(inMedia(r) || ''));
-  assert.equal(mid.length, 1, 'one rule from 768px');
-  assert.equal(inMedia(mid[0]), MID, 'from the phone\'s query up to where the chat stands beside the List, which keeps its look');
+  assert.match(side, /WORKSHOP_SIDE_QUERY = '\(min-width: 1180px\)'/, 'from 1180px the column is as it was');
+  const mid = all.filter((r) => r.selector === COL && inMedia(r) === MID);
+  assert.equal(mid.length, 1, 'one rule for the column, over the Workshop or beside a compact List');
   assert.equal(value(mid[0], 'bottom'), null, 'the card keeps its own foot');
   assert.equal(value(mid[0], '--ws-over-safe'), 'max(0px, calc(var(--platform-safe-bottom, 0px) - var(--ws-card-gap-foot) - 24px))',
     'what the home-indicator strip asks beyond the card\'s foot gap and the 24px the reply box keeps over it');
-  const inside = all.filter((r) => r.selector === `${OVER} > *` && inMedia(r) === MID);
+  const inside = all.filter((r) => r.selector === `${COL} > *` && inMedia(r) === MID);
   assert.equal(inside.length, 1, 'what is in it, in the same query');
   assert.equal(value(inside[0], '--platform-tabs-h'), '0px', 'no bar under the card');
   assert.equal(value(inside[0], '--platform-safe-bottom'), 'var(--ws-over-safe)');
-  assert.equal(all.filter((r) => r.selector === `${OVER}::before` && inMedia(r) === MID).length, 0, 'the card draws no ground of its own');
+  assert.equal(all.filter((r) => r.selector === `${COL}::before` && inMedia(r) === MID).length, 0, 'the card draws no ground of its own');
 
   // The foot, worked out from the sheet. The card stands its gap off the
   // window's foot; a thread's reply box keeps 12px to the thread card's foot,
@@ -351,6 +352,41 @@ test('from 768px to 1179px the chat over the Workshop rests its reply box on its
   }
   // A deeper strip than any shipped today still keeps the box clear of it.
   assert.equal(resting(60).overWindow, 60);
+});
+
+// THE LIST BESIDE THE CHAT IN A NARROWER CARD (iPhone Duo held sideways,
+// 10 Dec 2026, features/dev-board/workshop/side-room.ts). Under 1180px the
+// List view stands a compact List beside the column when the card has 700px
+// for them: the List 36% of the card, 260 to 300px, whatever width was
+// dragged on a wider window, and no line to drag.
+test('under 1180px a card with the room draws a compact List beside the column, the column 400px or more', () => {
+  const sheet = postcss.parse(css.replace('#f87171; } }', '#f87171; }'));
+  const all = [];
+  sheet.walkRules((r) => { all.push(r); });
+  const COMPACT = `${LIST}[data-ws-list-compact]`;
+  const width = all.find((r) => r.selector === `html:root body:has(#dev-workshop > ${COMPACT})`);
+  assert.ok(width && /min-width: 768px/.test(inMedia(width) || ''), 'the List\'s width, from 768px');
+  const decl = width.nodes.find((n) => n.type === 'decl' && n.prop === '--dev-ws-side-list-w');
+  assert.equal(decl.value, 'clamp(260px, calc((var(--platform-usable-w) - var(--ws-card-gap-start) - var(--ws-card-gap-end)) * 0.36), 300px)');
+  assert.equal(decl.important, true, 'over a width dragged on a wider window (side-divider.tsx writes it on <body>\'s style)');
+  const grip = all.find((r) => r.selector === `html:root body:has(.dev-ws[data-ws-view="list"][data-ws-list-compact]) > .dev-ws-side.dev-ws-side > .dev-ws-side-divider`);
+  assert.equal(value(grip, 'display'), 'none', 'no line to drag: its floor is wider than this List');
+
+  // The card's own gaps, which ./side-room.ts takes off the page's box too.
+  const tokens = rules('html:root')[0];
+  const gaps = Number.parseFloat(value(tokens, '--ws-card-gap-start')) + Number.parseFloat(value(tokens, '--ws-card-gap-end'));
+  const room = fs.readFileSync(path.join(ROOT, 'frontend/src/features/dev-board/workshop/side-room.ts'), 'utf8');
+  const [, a, b] = /const CARD_GAPS = (\d+) \+ (\d+);/.exec(room) || [];
+  assert.equal(Number(a) + Number(b), gaps, 'side-room.ts measures the card as app.css draws it');
+  const [, min] = /export const WORKSHOP_SIDE_COMPACT_MIN = (\d+);/.exec(room) || [];
+  // At the least room the split is drawn in, and at the opened Duo's
+  // (rail folded) and a 1179px window's, the column keeps 400px or more.
+  const list = (card) => Math.min(300, Math.max(260, card * 0.36));
+  for (const card of [Number(min), 783, 806, 1095]) {
+    assert.ok(card - list(card) >= 400, `a ${card}px card leaves the column ${card - list(card)}px`);
+  }
+  assert.equal(list(Number(min)), 260);
+  assert.equal(list(1095), 300);
 });
 
 test('on a phone a thread is cards from edge to edge, 12px apart, round where they meet a gap', () => {

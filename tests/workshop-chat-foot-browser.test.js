@@ -13,8 +13,8 @@
 //
 // The thread's markup is laid out here as the column draws it (the
 // classes and attributes features/messages renders inside #dev-ws-chat),
-// on public/css/app.css alone, at a mid width, with the inset at 0 and at
-// the Duo's 34px (`--un-safe-inset-bottom`, which `--platform-safe-bottom`
+// on public/css/app.css alone, at a mid width, over the Workshop and beside
+// a compact List, with the inset at 0 and at the Duo's 34px (`--un-safe-inset-bottom`, which `--platform-safe-bottom`
 // reads before env(), as `?shot=safe-bottom` uses it). The reply box must
 // rest the same distance over the card's foot both times, the distance a
 // desktop window shows, and stay clear of the inset. The first version of
@@ -39,13 +39,21 @@ const said = Array.from({ length: 14 }, (_, i) => `
     <div class="min-w-0 flex-1"><p>Sample line ${i + 1} about the watering rota, long enough to wrap once on a narrow card.</p></div>
   </article>`).join('');
 
-function pageHtml(inset) {
+// `over`: the chat drawn over the Workshop (one at a time). `beside`: the
+// chat beside a compact List (THE LIST BESIDE THE CHAT IN A NARROWER CARD),
+// the List view's host carrying the split.
+function pageHtml(inset, mode) {
+  const over = mode === 'over';
+  const workshop = over ? '' : `
+  <div id="dev-forum-scroll"><div id="dev-body"><div id="dev-workshop">
+    <div class="dev-ws" data-ws-tab="all" data-ws-view="list" data-ws-list-split="" data-ws-list-compact=""><div id="dev-board-list"></div></div>
+  </div></div></div>`;
   return `<!doctype html>
-<html lang="en" dir="ltr" data-ws-chat-over="" data-ws-list-closed="" style="--un-safe-inset-bottom: ${inset}px">
+<html lang="en" dir="ltr"${over ? ' data-ws-chat-over="" data-ws-list-closed=""' : ''} style="--un-safe-inset-bottom: ${inset}px">
 <head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/app.css"></head>
 <body>
-  <nav id="platform-tabs" class="platform-tabs"></nav>
-  <aside id="dev-ws-chat" class="dev-ws-side dev-ws-side-chat" data-ws-side-chat="" data-ws-chat-over="">
+  <nav id="platform-tabs" class="platform-tabs${over ? '' : ' platform-tabs-folded'}"></nav>${workshop}
+  <aside id="dev-ws-chat" class="dev-ws-side dev-ws-side-chat" data-ws-side-chat=""${over ? ' data-ws-chat-over=""' : ''}>
     <div class="ai-main-pane" data-ai-main="" data-ai-column="thread">
       <div class="messages-layout messages-layout-embedded messages-has-reply-thread" data-bot-threads="">
         <aside class="messages-reply-pane platform-kb-column" data-bot-sheet="" data-thread-page-host="" data-reply-thread="99">
@@ -90,7 +98,7 @@ test('from 768px to 1179px the Workshop chat\'s reply box rests on its card\'s f
     const url = new URL(req.url, 'http://x');
     if (url.pathname === '/') {
       res.setHeader('Content-Type', 'text/html');
-      res.end(pageHtml(Number(url.searchParams.get('inset')) || 0));
+      res.end(pageHtml(Number(url.searchParams.get('inset')) || 0, url.searchParams.get('mode') || 'over'));
       return;
     }
     if (url.pathname === '/app.css') {
@@ -104,10 +112,10 @@ test('from 768px to 1179px the Workshop chat\'s reply box rests on its card\'s f
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
   try {
-    const measure = async (viewport, inset) => {
+    const measure = async (viewport, inset, mode = 'over') => {
       const context = await browser.newContext({ viewport });
       const page = await context.newPage();
-      await page.goto(`${base}/?inset=${inset}`);
+      await page.goto(`${base}/?inset=${inset}&mode=${mode}`);
       const m = await page.evaluate(() => {
         const col = document.getElementById('dev-ws-chat');
         const box = col.querySelector('.messages-composer-card');
@@ -119,6 +127,8 @@ test('from 768px to 1179px the Workshop chat\'s reply box rests on its card\'s f
           footBottom: r(foot).bottom,
           boxBottom: r(box).bottom,
           boxHeight: r(box).height,
+          colWidth: r(col).width,
+          listWidth: parseFloat(getComputedStyle(col).getPropertyValue('--dev-ws-side-list-w')) || null,
           window: window.innerHeight,
         };
       });
@@ -137,6 +147,11 @@ test('from 768px to 1179px the Workshop chat\'s reply box rests on its card\'s f
       assert.equal(overCard(duo), overCard(flat), `${viewport.width}px: with the Duo's inset the box rests where it does on a desktop (${overCard(duo)}px over the card's foot)`);
       assert.equal(Math.round(duo.cardFoot - duo.footBottom), 13, 'the thread card ends 12px inside the card (its hairline is the 13th)');
       assert.ok(duo.window - duo.boxBottom >= 34, `${viewport.width}px: and clear of the home-indicator strip (${Math.round(duo.window - duo.boxBottom)}px over the window's foot)`);
+      // The same column beside a compact List (the opened Duo with its rail
+      // folded): the box rests there as it does over the Workshop.
+      const beside = await measure(viewport, 34, 'beside');
+      assert.equal(overCard(beside), overCard(flat), `${viewport.width}px: beside a compact List the box rests where it does on a desktop too`);
+      assert.ok(beside.colWidth >= 400, `${viewport.width}px: the column beside the List keeps 400px or more (${Math.round(beside.colWidth)}px)`);
     }
   } finally {
     server.close();
