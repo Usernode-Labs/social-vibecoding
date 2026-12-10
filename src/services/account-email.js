@@ -27,7 +27,7 @@ async function transaction(pool, fn) {
 
 async function lockUser(client, userId) {
   const { rows } = await client.query(
-    'SELECT email, email_confirmed, password, password_set, is_admin FROM users WHERE id = $1 FOR UPDATE',
+    'SELECT email, email_confirmed, password, password_set, is_admin, invalid_reason FROM users WHERE id = $1 FOR UPDATE',
     [userId]
   );
   if (!rows[0]) throw new AccountEmailError(404, 'Account not found.');
@@ -91,13 +91,26 @@ async function verifyCode(pool, userId, rawCode) {
       await client.query('UPDATE account_email_verifications SET attempts = attempts + 1 WHERE user_id = $1', [userId]);
       return null;
     }
+    // An account marked "Invalid email" has a working address now: the mark
+    // goes (services/user-validity.js). Another reason stays.
+    const clears = user.invalid_reason === 'invalid_email';
     await client.query(`UPDATE users SET email = $1, email_confirmed = TRUE,
       email_confirmed_at = NOW(), password_reset_token_hash = NULL,
-      password_reset_expires_at = NULL WHERE id = $2`, [proof.email, userId]);
+      password_reset_expires_at = NULL${clears
+    ? ', invalid_at = NULL, invalid_by = NULL, invalid_reason = NULL, invalid_note = NULL' : ''} WHERE id = $2`, [proof.email, userId]);
     await client.query('DELETE FROM account_email_verifications WHERE user_id = $1', [userId]);
-    return { email: proof.email, verified: true, passwordRequired: !!user.password_set, recoveryAllowed: !user.is_admin };
+    return {
+      email: proof.email, verified: true, passwordRequired: !!user.password_set, recoveryAllowed: !user.is_admin,
+      clearedInvalid: clears,
+    };
   });
   if (!result) throw new AccountEmailError(400, 'Invalid or expired code. Request a new code if needed.');
+  if (result.clearedInvalid) {
+    await require('./events').record(pool, {
+      type: require('./events').EVENT_TYPES.USER_MARKED_VALID, userId, metadata: { was: 'invalid_email', by: 'new_email' },
+    });
+  }
+  delete result.clearedInvalid;
   // A newly confirmed address: project invites waiting on it become this
   // account's (services/email-invites.js). Best-effort; never throws.
   await require('./email-invites').claimEmailInvites(pool, { userId, email: result.email });

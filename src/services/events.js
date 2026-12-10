@@ -26,6 +26,12 @@ const EVENT_TYPES = Object.freeze({
   // shared #leaderboard/users/<name> link used to mean — `username_history`
   // holds the reservation, this holds the WHEN and the audit trail.
   USERNAME_CHANGED: 'username_changed',
+  // An account marked invalid (no mail but the codes it asks for, no phone
+  // alerts) or valid again: services/user-validity.js. Metadata { reason, by }
+  // when marked, by an admin's username or 'hard_bounce'; { was, by } when
+  // cleared, by an admin or 'new_email' (a newly confirmed address).
+  USER_MARKED_INVALID: 'user_marked_invalid',
+  USER_MARKED_VALID: 'user_marked_valid',
   // A successful top-level App-tab entry. Written through app-openings.js;
   // created_at is the bounded occurrence time, while metadata.receivedAt is
   // the server receipt time after any retry.
