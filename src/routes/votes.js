@@ -4726,6 +4726,27 @@ function voteRoutes(config) {
         row.category = s.category;
       }
 
+      // #7595: mark each row with the Needs you feed's own owed rule, so the
+      // project's figure (worked out on the client from these rows) counts
+      // exactly what its Needs you page lists: a change carried by a ballot
+      // (#6019) is owed once, on its oldest rival, and none once the viewer
+      // voted on any of it. Best effort — a row without the mark reads as
+      // owed, so a failure never hides a vote. Demo rows are appended after
+      // this and carry none, as they always have.
+      if (userId && rows.length) {
+        try {
+          const { OWED_PROPOSALS_WHERE } = require('./workshop-overview');
+          const { rows: owedRows } = await pool.query(
+            `SELECT cs.id FROM chat_sessions cs WHERE cs.id = ANY($2::int[]) AND ${OWED_PROPOSALS_WHERE}`,
+            [userId, rows.map((r) => r.id)],
+          );
+          const owedSet = new Set(owedRows.map((r) => Number(r.id)));
+          for (const row of rows) row.owed = owedSet.has(Number(row.id));
+        } catch (err) {
+          log.warn('votes', 'vote-owed read failed', { message: err.message });
+        }
+      }
+
       // Staging-only demo mode (?demo=1): append long-title mock
       // proposals for layout verification. The id check keeps the
       // append idempotent should a mock id ever materialize in the

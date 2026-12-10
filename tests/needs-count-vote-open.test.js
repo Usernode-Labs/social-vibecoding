@@ -120,7 +120,8 @@ test('the Needs-you queue and its count leave out a change still being checked; 
 test('the badge, the Hub card and the Communities tab are all the queue\'s vote rows', () => {
   assert.match(APP_VIEW_SRC, /for \(const x of buckets\.inReview\) \{\s+if \(AppView\._devCardMatches\(x\.kind, x\.item, \{ needsVote: true \}\)\) owed\.push\(x\);/,
     'the queue is the board\'s rows that pass the predicate');
-  assert.match(APP_VIEW_SRC, /&& it\.vote_open !== false\)\) return false;/, 'which reads vote_open, open when absent');
+  assert.match(APP_VIEW_SRC, /&& it\.vote_open !== false && it\.owed !== false\)\) return false;/,
+    'which reads vote_open, open when absent, and the ballot mark (#7595), owed when absent');
   assert.match(WORKSHOP_TSX, /const owedRows = \(v\.queue \|\| \[\]\)\.filter\(\(row\) => row\.kind === 'vote'\);/);
   assert.match(WORKSHOP_TSX, /owedCount: owedRows\.length,/, 'what the Communities tab learns');
   assert.match(WORKSHOP_TSX, /publishPlace\(v\.slug, tab, owed, unreadElsewhere, trayOpen\)/, 'the place\'s badge');

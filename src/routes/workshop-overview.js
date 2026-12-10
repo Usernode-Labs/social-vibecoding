@@ -1622,5 +1622,5 @@ module.exports = {
   withPictures, withCodeMissing, pictureFields, decisionFacts, DEMO_NEEDS_FEED, withDemoNeedsFeed,
   isDemoNeedsProposal,
   OWED_BY_COMMUNITY_SQL, owedByCommunity,
-  MY_SESSIONS_WHERE, MY_PROPOSALS_WHERE, OWED_PROPOSALS_WHERE, VOTE_OPEN_SQL,
+  MY_SESSIONS_WHERE, MY_PROPOSALS_WHERE, OWED_PROPOSALS_WHERE, OWED_GOVERNANCE_WHERE, VOTE_OPEN_SQL,
 };
