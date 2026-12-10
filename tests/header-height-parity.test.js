@@ -361,7 +361,7 @@ test('the phone bell sits by the menu: its glyph 12 to 16px from the tile, its c
   // the bell's 1px border), so a "12" or "99+" grows away from the menu and
   // its clearance does not depend on the number.
   const platform = BARS.find((b) => b.id === 'platform-header').slice;
-  assert.match(platform, /id="notifications-btn"[\s\S]{0,120}className="[^"]*\bborder border-transparent\b/,
+  assert.match(platform, /id="notifications-btn"[^>]*class="[^"]*\bborder border-transparent\b/,
     'the bell\'s 1px transparent border, which the count is placed inside');
   const clear = gap - Number(m44[1]) + 1 + 4;
   assert.ok(clear >= 6, `the count stands ${clear}px clear of the tile`);
