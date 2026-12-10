@@ -4267,7 +4267,10 @@ html[data-app-tone="dark"] #admin-screen {
 @media (min-width: 768px) {
   /* The header starts at the page's own gutter: there is no sidebar under
      it here to line up with. */
-  body:has(#admin-screen:not(.hidden)) #platform-header#platform-header { padding-inline: 20px 12px !important; }
+  /* Being !important, this outranks THE NOTCH's and THE SIDE STRIP's
+     padding, so it adds the system inset at each end itself (THE TOP BAR'S
+     TWO ENDS): the opened Duo's tray stands over the bell otherwise. */
+  body:has(#admin-screen:not(.hidden)) #platform-header#platform-header { padding-inline: calc(20px + var(--platform-edge-inset-start, 0px)) calc(12px + var(--platform-edge-inset-end, 0px)) !important; }
   body:has(#admin-screen:not(.hidden)) #platform-header #sidebar-toggle { display: none !important; }
   body:has(#admin-screen:not(.hidden)) #platform-header .platform-header-left { display: flex !important; }
   body:has(#admin-screen:not(.hidden)) .admin-header-home { display: block; flex: none; width: 101px; height: 26px; margin-inline-end: 6px; background: var(--adm-header-ink, #121a0e); -webkit-mask: url('/brand/homeroom-logotype-black.png') center / contain no-repeat; mask: url('/brand/homeroom-logotype-black.png') center / contain no-repeat; }
@@ -10269,11 +10272,14 @@ html:root #platform-tabs :is(.platform-rail-votes, .platform-tab-votes, .platfor
      button stood 16px from the screen's top, under the clock, while the top
      bar's own row started 24px lower (the layout audit's
      content-under-system warning on every iPad screen). It, the brand and
-     the panel's first row add the top inset, which is 0 in a browser tab. */
+     the panel's first row add the top inset, which is 0 in a browser tab.
+     BESIDE A SIDE INSET TOO (10 Dec 2026): the bar's start is the opened
+     Duo's tray's side in Arabic, so the button takes the inset there as the
+     rows' icon column under it does (THE TOP BAR'S TWO ENDS, THE NOTCH). */
   html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)) #platform-header #sidebar-toggle {
     position: absolute;
     inset-block-start: calc(var(--platform-safe-top, 0px) + var(--wip-nav-brand-top) + (var(--wip-nav-brand-tile) - var(--wip-nav-fold)) / 2);
-    inset-inline-start: calc(var(--wip-nav-pad) + var(--wip-nav-row-pad) - (var(--wip-nav-fold) - var(--wip-nav-ic-size)) / 2);
+    inset-inline-start: calc(var(--wip-nav-pad) + var(--wip-nav-row-pad) - (var(--wip-nav-fold) - var(--wip-nav-ic-size)) / 2 + var(--platform-edge-inset-start, 0px));
     width: var(--wip-nav-fold);
     height: var(--wip-nav-fold);
     border: 0;
@@ -27168,6 +27174,60 @@ body {
     padding-left: 6px;
     padding-right: calc(6px + var(--platform-notch-right));
   }
+  /* A change's preview over the whole window is fixed, so the body's
+     padding never reaches it: it pads itself, as it does by the Duo's
+     column (A CHANGE'S PREVIEW … STOPS AT THE STRIP, below). Held sideways
+     and opened, the Duo's tray is a notch here, and the preview's comment
+     button (its back, in Arabic) stood under it (10 Dec 2026). */
+  html:not([data-side-strip]):not([data-side-corner]) #staging-overlay[data-placement="full"] {
+    padding-left: var(--platform-notch-left);
+    padding-right: var(--platform-notch-right);
+  }
+}
+/* ── THE TOP BAR'S TWO ENDS, IN READING ORDER (opened iPhone Duo, 10 Dec 2026)
+   Opened and held sideways, the Duo draws its tray (the moon, the clock and
+   the Wi-Fi ring) over the top corner, about 50px wide and 100px down, and
+   hands the page that corner as a one-sided safe-area inset. Too narrow to
+   be the column (side-strip.ts STRIP_MIN_PX) and not upright, so not the
+   folded corner either: from 768px it is THE NOTCH above, and the body pads
+   it. #7494's top bar (THE TOP BAR AND THE MENU, VERSION H) wrote its own
+   `padding-inline-end: 24px` over the header's `1rem + inset`, and the bell
+   and the Homeroom app chip went back under the tray, the bar's blue still
+   running on under it.
+   The bar's rules are written in reading order, so they take the inset the
+   same way: `--platform-float-left` and `-right` are the side insets the
+   body pads (the column at any width, the folded corner on a phone, the
+   notch from 768px), and these name them as the bar's start and end. The
+   end is the screen's right in English and its left in Arabic. 0 wherever
+   the device reports nothing, so no other phone, tablet or desktop moves.
+   tests/top-bar-system-inset.test.js lays the bars out in a browser. */
+body {
+  --platform-edge-inset-start: var(--platform-float-left, 0px);
+  --platform-edge-inset-end: var(--platform-float-right, 0px);
+}
+html[dir="rtl"] body {
+  --platform-edge-inset-start: var(--platform-float-right, 0px);
+  --platform-edge-inset-end: var(--platform-float-left, 0px);
+}
+/* THE MENU UNDER THE BAR'S START TAKES THE SAME INSET. It stands at the
+   bar's start, the screen's left (the right in Arabic), so when the inset is
+   on that side its ground runs under it and its rows, open and folded, start
+   after it: THE NOTCH's two rules above say so for a notch, but the menu's
+   own padding (`#platform-tabs.platform-tabs`) outweighs them, and the Duo's
+   column had no such rule, so in Arabic the open menu's first row was under
+   the opened Duo's tray and the folded one under its column. The fold button
+   over the rows' icon column and the logotype after it take the same inset,
+   so the three stay in line. The pages beside the menu already start after
+   the inset (the body's padding), so what they reserve for the menu,
+   `--platform-rail-w`, stays its own width. */
+@media (min-width: 768px) {
+  html:root body > #platform-tabs.platform-tabs {
+    width: calc(var(--platform-rail-full) + var(--platform-edge-inset-start, 0px));
+    padding-inline-start: calc(var(--wip-nav-pad) + var(--platform-edge-inset-start, 0px));
+  }
+  html:root body > #platform-tabs.platform-tabs-folded.platform-tabs:not(.platform-tabs-peek) {
+    padding-inline-start: calc(var(--wip-nav-mini-pad) + var(--platform-edge-inset-start, 0px));
+  }
 }
 
 /* ═══════════════════════════════════════════════════════════════════
@@ -38360,8 +38420,11 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
        sat every control 6px under the logotype's centre; H's row is the bar. */
     padding-top: var(--platform-safe-top, 0px) !important;
     margin-bottom: 0;
-    padding-inline-start: calc(var(--wip-nav-w) + 1rem);
-    padding-inline-end: 24px;
+    /* The bar's blue runs under a system inset on either side (the header's
+       margins reach into the body's padding); its contents stop beside it
+       (THE TOP BAR'S TWO ENDS: the opened Duo's tray was over the app chip). */
+    padding-inline-start: calc(var(--wip-nav-w) + 1rem + var(--platform-edge-inset-start, 0px));
+    padding-inline-end: calc(24px + var(--platform-edge-inset-end, 0px));
     background: var(--h-bar-bg);
     color: var(--h-bar-ink);
     border-radius: 0;
@@ -38420,7 +38483,7 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
   html:root:is(:not([data-app-tone]), [data-project-color]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header .admin-header-home {
     display: block;
     position: absolute;
-    inset-inline-start: var(--h-brand-x);
+    inset-inline-start: calc(var(--h-brand-x) + var(--platform-edge-inset-start, 0px));
     top: calc(var(--platform-safe-top, 0px) + var(--h-bar-h) / 2);
     transform: translateY(-50%);
     width: 106px;
@@ -38436,7 +38499,7 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
      fold button, and the logotype is not drawn: on Homeroom's own pages the
      two said the same name twice. The menu open or folded, the same spot. */
   html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):has(#app-view:not(.hidden)) #platform-header .admin-header-home { display: none; }
-  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):has(#app-view:not(.hidden)) #platform-header { padding-inline-start: calc(var(--h-brand-x) - 16px + 4px); } /* less the row's 16px gap after the empty left group: the tile 4px past the logotype's start, where the design draws it */
+  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):has(#app-view:not(.hidden)) #platform-header { padding-inline-start: calc(var(--h-brand-x) - 16px + 4px + var(--platform-edge-inset-start, 0px)); } /* less the row's 16px gap after the empty left group: the tile 4px past the logotype's start, where the design draws it */
   html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):has(#app-view:not(.hidden)) #platform-header #header-title > span:has(> span > #header-title-name > svg) { display: inline-flex; }
   html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):has(#app-view:not(.hidden)) #platform-header #header-title > span > #header-app-tile { display: flex; width: 30px; height: 30px; border-radius: 8px; }
   html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):has(#app-view:not(.hidden)) #platform-header #header-title > span > span > #header-title-name:has(> svg) { display: block; }
