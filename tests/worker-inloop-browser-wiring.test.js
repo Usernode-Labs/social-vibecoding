@@ -47,9 +47,7 @@ test('Dockerfile smoke-tests a headless Chromium launch at image build time, as 
   assert.ok(smokeIdx !== -1, 'smoke-test RUN present');
   assert.match(df, /chromium\.launch\(\{channel:'chromium',headless:true,chromiumSandbox:false/);
   assert.match(df, /--enable-unsafe-swiftshader/);
-  // runs after the final USER node switch (browsers are node-owned by then)
-  const userNodeIdx = df.lastIndexOf('USER node');
-  assert.ok(userNodeIdx !== -1 && smokeIdx > userNodeIdx, 'smoke test runs as node');
+  assert.equal(df.slice(0, smokeIdx).match(/^USER .+$/gm).at(-1), 'USER node', 'smoke test runs as node');
 });
 
 // #4087: the shots browser renders the shell's system-ui stack with a font
@@ -65,7 +63,9 @@ test('Dockerfile gives the browser a system-ui font with real weights (Inter)', 
   // Inter: the font check rides the Chromium smoke test, as node.
   assert.match(df, /COPY worker\/verify-shots-browser-fonts\.js \/usr\/local\/bin\/verify-shots-browser-fonts\.js/);
   assert.match(df, /chromium\.launch\([^\n]*\n\s+&& node \/usr\/local\/bin\/verify-shots-browser-fonts\.js\n/);
-  assert.ok(df.indexOf('&& node /usr/local/bin/verify-shots-browser-fonts.js\n') > df.lastIndexOf('USER node'));
+  const verify = df.indexOf('&& node /usr/local/bin/verify-shots-browser-fonts.js\n');
+  assert.ok(verify > 0);
+  assert.equal(df.slice(0, verify).match(/^USER .+$/gm).at(-1), 'USER node');
   // before the daily cache-bust layer, so it stays cached
   assert.ok(df.indexOf('fonts-inter') < df.indexOf('ARG CLAUDE_CODE_CACHE_BUST'));
 
