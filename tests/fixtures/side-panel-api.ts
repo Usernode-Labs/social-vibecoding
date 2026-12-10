@@ -25,8 +25,6 @@ export {
   BESIDE_AI_QUERY,
   EDGE_PROP,
   BESIDE_AI_CLASS,
-  LIST_HIDDEN_CLASS,
-  showList,
   _resetForTests,
 } from '../../frontend/src/features/side-panel/controller';
 export { installEmbeddedRuntime } from '../../frontend/src/features/side-panel/embedded';

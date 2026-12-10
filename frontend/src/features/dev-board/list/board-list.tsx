@@ -232,13 +232,6 @@ function callAppView(fn: string): void {
   if (typeof go === 'function') (go as () => void).call(av);
 }
 
-const WAITS: Readonly<Record<string, string>> = {
-  plan: 'project:boardList.waits.plan',
-  question: 'project:boardList.waits.question',
-  decide: 'project:boardList.waits.decide',
-  needs_detail: 'project:boardList.waits.detail',
-};
-
 export interface BoardListProps {
   slug: string;
   /** `kind:id` of the item whose page is open beside the list, to light its row. */
@@ -397,7 +390,7 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
       return {
         kind: 'state',
         text: end.who
-          ? t(WAITS[end.why || ''] || 'project:boardList.waits.plain', { who: end.who })
+          ? t('project:boardList.waits.handle', { who: end.who })
           : t('project:boardList.waits.someone'),
       };
     }

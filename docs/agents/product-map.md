@@ -284,6 +284,29 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   place its history entry names, read fresh when it mounts. A request's
   "‹" chip names where its press goes: a step Back to the place the page
   was left on, else the Workshop its link opens.
+- **Messages is drawn as the Workshop is (10 Dec 2026, option A;
+  `features/messages/index.tsx`, app.css "MESSAGES IS THE WORKSHOP'S
+  CARD").** From 768px the screen is one card placed as the Workshop's:
+  the list is a flat panel of it on `--ws-panel` (380px until its line is
+  dragged, `list-divider.tsx`, Messages' own remembered width), headed by
+  "Messages" and the count of unread conversations ("3 new", in
+  `--ws-ask-ink`), the New message line (the Workshop's New chat control,
+  `ai/new-chat-button.tsx` `NewLineButton`) and the search (the Workshop's
+  `.dev-ws-search`); its rows, flat (`ListRow inset="none"`), stand under
+  Unread · n, then Earlier. The chat is the rest of the card on white: its
+  head over one line, the messages, the reply box at the foot. With nothing
+  open that side is **New message** (`messages/new-message.tsx`): who to
+  talk to, one To field (one person is a direct message, several a group,
+  through the create dialog's own calls, `store.ts` `startConversation`),
+  suggested people from the conversations listed, and the reply box. Where
+  the chat stands is the Workshop's rule (`workshop/side-room.ts`, measured
+  on `#messages-screen > .dev-ws-room`, written as `data-messages-room`):
+  beside the list (`wide`, `compact`) or over it as the whole card with
+  Back (`over`). New message open over the list is a store
+  (`new-message-store.ts`), not an address. A phone has no card: the list
+  is the screen on the panel's tint, and a conversation or New message is
+  the drawer's second level, on white. The create dialog is reached only
+  for Blocked people now.
 - **One page per thread (1 Nov 2026): a change built for a request lives on
   the request's page.** When a request leads a change's thread
   (`threads.lead = 'request'`), the change has no page of its own: its
