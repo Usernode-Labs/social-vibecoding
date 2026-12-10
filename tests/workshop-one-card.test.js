@@ -262,6 +262,7 @@ test('on a phone the chat over the Workshop stops at the Resume strip and the ta
   };
   const FOOT = ['bottom', 'inset', 'inset-block', 'inset-block-end'];
   const mine = { box: column[0], '::before': ground };
+  const weighed = new Set();
   for (const r of all) {
     if (r === column[0] || r === ground) continue;
     const media = inMedia(r) || '';
@@ -274,8 +275,13 @@ test('on a phone the chat over the Workshop stops at the Resume strip and the ta
       const ours = specificity(parts(mine[which].selector)[0]);
       const wins = cmp(ours, theirs) > 0 || (cmp(ours, theirs) === 0 && order.get(mine[which]) > order.get(r));
       assert.ok(wins, `${String(sel).trim()} (${theirs}) sets the column's foot over the phone's ${which} rule (${ours})`);
+      weighed.add(String(sel).trim());
     }
   }
+  // The two it replaces were among them: the chat's `bottom: 0` over the
+  // Workshop, and the phone's ground that stopped short of the bars.
+  assert.ok(weighed.has('html:root[data-ws-chat-over] body > .dev-ws-side'), 'the chat over the Workshop\'s own foot was weighed');
+  assert.ok(weighed.has(`${COLUMN}::before`), 'the phone\'s ground was weighed');
 });
 
 test('on a phone a thread is cards from edge to edge, 12px apart, round where they meet a gap', () => {
