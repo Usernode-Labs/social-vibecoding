@@ -25,7 +25,7 @@
  * Every colour is app.css's ("THE SIGNED-OUT HOME, VERSION H"), from the
  * signed-in Home's --home-h-* tokens and this page's own --gh-* ones.
  */
-import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, type MutableRefObject, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   BookOpenIcon,
@@ -177,7 +177,7 @@ export type MenuAccount = {
  * active this week, on a shorter window; shorter still, what is above the
  * corner scrolls by itself, so the foot is never out of reach.
  */
-export function GuestMenu({ apps, kind, onKind, month, account = null, onHow }: {
+export function GuestMenu({ apps, kind, onKind, month, account = null, onHow, here = null }: {
   apps: readonly GuestApp[];
   /** The kind picked; null is All; undefined, none (a project's page is not a list of apps). */
   kind: string | null | undefined;
@@ -187,6 +187,8 @@ export function GuestMenu({ apps, kind, onKind, month, account = null, onHow }: 
   account?: MenuAccount | null;
   /** How it works, where the page has no How it works of its own (a project's page goes to Home's). */
   onHow?: () => void;
+  /** The page the menu stands beside, when it is one of its rows: Private communities, at /communities. */
+  here?: 'communities' | null;
 }) {
   const t = useMessages('auth');
   const root = useRef<HTMLElement>(null);
@@ -262,7 +264,7 @@ export function GuestMenu({ apps, kind, onKind, month, account = null, onHow }: 
             <QuestionCircleIcon className="gh-row-icon" strokeWidth="1.7" aria-hidden="true" />
             <span className="gh-row-words">{t('auth:guest.h.how')}</span>
           </button>
-          <a href={COMMUNITIES_PATH} className="gh-row">
+          <a href={COMMUNITIES_PATH} className="gh-row" aria-current={here === 'communities' ? 'page' : undefined}>
             <LockIcon className="gh-row-icon" strokeWidth="1.7" aria-hidden="true" />
             <span className="gh-row-words">{t('auth:guest.h.private')}</span>
           </a>
@@ -317,26 +319,31 @@ export function wheelApps(apps: readonly GuestApp[]): GuestApp[] {
  * (WCAG 2.2.2); reduced motion draws it still, with no button. For the eye
  * only: every app is in Open apps under it.
  */
-export function GuestWheel({ apps }: { apps: readonly GuestApp[] }) {
-  const th = useMessages('home');
-  const t = useMessages('auth');
-  const root = useRef<HTMLDivElement>(null);
-  const cards = useMemo(() => wheelApps(apps), [apps]);
-  const [still, setStill] = useState(false);
-  const [paused, setPaused] = useState(false);
-  const [focus, setFocus] = useState(false);
-  // What the turning loop reads, and how it is woken when that changes.
-  const hold = useRef(false);
-  const wake = useRef<() => void>(() => {});
-  useEffect(() => { setStill(reducedMotion()); }, []);
-  useEffect(() => { hold.current = paused || focus; wake.current(); }, [paused, focus]);
+/** A wheel's measure: its cards' class and their notes', the width a card
+ * keeps between `min` and `max`, its height over its width (`ratio`), how
+ * much of the wheel's height it may take (`fill`), and where the top card
+ * stands (`rise`, of the height, plus `drop` pixels). */
+export interface WheelShape { item: string; note: string; min: number; max: number; ratio: number; fill: number; rise: number; drop: number }
+
+/** Home's wheel of apps: 118 to 176px wide, a little taller than wide. */
+const APP_WHEEL: WheelShape = { item: '.gh-wheel-c', note: '.gh-wheel-note', min: 118, max: 176, ratio: 1.18, fill: 0.5, rise: 0.5, drop: 14 };
+
+/**
+ * THE WHEEL TURNING, shared by Home's wheel of apps and the page about
+ * private communities (./guest-communities.tsx): its cards on an arc that
+ * turns slowly, each note fading in at the top. `on` says there are enough
+ * cards to turn; `dep` is what they are made from, so new cards are measured
+ * again. `hold` stops it (paused, or focus inside), and `wake` is set to
+ * start it again.
+ */
+export function useWheelTurn(root: RefObject<HTMLDivElement | null>, on: boolean, dep: unknown, hold: MutableRefObject<boolean>, wake: MutableRefObject<() => void>, shape: WheelShape = APP_WHEEL) {
   useEffect(() => {
     const el = root.current;
-    if (!el || cards.length < WHEEL_MIN) return undefined;
-    const items = Array.from(el.querySelectorAll<HTMLElement>('.gh-wheel-c'));
-    const notes = items.map((i) => i.querySelector<HTMLElement>('.gh-wheel-note'));
+    if (!el || !on) return undefined;
+    const items = Array.from(el.querySelectorAll<HTMLElement>(shape.item));
+    const notes = items.map((i) => i.querySelector<HTMLElement>(shape.note));
     const N = items.length;
-    let W = 0; let H = 0; let CW = 176; let CH = 208;
+    let W = 0; let H = 0; let CW = shape.max; let CH = Math.round(shape.max * shape.ratio);
     const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
     const smooth = (x: number) => { const v = clamp(x, 0, 1); return v * v * v * (v * (v * 6 - 15) + 10); };
     const wrap = (d: number) => { const v = ((d % N) + N) % N; return v > N / 2 ? v - N : v; };
@@ -350,7 +357,7 @@ export function GuestWheel({ apps }: { apps: readonly GuestApp[] }) {
         const ad = Math.abs(d);
         const a = (d * (CW * 1.08)) / R;
         const x = rtl * R * Math.sin(a);
-        const y = H * 0.5 - CH / 2 + R * (1 - Math.cos(a)) + 14;
+        const y = H * shape.rise - CH / 2 + R * (1 - Math.cos(a)) + shape.drop;
         const scale = 1 - Math.min(ad, 3) * 0.05;
         const deg = rtl * a * 57.2958;
         const e = items[k];
@@ -370,8 +377,8 @@ export function GuestWheel({ apps }: { apps: readonly GuestApp[] }) {
     let clock = 0;
     const size = () => {
       W = el.clientWidth; H = el.clientHeight;
-      CW = Math.round(Math.max(118, Math.min(176, W * 0.235, H * 0.5)));
-      CH = Math.round(CW * 1.18);
+      CW = Math.round(Math.max(shape.min, Math.min(shape.max, W * 0.235, H * shape.fill)));
+      CH = Math.round(CW * shape.ratio);
       el.style.setProperty('--cw', `${CW}px`);
       el.style.setProperty('--ch', `${CH}px`);
       frame(clock);
@@ -412,7 +419,23 @@ export function GuestWheel({ apps }: { apps: readonly GuestApp[] }) {
       el.removeEventListener('pointerenter', onEnter);
       el.removeEventListener('pointerleave', onLeave);
     };
-  }, [cards]);
+  }, [on, dep]);
+}
+
+export function GuestWheel({ apps }: { apps: readonly GuestApp[] }) {
+  const th = useMessages('home');
+  const t = useMessages('auth');
+  const root = useRef<HTMLDivElement>(null);
+  const cards = useMemo(() => wheelApps(apps), [apps]);
+  const [still, setStill] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [focus, setFocus] = useState(false);
+  // What the turning loop reads, and how it is woken when that changes.
+  const hold = useRef(false);
+  const wake = useRef<() => void>(() => {});
+  useEffect(() => { setStill(reducedMotion()); }, []);
+  useEffect(() => { hold.current = paused || focus; wake.current(); }, [paused, focus]);
+  useWheelTurn(root, cards.length >= WHEEL_MIN, cards, hold, wake);
   if (cards.length < WHEEL_MIN) return null;
   return (
     <div
