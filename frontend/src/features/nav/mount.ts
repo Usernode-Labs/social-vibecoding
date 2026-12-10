@@ -12,12 +12,17 @@
 
 import { flushSync } from 'react-dom';
 
+import { onAppFace } from '../../lib/app-face';
 import { knownApp, withKnownName } from './app-names';
 import { navStore, tabForScreen } from './nav-store.js';
-import { parkedStore, setParked, setRunningApp } from './parked-store.js';
+import { parkedStore, patchParked, patchRunningApp, readParked, setParked, setRunningApp } from './parked-store.js';
 import { SIDEBAR_ROWS_QUERY } from './sidebar-rows';
-import { forgetPin, loadPins, pinApp, pinDropStore, pinStatus, pinnedAppsStore, readPinnedApps } from './pinned-apps-store.js';
-import { forgetRecentApp, readRecentApps, recentAppsStore, rememberRecentApp } from './recent-apps-store.js';
+import {
+  forgetPin, loadPins, patchPinnedApps, pinApp, pinDropStore, pinStatus, pinnedAppsStore, readPinnedApps,
+} from './pinned-apps-store.js';
+import {
+  forgetRecentApp, patchRecentApps, readRecentApps, recentAppsStore, rememberRecentApp,
+} from './recent-apps-store.js';
 import {
   collapseIntoResume, RESUME_MOTION_MS, resumeHandleFor, takeResumeOrigin,
 } from './resume-motion';
@@ -35,6 +40,21 @@ pinnedAppsStore.setFlush(flushSync);
 pinDropStore.setFlush(flushSync);
 
 export { navStore, parkedStore };
+
+/**
+ * An app's face changed (../../lib/app-face.ts): the app you left, the app on
+ * screen, the apps you left and your pins all take the new one, in storage
+ * too, as the account signed in now. The Resume strip above the tab bar
+ * (#platform-parked) kept a project's old letter tile after its new icon went
+ * live (10 Dec 2026): it is drawn from here.
+ */
+onAppFace((patch) => {
+  const viewer = navStore.get().viewer;
+  patchParked(patch);
+  patchRunningApp(patch);
+  patchRecentApps(patch, viewer);
+  patchPinnedApps(patch, viewer);
+});
 
 // The desktop rail is the layout (./sidebar-rows.ts): from 768px up, where a
 // screen may light a tab of its own (nav-store.js RAIL_TAB_FOR_SCREEN; none
@@ -249,6 +269,14 @@ if (typeof window !== 'undefined') {
       return collapseIntoResume(withKnownName({
         slug: app.slug, name: app.name || app.slug, iconUrl: app.iconUrl || null, iconEmoji: app.iconEmoji || null,
       }), from);
+    },
+    /**
+     * The app you left, as the strip has it or storage keeps it, or null: for
+     * the router's re-read of the faces on screen after a reconnect
+     * (`App._refreshAppFaces`). Never called during a render.
+     */
+    parked() {
+      return parkedStore.get().app || readParked();
     },
     /** #3618: the Resume control for `slug` on screen now, or null. */
     resumeHandle(slug: string) {

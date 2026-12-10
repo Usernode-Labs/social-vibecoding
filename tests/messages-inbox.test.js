@@ -599,7 +599,9 @@ test('the jump-to-bottom shortcut shows only above the end of a visible overflow
   assert.equal(showsToEnd({ clientHeight: 500, scrollHeight: 1200, scrollTop: 580 }), false);
   assert.equal(showsToEnd({ clientHeight: 500, scrollHeight: 1200, scrollTop: 579 }), true);
   assert.match(SCREEN, /<InboxToEnd scroller=\{scrollRef\} \/>/);
-  // Desktop polish 10: it says what it does, not where it lands.
-  assert.equal(message('messages:inbox.toEnd.label'), 'Jump to bottom');
+  // Desktop polish 10: it says what it does, not where it lands. Since
+  // 10 Dec 2026 it says so only as its name and tooltip: the button itself
+  // is a chat's Jump to latest, a chevron with no words.
   assert.equal(message('messages:inbox.toEnd.name'), 'Jump to the bottom of the list');
+  assert.throws(() => message('messages:inbox.toEnd.label'), 'the worded label went with the words');
 });

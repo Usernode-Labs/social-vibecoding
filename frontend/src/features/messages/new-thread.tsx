@@ -327,13 +327,15 @@ export const NewThreadDocked = createContext(false);
  * THE WORKSHOP'S OWN LOOK (9 Dec 2026). Beside a project's Workshop list
  * (../dev-board/list/beside-chat.tsx) the resting new chat is one short card
  * in the sky tint, centred in the column: Homeroom bot's mark, "What should
- * change in Homeroom?" and "Pick a start, or just type.", then About and
- * Agent over the message box, and under it four starts as small chips (Fix
- * an issue, Add a feature, Edit a live preview where it is offered, Ask a
- * question). It has no head of its own (the list's way back keeps one when
- * the list is closed), so no "Only you can see it": the thread it makes
- * says so once it exists. The Homeroom bot tab and Messages keep the pane
- * as it is.
+ * change in Homeroom?", then About and Agent on one line over the message
+ * box, and under it four starts as small chips (Fix an issue, Add a
+ * feature, Edit a live preview where it is offered, Ask a question). It had
+ * a line under the question ("Pick a start, or just type."); 10 Dec 2026
+ * took it out: the page was too busy on a phone, and the starts under the
+ * box say it themselves. It has no head of its own (the list's way back
+ * keeps one when the list is closed), so no "Only you can see it": the
+ * thread it makes says so once it exists. The Homeroom bot tab and Messages
+ * keep the pane as it is.
  */
 export const NewThreadLook = createContext<'workshop' | null>(null);
 
@@ -984,7 +986,6 @@ export function NewThreadPanel({ conversationId }: { conversationId: number }): 
               <h2 className="messages-ws-ask-title">
                 {project ? t('messages:newThread.workshop.title', { app: appName }) : t('messages:newThread.workshop.titleAny')}
               </h2>
-              <p className="messages-ws-ask-sub">{t('messages:newThread.workshop.sub')}</p>
             </div>
             {composerBar}
             <div className="messages-ws-starts" role="group" aria-label={t('messages:newThread.starts.label')} data-bot-new-thread-starts="">

@@ -305,7 +305,7 @@ test('it is a kit modal over the editor, presented the way the editor is', () =>
 });
 
 test('the editor under it is inert, and the step renders after the lifted card', () => {
-  assert.match(SHEET, /id="profile-edit-sheet" ref=\{panelRef\} className=\{CARD_CLASS\} inert=\{cropping\}/);
+  assert.match(SHEET, /id="profile-edit-sheet" ref=\{panelRef\} className=\{CARD_CLASS\} inert=\{cropping \|\| building\}/);
   const cardAt = SHEET.indexOf('id="profile-edit-sheet"');
   const stepAt = SHEET.indexOf('<AvatarCropDialog');
   const rootEnd = SHEET.lastIndexOf('</div>\n  );\n}');

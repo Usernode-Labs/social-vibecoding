@@ -63,6 +63,10 @@
     "text": "Members try a change here before they vote. Anything you add here stays in the preview.",
     "description": "First-visit line under the header of a change's preview, on a project with several members. Says the change can be tried before voting, and that data entered in the preview is not copied to the live app. Followed by a Got it button that puts the line away."
   },
+  "staging.banner.draft": {
+    "text": "This is a live preview of your changes so far, on a test version of the app. Try them here before you propose them.",
+    "description": "First-visit line under the header of the preview of a person's live draft: the changes Homeroom bot has made for them in a private thread's editor, which nothing has proposed yet. Says the preview runs the changes made so far on a test copy of the app, and that they can try them before putting them up for a vote. Followed by a Got it button that puts the line away."
+  },
   "staging.clock.showingNow": {
     "text": "Showing it as it is now.",
     "description": "Line in the staging preview when the change declared a particular moment to be shown at, and the viewer chose to see the preview at the present time instead."

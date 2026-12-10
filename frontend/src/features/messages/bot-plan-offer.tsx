@@ -6,7 +6,7 @@
  *
  *   Here is what I would build
  *   Night theme
- *   Plant Pal · Wrong project
+ *   Plant Pal (my guess) · Change project
  *   A dark look for the whole app, picked in Settings.
  *   1  Add a Night theme switch to Settings
  *   2  Darken every screen when it is on
@@ -23,7 +23,16 @@
  * post it (`post`), Work on it in the editor first (`editor`), and, on a
  * card that was only posted, Build it again (`start`). Two are the person's
  * own words instead: Change something quotes the card in the reply box, and
- * Wrong project says so in the thread, quoting the card.
+ * Change project asks in the thread, quoting the card, and the bot asks
+ * which project it is for.
+ *
+ * Change project is offered only where the project was the bot's pick: its
+ * guess at a name they wrote (`guess`, "Plant Pal (my guess)"), or a thread
+ * that is about no project. Until 10 Dec 2026 it was "Wrong project", on
+ * every card, which read as a warning that something had gone wrong. On the
+ * project the thread is about (a Workshop chat, New chat's About), which the
+ * person chose, there is nothing to change: the server says so
+ * (`chosen`, homeroom-bot-mayor.js planPlace) and the card offers none.
  *
  * What came of it stays on the card, where the buttons were:
  *   filed     the build was asked for; the request's live card follows it
@@ -77,6 +86,15 @@ export function planRequestHref(meta: Pick<HomeroomBotMeta, 'appSlug' | 'issueNu
   const number = Number(meta.outcome?.issueNumber || meta.issueNumber);
   if (!meta.appSlug || !Number.isInteger(number) || number <= 0) return null;
   return `#app/${encodeURIComponent(meta.appSlug)}/dev/issues/${number}`;
+}
+
+/**
+ * Pure (10 Dec 2026): whether an open card offers Change project. Not on the
+ * project the thread is about, which the person chose; always on the bot's
+ * guess, and on a card from before `chosen` was written.
+ */
+export function offersProjectChange(plan: Pick<BotPlanOffer, 'guess' | 'chosen'>): boolean {
+  return !!plan.guess || !plan.chosen;
 }
 
 /** Pure: whether the bot's words before the card only say what the card's heading says. */
@@ -141,9 +159,9 @@ export function BotPlanOfferCard({ message, conversationId, head = null, channel
         setRefused(refusalOf(error));
       });
   };
-  const wrongProject = () => {
+  const changeProject = () => {
     setPending('words');
-    void tapBotAction(message, { id: 'wrong', label: t('messages:planOffer.wrongProjectWords'), style: 'secondary', type: 'prompt', quote: true })
+    void tapBotAction(message, { id: 'wrong', label: t('messages:planOffer.changeProjectWords'), style: 'secondary', type: 'prompt', quote: true })
       .catch(() => {})
       .then(() => setPending(null));
   };
@@ -167,10 +185,10 @@ export function BotPlanOfferCard({ message, conversationId, head = null, channel
         {project ? (
           <p className="bot-plan-project">
             <span data-plan-offer-project="">{plan.guess && open ? t('messages:planOffer.projectGuess', { project }) : project}</span>
-            {open ? (
+            {open && offersProjectChange(plan) ? (
               <Button type="button" variant="unstyled" size="none" ink="none" className="bot-plan-wrong" data-plan-offer="wrong"
-                disabled={busy} onClick={wrongProject}>
-                {t('messages:planOffer.wrongProject')}
+                disabled={busy} onClick={changeProject}>
+                {t('messages:planOffer.changeProject')}
               </Button>
             ) : null}
           </p>

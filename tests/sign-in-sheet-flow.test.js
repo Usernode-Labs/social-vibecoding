@@ -226,12 +226,14 @@ test('the code is six boxes over one real field, and the sixth digit sends it (#
   const src = read(SHEET);
   // The sixth digit sends it, once per code.
   assert.match(src, /if \(digits\.length === CODE_LENGTH && digits !== autoSent\.current && !busy\) \{\s+autoSent\.current = digits;\s+void verify\(\);/);
-  // No Continue to press on the code step any more.
+  // Sign in too (Dec 2026), for whoever types the code and presses on: the
+  // sixth digit still sends it by itself.
   const step = src.slice(src.indexOf("{step === 'code' ? ("), src.indexOf("{step === 'password' ? ("));
-  assert.doesNotMatch(step, /type="submit"/);
-  assert.match(step, /<RichMessage id="auth:signInSheet\.code\.sentTo" values=\{\{ email \}\}/);
-  assert.equal(message('auth:signInSheet.code.sentTo', { email: 'ada@example.com' }), 'Sent to <0>ada@example.com</0> · <1>Change</1>');
-  assert.equal(message('auth:signInSheet.code.checkSpam'), 'Nothing? Check spam.');
+  assert.match(step, /<button type="submit" disabled=\{busy\} className=\{`\$\{primaryClass\} disabled:opacity-60`\} \{\.\.\.HOLD_FIELD_FOCUS\}>\s+\{busy \? t\('auth:signInSheet\.code\.checking'\) : from === 'signin' \|\| signIn \? t\('auth:signInSheet\.code\.signIn'\) : t\('auth:signInSheet\.code\.continue'\)\}/);
+  assert.match(step, /<RichMessage id="auth:signInSheet\.code\.sentToAddress" values=\{\{ email \}\}/);
+  assert.equal(message('auth:signInSheet.code.sentToAddress', { email: 'ada@example.com' }), 'We sent a 6-digit code to <0>ada@example.com</0>.');
+  assert.equal(message('auth:signInSheet.code.signIn'), 'Sign in');
+  assert.equal(message('auth:signInSheet.code.resend'), 'Send it again');
   assert.equal(message('auth:signInSheet.code.title'), 'Enter the code we emailed');
 });
 
@@ -291,11 +293,13 @@ test('the sheet spends the one-time sign-in with a POST, and anything but a spen
   assert.match(landing, /const closeSheet = useCallback\(\(\) => \{ setSheet\(null\); setResume\(null\); \}, \[\]\);/);
   assert.doesNotMatch(landing, /setRelease\(null\); \}, \[\]\)/);
   // Refused, the code step says why a code came instead.
-  // Otherwise "Sent to <address> · Change" says it (#5253).
+  // Otherwise "We sent a 6-digit code to <address>." says it (#5253).
   assert.match(src, /linkRefused \? t\('auth:signInSheet\.code\.leadLinkUsed', \{ email \}\) : ''/);
+  assert.match(src, /\{linkRefused \? null : \(\s+<p data-sign-in-sheet-sent-to=""/);
   assert.equal(message('auth:signInSheet.code.leadLinkUsed', { email: 'ada@example.com' }),
     'That sign-in link was already used or has expired, so we sent a 6-digit code to ada@example.com instead. It expires in 10 minutes.');
-  assert.match(src, /setLinkRefused\(false\); setStep\('email'\);/, 'another address is a plain code again');
+  // Back to the email step for another address: a plain code again.
+  assert.match(src, /if \(step === 'code'\) setLinkRefused\(false\);/, 'another address is a plain code again');
   assert.match(src, /setWelcome\(spent\.email\);\s+setNeedsUsername\(spent\.needsUsername\);\s+setSuggestedUsername\(spent\.suggestedUsername\);\s+setCooldownUntil\(0\);\s+setStep\('account'\);/);
   assert.match(src, /welcome \? t\('auth:signInSheet\.account\.welcome', \{ email: welcome \}\) : t\('auth:signInSheet\.account\.title'\)/);
   assert.equal(message('auth:signInSheet.account.welcome', { email: 'ada@example.com' }), 'Welcome ada@example.com');
@@ -452,28 +456,30 @@ test('the password step sends the sign-in screen\'s exchange, and says what it r
 test('the password step is the sheet\'s: the link opens it, and Forgot password opens the reset in the sheet', () => {
   const src = read(SHEET);
   assert.match(src, /type Step = 'choose' \| 'email' \| 'code' \| 'two-factor' \| 'account' \| 'username' \| 'password' \| 'forgot' \| 'phone' \| 'phone-code' \| 'link' \| 'reset' \| 'register';/);
-  // The Email code | Password switch is the shared strip's radio kind
-  // (@/components/ui/tabs.tsx): the Password option reports its value, and
-  // the strip's one onValueChange opens the password step.
-  assert.match(src, /<TabsTrigger value="password" data-sign-in-sheet-method-password="">/);
-  assert.match(src, /onValueChange=\{\(next\) => \{ if \(next === 'password'\) \{ if \(step !== 'password'\) toStep\('password'\); \}/);
+  // No tabs (Dec 2026): the email step's "Use a password instead" and the
+  // code step's open it, and its back disc goes to the email step.
+  assert.match(src, /<Button type="button" data-sign-in-sheet-use-password="" onClick=\{\(\) => toStep\('password'\)\}/);
+  assert.doesNotMatch(src, /TabsTrigger|data-sign-in-sheet-method/);
   assert.match(src, /<label htmlFor="sign-in-sheet-identifier" className=\{LABEL\}>\{t\('auth:signInSheet\.password\.identifierLabel'\)\}<\/label>/);
-  assert.equal(message('auth:signInSheet.password.identifierLabel'), 'Username or email');
+  assert.equal(message('auth:signInSheet.password.identifierLabel'), 'Email or username');
   assert.match(src, /<PasswordInput ref=\{currentPasswordField\} id="sign-in-sheet-current-password" name="password" required autoComplete="current-password"/);
   // #5258: the reset opens in the sheet, not on the sign-in screen's own page.
   assert.match(src, /data-sign-in-sheet-forgot="" className=\{QUIET\} onClick=\{\(\) => \{ typedIdentifier\.current = \(identifierField\.current\?\.value \|\| ''\)\.trim\(\); toStep\('forgot'\); \}\}>/);
   assert.doesNotMatch(src, /href="#login\/forgot"/);
   assert.equal(message('auth:signInSheet.password.forgot'), 'Forgot password?');
-  // #5616: picking Password is choosing how to sign in, so the step has no
-  // "Other ways to continue" back to Apple and Google; closing the sheet does
-  // that. Without the Email code | Password switch, the email code is the one
-  // other way, and the link goes straight to that step.
+  // #5616: the step has no "Other ways to continue" link back to Apple and
+  // Google; its back disc goes to the email step, and that one's to them.
   assert.doesNotMatch(src, /signInSheet\.password\.otherWays/);
   const passwordAt = src.indexOf("{step === 'password' ? (");
   const passwordForm = src.slice(passwordAt, src.indexOf("{step === 'forgot' ? (", passwordAt));
   assert.doesNotMatch(passwordForm, /otherWays/);
-  assert.match(passwordForm, /\{!methodSwitch \? \(\s+<button type="button" className=\{QUIET\} onClick=\{\(\) => toStep\('email'\)\}>\s+\{t\('auth:signInSheet\.password\.useEmailCode'\)\}/);
-  assert.match(passwordForm, /data-sign-in-sheet-forgot=""/);
+  // "Use a code instead" beside "Forgot password?": the code itself for an
+  // address in the field, else the email step asking for one.
+  assert.match(passwordForm, /<Button type="button" data-sign-in-sheet-use-code="" disabled=\{busy\} onClick=\{useCodeInstead\}[^>]*>\s+\{t\('auth:signInSheet\.password\.useEmailCode'\)\}/);
+  assert.ok(passwordForm.indexOf('data-sign-in-sheet-use-code') < passwordForm.indexOf('data-sign-in-sheet-forgot=""'));
+  assert.match(src, /const useCodeInstead = \(\) => \{\s+const typed = \(identifierField\.current\?\.value \|\| ''\)\.trim\(\);\s+if \(typed\.includes\('@'\)\) \{[^}]*void requestCode\(typed\); return; \}\s+toStep\('email', typed \? 'code' : null\);\s+\/\/[^\n]*\n\s+if \(typed\) setEmail\(''\);/);
+  assert.equal(message('auth:signInSheet.password.useEmailCode'), 'Use a code instead');
+  assert.equal(message('auth:signInSheet.identifier.codeNeedsEmail'), 'A code goes to an email address. Type yours to get one.');
   // Join pressed on an invite, then a password: the shell follows the link
   // without asking a second time, as it did from the sign-in screen.
   assert.match(src, /if \(followInvite\) rememberInviteJoin\(\);\s+await finish\('existing'\);/);
@@ -486,34 +492,36 @@ test('the password step is the sheet\'s: the link opens it, and Forgot password 
 
 test('each way into the sheet says only what is true for it', () => {
   const { SignInSheet, firstStepLine } = loadTsx(SHEET);
-  // The first step is the title, the field, the button and what sits under it
-  // (#4037, the owner's 7 Oct ruling): the terms alone where the sheet only
-  // makes an account (an invite's Join); the way to a password, then the
-  // terms, where it may be for an account somebody has: Sign in, and the
-  // story's one Continue (#5251), which has no Sign in beside it any more.
+  // The email step is the title, the field, the button and what sits under
+  // it (#4037, the owner's 7 Oct ruling): the terms alone where the sheet
+  // only makes an account (an invite's Join), with an email field; "Use a
+  // password instead" where it may be for an account somebody has, with a
+  // field that takes a username too: Sign in, and the story's one Continue
+  // (#5251), which has no Sign in beside it any more.
   assert.equal(firstStepLine('invite'), 'terms');
   assert.equal(firstStepLine('story'), 'password');
   assert.equal(firstStepLine('signin'), 'password');
   // An invite's Join once "Already on Homeroom? Sign in" was pressed.
   assert.equal(firstStepLine('invite', true), 'password');
+  // No Apple, Google or phone: one way in, so the email step is the first.
   const render = (from, title) => renderToHtml(createElement(SignInSheet, {
     open: true, title, from, onClose() {}, primaryClass: 'pill',
   }));
   const signin = render('signin', 'Sign in');
   const start = render('story', 'Continue to Homeroom');
   const join = render('invite', 'Join Sunday Run Club');
-  const BUTTON = /<button type="submit"[^>]*>Send code<\/button>/;
-  // Sign in and Continue: the Email code | Password switch over the field
-  // (#5258, where the link under the button was), then the button, and
-  // nothing after the form: sending a code makes no account, so no terms
-  // (#5257; the code step says them).
+  const BUTTON = /<button type="submit"[^>]*>Send me a code<\/button>/;
+  // Sign in and Continue: "Email or username", the button, and "Use a
+  // password instead" under it; sending a code makes no account, so no
+  // terms (#5257; the code step says them). No tabs, no "or".
   for (const html of [signin, start]) {
-    assert.match(html, /<div role="radiogroup" aria-label="How to sign in" data-sign-in-sheet-method=""[^>]*><button type="button" role="radio" aria-checked="true" data-sign-in-sheet-method-email=""[^>]*>Email code<\/button><button type="button" role="radio" aria-checked="false" data-sign-in-sheet-method-password=""[^>]*>Password<\/button><\/div><form/);
-    assert.match(html, new RegExp(`${BUTTON.source}</form></div></div>`), 'nothing under the button');
-    assert.doesNotMatch(html, /By continuing|data-sign-in-sheet-password=|Use a password/);
+    assert.match(html, /<label for="sign-in-sheet-email"[^>]*>Email or username<\/label><input id="sign-in-sheet-email" type="text" autoComplete="username"/);
+    assert.match(html, new RegExp(`${BUTTON.source}<button type="button" data-sign-in-sheet-use-password=""[^>]*>Use a password instead</button></form></div></div>`));
+    assert.doesNotMatch(html, /By continuing|role="radiogroup"|data-sign-in-sheet-or=|data-sign-in-sheet-back/);
     assert.doesNotMatch(html, /New to Homeroom|This makes your account|Already have an account|Welcome back/);
   }
-  // Join: the button, then the terms, and nothing after.
+  // Join: an email, the button, then the terms, and nothing after.
+  assert.match(join, /<label for="sign-in-sheet-email"[^>]*>Email<\/label><input id="sign-in-sheet-email" type="email"/);
   assert.match(join, new RegExp(`${BUTTON.source}<p[^>]*>By continuing, you agree to Homeroom&#x27;s terms and acknowledge the privacy notice\\.</p></form></div></div>`));
   assert.doesNotMatch(join, /Use a password|data-sign-in-sheet-method|New to Homeroom|This makes your account|Already have an account|Welcome back/);
   // Nothing the story's two sheets say is a dash.
@@ -521,11 +529,11 @@ test('each way into the sheet says only what is true for it', () => {
   // #4037: no sheet has a line under its title, the title says it, and no
   // empty paragraph is left where the line was: the title, then the field.
   for (const html of [signin, start, join]) {
-    assert.match(html, /<\/button><\/div>(<div role="radiogroup"[^]*?<\/div>)?<form/, 'the title row, then the email step');
+    assert.match(html, /<\/button><\/div><form/, 'the title row, then the email step');
     assert.doesNotMatch(html, /<p class="mt-1 text-\[15px\] leading-snug/);
   }
   assert.equal(join.match(/<p[\s>]/g).length, 1, 'the terms alone under the button');
-  for (const html of [signin, start]) assert.equal((html.match(/<p[\s>]/g) || []).length, 0, 'no line under the button, the switch above');
+  for (const html of [signin, start]) assert.equal((html.match(/<p[\s>]/g) || []).length, 0, 'no line under the button');
   const landing = read(LANDING);
   assert.doesNotMatch(landing, /It takes a minute|Welcome back|Sign in or make an account/);
   // No line under any title, the phone's join included (#4326 trimmed its copy).
@@ -533,58 +541,128 @@ test('each way into the sheet says only what is true for it', () => {
   assert.doesNotMatch(landing, /No app, no password/);
 });
 
-test('the first step offers Email code and Password before Apple, Google or sending a code (#6553)', () => {
-  const { SignInSheet } = loadTsx(SHEET);
-  const render = (from) => renderToHtml(createElement(SignInSheet, {
-    open: true, title: 'Continue to Homeroom', from, providers: ['google', 'apple'], onClose() {}, primaryClass: 'pill',
+test('the first screen is four matching buttons and nothing to type: Apple, Google, email or username, phone (Dec 2026)', () => {
+  const { SignInSheet, OTHER_WAY_BUTTON, hasChooseStep } = loadTsx(SHEET);
+  const render = (from, props = {}) => renderToHtml(createElement(SignInSheet, {
+    open: true, title: 'Sign in', from, providers: ['apple', 'google'], phoneLink: true, askName: false,
+    onClose() {}, primaryClass: 'pill', ...props,
   }));
   for (const from of ['story', 'signin']) {
     const html = render(from);
     assert.match(html, /data-sign-in-sheet="choose"/);
     const at = (re) => html.search(re);
     const order = [
-      at(/data-sign-in-provider="google"/), at(/data-sign-in-provider="apple"/),
-      at(/By continuing, you agree to Homeroom&#x27;s terms and acknowledge the privacy notice\./), at(/data-sign-in-sheet-or=""/),
-      at(/id="sign-in-sheet-email"/), at(/data-sign-in-provider="email"/),
+      at(/data-sign-in-provider="apple"/), at(/data-sign-in-provider="google"/),
+      at(/data-sign-in-provider="email"/), at(/data-sign-in-provider="phone"/),
+      at(/By continuing, you agree to Homeroom&#x27;s terms and acknowledge the privacy notice\./),
     ];
     for (const i of order) assert.ok(i > 0, `${from}: every part is there`);
     assert.deepEqual([...order].sort((a, b) => a - b), order, `${from}: in that order`);
-    // The email is sent from here: a form, its button the submit.
-    assert.match(html, /<button type="submit" data-sign-in-provider="email"[^>]*>Continue with email<\/button><\/form>/);
+    // The two that are Homeroom's own look like Google's, a glyph before the words.
+    assert.match(html, new RegExp(`<button type="button" data-sign-in-provider="email" class="${OTHER_WAY_BUTTON.replace(/[[\]().*+?^$|/\\]/g, '\\$&')}"><svg[^>]*><path[^>]*d="M21\\.75 6\\.75v10\\.5[^"]*"></path></svg>Continue with email or username</button>`));
+    assert.match(html, /<button type="button" data-sign-in-provider="phone" data-sign-in-sheet-to-phone=""[^>]*><svg[^>]*>.*?<\/svg>Continue with phone<\/button>/);
+    // Nothing to type, no tabs, no "or", no link to the phone, no way back.
+    assert.doesNotMatch(html, /<input|<form|role="radiogroup"|data-sign-in-sheet-or=|Use a phone number|data-sign-in-sheet-back/);
     assert.equal((html.match(/By continuing/g) || []).length, 1, `${from}: the terms once`);
-    assert.match(html, /data-sign-in-sheet-method-email=""[^>]*>Email code<\/button>/);
-    assert.match(html, /data-sign-in-sheet-method-password=""[^>]*>Password<\/button>/);
-    assert.ok(at(/data-sign-in-sheet-method-password/) < at(/data-sign-in-provider="google"/));
   }
-  // An invite's Join only makes an account: its terms, and no password.
-  const join = render('invite');
-  assert.match(join, /By continuing, you agree/);
-  assert.doesNotMatch(join, /Use a password|data-sign-in-sheet-password=/);
-  assert.equal(message('auth:signInSheet.withPassword'), 'Use a password');
-  assert.match(message('auth:signInSheet.resume.passwordRequired'), /"Password"/);
+  assert.equal(OTHER_WAY_BUTTON, 'flex h-[50px] w-full items-center justify-center gap-2 rounded-full bg-white text-[17px] font-[650] text-zinc-900 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.15)] dark:bg-zinc-800 dark:text-zinc-100 dark:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.15)] disabled:opacity-60');
+  // Without the phone, three; without Apple and Google either, one way, and
+  // the sheet opens on the email step instead.
+  assert.doesNotMatch(render('signin', { phoneLink: false }), /data-sign-in-provider="phone"/);
+  assert.equal(hasChooseStep({ providers: 2, phone: false }), true);
+  assert.equal(hasChooseStep({ providers: 0, phone: true }), true);
+  assert.equal(hasChooseStep({ providers: 0, phone: false }), false);
+  assert.match(render('signin', { phoneLink: false, providers: [] }), /data-sign-in-sheet="email"/);
+  // An invite's Join only makes an account: "Continue with email", its terms, and no password.
+  const join = render('invite', { phone: true, phoneLink: false });
+  assert.match(join, /data-sign-in-sheet="phone"/, 'the prerender: the phone step an invite opens on on a touch screen');
+  const src = read(SHEET);
+  assert.match(src, /\{signsIn \? t\('auth:signInSheet\.continueWithIdentifier'\) : t\('auth:signInSheet\.continueWithEmail'\)\}/);
+  assert.equal(message('auth:signInSheet.continueWithIdentifier'), 'Continue with email or username');
+  assert.equal(message('auth:signInSheet.continueWithEmail'), 'Continue with email');
+  assert.equal(message('auth:signInSheet.continueWithPhone'), 'Continue with phone');
+  assert.equal(message('auth:signInSheet.usePasswordInstead'), 'Use a password instead');
+  assert.equal(message('auth:signInSheet.email.send'), 'Send me a code');
+  assert.equal(message('auth:signInSheet.identifier.label'), 'Email or username');
+  // Back from Apple or Google for a password account: the password step, saying so.
+  assert.match(src, /: resume === 'error-password_required' \? 'password'/);
+  assert.equal(message('auth:signInSheet.resume.passwordRequired'), 'This account signs in with a password. Enter it here.');
 });
 
-test('Email code | Password is one switch, and the password and reset steps say no terms (#5258)', () => {
-  const { hasMethodSwitch, stepSaysTerms } = loadTsx(SHEET);
-  // Where the sheet may be for an account somebody has: both halves carry it.
-  for (const from of ['signin', 'story']) {
-    assert.equal(hasMethodSwitch('email', from), true);
-    assert.equal(hasMethodSwitch('password', from), true);
-    assert.equal(hasMethodSwitch('choose', from), true);
-    for (const step of ['code', 'forgot', 'account', 'phone']) assert.equal(hasMethodSwitch(step, from), false);
+test('every step after the first goes back one, beside its title; the reset steps keep their own (Dec 2026)', () => {
+  const { backStep, stepSaysTerms, SignInSheet } = loadTsx(SHEET);
+  for (const root of ['choose', 'phone']) assert.equal(backStep('email', root), root);
+  assert.equal(backStep('email', 'email'), null, 'the email step a sheet opens on has no way back');
+  for (const root of ['choose', 'email', 'phone']) {
+    assert.equal(backStep('code', root), 'email');
+    assert.equal(backStep('password', root), 'email');
   }
-  assert.equal(hasMethodSwitch('email', 'invite', true), true, 'an invite\'s Join, signing an account in');
-  // An invite's Join only makes an account: no password half to switch to.
-  assert.equal(hasMethodSwitch('email', 'invite'), false);
-  assert.equal(hasMethodSwitch('password', 'invite'), false);
-  // Neither step makes an account, so neither asks for the terms; every step that can still does.
+  for (const step of ['choose', 'forgot', 'reset', 'register', 'account', 'username', 'phone-code', 'two-factor', 'link']) {
+    assert.equal(backStep(step, 'choose'), null, step);
+  }
+  // The disc is the close ✕'s, at the title's other end, with its own words for a reader.
+  const html = renderToHtml(createElement(SignInSheet, {
+    open: true, title: 'Sign in', from: 'signin', providers: ['google'], phoneLink: true,
+    route: { route: 'login', step: 'password', email: null, codeSent: false, token: null, code: null, resetSent: false, notice: null },
+    onClose() {}, primaryClass: 'pill',
+  }));
+  assert.match(html, /<div class="mt-3 flex items-center gap-3"><button type="button" data-sign-in-sheet-back="email" aria-label="Back" class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-zinc-200 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400 disabled:opacity-60"><svg[^>]*>.*?<\/svg><\/button><h2 id="sign-in-sheet-title"[^>]*>Sign in<\/h2><button type="button" aria-label="Close"/);
+  const src = read(SHEET);
+  assert.match(src, /const back = backStep\(step, startStep\);/);
+  assert.match(src, /onClick=\{\(\) => toStep\(back\)\}/);
+  // The password and reset steps make no account, so neither asks for the
+  // terms; every step that can still does.
   assert.equal(stepSaysTerms('password'), false);
   assert.equal(stepSaysTerms('forgot'), false);
   for (const step of ['code', 'account', 'username', 'phone', 'phone-code']) assert.equal(stepSaysTerms(step), true);
-  const src = read(SHEET);
   assert.match(src, /\{step === 'choose' \|\| step === 'email' \|\| !stepSaysTerms\(step\) \? null : \(/);
-  assert.equal(message('auth:signInSheet.method.emailCode'), 'Email code');
-  assert.equal(message('auth:signInSheet.method.password'), 'Password');
+});
+
+test('a username typed for a code goes to the password step, with what was typed (Dec 2026)', () => {
+  const src = read(SHEET);
+  // Codes go only to an address somebody typed (the header comment says why).
+  assert.match(src, /const submitIdentifier = \(\) => \{\s+const typed = \(firstField\.current\?\.value \|\| ''\)\.trim\(\);\s+if \(signsIn && !typed\) \{[\s\S]*?return;\s+\}\s+if \(signsIn && !typed\.includes\('@'\)\) \{ toStep\('password', 'username'\); return; \}\s+void requestCode\(typed\);\s+\};/);
+  // Carried into the password step's field, the caret in the password.
+  assert.match(src, /if \(next === 'password' && \(step === 'choose' \|\| step === 'email'\)\) \{\s+const typed = \(firstField\.current\?\.value \|\| email\)\.trim\(\);\s+identifierPrefill\.current = typed;/);
+  // And the step says why it came instead of a code.
+  assert.match(src, /const sub = whyHere === 'username' && step === 'password'\s+\? t\('auth:signInSheet\.password\.usernameLead'\)/);
+  assert.equal(message('auth:signInSheet.password.usernameLead'), 'Codes are emailed, so sign in with your password here, or go back and type your email for a code.');
+  assert.equal(message('auth:signInSheet.identifier.missing'), 'Enter your email or username.');
+  // The server's code route is unchanged: an address, never a username.
+  assert.match(read('src/services/email-signup.js'), /const email = normalizeEmail\(rawEmail\);\s+if \(!email\) throw new EmailSignupError\('invalid_email'/);
+});
+
+test('the way in that worked is remembered on this device, and the sheet opens on its step (Dec 2026)', async () => {
+  const sheet = loadTsx(SHEET);
+  const storage = memoryStorage();
+  await withGlobals({ localStorage: storage }, async () => {
+    assert.equal(sheet.readSignInMethod(), null);
+    sheet.writeSignInMethod('password');
+    assert.equal(storage.map.get('usernode:sign-in-method'), 'password');
+    assert.equal(sheet.readSignInMethod(), 'password');
+    sheet.writeSignInMethod(null);
+    assert.equal(storage.map.has('usernode:sign-in-method'), false, 'Apple and Google forget it');
+    storage.setItem('usernode:sign-in-method', 'something else');
+    assert.equal(sheet.readSignInMethod(), null, 'only the three ways are read');
+  });
+  // Storage refused (private mode): nothing remembered, and nothing thrown.
+  await withGlobals({ localStorage: { getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); }, removeItem() { throw new Error('no'); } } }, async () => {
+    assert.equal(sheet.readSignInMethod(), null);
+    sheet.writeSignInMethod('code');
+  });
+  assert.equal(sheet.rememberedStep('code', { phone: true }), 'email');
+  assert.equal(sheet.rememberedStep('password', { phone: false }), 'password');
+  assert.equal(sheet.rememberedStep('phone', { phone: true }), 'phone');
+  assert.equal(sheet.rememberedStep('phone', { phone: false }), null, 'a phone the server no longer offers');
+  assert.equal(sheet.rememberedStep(null, { phone: true }), null);
+  // Written where each way succeeds; read only as the sheet opens, never in the first render.
+  const src = read(SHEET);
+  assert.match(src, /writeSignInMethod\('code'\);\s+if \(data\.next === 'signed-in'\) \{\s+await finish\('existing'\);/);
+  assert.match(src, /writeSignInMethod\('phone'\);\s+if \(data\.next === 'signed-in'\) \{/);
+  assert.match(src, /writeSignInMethod\('password'\);\s+\/\/ #7283: with two-factor on/);
+  assert.match(src, /writeSignInMethod\(null\);\s+setBusy\(true\);\s+if \(!native\) \{/);
+  const body = src.slice(src.indexOf('export function SignInSheet('));
+  assert.equal(body.split('readSignInMethod()').length - 1, 1, 'one read, in the open effect');
 });
 
 test('the reset step asks the sign-in screen\'s reset, and says the same whether or not the address matched', async () => {

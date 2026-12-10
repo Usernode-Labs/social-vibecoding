@@ -103,6 +103,7 @@ import { VerifyCard } from './verify-card';
 import { WaitlistCard } from './waitlist-card';
 import { WidgetStrip } from './widget-strip';
 
+import { onAppFace } from '../../lib/app-face';
 import { useMessages } from '../../lib/i18n/react';
 import { useStoreState } from '../../lib/use-store-state';
 import { useVisibilityHiddenClass } from '../../lib/visibility-store';
@@ -117,6 +118,15 @@ import { keepHomeAnchor } from './scroll-anchor';
 import './home-layout.js';
 import './home-panels.js';
 import './home.js';
+
+// An app's face changed (../../lib/app-face.ts): Home's own copy of each app,
+// which its tiles draw and the router reads as the launcher's record, takes
+// the new one (Home.applyAppFace). Subscribed from here because the suites
+// run home.js with its imports stripped.
+onAppFace((patch) => {
+  if (typeof window === 'undefined') return;
+  (window as any).Home?.applyAppFace?.(patch);
+});
 
 /** Fold or unfold Pinned projects' grid: the flag "Show all N apps" has always set. */
 function foldApps(fold: boolean) {

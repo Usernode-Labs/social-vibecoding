@@ -269,6 +269,12 @@ export interface BotPlanOffer {
   editor?: boolean;
   /** The project is the bot's guess. */
   guess?: boolean;
+  /**
+   * 10 Dec 2026: the project is the one the thread is about, which the
+   * person set (a Workshop chat, New chat's About), so the card does not
+   * offer to change it. Never with `guess`.
+   */
+  chosen?: boolean;
 }
 
 /** 4 Dec 2026: the button a person's typed words pressed. */
@@ -1174,6 +1180,13 @@ export interface ReplyThreadState {
    * 404); any other failure keeps it open with Try again.
    */
   errorStatus?: number | null;
+  /**
+   * 10 Dec 2026: the failed read got no answer at all (offline, a network
+   * that passes nothing, a read given up on), so `error` says so in the
+   * ordinary text colour, as `threadErrorOffline` does for a conversation,
+   * and the thread is read again when the connection is back.
+   */
+  errorOffline?: boolean;
   nextBefore: number | null;
   /**
    * #5219: when this thread hangs off a Homeroom bot request card, the

@@ -950,9 +950,9 @@
       "expectText": "Connect or change social accounts"
     },
     {
-      "name": "Edit profile is a card of inset-grouped rows, and a new photo is positioned in the circle first (#1285, #3525)",
+      "name": "Edit profile is a card of inset-grouped rows, offers Make an avatar, and a new photo is positioned in the circle first (#1285, #3525, #7525)",
       "path": "/?shot=profile-photo#profile",
-      "expectSelector": "body:has(#profile-photo-crop-stage[role='application'] > img) #profile-edit-sheet[inert] .un-group .un-group-row #profile-edit-username[disabled]",
+      "expectSelector": "body:has(#profile-photo-crop-stage[role='application'] > img) #profile-edit-sheet[inert]:has(#profile-edit-choose + #profile-edit-make) .un-group .un-group-row #profile-edit-username[disabled]",
       "expectText": "Position your photo"
     },
     {
@@ -2413,7 +2413,7 @@
     {
       "name": "On a wide window the sidebar's Recents lists your communities with the one you are on lit, each row carrying its pin at the row's end (#3709, D; One Home #6361; #7070)",
       "path": "/?demo=1#app/usernode-2d5619/workshop",
-      "expectSelector": "#platform-tabs > #platform-rail-communities > .platform-rail-row[data-rail-row=\"usernode-2d5619\"] > a.platform-rail-community[aria-current=\"page\"] ~ .platform-rail-pin[aria-pressed]",
+      "expectSelector": "#platform-tabs > .platform-rail-scroll > #platform-rail-communities > .platform-rail-row[data-rail-row=\"usernode-2d5619\"] > a.platform-rail-community[aria-current=\"page\"] ~ .platform-rail-pin[aria-pressed]",
       "expectText": "Homeroom"
     },
     {
@@ -2768,9 +2768,9 @@
       "expectSelector": "#platform-header:not(:has(#messages-btn)):has(#platform-mark-btn) #notifications-btn"
     },
     {
-      "name": "The sidebar's markup order: Home, then Messages, then Communities, then Recents (the pinned group, then the rest), then you; app.css draws Communities second on every layout (phone review #81); no Homeroom bot tab on either bar, its page under Communities (1 Dec 2026)",
+      "name": "The sidebar's markup order: Home, then Messages, then Communities, then Recents (the pinned group, then the rest, in the middle that scrolls, 10 Dec 2026), then you; app.css draws Communities second on every layout (phone review #81); no Homeroom bot tab on either bar, its page under Communities (1 Dec 2026)",
       "path": "/?shot=app-context&demo=1",
-      "expectSelector": "#platform-tabs:not(:has(#platform-tab-ai, a.platform-tab[href=\"#homeroom-bot\"])) #platform-tab-home + #platform-tab-messages + #platform-tab-workshop[href=\"#communities\"] + #platform-rail-pinned + #platform-rail-communities + #platform-tab-me"
+      "expectSelector": "#platform-tabs:not(:has(#platform-tab-ai, a.platform-tab[href=\"#homeroom-bot\"])) #platform-tab-home + #platform-tab-messages + #platform-tab-workshop[href=\"#communities\"] + .platform-rail-scroll:has(> #platform-rail-pinned:first-child + #platform-rail-communities:last-child) + #platform-tab-me"
     },
     {
       "name": "Messages is a tab on the bar, with a seat for its count (#2718)",
@@ -4104,9 +4104,9 @@
       "expectSelector": "#notifications-sheet[data-open]:has(.notifications-row-slot > [data-notif-id=\"990211\"] + button[data-notification-clear=\"990211\"][aria-label=\"Clear notification\"]) [data-notif-id=\"990211\"] .text-xs + .text-sm.font-semibold"
     },
     {
-      "name": "#login opens the sign-in sheet at its password step, with the Email code | Password switch",
+      "name": "#login opens the sign-in sheet at its password step: back to the email step, Use a code instead and Forgot password?",
       "path": "/?shot=anon#login",
-      "expectSelector": "[data-sign-in-sheet=\"password\"] [data-sign-in-sheet-method-password][aria-checked=\"true\"]",
+      "expectSelector": "[data-sign-in-sheet=\"password\"]:has([data-sign-in-sheet-back=\"email\"]) form:has(#sign-in-sheet-identifier) [data-sign-in-sheet-use-code] + [data-sign-in-sheet-forgot]",
       "expectText": "Forgot password?",
       "allowConsoleErrors": true
     },
@@ -4426,12 +4426,12 @@
     {
       "name": "#5323: the communities you pin have a section of their own in the desktop sidebar, above your others and named by its heading, which shows only once something is pinned; each community's app is a row under it, so the sidebar lists no apps apart (#4417)",
       "path": "/?demo=1",
-      "expectSelector": "#platform-tabs > #platform-rail-pinned.hidden[role=\"group\"][aria-labelledby=\"platform-rail-pinned-label\"] + #platform-rail-communities"
+      "expectSelector": "#platform-tabs > .platform-rail-scroll > #platform-rail-pinned.hidden[role=\"group\"][aria-labelledby=\"platform-rail-pinned-label\"] + #platform-rail-communities"
     },
     {
-      "name": "#2800: you are the sidebar's foot, after Recents, with your Settings beside you (#6019)",
+      "name": "#2800: you are the sidebar's foot, after Recents, with your Settings beside you (#6019); Recents is the middle that scrolls, so the foot stays on screen at any height (10 Dec 2026)",
       "path": "/?demo=1",
-      "expectSelector": "#platform-tabs > #platform-rail-communities + a#platform-tab-me + a#platform-rail-settings:last-child"
+      "expectSelector": "#platform-tabs > .platform-rail-scroll:has(> #platform-rail-communities:last-child) + a#platform-tab-me + a#platform-rail-settings:last-child"
     },
     {
       "name": "#4417, v3: on a desktop a project's places are nested under its row in the sidebar, the place on show lit there (Needs you), with no column beside it",
@@ -4641,10 +4641,10 @@
       "allowConsoleErrors": true
     },
     {
-      "name": "Signed out: the sign-in sheet offers Email code and Password before sending a code (#6003, #6553)",
+      "name": "Signed out: Sign in opens on its ways in with no tabs, Continue with email or username among them, or with the email alone that step and Use a password instead (#6003, #6553)",
       "path": "/?shot=anon&login=1",
       "persona": "guest",
-      "expectSelector": "#auth-landing-screen [data-sign-in-sheet]:has(#sign-in-sheet-title) [data-sign-in-sheet-method] [data-sign-in-sheet-method-password]",
+      "expectSelector": "#auth-landing-screen :is([data-sign-in-sheet=\"choose\"]:has(#sign-in-sheet-title) [data-sign-in-provider=\"email\"], [data-sign-in-sheet=\"email\"]:has(#sign-in-sheet-title) form:has(#sign-in-sheet-email) [data-sign-in-sheet-use-password])",
       "allowConsoleErrors": true
     },
     {

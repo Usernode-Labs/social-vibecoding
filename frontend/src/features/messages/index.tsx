@@ -1,6 +1,6 @@
 import { openReport } from '../dialogs/report';
 import {
-  Fragment, memo, useDeferredValue, useCallback, useEffect, useMemo, useRef, useState,
+  Fragment, memo, useContext, useDeferredValue, useCallback, useEffect, useMemo, useRef, useState,
   type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
@@ -46,7 +46,7 @@ import { useLiveDraftState } from './live-draft-bar';
 import { ArtifactsButton } from './artifacts-button';
 import { DraftChangesCard, DraftThreadContext } from './draft-changes-card';
 import { EarlierCard, earlierCards } from './earlier-cards';
-import { EditorButton, editorButtonShown } from './editor-button';
+import { EditorButton, EditorInMenu, editorButtonShown } from './editor-button';
 import { ThreadChanges } from './thread-changes';
 import { ThreadBuildingCard, ThreadChangeCard, ThreadChangePins, cardPlaces, createPinStore } from './thread-change-cards';
 import { ThreadCardsContext, threadCardsOf } from './thread-cards';
@@ -1685,14 +1685,14 @@ function ConversationThread({ embedded = false }: { embedded?: boolean } = {}) {
             {/* #6148: scrolling down to here reads the newer pages in, so
                 the row says "Loading…" while one loads and offers "Load
                 newer messages" only to retry a failed load, as the top's
-                row does. Jump to present stays, quiet, for a reader a long
-                way back. */}
+                row does. The way straight to the present is Jump to latest
+                below, which stays up for the whole window (10 Dec 2026: it
+                was a second, worded "Jump to present" in this row). */}
             {snap.loadingOlder
               ? <span role="status" className="text-[13px] text-zinc-500 dark:text-zinc-400">{t('messages:thread.loadingNewer')}</span>
               : newerFailed
                 ? <button type="button" onClick={() => { setNewerFailed(false); void loadNewer().then((ok) => { if (!ok) setNewerFailed(true); }); }} className="messages-load-older">{t('messages:thread.loadNewer')}</button>
                 : null}
-            <button type="button" className="messages-jump-present" onClick={() => { pinned.current = true; jumpToPresent(); }}>{t('messages:thread.jumpToPresent')}</button>
           </div>
         ) : null}
       </div>
@@ -1701,9 +1701,11 @@ function ConversationThread({ embedded = false }: { embedded?: boolean } = {}) {
           transcript's foot, just above the composer (@/components/ui/chat
           TranscriptOverlay). Above the typing line since 1 November 2026,
           as in every chat: it rises with the transcript when a name
-          appears rather than covering it. */}
+          appears rather than covering it. In a window a message link opened
+          part-way back (#2387) it is up even at the window's foot, which is
+          not the present: there it is the way to the newest messages. */}
       <TranscriptOverlay edge="foot">
-        <JumpToLatestButton shown={unread.jump} dot={unread.arrived > 0} aria-label={jumpLabel(unread.arrived)} title={t('messages:thread.jumpToLatest')} onClick={jumpToLatest} />
+        <JumpToLatestButton shown={unread.jump || !!snap.nextAfter} dot={unread.arrived > 0} aria-label={jumpLabel(unread.arrived)} title={t('messages:thread.jumpToLatest')} onClick={jumpToLatest} />
       </TranscriptOverlay>
       <ChatStatusLine className="messages-typing">{typingLine(t, typing)}</ChatStatusLine>
       <MessageComposer scroller={scroller} />
@@ -1856,6 +1858,10 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
       <ListBulletIcon aria-hidden="true" />
     </button>
   ) : null;
+  // 10 Dec 2026: the surface's head has no room for the Editor button (the
+  // Workshop's chat over the Workshop on a phone): the editor is the ⋯'s
+  // first item instead (./editor-button.tsx).
+  const editorInMenu = useContext(EditorInMenu);
   const conversationId = snap.route.conversationId;
   const rootId = snap.route.threadRootId;
   // #6254: this thread is its own drop area — a file dropped on the reply box
@@ -2279,7 +2285,7 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
               {discussion?.more ? <a className="messages-load-older" href={issueRefHref(discussion.appSlug, String(discussion.issueNumber))}>{t('messages:replies.discussion.more')}</a> : null}
             </div>
           ) : null}
-          {thread?.error ? <div className="messages-state messages-state-error"><p>{thread.error}</p><button type="button" onClick={() => void loadReplyThread(conversationId, rootId, true)}>{t('core:common.tryAgain')}</button></div> : null}
+          {thread?.error ? <div className={thread.errorOffline ? 'messages-state' : 'messages-state messages-state-error'}><p>{thread.error}</p><button type="button" onClick={() => void loadReplyThread(conversationId, rootId, true)}>{t('core:common.tryAgain')}</button></div> : null}
           {merged.map((entry) => {
             const divider = tryDivider(entry.message.createdAt);
             if (entry.kind === 'discussion') {
@@ -2411,8 +2417,9 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
               menu={(
                 <>
                   {isDesignRoot(root) && !snap.route.embedded ? <DesignViewSwitch onView={setDesignView} /> : null}
-                  {/* 4 Dec 2026: the Editor button starts the thread's draft, or shows and hides its pane. */}
-                  {editorShown && privateRoot ? (
+                  {/* 4 Dec 2026: the Editor button starts the thread's draft, or shows and hides its pane.
+                      Where the head has no room for it, it is the ⋯'s first item (editorInMenu). */}
+                  {editorShown && privateRoot && !editorInMenu ? (
                     <EditorButton rootId={privateRoot} draft={liveDraft} enabled={editorOn}
                       className="messages-thread-action messages-thread-preview dev-thread-head-text" />
                   ) : null}
@@ -2426,7 +2433,8 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
                   {privateMine && privateRoot && privateWhere ? (
                     <ThreadDoneMenu rootId={privateRoot} done={privateWhere.state === 'done'} name={aloneTitle}
                       onChanged={(state) => setPrivateWhere({ ...privateWhere, state })}
-                      onRenamed={(title) => setPrivateWhere({ ...privateWhere, title, titled: 'person' })} />
+                      onRenamed={(title) => setPrivateWhere({ ...privateWhere, title, titled: 'person' })}
+                      editor={editorInMenu && editorShown ? { draft: liveDraft, enabled: editorOn } : null} />
                   ) : null}
                 </>
               )}
