@@ -9,6 +9,11 @@
 // row; a broken style is a 400 and changes nothing; one account never sees or
 // overwrites another's; and deleting the account takes the row with it.
 //
+// The database copies the schema template tests/lib/schema-db.js keeps on the
+// server, rather than replaying all 155 migrations: the table it reads is in
+// schema.sql either way, and a shard already runs several database suites at
+// once inside its memory limit.
+//
 // Skipped when no server is reachable, and required when TEST_DATABASE_URL
 // is set.
 
@@ -16,6 +21,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { Pool } = require('pg');
+const schemaDb = require('./lib/schema-db');
 
 const DSN = process.env.TEST_DATABASE_URL || process.env.DATABASE_URL || 'postgres://postgres:postgres@127.0.0.1:5432/postgres';
 
@@ -34,7 +40,7 @@ test('avatar style: read, save, replace, refuse and forget (#7525)', { timeout: 
     t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check'); return;
   }
   const name = 'avatar_style_' + crypto.randomBytes(6).toString('hex');
-  await admin.query(`CREATE DATABASE ${name}`);
+  await schemaDb.create(admin, name);
   const url = new URL(DSN); url.pathname = '/' + name;
   const pool = new Pool({ connectionString: String(url), max: 4 });
   let server;
@@ -45,7 +51,6 @@ test('avatar style: read, save, replace, refuse and forget (#7525)', { timeout: 
     await admin.query(`DROP DATABASE ${name}`);
     await admin.end();
   });
-  await require('../src/db/schema-migrations').applySchemaWithLockRetry(pool);
 
   const user = async (username) => (await pool.query(
     `INSERT INTO users (username, password) VALUES ($1, 'x') RETURNING id`, [username])).rows[0].id;
