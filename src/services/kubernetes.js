@@ -2662,6 +2662,19 @@ async function applyTwinIngress(config, { app, sessionId, name, hostname }) {
     appIngressManifest({ name, namespace, hostname, resourceLabels, cfg, assetBackend: true, gateBackend: APP_GATE_NAME }));
 }
 
+async function applyFramework2ProductionIngress(config, app) {
+  if (appGateMode(config) !== 'on') throw new Error('A framework 2 app requires APP_GATE=on');
+  const cfg = config.kubernetes;
+  const namespace = cfg.appNamespace;
+  const name = appResourceName(app, 'production');
+  const hostname = `${app.slug}.${cfg.appDomain}`;
+  require('./caddy').assertAppHostname(hostname, cfg.platformDomain);
+  const resourceLabels = labels({ appId: app.id, environment: 'production' });
+  const { networking } = getClients();
+  await upsert(networking, 'readNamespacedIngress', 'createNamespacedIngress', 'replaceNamespacedIngress', namespace,
+    appIngressManifest({ name, namespace, hostname, resourceLabels, cfg, assetBackend: true, gateBackend: APP_GATE_NAME }));
+}
+
 async function deleteTwinIngress(config, name) {
   const { networking } = getClients();
   await deleteIfPresent(networking, 'deleteNamespacedIngress', name, config.kubernetes.appNamespace);
@@ -5355,7 +5368,7 @@ async function execInWorker(config, runtimeName, command, stdinText = null, { ti
 
 module.exports = {
   ensureAppModules, appModulesSecret, appModulesVolume, APP_MODULES_NAME, APP_MODULES_MOUNT,
-  ensureWasmBackends, ensureWasmProduction, wasmRunnerOrigin, wasmRunnerHost, applyTwinIngress, deleteTwinIngress,
+  ensureWasmBackends, ensureWasmProduction, wasmRunnerOrigin, wasmRunnerHost, applyFramework2ProductionIngress, applyTwinIngress, deleteTwinIngress,
   wasmProductionRunnerImage, applyWasmProductionRunner, startWasmCheckRunner, deleteWasmCheckRunners, WASM_CHECK_NAME,
   _wasmManifestsForTest: { wasmRunnerManifest, wasmDataManifest, wasmTablesManifest, wasmServiceManifests, wasmIdentityKeys, wasmCheckRunnerManifest },
   _resetWasmBackendsForTest: () => { wasmBackends = null; wasmBackendsRetryAfter = 0; wasmProductionPool = null; wasmProductionRetryAfter = 0; },

@@ -174,7 +174,7 @@ function manifestOf(files) {
 function apiVersionOf(manifest) {
   const v = manifest.apiVersion;
   if (v === undefined || v === null) return 1;
-  if (!Number.isSafeInteger(v) || v < 1) throw new ReleaseRefused('bad_api_version', 'dapp.json\'s "apiVersion" is an integer from 1');
+  if (!Number.isInteger(v) || v < 1 || v > 2147483647) throw new ReleaseRefused('bad_api_version', 'dapp.json\'s "apiVersion" is an integer from 1 to 2147483647');
   return v;
 }
 
@@ -415,6 +415,9 @@ async function releaseProduction(config, pool, { appId, source = 'main' }, { sig
     });
     const row = await releaseRow(pool, app.id, made.seq);
     const release = { ...row, migrations: made.migrations };
+    if (require('../services/application-runtime').mode(config) === 'kubernetes') {
+      await steps.once('ingress', () => require('../services/kubernetes').applyFramework2ProductionIngress(config, app));
+    }
     const movePointer = () => pool.query('UPDATE apps SET current_release = $2 WHERE id = $1', [app.id, release.seq]);
     if (await steps.once('frontendOnly', () => backendUnchanged(db, { server: null }, release, base))) {
       await movePointer();
@@ -453,7 +456,7 @@ async function copyDatabase(app, twin) {
   const dbm = dbManager();
   const source = production().productionDb(app.slug);
   if (await dbm.databaseExists(source)) {
-    const cloned = await dbm.cloneDatabase(source, twin, { previewServerOnly: true });
+    const cloned = await dbm.cloneDatabase(source, twin, { previewServerOnly: true, framework: 2 });
     await dbm.prepareFramework2Copy(twin, { server: cloned.server });
     return { server: cloned.server };
   }

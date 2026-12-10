@@ -466,7 +466,9 @@ function readOrder(t, v) {
 }
 
 function encodeCursor(table, order, values, id) {
-  return Buffer.from(JSON.stringify({ t: table, o: order.text, v: values, id })).toString('base64url');
+  const encoded = Buffer.from(JSON.stringify({ t: table, o: order.text, v: values, id })).toString('base64url');
+  return encoded.length <= 2048 ? encoded
+    : Buffer.from(JSON.stringify({ t: table, o: order.text, anchor: id })).toString('base64url');
 }
 
 function cursorValue(k, x) {
@@ -503,6 +505,10 @@ function decodeCursor(t, order, s) {
   let v;
   try { v = JSON.parse(Buffer.from(s.replace(/=+$/, ''), 'base64url').toString('utf8')); } catch { throw bad(); }
   if (!v || typeof v !== 'object' || v.t !== t.name || v.o !== order.text) throw bad();
+  if (Object.hasOwn(v, 'anchor')) {
+    if (!order.keys.length || 'v' in v || 'id' in v || !Number.isSafeInteger(v.anchor) || v.anchor < 1) throw bad();
+    return { values: [], id: v.anchor };
+  }
   if (!Number.isInteger(v.id) || v.id < 1 || v.id > MAX_SAFE) throw bad();
   if (!Array.isArray(v.v) || v.v.length !== order.keys.length) throw bad();
   const values = order.keys.map((k, i) => {
@@ -829,6 +835,12 @@ async function handleTable({ tables, data, person, method, rest: path, query, bo
   switch (call.kind) {
     case 'list': {
       const lq = call.q;
+      if (lq.after && !lq.after.values.length && lq.order.keys.length) {
+        const cols = lq.order.keys.map((k) => `${ident(k.col)}::text`).join(', ');
+        const anchor = await send({ sql: `SELECT ${cols} FROM ${tableRef(t)} WHERE "id" = $1::bigint`, params: [String(lq.after.id)] }, 'read');
+        if (!anchor.rows.length) throw new ApiError(409, 'cursor_stale', 'The cursor row has gone; restart this list');
+        lq.after.values = anchor.rows[0];
+      }
       const a = await send(listSql(t, lq, person.id), 'read');
       const keep = outputColumns(t, lq.select);
       const more = a.rows.length > lq.limit;

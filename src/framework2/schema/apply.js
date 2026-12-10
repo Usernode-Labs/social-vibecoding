@@ -163,7 +163,7 @@ function diff(model, cur) {
     newTables: [], renameTables: [], renameColumns: [], addColumns: [], alterTypes: [],
     addChecks: [], tightenChecks: [], addKeys: [], addIndexes: [], renameObjects: [],
     keepChecks: new Map(), keepKeys: new Map(), keepIndexes: new Set(),
-    dropTables: [], dropColumns: [],
+    dropTables: [], dropColumns: [], pendingTables: Object.create(null),
   };
   const curName = new Map(); // desired table → its name in the database now (null: new)
   const takenOld = new Set();
@@ -175,10 +175,21 @@ function diff(model, cur) {
       plan.renameTables.push([t.was, t.name]);
     } else curName.set(t.name, null);
   }
+  // A failed preparation can leave physical additions that no serving release owned.
+  // Only additions journaled since the last switch may be retired implicitly.
+  const last = catalog.lastSwitch(cur.records);
+  const additions = cur.records.filter((r) => r.kind === 'expand_objects' && (!last || BigInt(r.id) > BigInt(last.id)));
+  const retiring = last?.detail || {};
+  const abandonedTable = (name) => additions.find((r) => r.detail.tables.includes(name))?.declarations.tables[name]
+    || (Object.hasOwn(retiring.pendingTables || {}, name) && retiring.pendingTables[name]);
+  const abandonedColumn = (table, column) => additions.find((r) =>
+    r.detail.columns.some(([t, c]) => t === table && c === column));
   const mapped = new Set([...curName.values()].filter(Boolean));
   for (const name of cur.tables.keys()) {
     if (mapped.has(name)) continue;
-    if (!(drop.tables || []).includes(name)) {
+    const pending = abandonedTable(name);
+    if (pending) plan.pendingTables[name] = pending;
+    if (!(drop.tables || []).includes(name) && !pending) {
       throw new SchemaError('undeclared_removal', `The table ${name} is gone from the declarations but not listed under drop`, { table: name });
     }
     plan.dropTables.push(name);
@@ -210,10 +221,13 @@ function diff(model, cur) {
     const dropped = (drop.columns && drop.columns[t.name]) || [];
     for (const name of have.columns.keys()) {
       if (N.SYSTEM_COLUMNS.includes(name) || mappedCols.has(name)) continue;
-      if (!dropped.includes(name)) {
+      const attempt = abandonedColumn(tc, name);
+      const pending = attempt?.detail.columns.find(([table, column]) => table === tc && column === name)?.[2]
+        || retiring.pendingColumns?.find((c) => c.table === tc && c.column === name)?.pending;
+      if (!dropped.includes(name) && !pending) {
         throw new SchemaError('undeclared_removal', `The column ${t.name}.${name} is gone from the declarations but not listed under drop`, { table: t.name, column: name });
       }
-      plan.dropColumns.push({ table: t.name, column: name, tableNow: tc });
+      plan.dropColumns.push({ table: t.name, column: name, tableNow: tc, pending });
     }
     for (const c of t.columns) {
       const now = colNow.get(c.name);
@@ -275,13 +289,18 @@ function diff(model, cur) {
 
 // ── 1. Expand ───────────────────────────────────────────────────────────
 
-function createTableStatements(db, t) {
+function createTableSql(t) {
   const q = N.table(t.name);
   const cols = [...M.SYSTEM_COLUMNS_SQL];
   for (const c of t.columns) cols.push(`${N.ident(c.name)} ${c.sql}${c.default ? ` DEFAULT ${c.default}` : ''}`);
   for (const k of t.checks) cols.push(`CONSTRAINT ${N.ident(k.name)} CHECK (${k.sql(N.ident(k.column))})`);
+  return `CREATE TABLE ${q} (\n  ${cols.join(',\n  ')}\n)`;
+}
+
+function createTableStatements(db, t) {
+  const q = N.table(t.name);
   return [
-    `CREATE TABLE ${q} (\n  ${cols.join(',\n  ')}\n)`,
+    createTableSql(t),
     `ALTER TABLE ${q} ENABLE ROW LEVEL SECURITY`,
     `CREATE TRIGGER "hr_touch" BEFORE UPDATE ON ${q} FOR EACH ROW EXECUTE FUNCTION public."_homeroom_touch"()`,
     `REVOKE ALL ON ${q} FROM PUBLIC`,
@@ -311,7 +330,13 @@ function uniqueFailure(err, { table, name }) {
 
 async function expand(client, plan, { db, log = [] } = {}) {
   const exec = async (sql) => { log.push(sql); await withLockRetry(() => run(client, sql)); };
-  for (const t of plan.newTables) for (const sql of createTableStatements(db, t)) await exec(sql);
+  for (const t of plan.newTables) {
+    const statements = createTableStatements(db, t);
+    await withLockRetry(() => inTransaction(client, async () => {
+      for (const sql of statements) await run(client, sql);
+    }));
+    log.push(...statements);
+  }
   for (const a of plan.addColumns) {
     await exec(`ALTER TABLE ${N.table(a.tableNow)} ADD COLUMN ${N.ident(a.column.name)} ${a.column.sql}${a.column.default ? ` DEFAULT ${a.column.default}` : ''}`);
   }
@@ -323,6 +348,7 @@ async function expand(client, plan, { db, log = [] } = {}) {
   }
   for (const a of plan.addKeys) await exec(keySql(a.tableNow, a.columnNow, a.key, a.targetNow));
   for (const a of plan.addIndexes) {
+    if (a.index.unique) continue; // Enforce a new uniqueness rule only in the switch transaction.
     const name = a.index.name;
     const dropInvalid = `DROP INDEX CONCURRENTLY IF EXISTS public.${N.ident(name)}`;
     if (a.invalid) await exec(dropInvalid);
@@ -361,7 +387,6 @@ async function expand(client, plan, { db, log = [] } = {}) {
  * 'migrate_file' with its hash.
  */
 async function migrate(client, { migrations = [], runStatement = null, declHash = null, release = null } = {}) {
-  if (!migrations.length) return { ran: 0 };
   const { rows } = await run(client, `SELECT "kind", "name", "seq", "stmt" FROM ${N.table(N.SCHEMA)}
     WHERE "kind" IN ('migrate', 'migrate_file') ORDER BY "id"`);
   const files = new Map(rows.filter((r) => r.kind === 'migrate_file').map((r) => [r.name, r.stmt]));
@@ -405,6 +430,7 @@ async function migrate(client, { migrations = [], runStatement = null, declHash 
     }
     await record(client, { kind: 'migrate_file', name: m.name, stmt: fileHash, release, declHash });
   }
+  if ([...done.keys()].some((n) => n >= seq)) throw new SchemaError('migration_changed', 'An applied migration statement is gone');
   return { ran };
 }
 
@@ -523,7 +549,7 @@ function switchStatements(db, model, plan, cur) {
     // drops it (keepColumn), for the same reason as a dropped table above:
     // its rules and key are already off, so it refuses no write of this
     // release.
-    const dropped = plan.dropColumns.filter((d) => d.table === t.name).map((d) => N.ident(d.column));
+    const dropped = plan.dropColumns.filter((d) => d.table === t.name && !d.pending).map((d) => N.ident(d.column));
     if (dropped.length && t.read !== 'none') out.push(`GRANT SELECT (${dropped.join(', ')}) ON ${q} TO ${N.ident(r.tbl)}`);
     if (dropped.length && t.write !== 'none') {
       out.push(`GRANT INSERT (${dropped.join(', ')}), UPDATE (${dropped.join(', ')}) ON ${q} TO ${N.ident(r.tbl)}`);
@@ -550,10 +576,10 @@ function declaredType(declarations, table, column) {
   return c ? c.type : null;
 }
 
-async function keepColumn(client, { db, table, column, model, previous, release, declHash, now }) {
+async function keepColumn(client, { db, table, column, model, previous, pendingType, release, declHash, now }) {
   const t = model.tables.get(table);
   // Its declared type, from the release before (the table by its name then).
-  const type = declaredType(previous, (t && t.cur) || table, column) || declaredType(previous, table, column);
+  const type = pendingType || declaredType(previous, (t && t.cur) || table, column) || declaredType(previous, table, column);
   const liveUsers = (t ? t.userColumns : []).filter((c) => c !== column);
   const copied = ['id', 'owner_id', ...liveUsers, column];
   const userColumns = type === 'user' ? [...liveUsers, column] : liveUsers;
@@ -714,6 +740,10 @@ async function prepare(client, { db, declarations, declHash = null, release = nu
       }
     }
     const plan = diff(model, cur);
+    if (plan.newTables.length || plan.addColumns.length) {
+      await record(client, { kind: 'expand_objects', release, declHash, declarations,
+        detail: { tables: plan.newTables.map((t) => t.name), columns: plan.addColumns.map((a) => [a.tableNow, a.column.name, a.column.type]) } });
+    }
     const expanded = await expand(client, plan, { db });
     if (expanded.length) await record(client, { kind: 'expand', release, declHash, sql: expanded.join(';\n') });
     // The switch writes every grant again, but data migrations run before
@@ -745,17 +775,27 @@ async function switchTo(client, handle) {
       const cur = await readCatalog(client);
       const plan = diff(model, cur);
       if (plan.newTables.length || plan.addColumns.length || plan.addChecks.length || plan.addKeys.length
-        || plan.addIndexes.length || plan.alterTypes.length) {
+        || plan.addIndexes.some((a) => !a.index.unique) || plan.alterTypes.length) {
         throw new SchemaError('not_expanded', 'The switch found the database not expanded for this release');
       }
       const sql = switchStatements(db, model, plan, cur);
       await inTransaction(client, async () => {
+        for (const a of plan.addIndexes) {
+          if (a.invalid) await run(client, `DROP INDEX IF EXISTS public.${N.ident(a.index.name)}`);
+          try { await run(client, indexSql(a.tableNow, a.columnsNow, a.index, false)); }
+          catch (err) {
+            if (err.code === '23505') throw uniqueFailure(err, { table: a.table.name, name: a.index.name });
+            throw err;
+          }
+        }
         for (const s of sql) await run(client, s);
-        await record(client, { kind: 'switch', release, declHash, declarations, sql: sql.join(';\n') });
+        await record(client, { kind: 'switch', release, declHash, declarations, sql: sql.join(';\n'),
+          detail: { pendingTables: plan.pendingTables, pendingColumns: plan.dropColumns.filter((c) => c.pending) } });
       });
       handle.switchSql = sql;
       handle.droppedTables = plan.dropTables;
-      handle.droppedColumns = plan.dropColumns.map((d) => ({ table: d.table, column: d.column }));
+      handle.pendingTables = plan.pendingTables;
+      handle.droppedColumns = plan.dropColumns;
     });
   });
 }
@@ -812,11 +852,11 @@ async function contract(client, handle, { now = new Date() } = {}) {
     }
     for (const d of handle.droppedColumns || []) {
       if (!cur.tables.get(d.table) || !cur.tables.get(d.table).columns.has(d.column)) continue;
-      const kept = await withLockRetry(() => keepColumn(client, { db, table: d.table, column: d.column, model, previous, release, declHash, now }));
+      const kept = await withLockRetry(() => keepColumn(client, { db, table: d.table, column: d.column, model, previous, pendingType: d.pending, release, declHash, now }));
       done.push(`kept ${d.table}.${d.column} as ${kept}`);
     }
     for (const name of handle.droppedTables || []) {
-      const kept = await withLockRetry(() => keepTable(client, { db, table: name, previous, release, declHash, now }));
+      const kept = await withLockRetry(() => keepTable(client, { db, table: name, previous: handle.pendingTables?.[name] ? { tables: handle.pendingTables } : previous, release, declHash, now }));
       if (kept) done.push(`kept ${name} as ${kept}`);
     }
     if (done.length) await record(client, { kind: 'contract', release, declHash, sql: done.join(';\n') });
@@ -827,5 +867,5 @@ async function contract(client, handle, { now = new Date() } = {}) {
 module.exports = {
   LOCK_TIMEOUT, KEEP_DAYS,
   apply, prepare, switchTo, validateAfterSwitch, contract, removeExpiredKept,
-  diff, expand, migrate, validate, precheck, switchStatements, checkDatabase, bootstrap, fillZones, asOwner, record,
+  createTableSql, diff, expand, migrate, validate, precheck, switchStatements, checkDatabase, bootstrap, fillZones, asOwner, record,
 };

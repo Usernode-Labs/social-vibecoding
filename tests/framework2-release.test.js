@@ -23,6 +23,8 @@ const refusedWith = (code) => (err) => err instanceof release.ReleaseRefused && 
 
 test('dapp.json\'s apiVersion is an integer from 1, and 1 when absent', () => {
   assert.equal(release.apiVersionOf({}), 1);
+  assert.equal(release.apiVersionOf({ apiVersion: 2147483647 }), 2147483647);
+  assert.throws(() => release.apiVersionOf({ apiVersion: 2147483648 }), refusedWith('bad_api_version'));
   assert.equal(release.apiVersionOf({ apiVersion: 3 }), 3);
   for (const bad of [0, -1, 1.5, '2', true]) {
     assert.throws(() => release.apiVersionOf({ apiVersion: bad }), refusedWith('bad_api_version'), String(bad));

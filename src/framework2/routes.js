@@ -89,7 +89,7 @@ function isWrite(method) {
 function tooOld(header, oldest) {
   if (header == null || header === '') return false;
   const value = Array.isArray(header) ? header[0] : header;
-  if (!/^\d{1,9}$/.test(String(value).trim())) return false;
+  if (!/^\d{1,10}$/.test(String(value).trim()) || Number(value) > 2147483647) return false;
   const min = Number(oldest);
   return Number.isSafeInteger(min) && min > 0 && Number(String(value).trim()) < min;
 }

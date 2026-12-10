@@ -51,8 +51,8 @@ async function checkWall(client, db) {
 // The database's own privileges are written again too (they are shared
 // across the server, so any connection may), so a TEMPORARY granted by hand
 // is taken back as a revoke inside it is.
-async function revokeAndCheck(client, db) {
-  for (const sql of [...wall.databaseGrantStatements(db), ...wall.revokeStatements()]) await run(client, sql);
+async function revokeAndCheck(client, db, { prewalled = false } = {}) {
+  for (const sql of [...wall.databaseGrantStatements(db), ...(prewalled ? [] : wall.revokeStatements())]) await run(client, sql);
   const problems = await checkWall(client, db);
   if (problems.length) throw new WallError(db, problems);
 }
@@ -73,10 +73,10 @@ async function withClient(connect, db, fn) {
  * take (an administrative login that is not a superuser). The schema step
  * (`apply`) makes the tables afterwards.
  */
-async function createDatabase({ admin, connect, db, password, connectionLimit = null }) {
+async function createDatabase({ admin, connect, db, password, connectionLimit = null, template = null }) {
   for (const sql of wall.roleStatements(db, password)) await run(admin, sql);
   try {
-    await run(admin, wall.createDatabaseStatement(db));
+    await run(admin, wall.createDatabaseStatement(db, template || undefined));
   } catch (err) {
     // Made by an earlier attempt: the check below says whether it is ours.
     if (!err || err.code !== '42P04') throw err;
@@ -84,7 +84,7 @@ async function createDatabase({ admin, connect, db, password, connectionLimit = 
   for (const sql of wall.databaseGrantStatements(db, { connectionLimit })) await run(admin, sql);
   await withClient(connect, db, async (client) => {
     await apply.checkDatabase(client);
-    await revokeAndCheck(client, db);
+    await revokeAndCheck(client, db, { prewalled: !!template });
   });
 }
 
@@ -97,12 +97,12 @@ async function createDatabase({ admin, connect, db, password, connectionLimit = 
  * declarations the copy last switched to, revokes and checks, and checks
  * that every private table is empty. Answers { declHash, tables }.
  */
-async function prepareCopy({ admin, connect, db, password }) {
+async function prepareCopy({ admin, connect, db, password, prewalled = false }) {
   for (const sql of wall.roleStatements(db, password)) await run(admin, sql);
   for (const sql of wall.databaseGrantStatements(db)) await run(admin, sql);
   return withClient(connect, db, async (client) => {
     await apply.checkDatabase(client);
-    await revokeAndCheck(client, db);
+    await revokeAndCheck(client, db, { prewalled });
     const cur = await catalog.read(client);
     const last = catalog.lastSwitch(cur.records);
     let tables = 0;

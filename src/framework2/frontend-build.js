@@ -236,7 +236,7 @@ function withinLimits(files) {
  */
 async function buildFrontend(tree, { appName, apiVersion, compile = compileStylesheet } = {}) {
   if (typeof appName !== 'string' || !appName.trim()) throw new Error('buildFrontend needs the project\'s name');
-  if (!Number.isSafeInteger(apiVersion) || apiVersion < 1) throw new Error('buildFrontend needs the API version, an integer from 1');
+  if (!Number.isInteger(apiVersion) || apiVersion < 1 || apiVersion > 2147483647) throw new Error('buildFrontend needs the API version, an integer from 1');
   const byPath = new Map();
   for (const f of tree) {
     if (typeof f.path !== 'string' || f.path.includes('\0') || f.path.split('/').includes('..')) {

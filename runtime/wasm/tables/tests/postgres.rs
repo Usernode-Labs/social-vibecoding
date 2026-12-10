@@ -740,7 +740,20 @@ async fn paging(env: &Env) {
         }
         assert_eq!(got, truth, "{order}: microseconds apart");
     }
-    eprintln!("  paging: nulls both ways, mixed orders, microseconds");
+    // Each title is valid under the declared limit; two 10k Unicode sort
+    // values can exceed a proxy request line even without the base64 overhead.
+    let long_list = env.su.query_one("INSERT INTO public.lists (name) VALUES ('long keys') RETURNING id", &[]).await.unwrap().get::<_, i64>(0);
+    let root = format!("/_homeroom/v1/t/items?where=list.eq.{long_list}&order=title&select=id&limit=1");
+    env.su_exec(&format!("INSERT INTO public.items (list,title) VALUES ({long_list}, repeat('界',9000)), ({long_list},repeat('界',9001))")).await;
+    let first = env.call(Who::Member, "GET", &root, None).await;
+    expect(&first, 200, None, "large key page");
+    let cursor = first.body["next"].as_str().unwrap();
+    assert!(cursor.len() <= 2048);
+    let second = env.call(Who::Member, "GET", &format!("{root}&cursor={cursor}"), None).await;
+    expect(&second, 200, None, "large key continuation");
+    assert_ne!(first.body["rows"][0]["id"], second.body["rows"][0]["id"]);
+    assert!(second.body["next"].is_null());
+    eprintln!("  paging: nulls both ways, mixed orders, microseconds and large keys");
 }
 
 /// The plan of a deep page, run as `<db>_tbl` under the policies: it must

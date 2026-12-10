@@ -229,7 +229,12 @@ async fn table(state: &State, req: Request<hyper::body::Incoming>, rest: &str) -
     };
     let cx = Cx { state, pass: &raw, db: &p.db, t, op: op.as_deref() };
     match call {
-        Call::List { q } => {
+        Call::List { mut q } => {
+            if let Some(pos) = q.after.as_mut().filter(|p| p.values.is_empty() && !q.order.keys.is_empty()) {
+                let a = cx.send(&sql::anchor(t, &q.order, pos.id), Kind::Read, &[]).await?;
+                let row = a.rows.first().ok_or_else(|| ApiError::new(409, "cursor_stale", "The cursor row has gone; restart this list"))?;
+                pos.values = row.iter().map(|v| v.as_str().map(str::to_owned)).collect();
+            }
             let st = sql::list(t, &q, p.user);
             let a = cx.send(&st, Kind::Read, &[]).await?;
             let keep = sql::output_columns(t, q.select.as_deref());

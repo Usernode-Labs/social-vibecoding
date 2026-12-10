@@ -7565,7 +7565,7 @@
     try {
       var meta = document.querySelector('meta[name="usernode-api-version"]');
       var stamped = meta ? String(meta.getAttribute("content") || "").trim() : "";
-      if (/^[1-9][0-9]{0,8}$/.test(stamped)) apiVersion = stamped;
+      if (/^[1-9][0-9]{0,9}$/.test(stamped) && Number(stamped) <= 2147483647) apiVersion = stamped;
     } catch (_) { apiVersion = null; }
     if (!apiVersion) return;
     if (window.__usernodeHomeroomSdk) return;
@@ -7729,15 +7729,16 @@
     // One call of the API: `path` under /_homeroom/v1, a body for a write.
     function request(method, path, body) {
       var op = method !== "GET" ? newOp() : null;
+      var payload = body === undefined ? undefined : JSON.stringify(body);
       var tries = 0;
       function once() {
         var headers = { accept: "application/json" };
         if (token) headers["x-usernode-token"] = token;
         if (op) headers["x-homeroom-op"] = op;
         var init = { method: method, headers: headers, credentials: "same-origin", cache: "no-store" };
-        if (body !== undefined) {
+        if (payload !== undefined) {
           headers["content-type"] = "application/json";
-          init.body = JSON.stringify(body);
+          init.body = payload;
         }
         return window.fetch(V1 + path, init).then(function (res) {
           if (res.ok) return res.status === 204 ? null : res.json();

@@ -851,8 +851,8 @@ async function closeWasmLogin(dbName, { execute = null } = {}) {
 // for a twin's name, production's for an app's own). The revokes that keep
 // a request from changing its role are made, and checked, by this module's
 // administrative login, which must therefore be a superuser: in split-role
-// mode (DATABASE_ROLE_SPLIT) the provisioner is not one, and a new-framework
-// database is refused rather than made with the wall open. Nothing here is
+// mode the bounded bootstrap Job applies the revokes to a sealed template.
+// The provisioner copies it and checks the privileges in every new database. Nothing here is
 // reached for an app on the old framework.
 
 function framework2Password(dbName) {
@@ -863,21 +863,25 @@ function framework2Password(dbName) {
   throw new Error(`No Wasm login password for ${JSON.stringify(dbName)}: not a twin's or an app's own database name`);
 }
 
-function refuseWithoutSuperuser(caller) {
-  if (databaseAccess.enabled()) {
-    throw new Error(`${caller}: a new-framework database needs a superuser administrative login, and DATABASE_ROLE_SPLIT is on`);
-  }
+function framework2Template() {
+  return databaseAccess.enabled() ? require('../framework2/schema/wall').templateName(databaseAccess.names().provisioner) : null;
 }
 
 // An administrative connection to `dbName` on `server`, as a node-postgres
 // client, for statements that must share a session (the schema step's SET
 // ROLE, a transaction). Inside an app database the search_path is pinned to
 // pg_catalog, as withDatabaseConnection pins it. The caller ends it.
-async function openAdminClient(dbName, server) {
+async function openAdminClient(dbName, server, as = null) {
   if (!SAFE_IDENT.test(dbName)) throw new Error(`Unsafe connection database: ${dbName}`);
   let url;
   try { url = adminConnection(server); } catch (err) { throw fromPreviewServer(err, server); }
   url.pathname = `/${dbName}`;
+  if (as) {
+    url.username = as.user;
+    url.password = as.password;
+    url.searchParams.delete('user');
+    url.searchParams.delete('password');
+  }
   const client = new Client({ ...pgClientConfig(url, server), connectionTimeoutMillis: 30000, application_name: connectionName('dbadmin') });
   client.on('error', () => {});
   try { await client.connect(); } catch (err) { throw previewConnectFailure(err, server); }
@@ -912,7 +916,6 @@ async function withAdminClient(dbName, fn, { server = PRIMARY_SERVER } = {}) {
  * (applyFramework2Schema).
  */
 async function createFramework2Database(dbName, { server = PRIMARY_SERVER, password = null } = {}) {
-  refuseWithoutSuperuser('createFramework2Database');
   if (!SAFE_IDENT.test(dbName)) throw new Error(`createFramework2Database: unsafe dbName ${JSON.stringify(dbName)}`);
   const appSchema = require('../framework2/schema');
   const key = serverKey(server);
@@ -921,7 +924,7 @@ async function createFramework2Database(dbName, { server = PRIMARY_SERVER, passw
     : (require('./wasm-production').isProductionDb(dbName) ? appConnectionLimit() : -1);
   await withAdminClient(adminDatabase(key), (admin) => appSchema.createDatabase({
     admin, connect: (db) => openAdminClient(db, key), db: dbName,
-    password: password || framework2Password(dbName), connectionLimit,
+    password: password || framework2Password(dbName), connectionLimit, template: framework2Template(),
   }), { server: key });
   log.info('db-manager', 'New-framework database created', { dbName, server: key });
 }
@@ -933,12 +936,11 @@ async function createFramework2Database(dbName, { server = PRIMARY_SERVER, passw
  * made and checked, its private tables checked empty (B11).
  */
 async function prepareFramework2Copy(dbName, { server = PRIMARY_SERVER, password = null } = {}) {
-  refuseWithoutSuperuser('prepareFramework2Copy');
   if (!SAFE_IDENT.test(dbName)) throw new Error(`prepareFramework2Copy: unsafe dbName ${JSON.stringify(dbName)}`);
   const appSchema = require('../framework2/schema');
   const key = serverKey(server);
   return withAdminClient(adminDatabase(key), (admin) => appSchema.prepareCopy({
-    admin, connect: (db) => openAdminClient(db, key), db: dbName, password: password || framework2Password(dbName),
+    admin, connect: (db) => openAdminClient(db, key), db: dbName, password: password || framework2Password(dbName), prewalled: databaseAccess.enabled(),
   }), { server: key });
 }
 
@@ -948,7 +950,6 @@ async function prepareFramework2Copy(dbName, { server = PRIMARY_SERVER, password
  * (the caller moves the release pointer), contract.
  */
 async function applyFramework2Schema(dbName, options, { server = PRIMARY_SERVER } = {}) {
-  refuseWithoutSuperuser('applyFramework2Schema');
   const appSchema = require('../framework2/schema');
   return withAdminClient(dbName, (client) => appSchema.applySchema(client, { ...options, db: dbName }), { server: serverKey(server) });
 }
@@ -1321,7 +1322,7 @@ function refusePlatformCopy(sourceDb) {
 // … TEMPLATE, instead of dumping and restoring the live source on every
 // build. Falls back to the direct path on any template failure, so a
 // preview build can only ever be as slow as before, never blocked.
-async function cloneDatabase(sourceDb, targetDb, { viaTemplate = false, previewServerOnly = false } = {}) {
+async function cloneDatabase(sourceDb, targetDb, { viaTemplate = false, previewServerOnly = false, framework = 1 } = {}) {
   if (!SAFE_IDENT.test(sourceDb) || !SAFE_IDENT.test(targetDb)) {
     throw new Error(`cloneDatabase: unsafe identifiers ${sourceDb}/${targetDb}`);
   }
@@ -1336,7 +1337,7 @@ async function cloneDatabase(sourceDb, targetDb, { viaTemplate = false, previewS
     throw Object.assign(new Error('cloneDatabase: the preview database server is not taking clones'), { previewServerOnly: true });
   }
   try {
-    return await cloneDatabaseOn(server, sourceDb, targetDb, { viaTemplate });
+    return await cloneDatabaseOn(server, sourceDb, targetDb, { viaTemplate, framework });
   } catch (err) {
     // Nothing falls back to the main server: a preview server that is down
     // would otherwise move every preview's full copy onto production, which
@@ -1370,7 +1371,7 @@ async function cloneDatabase(sourceDb, targetDb, { viaTemplate = false, previewS
 // marked appCaused where they are thrown.
 const appCaused = (err) => !!(err && typeof err === 'object' && (err.noFallback || err.appCaused));
 
-async function cloneDatabaseOn(server, sourceDb, targetDb, { viaTemplate }) {
+async function cloneDatabaseOn(server, sourceDb, targetDb, { viaTemplate, framework }) {
   await assertPreviewServerReachable(server);
   // Source identity is resolved here, not selected by the proposal or an
   // optional caller flag.
@@ -1411,7 +1412,7 @@ async function cloneDatabaseOn(server, sourceDb, targetDb, { viaTemplate }) {
       return { ...viaTmpl, server };
     }
   }
-  const direct = await cloneDatabaseDirect(sourceDb, targetDb, { server });
+  const direct = await cloneDatabaseDirect(sourceDb, targetDb, { server, framework });
   // Both clone paths converge here so the ceiling is set once, after the
   // copy rather than before it: pg_restore opens its own connections, and a
   // ceiling that applied mid-restore would cap the restore itself (#1771).
@@ -1483,7 +1484,7 @@ async function logicalCopyTemplate(sourceDb, server) {
   return template;
 }
 
-async function cloneDatabaseDirect(sourceDb, targetDb, { server = PRIMARY_SERVER } = {}) {
+async function cloneDatabaseDirect(sourceDb, targetDb, { server = PRIMARY_SERVER, framework = 1 } = {}) {
   refusePlatformCopy(sourceDb);
   log.info('db-manager', 'Cloning database', { sourceDb, targetDb });
   // The clone's own server: the role, the database, the restore, both
@@ -1525,7 +1526,7 @@ async function cloneDatabaseDirect(sourceDb, targetDb, { server = PRIMARY_SERVER
   // — the same end-state the TEMPLATE path produced. The
   // reassignUserObjectsTo passes below stay as the backstop for anything a
   // restore could still have left with another owner.
-  const emptyTemplate = await logicalCopyTemplate(sourceDb, server);
+  const emptyTemplate = framework === 2 ? (framework2Template() || 'template0') : await logicalCopyTemplate(sourceDb, server);
   await inAdmin(`CREATE DATABASE ${targetDb} TEMPLATE ${emptyTemplate} OWNER ${targetRole}`);
   await inAdmin(`REVOKE CONNECT ON DATABASE ${targetDb} FROM PUBLIC`);
 
@@ -1547,9 +1548,21 @@ async function cloneDatabaseDirect(sourceDb, targetDb, { server = PRIMARY_SERVER
   // runs with that unprivileged role's rights, not the administrator's (see
   // dumpRestore). The role was created with its password above and owns the
   // fresh database.
-  await dumpRestore(sourceDb, targetDb, excludeData, {
-    targetServer: server, as: { user: targetRole, password },
-  });
+  const as = { user: targetRole, password };
+  if (framework === 2 && databaseAccess.enabled()) {
+    // Both sealed databases deny set_config, including to the clone owner.
+    // pg_dump and pg_restore require it even before they read any tables.
+    await withAdminClient(sourceDb, async source => {
+      const target = await openAdminClient(targetDb, server, as);
+      try {
+        await require('../framework2/schema/copy').copy(source, target, excludeData);
+      } finally {
+        await target.end();
+      }
+    });
+  } else {
+    await dumpRestore(sourceDb, targetDb, excludeData, { targetServer: server, as });
+  }
   log.info('db-manager', 'Clone copy complete', {
     sourceDb, targetDb,
     excludedTables: excludeData.length,

@@ -89,9 +89,14 @@ END $roles$`,
 }
 
 /** Pure: make the database, UTF8 from template0 (B12), owned by its owner role. */
-function createDatabaseStatement(db) {
+function templateName(provisioner) {
+  const hash = require('node:crypto').createHash('sha256').update(JSON.stringify([provisioner, revokeStatements()])).digest('hex');
+  return 'homeroom_framework2_' + hash.slice(0, 20);
+}
+
+function createDatabaseStatement(db, template = 'template0') {
   const r = roles(db);
-  return `CREATE DATABASE ${ident(db)} OWNER ${ident(r.owner)} TEMPLATE template0 ENCODING 'UTF8'`;
+  return `CREATE DATABASE ${ident(db)} OWNER ${ident(r.owner)} TEMPLATE ${template === 'template0' ? 'template0' : ident(template)} ENCODING 'UTF8'`;
 }
 
 /**
@@ -193,5 +198,5 @@ function revokedProcsSql() {
 
 module.exports = {
   REVOKED_FUNCTIONS, REVOKED_PREFIX,
-  roleStatements, createDatabaseStatement, databaseGrantStatements, revokeStatements, checkSql, revokedProcsSql,
+  roleStatements, templateName, createDatabaseStatement, databaseGrantStatements, revokeStatements, checkSql, revokedProcsSql,
 };

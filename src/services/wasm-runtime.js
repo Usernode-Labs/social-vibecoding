@@ -586,15 +586,22 @@ async function checkModule({ origin, mod, env = {}, app = null, runtime = null, 
  */
 async function sweepModules(pool) {
   const { rowCount } = await pool.query(
-    `DELETE FROM wasm_modules m
+    `WITH serving AS (
+       SELECT r.module FROM releases r JOIN apps a ON (a.id, a.current_release) = (r.app_id, r.seq)
+       UNION ALL
+       SELECT r.module FROM releases r JOIN chat_sessions s ON (s.app_id, s.release_seq) = (r.app_id, r.seq)
+     )
+     DELETE FROM wasm_modules m
       WHERE m.used_at < NOW() - INTERVAL '1 day'
+        AND NOT EXISTS (SELECT 1 FROM serving WHERE module = m.sha256)
         AND NOT EXISTS (SELECT 1 FROM chat_sessions s WHERE s.wasm_twin ->> 'mod' = m.sha256)
         AND NOT EXISTS (SELECT 1 FROM wasm_production p WHERE m.sha256 IN (p.module, p.previous_module))
         AND NOT EXISTS (
           SELECT 1 FROM wasm_made d
            WHERE d.made_sha = m.sha256
              AND d.runtime IN (SELECT unnest(ARRAY[r.ready_runtime, r.previous_runtime, r.rolling_runtime]) FROM wasm_production_runtime r)
-             AND (EXISTS (SELECT 1 FROM wasm_production p WHERE d.from_sha IN (p.module, p.previous_module))
+             AND (EXISTS (SELECT 1 FROM serving WHERE module = d.from_sha)
+                  OR EXISTS (SELECT 1 FROM wasm_production p WHERE d.from_sha IN (p.module, p.previous_module))
                   OR EXISTS (SELECT 1 FROM chat_sessions s WHERE s.wasm_twin ->> 'mod' = d.from_sha)))`);
   if (rowCount) log.info('wasm-runtime', 'Unused Wasm modules dropped', { dropped: rowCount });
   return rowCount;

@@ -79,6 +79,8 @@ function exchange(addr, frame, { signal = null, connectTimeoutMs = CONNECT_TIMEO
   if (!m) return Promise.reject(new Error(`Not a data service address: ${addr}`));
   return new Promise((resolve, reject) => {
     const socket = net.connect({ host: m[1], port: Number(m[2]) });
+    const frames = Array.isArray(frame) ? frame : [frame];
+    let index = 0;
     let got = Buffer.alloc(0);
     let done = false;
     const finish = (err, value) => {
@@ -96,11 +98,12 @@ function exchange(addr, frame, { signal = null, connectTimeoutMs = CONNECT_TIMEO
       if (signal.aborted) { onAbort(); return; }
       signal.addEventListener('abort', onAbort, { once: true });
     }
-    socket.on('connect', () => {
+    const sendNext = () => {
       clearTimeout(timer);
       timer = setTimeout(() => finish(transport('did not answer in time')), answerTimeoutMs);
-      socket.write(frame);
-    });
+      socket.write(frames[index]);
+    };
+    socket.on('connect', sendNext);
     socket.on('data', (chunk) => {
       got = Buffer.concat([got, chunk]);
       if (got.length < 4) return;
@@ -109,7 +112,9 @@ function exchange(addr, frame, { signal = null, connectTimeoutMs = CONNECT_TIMEO
       if (got.length < 4 + n) return;
       let value;
       try { value = JSON.parse(got.subarray(4, 4 + n).toString('utf8')); } catch { return finish(transport('answered a frame that is not JSON')); }
-      finish(null, value);
+      if (value.e || ++index === frames.length) return finish(null, value);
+      got = Buffer.alloc(0);
+      sendNext();
     });
     socket.on('error', (err) => finish(transport(`failed: ${err.code || err.message}`)));
     socket.on('close', () => finish(transport('closed the connection before answering')));
@@ -164,6 +169,30 @@ function migrationRunner({ db, sign, resolve, signal = null, send = exchange }) 
   };
 }
 
+// A held client and its transaction live on one replica connection. Losing it
+// rolls back uncommitted work; replaying a committed erasure is idempotent.
+async function erase(config, target, statements, userId, declHash, { resolve = replicas } = {}) {
+  const { appId, sessionId, db } = target;
+  const production = sessionId == null;
+  const signer = production ? require('../services/wasm-production') : require('../services/wasm-previews');
+  const replicasInOrder = order(await resolve(serviceHost(config, { production })), db);
+  let last = new Error('No data service replica for account erasure');
+  for (const addr of replicasInOrder) {
+    const pass = signer.signPass({ appId, sessionId, db, scope: 'erase', userId, declHash });
+    const frame = (request) => encodeFrame({ pass, r: 1, c: 1, ...request });
+    const frames = [frame({ tx: 'begin' }), ...statements.map(({ sql }) => frame({ s: sql, p: [String(userId)] })), frame({ tx: 'commit' })];
+    try {
+      const answer = await exchange(addr, frames);
+      if (answer.e) throw new Error(`Data service erasure failed (${answer.code || 'unknown'})`);
+      return;
+    } catch (err) {
+      if (!err.transport) throw err;
+      last = err;
+    }
+  }
+  throw last;
+}
+
 module.exports = {
-  PORT, MAX_FRAME, addrString, weight, order, encodeFrame, exchange, replicas, serviceHost, migrationRunner,
+  PORT, MAX_FRAME, addrString, weight, order, encodeFrame, exchange, replicas, serviceHost, migrationRunner, erase,
 };

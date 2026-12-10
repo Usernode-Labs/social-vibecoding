@@ -68,7 +68,7 @@ const MIGRATE_GET = rustConst('fw.rs', 'MIGRATE_GET');
 const MIGRATE_PUT = rustConst('fw.rs', 'MIGRATE_PUT');
 
 const SHA = (c) => c.repeat(40);
-const at = (db) => { const u = new URL(DSN); u.pathname = `/${db}`; return String(u); };
+const at = (db) => { const u = new URL(PREVIEW_DSN && require('../src/services/wasm-previews').isTwinDb(db) ? PREVIEW_DSN : DSN); u.pathname = `/${db}`; return String(u); };
 async function open(db) {
   const c = new Client({ connectionString: at(db), connectionTimeoutMillis: 3000 });
   c.on('error', () => {});
@@ -203,7 +203,19 @@ test('framework2-release against the full PostgreSQL schema', { timeout: 240000 
   release.io.route = async (config, { app, sessionId }) => { routes.push({ appId: app.id, sessionId }); return release.io.address(app, sessionId); };
 
   // ── The runtime ─────────────────────────────────────────────────────
-  const config = { appRuntime: 'docker' };
+  const ingresses = new Map();
+  const kube = require('../src/services/kubernetes');
+  kube._setClientsForTest({ networking: {
+    async readNamespacedIngress({ name }) {
+      if (!ingresses.has(name)) throw Object.assign(new Error('missing ingress'), { code: 404 });
+      return ingresses.get(name);
+    },
+    async deleteNamespacedIngress({ name }) { ingresses.delete(name); },
+    async createNamespacedIngress({ body }) { ingresses.set(body.metadata.name, body); },
+    async replaceNamespacedIngress({ body }) { ingresses.set(body.metadata.name, body); },
+  } });
+  t.after(() => kube._setClientsForTest(null));
+  const config = { appRuntime: 'kubernetes', kubernetes: { appGate: 'on', appDomain: 'apps.test', appNamespace: 'apps' } };
   const releaseMachine = f2.framework2Release();
   const delivery = appDelivery({ healCooldownMs: 600000, githubOn: () => true, runtimeMode: 'kubernetes' });
   const governance = governanceProposal({ dataKey: 'synthetic-framework2-test-key' });
@@ -289,7 +301,9 @@ test('framework2-release against the full PostgreSQL schema', { timeout: 240000 
   const switches = (db) => inDb(db, async (c) => (await c.query(
     `SELECT "release", "decl" FROM public."_homeroom_schema" WHERE "kind" = 'switch' ORDER BY "id"`)).rows);
   // A new-framework database's five roles, those of them that exist.
-  const rolesOf = async (name) => (await admin.query(`SELECT rolname FROM pg_roles WHERE rolname = ANY($1::text[]) ORDER BY rolname`,
+  const previewAdmin = PREVIEW_DSN ? new Pool({ connectionString: PREVIEW_DSN }) : admin;
+  if (previewAdmin !== admin) t.after(() => previewAdmin.end());
+  const rolesOf = async (name) => (await (require('../src/services/wasm-previews').isTwinDb(name) ? previewAdmin : admin).query(`SELECT rolname FROM pg_roles WHERE rolname = ANY($1::text[]) ORDER BY rolname`,
     [[`${name}_owner`, ...S.extraRoles(name)]])).rows.map((r) => r.rolname);
   const pageOf = async (a, seqNo) => {
     const { rows: [r] } = await pool.query('SELECT frontend_hash FROM releases WHERE app_id = $1 AND seq = $2', [a.id, seqNo]);
@@ -302,6 +316,9 @@ test('framework2-release against the full PostgreSQL schema', { timeout: 240000 
   await t.test('the first release makes the database, applies the backend and moves the pointer; app-delivery is answered', async () => {
     await deploy(a, SHA('1'));
     const [r1] = await releases(a);
+    const ingress = [...ingresses.values()].find((i) => i.spec.rules[0].host === `${a.slug}.apps.test`);
+    assert.ok(ingress, 'the first production release is reachable on its host');
+    assert.equal(ingress.spec.rules[0].http.paths.find((p) => p.path === '/').backend.service.name, 'usernode-app-gate');
     assert.equal(r1.seq, 1);
     assert.equal(r1.commit_sha, SHA('1'));
     assert.deepEqual([r1.api_version, r1.oldest_api_version], [1, 1]);
@@ -494,6 +511,68 @@ test('framework2-release against the full PostgreSQL schema', { timeout: 240000 
     assert.deepEqual(await rolesOf(twin), [], 'the copy\'s five roles went with it');
     const after = (await pool.query('SELECT release_seq, wasm_twin, staging_url FROM chat_sessions WHERE id = $1', [s.id])).rows[0];
     assert.deepEqual([after.release_seq, after.wasm_twin, after.staging_url], [null, null, null]);
+  });
+
+  await t.test('account deletion erases live and kept personal data, and the clock expires kept tables', async () => {
+    const b = await app();
+    await deploy(b, SHA('1'));
+    const database = prodDb(b);
+    const person = await user();
+    const receipt = crypto.randomBytes(16).toString('hex');
+    await pool.query("INSERT INTO account_deletions (id,user_id,mode) VALUES ($1,$2,'self')", [receipt, person.id]);
+    await inDb(database, async (c) => {
+      await c.query("INSERT INTO public.notes (owner_id,title,note) VALUES ($1,'keep title','old note')", [person.id]);
+      const declarations = (await release.currentRelease(pool, b.id)).declarations;
+      delete declarations.tables.notes.columns.note;
+      declarations.drop = { tables: [], columns: { notes: ['note'] } };
+      await S.applySchema(c, { db: database, declarations, declHash: 'd'.repeat(64), release: 2 });
+    });
+    const service = require('../src/framework2/data-client');
+    const erase = service.erase;
+    service.erase = async (_config, target, statements, userId, declHash) => {
+      assert.equal(target.db, database);
+      assert.equal(declHash, 'd'.repeat(64));
+      if (process.env.TEST_FRAMEWORK2_ERASE_REPLICA) {
+        return erase(_config, target, statements, userId, declHash, { resolve: async () => [process.env.TEST_FRAMEWORK2_ERASE_REPLICA] });
+      }
+      return inDb(database, async (c) => {
+        await c.query('BEGIN');
+        await c.query(`SET LOCAL ROLE "${S.roles(database).fn}"`);
+        for (const { sql } of statements) await c.query(sql, [userId]);
+        await c.query('COMMIT');
+      });
+    };
+    try {
+      const task = { kind: 'app_data', target: String(b.id), deletion_id: receipt };
+      await require('../src/services/account-deletion-cleanup').perform(task, config, pool);
+      await require('../src/services/account-deletion-cleanup').perform(task, config, pool);
+    } finally { service.erase = erase; }
+    const kept = await inDb(database, async (c) => {
+      const [k] = await S.personData.readKept(c);
+      for (const name of [k.name, 'notes']) assert.equal((await c.query(`SELECT 1 FROM public."${name}" WHERE owner_id=$1`, [person.id])).rowCount, 0);
+      await c.query(`UPDATE public."_homeroom_schema" SET detail=jsonb_set(detail,'{until}',to_jsonb(now() - interval '1 second')) WHERE kind='kept'`);
+      return k.name;
+    });
+    const job = require('../src/workflow/clock/services.ts').JOBS.find((j) => j.name === 'framework2-kept-retention');
+    await job.run({ signal: new AbortController().signal }, { pool, config });
+    await inDb(database, async (c) => assert.equal((await c.query('SELECT to_regclass($1) AS kept', ['public.' + kept])).rows[0].kept, null));
+  });
+
+  await t.test('the module sweep retains live functions and frees an unreferenced module', async () => {
+    const runtime = require('../src/services/wasm-runtime');
+    const storeModule = async (label) => {
+      const bytes = Buffer.from(label);
+      const hash = crypto.createHash('sha256').update(bytes).digest('hex');
+      await pool.query(`INSERT INTO wasm_modules (app_id, sha256, bytes, size, used_at)
+        VALUES ($1, $2, $3, $4, now() - interval '2 days')`, [a.id, hash, bytes, bytes.length]);
+      return hash;
+    };
+    const live = await storeModule('live');
+    const retired = await storeModule('retired');
+    await pool.query('UPDATE releases SET module = $2 WHERE app_id = $1 AND seq = (SELECT current_release FROM apps WHERE id = $1)', [a.id, live]);
+    await runtime.sweepModules(pool);
+    assert.deepEqual(await runtime.moduleBytes(pool, live), Buffer.from('live'));
+    assert.equal(await runtime.moduleBytes(pool, retired), null);
   });
 
   await t.test('what the functions build warns of is an event of the release; a release without one has none', async () => {

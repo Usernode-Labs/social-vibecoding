@@ -53,7 +53,10 @@ A create names every required column that has no default.
 - The cursor (`next`, sent back as `cursor`): opaque base64url of the table,
   the order, the last row's sort values and its id; refused for another
   table or order. A timestamp keeps its microseconds (selected again as
-  text). A page after it is one statement; with a nullable sort column it
+  text). A cursor over 2 KiB instead carries the last row's id. The service
+  reads its sort values under the reader's row policies. If the row is gone
+  or no longer visible, it returns 409 with `cursor_stale` so the caller
+  can restart the list. For an inline cursor the page is one statement; with a nullable sort column it
   is two ranges in the list's own order (ascending after a value: values,
   then nulls; descending after a null: nulls, then values) under an outer
   `ORDER BY` and `LIMIT`, each range starting from the index.

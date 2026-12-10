@@ -43,6 +43,8 @@ const MAX_ATTEMPTS = 12;
 //   app_files                          an upload made through the app as them
 //   app_collaborators, app_admins,     they build or run the app; it has been
 //   apps.created_by                    opened as them in its previews and live
+// Framework 2 tables can reference a person before their first visit. Their
+// erasure runs inside the platform, so include those databases as well.
 // Left out on purpose: community membership (joining a project, or being
 // added to the platform's own, never opened the app) and favourites (a pin
 // can be made from Discover without opening it). The platform's own app
@@ -60,7 +62,8 @@ async function touchedAppIds(db, userId) {
         UNION SELECT app_id FROM app_files WHERE user_id = $1
         UNION SELECT app_id FROM app_collaborators WHERE user_id = $1
         UNION SELECT app_id FROM app_admins WHERE user_id = $1
-        UNION SELECT id FROM apps WHERE created_by = $1)
+        UNION SELECT id FROM apps WHERE created_by = $1
+        UNION SELECT id FROM apps WHERE framework = 2)
       ORDER BY a.id`,
     [userId]
   );
@@ -114,9 +117,13 @@ async function requestDeletion(pool, config, task, { fetchImpl = globalThis.fetc
   if (!deletions.length) throw new SettleForReview('receipt_missing');
   const userId = Number(deletions[0].user_id);
   const { rows: apps } = await pool.query(
-    'SELECT id, slug, runtime_kind, runtime_name, self_hosted FROM apps WHERE id = $1', [appId]);
+    'SELECT id, slug, runtime_kind, runtime_name, self_hosted, framework FROM apps WHERE id = $1', [appId]);
   // A deleted app's database was dropped with it (services/app-teardown.js).
   if (!apps.length || apps[0].self_hosted) return { outcome: 'gone' };
+  if (Number(apps[0].framework) === 2) {
+    await require('../framework2/maintenance').erasePerson(pool, config, appId, userId);
+    return { outcome: 'erased' };
+  }
   let target;
   try {
     target = await applicationRuntime.productionTarget(config, pool, apps[0], { write: true, production });

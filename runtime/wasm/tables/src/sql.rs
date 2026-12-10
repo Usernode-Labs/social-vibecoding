@@ -224,6 +224,12 @@ fn cursor_keys(p: &mut Params, keys: &[OrderKey], id_desc: bool, pos: &Position)
     out
 }
 
+/// The exact parameter text for a large cursor, visible under the same row policies as a list.
+pub fn anchor(t: &Table, order: &Order, id: i64) -> Statement {
+    let cols = order.keys.iter().map(|k| format!("{}::text", ident(&k.col))).collect::<Vec<_>>().join(", ");
+    Statement { sql: format!("SELECT {cols} FROM {} WHERE \"id\" = $1::bigint", table_ref(t)), params: vec![Some(id.to_string())] }
+}
+
 /// A page of a list (B4).
 pub fn list(t: &Table, q: &ListQuery, user: Option<i64>) -> Statement {
     let mut p = Params::default();

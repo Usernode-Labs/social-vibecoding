@@ -616,6 +616,28 @@ test('release: between the switch and the contract the serving release keeps wha
   assert.deepEqual(await S.checkWall(f.client, f.db), []);
 });
 
+test('a refused candidate leaves live writes valid and its additions can be retired', async (t) => {
+  const initial = { notes: { read: 'members', write: 'members', columns: { title: { type: 'text' }, note: { type: 'text' } } } };
+  const f = await walled(t, decl({ tables: initial }));
+  if (!f) return;
+  const svc = await service(f);
+  const write = (commit) => svc.as(PERSONAS.member,
+    (c) => c.query("INSERT INTO public.notes(title, note) VALUES ('milk','long')"), { commit });
+  await write(true);
+  const candidate = structuredClone(initial);
+  candidate.notes.unique = [['title']];
+  candidate.notes.columns.note.maxLength = 1;
+  candidate.notes.columns.trial = { type: 'text' };
+  await assert.rejects(S.applySchema(f.client, { db: f.db, declarations: decl({ tables: candidate }), release: 2 }),
+    (err) => err.code === 'validation_failed');
+  await write(true);
+  const next = structuredClone(initial);
+  next.notes.columns.other = { type: 'text' };
+  await S.applySchema(f.client, { db: f.db, declarations: decl({ tables: next }), release: 3 });
+  assert.equal((await f.client.query('SELECT other FROM public.notes')).rowCount, 2);
+  assert.equal(await outcome(f.client.query('SELECT trial FROM public.notes')), '42703');
+});
+
 test('release: an index a concurrent build left invalid is built again; a held lock is waited out', { timeout: 60000 }, async (t) => {
   const v1 = V1();
   const f = await walled(t, v1);
@@ -797,6 +819,8 @@ INSERT INTO public."tags" ("label") SELECT "name" FROM public."lists"`,
     (err) => err.code === 'migration_changed');
   await assert.rejects(S.applySchema(f.client, { db: f.db, declarations: v2b, release: 4, migrations: [file, second, { name: '000_early.sql', sql: 'SELECT 1' }], runStatement }),
     (err) => err.code === 'migration_order' && /rename the new file 000_early.sql so it sorts after 002_more.sql/.test(err.message));
+  await assert.rejects(S.applySchema(f.client, { db: f.db, declarations: v2b, release: 4, migrations: [] }),
+    (err) => err.code === 'migration_changed');
   // The same statement recorded twice is refused by the table itself.
   assert.equal(await outcome(svc.asMig((c) => c.query(DSVC_MIGRATE_PUT, [hashOf(v2), '0', 'x']))), '23505');
   // A migration changes rows, never the schema, and writes no record but its own statement's.
@@ -1018,7 +1042,56 @@ test('db-manager: a new-framework database is made, walled, applied, copied and 
   await dbManager.dropDatabase(db, { strict: true, framework: 2 });
   const { rows } = await admin.query('SELECT rolname FROM pg_catalog.pg_roles WHERE rolname LIKE $1', [`${db}\\_%`]);
   assert.deepEqual(rows, [], 'every role went with it');
-  // In split-role mode the provisioner is no superuser: refused, never made open.
+  // The bounded bootstrap prepares the catalog ACLs. The normal provisioner
+  // then creates, verifies, changes and drops an app without superuser rights.
+  const provisioner = `prov_${db}`;
+  const provisionerPassword = crypto.randomBytes(24).toString('hex');
+  const template = S.wall.templateName(provisioner);
+  const maintenance = `maintenance_${db}`;
+  const staging = `${db}_staging_s1_abcdef`;
+  const savedUser = process.env.DATABASE_PROVISIONER_USER;
+  t.after(async () => {
+    if (savedUser == null) delete process.env.DATABASE_PROVISIONER_USER;
+    else process.env.DATABASE_PROVISIONER_USER = savedUser;
+    const cleanup = await open(MAINTENANCE);
+    try {
+      await dropWalled(cleanup, staging);
+      await dropWalled(cleanup, db);
+      await cleanup.query(`DROP DATABASE IF EXISTS "${template}"`);
+      await cleanup.query(`DROP DATABASE IF EXISTS "${maintenance}"`);
+      await cleanup.query(`DROP ROLE IF EXISTS "${provisioner}"`);
+    } finally { await cleanup.end(); }
+  });
+  await admin.query(`CREATE ROLE "${provisioner}" LOGIN CREATEDB CREATEROLE BYPASSRLS PASSWORD '${provisionerPassword}'`);
+  await admin.query(`ALTER ROLE "${provisioner}" SET createrole_self_grant = 'set,inherit'`);
+  const bootstrap = require('../scripts/bootstrap-database-roles');
+  await admin.query(`CREATE DATABASE "${maintenance}"`);
+  const isolated = await open(maintenance);
+  try { await bootstrap.installAdoption(isolated, { provisioner }, maintenance); } finally { await isolated.end(); }
+  await bootstrap.prepareTemplates(at(maintenance), { provisioner }, [], { framework2: true });
   process.env.DATABASE_ROLE_SPLIT = 'true';
-  await assert.rejects(dbManager.createFramework2Database(`${db}x`), /superuser/);
+  process.env.DATABASE_PROVISIONER_USER = provisioner;
+  process.env.DB_ADMIN_URL = at(maintenance, { user: provisioner, password: provisionerPassword });
+  await dbManager.createFramework2Database(db);
+  await dbManager.applyFramework2Schema(db, { declarations: GROCERY, declHash: hashOf(GROCERY), release: 1 });
+  const check = await open(db);
+  try {
+    assert.deepEqual(await S.checkWall(check, db), []);
+    await check.query("INSERT INTO public.lists(name) VALUES ('shared')");
+    await check.query("INSERT INTO public.items(list, title) VALUES (1, 'item')");
+    await check.query("INSERT INTO public._ops(op, seq, reply) VALUES ('private', 0, 'answer')");
+    await check.query("SELECT setval(pg_get_serial_sequence('public.lists','id'), 9007199254740993)");
+  } finally { await check.end(); }
+  await dbManager.cloneDatabase(db, staging, { framework: 2 });
+  await dbManager.prepareFramework2Copy(staging, { password: crypto.randomBytes(32).toString('hex') });
+  const copy = await open(staging);
+  try {
+    assert.deepEqual(await S.checkWall(copy, staging), []);
+    assert.equal((await copy.query('SELECT title FROM public.items')).rows[0].title, 'item');
+    assert.equal((await copy.query('SELECT count(*)::int AS n FROM public._ops')).rows[0].n, 0);
+    assert.equal((await copy.query("INSERT INTO public.lists(name) VALUES ('another') RETURNING id")).rows[0].id, '9007199254740994');
+    await assert.rejects(copy.query("INSERT INTO public.items(list, title) VALUES (-99, 'missing')"), { code: '23503' });
+  } finally { await copy.end(); }
+  await dbManager.dropDatabase(staging, { strict: true, framework: 2 });
+  await dbManager.dropDatabase(db, { strict: true, framework: 2 });
 });

@@ -394,7 +394,14 @@ fn order(t: &Table, v: Option<&str>) -> Result<Order, ApiError> {
 /// order, and each value must be one of its column's type.
 pub fn encode_cursor(table: &str, order: &Order, values: &[Value], id: i64) -> String {
     let v = serde_json::json!({ "t": table, "o": order.text, "v": values, "id": id });
-    URL_SAFE_NO_PAD.encode(v.to_string())
+    let encoded = URL_SAFE_NO_PAD.encode(v.to_string());
+    // Keep the continuation comfortably inside a normal HTTP request line.
+    // For large keys, resolve the anchor through the reader's own row policy.
+    if encoded.len() <= 2048 {
+        encoded
+    } else {
+        URL_SAFE_NO_PAD.encode(serde_json::json!({ "t": table, "o": order.text, "anchor": id }).to_string())
+    }
 }
 
 fn decode_cursor(t: &Table, order: &Order, s: &str) -> Result<Position, ApiError> {
@@ -406,6 +413,11 @@ fn decode_cursor(t: &Table, order: &Order, s: &str) -> Result<Position, ApiError
     let v: Value = serde_json::from_slice(&bytes).map_err(|_| bad())?;
     if v.get("t").and_then(Value::as_str) != Some(t.name.as_str()) || v.get("o").and_then(Value::as_str) != Some(order.text.as_str()) {
         return Err(bad());
+    }
+    if let Some(anchor) = v.get("anchor") {
+        let id = anchor.as_i64().filter(|i| (1..=values::MAX_SAFE).contains(i)).ok_or_else(bad)?;
+        if order.keys.is_empty() || v.get("v").is_some() || v.get("id").is_some() { return Err(bad()); }
+        return Ok(Position { values: Vec::new(), id });
     }
     let id = v.get("id").and_then(Value::as_i64).filter(|i| (1..=values::MAX_SAFE).contains(i)).ok_or_else(bad)?;
     let vals = v.get("v").and_then(Value::as_array).ok_or_else(bad)?;

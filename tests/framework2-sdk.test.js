@@ -157,6 +157,10 @@ function loadBridge({
 const settle = async (ms = 20) => { for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); await new Promise((r) => setTimeout(r, ms)); };
 
 for (const file of BRIDGES) {
+  test(`${file}: a ten-digit PostgreSQL API version enables the SDK`, () => {
+    assert.equal(loadBridge({ file, meta: '2147483647' }).sandbox.homeroom.apiVersion, 2147483647);
+    assert.equal(loadBridge({ file, meta: '2147483648' }).sandbox.homeroom, undefined);
+  });
   test(`${file}: an older app's page gets none of it`, async () => {
     const env = loadBridge({ file, meta: null });
     assert.equal(env.sandbox.homeroom, undefined);
@@ -330,7 +334,10 @@ test('errors are HomeroomErrors; join_required is announced; a lost write is sen
   const guest = await hr.table('guest').create({ title: 'x' }).catch((e) => e);
   assert.deepEqual([guest.status, guest.code], [401, 'account_required']);
 
-  const made = await hr.table('flaky').create({ title: 'once' });
+  const draft = { title: 'once' };
+  const pending = hr.table('flaky').create(draft);
+  draft.title = 'edited while waiting';
+  const made = await pending;
   assert.equal(made.id, 5);
   const sends = env.calls.filter((c) => c.url.endsWith('/t/flaky'));
   assert.equal(sends.length, 3);

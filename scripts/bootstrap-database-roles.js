@@ -203,19 +203,21 @@ async function extensionPlans(url, platformDb) {
   return [...plans.values()];
 }
 
-async function prepareTemplates(url, roles, plans) {
+async function prepareTemplates(url, roles, plans, { framework2 = false } = {}) {
+  const wall = require('../src/framework2/schema/wall');
   return connected(url, async client => {
     const { rows: available } = await client.query(`SELECT a.name, a.default_version AS version,
       v.superuser AND NOT v.trusted AS admin_only FROM pg_catalog.pg_available_extensions a
       JOIN pg_catalog.pg_available_extension_versions v ON v.name=a.name AND v.version=a.default_version`);
     const catalog = new Map(available.map(row => [row.name, row]));
     const prepared = new Set();
-    for (const plan of plans) {
-      const extensions = plan.map(name => catalog.get(name)).filter(row => row?.admin_only);
-      if (!extensions.length) continue;
-      const name = access.templateName(roles.provisioner, extensions);
+    for (const plan of (framework2 ? [...plans, null] : plans)) {
+      const walled = plan === null;
+      const extensions = (plan || []).map(name => catalog.get(name)).filter(row => row?.admin_only);
+      if (!walled && !extensions.length) continue;
+      const name = walled ? wall.templateName(roles.provisioner) : access.templateName(roles.provisioner, extensions);
       if (prepared.has(name)) continue;
-      const marker = JSON.stringify({ purpose: 'homeroom-extension-template', extensions: extensions.map(({ name, version }) => ({ name, version })) });
+      const marker = JSON.stringify({ purpose: walled ? 'homeroom-framework2-template' : 'homeroom-extension-template', extensions: extensions.map(({ name, version }) => ({ name, version })) });
       const lock = `homeroom-extension-template:${name}`;
       await client.query('SELECT pg_catalog.pg_advisory_lock(pg_catalog.hashtextextended($1, 0))', [lock]);
       try {
@@ -231,6 +233,7 @@ async function prepareTemplates(url, roles, plans) {
           try {
             await client.query(`REVOKE ALL ON DATABASE ${ident(attempt)} FROM PUBLIC`);
             await connected(url, async template => {
+              if (walled) for (const sql of wall.revokeStatements()) await template.query(sql);
               for (const extension of extensions) await template.query(
                 `CREATE EXTENSION IF NOT EXISTS ${ident(extension.name)} WITH SCHEMA public`);
             }, attempt);
@@ -294,7 +297,7 @@ async function bootstrap(env = process.env, onStage = () => {}) {
   onStage('extension inventory');
   const plans = await extensionPlans(primary, database);
   onStage('primary extension templates');
-  const primaryTemplates = await prepareTemplates(primary, roles, plans);
+  const primaryTemplates = await prepareTemplates(primary, roles, plans, { framework2: !!frontend });
   let previewTemplates = 0;
   if (preview) {
     onStage('preview roles');
@@ -307,7 +310,7 @@ async function bootstrap(env = process.env, onStage = () => {}) {
       await client.query(`GRANT CONNECT ON DATABASE ${ident(maintenance)} TO ${ident(roles.web)}, ${ident(roles.provisioner)}`);
     });
     onStage('preview extension templates');
-    previewTemplates = await prepareTemplates(preview, roles, plans);
+    previewTemplates = await prepareTemplates(preview, roles, plans, { framework2: !!frontend });
   }
   return { roles: frontend ? 5 : 4, primaryTemplates, previewTemplates };
 }
