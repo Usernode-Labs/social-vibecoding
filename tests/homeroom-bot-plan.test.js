@@ -795,6 +795,10 @@ test('B6: a first version\'s plan, end to end, against the full PostgreSQL schem
   // still, ringing nothing. 14 Nov 2026: Main Chat is gone; a first version's
   // card and its plan are in the project's first-version thread, together.
   await t.test('Build it is answered in the first version\'s thread: the card moves under the plan, silently', async () => {
+    // Earlier subtests append the request's BuildOwed events without waiting
+    // for them; applied late, they re-derive the request and retire a
+    // build_plan card opened after them, so let them land before this one.
+    await requestSettled();
     const activity = require('../src/services/homeroom-bot-activity');
     const requester = await dm.requesterOf(pool, app.id, 1);
     // Its card, from when it was queued (or the one an earlier Build it moved).
@@ -814,8 +818,15 @@ test('B6: a first version\'s plan, end to end, against the full PostgreSQL schem
     assert.equal(cardRow.root, planRow.root, 'with its card');
 
     const tapped = await mayor.decideOfferTap(pool, {}, { deps: { replies: tapsNow(pool) }, user: maya, actionId: plan.meta.actionId, choice: 'build' });
-    assert.equal(tapped.ok, true);
-    const under = await activity.requestCard(pool, { userId: maya.id, appId: app.id, issueNumber: 1 });
+    // Whole result, so a refusal says why it was refused and not just "false".
+    assert.deepEqual([tapped.ok, tapped.status, tapped.code], [true, undefined, undefined]);
+    // The tap's goAhead appends its own BuildOwed; wait for it to be applied
+    // before reading where the card has moved to.
+    await requestSettled();
+    const under = await waitFor(async () => {
+      const card = await activity.requestCard(pool, { userId: maya.id, appId: app.id, issueNumber: 1 });
+      return card && card.messageId > Number(plan.id) ? card : null;
+    }, { label: 'the request\'s card to move under the plan', timeoutMs: 30000, everyMs: 25 });
     assert.ok(under.messageId > Number(plan.id), 'the card moved under the plan');
     const { rows: rang } = await pool.query('SELECT 1 FROM notifications WHERE conversation_message_id = $1', [under.messageId]);
     assert.equal(rang.length, 0, 'and rings nothing');
