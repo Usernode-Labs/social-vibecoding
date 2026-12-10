@@ -32,6 +32,21 @@ import {
 type AppRecord = Record<string, any>;
 
 /**
+ * THE PLATFORM'S OWN MARK (#7645). A project's stored icon is drawn with a
+ * 12px corner on a 28px box and, on the desktop bar, on a small white face,
+ * so Homeroom's own tile read as a round badge sitting on a white square
+ * while the sidebar's icons are rounded squares. The platform is not a
+ * project with artwork of its own: its mark is the brand's, the same drawing
+ * ../header/platform-mark.tsx draws. The two tiles that show a project's
+ * icon in the header and on the Workshop's head (`header-title.tsx`,
+ * ../dev-board/workshop/workshop-head.tsx) draw this instead when the
+ * project is the platform's own, and app.css drops the face and clips it to
+ * the tile's corner so it reads as the square the sidebar draws. Never keyed
+ * on a name: a project merely called Homeroom keeps its own icon.
+ */
+export const PLATFORM_MARK_SRC = '/brand/homeroom-mark.png';
+
+/**
  * An image icon, with the app's initial under it until the image has drawn
  * (polish board #11, 19 Oct 2026). On a first visit every tile on Discover was
  * an empty white square for a frame or more while its picture loaded; the
@@ -133,7 +148,7 @@ function openApp(event: MouseEvent | KeyboardEvent, slug: string, onOpen?: (slug
  * as the plain box it was.
  */
 export function AppIconLink({
-  slug, name, nested = false, onOpen, className, children, id, 'data-icon': dataIcon,
+  slug, name, nested = false, onOpen, className, children, id, 'data-icon': dataIcon, platformMark = false,
 }: {
   slug: string | null | undefined;
   name: string | null | undefined;
@@ -144,10 +159,18 @@ export function AppIconLink({
   children: ReactNode;
   id?: string;
   'data-icon'?: string;
+  /**
+   * The platform's own mark, which is its own tile: app.css drops the tile's
+   * face and hairline and clips the picture to the tile's corner (#7645).
+   * Only the platform's own project sets it, never a project merely named
+   * Homeroom — the caller decides from the record, not the name.
+   */
+  platformMark?: boolean;
 }): ReactNode {
   const t = useMessages('discover');
+  const platform = platformMark ? { 'data-platform-mark': '' } : null;
   if (!slug) {
-    return <span id={id} data-icon={dataIcon} className={className} aria-hidden="true">{children}</span>;
+    return <span id={id} data-icon={dataIcon} className={className} aria-hidden="true" {...platform}>{children}</span>;
   }
   const label = t('discover:card.openApp', { app: name || slug });
   const cls = `${className || ''} app-icon-link cursor-pointer`;
@@ -164,6 +187,7 @@ export function AppIconLink({
         className={cls}
         onClick={(event) => openApp(event, slug, onOpen)}
         onKeyDown={(event) => { if (event.key === 'Enter') openApp(event, slug, onOpen); }}
+        {...platform}
       >
         {children}
       </span>
@@ -179,6 +203,7 @@ export function AppIconLink({
       data-app-icon-link={slug}
       className={cls}
       onClick={(event) => openApp(event, slug, onOpen)}
+      {...platform}
     >
       {children}
     </a>
