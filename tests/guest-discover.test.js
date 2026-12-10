@@ -230,10 +230,10 @@ test('a card says who it is and this week in words: its icon, its name over the 
   const html = renderComponent(DISCOVER, 'GuestDiscover', discoverProps({ apps: FACT_APPS.map((a, i) => ({ ...a, featured: i === 0, featured_order: 1 })) }));
   const busy = itemOf(html, 'busy');
   // Featured's card is More apps' own (9 Dec 2026; a card of its own in a
-  // sideways row before): the landing's community card, a More apps card's
-  // size on a phone, its name the one link and its week in words at its
-  // foot, a green dot before what went live (#7646).
-  assert.match(busy, /<article data-guest-featured="busy" data-cm-lift=""/);
+  // sideways row before): the landing's community card, at the first row's
+  // larger size on a phone, its name the one link and its week in words at
+  // its foot, a green dot before what went live (#7646).
+  assert.match(busy, /<article data-guest-featured="busy" data-guest-lead="" data-cm-size="lead" data-cm-lift=""/);
   assert.match(busy, /<a href="\/app\/busy" [^>]*class="cm-card-name[^"]*">Busy<\/a>/);
   assert.match(busy, /<span class="cm-card-week" data-cm-week=""><span class="cm-week-in"><span>43 active<\/span><span class="cm-week-live" data-cm-live-dot=""><span class="cm-week-dot" aria-hidden="true"><\/span>6 changes live this week<\/span><\/span><\/span>/);
   assert.doesNotMatch(html, /home-h-fcard|home-h-fname|data-home-h-live/, 'no second kind of card');
@@ -255,21 +255,21 @@ test('a card says who it is and this week in words: its icon, its name over the 
 test('Featured is rows on the page, its first row larger, More apps a grid of the landing\'s cards eight to a page, with no Build a new app row (#7528)', () => {
   const html = renderComponent(DISCOVER, 'GuestDiscover', discoverProps());
   // A render with no window draws the phone (#7646): every featured app is
-  // one sideways row of equal cards, a More apps card each, none larger,
-  // scrolled by finger and fading where more are hidden. The probe stays,
-  // for useLeadCount. From 640px the first row is larger, the rest in the
-  // card grid under it (9 Dec 2026).
+  // one sideways row of equal cards, each at the first row's larger lead
+  // size, scrolled by finger and fading where more are hidden. The probe
+  // stays, for useLeadCount. From 640px the first row is larger, the rest in
+  // the card grid under it (9 Dec 2026).
   const featured = html.slice(html.indexOf('data-home-h-featured=""'), html.indexOf('class="home-h-split'));
-  assert.match(featured, /<h3 id="([^"]+)" class="home-h-cap">Featured<\/h3><ul class="cm-grid home-h-grid" data-cm-grid="join" data-cm-probe="" aria-hidden="true"><\/ul><ul class="cm-grid home-h-grid home-h-strip" aria-labelledby="\1" data-cm-grid="join" data-home-h-strip="">/);
-  assert.deepEqual([...featured.matchAll(/<article data-guest-featured="([^"]+)"( data-guest-lead="")?/g)].map((m) => [m[1], !!m[2]]),
-    [['todo-list', false], ['game-corner', false]], 'one row, every card the same size');
-  assert.doesNotMatch(featured, /data-guest-lead|data-home-join-featured-rest/, 'no larger first card, nothing in a grid under it');
+  assert.match(featured, /<h3 id="([^"]+)" class="home-h-cap">Featured<\/h3><ul class="cm-grid home-h-grid" data-cm-grid="join" data-cm-probe="" aria-hidden="true"><\/ul><ul class="cm-grid home-h-grid home-h-strip" aria-labelledby="\1" data-cm-grid="lead" data-home-h-strip="">/);
+  assert.deepEqual([...featured.matchAll(/<article data-guest-featured="([^"]+)"( data-guest-lead="")?( data-cm-size="lead")?/g)].map((m) => [m[1], !!m[2], !!m[3]]),
+    [['todo-list', true, true], ['game-corner', true, true]], 'one row, every card the larger size');
+  assert.doesNotMatch(featured, /data-home-join-featured-rest/, 'nothing in a grid under it');
   assert.doesNotMatch(html, /scrollBy|home-h-arrow|home-h-rail|data-home-h-prev|data-home-h-next/, 'no arrows on the row');
   const open = read('frontend/src/features/home/open-apps.tsx');
   assert.match(open, /const roomy = useMinWidth\(640\);/, 'the phone row under 640px');
   assert.match(open, /const lead = featured\.slice\(0, leadCount\);/, 'from 640px as many in the first row as useLeadCount reads off the grid');
   const css = read('public/css/app.css');
-  assert.match(css, /\.home-h-grid\.home-h-strip \{[^}]*grid-auto-flow: column;[^}]*grid-auto-columns: calc\(\(100% - 12px\) \/ 2\);[^}]*overflow-x: auto;/);
+  assert.match(css, /\.home-h-grid\.home-h-strip \{[^}]*grid-auto-flow: column;[^}]*grid-auto-columns: 100%;[^}]*overflow-x: auto;/);
   assert.match(css, /\.cm-week-dot \{[^}]*background: var\(--state-ok\);/);
   assert.doesNotMatch(css, /\.home-h-(?:rail|arrows?|fcard|fname)\b/);
   // The count and the sort are on More apps' head, the list they are about.

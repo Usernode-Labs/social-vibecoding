@@ -12321,8 +12321,10 @@ html:root .wip-head-more:active > .wip-fold-pill { box-shadow: none; transform: 
 }
 .cm-card[data-cm-size="lead"] .cm-card-body[data-cm-bare] .cm-card-id { padding-top: 14px; }
 /* A PHONE (under 640px): two cards to a row, 12px apart, each a size down
-   (the icon 44px, 11px over the picture's edge, the name 14px); Featured's
-   first card the whole width, its icon 60px. */
+   (the icon 44px, 11px over the picture's edge, the name 14px); a lead card
+   is a size up instead (the icon 60px), and Featured's phone strip draws
+   every card that way, one to the row's width (open-apps.tsx's
+   .home-h-strip). */
 @media (max-width: 639.98px) {
   .cm-grid:is([data-cm-grid="join"], [data-cm-grid="lead"]) { gap: 12px; }
   .cm-grid[data-cm-grid="lead"] + .cm-grid { margin-top: 12px; }
@@ -36783,16 +36785,16 @@ html:root #home-screen #home-new-project-top {
    (features/communities/card.tsx useLeadCount sets --cm-lead-cols; the card
    grid's own "lead" rules size it), the rest in the card grid under it, in
    More apps' own card (.home-h-grid, below). UNDER 640px IT IS ONE SIDEWAYS
-   ROW (#7646): every featured app a More apps card's size, two across the
-   row and the third showing past its fading edge, scrolled by finger. The
-   fade is features/home/open-apps.tsx's useRailFade, a mask over this same
-   box. */
+   ROW (#7646): every featured app at that first row's larger size, one to
+   the row's width with the next past its fading edge, scrolled by finger.
+   The fade is features/home/open-apps.tsx's useRailFade, a mask over this
+   same box. */
 .home-h-featured { padding-top: 6px; }
 .home-h-featured > .home-h-cap { padding-bottom: 10px; }
 .home-h-grid.home-h-strip {
   grid-template-columns: none;
   grid-auto-flow: column;
-  grid-auto-columns: calc((100% - 12px) / 2);
+  grid-auto-columns: 100%;
   gap: 12px;
   overflow-x: auto;
   scroll-snap-type: x mandatory;

@@ -17,8 +17,8 @@
  *     every one of them in view at once (9 Dec 2026): its first row LARGER
  *     (../communities/card.tsx useLeadCount: three on a laptop) and the
  *     rest in the card grid under it. On a phone it is one sideways row of
- *     cards all the size of a More apps card, scrolled by finger, its edge
- *     fading where more are hidden (#7646).
+ *     cards all at that first row's larger size, scrolled by finger, its
+ *     edge fading where more are hidden (#7646).
  *     A featured app is drawn with the card More apps uses, so its picture
  *     runs to the card's edge with its icon standing on it, its foot says
  *     its week in words, and its preview loop plays over the picture. One
@@ -235,8 +235,9 @@ export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kind
   // Featured's first row is larger: as many as useLeadCount reads off an
   // empty grid of the rest's kind (`probe`).
   const [probe, setProbe] = useState<HTMLUListElement | null>(null);
-  // Under 640px every featured app is one of a sideways row; from 640px the
-  // first row is larger (`leadCount`). Unknown width (a prerender) is the phone.
+  // Under 640px every featured app is one of a sideways row, each at the
+  // first row's larger size; from 640px the first row is larger (`leadCount`).
+  // Unknown width (a prerender) is the phone.
   const roomy = useMinWidth(640);
   const leadCount = useLeadCount(probe);
   // The row mounts once the directory has loaded (Featured is empty until
@@ -414,7 +415,7 @@ export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kind
               ref={setStripEl}
               className="cm-grid home-h-grid home-h-strip"
               aria-labelledby={featuredId}
-              data-cm-grid="join"
+              data-cm-grid="lead"
               data-home-h-strip=""
               data-fade-start={stripFade.edges.start ? '' : undefined}
               data-fade-end={stripFade.edges.end ? '' : undefined}
@@ -422,7 +423,7 @@ export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kind
             >
               {featured.map((app, i) => (
                 <li key={app.slug} className="home-h-gitem">
-                  <Card app={app} eager={i < 2} featured />
+                  <Card app={app} eager={i < 2} featured lead />
                 </li>
               ))}
             </ul>
