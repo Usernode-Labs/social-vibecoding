@@ -2810,6 +2810,7 @@ export function DevWorkshop(): ReactNode {
                 name={projectName}
                 iconUrl={own ? app.iconUrl : null}
                 iconEmoji={own ? app.iconEmoji : null}
+                platform={!!actions.selfHosted}
                 onHub={() => upTab('status')}
               />
             ) : null}

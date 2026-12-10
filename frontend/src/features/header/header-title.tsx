@@ -98,7 +98,7 @@ import { useStoreState } from '../../lib/use-store-state';
 import { headerTitleStore } from './header-title-store.js';
 import { improveStore } from '../improve/improve-store.js';
 import { navStore, TAB_FOR_SCREEN } from '../nav/nav-store.js';
-import { AppIconContent, AppIconLink, appIconKind } from '../apps/app-card-view';
+import { AppIconContent, AppIconLink, PLATFORM_MARK_SRC, appIconKind } from '../apps/app-card-view';
 import { useDevViewMode } from '../dev-board/view-mode-store';
 import { communityScopeStore, toggleSwitcher } from '../workshop/community-scope';
 import { HeaderPlaceName } from '../dev-board/workshop/place-bar';
@@ -136,9 +136,13 @@ export function HeaderTitle({ titleRef }: { titleRef: RefObject<HTMLDivElement |
   // The app's own artwork, in the shape ../apps/app-card-view expects. The
   // improve store spells these camelCase because it is a store; the icon walk
   // is shared with the launcher and the browse list and reads the record's
-  // own snake_case columns, so this is the one place the two meet.
+  // own snake_case columns, so this is the one place the two meet. On the
+  // platform's own project the record carries the brand mark instead of a
+  // stored icon (PLATFORM_MARK_SRC above).
   const inApp = screen === 'app-view';
-  const record = { icon_url: iconUrl, icon_emoji: iconEmoji, name: name || text };
+  const record = selfHosted
+    ? { icon_url: PLATFORM_MARK_SRC, icon_emoji: null, name: name || text }
+    : { icon_url: iconUrl, icon_emoji: iconEmoji, name: name || text };
   // The app's Workshop: the Dev half's board route in its Workshop layout.
   // Its Kanban layout and the general chat have no scope panel,
   // so the strip is left alone there.
@@ -184,6 +188,7 @@ export function HeaderTitle({ titleRef }: { titleRef: RefObject<HTMLDivElement |
       slug={slug}
       name={name || text}
       data-icon={appIconKind(record)}
+      platformMark={selfHosted}
       className="app-icon-tile pointer-events-auto shrink-0 w-7 h-7 rounded-lg overflow-hidden
                  flex items-center justify-center text-sm font-bold"
     >

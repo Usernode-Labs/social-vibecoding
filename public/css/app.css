@@ -33959,6 +33959,26 @@ html:root #platform-header:has(> .nav-drawer-untint) .nav-drawer-title-page { fo
   }
 }
 
+/* ── THE PLATFORM'S OWN MARK IS ITS OWN TILE (#7645) ── Homeroom's own project shows the brand mark, not an
+   uploaded icon: a rounded square with its own corners. The stored icon was drawn with a 12px image corner on a
+   28px box (nearly a circle) and, on the desktop bar, on a white face with a hairline, so its tile read as a round
+   badge inside a white square while the sidebar's icons are rounded squares. These tiles clip the mark to the
+   tile's own corner and drop the face, hairline and any shadow; sizes and corners stay exactly as they were. Only
+   the two tiles that draw the platform's project icon carry `data-platform-mark` (header-title.tsx,
+   workshop-head.tsx); every other project's stored artwork is untouched. The dark-mode outline at `.dark
+   .app-icon-tile` still rings the mark, so it stays visible on dark grounds. */
+.app-icon-tile[data-platform-mark] {
+  background-color: transparent;
+  border-width: 0;
+  box-shadow: none;
+}
+.app-icon-tile[data-platform-mark] > img { border-radius: inherit; }
+/* The desktop bar's own tile face (above) is more specific than the rule above, so the bar's tile says it again. */
+html:root #platform-header #header-app-tile[data-platform-mark] {
+  background-color: transparent;
+  box-shadow: none;
+}
+
 /* ── THE DESKTOP BAR'S SUGGEST ── a secondary action: the sky tint, its words in the sky ink, no edge. */
 html:root #platform-header #header-in-app-suggest {
   border-color: transparent;

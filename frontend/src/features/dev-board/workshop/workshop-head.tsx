@@ -43,7 +43,7 @@ import { ArrowLeftIcon, ChevronDownIcon } from '@/components/ui/icons';
 
 import { useMessages } from '../../../lib/i18n/react';
 import { useStoreState } from '../../../lib/use-store-state';
-import { AppIconContent, appIconKind } from '../../apps/app-card-view';
+import { AppIconContent, PLATFORM_MARK_SRC, appIconKind } from '../../apps/app-card-view';
 import { communityScopeStore, toggleSwitcher } from '../../workshop/community-scope';
 import { HeroActive, audienceLine, useCachedCommunity } from './community-card';
 
@@ -77,23 +77,36 @@ export function ListHeadHero({ tile, title, meta = null, end = null }: {
   );
 }
 
-export function WorkshopHeadHero({ slug, name, iconUrl, iconEmoji, onHub }: {
+export function WorkshopHeadHero({ slug, name, iconUrl, iconEmoji, onHub, platform = false }: {
   slug: string;
   name: string;
   iconUrl?: string | null;
   iconEmoji?: string | null;
   /** The way up to the hub, at the end of this line (10 Dec 2026). */
   onHub?: () => void;
+  /**
+   * The project is the platform's own (#7645): its tile draws the brand mark
+   * edge to edge rather than a stored icon on a face, as the top bar's does
+   * (../../apps/app-card-view.tsx, PLATFORM_MARK_SRC).
+   */
+  platform?: boolean;
 }): ReactNode {
   const t = useMessages('project');
   const community = useCachedCommunity(slug);
   const { switcher } = useStoreState(communityScopeStore);
-  const app = { slug, name, icon_url: iconUrl || null, icon_emoji: iconEmoji || null };
+  const app = platform
+    ? { slug, name, icon_url: PLATFORM_MARK_SRC, icon_emoji: null }
+    : { slug, name, icon_url: iconUrl || null, icon_emoji: iconEmoji || null };
   const label = t('project:boardList.switch.label', { project: name });
   return (
     <ListHeadHero
       tile={(
-        <span className="app-icon-tile dev-ws-headhero-tile" data-icon={appIconKind(app)} aria-hidden="true">
+        <span
+          className="app-icon-tile dev-ws-headhero-tile"
+          data-icon={appIconKind(app)}
+          {...(platform ? { 'data-platform-mark': '' } : null)}
+          aria-hidden="true"
+        >
           <AppIconContent app={app} />
         </span>
       )}
