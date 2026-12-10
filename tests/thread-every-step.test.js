@@ -214,7 +214,9 @@ test('the plan card: the request and its plan, with the buttons the plan allows'
   assert.match(open, /<div class="bot-plan-offer" data-bot-plan-offer="" data-plan-state="open">/);
   assert.match(open, /<p class="bot-plan-eyebrow">Here is what I would build<\/p>/);
   assert.match(open, /<p class="bot-plan-title" data-plan-offer-title="">Night theme<\/p>/);
-  assert.match(open, /<span data-plan-offer-project="">Sample Garden<\/span><button type="button" data-plan-offer="wrong" class="bot-plan-wrong">Wrong project<\/button>/);
+  assert.ok(open.includes(`<span data-plan-offer-project="">Sample Garden</span><button type="button" data-plan-offer="wrong" class="bot-plan-wrong">${message('messages:planOffer.changeProject')}</button>`),
+    'a project the bot picked can be changed, beside its name');
+  assert.equal(message('messages:planOffer.changeProject'), 'Change project');
   assert.match(open, /data-plan-offer-details="">[\s\S]*A dark look for the whole app\./);
   assert.match(open, /<ol class="bot-plan-steps" data-plan-offer-steps=""><li><span class="bot-plan-n" aria-hidden="true">1<\/span><span class="bot-plan-step">Add a Night theme switch to Settings<\/span><\/li>/);
   assert.deepEqual([...open.matchAll(/data-plan-offer="([a-z]+)"/g)].map((m) => m[1]), ['wrong', 'build', 'change', 'post', 'editor']);
@@ -228,6 +230,25 @@ test('the plan card: the request and its plan, with the buttons the plan allows'
   assert.doesNotMatch(noEditor, /data-plan-offer="editor"/);
   assert.doesNotMatch(noEditor, /data-plan-offer-steps/);
   assert.ok(noEditor.includes(`<span data-plan-offer-project="">${message('messages:planOffer.projectGuess', { project: 'Sample Garden' })}</span>`));
+
+  // 10 Dec 2026: the project the thread is about, which they chose, is not
+  // the bot's to change: no link. The bot's guess always has one.
+  const chosen = card({ planOffer: { ...PLAN_OFFER, chosen: true } });
+  assert.ok(chosen.includes('<span data-plan-offer-project="">Sample Garden</span></p>'), 'the name stands alone');
+  assert.doesNotMatch(chosen, /data-plan-offer="wrong"/);
+  assert.doesNotMatch(chosen, /Wrong project|Change project/);
+  const guessed = card({ planOffer: { ...PLAN_OFFER, guess: true, chosen: true } });
+  assert.ok(guessed.includes(`data-plan-offer="wrong" class="bot-plan-wrong">${message('messages:planOffer.changeProject')}</button>`));
+  assert.doesNotMatch(card({ planOffer: PLAN_OFFER, status: 'closed', outcome: { state: 'posted', issueNumber: 12, text: 'Posted.' } }), /data-plan-offer="wrong"/,
+    'a settled card offers no change');
+  const { offersProjectChange } = loadTsx(PLAN);
+  assert.equal(offersProjectChange({}), true, 'a card from before `chosen` keeps it');
+  assert.equal(offersProjectChange({ guess: true }), true);
+  assert.equal(offersProjectChange({ chosen: true }), false);
+  assert.equal(offersProjectChange({ chosen: true, guess: true }), true);
+  // What the tap says as theirs reads as a request, not a complaint.
+  assert.equal(message('messages:planOffer.changeProjectWords'), 'Put it on another project');
+  assert.match(read(PLAN), /label: t\('messages:planOffer\.changeProjectWords'\), style: 'secondary', type: 'prompt', quote: true/);
 
   // A project the reader has not joined: two answers and Not now.
   const join = card({ planOffer: { ...PLAN_OFFER, join: true } });
@@ -275,6 +296,10 @@ test('the client reads the plan, the pressed mark, the new outcomes and Nudge fr
   const api = loadTsx(`${DIR}/api.ts`);
   assert.deepEqual(plain(api.normalizePlanOffer({ title: ' Night theme ', steps: ['One', '', 7, 'Two'], join: 1, editor: true, guess: false, extra: 'x' })),
     { title: 'Night theme', steps: ['One', 'Two'], editor: true });
+  assert.deepEqual(plain(api.normalizePlanOffer({ title: 'Night theme', chosen: true })), { title: 'Night theme', chosen: true });
+  assert.deepEqual(plain(api.normalizePlanOffer({ title: 'Night theme', chosen: true, guess: true })), { title: 'Night theme', guess: true },
+    'a guess is never the thread\'s own project');
+  assert.deepEqual(plain(api.normalizePlanOffer({ title: 'Night theme', chosen: 'yes' })), { title: 'Night theme' });
   assert.equal(api.normalizePlanOffer({ steps: ['One'] }), null, 'a plan has a title');
   assert.equal(api.normalizePlanOffer('Night theme'), null);
   assert.deepEqual(plain(api.normalizePressed({ button: 'build', by: 'words', at: 'x' })), { button: 'build', by: 'words' });

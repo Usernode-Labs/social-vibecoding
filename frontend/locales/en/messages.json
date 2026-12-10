@@ -7271,13 +7271,13 @@
     "text": "{{project}} (my guess)",
     "description": "On the plan card Homeroom bot sends in a private thread: what it would build for a request, with buttons to go ahead. The line naming the project the request would go to, when Homeroom bot guessed which project is meant. {{project}} is the project's name. \"my\" is Homeroom bot's."
   },
-  "planOffer.wrongProject": {
-    "text": "Wrong project",
-    "description": "On the plan card Homeroom bot sends in a private thread: what it would build for a request, with buttons to go ahead. A small link beside the project's name: the person says the request belongs to another project, and Homeroom bot asks which."
+  "planOffer.changeProject": {
+    "text": "Change project",
+    "description": "On the plan card Homeroom bot sends in a private thread: what it would build for a request, with buttons to go ahead. A small link beside the project's name, shown only when Homeroom bot picked the project (its guess, or a thread about no project): the person asks to put the request on another project, and Homeroom bot asks which. A verb: change which project it is for."
   },
-  "planOffer.wrongProjectWords": {
-    "text": "Wrong project",
-    "description": "The words sent as the person's own message in the thread when they tap Wrong project on Homeroom bot's plan card. Homeroom bot reads them and asks which project is meant."
+  "planOffer.changeProjectWords": {
+    "text": "Put it on another project",
+    "description": "The words sent as the person's own message in the thread, quoting the plan card, when they tap Change project on Homeroom bot's plan card. Homeroom bot reads them and asks which project it is for."
   },
   "planOffer.build": {
     "text": "Build it",
