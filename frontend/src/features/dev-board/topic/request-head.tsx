@@ -885,6 +885,8 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
     changes: layout.changes,
     tally: leadParts ? leadParts.tally : null,
     myVote: leadParts?.mine || (r.standing as { myVote?: 'yes' | 'no' | null } | null | undefined)?.myVote || null,
+    // Homeroom bot's try, the fact of a working state from the second on.
+    attempt: track ? track.try : null,
     // The page's own sentence for who is on it, where no row speaks for it.
     own: r.status.words ? null : r.status.lead || null,
     viewer: { signedIn: viewer.signedIn, member: viewer.member },

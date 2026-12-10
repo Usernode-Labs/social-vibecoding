@@ -114,6 +114,11 @@ test('its words: the row\'s own stage words, a short fact, and one sentence', ()
   assert.deepEqual(vote.sentence, { id: 'project:topic.rail.note.vote' });
   assert.deepEqual(view({ row: row('up_for_vote'), myVote: 'yes' }).sentence, { id: 'project:topic.status.note.youApproved' });
   assert.deepEqual(view({ row: row('up_for_vote'), myVote: 'no' }).sentence, { id: 'project:topic.status.note.youAskedChanges' });
+  // Homeroom bot's try, from the second on, while it works; never once it is settled.
+  assert.deepEqual(view({ row: row('building'), attempt: 2 }).fact, { id: 'messages:bot.track.try', values: { number: '2' } });
+  assert.equal(view({ row: row('building'), attempt: 1 }).fact, null, 'the first try says nothing');
+  assert.equal(view({ row: row('live'), attempt: 2 }).fact, null, 'a settled state says no try');
+  assert.equal(message('messages:bot.track.try', { number: '2' }), 'Try 2');
   // How many tests failed.
   assert.deepEqual(view({ row: row('checking', { line: { code: 'checks_failing', failing: 2 } }) }).fact, { id: 'core:work.line.checksFailingCount', values: { count: 2 } });
   // The four states the timeline never explained have sentences of their own.
@@ -157,8 +162,9 @@ test('the buttons: the one expected of a member first and filled, the rest secon
   assert.deepEqual(at(row('checking', { line: { code: 'shots' } })), ['seeChecks', 'tryIt']);
   assert.deepEqual(at(row('checking', { line: { code: 'fixing_check' } })), ['seeFailed']);
   assert.deepEqual(at(row('checking', { line: { code: 'checks_failing' } })), ['*fix', 'seeFailed']);
-  assert.deepEqual(at(row('up_for_vote')), ['*approve', 'tryIt', 'askChanges']);
-  assert.deepEqual(at(row('up_for_vote'), { myVote: 'yes' }), ['tryIt', 'takeBack'], 'once they voted, nothing is expected of them');
+  assert.deepEqual(at(row('up_for_vote')), ['*approve', 'tryIt', 'askChanges', 'readPlan']);
+  assert.deepEqual(at(row('up_for_vote'), { myVote: 'yes' }), ['tryIt', 'takeBack', 'readPlan'], 'once they voted, nothing is expected of them');
+  assert.deepEqual(ids(view({ row: row('up_for_vote'), can: { readPlan: true } })), ['readPlan'], 'a row up for a vote before its thread shows the change still offers the plan');
   assert.deepEqual(at(row('going_live', { line: { code: 'github_checks' }, words: { stage: { id: 'core:work.stage.approved' } } })), ['tryIt', 'openChange']);
   assert.deepEqual(at(row('going_live', { line: { code: 'github_stuck' } })), ['*seeMerge', 'openChange']);
   assert.deepEqual(at(row('live')), ['*openApp']);
@@ -176,12 +182,12 @@ test('who is looking: a non-member gets Join in place of what takes part, a sign
   const outsider = { signedIn: true, member: false };
   const as = (r, viewer, can = all) => ids(model.statusView({ kind: 'request', row: r, viewer, can }));
   assert.deepEqual(as(row('waiting_for_you', { why: 'plan' }), outsider), ['*join', 'readPlan'], 'Join is the one thing expected of them');
-  assert.deepEqual(as(row('up_for_vote'), outsider), ['*join', 'tryIt']);
+  assert.deepEqual(as(row('up_for_vote'), outsider), ['*join', 'tryIt', 'readPlan']);
   assert.deepEqual(as(row('waiting_for_you', { why: 'question' }), outsider), ['*join', 'readQuestion', 'readPlan']);
   assert.deepEqual(as(row('checking', { line: { code: 'shots' } }), outsider, { join: true, tryIt: true, seeChecks: true }), ['seeChecks', 'tryIt'], 'nothing to take part in: no Join');
   assert.deepEqual(as(row('waiting_for_you', { why: 'plan' }), outsider, { readPlan: true, build: true }), ['readPlan'], 'a viewer who cannot join (a view-only page) keeps what reads');
   assert.deepEqual(as(row('up_for_vote'), { signedIn: false, member: null }), [], 'a signed-out visitor sees the card alone');
-  assert.deepEqual(as(row('up_for_vote'), { signedIn: true, member: null }), ['*approve', 'tryIt', 'askChanges'], 'membership not known yet: nothing is held back');
+  assert.deepEqual(as(row('up_for_vote'), { signedIn: true, member: null }), ['*approve', 'tryIt', 'askChanges', 'readPlan'], 'membership not known yet: nothing is held back');
   assert.equal(model.takesPart('approve'), true);
   assert.equal(model.takesPart('readPlan'), false);
   assert.equal(model.takesPart('openApp'), false);
@@ -217,6 +223,10 @@ test('the shortcut in the head: only while something is expected and the card is
   assert.match(src, /typeof IntersectionObserver !== 'function'\) return undefined;/, 'no observer, no shortcut');
   assert.match(src, /const into = target === 'vote' \? node : \(node\.closest<HTMLElement>\('#gc-thread-status'\) \|\| node\);\s+into\.scrollIntoView\?\.\(/, 'the card\'s host, whose foot clears the reply box');
   assert.match(src, /node\.focus\?\.\(\{ preventScroll: true \}\);/, 'it moves focus to the button it brings into view');
+  // 10 Dec 2026: Approve is the vote picker's own button in a box-less
+  // `contents` wrapper, which an observer never sees: with the wrapper
+  // watched, the shortcut showed over a card that was on screen.
+  assert.match(src, /marked\?\.classList\.contains\('contents'\)\s*\?\s*marked\.querySelector<HTMLElement>\('button, a\[href\]'\)/, 'the button inside a drawn button\'s wrapper is what is watched and focused');
   assert.doesNotMatch(src.slice(src.indexOf('export function StatusShortcut')), /\.run\?\.|call\(/, 'it does not act');
 });
 

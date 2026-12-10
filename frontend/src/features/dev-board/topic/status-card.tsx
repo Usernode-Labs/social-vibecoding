@@ -172,7 +172,13 @@ function pageOf(node: Element | null): { page: HTMLElement; scroller: HTMLElemen
 /** The card's main button (else the card), and the vote panel's vote button, on one page. */
 function targetsOf(page: HTMLElement): { card: HTMLElement | null; vote: HTMLElement | null } {
   const card = page.querySelector<HTMLElement>('#gc-thread-status .dev-status-card');
-  const primary = card?.querySelector<HTMLElement>('[data-status-primary]') || null;
+  const marked = card?.querySelector<HTMLElement>('[data-status-primary]') || null;
+  // A button drawn by its own owner (the vote picker's Approve) sits in a
+  // box-less `contents` wrapper, which an observer never sees and focus
+  // cannot land on: the button inside it is what is watched and focused.
+  const primary = marked?.classList.contains('contents')
+    ? marked.querySelector<HTMLElement>('button, a[href]') || null
+    : marked;
   // The change's vote panel: its foot's vote button, in the card at the top.
   const vote = page.querySelector<HTMLElement>('#gc-thread-head .dev-thread-foot-acts .dev-vote-btn');
   return { card: primary || card, vote };

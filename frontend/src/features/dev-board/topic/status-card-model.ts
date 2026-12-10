@@ -115,6 +115,12 @@ export interface StatusInput {
   /** When it went live, for "Since Dec 4". */
   liveSince?: string | null;
   /**
+   * A request's page: which try Homeroom bot is on (its track's `try`), said
+   * as the fact of a working state from the second try on ("Building · Try 2"),
+   * as the request card's foot said it until 10 Dec 2026.
+   */
+  attempt?: number | null;
+  /**
    * A request's page: its own sentence about who is on it ("You're working
    * on this.", "zura started this"), when no stored row speaks for it. Said
    * under "Not started yet" in place of the card's own sentence.
@@ -290,7 +296,7 @@ const OWN_NOTE: ReadonlySet<StatusKey> = new Set<StatusKey>(['notStarted', 'sync
  * has of those it needs; how many tests failed, or about how long they have
  * left; since when it is live. Null where there is none.
  */
-export function statusFact(key: StatusKey, input: Pick<StatusInput, 'row' | 'tally' | 'liveSince'>, sinceText?: string | null): Phrase | null {
+export function statusFact(key: StatusKey, input: Pick<StatusInput, 'row' | 'tally' | 'liveSince' | 'attempt'>, sinceText?: string | null): Phrase | null {
   const line = input.row?.line || null;
   if (line?.code === 'queued' && line.place) return { id: 'core:work.line.queuedAt', values: { place: line.place } };
   if (key === 'vote' && input.tally && input.tally.needed > 0) {
@@ -298,6 +304,7 @@ export function statusFact(key: StatusKey, input: Pick<StatusInput, 'row' | 'tal
   }
   if (line?.code === 'checks_failing' && line.failing) return { id: 'core:work.line.checksFailingCount', values: { count: line.failing } };
   if (line?.code === 'checks_running' && line.minutes) return { id: 'core:work.line.checksRunning', values: { count: line.minutes } };
+  if (WORKING.has(key) && input.attempt && input.attempt > 1) return { id: 'messages:bot.track.try', values: { number: String(input.attempt) } };
   if (key === 'live' && sinceText) return { id: 'project:topic.card.foot.since', values: { when: sinceText } };
   return null;
 }
@@ -352,7 +359,9 @@ export const STATE_ACTIONS: Readonly<Record<StatusKey, readonly StatusActionId[]
   fixing: ['seeFailed'],
   syncing: ['openChange'],
   waitingFix: ['fix', 'seeFailed'],
-  vote: ['approve', 'tryIt', 'askChanges', 'takeBack'],
+  // Read plan last: a request whose row is up for a vote before its thread
+  // shows the change still offers the plan it was voted on.
+  vote: ['approve', 'tryIt', 'askChanges', 'takeBack', 'readPlan'],
   approved: ['tryIt', 'openChange'],
   goingLive: ['openChange'],
   waitingToMerge: ['openChange'],
