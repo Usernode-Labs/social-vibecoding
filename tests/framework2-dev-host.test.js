@@ -10,7 +10,6 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 
-const { mayCall, checkInput } = require('../src/framework2/dev-host/functions');
 const P = require('../src/framework2/dev-host/persona');
 const { readProject } = require('../src/framework2/dev-host/project');
 const { databaseName } = require('../src/framework2/dev-host/database');
@@ -19,23 +18,6 @@ const starter = require('../src/framework2/starter');
 const { checkDeclarations } = require('../src/framework2/declarations');
 const { buildFrontend } = require('../src/framework2/frontend-build');
 const { main } = require('../src/cli/main');
-
-test('a function\'s caller and input are checked as the runner checks them', () => {
-  const code = (fn) => { try { fn(); return null; } catch (e) { return `${e.status} ${e.code}${e.field ? ` ${e.field}` : ''}`; } };
-  assert.equal(code(() => mayCall('members', 'guest')), '401 account_required');
-  assert.equal(code(() => mayCall('members', 'signed_in')), '403 join_required');
-  assert.equal(code(() => mayCall('admin', 'member')), '403 forbidden');
-  assert.equal(code(() => mayCall('admin', 'admin')), null);
-  const fn = { call: 'members', input: { n: { type: 'int', required: true }, s: { type: 'text', required: false, maxLength: 3 }, z: { type: 'zone', required: false } } };
-  assert.deepEqual(checkInput(fn, Buffer.from('{"n": 2, "s": "abc"}')), { n: 2, s: 'abc' });
-  assert.equal(code(() => checkInput(fn, Buffer.from('{}'))), '400 bad_request n');
-  assert.equal(code(() => checkInput(fn, Buffer.from('{"n": 1.5}'))), '400 bad_request n');
-  assert.equal(code(() => checkInput(fn, Buffer.from('{"n": 1, "s": "abcd"}'))), '400 bad_request s');
-  assert.equal(code(() => checkInput(fn, Buffer.from('{"n": 1, "x": 1}'))), '400 bad_request x');
-  assert.equal(code(() => checkInput(fn, Buffer.from('[]'))), '400 bad_request');
-  assert.equal(code(() => checkInput(fn, Buffer.from('{'))), '400 bad_request');
-  assert.deepEqual(checkInput({ input: {} }, Buffer.from('  ')), {}, 'an empty body is no parameters');
-});
 
 test('who is asking: a name, a role, the same id every run', () => {
   const ana = P.persona('ana', 'member');
@@ -72,8 +54,6 @@ test('the starter is a project the platform builds', async (t) => {
   starter.writeStarter(path.join(dir, 'app'));
   const project = readProject(path.join(dir, 'app'));
   assert.deepEqual(project.problems, []);
-  assert.equal(project.usesIntl, false, 'the starter\'s functions run without Intl');
-  assert.deepEqual([...project.functions.keys()], ['stats']);
   const built = await buildFrontend(project.frontend, { appName: 'Notes', apiVersion: 1 });
   const page = built.files.find((f) => f.path === 'index.html').bytes.toString('utf8');
   assert.match(page, /<meta name="usernode-api-version" content="1">/);
@@ -90,26 +70,14 @@ test('a project is read as the build reads it, its problems worded', (t) => {
   const w = (p, s) => { fs.mkdirSync(path.dirname(path.join(dir, p)), { recursive: true }); fs.writeFileSync(path.join(dir, p), s); };
   w('dapp.json', JSON.stringify({ tables: { a: { preset: 'members', columns: { n: { type: 'int' } } } }, functions: { go: { input: {} }, gone: { input: {} } } }));
   w('server.js', 'require("express")');
-  w('functions/go.js', "import pg from 'pg';\n// formats with toLocaleString\nexport default async (i, { db }) => {\n  await db.query('INSERT INTO a (n) VALUES (1)');\n  await db.query(`UPDATE a SET n = 2`);\n  await db.tx(async (tx) => { await tx.query('DELETE FROM a'); await tx.query('DELETE FROM a'); });\n};\n");
-  w('functions/extra.js', 'export default async () => 1;');
-  w('functions/_lib/util.js', "import { randomUUID } from 'node:crypto';\nimport state from 'homeroom/state';\nimport left from 'left-pad';\nexport const x = 1;");
-  w('functions/Bad-name.js', '');
-  w('functions/x.ts', '');
+  w('functions/go.js', 'export default () => 1;');
   w('public/index.html', '<!DOCTYPE html><title>x</title>');
   w('migrations/001-fill.sql', 'UPDATE a SET n = 1;');
   w('node_modules/x/index.js', '');
   const p = readProject(dir);
   const has = (re) => assert.ok(p.problems.some((x) => re.test(x)), `${re} in ${JSON.stringify(p.problems)}`);
   has(/^server\.js is not used here/);
-  has(/^functions\/go\.js imports pg: a function uses ctx\.db/);
-  has(/^functions\/_lib\/util\.js imports node:crypto: a function uses ctx\.db, its own files and homeroom\/state, never Node's modules/);
-  has(/^functions\/_lib\/util\.js imports left-pad: a function imports only its own files, JSON and homeroom\/state; no npm package is installed\. Copy a pure-JavaScript package into functions\/_lib\/, with its licence/);
-  has(/^functions\/extra\.js has no declaration in dapp\.json's functions$/);
-  has(/^dapp\.json declares the function gone, which has no file functions\/gone\.js$/);
-  has(/^functions\/Bad-name\.js is not a function's file/);
-  has(/^functions\/x\.ts: a function is a \.js file$/);
-  assert.deepEqual(p.warnings, ['functions/go.js: 2 writes outside db.tx (lines 4, 5): each commits on its own, so a failure or a race between them leaves half the change. Put writes that belong together in one db.tx.']);
-  assert.equal(p.usesIntl, true, 'a word in a comment counts, as in the runner');
+  assert.equal(p.hasFunctions, true);
   assert.deepEqual(p.migrations.map((m) => m.name), ['001-fill.sql']);
   assert.deepEqual(p.frontend.map((f) => f.path), ['public/index.html']);
   assert.match(databaseName(dir), /^app_dev_fw2_[a-z0-9_]+_[0-9a-f]{6}$/);
@@ -142,22 +110,6 @@ test('the SDK runs in Node, from the bridge itself, against a base URL', async (
   assert.equal(decodeURIComponent(list.url.split('?')[1]), 'where=done.eq.false&where=due.null.true&where=list.in.[1,2]&order=-created_at&limit=5');
   assert.ok(seen.every((s) => s.as === 'ana'), 'every request names the person');
   assert.match(seen.find((s) => s.method === 'POST').op, /^[0-9a-f-]{36}$/, 'a write carries an operation id');
-});
-
-test('a function imports its own files, JSON and homeroom/state, and nothing else', () => {
-  const { refusedImport } = require('../src/framework2/dev-host/imports');
-  for (const ok of ['./_lib/x.js', '../data.json', './_lib/left-pad/index.js', 'homeroom/state']) {
-    assert.equal(refusedImport('functions/a.js', ok), null, ok);
-  }
-  for (const node of ['crypto', 'node:crypto', 'path', 'util', 'fs', 'node:http', 'child_process']) {
-    assert.match(refusedImport('functions/a.js', node), /^functions\/a\.js imports .+: a function uses ctx\.db, its own files and homeroom\/state, never Node's modules/, node);
-  }
-  for (const server of ['express', 'pg', 'jsonwebtoken', 'node-fetch', 'uuid']) {
-    assert.match(refusedImport('functions/a.js', server), /never the old server's modules/, server);
-  }
-  for (const pkg of ['left-pad', 'date-fns/addDays', '@scope/pkg']) {
-    assert.match(refusedImport('functions/a.js', pkg), /no npm package is installed\. Copy a pure-JavaScript package into functions\/_lib\//, pkg);
-  }
 });
 
 test('a live list opened by the SDK in Node ends when the test file does', async (t) => {

@@ -44,7 +44,12 @@ function buildBaseline({ component, revision, output, root = path.join(__dirname
       dockerfile = path.join(source, dockerfile);
       context = path.join(source, context);
     }
-    exec('docker', ['buildx', 'build', '--load', '--pull', '--platform', platform, '-t', image, '-f', dockerfile, context]);
+    if (component === 'worker' && fs.existsSync(path.join(source, 'worker/docker-bake.hcl'))) {
+      exec('docker', ['buildx', 'bake', '-f', 'worker/docker-bake.hcl', '--load', '--pull',
+        '--set', `*.platform=${platform}`, '--set', `worker.tags=${image}`, 'worker'], source);
+    } else {
+      exec('docker', ['buildx', 'build', '--load', '--pull', '--platform', platform, '-t', image, '-f', dockerfile, context]);
+    }
     const inventory = path.join(dir, 'sbom.spdx.json');
     exec('sh', [path.join(root, 'scripts/create-image-sbom.sh'), image, inventory]);
     sbom = JSON.parse(fs.readFileSync(inventory, 'utf8'));

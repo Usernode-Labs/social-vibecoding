@@ -10,26 +10,27 @@ const { promisify } = require('node:util');
 const { Client } = require('pg');
 const { canonicalJson } = require('../declarations');
 const { migrationRunner } = require('../data-client');
+const { compileFunctions } = require('../functions-build');
+const { sourceArchive } = require('../../services/wasm-runtime');
 const { passClaims, PASS_TTL_S } = require('../../services/wasm-previews');
 
 const LOOPBACK = '127.0.0.1';
 const WORKSPACE = path.resolve(__dirname, '../../../runtime/wasm');
 
-// Hosted workers ship both binaries. In a source checkout Cargo checks the
+// Hosted workers ship the service binaries and engines. In a source checkout Cargo checks the
 // pinned workspace before launch and reuses its build across edits and runs.
-async function binaries(log) {
-  const names = ['wasm-data', 'wasm-tables'];
+async function binaries(names, log) {
   const dir = process.env.HOMEROOM_WASM_BIN_DIR;
   if (dir) {
     const paths = names.map(name => path.resolve(dir, name + (process.platform === 'win32' ? '.exe' : '')));
     for (const file of paths) await fs.promises.access(file, fs.constants.X_OK);
     return paths;
   }
-  log('info', 'Preparing the table and data services (Cargo reuses its build).');
+  log('info', 'Preparing the Wasm runtime services (Cargo reuses its build).');
   let stdout;
   try {
     ({ stdout } = await promisify(execFile)('cargo', [
-      'build', '--locked', '--message-format=json-render-diagnostics', '-p', names[0], '-p', names[1],
+      'build', '--locked', '--message-format=json-render-diagnostics', ...names.flatMap(name => ['-p', name]),
     ], { cwd: WORKSPACE, maxBuffer: 32 << 20 }));
   } catch (err) {
     throw new Error(`Could not prepare the Rust services. Install Cargo and libclang, or set HOMEROOM_WASM_BIN_DIR to the matching binaries. ${err.stderr || err.message}`);
@@ -49,7 +50,7 @@ function launch(file, env, readyMessage, children, log) {
       children.delete(child);
       done();
     })));
-    const timer = setTimeout(() => { child.kill(); reject(new Error(`${path.basename(file)} did not start`)); }, 15000);
+    const timer = setTimeout(() => { child.kill(); reject(new Error(`${path.basename(file)} did not start`)); }, 90000);
     let last = '';
     child.once('error', err => { clearTimeout(timer); reject(err); });
     child.once('exit', (code, signal) => {
@@ -67,25 +68,78 @@ function launch(file, env, readyMessage, children, log) {
   });
 }
 
+// Source checkouts reuse the exact engine artifacts built by Dockerfile.runner
+// and the native esbuild pinned by the analyzer lockfile. Publish an entire
+// tool directory atomically so concurrent CLI commands never see half a build.
+async function runnerTools(log) {
+  if (process.env.HOMEROOM_WASM_ASSET_DIR) {
+    return { assets: process.env.HOMEROOM_WASM_ASSET_DIR, esbuild: process.env.WASM_ESBUILD || path.join(process.env.HOMEROOM_WASM_ASSET_DIR, 'esbuild') };
+  }
+  const hash = crypto.createHash('sha256');
+  function fingerprint(rel) {
+    const file = path.join(WORKSPACE, rel);
+    if (fs.statSync(file).isDirectory()) {
+      for (const entry of fs.readdirSync(file).sort()) {
+        if (!['node_modules', 'target', '.git'].includes(entry)) fingerprint(path.join(rel, entry));
+      }
+    } else hash.update(rel).update('\0').update(fs.readFileSync(file)).update('\0');
+  }
+  for (const input of ['Dockerfile.runner', 'intl', 'plugin', 'runner/analyzer', 'stylesheet']) fingerprint(input);
+  const target = path.join(WORKSPACE, 'target');
+  const tools = path.join(target, `dev-tools-${process.platform}-${process.arch}-${hash.digest('hex')}`);
+  const esbuild = path.join(tools, 'esbuild');
+  if (!fs.existsSync(esbuild)) {
+    await fs.promises.mkdir(target, { recursive: true });
+    const tmp = await fs.promises.mkdtemp(path.join(target, 'dev-tools-build-'));
+    try {
+      log('info', 'Preparing the Wasm engines and native bundler. Subsequent runs reuse them.');
+      const run = promisify(execFile);
+      await run('docker', ['buildx', 'build', '--target', 'dev-assets', '--output', `type=local,dest=${tmp}`,
+        '-f', 'Dockerfile.runner', '.'], { cwd: WORKSPACE, maxBuffer: 16 << 20 });
+      for (const name of ['package.json', 'package-lock.json']) {
+        await fs.promises.copyFile(path.join(WORKSPACE, 'runner/analyzer', name), path.join(tmp, name));
+      }
+      await run('npm', ['ci', '--ignore-scripts', '--no-fund', '--no-audit'], { cwd: tmp });
+      await fs.promises.copyFile(path.join(tmp, 'node_modules', '@esbuild', `${process.platform}-${process.arch}`, 'bin/esbuild'), path.join(tmp, 'esbuild'));
+      await fs.promises.rm(path.join(tmp, 'node_modules'), { recursive: true });
+      try { await fs.promises.rename(tmp, tools); } catch (err) {
+        if (!['EEXIST', 'ENOTEMPTY'].includes(err.code) || !fs.existsSync(esbuild)) throw err;
+      }
+    } finally { await fs.promises.rm(tmp, { recursive: true, force: true }); }
+  }
+  return { assets: tools, esbuild };
+}
+
 async function startRuntime({ serverUrl, db, log }) {
   const pg = new Client({ connectionString: serverUrl }).connectionParameters;
   if (pg.ssl) throw new Error('The Rust data service uses a local PostgreSQL connection without TLS. Use the worker database, local PostgreSQL or the CLI’s Docker database.');
-  const [dataFile, tablesFile] = await binaries(log);
+  const [dataFile, tablesFile] = await binaries(['wasm-data', 'wasm-tables'], log);
   const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');
   const shared = { WASM_PASS_PUBKEY: publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64') };
   const secret = crypto.randomBytes(32).toString('hex');
   const token = crypto.randomBytes(32).toString('hex');
   const children = new Map();
-  const releases = new Map();
-  let currentHash;
+  const declarations = new Map();
+  const modules = new Map();
+  // Retain the previous release while requests signed before the switch
+  // can still fetch it (function passes have the longer lifetime).
+  function publishTo(store, hash, body) {
+    const now = Date.now();
+    for (const [key, entry] of store) {
+      if (entry.expires === Infinity) entry.expires = now + PASS_TTL_S.get('fn') * 1000;
+      else if (entry.expires <= now) store.delete(key);
+    }
+    if (hash) store.set(hash, { body, expires: Infinity });
+  }
   const control = http.createServer((req, res) => {
-    const hash = /^\/internal\/declarations\/([0-9a-f]{64})$/.exec(req.url)?.[1];
-    const body = releases.get(hash)?.body;
+    const resource = /^\/internal\/(declarations|wasm\/modules)\/([0-9a-f]{64})$/.exec(req.url.split('?')[0]);
+    const isModule = resource?.[1] === 'wasm/modules';
+    const body = resource && (isModule ? modules : declarations).get(resource[2])?.body;
     if (req.method !== 'GET' || !body || req.headers.authorization !== `Bearer ${token}`) {
       res.writeHead(404).end();
       return;
     }
-    res.writeHead(200, { 'content-type': 'application/json' }).end(body);
+    res.writeHead(200, { 'content-type': isModule ? 'application/wasm' : 'application/json' }).end(body);
   });
   // Normal CLI shutdown awaits the children. A synchronous process exit
   // (including app test failing before serving) also releases its services.
@@ -118,6 +172,25 @@ async function startRuntime({ serverUrl, db, log }) {
     const tables = await launch(tablesFile, { ...shared, DSVC_URLS: dataAddr, DSVC_WATCH_PORT: String(data.watch_port),
       PLATFORM_INTERNAL_URL: `http://${LOOPBACK}:${control.address().port}`, WASM_RUNNER_TOKEN: token,
     }, 'table service listening', children, log);
+    const internalUrl = `http://${LOOPBACK}:${control.address().port}`;
+    let runnerUrl;
+    async function startRunner() {
+      const [runnerFile] = await binaries(['wasm-runner'], log);
+      const { assets, esbuild } = await runnerTools(log);
+      const guest = process.env.HOMEROOM_WASM_GUEST_DIR || path.join(WORKSPACE, 'guest');
+      await Promise.all([path.join(assets, 'plugin-intl.wasm'), esbuild].map(file => fs.promises.access(file).catch(() => {
+        throw new Error(`Missing Wasm runner input ${file}. See "Working locally" in social-vibecoding app conventions.`);
+      })));
+      const runner = await launch(runnerFile, {
+        WASM_PROD_PASS_PUBKEY: shared.WASM_PASS_PUBKEY, WASM_PROD_DATA_ADDR: dataAddr,
+        WASM_DATA_WATCH_PORT: String(data.watch_port), WASM_RUNNER_TOKEN: token,
+        WASM_MODULE_URL: internalUrl + '/internal/wasm/modules', PLATFORM_INTERNAL_URL: internalUrl,
+        WASM_GUEST_DIR: guest, WASM_ESBUILD: esbuild, WASM_PLUGIN: path.join(assets, 'plugin.wasm'),
+        WASM_PLUGIN_INTL: path.join(assets, 'plugin-intl.wasm'), WASM_ANALYZER: path.join(assets, 'analyzer.wasm'),
+        WASM_SPARES: '1',
+      }, 'runner listening', children, log);
+      return `http://${LOOPBACK}:${runner.port}`;
+    }
     function sign(scope, declHash, person, moduleHash) {
       const claims = passClaims({ appId: 1, ses: 0, db, scope, declHash, moduleHash,
         userId: person?.id, username: person?.username, role: person?.role });
@@ -126,17 +199,18 @@ async function startRuntime({ serverUrl, db, log }) {
     }
     return {
       password: crypto.createHmac('sha256', secret).update(db).digest('hex'),
-      dataAddr, tablesUrl: `http://${tables.addr}`, sign, close,
-      publish(project) {
-        // A request signed immediately before a reload can still fetch its
-        // declaration. Retire old ones once their table passes have expired.
-        const now = Date.now();
-        for (const [hash, release] of releases) {
-          if (hash === currentHash) release.lastServed = now;
-          else if (release.lastServed < now - PASS_TTL_S.get('tables') * 1000) releases.delete(hash);
-        }
-        currentHash = project.declHash;
-        releases.set(currentHash, { body: canonicalJson(project.declarations), lastServed: now });
+      get runnerUrl() { return runnerUrl; },
+      tablesUrl: `http://${tables.addr}`, sign, close,
+      async compile(project) {
+        // Loads are serialized by the watcher. Table-only projects never
+        // start a runner or prepare its engines.
+        runnerUrl ||= await startRunner();
+        return compileFunctions({ origin: runnerUrl, token, archive: await sourceArchive(project.dir),
+          declarations: project.declarations, declHash: project.declHash });
+      },
+      publish(project, module) {
+        publishTo(declarations, project.declHash, canonicalJson(project.declarations));
+        publishTo(modules, module?.moduleHash, module?.bytes);
       },
       runStatement: migrationRunner({ db, sign: ({ declHash }) => sign('migrate', declHash), resolve: async () => [dataAddr] }),
     };

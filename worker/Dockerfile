@@ -417,11 +417,17 @@ COPY app-runtime ./app-runtime
 COPY public/usernode-bridge ./public/usernode-bridge
 COPY public/usernode-native ./public/usernode-native
 COPY public/usernode-tailwind ./public/usernode-tailwind
-COPY runtime/wasm/runner/analyzer/analyze.js ./runtime/wasm/runner/analyzer/analyze.js
 COPY tools/social-vibecoding ./tools/social-vibecoding
+# app-runner is built from this checkout's production Dockerfile.runner.
+COPY --from=app-runner /usr/local/bin/wasm-runner /opt/homeroom/bin/wasm-runner
+COPY --from=app-runner /usr/local/bin/esbuild /opt/homeroom/bin/esbuild
+COPY --from=app-runner /opt/wasm /opt/homeroom/wasm
 COPY --from=app-services /usr/local/bin/wasm-data /opt/homeroom/bin/wasm-data
 COPY --from=app-services /usr/local/bin/wasm-tables /opt/homeroom/bin/wasm-tables
-ENV HOMEROOM_WASM_BIN_DIR=/opt/homeroom/bin
+ENV HOMEROOM_WASM_BIN_DIR=/opt/homeroom/bin \
+    HOMEROOM_WASM_ASSET_DIR=/opt/homeroom/wasm \
+    HOMEROOM_WASM_GUEST_DIR=/opt/homeroom/wasm/guest \
+    WASM_ESBUILD=/opt/homeroom/bin/esbuild
 RUN ln -s /opt/homeroom/tools/social-vibecoding /usr/local/bin/social-vibecoding
 
 USER node

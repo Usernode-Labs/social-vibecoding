@@ -57,11 +57,25 @@ async function buildFunctions(config, pool, {
   const kubernetes = require('../services/kubernetes');
   const ensure = production ? kubernetes.ensureWasmProduction : kubernetes.ensureWasmBackends;
   if (typeof ensure === 'function') await ensure(config);
+  const { bytes, moduleHash, warning } = await compileFunctions({
+    origin: kubernetes.wasmRunnerOrigin(config, { production }), token: runnerToken({ production }),
+    archive, declarations, declHash, signal, fetchImpl,
+  });
+  const runtime = require('../services/wasm-runtime').moduleRuntime(bytes);
+  await pool.query(
+    `INSERT INTO wasm_modules (sha256, bytes, size, app_id, runtime) VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (sha256) DO UPDATE SET used_at = NOW(), runtime = EXCLUDED.runtime`,
+    [moduleHash, bytes, bytes.length, app.id, runtime]);
+  return { moduleHash, size: bytes.length, warning };
+}
+
+// Shared by a hosted release and the dev host. Each owns its module store.
+async function compileFunctions({ origin, token, archive, declarations, declHash, signal = null, fetchImpl = fetch }) {
   const json = canonicalJson(declarations);
-  const res = await fetchImpl(`${kubernetes.wasmRunnerOrigin(config, { production })}/_wasm/build`, {
+  const res = await fetchImpl(`${origin}/_wasm/build`, {
     method: 'POST',
     headers: {
-      authorization: `Bearer ${runnerToken({ production })}`,
+      authorization: `Bearer ${token}`,
       'content-type': 'application/gzip',
       'x-wasm-framework': '2',
       'x-wasm-declarations': Buffer.from(json, 'utf8').toString('base64url'),
@@ -76,13 +90,8 @@ async function buildFunctions(config, pool, {
   const moduleHash = crypto.createHash('sha256').update(bytes).digest('hex');
   const said = String(res.headers.get('x-module-sha256') || '').toLowerCase();
   if (said && said !== moduleHash) throw new Error('The functions build answered a module that does not match its hash');
-  const runtime = require('../services/wasm-runtime').moduleRuntime(bytes);
-  await pool.query(
-    `INSERT INTO wasm_modules (sha256, bytes, size, app_id, runtime) VALUES ($1, $2, $3, $4, $5)
-     ON CONFLICT (sha256) DO UPDATE SET used_at = NOW(), runtime = EXCLUDED.runtime`,
-    [moduleHash, bytes, bytes.length, app.id, runtime]);
   const warning = String(res.headers.get('x-wasm-warning') || '').trim().slice(0, WARNING_MAX) || null;
-  return { moduleHash, size: bytes.length, warning };
+  return { moduleHash, bytes, warning };
 }
 
-module.exports = { FUNCTIONS_DIR, hasFunctions, buildFunctions };
+module.exports = { FUNCTIONS_DIR, hasFunctions, buildFunctions, compileFunctions };

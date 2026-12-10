@@ -19,4 +19,3 @@
 !runtime/wasm/tables
 !runtime/wasm/runner/Cargo.toml
 !runtime/wasm/runner/src/main.rs
-!runtime/wasm/runner/analyzer/analyze.js

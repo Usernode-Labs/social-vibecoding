@@ -40,6 +40,19 @@ runs:
         CLAUDE_CODE_VERSION: ${{ inputs.claude-code-version }}
       run: node scripts/resolve-kubernetes-image.js
 
+    - name: Prepare the production Wasm runner for the worker
+      if: inputs.component == 'worker' && steps.reuse.outputs.digest == ''
+      uses: docker/build-push-action@v7
+      with:
+        context: runtime/wasm
+        file: runtime/wasm/Dockerfile.runner
+        platforms: linux/amd64
+        pull: true
+        no-cache: ${{ steps.reuse.outputs.refresh == 'true' }}
+        cache-from: type=gha,scope=social-vibecoding-wasm-runner
+        outputs: type=oci,tar=false,dest=${{ runner.temp }}/worker-runner
+        provenance: false
+
     - name: Build and push image
       id: build
       if: steps.reuse.outputs.digest == ''
@@ -47,6 +60,7 @@ runs:
       with:
         context: ${{ steps.reuse.outputs.context }}
         file: ${{ steps.reuse.outputs.dockerfile }}
+        build-contexts: ${{ inputs.component == 'worker' && format('app-runner=oci-layout://{0}/worker-runner', runner.temp) || '' }}
         platforms: linux/amd64
         push: true
         tags: |

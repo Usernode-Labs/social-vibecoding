@@ -10,7 +10,7 @@
 //   /usernode-bridge/ …        the platform's page library, from this checkout
 //   /_homeroom/v1/t/…, /me     the production Rust table service
 //   /_homeroom/v1/live         the same service’s live stream
-//   /_homeroom/v1/f/<name>     the functions (functions.js, function-worker.js)
+//   /_homeroom/v1/f/<name>     the production Wasm function runner
 //
 // The database is made with the platform's schema step (database.js) on a
 // local PostgreSQL (postgres.js) and used through the production data service. Who is asking comes from `?as=<name>&role=<role>` or the
@@ -21,14 +21,13 @@
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
+const { isDeepStrictEqual } = require('node:util');
 const routes = require('../routes');
 const { buildFrontend } = require('../frontend-build');
 const { readProject } = require('./project');
 const { ensurePostgres } = require('./postgres');
 const { applyProject, databaseName, emptyTables, dropDatabase } = require('./database');
 const { startRuntime } = require('./runtime');
-const { ApiError, notFound, methodNotAllowed } = require('./function-input');
-const { FunctionHost } = require('./functions');
 const P = require('./persona');
 
 const PLATFORM_PUBLIC = path.join(__dirname, '..', '..', '..', 'public');
@@ -52,9 +51,8 @@ function send(res, status, body, headers = {}) {
   res.end(body);
 }
 
-function sendError(res, err) {
-  const headers = err.retryAfter ? { 'retry-after': String(err.retryAfter) } : {};
-  send(res, err.status, err.body(), headers);
+function sendError(res, status, code, message) {
+  send(res, status, JSON.stringify({ error: { code, message } }), status === 503 ? { 'retry-after': '1' } : {});
 }
 
 function readBody(req, limit) {
@@ -94,7 +92,7 @@ async function startDevHost({
 } = {}) {
   const root = path.resolve(dir);
   const state = {
-    project: null, problems: [], functions: null, files: new Map(), spa: false,
+    project: null, problems: [], rejected: [], moduleHash: null, files: new Map(), spa: false,
   };
   const pg = await ensurePostgres({ databaseUrl, version: postgresVersion, log: (t) => log('info', t) });
   const dbName = db || databaseName(root);
@@ -103,16 +101,33 @@ async function startDevHost({
   async function load() {
     const project = readProject(root, { appName });
     const problems = [...project.problems];
-    for (const w of project.warnings) log('warn', `The build would warn: ${w}`);
+    const previous = state.problems.length ? null : state.project;
+    state.rejected = [];
     let built = null;
-    if (!problems.length) {
+    if (!problems.length && (previous?.appName !== project.appName || !isDeepStrictEqual(previous.frontend, project.frontend))) {
       try {
         built = await buildFrontend(project.frontend, { appName: project.appName, apiVersion: API_VERSION });
       } catch (err) {
         problems.push(`frontend: ${err.message}`);
       }
     }
-    if (!problems.length) {
+    let module = null;
+    if (!problems.length && project.hasFunctions) {
+      try {
+        module = await runtime.compile(project);
+        if (module.warning) log('warn', `The build would warn: ${module.warning}`);
+      } catch (err) {
+        // Keep serving the last good release during a broken edit. The next
+        // save retries the build, and existing streams remain connected.
+        if (previous) {
+          state.rejected = [err.message];
+          log('error', err.message);
+          return;
+        }
+        problems.push(err.message);
+      }
+    }
+    if (!problems.length && (!previous || previous.declHash !== project.declHash || !isDeepStrictEqual(previous.migrations, project.migrations))) {
       try {
         const applied = await applyProject({ serverUrl: pg.url, db: dbName, project, password: runtime.password, runStatement: runtime.runStatement });
         for (const m of applied.secondYes) log('info', `On Homeroom this change needs a second person's Yes: ${m}`);
@@ -133,50 +148,40 @@ async function startDevHost({
       log('error', new ProjectProblems(problems).message);
       return;
     }
-    const previous = state.functions;
-    const next = new FunctionHost({ project, runtime, log });
-    let loadErrors;
-    try {
-      loadErrors = await next.start();
-      if (strict && loadErrors.length) throw new ProjectProblems(loadErrors.map(e => `functions/${e.name}.js did not load: ${e.message}`));
-    } catch (err) {
-      await next.stop();
-      throw err;
-    }
-    for (const e of loadErrors) log('error', `functions/${e.name}.js did not load: ${e.message}`);
-    state.functions = next;
-    runtime.publish(project);
-    state.files = new Map(built.files.map((f) => [f.path, f]));
+    runtime.publish(project, module);
+    state.moduleHash = module?.moduleHash || null;
+    if (built) state.files = new Map(built.files.map((f) => [f.path, f]));
     state.spa = !!(project.manifest && project.manifest.frontend && project.manifest.frontend.spa === true);
     state.project = project;
     state.problems = [];
-    if (previous) await previous.stop({ drain: true });
+    return true;
   }
 
   async function api(req, res, url, kind) {
     const who = P.fromRequest(req, persona);
-    if (kind === 'none') throw notFound('no such path');
-    if (kind === 'live' && req.method !== 'GET') throw methodNotAllowed();
+    if (kind === 'none') return sendError(res, 404, 'not_found', 'no such path');
+    if ((kind === 'live' && req.method !== 'GET') || (kind === 'fn' && req.method !== 'POST')) return sendError(res, 405, 'method_not_allowed', 'this path does not take that method');
     const limit = routes.BODY_LIMITS[kind] ?? 0;
     const body = await readBody(req, limit);
     if (body === null) {
-      throw new ApiError(413, 'too_large', kind === 'fn' ? 'a function\'s input is at most 1 MiB' : `a table write is at most ${limit >> 10} KiB`);
+      return sendError(res, 413, 'too_large', kind === 'fn' ? 'a function\'s input is at most 1 MiB' : `a table write is at most ${limit >> 10} KiB`);
     }
     const op = routes.isWrite(req.method)
       ? routes.operationId({ app: `dev:${dbName}`, op: req.headers['x-homeroom-op'], method: req.method, path: req.url, body })
       : null;
+    let pass;
+    let origin = runtime.tablesUrl;
     if (kind === 'fn') {
-      if (req.method !== 'POST') throw methodNotAllowed();
-      const name = url.pathname.slice(routes.FUNCTIONS_PREFIX.length);
-      const r = await state.functions.call({ name, body, person: who, op });
-      send(res, r.status, r.body);
-      return;
+      if (!state.moduleHash) return sendError(res, 404, 'not_found', 'This app has no functions.');
+      pass = runtime.sign('fn', state.project.declHash, who, state.moduleHash);
+      origin = runtime.runnerUrl;
+    } else {
+      pass = kind === 'live' ? runtime.sign('watch', null, who) : runtime.sign('tables', state.project.declHash, who);
     }
-    const pass = kind === 'live' ? runtime.sign('watch', null, who) : runtime.sign('tables', state.project.declHash, who);
     // Only forward the identity and operation issued here. Pipe the Rust
     // response verbatim, including SSE, and cancel it when the browser goes.
     const headers = { 'x-usernode-pass': pass, ...(op && { 'x-usernode-op': op }) };
-    const upstream = http.request(runtime.tablesUrl, { path: req.url, method: req.method, headers }, reply => {
+    const upstream = http.request(origin, { path: req.url, method: req.method, headers }, reply => {
       res.writeHead(reply.statusCode, reply.headers);
       res.flushHeaders();
       reply.on('error', () => res.destroy());
@@ -184,7 +189,7 @@ async function startDevHost({
     });
     res.once('close', () => upstream.destroy());
     upstream.once('error', () => {
-      if (!res.headersSent && !res.destroyed) sendError(res, new ApiError(503, 'unavailable', 'The table service is unavailable', { retryAfter: 1 }));
+      if (!res.headersSent && !res.destroyed) sendError(res, 503, 'unavailable', `The ${kind === 'fn' ? 'function runner' : 'table service'} is unavailable`);
     });
     upstream.end(body);
   }
@@ -258,12 +263,9 @@ async function startDevHost({
       try {
         await api(req, res, url, kind);
       } catch (err) {
-        if (err instanceof ApiError) sendError(res, err);
-        else {
-          log('error', `${req.method} ${url.pathname} failed: ${err && err.stack ? err.stack : err}`);
-          if (!res.headersSent) send(res, 500, JSON.stringify({ error: { code: 'internal', message: 'the request failed' } }));
-          else res.end();
-        }
+        log('error', `${req.method} ${url.pathname} failed: ${err.stack || err}`);
+        if (!res.headersSent) sendError(res, 500, 'internal', 'the request failed');
+        else res.end();
       }
       return;
     }
@@ -280,7 +282,6 @@ async function startDevHost({
     await load();
     await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve); });
   } catch (err) {
-    await state.functions?.stop();
     await runtime.close();
     if (allowReset) await dropDatabase({ serverUrl: pg.url, db: dbName }).catch(() => {});
     throw err;
@@ -290,7 +291,7 @@ async function startDevHost({
 
   let reloading = Promise.resolve();
   const reload = () => {
-    reloading = reloading.then(load).then(() => { if (!state.problems.length) log('info', 'Reloaded.'); }, (err) => log('error', String(err && err.stack ? err.stack : err)));
+    reloading = reloading.then(load).then(applied => { if (applied) log('info', 'Reloaded.'); }, (err) => log('error', String(err && err.stack ? err.stack : err)));
     return reloading;
   };
   let watcher = null;
@@ -310,8 +311,7 @@ async function startDevHost({
     serverUrl: pg.url,
     container: pg.container,
     get project() { return state.project; },
-    get problems() { return state.problems; },
-    get loadErrors() { return state.functions ? state.functions.loadErrors : []; },
+    get problems() { return state.rejected.length ? state.rejected : state.problems; },
     reload,
     reset: () => emptyTables({ serverUrl: pg.url, db: dbName }),
     async close({ drop = false } = {}) {
@@ -319,7 +319,6 @@ async function startDevHost({
       clearTimeout(timer);
       await reloading;
       await new Promise((resolve) => { server.close(() => resolve()); server.closeAllConnections?.(); });
-      if (state.functions) await state.functions.stop();
       await runtime.close();
       if (drop) await dropDatabase({ serverUrl: pg.url, db: dbName });
     },

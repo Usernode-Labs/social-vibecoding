@@ -2220,9 +2220,9 @@ async function ensureWorkerImage() {
   const contextDir = path.join(__dirname, '../..');
   const cacheBust = new Date().toISOString().slice(0, 10); // YYYY-MM-DD (UTC)
   log.info('worker', 'Building worker image', { dir: contextDir, cacheBust });
-  await docker.buildImage(contextDir, WORKER_IMAGE, {
-    CLAUDE_CODE_CACHE_BUST: cacheBust,
-  }, { dockerfile: path.join(contextDir, 'worker/Dockerfile'), timeoutMs: 30 * 60 * 1000 });
+  await docker.execFileAsync('docker', ['buildx', 'bake', '-f', 'worker/docker-bake.hcl', '--load',
+    '--set', `worker.tags=${WORKER_IMAGE}`, '--set', `worker.args.CLAUDE_CODE_CACHE_BUST=${cacheBust}`, 'worker'],
+  { cwd: contextDir, timeout: 30 * 60 * 1000, maxBuffer: 16 * 1024 * 1024 });
 }
 
 // Docker-volume name used to persist Claude Code's on-disk session

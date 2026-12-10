@@ -25,7 +25,7 @@ function repository(t) {
     'worker/session-bootstrap.js', 'worker/shots-hosted-origins.js', 'worker/shots-hosted-app-contract.js', 'capture/Dockerfile',
     'capture/capture.js', 'shots/hosted-app-fixture.js', 'src/services/visible-changes.js',
     '.github/workflows/build-kubernetes-images.yml', '.github/actions/build-kubernetes-image/action.yml',
-    'scripts/resolve-kubernetes-image.js', 'frontend/ui.js']) write(file, `original ${file}\n`);
+    'scripts/resolve-kubernetes-image.js', 'runtime/wasm/Dockerfile.runner', 'frontend/ui.js']) write(file, `original ${file}\n`);
   write('worker/Dockerfile.dockerignore', fs.readFileSync(path.join(__dirname, '../worker/Dockerfile.dockerignore')));
   write('capture/Dockerfile.dockerignore', fs.readFileSync(path.join(__dirname, '../capture/Dockerfile.dockerignore')));
   // Real Git trees, without commits or user Git signing hooks/configuration.
@@ -83,6 +83,7 @@ test('all component inputs invalidate reuse, including modes, removals and Docke
   const repo = repository(t);
   let previous = resolve(repo).reuse_tag;
   const changes = [
+    () => repo.write('runtime/wasm/plugin/src/lib.rs', 'new engine implementation\n'),
     () => repo.write('worker/worker-run.sh', 'new runtime behavior\n'),
     () => fs.chmodSync(path.join(repo.cwd, 'worker/worker-run.sh'), 0o755),
     () => repo.write('worker/Dockerfile', 'FROM new-base\n'),

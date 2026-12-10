@@ -168,6 +168,12 @@ test('one open live stream follows function commits across a watched project edi
   await until(() => changes() > count, 'standalone function write did not notify');
   assert.equal(await call('read', 200, readOp), 1, 'a repeated read sees the latest data');
 
+  // A refused import is diagnosed by the same Wasm build as a release.
+  // Keep serving the previous module, and recover on the next valid save.
+  fs.writeFileSync(fn, "import fs from 'node:fs'; export default () => fs.readFileSync('x');");
+  await until(() => host.problems.some(message => /node:fs/.test(message)), 'the Wasm compiler did not report the bad import');
+  assert.equal(await call('read', 200, readOp), 1);
+
   // Change the declaration and the function. Let the filesystem watcher
   // apply both while the original browser subscription stays connected.
   manifest.tables.notes.columns.label = { type: 'text' };

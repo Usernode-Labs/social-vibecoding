@@ -165,6 +165,10 @@ RUN javy build -C dynamic=y -C plugin=/opt/wasm/plugin.wasm -C source=omitted -o
  && javy build -C dynamic=y -C plugin=/opt/wasm/plugin.wasm -C source=omitted -o /opt/wasm/analyzer.wasm /tmp/analyzer.js \
  && rm /tmp/stylesheet.js /tmp/analyzer.js
 
+# Portable Wasm engines for a native source checkout (including macOS).
+FROM scratch AS dev-assets
+COPY --from=tools /opt/wasm/ /
+
 FROM ${DEBIAN_IMAGE} AS runner
 # The base image's own packages are upgraded first, as the platform's images
 # do: the release's image scan blocks a high finding Debian has already fixed.

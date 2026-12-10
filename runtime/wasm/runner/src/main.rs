@@ -224,6 +224,7 @@ fn compile_engines(engine: &wasmtime::Engine, cfg: &config::Config) -> Result<En
     // What compiling them used goes back to the system: the runner would
     // otherwise keep about 12 MiB of free heap from it (measured, 7 Dec 2026).
     // SAFETY: malloc_trim only releases free memory.
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
     unsafe { libc::malloc_trim(0) };
     log::info(
         "plugins compiled",
@@ -261,6 +262,7 @@ async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
     let data = Arc::new(data::DataClient::new(cfg.data_addr.clone()));
     // Request numbers start at random, so two runners never share one at the data service.
     let rid0 = (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos() as u64) ^ ((std::process::id() as u64) << 40);
+    let bind_addr = std::env::var("WASM_BIND_ADDR").unwrap_or_else(|_| "0.0.0.0".into());
     let port = cfg.port;
     // An app's process holds its requests and its warm instances.
     let slots = (cfg.app_max_requests + 8) as u32;
@@ -303,9 +305,9 @@ async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
     let modules = modules::Store::new(engine, runtime.clone(), cfg.module_url.clone(), cfg.runner_token.clone(), cfg.module_cache_bytes, Some(maker))?;
     let stylesheet = stylesheet_guest.map(|m| stylesheet::Maker::new(m, workers.clone(), cfg.stylesheet_cpu_limit, cfg.memory_bytes));
     let analyzer = analyzer_guest.map(|m| analyzer::Analyzer::new(stylesheet::Maker::new(m, workers.clone(), analyzer::CPU, cfg.memory_bytes)));
-    let started = json!({
+    let mut started = json!({
         "stylesheet": stylesheet.as_ref().map(|m| short(m.sha()).to_string()),
-        "port": port, "engine": engine_id, "runtime": runtime, "workers": cfg.workers, "test_hooks": hooks_on(cfg.test_hooks, side), "module_url": cfg.module_url.is_some(), "production": side == Side::Production,
+        "engine": engine_id, "runtime": runtime, "workers": cfg.workers, "test_hooks": hooks_on(cfg.test_hooks, side), "module_url": cfg.module_url.is_some(), "production": side == Side::Production,
         "analyzer": analyzer.as_ref().map(|a| short(a.sha()).to_string()), "declarations": cfg.declarations_url.is_some(),
         "warm": cfg.warm, "warm_budget_mb": cfg.warm_budget_bytes >> 20, "state_budget_mb": cfg.state_budget_bytes >> 20, "apps_max": cfg.apps_max, "spares": cfg.spares, "locked_down": lockdown::ENFORCED, "cpus": cpus,
     });
@@ -362,7 +364,8 @@ async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
         });
     }
 
-    let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await?;
+    let listener = tokio::net::TcpListener::bind((bind_addr.as_str(), port)).await?;
+    started["port"] = json!(listener.local_addr()?.port());
     log::info("runner listening", started);
     loop {
         let (sock, peer) = match listener.accept().await {

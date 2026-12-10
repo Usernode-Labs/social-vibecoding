@@ -81,7 +81,10 @@ function inputKey({ component, revision, ref, claudeCodeVersion }, { cwd, run = 
     ? imageTree(component, revision, cwd, run)
     : run('git', ['rev-parse', `${revision}:runtime/wasm`], cwd);
   const inputs = { component, ref, recipe, context };
-  if (component === 'worker') inputs.claudeCodeVersion = claudeCodeVersion;
+  if (component === 'worker') {
+    inputs.claudeCodeVersion = claudeCodeVersion;
+    inputs.runner = run('git', ['rev-parse', `${revision}:runtime/wasm`], cwd);
+  }
   return createHash('sha256').update(JSON.stringify(inputs)).digest('hex');
 }
 

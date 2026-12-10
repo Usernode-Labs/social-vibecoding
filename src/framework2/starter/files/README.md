@@ -24,10 +24,11 @@ social-vibecoding app dev           # serve it at http://127.0.0.1:4400, reloadi
 social-vibecoding app test          # run tests/*.test.js against a fresh database
 ```
 
-In a Homeroom build workspace, both commands use the worker's bundled Rust
-services and local PostgreSQL. On your own machine, install Cargo and
-libclang or set `HOMEROOM_WASM_BIN_DIR` to the matching prebuilt services.
-Use a local PostgreSQL 17 or 18 superuser `DATABASE_URL` or Docker.
+In a Homeroom build workspace, both commands use the bundled production Wasm
+function runner, table and data services, and local PostgreSQL. A function
+edit rebuilds its module in place. On your own Mac or Linux machine, the
+first build needs Cargo, libclang, Docker Buildx and npm. See
+`social-vibecoding app conventions` for prebuilt tools and PostgreSQL setup.
 
 In the browser, `?as=ana&role=member` (or
 `admin`, `signed_in`, `guest`) makes you someone else, in every tab of that

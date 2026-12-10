@@ -11,9 +11,15 @@ runtime
 !runtime/wasm/common
 !runtime/wasm/dsvc
 !runtime/wasm/tables
-!runtime/wasm/runner/Cargo.toml
-!runtime/wasm/runner/src/main.rs
-!runtime/wasm/runner/analyzer/analyze.js
+!runtime/wasm/Dockerfile.runner
+!runtime/wasm/.dockerignore
+!runtime/wasm/runner
+!runtime/wasm/guest
+!runtime/wasm/intl
+!runtime/wasm/plugin
+!runtime/wasm/stylesheet
+runtime/wasm/**/node_modules
+runtime/wasm/**/target
 public/index.html
 public/css/tailwind.css
 # The shell build's output folder: the image's shell stage makes it and the

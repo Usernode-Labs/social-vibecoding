@@ -430,13 +430,19 @@ social-vibecoding app conventions     # this document
 ```
 
 - In the Homeroom build workspace both commands are installed. They use the
-  worker's PostgreSQL and the bundled production Rust table and data services.
+  worker's PostgreSQL, Wasm function runner, and Rust table and data services.
   Run `social-vibecoding app dev --port "$INLOOP_PORT"` to browse a change.
-- On your own machine, use a source checkout with Cargo and libclang
-  (the worker builds with Rust 1.97.1), or point `HOMEROOM_WASM_BIN_DIR`
-  at matching `wasm-tables` and `wasm-data` binaries. The first source
-  build takes time. Cargo caches it across runs. Use local PostgreSQL 17
-  or 18 with a superuser `DATABASE_URL`, or let the CLI start it in Docker.
+  Function edits build a new Wasm module. While it builds, open pages can
+  still call the last good module. A refused edit prints the compiler error.
+  Commits from a function notify the same live subscriptions as table writes.
+- In a macOS or Linux source checkout, install Cargo and libclang (the worker
+  builds with Rust 1.97.1). The first run uses Docker Buildx and npm to prepare
+  the matching Wasm engines and bundler. Subsequent runs reuse the build.
+  Use a local PostgreSQL 17 or 18 superuser `DATABASE_URL`, or let the CLI
+  start it in Docker. To use prebuilt tools, set `HOMEROOM_WASM_BIN_DIR` to
+  the directory with `wasm-runner`, `wasm-tables` and `wasm-data`,
+  `HOMEROOM_WASM_ASSET_DIR` to the matching engines and analyzer, and
+  `WASM_ESBUILD` to the matching native esbuild binary.
 - **Be someone else:** open `http://127.0.0.1:4400/?as=ana&role=member`, then
   `?as=ben`, `?as=boss&role=admin`, `?role=signed_in`, `?role=guest`. The
   choice is a cookie, so it stays until you change it and is the same in
