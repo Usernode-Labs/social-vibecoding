@@ -244,6 +244,8 @@ test('conversation delivery uses conversation context and rechecks current membe
 test('pre-send revalidation cancels ineligible recipient and deployment state', async () => {
   for (const [change, reason] of [
     [{ read_at: new Date() }, 'notification_read'],
+    // 10 Dec 2026: an account marked invalid gets no phone alerts.
+    [{ recipient_invalid_at: new Date() }, 'recipient_invalid'],
     [{ kind: 'future_kind', push_category: null, push_enabled: false }, 'kind_not_allowed'],
     // #5249: a parked kind is settled unsent, even with its category on.
     [{ kind: 'kudos', push_category: 'lightweight_activity', push_enabled: true }, 'kind_not_allowed'],
@@ -320,6 +322,7 @@ test('delivery reload includes the current deployment state and activation times
   });
   assert.equal(await worker.loadDelivery(JOB), null);
   assert.match(seen.sql, /d\.created_at AS delivery_created_at/);
+  assert.match(seen.sql, /recipient\.invalid_at AS recipient_invalid_at/);
   assert.match(seen.sql, /LEFT JOIN mobile_push_deployment_state state/);
   assert.match(seen.sql, /LEFT JOIN mobile_push_kind_categories policy/);
   assert.match(seen.sql, /LEFT JOIN mobile_push_preferences preference/);
