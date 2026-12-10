@@ -14575,19 +14575,22 @@ async function seedStagingFeaturedLiveChange(pool) {
           AND created_by = (SELECT id FROM users WHERE username = 'staging-demo-user')`
     );
     if (!app) return;
+    // merged_at is the merge-followups machine's column, so a seed never
+    // updates it: a row inserted as merged is the seed's own (schema.sql's
+    // chat_sessions_inserted_merged_live). The fixture is removed and
+    // re-inserted each boot, which is what keeps it this week's change on a
+    // long-lived copy, leaving only rows that are unmistakably this one.
+    await pool.query(
+      `DELETE FROM chat_sessions
+        WHERE id = $1 AND user_id IS NULL AND reviewed_head_sha = $2`,
+      [CHANGE_ID, 'd'.repeat(40)]
+    );
     await pool.query(
       `INSERT INTO chat_sessions (id, app_id, user_id, status, pr_title, reviewed_head_sha, created_at, merged_at)
        VALUES ($1, $2, NULL, 'merged', 'Sample: show this week in the garden', $3,
                NOW() - INTERVAL '3 days', NOW() - INTERVAL '2 days')
        ON CONFLICT DO NOTHING`,
       [CHANGE_ID, app.id, 'd'.repeat(40)]
-    );
-    // A long-lived copy keeps it this week's change: the dot stays on the
-    // card on every boot.
-    await pool.query(
-      `UPDATE chat_sessions SET merged_at = NOW() - INTERVAL '2 days'
-        WHERE id = $1 AND app_id = $2 AND status = 'merged'`,
-      [CHANGE_ID, app.id]
     );
     log.info('db', 'Staging featured live-change fixture seeded');
   } catch (err) {
