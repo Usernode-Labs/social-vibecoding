@@ -24,7 +24,9 @@
 //  - The List dragged away, or the chat over a narrow Workshop, makes the
 //    column the whole card.
 //  - A phone draws no card and never paints the column's ground over the
-//    tab bar. A thread there is cards from edge to edge: no gutter, the
+//    tab bar, and the chat over the Workshop stops at the Resume strip and
+//    the tab bar, so they take their own taps (iPhone, 10 Dec 2026).
+//    A thread there is cards from edge to edge: no gutter, the
 //    small card's corners where a card meets a gap, the title card on the
 //    header's foot and the reply box on the tab bar; a private thread, one
 //    card, is the whole screen between the two.
@@ -166,13 +168,114 @@ test('a phone draws no card, and the column\'s ground stops at the tab bar', () 
   const [ground] = rules(`${COLUMN}::before`, 'max-width: 767.98px');
   assert.ok(ground, 'the white is a layer of its own on a phone');
   assert.match(value(ground, 'inset') || '', /max\(var\(--platform-tabs-h, 0px\), var\(--platform-safe-bottom, 0px\)\)$/,
-    'the column runs on under the tab bar; its ground does not');
+    'the column\'s ground does not run on under the tab bar');
   for (const r of rules(COLUMN, 'max-width: 767.98px')) {
     assert.equal(value(r, 'background-color'), null, 'a fill on the column itself covered the tab bar');
     assert.equal(value(r, 'background'), null);
   }
   const [list] = rules(PANEL, 'max-width: 767.98px');
   assert.equal(value(list, 'background-color'), 'var(--ws-panel)', 'the List is the screen, on the panel\'s tint');
+});
+
+// THE CHAT OVER THE WORKSHOP STOPS AT THE BARS (iPhone, 10 Dec 2026). On a
+// phone, with an app parked, the Resume strip's ✕ did nothing in the
+// Workshop's chat (New chat, and an open thread): the column, a fixed layer
+// over the strip and the tab bar, ran on to the screen's foot, and a tap at
+// the ✕, at Resume or at any tab landed on the chat. It ends on the bars
+// now, and what is in it is handed a bar of 0, so its reply box stays
+// exactly where it was. Read off the whole sheet's cascade, so a rule added
+// later that sets the column's foot again on a phone fails here.
+test('on a phone the chat over the Workshop stops at the Resume strip and the tab bar, which take their own taps', () => {
+  const selectorParser = require('postcss-selector-parser');
+  // app.css carries a stray top-level `}` that browsers skip and postcss
+  // refuses (workshop-list-closed-cascade.test.js parses around it the same way).
+  const sheet = postcss.parse(css.replace('#f87171; } }', '#f87171; }'));
+  const OVER = 'html:root[data-ws-chat-over] body > #dev-ws-chat.dev-ws-side';
+  const all = [];
+  sheet.walkRules((r) => { all.push(r); });
+  const order = new Map(all.map((r, i) => [r, i]));
+  const decl = (selector, prop, media) => {
+    const r = all.find((x) => x.selector === selector && (media === undefined ? !inMedia(x) : (inMedia(x) || '').includes(media)));
+    return r ? value(r, prop) : null;
+  };
+
+  // Why it may not reach under them: it is drawn over both.
+  assert.equal(decl('.dev-ws-side', 'position'), 'fixed');
+  const zColumn = Number(decl('.dev-ws-side', 'z-index'));
+  const zStrip = Number(all.filter((r) => r.selector === '.platform-parked' && !inMedia(r)).map((r) => value(r, 'z-index')).find(Boolean));
+  const zBar = Number(all.filter((r) => r.selector === '.platform-tabs' && !inMedia(r)).map((r) => value(r, 'z-index')).find(Boolean));
+  assert.ok(zColumn > zStrip && zColumn > zBar, `the column (${zColumn}) is over the strip (${zStrip}) and the bar (${zBar})`);
+
+  // So on a phone it ends where its ground did, on whatever the foot holds.
+  const column = all.filter((r) => r.selector === OVER);
+  assert.equal(column.length, 1, 'one rule, the phone\'s');
+  assert.match(inMedia(column[0]) || '', /max-width: 767\.98px/, 'a tablet and the desktop keep their card');
+  assert.equal(value(column[0], 'bottom'), 'var(--platform-tabs-h, 0px)', 'the column ends on the strip, or the bar, or the keyboard\'s 0');
+  assert.equal(value(column[0], '--ws-over-safe'), 'max(0px, calc(var(--platform-safe-bottom, 0px) - var(--platform-tabs-h, 0px)))',
+    'what the home-indicator strip asks beyond the bars, read on the column');
+  const [ground] = all.filter((r) => r.selector === `${OVER}::before`);
+  assert.ok(ground && inMedia(ground) === inMedia(column[0]), 'its ground, in the same query');
+  assert.equal(value(ground, 'bottom'), 'var(--ws-over-safe)', 'the ground ends with the column, not a bar\'s height above it');
+  const [inside] = all.filter((r) => r.selector === `${OVER} > *`);
+  assert.ok(inside && inMedia(inside) === inMedia(column[0]), 'what is in it, in the same query');
+  assert.equal(value(inside, '--platform-tabs-h'), '0px', 'nothing in the column clears a bar it no longer runs under');
+  assert.equal(value(inside, '--platform-safe-bottom'), 'var(--ws-over-safe)');
+
+  // ...which the chat's clearances read: each one is max(bar, home-indicator
+  // strip), so handed 0 and the rest it is exactly what the column gave up.
+  assert.equal(decl('.platform-safe-scroll', 'padding-bottom'), 'max(var(--platform-tabs-h, 0px), var(--platform-safe-bottom))');
+  assert.equal(decl('.platform-safe-bar', 'padding-bottom'), 'calc(0.5rem + max(var(--platform-tabs-h, 0px), var(--platform-safe-bottom)))');
+  assert.equal(decl('html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:is([data-thread-page="request"], [data-thread-page="change"], [data-thread-page="private"]):has(.dev-thread-card)', '--foot-clear'),
+    'max(var(--platform-tabs-h, 0px), var(--platform-safe-bottom, 0px))', 'a thread\'s foot, declared inside the column');
+
+  // And nothing else that places the column's foot on a phone outweighs it.
+  const cmp = (x, y) => { for (let i = 0; i < 3; i += 1) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
+  const specificity = (node) => {
+    let [a, b, c] = [0, 0, 0];
+    node.each((n) => {
+      if (n.type === 'id') a += 1;
+      else if (n.type === 'class' || n.type === 'attribute') b += 1;
+      else if (n.type === 'tag') c += 1;
+      else if (n.type === 'pseudo') {
+        const name = n.value.toLowerCase();
+        if (name === ':where') return;
+        if ([':is', ':not', ':has', ':matches'].includes(name)) {
+          const [x, y, z] = n.nodes.map(specificity).reduce((m, s) => (cmp(s, m) > 0 ? s : m), [0, 0, 0]);
+          a += x; b += y; c += z;
+        } else if (name.startsWith('::')) c += 1;
+        else b += 1;
+      }
+    });
+    return [a, b, c];
+  };
+  const parts = (selector) => selectorParser().astSync(selector).nodes;
+  // The subject (the last compound) is the column itself, or its ::before.
+  const subject = (sel) => {
+    const nodes = sel.nodes;
+    let i = nodes.length - 1;
+    while (i >= 0 && nodes[i].type !== 'combinator') i -= 1;
+    const compound = nodes.slice(i + 1);
+    const names = compound.filter((n) => n.type === 'class' || n.type === 'id').map((n) => n.value);
+    if (!names.includes('dev-ws-side') && !names.includes('dev-ws-chat')) return null;
+    const pseudo = compound.find((n) => n.type === 'pseudo' && n.value.startsWith('::'));
+    return pseudo ? pseudo.value : 'box';
+  };
+  const FOOT = ['bottom', 'inset', 'inset-block', 'inset-block-end'];
+  const mine = { box: column[0], '::before': ground };
+  for (const r of all) {
+    if (r === column[0] || r === ground) continue;
+    const media = inMedia(r) || '';
+    if (/min-width/.test(media)) continue;
+    if (!r.nodes.some((n) => n.type === 'decl' && FOOT.includes(n.prop))) continue;
+    for (const sel of parts(r.selector)) {
+      const which = subject(sel);
+      if (!which || !mine[which]) continue;
+      const theirs = specificity(sel);
+      const ours = specificity(parts(mine[which].selector)[0]);
+      const wins = cmp(ours, theirs) > 0 || (cmp(ours, theirs) === 0 && order.get(mine[which]) > order.get(r));
+      assert.ok(wins, `${String(sel).trim()} (${theirs}) sets the column's foot over the phone's ${which} rule (${ours})`);
+    }
+  }
 });
 
 test('on a phone a thread is cards from edge to edge, 12px apart, round where they meet a gap', () => {
