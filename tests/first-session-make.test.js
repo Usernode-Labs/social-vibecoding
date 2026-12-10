@@ -334,6 +334,17 @@ test('"Make it" makes a private community through the dialog\'s own route', () =
   }
 });
 
+test('the pilot organizer choice has a complete sentence and makes the tables checklist', () => {
+  const { FRONT, PILOT_FRONT, readyMadeOf, sentence } = loadTsx(`${DIR}/examples.ts`);
+  const organizer = PILOT_FRONT.find(t => t.key === 'organizer');
+  assert.equal(readyMadeOf(FRONT.find(t => t.key === 'organizer'), 'checklist'), null);
+  assert.deepEqual(readyMadeOf(organizer, 'checklist'), { template: 'tables-checklist', emoji: '📋' });
+  const description = sentence(organizer, 'checklist', '');
+  assert.equal(description.blank, false, 'Make it must accept the choice without typing');
+  assert.equal(description.fill, 'shared checklist');
+  assert.equal(description.text, 'A shared checklist we can update together.');
+});
+
 // Evan, 8 Oct 2026: every choice that needs no typing makes one of
 // Homeroom's ready-made apps (services/app-templates.js), so there is no
 // first version to wait for. Your own words, and every game, still go to
