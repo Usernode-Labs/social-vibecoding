@@ -39309,7 +39309,8 @@ html.dark:root {
    property's var()s resolve where it is declared: the children's own
    `--platform-tabs-h` cannot also be the value the column ends at. The
    desktop and a tablet (from 768px) keep their card and never had a bar
-   below it. */
+   below it (what is in that card clears the foot as THE CHAT OVER THE
+   WORKSHOP RESTS ON ITS CARD'S FOOT, below, says). */
 @media (max-width: 767.98px) {
   html:root[data-ws-chat-over] body > #dev-ws-chat.dev-ws-side {
     --ws-over-safe: max(0px, calc(var(--platform-safe-bottom, 0px) - var(--platform-tabs-h, 0px)));
@@ -39319,6 +39320,60 @@ html.dark:root {
   html:root[data-ws-chat-over] body > #dev-ws-chat.dev-ws-side > * {
     --platform-tabs-h: 0px;
     --platform-safe-bottom: var(--ws-over-safe);
+  }
+}
+
+/* THE WORKSHOP'S COLUMN RESTS ON ITS CARD'S FOOT (iPhone Duo held
+   sideways, 10 Dec 2026). From 768px to 1179px the column (the chat over
+   the Workshop, or the chat or an item's page beside a compact List, THE
+   LIST BESIDE THE CHAT IN A NARROWER CARD below) is the card, or its side
+   of it: it stands `--ws-card-gap-foot` off the window's foot, beside the
+   rail, and there is no tab bar under it. Its reply boxes, scrollers and
+   feet still reserved `max(--platform-tabs-h, --platform-safe-bottom)`
+   (THE SAFE-AREA UTILITIES), which from 768px is the home-indicator inset,
+   inside a card that already stands clear of the foot: on the Duo (34px) a
+   private thread's reply box ended 46px over its card's foot instead of
+   12px, an empty band of card under it, and New chat's question sat 17px
+   above the card's middle. A desktop window (no inset) and a phone (the
+   box 12px over the bar) never showed it.
+   So, as on a phone (THE CHAT OVER THE WORKSHOP STOPS AT THE BARS, above),
+   the column hands what is in it a bar of 0 and only what the
+   home-indicator strip asks beyond what the card keeps already: its own
+   foot gap and the 24px a thread's reply box keeps over it (12px to the
+   thread card's foot, which ends 12px inside the card). The Duo's 34px and
+   an iPad's 20px are both within that, so the box rests where it does on a
+   desktop; a deeper strip still gets the difference. The column's own box,
+   its card and its foot are unchanged. From 1180px the column is left as
+   it was. */
+@media (min-width: 768px) and (max-width: 1179.98px) {
+  html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side {
+    --ws-over-safe: max(0px, calc(var(--platform-safe-bottom, 0px) - var(--ws-card-gap-foot) - 24px));
+  }
+  html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side > * {
+    --platform-tabs-h: 0px;
+    --platform-safe-bottom: var(--ws-over-safe);
+  }
+}
+
+/* THE LIST BESIDE THE CHAT IN A NARROWER CARD (iPhone Duo held sideways,
+   10 Dec 2026, features/dev-board/workshop/side-room.ts). Under 1180px the
+   List view stands its List and the column side by side when the card has
+   700px for them (the opened Duo with its rail folded: about 800px), and
+   `data-ws-list-compact` says so. The List takes 36% of the card, never
+   less than 260px nor more than 300px, and the column the rest (400px at
+   the least); a width dragged on a wider window is not read here, and no
+   line is drawn to drag (its floor, 360px, is wider than this List). A
+   narrower card keeps one at a time, with ≡. */
+@media (min-width: 768px) {
+  html:root body:has(#dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"][data-ws-list-compact]) {
+    --dev-ws-side-list-w: clamp(260px, calc((var(--platform-usable-w) - var(--ws-card-gap-start) - var(--ws-card-gap-end)) * 0.36), 300px) !important;
+  }
+  html:root body:has(.dev-ws[data-ws-view="list"][data-ws-list-compact]) > .dev-ws-side.dev-ws-side > .dev-ws-side-divider { display: none; }
+  /* A section's name (Needs you, In progress, Done this week) is kept
+     whole; its own words for being empty give way, as the tag saying since
+     when does. */
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"][data-ws-list-compact] #dev-board-list .board-card-head .board-card-name > .truncate {
+    flex-shrink: 0;
   }
 }
 
