@@ -592,7 +592,11 @@ const STAGING_SEEDS = Object.freeze([
   stagingSeed('seedStagingShotsScreens', async (pool, config) => { await seedStagingShotsScreens(pool); }),
   // 1 Dec 2026: two changes with verified shots, for their rows' one picture.
   stagingSeed('seedStagingRowPictures', async (pool, config) => { await seedStagingRowPictures(pool); }),
-  stagingSeed('seedStagingCompetingChanges', async (pool, config) => { await seedStagingCompetingChanges(pool); }),
+  // The answered ballot (#7595) runs right after the two changes it points at.
+  stagingSeed('seedStagingCompetingChanges', async (pool, config) => {
+    await seedStagingCompetingChanges(pool);
+    await seedStagingAnsweredBallot(pool);
+  }),
   stagingSeed('seedStagingShotsFailed', async (pool, config) => { await seedStagingShotsFailed(pool); }),
   stagingSeed('seedStagingLeaderboardProfile', async (pool, config) => { await seedStagingLeaderboardProfile(pool); }),
   stagingSeed('seedStagingGeneralChannel', async (pool, config) => { await seedStagingGeneralChannel(pool); }),
@@ -14989,19 +14993,31 @@ async function seedStagingCompetingChanges(pool) {
         [row.id, row.branch, row.title, row.age, row.sha, row.summary, row.source, row.by]
       );
     }
-    // #7595's shots: the shots' member fixture has already answered the
-    // ballot, so this project's Needs you page says "You're all caught up".
-    // The figure beside Needs you used to count the ballot's other change
-    // and an open close vote anyway (it checked only "not voted on"); after
-    // the fix it is gone, as the page is. The vote and the close vote are
-    // stored rows, never asked for, and obviously fake like the changes.
-    //
-    // The two changes carry no branch name: a promoted row with a branch and
-    // a reviewed head is handed to the preview machine, whose build of the
-    // demo app (it has no repo) fails and turns their checks to 'error',
-    // closing the ballot a fresh copy otherwise has. The checks columns are
-    // the workflow machine's to write, so this keeps the passing verdict the
-    // insert above gave them rather than re-pinning it.
+    log.info('db', 'Staging competing changes seeded', { sessionIds: STAGING_COMPETING_SESSION_IDS });
+  } catch (err) {
+    log.warn('db', 'Staging competing changes seeding failed', { message: err.message });
+  }
+}
+
+// #7595's shots: the shots' member fixture has already answered the ballot,
+// so this project's Needs you page says "You're all caught up". The figure
+// beside Needs you used to count the ballot's other change and an open close
+// vote anyway (it checked only "not voted on"); after the fix it is gone, as
+// the page is. The vote and the close vote are stored rows, never asked for,
+// and obviously fake like the changes.
+//
+// Kept out of seedStagingCompetingChanges (which another test pins to exactly
+// its two change rows) and run right after it by the same seed entry.
+//
+// The two changes carry no branch name: a promoted row with a branch and a
+// reviewed head is handed to the preview machine, whose build of the demo app
+// (it has no repo) fails and turns their checks to 'error', closing the ballot
+// a fresh copy otherwise has. The checks columns are the workflow machine's to
+// write, so this keeps the passing verdict the insert above gave them rather
+// than re-pinning it.
+async function seedStagingAnsweredBallot(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  try {
     await pool.query(
       `UPDATE chat_sessions SET branch_name = NULL
         WHERE id = ANY($1::int[]) AND status = 'promoted'`,
@@ -15033,9 +15049,9 @@ async function seedStagingCompetingChanges(pool) {
           AND EXISTS (SELECT 1 FROM apps WHERE id = 900001)
        ON CONFLICT (id) DO NOTHING`
     );
-    log.info('db', 'Staging competing changes seeded', { sessionIds: STAGING_COMPETING_SESSION_IDS });
+    log.info('db', 'Staging answered ballot seeded', { sessionIds: STAGING_COMPETING_SESSION_IDS });
   } catch (err) {
-    log.warn('db', 'Staging competing changes seeding failed', { message: err.message });
+    log.warn('db', 'Staging answered ballot seeding failed', { message: err.message });
   }
 }
 
