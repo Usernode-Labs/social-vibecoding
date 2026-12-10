@@ -839,6 +839,43 @@ const CODING_TOOL_KIND_FIELDS = Object.freeze({
   read: 'readToolMs', other: 'otherToolMs',
 });
 const CODING_TOOL_KINDS = Object.keys(CODING_TOOL_KIND_FIELDS);
+
+// What the shell time was spent on (10 Dec 2026). shellToolMs said the
+// shell held a build agent for a third of its time, and nothing said
+// whether that was whole test suites, installs, builds or `git status`.
+// Each command the agent runs is put in one of these kinds, first match
+// wins, and the gap it ran in is shared out among the commands of that gap
+// as shellToolMs's own share is. Kinds only: the command text never leaves
+// the worker (llm-telemetry.js keeps the ledger content-free).
+const SHELL_COMMAND_KINDS = Object.freeze([
+  ['app_boot', /usernode-run-inloop/],
+  ['install', /\b(?:npm|pnpm|yarn)\s+(?:ci|install|i|add)\b/],
+  ['tests_changed', /\btest:changed\b/],
+  ['tests_all', /\bnpm\s+(?:run\s+)?test(?![\w:-])/],
+  ['tests_file', /\bnode\s+(?:[^|;&\n]*\s)?--test\b|\bnpm\s+run\s+test:[\w-]+|\bnpx\s+(?:jest|vitest|playwright\s+test)\b/],
+  ['build', /\bnpm\s+run\s+(?:build|ensure|lint)[\w:-]*|\bvite\s+build\b|\btsc\b/],
+  ['git', /^\s*(?:cd\s+\S+\s*&&\s*)?git\b/],
+  ['look', /^\s*(?:cd\s+\S+\s*&&\s*)?(?:grep|rg|find|ls|cat|sed|head|tail|wc|awk|tree|echo|pwd)\b/],
+]);
+const SHELL_COMMAND_KIND_NAMES = Object.freeze([...SHELL_COMMAND_KINDS.map(([kind]) => kind), 'other']);
+
+function shellCommandKind(command) {
+  const text = String(command || '');
+  for (const [kind, pattern] of SHELL_COMMAND_KINDS) if (pattern.test(text)) return kind;
+  return 'other';
+}
+
+// Each command of a gap takes an even part of the gap's shell share.
+function attributeShellCommands(state, clock, shellMs) {
+  const commands = clock.commands;
+  if (!commands.length || !(shellMs > 0)) return;
+  const share = Math.floor(shellMs / commands.length);
+  let remainder = shellMs - share * commands.length;
+  for (const kind of commands) {
+    state.shellCommandMs[kind] = (state.shellCommandMs[kind] || 0) + share + (remainder > 0 ? 1 : 0);
+    remainder -= 1;
+  }
+}
 const CODING_CLOCK_MAX_MS = 86_400_000;
 const APP_BOOT_COMMAND = /usernode-run-inloop/;
 
@@ -874,7 +911,9 @@ function attributeCodingGap(state, clock, gapMs) {
   const share = Math.floor(gapMs / kinds.length);
   let remainder = gapMs - share * kinds.length;
   for (const kind of kinds) {
-    state[CODING_TOOL_KIND_FIELDS[kind]] += share + (remainder > 0 ? 1 : 0);
+    const part = share + (remainder > 0 ? 1 : 0);
+    state[CODING_TOOL_KIND_FIELDS[kind]] += part;
+    if (kind === 'shell') attributeShellCommands(state, clock, part);
     remainder -= 1;
   }
 }
@@ -888,10 +927,12 @@ function noteCodingRequestClock(state, kind, ordinal, atMs) {
   if (!clock) {
     clock = state.codingClock = {
       seen: new Set(), offsetMs: 0, latestMs: 0, maxOrdinal: 0, open: new Set(),
-      busySinceMs: null, idleSinceMs: null, lastEndMs: null, kinds: new Set(), awaiting: [],
+      busySinceMs: null, idleSinceMs: null, lastEndMs: null, kinds: new Set(), commands: [], awaiting: [],
     };
     state.modelRequestMs = 0;
     for (const field of Object.values(CODING_TOOL_KIND_FIELDS)) state[field] = 0;
+    state.shellCommandMs = {};
+    state.shellCommandCounts = {};
   }
   // Keyed by ordinal AND stamp: the same line read twice is one request,
   // while a second listener's request 1 (below) is a different line.
@@ -912,6 +953,7 @@ function noteCodingRequestClock(state, kind, ordinal, atMs) {
       clock.idleSinceMs = null;
       clock.lastEndMs = null;
       clock.kinds.clear();
+      clock.commands = [];
       clock.awaiting = [];
     }
     clock.seen.add(key);
@@ -922,6 +964,7 @@ function noteCodingRequestClock(state, kind, ordinal, atMs) {
       if (clock.idleSinceMs != null) attributeCodingGap(state, clock, Math.max(0, at - clock.idleSinceMs));
       clock.idleSinceMs = null;
       clock.kinds.clear();
+      clock.commands = [];
       clock.busySinceMs = at;
     }
     clock.open.add(ordinal);
@@ -946,10 +989,15 @@ function noteCodingRequestClock(state, kind, ordinal, atMs) {
 // A tool the agent called, once per call (the callers' item-id dedupe).
 // Only a client-side tool runs between requests; a server tool's time is
 // inside its request already.
-function noteCodingToolClock(state, kind, { bootsApp = false } = {}) {
+function noteCodingToolClock(state, kind, { bootsApp = false, command = null } = {}) {
   const clock = state.codingClock;
   if (!clock) return;
   clock.kinds.add(kind);
+  if (kind === 'shell' && command != null) {
+    const commandKind = shellCommandKind(command);
+    clock.commands.push(commandKind);
+    state.shellCommandCounts[commandKind] = (state.shellCommandCounts[commandKind] || 0) + 1;
+  }
   const milestones = [];
   if (kind === 'edit') milestones.push('firstFileChangeMs');
   if (kind === 'browser') milestones.push('firstBrowserCallMs', 'lastBrowserCallMs');
@@ -971,6 +1019,7 @@ function noteClaudeToolCall(state, block) {
   if (block?.type === 'tool_use') {
     noteCodingToolClock(state, codingToolKind(name), {
       bootsApp: name === 'Bash' && APP_BOOT_COMMAND.test(String(input.command || '')),
+      command: name === 'Bash' ? String(input.command || '') : null,
     });
   }
   noteBrowserCall(state, codingToolKind(name));
@@ -1005,6 +1054,8 @@ function noteCodexToolStart(state, event) {
   noteCodingToolClock(state, codexToolKind(event), {
     bootsApp: event.kind === 'command_started'
       && APP_BOOT_COMMAND.test(String(event.command || event.text || '')),
+    command: event.kind === 'command_started' || event.kind === 'command_completed'
+      ? String(event.command || event.text || '') : null,
   });
   noteBrowserCall(state, codexToolKind(event));
   state.toolCallCount += 1;
@@ -1907,6 +1958,9 @@ function newWatchState() {
     modelRequestMs: null,
     browserToolMs: null,
     shellToolMs: null,
+    // shellToolMs by kind of command, and how many of each (noteCodingToolClock).
+    shellCommandMs: null,
+    shellCommandCounts: null,
     editToolMs: null,
     readToolMs: null,
     otherToolMs: null,
@@ -6352,6 +6406,8 @@ function describePushFailure(err) {
 }
 
 module.exports = {
+  shellCommandKind,
+  SHELL_COMMAND_KIND_NAMES,
   usesKubernetesWorkers,
   workerMemoryFor,
   getWorkerStatus,

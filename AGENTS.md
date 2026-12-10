@@ -149,6 +149,8 @@ change a rule in the document that holds it:
   "The console is React — add a section the same way".
 - `docs/agents/product-map.md`: every screen and place, and the file that
   draws it.
+- `docs/agents/brand.md`: the palette, type, logo, voice and the four
+  design references a new design starts from.
 
 A code comment that cites `AGENTS.md` by one of those names means that
 document. Keep this file under 32 KiB (`tests/agents-md-size.test.js`):

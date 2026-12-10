@@ -35,6 +35,7 @@
  * effect. A localStorage read during a first render is a hydration mismatch.
  */
 
+import { patchFace } from '../../lib/app-face';
 import { createStore } from '../../lib/plain-store.js';
 import { readParked } from './parked-store.js';
 
@@ -179,6 +180,30 @@ export function rememberRecentApp(app, owner, at) {
     window.localStorage.setItem(KEY, JSON.stringify({ owner, apps }));
   } catch {
     // A list that does not survive a reload is better than a throw.
+  }
+}
+
+/**
+ * An app's face changed (../../lib/app-face.ts): every entry for it, in the
+ * store and in `owner`'s stored list, takes the new one. Its place in the
+ * list and when it was left stay as they were.
+ *
+ * @param {import('../../lib/app-face').AppFacePatch} patch
+ * @param {string|null} owner
+ */
+export function patchRecentApps(patch, owner) {
+  const fields = ['name', 'iconUrl', 'iconEmoji'];
+  const shown = recentAppsStore.get().apps;
+  const apps = shown.map((app) => patchFace(app, patch, fields));
+  if (apps.some((app, i) => app !== shown[i])) recentAppsStore.set({ apps });
+  if (!owner) return;
+  const stored = readStored(owner);
+  const kept = stored.map((app) => patchFace(app, patch, fields));
+  if (!kept.some((app, i) => app !== stored[i])) return;
+  try {
+    window.localStorage.setItem(KEY, JSON.stringify({ owner, apps: kept }));
+  } catch {
+    // The list on screen has the new face; a reload reads the old one.
   }
 }
 

@@ -27,6 +27,7 @@
  * that fails keeps the numbers already on screen instead of zeroing them.
  */
 import { plainErrorText } from '../../lib/error-text';
+import { onAppFace, patchFace, patchRow } from '../../lib/app-face';
 import { keepCopy, keptCopy, keptLoaded } from '../../lib/kept-copies';
 import { createStore } from '../../lib/plain-store.js';
 import { sharedJson } from '../../lib/shared-read';
@@ -181,6 +182,29 @@ async function readAll(): Promise<void> {
     }
   }
 }
+
+/**
+ * A community's face changed (../../lib/app-face.ts): its pin and its row in
+ * the joined list take the new one, on Home's pinned communities and the
+ * Communities page alike, and so does the copy this phone keeps for a read
+ * that gets no answer. A new card picture has no address in the push (the
+ * pins read it off the picture's own row), so a pinned one is read again.
+ */
+onAppFace((patch, source) => {
+  const cur = homePinsStore.get();
+  if (!cur.ready) return;
+  const pins = cur.pins.map((pin) => patchFace(pin, patch));
+  const joined = cur.joined.map((row) => patchRow(row, patch));
+  const changed = pins.some((pin, i) => pin !== cur.pins[i]) || joined.some((row, i) => row !== cur.joined[i]);
+  if (changed) {
+    homePinsStore.set({ pins, joined });
+    if (!cur.failed) keepCopy(KEPT_NAME, { pins, joined, owed: cur.owed });
+  }
+  // Only the push: every record carries its picture, changed or not.
+  if (source === 'push' && patch.featuredIllustration !== undefined && cur.pins.some((pin) => pin.slug === patch.slug)) {
+    void loadHomePins();
+  }
+});
 
 /**
  * The read once signed in (the session event, Home's first mount). It says

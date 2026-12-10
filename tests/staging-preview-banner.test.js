@@ -20,6 +20,13 @@
 // stagingBridge.setAudience from AppView.swapToStaging, which
 // tests/staging-iframe-identity.test.js drives.
 //
+// 10 Dec 2026: a thread's live draft (the editor, or "Edit a live preview")
+// has nothing up for a vote yet, so its preview has a third line of its own:
+// the changes so far, on a test version, to try before proposing them. The
+// draft is the one live-draft-bar.tsx knows for the change the preview shows
+// (useDraftForSession); once it is proposed, the two lines above are right
+// again. Got it puts away whichever line it was: one flag on the device.
+//
 // The island is EXECUTED here (tests/lib/render-tsx.js) against the real
 // store, handed to it as its './staging-store.js' import so the test and the
 // component share one instance.
@@ -40,6 +47,7 @@ const bridgeMod = loadTsx('frontend/src/features/staging/staging-bridge.js', {
 
 const SOLO = "This is your change, not live yet: it goes live when you vote it in. Anything you add here stays in the preview.";
 const GROUP = "Members try a change here before they vote. Anything you add here stays in the preview.";
+const DRAFT = "This is a live preview of your changes so far, on a test version of the app. Try them here before you propose them.";
 
 // What renderToStaticMarkup writes for the text: the apostrophe as an entity.
 const html = (s) => s.replace(/'/g, '&#x27;');
@@ -80,4 +88,40 @@ test('neither wording claims only you can see it, and both say the data stays be
   assert.equal(overlay.previewBannerText(true), SOLO);
   assert.equal(overlay.previewBannerText(false), GROUP);
   bridgeMod.stagingBridge.setAudience(null);
+});
+
+test('a live draft\'s preview says it is the changes so far, to try before proposing them', () => {
+  assert.equal(overlay.previewBannerText(true, true), DRAFT);
+  assert.equal(overlay.previewBannerText(false, true), DRAFT);
+  assert.equal(overlay.previewBannerText(true, false), SOLO, 'a change up for a vote keeps its line');
+  const drafts = (globalThis.__usernodeLiveDrafts ||= { drafts: new Map(), listeners: new Set(), version: 0 });
+  const draft = { id: 3, rootId: 9, sessionId: 55, state: 'open', live: 'live', edits: 0, app: { slug: 'sample', name: 'Sample' } };
+  try {
+    drafts.drafts.set(55, draft);
+    storeMod.stagingStore.set({ open: true, sessionId: 55 });
+    for (const audience of ['solo', 'open']) {
+      bridgeMod.stagingBridge.setAudience(audience);
+      const out = render();
+      assert.ok(out.includes(html(DRAFT)), `${audience}: an open draft has nothing up for a vote yet`);
+      assert.ok(!out.includes(html(SOLO)) && !out.includes(html(GROUP)), `${audience}: and says nothing about voting it in`);
+    }
+    // Proposed, the draft is a change up for a vote: its line is the change's.
+    drafts.drafts.set(55, { ...draft, state: 'proposed', editable: true });
+    bridgeMod.stagingBridge.setAudience('solo');
+    assert.ok(render().includes(html(SOLO)));
+    // Another change's preview is not the draft's.
+    drafts.drafts.set(55, draft);
+    storeMod.stagingStore.set({ sessionId: 56 });
+    assert.ok(render().includes(html(SOLO)));
+  } finally {
+    drafts.drafts.delete(55);
+    storeMod.stagingStore.set({ open: false, sessionId: null });
+    bridgeMod.stagingBridge.setAudience(null);
+  }
+});
+
+test('Got it puts away the draft\'s line with the others: one flag on the device', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'frontend/src/features/staging/staging-overlay.tsx'), 'utf8');
+  assert.match(src, /<span id="staging-note" ref=\{noteRef\} className="staging-context-item">\s*<span>\{previewBannerText\(state\.solo, liveDraft\?\.state === 'open'\)\}<\/span>/);
+  assert.match(src, /useHiddenClass\(noteRef, !noteShown\);/);
 });

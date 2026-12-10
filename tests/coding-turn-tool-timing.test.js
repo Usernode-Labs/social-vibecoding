@@ -296,3 +296,66 @@ test("the turn's ledger row keeps the timing under its snake_case names", async 
     llmTelemetry._setEnabledForTests(previousEnabled);
   }
 });
+
+// What the shell time was spent on (10 Dec 2026): a third of the Homeroom
+// bot's build time was shell, and nothing said which commands. Each command
+// is put in a kind from a closed set, and its gap's shell share is split
+// among the commands of that gap.
+test('shell time is split by the kind of command that ran, and only kinds are kept', () => {
+  const { shellCommandKind } = worker;
+  for (const [command, kind] of [
+    ['npm test', 'tests_all'],
+    ['cd /app && npm run test 2>&1 | tail -40', 'tests_all'],
+    ['npm run test:changed -- --base abc', 'tests_changed'],
+    ['node --test tests/shots-replay.test.js', 'tests_file'],
+    ['npm run test:e2e', 'tests_file'],
+    ['npm ci --prefer-offline', 'install'],
+    ['npm run build:shell && npm run build:css', 'build'],
+    ['git status --short', 'git'],
+    ['cd /app && git diff --stat', 'git'],
+    ['grep -rn foo src', 'look'],
+    ['usernode-run-inloop', 'app_boot'],
+    ['curl -s localhost:3000/health', 'other'],
+  ]) assert.equal(shellCommandKind(command), kind, command);
+  assert.deepEqual([...worker.SHELL_COMMAND_KIND_NAMES], [...llmTelemetry.SHELL_COMMAND_KIND_NAMES]);
+
+  const state = openRouterState('claude');
+  feed(state, [
+    JSON.stringify({ type: 'system', subtype: 'init', session_id: 'cc-shell' }),
+    start(1, 0),
+    assistant(toolUse('b1', 'Bash', { command: 'npm test' })),
+    end(1, 1000, 1000),
+    results('b1'),
+    // gap 1000 - 61000: the whole suite, alone
+    start(2, 61000),
+    assistant(toolUse('b2', 'Bash', { command: 'git status' }), toolUse('b3', 'Bash', { command: 'grep -rn x src' })),
+    end(2, 62000, 1000),
+    results('b2', 'b3'),
+    // gap 62000 - 63001: two commands share it
+    start(3, 63001),
+    assistant(toolUse('b4', 'Bash', { command: 'ls' }), toolUse('r1', 'Read', { file_path: 'a.js' })),
+    end(3, 64000, 999),
+    results('b4', 'r1'),
+    // gap 64000 - 66000: shell 1000 (one command), read 1000
+    start(4, 66000),
+    end(4, 67000, 1000),
+  ]);
+  assert.equal(state.shellToolMs, 60000 + 1001 + 1000);
+  assert.deepEqual(state.shellCommandMs, { tests_all: 60000, git: 501, look: 500 + 1000 });
+  assert.deepEqual(state.shellCommandCounts, { tests_all: 1, git: 1, look: 2 });
+
+  const metrics = llmTelemetry.normalizeDiagnostics(state);
+  assert.equal(metrics.shell_tests_all_ms, 60000);
+  assert.equal(metrics.shell_tests_all_count, 1);
+  assert.equal(metrics.shell_look_ms, 1500);
+  assert.equal(metrics.shell_look_count, 2);
+  assert.equal(metrics.shell_install_ms, undefined);
+  // No command text reaches the ledger.
+  assert.ok(!JSON.stringify(metrics).includes('grep -rn'));
+
+  // A turn with no clock records no kinds either.
+  const old = openRouterState('claude');
+  feed(old, [start(1, null), assistant(toolUse('b1', 'Bash', { command: 'npm test' })), end(1, null, 10)]);
+  assert.equal(old.shellCommandMs, null);
+  assert.deepEqual(llmTelemetry.normalizeDiagnostics(old).shell_tests_all_ms, undefined);
+});

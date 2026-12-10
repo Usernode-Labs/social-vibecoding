@@ -1833,6 +1833,11 @@ test('the plan card: its buttons, its steps and what its message carries', () =>
   const join = mayor.planMeta({ app, name: 'Note board', actionId: 8, title: 'Dark theme', join: true, editor: true, guess: true });
   assert.deepEqual(join.answers, ['Join and build it', 'Join and just post it']);
   assert.deepEqual(join.planOffer, { title: 'Dark theme', join: true, guess: true }, 'no editor before they are a member; no steps when it has none');
+  // 10 Dec 2026: the thread's own project, which they chose, and never with a guess.
+  assert.deepEqual(mayor.planMeta({ app, name: 'Note board', actionId: 9, title: 'Dark theme', chosen: true }).planOffer,
+    { title: 'Dark theme', chosen: true });
+  assert.deepEqual(mayor.planMeta({ app, name: 'Note board', actionId: 9, title: 'Dark theme', chosen: true, guess: true }).planOffer,
+    { title: 'Dark theme', guess: true });
 
   // What the model is told it showed.
   const shown = mayor.planShown({ name: 'Note board', editor: true, steps: 2 });
@@ -1842,7 +1847,10 @@ test('the plan card: its buttons, its steps and what its message carries', () =>
   assert.match(mayor.planShown({ name: 'Note board' }), /It has no steps: pass plan next time, one to five short lines\./);
   assert.match(mayor.planShown({ name: 'Note board', join: true, steps: 1 }), /with Join and build it, Join and just post it and Not now: they are not a member of Note board yet, and the tap joins them first\./);
   assert.match(mayor.planShown({ name: 'Note board', guess: true, replaced: true, steps: 1 }),
-    /Note board is your guess at the project they named, and the card has a Wrong project button\..* The plan you offered before in this thread is closed: this one takes its place\./);
+    /Note board is your guess at the project they named, and the card has a Change project link\..* The plan you offered before in this thread is closed: this one takes its place\./);
+  assert.match(mayor.planShown({ name: 'Note board', chosen: true, steps: 1 }),
+    /Note board is the project this thread is about, so the card has no Change project link\./);
+  assert.doesNotMatch(mayor.planShown({ name: 'Note board', steps: 1 }), /Change project|Wrong project/);
 });
 
 test('a filed request carries its plan as a numbered list, after its Done when checks', () => {
@@ -1886,6 +1894,8 @@ test('the prompt offers one plan card where the bot builds, asks with answers to
   assert.match(lines, /never ask "shall I file it\?" or "want me to\n {2}build it\?" as well, and never offer the request first and a plan for it second: the card is both\./);
   assert.match(lines, /offer the whole plan again as it now stands with replacesPlan: true: the earlier card closes/);
   assert.match(lines, /ask "Which project is it for\?"/);
+  assert.match(lines, /When they ask to put a plan on another project \(Change project, beside the project's name on the card\),/);
+  assert.doesNotMatch(lines, /Wrong project/);
   assert.match(lines, /Where the\n {2}answer is a matter of taste, one of the answers is "You decide"\./);
   assert.match(lines, /ask once before you draft anything: "One change or N\?"/);
   assert.match(lines, /"N separate changes", "One change" and "Let me pick"/);

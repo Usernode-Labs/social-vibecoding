@@ -1203,6 +1203,14 @@
     "text": "Your projects will appear here when your first change goes live.",
     "description": "Empty state for projects with recently merged changes on the profile."
   },
+  "projects.showMore": {
+    "text": "Show more",
+    "description": "Button under the grid of project cards in “Projects you’ve helped build” on the viewer’s own profile, shown when they have more projects than fill two rows of the grid: shows the rest of the cards in place."
+  },
+  "projects.showLess": {
+    "text": "Show less",
+    "description": "The same button under the grid of project cards in “Projects you’ve helped build” on the viewer’s own profile, once every card is showing: folds the grid back to its first two rows and returns to the section’s heading."
+  },
   "preferences.title": {
     "text": "Preferences",
     "description": "Label in the standard profile’s preferences card or section navigation."
