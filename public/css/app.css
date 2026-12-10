@@ -39546,6 +39546,13 @@ html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="lis
     border-radius: 0 var(--ws-card-r) var(--ws-card-r) 0;
     background-color: var(--ws-card-fill);
   }
+  /* A PAGE BESIDE THE SCREEN WHILE IT IS NOT THE CARD (its List not drawn
+     yet, or no longer): the panel stands at the window's edge at its own
+     width, and the screen keeps clear of it, so it never covers the rows'
+     actions. The old shell's column did this with its own width. */
+  html[data-side-panel] body > #ai-screen:not(:has(> .dev-ws[data-ws-tab="all"][data-ws-view="list"])) {
+    padding-inline-end: var(--side-panel-w);
+  }
 }
 /* A PHONE HAS NO CARD: the List is the screen, on the panel's tint, as on a
    project's Workshop; a thread opened from it stands over it. */

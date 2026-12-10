@@ -123,3 +123,16 @@ test('the bot page\'s own shell is gone: no file, store, key, rule or word of it
     assert.ok(!css.includes(token), `${token} is drawn nowhere`);
   }
 });
+
+test('a page beside the bot page never covers its rows while the page is not drawn as the card', () => {
+  const css = read('public/css/app.css');
+  // PR #7636's shots: in a moment where the screen was shown without its
+  // List marked as the card, the panel stood at the window's edge at its own
+  // width over full-width rows. The old shell's column padded the screen by
+  // its width; with that column gone, the screen pads by the panel's.
+  const desktop = css.indexOf('A PAGE BESIDE THE SCREEN WHILE IT IS NOT THE CARD');
+  assert.ok(desktop > 0, 'the fallback is there');
+  assert.equal(css.lastIndexOf('@media (min-width: 768px) {', desktop), css.lastIndexOf('@media', desktop), 'from 768px only, where the panel stands beside the page');
+  assert.match(css, /html\[data-side-panel\] body > #ai-screen:not\(:has\(> \.dev-ws\[data-ws-tab="all"\]\[data-ws-view="list"\]\)\) \{\s+padding-inline-end: var\(--side-panel-w\);\s+\}/,
+    'and it reads the panel\'s own width, the one the panel stands at there');
+});
