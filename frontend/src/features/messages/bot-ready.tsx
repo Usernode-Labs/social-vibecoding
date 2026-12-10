@@ -12,9 +12,9 @@ import { releaseSentence } from '../../lib/release-eta';
 import { useReleaseNow } from '../../lib/use-release-now';
 
 import * as api from './api';
-import { ActivityLink } from './bot-activity';
 import { TrackPictures, useTrackOf } from './bot-track';
 import { askedPlain } from './plain-text';
+import { PublicThreadLink } from './public-thread-link';
 import { useThreadCards } from './thread-cards';
 import { afterYesWords, countOf, waitingWords, type AfterYes } from './approval-words';
 import { approvedHere, ensureBotActivity, loadBotActivity, noteApprovedHere, useBotActivity } from './bot-activity-store';
@@ -22,7 +22,7 @@ import { NudgeButton, NudgeSaid, useNudge, type Nudge } from './bot-nudge';
 import { botMeta } from './bot-question';
 import { quoteInComposer } from './store';
 import type {
-  BotTrack, ConversationMessage, HomeroomBotAction, HomeroomBotGoesLive, HomeroomBotWaits, HomeroomBotMeta, HomeroomBotReady, HomeroomBotReadyNow,
+  ConversationMessage, HomeroomBotAction, HomeroomBotGoesLive, HomeroomBotWaits, HomeroomBotMeta, HomeroomBotReady, HomeroomBotReadyNow,
 } from './types';
 import { dayNumber, inZone } from '../../lib/time-zone';
 
@@ -144,31 +144,6 @@ export function changeLine(meta: HomeroomBotMeta): string | null {
   if (!what) return null;
   if (asked && same(what, asked)) return null;
   return what;
-}
-
-/**
- * Pure (10 Dec 2026, pinned bar, plain card): the links a ready card carries
- * when it is the one card of its change in a private thread, in place of the
- * card that followed the change there (./earlier-cards.tsx folds that one):
- * the change, and its request. From the request's track when the viewer's
- * bot work has it, as that card drew them (./bot-track.tsx trackLinks), else
- * from what the card itself knows.
- */
-export function readyLinks(
-  meta: Pick<HomeroomBotMeta, 'appSlug' | 'issueNumber' | 'firstVersion' | 'sessionId'>,
-  actions: HomeroomBotAction[] = [],
-  track: Pick<BotTrack, 'links' | 'issueNumber'> | null = null,
-): Array<{ key: 'change' | 'request'; href: string; label: string }> {
-  const out: Array<{ key: 'change' | 'request'; href: string; label: string }> = [];
-  const change = track?.links?.proposal || changeLink(meta as HomeroomBotMeta, actions);
-  if (change) out.push({ key: 'change', href: change, label: translate('messages:bot.track.link.change') });
-  const n = Number(track?.issueNumber || meta.issueNumber);
-  const request = track?.links?.request
-    || (meta.appSlug && Number.isInteger(n) && n > 0 && !meta.firstVersion ? `#app/${encodeURIComponent(meta.appSlug)}/dev/issues/${n}` : null);
-  if (request && Number.isInteger(n) && n > 0) {
-    out.push({ key: 'request', href: request, label: translate('messages:bot.track.link.request', { number: String(n) }) });
-  }
-  return out;
 }
 
 /**
@@ -461,12 +436,13 @@ export interface ReadyCardViewProps {
   nudge?: Nudge | null;
   /**
    * 10 Dec 2026 (pinned bar, plain card): as the one card of its change in a
-   * private thread, the before and after pictures and the links (readyLinks)
-   * of the card that followed the change there. With links, the line under
-   * the title stays words: "The change" says where it goes.
+   * private thread, the before and after pictures of the card that followed
+   * the change there, and the change's one way out to its public thread
+   * (./public-thread-link.tsx). With that link, the line under the title
+   * stays words: the thread's one link says where the change is.
    */
   pictures?: ReactNode;
-  links?: ReactNode[];
+  publicLink?: string | null;
 }
 
 /**
@@ -513,7 +489,7 @@ export function readyMoving(state: ReadyCardState, next: HomeroomBotGoesLive | n
 /** One card, from its message and its state: pure, so a test can draw every state. */
 export function ReadyCardView({
   meta, state, actions, fresh = null, error = null, busy = false, onPress, goesLive = null, now, locale,
-  sessionId = null, nudge = null, pictures = null, links = [],
+  sessionId = null, nudge = null, pictures = null, publicLink = null,
 }: ReadyCardViewProps) {
   const t = useMessages('messages');
   const canApprove = actions.some((action) => action.type === 'vote');
@@ -524,7 +500,7 @@ export function ReadyCardView({
   const broken = state === 'open' ? brokenLine(meta.ready) : null;
   const offPlan = state === 'open' ? offPlanLine(meta.ready) : null;
   const what = changeLine(meta);
-  const changeUrl = what && !links.length ? changeLink(meta, actions) : null;
+  const changeUrl = what && !publicLink ? changeLink(meta, actions) : null;
   const asked = askedPlain(meta.askedText);
   // A merge of Homeroom itself counts down to the platform's next release.
   const release = state === 'going_live' ? fresh?.release || null : null;
@@ -572,7 +548,12 @@ export function ReadyCardView({
         </div>
       </div>
       {pictures}
-      {links.length ? <div className="flex flex-wrap gap-2" data-bot-ready-links="">{links}</div> : null}
+      {/* The one link, once: approved and waiting on others, it is that row's (below). */}
+      {publicLink && !(others && publicHref) ? (
+        <div className="messages-bot-answers bot-plan-acts bot-ready-acts" data-bot-ready-links="">
+          <PublicThreadLink href={publicLink} hook={{ 'data-bot-ready-action': 'open' }} />
+        </div>
+      ) : null}
       {others && others.yes !== null && others.needed !== null ? (
         <p className="bot-ready-count" data-bot-ready-count="">{t('messages:ready.approvals', { yes: others.yes, count: others.needed })}</p>
       ) : null}
@@ -587,7 +568,11 @@ export function ReadyCardView({
       ) : null}
       {others && nudge ? <NudgeSaid nudge={nudge} /> : null}
       {actions.length ? (
-        <div className="messages-bot-answers" role="group" aria-label={t('messages:bot.ready.choices')}>
+        // 10 Dec 2026: the card's quiet answers (Try it, Change something,
+        // Withdraw it) are the plan card's outlined pills (app.css
+        // .bot-plan-acts): filled with the card's own ground they read as bare
+        // words beside the filled Approve. On a phone each is 44px tall.
+        <div className="messages-bot-answers bot-plan-acts bot-ready-acts" role="group" aria-label={t('messages:bot.ready.choices')}>
           {actions.map((action) => (
             <button
               key={action.id}
@@ -707,14 +692,12 @@ export function BotReadyCard({ message, conversationId }: { message: Conversatio
   const one = thread.oneCard && !meta.firstVersion;
   const shots = one && meta.appSlug && (track?.proposalId || changeId)
     ? { appSlug: meta.appSlug, proposalId: track?.proposalId || changeId, sessionId: track?.sessionId || changeId } : null;
-  const links = one ? readyLinks(meta, all, track).map((link) => (
-    <ActivityLink key={link.key} href={link.href}>{link.label}</ActivityLink>
-  )) : [];
+  const publicLink = one ? publicThreadHref(meta, changeId) : null;
   return (
     <ReadyCardView
       meta={meta} state={state} actions={actions} fresh={fresh} error={error} busy={busy} goesLive={goesLive || kept?.goesLive || null}
       sessionId={changeId} nudge={changeId ? nudge : null}
-      pictures={shots ? <TrackPictures track={shots} /> : null} links={links}
+      pictures={shots ? <TrackPictures track={shots} viewer /> : null} publicLink={publicLink}
       onPress={(action) => { void press(action); }}
     />
   );

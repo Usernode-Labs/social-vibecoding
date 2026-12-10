@@ -6156,7 +6156,10 @@ async function seedStagingThreadChanges(pool) {
 //                        line is the filed body's markdown, as on the phone
 //                        that reported it
 //   the ready card       Try it, Approve, Change something, and the change
-//                        (its plan draws one screen before and after)
+//                        (its plan draws one screen before and after, and
+//                        its before & after shots are verified: one phone
+//                        screen of plain bars, the after side adding a
+//                        coloured bar to each row)
 //
 // A staging copy runs no model and no bot, so the cards, the change and the
 // two stored work states are written here, on the shots' member fixture's
@@ -6168,6 +6171,13 @@ async function seedStagingThreadAtVote(pool) {
   if (process.env.USERNODE_ENV !== 'staging') return;
   const SESSION_ID = 999_999_949;
   const DERIVE_VERSION = 3;
+  const crypto = require('crypto');
+  const { demoPng } = require('../services/bench/demo');
+  const planContract = require('../services/visible-changes');
+  const shotsState = require('../services/shots-state');
+  const runId = `${SESSION_ID}`.padEnd(32, 'a');
+  const baseSha = '9'.repeat(40);
+  const headSha = '8'.repeat(40);
   try {
     const app = (await pool.query("SELECT id, name, slug FROM apps WHERE slug = 'staging-demo-recipe-box' LIMIT 1")).rows[0];
     if (!app) return seedSkipped('no project staging-demo-recipe-box');
@@ -6237,17 +6247,99 @@ async function seedStagingThreadAtVote(pool) {
     </figure>
   </section>
 </article>`;
+    // Its checks passed on its reviewed head (checks_commit_sha), so nothing
+    // owes it another run, and its before & after shots are verified on that
+    // head too: one phone
+    // screen of plain bars (services/bench/demo.js demoPng), a header and
+    // three rows, the after side adding a coloured bar to each row.
+    const phone = { name: 'phone', width: 390, height: 844 };
+    const intent = planContract.parseIntent({
+      version: 1,
+      impact: 'ui',
+      rationale: 'Staging demo: a coloured letter for members without a picture.',
+      stories: [{
+        id: 'coloured-letters',
+        claim: 'Staging demo: each member without a picture shows a coloured letter.',
+        persona: 'member',
+        viewports: [phone],
+        intent: {
+          startPath: '/', steps: ['Open the members'], checkpoint: 'Each row shows a coloured letter',
+          focus: 'The member rows', baseState: 'present', animation: 'none',
+        },
+      }],
+    });
+    const rows = [0, 1, 2].map((i) => 152 + i * 96);
+    const colours = [[253, 230, 138], [191, 219, 254], [187, 247, 208]];
+    const draw = (side) => demoPng(phone.width, phone.height, [250, 250, 249], [
+      { y: 32, h: 40, rgb: [214, 211, 209] },
+      ...rows.map((y) => ({ y, h: 64, rgb: [228, 228, 231] })),
+      ...(side === 'head' ? rows.map((y, i) => ({ y: y + 16, h: 32, rgb: colours[i] })) : []),
+    ]);
+    const files = ['base', 'head'].map((side) => {
+      const data = draw(side);
+      return {
+        id: crypto.createHash('sha256').update(`staging-thread-at-vote:${side}`).digest('hex').slice(0, 32),
+        side, data, sha256: crypto.createHash('sha256').update(data).digest('hex'),
+      };
+    });
+    const verdict = {
+      passed: true, mode: 'shots', runs: 1,
+      stories: [{ id: 'coloured-letters', status: 'ready', files: 2 }],
+      notices: [],
+      screens: [{
+        viewport: 'phone', shot: 'coloured-letters', stories: ['coloured-letters'],
+        width: phone.width, heightBefore: phone.height, heightAfter: phone.height,
+        regions: [{ story: 'coloured-letters', b: [0, 152, phone.width, 256], a: [0, 152, phone.width, 256], bMark: null, aMark: null }],
+      }],
+    };
+    const planHash = crypto.createHash('sha256').update(`staging-thread-at-vote:${files.map((f) => f.sha256).join(':')}`).digest('hex');
+    const detail = {
+      ...shotsState.runSummary({
+        id: runId, state: 'verified', intent, base_sha: baseSha, head_sha: headSha, plan_hash: planHash, hard_verdict: verdict,
+      }),
+      intent,
+    };
     await pool.query(
       `INSERT INTO chat_sessions
          (id, app_id, user_id, branch_name, session_title, pr_title, pr_number, status, linked_issues,
           promoted_at, check_state, check_phase, mergeability, integration_merges_clean,
-          approval_epoch, spec_md, spec_html, created_at, last_activity_at)
+          approval_epoch, spec_md, spec_html, created_at, last_activity_at,
+          reviewed_head_sha, checks_commit_sha, checks_checked_at,
+          shots_state, shots_run_id, shots_detail, shots_updated_at)
        VALUES ($1::int, $2::int, $3::int, 'staging-fixture/thread-at-vote', $4::text, $4::text, $5::int, 'promoted', ARRAY[$6::int]::int[],
                NOW() - INTERVAL '12 minutes', 'passing', 'done', 'clean', TRUE, 0, $7::text, $8::text,
-               NOW() - INTERVAL '40 minutes', NOW() - INTERVAL '12 minutes')
+               NOW() - INTERVAL '40 minutes', NOW() - INTERVAL '12 minutes',
+               $9::varchar, $9::varchar, NOW() - INTERVAL '12 minutes',
+               'verified', $10::varchar, $11::jsonb, NOW() - INTERVAL '11 minutes')
        ON CONFLICT (id) DO NOTHING`,
-      [SESSION_ID, app.id, bot.id, title, prNumber, number, `# ${title}\n\nStaging demo: obviously fake.`, specHtml],
+      [SESSION_ID, app.id, bot.id, title, prNumber, number, `# ${title}\n\nStaging demo: obviously fake.`, specHtml,
+        headSha, runId, JSON.stringify(detail)],
     );
+    await pool.query(
+      `INSERT INTO shot_runs
+         (id, session_id, base_sha, head_sha, plan_hash, intent, hard_verdict,
+          trace_summary, state, trigger, started_at, completed_at)
+       SELECT $1::varchar, $2::int, $3::varchar, $4::varchar, $5::varchar, $6::jsonb, $7::jsonb, $8::jsonb,
+              'verified', 'staging-fixture', NOW() - INTERVAL '11 minutes', NOW() - INTERVAL '11 minutes'
+        WHERE EXISTS (SELECT 1 FROM chat_sessions WHERE id = $2::int AND app_id = $9::int)
+          AND NOT wf_holds('shots', 'session:' || $2::int)
+       ON CONFLICT (id) DO NOTHING`,
+      [runId, SESSION_ID, baseSha, headSha, planHash, JSON.stringify(intent), JSON.stringify(verdict),
+        JSON.stringify({ cleanupComplete: true, cleanupVersion: require('../services/shots-environment').RESOURCE_CLEANUP_VERSION }),
+        app.id],
+    );
+    for (const file of files) {
+      await withStagingMedia(pool, file.data, 'image/png', (tx, m) => tx.query(
+        `INSERT INTO shot_artifacts
+           (id, run_id, story_id, viewport, side, variant, media, content_type,
+            object_key, width, height, bytes, sha256, theme)
+         SELECT $1::varchar, $2::varchar, 'coloured-letters', 'phone', $3::varchar, 'context', 'png', 'image/png',
+                $4::text, $5::int, $6::int, $7::int, $8::varchar, 'light'
+          WHERE EXISTS (SELECT 1 FROM shot_runs WHERE id = $2::varchar)
+         ON CONFLICT (id) DO NOTHING`,
+        [file.id, runId, file.side, m.key, phone.width, phone.height, file.data.length, file.sha256],
+      ));
+    }
     await pool.query(
       `INSERT INTO chat_session_specs (session_id, version, content, content_html, shared_to_group_at)
        VALUES ($1, 1, $2, $3, NOW() - INTERVAL '12 minutes')

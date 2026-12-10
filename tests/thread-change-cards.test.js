@@ -121,7 +121,7 @@ test('the rows\' store tells only when a row moved', () => {
   assert.equal(samePins([], []), true);
 });
 
-test('a change\'s card: its face is the bar (title, turn, the five steps by name), its foot the project and public thread', () => {
+test('a change\'s card: its face is the bar (title, turn, the five steps by name), its foot the project', () => {
   const { ThreadChangeCard, createPinStore } = loadTsx(CARDS);
   const one = change({ key: 'request:12', startId: 120, href: '#app/sample-garden/dev/issues/12' });
   const html = renderToHtml(createElement(ThreadChangeCard, { change: one }));
@@ -138,10 +138,10 @@ test('a change\'s card: its face is the bar (title, turn, the five steps by name
   assert.doesNotMatch(html, /step \d of 5|thread-change-card-seg/, 'the compact face is gone');
   // The step's own name waits for a folded row (app.css hides it on the full bar).
   assert.match(html, /<span class="thread-change-card-stepword" data-thread-change-stepword="">Build<\/span>/);
-  // The foot: what only the card says.
-  assert.match(html, /<\/div><div class="thread-change-card-foot" data-thread-change-foot=""><span class="thread-change-card-app" data-thread-change-app="">Sample Garden<\/span><a class="thread-change-open" href="#app\/sample-garden\/dev\/issues\/12" data-thread-change-open="">Open public thread<\/a><\/div><\/div>$/);
-  assert.doesNotMatch(renderToHtml(createElement(ThreadChangeCard, { change: change({ key: 'plan:4', kind: 'plan', step: 'plan', turn: 'you', busy: false }) })),
-    /data-thread-change-open/, 'a plan nobody agreed has no public thread yet');
+  // The foot: its project. Its public thread is one link on the change's
+  // one card in the thread (./public-thread-link.tsx), never on its bar.
+  assert.match(html, /<\/div><div class="thread-change-card-foot" data-thread-change-foot=""><span class="thread-change-card-app" data-thread-change-app="">Sample Garden<\/span><\/div><\/div>$/);
+  assert.doesNotMatch(html, /data-thread-change-open|Open public thread/, 'not on the bar\'s card');
   assert.doesNotMatch(html, /data-grabbed/, 'its first draw is never grabbed');
   const live = renderToHtml(createElement(ThreadChangeCard, { change: change({ step: 'live', turn: 'live', busy: false }), store: createPinStore() }));
   assert.match(live, /data-turn="live" data-live=""/);

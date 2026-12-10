@@ -14,14 +14,15 @@
  *      message of its own, a draft, begins with the thread). Its face is the
  *      bar: the change's title, whose turn it is, and the five steps with
  *      their names, a tick on each one done and the one it is at lit
- *      (StepLine, the look the lines had). Under the face, what only the
- *      card says: its project, and the way to its public thread.
+ *      (StepLine, the look the lines had). Under the face, its project.
+ *      Its public thread is one link on the change's one card in the
+ *      thread, not here (./public-thread-link.tsx).
  *
  *      ┌ Night theme                                   [Your turn] ┐
  *      │ ▬▬▬▬▬▬  ▬▬▬▬▬▬  ▬▬▬▬▬▬  ▬▬▬▬▬▬  ▭▭▭▭▭▭                     │
  *      │ ✓ Ask   ✓ Plan  ✓ Build  Vote    Live                    │
  *      ├───────────────────────────────────────────────────────────┤
- *      └ Plant Pal                              [Open public thread] ┘
+ *      └ Plant Pal                                                 ┘
  *
  *   2. HELD UNDER THE HEAD AS YOU SCROLL PAST IT. Once the face reaches the
  *      thread's head it is grabbed: it stays there as a row, about 74px on a
@@ -36,7 +37,7 @@
  *      and its turn. Only the row of the part being read keeps its steps, so
  *      two changes take about 118px, not twice the bar. Scrolled back above a
  *      card, its row drops back into its place. Tapping a row goes to where
- *      its part began, the card with its project and public thread.
+ *      its part began.
  *   3. THE BUILDING CARD, the discussion card's last block while the bot
  *      builds something here or something waits its turn: "Homeroom bot is
  *      building it", the time left, and a bar; one row and bar for each
@@ -249,14 +250,14 @@ function ChangeFace({ change }: { change: ThreadChange }): ReactNode {
 
 /**
  * A change's card, where its part of the thread begins: the bar as its face,
- * hidden while its row stands over it under the head, and under the face what
- * only the card says, its project and the way to its public thread.
+ * hidden while its row stands over it under the head, and under the face its
+ * project. Its public thread is linked once, from the change's one card in
+ * the thread (./public-thread-link.tsx), not from its bar.
  */
 export function ThreadChangeCard({ change, store }: { change: ThreadChange; store?: PinStore | null }): ReactNode {
-  const t = useMessages('messages');
   const grabbed = useGrabbed(store, change.key);
   const live = change.turn === 'live' && !change.busy;
-  const foot = !!(change.app.name || change.href);
+  const foot = !!change.app.name;
   return (
     <div className="thread-change-card" data-thread-change-card="" data-change-key={change.key} data-turn={change.turn}
       data-held={holdsOn(change.turn) ? '' : undefined} data-live={live ? '' : undefined} data-grabbed={grabbed ? '' : undefined}>
@@ -265,10 +266,7 @@ export function ThreadChangeCard({ change, store }: { change: ThreadChange; stor
       </div>
       {foot ? (
         <div className="thread-change-card-foot" data-thread-change-foot="">
-          {change.app.name ? <span className="thread-change-card-app" data-thread-change-app="">{change.app.name}</span> : null}
-          {change.href ? (
-            <a className="thread-change-open" href={change.href} data-thread-change-open="">{t('messages:threadChanges.openPublic')}</a>
-          ) : null}
+          <span className="thread-change-card-app" data-thread-change-app="">{change.app.name}</span>
         </div>
       ) : null}
     </div>
@@ -404,7 +402,7 @@ export function ThreadChangePins({ scroller, changes, store }: {
         const r = Math.round(16 * (1 - pin.t));
         const live = change.turn === 'live' && !change.busy;
         // The card's face has square lower corners where its foot carries on under it.
-        const footed = !!(change.app.name || change.href);
+        const footed = !!change.app.name;
         return (
           <button key={pin.key} type="button" className="thread-change-pin" data-thread-change-pin="" data-change-key={pin.key}
             data-turn={change.turn} data-live={live ? '' : undefined} data-flat={pin.t >= 0.5 ? '' : undefined}

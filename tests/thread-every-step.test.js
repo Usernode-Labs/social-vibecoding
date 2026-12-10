@@ -591,40 +591,56 @@ test('earlier cards of one request fold to a line; a card still open never does'
 // 10 Dec 2026 (pinned bar, plain card): at the vote the ready card is the
 // one card of its change in the thread. The card that followed the change
 // folds under it, so the ready card carries that card's before and after
-// pictures and its links to the change and the request.
-test('at the vote the ready card is the one card: its buttons, the pictures and the links', () => {
-  const { ReadyCardView, readyLinks } = loadTsx(READY);
+// pictures (in the one before & after viewer) and the change's ONE link to
+// its public thread: a change and its request are one thread.
+test('at the vote the ready card is the one card: its buttons, the pictures and one Open public thread', () => {
+  const { ReadyCardView, publicThreadHref } = loadTsx(READY);
+  const { publicThreadOf } = loadTsx(`${DIR}/public-thread-link.tsx`);
   const meta = { kind: 'proposal', status: 'open', appSlug: 'sample-garden', appName: 'Sample Garden', issueNumber: 12, sessionId: 30,
     issueTitle: 'Night theme', askedText: '### What is asked The project shows a plain lett…', ready: {},
-    actions: [{ id: 'try', label: 'Try it', style: 'primary', type: 'preview', sessionId: 30 }] };
-  // From what the card knows, or the request's track when it is read.
-  assert.deepEqual(plain(readyLinks(meta, meta.actions)), [
-    { key: 'change', href: '#app/sample-garden/dev/proposals/30', label: message('messages:bot.track.link.change') },
-    { key: 'request', href: '#app/sample-garden/dev/issues/12', label: message('messages:bot.track.link.request', { number: '12' }) },
-  ]);
-  assert.deepEqual(plain(readyLinks(meta, [], { issueNumber: 12, links: { proposal: '#app/sample-garden/dev/changes/7', request: '#app/sample-garden/dev/issues/12' } })).map((l) => l.href),
-    ['#app/sample-garden/dev/changes/7', '#app/sample-garden/dev/issues/12']);
-  assert.deepEqual(plain(readyLinks({ appSlug: 'sample-garden', issueNumber: 12, firstVersion: true }, [])), [], 'a first version has no request to link');
+    actions: [
+      { id: 'try', label: 'Try it', style: 'secondary', type: 'preview', sessionId: 30 },
+      { id: 'approve', label: 'Approve', style: 'primary', type: 'vote', sessionId: 30, epoch: 0 },
+      { id: 'change', label: 'Change something', style: 'secondary', type: 'reply' },
+    ] };
+  // Where the one link goes: the request's thread, which holds the change and its vote; the change's own page with no request.
+  assert.equal(publicThreadOf({ request: '#app/a/dev/issues/12', change: '#app/a/dev/changes/7/30', issueNumber: 12 }), '#app/a/dev/issues/12');
+  assert.equal(publicThreadOf({ request: '#app/a/dev/issues/12', change: '#app/a/dev/changes/7/30', issueNumber: 12, firstVersion: true }), '#app/a/dev/changes/7/30');
+  assert.equal(publicThreadOf({ change: '#app/a/dev/proposals/30' }), '#app/a/dev/proposals/30');
+  assert.equal(publicThreadOf({}), null);
+  assert.equal(publicThreadHref(meta, 30), '#app/sample-garden/dev/issues/12');
 
   const view = (props) => renderToHtml(createElement(ReadyCardView, { meta, state: 'open', actions: meta.actions, ...props }));
   const alone = view({});
   assert.doesNotMatch(alone, /data-bot-ready-links/, 'anywhere else, as it was');
   assert.match(alone, /data-bot-ready-change-link=""/, 'its line links to the change, as it did');
-  const one = view({
-    pictures: createElement('figure', { 'data-bot-track-pictures': 'plan' }),
-    links: [createElement('a', { key: 'c', href: '#c' }, 'The change'), createElement('a', { key: 'r', href: '#r' }, 'Request #12')],
-  });
-  assert.match(one, /<figure data-bot-track-pictures="plan"><\/figure><div class="flex flex-wrap gap-2" data-bot-ready-links="">/,
-    'the pictures, then the links, under its title');
+  const one = view({ pictures: createElement('figure', { 'data-bot-track-pictures': 'viewer' }), publicLink: '#app/sample-garden/dev/issues/12' });
+  assert.match(one, /<figure data-bot-track-pictures="viewer"><\/figure><div class="messages-bot-answers bot-plan-acts bot-ready-acts" data-bot-ready-links=""><a class="bot-plan-link" href="#app\/sample-garden\/dev\/issues\/12" data-bot-ready-action="open">Open public thread<\/a><\/div>/,
+    'the pictures, then its one link, under its title');
+  assert.equal(count(one, 'href="#app/'), 1, 'one way out: no The change, no Request #N');
+  assert.doesNotMatch(one, /data-bot-ready-change-link/, 'its line under the title stays words');
   assert.ok(one.indexOf('data-bot-ready-links') < one.indexOf('data-bot-ready-action="try"'), 'its buttons stay its last word');
-  assert.doesNotMatch(one, /data-bot-ready-change-link/, 'with The change among its links, its line under the title stays words');
+  // Its quiet answers are the plan card's outlined pills, beside the one filled Approve.
+  assert.match(one, /<div class="messages-bot-answers bot-plan-acts bot-ready-acts" role="group" aria-label="[^"]+"><button type="button" class="messages-bot-secondary" data-bot-ready-action="try">/);
+  assert.equal(count(one, 'class="messages-bot-primary"'), 1);
   // What they asked, in plain words, on a card sent with the request's markdown.
   assert.match(one, /data-bot-ready-asked="">You asked: The project shows a plain lett…<\/p>/);
   assert.doesNotMatch(one, /###/);
 
+  // Approved and waiting on others: its row already says Open public thread, so it is said once.
+  const waiting = renderToHtml(createElement(ReadyCardView, {
+    meta: { ...meta, status: 'answered', ready: { needed: 3 }, goesLive: { soon: false, at: null, missing: 2, waitingOn: ['maya'], more: 0 } },
+    state: 'approved', actions: [], sessionId: 30, nudge: { state: 'idle', said: null, press() {} }, publicLink: '#app/sample-garden/dev/issues/12',
+  }));
+  assert.equal(count(waiting, 'Open public thread'), 1);
+
   const card = read(READY);
   assert.match(card, /const track = useTrackOf\(thread\.oneCard &&/, 'the track of its request, read only as the one card');
-  assert.match(card, /pictures=\{shots \? <TrackPictures track=\{shots\} \/> : null\} links=\{links\}/);
+  assert.match(card, /pictures=\{shots \? <TrackPictures track=\{shots\} viewer \/> : null\} publicLink=\{publicLink\}/);
+
+  const css = read('public/css/app.css');
+  assert.match(css, /\.messages-bot-answers\.bot-plan-acts \.messages-bot-secondary \{ background: transparent; box-shadow: inset 0 0 0 1px/, 'outlined, never bare words in the dark');
+  assert.match(css, /@media \(max-width: 767\.98px\) \{\n\s*html:root \.messages-bot-answers\.bot-ready-acts :is\(button, \.bot-plan-link\) \{ min-height: 44px;/, 'a whole tap target on a phone');
 });
 
 test('the thread page mounts every part, for the reader\'s own private thread alone', () => {

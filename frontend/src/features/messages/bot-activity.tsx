@@ -15,6 +15,7 @@ import { releaseSentence } from '../../lib/release-eta';
 import { useReleaseNow } from '../../lib/use-release-now';
 import { recordObjectOrigin } from './format';
 import { askedPlain } from './plain-text';
+import { PublicThreadLink, publicThreadOf } from './public-thread-link';
 import { useThreadCards } from './thread-cards';
 import type { ConversationMessage, HomeroomBotActivity, HomeroomBotActivityOutcome, HomeroomBotMeta } from './types';
 
@@ -401,12 +402,14 @@ export interface BotActivityCardViewProps {
    * no "Step 3 of 5" of its own, in its ring or its eyebrow.
    */
   steps?: boolean;
+  /** 10 Dec 2026: in a private thread, its one link, Open public thread, in place of the change and the request (./public-thread-link.tsx). */
+  oneLink?: boolean;
   /** For a test: the moment elapsed time is counted to. */
   now?: Date;
 }
 
 /** One card, from what was read: a pure render, so a test can draw every state. */
-export function BotActivityCardView({ meta, card, loaded = false, failed = false, onRetry, foot = null, steps = true, now }: BotActivityCardViewProps) {
+export function BotActivityCardView({ meta, card, loaded = false, failed = false, onRetry, foot = null, steps = true, oneLink = false, now }: BotActivityCardViewProps) {
   const t = useMessages('messages');
   // A merge of Homeroom itself going live counts down to its release.
   const release = card && card.state === 'done' && card.outcome === 'going_live' ? card.release || null : null;
@@ -483,10 +486,13 @@ export function BotActivityCardView({ meta, card, loaded = false, failed = false
     ) : loaded ? <span>{t('messages:bot.activity.noProgress')}</span> : null;
   }
 
-  const links = card ? [
+  const publicLink = card && oneLink ? publicThreadOf({
+    request: card.links.request, change: card.links.proposal, issueNumber: meta.issueNumber, firstVersion: !!meta.firstVersion,
+  }) : null;
+  const links = card ? (oneLink ? [publicLink ? <PublicThreadLink key="public" href={publicLink} /> : null] : [
     card.links.proposal ? <CardLink key="proposal" href={card.links.proposal}>{t('messages:bot.activity.openChange')}</CardLink> : null,
     card.links.request ? <CardLink key="request" href={card.links.request}>{meta.firstVersion ? t('messages:bot.activity.openRequest') : t('messages:bot.activity.requestNumber', { number: String(meta.issueNumber) })}</CardLink> : null,
-  ].filter(Boolean) : [];
+  ]).filter(Boolean) : [];
 
   return (
     <div
@@ -574,6 +580,7 @@ export function BotActivityCard({ message, words = null, foot = null }: { messag
       onRetry={() => { void loadBotActivity(); }}
       foot={foot}
       steps={!thread.steps}
+      oneLink={thread.oneCard}
       now={now}
     />
   );

@@ -6,6 +6,7 @@ import { useMessages } from '../../lib/i18n/react';
 import { ActivityLink } from './bot-activity';
 import { ENDED_STAGES, FiledCardLine, TrackBadge, TrackBar, trackDetail, trackEyebrow, trackPlace, useTrackOf } from './bot-track';
 import { watchTrack } from './bot-work';
+import { PublicThreadLink, publicThreadOf } from './public-thread-link';
 import { useThreadCards } from './thread-cards';
 import { ObjectCard } from './format';
 import type { BotLiveWork, BotTrack, ConversationMessage, SharedObjectCard } from './types';
@@ -51,12 +52,19 @@ const VOTE_CLASS = buttonVariants({ layout: 'iconRow', variant: 'pillAccent', si
  * steps, and Vote when it is time. 10 Dec 2026: `bar` false in a private
  * thread whose bar already says where the change stands (./thread-cards.ts).
  */
-export function LiveTrackCard({ track, title, foot = null, bar = true }: { track: BotTrack; title: string; foot?: ReactNode; bar?: boolean }) {
+export function LiveTrackCard({ track, title, foot = null, bar = true, oneLink = false }: {
+  track: BotTrack; title: string; foot?: ReactNode; bar?: boolean;
+  /** 10 Dec 2026: in a private thread, Open public thread in place of Request #N (./public-thread-link.tsx). */
+  oneLink?: boolean;
+}) {
   const t = useMessages('messages');
   const ended = ENDED_STAGES.has(track.work.stage);
   const vote = track.work.stage === 'up_for_vote' && track.links?.proposal ? track.links.proposal : null;
   const facts = [trackDetail(track), trackPlace(track)].filter(Boolean).join(' · ');
-  const request = track.links?.request && track.issueNumber ? track.links.request : null;
+  const request = !oneLink && track.links?.request && track.issueNumber ? track.links.request : null;
+  const publicLink = oneLink ? publicThreadOf({
+    request: track.links?.request, change: track.links?.proposal, issueNumber: track.issueNumber, firstVersion: track.firstVersion,
+  }) : null;
   return (
     <div
       className={`mt-1 flex max-w-[480px] flex-col gap-2.5 rounded-2xl px-3 py-2.5 ${ended
@@ -76,10 +84,11 @@ export function LiveTrackCard({ track, title, foot = null, bar = true }: { track
         </div>
       </div>
       {ended || !bar ? null : <TrackBar track={track} />}
-      {vote || request ? (
+      {vote || request || publicLink ? (
         <div className="flex flex-wrap gap-2">
           {vote ? <a className={VOTE_CLASS} href={vote} data-bot-live-vote="">{t('messages:bot.live.vote')}</a> : null}
           {request ? <ActivityLink href={request}>{t('messages:bot.track.link.request', { number: String(track.issueNumber) })}</ActivityLink> : null}
+          {publicLink ? <PublicThreadLink href={publicLink} /> : null}
         </div>
       ) : null}
       {foot}
@@ -113,5 +122,5 @@ export function BotLiveCard({ work, objects, filed = false }: { work: BotLiveWor
       />
     )
     : null;
-  return <LiveTrackCard track={track} title={title} foot={foot} bar={!thread.steps} />;
+  return <LiveTrackCard track={track} title={title} foot={foot} bar={!thread.steps} oneLink={thread.oneCard} />;
 }

@@ -38859,6 +38859,12 @@ html:root .bot-plan-acts > .bot-plan-link { min-height: 36px; }
 /* On a card the quiet answers are outlined: the card's ground is their own
    fill in the dark, where a filled one would be bare words. */
 .messages-bot-answers.bot-plan-acts .messages-bot-secondary { background: transparent; box-shadow: inset 0 0 0 1px var(--one-field-line, var(--app-sheet-line)); }
+/* The ready card's answers (bot-ready.tsx), the same outlined pills beside
+   the one filled Approve, and its Open public thread: on a phone each is a
+   whole 44px tap target, the filled one as tall as the others. */
+@media (max-width: 767.98px) {
+  html:root .messages-bot-answers.bot-ready-acts :is(button, .bot-plan-link) { min-height: 44px; padding-inline: 16px; }
+}
 .draft-card-note { margin: 2px 0 0; padding-top: 10px; border-top: 1px solid var(--app-sheet-line); font-size: 0.8125rem; line-height: 1.125rem; color: var(--text-muted); }
 .bot-plan-replaced { margin: 4px 0 0; font-size: 0.8125rem; line-height: 1.125rem; color: var(--text-muted); }
 
