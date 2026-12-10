@@ -938,7 +938,7 @@ test('version H\'s hero heads the signed-out Home: the headline, its sentence, B
   assert.equal(newAccountsWait({ waitlist_enabled: true }), true);
   assert.equal(newAccountsWait({ waitlist_enabled: false }), false, 'only an explicit off');
   assert.equal([...read(LANDING).matchAll(/waitlist=\{accountsWait\}/g)].length, 1);
-  assert.match(read(LANDING), /<GuestCommunities waitlist=\{accountsWait\} onStart=\{\(\) => setSheet\('start'\)\} \/>/);
+  assert.match(read(LANDING), /<GuestCommunities\s+waitlist=\{accountsWait\}\s+onStart=\{\(\) => setSheet\('start'\)\}/);
   assert.doesNotMatch(message('auth:signInSheet.email.lead'), /waitlist/i);
   assert.doesNotMatch(read(LANDING), /<GuestDiscover[^>]*\bwaitlist=/, 'the card that read it is gone');
 
@@ -953,7 +953,7 @@ test('version H\'s hero heads the signed-out Home: the headline, its sentence, B
   assert.equal([...how.matchAll(/class="gh-demo-part"/g)].length, 4);
   assert.equal([...how.matchAll(/<figure class="gh-dc gh-dc-\d"/g)].length, 4);
   assert.match(read('frontend/src/features/guest/guest-demo.tsx'), /reducedMotion\(\)/, 'still under reduced motion');
-  assert.match(read(LANDING), /data-guest-h-bar-how=""[^>]*onClick=\{\(\) => \(guestProject \? toHome\(\{ part: GUEST_HOW_ID \}\) : scrollToPart\(GUEST_HOW_ID\)\)\}/);
+  assert.match(read(LANDING), /data-guest-h-bar-how=""[^>]*onClick=\{\(\) => \(guestProject \? toHome\(\{ part: GUEST_HOW_ID \}\) : scrollToPart\(groupsPage \? GROUPS_HOW_ID : GUEST_HOW_ID\)\)\}/);
 });
 
 test('inside the Homeroom app the full story stays the front door, with Look around first to Discover', () => {
@@ -1128,7 +1128,8 @@ test('the landing\'s declared checks hold Discover and the bar\'s Sign in, folde
   assert.ok(one.expectSelector.length <= 256);
   const groups = manifest.tests.find((t) => t.path === '/communities?shot=anon');
   assert.ok(groups, 'the page about private communities has a declared check');
-  assert.match(groups.expectSelector, /^#auth-landing-screen:not\(\.hidden\):not\(:has\(\[data-guest-discover\]\)\) \[data-guest-groups\]:has\(\[data-guest-groups-demo\]\):has\(button\[data-guest-groups-start\]\)/);
+  // In H's frame (10 Dec 2026), Private communities the menu's current row.
+  assert.match(groups.expectSelector, /^#auth-landing-screen\[data-guest-h\]:not\(\.hidden\):not\(:has\(\[data-guest-discover\]\)\) \[data-guest-groups\]:has\(\[data-guest-groups-demo\]\):has\(button\[data-guest-groups-start\]\):has\(a\[aria-current="page"\]\[href="\/communities"\]\)/);
   assert.equal(groups.expectText, 'You or the group');
 });
 

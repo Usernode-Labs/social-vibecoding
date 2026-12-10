@@ -12,40 +12,46 @@
  * them. Its job is to let an organizer picture their own group here and
  * start one.
  *
- * THE B3 DESIGN (23 Nov 2026). Top to bottom:
- *   - the hero: the headline, its two buttons and three short points, beside
- *     A WALK THROUGH A COMMUNITY (HubDemo below), which plays four scenes in
- *     a window of the app: the hub, a change put to the vote, a comment left
- *     on the app itself, and the thread where that comment becomes a change;
- *   - what a group gets, six short cards on the green (four of them jump to
- *     their scene of the walk-through);
- *   - who it is for: a photograph for friend groups, two tinted cards, and
- *     three more kinds of group as a line each;
- *   - the four approval rules, on the green again;
- *   - a closing band on a soft sky, with the button again.
+ * VERSION 2, ON VERSION H (10 Dec 2026). The signed-out Home's frame, as a
+ * public project's page has it (./guest-project-page.tsx): H's blue bar with
+ * its search (the landing's own), the Browse menu down the left from 860px
+ * with Private communities as the page it is on (./guest-home.tsx
+ * GuestMenu), the page in Home's column, and Home's footer. Top to bottom:
+ *   - the hero on H's sky: the headline, Start a community and "or start
+ *     from a template", and from 860px a wheel of the apps groups make,
+ *     each with what a group did in it (Home's wheel, useWheelTurn);
+ *   - Browse templates: a kind of group picks its photograph and its row of
+ *     templates, and a search looks through all of them;
+ *   - Communities on Homeroom: eight example communities;
+ *   - "A new way to run your community." and the green band, Before and Now;
+ *   - How it works: A WALK THROUGH A COMMUNITY (HubDemo below), which plays
+ *     four scenes in a window of the app: the hub, a change put to the
+ *     vote, a comment left on the app itself, and the thread where that
+ *     comment becomes a change;
+ *   - Who decides: "Nothing ships until your group says yes", the four
+ *     approval rules to pick from;
+ *   - Bring your group: one sentence about what the group needs.
  *
- * DRAWN IN THE WEBSITE'S LOOK, as the landing's short story is: the hero is
- * the landing's frame (clouds, a white window, the lighter serif, the two
- * pills of features/auth/story.tsx). Every colour outside the walk-through
- * is a variable of public/css/app.css's "THE WEBSITE'S LOOK ON THE
- * SIGNED-OUT PAGES", which the dark shell moves, so nothing here names a
- * dark class. The walk-through is a picture of the app and keeps one
- * palette in both modes; its rules, and the sections' own, are that sheet's
- * "THE PAGE ABOUT PRIVATE COMMUNITIES".
+ * EVERY GROUP, PERSON AND NUMBER ON IT IS MADE UP (the design's own note):
+ * the communities, the wheel's groups, the supper club in the walk-through.
+ * Templates tagged On Homeroom are kinds of app that run on Homeroom today;
+ * the rest are ideas. Its people's handles are constants here, never an
+ * account's.
  *
- * EVERY WORD IN THE WALK-THROUGH IS MADE UP, and says so by being a supper
- * club: its people's handles are constants here, never an account's.
+ * ONE WAY IN: every Start, Use template, Ask to join and Use as template
+ * opens the landing's own start sheet (`onStart`, noted as 'groups'), and
+ * says "Join the waitlist" while new accounts wait, as the bar's does.
  *
- * ONE WAY IN: the button opens the landing's own start sheet, and says
- * "Join the waitlist" while new accounts wait, as the bar's does. The white
- * button beside it goes back to the public apps, a plain link to `/`: this
- * page and the guest Discover are two addresses of one document.
+ * Its colours are app.css's: H's --gh-* tokens for the frame and the hero,
+ * and "THE PAGE ABOUT PRIVATE COMMUNITIES, VERSION H" (`.gc-*`, the small
+ * pictures' `.cp-*`) for the rest. The walk-through is a picture of the app
+ * and keeps one palette in both modes ("THE PAGE ABOUT PRIVATE COMMUNITIES").
  *
  * Mounted only at its address, never in the prerender, so nothing here is in
  * the landing's first commit.
  */
 
-import { useCallback, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
+import { useCallback, useDeferredValue, useEffect, useRef, useState, type CSSProperties, type MutableRefObject, type ReactNode } from 'react';
 
 import {
   AppWindowIcon,
@@ -53,40 +59,44 @@ import {
   BallotIcon,
   BellIcon,
   BoardIcon,
-  BookmarkIcon,
+  BookOpenIcon,
   ChatBubbleTailIcon,
   ChatIcon,
   CheckIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   CupIcon,
   EyeIcon,
-  HandRaisedIcon,
+  FlagIcon,
   HashIcon,
   HomeIcon,
   HomeroomBotIcon,
+  LockIcon,
+  PlusIcon,
   SearchIcon,
   SendIcon,
   SparklesIcon,
   Squares2X2Icon,
-  TrophyOutlineIcon,
-  UserCheckIcon,
   UserGroupIcon,
 } from '@/components/ui/icons';
-import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Wordmark } from '@/components/ui/wordmark';
 
 import { RichMessage, useMessages } from '../../lib/i18n/react';
 import { reducedMotion } from '../../lib/reduced-motion';
+import type { MonthActivity } from '../auth/landing';
 import { noteSignUpFrom } from '../auth/sign-up-from';
-import { HERO_SECONDARY, HERO_TAP, SITE_LABEL } from '../auth/story';
+import { CHANGELOG_PATH } from '../auth/story';
+import { HomeFooter } from '../home/home-footer';
+import { Face, TemplatePicture, type PictureKind } from './community-pictures';
+import type { GuestApp } from './guest-data';
+import { MotionToggle } from './guest-demo';
+import { GuestFooterActions, GuestMenu, scrollToPart, useWheelTurn, type MenuAccount, type WheelShape } from './guest-home';
 
-// This page's headings are the hero's serif (--site-serif is Source Serif 4
-// under [data-guest-groups]), a touch heavier and tighter than the landing's.
-const SERIF = 'font-[family-name:var(--site-serif)] font-[460] tracking-[-0.02em]';
-// The page's own headline.
-const HEADLINE = "font-[family-name:var(--site-display)] font-[460] [font-variation-settings:'opsz'_28] text-[31px] leading-[35px] tracking-[-0.02em] text-[color:var(--site-ink)] text-balance md:text-[46px] md:leading-[50px] xl:text-[54px] xl:leading-[58px]";
-// A white face on an ink outline: the site's card.
-const CARD = 'rounded-[14px] border border-[color:var(--site-line)] bg-[var(--site-panel)]';
+/** The ids the page's own links scroll to. */
+export const GROUPS_TEMPLATES_ID = 'guest-groups-templates';
+export const GROUPS_HOW_ID = 'guest-groups-how';
+
 
 /**
  * The walk-through's four scenes, in the order they play. `ms` is how long a
@@ -433,183 +443,397 @@ function HubDemo({ go }: { go: MutableRefObject<((scene: number) => void) | null
   );
 }
 
-export function GuestCommunities({ waitlist, onStart }: {
-  /** New accounts wait in line: the button says so (guest-data newAccountsWait). */
+
+// ─── Version 2 ─────────────────────────────────────────────────────────────
+
+/** The kinds of group, in the order of their buttons: each one's photograph and glyph. */
+export const KINDS = [
+  { key: 'friends', photo: 'friends', tint: '#fff6ac', icon: UserGroupIcon },
+  { key: 'school', photo: 'school', tint: '#dde7f7', icon: BookOpenIcon },
+  { key: 'clubs', photo: 'club', tint: '#e2f2dc', icon: FlagIcon },
+  { key: 'biz', photo: 'studio', tint: '#fbe6d5', icon: CupIcon },
+  { key: 'hood', photo: 'street', tint: '#e9e2f2', icon: HomeIcon },
+] as const;
+type KindKey = (typeof KINDS)[number]['key'];
+
+type Tag = 'onHomeroom' | 'template' | 'remix';
+/** A template: the catalog key of its words (`guest.groups.tpl.<key>.*`), its picture, its tag and the picture's accent. */
+interface Template { key: string; kind: PictureKind; tag: Tag; accent: string }
+
+const tpl = (key: string, kind: PictureKind, tag: Tag, accent: string): Template => ({ key, kind, tag, accent });
+
+/** Each kind of group's templates, in the design's order. */
+export const TEMPLATES: Record<KindKey, Template[]> = {
+  friends: [tpl('trip', 'trip', 'template', '#3090e1'), tpl('tier', 'tier', 'onHomeroom', '#3090e1'), tpl('findTime', 'calendar', 'onHomeroom', '#3090e1'), tpl('splitBill', 'ledger', 'onHomeroom', '#2c9a4b'), tpl('potluck', 'list', 'onHomeroom', '#b4321e')],
+  school: [tpl('studyGuide', 'notes', 'template', '#3090e1'), tpl('studyTimer', 'timer', 'onHomeroom', '#232b43'), tpl('signUp', 'list', 'onHomeroom', '#3090e1'), tpl('clubPoll', 'poll', 'onHomeroom', '#8a80e8'), tpl('lending', 'collection', 'template', '#2c9a4b')],
+  clubs: [tpl('runRoute', 'map', 'remix', '#b4321e'), tpl('miles', 'leaderboard', 'onHomeroom', '#b4321e'), tpl('garden', 'garden', 'remix', '#4d6e40'), tpl('harvest', 'collection', 'template', '#4d6e40'), tpl('bookClub', 'calendar', 'onHomeroom', '#8a80e8')],
+  biz: [tpl('shifts', 'shifts', 'template', '#b4321e'), tpl('volunteers', 'list', 'onHomeroom', '#2c9a4b'), tpl('eventBoard', 'board', 'template', '#d48eb4'), tpl('supplies', 'list', 'template', '#3090e1'), tpl('teamPoll', 'poll', 'onHomeroom', '#8a80e8')],
+  hood: [tpl('toolLibrary', 'list', 'onHomeroom', '#8a80e8'), tpl('streetPotluck', 'list', 'onHomeroom', '#b4321e'), tpl('noticeBoard', 'board', 'onHomeroom', '#ffce4d'), tpl('roster', 'shifts', 'remix', '#2c9a4b'), tpl('fund', 'ledger', 'onHomeroom', '#2c9a4b'), tpl('townPoll', 'poll', 'onHomeroom', '#3090e1')],
+};
+const ALL_TEMPLATES = Object.values(TEMPLATES).flat();
+
+/** The hero's wheel: a template, the made-up group using it (`names.*`), its size, a face, and what the group did (`wheel.note.*`). */
+const WHEEL: { tpl: string; group: string; count: number; face: Parameters<typeof Face>[0]['who']; note: string }[] = [
+  { tpl: 'potluck', group: 'supper', count: 12, face: 'f1', note: 'supper' },
+  { tpl: 'runRoute', group: 'run', count: 18, face: 'kai', note: 'run' },
+  { tpl: 'findTime', group: 'bookClub', count: 9, face: 'zoe', note: 'bookClub' },
+  { tpl: 'garden', group: 'gardeners', count: 14, face: 'm3', note: 'gardeners' },
+  { tpl: 'shifts', group: 'cafe', count: 7, face: 'f3', note: 'cafe' },
+  { tpl: 'studyGuide', group: 'bio', count: 38, face: 'm4', note: 'bio' },
+  { tpl: 'trip', group: 'lisbon', count: 6, face: 'kai', note: 'lisbon' },
+  { tpl: 'miles', group: 'run', count: 18, face: 'zoe', note: 'miles' },
+  { tpl: 'eventBoard', group: 'millbrook', count: 64, face: 'f4', note: 'millbrook' },
+  { tpl: 'tier', group: 'lunch', count: 8, face: 'm3', note: 'lunch' },
+  { tpl: 'splitBill', group: 'cabin', count: 5, face: 'f1', note: 'cabin' },
+  { tpl: 'studyTimer', group: 'chem', count: 24, face: 'm4', note: 'chem' },
+];
+
+/** The example communities: a name (`names.*`), a photograph and where it is cropped, members, and changes live this week. */
+const COMMUNITIES: { name: string; photo: string; at: string; members: number; live: number }[] = [
+  { name: 'supper', photo: 'friends', at: '50% 35%', members: 12, live: 2 },
+  { name: 'run', photo: 'club', at: '50% 60%', members: 18, live: 3 },
+  { name: 'bakers', photo: 'doorstep', at: '45% 60%', members: 26, live: 1 },
+  { name: 'room', photo: 'school', at: '30% 50%', members: 24, live: 4 },
+  { name: 'studio', photo: 'studio', at: '50% 55%', members: 9, live: 1 },
+  { name: 'readers', photo: 'school', at: '85% 75%', members: 31, live: 5 },
+  { name: 'lisbon', photo: 'street', at: '50% 40%', members: 6, live: 2 },
+  { name: 'millbrook', photo: 'street', at: '70% 80%', members: 64, live: 6 },
+];
+
+/** The four presets a community picks from (services/governance-rules.js), in the Who decides dialog's order; a new community starts on the first. */
+export const RULES = ['you_or_the_group', 'two_yeses', 'open_floor', 'group_vote'] as const;
+
+/** The hero's wheel of templates: 168px cards, a little wider than tall, one size always (their pictures are drawn at 0.6, app.css). */
+const TEMPLATE_WHEEL: WheelShape = { item: '.gc-wheel-c', note: '.gc-wheel-note', min: 168, max: 168, ratio: 0.88, fill: 0.46, rise: 0.58, drop: 0 };
+
+function CommunityWheel() {
+  const t = useMessages('auth');
+  const root = useRef<HTMLDivElement>(null);
+  const [paused, setPaused] = useState(false);
+  const [still, setStill] = useState(false);
+  const hold = useRef(false);
+  const wake = useRef<() => void>(() => {});
+  useEffect(() => { setStill(reducedMotion()); }, []);
+  useEffect(() => { hold.current = paused; wake.current(); }, [paused]);
+  useWheelTurn(root, true, WHEEL, hold, wake, TEMPLATE_WHEEL);
+  return (
+    <div className="gc-deck">
+      <div ref={root} className="gc-wheel" aria-hidden="true">
+        {WHEEL.map((item, i) => {
+          const one = ALL_TEMPLATES.find((x) => x.key === item.tpl)!;
+          return (
+            <div key={i} className="gc-wheel-c">
+              <div className="gc-wheel-card">
+                <span className="gc-wheel-pic">
+                  <TemplatePicture kind={one.kind} title={t(`auth:guest.groups.tpl.${one.key}.title` as 'auth:guest.groups.tpl.trip.title')} accent={one.accent} />
+                </span>
+                <span className="gc-wheel-label">
+                  <b>{t(`auth:guest.groups.tpl.${one.key}.name` as 'auth:guest.groups.tpl.trip.name')}</b>
+                  <span>{t('auth:guest.groups.wheel.group', { name: t(`auth:guest.groups.names.${item.group}` as 'auth:guest.groups.names.supper'), count: item.count })}</span>
+                </span>
+              </div>
+              <div className="gc-wheel-note">
+                <span className="gc-wheel-bubble"><Face who={item.face} />{t(`auth:guest.groups.wheel.note.${item.note}` as 'auth:guest.groups.wheel.note.supper')}</span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {still ? null : (
+        <MotionToggle
+          className="gh-wheel-motion"
+          paused={paused}
+          onToggle={() => setPaused((p) => !p)}
+          pauseLabel={t('auth:guest.h.wheel.pause')}
+          playLabel={t('auth:guest.h.wheel.play')}
+        />
+      )}
+    </div>
+  );
+}
+
+/** A template's card: its picture, name, line, tag, and Use template. */
+function TemplateCard({ item, onUse }: { item: Template; onUse: () => void }) {
+  const t = useMessages('auth');
+  const w = (part: string) => t(`auth:guest.groups.tpl.${item.key}.${part}` as 'auth:guest.groups.tpl.trip.name');
+  const tag = item.tag === 'remix'
+    ? t('auth:guest.groups.templates.tag.remix', { name: w('remixOf') })
+    : item.tag === 'onHomeroom' ? t('auth:guest.groups.templates.tag.onHomeroom') : t('auth:guest.groups.templates.tag.template');
+  return (
+    <li className="gc-tcard" data-guest-groups-template={item.key}>
+      <span className="gc-tcard-pic"><TemplatePicture kind={item.kind} title={w('title')} accent={item.accent} /></span>
+      <span className="gc-tcard-words">
+        <h3>{w('name')}</h3>
+        <p>{w('body')}</p>
+        <span className="gc-tcard-foot">
+          <span className={`gc-tag gc-tag-${item.tag}`}>{tag}</span>
+          <button type="button" className="gc-tcard-use" data-guest-groups-start="" onClick={onUse}>
+            {t('auth:guest.groups.templates.use')}<ArrowRightShortIcon aria-hidden="true" />
+          </button>
+        </span>
+      </span>
+    </li>
+  );
+}
+
+export function GuestCommunities({ waitlist, onStart, apps = null, month = null, onKind = () => {}, account = null, signedIn = false }: {
+  /** New accounts wait: every way in says Join the waitlist. */
   waitlist: boolean;
-  /** The landing's own way in (its start sheet). */
+  /** Open the landing's start sheet. */
   onStart: () => void;
+  /** The public directory, for the menu's kinds and Most active; null while it loads. */
+  apps?: GuestApp[] | null;
+  /** The month's figures, for the menu's people box. */
+  month?: MonthActivity | null;
+  /** A kind picked in the menu: Home, showing that kind. */
+  onKind?: (kind: string | null) => void;
+  /** Sign in and Sign up at the menu's foot, as on Home. */
+  account?: MenuAccount | null;
+  /** A waiting account, which is signed in already: no sign-in corner and no footer actions. */
+  signedIn?: boolean;
 }) {
   const t = useMessages('auth');
   // The walk-through's way to be asked for a scene (HubDemo sets it).
   const go = useRef<((scene: number) => void) | null>(null);
+  const rail = useRef<HTMLUListElement>(null);
+  const [kind, setKind] = useState<KindKey>('friends');
+  const [query, setQuery] = useState('');
+  const [rule, setRule] = useState<(typeof RULES)[number]>('you_or_the_group');
+  const words = useDeferredValue(query.trim().toLowerCase());
 
-  const start = () => { noteSignUpFrom('groups'); onStart(); };
+  const start = useCallback(() => { noteSignUpFrom('groups'); onStart(); }, [onStart]);
   const startLabel = waitlist ? t('auth:guest.hero.joinWaitlist') : t('auth:guest.groups.start');
+  const toTemplates = () => scrollToPart(GROUPS_TEMPLATES_ID);
+  const name = (key: string) => t(`auth:guest.groups.tpl.${key}.name` as 'auth:guest.groups.tpl.trip.name');
+  const body = (key: string) => t(`auth:guest.groups.tpl.${key}.body` as 'auth:guest.groups.tpl.trip.body');
 
-  const points = [
-    t('auth:guest.groups.points.private'),
-    t('auth:guest.groups.points.vote'),
-    t('auth:guest.groups.points.noCode'),
-  ];
-
-  // What a group gets. `scene` is the part of the walk-through that shows
-  // it, where one does.
-  const gets: { key: string; title: string; body: string; scene?: number }[] = [
-    { key: 'private', title: t('auth:guest.groups.gets.private.title'), body: t('auth:guest.groups.gets.private.body') },
-    { key: 'around', title: t('auth:guest.groups.gets.around.title'), body: t('auth:guest.groups.gets.around.body'), scene: 0 },
-    { key: 'vote', title: t('auth:guest.groups.gets.vote.title'), body: t('auth:guest.groups.gets.vote.body'), scene: 1 },
-    { key: 'comment', title: t('auth:guest.groups.gets.comment.title'), body: t('auth:guest.groups.gets.comment.body'), scene: 2 },
-    { key: 'talk', title: t('auth:guest.groups.gets.talk.title'), body: t('auth:guest.groups.gets.talk.body'), scene: 3 },
-    { key: 'credit', title: t('auth:guest.groups.gets.credit.title'), body: t('auth:guest.groups.gets.credit.body') },
-  ];
-
-  // The three kinds of group drawn as cards, then three more as a line each
-  // under a rule: six identical cards read as a flat list.
-  const tinted: { key: string; tint: string; icon: ReactNode; title: string; body: string }[] = [
-    { key: 'school', tint: 'blue', icon: <BookmarkIcon />, title: t('auth:guest.groups.for.school.title'), body: t('auth:guest.groups.for.school.body') },
-    { key: 'clubs', tint: 'green', icon: <TrophyOutlineIcon />, title: t('auth:guest.groups.for.clubs.title'), body: t('auth:guest.groups.for.clubs.body') },
-  ];
-  const plain = [
-    { key: 'studios', title: t('auth:guest.groups.for.studios.title'), body: t('auth:guest.groups.for.studios.body') },
-    { key: 'neighbors', title: t('auth:guest.groups.for.neighbors.title'), body: t('auth:guest.groups.for.neighbors.body') },
-    { key: 'towns', title: t('auth:guest.groups.for.towns.title'), body: t('auth:guest.groups.for.towns.body') },
-  ];
-
-  // The four presets a community picks from (services/governance-rules.js),
-  // in the Who decides dialog's order, each with a short line of its own; a
-  // new community starts on the first.
-  const rules: { key: string; icon: ReactNode; name: string; line: string }[] = [
-    { key: 'you_or_the_group', icon: <UserCheckIcon className="h-5 w-5" />, name: t('auth:guest.groups.rules.you_or_the_group.name'), line: t('auth:guest.groups.rules.you_or_the_group.line') },
-    { key: 'two_yeses', icon: <UserGroupIcon className="h-5 w-5" />, name: t('auth:guest.groups.rules.two_yeses.name'), line: t('auth:guest.groups.rules.two_yeses.line') },
-    { key: 'open_floor', icon: <HandRaisedIcon className="h-5 w-5" />, name: t('auth:guest.groups.rules.open_floor.name'), line: t('auth:guest.groups.rules.open_floor.line') },
-    { key: 'group_vote', icon: <BallotIcon className="h-5 w-5" />, name: t('auth:guest.groups.rules.group_vote.name'), line: t('auth:guest.groups.rules.group_vote.line') },
-  ];
+  const shown = words
+    ? ALL_TEMPLATES.filter((x) => `${name(x.key)} ${body(x.key)}`.toLowerCase().includes(words))
+    : TEMPLATES[kind];
+  const here = KINDS.find((k) => k.key === kind)!;
+  const pickKind = (key: KindKey) => {
+    setKind(key);
+    setQuery('');
+    if (rail.current) rail.current.scrollLeft = 0;
+  };
+  const step = (dir: 1 | -1) => {
+    const el = rail.current;
+    if (!el) return;
+    const rtl = getComputedStyle(el).direction === 'rtl' ? -1 : 1;
+    el.scrollBy({ left: dir * rtl * 306, behavior: reducedMotion() ? 'auto' : 'smooth' });
+  };
 
   return (
-    <div data-guest-groups="" className="flex w-full grow flex-col">
-      {/* THE LANDING'S HERO FRAME: the white window on the clouds. Its words
-          are on the left from lg (centred above the walk-through below it),
-          and the walk-through sits in a column of the page's ground. */}
-      <section className="site-band site-clouds [--band:var(--site-sky)] px-3 pt-3 pb-4 md:px-6 md:pt-5 md:pb-6">
-        <div className="border border-[color:var(--site-line)] bg-[var(--site-panel)] lg:grid lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:items-stretch">
-          <div className="flex min-w-0 flex-col items-center px-4 pt-6 pb-6 text-center md:px-8 md:pt-10 md:pb-12 lg:items-start lg:justify-center lg:py-14 lg:ps-12 lg:pe-10 lg:text-start">
-            <div className={`${SITE_LABEL} hidden md:block`}>{t('auth:guest.groups.label')}</div>
-            <h1 className={`${HEADLINE} md:mt-4`}>
-              {t('auth:guest.groups.title')}
-            </h1>
-            <p className="mt-3 text-balance text-[17px] leading-[24px] text-[color:var(--site-muted)] md:mt-4 md:text-[20px] md:leading-[28px]">
-              <RichMessage id="auth:guest.groups.sub" components={[<span className="block" />, <span className="block" />]} />
-            </p>
-            <div className="mt-5 flex flex-wrap justify-center gap-2.5 md:mt-6 lg:justify-start">
-              <Button type="button" data-guest-groups-start="" layout="site" variant="sitePrimary" size="site" ink="siteOnSun" className={HERO_TAP} onClick={start}>
-                {startLabel}
-              </Button>
-              <a href="/" data-guest-groups-public="" className={HERO_SECONDARY}>
-                {t('auth:guest.groups.explore')}
-              </a>
-            </div>
-            <ul data-guest-groups-points="" className="hr-points">
-              {points.map((point) => (
-                <li key={point}><CheckIcon strokeWidth="2.4" aria-hidden="true" />{point}</li>
-              ))}
-            </ul>
-          </div>
-          <div className="hr-demo-col" data-guest-groups-hub="">
-            <HubDemo go={go} />
-          </div>
-        </div>
-      </section>
+    <div data-guest-h="" data-guest-groups="" className="gh-page">
+      <div className="gh-lay">
+        <GuestMenu apps={apps || []} kind={undefined} onKind={onKind} month={month} onHow={() => scrollToPart(GROUPS_HOW_ID)} account={signedIn ? null : account} here="communities" />
+        <div className="gh-main">
+          <div className="gh-col gc-col">
 
-      {/* WHAT YOUR GROUP GETS, on the green with stars. */}
-      <section data-guest-groups-gets="" className="wg site-stars">
-        <div className="wg-head">
-          <span className="hw-eyebrow">{t('auth:guest.groups.gets.label')}</span>
-          <h2>{t('auth:guest.groups.gets.heading')}</h2>
-        </div>
-        <ul className="wg-grid">
-          {gets.map((item) => (
-            <li key={item.key} className="wg-item" data-guest-groups-get={item.key}>
-              <img className="wg-img" src={`/brand/groups/benefit-${item.key}.webp`} alt="" width={56} height={56} loading="lazy" draggable={false} />
-              <div>
-                <h3>
-                  {item.scene === undefined ? item.title : (
-                    <button type="button" className="wg-go" title={t('auth:guest.groups.gets.see')} onClick={() => go.current?.(item.scene!)}>
-                      {item.title}
+            {/* THE HERO, on H's sky. */}
+            <section className="gc-hero" data-guest-groups-hero="" aria-labelledby="gc-hero-title">
+              <div className="gc-hero-words">
+                <span className="gc-hero-label">
+                  <span className="gc-faces"><Face who="kai" /><Face who="zoe" /></span>
+                  {t('auth:guest.groups.label')}
+                </span>
+                <h1 id="gc-hero-title" className="gc-hero-title">{t('auth:guest.groups.title')}</h1>
+                <p className="gc-hero-sub">
+                  <RichMessage id="auth:guest.groups.sub" components={[<span />, <strong />]} />
+                </p>
+                <div className="gc-hero-actions">
+                  <button type="button" className="gh-pill gh-pill-sun" data-guest-groups-start="" onClick={start}>
+                    <PlusIcon className="gh-pill-plus" strokeWidth="2.4" aria-hidden="true" />
+                    {startLabel}
+                  </button>
+                  <button type="button" className="gc-link" data-guest-groups-to-templates="" onClick={toTemplates}>
+                    {t('auth:guest.groups.hero.templates')} ↓
+                  </button>
+                </div>
+              </div>
+              <CommunityWheel />
+            </section>
+
+            {/* BROWSE TEMPLATES: a kind of group, its photograph and its row. */}
+            <section id={GROUPS_TEMPLATES_ID} className="gc-sec" data-guest-groups-templates="" aria-labelledby="gc-templates-title">
+              <div className="gc-sec-head">
+                <h2 id="gc-templates-title" className="gc-h2">{t('auth:guest.groups.templates.heading')}</h2>
+                <label className="gc-search">
+                  <span className="sr-only">{t('auth:guest.groups.templates.search')}</span>
+                  <SearchIcon className="gc-search-icon" aria-hidden="true" />
+                  <input type="search" value={query} onChange={(e) => setQuery(e.currentTarget.value)} placeholder={t('auth:guest.groups.templates.search')} data-guest-groups-search="" />
+                </label>
+              </div>
+              <div className="gc-kinds" role="group" aria-label={t('auth:guest.groups.templates.kinds')}>
+                <span className="gc-kinds-label" aria-hidden="true">{t('auth:guest.groups.templates.yourGroup')}</span>
+                {KINDS.map((k) => {
+                  const Icon = k.icon;
+                  return (
+                    <button key={k.key} type="button" className="gc-kind" aria-pressed={!words && kind === k.key} data-guest-groups-kind={k.key} onClick={() => pickKind(k.key)}>
+                      <Icon aria-hidden="true" />{t(`auth:guest.groups.types.${k.key}.title` as 'auth:guest.groups.types.friends.title')}
                     </button>
-                  )}
-                </h3>
-                <p>{item.body}</p>
+                  );
+                })}
               </div>
-            </li>
-          ))}
-        </ul>
-      </section>
+              <div className="gc-browse">
+                <div className={`gc-photo gc-photo-${here.photo}`} data-guest-groups-photo={here.key}>
+                  <span className="gc-photo-words">
+                    <span className="gc-photo-tile" style={{ '--gc-tint': here.tint } as CSSProperties}><here.icon aria-hidden="true" /></span>
+                    <b>{t(`auth:guest.groups.types.${here.key}.title` as 'auth:guest.groups.types.friends.title')}</b>
+                    <span>{t(`auth:guest.groups.types.${here.key}.body` as 'auth:guest.groups.types.friends.body')}</span>
+                  </span>
+                </div>
+                <div className="gc-rail-col">
+                  <div className="gc-rail-head">
+                    <span className="gc-count" aria-live="polite">
+                      {words ? (
+                        shown.length
+                          ? <RichMessage id="auth:guest.groups.templates.match" values={{ count: shown.length, n: shown.length, query: query.trim() }} components={[<b />]} />
+                          : t('auth:guest.groups.templates.none', { query: query.trim() })
+                      ) : (
+                        <RichMessage id={`auth:guest.groups.types.${kind}.count` as 'auth:guest.groups.types.friends.count'} values={{ count: shown.length, n: shown.length }} components={[<b />]} />
+                      )}
+                    </span>
+                    <span className="gc-rail-go">
+                      <button type="button" className="gc-round" aria-label={t('auth:guest.groups.templates.prev')} onClick={() => step(-1)}><ChevronLeftIcon className="rtl:-scale-x-100" aria-hidden="true" /></button>
+                      <button type="button" className="gc-round" aria-label={t('auth:guest.groups.templates.next')} onClick={() => step(1)}><ChevronRightIcon className="rtl:-scale-x-100" aria-hidden="true" /></button>
+                    </span>
+                  </div>
+                  <ul ref={rail} className="gc-rail">
+                    {shown.map((item) => <TemplateCard key={item.key} item={item} onUse={start} />)}
+                  </ul>
+                </div>
+              </div>
+            </section>
 
-      {/* WHO IT IS FOR. */}
-      <section data-guest-groups-for="" className="gr">
-        <div className="gr-head">
-          <span className="hw-eyebrow">{t('auth:guest.groups.for.label')}</span>
-          <h2>{t('auth:guest.groups.for.heading')}</h2>
-          <p>{t('auth:guest.groups.for.sub')}</p>
-        </div>
-        <div className="gr-grid">
-          <article className="gr-photo" data-guest-groups-kind="friends">
-            <span className="gr-tile"><UserGroupIcon aria-hidden="true" /></span>
-            <h3>{t('auth:guest.groups.for.friends.title')}</h3>
-            <p>{t('auth:guest.groups.for.friends.body')}</p>
-            <span className="gr-go" aria-hidden="true"><ArrowRightShortIcon /></span>
-          </article>
-          <div className="gr-side">
-            {tinted.map((kind) => (
-              <article key={kind.key} className={`gr-card ${kind.tint}`} data-guest-groups-kind={kind.key}>
-                <span className="gr-tile" aria-hidden="true">{kind.icon}</span>
-                <div><h3>{kind.title}</h3><p>{kind.body}</p></div>
-                <span className="gr-go" aria-hidden="true"><ArrowRightShortIcon /></span>
-              </article>
-            ))}
+            {/* COMMUNITIES ON HOMEROOM: the examples. */}
+            <section className="gc-sec" data-guest-groups-communities="" aria-labelledby="gc-comms-title">
+              <div className="gc-sec-head"><h2 id="gc-comms-title" className="gc-h2">{t('auth:guest.groups.comms.heading')}</h2></div>
+              <ul className="gc-comms">
+                {COMMUNITIES.map((c) => (
+                  <li key={c.name} className="gc-comm" data-guest-groups-community={c.name}>
+                    <span className="gc-comm-pic" style={{ backgroundImage: `url('/brand/communities/${c.photo}.webp')`, backgroundPosition: c.at }}>
+                      <span className="gc-private"><LockIcon aria-hidden="true" />{t('auth:guest.groups.comms.private')}</span>
+                    </span>
+                    <span className="gc-comm-words">
+                      <span>
+                        <b>{t(`auth:guest.groups.names.${c.name}` as 'auth:guest.groups.names.supper')}</b>
+                        <small>{t('auth:guest.groups.comms.members', { count: c.members })}</small>
+                      </span>
+                      <span className="gc-live"><i />{t('auth:guest.groups.comms.live', { count: c.live })}</span>
+                      <span className="gc-comm-go">
+                        <button type="button" className="gc-join" data-guest-groups-start="" onClick={start}>{t('auth:guest.groups.comms.join')}</button>
+                        <button type="button" className="gc-link gc-link-quiet" data-guest-groups-start="" onClick={start}>{t('auth:guest.groups.comms.useTemplate')}</button>
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            {/* A NEW WAY TO RUN YOUR COMMUNITY, then Before and Now on the green. */}
+            <div className="gc-rule" role="note">
+              <i aria-hidden="true" />
+              <p><RichMessage id="auth:guest.groups.newWay" components={[<mark />]} /></p>
+              <i aria-hidden="true" />
+            </div>
+            <section className="gc-green" data-guest-groups-one="" aria-labelledby="gc-one-title">
+              <div className="gc-green-words">
+                <h2 id="gc-one-title" className="gc-h2 gc-h2-lg">{t('auth:guest.groups.one.heading')}</h2>
+                <p>{t('auth:guest.groups.one.body')}</p>
+              </div>
+              <div className="gc-then">
+                <div className="gc-before">
+                  <span className="gc-caps">{t('auth:guest.groups.one.before')}</span>
+                  <span className="gc-organizer"><Face who="zoe" className="lg" /><b>{t('auth:guest.groups.one.organizer')}</b></span>
+                  {['sheet', 'chasing', 'reminders', 'alone'].map((k) => (
+                    <s key={k}>{t(`auth:guest.groups.one.chore.${k}` as 'auth:guest.groups.one.chore.sheet')}</s>
+                  ))}
+                </div>
+                <div className="gc-now">
+                  <span className="gc-caps">{t('auth:guest.groups.one.now')}</span>
+                  {([['kai', 'Kai', 'dessert'], ['f1', 'Maya', 'time'], ['m3', 'Jon', 'veggie'], ['zoe', 'Zoe', 'voted']] as const).map(([face, who, k]) => (
+                    <span key={k} className="gc-helper">
+                      <Face who={face} />
+                      <span><RichMessage id={`auth:guest.groups.one.helper.${k}` as 'auth:guest.groups.one.helper.dessert'} values={{ name: who, count: 8 }} components={[<b />]} /></span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </section>
+
+            {/* HOW IT WORKS: the walk through a community. */}
+            <section id={GROUPS_HOW_ID} className="gc-sec" data-guest-groups-how="" aria-labelledby="gc-how-title">
+              <div className="gc-sec-head gc-sec-head-col">
+                <h2 id="gc-how-title" className="gc-h2">{t('auth:guest.groups.how.heading')}</h2>
+                <p>{t('auth:guest.groups.how.sub')}</p>
+              </div>
+              <div className="gc-how" data-guest-groups-hub="">
+                <HubDemo go={go} />
+              </div>
+            </section>
+
+            {/* WHO DECIDES: the four approval rules. */}
+            <section className="gc-decides" data-guest-groups-decides="" aria-labelledby="gc-rules-title">
+              <div className="gc-decides-words">
+                <h2 id="gc-rules-title" className="gc-h2 gc-h2-lg"><RichMessage id="auth:guest.groups.rules.heading" components={[<mark />]} /></h2>
+                <p>{t('auth:guest.groups.rules.sub')}</p>
+              </div>
+              <div className="gc-rules" role="radiogroup" aria-label={t('auth:guest.groups.rules.label')} data-guest-groups-rules="">
+                {RULES.map((key, n) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="radio"
+                    aria-checked={rule === key}
+                    tabIndex={rule === key ? 0 : -1}
+                    className="gc-rule-opt"
+                    data-guest-groups-rule={key}
+                    onClick={() => setRule(key)}
+                    onKeyDown={(e) => {
+                      const d = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
+                      if (!d) return;
+                      e.preventDefault();
+                      const next = RULES[(n + d + RULES.length) % RULES.length];
+                      setRule(next);
+                      (e.currentTarget.parentElement?.querySelector(`[data-guest-groups-rule="${next}"]`) as HTMLElement | null)?.focus();
+                    }}
+                  >
+                    <i className="gc-radio" aria-hidden="true" />
+                    <h3>{t(`auth:guest.groups.rules.${key}.name` as 'auth:guest.groups.rules.you_or_the_group.name')}</h3>
+                    <span className="gc-rule-line">{t(`auth:guest.groups.rules.${key}.line` as 'auth:guest.groups.rules.you_or_the_group.line')}</span>
+                    {n === 0 ? <span className="gc-default">{t('auth:guest.groups.decides.default')}</span> : null}
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            {/* BRING YOUR GROUP. */}
+            <section className="gc-close" data-guest-groups-closing="" aria-labelledby="gc-close-title">
+              <div className="gc-close-words">
+                <span className="gc-faces gc-faces-lg"><Face who="kai" /><Face who="zoe" /><Face who="f1" /><Face who="m3" /></span>
+                <h2 id="gc-close-title" className="gc-h2 gc-h2-lg">{t('auth:guest.groups.closing.title')}</h2>
+                <p>{t('auth:guest.groups.closing.body')}</p>
+              </div>
+              <form className="gc-need" onSubmit={(e) => { e.preventDefault(); start(); }}>
+                <label htmlFor="gc-need-field">{t('auth:guest.groups.closing.need')}</label>
+                <span className="gc-need-row">
+                  <input id="gc-need-field" placeholder={t(`auth:guest.groups.types.${kind}.prompt` as 'auth:guest.groups.types.friends.prompt')} data-guest-groups-need="" />
+                  <button type="submit" className="gc-need-go" data-guest-groups-start="">{startLabel}</button>
+                </span>
+                <span className="gc-need-or">
+                  <RichMessage id="auth:guest.groups.closing.or" components={[<button type="button" className="gc-link" onClick={toTemplates} />]} />
+                </span>
+              </form>
+            </section>
           </div>
         </div>
-        <ul className="gr-more">
-          {plain.map((kind) => (
-            <li key={kind.key} data-guest-groups-kind={kind.key}>
-              <h3>{kind.title}<ArrowRightShortIcon aria-hidden="true" /></h3>
-              <p>{kind.body}</p>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      {/* YOUR GROUP, YOUR RULES, on the green again. Its heading and line
-          are black in both modes, as the green is the same in both. */}
-      <section data-guest-groups-decides="" className="site-stars flex flex-col gap-6 px-4 py-12 md:gap-7 md:py-[68px]">
-        <div className="flex flex-col gap-2.5">
-          <h2 className={`${SERIF} text-[28px] leading-[34px] text-[color:var(--site-on-band)] text-balance md:text-[38px] md:leading-[44px]`}>{t('auth:guest.groups.decides.heading')}</h2>
-          <p className="max-w-[640px] text-[17px] leading-[26px] text-[color:var(--site-on-band)] text-balance">{t('auth:guest.groups.decides.lead')}</p>
-        </div>
-        <ul data-guest-groups-rules="" className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-          {rules.map((rule, n) => (
-            <li key={rule.key} data-guest-groups-rule={rule.key} className={`${CARD} flex min-w-0 flex-col gap-2.5 p-5`}>
-              <div className="flex items-center justify-between gap-2">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[color:var(--site-line)] bg-[var(--site-mint)] text-[color:var(--site-ink)]" aria-hidden="true">{rule.icon}</span>
-                {n === 0 ? (
-                  <span className="inline-flex h-[22px] items-center rounded-full border border-[color:var(--site-line)] bg-[var(--site-sky-pale)] px-2.5 text-xs font-semibold text-[color:var(--site-ink)]">{t('auth:guest.groups.decides.default')}</span>
-                ) : null}
-              </div>
-              <h3 className={`${SERIF} text-[21px] leading-[26px] text-[color:var(--site-ink)]`}>{rule.name}</h3>
-              <p className="text-[15px] leading-[21px] text-[color:var(--site-muted)]">{rule.line}</p>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      {/* The closing band, on a soft sky. */}
-      <section data-guest-groups-closing="" className="site-sky-soft flex flex-col items-center gap-3 px-4 py-14 text-center md:py-[72px]">
-        <h2 className={`${SERIF} text-[34px] leading-10 text-[color:var(--site-on-band)] text-balance md:text-[46px] md:leading-[52px]`}>{t('auth:guest.groups.closing.title')}</h2>
-        <p className="max-w-[480px] text-[17px] leading-[25px] text-[color:var(--site-on-band)] opacity-80">{t('auth:guest.groups.closing.body')}</p>
-        <button type="button" data-guest-groups-start="" className="hr-cta mt-2.5 inline-flex h-12 items-center justify-center rounded-full px-7 text-base font-semibold un-touch-target" onClick={start}>
-          {startLabel}
-        </button>
-      </section>
+      </div>
+      <HomeFooter
+        id="guest-groups-footer"
+        actions={signedIn ? undefined : <GuestFooterActions onStart={start} />}
+        small={<a href={CHANGELOG_PATH} data-landing-story-changelog="">{t('auth:guest.h.changelog')}</a>}
+      />
     </div>
   );
 }
