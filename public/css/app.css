@@ -12144,6 +12144,17 @@ html:root .wip-head-more:active > .wip-fold-pill { box-shadow: none; transform: 
   font-weight: 600;
   color: var(--cm-link);
 }
+/* A small green dot before what went live, on Featured's cards (#7646): the
+   app's existing "ok" green, a mark only, no words of its own. */
+.cm-week-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--state-ok);
+  margin-inline-end: 6px;
+  vertical-align: middle;
+}
 /* FEATURED'S FIRST ROW, LARGER (asked 20 Nov 2026), signed in or out:
    features/communities/card.tsx `useLeadCount` decides how many (one fewer
    than a row of the rest, three at most; the whole width on a phone) and
@@ -12174,8 +12185,10 @@ html:root .wip-head-more:active > .wip-fold-pill { box-shadow: none; transform: 
 }
 .cm-card[data-cm-size="lead"] .cm-card-body[data-cm-bare] .cm-card-id { padding-top: 14px; }
 /* A PHONE (under 640px): two cards to a row, 12px apart, each a size down
-   (the icon 44px, 11px over the picture's edge, the name 14px); Featured's
-   first card the whole width, its icon 60px. */
+   (the icon 44px, 11px over the picture's edge, the name 14px); a lead card
+   is a size up instead (the icon 60px), and Featured's phone strip draws
+   every card that way, a little under two thirds of the row's width so the
+   next is visible (open-apps.tsx's .home-h-strip). */
 @media (max-width: 639.98px) {
   .cm-grid:is([data-cm-grid="join"], [data-cm-grid="lead"]) { gap: 12px; }
   .cm-grid[data-cm-grid="lead"] + .cm-grid { margin-top: 12px; }
@@ -34772,6 +34785,9 @@ html:root #dev-topic-thread .dev-request:is([data-thread-page="request"], [data-
 .dev-status-state { min-width: 0; font-size: 15px; line-height: 20px; font-weight: 650; color: var(--text-primary); overflow-wrap: anywhere; }
 .dev-status-fact { flex: none; margin-inline-start: auto; font-size: 13px; line-height: 20px; color: var(--text-muted); white-space: nowrap; }
 .dev-status-sentence { margin: 2px 0 0; font-size: 13px; line-height: 18px; color: var(--text-muted); overflow-wrap: anywhere; }
+/* The page's own facts the card's words do not say (a vote's who and when,
+   why it was closed): one quieter line under the sentence. */
+.dev-status-detail { margin: 2px 0 0; font-size: 13px; line-height: 18px; color: var(--text-muted); overflow-wrap: anywhere; }
 .dev-status-steps[data-live] .thread-change-step .thread-change-seg { background: var(--state-ok); }
 .dev-status-steps[data-failed] .thread-change-step[data-state="now"] .thread-change-seg { background: var(--state-blocked); }
 .dev-status-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -34793,14 +34809,17 @@ html:root #dev-topic-thread#dev-topic-thread .dev-status-acts .dev-request-prima
 @media (max-width: 520px) {
   /* On a phone the buttons share their rows, so none is a small pill beside empty space. */
   .dev-status-acts > :is(button, a, span) { flex: 1 1 auto; }
-  .dev-status-acts > span > :is(button, a) { width: 100%; }
+  /* A button drawn by its owner sits in a box-less wrapper: it shares the
+     rows the same way, rather than taking one of its own (10 Dec 2026, now
+     that the vote, the re-run and Fix it are all drawn so). */
+  .dev-status-acts > span > :is(button, a) { flex: 1 1 auto; }
   .dev-status-acts :is(button, a) { justify-content: center; }
 }
 /* With the keyboard up on a phone, the card folds to its title line: the
    replies keep the little room there is. */
 @media (max-width: 767.98px) {
   html:is(.un-kb, .platform-kb-open) .dev-status-card { gap: 0; padding-block: 8px; }
-  html:is(.un-kb, .platform-kb-open) .dev-status-card :is(.dev-status-sentence, .dev-status-steps, .dev-status-acts, [data-request-plan-refused]) { display: none; }
+  html:is(.un-kb, .platform-kb-open) .dev-status-card :is(.dev-status-sentence, .dev-status-detail, .dev-status-steps, .dev-status-acts, [data-request-plan-refused]) { display: none; }
   html:is(.un-kb, .platform-kb-open) .dev-status-top { align-items: center; }
   html:is(.un-kb, .platform-kb-open) .dev-status-icon { width: 28px; height: 28px; }
   html:is(.un-kb, .platform-kb-open) .dev-status-icon > svg { width: 16px; height: 16px; }
@@ -36652,12 +36671,27 @@ html:root #home-screen #home-new-project-top {
 @media (max-width: 767.98px) {
   html:root #home-screen #home-join-section > .home-area-label > span:first-child { font-size: 1.6875rem; }
 }
-/* FEATURED IS ROWS ON THE PAGE (9 Dec 2026), never a sideways row: its
-   first row larger (features/communities/card.tsx useLeadCount sets
-   --cm-lead-cols; the card grid's own "lead" rules size it), the rest in the
-   card grid under it, in More apps' own card (.home-h-grid, below). */
+/* FEATURED FROM 640px IS ROWS ON THE PAGE (9 Dec 2026): its first row larger
+   (features/communities/card.tsx useLeadCount sets --cm-lead-cols; the card
+   grid's own "lead" rules size it), the rest in the card grid under it, in
+   More apps' own card (.home-h-grid, below). UNDER 640px IT IS ONE SIDEWAYS
+   ROW (#7646): every featured app at that first row's larger size, each a
+   little under two thirds of the row's width so the next card is clearly
+   visible at the edge, scrolled by finger. */
 .home-h-featured { padding-top: 6px; }
 .home-h-featured > .home-h-cap { padding-bottom: 10px; }
+.home-h-grid.home-h-strip {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: 64%;
+  gap: 12px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.home-h-grid.home-h-strip::-webkit-scrollbar { display: none; }
+.home-h-strip > .home-h-gitem { scroll-snap-align: start; }
 .home-h-ic-sm { width: 24px; height: 24px; border-radius: 7px; flex: none; overflow: hidden; }
 /* More apps and, on the signed-out Home under 860px, the column beside it. */
 .home-h-split { display: grid; gap: 22px; padding-top: 18px; }

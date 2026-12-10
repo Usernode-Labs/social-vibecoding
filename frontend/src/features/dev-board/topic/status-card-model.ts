@@ -63,6 +63,18 @@ export type StatusActionId =
   | 'ownAgent'
   /** The reply box, focused. */
   | 'addDetail'
+  /**
+   * Stop the turn running on it now: Homeroom bot's read, plan, build or
+   * fix, a sync with main, the screenshots (POST /api/sessions/:id/stop,
+   * ./status-parts.tsx stopButton). The dev chat's Stop did it until #6700.
+   */
+  | 'stop'
+  /**
+   * Homeroom bot's progress card for the request (the timeline's layer,
+   * ../../messages/bot-track.tsx TrackCard): its stage, its try, its steps
+   * and its pictures as it works. A request's page only.
+   */
+  | 'watch'
   /** The bot's question in the replies, brought into view. */
   | 'readQuestion'
   /** The plan's own Build it (./request-plan.tsx useRequestPlan `build`). */
@@ -71,11 +83,29 @@ export type StatusActionId =
   | 'readPlan'
   /** A reply quoting the plan (./request-plan.tsx useRequestPlan `change`). */
   | 'changePlan'
+  /**
+   * The change's author puts it up for the group's vote: its card's Submit
+   * for review (AppView.runChangeAction 'promote'), which the vote panel
+   * under its summary offered until 10 Dec 2026.
+   */
+  | 'propose'
+  /**
+   * The Testing card's own presses, beside its tests: run them again
+   * (AppView.castRecheck), start its preview again, sync it with main
+   * (AppView.runChangeAction). The vote panel offered them until 10 Dec 2026.
+   */
+  | 'rerun'
   /** The change's tests, in the layer the timeline opens. */
   | 'seeChecks'
   | 'seeFailed'
   /** Fix it: Homeroom bot fixes the change's failed tests (./change-head.tsx askFix). */
   | 'fix'
+  /**
+   * Let it try again: Homeroom bot stopped fixing the change's tests at its
+   * own limit, and the person who asked or an admin lets it try once more
+   * (AppView.letBotTryAgain, its Testing card's own button).
+   */
+  | 'tryAgain'
   /** The change's preview (AppView.swapToStagingForSession). */
   | 'tryIt'
   /** The change's vote, opened on Yes or on No (../card/dev-card.tsx VoteButton). */
@@ -115,6 +145,14 @@ export interface StatusInput {
   /** When it went live, for "Since Dec 4". */
   liveSince?: string | null;
   /**
+   * A line of the page's own facts that the card's words do not say, in the
+   * page's own words: a change's vote, how many said yes and no and who,
+   * when its countdown ends, why it was closed, when Homeroom's own release
+   * goes live. The vote panel under a change's summary said them until
+   * 10 Dec 2026, when the card became the one place to vote.
+   */
+  detail?: string | null;
+  /**
    * A request's page: which try Homeroom bot is on (its track's `try`), said
    * as the fact of a working state from the second try on ("Building · Try 2"),
    * as the request card's foot said it until 10 Dec 2026.
@@ -146,6 +184,8 @@ export interface StatusView {
   fact: Phrase | null;
   /** One sentence under the title (a phrase, or the page's own words), or null. */
   sentence: Phrase | string | null;
+  /** The page's own facts under the sentence (`StatusInput.detail`), or null. */
+  detail: string | null;
   /** The five steps, or null for none (not started, closed). */
   steps: RequestSteps | null;
   /** Its step failed: the lit bar is red. */
@@ -340,62 +380,78 @@ export function statusSentence(key: StatusKey, input: Pick<StatusInput, 'row' | 
 }
 
 /**
- * Each state's buttons, in the order the card draws them: the first that the
- * viewer can press is the primary one when the state expects something of
- * them (`ASKING`); the rest are secondary.
+ * Each state's buttons, in the order the card draws them: the one the state
+ * expects of the viewer first (`EXPECTED`), then the presses that change
+ * something, then the ones that only read. Only those the viewer can press
+ * now (`can`) are drawn.
+ *
+ * 10 Dec 2026, the card as the one place to act:
+ *   - A change's vote is cast here in every state its vote is open in
+ *     (Approve, Ask for changes, Take back my vote), as the vote panel under
+ *     its summary allowed until then, tests running or failed included.
+ *   - Its author's Submit for review (`propose`) and its Testing card's own
+ *     presses (`rerun`) are here too, for the same reason.
+ *   - The presses PR #7620 left out: Stop while a turn runs on it, Watch it
+ *     work while Homeroom bot reads, plans or builds a request, and Let it
+ *     try again once the bot stopped fixing its tests.
  */
 export const STATE_ACTIONS: Readonly<Record<StatusKey, readonly StatusActionId[]>> = Object.freeze({
   // Read plan stays on offer before a change is built whenever a plan was
   // posted (the request card's foot offered it, until 10 Dec 2026).
   notStarted: ['next', 'ownAgent', 'readPlan'],
-  reading: ['addDetail', 'readPlan'],
-  planning: ['addDetail', 'readPlan'],
+  reading: ['stop', 'addDetail', 'watch', 'readPlan'],
+  planning: ['stop', 'addDetail', 'watch', 'readPlan'],
   // `build` and `changePlan` only for a plan's choices (statusActions):
   // picked in the plan's card, Build with these sends them.
   question: ['next', 'build', 'readQuestion', 'readPlan', 'changePlan'],
   plan: ['build', 'readPlan', 'changePlan'],
   alreadyWorks: ['next', 'readPlan'],
   waiting: ['next', 'readPlan'],
-  readyToBuild: ['readPlan'],
-  building: ['readPlan'],
-  checking: ['seeChecks'],
-  shots: ['seeChecks', 'tryIt'],
-  fixing: ['seeFailed'],
-  syncing: ['openChange'],
-  waitingFix: ['fix', 'seeFailed'],
+  readyToBuild: ['watch', 'readPlan'],
+  building: ['stop', 'propose', 'watch', 'readPlan'],
+  checking: ['approve', 'askChanges', 'takeBack', 'propose', 'rerun', 'seeChecks', 'tryIt'],
+  shots: ['approve', 'askChanges', 'takeBack', 'stop', 'propose', 'rerun', 'seeChecks', 'tryIt'],
+  // Its re-run is drawn while Homeroom bot fixes it, disabled with the
+  // reason (a re-run would restart the fix), as the vote panel drew it.
+  fixing: ['approve', 'askChanges', 'takeBack', 'stop', 'rerun', 'seeFailed'],
+  syncing: ['approve', 'askChanges', 'takeBack', 'stop', 'propose', 'rerun', 'openChange'],
+  waitingFix: ['fix', 'tryAgain', 'approve', 'askChanges', 'takeBack', 'rerun', 'seeFailed'],
   // Read plan last: a request whose row is up for a vote before its thread
   // shows the change still offers the plan it was voted on.
-  vote: ['approve', 'tryIt', 'askChanges', 'takeBack', 'readPlan'],
-  approved: ['tryIt', 'openChange'],
+  vote: ['approve', 'askChanges', 'takeBack', 'propose', 'rerun', 'tryIt', 'readPlan'],
+  approved: ['rerun', 'tryIt', 'openChange'],
   goingLive: ['openChange'],
   waitingToMerge: ['openChange'],
   stuck: ['seeMerge', 'openChange'],
   live: ['openApp'],
-  stopped: ['next', 'readPlan'],
+  stopped: ['next', 'tryAgain', 'approve', 'askChanges', 'takeBack', 'rerun', 'seeFailed', 'readPlan'],
   closed: ['next'],
 });
 
 /**
  * The one thing each state expects of the viewer, when it expects anything:
- * that button is the card's primary one, filled and first. A vote expects
- * one only until they have voted (`statusActions`). States missing here
- * expect nothing of anybody reading: every button is secondary.
+ * the first of these they can press is the card's primary button, filled
+ * and first. A vote expects one only until they have voted
+ * (`statusActions`). States missing here expect nothing of anybody reading:
+ * every button is secondary.
  */
-export const EXPECTED: Readonly<Partial<Record<StatusKey, StatusActionId>>> = Object.freeze({
-  notStarted: 'next',
-  question: 'next',
-  plan: 'build',
-  alreadyWorks: 'next',
-  waiting: 'next',
-  waitingFix: 'fix',
-  vote: 'approve',
-  stuck: 'seeMerge',
-  live: 'openApp',
-  stopped: 'next',
+export const EXPECTED: Readonly<Partial<Record<StatusKey, readonly StatusActionId[]>>> = Object.freeze({
+  notStarted: ['next'],
+  question: ['next'],
+  plan: ['build'],
+  alreadyWorks: ['next'],
+  waiting: ['next'],
+  // Its author fixes it; Homeroom bot's change that stopped, its requester
+  // or an admin lets it try again.
+  waitingFix: ['fix', 'tryAgain'],
+  vote: ['approve'],
+  stuck: ['seeMerge'],
+  live: ['openApp'],
+  stopped: ['next', 'tryAgain'],
 });
 
 /** What a non-member may still press: everything that only reads or moves the page. */
-const READS: ReadonlySet<StatusActionId> = new Set<StatusActionId>(['readQuestion', 'readPlan', 'seeChecks', 'seeFailed', 'tryIt', 'openChange', 'seeMerge', 'openApp']);
+const READS: ReadonlySet<StatusActionId> = new Set<StatusActionId>(['readQuestion', 'readPlan', 'seeChecks', 'seeFailed', 'tryIt', 'openChange', 'seeMerge', 'openApp', 'watch']);
 
 /** Pure: whether an action takes part (a write a non-member is refused) rather than reads. */
 export function takesPart(id: StatusActionId): boolean {
@@ -415,7 +471,9 @@ export function takesPart(id: StatusActionId): boolean {
 export function statusActions(key: StatusKey, input: Pick<StatusInput, 'viewer' | 'can' | 'myVote'> & { row?: WorkState | null }): StatusAction[] {
   const { viewer, can } = input;
   if (!viewer.signedIn) return [];
-  const voted = key === 'vote' && !!input.myVote;
+  // Once they voted, Take back my vote stands where Approve and Ask for
+  // changes were, in every state the vote is open in.
+  const voted = !!input.myVote;
   // 10 Dec 2026: the question a plan's choices ask is answered in the plan's
   // own card, and its Build with these is the answer (lib/work-state.ts
   // waitsForChoices). A question of the bot's is answered in the replies,
@@ -423,14 +481,14 @@ export function statusActions(key: StatusKey, input: Pick<StatusInput, 'viewer' 
   const choices = key === 'question' && waitsForChoices(input.row);
   const wanted = STATE_ACTIONS[key].filter((id) => {
     if (voted && (id === 'approve' || id === 'askChanges')) return false;
-    if (key === 'vote' && !voted && id === 'takeBack') return false;
+    if (!voted && id === 'takeBack') return false;
     if (key === 'question' && (id === 'build' || id === 'changePlan') && !choices) return false;
     return !!can[id];
   });
   const outsider = viewer.member === false;
   const kept = outsider ? wanted.filter((id) => !takesPart(id)) : wanted;
   const joins = outsider && wanted.some(takesPart) && !!can.join;
-  const expected = voted ? null : choices ? 'build' : EXPECTED[key] || null;
+  const expected: StatusActionId | null = key === 'vote' && voted ? null : choices ? 'build' : (EXPECTED[key] || []).find((id) => wanted.includes(id)) || null;
   let primary: StatusActionId | null = null;
   if (expected && wanted.includes(expected)) primary = outsider && takesPart(expected) ? (joins ? 'join' : null) : expected;
   const ids: StatusActionId[] = joins ? ['join', ...kept] : kept;
@@ -459,6 +517,7 @@ export function statusView(input: StatusInput, sinceText: string | null = null):
     title,
     fact: statusFact(key, input, sinceText),
     sentence: statusSentence(key, input),
+    detail: input.detail && input.detail.trim() ? input.detail.trim() : null,
     steps,
     failed: FAILED.has(key),
     actions,
@@ -471,25 +530,13 @@ export function statusView(input: StatusInput, sinceText: string | null = null):
 /**
  * Pure: whether the head shows its shortcut to the card ("Build it ↓"):
  * something is expected of the viewer (the card has a primary button), and
- * neither the card nor, for a vote, the vote panel is on screen. Before the
- * observer has said where the card is (`cardSeen` null), none.
+ * the card is not on screen. Before the observer has said where the card is
+ * (`cardSeen` null), none. The card is the one place to vote, so a vote has
+ * no panel of its own to go to (10 Dec 2026).
  */
-export function showShortcut({ primary, cardSeen, voteSeen = false }: {
+export function showShortcut({ primary, cardSeen }: {
   primary: StatusActionId | null;
   cardSeen: boolean | null;
-  voteSeen?: boolean | null;
 }): boolean {
-  if (!primary || cardSeen !== false) return false;
-  if ((primary === 'approve') && voteSeen) return false;
-  return true;
-}
-
-/**
- * Pure: where the shortcut takes the reader: the card, or, for a vote, the
- * vote panel when it is nearer the part of the thread on screen. Distances
- * are from the edge of the view each lies past (0 when unknown).
- */
-export function shortcutTarget(primary: StatusActionId | null, { toCard, toVote }: { toCard: number; toVote: number | null }): 'card' | 'vote' {
-  if (primary !== 'approve' || toVote == null) return 'card';
-  return toVote < toCard ? 'vote' : 'card';
+  return !!primary && cardSeen === false;
 }

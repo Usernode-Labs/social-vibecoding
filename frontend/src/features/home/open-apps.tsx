@@ -13,11 +13,12 @@
  *     home page, request #7528);
  *   * the kind chips (All, then every kind the directory has);
  *   * FEATURED, what an admin featured in their order, of the chosen kind,
- *     left out while a search is typed. It is ROWS ON THE PAGE, every one
- *     of them in view at once, never a sideways row to scroll (9 Dec 2026;
- *     a row with arrows from 7 Dec, which showed four of ten): its first
- *     row LARGER (../communities/card.tsx useLeadCount: three on a laptop,
- *     the whole width on a phone) and the rest in the card grid under it.
+ *     left out while a search is typed. From 640px it is ROWS ON THE PAGE,
+ *     every one of them in view at once (9 Dec 2026): its first row LARGER
+ *     (../communities/card.tsx useLeadCount: three on a laptop) and the
+ *     rest in the card grid under it. On a phone it is one sideways row of
+ *     cards all at that first row's larger size, scrolled by finger, its
+ *     edge fading where more are hidden (#7646).
  *     A featured app is drawn with the card More apps uses, so its picture
  *     runs to the card's edge with its icon standing on it, its foot says
  *     its week in words, and its preview loop plays over the picture. One
@@ -234,6 +235,11 @@ export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kind
   // Featured's first row is larger: as many as useLeadCount reads off an
   // empty grid of the rest's kind (`probe`).
   const [probe, setProbe] = useState<HTMLUListElement | null>(null);
+  // Under 640px every featured app is one of a sideways row, each at the
+  // first row's larger size and a little under two thirds of the row's width
+  // so the next one shows; from 640px the first row is larger (`leadCount`).
+  // Unknown width (a prerender) is the phone.
+  const roomy = useMinWidth(640);
   const leadCount = useLeadCount(probe);
   const listTop = useRef<HTMLDivElement | null>(null);
 
@@ -399,29 +405,46 @@ export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kind
           </h3>
           {/* An empty grid of the rest's kind, which useLeadCount reads. */}
           <ul ref={setProbe} className="cm-grid home-h-grid" data-cm-grid="join" data-cm-probe="" aria-hidden="true" />
-          <ul
-            className="cm-grid home-h-grid"
-            aria-labelledby={featuredId}
-            data-cm-grid="lead"
-            data-cm-lone={lone ? '' : undefined}
-            data-home-join-lead={lead.length}
-            style={leadStyle}
-          >
-            {lead.map((app) => (
-              <li key={app.slug} className="home-h-gitem">
-                <Card app={app} eager featured lead />
-              </li>
-            ))}
-          </ul>
-          {featured.length > lead.length ? (
-            <ul className="cm-grid home-h-grid" aria-labelledby={featuredId} data-cm-grid="join" data-home-join-featured-rest="">
-              {featured.slice(lead.length).map((app) => (
+          {!roomy ? (
+            <ul
+              className="cm-grid home-h-grid home-h-strip"
+              aria-labelledby={featuredId}
+              data-cm-grid="lead"
+              data-home-h-strip=""
+            >
+              {featured.map((app, i) => (
                 <li key={app.slug} className="home-h-gitem">
-                  <Card app={app} eager={false} featured />
+                  <Card app={app} eager={i < 2} featured lead />
                 </li>
               ))}
             </ul>
-          ) : null}
+          ) : (
+            <>
+              <ul
+                className="cm-grid home-h-grid"
+                aria-labelledby={featuredId}
+                data-cm-grid="lead"
+                data-cm-lone={lone ? '' : undefined}
+                data-home-join-lead={lead.length}
+                style={leadStyle}
+              >
+                {lead.map((app) => (
+                  <li key={app.slug} className="home-h-gitem">
+                    <Card app={app} eager featured lead />
+                  </li>
+                ))}
+              </ul>
+              {featured.length > lead.length ? (
+                <ul className="cm-grid home-h-grid" aria-labelledby={featuredId} data-cm-grid="join" data-home-join-featured-rest="">
+                  {featured.slice(lead.length).map((app) => (
+                    <li key={app.slug} className="home-h-gitem">
+                      <Card app={app} eager={false} featured />
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </>
+          )}
         </div>
       ) : null}
       <div className={aside ? "home-h-split" : "home-h-split home-h-split-solo"}>

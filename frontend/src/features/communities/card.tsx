@@ -188,12 +188,14 @@ export function CommunityIcon({ community, eager = false, band = false }: { comm
  * drawn before each part where a wrapped line's first one is cut off
  * (app.css), so no line starts with it.
  */
-export function CommunityWeek({ active, live, plays, hearts, played = true }: {
+export function CommunityWeek({ active, live, plays, hearts, played = true, liveDot = false }: {
   active?: number | null;
   live?: number | null;
   plays?: number | null;
   hearts?: number | null;
   played?: boolean;
+  /** A small green dot before what went live (Featured's cards, #7646). */
+  liveDot?: boolean;
 }) {
   const t = useMessages('home');
   const p = shownPlays(plays);
@@ -220,7 +222,13 @@ export function CommunityWeek({ active, live, plays, hearts, played = true }: {
         ) : null}
         {uses ? <span data-cm-plays={String(p)}>{uses}</span> : null}
         {people ? <span>{people}</span> : null}
-        {changes ? <span className="cm-week-live">{changes}</span> : null}
+        {changes ? (
+          liveDot ? (
+            <span className="cm-week-live" data-cm-live-dot=""><span className="cm-week-dot" aria-hidden="true" />{changes}</span>
+          ) : (
+            <span className="cm-week-live">{changes}</span>
+          )
+        ) : null}
       </span>
     </span>
   );
@@ -270,7 +278,7 @@ function CardId({ community, name, week = false }: { community: CardCommunity; n
  * card with no picture, which has nothing beside its name. `picture` goes
  * over the picture.
  */
-export function CommunityCardContent({ community, eager = false, name, face, faceClass, picture, pictureAttrs, aboutAttrs }: {
+export function CommunityCardContent({ community, eager = false, name, face, faceClass, picture, pictureAttrs, aboutAttrs, liveDot = false }: {
   community: CardCommunity;
   eager?: boolean;
   name?: ReactNode;
@@ -280,6 +288,8 @@ export function CommunityCardContent({ community, eager = false, name, face, fac
   pictureAttrs?: Record<string, string | undefined>;
   /** Hooks on the sentence (a card on Discover keeps its `data-guest-card-about`). */
   aboutAttrs?: Record<string, string | undefined>;
+  /** A small green dot before what went live (Featured's cards, #7646). */
+  liveDot?: boolean;
 }) {
   const about = (community.description || '').trim();
   // Whether the picture is shown: it can stop being, when it does not load.
@@ -307,7 +317,7 @@ export function CommunityCardContent({ community, eager = false, name, face, fac
           <CardId community={community} name={name} />
         </span>
         {about ? <span className="cm-card-desc" data-cm-desc="" {...aboutAttrs}>{about}</span> : null}
-        <CommunityWeek active={community.activeWeek} live={community.liveWeek} plays={community.plays} hearts={community.hearts} played={community.played} />
+        <CommunityWeek active={community.activeWeek} live={community.liveWeek} plays={community.plays} hearts={community.hearts} played={community.played} liveDot={liveDot} />
       </span>
     </>
   );

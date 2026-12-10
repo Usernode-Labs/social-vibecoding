@@ -48,6 +48,18 @@ export const ThreadCardContext = createContext<{
    * own page, which reads the change's row.
    */
   row?: Standing | null;
+  /**
+   * 10 Dec 2026: the key of the page's ⋯ (./thread-menu.ts), where a change
+   * the status card speaks for puts its private suggestion now that the vote
+   * panel it rode in is gone.
+   */
+  menu?: string | null;
+  /**
+   * 10 Dec 2026: a request's page, the change its status card speaks for
+   * (its one change, with no vote to close it open), which therefore draws
+   * no vote panel of its own. Null when the card speaks for none.
+   */
+  carded?: number | null;
 }>({ card: false, page: '' });
 
 function appData(): { slug: string; name: string; icon_emoji: string | null; icon_url: string | null } | null {

@@ -272,7 +272,7 @@ test('#6599: a built draft of yours puts itself up for a vote from its card', ()
   const src = read(`${TOPIC}/thread-changes.tsx`);
   assert.match(src, /useThreadMenu\(propose\.can \? key : null, 'propose', propose\.can/, 'the row goes on the change\'s own ⋯');
   assert.match(src, /\{ label: t\('project:topic\.thread\.page\.proposeAction'\), icon: 'default', act: propose\.propose \}/);
-  assert.match(src, /const propose = useProposeChange\(item, onChanged\);\s*const thread = useContext\(ThreadCardContext\);\s*useInView/, 'the line and its ⋯ draw from one hook');
+  assert.match(src, /const propose = useProposeChange\(item, onChanged\);\s*const thread = useContext\(ThreadCardContext\);/, 'the line and its ⋯ draw from one hook');
   assert.match(src, /<ChangeMenu item=\{item\} view=\{view\} propose=\{propose\} \/>/);
 });
 
@@ -633,13 +633,15 @@ test('D2: a change built for a request lands on the request\'s page, at it; one 
 // takes the ask and holds nothing. One up for a vote still lands at its card.
 test('bug 03: a change that went in opens its request at the top; one up for a vote at its Votes card', () => {
   const changes = read(`${TOPIC}/thread-changes.tsx`);
-  assert.match(changes, /useInView\(item\.id, !!view \|\| item\.state === 'underway', box, item\.state === 'merged'\);/,
+  // 10 Dec 2026: and whether the request's status card speaks for it, where
+  // its vote is cast (`carded`, one place to vote).
+  assert.match(changes, /useInView\(item\.id, !!view \|\| item\.state === 'underway', box, item\.state === 'merged', undefined, carded\);/,
     'the section says whether its change went in');
   const hook = changes.slice(changes.indexOf('function useInView('), changes.indexOf('/** "#6159, #6210'));
   assert.match(hook, /const show = \(\) => \{\s+if \(settled\) \{ takeVotesInView\(id\); return; \}/,
     'a change that went in takes its door\'s ask before any card is looked for');
   assert.ok(hook.indexOf('if (settled)') < hook.indexOf('holdVotesInView(card)'), 'and holds nothing');
-  assert.match(hook, /\}, \[id, ready, settled, target\]\);/);
+  assert.match(hook, /\}, \[id, ready, settled, target, carded\]\);/);
   // The request's head holds the top unless a hold of the card took over
   // (votes-in-view.ts, one hold per scroller: tests/change-votes-in-view.test.js).
   const head = read(`${TOPIC}/request-head.tsx`);
