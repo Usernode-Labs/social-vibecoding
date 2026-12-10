@@ -1372,6 +1372,7 @@ function specPrompt({
     `- ${localeRule(locale)}`,
     `- ${specDesignBrief(firstVersion, starter)}`,
     ...stageGuidanceLines('spec', { firstVersion, guidance }),
+    ...PICTURE_PLAN_LINES,
     ...requestRulesLines(),
     '',
     'Nobody is available to answer questions: this run is unattended, and the build starts as soon as you finish.',
@@ -1434,6 +1435,7 @@ function specHtmlPrompt({ seed, buildNote, firstVersion, platformStyles, guidanc
     `- ${specDesignBrief(firstVersion, starter)}`,
     ...(leanPlan ? [`- ${LEAN_PLAN_DESIGN_LINE}`] : []),
     ...stageGuidanceLines('spec', { firstVersion, guidance }),
+    ...PICTURE_PLAN_LINES,
     ...requestRulesLines(),
     '',
     specHtmlContract(platformStyles),
@@ -3346,6 +3348,22 @@ const FIRST_VERSION_COLUMN_LINES = Object.freeze([
   'Each screen is one centred column on a window wider than a phone (the kit\'s `page-column`), never rows and buttons',
   'stretched across the window.',
 ]);
+// 9 Dec 2026: a styling app asked to show a person wearing an outfit's
+// clothes on their own photo, and the bot planned a canvas collage (a text
+// model marking rough boxes on the photo, the clothing photos cropped into
+// them) because nothing told it an app can make pictures (#7584). A made
+// picture goes through the platform's `v1/images`, and "Making pictures" is
+// where the conventions say how.
+const PICTURE_PLAN_LINES = Object.freeze([
+  '',
+  'When a request asks to make, edit or combine a picture (a person wearing their own clothes, a room with new',
+  'furniture, an illustration of an entry), plan and build it with the platform\'s `v1/images`, as the platform',
+  'conventions\' "Making pictures" says: ask for picture consent with `usernode.requestLlmAccess({ pictures: true })`,',
+  'keep each picture made in the app\'s file storage so it is paid for once, and say what the app shows when pictures',
+  'are declined, over budget or unavailable (staging has no AI). Do not hand-assemble the picture from existing',
+  'photos on a canvas unless the request asks for exactly that.',
+]);
+
 const FIRST_VERSION_DESIGN_LINES = Object.freeze([
   '',
   'This is the app\'s FIRST VERSION, so its look is not set yet: the spec\'s "### Design" subsection (or, without a',
@@ -3858,6 +3876,10 @@ function buildPrompt({
     ...BATCH_STEPS_LINES,
     ...APP_SERVER_LINES,
     ...(platformRepo ? [] : serverStateLines()),
+    // The picture line reaches the platform's own builds too: the spec prompt
+    // already does, and the platform is an app on Homeroom like any other
+    // place a request can ask for a made picture (#7584).
+    ...PICTURE_PLAN_LINES,
     ...stageGuidanceLines('build', { firstVersion, guidance, reviewed }),
     '',
     // The rules every on-platform build works under (services/build-contract.js).
@@ -6371,6 +6393,7 @@ module.exports = {
   buildSeesImages,
   revisionDesignText,
   FIRST_VERSION_DESIGN_LINES,
+  PICTURE_PLAN_LINES,
   FIRST_VERSION_PROGRESS_LINES,
   appChecksLines,
   FIRST_VERSION_CHECKS_LINES,

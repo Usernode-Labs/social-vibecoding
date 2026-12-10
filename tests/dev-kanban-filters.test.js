@@ -1216,6 +1216,64 @@ test('5 Nov 2026: Yours is the Homeroom bot tab\'s reading of your work: every t
   assert.match(src, /AppView\._kanbanYoursUrlSeed = \/\[\?&\]yours=1\(&\|\$\)\/\.test\(String\(window\.location\.search \|\| ''\)\);/);
 });
 
+test('10 Dec 2026: a project\'s list opens on Yours only the first time, and never again', () => {
+  const store = makeMemoryStore();
+  const open = () => {
+    const sandbox = makeCtx({ localStorage: store });
+    sandbox.App.user = { id: 1, username: 'evan' };
+    sandbox.App.currentApp = 'my-app';
+    return sandbox.__AppView;
+  };
+  let AppView = open();
+  const first = AppView._loadKanbanFilters('my-app');
+  assert.equal(first.yours, true, 'the first read of a project in this browser');
+  assert.equal(store.getItem(`${AppView.KANBAN_YOURS_GIVEN_KEY}:my-app`), '1', 'noted apart from the filters');
+  assert.equal(JSON.parse(store.getItem(`${AppView.KANBAN_FILTERS_KEY}:my-app`)).yours, true, 'and saved as an ordinary filter');
+  assert.equal(AppView._loadKanbanFilters('my-app').yours, true, 'the saved filter reads back');
+  // Cleared, it stays cleared: the filters' key goes, the note does not.
+  AppView._kanbanFilters = first; AppView._kanbanFiltersSlug = 'my-app';
+  AppView._kanbanFilters.yours = false;
+  AppView._saveKanbanFilters('my-app');
+  assert.equal(store.getItem(`${AppView.KANBAN_FILTERS_KEY}:my-app`), null);
+  AppView = open();
+  assert.equal(AppView._loadKanbanFilters('my-app').yours, false, 'a later visit is as the viewer left it');
+  // Each project is asked once of its own.
+  assert.equal(AppView._loadKanbanFilters('other-app').yours, true);
+});
+
+test('10 Dec 2026: the first-visit Yours is not given signed out, over stored filters, or to a Board', () => {
+  const signedOut = makeCtx({ localStorage: makeMemoryStore() });
+  signedOut.App.user = null;
+  assert.equal(signedOut.__AppView._loadKanbanFilters('my-app').yours, false);
+  assert.equal(signedOut.localStorage.getItem('devKanbanYoursGiven:my-app'), null, 'and not used up: signing in still gets it');
+
+  const kept = makeMemoryStore();
+  kept.setItem('devKanbanFilters:my-app', JSON.stringify({ q: 'dark mode' }));
+  const stored = makeCtx({ localStorage: kept });
+  stored.App.user = { id: 1, username: 'evan' };
+  assert.equal(stored.__AppView._loadKanbanFilters('my-app').yours, false, 'a set the viewer already made is theirs');
+
+  const board = makeMemoryStore();
+  board.setItem('devBoardView', 'board');
+  const onBoard = makeCtx({ localStorage: board });
+  onBoard.App.user = { id: 1, username: 'evan' };
+  assert.equal(onBoard.__AppView._loadKanbanFilters('my-app').yours, false, 'the Board shows everyone\'s work until it is narrowed');
+  assert.equal(board.getItem('devKanbanYoursGiven:my-app'), null);
+  const visit = makeCtx({ localStorage: makeMemoryStore() });
+  visit.App.user = { id: 1, username: 'evan' };
+  visit.__AppView._boardViewForVisit = 'board';
+  assert.equal(visit.__AppView._loadKanbanFilters('my-app').yours, false, 'a board link, for this visit');
+  // The board's addresses and the staging demo, read off the page's own address.
+  for (const search of ['?view=kanban', '?demo=1&ws=all', '?board=board', '?demo=1']) {
+    const store = makeMemoryStore();
+    const linked = makeCtx({ localStorage: store });
+    linked.App.user = { id: 1, username: 'evan' };
+    linked.location = { search };
+    assert.equal(linked.__AppView._loadKanbanFilters('my-app').yours, false, search);
+    assert.equal(store.getItem('devKanbanYoursGiven:my-app'), null, `${search} does not use the once up`);
+  }
+});
+
 test('signed out, a persisted quick toggle matches nothing and the strip hides both (#1935)', () => {
   const AppView = makeAppView();
   AppView.__sandbox.App.user = null;
@@ -1253,7 +1311,9 @@ test('the strip draws the quick toggle, Yours, as a pressed chip, only with a vi
   assert.match(on, /data-quick-filter="yours"[^>]*aria-pressed="true"[^>]*bg-zinc-900 text-white/);
   // #5820: the word shows beside the glyph from 700px up, so it is a
   // `dev-chip-word` copy; `title` and `aria-label` still carry it on a phone.
-  assert.match(on, /<span class="sr-only dev-chip-word">Yours<\/span>/);
+  // 10 Dec 2026: it says what it does, "Yours only".
+  assert.equal(message('project:filters.quick.yours'), 'Yours only');
+  assert.match(on, /<span class="sr-only dev-chip-word">Yours only<\/span>/);
   assert.doesNotMatch(on, /data-quick-filter="assignedToMe"/, 'Assigned to you went with the old Workshop');
   const off = renderComponent('frontend/src/features/dev-board/kanban-filters.tsx', 'KanbanFiltersView',
     { ...base, quick: { yours: false } });

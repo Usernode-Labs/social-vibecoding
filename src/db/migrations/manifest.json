@@ -772,9 +772,14 @@
       "schemaSha256": "6e9e985a5f880354f1f24b096347fc8776a5e5da769d3807fbad731924daed0d"
     },
     {
+      "id": "user-invalid",
+      "sha256": "9f96c62f531528a4ff3715effe297da4dee731d4fa90011e8d7de6ef6bc4af99",
+      "schemaSha256": "90433e33507c13249ffbfcf27ffe2b1feb594fa4144d8a771f1dd6a87f63aaef"
+    },
+    {
       "id": "user-avatar-styles",
       "sha256": "9d18fd74539569b40c00f1435f7298b84bf4712725fc5e9c89d14c7deb3bda16",
-      "schemaSha256": "4bc77395d082ac104eb07eae851988c56669519763d2eef1e39625ea7f9dbfea"
+      "schemaSha256": "acafc4c56d9e8387a633a530bec0200a4f86bc8eb6825043ecc92d395fe291c5"
     }
   ]
 }

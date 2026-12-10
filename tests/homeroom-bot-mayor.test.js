@@ -1203,6 +1203,15 @@ test('#6251: offer_request carries pictures, related requests, where it happened
   assert.equal(mayor.draftDoneWhen('one'), null);
 });
 
+// 9 Dec 2026 (#7584): a request whose result is a picture says what the
+// picture shows, not how it is put together, so the way it is built is not
+// settled before anyone plans it.
+test('#7584: a picture request describes the picture, never how it is put together', () => {
+  const tool = mayor.TOOLS.find((t) => t.function.name === 'offer_request').function;
+  assert.match(tool.parameters.properties.details.description,
+    /say what the picture shows, never how it is put together \(cut out and drag each piece\) unless they asked for exactly that/);
+});
+
 test('#6670: every request draft reads as a request in its own right', () => {
   const tool = mayor.TOOLS.find((t) => t.function.name === 'offer_request').function;
   assert.match(tool.parameters.properties.details.description, /never saw this chat/);

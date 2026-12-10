@@ -17,6 +17,7 @@
 
 import type { WorkState } from '../../../lib/work-state';
 import type { ChangeStep } from '../../messages/thread-changes';
+import type { ChangePhase } from './card-model';
 
 export interface RequestSteps {
   /** The step it is at now. */
@@ -63,4 +64,30 @@ export function requestSteps({ standing, changes, closed }: {
   if (changes.some((change) => change.state === 'review')) return { step: 'vote', live: false, busy: false };
   if (changes.some((change) => change.state === 'underway')) return { step: 'build', live: false, busy: false };
   return { step: 'plan', live: false, busy: false };
+}
+
+/**
+ * A CHANGE'S OWN PAGE DRAWS THE SAME LINE (10 Dec 2026). A change with no
+ * request keeps a page of its own (./change-head.tsx ChangeBar), and its
+ * head said where it stands only in its pill: the reader of a request's page
+ * saw five bars, the reader of a change's none. Its head card draws them
+ * too.
+ *
+ * Pure: the step is read off the one phase the change is in (./card-model.ts
+ * `changePhase`), the same fact its foot is drawn from. A change is built
+ * already, so it is never before Build: being tested or failed is Build,
+ * waiting on votes or approved is Vote, merging or stalled on its way out is
+ * Live, and live is every step done. One that was closed has no line.
+ */
+export function changeSteps(phase: ChangePhase): RequestSteps | null {
+  switch (phase) {
+    case 'live': return { step: 'live', live: true, busy: false };
+    case 'going': return { step: 'live', live: false, busy: true };
+    case 'stuck': return { step: 'live', live: false, busy: false };
+    case 'vote':
+    case 'approved': return { step: 'vote', live: false, busy: false };
+    case 'testing': return { step: 'build', live: false, busy: true };
+    case 'failed': return { step: 'build', live: false, busy: false };
+    default: return null;
+  }
 }

@@ -106,6 +106,12 @@ interface User {
   openrouter_disabled_at?: string | null;
   openrouter_deleted_at?: string | null;
   created_at?: string | null;
+  // 10 Dec 2026: marked invalid (no email but the codes it asks for, no phone
+  // alerts), why, the admin's note, and who set it (null: a hard bounce).
+  invalid_at?: string | null;
+  invalid_reason?: 'invalid_email' | 'other' | null;
+  invalid_note?: string | null;
+  invalid_by_username?: string | null;
 }
 
 // The v4 programme profile of the same account (GET /api/v4/admin/users/:id).
@@ -367,6 +373,73 @@ function AppSlotRequest({ user, canWrite, onReload }: { user: User; canWrite: bo
   );
 }
 
+// Whether the account is invalid (10 Dec 2026): an invalid account gets no
+// email but the codes it asks for, and no phone alerts, until it is marked
+// valid again. It still signs in. A hard bounce marks it on its own, with
+// "Invalid email" and no admin's name; confirming a new address clears that.
+// A full admin changes it here (POST /api/admin/users/:id/validity): never
+// their own account invalid, though their own valid again; a view-only admin reads it.
+const INVALID_REASONS: ReadonlyArray<readonly [string, string]> = [['invalid_email', 'Invalid email'], ['other', 'Other']];
+const INVALID_LABEL: Record<string, string> = Object.fromEntries(INVALID_REASONS);
+
+function ValidityRow({ user, canWrite, onReload }: { user: User; canWrite: boolean; onReload: () => void }) {
+  const [editing, setEditing] = useState(false);
+  const [reason, setReason] = useState('invalid_email');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const save = async (invalid: boolean) => {
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/admin/users/${user.id}/validity`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(invalid ? { invalid, reason, note } : { invalid }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Save failed (HTTP ${res.status})`);
+      setEditing(false); setNote('');
+      await onReload();
+    } catch (err: any) {
+      console_()._alert(err.message);
+    } finally { setBusy(false); }
+  };
+  const when = fmtDate(user.invalid_at);
+  const setBy = user.invalid_by_username ? `Set by ${user.invalid_by_username}` : 'Set automatically';
+  return (
+    <Row label="Status" help="An invalid account gets no email and no phone alerts. It can still sign in, and sign-in codes it asks for still go.">
+      {user.invalid_at ? (
+        <span className="flex flex-col gap-0.5" data-user-validity="invalid">
+          <span><Badge tone="red" label="Invalid" />{` ${INVALID_LABEL[user.invalid_reason || ''] || 'Invalid'}`}</span>
+          <span className="text-xs text-zinc-500 dark:text-zinc-400">{when ? `${setBy}, ${when}` : setBy}</span>
+          {user.invalid_note ? <span className="text-xs text-zinc-500 dark:text-zinc-400">{`"${user.invalid_note}"`}</span> : null}
+        </span>
+      ) : <span data-user-validity="valid">Valid</span>}
+      {canWrite && (user.invalid_at || !user.is_self) ? (
+        user.invalid_at ? (
+          <button type="button" className={`admin-validity-clear ${AdminUI.btn.outlineSm}`} disabled={busy}
+            onClick={() => save(false)}>Mark valid</button>
+        ) : editing ? (
+          <span className="flex w-full flex-wrap items-center gap-2" data-user-validity-form={user.id}>
+            <select className={`${AdminUI.select} max-w-[10rem]`} aria-label="Reason" value={reason}
+              disabled={busy} onChange={(e) => setReason(e.target.value)}>
+              {INVALID_REASONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+            <input type="text" className={`${AdminUI.input} max-w-[16rem]`} aria-label="Note (optional)"
+              placeholder="Note (optional)" maxLength={240} value={note} disabled={busy}
+              onChange={(e) => setNote(e.target.value)} />
+            <button type="button" className={`admin-validity-save ${AdminUI.btn.destructiveSm}`} disabled={busy}
+              onClick={() => save(true)}>Mark invalid</button>
+            <button type="button" className={AdminUI.btn.outlineSm} disabled={busy}
+              onClick={() => setEditing(false)}>Cancel</button>
+          </span>
+        ) : (
+          <button type="button" className={`admin-validity-open ${AdminUI.btn.outlineSm}`}
+            onClick={() => setEditing(true)}>Mark invalid…</button>
+        )
+      ) : null}
+    </Row>
+  );
+}
+
 // Fixed columns from md up, so the same value sits in the same place on
 // every row; stacked below md.
 const ROW_GRID = 'p-4 flex flex-col gap-3 md:grid md:grid-cols-[minmax(0,2.2fr)_minmax(0,1.2fr)_minmax(0,1.4fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_auto] md:items-start md:gap-4';
@@ -438,6 +511,11 @@ function UserListRow({ user, canWrite, menuOpen, onMenu, onReload, onMore }: {
         {joined ? <div className="text-xs text-zinc-500 dark:text-zinc-400">{`Joined ${joined}`}</div> : null}
         <div className="mt-1 flex flex-wrap gap-1.5">
           {role !== 'user' ? <span className={AdminUI.badge.secondary}>{ROLE_LABEL[role]}</span> : null}
+          {user.invalid_at ? (
+            <span data-user-invalid={user.id} title={INVALID_LABEL[user.invalid_reason || ''] || 'Invalid'}>
+              <Badge tone="red" label="Invalid" />
+            </span>
+          ) : null}
           {status ? (
             <Badge tone={status === 'active' ? 'mint' : 'amber'} label={KEY_BADGE[status] || status} />
           ) : null}
@@ -959,6 +1037,7 @@ function UserDetails({ user, allUsers, fullAdminCount, canWrite, notice, onBack,
           {user.app_quota_requested_at ? (
             <Row label="App slot request"><AppSlotRequest user={user} canWrite={canWrite} onReload={onReload} /></Row>
           ) : null}
+          <ValidityRow user={user} canWrite={canWrite} onReload={onReload} />
         </DetailCard>
 
         <DetailCard title="Spending" id="admin-user-details-spending">
