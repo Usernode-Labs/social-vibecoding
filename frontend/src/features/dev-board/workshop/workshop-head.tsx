@@ -22,6 +22,19 @@
  *
  * Back to Hub is the place's way up (`onHub`, the Workshop's `upTab`): a step
  * Back when the hub is the entry below, as a page's own "‹ Hub" is (#7045).
+ *
+ * 10 Dec 2026, THE WORKSHOP IS ONE CARD (app.css): the List is a panel of
+ * that card, and this is its title, pinned over the controls. It says who
+ * the community is for and how many are in it; who was around this week is
+ * the hub's to say (the faces are still rendered, and app.css leaves them
+ * out here). Back to Hub ends this line, so the controls under it are the
+ * List's own: New chat, the search, then the filters and the two views.
+ *
+ *   [▣] Homeroom ⌄                       ← Back to Hub
+ *       Public community · 265 members
+ *   [            + New chat            ]
+ *   [ 🔍 Search requests, changes…     ]
+ *   Filters  Yours only        [Board | List]  ⚙
  */
 
 import type { ReactNode } from 'react';
@@ -34,11 +47,13 @@ import { AppIconContent, appIconKind } from '../../apps/app-card-view';
 import { communityScopeStore, toggleSwitcher } from '../../workshop/community-scope';
 import { HeroActive, audienceLine, useCachedCommunity } from './community-card';
 
-export function WorkshopHeadHero({ slug, name, iconUrl, iconEmoji }: {
+export function WorkshopHeadHero({ slug, name, iconUrl, iconEmoji, onHub }: {
   slug: string;
   name: string;
   iconUrl?: string | null;
   iconEmoji?: string | null;
+  /** The way up to the hub, at the end of this line (10 Dec 2026). */
+  onHub?: () => void;
 }): ReactNode {
   const t = useMessages('project');
   const community = useCachedCommunity(slug);
@@ -73,11 +88,12 @@ export function WorkshopHeadHero({ slug, name, iconUrl, iconEmoji }: {
           </div>
         ) : null}
       </div>
+      {onHub ? <BackToHub onHub={onHub} /> : null}
     </div>
   );
 }
 
-/** The way up to the project's hub, at the start of the head's controls. */
+/** The way up to the project's hub, at the end of the head's first line. */
 export function BackToHub({ onHub }: { onHub: () => void }): ReactNode {
   const t = useMessages('project');
   return (
