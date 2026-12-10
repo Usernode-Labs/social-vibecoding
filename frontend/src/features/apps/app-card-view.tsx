@@ -134,6 +134,7 @@ function openApp(event: MouseEvent | KeyboardEvent, slug: string, onOpen?: (slug
  */
 export function AppIconLink({
   slug, name, nested = false, onOpen, className, children, id, 'data-icon': dataIcon,
+  'data-platform-mark': dataPlatformMark,
 }: {
   slug: string | null | undefined;
   name: string | null | undefined;
@@ -144,10 +145,16 @@ export function AppIconLink({
   children: ReactNode;
   id?: string;
   'data-icon'?: string;
+  /** The platform's own square mark fills this tile (#7645). */
+  'data-platform-mark'?: string;
 }): ReactNode {
   const t = useMessages('discover');
   if (!slug) {
-    return <span id={id} data-icon={dataIcon} className={className} aria-hidden="true">{children}</span>;
+    return (
+      <span id={id} data-icon={dataIcon} data-platform-mark={dataPlatformMark} className={className} aria-hidden="true">
+        {children}
+      </span>
+    );
   }
   const label = t('discover:card.openApp', { app: name || slug });
   const cls = `${className || ''} app-icon-link cursor-pointer`;
@@ -160,6 +167,7 @@ export function AppIconLink({
         aria-label={label}
         title={label}
         data-icon={dataIcon}
+        data-platform-mark={dataPlatformMark}
         data-app-icon-link={slug}
         className={cls}
         onClick={(event) => openApp(event, slug, onOpen)}
@@ -176,6 +184,7 @@ export function AppIconLink({
       aria-label={label}
       title={label}
       data-icon={dataIcon}
+      data-platform-mark={dataPlatformMark}
       data-app-icon-link={slug}
       className={cls}
       onClick={(event) => openApp(event, slug, onOpen)}

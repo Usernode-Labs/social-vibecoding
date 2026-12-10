@@ -1119,3 +1119,22 @@ test('the Workshop\'s one card shows who each section is about, as faces in the 
   assert.match(css, /box-shadow: 0 0 0 2px var\(--one-surface\);/, 'ringed in the card\'s surface');
   assert.match(css, /@container ai-list \(max-width: 519\.98px\) \{\n  html:root #dev-board-list \.board-card-faces \{ display: none; \}\n\}/, 'a narrow list drops them as it drops the deck');
 });
+
+test('#7645: the Workshop head draws the platform mark for Homeroom\'s own project', () => {
+  const head = read('frontend/src/features/dev-board/workshop/workshop-head.tsx');
+  assert.match(head, /import \{ MARK_SRC \} from '\.\.\/\.\.\/first-session\/app-tip';/);
+  assert.match(head, /selfHosted = false, onHub \}/);
+  assert.match(head, /data-icon=\{selfHosted \? 'image' : appIconKind\(app\)\}/);
+  assert.match(head, /\{\.\.\.\(selfHosted \? \{ 'data-platform-mark': '' \} : null\)\}/);
+  assert.match(head, /\{selfHosted\s*\? <img src=\{MARK_SRC\} alt="" draggable=\{false\} className="w-full h-full object-cover" \/>\s*: <AppIconContent app=\{app\} \/>\}/);
+  // The page says whether this is the platform's own project, from the same
+  // fact the rest of the Workshop reads.
+  const ws = read(WORKSHOP);
+  assert.match(ws, /<WorkshopHeadHero[\s\S]*?selfHosted=\{!!actions\.selfHosted\}/);
+  // The tile drops its face, hairline and inset shadow for that mark, sizes
+  // and corners staying each call site's.
+  const css = read('public/css/app.css');
+  assert.match(css, /\.app-icon-tile\[data-platform-mark\] \{\n\s*background: none;\n\s*border: 0;\n\s*box-shadow: none;\n\s*overflow: hidden;\n\}/);
+  assert.match(css, /\.app-icon-tile\[data-platform-mark\] > img \{ border-radius: inherit; \}/);
+  assert.match(css, /html:root #platform-header #header-app-tile\[data-platform-mark\] \{\n\s*background-color: transparent;\n\s*box-shadow: none;\n\}/);
+});

@@ -441,3 +441,25 @@ test('#3497: on Homeroom\'s own pages the switcher names it with the logotype, n
   assert.match(namesake, /<span id="header-title-name" class="min-w-0 truncate">Homeroom<\/span>/);
   assert.doesNotMatch(namesake, /viewBox="0 0 1236\.9 319\.2"/);
 });
+
+test('#7645: Homeroom\'s own tile in the top bar is the square mark, not a round badge', () => {
+  // Homeroom's uploaded icon is a round badge on a white square. Its own
+  // project draws the platform's square mark edge to edge instead, so the
+  // bar matches the mark the sidebar shows for it.
+  const mark = renderHeader({ name: 'Homeroom', selfHosted: true });
+  const tile = mark.match(/<span id="header-app-tile"[\s\S]*?<\/span>/);
+  assert.ok(tile, 'the bar still leads with the project\'s tile');
+  assert.match(tile[0], /^<span id="header-app-tile" data-icon="image" data-platform-mark=""/,
+    'the tile says it carries the platform mark, and draws it as a picture');
+  assert.match(tile[0], /<img src="\/brand\/homeroom-mark\.png" alt="" draggable="false" class="w-full h-full object-cover"\/>/,
+    'the mark itself, filling the tile');
+  assert.doesNotMatch(tile[0], /app-icon-wait|text-3xl/, 'no uploaded artwork or emoji under it');
+
+  // A project that is only CALLED Homeroom is not the platform, and keeps
+  // the icon it uploaded.
+  const namesake = renderHeader({ name: 'Homeroom', selfHosted: false });
+  const namesakeTile = namesake.match(/<span id="header-app-tile"[\s\S]*?<\/span>/);
+  assert.ok(namesakeTile);
+  assert.doesNotMatch(namesakeTile[0], /data-platform-mark|homeroom-mark/);
+  assert.match(namesakeTile[0], /text-3xl leading-none/, 'its own icon, as before');
+});

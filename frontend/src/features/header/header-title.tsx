@@ -99,6 +99,7 @@ import { headerTitleStore } from './header-title-store.js';
 import { improveStore } from '../improve/improve-store.js';
 import { navStore, TAB_FOR_SCREEN } from '../nav/nav-store.js';
 import { AppIconContent, AppIconLink, appIconKind } from '../apps/app-card-view';
+import { MARK_SRC } from '../first-session/app-tip';
 import { useDevViewMode } from '../dev-board/view-mode-store';
 import { communityScopeStore, toggleSwitcher } from '../workshop/community-scope';
 import { HeaderPlaceName } from '../dev-board/workshop/place-bar';
@@ -183,11 +184,19 @@ export function HeaderTitle({ titleRef }: { titleRef: RefObject<HTMLDivElement |
       nested={appSwitch}
       slug={slug}
       name={name || text}
-      data-icon={appIconKind(record)}
+      data-icon={selfHosted ? 'image' : appIconKind(record)}
+      // Homeroom's own uploaded icon is a round badge on a white square,
+      // which reads as a circle inside a square beside the sidebar's square
+      // mark. Its own project draws the platform mark edge to edge instead
+      // (app.css `.app-icon-tile[data-platform-mark]`); every other project
+      // keeps the artwork it has (request #7645).
+      data-platform-mark={selfHosted ? '' : undefined}
       className="app-icon-tile pointer-events-auto shrink-0 w-7 h-7 rounded-lg overflow-hidden
                  flex items-center justify-center text-sm font-bold"
     >
-      <AppIconContent app={record} />
+      {selfHosted
+        ? <img src={MARK_SRC} alt="" draggable={false} className="w-full h-full object-cover" />
+        : <AppIconContent app={record} />}
     </AppIconLink>
   ) : null;
 

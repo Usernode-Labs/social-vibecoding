@@ -44,6 +44,7 @@ import { ArrowLeftIcon, ChevronDownIcon } from '@/components/ui/icons';
 import { useMessages } from '../../../lib/i18n/react';
 import { useStoreState } from '../../../lib/use-store-state';
 import { AppIconContent, appIconKind } from '../../apps/app-card-view';
+import { MARK_SRC } from '../../first-session/app-tip';
 import { communityScopeStore, toggleSwitcher } from '../../workshop/community-scope';
 import { HeroActive, audienceLine, useCachedCommunity } from './community-card';
 
@@ -77,11 +78,13 @@ export function ListHeadHero({ tile, title, meta = null, end = null }: {
   );
 }
 
-export function WorkshopHeadHero({ slug, name, iconUrl, iconEmoji, onHub }: {
+export function WorkshopHeadHero({ slug, name, iconUrl, iconEmoji, selfHosted = false, onHub }: {
   slug: string;
   name: string;
   iconUrl?: string | null;
   iconEmoji?: string | null;
+  /** The platform's own project, whose icon is the square mark (#7645). */
+  selfHosted?: boolean;
   /** The way up to the hub, at the end of this line (10 Dec 2026). */
   onHub?: () => void;
 }): ReactNode {
@@ -93,8 +96,15 @@ export function WorkshopHeadHero({ slug, name, iconUrl, iconEmoji, onHub }: {
   return (
     <ListHeadHero
       tile={(
-        <span className="app-icon-tile dev-ws-headhero-tile" data-icon={appIconKind(app)} aria-hidden="true">
-          <AppIconContent app={app} />
+        <span
+          className="app-icon-tile dev-ws-headhero-tile"
+          data-icon={selfHosted ? 'image' : appIconKind(app)}
+          {...(selfHosted ? { 'data-platform-mark': '' } : null)}
+          aria-hidden="true"
+        >
+          {selfHosted
+            ? <img src={MARK_SRC} alt="" draggable={false} className="w-full h-full object-cover" />
+            : <AppIconContent app={app} />}
         </span>
       )}
       title={(

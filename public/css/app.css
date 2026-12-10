@@ -6233,6 +6233,40 @@ html:root #auth-landing-screen:has([data-guest-groups]) #landing-header {
   outline: 1px solid rgba(255, 255, 255, 0.14);
   outline-offset: -1px;
 }
+/* THE PLATFORM'S OWN MARK FILLS ITS TILE (request #7645). Homeroom's
+   uploaded icon is a round badge inset on a white square, so the top bar and
+   the Workshop head read as a circle inside a square beside the square mark
+   the sidebar draws for it. On the platform's own project the tile draws the
+   mark itself edge to edge: no face, no hairline and no inset shadow around
+   it. Sizes and corners stay each call site's own; the picture takes the
+   tile's radius. Every other project keeps the artwork it has. */
+.app-icon-tile[data-platform-mark] {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  overflow: hidden;
+}
+.app-icon-tile[data-platform-mark] > img { border-radius: inherit; }
+/* The desktop bar's tile is a white 30px square with a hairline, written at
+   two ids, so it is answered at the same strength; its size and corner stay
+   put. */
+html:root #platform-header #header-app-tile[data-platform-mark] {
+  background-color: transparent;
+  box-shadow: none;
+}
+/* The tinted bar draws a white ring inside the tile to separate its white
+   face from the bar. A mark that already fills its corners needs none, so
+   that rule is answered at one step stronger than its own. */
+html[data-community-tint] body:has(#app-view:not(.hidden)) #platform-header #header-app-tile[data-platform-mark]:not(:focus-visible) {
+  outline: 0;
+}
+/* In the dark the tile keeps the subtle ring the dark tile face gives every
+   icon (the rule above can only cancel outlines together), so it is put back
+   here at this rule's own strength. */
+html.dark[data-community-tint] body:has(#app-view:not(.hidden)) #platform-header #header-app-tile[data-platform-mark]:not(:focus-visible) {
+  outline: 1px solid rgba(255, 255, 255, 0.14);
+  outline-offset: -1px;
+}
 /* Drag-reorderable starred cards (issue #191): a long-press must
    pick the card up, not select its title text or pop the mobile
    copy/look-up callout. Static rather than toggled at drag start
