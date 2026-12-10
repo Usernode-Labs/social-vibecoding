@@ -507,6 +507,12 @@ const RETIRED_IDS = {
 
 // Ids a conversion chunk deliberately added, each with the reason.
 const ADDED_IDS = {
+  // ── All workshop threads is the Workshop (10 Dec 2026) ──────────────
+  // The page's list draws with the Workshop's List rules (public/css/app.css),
+  // each written against the Workshop's own ids; these are its twins of them.
+  'ai-search-input': 'All workshop threads\' search field, the twin of #dev-kanban-search that the Workshop\'s search rules are written against (features/ai/index.tsx).',
+  'ai-filters-btn': 'All workshop threads\' Filters button, the twin of #dev-kanban-filters-btn (features/ai/filters-menu.tsx).',
+  'ai-board-list': 'All workshop threads\' list, the twin of #dev-board-list that the Workshop\'s List card rules are written against (features/ai/lists.tsx).',
   // ── The old Workshop retired (9 Dec 2026) ───────────────────────────
   'board-filters-kind': 'The board Filters dialog\'s Kind select (features/dialogs/board-filters.tsx): drawn only once the new Workshop\'s switch was read, so absent from the prerendered document; with the switch gone it is always drawn.',
   // ── The signed-out Home, version H (8 Dec 2026) ─────────────────────

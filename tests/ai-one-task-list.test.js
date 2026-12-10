@@ -55,15 +55,18 @@ function lists(extra = {}) {
   });
 }
 
-test('the head is one card: the project picker, then New chat; the search, then Filters; no counts', () => {
+// 10 Dec 2026 (one Workshop shell): the head is the Workshop's pane. Its
+// title is the project picker, where the Workshop names its project; its
+// line is the picker's pill (a phone), New chat, the search, then Filters.
+test('the head is the Workshop\'s: the picker as its title; then New chat, the search, then Filters; no counts', () => {
   const html = renderComponent(LISTS, 'AiLists', {
     ready: true, owed: 0, rows: [], progress: [], waiting: [], live: [], openRow() {}, openThread() {},
     newChat: '<NEW>', search: '<SEARCH>',
   });
+  assert.match(html, /<div role="heading" aria-level="1" class="sr-only">All workshop threads<\/div><section class="dev-ws-pane" data-ws-pane="" data-ai-sheet="head">/, 'the page names itself, then the pane');
   const head = html.slice(html.indexOf('data-ai-sheet="head"'), html.indexOf('data-ai-sheet="open"'));
-  assert.match(head, /data-ai-hero=""><div role="heading" aria-level="1" class="sr-only">All workshop threads<\/div><button[^>]*data-ai-project-more=""/, 'the picker leads the first line');
-  assert.match(head, /data-ai-project-more=""[\s\S]*?<\/button><span class="min-w-0 flex-1" aria-hidden="true"><\/span>&lt;NEW&gt;<\/section>/, 'a spacer, then New chat at its end');
-  assert.match(head, /data-ai-tools="">&lt;SEARCH&gt;<button[^>]*data-ai-filters=""/, 'the search, then Filters');
+  assert.match(head, /data-ai-sheet="head"><div class="dev-ws-headhero" data-ws-head-hero="">[\s\S]*?<h2 class="dev-ws-headhero-name"><button[^>]*data-ai-project-more=""/, 'the picker is the title');
+  assert.match(head, /<div class="dev-ws-allbar" data-ws-allbar=""><button[^>]*data-ws-list-switch="" data-ai-project-more=""[\s\S]*?<\/button>&lt;NEW&gt;<div class="dev-ws-tools" data-ai-tools="">&lt;SEARCH&gt;<button[^>]*data-ai-filters=""/, 'the pill, New chat, the search, then Filters');
   assert.match(head, new RegExp(`>${message('messages:ai.filters.button')}<`));
   assert.doesNotMatch(head, /data-ai-hero-sub|<img/, 'no counts, no mark');
   assert.match(head, new RegExp(message('messages:ai.filter.allProjects')));

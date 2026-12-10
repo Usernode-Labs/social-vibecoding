@@ -29,13 +29,13 @@ import { createPortal } from 'react-dom';
 import { EmbeddedConversation } from '../../messages';
 import { EditorInMenu } from '../../messages/editor-button';
 import { openBotConversation } from '../../messages/api';
-import { NewThreadDocked, NewThreadLook, startNewThread, useNewThread } from '../../messages/new-thread';
+import { NewThreadDocked, NewThreadLook, startNewThread, useNewThread, type NewThreadPreset } from '../../messages/new-thread';
 import { closeThread, useMessagesSnapshot } from '../../messages/store';
 import type { MessagesSnapshot, ReplyThreadState } from '../../messages/types';
 import { knownBotConversation, noteBotConversation } from '../../ai/door';
 import { liveStartWaiting } from '../../messages/new-chat-carry';
 import { ListScopeContext } from '../../ai/list-closed';
-import { PHONE_QUERY } from '../../ai/phone-drawer';
+import { PHONE_QUERY } from '../../ai/phone';
 import { closeDetail, detailEntry, useDetail, useDetailLayout, type DetailEntry } from '../../ai/detail';
 import { WORKSHOP_FLOORS } from '../../detail/arrangement';
 import { DetailPane } from '../../detail/detail-pane';
@@ -214,7 +214,7 @@ function scrolledBy(el: Element): number {
  * is where it rests with every section shut (`restingHeight`), so the card
  * holds still as a section opens and shuts too.
  */
-function useListBand(aside: RefObject<HTMLElement | null>, on: boolean): ListBand | null {
+function useListBand(aside: RefObject<HTMLElement | null>, on: boolean, root = WORKSHOP_LIST_ROOT): ListBand | null {
   const [band, setBand] = useState<ListBand | null>(null);
   useEffect(() => {
     if (!on || typeof ResizeObserver === 'undefined' || typeof MutationObserver === 'undefined') {
@@ -223,8 +223,8 @@ function useListBand(aside: RefObject<HTMLElement | null>, on: boolean): ListBan
     }
     let frame = 0;
     const seen = new Map<string, number>();
-    const lead = () => document.querySelector('#dev-workshop [data-ws-head-hero]');
-    const cards = () => document.querySelector('#dev-board-list .ai-lists');
+    const lead = () => document.querySelector(`${root} [data-ws-head-hero]`);
+    const cards = () => document.querySelector(`${root} .board-list .ai-lists`);
     const measure = () => {
       frame = 0;
       const ask = aside.current?.querySelector('.messages-ws-ask');
@@ -256,7 +256,7 @@ function useListBand(aside: RefObject<HTMLElement | null>, on: boolean): ListBan
     // What the column holds comes and goes (a thread, the new chat), and the list mounts after it.
     const changes = new MutationObserver(watch);
     if (aside.current) changes.observe(aside.current, { childList: true, subtree: true });
-    const page = document.getElementById('dev-workshop');
+    const page = document.querySelector(root);
     if (page) changes.observe(page, { childList: true });
     watch();
     window.addEventListener('resize', soon);
@@ -266,14 +266,30 @@ function useListBand(aside: RefObject<HTMLElement | null>, on: boolean): ListBan
       changes.disconnect();
       window.removeEventListener('resize', soon);
     };
-  }, [aside, on]);
+  }, [aside, on, root]);
   return band;
 }
 
-export function BesideChat({ botId, slug, at, over = false, arrived = null, onArrivedSettled }: {
+/** Where a project's Workshop list stands, which the resting chat is centred on. */
+const WORKSHOP_LIST_ROOT = '#dev-workshop';
+
+export function BesideChat({
+  botId, slug, at, over = false, arrived = null, onArrivedSettled, host = WORKSHOP_CHAT_HOST, preset, list = WORKSHOP_LIST_ROOT,
+}: {
   botId: number;
-  /** The project the list is of: a new chat here is set to it, as the tab's is to the project picked there. */
-  slug: string;
+  /**
+   * The project the list is of: a new chat here is set to it, as the tab's
+   * is to the project picked there. Null on All workshop threads, the same
+   * page with every project (../../ai/index.tsx), whose new chat is set by
+   * `preset` and whose addresses are its own (#homeroom-bot/thread/<n>).
+   */
+  slug: string | null;
+  /** The page that embeds the chat (../../messages/store.ts `host`): the Workshop's, or the bot page's 'ai'. */
+  host?: string;
+  /** What a new chat here is set to, when it is not just this project (All workshop threads: the one picked, or the item open). */
+  preset?: () => NewThreadPreset;
+  /** The list's page, whose head and cards the resting chat is centred on. */
+  list?: string;
   /** A private thread a row of the list asked for (taken once, as the tab's `at` is). */
   at: ChatAt | null;
   /**
@@ -297,10 +313,14 @@ export function BesideChat({ botId, slug, at, over = false, arrived = null, onAr
 }): ReactNode {
   const snap = useMessagesSnapshot();
   const blank = useNewThread(botId);
-  const here = !!snap.route.embedded && snap.route.conversationId === botId && snap.route.host === WORKSHOP_CHAT_HOST;
+  const here = !!snap.route.embedded && snap.route.conversationId === botId && snap.route.host === host;
   const threadOpen = here && !!snap.route.threadRootId;
   const asideRef = useRef<HTMLElement | null>(null);
-  const band = useListBand(asideRef, !over);
+  const band = useListBand(asideRef, !over, list);
+  // What a new chat here is set to: this project, or what the page says.
+  const presetRef = useRef(preset);
+  presetRef.current = preset;
+  const newChatPreset = (): NewThreadPreset => presetRef.current?.() ?? { project: slug, builder: 'homeroom' };
   // A PHONE'S HEAD (10 Dec 2026): over the Workshop on a phone a thread's head
   // is ≡, the bot's face, its name and ⋯. Its ✕ did what ≡ does (both go back
   // to the Workshop, the effect below), so it is not drawn there (app.css,
@@ -366,12 +386,12 @@ export function BesideChat({ botId, slug, at, over = false, arrived = null, onAr
     // startNewThread hands it the carry, so the preview starts at once
     // rather than being left untaken (../../messages/new-chat-carry.ts).
     if (!threadOpen && !asked.current && liveStartWaiting()) {
-      startNewThread(botId, { project: slug, builder: 'homeroom' });
+      startNewThread(botId, newChatPreset());
       return;
     }
     if (blank || threadOpen || asked.current) return;
     if (over && closed) { restoreWsList(); return; }
-    startNewThread(botId, { project: slug, builder: 'homeroom' });
+    startNewThread(botId, newChatPreset());
   }, [botId, slug, blank, threadOpen, snap.route.threadRootId, at, over]);
   // THE ADDRESS FOLLOWS THE THREAD (7 Dec 2026), as the side panel's follows
   // its item (#6110, public/js/app-view.js). A row, a door or a new chat's
@@ -385,7 +405,8 @@ export function BesideChat({ botId, slug, at, over = false, arrived = null, onAr
   // close while it is still here tells the Workshop that root is done.
   const hadOpenThread = useRef(false);
   useEffect(() => {
-    if (!here) return;
+    // All workshop threads (no project) writes its own addresses (../../ai/index.tsx).
+    if (!here || slug == null) return;
     if (threadOpen && rootId) {
       followThreadAddress(slug, rootId);
       noteWorkshopChatRoot(slug, rootId);
@@ -403,7 +424,9 @@ export function BesideChat({ botId, slug, at, over = false, arrived = null, onAr
   // Back to reopen (../workshop/thread-address.ts restoreThreadAddressSoon).
   const slugForAddress = useRef(slug);
   slugForAddress.current = slug;
-  useEffect(() => () => { restoreThreadAddressSoon(slugForAddress.current); }, []);
+  // (All workshop threads mounts the column with no project: its own
+  // #homeroom-bot addresses say where the thread is, ../../ai/index.tsx.)
+  useEffect(() => () => { if (slugForAddress.current != null) restoreThreadAddressSoon(slugForAddress.current); }, []);
   // A THREAD THE ADDRESS NAMED THAT CANNOT OPEN (7 Dec 2026: somebody else's
   // root id, a thread gone, signed out) falls back to the column's new chat,
   // quietly: the failed thread is not drawn (a layout effect keeps the
@@ -447,7 +470,7 @@ export function BesideChat({ botId, slug, at, over = false, arrived = null, onAr
             {/* 9 Dec 2026: the resting new chat in the Workshop's own look, one short card (../../messages/new-thread.tsx NewThreadLook). */}
             <NewThreadLook.Provider value="workshop">
               <NewThreadDocked.Provider value>
-                <EmbeddedConversation conversationId={botId} active at={at} threadsOnly host={WORKSHOP_CHAT_HOST} />
+                <EmbeddedConversation conversationId={botId} active at={at} threadsOnly host={host} />
               </NewThreadDocked.Provider>
             </NewThreadLook.Provider>
           </EditorInMenu.Provider>

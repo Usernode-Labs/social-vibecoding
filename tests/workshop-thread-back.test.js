@@ -517,5 +517,6 @@ test('Open the app from a thread: the restore waits a task, so the thread keeps 
   const workshop = read('frontend/src/features/dev-board/workshop/workshop.tsx');
   assert.match(workshop, /if \(!backed\) release\(\{ navigating: true \}\);/, 'the over-chat claim never undoes a navigation');
   assert.match(workshop, /restoreThreadAddressSoon\(slug\);\s*\n\s*release\(\{ navigating: true \}\);/, 'nor the wide claim');
-  assert.match(read(BESIDE_CHAT), /useEffect\(\(\) => \(\) => \{ restoreThreadAddressSoon\(slugForAddress\.current\); \}, \[\]\);/);
+  // (All workshop threads mounts the column with no project, and its own addresses.)
+  assert.match(read(BESIDE_CHAT), /useEffect\(\(\) => \(\) => \{ if \(slugForAddress\.current != null\) restoreThreadAddressSoon\(slugForAddress\.current\); \}, \[\]\);/);
 });

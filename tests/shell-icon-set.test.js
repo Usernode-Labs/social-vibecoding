@@ -598,16 +598,21 @@ test('the glyphs that do NOT prerender are the ones that render behind state', (
     'M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3',
     'M12 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16z',
     'M12 8v8M14.5 9.5c-1-1-4-1-4 .8 0 2 4 1.2 4 3.2 0 1.8-3 2-4.3.8',
-    // HOMEROOM BOT'S MARK (HomeroomBotIcon, four paths) left the cold
-    // document on 10 Dec 2026: the Communities page's All workshop threads
-    // card drew it before its name, and the twin cards draw no glyph
-    // (features/communities/summary-card.tsx). Its other users (the
-    // communities switcher, a project's Needs you, the platform limits
-    // notice, the guest's communities) draw behind state.
-    'M9.8 7.2 7.4 19',
-    'M14.8 5.6 13.4 13.8C12.9 16.8 14 17.7 15.3 17.6 16.4 17.5 17.4 16.5 18.1 15.3',
-    'M2.9 17C2.9 14.6 5.6 13.2 9 12.8 10.6 12.6 12.1 12.5 13.3 12.2',
-    'M19.6 3.6Q20.18 6.62 23.2 7.2 20.18 7.78 19.6 10.8 19.02 7.78 16 7.2 19.02 6.62 19.6 3.6Z',
+    // ── All workshop threads is the Workshop (10 Dec 2026) ─────────────
+    //
+    // The bot tab's own shell prerendered its Ask bar (the microphone and
+    // the send arrow) and its head card's Filters funnel, hidden. Its head is
+    // the Workshop's pane now, with no Ask bar, and its Filters button wears
+    // the Workshop's look. The microphone and the arrow still draw behind
+    // state (a chat's box); FilterIcon stays in the set, drawn by nothing.
+    'M12 18.75a6 6 0 0 0 6-6v-1.5m-6 7.5a6 6 0 0 1-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 0 1-3-3V4.5a3 3 0 1 1 6 0v8.25a3 3 0 0 1-3 3Z',
+    'M12 19V5M5 12l7-7 7 7',
+    'M4 6h16M7 12h10M10 18h4',
+    // HOMEROOM BOT'S MARK (HomeroomBotIcon) left the cold document on 10 Dec
+    // 2026 with the Communities page's All workshop threads card (the twin
+    // cards draw no glyph, features/communities/summary-card.tsx), and came
+    // back the same day: All workshop threads' title line, the Workshop's,
+    // draws it as the tile for All projects (features/ai/all-projects-head.tsx).
   ];
   assert.deepEqual(absent.sort(), expected.sort());
 });

@@ -57,7 +57,7 @@ import type { ReactNode } from 'react';
 import { Chip, FadeRail as KindRail } from '@/components/ui/chip';
 import { Skeleton, SkeletonGroup } from '@/components/ui/skeleton';
 import {
-  ChatIcon, CheckIcon, ChevronDownIcon, ClockIcon, FilterIcon, LockIcon, SearchIcon, UserGroupIcon, UserIcon, XIcon,
+  ChatIcon, CheckIcon, ChevronDownIcon, ClockIcon, LockIcon, SearchIcon, UserGroupIcon, UserIcon, XIcon,
 } from '@/components/ui/icons';
 import { StateTag } from '@/components/ui/state-tag';
 
@@ -68,9 +68,11 @@ import { reload as reloadTab } from '../../lib/tab-build';
 import { Marked, followFound } from './found';
 import { BAND_FIRST, DONE_STEP, newestFirst, useAiLines, type AiLines, type FoundLine, type Line } from './lines';
 import { lineBefore, newCount, newFirst, type LastVisit } from './visit';
-import { usePhone } from './phone-drawer';
+import { usePhone } from './phone';
 import { ProjectPicker } from './project-picker';
 import { SettingsPencil } from '../dev-board/settings-pencil';
+import { ListPane } from '../dev-board/list/list-pane';
+import { AllProjectsHero, AllProjectsSwitch, type PickerFace } from './all-projects-head';
 import { SmallTile } from './small-tile';
 import { GlyphTile } from './glyph-tile';
 import { HISTORY_KINDS, type HistoryKind } from './filter-address';
@@ -826,11 +828,6 @@ function FoundRow({ line }: { line: FoundLine }): ReactNode {
 
 // ── The list ─────────────────────────────────────────────────────────────
 
-/** A head card: the plane, holding the head's line and whatever rides under it (this tab's search and project filter). */
-export function HeadCard({ flush = false, children }: { flush?: boolean; children: ReactNode }): ReactNode {
-  return <div className={`${flush ? PLANE_FLUSH : PLANE} pb-3`} data-ai-sheet="head">{children}</div>;
-}
-
 export function AiLists({
   newChat = null, search = null, query = '', onQueryClear, found, onFoundRetry, lit = null, ready, failed = null, onRetry, rows, owed, progress, waiting, live,
   openRow, openThread, onDone, onDismiss, picked: pickedIn = [], onPick, appFor, history = null, historyKind = null, onHistoryKind, openHistory, historyRef, doneOpen = 0,
@@ -958,48 +955,84 @@ export function AiLists({
   const filterWords = !picked.length
     ? t('messages:ai.filter.allProjects')
     : onlyPicked ? onlyPicked.name || onlyPicked.slug : t('messages:ai.filter.someProjects', { count: picked.length });
+  const face: PickerFace = {
+    words: filterWords,
+    only: onlyPicked,
+    picked,
+    disabled: !ranked.length,
+    open: !!more,
+    onPress: (rect) => setMore(more ? null : rect),
+  };
   // 1 Dec 2026 (one task list): what Filters picks narrows every card.
   const pickKind = (kind: HistoryKind | null) => { onHistoryKind?.(kind); };
   const [assignee, setAssignee] = useState<Assignee | null>(null);
   return (
-    <div className="ai-lists flex flex-col gap-3 pt-4" data-ai-lists="" data-ai-look="cards">
-      {/* THE HEAD (1 Dec 2026, one task list): one card. Its first line is
-          the project picker at its start and New chat at its end; its second
-          the search and Filters. The counts the head said are the cards'
-          numbers now. The page is named once on screen, by the bar above:
-          the heading stays for a screen reader, by role (request #7166). */}
-      <HeadCard>
-        <section className="flex min-w-0 items-center gap-2 px-4 pt-3" data-ai-hero="">
-          <div role="heading" aria-level={1} className="sr-only">{t('messages:ai.hero.name')}</div>
-          <button
-            type="button"
-            // One look: a menu chip, the shared part (white, the small sticker edge).
-            className={`inline-flex h-9 min-w-0 max-w-full shrink items-center gap-1.5 rounded-[10px] px-3 text-[13px] font-semibold text-zinc-900 shadow-[inset_0_0_0_1px_var(--app-sheet-line)] hover:bg-zinc-900/[0.04] active:bg-zinc-900/[0.07] disabled:text-zinc-400 dark:text-zinc-100 dark:hover:bg-white/[0.06] dark:active:bg-white/[0.1] dark:disabled:text-zinc-500 ${FOCUS} one-chip`}
-            aria-haspopup="dialog"
-            aria-expanded={!!more}
-            aria-label={t('messages:ai.filter.button', { shown: filterWords })}
-            disabled={!ranked.length}
-            onClick={(e) => setMore(more ? null : e.currentTarget.getBoundingClientRect())}
-            data-ai-project-more=""
-            data-ai-picked={picked.length ? picked.join(' ') : undefined}
-          >
-            {onlyPicked ? <SmallTile app={onlyPicked} /> : <FilterIcon className="ai-filter-glyph h-4 w-4 shrink-0 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />}
-            <span className="min-w-0 truncate">{filterWords}</span>
-            <ChevronDownIcon className="h-4 w-4 shrink-0 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
-          </button>
-          {/* 1 Dec 2026: with one project picked, its Settings & rules at
-              once, right after the picker (../dev-board/settings-pencil.tsx). */}
-          {onlyPicked ? <SettingsPencil slug={onlyPicked.slug} name={onlyPicked.name || onlyPicked.slug} showName /> : null}
-          <span className="min-w-0 flex-1" aria-hidden="true" />
-          {newChat}
-        </section>
-        {/* THE TOOLS LINE: the search, always there, and Filters, which
-            holds History's kinds (./filters-menu.tsx). */}
-        <div className="flex items-center gap-2 px-4 pt-3" data-ai-tools="">
-          {search}
-          <FiltersButton kind={historyKind} onKind={pickKind} who={assignee} onWho={setAssignee} />
+    <>
+      {/* The page is named once on screen, under the picker (and by the bar
+          above on a phone): the heading stays for a screen reader, by role
+          (request #7166). */}
+      <div role="heading" aria-level={1} className="sr-only">{t('messages:ai.hero.name')}</div>
+      {/* ONE WORKSHOP SHELL (10 Dec 2026): the head is the Workshop's pane
+          (../dev-board/list/list-pane.tsx). Its title line is the project
+          picker where the Workshop names its project; under it New chat
+          across the pane, the search, and Filters (with this project's
+          Settings & rules where one is picked), in the Workshop's order.
+          Under 768px the title line is not drawn and the picker is a pill
+          on the controls' line, as the Workshop's switch is. */}
+      <ListPane
+        data-ai-sheet="head"
+        hero={<AllProjectsHero face={face} />}
+        bar={(
+          <>
+            <AllProjectsSwitch face={face} />
+            {newChat}
+            <div className="dev-ws-tools" data-ai-tools="">
+              {search}
+              <FiltersButton kind={historyKind} onKind={pickKind} who={assignee} onWho={setAssignee} />
+            </div>
+            {/* 1 Dec 2026: with one project picked, its Settings & rules at
+                once (../dev-board/settings-pencil.tsx), where the Workshop's is. */}
+            {onlyPicked ? <SettingsPencil slug={onlyPicked.slug} name={onlyPicked.name || onlyPicked.slug} showName cog /> : null}
+          </>
+        )}
+      >
+        <div className="dev-ws-board" data-ws-stage="">
+          {/* The list itself, as the Workshop's is drawn (#dev-board-list's
+              rules, app.css): its id is its own, the Workshop's being
+              mounted too while its page is hidden. */}
+          <div id="ai-board-list" className="board-list" data-board-list="all" data-board-list-look="cards">
+            <div className="ai-lists flex min-w-0 flex-col gap-3" data-ai-lists="" data-ai-look="cards">
+              {page ? page(lines) : (
+                <AiCards
+                  lines={lines}
+                  ready={ready}
+                  failed={failed}
+                  onRetry={onRetry}
+                  query={query}
+                  onQueryClear={onQueryClear}
+                  onFoundRetry={onFoundRetry}
+                  history={history}
+                  historyKind={historyKind}
+                  onHistoryKind={pickKind}
+                  historyRef={historyRef}
+                  doneOpen={doneOpen}
+                  waitingOpen={waitingOpen}
+                  onCloseWaiting={onCloseWaiting}
+                  progressOpen={progressOpen}
+                  onCloseProgress={onCloseProgress}
+                  openCards={openCards}
+                  assignee={assignee}
+                  onAssignee={setAssignee}
+                  weeks={weeks}
+                  onWeek={onWeek}
+                  onEarlierWeeks={onEarlierWeeks}
+                  flush
+                />
+              )}
+            </div>
+          </div>
         </div>
-      </HeadCard>
+      </ListPane>
       {more ? (
         <ProjectPicker
           sheet={phone}
@@ -1011,33 +1044,7 @@ export function AiLists({
           onClose={() => setMore(null)}
         />
       ) : null}
-      {page ? page(lines) : (
-      <AiCards
-        lines={lines}
-        ready={ready}
-        failed={failed}
-        onRetry={onRetry}
-        query={query}
-        onQueryClear={onQueryClear}
-        onFoundRetry={onFoundRetry}
-        history={history}
-        historyKind={historyKind}
-        onHistoryKind={pickKind}
-        historyRef={historyRef}
-        doneOpen={doneOpen}
-        waitingOpen={waitingOpen}
-        onCloseWaiting={onCloseWaiting}
-        progressOpen={progressOpen}
-        onCloseProgress={onCloseProgress}
-        openCards={openCards}
-        assignee={assignee}
-        onAssignee={setAssignee}
-        weeks={weeks}
-        onWeek={onWeek}
-        onEarlierWeeks={onEarlierWeeks}
-      />
-      )}
-    </div>
+    </>
   );
 }
 
@@ -1632,6 +1639,8 @@ export function AiCards(props: AiBandsProps): ReactNode {
       failed={failed}
       onRetry={onRetry}
       plane={plane}
+      // 10 Dec 2026 (one Workshop shell): the Workshop's look (../dev-board/list/list-card.tsx).
+      look="workshop"
       // #6398: nothing on the page matched the search: one short note in place of the cards.
       noMatches={noMatches ? <SearchEmpty plane={plane} text={noneWords} /> : null}
       top={ready && nothingHere && !doneLines.length && onlyApp ? (

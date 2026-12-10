@@ -30,7 +30,7 @@
  * with; the server snapshot (none) is never read for it.
  */
 
-import { useSyncExternalStore } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 
 import { WORKSHOP_SIDE_QUERY } from './panel-target';
 
@@ -54,10 +54,19 @@ function matches(query: string): boolean {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(query).matches;
 }
 
+/**
+ * The page's box beside the rail. A project's page is drawn in
+ * `#app-content`; a page drawn outside it (All workshop threads, the
+ * Workshop with every project in it, ../../ai/index.tsx) names a box of its
+ * own that is as wide (`useSideRoomOf`).
+ */
+export type RoomBox = () => Element | null;
+const APP_CONTENT: RoomBox = () => document.getElementById('app-content');
+
 /** The room the Workshop's card has now. */
-export function workshopSideRoom(): WorkshopSideRoom {
+export function workshopSideRoom(box: RoomBox = APP_CONTENT): WorkshopSideRoom {
   if (typeof document === 'undefined') return null;
-  const page = document.getElementById('app-content');
+  const page = box();
   return sideRoomFor({
     wide: matches(WORKSHOP_SIDE_QUERY),
     desktop: matches(DESKTOP_QUERY),
@@ -65,7 +74,7 @@ export function workshopSideRoom(): WorkshopSideRoom {
   });
 }
 
-function subscribe(onChange: () => void): () => void {
+function subscribeTo(box: RoomBox, onChange: () => void): () => void {
   if (typeof window === 'undefined') return () => {};
   const queries = typeof window.matchMedia === 'function'
     ? [window.matchMedia(WORKSHOP_SIDE_QUERY), window.matchMedia(DESKTOP_QUERY)]
@@ -73,7 +82,7 @@ function subscribe(onChange: () => void): () => void {
   for (const mq of queries) mq.addEventListener('change', onChange);
   window.addEventListener('resize', onChange);
   // The rail folding or opening changes the page's box and not the window.
-  const page = document.getElementById('app-content');
+  const page = box();
   const observer = page && typeof ResizeObserver === 'function' ? new ResizeObserver(() => onChange()) : null;
   if (observer && page) observer.observe(page);
   return () => {
@@ -83,7 +92,22 @@ function subscribe(onChange: () => void): () => void {
   };
 }
 
+function subscribe(onChange: () => void): () => void {
+  return subscribeTo(APP_CONTENT, onChange);
+}
+
 /** The room the Workshop's card has, kept current. */
 export function useWorkshopSideRoom(): WorkshopSideRoom {
   return useSyncExternalStore(subscribe, workshopSideRoom, () => null);
+}
+
+/**
+ * The same answer for a page drawn outside `#app-content`, off the box it
+ * names (`box` is a function kept for the page's life). Null until the page
+ * is mounted, as the prerender is.
+ */
+export function useSideRoomOf(box: RoomBox): WorkshopSideRoom {
+  const sub = useCallback((onChange: () => void) => subscribeTo(box, onChange), [box]);
+  const snap = useCallback(() => workshopSideRoom(box), [box]);
+  return useSyncExternalStore(sub, snap, () => null);
 }
