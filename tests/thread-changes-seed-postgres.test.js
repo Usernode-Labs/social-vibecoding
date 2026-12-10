@@ -114,6 +114,34 @@ test('the thread changes seed, against the full schema', { timeout: 120000 }, as
   assert.ok(row, 'the thread is listed');
   assert.deepEqual(row.head, heads.get(rootId));
 
+  // 10 Dec 2026 (pinned bar, plain card): a second thread, its change up for
+  // the member's own vote, with the plan card, the card that followed it and
+  // the ready card; verified shots and passing checks on its head, so a fresh
+  // derive keeps it up for a vote.
+  const { seedStagingThreadAtVote } = require('../src/db/migrate');
+  await seedStagingThreadAtVote(pool);
+  await seedStagingThreadAtVote(pool);
+  const { rows: voteRoots } = await pool.query(
+    `SELECT root_message_id FROM private_threads WHERE title = 'Staging demo: one change up for your vote'`);
+  assert.equal(voteRoots.length, 1, 'one thread, and a second boot adds nothing');
+  const voteRoot = Number(voteRoots[0].root_message_id);
+  const { rows: said } = await pool.query(
+    `SELECT metadata->'homeroomBot'->>'kind' AS kind, metadata->'homeroomBot'->>'askedText' AS asked
+       FROM conversation_messages WHERE thread_root_id = $1 ORDER BY id`, [voteRoot]);
+  assert.deepEqual(said.map((m) => m.kind), ['confirm', 'activity', 'proposal'], 'the plan, the card that followed it, the ready card');
+  assert.ok(said.slice(1).every((m) => m.asked.startsWith('### What is asked')), 'sent before the asked line was plain, as the phone showed it');
+  const [atVote] = await changesFor(pool, { user: { id: member.id }, rootId: voteRoot });
+  assert.deepEqual([atVote.kind, atVote.step, atVote.turn, atVote.number], ['request', 'vote', 'you', 9137]);
+  const workState = require('../src/services/work-state');
+  const { rows: [recipeBox] } = await pool.query("SELECT id FROM apps WHERE slug = 'staging-demo-recipe-box'");
+  await workState.touched(pool, [{ appId: Number(recipeBox.id), issueNumber: 9137 }, { sessionId: 999999949 }]);
+  const { rows: stages } = await pool.query(
+    `SELECT item_kind, stage FROM work_states WHERE (item_kind = 'request' AND item_ref = 9137) OR (item_kind = 'change' AND item_ref = 999999949) ORDER BY item_kind`);
+  assert.deepEqual(stages.map((r) => [r.item_kind, r.stage]), [['change', 'up_for_vote'], ['request', 'up_for_vote']], 'derived again from its facts, still up for a vote');
+  const { rows: [shots] } = await pool.query('SELECT shots_state, check_state FROM chat_sessions WHERE id = 999999949');
+  assert.deepEqual([shots.shots_state, shots.check_state], ['verified', 'passing']);
+  assert.equal((await pool.query("SELECT COUNT(*)::int AS n FROM shot_artifacts WHERE run_id = $1", [`${999999949}`.padEnd(32, 'a')])).rows[0].n, 2, 'a before and an after');
+
   // A copy without the hold's table (the before side of the shots) keeps the thread.
   await pool.query('DROP TABLE bot_request_holds');
   await pool.query('DELETE FROM private_threads WHERE root_message_id = $1', [rootId]);
