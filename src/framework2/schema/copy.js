@@ -36,14 +36,13 @@ async function makeTable(source, target, table) {
 
 async function copyRows(source, target, table) {
   const q = N.table(table.name);
-  // Keep bigint/numeric values in their original text, including inside JSON.
-  await run(source, `DECLARE hr_copy NO SCROLL CURSOR FOR SELECT pg_catalog.row_to_json(t)::text AS data FROM ${q} AS t`);
+  // PostgreSQL composite I/O preserves bigint precision and distinguishes a JSON null from a SQL NULL.
+  await run(source, `DECLARE hr_copy NO SCROLL CURSOR FOR SELECT (t.*)::text AS data FROM ${q} AS t`);
   for (;;) {
     const { rows } = await run(source, 'FETCH FORWARD 64 FROM hr_copy');
     if (!rows.length) break;
     await run(target, `INSERT INTO ${q} OVERRIDING SYSTEM VALUE
-      SELECT * FROM pg_catalog.json_populate_recordset(NULL::${q}, $1::json)`,
-    [`[${rows.map(row => row.data).join(',')}]`]);
+      SELECT * FROM pg_catalog.unnest($1::${q}[])`, [rows.map(row => row.data)]);
   }
   await run(source, 'CLOSE hr_copy');
   if (!table.columns.has('id')) return;

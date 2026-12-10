@@ -1073,12 +1073,14 @@ test('db-manager: a new-framework database is made, walled, applied, copied and 
   process.env.DATABASE_PROVISIONER_USER = provisioner;
   process.env.DB_ADMIN_URL = at(maintenance, { user: provisioner, password: provisionerPassword });
   await dbManager.createFramework2Database(db);
-  await dbManager.applyFramework2Schema(db, { declarations: GROCERY, declHash: hashOf(GROCERY), release: 1 });
+  const withJson = structuredClone(GROCERY);
+  withJson.tables.items.columns.payload = { type: 'json', required: false };
+  await dbManager.applyFramework2Schema(db, { declarations: withJson, declHash: hashOf(withJson), release: 1 });
   const check = await open(db);
   try {
     assert.deepEqual(await S.checkWall(check, db), []);
     await check.query("INSERT INTO public.lists(name) VALUES ('shared')");
-    await check.query("INSERT INTO public.items(list, title) VALUES (1, 'item')");
+    await check.query("INSERT INTO public.items(list, title, payload) VALUES (1, 'item', 'null'::jsonb), (1, 'other', NULL)");
     await check.query("INSERT INTO public._ops(op, seq, reply) VALUES ('private', 0, 'answer')");
     await check.query("SELECT setval(pg_get_serial_sequence('public.lists','id'), 9007199254740993)");
   } finally { await check.end(); }
@@ -1087,7 +1089,9 @@ test('db-manager: a new-framework database is made, walled, applied, copied and 
   const copy = await open(staging);
   try {
     assert.deepEqual(await S.checkWall(copy, staging), []);
-    assert.equal((await copy.query('SELECT title FROM public.items')).rows[0].title, 'item');
+    assert.deepEqual((await copy.query('SELECT title, payload IS NULL AS absent FROM public.items ORDER BY id')).rows, [
+      { title: 'item', absent: false }, { title: 'other', absent: true },
+    ]);
     assert.equal((await copy.query('SELECT count(*)::int AS n FROM public._ops')).rows[0].n, 0);
     assert.equal((await copy.query("INSERT INTO public.lists(name) VALUES ('another') RETURNING id")).rows[0].id, '9007199254740994');
     await assert.rejects(copy.query("INSERT INTO public.items(list, title) VALUES (-99, 'missing')"), { code: '23503' });
