@@ -99,13 +99,20 @@ test('the jump-down arrow keeps to the card column beside the timeline', () => {
   // renders JumpToLatest in a TranscriptOverlay). Insetting it by the rail's
   // width centres the arrow over the reply box, not over the rail too.
   const wide = blocks(CSS, '@container thread-page (min-width: 888px)');
-  const foot = /\.dev-request-sheet > :is\(\.messages-composer, \[data-transcript-overlay="foot"\], \.messages-status-line\) \{\s+margin-inline-end: calc\(var\(--thread-gutter, 0px\) \+ var\(--composer-end\)\);/;
+  const foot = /\.dev-request-sheet > :is\(\.messages-composer, \.dev-thread-notice, \[data-transcript-overlay="foot"\], \.messages-status-line\) \{\s+margin-inline-end: calc\(var\(--thread-gutter, 0px\) \+ var\(--composer-end\)\);/;
   assert.ok(wide.some((b) => foot.test(b.body)), 'the wide foot rule insets the arrow\'s overlay');
+  // The read-only notice takes the reply box's place (it is drawn where the
+  // composer would be), so the same wide rule has to end it at the card's
+  // edge: with `.messages-composer` alone the strip ran past the card and
+  // under "How it got here".
+  assert.ok(wide.some((b) => /\.dev-request-sheet > :is\(\.messages-composer, \.dev-thread-notice,/.test(b.body)), 'the wide foot rule insets the read-only notice');
+  const notice = read('frontend/src/features/group-chat/thread-shell.tsx');
+  assert.match(notice, /shrink-0 dev-thread-notice \$\{SAFE_BAR\}/, 'the read-only branch carries the notice\'s marker class');
   // 7 Dec 2026: the cards' scroller keeps the page's gutter as padding (12px
   // beside the Workshop's list), so the box's end margin is that gutter and
   // the timeline's column, as the typing line's is. The timeline's column
   // alone left the box 12px past the cards above it.
-  const ends = wide.map((b) => b.body.match(/\.dev-request-sheet > :is\(\.messages-composer, \[data-transcript-overlay="foot"\], \.messages-status-line\) \{([^}]*)\}/)).filter(Boolean).map((m) => m[1]);
+  const ends = wide.map((b) => b.body.match(/\.dev-request-sheet > :is\(\.messages-composer, \.dev-thread-notice, \[data-transcript-overlay="foot"\], \.messages-status-line\) \{([^}]*)\}/)).filter(Boolean).map((m) => m[1]);
   assert.ok(ends.length, 'a wide block sets the foot\'s end margin');
   for (const body of ends) {
     assert.match(body, /margin-inline-end: calc\(var\(--thread-gutter, 0px\) \+ [^;]+\);/, 'the foot\'s end margin starts with the page\'s gutter');

@@ -260,5 +260,5 @@ test('while a two-column page loads, the arrow keeps to the card column with the
   // foot overlay (TranscriptOverlay), inset by the rail as the bar is, and
   // by the page's gutter (12px beside the Workshop's list), which the cards'
   // scroller keeps as padding, so the box does not move when the page loads.
-  assert.match(css, /\.dev-request:has\(#gc-thread-head:empty\) \.dev-request-sheet > :is\(\.messages-composer, \[data-transcript-overlay="foot"\], \.messages-status-line\) \{ margin-inline-end: calc\(var\(--thread-gutter, 0px\) \+ 332px \+ 20px\); \}/);
+  assert.match(css, /\.dev-request:has\(#gc-thread-head:empty\) \.dev-request-sheet > :is\(\.messages-composer, \.dev-thread-notice, \[data-transcript-overlay="foot"\], \.messages-status-line\) \{ margin-inline-end: calc\(var\(--thread-gutter, 0px\) \+ 332px \+ 20px\); \}/);
 });

@@ -158,11 +158,14 @@ function Composer({ slug, thread, readOnly, notice, placeholder, scroller }: Thr
   // the inset is inert: harmless, and it keeps one class per role. The bar
   // gets it from ChatComposerBar, with the padding every chat's bar has; the
   // notice, which is a line of text rather than a bar round a card, keeps its
-  // own padding and names the class itself.
+  // own padding and names the class itself. `dev-thread-notice` is the notice's
+  // own marker: on a wide page app.css gives it the reply box's end margin, so
+  // the strip ends where the card above it does (it is not a composer, and the
+  // foot rules select `.platform-safe-bar` as well).
   if (readOnly) {
     return (
       <div
-        className={`px-3 py-2 text-xs text-zinc-500 dark:text-zinc-400 shrink-0 ${SAFE_BAR}`}
+        className={`px-3 py-2 text-xs text-zinc-500 dark:text-zinc-400 shrink-0 dev-thread-notice ${SAFE_BAR}`}
       >
         {notice}
       </div>
