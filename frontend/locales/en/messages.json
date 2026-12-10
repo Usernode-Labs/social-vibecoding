@@ -1111,6 +1111,34 @@
     "text": "It’s live.",
     "description": "Line on Homeroom bot's card for a change once the change is in use by everyone."
   },
+  "bot.liveNews.live": {
+    "text": "It’s live. Open {{app}} to see it.",
+    "description": "The sentence on Homeroom bot's one card in a private thread when a change it built for the reader is in use by everyone; {{app}} is the project's name, which the card's button opens."
+  },
+  "bot.liveNews.going": {
+    "text": "It’s going live now. Open {{app}} in a few minutes to see it.",
+    "description": "The same card's sentence while the change is still being put live; {{app}} is the project's name."
+  },
+  "bot.liveNews.firstLive": {
+    "text": "Your first version is live. Open {{app}} to try it.",
+    "description": "The same card's sentence when a new project's first version is in use; {{app}} is the project's name."
+  },
+  "bot.liveNews.firstGoing": {
+    "text": "Your first version is going live now. Open {{app}} in a few minutes to try it.",
+    "description": "The same card's sentence while a new project's first version is still being put live; {{app}} is the project's name."
+  },
+  "bot.liveNews.liveBare": {
+    "text": "It’s live.",
+    "description": "The same card's sentence for a change with no app of its own to open (a change to Homeroom itself)."
+  },
+  "bot.liveNews.goingBare": {
+    "text": "It’s going live now. It will be live in a few minutes.",
+    "description": "The same card's sentence while such a change is still being put live."
+  },
+  "bot.liveNews.open": {
+    "text": "Open {{app}}",
+    "description": "The filled button on that card that opens the project's app; {{app}} is the project's name, cut short with an ellipsis when it does not fit, and said whole to a screen reader."
+  },
   "bot.ready.line.goingLive": {
     "text": "It’s approved and going live now.",
     "description": "Line on Homeroom bot's card for a change that has all its approvals and is being put into use, when there is no release estimate to say instead."
@@ -5082,6 +5110,18 @@
   "privateThread.markDone": {
     "text": "Mark done",
     "description": "A menu item in a private thread's ⋯ menu (in its head, and on its row on the Homeroom bot page): finishes the thread, which then leaves the page's lists. Nothing in it is deleted."
+  },
+  "privateThread.card.markDone": {
+    "text": "Mark done",
+    "description": "A quiet button on the card that ends a change in a private thread with Homeroom bot (it went live, was withdrawn or was closed): finishes the thread, as Mark done in the thread's ⋯ menu does."
+  },
+  "privateThread.card.done": {
+    "text": "Done",
+    "description": "Shown with a check in that button's place once the thread is finished, from the card or from the ⋯ menu."
+  },
+  "privateThread.card.reopen": {
+    "text": "Reopen",
+    "description": "A small link beside Done on that card that brings the finished thread back."
   },
   "privateThread.rename": {
     "text": "Rename",

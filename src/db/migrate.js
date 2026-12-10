@@ -365,6 +365,8 @@ const STAGING_SEEDS = Object.freeze([
   stagingSeed('seedStagingThreadAtVote', async (pool, config) => { await seedStagingThreadAtVote(pool); }),
   // Its change's shots run and pictures: media, so after copy only (seedStagingThreadAtVoteShots).
   stagingSeed('seedStagingThreadAtVoteShots', async (pool, config) => { await seedStagingThreadAtVoteShots(pool); }),
+  // 10 Dec 2026: a private thread whose change went live, its news one card (seedStagingThreadLive).
+  stagingSeed('seedStagingThreadLive', async (pool, config) => { await seedStagingThreadLive(pool); }),
   // #6901's shots: while the server is full, Admin → Limits says how many
   // people were turned away, and the bell has a refusal notice. A fresh
   // staging copy has no run of refusals at all, and staging notifies nobody,
@@ -6472,6 +6474,152 @@ async function seedStagingThreadAtVoteShots(pool) {
     }
   } catch (err) {
     log.warn('db', 'Staging thread at the vote shots seeding failed', { message: err.message });
+  }
+}
+
+// 10 Dec 2026 (it's live, as one card): a private thread of the shots'
+// member fixture (usernode-capture) whose change went live. The transcript
+// holds the plan card that filed request #9143 and the bot's news that its
+// change is live: one card with its sentence, Open <app> inside it, Open
+// public thread and Mark done. The news was sent as the bot sends it
+// (homeroom-bot-dm.js noteProposalMerged): its words, its Open button and
+// the change's card, the four loose pieces a client before this drew. The
+// thread is an idea thread, not one opened about the request, so going live
+// did not finish it, and Mark done is the reader's to press. A staging copy
+// runs no bot, so the cards, the merged change and its stored work states
+// are written here, on the member's own fake project. Nothing here is a
+// signal the bot reads to decide anything. Idempotent through the root
+// message's key, the change's fixed id and ON CONFLICT; a no-op outside
+// staging. Every table is main's, so it reaches both copies of the shots.
+const STAGING_THREAD_LIVE_SESSION_ID = 999_999_947;
+
+async function seedStagingThreadLive(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  const SESSION_ID = STAGING_THREAD_LIVE_SESSION_ID;
+  const DERIVE_VERSION = 3;
+  try {
+    const app = (await pool.query("SELECT id, name, slug FROM apps WHERE slug = 'staging-demo-recipe-box' LIMIT 1")).rows[0];
+    if (!app) return seedSkipped('no project staging-demo-recipe-box');
+    const name = app.name || app.slug;
+    const people = await pool.query("SELECT id, username FROM users WHERE username IN ('usernode-capture', 'homeroom_bot')");
+    const member = people.rows.find((row) => row.username === 'usernode-capture');
+    const bot = people.rows.find((row) => row.username === 'homeroom_bot');
+    if (!member || !bot || member.id === bot.id) return seedSkipped('no user usernode-capture or Homeroom bot');
+    const conversationId = (await pool.query(
+      'SELECT conversation_id FROM conversation_direct_pairs WHERE user_low_id = $1 AND user_high_id = $2',
+      [Math.min(member.id, bot.id), Math.max(member.id, bot.id)],
+    )).rows[0]?.conversation_id;
+    if (!conversationId) return seedSkipped('no chat between usernode-capture and Homeroom bot');
+
+    const number = 9143;
+    const prNumber = 9144;
+    const title = 'Staging demo: a print button on each recipe';
+    const body = [
+      '### What is asked',
+      'Staging demo: a Print button on each recipe that prints it on one page.',
+    ].join('\n');
+    await pool.query(
+      `INSERT INTO requests (app_id, number, title, body, created_by, created_at, updated_at)
+       SELECT $1, $2, $3, $4, $5, NOW() - INTERVAL '3 hours', NOW() - INTERVAL '20 minutes'
+        WHERE NOT EXISTS (SELECT 1 FROM requests WHERE app_id = $1 AND number = $2)`,
+      [app.id, number, title, body, member.id],
+    );
+    await pool.query(
+      `INSERT INTO homeroom_bot_requesters (app_id, issue_number, user_id, issue_title, asked_text)
+       VALUES ($1, $2, $3, $4, $5) ON CONFLICT (app_id, issue_number) DO NOTHING`,
+      [app.id, number, member.id, title, body],
+    );
+    // The change, merged and running in production (live_at): live.
+    await pool.query(
+      `INSERT INTO chat_sessions
+         (id, app_id, user_id, branch_name, session_title, pr_title, pr_number, status, linked_issues,
+          promoted_at, merged_at, live_at, approval_epoch, spec_md, created_at, last_activity_at)
+       VALUES ($1::int, $2::int, $3::int, 'staging-fixture/thread-live', $4::text, $4::text, $5::int, 'merged', ARRAY[$6::int]::int[],
+               NOW() - INTERVAL '2 hours', NOW() - INTERVAL '25 minutes', NOW() - INTERVAL '20 minutes', 0, $7::text,
+               NOW() - INTERVAL '170 minutes', NOW() - INTERVAL '20 minutes')
+       ON CONFLICT (id) DO NOTHING`,
+      [SESSION_ID, app.id, bot.id, title, prNumber, number, `# ${title}\n\nStaging demo: obviously fake.`],
+    );
+    await pool.query(
+      `INSERT INTO homeroom_bot_runs (app_id, issue_number, mode, verdict, build_session_id, proposal_session_id, build_ok, created_at, build_at)
+       SELECT $1, $2, 'live', 'ready', $3, $3, TRUE, NOW() - INTERVAL '175 minutes', NOW() - INTERVAL '170 minutes'
+        WHERE NOT EXISTS (SELECT 1 FROM homeroom_bot_runs WHERE app_id = $1 AND issue_number = $2 AND mode = 'live')`,
+      [app.id, number, SESSION_ID],
+    );
+    const standing = { v: DERIVE_VERSION, change: { id: SESSION_ID, number: prNumber, status: 'merged', votes: { yes: 1, no: 0 } } };
+    await pool.query(
+      `INSERT INTO work_states (app_id, item_kind, item_ref, issue_number, session_id, stage, since, vote_open, derive_version, standing)
+       VALUES ($1, 'change', $2, $3, $2, 'live', NOW() - INTERVAL '20 minutes', FALSE, $4, jsonb_build_object('v', $4::int))
+       ON CONFLICT (app_id, item_kind, item_ref) DO NOTHING`,
+      [app.id, SESSION_ID, number, DERIVE_VERSION],
+    );
+    await pool.query(
+      `INSERT INTO work_states (app_id, item_kind, item_ref, issue_number, session_id, stage, since,
+                                vote_open, requester_id, lead_change_id, derive_version, standing)
+       VALUES ($1::int, 'request', $2::int, $2::int, $3::int, 'live', NOW() - INTERVAL '20 minutes',
+               FALSE, $4::int, $3::bigint, $5::int, $6::jsonb)
+       ON CONFLICT (app_id, item_kind, item_ref) DO NOTHING`,
+      [app.id, number, SESSION_ID, member.id, DERIVE_VERSION, JSON.stringify(standing)],
+    );
+
+    const key = 'staging-demo-thread-live';
+    const had = (await pool.query(
+      'SELECT id FROM conversation_messages WHERE conversation_id = $1 AND sender_id = $2 AND idempotency_key = $3',
+      [conversationId, member.id, key],
+    )).rows[0]?.id;
+    let rootId = had;
+    if (!rootId) {
+      rootId = (await pool.query(
+        `INSERT INTO conversation_messages (conversation_id, sender_id, content, idempotency_key, created_at)
+         VALUES ($1, $2, $3, $4, NOW() - INTERVAL '3 hours') RETURNING id`,
+        [conversationId, member.id, 'Staging demo: could each recipe have a Print button that fits it on one page?', key],
+      )).rows[0].id;
+      const say = async (content, metadata, minutesAgo) => (await pool.query(
+        `INSERT INTO conversation_messages (conversation_id, sender_id, content, thread_root_id, metadata, created_at)
+         VALUES ($1, $2, $3, $4, $5::jsonb, NOW() - make_interval(mins => $6::int)) RETURNING id`,
+        [conversationId, bot.id, content, rootId, JSON.stringify({ homeroomBot: metadata }), minutesAgo],
+      )).rows[0].id;
+      const card = (await pool.query(
+        `INSERT INTO bot_cards (place, user_id, conversation_id, app_id, kind, title, details, status, issue_number,
+                                created_at, decided_at, expires_at)
+         VALUES ('dm', $1, $2, $3, 'file_request', $4, $5, 'done', $6, NOW() - INTERVAL '178 minutes',
+                 NOW() - INTERVAL '177 minutes', NOW() + INTERVAL '14 days')
+         RETURNING id`,
+        [member.id, conversationId, app.id, title, body, number],
+      )).rows[0];
+      const plan = await say(`Here is what I would build.\n\n**${name}** · new request: ${title}\n\n${body}`, {
+        kind: 'confirm', appSlug: app.slug, appName: name, actionId: Number(card.id),
+        question: `Build this on ${name}?`, answers: ['Build it', 'Just post it'],
+        actions: [
+          { id: 'yes', label: 'Build it', style: 'primary', type: 'server' },
+          { id: 'post', label: 'Just post it', style: 'secondary', type: 'server' },
+        ],
+        status: 'answered', mirrors: false,
+        planOffer: { title, steps: ['Add a Print button to each recipe', 'Fit the recipe on one page when printed'], editor: true },
+        outcome: { text: `Posted as request #${number}. I am on it.`, state: 'filed', kind: 'file_request', issueNumber: number },
+      }, 178);
+      await pool.query('UPDATE bot_cards SET message_id = $2 WHERE id = $1', [card.id, plan]);
+      // The news, as noteProposalMerged sends it in a thread: its words, its
+      // Open button and the change's card.
+      const news = await say(`It's live. Open ${name} to see it.`, {
+        kind: 'merged', appSlug: app.slug, appName: name, issueNumber: number, issueTitle: title,
+        link: `#app/${encodeURIComponent(app.slug)}`, live: true,
+        actions: [{ id: 'open_app', label: `Open ${name}`, style: 'primary', type: 'open', target: `#app/${encodeURIComponent(app.slug)}/app` }],
+      }, 20);
+      await pool.query(
+        `INSERT INTO conversation_message_objects (message_id, position, object_type, app_id, object_ref)
+         VALUES ($1, 0, 'code_proposal', $2, $3)`,
+        [news, app.id, SESSION_ID],
+      );
+    }
+    await pool.query(
+      `INSERT INTO private_threads (user_id, conversation_id, root_message_id, app_id, kind, state, result_ref, title, title_source)
+       VALUES ($1, $2, $3, $4, 'idea', 'filed', $5, 'Staging demo: one change that went live', 'person')
+       ON CONFLICT (root_message_id) DO NOTHING`,
+      [member.id, conversationId, rootId, app.id, number],
+    );
+  } catch (err) {
+    log.warn('db', 'Staging thread gone live seeding failed', { message: err.message });
   }
 }
 
@@ -21797,6 +21945,7 @@ module.exports = {
   seedStagingThreadChanges,
   seedStagingThreadAtVote,
   seedStagingThreadAtVoteShots,
+  seedStagingThreadLive,
   migrateAppDbsToPerRole,
   markChangesWithoutWorkState,
   seedStagingTranslations,

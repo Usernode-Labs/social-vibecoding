@@ -105,6 +105,13 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   (`messages/earlier-cards.tsx`), so at the vote the ready card, carrying
   the plan's before and after and its links, is the one card
   (`messages/thread-cards.ts`). Do not draw the steps a second time there.
+  The bot's news that a change went live is one card too
+  (`messages/bot-merged-card.tsx`): its sentence, Open <app> inside it,
+  Open public thread and Mark done, which, like the withdrawn or closed
+  ready card's, is the ⋯'s own (`messages/private-thread-done.tsx`
+  `ThreadDoneAction`). A link out of a thread open in a project's Workshop
+  leaves the thread's entry behind, and Back reopens it where it was read
+  (`lib/back-stack.ts`, `messages/thread-return.ts`).
   A new chat has no address of its own (it is the bare tab's), and a link
   runs the router twice, on popstate and then hashchange: `door.ts`
   `askBotClose` drops the second pass of a link to `#homeroom-bot/new…`

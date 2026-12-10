@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useState, type ReactNode } from 'react';
 
 import { CheckIcon } from '@/components/ui/icons';
 import { IconTile } from '@/components/ui/icon-tile';
@@ -15,6 +15,7 @@ import * as api from './api';
 import { TrackPictures, useTrackOf } from './bot-track';
 import { askedPlain } from './plain-text';
 import { PublicThreadLink } from './public-thread-link';
+import { ThreadDoneAction, ThreadDoneContext } from './private-thread-done';
 import { useThreadCards } from './thread-cards';
 import { afterYesWords, countOf, waitingWords, type AfterYes } from './approval-words';
 import { approvedHere, ensureBotActivity, loadBotActivity, noteApprovedHere, useBotActivity } from './bot-activity-store';
@@ -518,6 +519,8 @@ export function ReadyCardView({
   // approvals are in, a nudge for the people it waits on, and its public thread.
   const others = waitingOnOthers(state, next, countOf(fresh?.approval?.needed) ?? countOf(meta.ready?.needed));
   const publicHref = others ? publicThreadHref(meta, sessionId) : null;
+  const ended = state === 'withdrawn' || state === 'closed';
+  const threadDone = useContext(ThreadDoneContext);
   return (
     <div
       className="mt-1 flex max-w-[480px] flex-col gap-2.5 rounded-2xl bg-[color:var(--messages-surface)] px-3 py-2.5"
@@ -548,10 +551,13 @@ export function ReadyCardView({
         </div>
       </div>
       {pictures}
-      {/* The one link, once: approved and waiting on others, it is that row's (below). */}
-      {publicLink && !(others && publicHref) ? (
+      {/* The one link, once: approved and waiting on others, it is that row's (below).
+          10 Dec 2026: a change withdrawn or closed ends here, so the thread's
+          Mark done stands beside it (./private-thread-done.tsx). */}
+      {(publicLink && !(others && publicHref)) || (ended && threadDone) ? (
         <div className="messages-bot-answers bot-plan-acts bot-ready-acts" data-bot-ready-links="">
-          <PublicThreadLink href={publicLink} hook={{ 'data-bot-ready-action': 'open' }} />
+          {publicLink && !(others && publicHref) ? <PublicThreadLink href={publicLink} hook={{ 'data-bot-ready-action': 'open' }} /> : null}
+          {ended ? <ThreadDoneAction /> : null}
         </div>
       ) : null}
       {others && others.yes !== null && others.needed !== null ? (

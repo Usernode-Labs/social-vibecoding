@@ -38865,6 +38865,23 @@ html:root .bot-plan-acts > .bot-plan-link { min-height: 36px; }
 @media (max-width: 767.98px) {
   html:root .messages-bot-answers.bot-ready-acts :is(button, .bot-plan-link) { min-height: 44px; padding-inline: 16px; }
 }
+/* It's live, as one card (bot-merged-card.tsx): Open <app> stays one line,
+   a long name cut with an ellipsis (its accessible name is whole). */
+.messages-bot-answers .bot-merged-open { min-width: 0; }
+.messages-bot-answers .bot-merged-open > span { min-width: 0; }
+/* Mark done on the card that ends a change (private-thread-done.tsx), once
+   done: settled, so no fill, a check and the word, and a small Reopen. */
+.bot-thread-done { display: inline-flex; align-items: center; gap: 10px; min-height: 36px; font-size: 0.8125rem; line-height: 1; }
+.bot-thread-done-word { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: var(--text-secondary); }
+.bot-thread-done-word > svg { width: 16px; height: 16px; flex: none; }
+html:root .messages-bot-answers .bot-thread-reopen {
+  min-height: 0; padding: 0; border-radius: 0; background: none; box-shadow: none;
+  color: var(--text-secondary); font-weight: 600; text-decoration: underline; text-underline-offset: 2px;
+}
+@media (max-width: 767.98px) {
+  html:root .messages-bot-answers .bot-thread-done { min-height: 44px; }
+  html:root .messages-bot-answers.bot-ready-acts .bot-thread-reopen { min-height: 44px; padding-inline: 4px; }
+}
 .draft-card-note { margin: 2px 0 0; padding-top: 10px; border-top: 1px solid var(--app-sheet-line); font-size: 0.8125rem; line-height: 1.125rem; color: var(--text-muted); }
 .bot-plan-replaced { margin: 4px 0 0; font-size: 0.8125rem; line-height: 1.125rem; color: var(--text-muted); }
 

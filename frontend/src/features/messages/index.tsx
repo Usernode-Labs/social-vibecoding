@@ -56,7 +56,7 @@ import { RequestTag, stripGroups, summaryParts } from './bot-strip';
 import { useTrackOf } from './bot-track';
 import { isPlusThreadOpener } from './bot-request';
 import { firstRowInView, scrollCorrection, type MeasuredRow, type SavedPlace } from './list-place';
-import { ThreadDoneMenu } from './private-thread-done';
+import { ThreadDoneContext, ThreadDoneMenu, type ThreadDone } from './private-thread-done';
 import { MessageComposer } from './composer';
 import { InboxToEnd } from './inbox-to-end';
 import { ListDivider } from './list-divider';
@@ -2243,9 +2243,17 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
   // card draws a step bar of its own; with earlier cards folding, the ready
   // card carries the pictures and links of the card that followed the change.
   const threadCards = threadCardsOf(changeCardsOn || looseChanges, privateMine);
+  // 10 Dec 2026: the cards that end a change offer the ⋯'s Mark done, and
+  // read where the thread stands from the same state (./private-thread-done.tsx).
+  const threadDone: ThreadDone | null = privateMine && privateRoot && privateWhere ? {
+    rootId: privateRoot,
+    done: privateWhere.state === 'done',
+    onChanged: (state) => setPrivateWhere({ ...privateWhere, state }),
+  } : null;
   const repliesPart = (
     <DraftThreadContext.Provider value={rootId}>
     <ThreadCardsContext.Provider value={threadCards}>
+    <ThreadDoneContext.Provider value={threadDone}>
     <>
           {/* An error stands in place of the thread (#5219 review): with one,
               the count line would say "No replies yet", which is a different
@@ -2319,6 +2327,7 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
             />
           ) : null}
     </>
+    </ThreadDoneContext.Provider>
     </ThreadCardsContext.Provider>
     </DraftThreadContext.Provider>
   );
