@@ -43,7 +43,8 @@
  *                        up for a vote. Failed checks are Needs you's Fix it
  *                        for its author, and for anyone else Waiting on
  *                        someone, "Tests are failing" (stalled)
- *     Waiting on @jo     an answer it waits on, in its card fact's words
+ *     @jo                an answer it waits on: the handle of the one person
+ *                        it waits on, without the reason why
  *     Waiting its turn   being made, queued for Homeroom bot (never "Not
  *                        started yet" under being made)
  *     Up for a vote · 2/3  waiting for approval (You said yes · 2/3 once you
@@ -250,17 +251,10 @@ export function askOfKey(key: string): TaskAsk {
   return 'other';
 }
 
-const WAITS_FOR: Readonly<Record<string, string>> = {
-  plan: 'project:boardList.waits.plan',
-  question: 'project:boardList.waits.question',
-  decide: 'project:boardList.waits.decide',
-  needs_detail: 'project:boardList.waits.detail',
-};
-
-/** Pure: what an answer waits on, in words: "Waiting on @jo to OK the plan", "Waiting on @jo", "Waiting on someone". */
-export function waitsWords(waitsFor: string | null | undefined, who: string | null | undefined): TaskWords {
+/** Pure: what an answer waits on, in words: "@jo", or "Waiting on someone" when no person is named. */
+export function waitsWords(who: string | null | undefined): TaskWords {
   if (!who) return { id: 'project:boardList.waits.someone' };
-  return { id: WAITS_FOR[waitsFor || ''] || 'project:boardList.waits.plain', values: { who } };
+  return { id: 'project:boardList.waits.handle', values: { who } };
 }
 
 const said = (kind: TaskTag['kind'], w: TaskWords): TaskTag => ({ kind, id: w.id, ...(w.values ? { values: w.values } : {}) });
@@ -271,8 +265,8 @@ export function tagOf(f: TaskFacts): TaskTag | null {
   switch (f.stage) {
     case 'notStarted': return { kind: 'state', id: 'project:boardList.notStarted' };
     case 'stalled': return said('state', f.word || { id: 'messages:ai.state.notMoving' });
-    // 1 Dec 2026: what it waits on, in the words of its card's fact ("2 waiting on @jo").
-    case 'answer': return said('state', f.word || waitsWords(f.waitsFor, f.waitsOn));
+    // 1 Dec 2026: who it waits on, as the @handle alone ("@jo").
+    case 'answer': return said('state', f.word || waitsWords(f.waitsOn));
     case 'checking': return said('work', f.word || { id: 'project:boardList.checking' });
     // Being made keeps the list's own words, unless its source gave the one that is true ("Waiting its turn").
     case 'making': return f.word ? said('state', f.word) : null;

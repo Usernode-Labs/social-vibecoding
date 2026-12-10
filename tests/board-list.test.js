@@ -461,6 +461,11 @@ test('what nobody has started is Waiting on someone\'s last rows, tagged so (30 
   assert.equal(catalog['boardList.progress.notStarted_one'], undefined);
   assert.equal(message('project:boardList.notStarted'), 'Not started');
   assert.equal(message('project:boardList.waiting.notStarted', { count: 67 }), '67 not started');
+  // 10 Dec 2026: a row waiting on one person ends in their @handle alone, without the reason.
+  assert.equal(message('project:boardList.waits.handle', { who: 'jo' }), '@jo');
+  assert.equal(message('project:boardList.waits.someone'), 'Waiting on someone');
+  for (const gone of ['waits.plan', 'waits.question', 'waits.decide', 'waits.detail', 'waits.plain']) assert.equal(catalog[`boardList.${gone}`], undefined, gone);
+  assert.match(list, /text: end\.who\s*\?\s*t\('project:boardList\.waits\.handle', \{ who: end\.who \}\)\s*:\s*t\('project:boardList\.waits\.someone'\),/);
   // 9 Dec 2026: the old Workshop's band head, which spoke these, is gone.
   assert.equal(catalog['boardList.waiting.spoken'], undefined);
   assert.equal(catalog['boardList.waiting.spokenNotStarted'], undefined);
