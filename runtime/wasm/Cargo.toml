@@ -1,8 +1,9 @@
 # The Wasm preview runtime: the runner (runs app modules), the data service
-# (their only way to the database) and the code both use (passes, frames).
+# (their only way to the database), the table service (new-framework apps'
+# tables and live streams) and the code they share (passes, frames).
 [workspace]
 resolver = "2"
-members = ["common", "runner", "dsvc"]
+members = ["common", "runner", "dsvc", "tables"]
 
 [workspace.package]
 edition = "2021"

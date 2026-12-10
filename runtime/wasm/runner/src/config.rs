@@ -116,6 +116,28 @@ pub struct Config {
     pub state_app_keys: usize,
     pub state_budget_bytes: usize,
     pub state_idle_clear: Duration,
+    /// Where a new-framework app's declarations are read by hash
+    /// (`GET {url}/internal/declarations/<sha256>`, the module fetch's
+    /// guard and token), for its function calls. The runner's own reads
+    /// only: an app's code never reaches it. None: function calls are
+    /// refused (502).
+    pub declarations_url: Option<String>,
+    /// The data service's watch port (`DSVC_WATCH_PORT` there): function
+    /// state's signals (watch.rs).
+    pub data_watch_port: u16,
+    /// The functions guard (analyzer.rs): a functions build is read for
+    /// writes outside `db.tx` with this. None: no such warning.
+    pub analyzer: Option<PathBuf>,
+}
+
+/// Where a function call's declarations are read: `PLATFORM_INTERNAL_URL`,
+/// else the platform that `WASM_MODULE_URL` names (`<platform>/internal/wasm/modules`),
+/// so the runners' pod template needs no new setting for it (a new setting
+/// would restart every runner, production's on its old image first).
+fn declarations_base(platform: Option<String>, modules: Option<String>) -> Option<String> {
+    platform.map(|u| u.trim_end_matches('/').to_string()).or_else(|| {
+        modules.and_then(|u| u.trim_end_matches('/').strip_suffix("/internal/wasm/modules").map(str::to_string))
+    })
 }
 
 fn var(k: &str) -> Option<String> {
@@ -253,6 +275,9 @@ impl Config {
                 None => crate::state::default_budget(),
             },
             state_idle_clear: Duration::from_millis(num("WASM_STATE_IDLE_CLEAR_MS", 30_000)?),
+            declarations_url: declarations_base(var("PLATFORM_INTERNAL_URL"), var("WASM_MODULE_URL")),
+            data_watch_port: num("WASM_DATA_WATCH_PORT", 3001)?,
+            analyzer: var("WASM_ANALYZER").map(PathBuf::from),
         })
     }
 }
@@ -281,5 +306,14 @@ mod tests {
         assert!(side_of(pair(Some("pk"), None), none.clone()).unwrap_err().to_string().contains("WASM_DATA_ADDR"));
         assert!(side_of(none.clone(), pair(None, Some("prod-data:3000"))).unwrap_err().to_string().contains("WASM_PROD_PASS_PUBKEY"));
         assert!(side_of(none.clone(), none).is_err());
+    }
+
+    #[test]
+    fn declarations_are_read_from_the_platform_the_modules_come_from() {
+        let s = |v: &str| Some(v.to_string());
+        assert_eq!(declarations_base(s("http://p:3000/"), s("http://other/internal/wasm/modules")).as_deref(), Some("http://p:3000"));
+        assert_eq!(declarations_base(None, s("http://p.social:3000/internal/wasm/modules/")).as_deref(), Some("http://p.social:3000"));
+        assert_eq!(declarations_base(None, s("http://p/modules")), None);
+        assert_eq!(declarations_base(None, None), None);
     }
 }

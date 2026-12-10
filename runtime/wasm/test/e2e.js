@@ -56,6 +56,11 @@
 //      runner's meta, and checkModule, with production's runner token as the
 //      platform derives it, takes runner C's answers (started, inconclusive,
 //      refused) as the roll and the switch will.
+//  15. a framework-2 project (functions-e2e.js): its functions built from
+//      the declarations in the headers and called with `fn` passes: who may
+//      call, the input, the last place raced for, a resend after runner A
+//      dies mid-call, a repeat on another path, fetch and ctx.ai, and state
+//      dropped by another runner's write. `ONLY=functions` runs it alone.
 // Prints a JSON summary and exits non-zero on any failure.
 
 const crypto = require('crypto');
@@ -64,6 +69,7 @@ const path = require('path');
 const http = require('http');
 const { execFileSync } = require('child_process');
 const { mintPass, mintToken, passPem } = require('./lib.js');
+const functionsE2E = require('./functions-e2e.js');
 
 const env = (k) => { const v = process.env[k]; if (!v) throw new Error(`${k} is not set`); return v; };
 const KEYS = env('KEYS');
@@ -1462,8 +1468,19 @@ async function memory() {
   return out;
 }
 
+async function functions() {
+  summary.functions = await functionsE2E({
+    request, check, sql, smallProject, waitHealthy, mintPass, mintToken, KEYS, MODULES, RUNNER_A, RUNNER_B, runnerToken,
+    ROOT: env('REPO_ROOT'), SLOW_URL: env('SLOW_URL'),
+  });
+}
+
 (async () => {
   try {
+    if (process.env.ONLY === 'functions') {
+      await functions();
+      throw Object.assign(new Error('only functions'), { only: true });
+    }
     await build('grocery');
     await build('signup');
     await refusedBuild();
@@ -1492,11 +1509,12 @@ async function memory() {
     await demo();
     await engines();
     await appState();
+    await functions();
     await runtimes();
     if (APPS.ww) await worldWeather();
     if (process.env.BENCH === '1') await bench();
   } catch (e) {
-    failures.push('crashed: ' + (e.stack || e));
+    if (!e.only) failures.push('crashed: ' + (e.stack || e));
   }
   summary.known_differences = known;
   summary.failures = failures;

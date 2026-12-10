@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{APP_NAME}}</title>
+  <!-- Compiled by Homeroom's frontend build from styles/tailwind-input.css;
+       never committed. Write class names as whole literals: the compiler
+       reads this file and app.js as text. -->
+  <link rel="stylesheet" href="/tailwind.css">
+  <!-- The platform's page library, on the app's own address: it gives the
+       page window.homeroom, the SDK app.js reads and writes with. -->
+  <script src="/usernode-bridge/v1/bridge.js"></script>
+  <script>
+    (function () {
+      var media = window.matchMedia('(prefers-color-scheme: dark)');
+      function applyTheme() {
+        var theme = (window.usernode && window.usernode.theme) || (media.matches ? 'dark' : 'light');
+        document.documentElement.classList.toggle('dark', theme === 'dark');
+        document.documentElement.style.colorScheme = theme;
+      }
+      applyTheme();
+      window.addEventListener('usernode:theme-changed', applyTheme);
+      media.addEventListener('change', applyTheme);
+    })();
+  </script>
+  <script src="/app.js" defer></script>
+</head>
+<body class="min-h-screen bg-ground text-fg">
+  <main class="page-column flex flex-col gap-6 px-4 py-8">
+    <header class="flex flex-col gap-1">
+      <h1 id="title" class="text-title">Grocery list</h1>
+      <p id="summary" class="text-small text-muted" aria-live="polite"></p>
+    </header>
+
+    <p id="join-note" class="text-body text-muted" hidden>Join this community to see and share its grocery lists.</p>
+
+    <section id="lists-section" class="flex flex-col gap-2" aria-labelledby="lists-label" hidden>
+      <h2 id="lists-label" class="section-label">Lists</h2>
+      <div class="flex flex-wrap items-center gap-3">
+        <label class="sr-only" for="list-picker">Pick a list</label>
+        <select id="list-picker" class="field w-auto"></select>
+        <form id="new-list" class="flex flex-1 items-center gap-2">
+          <label class="sr-only" for="new-list-name">New list name</label>
+          <input id="new-list-name" name="name" class="field" maxlength="80" required placeholder="New list, such as Saturday market">
+          <button type="submit" class="btn-secondary">Start list</button>
+        </form>
+      </div>
+      <p id="list-error" class="text-small text-danger" role="alert" hidden></p>
+    </section>
+
+    <section id="items-section" class="flex flex-col gap-3" aria-labelledby="items-label" hidden>
+      <form id="add-item" class="flex flex-col gap-2 sm:flex-row sm:items-end">
+        <div class="flex flex-1 flex-col">
+          <label for="item-title" class="section-label">Add an item</label>
+          <input id="item-title" name="title" class="field" maxlength="200" required placeholder="Milk">
+        </div>
+        <div class="flex flex-col sm:w-32">
+          <label for="item-quantity" class="section-label">How much</label>
+          <input id="item-quantity" name="quantity" class="field" maxlength="40" placeholder="2 l">
+        </div>
+        <div class="flex flex-col sm:w-40">
+          <label for="item-aisle" class="section-label">Aisle</label>
+          <select id="item-aisle" name="aisle" class="field"><option value="">Any aisle</option></select>
+        </div>
+        <button type="submit" class="btn-primary">Add</button>
+      </form>
+      <p id="item-error" class="text-small text-danger" role="alert" hidden></p>
+
+      <div class="flex items-center justify-between gap-3">
+        <h2 id="items-label" class="section-label">On the list</h2>
+        <div class="flex gap-2">
+          <button id="suggest" type="button" class="btn-secondary">Suggest</button>
+          <button id="clear-checked" type="button" class="btn-secondary">Clear checked</button>
+        </div>
+      </div>
+      <div id="suggestions" class="flex flex-wrap gap-2" aria-live="polite" hidden></div>
+
+      <ul id="items-loading" class="list" aria-busy="true" aria-label="Loading items">
+        <li class="list-row"><span class="skeleton h-4 w-2/3"></span></li>
+        <li class="list-row"><span class="skeleton h-4 w-1/2"></span></li>
+      </ul>
+      <ul id="items" class="list" hidden></ul>
+      <div id="items-empty" class="state-empty" hidden>
+        <p class="text-heading">Nothing on this list yet</p>
+        <p class="text-body text-muted">What you add shows here for everyone in the community.</p>
+      </div>
+      <div id="items-error" class="state-error" hidden>
+        <p class="text-heading">The list did not load</p>
+        <p class="text-body text-muted">Check your connection and try again.</p>
+        <button id="retry" type="button" class="btn-secondary">Retry</button>
+      </div>
+    </section>
+
+    <section id="staples-section" class="flex flex-col gap-2" aria-labelledby="staples-label" hidden>
+      <h2 id="staples-label" class="section-label">My usual items (only you see these)</h2>
+      <div id="staples" class="flex flex-wrap gap-2"></div>
+      <form id="new-staple" class="flex items-center gap-2">
+        <label class="sr-only" for="staple-title">A usual item</label>
+        <input id="staple-title" name="title" class="field" maxlength="200" required placeholder="Coffee">
+        <button type="submit" class="btn-secondary">Keep</button>
+      </form>
+    </section>
+
+    <section id="aisles-section" class="flex flex-col gap-2" aria-labelledby="aisles-label" hidden>
+      <h2 id="aisles-label" class="section-label">Aisles (admins keep these)</h2>
+      <ul id="aisles" class="list"></ul>
+      <form id="new-aisle" class="flex items-center gap-2">
+        <label class="sr-only" for="aisle-name">A new aisle</label>
+        <input id="aisle-name" name="name" class="field" maxlength="40" required placeholder="Dairy">
+        <button type="submit" class="btn-secondary">Add aisle</button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

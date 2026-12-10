@@ -6,6 +6,19 @@
 //! a token, random bytes, a digest) are answered on the spot. App state
 //! calls (`st`, state.rs) run in the order the app made them, beside the
 //! others: a `cached` miss may wait for another request's computation.
+//!
+//! A FUNCTION CALL (new framework, `Calls::function`, functions.rs) adds:
+//! - `tx` calls (`{k: "tx", c, o: "begin"|"commit"|"rollback"}`), sent to
+//!   the data service as its transaction frames on the client's connection
+//!   (a function's `db.tx`; `BEGIN` as a statement is refused there);
+//! - the start record (B5): just before the frame that holds the call's
+//!   first write, `tx` begin or outside call, the runner stores `{now}`
+//!   under the call's operation; from then on every statement carries the
+//!   operation and its place (`seq`, counted from the start), so a repeat
+//!   after the runner died gets each statement's stored result, or
+//!   `retry_diverged` when it took another path (`FnRun::diverged`);
+//! - outside calls: only the AI proxy's messages address this side has
+//!   (`FnRun::ai_url`), and never while a transaction is open.
 
 use crate::data::DataClient;
 use crate::fetch::{FetchCall, Fetcher};
@@ -48,6 +61,26 @@ pub struct Calls {
     pub state: Option<StateCtx>,
     /// The `incr` calls made so far: a resent request's n-th answers as the first's did.
     incrs: u32,
+    /// A new-framework function call: its records and its rules (module docs).
+    pub function: Option<FnRun>,
+}
+
+/// What a function call's host calls keep (module docs, "A function call").
+#[derive(Debug, Default, Clone)]
+pub struct FnRun {
+    /// The call's operation ID (`x-usernode-op`), if it came with one.
+    pub op: Option<String>,
+    /// `ctx.now`, in milliseconds since 1970: the start record keeps it.
+    pub now: f64,
+    /// The call wrote, opened a transaction or called out: with an
+    /// operation, its start record is stored.
+    pub started: bool,
+    /// A statement's stored result was another statement's.
+    pub diverged: bool,
+    /// The start record could not be stored (the call is answered 503).
+    pub start_failed: Option<String>,
+    /// The one outside address a function may call: the AI proxy's messages.
+    pub ai_url: Option<String>,
 }
 
 /// What app state calls need: the store, the pass's app database and
@@ -91,6 +124,7 @@ impl Calls {
             deadline,
             state: None,
             incrs: 0,
+            function: None,
         }
     }
 }
@@ -139,6 +173,39 @@ type PoolQuery = (usize, String, Vec<Option<String>>, Option<u32>);
 enum ClientStep {
     Query { idx: usize, sql: String, params: Vec<Option<String>>, seq: Option<u32> },
     Release { idx: usize },
+    /// A function's transaction frame: begin, commit or rollback.
+    Tx { idx: usize, word: String },
+}
+
+/// Whether a call starts a function call's records (B5): a write, a
+/// transaction or an outside call.
+fn starts_a_call(call: &Value) -> bool {
+    match call.get("k").and_then(Value::as_str) {
+        Some("q") => !is_read(call.get("s").and_then(Value::as_str).unwrap_or("")),
+        Some("tx") => call.get("o").and_then(Value::as_str) == Some("begin"),
+        Some("f") => true,
+        _ => false,
+    }
+}
+
+/// The header the AI proxy reads a function's pass from.
+const AI_PASS_HEADER: &str = "x-usernode-pass";
+
+/// A function's `ctx.ai` call (its address the AI proxy's, which the caller
+/// has checked): it carries the call's `fn` pass, which the proxy bills the
+/// person by (app-llm-auth.js). Whatever the function set under that name is
+/// dropped, and a redirect is an error, so the pass reaches that one address
+/// and no other. Nothing else is given the pass: not an old app's fetch, not
+/// another address, and never the guest, whose head carries none.
+fn carry_pass(f: &mut FetchCall, pass: &str) {
+    f.h.retain(|(k, _)| !k.trim().eq_ignore_ascii_case(AI_PASS_HEADER));
+    f.h.push((AI_PASS_HEADER.to_string(), pass.to_string()));
+    f.r = Some("error".into());
+}
+
+/// An error answer for a call the runner refused, with its code.
+fn refused_call(e: &str, code: &str) -> String {
+    json!({ "e": e, "code": code }).to_string()
 }
 
 impl Calls {
@@ -152,6 +219,19 @@ impl Calls {
             Err(e) => return answer(vec![json!({ "e": format!("bad call frame: {e}") }).to_string()], vec![]),
         };
         let n = calls.len();
+        // A function call's start record, before the frame that writes first.
+        if let Some(f) = &self.function {
+            if !f.started && calls.iter().any(starts_a_call) {
+                if let Err(e) = self.start_function().await {
+                    let r = refused_call(&format!("the call could not be recorded: {e}"), "unavailable");
+                    return answer(vec![r; n], vec![]);
+                }
+            }
+        }
+        let in_function = self.function.is_some();
+        let ai_url = self.function.as_ref().and_then(|f| f.ai_url.clone());
+        // The function's transactions open as this frame's calls come (a `begin` before an outside call refuses it).
+        let mut open_now: HashSet<u32> = self.tx_open.clone();
         let mut rs: Vec<Option<String>> = vec![None; n];
         let mut bodies: Vec<Option<Bytes>> = vec![None; n];
         let mut pool_q: Vec<PoolQuery> = vec![];
@@ -189,9 +269,37 @@ impl Calls {
                         clients.entry(c).or_default().push(ClientStep::Query { idx, sql, params, seq });
                     }
                 }
+                "rel" if in_function => {
+                    let c = call.get("c").and_then(Value::as_u64).unwrap_or(0) as u32;
+                    open_now.remove(&c);
+                    clients.entry(c).or_default().push(ClientStep::Release { idx });
+                }
                 "rel" => {
                     let c = call.get("c").and_then(Value::as_u64).unwrap_or(0) as u32;
                     clients.entry(c).or_default().push(ClientStep::Release { idx });
+                }
+                "tx" if in_function => {
+                    let c = call.get("c").and_then(Value::as_u64).unwrap_or(0) as u32;
+                    let word = call.get("o").and_then(Value::as_str).unwrap_or("").to_string();
+                    if c == 0 || !matches!(word.as_str(), "begin" | "commit" | "rollback") {
+                        rs[idx] = Some(refused_call("a transaction call names its client and begin, commit or rollback", "refused"));
+                    } else {
+                        if word == "begin" {
+                            open_now.insert(c);
+                        } else {
+                            open_now.remove(&c);
+                        }
+                        clients.entry(c).or_default().push(ClientStep::Tx { idx, word });
+                    }
+                }
+                "f" if in_function && !open_now.is_empty() => {
+                    rs[idx] = Some(refused_call("an outside call cannot be made while a transaction is open (db.tx): make it before or after the transaction", "outside_call_in_tx"));
+                }
+                "f" if in_function && ai_url.is_none() => {
+                    rs[idx] = Some(refused_call("the AI is not available here (previews have none)", "no_ai"));
+                }
+                "f" if in_function && call.get("u").and_then(Value::as_str) != ai_url.as_deref() => {
+                    rs[idx] = Some(refused_call("a function's only outside call is ctx.ai", "refused"));
                 }
                 "st" => {
                     let n = if call.get("o").and_then(Value::as_str) == Some("i") {
@@ -203,7 +311,10 @@ impl Calls {
                     states.push(StateCall { idx, call, body: body.map(<[u8]>::to_vec).unwrap_or_default(), n });
                 }
                 "f" => match serde_json::from_value::<FetchCall>(call.clone()) {
-                    Ok(f) => {
+                    Ok(mut f) => {
+                        if in_function && ai_url.as_deref() == Some(f.u.as_str()) {
+                            carry_pass(&mut f, &self.pass_raw);
+                        }
                         self.fetches += 1;
                         fetches.push((idx, f, body.map(Bytes::copy_from_slice)));
                     }
@@ -241,7 +352,12 @@ impl Calls {
                 async move { (idx, fetcher.fetch(f, body, left).await) }
             })
             .collect();
-        let state_fut = run_state(self.state.clone(), rid, op.clone(), self.deadline, states);
+        // A resent call's `incr` counts once: by the function call's operation from its start.
+        let state_op = match &self.function {
+            Some(f) => f.op.clone(),
+            None => op.clone(),
+        };
+        let state_fut = run_state(self.state.clone(), rid, state_op, self.deadline, states);
         let (pool_out, client_out, fetch_out, state_out) = futures::join!(pool_fut, futures::future::join_all(client_futs), futures::future::join_all(fetch_futs), state_fut);
         for (idx, r) in state_out {
             rs[idx] = Some(r);
@@ -274,7 +390,30 @@ impl Calls {
                 Err((e, timeout)) => rs[idx] = Some(json!({ "e": e, "timeout": timeout }).to_string()),
             }
         }
+        if let Some(f) = &mut self.function {
+            if rs.iter().flatten().any(|r| r.contains("\"code\":\"retry_diverged\"")) {
+                f.diverged = true;
+            }
+        }
         answer(rs.into_iter().map(|r| r.unwrap_or_else(|| "{\"e\":\"no answer\"}".into())).collect(), bodies.into_iter().flatten().collect())
+    }
+
+    /// A function call's start (B5): its record stored under the operation,
+    /// when it has one, with `now`; from here every statement carries the
+    /// operation, its places counted from 1.
+    async fn start_function(&mut self) -> Result<(), String> {
+        let Some(f) = &mut self.function else { return Ok(()) };
+        if let Some(op) = f.op.clone() {
+            let start = json!({ "now": f.now });
+            if let Err(e) = crate::functions::record_put(&self.data, &self.db, &self.pass_raw, self.rid, &op, "start", &start).await {
+                f.start_failed = Some(e.clone());
+                return Err(e);
+            }
+            self.op = Some(op);
+            self.seq = 0;
+        }
+        f.started = true;
+        Ok(())
     }
 
     /// Calls that never wait.
@@ -548,6 +687,33 @@ async fn run_client(
                 }
                 out.push((idx, r));
             }
+            ClientStep::Tx { idx, word } => {
+                let frame = json!({ "pass": pass, "r": rid, "c": c, "tx": word }).to_string();
+                let (r, s) = data.call_pinned(&db, stream.take(), frame.as_bytes()).await;
+                stream = s;
+                let r = r.unwrap_or_else(error_json);
+                // A commit of a transaction an error ended answers ROLLBACK.
+                let ok = !r.starts_with("{\"e\"") && !r.contains("\"cmd\":\"ROLLBACK\"");
+                let committed = match word.as_str() {
+                    "begin" => {
+                        open = ok || open;
+                        false
+                    }
+                    "commit" => {
+                        let was = open;
+                        open = false;
+                        was && ok
+                    }
+                    _ => {
+                        open = false;
+                        false
+                    }
+                };
+                if kill && committed {
+                    kill_now("COMMIT");
+                }
+                out.push((idx, r));
+            }
             ClientStep::Release { idx } => {
                 if let Some(s) = stream.take() {
                     let frame = json!({ "pass": pass, "r": rid, "c": c, "rel": true }).to_string();
@@ -628,6 +794,148 @@ mod tests {
         assert!(json_value(b"{\"a\":[1]}").is_ok());
         assert!(json_value(b"{bad").is_err());
         assert!(json_value(b"").is_err());
+    }
+
+    /// A stand-in for an outside address: answers `{}` to each request and
+    /// hands over each request's header lines, lowercased names.
+    async fn stand_in() -> (String, tokio::sync::mpsc::UnboundedReceiver<Vec<(String, String)>>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", l.local_addr().unwrap());
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        tokio::spawn(async move {
+            while let Ok((mut s, _)) = l.accept().await {
+                let tx = tx.clone();
+                tokio::spawn(async move {
+                    let mut buf = vec![];
+                    let mut chunk = [0u8; 4096];
+                    let end = loop {
+                        let n = s.read(&mut chunk).await.unwrap_or(0);
+                        if n == 0 {
+                            return;
+                        }
+                        buf.extend_from_slice(&chunk[..n]);
+                        if let Some(i) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                            break i;
+                        }
+                    };
+                    let head = String::from_utf8_lossy(&buf[..end]).into_owned();
+                    let headers: Vec<(String, String)> = head
+                        .lines()
+                        .skip(1)
+                        .filter_map(|l| l.split_once(':'))
+                        .map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_string()))
+                        .collect();
+                    let want: usize = headers.iter().find(|(k, _)| k == "content-length").and_then(|(_, v)| v.parse().ok()).unwrap_or(0);
+                    while buf.len() < end + 4 + want {
+                        let n = s.read(&mut chunk).await.unwrap_or(0);
+                        if n == 0 {
+                            break;
+                        }
+                        buf.extend_from_slice(&chunk[..n]);
+                    }
+                    let _ = tx.send(headers);
+                    let _ = s.write_all(b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}").await;
+                });
+            }
+        });
+        (base, rx)
+    }
+
+    fn calls_for(pass: &str, fetcher: Arc<Fetcher>, ai_url: Option<String>) -> Calls {
+        // The data address goes nowhere: these frames never reach the data service.
+        let data = Arc::new(DataClient::new("127.0.0.1:1".into()));
+        let identity = Arc::new(Identity::new(None, None).unwrap());
+        let mut c = Calls::new(pass.into(), "app_x".into(), 1, None, data, fetcher, identity, Arc::new(Files::default()), Instant::now() + std::time::Duration::from_secs(5));
+        if ai_url.is_some() {
+            c.function = Some(FnRun { ai_url, ..Default::default() });
+        }
+        c
+    }
+
+    async fn run_frame(c: &mut Calls, head: Value, body: &[u8]) -> Vec<Value> {
+        let mut frame = format!("C{head}").into_bytes();
+        if !body.is_empty() {
+            frame.push(b'\n');
+            frame.extend_from_slice(body);
+        }
+        let a = String::from_utf8(c.execute(&frame).await).unwrap();
+        let end = a.find('\n').unwrap_or(a.len());
+        let v: Value = serde_json::from_str(&a[1..end]).unwrap();
+        v["rs"].as_array().unwrap().clone()
+    }
+
+    fn passes(h: &[(String, String)]) -> Vec<&str> {
+        h.iter().filter(|(k, _)| k == "x-usernode-pass").map(|(_, v)| v.as_str()).collect()
+    }
+
+    #[tokio::test]
+    async fn only_a_functions_ai_call_carries_its_pass() {
+        let (base, mut seen) = stand_in().await;
+        let fetcher = Fetcher::new(true, std::time::Duration::from_secs(5), None, None).unwrap();
+        let ai = format!("{base}/llm/v1/messages");
+        let pass = "eyJzY29wZSI6ImZuIn0.c2ln";
+
+        // ctx.ai: the pass, once, whatever the function wrote under its name.
+        let mut c = calls_for(pass, fetcher.clone(), Some(ai.clone()));
+        let call = json!({ "calls": [{ "k": "f", "u": ai, "m": "POST", "bl": 2,
+            "h": [["X-Usernode-Pass", "forged"], [" x-usernode-pass", "forged too"], ["content-type", "application/json"]] }] });
+        let rs = run_frame(&mut c, call, b"{}").await;
+        assert!(rs[0].get("e").is_none(), "{rs:?}");
+        let h = seen.recv().await.unwrap();
+        assert_eq!(passes(&h), vec![pass], "the call's own pass and nothing the function set: {h:?}");
+
+        // Another address from a function: refused, nothing sent.
+        let rs = run_frame(&mut c, json!({ "calls": [{ "k": "f", "u": format!("{base}/elsewhere"), "h": [] }] }), b"").await;
+        assert_eq!(rs[0]["code"], "refused", "{rs:?}");
+        // The proxy's address with another path, or a query, is another address.
+        let rs = run_frame(&mut c, json!({ "calls": [{ "k": "f", "u": format!("{ai}?x=1"), "h": [] }] }), b"").await;
+        assert_eq!(rs[0]["code"], "refused", "{rs:?}");
+
+        // An old app's fetch to the very same address: no pass, as before.
+        let mut old = calls_for(pass, fetcher.clone(), None);
+        let rs = run_frame(&mut old, json!({ "calls": [{ "k": "f", "u": ai, "h": [] }] }), b"").await;
+        assert!(rs[0].get("e").is_none(), "{rs:?}");
+        let h = seen.recv().await.unwrap();
+        assert!(passes(&h).is_empty(), "an old app's fetch carries no pass: {h:?}");
+        assert!(seen.try_recv().is_err(), "the refused calls reached nobody");
+    }
+
+    #[test]
+    fn the_ai_calls_pass_never_follows_a_redirect() {
+        let mut f: FetchCall = serde_json::from_value(json!({ "u": "http://p/v1/messages", "h": [["x-usernode-pass", "x"]], "r": "follow" })).unwrap();
+        carry_pass(&mut f, "real");
+        assert_eq!(f.h, vec![("x-usernode-pass".to_string(), "real".to_string())]);
+        assert_eq!(f.r.as_deref(), Some("error"), "a redirect is an error: the pass goes to the proxy's address only");
+    }
+
+    /// A function that skips the guest's own check (guest/functions.js) and
+    /// sends the host's outside call itself while a transaction is open is
+    /// refused here, before anything is sent.
+    #[tokio::test]
+    async fn the_runner_refuses_an_outside_call_inside_a_transaction() {
+        let (base, mut seen) = stand_in().await;
+        let fetcher = Fetcher::new(true, std::time::Duration::from_secs(5), None, None).unwrap();
+        let ai = format!("{base}/llm/v1/messages");
+
+        // A transaction an earlier frame opened.
+        let mut c = calls_for("p.s", fetcher.clone(), Some(ai.clone()));
+        c.tx_open.insert(3);
+        let rs = run_frame(&mut c, json!({ "calls": [{ "k": "f", "u": ai, "h": [] }] }), b"").await;
+        assert_eq!(rs[0]["code"], "outside_call_in_tx", "{rs:?}");
+
+        // One opened earlier in the same frame, on another client.
+        let mut c = calls_for("p.s", fetcher.clone(), Some(ai.clone()));
+        let rs = run_frame(&mut c, json!({ "calls": [{ "k": "tx", "c": 4, "o": "begin" }, { "k": "f", "u": ai, "h": [] }] }), b"").await;
+        assert_eq!(rs[1]["code"], "outside_call_in_tx", "{rs:?}");
+
+        // Closed before the call: it goes out.
+        let mut c = calls_for("p.s", fetcher.clone(), Some(ai.clone()));
+        c.tx_open.insert(3);
+        let rs = run_frame(&mut c, json!({ "calls": [{ "k": "rel", "c": 3 }, { "k": "f", "u": ai, "h": [] }] }), b"").await;
+        assert!(rs[1].get("e").is_none(), "{rs:?}");
+        assert!(seen.recv().await.is_some());
+        assert!(seen.try_recv().is_err(), "only the call made outside a transaction reached the address");
     }
 
     #[test]

@@ -44,11 +44,32 @@
 //!
 //! A build answers the module with its SHA-256, or 422 with the reason.
 //!
+//! FUNCTIONS (a new-framework app, `x-wasm-framework: 2`, `build_functions`;
+//! contract, section 9). Steps 1 and 3 as above, without a stylesheet; then:
+//! - Refused: a `server.js` (its backend is its functions); a file in
+//!   `functions/` (not `functions/_lib/`, whose helpers it may import)
+//!   whose name is not a function's name; a function file without a
+//!   declaration, or a declaration without a file.
+//! - The entry hands `guest/functions.js` the table of `functions/*.js`.
+//! - esbuild points only `homeroom/state` at its adapter, and, for the
+//!   packages a function bundles, the adapters that only compute (path,
+//!   events, util, buffer, …; `FN_PACKAGE_ADAPTERS`). Every other adapter
+//!   (express, pg, jsonwebtoken, fs, http, …) and Node's other modules are
+//!   left out, and the metafile names whoever imports one: refused, by
+//!   name. The project's own code may import none of the adapters but
+//!   `homeroom/state`: a function has `ctx.db` and no files (B6).
+//! - The module carries no files: its inputs (every source the bundle
+//!   read in the project, packages included) are kept as written, so it is
+//!   made again as a build makes it. Its meta says `framework: 2`.
+//! - Two or more writes outside `db.tx` in one function are a warning
+//!   (analyzer.rs), in the answer's `x-wasm-warning`.
+//!
 //! The runtime id (`runtime_id`) names everything that decides what a
 //! module made here is: `MAKE_VERSION` (steps 4 to 9), the guest protocol,
 //! both engines, esbuild and every guest file. A module made for another
 //! runtime is made again here.
 
+use crate::analyzer::Analyzer;
 use crate::modules::{self, Files, Meta, Miss};
 use crate::stylesheet::{self, Maker, Outcome};
 use crate::workers::{Pool, Refused as NoProcess};
@@ -83,6 +104,25 @@ const NODE_BUILTINS: &[&str] = &[
     "querystring", "readline", "repl", "stream", "string_decoder", "sys", "timers", "tls", "trace_events", "tty", "url", "util", "v8", "vm",
     "wasi", "worker_threads", "zlib", "sqlite", "test",
 ];
+
+/// The adapters a package a function bundles may use (they compute, and
+/// reach nothing outside). A function's own code imports none of them.
+const FN_PACKAGE_ADAPTERS: &[&str] = &[
+    "assert", "assert/strict", "buffer", "crypto", "events", "os", "path", "path/posix", "process", "querystring", "string_decoder", "timers", "timers/promises", "url",
+    "util",
+];
+/// The one adapter a function's own code imports.
+const FN_STATE: &str = "homeroom/state";
+/// Where a functions module's meta says its entry is: the build makes it from `functions/`.
+pub const FUNCTIONS_ENTRY: &str = "functions";
+
+/// What a module's entry is made from.
+enum Entry {
+    /// An old app: server.js (or package.json's main), or the entry a module made again names.
+    Server(Option<String>),
+    /// A new-framework app's functions, by name (`functions/<name>.js`).
+    Functions(Vec<String>),
+}
 
 #[derive(Debug)]
 pub enum BuildError {
@@ -123,6 +163,8 @@ pub struct Built {
     /// Compiling it here once to check it.
     pub check_ms: f64,
     pub stylesheet: Outcome,
+    /// What the build warns of (a functions build: analyzer.rs).
+    pub warnings: Vec<String>,
 }
 
 pub struct Builder {
@@ -138,6 +180,10 @@ pub struct Builder {
     namespaces: (String, String),
     workers: Arc<Pool>,
     aliases: Vec<(String, PathBuf)>,
+    /// A functions build's aliases (`FN_PACKAGE_ADAPTERS` and `homeroom/state`)
+    /// and what it leaves out to refuse by name (every other adapter, Node's other modules).
+    fn_aliases: Vec<(String, PathBuf)>,
+    fn_refused: Vec<String>,
     /// Builds at once, and makings again at once (WASM_BUILD_CONCURRENCY each).
     permits: tokio::sync::Semaphore,
     remakes: tokio::sync::Semaphore,
@@ -174,6 +220,19 @@ impl Builder {
         if !guest_dir.join("runtime.js").is_file() {
             return Err(anyhow!("{} has no runtime.js", guest_dir.display()));
         }
+        if !guest_dir.join("functions.js").is_file() {
+            return Err(anyhow!("{} has no functions.js", guest_dir.display()));
+        }
+        let fn_kept = |k: &str| k == FN_STATE || FN_PACKAGE_ADAPTERS.contains(&k.trim_start_matches("node:"));
+        let fn_aliases: Vec<(String, PathBuf)> = aliases.iter().filter(|(k, _)| fn_kept(k)).cloned().collect();
+        let mut fn_refused: Vec<String> = aliases.iter().map(|(k, _)| k.clone()).filter(|k| !fn_kept(k) && k != "uuid").collect();
+        for b in NODE_BUILTINS {
+            for name in [b.to_string(), format!("{b}/*"), format!("node:{b}"), format!("node:{b}/*")] {
+                if !fn_kept(&name) && !fn_aliases.iter().any(|(k, _)| *k == name) && !fn_refused.contains(&name) {
+                    fn_refused.push(name);
+                }
+            }
+        }
         Ok(Builder {
             guest_dir,
             esbuild,
@@ -184,6 +243,8 @@ impl Builder {
             namespaces,
             workers,
             aliases,
+            fn_aliases,
+            fn_refused,
             permits: tokio::sync::Semaphore::new(concurrency),
             remakes: tokio::sync::Semaphore::new(concurrency),
         })
@@ -220,14 +281,53 @@ impl Builder {
         // The files as written.
         let r2 = root.clone();
         let files = tokio::task::spawn_blocking(move || read_files(&r2)).await.map_err(|e| BuildError::Failed(e.to_string()))??;
-        let mut made = self.make(&root, &work, files, None, None, None, deadline, keep_bundle).await?;
+        let mut made = self.make(&root, &work, files, None, Entry::Server(None), None, deadline, keep_bundle).await?;
 
         let t = Instant::now();
         let wasm = Bytes::from(std::mem::take(&mut made.wasm));
         let sha = wasm_common::sha256_hex(&wasm);
         tokio::task::block_in_place(|| store.load(wasm.clone())).map_err(|e| BuildError::Failed(format!("the built module does not load: {e}")))?;
         let check_ms = t.elapsed().as_secs_f64() * 1e3;
-        Ok(Built { made, wasm, sha, ms: t0.elapsed().as_secs_f64() * 1e3, check_ms, stylesheet })
+        Ok(Built { made, wasm, sha, ms: t0.elapsed().as_secs_f64() * 1e3, check_ms, stylesheet, warnings: vec![] })
+    }
+
+    /// A new-framework app's functions module from `tar_gz` (module docs,
+    /// "Functions"): `declared` is every function its declarations name.
+    pub async fn build_functions(&self, tar_gz: Bytes, declared: Vec<String>, store: &modules::Store, analyzer: Option<&Analyzer>, keep_bundle: bool) -> Result<Built, BuildError> {
+        let _permit = self.permits.acquire().await.map_err(|_| BuildError::Failed("shutting down".into()))?;
+        let t0 = Instant::now();
+        let deadline = t0 + self.timeout;
+        let dir = tempfile::Builder::new().prefix("wasm-build-").tempdir_in(&self.work_dir).map_err(|e| BuildError::Failed(format!("temporary directory: {e}")))?;
+        let work = dir.path().to_path_buf();
+        let w2 = work.clone();
+        let root = tokio::task::spawn_blocking(move || unpacked(&tar_gz, &w2)).await.map_err(|e| BuildError::Failed(e.to_string()))??;
+        if std::fs::symlink_metadata(root.join("server.js")).is_ok() {
+            return Err(BuildError::Refused("server.js is not used here: this project's backend is its functions (functions/*.js, each declared in dapp.json's functions). Remove server.js; code the functions share goes in functions/_lib/".into()));
+        }
+        let names = function_files(&root)?;
+        let missing: Vec<String> = names.iter().filter(|n| !declared.contains(n)).map(|n| format!("functions/{n}.js has no declaration in dapp.json's functions")).collect();
+        let unfiled: Vec<String> = declared.iter().filter(|n| !names.contains(n)).map(|n| format!("dapp.json declares the function {n}, which has no file functions/{n}.js")).collect();
+        if !missing.is_empty() || !unfiled.is_empty() {
+            return Err(BuildError::Refused(missing.into_iter().chain(unfiled).collect::<Vec<_>>().join("; ")));
+        }
+        // What the guard reads, before the build changes any source.
+        let sources: Vec<(String, String)> = names.iter().filter_map(|n| std::fs::read_to_string(root.join(format!("functions/{n}.js"))).ok().map(|s| (format!("functions/{n}.js"), s))).collect();
+        let mut made = self.make(&root, &work, vec![], None, Entry::Functions(names), None, deadline, keep_bundle).await?;
+        let warnings = match analyzer {
+            Some(a) => a.warnings(&sources, deadline).await.unwrap_or_else(|why| {
+                log::warn("the functions guard did not run", json!({ "reason": why }));
+                vec![]
+            }),
+            None => vec![],
+        };
+
+        let t = Instant::now();
+        let wasm = Bytes::from(std::mem::take(&mut made.wasm));
+        let sha = wasm_common::sha256_hex(&wasm);
+        tokio::task::block_in_place(|| store.load(wasm.clone())).map_err(|e| BuildError::Failed(format!("the built module does not load: {e}")))?;
+        let check_ms = t.elapsed().as_secs_f64() * 1e3;
+        let stylesheet = Outcome::None("a functions module has no stylesheet".into());
+        Ok(Built { made, wasm, sha, ms: t0.elapsed().as_secs_f64() * 1e3, check_ms, stylesheet, warnings })
     }
 
     /// The module made again for this runtime from `wasm` (named `from`): its
@@ -240,7 +340,12 @@ impl Builder {
         let refused = |why: String| Miss::Refused(format!("module {from} could not be made for runtime {}: {why}", self.runtime));
         let parts = modules::parts(wasm).map_err(refused)?;
         let entry = parts.meta.entry.clone();
-        if !safe_rel(Path::new(&entry)) {
+        let functions = match parts.meta.framework {
+            None => false,
+            Some(2) => true,
+            Some(n) => return Err(refused(format!("it is of framework {n}, which this runner does not make"))),
+        };
+        if !functions && !safe_rel(Path::new(&entry)) {
             return Err(refused(format!("its entry {entry:?} is not a path in the project")));
         }
         let dir = tempfile::Builder::new().prefix("wasm-make-").tempdir_in(&self.work_dir).map_err(|e| Miss::Unavailable(format!("temporary directory: {e}")))?;
@@ -248,7 +353,11 @@ impl Builder {
         let (r2, f2, i2) = (root.clone(), parts.files.clone(), parts.inputs.clone());
         let written = tokio::task::spawn_blocking(move || write_tree(&r2, &f2, &i2)).await.map_err(|e| Miss::Unavailable(e.to_string()))?;
         let made = match written {
-            Ok(()) => self.make(&root, dir.path(), parts.files, Some(parts.inputs), Some(entry), Some(from), deadline, false).await,
+            Ok(()) if functions => match function_files(&root) {
+                Ok(names) => self.make(&root, dir.path(), parts.files, Some(parts.inputs), Entry::Functions(names), Some(from), deadline, false).await,
+                Err(e) => Err(e),
+            },
+            Ok(()) => self.make(&root, dir.path(), parts.files, Some(parts.inputs), Entry::Server(Some(entry)), Some(from), deadline, false).await,
             Err(e) => Err(e),
         };
         let made = made.map_err(|e| match e {
@@ -277,14 +386,20 @@ impl Builder {
         work: &Path,
         files: Vec<(String, Bytes)>,
         inputs: Option<Vec<(String, Bytes)>>,
-        entry: Option<String>,
+        entry: Entry,
         from: Option<&str>,
         deadline: Instant,
         keep_bundle: bool,
     ) -> Result<Made, BuildError> {
         let t = Instant::now();
-        let (r2, runtime_js) = (root.to_path_buf(), self.guest_dir.join("runtime.js"));
-        let prepared = tokio::task::spawn_blocking(move || prepare(&r2, &runtime_js, entry)).await.map_err(|e| BuildError::Failed(e.to_string()))??;
+        let (r2, runtime_js, functions_js) = (root.to_path_buf(), self.guest_dir.join("runtime.js"), self.guest_dir.join("functions.js"));
+        let functions = matches!(entry, Entry::Functions(_));
+        let prepared = tokio::task::spawn_blocking(move || match entry {
+            Entry::Server(e) => prepare(&r2, &runtime_js, e),
+            Entry::Functions(names) => prepare_functions(&r2, &runtime_js, &functions_js, &names),
+        })
+        .await
+        .map_err(|e| BuildError::Failed(e.to_string()))??;
 
         // Bundle.
         let metafile = work.join("meta.json");
@@ -309,20 +424,39 @@ impl Builder {
             format!("--metafile={}", metafile.display()),
             format!("--outfile={}", work.join("bundle.js").display()),
         ];
-        for (k, v) in &self.aliases {
-            args.push(format!("--alias:{k}={}", v.display()));
+        if functions {
+            for (k, v) in &self.fn_aliases {
+                args.push(format!("--alias:{k}={}", v.display()));
+            }
+            for k in &self.fn_refused {
+                args.push(format!("--external:{k}"));
+            }
+        } else {
+            for (k, v) in &self.aliases {
+                args.push(format!("--alias:{k}={}", v.display()));
+            }
         }
         let out = run(&self.esbuild, &args, root, deadline).await?;
         if !out.ok {
-            return Err(BuildError::Refused(self.esbuild_reason(&out.stderr, work)));
+            let why = self.esbuild_reason(&out.stderr, work);
+            return Err(BuildError::Refused(if functions { why.replacen("the server code did not bundle", "the functions did not bundle", 1) } else { why }));
+        }
+        if functions {
+            let (r2, m2, adapters) = (root.to_path_buf(), metafile.clone(), self.guest_dir.join("adapters"));
+            let state_js = self.fn_aliases.iter().find(|(k, _)| k == FN_STATE).map(|(_, p)| p.clone());
+            let refusals = tokio::task::spawn_blocking(move || refused_imports(&r2, &m2, &adapters, state_js.as_deref())).await.map_err(|e| BuildError::Failed(e.to_string()))??;
+            if !refusals.is_empty() {
+                return Err(BuildError::Refused(refusals.join("; ")));
+            }
         }
         let bundle = std::fs::read(work.join("bundle.js")).map_err(|e| BuildError::Failed(format!("reading the bundle: {e}")))?;
         let files_bytes: usize = files.iter().map(|(_, d)| d.len()).sum();
         let inputs = match inputs {
             Some(i) => i,
             None => {
-                let (r2, room) = (root.to_path_buf(), MAX_FILES_BYTES.saturating_sub(files_bytes));
-                tokio::task::spawn_blocking(move || inputs_of(&r2, &metafile, &prepared.originals, room)).await.map_err(|e| BuildError::Failed(e.to_string()))??
+                let (r2, room, originals) = (root.to_path_buf(), MAX_FILES_BYTES.saturating_sub(files_bytes), prepared.originals.clone());
+                // A functions module carries no files: every input is kept.
+                tokio::task::spawn_blocking(move || inputs_of(&r2, &metafile, &originals, room, !functions)).await.map_err(|e| BuildError::Failed(e.to_string()))??
             }
         };
         let bundle_bytes = bundle.len();
@@ -345,6 +479,7 @@ impl Builder {
             from: from.map(str::to_string),
             abi: modules::ABI,
             engine: self.engine_id.clone(),
+            framework: functions.then_some(2),
         };
         let wasm = assemble(namespace, &bytecode, &files, &inputs, &meta)?;
         let wrap_ms = t.elapsed().as_secs_f64() * 1e3;
@@ -571,7 +706,7 @@ fn read_files(root: &Path) -> Result<Vec<(String, Bytes)>, BuildError> {
 /// The bundle's inputs (esbuild's metafile) in the project that the files
 /// leave out (`bundled`): a dotfile, a vendored package. As written, so
 /// before `prepare` changed them (`originals`). At most `room` bytes.
-fn inputs_of(root: &Path, metafile: &Path, originals: &HashMap<String, Vec<u8>>, room: usize) -> Result<Vec<(String, Bytes)>, BuildError> {
+fn inputs_of(root: &Path, metafile: &Path, originals: &HashMap<String, Vec<u8>>, room: usize, skip_bundled: bool) -> Result<Vec<(String, Bytes)>, BuildError> {
     let meta: serde_json::Value = std::fs::read(metafile)
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
@@ -579,7 +714,7 @@ fn inputs_of(root: &Path, metafile: &Path, originals: &HashMap<String, Vec<u8>>,
     let mut out = vec![];
     let mut total = 0usize;
     for rel in meta.get("inputs").and_then(|i| i.as_object()).map(|o| o.keys().cloned().collect::<Vec<_>>()).unwrap_or_default() {
-        if rel == ENTRY_NAME || bundled(&rel) || !safe_rel(Path::new(&rel)) {
+        if rel == ENTRY_NAME || (skip_bundled && bundled(&rel)) || !safe_rel(Path::new(&rel)) {
             continue;
         }
         let path = root.join(&rel);
@@ -665,6 +800,130 @@ fn prepare(root: &Path, runtime_js: &Path, entry: Option<String>) -> Result<Prep
     );
     std::fs::write(root.join(ENTRY_NAME), entry_js).map_err(|e| BuildError::Failed(e.to_string()))?;
     Ok(Prepared { entry, originals })
+}
+
+/// The functions in `functions/`: each `<name>.js` there, named as its
+/// function (B6). A folder there holds helpers (`functions/_lib/`); any other
+/// file is the function's data, except a source of another kind, which is
+/// refused (a function is a `.js` file).
+fn function_files(root: &Path) -> Result<Vec<String>, BuildError> {
+    let dir = root.join("functions");
+    if !std::fs::symlink_metadata(&dir).is_ok_and(|m| m.is_dir()) {
+        return Err(BuildError::Refused("the project has no functions/ folder: a release with no functions has no module".into()));
+    }
+    let mut entries: Vec<_> = std::fs::read_dir(&dir).map_err(|e| BuildError::Failed(e.to_string()))?.flatten().collect();
+    entries.sort_by_key(|e| e.file_name());
+    let (mut names, mut bad) = (vec![], vec![]);
+    for e in entries {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let ft = e.file_type().map_err(|e| BuildError::Failed(e.to_string()))?;
+        if name.starts_with('.') || ft.is_dir() {
+            continue;
+        }
+        match name.rsplit_once('.') {
+            Some((n, "js")) if crate::functions::valid_name(n) && ft.is_file() => names.push(n.to_string()),
+            Some((_, "js")) => bad.push(format!("functions/{name} is not a function's file: it is named as its function, a lowercase letter then letters and digits (helpers go in functions/_lib/)")),
+            Some((_, x)) if ["mjs", "cjs", "ts", "mts", "cts", "jsx", "tsx"].contains(&x) => bad.push(format!("functions/{name}: a function is a .js file")),
+            _ => {}
+        }
+    }
+    if !bad.is_empty() {
+        return Err(BuildError::Refused(bad.join("; ")));
+    }
+    if names.is_empty() {
+        return Err(BuildError::Refused("functions/ holds no function (functions/<name>.js)".into()));
+    }
+    Ok(names)
+}
+
+/// A functions module's preparation: __dirname as for an old app, and the
+/// entry that hands `guest/functions.js` the table of functions.
+fn prepare_functions(root: &Path, runtime_js: &Path, functions_js: &Path, names: &[String]) -> Result<Prepared, BuildError> {
+    let mut originals = HashMap::new();
+    walk(root, root, &mut |rel: &str, path: &Path| -> Result<(), BuildError> {
+        let is_source = [".js", ".cjs", ".mjs"].iter().any(|x| rel.ends_with(x));
+        if is_source && !rel.starts_with("public/") {
+            if let Some(was) = give_dirname(path, rel).map_err(|e| BuildError::Failed(e.to_string()))? {
+                originals.insert(rel.to_string(), was);
+            }
+        }
+        Ok(())
+    })?;
+    let quote = |s: &str| serde_json::to_string(s).unwrap();
+    let table: Vec<String> = names.iter().map(|n| format!("  {}: () => require({}),", quote(n), quote(&format!("./functions/{n}.js")))).collect();
+    let entry_js = format!(
+        "// Generated by the Wasm runner's build (a functions module).\nconst runtime = require({});\nconst functions = require({});\nruntime.run(() => functions.serve({{\n{}\n}}));\n",
+        quote(&runtime_js.display().to_string()),
+        quote(&functions_js.display().to_string()),
+        table.join("\n")
+    );
+    std::fs::write(root.join(ENTRY_NAME), entry_js).map_err(|e| BuildError::Failed(e.to_string()))?;
+    Ok(Prepared { entry: FUNCTIONS_ENTRY.into(), originals })
+}
+
+/// `p` with its `.` and `..` resolved, as written (no link is followed).
+fn lexical(p: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for c in p.components() {
+        match c {
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::CurDir => {}
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out
+}
+
+/// What a functions bundle may not import (module docs, "Functions"), from
+/// esbuild's metafile: each import left out (every adapter but those a
+/// package may use, Node's other modules), and each adapter the project's
+/// own code imports but `homeroom/state`. Worded for the person, by name.
+fn refused_imports(root: &Path, metafile: &Path, adapters: &Path, state_js: Option<&Path>) -> Result<Vec<String>, BuildError> {
+    let meta: serde_json::Value = std::fs::read(metafile)
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .ok_or_else(|| BuildError::Failed("esbuild's metafile could not be read".into()))?;
+    let adapters = lexical(adapters);
+    let state_js = state_js.map(lexical);
+    let mut out: Vec<String> = vec![];
+    let Some(inputs) = meta.get("inputs").and_then(|i| i.as_object()) else { return Ok(out) };
+    for (rel, input) in inputs {
+        // The guest's own files are outside the project.
+        if rel == ENTRY_NAME || !safe_rel(Path::new(rel)) {
+            continue;
+        }
+        let package = rel.starts_with("node_modules/") || rel.contains("/node_modules/");
+        for imp in input.get("imports").and_then(|i| i.as_array()).into_iter().flatten() {
+            let Some(path) = imp.get("path").and_then(|p| p.as_str()) else { continue };
+            // esbuild's own helpers (ES module interop), listed as an external import.
+            if path == "<runtime>" {
+                continue;
+            }
+            let name = imp.get("original").and_then(|p| p.as_str()).unwrap_or(path);
+            let why = if imp.get("external").and_then(|e| e.as_bool()) == Some(true) {
+                Some(if package {
+                    format!("{rel} imports {name}, which a function cannot use: a package a function bundles reaches nothing outside (no http, fs, net or the old server's modules)")
+                } else {
+                    format!("{rel} imports {name}: a function uses ctx.db, its own files and homeroom/state, never the old server's modules (express, pg, http, fs and the other adapters)")
+                })
+            } else if !package {
+                let target = lexical(&root.join(path));
+                (target.starts_with(&adapters) && Some(&target) != state_js.as_ref()).then(|| {
+                    let name = imp.get("original").and_then(|p| p.as_str()).map(str::to_string).unwrap_or_else(|| target.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default());
+                    format!("{rel} imports {name}: a function uses ctx.db, its own files and homeroom/state, never Node's modules or the old server's adapters")
+                })
+            } else {
+                None
+            };
+            if let Some(w) = why.filter(|w| !out.contains(w)) {
+                out.push(w);
+            }
+        }
+    }
+    out.sort();
+    Ok(out)
 }
 
 /// Writes the stylesheet to `public/tailwind.css`. Neither
@@ -943,6 +1202,44 @@ fn clean_text(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_functions_bundle_imports_only_what_a_function_may() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("p");
+        let adapters = dir.path().join("guest/adapters");
+        let state = adapters.join("state.js");
+        let meta = dir.path().join("meta.json");
+        let a = |f: &str| adapters.join(f).to_string_lossy().into_owned();
+        std::fs::write(
+            &meta,
+            serde_json::json!({ "inputs": {
+                "functions/ok.js": { "imports": [
+                    { "path": "<runtime>", "kind": "require-call", "external": true },
+                    { "path": "functions/_lib/util.js", "kind": "import-statement", "original": "./_lib/util.js" },
+                    { "path": a("state.js"), "kind": "import-statement", "original": "homeroom/state" },
+                    { "path": "node_modules/left-pad/index.js", "kind": "require-call", "original": "left-pad" },
+                ] },
+                "functions/bad.js": { "imports": [
+                    { "path": "express", "kind": "require-call", "external": true },
+                    { "path": a("node-crypto.js"), "kind": "require-call", "original": "crypto" },
+                ] },
+                "node_modules/left-pad/index.js": { "imports": [
+                    { "path": a("node-util.js"), "kind": "require-call", "original": "util" },
+                    { "path": "node:fs", "kind": "require-call", "external": true },
+                ] },
+            } })
+            .to_string(),
+        )
+        .unwrap();
+        let out = super::refused_imports(&root, &meta, &adapters, Some(&state)).unwrap();
+        let joined = out.join("\n");
+        assert_eq!(out.len(), 3, "{joined}");
+        assert!(joined.contains("functions/bad.js imports express"), "{joined}");
+        assert!(joined.contains("functions/bad.js imports crypto"), "{joined}");
+        assert!(joined.contains("node_modules/left-pad/index.js imports node:fs"), "{joined}");
+        assert!(!joined.contains("<runtime>") && !joined.contains("ok.js"), "{joined}");
+    }
+
     use super::*;
 
     #[test]
@@ -1176,10 +1473,10 @@ mod tests {
         // The inputs the files leave out, as written: the dotfile, not the entry or the files.
         let meta = root.join("meta.json");
         std::fs::write(&meta, r#"{"inputs":{"__usernode_entry.js":{},"server.js":{},".config.js":{},"../../opt/wasm/guest/runtime.js":{},"/etc/passwd":{},"gone.js":{}}}"#).unwrap();
-        let inputs = inputs_of(root, &meta, &p.originals, 1 << 20).unwrap();
+        let inputs = inputs_of(root, &meta, &p.originals, 1 << 20, true).unwrap();
         assert_eq!(inputs.len(), 1);
         assert_eq!((inputs[0].0.as_str(), inputs[0].1.as_ref()), (".config.js", &b"module.exports = { dir: __dirname };\n"[..]));
-        assert!(matches!(inputs_of(root, &meta, &p.originals, 4), Err(BuildError::Refused(_))));
+        assert!(matches!(inputs_of(root, &meta, &p.originals, 4, true), Err(BuildError::Refused(_))));
     }
 
     /// A version 1 module: its sources as its build changed them, no inputs.
@@ -1196,7 +1493,7 @@ mod tests {
         assert_eq!(now.matches("var __dirname = \"/app\"").count(), 2, "{now}");
         assert_eq!(p.entry, "server.js");
         // The new module carries the files as they were stored, says what it was made from and for.
-        let meta = Meta { v: Some(2), runtime: Some("0123456789abcdef".into()), entry: p.entry, from: Some("a".repeat(64)), abi: modules::ABI, engine: "e".into() };
+        let meta = Meta { v: Some(2), runtime: Some("0123456789abcdef".into()), entry: p.entry, from: Some("a".repeat(64)), abi: modules::ABI, engine: "e".into(), framework: None };
         let wasm = Bytes::from(assemble("javy-default-plugin-v4", b"bytecode", &files, &[], &meta).unwrap());
         let back = modules::parts(&wasm).unwrap();
         assert_eq!(back.meta, meta);

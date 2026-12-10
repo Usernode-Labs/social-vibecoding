@@ -16,6 +16,7 @@
 #   OLD_RUNNER_IMAGE=<image> ...         also a runner from before module format 2
 #                                        (wasm-runner:intl7): its modules made again
 #   KEEP=1 ...                           leave the containers up afterwards
+#   ONLY=functions ...                   run only the framework-2 project (functions-e2e.js)
 #   WW_SRC=<dir> ...                     add World Weather (a checkout of its repository)
 #   BENCH=1 ...                          also measure CPU and time per request
 #                                        (50 requests a second for BENCH_SECONDS, 20)
@@ -144,6 +145,7 @@ WASM_MODULE_URL=http://$NAME-modules:3000
 WASM_DATA_ADDR=$NAME-data:3000
 USERNODE_JWT_PUBLIC_KEY=$JWT_PUB
 WASM_TEST_HOOKS=1
+PLATFORM_INTERNAL_URL=http://$NAME-modules:3000
 EOF
 # Runner C: production's side, as the platform's check runner, with a data
 # address nothing answers on. Neither /_wasm/check nor an app that sends no
@@ -174,6 +176,57 @@ REVOKE ALL ON DATABASE "$db" FROM PUBLIC;
 SQL
 done
 psql -c 'CREATE DATABASE app_grocery_node' -c 'CREATE DATABASE app_signup_node' >/dev/null
+# A framework-2 twin (functions-e2e.js), as the schema step makes one (B3):
+# reached through its own login <db>_wasm as <db>_fn, the owner never logs
+# in, and two hand-made tables beside the records the data service keeps.
+FN_DB=app_shifts_staging_s304_f00d01_w
+pw=$(node "$HERE/lib.js" password "$OUT/keys" "$FN_DB")
+psql >/dev/null <<SQL
+CREATE ROLE "${FN_DB}_owner" NOLOGIN;
+CREATE ROLE "${FN_DB}_fn" NOLOGIN BYPASSRLS;
+CREATE ROLE "${FN_DB}_tbl" NOLOGIN;
+CREATE ROLE "${FN_DB}_wasm" LOGIN NOINHERIT PASSWORD '$pw';
+GRANT "${FN_DB}_fn" TO "${FN_DB}_wasm" WITH INHERIT FALSE, SET TRUE;
+GRANT "${FN_DB}_tbl" TO "${FN_DB}_wasm" WITH INHERIT FALSE, SET TRUE;
+CREATE ROLE "${FN_DB}_mig" NOLOGIN BYPASSRLS;
+GRANT "${FN_DB}_fn" TO "${FN_DB}_mig" WITH INHERIT TRUE, SET FALSE;
+GRANT "${FN_DB}_mig" TO "${FN_DB}_wasm" WITH INHERIT FALSE, SET TRUE;
+CREATE DATABASE "$FN_DB" OWNER "${FN_DB}_owner" TEMPLATE template0 ENCODING 'UTF8';
+SQL
+psql -d "$FN_DB" >/dev/null <<SQL
+REVOKE TEMPORARY ON DATABASE "$FN_DB" FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO "${FN_DB}_fn", "${FN_DB}_tbl";
+SET ROLE "${FN_DB}_owner";
+CREATE TABLE public.shifts (id bigint PRIMARY KEY, size int NOT NULL CHECK (size > 0), created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE public.claims (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  shift_id bigint NOT NULL REFERENCES public.shifts (id) ON DELETE CASCADE,
+  user_id bigint NOT NULL,
+  note text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (shift_id, user_id));
+INSERT INTO public.shifts (id, size) VALUES (1, 3), (2, 3), (3, 1), (4, 3), (5, 3), (6, 3), (7, 3);
+CREATE TABLE public._ops (op text, seq int, user_id bigint, stmt text, reply text, at timestamptz DEFAULT now(), PRIMARY KEY (op, seq));
+COMMENT ON TABLE public._ops IS 'staging:private';
+GRANT SELECT, INSERT, UPDATE, DELETE ON public._ops TO "${FN_DB}_fn";
+CREATE TABLE public._homeroom_schema (kind text NOT NULL, decl text, seq int, stmt text, at timestamptz NOT NULL DEFAULT now());
+GRANT SELECT, INSERT ON public._homeroom_schema TO "${FN_DB}_mig";
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.shifts, public.claims TO "${FN_DB}_fn";
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO "${FN_DB}_fn";
+RESET ROLE;
+SQL
+# B3's revokes in that database (dsvc/test/pg-check.js REVOKES).
+psql -d "$FN_DB" >/dev/null <<'SQL'
+REVOKE EXECUTE ON FUNCTION pg_catalog.set_config(text, text, boolean), pg_catalog.setseed(double precision) FROM PUBLIC;
+REVOKE UPDATE ON pg_catalog.pg_settings FROM PUBLIC;
+DO $$ DECLARE r record; BEGIN
+  FOR r IN SELECT oid::regprocedure AS f FROM pg_catalog.pg_proc
+            WHERE pronamespace = 'pg_catalog'::regnamespace
+              AND (proname IN ('pg_advisory_lock', 'pg_advisory_lock_shared', 'pg_try_advisory_lock',
+                               'pg_try_advisory_lock_shared', 'loread', 'lowrite') OR proname LIKE 'lo\_%')
+  LOOP EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC', r.f); END LOOP;
+END $$;
+SQL
 if [ -n "$WW_SRC" ]; then
   db=app_ww_staging_s303_c0ffee_w
   pw=$(node "$HERE/lib.js" password "$OUT/keys" "$db")
@@ -266,7 +319,7 @@ KEYS="$OUT/keys" MODULES="$OUT/modules" PG_CONTAINER="$NAME-pg" \
 RUNNER_A="http://127.0.0.1:$PORT_A" RUNNER_B="http://127.0.0.1:$PORT_B" RUNNER_C="http://127.0.0.1:$PORT_C" TOOLS_IMAGE="$TOOLS_IMAGE" \
 NODE_GROCERY="http://127.0.0.1:$PORT_NG" NODE_SIGNUP="http://127.0.0.1:$PORT_NS" \
 GROCERY_TGZ="$OUT/grocery.tgz" SIGNUP_TGZ="$OUT/signup.tgz" SLOW_URL="http://$NAME-modules:3000" \
-CONTAINER_PREFIX="$NAME" NODE_IMAGE="$NODE_IMAGE" BENCH="${BENCH:-0}" BENCH_SECONDS="${BENCH_SECONDS:-20}" WARM_A="$WARM_A" WARM_B="$WARM_B" \
+CONTAINER_PREFIX="$NAME" NODE_IMAGE="$NODE_IMAGE" REPO_ROOT="$ROOT" BENCH="${BENCH:-0}" BENCH_SECONDS="${BENCH_SECONDS:-20}" WARM_A="$WARM_A" WARM_B="$WARM_B" \
   env ${WW_ENV[@]+"${WW_ENV[@]}"} ${OLD_ENV[@]+"${OLD_ENV[@]}"} node "$HERE/e2e.js" | tee "$OUT/summary.json" || status=$?
 
 say "runner logs (last lines)"

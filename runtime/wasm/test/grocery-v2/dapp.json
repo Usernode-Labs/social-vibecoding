@@ -1,0 +1,63 @@
+{
+  "category": "other",
+  "apiVersion": 1,
+  "tables": {
+    "lists": {
+      "preset": "members",
+      "onOwnerDeleted": "keep",
+      "columns": {
+        "name": { "type": "text", "required": true, "maxLength": 80, "sort": "natural" }
+      },
+      "index": [["name"]]
+    },
+    "aisles": {
+      "preset": "admin",
+      "onOwnerDeleted": "keep",
+      "columns": {
+        "name": { "type": "text", "required": true, "maxLength": 40 },
+        "position": { "type": "int", "min": 0, "max": 1000, "default": 100 }
+      },
+      "unique": [["name"]],
+      "index": [["position"]]
+    },
+    "items": {
+      "preset": "members",
+      "onOwnerDeleted": "keep",
+      "columns": {
+        "list": { "type": "ref", "to": "lists", "onDelete": "cascade", "required": true },
+        "title": { "type": "text", "required": true, "maxLength": 200 },
+        "quantity": { "type": "text", "maxLength": 40 },
+        "aisle": { "type": "ref", "to": "aisles", "onDelete": "setNull" },
+        "done": { "type": "bool", "default": false }
+      },
+      "index": [["list", "done", "created_at"]]
+    },
+    "staples": {
+      "preset": "private",
+      "columns": {
+        "title": { "type": "text", "required": true, "maxLength": 200 }
+      },
+      "unique": [["owner_id", "title"]]
+    },
+    "suggestions": {
+      "preset": "functions_only",
+      "columns": {
+        "list": { "type": "ref", "to": "lists", "onDelete": "cascade", "required": true },
+        "titles": { "type": "json", "required": true },
+        "source": { "type": "text", "required": true, "oneOf": ["ai", "history"] }
+      },
+      "index": [["list", "created_at"]]
+    }
+  },
+  "functions": {
+    "clearChecked": { "input": { "list": "int" } },
+    "suggest": { "input": { "list": "int" } }
+  },
+  "tests": [
+    {
+      "name": "The grocery page opens with the form to start a list",
+      "path": "/",
+      "expectSelector": "#new-list input[name=\"name\"]"
+    }
+  ]
+}

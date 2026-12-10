@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1.7
 # The Wasm runner: makes app modules (esbuild, then the engine's own
 # compiler in a locked-down process) and runs them (Wasmtime). Javy runs
-# here only while the image is built (its plugins, the stylesheet guest),
-# never in the runner's image. Build context: runtime/wasm. See README.md.
+# here only while the image is built (its plugins, the stylesheet guest, the
+# functions analyzer), never in the runner's image. Build context: runtime/wasm. See README.md.
 #
 #   docker build -f runtime/wasm/Dockerfile.runner runtime/wasm
 #
@@ -36,19 +36,22 @@ COPY Cargo.toml Cargo.lock ./
 COPY common/Cargo.toml common/Cargo.toml
 COPY runner/Cargo.toml runner/Cargo.toml
 COPY dsvc/Cargo.toml dsvc/Cargo.toml
+COPY tables/Cargo.toml tables/Cargo.toml
 RUN --mount=type=cache,id=wasm-cargo-registry,target=/usr/local/cargo/registry \
-    mkdir -p common/src runner/src dsvc/src \
- && touch common/src/lib.rs \
+    mkdir -p common/src runner/src dsvc/src tables/src \
+ && touch common/src/lib.rs tables/src/lib.rs \
  && echo 'fn main() {}' > runner/src/main.rs \
  && echo 'fn main() {}' > dsvc/src/main.rs \
+ && echo 'fn main() {}' > tables/src/main.rs \
  && cargo auditable build --release --locked -p wasm-runner \
- && cargo clean --release --locked -p wasm-common -p wasm-runner -p wasm-data \
- && rm -rf common/src runner/src dsvc/src
+ && cargo clean --release --locked -p wasm-common -p wasm-runner -p wasm-data -p wasm-tables \
+ && rm -rf common/src runner/src dsvc/src tables/src
 COPY common common
 COPY runner runner
 COPY dsvc dsvc
+COPY tables tables
 RUN --mount=type=cache,id=wasm-cargo-registry,target=/usr/local/cargo/registry \
-    touch common/src/lib.rs runner/src/main.rs dsvc/src/main.rs \
+    touch common/src/lib.rs runner/src/main.rs dsvc/src/main.rs tables/src/lib.rs tables/src/main.rs \
  && cargo auditable build --release --locked -p wasm-runner \
  && cp target/release/wasm-runner /usr/local/bin/wasm-runner
 
@@ -73,6 +76,16 @@ COPY stylesheet/package.json stylesheet/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund --loglevel=error
 COPY stylesheet ./
 RUN sh ./build.sh /opt/stylesheet.js
+
+# The functions analyzer (runner/analyzer/, README.md "Functions"): acorn,
+# from that directory's lockfile, bundled with it into one file for Javy,
+# as the stylesheet guest is. Only the bundle leaves this stage.
+FROM --platform=${BUILDPLATFORM} node:22.23.4-alpine AS analyzer-build
+WORKDIR /analyzer
+COPY runner/analyzer/package.json runner/analyzer/package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund --loglevel=error
+COPY runner/analyzer ./
+RUN sh ./build.sh /opt/analyzer.js
 
 # The engines' preludes (intl/, README.md "Intl"): localeCompare for both,
 # and for the engine with Intl FormatJS and the CLDR data of
@@ -128,6 +141,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=plugin-build /opt/plugin-build.wasm /opt/plugin-intl-build.wasm /tmp/
 COPY --from=stylesheet-build /opt/stylesheet.js /tmp/stylesheet.js
+COPY --from=analyzer-build /opt/analyzer.js /tmp/analyzer.js
 RUN set -eu; \
     case "${TARGETARCH}" in \
       amd64) javy=x86_64-linux; javy_sha=a68b122d48eb3dfc1b801d4e14c39271fde3638243d3272d206e376ac9189e39 ;; \
@@ -145,9 +159,11 @@ RUN set -eu; \
     javy init-plugin /tmp/plugin-intl-build.wasm -o /opt/wasm/plugin-intl.wasm; \
     rm /tmp/plugin-build.wasm /tmp/plugin-intl-build.wasm; \
     javy --version
-# The stylesheet guest, compiled against that same engine, as an app's module is.
+# The stylesheet guest and the functions analyzer, compiled against that same
+# engine, as an app's module is.
 RUN javy build -C dynamic=y -C plugin=/opt/wasm/plugin.wasm -C source=omitted -o /opt/wasm/stylesheet.wasm /tmp/stylesheet.js \
- && rm /tmp/stylesheet.js
+ && javy build -C dynamic=y -C plugin=/opt/wasm/plugin.wasm -C source=omitted -o /opt/wasm/analyzer.wasm /tmp/analyzer.js \
+ && rm /tmp/stylesheet.js /tmp/analyzer.js
 
 FROM ${DEBIAN_IMAGE} AS runner
 # The base image's own packages are upgraded first, as the platform's images
@@ -159,7 +175,7 @@ RUN apt-get update \
  && useradd --uid 1000 --user-group --home-dir /home/wasm --create-home --shell /usr/sbin/nologin wasm
 COPY --from=esbuild-build /out/esbuild /usr/local/bin/esbuild
 COPY --from=tools /opt/wasm/plugin.wasm /opt/wasm/plugin-intl.wasm /opt/wasm/
-COPY --from=tools /opt/wasm/stylesheet.wasm /opt/wasm/stylesheet.wasm
+COPY --from=tools /opt/wasm/stylesheet.wasm /opt/wasm/analyzer.wasm /opt/wasm/
 COPY guest /opt/wasm/guest
 COPY --from=build /usr/local/bin/wasm-runner /usr/local/bin/wasm-runner
 ENV PORT=3000 \
@@ -167,6 +183,7 @@ ENV PORT=3000 \
     WASM_PLUGIN=/opt/wasm/plugin.wasm \
     WASM_PLUGIN_INTL=/opt/wasm/plugin-intl.wasm \
     WASM_STYLESHEET=/opt/wasm/stylesheet.wasm \
+    WASM_ANALYZER=/opt/wasm/analyzer.wasm \
     WASM_ESBUILD=/usr/local/bin/esbuild \
     WASM_BUILD_DIR=/tmp
 USER 1000:1000

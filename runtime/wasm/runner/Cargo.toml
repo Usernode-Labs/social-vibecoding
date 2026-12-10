@@ -32,6 +32,8 @@ tempfile = "3"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "macros", "io-util", "sync", "time", "process", "fs"] }
 url = "2"
 wasm-common = { path = "../common" }
+# A function's input is checked by the table service's own column rules (values.rs).
+wasm-tables = { path = "../tables" }
 wasmtime = { version = "51", default-features = false, features = ["async", "cranelift", "runtime", "pooling-allocator", "parallel-compilation", "std"] }
 
 [dev-dependencies]

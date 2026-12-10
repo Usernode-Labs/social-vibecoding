@@ -305,7 +305,14 @@ impl Store {
         g.bytes -= freed;
     }
 
-    /// The app answered a write (`is_write`).
+    /// Whether the app database holds entries a write drops (`'clear'`):
+    /// what a function call's app subscribes to the data service's signals
+    /// for (watch.rs).
+    pub fn holds_clear(&self, t: &Tenant) -> bool {
+        self.inner.lock().unwrap().apps.get(t).is_some_and(|a| a.entries.values().any(|e| e.clear))
+    }
+
+    /// The app answered a write (`is_write`), or its database committed one (watch.rs).
     pub fn written(&self, t: &Tenant) {
         let mut g = self.inner.lock().unwrap();
         let Some(app) = g.apps.get_mut(t) else { return };

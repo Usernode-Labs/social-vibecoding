@@ -32,15 +32,17 @@
 //! login or password. Each deployment holds only its own pass key and secret, so a
 //! preview pass cannot even be checked by the production one.
 
-use crate::pool::{Held, Pools};
+use crate::check;
+use crate::pool::{Held, Pools, Target};
 use crate::sql::{self, TxControl};
+use crate::watch::Hub;
 use serde::Deserialize;
 use serde_json::json;
 use std::collections::HashMap;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use wasm_common::pass::{now_s, Pass, PassKey};
+use wasm_common::pass::{now_s, Pass, PassKey, Scope};
 use wasm_common::{is_production_db, is_twin_db, log};
 
 /// Which databases this data service serves (WASM_DATA_MODE).
@@ -97,6 +99,19 @@ pub struct Req {
     pub b: Option<Vec<Item>>,
     #[serde(default)]
     pub rel: bool,
+    // The new framework's (fw.rs); an old app's frames never carry them.
+    /// `tables`: a read, in a read-only transaction.
+    #[serde(default)]
+    pub ro: bool,
+    /// `fn`, `erase`: `begin`, `commit` or `rollback` on a client.
+    #[serde(default)]
+    pub tx: Option<String>,
+    /// `fn`: the function host's records, `get`, `start` or `answer`.
+    #[serde(default)]
+    pub rec: Option<String>,
+    /// A record's value.
+    #[serde(default)]
+    pub v: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -134,6 +149,11 @@ pub struct Service {
     passes: Mutex<HashMap<String, Pass>>,
     /// When each database's `_ops` was last set up and pruned.
     ops_ready: Mutex<HashMap<String, Instant>>,
+    // The new framework's (fw.rs).
+    pub checks: check::Cache,
+    pub watch: Arc<Hub>,
+    /// When each new-framework database's `_ops` was last pruned.
+    pub pruned: Mutex<HashMap<String, Instant>>,
 }
 
 fn err(e: impl std::fmt::Display) -> String {
@@ -141,12 +161,21 @@ fn err(e: impl std::fmt::Display) -> String {
 }
 
 impl Service {
-    pub fn new(key: PassKey, pools: Arc<Pools>, mode: Mode) -> Self {
-        Service { key, mode, pools, passes: Mutex::new(HashMap::new()), ops_ready: Mutex::new(HashMap::new()) }
+    pub fn new(key: PassKey, pools: Arc<Pools>, mode: Mode, watch: Arc<Hub>) -> Self {
+        Service {
+            key,
+            mode,
+            pools,
+            passes: Mutex::new(HashMap::new()),
+            ops_ready: Mutex::new(HashMap::new()),
+            checks: check::Cache::default(),
+            watch,
+            pruned: Mutex::new(HashMap::new()),
+        }
     }
 
     /// The pass's claims, remembered until it expires (a check costs ~44 µs).
-    fn check(&self, pass: &str) -> Result<Pass, String> {
+    pub fn check(&self, pass: &str) -> Result<Pass, String> {
         let now = now_s();
         if let Some(p) = self.passes.lock().unwrap().get(pass) {
             if p.exp >= now {
@@ -174,6 +203,14 @@ impl Service {
                 return json!({ "e": e, "code": "pass" }).to_string();
             }
         };
+        match pass.scope {
+            Scope::Req | Scope::Setup => {}
+            Scope::Watch => return json!({ "e": "pass refused: a watch pass is for the watch port", "code": "pass" }).to_string(),
+            _ => return self.new_framework(pass, q, held).await,
+        }
+        if self.pools.framework_of(&pass.db) == Some(true) {
+            return json!({ "e": format!("pass refused: a {} pass names an old app's database, and this one is on the new framework", pass.scope.name()), "code": "pass" }).to_string();
+        }
         let db = pass.db.clone();
         if q.rel {
             return self.release(held, (q.r, q.c)).await;
@@ -185,7 +222,7 @@ impl Service {
         let op = q.op.filter(|o| !o.is_empty() && o.len() <= 128);
         self.pools.stats.statements.fetch_add(1, Relaxed);
         let out = if q.c == 0 {
-            match self.pools.get(&db).await {
+            match self.pools.get(&Target::old(&db)).await {
                 Ok(mut h) => self.statement(&mut h, &sql, &q.p, op.as_deref(), q.seq).await,
                 Err(e) => {
                     self.pools.log_failure(&db, &e);
@@ -195,7 +232,7 @@ impl Service {
         } else {
             let h = match held.entry((q.r, q.c)) {
                 std::collections::hash_map::Entry::Occupied(o) => o.into_mut(),
-                std::collections::hash_map::Entry::Vacant(v) => match self.pools.get(&db).await {
+                std::collections::hash_map::Entry::Vacant(v) => match self.pools.get(&Target::old(&db)).await {
                     Ok(h) => v.insert(h),
                     Err(e) => {
                         self.pools.log_failure(&db, &e);
@@ -203,7 +240,7 @@ impl Service {
                     }
                 },
             };
-            if h.db() != db {
+            if h.target() != &Target::old(&db) {
                 return err("this client belongs to another database");
             }
             self.statement(h, &sql, &q.p, op.as_deref(), q.seq).await
@@ -236,7 +273,7 @@ impl Service {
     /// connection (pipelined); anything else one after another, in order.
     async fn batch(&self, db: &str, items: Vec<Item>) -> String {
         self.pools.stats.statements.fetch_add(items.len() as u64, Relaxed);
-        let mut h = match self.pools.get(db).await {
+        let mut h = match self.pools.get(&Target::old(db)).await {
             Ok(h) => h,
             Err(e) => {
                 self.pools.log_failure(db, &e);
@@ -361,7 +398,7 @@ impl Service {
         if conn.in_tx {
             // Creating it inside the app's transaction would tie it to that
             // transaction; a separate connection does it on its own.
-            let mut other = self.pools.get(&db).await?;
+            let mut other = self.pools.get(&Target::old(&db)).await?;
             create_ops(other.conn()).await?;
         } else {
             create_ops(conn).await?;
@@ -421,7 +458,7 @@ mod tests {
     use wasm_common::pass::{generate, sign, Scope};
 
     fn pass(db: &str, exp: u64) -> Pass {
-        Pass { v: 1, app: 7, ses: 0, module: "a".repeat(64), db: db.into(), user: None, scope: Scope::Req, exp, env: None }
+        Pass { v: 1, app: 7, ses: 0, module: "a".repeat(64), db: db.into(), user: None, scope: Scope::Req, exp, ..Default::default() }
     }
 
     #[test]

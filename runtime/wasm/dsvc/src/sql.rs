@@ -10,7 +10,9 @@ use futures::TryStreamExt;
 use serde_json::{json, Value};
 use tokio_postgres::error::ErrorPosition;
 use tokio_postgres::types::{IsNull, ToSql, Type};
-use tokio_postgres::SimpleQueryMessage;
+use tokio_postgres::{CancelToken, Client, NoTls, SimpleQueryMessage, Statement};
+use std::future::Future;
+use std::time::Duration;
 
 /// A parameter as text (node-pg sends every value as text too).
 #[derive(Debug)]
@@ -170,6 +172,40 @@ async fn simple(conn: &mut Conn, sql: &str) -> Result<String, tokio_postgres::Er
     }
     // Several statements: the transaction state is whatever they left; assume none open.
     Ok(values::simple_json(&names, &rows, affected, &values::command_of(sql)))
+}
+
+/// Runs a prepared statement (new framework): its result's JSON, with `cmd`
+/// as its command, and its row count.
+pub async fn execute(client: &Client, st: &Statement, params: &[Option<String>], cmd: &str) -> Result<(String, Option<u64>), tokio_postgres::Error> {
+    let args: Vec<Text> = params.iter().cloned().map(Text).collect();
+    let stream = client.query_raw(st, args.iter().map(|a| a as &(dyn ToSql + Sync))).await?;
+    futures::pin_mut!(stream);
+    let mut rows = vec![];
+    while let Some(r) = stream.try_next().await? {
+        rows.push(r);
+    }
+    let affected = stream.rows_affected();
+    Ok((values::result_json(st.columns(), &rows, affected, cmd), affected))
+}
+
+/// Awaits `fut`; past `limit` its statement is cancelled (a cancel request
+/// to the server, by the data service's own timer, B3) and the cancelled
+/// statement's error is awaited.
+pub async fn limited<T>(token: CancelToken, limit: Duration, fut: impl Future<Output = T>) -> T {
+    futures::pin_mut!(fut);
+    tokio::select! {
+        r = &mut fut => r,
+        _ = tokio::time::sleep(limit) => {
+            tokio::spawn(async move {
+                let _ = token.cancel_query(NoTls).await;
+            });
+            fut.await
+        }
+    }
+}
+
+pub fn is_stale_plan_error(e: &tokio_postgres::Error) -> bool {
+    is_stale_plan(e)
 }
 
 fn is_multi_statement(e: &tokio_postgres::Error) -> bool {

@@ -9,7 +9,8 @@
 //!                     engine}: the runtime id of the runner that made it, the
 //!                     entry, and for a made module the module it was made
 //!                     from. `abi` and `engine` are this runner's, so a runner
-//!                     from before version 2 reads it as it always did.
+//!                     from before version 2 reads it as it always did. A
+//!                     functions module (new framework) adds `framework: 2`.
 //!                     Version 1 is {abi, engine, entry}.
 //!   `usernode.files`  the project's files as written (sources, public/, data),
 //!                     as repeated (u32 LE name length, name, u32 LE size, bytes).
@@ -61,6 +62,11 @@ pub struct Meta {
     pub abi: u32,
     #[serde(default)]
     pub engine: String,
+    /// 2 for a new-framework app's functions module (bundle.rs, "Functions"):
+    /// its entry is made from its `functions/*.js`. Absent for every other
+    /// module, so theirs read as they always did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub framework: Option<u32>,
 }
 
 /// The project's files, by path relative to its root.
@@ -632,7 +638,7 @@ mod tests {
         let v1: Meta = serde_json::from_str(r#"{"abi":1,"engine":"e0","entry":"server.js"}"#).unwrap();
         assert_eq!((v1.v, v1.runtime.as_deref(), v1.from.as_deref(), v1.entry.as_str()), (None, None, None, "server.js"));
         // Version 2 as written: the runtime, the module it was made from, and the old pair.
-        let v2 = Meta { v: Some(META_VERSION), runtime: Some("0123456789abcdef".into()), entry: "app.js".into(), from: Some("f".repeat(64)), abi: ABI, engine: "e1".into() };
+        let v2 = Meta { v: Some(META_VERSION), runtime: Some("0123456789abcdef".into()), entry: "app.js".into(), from: Some("f".repeat(64)), abi: ABI, engine: "e1".into(), framework: None };
         let text = serde_json::to_string(&v2).unwrap();
         assert_eq!(text, format!(r#"{{"v":2,"runtime":"0123456789abcdef","entry":"app.js","from":"{}","abi":1,"engine":"e1"}}"#, "f".repeat(64)));
         assert_eq!(serde_json::from_str::<Meta>(&text).unwrap(), v2);
@@ -647,7 +653,7 @@ mod tests {
         let mut wasm = b"\0asm\x01\0\0\0".to_vec();
         append_section(&mut wasm, FILES_SECTION, &Files::encode(&[("f".to_string(), vec![1u8; filler])]));
         let meta = match runtime {
-            Some(r) => Meta { v: Some(2), runtime: Some(r.into()), entry: "server.js".into(), from: from.map(str::to_string), abi: ABI, engine: "e".into() },
+            Some(r) => Meta { v: Some(2), runtime: Some(r.into()), entry: "server.js".into(), from: from.map(str::to_string), abi: ABI, engine: "e".into(), framework: None },
             None => Meta { entry: "server.js".into(), abi: ABI, engine: "e".into(), ..Default::default() },
         };
         append_section(&mut wasm, META_SECTION, &serde_json::to_vec(&meta).unwrap());
@@ -741,7 +747,7 @@ mod tests {
                 }
                 let mut out = b"\0asm\x01\0\0\0".to_vec();
                 append_section(&mut out, FILES_SECTION, &Files::encode(&p.files));
-                let meta = Meta { v: Some(2), runtime: Some("r1".into()), entry: p.meta.entry, from: Some(from.into()), abi: ABI, engine: "e".into() };
+                let meta = Meta { v: Some(2), runtime: Some("r1".into()), entry: p.meta.entry, from: Some(from.into()), abi: ABI, engine: "e".into(), framework: None };
                 append_section(&mut out, META_SECTION, &serde_json::to_vec(&meta).unwrap());
                 Ok(out)
             })

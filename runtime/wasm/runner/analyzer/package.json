@@ -1,0 +1,9 @@
+{
+  "name": "wasm-functions-analyzer",
+  "private": true,
+  "description": "The functions guard (../src/analyzer.rs): a functions build read with acorn, as the platform's state guard reads code, for writes outside db.tx.",
+  "dependencies": {
+    "acorn": "8.19.0",
+    "esbuild": "0.28.2"
+  }
+}

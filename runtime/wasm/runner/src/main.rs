@@ -5,6 +5,7 @@
 //!   POST /_wasm/build   bearer WASM_RUNNER_TOKEN, a gzip tar: the module, or 422 with the reason
 //!   POST /_wasm/setup   bearer + a `setup` pass: the module's top-level code once, queries allowed
 //!   POST /_wasm/check   bearer, {mod, env}: the module made for this runtime if need be, and its start tried once with no database
+//!   POST /_homeroom/v1/f/<name>  with an `fn` pass: a new-framework app's function call (functions.rs)
 //!   anything else       with x-usernode-pass: the app's request
 //!
 //! This process never runs an app's code. It checks passes, fetches and
@@ -17,6 +18,7 @@
 //!
 //! See ../README.md for the contract and configuration.
 
+mod analyzer;
 mod bundle;
 mod calls;
 mod config;
@@ -24,6 +26,7 @@ mod cpus;
 mod data;
 mod engine;
 mod fetch;
+mod functions;
 mod identity;
 mod ipc;
 mod lane;
@@ -34,6 +37,7 @@ mod state;
 mod streams;
 mod stylesheet;
 mod warm;
+mod watch;
 mod worker;
 mod workers;
 mod wrap;
@@ -82,6 +86,14 @@ struct State {
     streams: Arc<streams::Streams>,
     /// App state between requests (state.rs, `homeroom/state`).
     store: Arc<state::Store>,
+    /// New-framework apps' declarations, by hash (functions.rs).
+    decls: functions::DeclStore,
+    /// Function calls in flight, by operation (functions.rs).
+    inflight: Arc<functions::InFlight>,
+    /// The data service's change signals for functions' `'clear'` state (watch.rs).
+    watcher: Arc<watch::Watcher>,
+    /// Reads a functions build for writes outside `db.tx` (analyzer.rs).
+    analyzer: Option<analyzer::Analyzer>,
 }
 
 /// A warm instance: the app's process that holds it, and its number there.
@@ -231,6 +243,10 @@ async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
         Some(p) => Some(stylesheet::compile(p, &engine)?),
         None => None,
     };
+    let analyzer_guest = match &cfg.analyzer {
+        Some(p) => Some(stylesheet::compile(p, &engine)?),
+        None => None,
+    };
     if cfg.jwt_public_key.is_none() {
         log::warn("USERNODE_JWT_PUBLIC_KEY is not set: every request reaches the app signed out", json!({}));
     }
@@ -286,9 +302,11 @@ async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
     let maker: Arc<dyn modules::Remake> = builder.clone();
     let modules = modules::Store::new(engine, runtime.clone(), cfg.module_url.clone(), cfg.runner_token.clone(), cfg.module_cache_bytes, Some(maker))?;
     let stylesheet = stylesheet_guest.map(|m| stylesheet::Maker::new(m, workers.clone(), cfg.stylesheet_cpu_limit, cfg.memory_bytes));
+    let analyzer = analyzer_guest.map(|m| analyzer::Analyzer::new(stylesheet::Maker::new(m, workers.clone(), analyzer::CPU, cfg.memory_bytes)));
     let started = json!({
         "stylesheet": stylesheet.as_ref().map(|m| short(m.sha()).to_string()),
         "port": port, "engine": engine_id, "runtime": runtime, "workers": cfg.workers, "test_hooks": hooks_on(cfg.test_hooks, side), "module_url": cfg.module_url.is_some(), "production": side == Side::Production,
+        "analyzer": analyzer.as_ref().map(|a| short(a.sha()).to_string()), "declarations": cfg.declarations_url.is_some(),
         "warm": cfg.warm, "warm_budget_mb": cfg.warm_budget_bytes >> 20, "state_budget_mb": cfg.state_budget_bytes >> 20, "apps_max": cfg.apps_max, "spares": cfg.spares, "locked_down": lockdown::ENFORCED, "cpus": cpus,
     });
     let warm = warm::Pool::new(warm::Config { recycle_after: cfg.warm.max(1), idle: cfg.warm_idle, max: cfg.warm_max, per_module: cfg.warm_per_module, budget: cfg.warm_budget_bytes, two_instances: cfg.warm_two_instances });
@@ -307,7 +325,13 @@ async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
         budget: cfg.state_budget_bytes,
         idle_clear: cfg.state_idle_clear,
     }));
-    let state = Arc::new(State { cfg, passes, engine_id, runtime, modules, builder, stylesheet, workers, data, fetcher, identity, rid: AtomicU64::new(rid0), runs: AtomicU64::new(0), warm, requests, streams, store });
+    let decls = functions::DeclStore::new(cfg.declarations_url.clone(), cfg.runner_token.clone());
+    let watcher = watch::Watcher::new(store.clone(), cfg.data_addr.clone(), cfg.data_watch_port);
+    let inflight = Arc::new(functions::InFlight::default());
+    let state = Arc::new(State {
+        cfg, passes, engine_id, runtime, modules, builder, stylesheet, workers, data, fetcher, identity, rid: AtomicU64::new(rid0), runs: AtomicU64::new(0), warm, requests, streams, store,
+        decls, inflight, watcher, analyzer,
+    });
     {
         let st = state.clone();
         tokio::spawn(async move {
@@ -375,6 +399,7 @@ async fn route(state: Arc<State>, req: Request<hyper::body::Incoming>, peer: Soc
                 json!({
                     "ok": ok, "engine": state.engine_id, "runtime": state.runtime, "modules": n, "failures": state.modules.failures(), "module_bytes": bytes, "warm": warm, "warm_busy": busy, "warm_mb": warm_bytes >> 20, "streams": state.streams.count(),
                     "apps": apps, "spares": spares, "requests": requests, "locked_down": lockdown::ENFORCED, "production": state.cfg.side == Side::Production,
+                    "calls_in_flight": state.inflight.len(), "watched": state.watcher.count(),
                 }),
             )
         }
@@ -382,6 +407,8 @@ async fn route(state: Arc<State>, req: Request<hyper::body::Incoming>, peer: Soc
         (&Method::POST, "/_wasm/setup") => setup(state, req).await,
         (&Method::POST, "/_wasm/check") => check(state, req).await,
         (_, p) if p.starts_with("/_wasm/") => refuse(StatusCode::NOT_FOUND, "no such runner endpoint"),
+        // A function call has an `fn` pass; an old app's own route of that name, its `req` pass.
+        (_, p) if p.starts_with(functions::PREFIX) && pass_scope(&state, &req) == Some(Scope::Fn) => function_call(state, req, peer).await,
         _ => app_request(state, req, peer).await,
     }
 }
@@ -450,6 +477,13 @@ async fn build(state: Arc<State>, req: Request<hyper::body::Incoming>) -> Res {
         Ok(n) => n,
         Err(why) => return refuse(StatusCode::UNPROCESSABLE_ENTITY, &why),
     };
+    // A new-framework app's functions (`x-wasm-framework: 2`, bundle.rs "Functions").
+    match framework_of(req.headers()) {
+        Ok(None) => {}
+        Ok(Some(declared)) if css_len.is_none() => return build_functions(state, req, declared).await,
+        Ok(Some(_)) => return refuse(StatusCode::BAD_REQUEST, "a functions build takes no stylesheet"),
+        Err(why) => return refuse(StatusCode::BAD_REQUEST, &why),
+    }
     let headers = req.headers().clone();
     let mut body = match body_of(req, MAX_SOURCE + css_len.unwrap_or(0)).await {
         Ok(b) => b,
@@ -508,6 +542,101 @@ async fn build(state: Arc<State>, req: Request<hyper::body::Incoming>) -> Res {
     }
 }
 
+/// A functions build's declared function names, from `x-wasm-framework: 2`
+/// and the declarations it carries (`x-wasm-declarations`, the normalized
+/// JSON in base64url, and `x-wasm-declarations-sha256`); None for an old
+/// app's build (no `x-wasm-framework`).
+fn framework_of(headers: &hyper::HeaderMap) -> Result<Option<Vec<String>>, String> {
+    use base64::Engine;
+    let text = |k: &str| headers.get(k).map(|v| v.to_str().map(str::trim).map_err(|_| format!("{k} is not text")));
+    match text("x-wasm-framework").transpose()? {
+        None => return Ok(None),
+        Some("2") => {}
+        Some(other) => return Err(format!("x-wasm-framework {other:?}: this runner builds framework 2 or an old app (no header)")),
+    }
+    let encoded = text("x-wasm-declarations").transpose()?.ok_or("a functions build carries its declarations (x-wasm-declarations)")?;
+    let hash = text("x-wasm-declarations-sha256").transpose()?.ok_or("a functions build carries its declarations' hash (x-wasm-declarations-sha256)")?;
+    let json = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(encoded.trim_end_matches('='))
+        .map_err(|_| "x-wasm-declarations is not base64url".to_string())?;
+    if wasm_common::sha256_hex(&json) != hash.to_ascii_lowercase() {
+        return Err("x-wasm-declarations does not match x-wasm-declarations-sha256".into());
+    }
+    let decls = functions::parse(&json)?;
+    let mut names: Vec<String> = decls.functions.into_keys().collect();
+    names.sort();
+    Ok(Some(names))
+}
+
+/// `POST /_wasm/build` with `x-wasm-framework: 2`: the functions module, or
+/// 422 with the reason; `x-wasm-warning` carries what the build warns of
+/// (writes outside `db.tx`), when it warns.
+async fn build_functions(state: Arc<State>, req: Request<hyper::body::Incoming>, declared: Vec<String>) -> Res {
+    let hooks = hooks_on(state.cfg.test_hooks, state.cfg.side);
+    let want_bundle = test_hook(req.headers(), hooks) == Some("bundle");
+    let body = match body_of(req, MAX_SOURCE).await {
+        Ok(b) => b,
+        Err(r) => return r,
+    };
+    let source_bytes = body.len();
+    match state.builder.build_functions(body, declared, &state.modules, state.analyzer.as_ref(), want_bundle).await {
+        Ok(b) => {
+            let m = &b.made;
+            log::info(
+                "built",
+                json!({
+                    "mod": b.sha, "framework": 2, "runtime": state.runtime, "ms": round(b.ms), "bytes": b.wasm.len(), "bundle_bytes": m.bundle_bytes, "inputs": m.inputs,
+                    "source_bytes": source_bytes, "intl": m.intl, "bundle_ms": round(m.times.bundle), "compile_ms": round(m.times.compile), "wrap_ms": round(m.times.wrap),
+                    "check_ms": round(b.check_ms), "warnings": b.warnings,
+                }),
+            );
+            let answer_bundle = want_bundle && b.made.bundle.is_some();
+            let mut r = Response::builder()
+                .status(StatusCode::OK)
+                .header("content-type", if answer_bundle { "text/javascript; charset=utf-8" } else { "application/wasm" })
+                .header("x-module-sha256", &b.sha)
+                .header("x-wasm-runtime", &state.runtime)
+                .header("x-build-ms", format!("{:.0}", b.ms))
+                .header("x-bundle-bytes", m.bundle_bytes.to_string())
+                .header("x-files-bytes", m.files_bytes.to_string())
+                .header("x-wasm-engine", if m.intl { "intl" } else { "base" });
+            if !b.warnings.is_empty() {
+                r = r.header("x-wasm-warning", header_text(&b.warnings.join(" | "), WARNING_MAX));
+            }
+            if let (true, Some(js)) = (answer_bundle, b.made.bundle) {
+                return r.body(full(js)).unwrap();
+            }
+            r.body(full(b.wasm)).unwrap()
+        }
+        Err(bundle::BuildError::Refused(why)) => {
+            log::info("build refused", json!({ "framework": 2, "reason": why, "source_bytes": source_bytes }));
+            reply(StatusCode::UNPROCESSABLE_ENTITY, "text/plain; charset=utf-8", refusal_text(&why))
+        }
+        Err(bundle::BuildError::Failed(why)) => {
+            log::error("build failed", json!({ "framework": 2, "error": why }));
+            refuse(StatusCode::INTERNAL_SERVER_ERROR, &why)
+        }
+    }
+}
+
+/// `x-wasm-warning` is cut to this many characters.
+const WARNING_MAX: usize = 1000;
+/// A functions build's refusal is plain text of at most this many
+/// characters: the platform shows it as the release's failure
+/// (src/framework2/functions-build.js reads 600).
+const REFUSAL_MAX: usize = 600;
+
+/// The reason a functions build was refused, as the person reads it.
+fn refusal_text(why: &str) -> String {
+    let why = why.trim();
+    if why.chars().count() <= REFUSAL_MAX {
+        return why.to_string();
+    }
+    let mut cut: String = why.chars().take(REFUSAL_MAX - 1).collect();
+    cut.push('\u{2026}');
+    cut
+}
+
 // ---------------------------------------------------------------- the app's environment
 
 /// What the app finds in process.env: the platform's names, as a container
@@ -550,9 +679,15 @@ fn pass_of(state: &State, req: &Request<hyper::body::Incoming>, scope: Scope) ->
     let side = state.cfg.side;
     let pass = check_pass(&state.passes, side, &raw, now_s())?;
     if pass.scope != scope {
-        return Err(format!("pass refused: its scope is not {}", if scope == Scope::Req { "req" } else { "setup" }));
+        return Err(format!("pass refused: its scope is not {}", scope.name()));
     }
     Ok((pass, raw, side))
+}
+
+/// The scope of the request's pass, when it checks.
+fn pass_scope(state: &State, req: &Request<hyper::body::Incoming>) -> Option<Scope> {
+    let raw = req.headers().get("x-usernode-pass").and_then(|v| v.to_str().ok())?;
+    check_pass(&state.passes, state.cfg.side, raw, now_s()).ok().map(|p| p.scope)
 }
 
 /// A pass, checked with this runner's one key. Each side's passes name only
@@ -846,6 +981,16 @@ fn valid_op(op: &str) -> bool {
 
 const HOP_BY_HOP: &[&str] = &["connection", "keep-alive", "proxy-connection", "transfer-encoding", "upgrade", "te", "trailer", "content-length"];
 const RUNNER_ONLY: &[&str] = &["x-usernode-pass", "x-usernode-op", "x-usernode-test", "x-usernode-resend"];
+/// What a function's guest tells the runner of its answer (guest/functions.js):
+/// read from the guest's reply alone, never from a request (a function's head
+/// carries no request header), and never passed on to the browser: a
+/// function's answer is built by `api_answer`, and the request path drops it too.
+const ANSWER_HEADER: &str = "x-homeroom-answer";
+
+/// Whether a guest's response header (lowercased) is passed on to the browser.
+fn to_browser(lk: &str) -> bool {
+    !HOP_BY_HOP.contains(&lk) && lk != ANSWER_HEADER
+}
 
 /// The test hook a request carries, when hooks are on (WASM_TEST_HOOKS=1)
 /// and it is not the gate's resend (`x-usernode-resend`): the runner that
@@ -1030,7 +1175,7 @@ async fn app_request(state: Arc<State>, req: Request<hyper::body::Incoming>, pee
     let mut res = Response::builder().status(status);
     for (k, v) in &r.headers {
         let lk = k.to_ascii_lowercase();
-        if HOP_BY_HOP.contains(&lk.as_str()) {
+        if !to_browser(&lk) {
             continue;
         }
         if let (Ok(n), Ok(v)) = (HeaderName::from_bytes(lk.as_bytes()), HeaderValue::from_str(v)) {
@@ -1068,6 +1213,266 @@ fn finish_warm(state: &State, warm_id: Option<u64>, done: Option<&workers::Done>
     }
 }
 
+// ---------------------------------------------------------------- function calls (new framework)
+
+/// An answer of the function API: JSON, with its status.
+fn api_answer(a: &functions::Answer) -> Res {
+    let mut r = Response::builder()
+        .status(StatusCode::from_u16(a.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR))
+        .header("content-type", "application/json; charset=utf-8")
+        .header("cache-control", "no-store");
+    if let Some(s) = a.retry_after {
+        r = r.header("retry-after", s.to_string());
+    }
+    r.body(full(a.body.clone())).unwrap()
+}
+
+fn api_refusal(e: functions::ApiError) -> Res {
+    api_answer(&functions::Answer::of_error(&e))
+}
+
+fn now_ms() -> f64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as f64).unwrap_or(0.0)
+}
+
+/// What the guest answered, as the call's answer: its JSON, with its status,
+/// and whether it is the function's own (a value or `ctx.fail`), which a
+/// repeat is answered with, or a throw, which a repeat runs again.
+fn answer_of(r: &workers::Reply) -> (functions::Answer, bool) {
+    let kind = r.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(ANSWER_HEADER)).map(|(_, v)| v.as_str());
+    if serde_json::from_slice::<serde::de::IgnoredAny>(&r.body).is_err() {
+        let e = functions::ApiError::new(500, "function_failed", "the function's answer is not JSON");
+        return (functions::Answer::of_error(&e), false);
+    }
+    let own = matches!(kind, Some("returned" | "failed"));
+    (functions::Answer { status: r.status, body: r.body.clone(), retry_after: None }, own)
+}
+
+/// `POST /_homeroom/v1/f/<name>` (B5, B6; contract, section 9): the pass's
+/// declarations say who may call the function and what its input is; the
+/// operation's records say whether it already ran. Then the function runs
+/// in a warm instance of the app, as a request does, with its `ctx`
+/// (guest/functions.js), its statements going to the data service with the
+/// `fn` pass.
+async fn function_call(state: Arc<State>, req: Request<hyper::body::Incoming>, peer: SocketAddr) -> Res {
+    use functions::{Answer, ApiError, Joined};
+    let t0 = Instant::now();
+    let (pass, raw, side) = match pass_of(&state, &req, Scope::Fn) {
+        Ok(p) => p,
+        Err(e) => return api_refusal(ApiError::bad_gateway(e)),
+    };
+    let path = req.uri().path().to_string();
+    let Some(name) = functions::name_of(&path).map(str::to_string) else {
+        return api_refusal(ApiError::not_found("no such function"));
+    };
+    if req.method() != Method::POST {
+        return api_refusal(ApiError::method_not_allowed());
+    }
+    let (Some(decl), Some(role), Some(module_sha)) = (pass.decl.clone(), pass.role, pass.module().map(str::to_string)) else {
+        return api_refusal(ApiError::bad_gateway("pass refused: a function's pass names its module, its declarations and a role"));
+    };
+    let decls = match state.decls.get(&decl).await {
+        Ok(d) => d,
+        Err(e) => return api_refusal(e),
+    };
+    let Some(f) = decls.functions.get(&name) else {
+        return api_refusal(ApiError::not_found(format!("this app has no function {name}")));
+    };
+    if let Err(e) = functions::may_call(f.call, role) {
+        return api_refusal(e);
+    }
+    let headers = req.headers().clone();
+    let body = match Limited::new(req.into_body(), functions::MAX_INPUT).collect().await {
+        Ok(b) => b.to_bytes(),
+        Err(e) if e.downcast_ref::<http_body_util::LengthLimitError>().is_some() => {
+            return api_refusal(ApiError::new(413, "too_large", format!("a function's input is at most {} MiB", functions::MAX_INPUT >> 20)));
+        }
+        Err(_) => return api_refusal(ApiError::bad_request("the body could not be read", None)),
+    };
+    let input = match functions::check_input(f, &body) {
+        Ok(v) => v,
+        Err(e) => return api_refusal(e),
+    };
+    let module = match state.modules.get(&module_sha).await {
+        Ok(m) => m,
+        Err(modules::Miss::Unavailable(why)) => return api_refusal(ApiError::unavailable(why)),
+        Err(e) => return api_refusal(ApiError::bad_gateway(e.to_string())),
+    };
+    let op = headers.get("x-usernode-op").and_then(|v| v.to_str().ok()).filter(|o| valid_op(o)).map(str::to_string);
+    let hooks = hooks_on(state.cfg.test_hooks, side);
+    let kill = kill_after_commit(&headers, hooks);
+    let log_base = json!({ "app": pass.app, "ses": pass.ses, "mod": short(&module_sha), "m": "POST", "path": path, "fn": name, "user": pass.user, "op": op.as_deref().map(short) });
+
+    // A repeat of a call running here waits for its answer; one that ran
+    // before finds its answer, or its start's time (B5).
+    let mut first: Option<functions::First> = None;
+    let mut now = now_ms();
+    if let Some(op) = &op {
+        let key: functions::Key = (pass.db.clone(), pass.user, op.clone());
+        let until = t0 + state.cfg.request_timeout;
+        while first.is_none() {
+            match state.inflight.join(key.clone()) {
+                Joined::First(f) => first = Some(f),
+                Joined::Repeat(rx) => match tokio::time::timeout(until.saturating_duration_since(Instant::now()), functions::wait(rx)).await {
+                    Ok(Some(a)) => return api_answer(&a),
+                    Ok(None) => continue,
+                    Err(_) => return api_refusal(ApiError::new(504, "timeout", "the function did not answer in time")),
+                },
+            }
+        }
+        match functions::record_get(&state.data, &pass.db, &raw, state.rid.fetch_add(1, Relaxed), op).await {
+            Err(e) => {
+                log::warn("function records unavailable", json!({ "app": pass.app, "ses": pass.ses, "fn": name, "reason": e }));
+                return api_refusal(ApiError::unavailable("the call could not be checked against an earlier attempt; try again"));
+            }
+            Ok(recs) => {
+                if let Some(a) = recs.answer.as_ref().and_then(Answer::from_record) {
+                    let a = Arc::new(a);
+                    if let Some(f) = first.take() {
+                        f.finish(a.clone());
+                    }
+                    return api_answer(&a);
+                }
+                if let Some(n) = recs.start.as_ref().and_then(|s| s.get("now")).and_then(Value::as_f64) {
+                    now = n;
+                }
+            }
+        }
+    }
+
+    let worker = match state.workers.for_tenant(&tenant_of(&pass)).await {
+        Ok(w) => w,
+        Err(r) => {
+            let (status, why) = refusal(&r);
+            log::warn("function call refused", json!({ "app": pass.app, "ses": pass.ses, "fn": name, "reason": why }));
+            return api_refusal(if status == StatusCode::SERVICE_UNAVAILABLE { ApiError::unavailable(why) } else { ApiError::bad_gateway(why) });
+        }
+    };
+    worker.ensure(&module);
+    let mut warm_id: Option<u64> = None;
+    if state.cfg.warm > 0 {
+        let key = warm::Key::new(&module_sha, pass.app, &pass.db, &pass.env);
+        match state.warm.take(&key, Instant::now()) {
+            warm::Take::Warm(id, h) if Arc::ptr_eq(&h.worker, &worker) && !h.worker.is_gone() => warm_id = Some(id),
+            warm::Take::Warm(id, h) => {
+                state.warm.remove(id);
+                h.retire();
+            }
+            warm::Take::New(id, evicted) => {
+                for h in evicted {
+                    h.retire();
+                }
+                state.warm.attach(id, WarmHandle { worker: worker.clone(), inst: id });
+                warm_id = Some(id);
+            }
+            warm::Take::Fresh => {}
+        }
+    }
+
+    // The person's own token, when the call carries one for them: what the
+    // AI proxy bills (`ctx.ai`). Never anyone else's.
+    let tok = headers
+        .get("x-usernode-token")
+        .and_then(|v| v.to_str().ok())
+        .filter(|t| state.identity.check_request(t, pass.app).and_then(|c| c.get("id").cloned()).is_some_and(|id| id.as_i64().or_else(|| id.as_str().and_then(|s| s.parse().ok())) == pass.user))
+        .map(str::to_string);
+    let ai_url = pass.env.as_ref().and_then(|e| e.get("USERNODE_LLM_PROXY_URL")).map(|u| format!("{}/v1/messages", u.trim_end_matches('/')));
+    let ip = headers
+        .get("x-forwarded-for")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(',').next())
+        .map(|s| s.trim().to_string())
+        .unwrap_or_else(|| peer.ip().to_string());
+    let user = pass.user.map(|id| json!({ "id": id, "username": pass.username }));
+    let head = json!({
+        "m": "POST", "u": path, "h": [], "ip": ip, "env": app_env(&state, &pass, side), "warm": warm_id.is_some(),
+        "fn": { "name": name, "user": user, "role": role.name(), "now": now, "tok": tok },
+    });
+    let mut calls = Box::new(calls::Calls::new(
+        raw.clone(),
+        pass.db.clone(),
+        state.rid.fetch_add(1, Relaxed),
+        None,
+        state.data.clone(),
+        state.fetcher.clone(),
+        state.identity.clone(),
+        module.files.clone(),
+        t0 + state.cfg.request_timeout,
+    ));
+    calls.kill_after_commit = kill;
+    calls.function = Some(calls::FnRun { op: op.clone(), now, ai_url, ..Default::default() });
+    let tenant = (pass.app, pass.db.clone());
+    let space = state::Space { tenant: tenant.clone(), module: Arc::from(module_sha.as_str()) };
+    state.store.touch(&space, Instant::now());
+    calls.state = Some(calls::StateCtx { store: state.store.clone(), space, user: pass.user.map(|u| u.to_string()) });
+    let id = state.runs.fetch_add(1, Relaxed) + 1;
+    let run = json!({ "mod": module.sha, "cpu_ms": state.cfg.cpu_limit.as_millis() as u64, "memory": state.cfg.memory_bytes, "warm": warm_id, "test": null });
+    let input = serde_json::to_vec(&input).unwrap_or_default();
+    let (reply_rx, done_rx) = worker.start(id, &run, &request_frame(&head, &input), Some(calls), module.files.clone());
+
+    let left = || (t0 + state.cfg.request_timeout).saturating_duration_since(Instant::now());
+    let reply = match tokio::time::timeout(left(), reply_rx).await {
+        Ok(Ok(r)) => Some(r),
+        Ok(Err(_)) => None,
+        Err(_) => {
+            worker.cancel(id);
+            if let Some(id) = warm_id {
+                if let Some(gone) = state.warm.remove(id) {
+                    gone.retire();
+                }
+            }
+            log::warn("function timed out", json!({ "app": pass.app, "ses": pass.ses, "fn": name, "worker": worker.seq }));
+            return api_refusal(ApiError::new(504, "timeout", "the function did not answer in time"));
+        }
+    };
+    // Its end, for what its calls kept (a function does no work after its answer).
+    let done = match tokio::time::timeout(left().max(Duration::from_secs(1)), done_rx).await {
+        Ok(Ok(d)) => Some(d),
+        Ok(Err(_)) => None,
+        Err(_) => {
+            worker.cancel(id);
+            None
+        }
+    };
+    let ran = done.as_ref().and_then(|d| d.calls.as_ref()).and_then(|c| c.function.clone());
+    let (answer, keep) = match (&reply, &ran) {
+        (_, Some(r)) if r.diverged => (Answer::of_error(&ApiError::new(409, "retry_diverged", "this retry took another path than the first attempt, so it was stopped; nothing more was written")), false),
+        (_, Some(r)) if r.start_failed.is_some() => (Answer::of_error(&ApiError::unavailable("the call could not be recorded; try again")), false),
+        (Some(r), _) => answer_of(r),
+        (None, _) => {
+            let why = done.as_ref().and_then(|d| d.ended.error.clone()).unwrap_or_else(|| "the function finished without answering".into());
+            (Answer::of_error(&ApiError::new(500, "function_failed", why)), false)
+        }
+    };
+    let started = ran.as_ref().is_some_and(|r| r.started);
+    // A call that began writing keeps its answer: a repeat gets it without running (B5).
+    let answer = match (&op, keep && started) {
+        (Some(op), true) => match functions::record_put(&state.data, &pass.db, &raw, state.rid.fetch_add(1, Relaxed), op, "answer", &answer.record()).await {
+            Ok(kept) => Answer::from_record(&kept).unwrap_or(answer),
+            Err(e) => {
+                log::warn("function answer not recorded", json!({ "app": pass.app, "ses": pass.ses, "fn": name, "reason": e }));
+                answer
+            }
+        },
+        _ => answer,
+    };
+    let answer = Arc::new(answer);
+    if let Some(f) = first.take() {
+        f.finish(answer.clone());
+    }
+    // Function state (B7): a write drops the app's `'clear'` entries now, and
+    // the database's signals keep doing so for writes made elsewhere.
+    if started {
+        state.store.written(&tenant);
+    }
+    state.watcher.hold(&tenant, &raw, pass.exp);
+    if let Some(d) = &done {
+        state.requests.record(log_base, t0.elapsed().as_secs_f64() * 1e3, Some(answer.status), d, warm_id);
+    }
+    finish_warm(&state, warm_id, done.as_ref());
+    api_answer(&answer)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1082,6 +1487,36 @@ mod tests {
         assert!(h.starts_with("failed; tailwind.config.js did not bundle: x"), "{h}");
         assert_eq!(h.len(), "failed; ".len() + 300);
         assert_eq!(stylesheet_header(&Outcome::None("no build script".into())), "none; no build script");
+    }
+
+    /// `x-homeroom-answer` is the guest's word to the runner: read from its
+    /// reply only, and never sent on to a browser, by either path.
+    #[test]
+    fn the_guests_answer_header_never_reaches_a_browser() {
+        let reply = |kind: &str| workers::Reply { status: 500, headers: vec![("X-Homeroom-Answer".into(), kind.into())], body: Bytes::from_static(b"{\"error\":{}}") };
+        assert!(answer_of(&reply("returned")).1, "a value is kept for a repeat");
+        assert!(answer_of(&reply("failed")).1, "so is ctx.fail");
+        assert!(!answer_of(&reply("threw")).1, "a throw runs again");
+        let none = workers::Reply { status: 200, headers: vec![], body: Bytes::from_static(b"{}") };
+        assert!(!answer_of(&none).1, "no word from the guest: not kept");
+        // The function path builds its answer: these three headers and no other.
+        let res = api_answer(&functions::Answer { status: 200, body: Bytes::from_static(b"{}"), retry_after: Some(3) });
+        let mut names: Vec<&str> = res.headers().keys().map(|k| k.as_str()).collect();
+        names.sort_unstable();
+        assert_eq!(names, vec!["cache-control", "content-type", "retry-after"]);
+        // The request path passes the guest's headers on, but not this one.
+        assert!(!to_browser("x-homeroom-answer"));
+        assert!(!to_browser("transfer-encoding"));
+        assert!(to_browser("x-app-header") && to_browser("content-type"));
+    }
+
+    #[test]
+    fn a_functions_refusal_is_plain_text_of_600_characters_at_most() {
+        assert_eq!(refusal_text("  functions/a.js has no declaration \n"), "functions/a.js has no declaration");
+        let long = "é".repeat(700);
+        let t = refusal_text(&long);
+        assert_eq!(t.chars().count(), 600);
+        assert!(t.ends_with('\u{2026}'));
     }
 
     #[test]
@@ -1153,7 +1588,7 @@ mod tests {
         let previews = PassKey::from_base64(&STANDARD.encode(&preview_pub)).unwrap();
         let prod = PassKey::from_base64(&STANDARD.encode(&prod_pub)).unwrap();
         let now = 1_800_000_000;
-        let pass = |db: &str| Pass { v: 1, app: 7, ses: 0, module: "a".repeat(64), db: db.into(), user: None, scope: Scope::Req, exp: now + 60, env: None };
+        let pass = |db: &str| Pass { v: 1, app: 7, ses: 0, module: "a".repeat(64), db: db.into(), user: None, scope: Scope::Req, exp: now + 60, env: None, ..Default::default() };
         let twin = "app_grocery_staging_s1_abcdef_w";
 
         let p = check_pass(&previews, Side::Preview, &sign(&preview_pk8, &pass(twin)).unwrap(), now).unwrap();
