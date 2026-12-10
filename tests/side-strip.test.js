@@ -552,8 +552,15 @@ test('every rule in the block is keyed on the strip, but the off switch', () => 
 });
 
 test('the content stops at the strip; the tabs and the back stand in it', () => {
-  assert.match(block, /html\[data-side-strip="right"\] body \{\s*padding-right: var\(--platform-strip-w, 0px\);/);
-  assert.match(block, /html\[data-side-strip="left"\] body \{\s*padding-left: var\(--platform-strip-w, 0px\);/);
+  // The body pads what the page keeps clear of (`--platform-page-pad-*`): the
+  // strip's width on a phone, and from 768px nothing at the page's end, where
+  // the page runs under the opened Duo's tray (THE PAGE'S SIDES AND THE TRAY).
+  assert.match(block, /html\[data-side-strip="right"\] body \{\s*padding-right: var\(--platform-page-pad-right\);/);
+  assert.match(block, /html\[data-side-strip="left"\] body \{\s*padding-left: var\(--platform-page-pad-left\);/);
+  assert.match(APP_CSS, /\nbody \{\n  --platform-page-pad-left: var\(--platform-float-left\);\n  --platform-page-pad-right: var\(--platform-float-right\);/,
+    'the float box\'s sides, the strip\'s width included, unless said otherwise');
+  assert.match(APP_CSS, /@media \(min-width: 768px\) \{\n  html:not\(\[dir="rtl"\]\)\[data-side-strip="right"\] body \{\n    --platform-page-pad-right: 0px;\n    --platform-tray-right: var\(--platform-strip-w, 0px\);\n  \}\n  html\[dir="rtl"\]\[data-side-strip="left"\] body \{\n    --platform-page-pad-left: 0px;\n    --platform-tray-left: var\(--platform-strip-w, 0px\);/,
+    'from 768px the column at the page\'s end is the tray: the page runs under it; the menu\'s side keeps its padding');
   assert.match(block, /html\[data-side-strip\] #platform-tabs \{[^}]*flex-direction: column;[^}]*\}/);
   // The column is drawn only where the bar is: never over a running app or
   // the signed-out shell (`hidden`), never with the keyboard up.
@@ -575,7 +582,9 @@ test('the content stops at the strip; the tabs and the back stand in it', () => 
 });
 
 test('the header runs across the strip; its controls stay beside it', () => {
-  assert.match(block, /html\[data-side-strip="right"\] #platform-header \{\s*margin-right: calc\(-1 \* var\(--platform-strip-w, 0px\)\);\s*padding-right: calc\(1rem \+ var\(--platform-strip-w, 0px\)\);/);
+  // It reaches into whatever the body pads (all of the strip on a phone,
+  // none of it at the page's end from 768px) and its controls clear the strip.
+  assert.match(block, /html\[data-side-strip="right"\] #platform-header \{\s*margin-right: calc\(-1 \* var\(--platform-page-pad-right\)\);\s*padding-right: calc\(1rem \+ var\(--platform-strip-w, 0px\)\);/);
 });
 
 // 6666: the bell's sheet is fixed like the header, so its ground spans the
@@ -839,30 +848,32 @@ test('the top band block is keyed on the band, and only on a phone with an inset
     .filter((sel) => sel && !sel.startsWith('@media') && !sel.startsWith('@supports'));
   assert.ok(selectors.length >= 2, 'the height and the bars');
   for (const sel of selectors) {
-    assert.match(sel, /html\[data-top-band/, `${sel} applies only with the band`);
+    assert.match(sel, /html(?::root)?\[data-top-band/, `${sel} applies only with the band`);
   }
   assert.match(bandBlock, /@media \(max-width: 767px\) \{\s*@supports \(padding: env\(safe-area-inset-top\)\) \{/,
     'phones only, and only where a top inset exists');
 });
 
 test('the top band gives the header the band and its foot to the screens below', () => {
-  assert.match(bandBlock, /html\[data-top-band\] \{\s*--platform-header-h: max\(0px, calc\(3\.25rem - var\(--platform-band-h\)\)\);/,
-    'the height below loses what the band now covers');
-  const bars = bandBlock.match(/html\[data-top-band\] :is\(#platform-header, #landing-header\)\.un-safe-top-extend,[^{]*\{([^}]*)\}/);
-  assert.ok(bars, 'one rule lays both bars into the band');
-  assert.match(bars[0], /html\[data-top-band\]\[data-community-tint\] body:has\(#app-view:not\(\.hidden\)\) #platform-header\.un-safe-top-extend/,
-    'and repeats the community tint\'s app-view rule so it outranks it');
-  // The row sits on the clock's line, the digits' middle 34px above the
-  // band's foot: pinned to the top it sat about 25px above that line, and
-  // centred in the band about 7px above it.
-  assert.match(bars[1], /padding-top: max\(0\.5rem, calc\(var\(--platform-band-h\) - 3rem\)\) !important;/,
-    'the inset leaves the padding; the band less row and foot over the row, the 8px pad the floor');
-  assert.match(bars[1], /padding-bottom: 1\.25rem;/,
-    'a 20px foot under the row, and the bar\'s foot meets the band\'s foot');
-  assert.doesNotMatch(bars[1], /align-items: flex-start;/, 'the row is on the clock\'s line, not pinned to the band\'s top');
+  // 10 Dec 2026 (the opened Duo): the bar is the phone's own 48px bar at the
+  // top of the band, beside the clock's pill, not as tall as the band. What
+  // the bar adds to the safe inset is the bar less the band, so the two
+  // together are the bar's 48px under the bar and every screen below it.
+  assert.match(bandBlock, /html:root\[data-top-band\] \{\s*--platform-header-h: calc\(3rem - var\(--platform-band-h\)\);/,
+    'the height below is the bar\'s, the band beside it');
+  const bars = bandBlock.match(/html:root\[data-top-band\] body:has\(:is\(#platform-header, #landing-header\)\) :is\(#platform-header#platform-header, #landing-header#landing-header\)\.un-safe-top-extend \{([^}]*)\}/);
+  assert.ok(bars, 'one rule lays both bars into the band, over the phone bar\'s doubled ids');
+  assert.match(bars[1], /padding-top: 10px !important;/, 'the inset leaves the padding: the row is 10px under the top');
+  assert.match(bars[1], /padding-bottom: 10px;/, 'and 10px over the bar\'s foot, as on any phone');
   // The unfolded Duo's clock and Wi-Fi ring sit in a pill about 130px wide
   // (x 540 to 669 on the simulator); at 84px the account chevron sat under it.
-  assert.match(bars[1], /padding-right: calc\(0\.5rem \+ 130px\);/, 'the right group clears the clock and Wi-Fi pill');
+  assert.match(bars[1], /padding-right: calc\(10px \+ var\(--platform-tray-right, 0px\)\);/, 'the right group clears the clock and Wi-Fi pill');
+  assert.match(APP_CSS, /@media \(max-width: 767px\) \{[^}]*html\[data-top-band\] body \{ --platform-tray-right: 130px; \}/, 'the pill is 130px wide');
+  assert.match(bandBlock, /html:root\[data-top-band\]:not\(\[data-community-tint\]\):not\(\[data-app-tone\]\) body:has\(> #platform-tabs:not\(\.hidden\):not\(\.platform-tabs-route-hidden\)\):not\(:has\(#admin-screen:not\(\.hidden\)\)\) #platform-header \{\s*min-height: 56px;/,
+    'H\'s phone bar is 56px from the screen\'s top beside the band, not under it');
+  // What stays put under the bar at the trailing edge clears the pill too.
+  assert.match(bandBlock, /html:root\[data-top-band\] \.messages-layout\.messages-drawer > \.messages-thread-pane > \.messages-thread-header \{\s*inset-inline-end: calc\(12px \+ var\(--platform-tray-end, 0px\)\);/);
+  assert.match(bandBlock, /html:root\[data-top-band\] \.rf-bar \{ padding-inline-end: calc\(16px \+ var\(--platform-tray-end, 0px\)\); \}/);
 });
 
 // ── app.css: THE SIDE CORNER (6072) ─────────────────────────────────────

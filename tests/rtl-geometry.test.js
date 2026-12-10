@@ -145,13 +145,19 @@ test('a sideways scroller reads scrollLeft as a distance: it is negative in Arab
 });
 
 test('hardware insets follow the side the shell stands on in Arabic', () => {
-  assert.match(CSS, /--platform-usable-left: calc\(var\(--platform-float-left\) \+ var\(--platform-rail-w, 0px\) \* \(1 \+ var\(--rtl-sign\)\) \/ 2\);/,
+  // The page's box starts where the body's padding does (`--platform-page-pad-*`,
+  // the float box's sides less the opened Duo's tray at the page's end).
+  assert.match(CSS, /--platform-usable-left: calc\(var\(--platform-page-pad-left\) \+ var\(--platform-rail-w, 0px\) \* \(1 \+ var\(--rtl-sign\)\) \/ 2\);/,
     'the rail comes off the left of the page\'s box only where it stands there');
-  assert.match(CSS, /--platform-usable-right: calc\(var\(--platform-float-right\) \+ var\(--platform-rail-w, 0px\) \* \(1 - var\(--rtl-sign\)\) \/ 2\);/,
+  assert.match(CSS, /--platform-usable-right: calc\(var\(--platform-page-pad-right\) \+ var\(--platform-rail-w, 0px\) \* \(1 - var\(--rtl-sign\)\) \/ 2\);/,
     'and off the right in Arabic');
+  // The page's END is the side it runs under the tray from 768px, the menu's
+  // side keeps its padding: in Arabic the end is the left.
+  assert.match(CSS, /html\[dir="rtl"\]\[data-side-strip="left"\] body \{\n    --platform-page-pad-left: 0px;\n    --platform-tray-left: var\(--platform-strip-w, 0px\);/,
+    'in Arabic the page runs under a column on the left, the end');
   assert.match(CSS, /html\[dir="rtl"\]:not\(\[data-side-strip\]\):not\(\[data-side-corner\]\) \.platform-tabs \{\s+width: calc\(var\(--platform-rail-full\) \+ var\(--platform-notch-right\)\);/,
     'the sidebar clears the island on its own side');
-  assert.match(CSS, /html\[dir="rtl"\]\[data-side-strip="left"\] body:has\(#ai-screen:not\(\.hidden\)\) \{ --ai-edge: var\(--platform-strip-w, 0px\); \}/,
+  assert.match(CSS, /html\[dir="rtl"\]\[data-side-strip="left"\] body:has\(#ai-screen:not\(\.hidden\)\) \{ --ai-edge: var\(--platform-page-pad-left\); --ai-head-edge: var\(--platform-strip-w, 0px\); \}/,
     'Main stands on the left, so that is its edge');
 });
 

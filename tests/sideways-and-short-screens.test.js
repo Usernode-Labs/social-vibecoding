@@ -25,13 +25,19 @@ test('a notch on either side is kept clear, from 768px, unless it is the Duo\'s 
   assert.ok(at > 0);
   assert.equal(CSS.lastIndexOf('@media (min-width: 768px) {', at), CSS.lastIndexOf('@media', at), 'inside the wide layout');
   const rule = CSS.slice(at, CSS.indexOf('\n  }', at));
-  assert.match(rule, /padding-left: var\(--platform-notch-left\);\n    padding-right: var\(--platform-notch-right\);/, 'the body pads, as it does for the column');
+  // The body pads what the page keeps clear of: the whole notch at its start,
+  // and at its end only what both sides share, so an iPhone's island (59px
+  // each side) is kept clear as before and the opened Duo's one-sided tray is
+  // run under (THE PAGE'S SIDES AND THE TRAY, 10 Dec 2026).
+  assert.match(rule, /padding-left: var\(--platform-page-pad-left\);\n    padding-right: var\(--platform-page-pad-right\);/, 'the body pads, as it does for the column');
+  assert.match(CSS, /html:not\(\[dir="rtl"\]\):not\(\[data-side-strip\]\):not\(\[data-side-corner\]\) body \{\n    --platform-page-pad-right: min\(var\(--platform-notch-left\), var\(--platform-notch-right\)\);\n    --platform-tray-right: calc\(var\(--platform-notch-right\) - min\(var\(--platform-notch-left\), var\(--platform-notch-right\)\)\);/,
+    'a two-sided notch keeps its padding; a one-sided one is the tray');
   // The header spans the screen and pads its controls, as it does for the column.
-  assert.match(CSS, /html:not\(\[data-side-strip\]\):not\(\[data-side-corner\]\) #platform-header \{\n    margin-left: calc\(-1 \* var\(--platform-notch-left\)\);\n    margin-right: calc\(-1 \* var\(--platform-notch-right\)\);\n    padding-left: calc\(1rem \+ var\(--platform-notch-left\)\);\n    padding-right: calc\(1rem \+ var\(--platform-notch-right\)\);/);
+  assert.match(CSS, /html:not\(\[data-side-strip\]\):not\(\[data-side-corner\]\) #platform-header \{\n    margin-left: calc\(-1 \* var\(--platform-page-pad-left\)\);\n    margin-right: calc\(-1 \* var\(--platform-page-pad-right\)\);\n    padding-left: calc\(1rem \+ var\(--platform-notch-left\)\);\n    padding-right: calc\(1rem \+ var\(--platform-notch-right\)\);/);
   // The sidebar's ground runs under the island; its rows start after it.
   assert.match(CSS, /html:not\(\[data-side-strip\]\):not\(\[data-side-corner\]\) \.platform-tabs \{\n    width: calc\(var\(--platform-rail-full\) \+ var\(--platform-notch-left\)\);\n    padding-left: calc\(6px \+ var\(--platform-notch-left\)\);/);
   // On the right it is the bot tab's edge, and the chat keeps clear of it.
-  assert.match(CSS, /html:not\(\[data-side-strip\]\):not\(\[data-side-corner\]\) body:has\(#ai-screen:not\(\.hidden\)\) \{\n  --ai-edge: var\(--platform-notch-right, 0px\);/);
+  assert.match(CSS, /html:not\(\[data-side-strip\]\):not\(\[data-side-corner\]\) body:has\(#ai-screen:not\(\.hidden\)\) \{\n  --ai-edge: var\(--platform-page-pad-right\);\n  --ai-head-edge: var\(--platform-notch-right, 0px\);/);
 });
 
 test('the sidebar scrolls when it is taller than the screen, with You and the cog together', () => {
