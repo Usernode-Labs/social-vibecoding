@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 import { CheckIcon } from '@/components/ui/icons';
 import { IconTile } from '@/components/ui/icon-tile';
@@ -12,13 +12,17 @@ import { releaseSentence } from '../../lib/release-eta';
 import { useReleaseNow } from '../../lib/use-release-now';
 
 import * as api from './api';
+import { ActivityLink } from './bot-activity';
+import { TrackPictures, useTrackOf } from './bot-track';
+import { askedPlain } from './plain-text';
+import { useThreadCards } from './thread-cards';
 import { afterYesWords, countOf, waitingWords, type AfterYes } from './approval-words';
 import { approvedHere, ensureBotActivity, loadBotActivity, noteApprovedHere, useBotActivity } from './bot-activity-store';
 import { NudgeButton, NudgeSaid, useNudge, type Nudge } from './bot-nudge';
 import { botMeta } from './bot-question';
 import { quoteInComposer } from './store';
 import type {
-  ConversationMessage, HomeroomBotAction, HomeroomBotGoesLive, HomeroomBotWaits, HomeroomBotMeta, HomeroomBotReady, HomeroomBotReadyNow,
+  BotTrack, ConversationMessage, HomeroomBotAction, HomeroomBotGoesLive, HomeroomBotWaits, HomeroomBotMeta, HomeroomBotReady, HomeroomBotReadyNow,
 } from './types';
 import { dayNumber, inZone } from '../../lib/time-zone';
 
@@ -116,7 +120,7 @@ export function readyTitle(meta: HomeroomBotMeta): string {
 }
 
 /** Pure: words compared loosely, so a title that only repeats what they asked is said once. */
-const same = (a: string, b: string) => a.trim().toLowerCase().replace(/[\s.!?]+$/, '') === b.trim().toLowerCase().replace(/[\s.!?]+$/, '');
+const same = (a: string, b: string) => a.trim().toLowerCase().replace(/[\s.!?…]+$/, '') === b.trim().toLowerCase().replace(/[\s.!?…]+$/, '');
 
 /**
  * Pure (#3870): what the change is, under the title: its own title (the
@@ -131,14 +135,40 @@ export function changeLine(meta: HomeroomBotMeta): string | null {
   const n = Number(meta.issueNumber);
   const numbered = Number.isInteger(n) && n > 0;
   const what = (meta.changeTitle || meta.issueTitle || '').trim();
+  const asked = askedPlain(meta.askedText);
   if (numbered) {
-    return what && !(meta.askedText && same(what, meta.askedText))
+    return what && !(asked && same(what, asked))
       ? translate('messages:bot.ready.change.request', { number: String(n), title: what })
       : translate('messages:bot.ready.change.requestUntitled', { number: String(n) });
   }
   if (!what) return null;
-  if (meta.askedText && same(what, meta.askedText)) return null;
+  if (asked && same(what, asked)) return null;
   return what;
+}
+
+/**
+ * Pure (10 Dec 2026, pinned bar, plain card): the links a ready card carries
+ * when it is the one card of its change in a private thread, in place of the
+ * card that followed the change there (./earlier-cards.tsx folds that one):
+ * the change, and its request. From the request's track when the viewer's
+ * bot work has it, as that card drew them (./bot-track.tsx trackLinks), else
+ * from what the card itself knows.
+ */
+export function readyLinks(
+  meta: Pick<HomeroomBotMeta, 'appSlug' | 'issueNumber' | 'firstVersion' | 'sessionId'>,
+  actions: HomeroomBotAction[] = [],
+  track: Pick<BotTrack, 'links' | 'issueNumber'> | null = null,
+): Array<{ key: 'change' | 'request'; href: string; label: string }> {
+  const out: Array<{ key: 'change' | 'request'; href: string; label: string }> = [];
+  const change = track?.links?.proposal || changeLink(meta as HomeroomBotMeta, actions);
+  if (change) out.push({ key: 'change', href: change, label: translate('messages:bot.track.link.change') });
+  const n = Number(track?.issueNumber || meta.issueNumber);
+  const request = track?.links?.request
+    || (meta.appSlug && Number.isInteger(n) && n > 0 && !meta.firstVersion ? `#app/${encodeURIComponent(meta.appSlug)}/dev/issues/${n}` : null);
+  if (request && Number.isInteger(n) && n > 0) {
+    out.push({ key: 'request', href: request, label: translate('messages:bot.track.link.request', { number: String(n) }) });
+  }
+  return out;
 }
 
 /**
@@ -429,6 +459,14 @@ export interface ReadyCardViewProps {
   sessionId?: number | null;
   /** 4 Dec 2026: the nudge of the people it still waits on (./bot-nudge.tsx); none, no button. */
   nudge?: Nudge | null;
+  /**
+   * 10 Dec 2026 (pinned bar, plain card): as the one card of its change in a
+   * private thread, the before and after pictures and the links (readyLinks)
+   * of the card that followed the change there. With links, the line under
+   * the title stays words: "The change" says where it goes.
+   */
+  pictures?: ReactNode;
+  links?: ReactNode[];
 }
 
 /**
@@ -475,7 +513,7 @@ export function readyMoving(state: ReadyCardState, next: HomeroomBotGoesLive | n
 /** One card, from its message and its state: pure, so a test can draw every state. */
 export function ReadyCardView({
   meta, state, actions, fresh = null, error = null, busy = false, onPress, goesLive = null, now, locale,
-  sessionId = null, nudge = null,
+  sessionId = null, nudge = null, pictures = null, links = [],
 }: ReadyCardViewProps) {
   const t = useMessages('messages');
   const canApprove = actions.some((action) => action.type === 'vote');
@@ -486,7 +524,8 @@ export function ReadyCardView({
   const broken = state === 'open' ? brokenLine(meta.ready) : null;
   const offPlan = state === 'open' ? offPlanLine(meta.ready) : null;
   const what = changeLine(meta);
-  const changeUrl = what ? changeLink(meta, actions) : null;
+  const changeUrl = what && !links.length ? changeLink(meta, actions) : null;
+  const asked = askedPlain(meta.askedText);
   // A merge of Homeroom itself counts down to the platform's next release.
   const release = state === 'going_live' ? fresh?.release || null : null;
   const tick = useReleaseNow(release);
@@ -526,12 +565,14 @@ export function ReadyCardView({
               {changeUrl ? <a href={changeUrl} className="underline underline-offset-2 hover:text-zinc-700 dark:hover:text-zinc-200" data-bot-ready-change-link="">{what}</a> : what}
             </p>
           ) : null}
-          {meta.askedText ? <p className="line-clamp-2 text-[0.8125rem] leading-[1.125rem] text-zinc-500 dark:text-zinc-400">{t('messages:bot.ready.youAsked', { request: meta.askedText })}</p> : null}
+          {asked ? <p className="line-clamp-2 text-[0.8125rem] leading-[1.125rem] text-zinc-500 dark:text-zinc-400" data-bot-ready-asked="">{t('messages:bot.ready.youAsked', { request: asked })}</p> : null}
           {offPlan ? <p className="text-[0.8125rem] leading-[1.125rem] text-red-700 dark:text-red-400" data-bot-ready-off-plan="">{offPlan}</p> : null}
           {broken ? <p className="text-[0.8125rem] leading-[1.125rem] text-red-700 dark:text-red-400" data-bot-ready-broken="">{broken}</p> : null}
           {waiting ? <p className="text-[0.8125rem] leading-[1.125rem] text-zinc-500 dark:text-zinc-400" data-bot-ready-waiting="">{waiting}</p> : null}
         </div>
       </div>
+      {pictures}
+      {links.length ? <div className="flex flex-wrap gap-2" data-bot-ready-links="">{links}</div> : null}
       {others && others.yes !== null && others.needed !== null ? (
         <p className="bot-ready-count" data-bot-ready-count="">{t('messages:ready.approvals', { yes: others.yes, count: others.needed })}</p>
       ) : null}
@@ -601,6 +642,12 @@ export function BotReadyCard({ message, conversationId }: { message: Conversatio
     || (meta?.actions || []).find((action) => (action.type === 'preview' || action.type === 'vote') && typeof action.sessionId === 'number')?.sessionId
     || null;
   const nudge = useNudge(changeId);
+  // 10 Dec 2026 (pinned bar, plain card): the one card of its change in a
+  // private thread carries the pictures and links of the card that followed it.
+  const thread = useThreadCards();
+  const n = Number(meta?.issueNumber);
+  const track = useTrackOf(thread.oneCard && meta?.appSlug && Number.isInteger(n) && n > 0 && !meta.firstVersion
+    ? { appSlug: meta.appSlug, appName: meta.appName, issueNumber: n, firstVersion: false } : null);
   if (!meta?.ready) return null;
   const all = meta.actions || [];
   // #5483: a Yes cast here is kept for the page's lifetime, at the version it
@@ -657,10 +704,17 @@ export function BotReadyCard({ message, conversationId }: { message: Conversatio
     }
   }
 
+  const one = thread.oneCard && !meta.firstVersion;
+  const shots = one && meta.appSlug && (track?.proposalId || changeId)
+    ? { appSlug: meta.appSlug, proposalId: track?.proposalId || changeId, sessionId: track?.sessionId || changeId } : null;
+  const links = one ? readyLinks(meta, all, track).map((link) => (
+    <ActivityLink key={link.key} href={link.href}>{link.label}</ActivityLink>
+  )) : [];
   return (
     <ReadyCardView
       meta={meta} state={state} actions={actions} fresh={fresh} error={error} busy={busy} goesLive={goesLive || kept?.goesLive || null}
       sessionId={changeId} nudge={changeId ? nudge : null}
+      pictures={shots ? <TrackPictures track={shots} /> : null} links={links}
       onPress={(action) => { void press(action); }}
     />
   );

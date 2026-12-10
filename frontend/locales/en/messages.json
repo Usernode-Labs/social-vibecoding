@@ -7155,25 +7155,9 @@
     "text": "Show fewer",
     "description": "Button beside the summary line in the head of a private thread with Homeroom bot, once every change is listed: goes back to listing the first three."
   },
-  "threadChanges.card.at.plan": {
-    "text": "Plan · step 2 of 5",
-    "description": "A private thread with Homeroom bot (the platform's builder bot, a name), the thread's own page. Each change going in the thread has a small card where its part of the thread begins, with its title, its project, whose turn it is and five short bars for its steps (Ask, Plan, Build, Vote, Live). Scrolled past, the card stays under the thread's title as a row. The line beside the bars: the change is at its Plan step, the second of the five."
-  },
-  "threadChanges.card.at.build": {
-    "text": "Build · step 3 of 5",
-    "description": "A private thread with Homeroom bot (the platform's builder bot, a name), the thread's own page. Each change going in the thread has a small card where its part of the thread begins, with its title, its project, whose turn it is and five short bars for its steps (Ask, Plan, Build, Vote, Live). Scrolled past, the card stays under the thread's title as a row. The line beside the bars: the change is at its Build step, the third of the five."
-  },
-  "threadChanges.card.at.vote": {
-    "text": "Vote · step 4 of 5",
-    "description": "A private thread with Homeroom bot (the platform's builder bot, a name), the thread's own page. Each change going in the thread has a small card where its part of the thread begins, with its title, its project, whose turn it is and five short bars for its steps (Ask, Plan, Build, Vote, Live). Scrolled past, the card stays under the thread's title as a row. The line beside the bars: the change is at its Vote step, the fourth of the five."
-  },
-  "threadChanges.card.at.live": {
-    "text": "Live · step 5 of 5",
-    "description": "A private thread with Homeroom bot (the platform's builder bot, a name), the thread's own page. Each change going in the thread has a small card where its part of the thread begins, with its title, its project, whose turn it is and five short bars for its steps (Ask, Plan, Build, Vote, Live). Scrolled past, the card stays under the thread's title as a row. The line beside the bars: the change is at its last step, Live, the fifth of the five."
-  },
   "threadChanges.card.jump": {
     "text": "Go to where this change began in the thread",
-    "description": "A private thread with Homeroom bot (the platform's builder bot, a name), the thread's own page. Each change going in the thread has a small card where its part of the thread begins, with its title, its project, whose turn it is and five short bars for its steps (Ask, Plan, Build, Vote, Live). Scrolled past, the card stays under the thread's title as a row. Screen-reader text of the row held under the thread's title: tapping it scrolls the thread back to the change's card."
+    "description": "A private thread with Homeroom bot (the platform's builder bot, a name), the thread's own page. Each change going in the thread has a card where its part of the thread begins: its title, whose turn it is and its five steps with their names (Ask, Plan, Build, Vote, Live), then its project and a link to its public thread. Scrolled past, the card's top stays under the thread's title as a bar. Screen-reader text of the bar held under the thread's title: tapping it scrolls the thread back to the change's card."
   },
   "threadChanges.building.title": {
     "text": "Homeroom bot is building it",
@@ -7262,6 +7246,14 @@
   "threadChanges.earlier.built": {
     "text": "Built",
     "description": "In a private thread with Homeroom bot, an earlier card about a change is folded to one short line once a newer card about the same change follows it; a tap opens the card again. This line stands for an earlier card that said the change was built and ready to try."
+  },
+  "threadChanges.earlier.filed": {
+    "text": "Request filed",
+    "description": "In a private thread with Homeroom bot, an earlier card about a change is folded to one short line once a newer card about the same change follows it; a tap opens the card again. This line stands for the card that was posted when the person's request was filed from the thread, and that followed the request's progress until a newer card (such as the one saying the change is ready to try) took its place."
+  },
+  "threadChanges.earlier.followed": {
+    "text": "Progress so far",
+    "description": "In a private thread with Homeroom bot, an earlier card about a change is folded to one short line once a newer card about the same change follows it; a tap opens the card again. This line stands for an earlier card that followed the request's progress (planning, building, checks), now replaced by a newer card about the same change."
   },
   "planOffer.heading": {
     "text": "Here is what I would build",

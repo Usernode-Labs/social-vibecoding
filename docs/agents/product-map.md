@@ -93,6 +93,18 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   (`private-thread-bar.tsx` `serverThreadName`), never by their first
   words. A first version's plan and activity cards are replies of its
   thread, which reads them as the stream they were (`planLayout`).
+  **A change going in a private thread says where it stands in one place,
+  its bar (10 Dec 2026, "pinned bar, plain card";
+  `messages/thread-change-cards.tsx`):** a card where the change's part of
+  the thread begins (its title, whose turn it is, and Ask · Plan · Build ·
+  Vote · Live by name, then its project and Open public thread), whose top
+  is held under the thread's head while that part is read; with another
+  held under it, a row folds to one line, and a tap goes back to the card.
+  The bot's cards in the thread draw no step bar of their own, and its
+  earlier cards about one request fold into the newest
+  (`messages/earlier-cards.tsx`), so at the vote the ready card, carrying
+  the plan's before and after and its links, is the one card
+  (`messages/thread-cards.ts`). Do not draw the steps a second time there.
   A new chat has no address of its own (it is the bare tab's), and a link
   runs the router twice, on popstate and then hashchange: `door.ts`
   `askBotClose` drops the second pass of a link to `#homeroom-bot/new…`

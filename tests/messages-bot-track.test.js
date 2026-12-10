@@ -642,3 +642,37 @@ test('the slots page is a page under the Workshop: its address and its way back'
   assert.match(src, /useEffect\(\(\) => \{\s*if \(!slug\) return undefined;/, 'it reads in an effect, never on the first render');
   assert.equal(message('project:page.title.bot'), 'Homeroom bot\'s slots');
 });
+
+// 10 Dec 2026 (pinned bar, plain card): in a private thread whose bar says
+// where each change stands (Ask, Plan, Build, Vote, Live), a card draws no
+// step bar of its own: its Plan, Build, Checks, Vote, Live said the same thing
+// a second time in other words. Everywhere else it is drawn as it was.
+test('in a thread whose bar says the steps, the follow-along cards draw no step bar of their own', () => {
+  const { TrackCard } = loadTsx(TRACK);
+  const vote = track({ work: at('up_for_vote'), step: 'vote', links: links({ proposal: '#app/plant-pal/dev/s/88' }) });
+  const card = (props) => renderToHtml(createElement(TrackCard, { track: vote, title: 'Dark mode', now: NOW, ...props }));
+  assert.match(card({}), /data-bot-track-bar="up_for_vote"/, 'its own bar everywhere else (a request\'s page)');
+  assert.doesNotMatch(card({ bar: false }), /data-bot-track-bar|data-bot-track-step/, 'none in the thread');
+  assert.match(card({ bar: false }), /data-bot-activity-eyebrow=""/, 'the rest of the card is as it was');
+
+  const { LiveTrackCard } = loadTsx('frontend/src/features/messages/bot-live-card.tsx');
+  const building = track({ work: at('building'), step: 'build' });
+  assert.match(renderToHtml(createElement(LiveTrackCard, { track: building, title: 'Dark mode' })), /data-bot-track-bar="building"/);
+  assert.doesNotMatch(renderToHtml(createElement(LiveTrackCard, { track: building, title: 'Dark mode', bar: false })), /data-bot-track-bar/);
+
+  const { BotActivityCardView } = loadTsx('frontend/src/features/messages/bot-activity.tsx');
+  const meta = { kind: 'activity', appSlug: 'plant-pal', appName: 'Plant Pal', issueNumber: 12, issueTitle: 'Dark mode' };
+  const working = { state: 'working', step: 3, of: 5, stepName: 'Building', startedAt: ago(5), links: {} };
+  const stepped = renderToHtml(createElement(BotActivityCardView, { meta, card: working, now: NOW }));
+  assert.match(stepped, /3\/5/, 'its ring says its step everywhere else');
+  const plainCard = renderToHtml(createElement(BotActivityCardView, { meta, card: working, now: NOW, steps: false }));
+  assert.doesNotMatch(plainCard, /3\/5|3 of 5/, 'no step of its own in the thread');
+
+  // Each card reads the thread from one context, which the thread's pane provides.
+  const { threadCardsOf, NO_THREAD_CARDS } = loadTsx('frontend/src/features/messages/thread-cards.ts');
+  assert.equal(threadCardsOf(false, false), NO_THREAD_CARDS);
+  assert.equal(threadCardsOf(true, true), threadCardsOf(true, true), 'one kept value per answer: nothing redraws for nothing');
+  for (const file of ['bot-track.tsx', 'bot-live-card.tsx', 'bot-activity.tsx', 'bot-ready.tsx']) {
+    assert.match(read(`frontend/src/features/messages/${file}`), /useThreadCards\(\)/, `${file} reads the thread`);
+  }
+});

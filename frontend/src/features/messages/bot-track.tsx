@@ -16,6 +16,8 @@ import { STAGE_LOOK, STAGES, type KnownWhy } from '../../lib/work-stages';
 import { BotActivityCard, ActivityLink, spanText } from './bot-activity';
 import { requestKey } from './bot-request';
 import { useBotWork } from './bot-work';
+import { askedPlain } from './plain-text';
+import { useThreadCards } from './thread-cards';
 import type { BotFiledNext, BotTrack, BotTrackStep, ConversationMessage, HomeroomBotWork } from './types';
 import { inZone } from '../../lib/time-zone';
 
@@ -499,7 +501,7 @@ export function PendingSide() {
  * and after. Read once, in an effect, only where a card asks for them (a
  * thread's card and a request's page, never a list).
  */
-export function TrackPictures({ track }: { track: BotTrack }) {
+export function TrackPictures({ track }: { track: Pick<BotTrack, 'appSlug' | 'proposalId' | 'sessionId'> }) {
   const t = useMessages('messages');
   const [shots, setShots] = useState<ShotPair | null>(null);
   const [planHtml, setPlanHtml] = useState<string | null>(null);
@@ -585,6 +587,13 @@ export interface TrackCardProps {
   pictures?: boolean;
   /** 8 Dec 2026 (#7527): a quiet line at its foot, for the card a filing made (FiledCardLine above). */
   foot?: ReactNode;
+  /**
+   * 10 Dec 2026 (pinned bar, plain card): false in a private thread whose bar
+   * already says where the change stands (./thread-cards.ts): no five-step
+   * bar of its own, whose steps (Plan, Build, Checks, Vote, Live) were not
+   * the thread's.
+   */
+  bar?: boolean;
   /** For a test: the moment its clock counts to. */
   now?: Date;
 }
@@ -595,7 +604,7 @@ export interface TrackCardProps {
  * The card in a request's thread (the only place there that says where it
  * is), and the same card on the request's page.
  */
-export function TrackCard({ track, title, project = null, links = [], pictures = false, foot = null, now }: TrackCardProps) {
+export function TrackCard({ track, title, project = null, links = [], pictures = false, foot = null, bar = true, now }: TrackCardProps) {
   const t = useMessages('messages');
   const ticking = useNow(!now && ticks(track));
   const at = now || ticking;
@@ -622,7 +631,7 @@ export function TrackCard({ track, title, project = null, links = [], pictures =
           <p className="text-[0.8125rem] leading-[1.125rem] text-zinc-500 dark:text-zinc-400" data-bot-activity-status="" role="status">{facts}</p>
         </div>
       </div>
-      <TrackBar track={track} labels />
+      {bar ? <TrackBar track={track} labels /> : null}
       {pictures ? <TrackPictures track={track} /> : null}
       {links.length ? <div className="flex flex-wrap gap-2">{links}</div> : null}
       {foot}
@@ -690,6 +699,8 @@ export function openSlots(slug: string): void {
  */
 export function BotCardOrTrack({ message, words = null }: { message: ConversationMessage; words?: ReactNode }) {
   useMessages('messages');
+  // 10 Dec 2026: in a private thread whose bar says the steps, the card does not.
+  const thread = useThreadCards();
   const meta = message.metadata?.homeroomBot || null;
   const track = useTrackOf(meta ? { appSlug: meta.appSlug, appName: meta.appName, issueNumber: meta.issueNumber, firstVersion: meta.firstVersion === true } : null);
   // 8 Dec 2026 (#7527): a request filed from its private thread says so on
@@ -708,17 +719,20 @@ export function BotCardOrTrack({ message, words = null }: { message: Conversatio
     )
     : null;
   if (!meta || !track || (track.rootId && track.rootId !== message.id)) return <BotActivityCard message={message} words={words} foot={filed} />;
-  const title = meta.askedText
-    ? translate('messages:bot.activity.youAsked', { request: meta.askedText })
+  // 10 Dec 2026: their words, plainly, however the request's body was written.
+  const asked = askedPlain(meta.askedText);
+  const title = asked
+    ? translate('messages:bot.activity.youAsked', { request: asked })
     : track.title || track.appName;
   return (
     <TrackCard
       track={track}
       title={title}
-      project={meta.askedText ? (meta.appName || meta.appSlug || null) : null}
+      project={asked ? (meta.appName || meta.appSlug || null) : null}
       links={trackLinks(track)}
       pictures
       foot={filed}
+      bar={!thread.steps}
     />
   );
 }
