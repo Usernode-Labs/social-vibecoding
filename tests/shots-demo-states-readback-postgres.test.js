@@ -53,7 +53,8 @@ function installedOnce(copies) {
       const pool = copies.base.pool;
       const ids = Object.fromEntries((await pool.query(
         `SELECT username, id FROM users WHERE username IN
-           ('usernode-capture', 'usernode-capture-admin', 'usernode-shots-full-admin', 'staging-demo-general-lin')`))
+           ('usernode-capture', 'usernode-capture-admin', 'usernode-shots-full-admin', 'staging-demo-general-lin',
+            'staging-demo-general-ada')`))
         .rows.map((row) => [row.username, Number(row.id)]));
       return { result, pool, ids, member: ids['usernode-capture'] };
     })();
@@ -832,6 +833,56 @@ test('Your work and change progress read back', { timeout: 180000 }, async (t) =
   const waiting = (await workState.forRequests(pool, demoStates.IDS.botWaitingApp,
     [demoStates.IDS.botWaitingRequest])).get(Number(demoStates.IDS.botWaitingRequest));
   assert.deepEqual([waiting.stage, waiting.why], ['waiting_for_you', 'decide'],
+    'its look handed it back to a person to decide');
+
+  // 10 Dec 2026 (#7642): a request a teammate filed that Homeroom bot handed
+  // back to them, on a project of somebody else's the member is in. Its
+  // author is that teammate (so the row names them), its look found their
+  // decision owed, and its note is the last word in its discussion.
+  assert.ok(result.installed.some((state) => state.id === 'shots-demo-member-person-request-waiting-v1'));
+  const ada = ids['staging-demo-general-ada'];
+  const { rows: [personWaiting] } = await pool.query(
+    `SELECT r.created_by, u.username, r.author_login, a.name AS app_name,
+            a.created_by AS app_owner,
+            (SELECT COUNT(*)::int FROM app_collaborators c
+              WHERE c.app_id = a.id AND c.user_id = $3) AS member_in
+       FROM requests r JOIN users u ON u.id = r.created_by JOIN apps a ON a.id = r.app_id
+      WHERE r.app_id = $1 AND r.number = $2`,
+    [demoStates.IDS.personWaitingApp, demoStates.IDS.personWaitingRequest, member]
+  );
+  assert.deepEqual([personWaiting.username, personWaiting.author_login,
+    personWaiting.app_name, Number(personWaiting.app_owner), personWaiting.member_in],
+  ['staging-demo-general-ada', 'staging-demo-general-ada', '[shots fixture] Garden swap',
+    ids['staging-demo-general-lin'], 1], 'the teammate filed it, and the row names her');
+  assert.equal(Number(personWaiting.created_by), ada);
+  const { rows: [personRequester] } = await pool.query(
+    `SELECT user_id FROM homeroom_bot_requesters WHERE app_id = $1 AND issue_number = $2`,
+    [demoStates.IDS.personWaitingApp, demoStates.IDS.personWaitingRequest]
+  );
+  assert.equal(Number(personRequester.user_id), ada, 'the requester is the teammate, not the bot');
+  const { rows: [personLook] } = await pool.query(
+    `SELECT mode, verdict, determined FROM homeroom_bot_runs
+      WHERE app_id = $1 AND issue_number = $2 ORDER BY id DESC LIMIT 1`,
+    [demoStates.IDS.personWaitingApp, demoStates.IDS.personWaitingRequest]
+  );
+  assert.deepEqual([personLook.mode, personLook.verdict, personLook.determined], ['live', 'person', true]);
+  const { rows: [personNote] } = await pool.query(
+    `SELECT p.kind, m.user_id, m.thread_type, m.thread_ref, m.content,
+            (SELECT COUNT(*)::int FROM chat_messages later
+              WHERE later.app_id = m.app_id AND later.thread_type = 'issue' AND later.thread_ref = m.thread_ref
+                AND later.id > m.id) AS later
+       FROM homeroom_bot_posts p JOIN chat_messages m ON m.id = p.thread_message_id
+      WHERE p.app_id = $1 AND p.issue_number = $2 ORDER BY p.id DESC LIMIT 1`,
+    [demoStates.IDS.personWaitingApp, demoStates.IDS.personWaitingRequest]
+  );
+  assert.deepEqual([personNote.kind, personNote.thread_type, Number(personNote.thread_ref), personNote.later],
+    ['person', 'issue', demoStates.IDS.personWaitingRequest, 0]);
+  assert.notEqual(Number(personNote.user_id), ada, 'the note is the bot\'s, not a reply by the teammate');
+  await workState.ensure(pool, [{ appId: demoStates.IDS.personWaitingApp,
+    issueNumber: demoStates.IDS.personWaitingRequest }]);
+  const personOwed = (await workState.forRequests(pool, demoStates.IDS.personWaitingApp,
+    [demoStates.IDS.personWaitingRequest])).get(Number(demoStates.IDS.personWaitingRequest));
+  assert.deepEqual([personOwed.stage, personOwed.why], ['waiting_for_you', 'decide'],
     'its look handed it back to a person to decide');
 });
 
