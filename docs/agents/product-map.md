@@ -128,14 +128,17 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   (`home_community_pins`, `services/home-pins.js`, `/api/me/home-pins`: a
   tile opens the hub), then **Joined** (the ones you are in and have not
   pinned; Edit lets each be pinned), New community, which starts a project,
-  and Communities to join. Above Pinned, **All communities** is two of
-  the task lists' cards shut, as doors (`features/communities/all-cards.tsx`,
-  `ListCard` with `href`; side by side from 768px, stacked on a phone):
-  **Needs you**, which opens `#needs` and counts what that page lists (its
-  feed, `readNeedsFeed`, the decisions owed to you), and **All workshop
-  threads**, which opens `#homeroom-bot` and counts what its cards hold, by
-  the page's own reads and rules (`features/ai/tally.ts` `threadsTally`:
-  need you, running, waiting, done this week). The two Needs you numbers
+  and Communities to join. Above Pinned, **All communities** is two links
+  drawn as one card twice (`features/communities/all-cards.tsx`,
+  `summary-card.tsx` `SummaryCard`, 10 Dec 2026; side by side from 768px,
+  stacked on a phone): its number, its name over one grey line of what the
+  number is made of, a bar of those parts, a chevron. **Needs you**, in the
+  accent, opens `#needs` and counts what that page lists (its feed,
+  `readNeedsFeed`, the decisions owed to you: votes, answers to Homeroom
+  bot's questions), and **All workshop threads**, in ink, opens
+  `#homeroom-bot` and counts what its cards hold, by the page's own reads
+  and rules (`features/ai/tally.ts` `threadsTally`: need you, running,
+  waiting, done this week). The two Needs you numbers
   can differ: the page's own Needs you also holds your work nobody started,
   plans and replies. The two pins are separate acts
   and neither joins: you may pin what you have not joined. Joining pins the
