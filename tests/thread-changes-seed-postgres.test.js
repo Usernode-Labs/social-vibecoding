@@ -118,9 +118,11 @@ test('the thread changes seed, against the full schema', { timeout: 120000 }, as
   // the member's own vote, with the plan card, the card that followed it and
   // the ready card; verified shots and passing checks on its head, so a fresh
   // derive keeps it up for a vote.
-  const { seedStagingThreadAtVote } = require('../src/db/migrate');
-  await seedStagingThreadAtVote(pool);
-  await seedStagingThreadAtVote(pool);
+  const { seedStagingThreadAtVote, seedStagingThreadAtVoteShots } = require('../src/db/migrate');
+  for (let boot = 0; boot < 2; boot += 1) {
+    await seedStagingThreadAtVote(pool);
+    await seedStagingThreadAtVoteShots(pool);
+  }
   const { rows: voteRoots } = await pool.query(
     `SELECT root_message_id FROM private_threads WHERE title = 'Staging demo: one change up for your vote'`);
   assert.equal(voteRoots.length, 1, 'one thread, and a second boot adds nothing');
@@ -138,8 +140,10 @@ test('the thread changes seed, against the full schema', { timeout: 120000 }, as
   const { rows: stages } = await pool.query(
     `SELECT item_kind, stage FROM work_states WHERE (item_kind = 'request' AND item_ref = 9137) OR (item_kind = 'change' AND item_ref = 999999949) ORDER BY item_kind`);
   assert.deepEqual(stages.map((r) => [r.item_kind, r.stage]), [['change', 'up_for_vote'], ['request', 'up_for_vote']], 'derived again from its facts, still up for a vote');
-  const { rows: [shots] } = await pool.query('SELECT shots_state, check_state FROM chat_sessions WHERE id = 999999949');
+  const { rows: [shots] } = await pool.query('SELECT shots_state, check_state, reviewed_head_sha, checks_commit_sha FROM chat_sessions WHERE id = 999999949');
   assert.deepEqual([shots.shots_state, shots.check_state], ['verified', 'passing']);
+  assert.equal(shots.reviewed_head_sha, null, 'no reviewed head: nothing pins a preview the copy cannot build');
+  assert.equal(shots.checks_commit_sha, '8'.repeat(40), 'its checks and its shots are on one head');
   assert.equal((await pool.query("SELECT COUNT(*)::int AS n FROM shot_artifacts WHERE run_id = $1", [`${999999949}`.padEnd(32, 'a')])).rows[0].n, 2, 'a before and an after');
 
   // A copy without the hold's table (the before side of the shots) keeps the thread.
