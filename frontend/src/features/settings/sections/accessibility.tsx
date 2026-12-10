@@ -20,16 +20,22 @@
  *    Reading storage during render would mismatch the prerendered document.
  *  - Text size is a slider of five stops (#6510), a native range input in
  *    the accent, as the photo crop's zoom is. No new colours.
+ *  - The page opens on a Preview (#6510): a sample row drawn with the
+ *    shell's own row and tag, so the attributes the head module writes on
+ *    <html> restyle it with everything else. It sets nothing.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { SectionHeading } from '@/components/ui/field';
+import { GroupedList, ListRow } from '@/components/ui/grouped-list';
+import { StateTag } from '@/components/ui/state-tag';
 import { Switch } from '@/components/ui/switch';
 
 import { onPreviewsPref, previewsOn, setPreviewsOn } from '../../../lib/card-previews';
 import { useMessages } from '../../../lib/i18n/react';
 import { useIsomorphicLayoutEffect, useWindowEvent } from '../../../lib/legacy-dom';
+import { onReducedMotionChange, reducedMotion } from '../../../lib/reduced-motion';
 
 // The slider's five stops, smallest first, and what each stores: Normal
 // removes the key; the others store their name. `large` and `larger` are the
@@ -130,6 +136,77 @@ function TextSizeControl() {
       >
         {value}
       </span>
+    </div>
+  );
+}
+
+/**
+ * The Preview (#6510): one sample row, the shell's own `ListRow` with a
+ * `StateTag` under way, so the choices below show on something before you
+ * leave the page. It draws with no setting of its own: the text size, the
+ * contrast and the motion attributes on <html> restyle it as they restyle
+ * the rest of Homeroom, and the tag's turning mark is the one reduce motion
+ * already stills. The sample is for the eye only (aria-hidden, nothing to
+ * press); the line under it says in words what it shows, for everyone.
+ *
+ * The first render has no line, as the prerender ships it; the settings are
+ * read in an effect and re-read on Display.onChange, on every entry into
+ * this section, and when the device's own reduce motion changes.
+ */
+type PreviewState = { percent: number; contrast: boolean; still: boolean };
+
+function PreviewCard() {
+  const t = useMessages('settings');
+  const [state, setState] = useState<PreviewState | null>(null);
+
+  const sync = useCallback(() => {
+    const size = window.Display?.getTextSize?.();
+    setState({
+      percent: Math.round(SIZE_PERCENT[TEXT_SIZES.includes(size as TextSize) ? (size as TextSize) : 'normal']),
+      contrast: !!window.Display?.getContrast?.(),
+      still: reducedMotion(),
+    });
+  }, []);
+
+  useIsomorphicLayoutEffect(() => {
+    sync();
+    window.Display?.onChange?.(sync);
+    return onReducedMotionChange(sync);
+  }, [sync]);
+
+  useWindowEvent('usernode:settings-section', sync);
+
+  return (
+    <div id="settings-accessibility-preview" className="mb-6 pb-6 border-b border-zinc-200 dark:border-zinc-800">
+      <SectionHeading title={t('settings:accessibility.preview.title')}>
+        {t('settings:accessibility.preview.intro')}
+      </SectionHeading>
+      <GroupedList className="mx-0" aria-hidden="true">
+        <ListRow
+          chevron={false}
+          inset="none"
+          title={t('settings:accessibility.preview.sampleTitle')}
+          subtitle={t('settings:accessibility.preview.sampleText')}
+          trailing={<StateTag state="working">{t('settings:accessibility.preview.sampleTag')}</StateTag>}
+        />
+      </GroupedList>
+      <p
+        id="settings-accessibility-preview-summary"
+        aria-live="polite"
+        className="text-xs text-zinc-500 dark:text-zinc-500 mt-3 leading-relaxed"
+      >
+        {state
+          ? [
+              t('settings:accessibility.preview.summary.size', { percent: state.percent }),
+              t(state.contrast
+                ? 'settings:accessibility.preview.summary.contrastOn'
+                : 'settings:accessibility.preview.summary.contrastOff'),
+              t(state.still
+                ? 'settings:accessibility.preview.summary.motionReduced'
+                : 'settings:accessibility.preview.summary.motionPlays'),
+            ].join(' ')
+          : null}
+      </p>
     </div>
   );
 }
@@ -285,6 +362,7 @@ export function AccessibilitySection() {
   return (
     <div data-settings-section="accessibility" className="hidden">
       <div id="settings-accessibility-section">
+        <PreviewCard />
         <SectionHeading title={t('settings:accessibility.textSize.title')}>
           {t('settings:accessibility.textSize.intro')}
         </SectionHeading>

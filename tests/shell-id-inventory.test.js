@@ -1419,6 +1419,11 @@ const ADDED_IDS = {
   'settings-timezone-section': '#6479: the Time zone block under #settings-language-section.',
   'settings-timezone': '#6479: the Time zone select. settings.js fills and saves it (POST /api/me/timezone); dapp.json\'s language check selects on it.',
   'settings-timezone-status': '#6479: the Saved / failed line under the Time zone select.',
+  // Request #6510: Settings › Accessibility opens on a Preview
+  // (features/settings/sections/accessibility.tsx PreviewCard). Its line ships
+  // empty; the settings are read after mount.
+  'settings-accessibility-preview': '#6510: the Preview part above Text size, a sample row drawn with the shell\'s own row and tag.',
+  'settings-accessibility-preview-summary': '#6510: the line under the Preview that says its text size, contrast and motion in words (aria-live).',
 };
 
 test('the shell still carries every id in the frozen baseline', () => {
