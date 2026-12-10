@@ -67,7 +67,9 @@ function inMedia(node) {
 function rules(selector, media) {
   const out = [];
   root.walkRules((r) => {
-    if (r.selector !== selector) return;
+    // A rule may draw All workshop threads' list too (its `#ai-screen` twin,
+    // app.css ALL WORKSHOP THREADS IS THE WORKSHOP): one selector of its list.
+    if (r.selector !== selector && !postcss.list.comma(r.selector).includes(selector)) return;
     const m = inMedia(r);
     if (media === undefined || (media === null ? m === null : m && m.includes(media))) out.push(r);
   });

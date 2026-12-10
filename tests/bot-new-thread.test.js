@@ -64,20 +64,17 @@ test('New chat is the Homeroom bot tab\'s labelled button, at the end of its hea
   const html = renderToHtml(createElement(NewChatButton, { onOpen() {} }));
   assert.match(html, /^<button type="button" title="New chat" data-bot-new-thread="" data-ai-new-chat="" class="rounded-full bg-violet-600 [^"]*"><svg/, 'the page\'s one filled button, in the accent');
   assert.match(html, /<svg[^>]*aria-hidden="true"[^>]*>[\s\S]*<\/svg><span>New chat<\/span><\/button>$/, 'a plus, then its words');
-  // 24 Nov 2026 (the three bands): the page hands it to the list's head
-  // card, which draws it at the end of the line with the Homeroom mark and
-  // the counts; the search field is the line under it.
+  // 10 Dec 2026 (one Workshop shell): the page hands it to the list's head,
+  // the Workshop's pane, as the Workshop's full-width line, after the
+  // picker's pill and before the search (../dev-board/list/list-pane.tsx).
   const ai = read('frontend/src/features/ai/index.tsx');
-  assert.match(ai, /newChat=\{<NewChatButton onOpen=\{openNewChat\} \/>\}/);
+  assert.match(ai, /newChat=\{<NewChatLine onOpen=\{openNewChat\} \/>\}/);
   const lists = read('frontend/src/features/ai/lists.tsx');
-  const hero = lists.slice(lists.indexOf('data-ai-hero=""'), lists.indexOf('</section>', lists.indexOf('data-ai-hero=""')));
-  assert.match(hero, /\n\s+\{newChat\}\n\s+$/, 'in the Homeroom bot tab\'s head, at the end of its line');
+  assert.match(lists, /<AllProjectsSwitch face=\{face\} \/>\s*\{newChat\}\s*<div className="dev-ws-tools" data-ai-tools="">/, 'in the head\'s line, before the search');
   assert.doesNotMatch(read('frontend/src/features/messages/index.tsx'), /NewThreadButton/);
   assert.doesNotMatch(read(NEW_THREAD), /NewThreadButton/);
-  // Where the list is narrow (under 520px of it), the disc alone, and the
-  // words stay its name (app.css, by the list's own width).
-  const css = read('public/css/app.css');
-  assert.match(css, /:is\(#ai-screen, #dev-board-list\) \[data-ai-hero\] \[data-ai-new-chat\] \{ padding-inline: 14px 16px; \}\n@container ai-list \(max-width: 519\.98px\) \{\n  :is\(#ai-screen, #dev-board-list\) \[data-ai-hero\] \[data-ai-new-chat\] \{ padding-inline: 0; \}\n  :is\(#ai-screen, #dev-board-list\) \[data-ai-hero\] \[data-ai-new-chat\] > span \{\n    position: absolute; width: 1px; height: 1px;/);
+  // Its look is the Workshop's line, the button and its words at any width.
+  assert.match(read('frontend/src/features/dev-board/list/list-pane.tsx'), /<span className="dev-ws-newchat" data-ws-new-chat="">\s*<NewChatButton onOpen=\{onOpen\} \/>\s*<\/span>/);
 });
 
 test('New chat opens set to a project: the one chip picked, else the project last left, else Any project; a page in the column is carried', () => {
@@ -89,9 +86,14 @@ test('New chat opens set to a project: the one chip picked, else the project las
   // Chat's box (#6212).
   assert.match(fn, /const route = column\?\.at === 'page' \? column\.route : null;/);
   assert.match(fn, /if \(about\) return \{ project: about\.appSlug, builder: 'homeroom', object: about \};/);
-  assert.match(ai, /const openNewChat = \(\) => \{\n\s+const preset = newChatPreset\(\);\n\s+if \(!botId \|\| !\(wide \|\| phone\)\) \{ go\(botNewAddress\(\{ project: preset\.project \}\)\); return; \}\n\s+openBlank\(\);\n\s+startNewThread\(botId, preset\);\n\s+\};/);
+  // 10 Dec 2026 (one Workshop shell): it opens in the Workshop's column,
+  // beside the list from 1180px and over it below; before the chat is known
+  // (a cold load) the address asks for it.
+  assert.match(ai, /const startChat = \(preset: NewThreadPreset\) => \{\n\s+if \(!botId\) \{ go\(botNewAddress\(\{ project: preset\.project \}\)\); return; \}\n\s+sidePanel\(\)\?\.close\?\.\(\);\n\s+setAt\(null\);\n\s+startNewThread\(botId, preset\);\n\s+if \(!sideWide\) setChatOver\(true\);\n\s+\};\n\s+const openNewChat = \(\) => startChat\(newChatPreset\(\)\);/);
   // An address that names no project takes the page's own; one that names it keeps it.
-  assert.match(ai, /const own = named\.project \? null : newChatPreset\(\);\n\s+openBlank\(\);\n\s+startNewThread\(botId, own \? \{ \.\.\.own, builder: named\.builder \} : named\);/);
+  assert.match(ai, /const own = named\.project \? null : newChatPreset\(\);\n\s+startChat\(own \? \{ \.\.\.own, builder: named\.builder \} : named\);/);
+  // The column's resting New chat opens set the same way.
+  assert.match(ai, /preset=\{restingPreset\}/);
   // The panel takes what it was opened set to, again when it is already open.
   const { mod, calls } = load();
   mod.startNewThread(7, { project: 'run-club', builder: 'homeroom' });
@@ -149,9 +151,12 @@ test('docked beside the bot tab\'s lists, New chat is the column\'s resting stat
   assert.doesNotMatch(head[1], /<button/, 'nothing to press in the head while the list is there');
   assert.match(head[1], new RegExp(escapeRe(message('messages:newThread.title'))));
   assert.match(head[1], new RegExp(escapeRe(message('messages:newThread.sub'))));
-  // Only the bot tab's docked column provides it.
+  // Only the Workshop's column provides it, and All workshop threads mounts
+  // that same column (10 Dec 2026).
   const ai = read('frontend/src/features/ai/index.tsx');
-  assert.equal((ai.match(/<NewThreadDocked\.Provider value>/g) || []).length, 1);
+  assert.doesNotMatch(ai, /<NewThreadDocked\.Provider value>/);
+  assert.match(ai, /<BesideChat\b/);
+  assert.equal((read('frontend/src/features/dev-board/list/beside-chat.tsx').match(/<NewThreadDocked\.Provider value>/g) || []).length, 1);
   // The look: no sheet round it, a title card, and one card under it for the
   // starts, the choosers and the box, laid in the pane's grid (no offset).
   const css = read('public/css/app.css');
@@ -460,20 +465,14 @@ test('a new chat set to a project the person is not in still names it on its chi
   assert.match(chip, /const info = slug \? st\.info\[slug\] \|\| null : null;/, 'the chip reads that store');
 });
 
-test('New chat is a title card and then one card at every width; on a phone the bar says the tab\'s name (26 Nov 2026)', () => {
+test('New chat is a title card and then one card at every width; on a phone it is the Workshop\'s, over the list (26 Nov, 10 Dec 2026)', () => {
   const css = read('public/css/app.css');
   const thread = read('frontend/src/features/messages/new-thread.tsx');
-  // A phone's drawer: the head is a card of its own, no longer hidden under a bar that named the chat.
-  const phone = 'html:root #ai-screen \\.ai-drawer \\[data-bot-new-thread-pane\\]';
-  assert.doesNotMatch(css, /\.ai-drawer \[data-bot-new-thread-pane\] > \.messages-thread-header \{ display: none; \}/);
-  assert.doesNotMatch(css, /\.ai-drawer \[data-bot-new-thread-pane\] \.messages-starts \{ margin-block: 0 auto;/, 'the starts sit in the middle of their card, as from 768px');
-  assert.match(css, new RegExp(`${phone} \\{\\s+--thread-gutter: 12px;\\s+--thread-card-r: 20px;\\s+display: grid; grid-template-columns: minmax\\(0, 1fr\\); grid-template-rows: auto minmax\\(0, 1fr\\) auto; isolation: isolate;`));
-  assert.match(css, new RegExp(`${phone}::before \\{\\s+content: ""; grid-row: 2 \\/ -1; grid-column: 1; z-index: -1;\\s+margin: 10px var\\(--thread-gutter\\) 0; border-radius: var\\(--thread-card-r\\);\\s+background: var\\(--one-surface\\); box-shadow: var\\(--one-card-edge\\);`));
-  assert.match(css, new RegExp(`${phone} > \\.messages-thread-header \\{\\s+position: relative; inset: auto; grid-row: 1; gap: 12px; min-height: 68px; margin-inline: var\\(--thread-gutter\\); padding: 12px 14px;\\s+border-radius: var\\(--thread-card-r\\); background: var\\(--one-surface\\); box-shadow: var\\(--one-card-edge\\);`));
-  // The card ends over the tab bar: the pane clears it, and the message bar keeps the card's own foot.
-  assert.match(css, new RegExp(`${phone} \\{[^}]*padding: 12px 0 calc\\(max\\(var\\(--platform-tabs-h, 0px\\), var\\(--platform-safe-bottom, 0px\\)\\) \\+ 12px\\);`));
-  assert.match(css, new RegExp(`${phone} > \\.messages-composer \\{ grid-row: 3; margin: 0 var\\(--thread-gutter\\); padding: 0 6px 8px !important; \\}`));
-  assert.match(css, /html:root body:has\(#ai-screen:not\(\.hidden\)\) #platform-header \.nav-drawer-title:has\(> \.nav-drawer-title-page:empty\) \{ margin-top: -10px; \}/, 'the tab\'s name alone on the bar\'s line');
+  // 10 Dec 2026 (one Workshop shell): the bot tab's phone drawer is gone. On
+  // a phone New chat is the Workshop's column over the list, docked as it is
+  // from 768px, and the bar is not borrowed for its words.
+  assert.doesNotMatch(thread, /NewChatInBar|publishNewChatWords|barTitle/);
+  assert.ok(!fs.existsSync(path.join(ROOT, 'frontend/src/features/ai/new-chat-bar.ts')), 'the bar\'s borrowed words went with the drawer');
   // From 768px the head is its own card again, 10px over the card under it.
   const docked = 'html:root :is\\(#ai-screen, #dev-ws-chat\\) \\.ai-main-pane \\.messages-layout > \\[data-bot-new-thread-docked\\]';
   assert.doesNotMatch(css, /\[data-bot-new-thread-docked\]::before \{ grid-row: 1 \/ -1; margin-top: 0; \}/);
@@ -482,11 +481,10 @@ test('New chat is a title card and then one card at every width; on a phone the 
   assert.match(css, new RegExp(`${docked} > :is\\(\\.messages-thread-scroll, \\.messages-builder-setup\\) \\{ margin-top: 10px; \\}`));
   // About and With stack when the column has no room for both on a line (27 Nov 2026).
   assert.match(css, /html:root \[data-bot-new-thread-pane\] \.messages-project-row \{ flex-wrap: wrap; gap: 8px; padding-bottom: 6px; \}/);
-  // The bar says the tab's name beside its back disc; the title card names the chat, name over line.
-  assert.match(thread, /const barTitle = t\('messages:ai\.hero\.name'\);\s+const barSub = '';/);
+  // The title card names the chat, name over line.
   assert.match(thread, /<div className="messages-thread-name">\{setup \? t\('messages:newThread\.builder\.setup\.title', \{ builder: ownName \}\) : t\('messages:newThread\.title'\)\}<\/div>\s+<div className="messages-thread-sub">/);
-  // The bar's back disc is the way out there, so the head has no ✕.
-  assert.match(thread, /\{docked \|\| inBar \? null : \(/);
+  // Docked, Back and the list are the way out, so the head has no ✕.
+  assert.match(thread, /\{docked \? null : \(/);
   assert.equal(message('messages:newThread.barSub'), 'Only you can see it');
   assert.match(thread, /: liveInHead \? t\('messages:newThread\.barSub'\) : t\('messages:newThread\.sub'\)\}/, 'the short line where the button shares the card');
   assert.match(css, /html:root \[data-bot-new-thread-pane\] \.messages-composer-input::placeholder \{ color: var\(--one-ink-3\); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; \}/, 'the box\'s question keeps to one line');

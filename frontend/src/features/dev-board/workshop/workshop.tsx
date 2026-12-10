@@ -118,7 +118,7 @@ import { showWsChatOver } from './list-closed';
 import { BoardList } from '../list/board-list';
 import { ListSwitch } from '../list/list-switch';
 import { WorkshopHeadHero } from './workshop-head';
-import { NewChatButton } from '../../ai/new-chat-button';
+import { ListPane, NewChatLine } from '../list/list-pane';
 import { botNewAddress } from '../../ai/door';
 import { setPrefs, usePrefs, type BoardView } from '../list/prefs';
 import { openCard } from '../list/open-cards';
@@ -2768,120 +2768,95 @@ export function DevWorkshop(): ReactNode {
               the tiles, the three summary lines, the votes waiting on you
               and the general discussion are facts about the app, not about
               how you happen to be sorting it. */}
-          <section className="dev-ws-pane" data-ws-pane="">
-          {/* ── The sticky head: the controls that act on what is below ──
-              The search and the filters used to sit in the frame's chrome
-              above the scroller, two strips away from the list they narrow.
-              (So did the "+", which is not a narrowing control: it adds to
-              the board and manages the app, so it is the hub's ⋯ now.) They
-              belong WITH the list — and with the grouping, because
-              "which grouping" and "narrowed to what" are one question asked
-              twice. The head pins, under the project's tabs (#3651: not
-              under the back bar, which scrolls away): filtering a long list
-              is exactly what you are doing when you are scrolled down, and a
-              bar that scrolled away would leave no way back.
-
-              THE TABS LEAD, and the order is the argument: they decide what
-              the search is searching. With the search above them the control
-              that sets the scope sat under the control that acts within it,
-              and the pane had to be read bottom-up to be understood. Leading
-              with the switch also gives the head a title bar — the two-state
-              choice, then the tools for whichever state you picked. */}
-          {/* 9 Dec 2026: the head card's first part, who this is, stands
-              over the sticky head and scrolls away; the controls under it pin
-              (usePinnedStrip measures the head from under it). */}
-          {headCard && slug ? (
-            <WorkshopHeadHero
-              slug={slug}
-              name={projectName}
-              iconUrl={own ? app.iconUrl : null}
-              iconEmoji={own ? app.iconEmoji : null}
-              onHub={() => upTab('status')}
-            />
-          ) : null}
-          <div className="dev-ws-pane-head">
-            {/* #4486: ONE ROW, the page's own bar: the way up to the hub,
-                the List and Board switch, then the search and the filters.
-                It wraps on a narrow window and on a phone (app.css
-                `.dev-ws-allbar`). The "By category" / "By stage" switch
-                stood here until request 6708; the old Workshop's way back
-                and the page's name, until 9 Dec 2026. */}
-            <div className="dev-ws-allbar" data-ws-allbar="">
-              {/* This is the place itself: no way back and no name of its
-                  own, the place's name being said right above it (the top
-                  bar, else the place bar). 28 Nov 2026: the two ways to read
-                  it, the list and the board. */}
-              {/* 10 Dec 2026: the way up to the hub ends the title's line, over
-                  these (./workshop-head.tsx). */}
-              {group === 'stage' ? (
-                <div className="dev-ws-viewbar" data-ws-viewbar="">
-                  <Tabs
-                    kind="radio"
-                    look="segment"
-                    values={BOARD_VIEWS}
-                    value={listView ? 'list' : 'board'}
-                    onValueChange={(next) => setPrefs({ view: next === 'list' ? 'list' : 'board' })}
-                  >
-                    <TabsList aria-label={t('project:boardList.view.name')} data-board-view="">
-                      <TabsTrigger value="board" data-board-view-option="board">{t('project:boardList.view.board')}</TabsTrigger>
-                      <TabsTrigger value="list" data-board-view-option="list">{t('project:boardList.view.list')}</TabsTrigger>
-                    </TabsList>
-                  </Tabs>
-                  {/* (The filters' Yours chip is the one switch for your own
-                      work, on either view.) */}
-                </div>
-              ) : null}
-              {/* The search and the filters. NOT the ⋯: that is the hub's, in
-                  its hero, so the row draws none of its own. */}
-              <DevActionsRow
-                illustrationApp={actions.illustrationApp}
-                canManageIllustration={actions.canManageIllustration}
-                selfHosted={actions.selfHosted}
-                readOnly={actions.readOnly}
-                canCollaborate={actions.canCollaborate}
-                showsMembers={actions.showsMembers}
-                withPlus={false}
+          {/* 10 Dec 2026: the pane is the one All workshop threads draws too
+              (../list/list-pane.tsx): the title line, the controls, the body. */}
+          {/* #4486: ONE ROW, the page's own bar: the way up to the hub,
+              the List and Board switch, then the search and the filters.
+              It wraps on a narrow window and on a phone (app.css
+              `.dev-ws-allbar`). The "By category" / "By stage" switch
+              stood here until request 6708; the old Workshop's way back
+              and the page's name, until 9 Dec 2026. */}
+          <ListPane
+            hero={headCard && slug ? (
+              <WorkshopHeadHero
+                slug={slug}
+                name={projectName}
+                iconUrl={own ? app.iconUrl : null}
+                iconEmoji={own ? app.iconEmoji : null}
+                onHub={() => upTab('status')}
               />
-              {/* 30 Nov 2026: on the list, the way to another community's
-                  list, or to every project's on the Homeroom bot tab, at
-                  the far end of the filters' line (../list/list-switch.tsx). */}
-              {/* (With the head card, from 768px its name is the switch and
-                  app.css hides this pill; a phone keeps it.) */}
-              {group === 'stage' && listView && slug && signedInViewer() ? (
-                <ListSwitch
-                  slug={slug}
-                  name={projectName}
-                  iconUrl={own ? app.iconUrl : null}
-                  iconEmoji={own ? app.iconEmoji : null}
+            ) : null}
+            bar={(
+              <>
+                {/* This is the place itself: no way back and no name of its
+                    own, the place's name being said right above it (the top
+                    bar, else the place bar). 28 Nov 2026: the two ways to read
+                    it, the list and the board. */}
+                {/* 10 Dec 2026: the way up to the hub ends the title's line, over
+                    these (./workshop-head.tsx). */}
+                {group === 'stage' ? (
+                  <div className="dev-ws-viewbar" data-ws-viewbar="">
+                    <Tabs
+                      kind="radio"
+                      look="segment"
+                      values={BOARD_VIEWS}
+                      value={listView ? 'list' : 'board'}
+                      onValueChange={(next) => setPrefs({ view: next === 'list' ? 'list' : 'board' })}
+                    >
+                      <TabsList aria-label={t('project:boardList.view.name')} data-board-view="">
+                        <TabsTrigger value="board" data-board-view-option="board">{t('project:boardList.view.board')}</TabsTrigger>
+                        <TabsTrigger value="list" data-board-view-option="list">{t('project:boardList.view.list')}</TabsTrigger>
+                      </TabsList>
+                    </Tabs>
+                    {/* (The filters' Yours chip is the one switch for your own
+                        work, on either view.) */}
+                  </div>
+                ) : null}
+                {/* The search and the filters. NOT the ⋯: that is the hub's, in
+                    its hero, so the row draws none of its own. */}
+                <DevActionsRow
+                  illustrationApp={actions.illustrationApp}
+                  canManageIllustration={actions.canManageIllustration}
+                  selfHosted={actions.selfHosted}
+                  readOnly={actions.readOnly}
+                  canCollaborate={actions.canCollaborate}
+                  showsMembers={actions.showsMembers}
+                  withPlus={false}
                 />
-              ) : null}
-              {/* 1 Dec 2026: the pencil, right after the switch: this
-                  project's Settings & rules, opened at once
-                  (../settings-pencil.tsx). The List only. */}
-              {group === 'stage' && listView && slug && signedInViewer() ? (
-                <SettingsPencil slug={slug} name={projectName} cog />
-              ) : null}
-              {/* 1 Dec 2026: the head is the list's one box: Board/List and the switch, then New chat at the end
-                  of the same line (app.css `.dev-ws-newchat`), the search,
-                  Filters and Yours on the line under it, over the cards. */}
-              {group === 'stage' && listView && slug && signedInViewer() ? (
-                <span className="dev-ws-newchat" data-ws-new-chat="">
-                  <NewChatButton onOpen={openNewChatFromHead} />
-                </span>
-              ) : null}
-            </div>
-            {/* #4486: BY STAGE, THE PIPELINE PINS WITH THE ROW. The board's
-                column heads, as steps (../card/dev-kanban.tsx StageStrip),
-                so the column names stay on screen down a long column; on a
-                phone they are the tabs. */}
-            {group === 'stage' && !listView ? <StageStrip /> : null}
-          </div>
+                {/* 30 Nov 2026: on the list, the way to another community's
+                    list, or to every project's on the Homeroom bot tab, at
+                    the far end of the filters' line (../list/list-switch.tsx). */}
+                {/* (With the head card, from 768px its name is the switch and
+                    app.css hides this pill; a phone keeps it.) */}
+                {group === 'stage' && listView && slug && signedInViewer() ? (
+                  <ListSwitch
+                    slug={slug}
+                    name={projectName}
+                    iconUrl={own ? app.iconUrl : null}
+                    iconEmoji={own ? app.iconEmoji : null}
+                  />
+                ) : null}
+                {/* 1 Dec 2026: the pencil, right after the switch: this
+                    project's Settings & rules, opened at once
+                    (../settings-pencil.tsx). The List only. */}
+                {group === 'stage' && listView && slug && signedInViewer() ? (
+                  <SettingsPencil slug={slug} name={projectName} cog />
+                ) : null}
+                {/* 1 Dec 2026: the head is the list's one box: Board/List and the switch, then New chat at the end
+                    of the same line (app.css `.dev-ws-newchat`), the search,
+                    Filters and Yours on the line under it, over the cards. */}
+                {group === 'stage' && listView && slug && signedInViewer() ? (
+                  <NewChatLine onOpen={openNewChatFromHead} />
+                ) : null}
+              </>
+            )}
+            afterBar={group === 'stage' && !listView ? <StageStrip /> : null}
+          >
           {/* The pane's face is painted by its two PARTS, not by the pane —
               see app.css. A fill on the pane with a second one on the sticky
               head stacked 50% on 50% and drew a lighter band across the
               controls; giving head and body the same fill on the same
               backdrop makes them the same colour by construction. */}
-          <div className="dev-ws-pane-body">
           {group === 'stage' ? (
             <>
               {v.emptyNote ? (
@@ -2980,8 +2955,7 @@ export function DevWorkshop(): ReactNode {
           </div>
           </>
           )}
-          </div>
-          </section>
+          </ListPane>
           {/* Private requests' quiet row for admins, under the Workshop's list (#5048). */}
           {slug ? <PrivateRequestsDoor slug={slug} onOpen={() => openFrontPage(PRIVATE_PAGE)} /> : null}
         </>

@@ -37,16 +37,14 @@ function rule(selector) {
 }
 
 test('the head card is one column that can be narrower than its contents', () => {
-  // 30 Nov 2026: the same head card leads a project's All items list (#dev-board-list).
-  const head = rule('html:root :is(#ai-screen, #dev-board-list) [data-ai-sheet="head"]');
-  assert.match(head, /display: grid;/);
-  assert.match(head, /grid-template-columns: minmax\(0, 1fr\);/,
-    'an implicit auto track is as wide as the search field\'s min-content, which is past the card at the 280px floor');
-  assert.match(head, /padding: 12px;/, 'the card keeps its own padding');
-
-  const lines = rule('html:root :is(#ai-screen, #dev-board-list) [data-ai-sheet="head"] > :is([data-ai-hero], [data-ai-tools])');
-  assert.match(lines, /padding: 0;/);
-  assert.match(lines, /min-width: 0;/, 'the hero and the tools line may be narrower than their contents');
+  // 10 Dec 2026: the head card is gone. All workshop threads' head is the
+  // Workshop's pane (list-pane.tsx), which keeps data-ai-sheet="head" for the
+  // page's checks; no rule may draw a box of its own on it, or the page's head
+  // is narrower than the Workshop's (tests/all-threads-shell.test.js).
+  // (A rule on `.ai-lists > [data-ai-sheet="head"]` is the old card's and
+  // cannot reach the pane, which holds .ai-lists rather than sitting in it.)
+  assert.doesNotMatch(APP_CSS, /(?<!> )\[data-ai-sheet="head"\]\s*\{/, 'nothing draws the old head card on the pane');
+  assert.match(LISTS, /<ListPane\s+data-ai-sheet="head"/);
 });
 
 test('the search field grows by flex-1 alone: no built-in input width', () => {
@@ -54,27 +52,26 @@ test('the search field grows by flex-1 alone: no built-in input width', () => {
   assert.match(rule('html:root #ai-screen [data-ai-search-box] > input'), /width: 0;/);
 });
 
-test('the filter chip may shrink, so its label can end in an ellipsis', () => {
-  const chip = rule('html:root #ai-screen [data-ai-project-more].one-chip');
-  assert.match(chip, /max-width: 100%;/);
-  assert.match(chip, /flex: 0 1 auto;/);
-  assert.match(chip, /min-width: 0;/);
-  // The button's own className carries the classic look's classes.
-  const at = LISTS.indexOf('data-ai-project-more=""');
-  assert.ok(at > 0, 'the filter chip is drawn');
-  const tag = LISTS.slice(LISTS.lastIndexOf('<button', at), at);
-  const own = /className=\{`([^`]*)`\}/.exec(tag);
-  assert.ok(own, 'the chip has a className');
-  assert.match(own[1], /\bmax-w-full shrink\b/, 'the chip may shrink');
+// 10 Dec 2026: the filter chip is the Workshop's: the page's title is the
+// project picker, and on a phone the same picker is the switch's pill.
+const HEAD = fs.readFileSync(path.join(ROOT, 'frontend/src/features/ai/all-projects-head.tsx'), 'utf8');
+
+test('the project picker may shrink, so its label can end in an ellipsis', () => {
+  const title = HEAD.slice(HEAD.indexOf('className="dev-ws-headhero-switch"'), HEAD.indexOf('</button>'));
+  assert.match(title, /data-ai-project-more=""/, 'the title is the picker');
+  assert.match(title, /<span className="min-w-0 truncate">\{face\.words\}<\/span>/, 'the label is the part that shortens');
+  const pill = HEAD.slice(HEAD.indexOf('export function AllProjectsSwitch'));
+  const own = /className="(dev-ws-switch [^"]*)"/.exec(pill);
+  assert.ok(own, 'the pill has a className');
+  assert.match(own[1], /\bmin-w-0\b/);
+  assert.match(own[1], /\bshrink\b/, 'the pill may shrink');
   assert.doesNotMatch(own[1], /shrink-0/, 'shrink-0 is what kept the chip past the card');
-  assert.match(own[1], /min-w-0/, 'and its truncate label may shorten');
 });
 
 test('the chip\'s glyphs keep their size while its label shortens', () => {
-  const at = LISTS.indexOf('data-ai-project-more=""');
-  const button = LISTS.slice(LISTS.lastIndexOf('<button', at), LISTS.indexOf('</button>', at));
-  assert.match(button, /<SmallTile app=\{onlyPicked\} \/>/, 'a picked project keeps its tile');
-  assert.match(button, /className="ai-filter-glyph h-4 w-4 shrink-0/, 'the glyph keeps its size');
-  assert.match(button, /className="h-4 w-4 shrink-0 text-zinc-500 dark:text-zinc-400"/, 'so does the chevron');
-  assert.match(button, /<span className="min-w-0 truncate">\{filterWords\}<\/span>/, 'the label is the part that shortens');
+  const pill = HEAD.slice(HEAD.indexOf('export function AllProjectsSwitch'));
+  const button = pill.slice(pill.indexOf('<button'), pill.indexOf('</button>'));
+  assert.match(button, /\{face\.only \? <SmallTile app=\{face\.only\} \/> : <HomeroomBotIcon className="h-4 w-4 shrink-0"/, 'a picked project keeps its tile');
+  assert.match(button, /<ChevronDownIcon className="h-4 w-4 shrink-0/, 'so does the chevron');
+  assert.match(button, /<span className="dev-ws-switch-name min-w-0 truncate">\{face\.words\}<\/span>/, 'the label is the part that shortens');
 });

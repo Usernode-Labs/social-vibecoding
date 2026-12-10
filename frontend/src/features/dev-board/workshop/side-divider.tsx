@@ -49,8 +49,14 @@ function applyListWidth(px: number | null): void {
 
 /** The list's width on screen now: what a drag starts from. */
 function listWidthNow(): number {
-  const list = document.getElementById('dev-workshop');
-  return list ? list.getBoundingClientRect().width : 600;
+  // The Workshop's list, or All workshop threads', the same list with every
+  // project (../../ai/index.tsx), whose box is its screen: whichever is up.
+  for (const sel of ['#ai-screen:not(.hidden)', '#dev-workshop']) {
+    const list = document.querySelector(sel);
+    const width = list ? list.getBoundingClientRect().width : 0;
+    if (width > 0) return width;
+  }
+  return 600;
 }
 
 /** Keep what the screen shows, not what the pointer reached past a floor. */

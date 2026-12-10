@@ -1,121 +1,83 @@
 /**
- * #ai-screen — the AI tab's main view (#6019 follow-up; plan v3, "the
- * Homeroom bot tab: what needs you comes first, then your private threads,
- * with a lock on the tile, then Up next: what's moving without you, soonest
- * first"). Needs you here is only the threads you are in; Communities ›
- * Needs you has every decision you owe.
+ * #ai-screen — All workshop threads (#homeroom-bot): the person's work with
+ * Homeroom bot across every project, and their private threads with it.
+ * Needs you here is only the threads you are in; Communities › Needs you has
+ * every decision you owe.
  *
- * 29 Oct 2026 (Evan): the first list is Needs you, since it holds other
- * people's threads too, and only what waits on you; In progress is what is
- * being worked on; what waits on someone else (other people's votes, a free
- * builder or slot) is Waiting. 30 Oct 2026, from his Task Assistant
- * prototype: one line a row, grouped by project, on three sheets, with a
- * chip for each project (./lists.tsx draws them):
+ * ONE WORKSHOP SHELL (10 Dec 2026). This page is a project's Workshop with
+ * every project in it, drawn by the Workshop's own parts, so a change to the
+ * Workshop's list reaches it too:
  *
- *   [bot] Homeroom bot                        ( 🔍 ) ( + New chat )
- *         Needs you: 2 · In progress: 1
- *   ( All ) ( Garden club ) ( Bread bot )
+ *   ┌ [◉] All projects ⌄            ┐┌                                  ┐
+ *   │     All workshop threads      ││      What should change?          │
+ *   │ [        + New chat        ]  ││  [ Tell Homeroom bot what to …  ]  │
+ *   │ [ 🔍 Search requests, …     ]  ││                                   │
+ *   │ Filters ⌄                     ││                                   │
+ *   │ ⌄ NEEDS YOU 2                 ││                                   │
+ *   │   🔒 Earlier chat       Read  ││                                   │
  *
- *   NEEDS YOU · 2
- *   [tile] Garden club
- *     ☑ #403  Dark mode                                     Vote
- *     ▶ #410  A reminder email                          Build it
- *   ─────────
- *   IN PROGRESS · 1
- *   ─────────
- *   WAITING · 2
+ *   - the pane (../dev-board/list/list-pane.tsx, ./lists.tsx): the
+ *     Workshop's title line with the project picker where the Workshop names
+ *     its project (./all-projects-head.tsx), New chat across it, the search
+ *     and the filters; the cards under it (TaskCards, the Workshop's look);
+ *   - the page around it: the Workshop's List root, so app.css draws both by
+ *     one set of rules (THE WORKSHOP IS ONE CARD, ALL WORKSHOP THREADS IS THE
+ *     WORKSHOP);
+ *   - the chat (../dev-board/list/beside-chat.tsx): beside the list from
+ *     1180px, its resting state a new chat; over the list below that, a
+ *     phone included, its head's list button or Back bringing the list back.
  *
- *   LIVE THIS WEEK · 1
- *   ( Ask Homeroom bot )                  ← a phone: a new chat
+ * What is this page's own: the data (the person's threads across projects,
+ * GET /api/ai/work and the threads' Needs you feed), the project picker and
+ * its address (`?project=`, ./filter-address.ts), the doors and addresses
+ * (./door.ts: #homeroom-bot/thread/<n>, /request/<slug>/<n>, /new…),
+ * History, Waiting on you, In progress and Done's weeks (./week-page.tsx),
+ * and the search of what was said (./search.ts). A row says which project
+ * it belongs to.
  *
- * THE LIST AND ONE THREAD (1 Nov 2026; 6 Nov 2026, request #6425; 14 Nov
- * 2026: no Main Chat). Every conversation with the bot is a thread, and this
- * page is the only place one is drawn: every way into the chat lands here
- * (./door.ts), never on the Messages screen. From 768px the page is its
- * lists and, beside them, a column that holds one thing at a time: a
- * private thread alone under its own head (its name and "Only you can see
- * this thread"; ReplyThreadPanel `alone`), a new chat, or a page. The row of
- * whichever it is is drawn lit. A thread and a page close with a × (the
- * thread's own, the side panel's for a page), and since #7039 (23 Nov 2026,
- * THE COLUMN IS NEVER EMPTY BESIDE THE LISTS, below) closing one lands on a
- * new chat, the column's resting state: that new chat has no × of its own
- * (../messages/new-thread.tsx NewThreadDocked), and opening a thread is how
- * it is left. On a phone the list and the column are one drawer,
- * as Messages' list and a conversation are (./phone-drawer.tsx): a row, New
- * chat or the Ask bar slides it in, and a thread's back arrow slides the
- * list back.
- *
- * NEW CHAT (14 Nov 2026) is the head's labelled button, and on a phone the
- * Ask bar too. It opens "What do you want to do?"
- * (../messages/new-thread.tsx) with its project already set: the one project
- * chip picked on this page, else the project page the person last left
- * (../workshop/community-scope.ts), else Any project. A page open in the
- * column (a request, a change, a decision) is carried into the new chat's
- * box as its attached item, with that item's project. Nothing is saved
- * until the first message is sent, which makes the thread.
+ * A REQUEST, A CHANGE OR A DECISION opens beside the list from 1180px, where
+ * the Workshop opens an item beside its own: in the shell's side panel,
+ * which holds a page of any project (the Workshop's own panel holds one of
+ * its project's), standing where the Workshop's column does. Anywhere else
+ * it opens on its page, whose back chip says ‹ Homeroom bot and comes back
+ * here (Improve.enterTopicFrom). A plan, or a change's before and after,
+ * read beside that page shares the card with it in halves.
  *
  * THE CHAT IS MOUNTED THREADS ONLY (../messages EmbeddedConversation
- * `threadsOnly`): the conversation's own stream is never read, drawn or
- * marked read. A thread marks itself read when it is drawn, and its row here
- * carries its own new mark.
+ * `threadsOnly`, host 'ai'): the conversation's own stream is never read,
+ * drawn or marked read. A thread marks itself read when it is drawn, and
+ * its row here carries its own new mark.
  *
- * A REQUEST, A CHANGE OR A DECISION OPENS HERE TOO. On a wide window in the
- * column beside the list: the side panel, drawn as this page's own column
- * (the page's own name over it and a ×, no Expand, no Back;
- * ../side-panel/side-panel.tsx). Anywhere else on its page, whose back chip
- * says ‹ Homeroom bot and comes back here, with the project's Workshop
- * beside it (Improve.enterTopicFrom), and the tab bar keeps Homeroom bot lit
- * (App._isBotTopic). The phone's drawer holds only threads (Evan, 30 Oct:
- * "the Messages approach").
- *
- * A DESIGN'S PREVIEW IS A COLUMN OF ITS OWN (1 Nov 2026, threads, one loop
- * C1). Any private thread can hold a design; a version said in it shows
- * small with Open preview (../messages/design-card.tsx), and the preview
- * (the design pane) opens beside the thread (./preview.ts): list | thread |
- * preview where the three fit, the thread and the preview in halves where
- * they do not (the list steps aside; the tab, or the preview's ×, brings it
- * back), the whole screen on a phone, with a back arrow to the thread. It
- * goes when the column shows anything else.
+ * NEW CHAT opens "What should change?" with its project already set: the
+ * page open in the column carried as the attached item, else the one
+ * project picked here, else the project page the person last left
+ * (../workshop/community-scope.ts), else Any project. Nothing is saved until
+ * the first message is sent, which makes the thread.
  *
  * THE FIRST RENDER IS THE PRERENDER: the screen hidden, the bot's name and
  * no rows. The lists load in effects once the screen is shown to somebody
- * signed in, and the docked pane and the drawer exist only after mount.
- * While the screen is up they are read again whenever a thread they list
- * moves (./live.ts), not only when it is shown again.
+ * signed in, and the chat exists only after mount. While the screen is up
+ * they are read again whenever a thread they list moves (./live.ts), not
+ * only when it is shown again.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { ArrowUpIcon, MicrophoneIcon, PlusIcon, SearchIcon, XIcon } from '@/components/ui/icons';
+import { SearchIcon, XIcon } from '@/components/ui/icons';
 
+import { pushDismissible } from '../../lib/back-stack';
 import { useMessages } from '../../lib/i18n/react';
 import { KEPT_DRAW_MS, keepCopy, keptCopy } from '../../lib/kept-copies';
 import { FRESH } from '../../lib/live-reads';
 import { threadListPaths } from './tally';
 import { useStoreState } from '../../lib/use-store-state';
 import { useVisibility, useVisibilityHiddenClass } from '../../lib/visibility-store';
-import { EmbeddedConversation } from '../messages';
-import { LiveStartBeside, LiveStartReopen, NewThreadDocked, closeNewThread, liveOpeningStore, liveStartStore, newThreadIn, startNewThread, useNewThread, type NewThreadPreset } from '../messages/new-thread';
-import { LiveStartPane } from '../messages/live-start-pane';
-import { setLiveColumnClosed, useLiveColumnClosed } from './live-column';
+import { closeNewThread, startNewThread, useNewThread, type NewThreadPreset } from '../messages/new-thread';
 import { noteThreadNames } from '../messages/private-thread-bar';
 import { keptConversations, openBotConversation } from '../messages/api';
-import { closeThread, embed, loadConversations, useMessagesSnapshot } from '../messages/store';
-import { SidePanelDivider } from '../side-panel/side-panel';
-import { panelEdgeStore } from '../side-panel/edge-store';
-import {
-  AI_MAIN_WIDTH_KEY,
-  AI_PREVIEW_COLUMN_WIDTH_KEY,
-  AI_PREVIEW_WIDTH_KEY,
-  AI_LIVE_COLUMN_WIDTH_KEY,
-  AI_LIVE_PREVIEW_WIDTH_KEY,
-  MIN_PANEL_W,
-  inlineStartOf,
-  probeLayout,
-} from '../side-panel/resize';
+import { closeThread, loadConversations, useMessagesSnapshot } from '../messages/store';
 import { sidePanelStore } from '../side-panel/store.js';
-import { listLayout, setDocked, setListClosed, useListClosed } from './list-closed';
 import { columnAddress, columnKey, pageProject, routeOf, type Column, type ColumnDetail } from './column';
 import {
   BOT_TAB, botDetailAt, botItemFromRoute, botItemRoute, botNewAddress, botTabAddress, botTabAt, knownBotConversation, noteBotConversation, useBotTabAsk,
@@ -134,13 +96,16 @@ import type { SinceWeek } from '../dev-board/workshop/workshop';
 import { cleanQuery, useBotSearch } from './search';
 import { clearSearchMark, currentSearchMark } from './search-mark';
 import { communityScopeStore } from '../workshop/community-scope';
-import { NewChatButton } from './new-chat-button';
 import { BOT_SEARCH_SHORTCUT_KEYS, installBotSearchShortcut } from './search-shortcut';
 import { useSearchHint } from '../home/search-hint';
-import { AiDrawer, PHONE_QUERY, ThreadPane } from './phone-drawer';
-import { useNewChatBar } from './new-chat-bar';
-import { claimDetail, closeDetail, detailEntry, detailLayout, holdDetail, openDetail, reopenDetail, setDetailOwner, takeHeldDetail, useDetail, THREE_COLUMNS } from './detail';
+import { usePhone } from './phone';
+import { closeDetail, detailEntry, openDetail, useDetail } from './detail';
 import { DetailPane } from '../detail/detail-pane';
+import type { DetailLayout } from '../detail/arrangement';
+import { BesideChat, type ChatAt } from '../dev-board/list/beside-chat';
+import { NewChatLine } from '../dev-board/list/list-pane';
+import { showWsChatOver } from '../dev-board/workshop/list-closed';
+import { WORKSHOP_SIDE_QUERY } from '../dev-board/workshop/panel-target';
 import {
   applyWorkState, inProgress, isTopicHref, liveThisWeek, movedSince, needsYou, owedCount, rankProjects, standingsOf, upNext, withoutDismissed, type AiApp, type AiThread, type AiWork, type NeedItem, type WorkRow,
 } from './model';
@@ -149,14 +114,6 @@ import { noteOpened, useListVisit } from './use-visit';
 import { openedHistory, openedNeed, openedThread, visitSeen, withOpened, type OpenedEntry } from './visit';
 import { withFixFlag } from '../../lib/fix-flag';
 
-// 1 Nov 2026: the column is docked from 768px, where a phone's drawer ends.
-const WIDE = '(min-width: 768px)';
-
-/** The narrowest a design's or a plan's preview is in three columns
- *  (app.css, A DESIGN'S PREVIEW, A COLUMN OF ITS OWN). */
-const PREVIEW_MIN_W = 360;
-/** The list's floor beside a thread and a preview (app.css's 480px there). */
-const THREE_LIST_MIN = 480;
 /** This page's address: where a thread opened from it comes back to. */
 const BOT_PAGE = BOT_TAB;
 
@@ -185,57 +142,7 @@ async function readJson<T>(path: string, init?: RequestInit): Promise<ListRead<T
  * for one of them, with no answer from the server ('unreachable') or with
  * an error ('failed'). Null when every list has something to draw.
  */
-/** The waiting column's close, the way back from it, and the close of a draft that is still opening. */
-const closeLiveColumn = (): void => setLiveColumnClosed(true);
-const showLiveColumn = (): void => setLiveColumnClosed(false);
-const stopLiveOpening = (): void => { liveOpeningStore.set(null); };
-
-/** How long the column says a live start's draft is opening before it gives the room back. */
-const LIVE_OPENING_MS = 120_000;
-
 export type ListsFailure = 'unreachable' | 'failed' | null;
-
-/**
- * Phone review #11 (23 Nov 2026): the page's two layouts read as ONE answer.
- * A phone's width and a docked window's were two hooks, each with its own
- * listener, so turning a folded phone drew one render with both true: the
- * drawer's chat and the docked one both mounted, and the drawer's, leaving a
- * render later, closed the route they share (../messages/store.ts release).
- * The thread was gone and the address was the bare tab's. Both queries are
- * read together here, on either one's change, so the layouts swap in one render.
- */
-function useWidths(): { phone: boolean; wide: boolean } {
-  const [widths, setWidths] = useState({ phone: false, wide: false });
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
-    const narrow = window.matchMedia(PHONE_QUERY);
-    const docked = window.matchMedia(WIDE);
-    const sync = () => setWidths((had) => (
-      had.phone === narrow.matches && had.wide === docked.matches ? had : { phone: narrow.matches, wide: docked.matches }
-    ));
-    sync();
-    narrow.addEventListener?.('change', sync);
-    docked.addEventListener?.('change', sync);
-    return () => {
-      narrow.removeEventListener?.('change', sync);
-      docked.removeEventListener?.('change', sync);
-    };
-  }, []);
-  return widths;
-}
-
-function useWide(at: string = WIDE): boolean {
-  const [wide, setWide] = useState(false);
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
-    const query = window.matchMedia(at);
-    const sync = () => setWide(query.matches);
-    sync();
-    query.addEventListener?.('change', sync);
-    return () => query.removeEventListener?.('change', sync);
-  }, [at]);
-  return wide;
-}
 
 function go(href: string | null): void {
   if (href && typeof window !== 'undefined') window.location.hash = href.replace(/^#/, '');
@@ -306,7 +213,7 @@ export interface AboutItem {
   proposalId?: number;
   title: string | null;
 }
-export function aboutRow(row: { key?: string; href: string | null; title?: string | null; app: AiApp | null; change?: { id: number } | null }): AboutItem | null {
+export function aboutRow(row: { key?: string; href: string | null; title?: string | null; app: AiApp | null; change?: { id?: number } | null }): AboutItem | null {
   const slug = row.app?.slug;
   if (!slug) return null;
   const title = row.title || null;
@@ -330,10 +237,10 @@ function improve(): { enterTopicFrom?: (href: string) => void } | null {
  * page's column: the page's name over it and a ×); anywhere else, and
  * whenever the panel does not take it, its page, which goes back here.
  */
-function openPublic(href: string | null, app: AiApp | null, label: string | null): boolean {
+function openPublic(href: string | null, app: AiApp | null, label: string | null, wide: boolean): boolean {
   if (!href) return false;
   try {
-    if (sidePanel()?.take?.(href.replace(/^#/, ''), { place: app, label })) return true;
+    if (wide && sidePanel()?.take?.(href.replace(/^#/, ''), { place: app, label })) return true;
   } catch {
     /* the page instead */
   }
@@ -349,25 +256,43 @@ export function aboutRoute(route: string | null): AboutItem | null {
   return { type: 'issue', appSlug: item.slug, issueNumber: item.number, title: null };
 }
 
+/** The bot page's name for the chat it embeds (../messages/store.ts `host`). */
+const AI_CHAT_HOST = 'ai';
+/** The list's page, whose head and cards the resting chat is centred on (../dev-board/list/beside-chat.tsx). */
+const AI_LIST_ROOT = '#ai-screen';
+
+/** Whether a media query matches. False on the first render, as the prerender is. */
+function useMediaFlag(query: string): boolean {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+    const mq = window.matchMedia(query);
+    const sync = () => setOn(mq.matches);
+    sync();
+    mq.addEventListener?.('change', sync);
+    return () => mq.removeEventListener?.('change', sync);
+  }, [query]);
+  return on;
+}
+
 export function AiScreen(): ReactNode {
   const t = useMessages('messages');
   const screenRef = useRef<HTMLElement | null>(null);
-  const mainRef = useRef<HTMLElement | null>(null);
   const previewRef = useRef<HTMLElement | null>(null);
   useVisibilityHiddenClass(screenRef, 'ai-screen', false);
   const visible = useVisibility('ai-screen', false);
-  // A phone: the list and the column are one drawer (./phone-drawer.tsx);
-  // from 768px the column is docked. One reading of the two (useWidths).
-  const { phone, wide } = useWidths();
+  // ONE WORKSHOP SHELL (10 Dec 2026): the chat stands beside the list where a
+  // project's Workshop has room for it (1180px, ../dev-board/workshop/
+  // panel-target.ts), and over the list everywhere else, a phone included.
+  const sideWide = useMediaFlag(WORKSHOP_SIDE_QUERY);
+  const phone = usePhone();
   const [work, setWork] = useState<AiWork | null>(null);
   const [needs, setNeeds] = useState<NeedItem[] | null>(null);
   const [botId, setBotId] = useState<number | null>(null);
-  const [at, setAt] = useState<{ threadRootId: number | null; focusMessageId: number | null } | null>(null);
-  // On a phone, level 1 is the thread or the new chat.
-  const [level, setLevel] = useState<0 | 1>(0);
+  const [at, setAt] = useState<ChatAt | null>(null);
   // A boot from the saved session draws this page before the server has
   // confirmed who you are, and a read made in that window can come back
-  // with nothing; so could the chat docked beside it. `sv:session` (app.js)
+  // with nothing; so could the chat beside it. `sv:session` (app.js)
   // is the shell saying who is signed in, so both are asked again then,
   // rather than staying empty until a reload (29 Oct 2026).
   const [session, setSession] = useState(0);
@@ -378,23 +303,21 @@ export function AiScreen(): ReactNode {
   }, []);
 
   // THE FILTER IS THE ADDRESS'S (5 Nov 2026, ./filter-address.ts): the
-  // projects the chips narrow the lists to, and History's kind. Read from
+  // projects the picker narrows the lists to, and History's kind. Read from
   // the address whenever it changes to one of the tab's (a project's
   // Workshop links here narrowed to it), and written back in place when the
-  // chips change, so a reload or a copied link keeps it. A plain
+  // picker changes, so a reload or a copied link keeps it. A plain
   // #homeroom-bot is every project.
   const [picked, setPicked] = useState<string[]>([]);
   const [historyKind, setHistoryKind] = useState<HistoryKind | null>(null);
   const [toHistory, setToHistory] = useState(0);
-  // WAITING ON YOU (24 Nov 2026): the list the head's Needs you count opens,
-  // every thing that needs you in one card, with its own address
-  // (`#homeroom-bot/waiting`, ./filter-address.ts). A row opened from it
-  // keeps it; Back to the bare tab leaves it.
+  // WAITING ON YOU (24 Nov 2026): every thing that needs you in one card,
+  // with its own address (`#homeroom-bot/waiting`, ./filter-address.ts). A
+  // row opened from it keeps it; Back to the bare tab leaves it.
   const [waitingOpen, setWaitingOpen] = useState(false);
   const waitingWas = useRef(false);
-  // IN PROGRESS (25 Nov 2026): the head's other count opens its own list,
-  // Waiting on you's sibling, with its own address
-  // (`#homeroom-bot/progress`). Only one of the two is open at a time.
+  // IN PROGRESS (25 Nov 2026): Waiting on you's sibling, with its own
+  // address (`#homeroom-bot/progress`). Only one of the two is open at a time.
   const [progressOpen, setProgressOpen] = useState(false);
   const progressWas = useRef(false);
   // DONE'S WEEKS (1 Dec 2026, one task list, ./week-page.tsx): a week's
@@ -488,30 +411,11 @@ export function AiScreen(): ReactNode {
     setHistoryKind(kind);
     writeFilter({ picked, historyKind: kind });
   };
-  // The head's Needs you count opens Waiting on you, in its own address (a
-  // link and a reload find it), and reads the lists again as it opens.
-  const openWaiting = () => {
-    waitingWas.current = true;
-    setWaitingOpen(true);
-    progressWas.current = false;
-    setProgressOpen(false);
-    setMoved((n) => n + 1);
-    showAddress(waitingAddress(picked));
-  };
-  // All threads: back to the tab itself, the head and its three bands.
+  // All threads: back to the tab itself, from Waiting on you or In progress.
   const closeWaiting = () => {
     waitingWas.current = false;
     setWaitingOpen(false);
     showAddress(withFilter('#homeroom-bot', { projects: picked }));
-  };
-  // The head's In progress count opens its own list, the same way (#7157).
-  const openProgress = () => {
-    progressWas.current = true;
-    setProgressOpen(true);
-    waitingWas.current = false;
-    setWaitingOpen(false);
-    setMoved((n) => n + 1);
-    showAddress(progressAddress(picked));
   };
   const closeProgress = () => {
     progressWas.current = false;
@@ -545,7 +449,7 @@ export function AiScreen(): ReactNode {
     setWeeksOpen(false);
     showAddress(withFilter('#homeroom-bot', { projects: picked, kind: historyKind }));
   };
-  // A project a link picked that no list names yet: its chip, from what
+  // A project a link picked that no list names yet: its name, from what
   // the Communities tab knows of it, else by its address alone, so the
   // lists still say there is nothing of yours there rather than showing
   // every project.
@@ -632,7 +536,7 @@ export function AiScreen(): ReactNode {
   // Which chat is the bot's, asked once: a thread or a new chat opens in it.
   // The list of conversations is read here too, for the tab's badge.
   useEffect(() => {
-    if (!visible || !(wide || phone) || botId || typeof window === 'undefined' || !(window as any).App?.user) return;
+    if (!visible || botId || typeof window === 'undefined' || !(window as any).App?.user) return;
     void loadConversations();
     void openBotConversation().then((id) => {
       if (!id) return;
@@ -648,41 +552,41 @@ export function AiScreen(): ReactNode {
       noteBotConversation(known);
       setBotId(known);
     });
-  }, [visible, wide, phone, botId, session]);
+  }, [visible, botId, session]);
 
   // What the column shows (1 Nov 2026): a thread, a new chat, or a page the
   // side panel holds there. Read after mount: the first render is the
   // prerender's.
   const [mounted, setMounted] = useState(false);
   useEffect(() => { setMounted(true); }, []);
+  const signedIn = mounted && typeof window !== 'undefined' && !!(window as any).App?.user;
   const snap = useMessagesSnapshot();
   const blank = useNewThread(botId);
   const panel = useStoreState(sidePanelStore);
-  const docked = wide && !!botId;
-  const inChat = !!botId && snap.route.embedded && snap.route.conversationId === botId;
+  // THE CHAT, AS ON A PROJECT'S WORKSHOP (10 Dec 2026; ../dev-board/list/
+  // beside-chat.tsx). Beside the list where there is room for it, its
+  // resting state a new chat (THE COLUMN IS NEVER EMPTY BESIDE THE LISTS,
+  // #7039). Where there is not (a window under 1180px, a phone), the list is
+  // the page, and a row's private thread, New chat or an address opens the
+  // chat OVER it (`chatOver`): its head's list button, or Back, brings the
+  // list back (../dev-board/workshop/list-closed.ts showWsChatOver).
+  const [chatOver, setChatOver] = useState(false);
+  const chatBeside = sideWide;
+  const chatPlace = chatBeside || chatOver;
+  const inChat = !!botId && snap.route.embedded && snap.route.conversationId === botId && snap.route.host === AI_CHAT_HOST;
   const openRoot = inChat ? snap.route.threadRootId : null;
-  const threadUp = !!openRoot || blank;
   // THE COLUMN (./column.ts, 3 Nov 2026): the one answer to what is open
   // beside the list. The lit row and the address read it; nothing else keeps
-  // a copy. 6 Nov 2026 (#6425): on a desktop the lists start alone, and the
-  // column opens only when a row, New chat or an address asks for it.
+  // a copy. A page the side panel holds is the column's from 1180px, where
+  // the Workshop opens an item beside its list.
   const panelRoute = panel.open ? routeOf(panel.route) : null;
   const column: Column = !mounted || !botId ? null
-    : phone ? (level === 1 ? (openRoot ? { at: 'thread', rootId: openRoot } : blank ? { at: 'new' } : null) : null)
-    : !docked ? null
     : panelRoute ? { at: 'page', route: panelRoute }
+    : !chatPlace ? null
     : blank ? { at: 'new' }
     : openRoot ? { at: 'thread', rootId: openRoot } : null;
-  // Whether anything is open beside the lists: the room the column takes,
-  // its divider, the aside's visibility and the list's padding all follow it.
-  const columnOpen = docked && !!column;
-  // THE CHAT IS MOUNTED ONLY WHEN IT CAN BE SEEN OR ASKED FOR (#6425), and
-  // threads only: nothing of the conversation's own stream is read. A thread
-  // asked for by a row or an address is not in the store yet, so `at` mounts
-  // the conversation that opens it.
-  const conversationUp = columnOpen || !!at?.threadRootId;
-  // A private thread closed with its own × leaves the lists alone: `at`
-  // named it, and keeping it would keep the conversation mounted beside them.
+  // A private thread closed with its own × leaves the column to its new
+  // chat: `at` named it, and keeping it would ask for it again.
   const hadThread = useRef<number | null>(null);
   useEffect(() => {
     const before = hadThread.current;
@@ -691,222 +595,31 @@ export function AiScreen(): ReactNode {
   }, [openRoot]);
   const shown = columnKey(column);
   const lit = shown === 'new' ? null : shown;
-  // 1 Nov 2026 (C1), one store since #6230: what a thread opened to read
-  // beside it — a design's preview, a plan, or a change's before and after
-  // (./detail.ts). A design belongs to the thread it is in; a plan or a
-  // change belongs to the page the column shows.
+  // WHAT A PAGE IN THE COLUMN OPENED TO READ BESIDE IT (#6394): a plan, or a
+  // change's before and after (./detail.ts). A design or a draft said in a
+  // thread is the chat's own to draw beside the thread (beside-chat.tsx).
+  // Beside a page the two share the card in halves, the list stepped aside,
+  // as a project's Workshop does where its room holds no third column; the
+  // whole screen on a phone.
   const detail = useDetail();
-  const three = useWide(THREE_COLUMNS);
-  // What the window's width makes of a preview. The list put away turns
-  // three columns into halves (below); nothing else changes it.
-  const fits = detailLayout('bot', { phone, wide: three });
-  // THE COLUMN BELONGS TO ITS THREAD (20 Nov 2026). What opens beside the
-  // thread on screen is that thread's (./detail.ts setDetailOwner); another
-  // thread's is never drawn here. Leaving the thread holds it, and coming
-  // back shows it again (below).
-  const ownedHere = !detail?.owner || detail.owner === shown;
-  const detailHere = !!detail && !!botId && ownedHere && (detail.kind === 'design'
-    ? detail.ref.conversationId === botId && openRoot === detail.ref.rootId
-      && (phone ? level === 1 : docked && !panel.open)
-    : detail.kind === 'draft'
-    // #6248: a request draft is read beside the thread it was said in.
-    ? detail.ref.conversationId === botId && !!openRoot && openRoot === detail.ref.rootId
-      && (phone ? level === 1 : docked && !panel.open)
-    : !!column && (column.at === 'page' || column.at === 'thread'));
-  // THE LIST HIDDEN (#6963): dragging the divider past the list's floor puts
-  // the page in one pane, and the choice holds across threads and reloads
-  // (./list-closed). AND BESIDE A PREVIEW (24 Nov 2026), wherever three
-  // columns fit: the thread and the preview are left in halves, and the
-  // thread's left edge is still the handle that brings the list back. One
-  // choice, so opening or closing a preview leaves it as it is (listLayout).
-  // THE PREVIEW'S COLUMN, WAITING (26 Nov 2026). Where three columns fit, a
-  // new chat with Homeroom bot has the column a live preview runs in beside
-  // it from the start (../messages/live-start-pane.tsx): Start live preview
-  // for the project About names, or the projects to pick from. Narrower, the
-  // new chat's head offers the same as a button (../messages/new-thread.tsx
-  // START LIVE PREVIEW). `liveOpening` is the thread a live start just made:
-  // the column stays, saying the draft is opening, until the draft's own
-  // preview takes it (a detail of kind `preview`, above).
-  const liveChat = useStoreState(liveStartStore);
-  const liveOpening = useStoreState(liveOpeningStore);
-  const roomForLive = !!botId && docked && !phone && fits === 'three' && !panel.open && !detailHere;
-  // The column can be closed (./live-column.ts), a choice kept on this device:
-  // then New chat's head offers Live preview, which brings it back.
-  const liveClosed = useLiveColumnClosed();
-  const liveNew = roomForLive && column?.at === 'new' && !!liveChat && liveChat.bot;
-  const waitingNew = liveNew && !liveClosed;
-  const openingHere = roomForLive && column?.at === 'thread' && !!liveOpening && liveOpening.rootId === column.rootId;
-  const waitingHere = waitingNew || openingHere;
-  // What the layout calls a preview: the detail, or the column waiting for one.
-  const previewHere = detailHere || waitingHere;
-  useEffect(() => {
-    if (!liveOpening) return undefined;
-    // The draft is there, or the person opened something else: the column is no longer the start's.
-    const elsewhere = column?.at === 'page' || (column?.at === 'thread' && column.rootId !== liveOpening.rootId);
-    if (detailHere || elsewhere) { liveOpeningStore.set(null); return undefined; }
-    // A draft that never comes (the bot declined, or failed) is not waited on for ever.
-    const timer = setTimeout(() => liveOpeningStore.set(null), LIVE_OPENING_MS);
-    return () => clearTimeout(timer);
-  }, [liveOpening, detailHere, shown]); // eslint-disable-line react-hooks/exhaustive-deps
-  const listClosed = useListClosed();
-  const { snaps, oneUp, layout } = listLayout({ closed: listClosed, open: columnOpen, preview: previewHere, fits, phone });
-  // With a preview beside the thread both edges are handles (#6359), each
-  // the width of the column after it, the list taking what is left. In three
-  // columns the thread's width runs to where the preview begins, and its
-  // bound keeps the list's floor beside the preview as it is now drawn, the
-  // same room app.css leaves it (`--ai-room` - 480px - `--ai-preview-w`), so
-  // the handle stops where the column does; it is read again whenever the
-  // preview's width changes (`watch` below). The preview's keeps the list's
-  // floor and the thread's. In halves the list has stepped aside, so the
-  // thread's edge is no handle and the preview's keeps only the thread's floor.
-  // The list put away is not that: the thread's edge keeps the three
-  // columns' width, bound and preview to watch, so pulling the list back
-  // opens the thread where it was, measured as three columns.
-  const threeFits = previewHere && fits === 'three';
-  // Which remembered width the thread's edge sets. Beside a column that only
-  // waits it is the waiting pair's own (../side-panel/resize.ts): a real
-  // preview's widths, dragged wide for an app, are not a new chat's.
-  const threadWidthKey = waitingHere ? AI_LIVE_COLUMN_WIDTH_KEY : threeFits ? AI_PREVIEW_COLUMN_WIDTH_KEY : AI_MAIN_WIDTH_KEY;
-  useEffect(() => {
-    setDocked(docked && snaps && !phone);
-  }, [docked, snaps, phone]);
-  const pageInColumn = column?.at === 'page';
-  const threadProbe = useCallback(() => {
-    const probe = probeLayout();
-    // Three columns hold the list to 480px (app.css), more than the
-    // `--ai-list-min` the probe reads (22rem since #6474), so the handle
-    // stops where the thread is drawn to stop, and the snap that hides the
-    // list is measured from there (24 Nov 2026).
-    const listMin = Math.max(probe.neighbourMin ?? 0, THREE_LIST_MIN);
-    const pane = previewRef.current;
-    const box = pane ? pane.getBoundingClientRect() : null;
-    if (!box || box.width <= 0) return { ...probe, neighbourMin: listMin + PREVIEW_MIN_W };
-    const endAt = inlineStartOf(box);
-    const roomEnd = probe.innerWidth - Math.max(0, probe.rightInset || 0);
-    return { ...probe, neighbourMin: listMin + Math.max(0, roomEnd - endAt), endAt };
-  }, []);
-  const previewProbe = useCallback(() => {
-    const probe = probeLayout();
-    return layout === 'three'
-      ? { ...probe, neighbourMin: (probe.neighbourMin ?? 0) + MIN_PANEL_W, selfMin: PREVIEW_MIN_W }
-      : { ...probe, neighbourMin: MIN_PANEL_W };
-  }, [layout]);
-  // A PAGE IN THE SIDE PANEL WITH A DETAIL BESIDE IT (#6394, 6 Nov 2026):
-  // list | request | plan. That middle column is its own island, outside
-  // #ai-screen, so its divider cannot take threadProbe as a prop: this store
-  // is the seam (../side-panel/edge-store). While it is set, the panel's edge
-  // sets the column's own width under the thread's key, with the thread's
-  // probe (the list's floor plus the preview) and the preview to watch.
-  // Cleared whenever the column is not that page, or the detail goes, or the
-  // window has no room for the third column, so the edge is Main's again.
-  // Kept while the list is put away beside the detail, as Main's edge is.
-  useEffect(() => {
-    panelEdgeStore.set({
-      slot: visible && threeFits && pageInColumn
-        ? { widthKey: AI_PREVIEW_COLUMN_WIDTH_KEY, probe: threadProbe, watch: previewRef }
-        : null,
-    });
-    return () => { panelEdgeStore.set({ slot: null }); };
-  }, [visible, threeFits, pageInColumn, threadProbe]);
-  // AND THE SAME EDGE HIDES THE LIST (#6973): while a request, change or
-  // decision page is the column, the divider people drag is the side panel's
-  // own, not Main's, so it is handed the one-pane wiring too. It never
-  // overwrites the slot above: the store merges the patch.
-  useEffect(() => {
-    panelEdgeStore.set({
-      snap: visible && pageInColumn && snaps && !phone
-        ? { collapsed: oneUp, onCollapse: () => setListClosed(true), onRestore: () => setListClosed(false) }
-        : null,
-    });
-    return () => { panelEdgeStore.set({ snap: null }); };
-  }, [visible, pageInColumn, snaps, oneUp, phone]);
-  const detailSlot: ColumnDetail | undefined = !detailHere || !detail ? undefined
-    : detail.kind === 'design' ? { kind: 'design', version: detail.version }
-      : detail.kind === 'plan' && detail.ref.sessionId ? { kind: 'plan', sessionId: detail.ref.sessionId, version: detail.version }
-        : detail.kind === 'shots' && detail.ref.changeId ? { kind: 'shots', changeId: detail.ref.changeId }
+  const pageDetail = !!detail && !!botId && column?.at === 'page' && (detail.kind === 'plan' || detail.kind === 'shots');
+  const pageDetailLayout: DetailLayout | null = pageDetail ? (phone ? 'full' : 'halves') : null;
+  const detailSlot: ColumnDetail | undefined = !detail ? undefined
+    : detail.kind === 'design' && column?.at === 'thread' && detail.ref.conversationId === botId && detail.ref.rootId === column.rootId ? { kind: 'design', version: detail.version }
+      : pageDetail && detail.kind === 'plan' && detail.ref.sessionId ? { kind: 'plan', sessionId: detail.ref.sessionId, version: detail.version }
+        : pageDetail && detail.kind === 'shots' && detail.ref.changeId ? { kind: 'shots', changeId: detail.ref.changeId }
           : undefined;
   const columnShown: Column = column && detailSlot ? { ...column, detail: detailSlot } as Column : column;
-  // The thread or page on screen claims what opens beside it, while this
-  // page is the one shown (the AI screen stays mounted behind every other).
-  // What opened before it was known (a reload's preview, reopened from its
-  // address while the page drew) is claimed by it, and drawn again.
-  const [, claimed] = useState(0);
+  // A plan or a change's shots read beside a page here goes with the page,
+  // and with this page: the store is the whole shell's, and a request's or a
+  // change's own page draws whatever is in it (phone review #5).
+  const ourDetail = useRef<object | null>(null);
   useEffect(() => {
-    const owner = visible && shown && shown !== 'new' ? shown : null;
-    setDetailOwner(owner);
-    if (claimDetail(owner)) claimed((n) => n + 1);
-  }, [visible, shown]);
-  // Another thread opened: the one left holds what it showed, and the one
-  // arrived at shows what it held, if anything.
-  //
-  // LEAVING THE PAGE IS LEAVING THE THREAD (phone review #5, 23 Nov 2026).
-  // The store is the whole shell's, and a request's or a change's own page
-  // draws whatever is in it (../detail/detail-slot.tsx). An artifact left
-  // open here, with Home pressed instead of its back arrow, stayed in the
-  // store, and the next request opened was covered by it, whatever its
-  // project. So what the thread shows is held for it when this page stops
-  // being the one on screen, as when another thread opens, and shown again
-  // when the page is come back to. A running preview is not: its frame is
-  // the staging overlay's, which puts its own entry away.
-  const ownerWas = useRef<string | null>(null);
-  useEffect(() => {
-    const was = ownerWas.current;
-    if (!visible) {
-      ownerWas.current = null;
-      const entry = detailEntry();
-      if (!entry?.owner || entry.kind === 'preview') return;
-      const ofThisChat = (entry.kind === 'design' || entry.kind === 'draft') && !!botId && entry.ref.conversationId === botId;
-      if (entry.owner === was || ofThisChat) holdDetail(entry.owner);
-      return;
-    }
-    ownerWas.current = shown;
-    if (was === shown) return;
-    if (was) holdDetail(was);
-    const back = takeHeldDetail(shown);
-    if (back) reopenDetail(back);
-  }, [visible, shown]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Put the column's detail away with its thread, to show again when the
-  // thread is opened again; one that belongs to no thread just closes.
-  const putAway = () => {
-    const entry = detailEntry();
-    if (entry?.owner) holdDetail(entry.owner);
-    else closeDetail();
-  };
-  // The column shows another thread: its detail goes — unless it was opened
-  // from that very page (the forwarded plan on a request).
-  // Only while this page is the one on screen: the AI screen stays mounted
-  // (hidden) behind every other page, and its rule must not close a plan
-  // opened beside a request's own page or in the Workshop.
-  useEffect(() => {
-    if (!visible || !botId || !detail || detailEntry() !== detail) return;
-    // A thread's own detail is held for it, not closed (above). A running
-    // preview with nowhere to stand is held too: its frame is placed over
-    // the column, which is not drawn.
-    if (detail.owner) {
-      if (detail.owner !== shown || (detail.kind === 'preview' && !detailHere)) holdDetail(detail.owner);
-      return;
-    }
-    // No column yet (the page still drawing after a reload): it is claimed
-    // by the thread once that is known (above), not closed for want of one.
-    if (!shown) return;
-    if (detail.kind === 'design' && openRoot && openRoot !== detail.ref.rootId) closeDetail();
-    if (detail.kind === 'draft' && openRoot && openRoot !== detail.ref.rootId) closeDetail();
-    if (detail.kind !== 'design' && detail.kind !== 'draft' && !detailHere) closeDetail();
-  }, [visible, botId, detail, openRoot, detailHere, shown]);
-  // The tab pressed (the page's own address, from a thread's): the list
-  // comes back, and the detail is put away with its thread, to show again
-  // when the thread is opened again.
-  useEffect(() => {
-    if (typeof window === 'undefined') return undefined;
-    const back = () => {
-      if (window.location.hash !== BOT_TAB) return;
-      const entry = detailEntry();
-      if (entry?.owner) holdDetail(entry.owner);
-      else closeDetail();
-    };
-    window.addEventListener('hashchange', back);
-    return () => window.removeEventListener('hashchange', back);
-  }, []);
+    if (pageDetail && detail) { ourDetail.current = detail; return; }
+    const was = ourDetail.current;
+    ourDetail.current = null;
+    if (was && detailEntry() === was) closeDetail();
+  }, [pageDetail, detail, visible]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // #6159: a thread marked done from its row's ⋯ leaves at once; the next
   // read of the lists confirms it.
@@ -1021,7 +734,7 @@ export function AiScreen(): ReactNode {
   const seenAt = seen && seen.showing === showings ? seen.at : null;
   const progressDrawn = useMemo(() => movedSince(seenAt, progress), [seenAt, progress]);
   const waitingDrawn = useMemo(() => movedSince(seenAt, waiting), [seenAt, waiting]);
-  // Mobile polish 05 (24 Nov 2026): your last visit, which the bands mark
+  // Mobile polish 05 (24 Nov 2026): your last visit, which the cards mark
   // what is new since (./use-visit.ts, ./visit.ts), and what they hold now,
   // which this visit leaves for the next one to measure from.
   const listSeen = useMemo(() => visitSeen(rows, progress, waiting, live), [rows, progress, waiting, live]);
@@ -1040,16 +753,15 @@ export function AiScreen(): ReactNode {
   };
   const history = useHistory({
     showing: showings,
-    signedIn: mounted && typeof window !== 'undefined' && !!(window as any).App?.user,
+    signedIn,
     projects: picked,
     kind: historyKind,
     demo: !!demoQuery(),
   });
   // 1 Dec 2026 (one task list): Done's earlier weeks, read as History is,
   // and the open week's own rows, read when its page opens.
-  const signedInNow = mounted && typeof window !== 'undefined' && !!(window as any).App?.user;
-  const weeks = useHistoryWeeks({ showing: showings, signedIn: signedInNow, projects: picked, kind: historyKind, demo: !!demoQuery() });
-  const weekRead = useHistoryWeek({ startMs: weekOpen, signedIn: signedInNow, projects: picked, kind: historyKind, demo: !!demoQuery() });
+  const weeks = useHistoryWeeks({ showing: showings, signedIn, projects: picked, kind: historyKind, demo: !!demoQuery() });
+  const weekRead = useHistoryWeek({ startMs: weekOpen, signedIn, projects: picked, kind: historyKind, demo: !!demoQuery() });
   // #homeroom-bot/history: the card, scrolled to once it has drawn.
   const scrolledFor = useRef(0);
   useEffect(() => {
@@ -1058,71 +770,80 @@ export function AiScreen(): ReactNode {
     historyRef.current?.scrollIntoView?.({ block: 'start' });
   }, [toHistory, visible, history.ready]);
 
-  // A thread of the chat, in the column, at a message of it when one is
-  // named: a page the panel holds there gives the column back, and another
-  // thread or a new chat open there gives way. On a phone the drawer slides
-  // to it. A place with no thread is nothing to show (an old Main Chat
-  // address is resolved to a thread first, ./where.ts).
+  // THE CHAT OVER THE LIST (10 Dec 2026), as over a project's Workshop: up
+  // while asked for and there is no room beside the list. Its way back (the
+  // head's list button, ../dev-board/workshop/list-closed.ts restoreWsList)
+  // leaves it; so does the window widening, the chat then standing beside.
+  const leaveOver = useCallback(() => {
+    setChatOver(false);
+    setAt(null);
+    closeNewThread();
+  }, []);
+  useEffect(() => { if (chatBeside || !visible) setChatOver(false); }, [chatBeside, visible]);
+  const overUp = chatOver && !chatBeside && visible && signedIn && !!botId;
+  useEffect(() => {
+    if (!overUp) return undefined;
+    return showWsChatOver(leaveOver);
+  }, [overUp, leaveOver]);
+  // The window narrowed with a thread open beside the list: it stays open,
+  // over the list (phone review #11: a folded phone turned keeps its thread).
+  const wideWas = useRef(sideWide);
+  useEffect(() => {
+    const was = wideWas.current;
+    wideWas.current = sideWide;
+    if (was && !sideWide && openRoot && visible) {
+      setAt({ threadRootId: openRoot, focusMessageId: null });
+      setChatOver(true);
+    }
+  }, [sideWide]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A thread of the chat, beside the list or over it, at a message of it
+  // when one is named: a page the panel holds there gives the column back,
+  // and a new chat gives way. A place with no thread is nothing to show (an
+  // old Main Chat address is resolved to a thread first, ./where.ts).
   // The item a row opened, for a new chat's box.
   const opened = useRef<{ route: string; about: AboutItem | null } | null>(null);
   const showAt = (next: BotAt) => {
     if (!next.threadRootId) return;
     sidePanel()?.close?.();
     closeNewThread();
-    if (!detail || detail.kind === 'design') {
-      if (next.threadRootId !== detail?.ref.rootId) putAway();
-    }
-    setAt({ ...next });
-    // A thread asked for goes into the store here, not only through the chat
-    // mounted below: with the column closed that chat is not drawn yet, and
-    // the column reads the thread from the store (#6425).
-    if (botId) embed(botId, next, { threadsOnly: true });
-    if (phone) setLevel(1);
+    setAt({ threadRootId: next.threadRootId, focusMessageId: next.focusMessageId ?? null });
+    if (!sideWide) setChatOver(true);
   };
   // CLOSING THE COLUMN (6 Nov 2026, #6425): the tab pressed while something
-  // is open. Everything opened beside the lists goes; a page opened over a
-  // private thread is the side panel's own × instead, which leaves that
-  // thread under it. On a phone the list slides back (14 Nov 2026: its
-  // second level has no bar of its own to go back by while a thread asked
-  // for is still on its way).
+  // is open, or Back to the tab's own address. Everything opened beside the
+  // list goes, and the chat over it with it; beside the list the column
+  // comes back to its new chat.
   const closeColumn = () => {
-    if (phone) { setLevel(0); setAt(null); return; }
-    if (!docked) return;
     sidePanel()?.close?.();
     closeNewThread();
     if (openRoot) closeThread();
-    putAway();
     setAt(null);
+    setChatOver(false);
   };
   // The router's ask (./door.ts): `/thread/<id>`, with a message in it, from
   // any door into the chat; a bare `#homeroom-bot` closes what is open. Each
-  // once, once the page knows whether it is a phone's.
+  // once, once the page is on screen.
   //
   // A THREAD'S ASK WAITS FOR THE CHAT IT IS IN. On a cold load (a refresh on
   // `#homeroom-bot/thread/<id>`, that address in a new tab, the first visit
-  // from a bell row) the page knows its width before it knows which chat is
-  // the bot's. Taken then, `showAt` could not put the thread in the store,
-  // and since #6425 nothing else does: the chat is mounted but not active
-  // until the column is open, and the column needs the store's thread. So
-  // the address named a thread over the lists alone. A page needs no chat
-  // id, and is taken at once; so is a phone's thread, whose drawer slides in
-  // first and whose pane embeds the thread when the chat is known
-  // (./phone-drawer.tsx ThreadPane).
+  // from a bell row) the page is up before it knows which chat is the bot's,
+  // and the chat column needs it to open the thread. A page needs no chat
+  // id, and is taken at once.
   const ask = useBotTabAsk();
   const askTaken = useRef(0);
   useEffect(() => {
-    if (!ask || ask.seq === askTaken.current || !visible || !(wide || phone)) return;
-    if (ask.at?.threadRootId && !botId && !phone) return;
+    if (!ask || ask.seq === askTaken.current || !visible || !mounted) return;
+    if (ask.at?.threadRootId && !botId) return;
     askTaken.current = ask.seq;
     if (ask.close) closeColumn();
     else if (ask.item) openItem(ask.item);
     else if (ask.at) showAt(ask.at);
-  }, [ask, visible, wide, phone, botId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ask, visible, mounted, botId]); // eslint-disable-line react-hooks/exhaustive-deps
   // A reload or a copied link reopens the detail the address names (#6230).
   // Declared after the ask above on purpose: both run in the commit that
-  // learns the bot's chat, and a thread's ask closes any detail that is not
-  // its own, so a design named by `/thread/<id>/design/<v>` is opened after
-  // its thread, not before it.
+  // learns the bot's chat, so a design named by `/thread/<id>/design/<v>` is
+  // opened after its thread, not before it.
   const restored = useRef<string | null>(null);
   useEffect(() => {
     if (!mounted || !botId || typeof window === 'undefined') return;
@@ -1144,41 +865,83 @@ export function AiScreen(): ReactNode {
       }
     }
   }, [mounted, botId]);
+
+  // NEW CHAT (#6071 follow-up; 14 Nov 2026): a new chat with the bot, beside
+  // the list or over it (../messages/new-thread.tsx). What it opens set to:
+  // the page a row opened in the column (a request, a change, a decision) is
+  // carried into its box as the attached item, with that item's project, so
+  // what the person was looking at is not lost. Otherwise the project is the
+  // one picked here, else the project page they last left (the Communities
+  // tab's own memory of it, ../workshop/community-scope.ts; none once they
+  // have gone back to every community), else Any project.
+  function newChatPreset(): NewThreadPreset {
+    const route = column?.at === 'page' ? column.route : null;
+    const about = route ? (opened.current?.route === route ? opened.current.about : null) || aboutRoute(route) : null;
+    if (about) return { project: about.appSlug, builder: 'homeroom', object: about };
+    const project = picked.length === 1 ? picked[0] : communityScopeStore.get().slug || null;
+    return { project, builder: 'homeroom' };
+  }
+  const presetRef = useRef(newChatPreset);
+  presetRef.current = newChatPreset;
+  const restingPreset = useCallback(() => presetRef.current(), []);
+  // The head's New chat, and `#homeroom-bot/new…`. Before the chat is known
+  // (a cold load), the address asks for it.
+  const startChat = (preset: NewThreadPreset) => {
+    if (!botId) { go(botNewAddress({ project: preset.project })); return; }
+    sidePanel()?.close?.();
+    setAt(null);
+    startNewThread(botId, preset);
+    if (!sideWide) setChatOver(true);
+  };
+  const openNewChat = () => startChat(newChatPreset());
   // 10 Nov 2026: `#homeroom-bot/new…` is New chat pressed for you, with the
   // project and who works on it already set when the address names them
-  // (./door.ts botNewAt); one that names no project takes the page's own
-  // (newChatPreset). It opens in the bot's chat, so it has a count of its own
-  // to wait on until the page knows which chat that is.
+  // (./door.ts botNewAt); one that names no project takes the page's own.
+  // It opens in the bot's chat, so it waits until the page knows which chat
+  // that is.
   const freshTaken = useRef(0);
   useEffect(() => {
-    if (!ask?.fresh || ask.seq === freshTaken.current || !visible || !(wide || phone) || !botId) return;
+    if (!ask?.fresh || ask.seq === freshTaken.current || !visible || !mounted || !botId) return;
     freshTaken.current = ask.seq;
     const named = ask.fresh;
     const own = named.project ? null : newChatPreset();
-    openBlank();
-    startNewThread(botId, own ? { ...own, builder: named.builder } : named);
-  }, [ask, visible, wide, phone, botId]); // eslint-disable-line react-hooks/exhaustive-deps
+    startChat(own ? { ...own, builder: named.builder } : named);
+  }, [ask, visible, mounted, botId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // A page the panel took is in the column, and closing it gives the lists
-  // back (6 Nov 2026, #6425). The address is the column's (below).
+  // A page the panel took is the column's while it is open, and closing it
+  // gives the chat back: the thread that was open under it, else the new
+  // chat (as closing an item beside a project's Workshop does).
+  const underRoot = useRef<number | null>(null);
   const underPanel = () => {
+    underRoot.current = openRoot;
     closeNewThread();
-    if (openRoot) closeThread();
   };
-  // A private thread is the column's, alone.
+  const pageWas = useRef(false);
+  useEffect(() => {
+    const was = pageWas.current;
+    pageWas.current = !!panelRoute;
+    if (!was || panelRoute) return;
+    const root = underRoot.current;
+    underRoot.current = null;
+    if (root && visible && chatBeside) setAt({ threadRootId: root, focusMessageId: null });
+  }, [panelRoute]); // eslint-disable-line react-hooks/exhaustive-deps
+  // No room beside the list for a page (the window narrowed): it closes, as
+  // the Workshop's panel does.
+  useEffect(() => { if (!sideWide && panel.open && visible) sidePanel()?.close?.(); }, [sideWide]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A private thread is the chat's: beside the list, or over it.
   const openPrivate = (rootId: number) => {
     const next = { threadRootId: rootId, focusMessageId: null };
-    if (!(wide || phone)) { go(botTabAddress(next)); return; }
+    if (!botId) { go(botTabAddress(next)); return; }
     showAt(next);
   };
-  // A request, a change or a decision: its page, in the column on a wide
-  // window, its own page anywhere else. Every row goes to its own place
+  // A request, a change or a decision: its page, beside the list from
+  // 1180px, its own page anywhere else. Every row goes to its own place
   // (#6210): a ▷ plan row to its request's page, where its plan and Build
   // it are, the same place a Vote or Needs reply row for it opens.
   const openPage = (href: string | null, app: AiApp | null, title: string | null, about: AboutItem | null): boolean => {
     const route = routeOf(href);
     opened.current = route ? { route, about } : null;
-    const took = openPublic(href, app, title);
+    const took = openPublic(href, app, title, sideWide);
     if (took) underPanel();
     return took;
   };
@@ -1214,7 +977,7 @@ export function AiScreen(): ReactNode {
     }
     openPage(th.href, th.app, th.title, aboutRow(th));
   };
-  // A History row opens what it names: a private thread in the column, a
+  // A History row opens what it names: a private thread in the chat, a
   // request, a change or a decision on its page, as the lists' rows do.
   const openHistory = (row: HistoryRow) => {
     seeOpened(openedHistory(row));
@@ -1234,13 +997,13 @@ export function AiScreen(): ReactNode {
     return (needs || []).find((item) => item.app?.slug === slug)?.app ?? null;
   }
   // An item the router asked for by its address (#6215,
-  // `#homeroom-bot/request/<slug>/<n>`): in the column on a wide window, its
-  // own page anywhere else, or when the column does not take it.
+  // `#homeroom-bot/request/<slug>/<n>`): beside the list from 1180px, its
+  // own page anywhere else, or when the panel does not take it.
   function openItem(item: BotItem) {
     const route = botItemRoute(item);
     if (!route) { go(BOT_TAB); return; }
     opened.current = { route, about: null };
-    if (wide) {
+    if (sideWide) {
       try {
         if (sidePanel()?.take?.(route, { place: appFromLists(item.slug), label: null })) { underPanel(); return; }
       } catch { /* the page instead */ }
@@ -1249,9 +1012,8 @@ export function AiScreen(): ReactNode {
     window.location.replace(`#${route}`);
   }
   // THE ADDRESS IS THE COLUMN'S (#6215): a thread, or the item in it, so a
-  // reload reopens it; a phone's list, a new chat and any other page are the
-  // tab itself. Written in place: a row is no step for Back. Not on
-  // the column's first showing, which the address itself asked for.
+  // reload reopens it; a new chat and nothing are the tab itself. Not on the
+  // column's first showing, which the address itself asked for.
   const addressed = useRef<string | null | undefined>(undefined);
   useEffect(() => {
     if (!mounted || !visible || !botId) return;
@@ -1274,141 +1036,25 @@ export function AiScreen(): ReactNode {
               : href;
     showAddress(withFilter(base, { projects: filterRef.current.picked, kind: filterRef.current.historyKind }));
   }, [mounted, visible, botId, shown, detailSlot, waitingOpen, progressOpen, weekOpen, weeksOpen]); // eslint-disable-line react-hooks/exhaustive-deps
-  // A page the side panel takes is the column's: no design preview beside it.
-  useEffect(() => { if (panel.open && detail?.kind === 'design') putAway(); }, [panel.open, detail]); // eslint-disable-line react-hooks/exhaustive-deps
-  // On a phone the column slides back to the list; the address is the page's.
-  const toList = () => {
-    setLevel(0);
-  };
-  const toListRef = useRef(toList);
-  toListRef.current = toList;
-  // A PHONE'S SECOND LEVEL IS A THREAD OR A NEW CHAT, NEVER EMPTY (14 Nov
-  // 2026): once neither is open there, and none is on its way (`at`, a thread
-  // asked for before the chat is known), the list slides back. A thread or a
-  // new chat closed with its own × lands here.
+  // A NEW CHAT OVER THE LIST OWNS THE NEXT BACK (10 Dec 2026), as the chat
+  // over a project's Workshop does: it has no address of its own (a new chat
+  // is the tab itself), so Back would otherwise leave the page. A thread
+  // over the list has its own address, which Back already undoes. Declared
+  // after the address above, so a first message that makes the new chat a
+  // thread writes the thread's address before this claim is handed back.
+  const newOver = overUp && column?.at === 'new';
   useEffect(() => {
-    if (phone && level === 1 && !threadUp && !at?.threadRootId) setLevel(0);
-  }, [phone, level, threadUp, at]);
-  // ONE LOOK (25 Nov 2026): on a phone the bar is New chat's while it is the
-  // drawer's level in view, for its back disc (./new-chat-bar.ts); since 26
-  // Nov 2026 it says the tab's name there, and New chat's own title card
-  // names the chat. A thread keeps the plain bar and its own head.
-  const newChatHere = mounted && visible && phone && blank && !openRoot;
-  const newChatBar = useNewChatBar({
-    shown: newChatHere && level === 1,
-    away: newChatHere && level === 0,
-    list: t('messages:ai.hero.name'),
-    back: t('messages:newThread.back'),
-    onBack: () => toListRef.current(),
-  });
+    if (!newOver) return undefined;
+    let backed = false;
+    const release = pushDismissible(() => { backed = true; leaveOver(); return true; });
+    return () => { if (!backed) release({ navigating: true }); };
+  }, [newOver, leaveOver]);
 
-  // NEW CHAT (#6071 follow-up; 14 Nov 2026): a new chat with the bot, in the
-  // column (../messages/new-thread.tsx), slid in on a phone.
-  // Whether the new chat in the column was put there by the page (below), not asked for.
-  const autoBlank = useRef(false);
-  const openBlank = () => {
-    autoBlank.current = false;
-    sidePanel()?.close?.();
-    putAway();
-    if (phone) setLevel(1);
-  };
-  // What a new chat opens set to. The page a row opened in the column (a
-  // request, a change, a decision) is carried into its box as the attached
-  // item, with that item's project, so what the person was looking at is not
-  // lost. Otherwise the project is the one chip picked here, else the
-  // project page they last left (the Communities tab's own memory of it,
-  // ../workshop/community-scope.ts; none once they have gone back to every
-  // community), else Any project.
-  function newChatPreset(): NewThreadPreset {
-    const route = column?.at === 'page' ? column.route : null;
-    const about = route ? (opened.current?.route === route ? opened.current.about : null) || aboutRoute(route) : null;
-    if (about) return { project: about.appSlug, builder: 'homeroom', object: about };
-    const project = picked.length === 1 ? picked[0] : communityScopeStore.get().slug || null;
-    return { project, builder: 'homeroom' };
-  }
-  // The head's New chat, the Ask bar and the frame list's plus. Where the
-  // column is not drawn (a window between a phone's and a desktop's that has
-  // neither), the address asks for it.
-  const openNewChat = () => {
-    const preset = newChatPreset();
-    if (!botId || !(wide || phone)) { go(botNewAddress({ project: preset.project })); return; }
-    openBlank();
-    startNewThread(botId, preset);
-  };
-  // THE COLUMN IS NEVER EMPTY BESIDE THE LISTS (23 Nov 2026, #7039): from
-  // 768px, where the column is docked, a new chat is what it shows whenever
-  // nothing else is open there, as if New chat had been pressed. The page
-  // opens on it, and closing a thread or a page comes back to it. Nothing
-  // is made until the first message. A phone's list stays alone.
-  // `autoBlank` says this new chat was not asked for: a thread that arrives
-  // after it (a cold load on a thread's address, whose chat is learned
-  // late) takes the column from it, where one the person opened stays.
-  useEffect(() => {
-    if (!visible || !mounted || !docked || phone || !botId || column) return;
-    // A new chat an address just asked for (`#homeroom-bot/new?with=…`, the
-    // effect above, in this same commit) is already there, set as it asked:
-    // read live, since this render's `column` is from before it.
-    if (newThreadIn() === botId) return;
-    autoBlank.current = true;
-    startNewThread(botId, newChatPreset());
-  }, [visible, mounted, docked, phone, botId, column]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (blank && autoBlank.current && openRoot && !phone) { autoBlank.current = false; closeNewThread(); }
-  }, [blank, openRoot, phone]);
-  // THE LAYOUT SWITCHED (phone review #11, 23 Nov 2026): a folded phone
-  // turned, or opened and closed, crosses 768px, and the drawer and the
-  // docked column are two trees with a chat mounted in each. The one left
-  // gives the store's route back as it goes (../messages/store.ts release),
-  // which closed the thread on screen and left the address the bare tab's.
-  // So the thread that was open is asked for again in the layout arrived at
-  // (after the two chats' own effects, which run before this one), slid in
-  // on a phone; a new chat the person opened stays up too, where one the
-  // page put in an empty column (above) gives the phone its list back.
-  const layoutNow = phone ? 'phone' : wide ? 'wide' : null;
-  const layoutWas = useRef<'phone' | 'wide' | null>(null);
-  useEffect(() => {
-    const was = layoutWas.current;
-    layoutWas.current = layoutNow;
-    if (!was || !layoutNow || was === layoutNow || !botId) return;
-    if (openRoot) {
-      const next = { threadRootId: openRoot, focusMessageId: null };
-      setAt(next);
-      embed(botId, next, { threadsOnly: true });
-      if (layoutNow === 'phone') setLevel(1);
-      return;
-    }
-    if (layoutNow === 'phone') setLevel(blank && !autoBlank.current ? 1 : 0);
-  }, [layoutNow]); // eslint-disable-line react-hooks/exhaustive-deps
-  // And the lists keep their place: they are drawn again in the other
-  // layout's scroller (the drawer's list on a phone, the page itself from
-  // 768px), which would start at its top.
-  const listTop = useRef(0);
-  useEffect(() => {
-    const screen = screenRef.current;
-    if (!screen) return undefined;
-    const note = (event: Event) => {
-      const target = event.target as HTMLElement | null;
-      if (target === screen || target?.classList?.contains('ai-drawer-list')) listTop.current = target.scrollTop;
-    };
-    screen.addEventListener('scroll', note, true);
-    return () => screen.removeEventListener('scroll', note, true);
-  }, []);
-  const scrolledIn = useRef<'phone' | 'wide' | null>(null);
-  useLayoutEffect(() => {
-    const was = scrolledIn.current;
-    scrolledIn.current = layoutNow;
-    const screen = screenRef.current;
-    if (!was || !layoutNow || was === layoutNow || !screen || !listTop.current) return;
-    const scroller = layoutNow === 'phone' ? screen.querySelector<HTMLElement>('.ai-drawer-list') : screen;
-    if (scroller) scroller.scrollTop = listTop.current;
-  }, [layoutNow]);
   // SEARCH (#6398, 6 Nov 2026): every list narrows to the threads whose
-  // title, number or project matches what the box says (./lists.tsx). 24 Nov
-  // 2026 (the three bands): on the standard list the box is always there, on
-  // the head card's tools line, rather than behind a round button. Its state
-  // is declared above, with the filter, which empties it when the tab is
-  // left or a door opens History; it is not kept in the address: the project
-  // filter is what a link carries.
+  // title, number or project matches what the box says (./lists.tsx). Its
+  // state is declared above, with the filter, which empties it when the tab
+  // is left or a door opens History; it is not kept in the address: the
+  // project filter is what a link carries.
   const asked = query;
   // Ctrl+K (⌘K) puts the cursor in the box while the tab is showing
   // (./search-shortcut.ts); the box names the key at its end on a computer.
@@ -1417,10 +1063,7 @@ export function AiScreen(): ReactNode {
   // 13 Nov 2026: the box also searches what was said, in the person's own
   // threads with the bot, on the server (./search.ts). Asked
   // only once something is typed, so the first render has none of it.
-  const search = useBotSearch(asked, {
-    signedIn: mounted && typeof window !== 'undefined' && !!(window as any).App?.user,
-    demo: !!demoQuery(),
-  });
+  const search = useBotSearch(asked, { signedIn, demo: !!demoQuery() });
   // 17 Nov 2026 (./search-mark.ts): the words a found result opened stay
   // marked in its message while it is read. Clearing the box, closing the
   // search or typing something else takes the marks with it; the box is not
@@ -1431,13 +1074,15 @@ export function AiScreen(): ReactNode {
     if (mark && mark.q !== marked) clearSearchMark();
   }, [marked]);
 
-  // THE HEAD CARD'S TOOLS LINE (./lists.tsx draws the card): the search
-  // field, always there. Escape empties it, and a second Escape leaves it.
+  // THE SEARCH, THE WORKSHOP'S FIELD (10 Dec 2026): across the pane under New
+  // chat, drawn as the Workshop's (app.css `.dev-ws-search`). Escape empties
+  // it, and a second Escape leaves it.
   const searchField = (
-    <label className="flex h-9 min-w-[10rem] flex-1 basis-40 items-center gap-2 rounded-[10px] px-3 text-zinc-500 shadow-[inset_0_0_0_1px_var(--app-sheet-line)] focus-within:shadow-[inset_0_0_0_2px_var(--accent)] dark:text-zinc-400" data-ai-search-box="">
-      <SearchIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+    <label className="dev-ws-search" data-ai-search-box="">
+      <SearchIcon className="dev-ws-search-glyph" aria-hidden="true" />
       <input
         ref={searchRef}
+        id="ai-search-input"
         type="search"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
@@ -1450,13 +1095,12 @@ export function AiScreen(): ReactNode {
         placeholder={t('messages:ai.search.placeholder')}
         aria-label={t('messages:ai.search.label')}
         aria-keyshortcuts={searchHint === 'none' ? undefined : BOT_SEARCH_SHORTCUT_KEYS}
-        className="h-full min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 text-base text-zinc-900 outline-none placeholder:text-zinc-500 md:text-sm dark:text-zinc-100 dark:placeholder:text-zinc-400 [&::-webkit-search-cancel-button]:hidden"
+        className="dev-ws-search-input [&::-webkit-search-cancel-button]:hidden"
         data-ai-search=""
       />
       {/* S14: a way to empty the box, drawn only while it holds something;
-          the cursor stays in the box. Otherwise, on a computer, the key that
-          puts the cursor here (after mount: the prerender cannot know the
-          device). app.css takes the key away where the list is narrow. */}
+          the cursor stays in the box. (Ctrl+K still puts the cursor here; the
+          Workshop's field names no key, and neither does this one.) */}
       {query ? (
         <button
           type="button"
@@ -1468,19 +1112,41 @@ export function AiScreen(): ReactNode {
         >
           <XIcon aria-hidden="true" strokeWidth="2.25" />
         </button>
-      ) : searchHint === 'none' ? null : (
-        <kbd className="ai-search-key shrink-0 rounded-md bg-zinc-900/[0.05] px-1.5 py-0.5 font-mono text-[11px] leading-4 text-zinc-500 dark:bg-white/[0.08] dark:text-zinc-400" aria-hidden="true" data-ai-search-key="">
-          {searchHint === 'cmd' ? t('messages:ai.search.keyMac') : t('messages:ai.search.keyOther')}
-        </kbd>
-      )}
+      ) : null}
     </label>
   );
 
-  const listContent = (
-    <>
-      <div className="ai-screen-body max-w-2xl mx-auto pb-8">
+  // The chat stands beside the list, or over it, while the page is up and
+  // nothing else holds the column: a page the side panel took does.
+  const chatUp = mounted && visible && signedIn && !!botId && chatPlace && !panelRoute;
+
+  return (
+    <main
+      ref={screenRef}
+      id="ai-screen"
+      className="hidden flex-1 overflow-y-auto platform-safe-scroll"
+      data-page-bounce=""
+      data-ai-preview={pageDetailLayout || undefined}
+      style={{ position: 'relative' }}
+    >
+      {/* ONE WORKSHOP SHELL (10 Dec 2026): this page is a project's Workshop
+          with every project in it. Its root is the Workshop's, so app.css
+          draws both by one set of rules: the List view, its head card, and
+          the chat beside it from 1180px (`data-ws-list-split`). */}
+      <div
+        className="dev-ws"
+        data-ws-tab="all"
+        // Only while the page is up: app.css places the Workshop's column by
+        // whether a List is on the page (`body:has(.dev-ws[data-ws-view="list"])`),
+        // and this page stays mounted, hidden, behind a project's Board.
+        data-ws-view={visible ? 'list' : undefined}
+        data-ws-new=""
+        data-ws-headcard=""
+        data-ws-scope="all"
+        data-ws-list-split={visible && sideWide ? '' : undefined}
+      >
         <AiLists
-          newChat={<NewChatButton onOpen={openNewChat} />}
+          newChat={<NewChatLine onOpen={openNewChat} />}
           search={searchField}
           query={asked}
           onQueryClear={endSearch}
@@ -1510,10 +1176,8 @@ export function AiScreen(): ReactNode {
           doneOpen={toHistory}
           visit={shownVisit}
           waitingOpen={waitingOpen}
-          onOpenWaiting={openWaiting}
           onCloseWaiting={closeWaiting}
           progressOpen={progressOpen}
-          onOpenProgress={openProgress}
           onCloseProgress={closeProgress}
           weeks={weeks.ready && !weeks.failed ? weeks.weeks : null}
           onWeek={openWeek}
@@ -1532,148 +1196,36 @@ export function AiScreen(): ReactNode {
             <TabEarlierWeeks weeks={weeks.weeks} onWeek={openWeek} onBack={closeWeeks} />
           ) : null}
         />
-        <div className="ai-askbar-gap" aria-hidden="true" />
       </div>
 
-      {/* Ask Homeroom bot: a new chat, as the head's New chat opens. A bar
-          over the tab bar; on a desktop the column is docked beside the list
-          and this is not drawn. */}
-      <div className="ai-askbar messages-composer" data-ai-askbar="">
-        <a
-          href={botNewAddress(null)}
-          className="messages-composer-card ai-askbar-card"
-          aria-label={t('messages:ai.ask.label')}
-          // On a phone's drawer the new chat slides in beside the list: in, not away.
-          onClick={(e) => { if (phone) { e.preventDefault(); openNewChat(); } }}
-        >
-          {/* One look (25 Nov 2026): drawn as the message box it opens, its
-              "+" first and its send last, quiet until there are words. */}
-          <span className="messages-composer-action ai-askbar-add" aria-hidden="true"><PlusIcon className="h-5 w-5" /></span>
-          <span className="ai-askbar-text">{t('messages:ai.ask.label')}</span>
-          <span className="messages-composer-action" aria-hidden="true"><MicrophoneIcon className="h-5 w-5" /></span>
-          <span className="ai-askbar-send" aria-hidden="true"><ArrowUpIcon className="h-5 w-5" /></span>
-        </a>
-      </div>
-    </>
-  );
-
-  return (
-    <main
-      ref={screenRef}
-      id="ai-screen"
-      className="hidden flex-1 overflow-y-auto platform-safe-scroll"
-      data-page-bounce=""
-      data-ai-docked={docked ? '' : undefined}
-      data-ai-open={columnOpen ? '' : undefined}
-      data-ai-drawer={phone ? level : undefined}
-      data-ai-preview={previewHere ? layout : undefined}
-      // The column is only waiting for a live preview: its widths are the waiting pair's own (app.css).
-      data-ai-live-wait={waitingHere ? '' : undefined}
-      data-ai-list-closed={oneUp ? '' : undefined}
-      style={{ position: 'relative' }}
-    >
-      {phone ? (
-        <AiDrawer
-          level={level}
-          onLevel={setLevel}
-          onPan={newChatBar.pan}
-          list={listContent}
-          canOpen={threadUp}
-          pane={<ThreadPane botId={botId} active={visible} at={at} onBack={toList} />}
+      {/* THE CHAT, THE WORKSHOP'S OWN (../dev-board/list/beside-chat.tsx):
+          portalled into <body>, beside the list or over it, with this page's
+          own chat in it ('ai'), its new chat set by this page, and its
+          addresses this page's (#homeroom-bot/thread/<n>). */}
+      {chatUp ? (
+        <BesideChat
+          botId={botId!}
+          slug={null}
+          host={AI_CHAT_HOST}
+          preset={restingPreset}
+          list={AI_LIST_ROOT}
+          at={at}
+          over={!chatBeside}
         />
-      ) : listContent}
-
-      {/* The column's left edge is the side panel's handle (30 Oct 2026):
-          drag it, or use the arrow keys, to share the window between the list
-          and the column; a page opened there keeps the width. The aside
-          stays mounted while docked, because it opens a thread from `at`;
-          app.css hides it while nothing is open beside the lists (#6425). */}
-      {docked ? (
-        <aside
-          id="ai-main-pane"
-          ref={mainRef}
-          className="ai-main-pane"
-          data-ai-main=""
-          data-ai-column={columnOpen && threadUp ? (blank ? 'new' : 'thread') : undefined}
-        >
-          <SidePanelDivider
-            panelRef={mainRef}
-            shown={columnOpen}
-            id="ai-main-divider"
-            controls="ai-main-pane"
-            widthKey={threadWidthKey}
-            probe={threeFits ? threadProbe : undefined}
-            watch={threeFits ? previewRef : undefined}
-            collapsed={oneUp}
-            onCollapse={snaps ? () => setListClosed(true) : undefined}
-            onRestore={snaps ? () => setListClosed(false) : undefined}
-          />
-          {/* A thread is alone under its own head (ReplyThreadPanel `alone`),
-              and a new chat under its own: the column draws no bar over them. */}
-          {/* The new chat drawn here is the column's resting state, with
-              no × to close it to an empty column (NewThreadDocked). */}
-          {conversationUp ? (
-            <NewThreadDocked.Provider value>
-              {/* With the preview's column beside it, Start is there, not in the head. */}
-              <LiveStartBeside.Provider value={waitingNew}>
-                <LiveStartReopen.Provider value={liveNew && liveClosed ? showLiveColumn : null}>
-                  <EmbeddedConversation conversationId={botId!} active={visible && columnOpen} at={at} threadsOnly host="ai" />
-                </LiveStartReopen.Provider>
-              </LiveStartBeside.Provider>
-            </NewThreadDocked.Provider>
-          ) : null}
-        </aside>
       ) : null}
 
-      {/* THE DETAIL COLUMN (./detail.ts, #6230): what the thread opened to
-          read beside it — a design's preview, a plan, or a change's before
-          and after. Three side by side, halves, or the whole screen. */}
-      {detailHere && detail ? (
+      {/* A PLAN, OR A CHANGE'S BEFORE AND AFTER, BESIDE A PAGE IN THE COLUMN
+          (#6394, ./detail.ts): the page and it share the card in halves, the
+          list stepped aside; the whole screen on a phone. */}
+      {pageDetail && detail ? (
         <aside
           ref={previewRef}
           id="ai-preview-pane"
           className="ai-preview-pane"
-          data-ai-preview-pane={layout}
-          aria-label={detail.kind === 'draft' ? t('messages:draft.pane.label') : t('messages:design.pane.labelOpening')}
+          data-ai-preview-pane={pageDetailLayout || undefined}
+          aria-label={t('messages:design.pane.labelOpening')}
         >
-          {/* The thread | preview edge, a handle too (#6359): it sets the
-              preview's own width, and the list takes what is left. */}
-          {layout === 'full' ? null : (
-            <SidePanelDivider
-              panelRef={previewRef}
-              shown={columnOpen}
-              id="ai-preview-divider"
-              controls="ai-preview-pane"
-              widthKey={AI_PREVIEW_WIDTH_KEY}
-              probe={previewProbe}
-            />
-          )}
-          <DetailPane layout={layout} card />
-        </aside>
-      ) : waitingHere ? (
-        // The same column, before there is anything to read in it: a new
-        // chat's live preview, waiting to be started or just started.
-        <aside
-          ref={previewRef}
-          id="ai-preview-pane"
-          className="ai-preview-pane"
-          data-ai-preview-pane={layout}
-          data-ai-live-start=""
-          aria-label={t('messages:newThread.live.pane.label')}
-        >
-          <SidePanelDivider
-            panelRef={previewRef}
-            shown={columnOpen}
-            id="ai-preview-divider"
-            controls="ai-preview-pane"
-            widthKey={AI_LIVE_PREVIEW_WIDTH_KEY}
-            probe={previewProbe}
-          />
-          <LiveStartPane
-            opening={openingHere && liveOpening ? { name: liveOpening.name } : null}
-            // Waiting, its close is the choice kept; just started, it only gives the room back.
-            onClose={openingHere ? stopLiveOpening : closeLiveColumn}
-          />
+          <DetailPane layout={pageDetailLayout || 'halves'} card />
         </aside>
       ) : null}
     </main>

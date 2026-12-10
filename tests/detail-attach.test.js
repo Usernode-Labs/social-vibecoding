@@ -101,7 +101,10 @@ test('beside a thread on the bot tab the column is cards: a head card with the p
   // The list is drawn at the top of the page, over the preview's frame.
   assert.match(card, /createPortal\(\n\s+<div\n\s+ref=\{list\}\n\s+className="detail-card-menu"/);
   assert.match(read('public/css/app.css'), /\.detail-card-menu \{ position: fixed; z-index: 60;/);
-  assert.match(read('frontend/src/features/ai/index.tsx'), /<DetailPane layout=\{layout\} card \/>/);
+  // 10 Dec 2026 (one Workshop shell): beside a thread it is the Workshop's
+  // column, on either page; beside a page on All workshop threads, the page's.
+  assert.match(read('frontend/src/features/dev-board/list/beside-chat.tsx'), /<DetailPane layout=\{layout\} card \/>/);
+  assert.match(read('frontend/src/features/ai/index.tsx'), /<DetailPane layout=\{pageDetailLayout \|\| 'halves'\} card \/>/);
   // The column's Escape gives way to the open menu's.
   assert.match(read('frontend/src/features/ai/detail.ts'), /if \(document\.querySelector\('\[data-detail-menu\]'\)\) return;/);
   const css = read('public/css/app.css');
@@ -146,9 +149,13 @@ test('a preview reopened from its address before the page knew its thread is cla
   assert.equal(d.detailEntry(), entry, 'the same entry, so what is loading for it still lands');
   assert.equal(entry.owner, 'private:7');
   assert.equal(d.claimDetail('private:8'), false, 'once owned, it stays its thread\'s');
-  const ai = read('frontend/src/features/ai/index.tsx');
-  assert.match(ai, /if \(claimDetail\(owner\)\) claimed\(\(n\) => n \+ 1\);/);
-  assert.match(ai, /if \(!shown\) return;/, 'no column yet: nothing is closed for want of one');
+  // 10 Dec 2026 (one Workshop shell): All workshop threads' thread is the
+  // Workshop's column, which draws a design beside the thread it names
+  // (beside-chat.tsx chatPreviewHere), whoever opened it, so a preview its
+  // address reopened is not closed for want of an owner.
+  const chat = read('frontend/src/features/dev-board/list/beside-chat.tsx');
+  assert.match(chat, /return entry\.ref\.conversationId === botId && entry\.ref\.rootId === rootId;/);
+  assert.doesNotMatch(read('frontend/src/features/ai/index.tsx'), /setDetailOwner|claimDetail/);
 });
 
 test('with three columns up the list gives up the room both take (its lane was the thread column\'s alone)', () => {

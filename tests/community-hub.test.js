@@ -163,7 +163,7 @@ test('a project page is its places, Hub, Needs you and Workshop, and the Discuss
   // (.dev-ws-hub-side) beside the Discussion card, from 1024px only; under it
   // the page is one column again.
   assert.match(hub, /<div className="dev-ws-hub-cols" data-ws-hub-cols=\{talkHere \? 'two' : 'one'\}>\s*<div className="dev-ws-hub-side">/);
-  assert.match(read('public/css/app.css'), /@media \(min-width: 1024px\) \{\n  html:root #dev-workshop \.dev-ws\[data-ws-tab="status"\] > \.dev-ws-tabbody \.dev-ws-hub-cols\[data-ws-hub-cols="two"\] \{\n    display: grid;\n    grid-template-columns: minmax\(0, 340px\) minmax\(0, 1fr\);/);
+  assert.match(read('public/css/app.css'), /@media \(min-width: 1024px\) \{\n  (?:[^\n{}]*#ai-screen[^\n{}]*,\n  )?html:root #dev-workshop \.dev-ws\[data-ws-tab="status"\] > \.dev-ws-tabbody \.dev-ws-hub-cols\[data-ws-hub-cols="two"\] \{\n    display: grid;\n    grid-template-columns: minmax\(0, 340px\) minmax\(0, 1fr\);/);
   // Discussion is the channel whole; #4417: and so is each topic's channel.
   assert.match(LANDER, /\{isChannelPlace\(tab\) && tab !== 'discussion' \? \(\s*<ProjectDiscussion\s+slug=\{slug\}/);
   // The Workshop place is its list, All items. The brand look's tab

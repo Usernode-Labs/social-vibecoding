@@ -951,8 +951,9 @@ test('the staging preview\'s declared check follows the demo DM to the Homeroom 
   const check = tests.find((t) => t.id === 'homeroom-bot-new-chat');
   assert.equal(check.path, '/?demo=1#messages/910005', 'its old address, which lands on the tab');
   assert.match(check.expectSelector, /^#ai-screen:not\(\.hidden\):not\(:has\(\[data-ai-main-row\], \[data-ai-main-head\]\)\)/);
-  // 24 Nov 2026: New chat ends the head card's line; the search field is always on the line under it.
-  assert.match(check.expectSelector, /\[data-ai-sheet=head\]:has\(\[data-ai-tools\] input\[data-ai-search\]\) \[data-ai-hero\] > button\[data-ai-new-chat\]$/);
+  // 24 Nov 2026: the head holds New chat and the search field.
+  // 10 Dec 2026 (one Workshop shell): New chat is the Workshop's line in it.
+  assert.match(check.expectSelector, /\[data-ai-sheet=head\]:has\(\[data-ai-tools\] input\[data-ai-search\]\) \[data-ws-new-chat\] > button\[data-ai-new-chat\]$/);
   assert.ok(check.expectSelector.length <= 256, 'within what the runner reads');
   assert.equal(check.expectText, 'New chat');
   for (const file of ['frontend/src/features/ai/**', 'src/services/staging-messages.js', 'src/routes/conversations.js']) {

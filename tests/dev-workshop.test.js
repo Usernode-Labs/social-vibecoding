@@ -3171,7 +3171,8 @@ test('the pane head pins, and the pane does not clip what must escape it', () =>
     'the pane paints nothing itself — that is what stops the two stacking');
   // The head's frost still works on the rows, because the body is its SIBLING:
   // what scrolls inside the body passes through the head's backdrop.
-  assert.match(WORKSHOP, /className="dev-ws-pane-head"[\s\S]*?className="dev-ws-pane-body"/,
+  // 10 Dec 2026: the pane is list-pane.tsx's, the one All workshop threads draws too.
+  assert.match(read('frontend/src/features/dev-board/list/list-pane.tsx'), /className="dev-ws-pane-head"[\s\S]*?className="dev-ws-pane-body"/,
     'head and body are siblings, head first');
   for (const token of ['--dc-sheet-fill', '--dc-frost', '--dc-sheet']) {
     assert.ok(CSS.includes(`${token}:`), `${token} is defined`);
@@ -3210,10 +3211,11 @@ test('the pane head leads with the page\'s bar, and the ear and the grouping str
   // pane's corner), then the head's first row, and is now not drawn: All
   // items has one view.
   assert.doesNotMatch(WORKSHOP, /GroupStrip|data-ws-group|dev-ws-group/);
-  const headAt = WORKSHOP.indexOf('className="dev-ws-pane-head"');
-  const barAt = WORKSHOP.indexOf('className="dev-ws-allbar"');
-  const actionsAt = WORKSHOP.indexOf('<DevActionsRow', barAt);
-  assert.ok(headAt > 0 && barAt > headAt && actionsAt > barAt, 'the bar is the head\'s first child, the tools in it');
+  const pane = read('frontend/src/features/dev-board/list/list-pane.tsx');
+  const headAt = pane.indexOf('className="dev-ws-pane-head"');
+  const barAt = pane.indexOf('className="dev-ws-allbar"');
+  const actionsAt = WORKSHOP.indexOf('<DevActionsRow', WORKSHOP.indexOf('bar={('));
+  assert.ok(headAt > 0 && barAt > headAt && actionsAt > WORKSHOP.indexOf('bar={('), 'the bar is the head\'s first child, the tools in it');
   for (const gone of [/EAR_QUERY/, /useEarInset/, /EAR_PROPS/, /data-ws-ear/, /className="dev-ws-ear"/, /--dev-ws-ear-left/, /--dev-ws-group-w/]) {
     assert.doesNotMatch(WORKSHOP, gone, `${gone} is gone with the ear`);
   }
@@ -3244,7 +3246,8 @@ test('the declared stage check still describes the pane it has to walk', () => {
   assert.match(check.expectSelector, /\[data-ws-pane\] > \.dev-ws-pane-body > \.dev-ws-board/,
     'it walks head-and-body pane, as the component renders it');
   // ...and the component really does nest them that way.
-  assert.match(WORKSHOP, /className="dev-ws-pane-body"[\s\S]{0,400}className="dev-ws-board"/);
+  assert.match(read('frontend/src/features/dev-board/list/list-pane.tsx'), /<div className="dev-ws-pane-body">\{children\}<\/div>/);
+  assert.match(WORKSHOP, /<ListPane[\s\S]*?className="dev-ws-board" data-ws-stage=""/);
 });
 
 test('the ?ws= deep link survives arriving AFTER the first paint', () => {
@@ -4263,7 +4266,7 @@ test('#3651: on All items one header pins, the tabs and the head, in the pane\'s
   //    tuck now (#4703: the row it held lives in the header), so the measured
   //    offset's column gap would show the cards; a phone's head rests the
   //    same way (18px).
-  assert.match(decls, /@media \(max-width: 767\.98px\) \{\s*#dev-workshop \.dev-ws-pane-head \{ top: calc\(var\(--ws-pin-top, 0px\) - 15px \+ 18px\); \}\s*\}/);
+  assert.match(decls, /@media \(max-width: 767\.98px\) \{\s*(?:[^\n{}]*#ai-screen[^\n{}]*,\n\s*)?#dev-workshop \.dev-ws-pane-head \{ top: calc\(var\(--ws-pin-top, 0px\) - 15px \+ 18px\); \}\s*\}/);
   assert.ok(decls.indexOf('- 15px + 18px') > decls.indexOf('#dev-workshop .dev-ws-pane-head {'),
     'after the measured offset it overrides, which has the same specificity');
 
@@ -4329,8 +4332,9 @@ test('#7286: on a phone the pinned place bar paints nothing, so the top bar stay
   const heads = fills.filter((r) => !/::before\s*$/.test(r.selector));
   assert.equal(heads.length, 1, 'the pane head is filled once');
   assert.deepEqual(heads[0].at, [], 'and unconditioned');
+  // (With its twin for All workshop threads, the same List: tests/all-threads-shell.test.js.)
   assert.deepEqual(fills.filter((r) => !heads.includes(r)).map((r) => r.selector),
-    ['html:root #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"][data-ws-head-pinned] .dev-ws-pane-head::before']);
+    ['html:root #ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"][data-ws-head-pinned] .dev-ws-pane-head::before,\nhtml:root #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"][data-ws-head-pinned] .dev-ws-pane-head::before']);
 });
 
 test('the strip insets re-measure on every render, or a grouping switch leaves them stale', () => {
