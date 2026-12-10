@@ -1224,7 +1224,7 @@ function appGateLabels() {
 }
 
 // Pure, so the shape can be asserted without a cluster.
-function appGateDeploymentManifest({ namespace, image, cfg, platformUrl }) {
+function appGateDeploymentManifest({ namespace, image, cfg, platformUrl, frontendUrl }) {
   const selectorLabels = { 'social.usernode.io/runtime-name': APP_GATE_NAME };
   const labels = appGateLabels();
   const health = { httpGet: { path: APP_GATE_HEALTH_PATH, port: 'http' } };
@@ -1253,6 +1253,7 @@ function appGateDeploymentManifest({ namespace, image, cfg, platformUrl }) {
             // reads no database; the platform decides.
             env: [
               { name: 'GATE_PLATFORM_URL', value: String(platformUrl || '') },
+              ...(frontendUrl ? [{ name: 'GATE_FRONTEND_URL', value: frontendUrl }] : []),
               { name: 'GATE_UPSTREAM_PORT', value: '3000' },
               { name: 'GATE_POD_UID', valueFrom: { fieldRef: { fieldPath: 'metadata.uid' } } },
             ],
@@ -1302,7 +1303,7 @@ async function ensureAppGateBackend(config, { readyTimeoutMs = 60000, retryAfter
       },
     });
     await upsert(apps, 'readNamespacedDeployment', 'createNamespacedDeployment', 'replaceNamespacedDeployment', namespace,
-      appGateDeploymentManifest({ namespace, image, cfg, platformUrl }));
+      appGateDeploymentManifest({ namespace, image, cfg, platformUrl, frontendUrl: process.env.GATE_FRONTEND_URL }));
     // Only a gate that answers may carry the apps' traffic.
     await waitForDeployment(namespace, APP_GATE_NAME, { timeoutMs: readyTimeoutMs });
     appGateBackendReady = true;

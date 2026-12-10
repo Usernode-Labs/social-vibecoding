@@ -260,6 +260,27 @@ test('the platform Pods may reach production\'s runners, to build and set up a s
   assert.equal(egressTo(renderChart(['--set-string', 'config.wasmProduction=off']), 'usernode-wasm-prod-runner'), undefined);
 });
 
+test('platform egress admits the enabled Wasm data pool in the app namespace on TCP 3000', { skip: NO_HELM }, () => {
+  for (const productionOn of [false, true]) {
+    const docs = renderChart(['--set-string', 'networkPolicy.appNamespace=apps-test',
+      '--set-string', 'config.wasmPreviews=' + (productionOn ? 'off' : 'on'),
+      '--set-string', 'config.wasmProduction=' + (productionOn ? 'on' : 'off'),
+      ...['wasmRunnerImage', 'wasmDataImage'].flatMap(image => ['--set-string', 'platform.' + image + '.digest=sha256:' + 'a'.repeat(64)])]);
+    const { spec } = require('yaml').parse(chartDoc(docs, 'NetworkPolicy', 'social-vibecoding-platform'));
+    const dataPeers = spec.egress.flatMap(rule => (rule.to || [])
+      .filter(peer => [previews.DATA_NAME, production.DATA_NAME].includes(peer.podSelector?.matchLabels?.['app.kubernetes.io/name']))
+      .map(peer => ({ peer, ports: rule.ports })));
+    assert.deepEqual(dataPeers, [{
+      peer: {
+        namespaceSelector: { matchLabels: { 'kubernetes.io/metadata.name': 'apps-test' } },
+        podSelector: { matchLabels: { 'app.kubernetes.io/managed-by': 'social-vibecoding-wasm',
+          'app.kubernetes.io/name': productionOn ? production.DATA_NAME : previews.DATA_NAME } },
+      },
+      ports: [{ protocol: 'TCP', port: 3000 }],
+    }]);
+  }
+});
+
 // ── The switch ─────────────────────────────────────────────────────────
 
 // The platform database as wasm-production.js reads and writes it: apps and

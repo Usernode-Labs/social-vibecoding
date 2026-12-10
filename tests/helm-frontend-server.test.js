@@ -25,7 +25,7 @@ const SPLIT = ['--set', 'databaseRoles.enabled=true,postgresql.enabled=false',
   '--set-string', 'postgresql.host=pg.example,postgresql.namespace=social-refresh,postgresql.podSelector.cnpg\\.io/cluster=social-pg',
   '--set-string', ['web', 'conductor', 'migrator', 'provisioner'].map((k) => `secrets.${k}DatabasePassword=${P}`).join(',')];
 const ON = [...SPLIT, '--set-string', `databaseRoles.frontend=homeroom_frontend,secrets.frontendDatabasePassword=${P}`,
-  '--set', 'frontendServer.enabled=true', '--set-string', `frontendServer.passPublicKey=${KEY}`];
+  '--set', 'frontendServer.enabled=true', '--set-string', 'secrets.frontendPassKey=test-signing-key', '--set-string', `frontendServer.passPublicKey=${KEY}`];
 
 const render = (extra) => execFileSync('helm', [...BASE, ...extra], { encoding: 'utf8' });
 const refusal = (extra) => {
@@ -44,7 +44,11 @@ test('off by default: no frontend server, no frontend login', { skip: !helmAvail
 });
 
 test('on: a Deployment the app gate alone can reach, as the read-only login', { skip: !helmAvailable && 'helm is not installed' }, () => {
-  const out = render(ON);
+  const out = render([...ON, '--namespace', 'platform-a', '--set-string', 'clusterDomain=cluster.test']);
+  for (const name of ['social-vibecoding', 'social-vibecoding-conductor']) {
+    const platform = named(out, 'Deployment', name);
+    assert.match(platform, /GATE_FRONTEND_URL, value: "http:\/\/social-vibecoding-frontend\.platform-a\.svc\.cluster\.test:3000"/);
+  }
   const deployment = named(out, 'Deployment', 'social-vibecoding-frontend');
   assert.ok(deployment, 'a Deployment');
   assert.match(deployment, /command: \["node", "scripts\/serve-frontend.js"\]/);
@@ -56,6 +60,9 @@ test('on: a Deployment the app gate alone can reach, as the read-only login', { 
   assert.doesNotMatch(deployment, /envFrom|social-build-policy|secretRef/, 'none of the platform\'s Secrets');
   assert.doesNotMatch(out, /kind: Ingress[\s\S]*frontend-server/, 'no Ingress');
 
+  const platformSecret = named(out, 'Secret', 'social-vibecoding');
+  assert.match(platformSecret, /FRONTEND_PASS_KEY: "test-signing-key"/);
+  assert.equal((out.match(/test-signing-key/g) || []).length, 1, 'only the platform Secret holds the private key');
   const secret = named(out, 'Secret', 'social-vibecoding-frontend');
   assert.match(secret, /FRONTEND_DATABASE_URL: "postgres:\/\/homeroom_frontend:p{40}@pg\.example:5432\//);
 
@@ -79,10 +86,19 @@ test('on: a Deployment the app gate alone can reach, as the read-only login', { 
   assert.equal((out.match(/DATABASE_FRONTEND_PASSWORD/g) || []).length, 1, 'the password is in the bootstrap Secret alone');
 });
 
+test('external Secrets supply the signing key and frontend database URL', { skip: !helmAvailable && 'helm is not installed' }, () => {
+  const out = render([...ON, '--set', 'secrets.create=false', '--set-string', 'secrets.frontendPassKey=,secrets.existingSecret=platform-keys,frontendServer.existingSecret=frontend-db',
+    '--set-string', 'databaseRoles.existingConductorSecret=conductor,databaseRoles.existingMigrationSecret=migration,databaseRoles.existingBootstrapSecret=bootstrap']);
+  assert.match(named(out, 'Deployment', 'social-vibecoding'), /secretRef:\n\s+name: platform-keys/);
+  assert.match(named(out, 'Deployment', 'social-vibecoding-frontend'), /secretKeyRef:\n\s+name: frontend-db\n\s+key: FRONTEND_DATABASE_URL/);
+  assert.doesNotMatch(out, /FRONTEND_PASS_KEY|test-signing-key/);
+});
+
 test('the chart refuses a frontend server it cannot run safely', { skip: !helmAvailable && 'helm is not installed' }, () => {
   const onWith = (over) => [...ON, ...over];
   assert.match(refusal(['--set', 'frontendServer.enabled=true', '--set-string', `frontendServer.passPublicKey=${KEY}`]),
     /requires databaseRoles\.enabled and databaseRoles\.frontend/);
+  assert.match(refusal(onWith(['--set-string', 'secrets.frontendPassKey='])), /secrets\.frontendPassKey is required/);
   assert.match(refusal(onWith(['--set-string', 'frontendServer.passPublicKey=nope'])), /raw 32-byte public key/);
   assert.match(refusal(onWith(['--set-string', 'databaseRoles.frontend=homeroom_web'])), /apart from the four platform logins/);
   assert.match(refusal(onWith(['--set-string', 'secrets.frontendDatabasePassword=short'])), /frontendDatabasePassword must be at least 32/);

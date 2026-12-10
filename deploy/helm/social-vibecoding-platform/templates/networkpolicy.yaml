@@ -89,7 +89,7 @@ spec:
       ports: [{protocol: TCP, port: 3000}]
     {{- if eq (.Values.config.wasmPreviews | default "off") "on" }}
     # Wasm previews: the platform asks the runners to build a twin's module
-    # and run its setup (src/services/wasm-runtime.js).
+    # and run its setup. Release migrations connect directly to the data pods.
     - to:
         - namespaceSelector:
             matchLabels:
@@ -98,12 +98,19 @@ spec:
             matchLabels:
               app.kubernetes.io/managed-by: social-vibecoding-wasm
               app.kubernetes.io/name: usernode-wasm-runner
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ required "networkPolicy.appNamespace is required" .Values.networkPolicy.appNamespace | quote }}
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/managed-by: social-vibecoding-wasm
+              app.kubernetes.io/name: usernode-wasm-data
       ports: [{protocol: TCP, port: 3000}]
     {{- end }}
     {{- if eq (.Values.config.wasmProduction | default "off") "on" }}
     # Wasm in production: the platform asks production's own runners to build
     # a switched app's module and run its setup (src/services/wasm-production.js),
-    # never the previews' runners above.
+    # and the data pods to migrate or erase app data (src/framework2/data-client.js).
     - to:
         - namespaceSelector:
             matchLabels:
@@ -112,6 +119,13 @@ spec:
             matchLabels:
               app.kubernetes.io/managed-by: social-vibecoding-wasm
               app.kubernetes.io/name: usernode-wasm-prod-runner
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ required "networkPolicy.appNamespace is required" .Values.networkPolicy.appNamespace | quote }}
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/managed-by: social-vibecoding-wasm
+              app.kubernetes.io/name: usernode-wasm-prod-data
       ports: [{protocol: TCP, port: 3000}]
     {{- end }}
     - to:

@@ -462,6 +462,9 @@ secrets:
   previewProvisionerDatabasePassword: ""
   # The frontend server's login (databaseRoles.frontend).
   frontendDatabasePassword: ""
+  # Ed25519 PKCS#8 PEM (or base64 of the PEM) matching frontendServer.passPublicKey.
+  # With external Secrets, put FRONTEND_PASS_KEY in secrets.existingSecret.
+  frontendPassKey: ""
   adminUsername: ""
   adminPassword: ""
   sessionSecret: ""
