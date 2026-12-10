@@ -269,6 +269,12 @@ export interface BotPlanOffer {
   editor?: boolean;
   /** The project is the bot's guess. */
   guess?: boolean;
+  /**
+   * 10 Dec 2026: the project is the one the thread is about, which the
+   * person set (a Workshop chat, New chat's About), so the card does not
+   * offer to change it. Never with `guess`.
+   */
+  chosen?: boolean;
 }
 
 /** 4 Dec 2026: the button a person's typed words pressed. */

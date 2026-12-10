@@ -992,9 +992,9 @@ function planCardLines() {
     '- When they want something in a plan changed (Change something quotes the card), or say it is for another',
     '  project, offer the whole plan again as it now stands with replacesPlan: true: the earlier card closes and this',
     '  one takes its place. Never leave two open plans for one change.',
-    '- When they say a plan is on the wrong project (Wrong project under the card), ask "Which project is it for?"',
-    '  with one answer to tap for each project it most likely is (my_projects), then offer it again on the one they',
-    '  pick, with replacesPlan: true.',
+    '- When they ask to put a plan on another project (Change project, beside the project\'s name on the card),',
+    '  ask "Which project is it for?" with one answer to tap for each project it most likely is (my_projects), then',
+    '  offer it again on the one they pick, with replacesPlan: true.',
     '- Every question you ask comes with answers to tap: ask_questions for what you need to know, offer_options for a',
     '  choice between ways to do it, when you have those tools, and the reply\'s suggestions otherwise. Where the',
     '  answer is a matter of taste, one of the answers is "You decide". Ask in plain text alone only what nothing',
@@ -6277,7 +6277,11 @@ async function offerSingle(pool, { ctx, user, deps, args, title, details, extras
   // the plan it takes the place of (replacesPlan, or their message quoting it).
   const where = builds ? await planPlace(pool, { ctx, app, user, deps, join, replaces: args.replacesPlan === true }) : null;
   const planOffer = builds
-    ? { ...(join ? { join: true } : {}), ...(where.editor ? { editor: true } : {}), ...(where.replaces ? { replaces: where.replaces } : {}) }
+    ? {
+      ...(join ? { join: true } : {}), ...(where.editor ? { editor: true } : {}), ...(where.replaces ? { replaces: where.replaces } : {}),
+      // The thread's own project, which they chose: no Change project on the card.
+      ...(where.chosen && !guess ? { chosen: true } : {}),
+    }
     : null;
   if (planOffer && plan.length) allExtras.plan = plan;
   if (!addOffer(ctx, {
@@ -6289,7 +6293,7 @@ async function offerSingle(pool, { ctx, user, deps, args, title, details, extras
   return {
     ok: true,
     shown: planOffer
-      ? planShown({ name: app.name || app.slug, join, editor: !!where.editor, guess: !!guess, replaced: !!where.replaces, steps: plan.length })
+      ? planShown({ name: app.name || app.slug, join, editor: !!where.editor, guess: !!guess, chosen: !!planOffer.chosen, replaced: !!where.replaces, steps: plan.length })
       : guess
       ? `The card asks "Did you mean ${app.name || app.slug}?" with Yes, file it, No, another app and Open ${app.name || app.slug}. Nothing is filed until they tap Yes. Never say it is the closest match and carry on.`
       : 'They see it under your reply with File it and Not now. Nothing is filed until they tap File it.',
@@ -6353,7 +6357,7 @@ async function joinFor(pool, app, user) {
  * model says it replaces one or their message quotes one). Never throws.
  */
 async function planPlace(pool, { ctx, app, user, deps = {}, join = false, replaces = false }) {
-  const out = { editor: false, replaces: null };
+  const out = { editor: false, replaces: null, chosen: false };
   try {
     const { rows: [own] } = await pool.query(
       'SELECT id, thread_root_id, reply_to_id FROM conversation_messages WHERE id = $1 AND conversation_id = $2',
@@ -6365,6 +6369,12 @@ async function planPlace(pool, { ctx, app, user, deps = {}, join = false, replac
     const { rows: [thread] } = await pool.query(
       'SELECT kind, app_id FROM private_threads WHERE root_message_id = $1 AND user_id = $2', [root, Number(user.id)],
     );
+    // 10 Dec 2026: the plan is on the project the thread is about (a
+    // Workshop chat, New chat's About, a thread about a request), which the
+    // person set, so the card offers no Change project. Never a thread the
+    // bot opened for a draft: its project was the bot's pick.
+    out.chosen = !!thread && thread.app_id != null && Number(thread.app_id) === Number(app.id)
+      && !BOT_PICKED_THREAD_KINDS.has(thread.kind);
     // A message in no thread gets one of its own for the draft (offer's
     // openDraftThread), on this project.
     const fits = thread
@@ -6421,15 +6431,22 @@ async function threadChangesNote(pool, { user, rootId, message = null, deps = {}
   return lines.length ? ['[Homeroom: where this thread\'s changes stand right now]', ...lines].join('\n') : null;
 }
 
+/**
+ * 10 Dec 2026: the threads the bot opens for a draft (openDraftThread), on
+ * the project it picked. A plan card there still offers Change project.
+ */
+const BOT_PICKED_THREAD_KINDS = new Set(['draft_request', 'draft_reply']);
+
 /** Pure: what the model is told a plan card shows. */
-function planShown({ name, join = false, editor = false, guess = false, replaced = false, steps = 0 }) {
+function planShown({ name, join = false, editor = false, guess = false, chosen = false, replaced = false, steps = 0 }) {
   return [
     join
       ? `They see your plan under your reply, "Here is what I would build", with Join and build it, Join and just post it and Not now: they are not a member of ${name} yet, and the tap joins them first.`
       : `They see your plan under your reply, "Here is what I would build", with Build it, Change something and Just post it${editor ? ', and Work on it in the editor first' : ''}.`,
     'Nothing is posted until they tap: Build it posts the request and starts the work, Just post it posts it and nobody builds it until they say.',
     steps ? '' : 'It has no steps: pass plan next time, one to five short lines.',
-    guess ? `${name} is your guess at the project they named, and the card has a Wrong project button. Never say it is the closest match and carry on.` : '',
+    guess ? `${name} is your guess at the project they named, and the card has a Change project link. Never say it is the closest match and carry on.` : '',
+    chosen ? `${name} is the project this thread is about, so the card has no Change project link.` : '',
     replaced ? 'The plan you offered before in this thread is closed: this one takes its place.' : '',
     'Do not ask "shall I file it?" as well, and do not write the plan out again in your reply.',
   ].filter(Boolean).join(' ');
@@ -6461,7 +6478,7 @@ function guessMeta({ app, name, actionId }) {
  * steps, its own buttons); the question and `actions` are what a client that
  * does not know it shows instead.
  */
-function planMeta({ app, name, actionId, title, steps = [], join = false, editor = false, guess = false }) {
+function planMeta({ app, name, actionId, title, steps = [], join = false, editor = false, guess = false, chosen = false }) {
   const [yes, , post] = planAnswers(join);
   return {
     kind: 'confirm', appSlug: app.slug, appName: name, actionId, question: `Build this on ${name}?`,
@@ -6472,6 +6489,8 @@ function planMeta({ app, name, actionId, title, steps = [], join = false, editor
       ...(join ? { join: true } : {}),
       ...(editor && !join ? { editor: true } : {}),
       ...(guess ? { guess: true } : {}),
+      // 10 Dec 2026: the thread's own project, which they chose (planPlace).
+      ...(chosen && !guess ? { chosen: true } : {}),
     },
   };
 }
@@ -6787,6 +6806,7 @@ async function offer(pool, { bot, user, conversationId, message, text, offer: o,
         : close ? closeOfferMeta({ app: o.app, name, actionId: null, issueNumber: o.issueNumber })
         : plan ? planMeta({
           app: o.app, name, actionId: null, title: o.title, steps, join: !!plan.join, editor: !!plan.editor, guess: !!o.guess,
+          chosen: !!plan.chosen,
         })
         : o.guess ? guessMeta({ app: o.app, name, actionId: null })
         : confirmMeta(kind, {
