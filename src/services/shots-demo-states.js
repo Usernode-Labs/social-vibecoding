@@ -111,6 +111,12 @@ const IDS = Object.freeze({
   // block has nothing free above 990895.
   liveMergeProposal: 990848,
   voteWaitingProposal: 990895,
+  // 10 Dec 2026 (#7642): a project of the maker's the member is in, whose one
+  // request a teammate filed and Homeroom bot handed back to that teammate,
+  // so its row waits on them by name.
+  personWaitingApp: 990896,
+  // A request number on that project (a number, not a row id).
+  personWaitingRequest: 990897,
 
   // 7 Dec 2026 (#7502): a chat state's thread is opened at an address built
   // from its root message's id, and the shots agent opens the base copy's
@@ -256,6 +262,20 @@ const BOT_WAITING_REASON = '[shots fixture] Whether the goal is for each person 
   + 'is the group\'s call.';
 const BOT_WAITING_NOTE = '[shots fixture] A person needs to decide this one: should the weekly goal be '
   + 'for each person or for the whole group? Reply here once it is decided.';
+// 10 Dec 2026 (#7642): a project of the maker's the member is in, whose one
+// request a teammate (the staging seeds' other #general demo account) filed
+// and Homeroom bot handed back to that teammate to decide. The member filed
+// neither and does not own the project, so on the project's list the row sits
+// under Waiting on someone and names its author: "Waiting on
+// @staging-demo-general-ada to decide".
+const PERSON_WAITING_APP_SLUG = 'shots-demo-person-request-garden-swap';
+const PERSON_WAITING_APP_NAME = '[shots fixture] Garden swap';
+const PERSON_WAITING_REQUEST_TITLE = '[shots fixture] Swap seeds by post as well as in person';
+const PERSON_WAITING_REQUESTER = 'staging-demo-general-ada';
+const PERSON_WAITING_REASON = '[shots fixture] Swapping by post as well as in person is the group\'s call, '
+  + 'and this request\'s writer is the one to make it.';
+const PERSON_WAITING_NOTE = '[shots fixture] A person needs to decide this one: should the group swap seeds '
+  + 'by post as well as in person? Reply here once it is decided.';
 // The staging mock request nothing else marks with a change, a claim or a
 // run (src/routes/issues.js stagingMockIssues; the staging seeds' change
 // that closes ten requests names 900001-900010), so it opens on the copies
@@ -1977,6 +1997,111 @@ const STATES = [
             path: `/#app/${BOT_WAITING_APP_SLUG}/workshop` },
           { state: 'The request\'s own page: Homeroom bot\'s note asking a person to decide, with no answer under it.',
             path: `/#app/${BOT_WAITING_APP_SLUG}/dev/issues/${number}` },
+        ],
+      };
+    },
+  },
+  {
+    // 10 Dec 2026 (#7642): a request a teammate filed that Homeroom bot handed
+    // back to them to decide, so its row on the project's Workshop list waits
+    // on them by name. The project is the maker's and the member is in it:
+    // the member filed neither and does not own it, so the row sits under
+    // Waiting on someone, tagged "Waiting on @staging-demo-general-ada to
+    // decide" (the list names a person's username, and a bot-filed request has
+    // none). The teammate is not in the project: she files as a teammate seen
+    // by name only, which a stored request's author may be. Its project has no
+    // repository, so the request's own stored page opens on a copy too.
+    id: 'shots-demo-member-person-request-waiting-v1',
+    persona: 'member',
+    needs: {
+      users: ['id', 'username', 'is_synthetic'],
+      apps: ['id', 'name', 'slug', 'status', 'created_by', 'collab_visibility', 'view_visibility', 'icon_emoji',
+        'created_at'],
+      app_collaborators: ['app_id', 'user_id', 'status', 'accepted_at'],
+      requests: ['app_id', 'number', 'title', 'body', 'created_by', 'author_login', 'created_at', 'updated_at',
+        'thread_id'],
+      threads: ['id', 'app_id', 'number'],
+      homeroom_bot_requesters: ['app_id', 'issue_number', 'user_id', 'issue_title', 'created_at'],
+      homeroom_bot_runs: ['app_id', 'issue_number', 'mode', 'verdict', 'determined', 'reason', 'duration_ms',
+        'created_at'],
+      homeroom_bot_posts: ['app_id', 'issue_number', 'run_id', 'kind', 'thread_message_id', 'created_at'],
+      chat_messages: ['app_id', 'user_id', 'content', 'msg_type', 'thread_type', 'thread_ref', 'created_at'],
+    },
+    free: async (client, ctx) => {
+      const maker = await client.query('SELECT 1 FROM users WHERE username = $1', [APPROVED_APP_MAKER]);
+      const requester = await client.query('SELECT 1 FROM users WHERE username = $1', [PERSON_WAITING_REQUESTER]);
+      const taken = await client.query('SELECT 1 FROM apps WHERE slug = $1', [PERSON_WAITING_APP_SLUG]);
+      const request = await client.query('SELECT 1 FROM requests WHERE app_id = $1 AND number = $2',
+        [IDS.personWaitingApp, IDS.personWaitingRequest]);
+      return maker.rowCount === 1 && requester.rowCount === 1 && taken.rowCount === 0 && request.rowCount === 0
+        && await idsFree(client, 'apps', [IDS.personWaitingApp])
+        && await botAccountFree(client, ctx);
+    },
+    async install(client, ctx) {
+      const botId = await botAccount(client);
+      const maker = (await client.query('SELECT id FROM users WHERE username = $1',
+        [APPROVED_APP_MAKER])).rows[0];
+      const requester = (await client.query('SELECT id FROM users WHERE username = $1',
+        [PERSON_WAITING_REQUESTER])).rows[0];
+      if (!maker || !requester) throw new Error('The person-waiting request fixture lost its people.');
+      const number = IDS.personWaitingRequest;
+      // As the create route makes a project, with the member invited and in:
+      // a private community of two, its maker the staging seeds' own person.
+      // The requester is not added: she is seen by name only, as a stored
+      // request's author may be.
+      await client.query(
+        `INSERT INTO apps (id, name, slug, status, created_by, collab_visibility, view_visibility, icon_emoji,
+                           created_at)
+         VALUES ($1, $2, $3, 'running', $4, 'private', 'private', $5, NOW() - INTERVAL '9 days')`,
+        [IDS.personWaitingApp, PERSON_WAITING_APP_NAME, PERSON_WAITING_APP_SLUG, maker.id, '🌱']
+      );
+      await client.query(
+        `INSERT INTO app_collaborators (app_id, user_id, status, accepted_at)
+         VALUES ($1, $2, 'member', NOW() - INTERVAL '9 days'), ($1, $3, 'member', NOW() - INTERVAL '8 days')
+         ON CONFLICT DO NOTHING`,
+        [IDS.personWaitingApp, maker.id, ctx.member.id]
+      );
+      // Filed by the teammate, so the list names her as the request's author;
+      // its thread comes from requests_attach_thread.
+      await client.query(
+        `INSERT INTO requests (app_id, number, title, body, created_by, author_login, created_at, updated_at)
+         VALUES ($1, $2, $3, 'A demo request: obviously fake.', $4, $5,
+                 NOW() - INTERVAL '2 hours', NOW() - INTERVAL '2 hours')`,
+        [IDS.personWaitingApp, number, PERSON_WAITING_REQUEST_TITLE, requester.id, PERSON_WAITING_REQUESTER]
+      );
+      await client.query(
+        `INSERT INTO homeroom_bot_requesters (app_id, issue_number, user_id, issue_title, created_at)
+         VALUES ($1, $2, $3, $4, NOW() - INTERVAL '2 hours')`,
+        [IDS.personWaitingApp, number, requester.id, PERSON_WAITING_REQUEST_TITLE]
+      );
+      // Its look handed the request back to the person who filed it to decide
+      // (verdict 'person' without already_done), so work-state derives 'decide'.
+      const { rows: [run] } = await client.query(
+        `INSERT INTO homeroom_bot_runs
+           (app_id, issue_number, mode, verdict, determined, reason, duration_ms, created_at)
+         VALUES ($1, $2, 'live', 'person', TRUE, $3, 41000, NOW() - INTERVAL '90 minutes')
+         RETURNING id`,
+        [IDS.personWaitingApp, number, PERSON_WAITING_REASON]
+      );
+      // The bot's note in the request's discussion, with nothing after it.
+      const { rows: [note] } = await client.query(
+        `INSERT INTO chat_messages
+           (app_id, user_id, content, msg_type, thread_type, thread_ref, created_at)
+         VALUES ($1, $2, $3, 'message', 'issue', $4, NOW() - INTERVAL '90 minutes')
+         RETURNING id`,
+        [IDS.personWaitingApp, botId, PERSON_WAITING_NOTE, number]
+      );
+      await client.query(
+        `INSERT INTO homeroom_bot_posts (app_id, issue_number, run_id, kind, thread_message_id, created_at)
+         VALUES ($1, $2, $3, 'person', $4, NOW() - INTERVAL '90 minutes')`,
+        [IDS.personWaitingApp, number, run.id, note.id]
+      );
+      return {
+        shows: [
+          { state: `The project "${PERSON_WAITING_APP_NAME}" whose Workshop list is open: under Waiting on someone, one row for request #${number} ("${PERSON_WAITING_REQUEST_TITLE}"), tagged "Waiting on @${PERSON_WAITING_REQUESTER} to decide".`,
+            path: `/#app/${PERSON_WAITING_APP_SLUG}/workshop` },
+          { state: `The request's own page: Homeroom bot's note asking @${PERSON_WAITING_REQUESTER} to decide, with no answer under it.`,
+            path: `/#app/${PERSON_WAITING_APP_SLUG}/dev/issues/${number}` },
         ],
       };
     },

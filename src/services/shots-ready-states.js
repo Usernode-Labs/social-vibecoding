@@ -89,6 +89,11 @@ const READY_STATES = Object.freeze([
     ['guest']],
   ['shots-demo-member-bot-request-waiting-v1', 'a request Homeroom bot filed and handed back to a person to decide, waiting on its list',
     ['member']],
+  // 10 Dec 2026 (#7642): a request a teammate filed and Homeroom bot handed
+  // back to them, so its row waits on them by name.
+  ['shots-demo-member-person-request-waiting-v1',
+    'a request a teammate filed, handed back to them to decide, waiting on them by name',
+    ['member']],
   ['shots-demo-room-to-make-v1', 'free app slots to make a project, which never finishes setting up on the copies',
     ['member', 'read_only_admin']],
   ['shots-demo-member-voted-change-live-v1', 'a change you voted on that went live, with its row in your bell',
@@ -199,8 +204,9 @@ const NEEDS = Object.freeze([
     test: /\bneeds? a (?:person|human|decision)\b|\bwho decides\b/i,
     // 18 Nov 2026: a request's hand-off is said on its page now, not in the
     // chat with the bot. 2 Dec 2026 (#7380): a request the bot filed and
-    // handed back is a ready-made state on its project's list.
-    states: ['shots-demo-member-bot-request-waiting-v1'],
+    // handed back is a ready-made state on its project's list. 10 Dec 2026
+    // (#7642): one filed by a teammate, whose row names them.
+    states: ['shots-demo-member-bot-request-waiting-v1', 'shots-demo-member-person-request-waiting-v1'],
   },
   {
     // 16 Oct 2026: how the bot's rings read in the bell.
