@@ -13,7 +13,7 @@ import { firstSpecScreen, type SpecScreen } from '../../lib/spec-html';
 import { ArtifactFrame } from '../artifact/frame';
 import { openShotsDetail } from '../dev-board/topic/shots-detail';
 import { ShotsViewer } from '../review-flow/shots-viewer';
-import { lineWords, stageWords, type Stage } from '../../lib/work-state';
+import { lineWords, stageWords, waitsForChoices, type Stage } from '../../lib/work-state';
 import { STAGE_LOOK, STAGES, type KnownWhy } from '../../lib/work-stages';
 import { BotActivityCard, ActivityLink, spanText } from './bot-activity';
 import { requestKey } from './bot-request';
@@ -169,8 +169,12 @@ export function trackLine(track: BotTrack): string {
       return translate('messages:bot.track.line.cooldown.until', { date: when });
     }
   }
-  const named = work.why && Object.prototype.hasOwnProperty.call(NAMED_WAITING_LINES, work.why)
-    ? NAMED_WAITING_LINES[work.why as KnownWhy] : null;
+  // 10 Dec 2026: a plan its requester said Build it to already waits for
+  // their answers to its choices: it has a question for them, not a plan
+  // for them to say Build it to (lib/work-state.ts waitsForChoices).
+  const why = waitsForChoices(work) ? 'question' : work.why;
+  const named = why && Object.prototype.hasOwnProperty.call(NAMED_WAITING_LINES, why)
+    ? NAMED_WAITING_LINES[why as KnownWhy] : null;
   if (work.stage === 'waiting_for_you' && track.waitingFor && named) {
     return translate(named, { username: track.waitingFor });
   }
@@ -315,7 +319,7 @@ export function trackLook(track: Pick<BotTrack, 'work' | 'busy'>): { tone: Tone;
   const { stage, why, reason } = track.work;
   const code = track.work.line?.code || '';
   switch (stage) {
-    case 'waiting_for_you': return { tone: 'need', icon: WAIT_GLYPHS[why || ''] || ChatIcon, spin: false };
+    case 'waiting_for_you': return { tone: 'need', icon: (!waitsForChoices(track.work) && WAIT_GLYPHS[why || '']) || ChatIcon, spin: false };
     case 'up_for_vote': return { tone: 'ready', icon: PlayIcon, spin: false };
     case 'checking': return code === 'checks_failing'
       ? { tone: 'trouble', icon: WarningTriangleIcon, spin: false }

@@ -219,8 +219,10 @@ function appOf(slug: string): AiApp {
 const VOTE_KEY = /^need:(proposal|governance|ballot):/;
 
 /** What a request of the viewer's own waits on them for, as the tab's pill says it. */
-function yoursPill(why: string | null): string {
-  const kind = why === 'plan' ? 'plan' : why === 'decide' ? 'decide' : why === 'stopped' ? 'stopped' : 'detail';
+export function yoursPill(why: string | null): string {
+  // 10 Dec 2026: an answer it waits for (the bot's question, or a plan's
+  // choices: AppView._waitsFor) is a reply, as the tab's row says it.
+  const kind = why === 'plan' ? 'plan' : why === 'question' ? 'question' : why === 'decide' ? 'decide' : why === 'stopped' ? 'stopped' : 'detail';
   return verbOf({ id: NEED_PILLS[kind] || 'messages:ai.pill.needsYou' });
 }
 
