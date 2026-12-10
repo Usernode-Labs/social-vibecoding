@@ -31920,6 +31920,28 @@ html:root .dev-ws-side:not(:has(.dev-decision)) {
 }
 html:root .dev-ws-side:has(.dev-thread-card, .dev-decision) > .dev-ws-side-bar { display: none; }
 html:root .dev-ws-side:not(:has(.dev-decision)) :is(.dev-ws-side-body, .dev-ws-side-page, .dev-request-sheet) { background: transparent !important; }
+/* AN ITEM OPENED BESIDE THE BOARD STANDS ON A SHEET (10 Dec 2026). The rule
+   above draws no sheet for a request or a change, which is right beside the
+   List (the page's own ground is under it); beside the Board there is no
+   ground at all, so the board's columns and cards showed between the panel's
+   cards. On the Board the panel takes back the solid sheet it has in List
+   mode, in the same order: the look's card fill (white in light, the dark
+   card in dark), the rounded corners and the edge. Only the ground becomes
+   solid — the cards inside keep their own fills. A decision keeps the sheet
+   it already had. The test is the board itself (.dev-kanban-col): this page's
+   dev-ws-has-board holds for the List view too, which draws its own card and
+   must not be touched. The two conditions sit inside :where() so the rule
+   weighs exactly as much as the removed rule above it: heavier, so it wins
+   there, and no heavier, so the list-closed rule still places the column in
+   the List's place (workshop-list-closed-cascade.test.js). */
+html:root body:has(.dev-ws-has-board):where(:has(.dev-kanban-col)) > .dev-ws-side:where(:not(:has(.dev-decision))) {
+  background-color: var(--ws-card-fill, var(--dc-sheet-solid, var(--bg-primary)));
+  border-radius: 20px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, .28), inset 0 0 0 1px var(--app-sheet-line);
+  overflow: hidden;
+  inset-inline-start: calc(var(--dev-ws-side-start) + var(--dev-ws-list-inset) + var(--dev-ws-side-list-w) + var(--dev-ws-list-gap));
+  inset-inline-end: 24px;
+}
 
 /* THE BOT'S COLUMN DRAWS NO SHEET OR HEADER for a request or a change: the
    page in it draws its own pill, with ↗ and × (side-panel.tsx marks the
