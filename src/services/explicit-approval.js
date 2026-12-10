@@ -14,6 +14,21 @@
 //   platform_env the platform's own settings (the self-hosted app only)
 //   secrets      the app's keys (a declaration PR can carry a value)
 //
+// Four more, for apps on the new framework only (apps.framework = 2; app
+// framework v2 step 2, STEP2-BACKEND-DESIGN.md B8), read from dapp.json's
+// `tables`, `functions` and `drop` and the change's migrations/ files by
+// framework2/declarations.js compareDeclarations:
+//
+//   data_access    a table's read/write rule or a function's `call` opened
+//                  wider, for any audience and action, through renames
+//   data_previews  a table's `private` removed: production's rows would
+//                  reach previews, where unvoted functions read them
+//   data_drop      a table or column dropped: its data goes after 30 days
+//   data_migration a new data migration: it runs at release, on every row
+//
+// Making a rule narrower flags nothing. An app made before the new framework
+// never gets these four: its comparison is the five blocks above, as before.
+//
 // A flagged proposal loses every time-based merge path
 // (services/governance.js applyNoTimerMerge) and, whenever its community has
 // more than one member, also needs at least one qualifying Yes from someone
@@ -30,7 +45,13 @@
 // which loads before app-view.js in the browser and cannot require this file.
 // tests/explicit-approval-vote-panel.test.js holds the two to the same words.
 
-const REASONS = Object.freeze(['admins', 'governance', 'visibility', 'platform_env', 'secrets']);
+const REASONS = Object.freeze([
+  'admins', 'governance', 'visibility', 'platform_env', 'secrets',
+  'data_access', 'data_previews', 'data_drop', 'data_migration',
+]);
+
+// The four that only a new-framework app's change can carry.
+const DATA_REASONS = Object.freeze(['data_access', 'data_previews', 'data_drop', 'data_migration']);
 
 // What each reason is about, in the words a member reads. A noun phrase, so
 // it fits both "Changes to … need a Yes from another member." and
@@ -41,6 +62,10 @@ const REASON_PHRASES = Object.freeze({
   visibility: 'who can see this app',
   platform_env: 'this app’s platform settings',
   secrets: 'this app’s keys',
+  data_access: 'who can reach this app’s data',
+  data_previews: 'what previews can read of this app’s data',
+  data_drop: 'which data this app keeps',
+  data_migration: 'this app’s stored data',
 });
 
 function isReason(r) {
@@ -86,6 +111,7 @@ function secretChangeReason(selfHosted) {
 
 module.exports = {
   REASONS,
+  DATA_REASONS,
   REASON_PHRASES,
   isReason,
   primaryReason,

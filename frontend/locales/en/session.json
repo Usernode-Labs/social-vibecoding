@@ -51,6 +51,22 @@
     "text": "Changes to this app’s keys need a Yes from another member.",
     "description": "Explains, on a proposal's vote panel and status tooltip, why this proposal cannot pass on its author's vote alone: it changes the app's secret keys (API keys and passwords the app uses). \"Yes\" is the name of the approving vote and keeps its capital."
   },
+  "explicitApproval.sentence.dataAccess": {
+    "text": "Changes to who can reach this app’s data need a Yes from another member.",
+    "description": "Explains, on a proposal's vote panel and status tooltip, why this proposal cannot pass on its author's vote alone: it lets more people read or change the app's stored data (a table's read or write rule, or who may call one of the app's functions, is opened wider). \"Yes\" is the name of the approving vote and keeps its capital."
+  },
+  "explicitApproval.sentence.dataPreviews": {
+    "text": "Changes to what previews can read of this app’s data need a Yes from another member.",
+    "description": "Explains, on a proposal's vote panel and status tooltip, why this proposal cannot pass on its author's vote alone: it stops keeping one of the app's data tables private, so copies of its real rows would reach test versions (previews) of proposed changes. \"Yes\" is the name of the approving vote and keeps its capital."
+  },
+  "explicitApproval.sentence.dataDrop": {
+    "text": "Changes to which data this app keeps need a Yes from another member.",
+    "description": "Explains, on a proposal's vote panel and status tooltip, why this proposal cannot pass on its author's vote alone: it deletes one of the app's data tables or columns, whose data is removed for good after 30 days. \"Yes\" is the name of the approving vote and keeps its capital."
+  },
+  "explicitApproval.sentence.dataMigration": {
+    "text": "Changes to this app’s stored data need a Yes from another member.",
+    "description": "Explains, on a proposal's vote panel and status tooltip, why this proposal cannot pass on its author's vote alone: it adds a data migration, a script that rewrites the app's stored data once when the change goes live. \"Yes\" is the name of the approving vote and keeps its capital."
+  },
   "explicitApproval.sentence.other": {
     "text": "This change needs a Yes from another member.",
     "description": "Explains, on a proposal's vote panel and status tooltip, that this proposal cannot pass on its author's vote alone, when the reason is not one Homeroom can name. \"change\" is a noun: the proposed change. \"Yes\" is the name of the approving vote and keeps its capital."
@@ -74,6 +90,22 @@
   "explicitApproval.line.secrets": {
     "text": "It changes this app’s keys",
     "description": "Short line beside the \"needs another member's Yes\" marker on a proposal: what the proposal changes, here the app's secret keys (API keys and passwords). \"It\" is the proposal; \"changes\" is a verb. No full stop."
+  },
+  "explicitApproval.line.dataAccess": {
+    "text": "It changes who can reach this app’s data",
+    "description": "Short line beside the \"needs another member's Yes\" marker on a proposal: what the proposal changes, here it lets more people read or change the app's stored data. \"It\" is the proposal; \"changes\" is a verb. No full stop."
+  },
+  "explicitApproval.line.dataPreviews": {
+    "text": "It changes what previews can read of this app’s data",
+    "description": "Short line beside the \"needs another member's Yes\" marker on a proposal: what the proposal changes, here a data table stops being private, so its real rows would reach test versions (previews) of proposed changes. \"It\" is the proposal; \"changes\" is a verb. No full stop."
+  },
+  "explicitApproval.line.dataDrop": {
+    "text": "It changes which data this app keeps",
+    "description": "Short line beside the \"needs another member's Yes\" marker on a proposal: what the proposal changes, here it deletes one of the app's data tables or columns. \"It\" is the proposal; \"changes\" is a verb. No full stop."
+  },
+  "explicitApproval.line.dataMigration": {
+    "text": "It changes this app’s stored data",
+    "description": "Short line beside the \"needs another member's Yes\" marker on a proposal: what the proposal changes, here it adds a script that rewrites the app's stored data once when the change goes live. \"It\" is the proposal; \"changes\" is a verb. No full stop."
   },
   "explicitApproval.line.other": {
     "text": "It changes a protected setting",

@@ -93,6 +93,21 @@ test('a dapp.json edit: a protected block or a removed test is a veto, a new tes
   assert.deepEqual(smallChange.manifestVetoes(null, addTest), [], 'a manifest the change adds is read against nothing');
 });
 
+test('a new-framework app: a change to its tables or what it drops is schema, never small', () => {
+  const tables = { lists: { preset: 'members', columns: { name: { type: 'text', required: true } } } };
+  const base = JSON.stringify({ name: 'Groceries', tests: [], tables });
+  const column = JSON.stringify({ name: 'Groceries', tests: [], tables: { lists: { ...tables.lists, columns: { ...tables.lists.columns, note: { type: 'text' } } } } });
+  const drop = JSON.stringify({ name: 'Groceries', tests: [], tables, drop: { columns: { lists: ['note'] } } });
+  const wording = JSON.stringify({ name: 'Groceries', description: 'Shared lists', tests: [], tables });
+  const fw2 = { framework2: true };
+  assert.deepEqual(smallChange.manifestVetoes(base, column, fw2), ['schema_or_data_sql']);
+  assert.deepEqual(smallChange.manifestVetoes(base, drop, fw2), ['schema_or_data_sql']);
+  assert.deepEqual(smallChange.manifestVetoes(base, wording, fw2), [], 'a wording change beside the same tables is not schema');
+  // An old app's keys of those names are read as before: no veto.
+  assert.deepEqual(smallChange.manifestVetoes(base, column), []);
+  assert.deepEqual(smallChange.manifestVetoes(base, drop), []);
+});
+
 // ── The model's answer ──────────────────────────────────────────────────
 
 const call = (args) => [{ function: { name: 'record_verdict', arguments: JSON.stringify(args) } }];

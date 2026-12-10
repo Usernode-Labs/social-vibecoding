@@ -164,6 +164,7 @@ administrative connection and a psql).
 
 {{- define "social-vibecoding-platform.validate" -}}
 {{- include "social-vibecoding-platform.databaseRoleValidate" . -}}
+{{- include "social-vibecoding-platform.frontendServerValidate" . -}}
 {{- if .Values.enabled -}}
   {{- if and .Values.platform.web.serviceAccountName (not .Values.platform.conductor.enabled) -}}
     {{- fail "platform.web.serviceAccountName needs platform.conductor.enabled: with the conductor off the platform Pods do its work, as social-platform-runtime" -}}
@@ -201,6 +202,11 @@ administrative connection and a psql).
       {{- range $name, $image := dict "platform.wasmRunnerImage" .Values.platform.wasmRunnerImage "platform.wasmDataImage" .Values.platform.wasmDataImage -}}
         {{- if not (regexMatch "^sha256:[a-f0-9]{64}$" $image.digest) -}}
           {{- fail (printf "%s.digest must be an immutable sha256 digest when config.wasmPreviews is on" $name) -}}
+        {{- end -}}
+      {{- end -}}
+      {{- with .Values.platform.wasmTablesImage.digest -}}
+        {{- if not (regexMatch "^sha256:[a-f0-9]{64}$" .) -}}
+          {{- fail "platform.wasmTablesImage.digest must be an immutable sha256 digest" -}}
         {{- end -}}
       {{- end -}}
     {{- end -}}

@@ -13,6 +13,8 @@ const CAPTURE_IGNORE = 'capture/Dockerfile.dockerignore';
 const WASM_COMPONENTS = new Map([
   ['wasm-runner', 'runtime/wasm/Dockerfile.runner'],
   ['wasm-data', 'runtime/wasm/Dockerfile.data'],
+  // New-framework apps' table service (runtime/wasm/tables).
+  ['wasm-tables', 'runtime/wasm/Dockerfile.tables'],
 ]);
 const DIGEST = /^sha256:[a-f0-9]{64}$/;
 const NPM_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;

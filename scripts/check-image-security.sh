@@ -109,7 +109,7 @@ fi
 
 if [ -z "$live" ]; then
   case "$component" in
-    wasm-runner|wasm-data)
+    wasm-runner|wasm-data|wasm-tables)
       # Wasm previews' images (runtime/wasm) carry no Node: no Node runtime,
       # npm tree or Playwright browser to probe. Their packages (Debian's and
       # the Rust binaries') are what the SBOM and image scans below cover.

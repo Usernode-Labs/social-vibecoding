@@ -693,9 +693,16 @@ async function writeVote(tx: Tx, w: any, ctx: WriteContext) {
 async function applyKind(tx: Tx, w: any, dataKey: string, ctx?: WriteContext) {
   const p = w.payload || {};
   switch (w.kind) {
-    case 'rename':
-      await tx.query('UPDATE apps SET name = $1 WHERE id = $2', [String(p.newName).trim(), w.appId]);
+    case 'rename': {
+      const { rows: [renamed] } = await tx.query('UPDATE apps SET name = $1 WHERE id = $2 RETURNING framework', [String(p.newName).trim(), w.appId]);
+      // An app made on the new framework shows its name in its built
+      // frontend: a release made again, from the serving commit, carries it.
+      if (Number(renamed?.framework) === 2 && ctx) {
+        ctx.message({ to: { machine: 'framework2-release', key: `app:${w.appId}` },
+          event: { type: 'ReleaseRequested', payload: { appId: w.appId, reason: 'rename' } }, appId: w.appId });
+      }
       return;
+    }
     case 'featured_illustration':
       await applyProposal(tx, w.appId, p, w.issueId);
       return;

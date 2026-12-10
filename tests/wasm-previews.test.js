@@ -244,6 +244,51 @@ test('the runners reach the data service replicas one by one, and the gate the r
   for (const s of byName.values()) assert.equal(s.metadata.labels['app.kubernetes.io/managed-by'], 'social-vibecoding-wasm');
 });
 
+test('both sides\' runners find the declarations at the platform their modules come from, with no new setting', () => {
+  // A new setting would change the runners' pod template, and restart
+  // production's on their old image before the runtime roll restarts them
+  // again; the runner reads the platform from WASM_MODULE_URL instead
+  // (runner config.rs declarations_base).
+  const { wasmRunnerManifest } = require('../src/services/kubernetes')._wasmManifestsForTest;
+  for (const production of [false, true]) {
+    const d = wasmRunnerManifest({ namespace: 'social-apps', cfg: { generatedAppServiceAccount: 'apps', wasmRunnerImage: 'img' }, name: 'r', platformUrl: 'http://platform.social:3000/', production });
+    const env = new Map(d.spec.template.spec.containers[0].env.map((e) => [e.name, e.value]));
+    assert.equal(env.get('PLATFORM_INTERNAL_URL'), undefined);
+    assert.equal(env.get('WASM_MODULE_URL'), 'http://platform.social:3000/internal/wasm/modules');
+  }
+});
+
+test('new-framework table services: none without their image; with it, one a side beside its data service', () => {
+  const previews = require('../src/services/wasm-previews');
+  const production = require('../src/services/wasm-production');
+  const { TABLES_UPSTREAM } = require('../src/framework2/decision');
+  const { wasmServiceManifests, wasmTablesManifest } = require('../src/services/kubernetes')._wasmManifestsForTest;
+  const names = (opts) => wasmServiceManifests('social-apps', opts).map((s) => s.metadata.name);
+  assert.deepEqual(names({ production: true }), names({ production: true, tables: false }), 'no table Service unless asked');
+  assert.ok(!names({ production: true }).some((n) => n.includes('tables')));
+  assert.deepEqual(names({ tables: true }).filter((n) => n.includes('tables')), [TABLES_UPSTREAM.preview]);
+  assert.deepEqual(names({ production: true, tables: true }).filter((n) => n.includes('tables')), [TABLES_UPSTREAM.preview, TABLES_UPSTREAM.production]);
+
+  const cfg = { wasmTablesImage: `ghcr.io/x/tables@sha256:${'b'.repeat(64)}`, generatedAppServiceAccount: 'apps', stagingDatabaseNode: '', databaseNode: '' };
+  for (const [side, name, dataName, secret] of [
+    [false, TABLES_UPSTREAM.preview, previews.DATA_NAME, 'usernode-wasm-keys'],
+    [true, TABLES_UPSTREAM.production, production.DATA_NAME, 'usernode-wasm-prod-keys'],
+  ]) {
+    const d = wasmTablesManifest({ namespace: 'social-apps', cfg, name, platformUrl: 'http://platform.social:3000/', production: side });
+    const pod = d.spec.template.spec;
+    assert.equal(pod.runtimeClassName, undefined, 'no app code, no microVM');
+    assert.equal(pod.automountServiceAccountToken, false);
+    const env = new Map(pod.containers[0].env.map((e) => [e.name, e.value ?? e.valueFrom.secretKeyRef]));
+    assert.equal(env.get('DSVC_URLS'), `${dataName}-pods.social-apps.svc:3000`);
+    assert.equal(env.get('DSVC_WATCH_PORT'), '3001');
+    assert.equal(env.get('PLATFORM_INTERNAL_URL'), 'http://platform.social:3000');
+    assert.deepEqual(env.get('WASM_PASS_PUBKEY'), { name: secret, key: 'pass-pubkey' });
+    assert.deepEqual(env.get('WASM_RUNNER_TOKEN'), { name: secret, key: 'runner-token' });
+    assert.ok(![...env.keys()].some((k) => /PG|DB_SECRET|JWT/.test(k)), 'no database login, no identity key');
+    assert.equal(d.metadata.labels['app.kubernetes.io/managed-by'], 'social-vibecoding-wasm');
+  }
+});
+
 test('the chart keeps the runner\'s warm default: KUBERNETES_WASM_WARM only when config.wasmWarm is set', {
   skip: require('node:child_process').spawnSync('helm', ['version', '--short'], { stdio: 'ignore' }).status !== 0 && 'helm is not installed',
 }, () => {
@@ -274,13 +319,13 @@ test('the Wasm images pass the release image check: no Node probe, patched base,
   // the Debian base carried a fixed high finding, and the SBOM scanned empty.
   const fs = require('node:fs');
   const check = fs.readFileSync(require.resolve('../scripts/check-image-security.sh'), 'utf8');
-  const wasmCase = /\n\s+wasm-runner\|wasm-data\)\n([\s\S]*?);;/.exec(check);
-  assert.ok(wasmCase, 'the check has its own case for the two Wasm images');
+  const wasmCase = /\n\s+wasm-runner\|wasm-data\|wasm-tables\)\n([\s\S]*?);;/.exec(check);
+  assert.ok(wasmCase, 'the check has its own case for the Wasm images');
   assert.doesNotMatch(wasmCase[1], /--entrypoint node/, 'and runs no Node in them');
   assert.match(wasmCase[1], /docker pull --quiet "\$image"/, 'but still pulls the image for the full-image scan');
   // A pull request's image is built here under a local tag, which no registry holds (#7297's first run).
   assert.match(wasmCase[1], /! docker image inspect "\$image"/, 'only when it is not already here');
-  for (const name of ['data', 'runner']) {
+  for (const name of ['data', 'runner', 'tables']) {
     const file = fs.readFileSync(require.resolve(`../runtime/wasm/Dockerfile.${name}`), 'utf8');
     assert.match(file, /cargo auditable build --release --locked/, `${name}: the crates are embedded for the SBOM`);
     assert.match(file, /apt-get upgrade -y --no-install-recommends/, `${name}: the base's packages are upgraded`);

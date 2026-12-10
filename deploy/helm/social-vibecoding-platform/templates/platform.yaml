@@ -339,6 +339,9 @@ the chart's context plus processRole: "" (all: serves and stands for leader),
             {{- if eq (.Values.config.wasmPreviews | default "off") "on" }}
             - {name: KUBERNETES_WASM_RUNNER_IMAGE, value: {{ include "social-vibecoding-platform.image" .Values.platform.wasmRunnerImage | quote }}}
             - {name: KUBERNETES_WASM_DATA_IMAGE, value: {{ include "social-vibecoding-platform.image" .Values.platform.wasmDataImage | quote }}}
+            {{- if .Values.platform.wasmTablesImage.digest }}
+            - {name: KUBERNETES_WASM_TABLES_IMAGE, value: {{ include "social-vibecoding-platform.image" .Values.platform.wasmTablesImage | quote }}}
+            {{- end }}
             - {name: KUBERNETES_WASM_RUNTIME_CLASS, value: {{ .Values.config.wasmRuntimeClass | default "kata" | quote }}}
             - {name: KUBERNETES_WASM_RUNNER_REPLICAS, value: {{ .Values.config.wasmRunnerReplicas | default 2 | int64 | quote }}}
             - {name: KUBERNETES_WASM_PROD_RUNNER_REPLICAS, value: {{ .Values.config.wasmProdRunnerReplicas | default 2 | int64 | quote }}}

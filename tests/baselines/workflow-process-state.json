@@ -179,7 +179,8 @@
       "services | uses src/services/visuals.js:databaseBusyResult": "the settlement a checks run that had no database connection reports where it cannot be handed back: blocked, the platform's fault, in words (pure)",
       "services | uses src/services/wasm-previews.js:deployOn": "reads whether this deploy runs Wasm previews (WASM_PREVIEWS and the runtime mode, both environment), to drop a retired preview's Wasm twin route and its claims' twin databases; keeps nothing",
       "services | uses src/services/wasm-previews.js:twinDb": "names an attempt database's Wasm twin (the same name with _w, the slug shortened to keep its login within 63 bytes): a pure function of the name; keeps nothing",
-      "services | uses src/services/wasm-runtime.js:removeTwin": "deletes a retired preview's Wasm twin Ingress by its deterministic name (sv-wasm-<app>-s<session>), idempotently, for the retirement; keeps nothing"
+      "services | uses src/services/wasm-runtime.js:removeTwin": "deletes a retired preview's Wasm twin Ingress by its deterministic name (sv-wasm-<app>-s<session>), idempotently, for the retirement; keeps nothing",
+      "services | uses src/framework2/release.js:retirePreview": "a new-framework app's preview retired (framework: 2 in the retirement's input): its copies of production's database dropped with their four roles, never the one chat_sessions.wasm_twin names, and for the whole preview its route and release_seq cleared; idempotent, keeps nothing"
     },
     "proposal": {
       "services | uses src/config.js:usesMockGithubForImports": "whether this is a staging preview, whose imported pull requests are read from the mock GitHub (merge.observe), the client choice checkAndMerge made in the vote route before; pure, reads the environment",
@@ -405,6 +406,10 @@
       "services | uses src/services/platform-operations.js:run": "one typed code-host write a web route asked for (operation.run): it reads the requester's current authority and target before the first write and keeps every write as a step in the work item's checkpoint, so a retry or another process carries on from it; nothing is kept in process memory",
       "services | uses src/services/process-role.js:processRole": "reads the immutable process role before any code-host I/O; a web process only appends operations and waits for their result",
       "services | uses src/services/process-role.js:runsWorkflow": "a pure role check refusing the operation outside a workflow process"
+    },
+    "framework2-release": {
+      "services | uses src/framework2/release.js:releaseProduction": "a new-framework app's production release (framework2.release): the release row made once (its seq kept in the item's checkpoint), the backend applied through db-manager.applyFramework2Schema, whose steps start from the app database's own _homeroom_schema records, and apps.current_release moved in one statement; keeps nothing in the process, so a retry or another process resumes",
+      "services | uses src/framework2/release.js:releasePreview": "a new-framework app's preview attempt (framework2.preview): the release row and the database copy made once (kept in the item's checkpoint), the release applied to the copy, chat_sessions.release_seq and wasm_twin moved only while the preview machine still prepares that attempt (read from wf_instances under the update); keeps nothing in the process"
     }
   }
 }

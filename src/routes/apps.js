@@ -1960,7 +1960,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
       // banner and the vote picker word themselves by it. `template` is
       // what it started from, for its `exampleChange` below.
       const { rows } = await pool.query(
-        `SELECT ${appAccess.nonSecretAppColumnList()}, template,
+        `SELECT ${appAccess.nonSecretAppColumnList()}, template, framework,
                 ${communities.audienceSql('apps', '(SELECT COUNT(*) FROM community_members m WHERE m.community_id = apps.community_id)')}
                   AS audience
            FROM apps WHERE slug = $1`,
@@ -2127,6 +2127,9 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
       const contributorCount = contributorCounts.get(appRow.id) || 0;
       const appPayload = {
         ...appAccess.stripAppSecrets(appRow),
+        // 2 for an app on the new framework; absent (left out of the JSON)
+        // for every other app, whose answer is unchanged.
+        framework: appAccess.frameworkOf(appRow),
         // `?manifest=summary`: the shell's own reads of an app (the Improve
         // target, AppView) use only the snapshot's description, and the
         // platform's snapshot alone is ~280 KB. Without the flag the whole

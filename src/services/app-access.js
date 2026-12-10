@@ -30,13 +30,28 @@ const ACCESS_COLUMNS = 'id, slug, created_by, self_hosted, collab_visibility, vi
 // for the day a response site regresses to `SELECT *`.
 const SECRET_APP_COLUMNS = ['db_password', 'llm_proxy_token', 'storage_api_token', 'groups_api_token'];
 
-// Shallow-copies `row` with every SECRET_APP_COLUMNS key removed.
+// App framework v2, step 2: an app made on the new framework says so in its
+// own answer (`framework: 2`), which is how a work order or a tool learns
+// which conventions it follows. An older app's answer names no framework at
+// all (`undefined` is left out of JSON), so it reads byte for byte as it did.
+function frameworkOf(row) {
+  return row && Number(row.framework) === 2 ? 2 : undefined;
+}
+
+// The new framework's columns (apps.framework, apps.current_release) are
+// named only in a new-framework app's answer: an older app's `RETURNING *`
+// reads as it did before they existed.
+const FRAMEWORK2_APP_COLUMNS = ['framework', 'current_release'];
+
+// Shallow-copies `row` with every SECRET_APP_COLUMNS key removed (and, for an
+// older app, the new framework's columns).
 // Safe to call on a row that already lacks them (no-op) or on
 // something that isn't a plain row at all.
 function stripAppSecrets(row) {
   if (!row || typeof row !== 'object') return row;
   const out = { ...row };
   for (const col of SECRET_APP_COLUMNS) delete out[col];
+  if (frameworkOf(row) !== 2) for (const col of FRAMEWORK2_APP_COLUMNS) delete out[col];
   return out;
 }
 
@@ -482,7 +497,8 @@ async function getHostVisibility(pool, slug) {
   const { rows } = await pool.query(
     `SELECT id, view_visibility, moderation_suspended_at,
             (manifest_snapshot -> 'cookieFreeFrame') = 'true'::jsonb AS cookie_free_frame,
-            manifest_snapshot -> 'agentPaths' AS agent_paths
+            manifest_snapshot -> 'agentPaths' AS agent_paths,
+            framework
        FROM apps WHERE slug = $1`,
     [slug]
   );
@@ -499,6 +515,9 @@ async function getHostVisibility(pool, slug) {
     cookieFreeFrame: rows[0].cookie_free_frame === true,
     // Read again, not trusted: the snapshot is what a build stored.
     agentPaths: require('./app-access-tokens').cleanAgentPaths(rows[0].agent_paths),
+    // Which framework the app is made on (apps.framework: 2 for the new
+    // one, framework v2 step 2; framework2/decision.js).
+    framework: Number(rows[0].framework) === 2 ? 2 : 1,
   };
   hostVisBySlug.set(slug, entry);
   return entry;
@@ -569,6 +588,7 @@ module.exports = {
   SECRET_APP_COLUMNS,
   NON_SECRET_APP_COLUMNS,
   stripAppSecrets,
+  frameworkOf,
   MANIFEST_SERVER_ONLY_KEYS,
   summarizeManifestSnapshot,
   appListColumnList,

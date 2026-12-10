@@ -1,0 +1,23 @@
+{
+  "category": "other",
+  "tables": {
+    "notes": {
+      "read": "anyone",
+      "write": "owner",
+      "columns": {
+        "body": { "type": "text", "required": true, "maxLength": 280 }
+      },
+      "index": [["created_at"]]
+    }
+  },
+  "functions": {
+    "stats": { "input": { "zone?": "zone" } }
+  },
+  "tests": [
+    {
+      "name": "The notes page opens with the form to write one",
+      "path": "/",
+      "expectSelector": "#note-form textarea[name=\"body\"]"
+    }
+  ]
+}

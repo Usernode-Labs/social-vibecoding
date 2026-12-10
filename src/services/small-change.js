@@ -140,7 +140,15 @@ function parseJson(raw) {
 // What a dapp.json edit vetoes, from its source at the merge base and at the
 // head: a protected block changed (the same comparison #3816's detector makes)
 // or a declared test went away. A head that does not parse is a veto too.
-function manifestVetoes(baseRaw, headRaw) {
+// Did the change touch dapp.json's `tables` or `drop` (a new-framework
+// app's schema)? Unreadable sources are left to manifestVetoes.
+function schemaKeysChanged(baseRaw, headRaw) {
+  const head = parseJson(headRaw);
+  const base = parseJson(baseRaw) || {};
+  return !!head && ['tables', 'drop'].some((k) => JSON.stringify(base[k] ?? null) !== JSON.stringify(head[k] ?? null));
+}
+
+function manifestVetoes(baseRaw, headRaw, { framework2 = false } = {}) {
   const head = parseJson(headRaw);
   if (!head) return ['manifest_unreadable'];
   const base = parseJson(baseRaw) || {};
@@ -150,6 +158,13 @@ function manifestVetoes(baseRaw, headRaw) {
   const from = appAdmins.explicitApprovalBlocks(baseRaw);
   const to = appAdmins.explicitApprovalBlocks(headRaw);
   if (REASONS.some((r) => JSON.stringify(from[r]) !== JSON.stringify(to[r]))) out.push('protected_manifest');
+  // A new-framework app's tables and what it drops are its schema
+  // (framework2/declarations.js): a change to them is never small, as a
+  // schema SQL change is not. An old app's keys of those names mean nothing
+  // to the platform, and are read as before.
+  if (framework2 && schemaKeysChanged(baseRaw, headRaw)) {
+    out.push('schema_or_data_sql');
+  }
   const after = testNames(head);
   if ([...testNames(base)].some((name) => !after.has(name))) out.push('removed_check');
   return out;
@@ -411,7 +426,11 @@ async function tagOnce({
           : null,
         github.getFileContent(repoOwner, repoName, appManifest.MANIFEST_FILENAME, sha),
       ]);
-      for (const v of manifestVetoes(baseRaw, headRaw)) vetoes.add(v);
+      // A new-framework app's dapp.json carries its schema (manifestVetoes):
+      // its framework is read only when those keys changed.
+      const framework2 = !!appId && schemaKeysChanged(baseRaw, headRaw)
+        && Number((await pool.query('SELECT framework FROM apps WHERE id = $1', [appId])).rows[0]?.framework) === 2;
+      for (const v of manifestVetoes(baseRaw, headRaw, { framework2 })) vetoes.add(v);
     } catch {
       vetoes.add('manifest_unreadable');
     }

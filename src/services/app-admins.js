@@ -176,7 +176,12 @@ function canonicalRules(value) {
 // power or carries a value: the admin roster, the approval rules, both
 // visibility axes, and per variable its key, required, private and its
 // defaults.
-function explicitApprovalBlocks(raw) {
+//
+// A new-framework app's source (`framework: 2`, apps.framework) adds one
+// more block, `declarations`: its tables, functions and drop, normalized
+// (framework2/declarations.js), or { ok: false } when they do not read. An
+// older app's blocks are the five, as they always were.
+function explicitApprovalBlocks(raw, { framework = 1 } = {}) {
   // eslint-disable-next-line global-require
   const appManifest = require('./app-manifest');
   const parsed = parseManifestSource(raw);
@@ -184,7 +189,7 @@ function explicitApprovalBlocks(raw) {
   const governance = appManifest.readGovernance(parsed);
   const platformEnv = appManifest.readPlatformEnv(parsed);
   const secrets = appManifest.readSecrets(parsed, { platformEnv });
-  return {
+  const blocks = {
     admins: normalizeAdmins(appManifest.readAdmins(parsed) || []),
     // #4666: the rules a block sets, canonical, so a change to a group's
     // people or to a rule reads as a change to how changes are approved.
@@ -205,14 +210,49 @@ function explicitApprovalBlocks(raw) {
       }))
       .sort(byKey),
   };
+  if (framework === 2) blocks.declarations = declarationsBlock(parsed);
+  return blocks;
+}
+
+function declarationsBlock(parsed) {
+  // eslint-disable-next-line global-require
+  const got = require('../framework2/declarations').checkDeclarations(parsed);
+  return got.ok ? { ok: true, declarations: got.declarations } : { ok: false };
+}
+
+// The data reasons (explicit-approval.js DATA_REASONS) of a new-framework
+// app's change, compared by direction rather than by difference: a rule made
+// narrower flags nothing, one opened wider for any audience does, through
+// the `was` chain (framework2/declarations.js compareDeclarations). Head
+// declarations that do not read flag nothing here: the release build refuses
+// them, so they cannot merge. `addedMigrations` are the change's new or
+// changed files under migrations/. { reasons, details: { reason: [message] } }
+function dataReasons(from, to, addedMigrations = []) {
+  // eslint-disable-next-line global-require
+  const declarations = require('../framework2/declarations');
+  const head = to && to.declarations;
+  const base = from && from.declarations;
+  const compared = declarations.compareDeclarations(
+    head && head.ok ? (base && base.ok ? base.declarations : declarations.emptyDeclarations()) : null,
+    head && head.ok ? head.declarations : null,
+    { addedMigrations }
+  );
+  const details = {};
+  for (const s of compared.secondYes) (details[s.reason] = details[s.reason] || []).push(s.message);
+  return { reasons: compared.reasons, details };
 }
 
 // Which protected blocks differ between two explicitApprovalBlocks()
-// snapshots, in REASONS order (the first is the primary reason).
-function changedReasons(from, to) {
-  return explicitApproval.REASONS.filter(
-    (r) => JSON.stringify(from[r]) !== JSON.stringify(to[r])
+// snapshots, in REASONS order (the first is the primary reason). An older
+// app's are the blocks that differ at all, as ever; a new-framework app's
+// (`framework: 2`) add the data reasons above.
+function changedReasons(from, to, { framework = 1, addedMigrations = [] } = {}) {
+  const changed = explicitApproval.REASONS.filter(
+    (r) => !explicitApproval.DATA_REASONS.includes(r) && JSON.stringify(from[r]) !== JSON.stringify(to[r])
   );
+  if (framework !== 2) return changed;
+  const data = dataReasons(from, to, addedMigrations).reasons;
+  return explicitApproval.REASONS.filter((r) => changed.includes(r) || data.includes(r));
 }
 
 function pickBlocks(blocks, reasons) {
@@ -249,7 +289,16 @@ function pickBlocks(blocks, reasons) {
 //
 // A GitHub TRANSPORT failure throws instead, so the caller can pick its
 // own fallback explicitly (evaluateMergeGate keeps the stored column).
-async function detectExplicitApprovalChange(app, { headRef } = {}) {
+//
+// A new-framework app (apps.framework = 2) is also flagged for its data
+// (explicit-approval.js DATA_REASONS): its dapp.json's declarations compared
+// by direction, and a new or changed file under migrations/. Which framework
+// is read from `opts.framework`, else the row's own `framework`, else
+// apps.framework through `opts.pool` or the process's shared pool
+// (db/pool.js, made at every process's start), and only when the diff
+// touches dapp.json or migrations/. With no pool at all (a unit test's
+// process) the app is taken as an older one.
+async function detectExplicitApprovalChange(app, { headRef, pool = null, framework = null } = {}) {
   // eslint-disable-next-line global-require
   const github = require('./github');
   // eslint-disable-next-line global-require
@@ -267,30 +316,101 @@ async function detectExplicitApprovalChange(app, { headRef } = {}) {
   // No merge base (unrelated histories, vanished ref) — can't attribute
   // a diff to the branch, so keep the stored flag.
   if (!mergeBaseSha) return none(false, null);
+  const touchesManifest = !filesComplete || files.includes(appManifest.MANIFEST_FILENAME);
+  // eslint-disable-next-line global-require
+  const declarations = require('../framework2/declarations');
+  const touchesMigrations = !filesComplete || files.some(declarations.isMigrationPath);
   // Common case, one API call total: the proposal doesn't touch the
   // manifest at all. Only trust the file list when it's exhaustive —
   // the compare endpoint caps it, and a capped list missing dapp.json
   // proves nothing.
-  if (filesComplete && !files.includes(appManifest.MANIFEST_FILENAME)) {
-    return none(true, mergeBaseSha);
-  }
+  if (!touchesManifest && !touchesMigrations) return none(true, mergeBaseSha);
+  const fw = await frameworkOf(app, { pool, framework });
+  if (fw !== 2 && !touchesManifest) return none(true, mergeBaseSha);
 
-  const [baseRaw, headRaw] = await Promise.all([
+  const [baseRaw, headRaw] = touchesManifest ? await Promise.all([
     github.getFileContent(owner, repo, appManifest.MANIFEST_FILENAME, mergeBaseSha),
     github.getFileContent(owner, repo, appManifest.MANIFEST_FILENAME, headRef),
-  ]);
-  const fromBlocks = explicitApprovalBlocks(baseRaw);
-  const toBlocks = explicitApprovalBlocks(headRaw);
-  const reasons = changedReasons(fromBlocks, toBlocks);
+  ]) : [null, null];
+  if (fw !== 2) {
+    const fromBlocks = explicitApprovalBlocks(baseRaw);
+    const toBlocks = explicitApprovalBlocks(headRaw);
+    const reasons = changedReasons(fromBlocks, toBlocks);
+    return {
+      changed: reasons.length > 0,
+      reasons,
+      reason: explicitApproval.primaryReason(reasons),
+      from: pickBlocks(fromBlocks, reasons),
+      to: pickBlocks(toBlocks, reasons),
+      determinate: true,
+      mergeBaseSha,
+    };
+  }
+
+  const addedMigrations = touchesMigrations
+    ? await changedMigrations(github, owner, repo, { files, filesComplete, mergeBaseSha, headRef })
+    : [];
+  const fromBlocks = touchesManifest ? explicitApprovalBlocks(baseRaw, { framework: 2 }) : {};
+  const toBlocks = touchesManifest ? explicitApprovalBlocks(headRaw, { framework: 2 }) : {};
+  const data = dataReasons(fromBlocks, toBlocks, addedMigrations);
+  const reasons = changedReasons(fromBlocks, toBlocks, { framework: 2, addedMigrations });
+  const from = pickBlocks(fromBlocks, reasons.filter((r) => !explicitApproval.DATA_REASONS.includes(r)));
+  const to = pickBlocks(toBlocks, reasons.filter((r) => !explicitApproval.DATA_REASONS.includes(r)));
+  for (const r of reasons) {
+    if (!explicitApproval.DATA_REASONS.includes(r)) continue;
+    from[r] = null;
+    to[r] = data.details[r] || [];
+  }
   return {
     changed: reasons.length > 0,
     reasons,
     reason: explicitApproval.primaryReason(reasons),
-    from: pickBlocks(fromBlocks, reasons),
-    to: pickBlocks(toBlocks, reasons),
+    from,
+    to,
     determinate: true,
     mergeBaseSha,
   };
+}
+
+// apps.framework for the app a row is about: a session row names it by
+// app_id, an app row by id.
+async function frameworkOf(app, { pool = null, framework = null } = {}) {
+  if (framework === 1 || framework === 2) return framework;
+  if (app && (app.framework === 1 || app.framework === 2)) return app.framework;
+  const appId = Number(app?.app_id ?? app?.id);
+  if (!Number.isInteger(appId)) return 1;
+  let db = pool;
+  if (!db) {
+    // eslint-disable-next-line global-require
+    try { db = require('../db/pool').getPool(); } catch { db = null; }
+  }
+  if (!db) return 1;
+  const { rows } = await db.query('SELECT framework FROM apps WHERE id = $1', [appId]);
+  return rows[0] && Number(rows[0].framework) === 2 ? 2 : 1;
+}
+
+// A new-framework app's change: the files under migrations/ it adds or
+// changes (an applied one that changes fails the build; either way it is new
+// code that rewrites data at release). From the compare's own list when it
+// is whole, each looked up at the head (a file it removed is not one); else
+// from both trees. A tree that cannot be read whole counts as a migration,
+// so a change too large to list is never let through on that account.
+async function changedMigrations(github, owner, repo, { files, filesComplete, mergeBaseSha, headRef }) {
+  // eslint-disable-next-line global-require
+  const declarations = require('../framework2/declarations');
+  if (filesComplete) {
+    const touched = files.filter(declarations.isMigrationPath);
+    const present = await Promise.all(touched.map((f) => github.getFileContent(owner, repo, f, headRef)));
+    return touched.filter((f, i) => present[i] != null);
+  }
+  const [base, head] = await Promise.all([
+    github.listRepoFiles(owner, repo, mergeBaseSha),
+    github.listRepoFiles(owner, repo, headRef),
+  ]);
+  if (!base || !head || base.truncated || head.truncated) return ['migrations/'];
+  const shas = (list) => Object.fromEntries(list.files.map((f) => [f.path, f.sha]));
+  const { added, changed } = declarations.migrationChanges(shas(base), shas(head));
+  return [...added, ...changed];
 }
 
 // Persist the flag and its primary reason on a session row. Best-effort
@@ -401,6 +521,7 @@ module.exports = {
   normalizeAdmins,
   adminsFromManifestSource,
   explicitApprovalBlocks,
+  changedReasons,
   detectExplicitApprovalChange,
   headRefForSession,
   stampExplicitApproval,

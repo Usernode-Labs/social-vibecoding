@@ -272,10 +272,15 @@ async function bootstrap(env = process.env, onStage = () => {}) {
     onStage(`${side} tenant ownership preflight`);
     await connected(url, client => assertTenantOwners(client, roles, database));
   }
+  // The frontend server's read-only login (framework2/frontend-reader-role.js),
+  // only when one is configured.
+  const frontend = require('../src/framework2/frontend-reader-role').roleName(env);
   onStage('primary roles');
   await connected(primary, async client => {
     for (const [kind, name] of Object.entries(roles)) await ensureRole(client, name,
       env[`DATABASE_${kind.toUpperCase()}_PASSWORD`], kind === 'provisioner');
+    if (frontend) await require('../src/framework2/frontend-reader-role').ensureReaderLogin(client, frontend,
+      verifier(env.DATABASE_FRONTEND_PASSWORD));
     await installAdoption(client, roles, database);
     const { rows } = await client.query('SELECT 1 FROM pg_catalog.pg_database WHERE datname=$1', [database]);
     if (!rows.length) await client.query(`CREATE DATABASE ${ident(database)} OWNER ${ident(roles.migrator)}`);
@@ -284,6 +289,7 @@ async function bootstrap(env = process.env, onStage = () => {}) {
   await connected(primary, async client => {
     await ownPlatformSchema(client, roles, database, env);
     await installConnectionCounts(client, [roles.web, roles.conductor, roles.migrator]);
+    if (frontend) await client.query(`GRANT CONNECT ON DATABASE ${ident(database)} TO ${ident(frontend)}`);
   }, database);
   onStage('extension inventory');
   const plans = await extensionPlans(primary, database);
@@ -303,7 +309,7 @@ async function bootstrap(env = process.env, onStage = () => {}) {
     onStage('preview extension templates');
     previewTemplates = await prepareTemplates(preview, roles, plans);
   }
-  return { roles: 4, primaryTemplates, previewTemplates };
+  return { roles: frontend ? 5 : 4, primaryTemplates, previewTemplates };
 }
 
 if (require.main === module) {

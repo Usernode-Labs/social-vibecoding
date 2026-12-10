@@ -51,6 +51,8 @@ function freshFixture() {
     // databases a client connected to since.
     liveSinceCensus: new Set(),
     connectedSinceCensus: new Set(),
+    // Sessions of apps on the new framework (apps.framework = 2).
+    framework2Sessions: new Set(),
   };
 }
 
@@ -85,6 +87,10 @@ function loadReap() {
     getPool: () => ({
       query: async (sql, params) => {
         if (/pg_database/.test(sql)) return { rows: fx.dbRows };
+        // Which twins' sessions belong to new-framework apps.
+        if (/a\.framework = 2/.test(sql)) {
+          return { rows: params[0].filter((id) => fx.framework2Sessions.has(id)).map((id) => ({ id })) };
+        }
         // The recheck of one session / one database just before its drop.
         if (params && /staging_url IS NOT NULL/.test(sql)) {
           assert.match(sql, /wf_instances/, 'the recheck counts the sessions the machine holds');
@@ -184,6 +190,23 @@ test('sweep drops orphans via dbManager and reports a summary', async () => {
   assert.equal(summary.dropped, 2);
   assert.equal(summary.failed, 0);
   assert.deepEqual(fx.dropped, ['app_a_staging_s1_aaaaaa', 'app_b_staging_s2_bbbbbb']);
+});
+
+test('a new-framework app\'s orphaned preview copy goes with its extra roles; any other as before', async () => {
+  const reap = loadReap();
+  fx.dbRows = [
+    { datname: 'app_a_staging_s1_aaaaaa_w' },   // a new-framework app's preview copy
+    { datname: 'app_b_staging_s2_bbbbbb_w' },   // a Node app's Wasm twin
+    { datname: 'app_c_staging_s3_cccccc' },
+  ];
+  fx.framework2Sessions = new Set([1]);
+  const summary = await reap.sweepOrphanDbs({});
+  assert.equal(summary.dropped, 3);
+  assert.deepEqual(fx.dropped.map((db, i) => [db, fx.dropOptions[i]]), [
+    ['app_a_staging_s1_aaaaaa_w', { framework: 2 }],
+    ['app_b_staging_s2_bbbbbb_w', undefined],
+    ['app_c_staging_s3_cccccc', undefined],
+  ]);
 });
 
 test('the census is rechecked before each drop: a session that went live or a client that connected since keeps its database', async () => {

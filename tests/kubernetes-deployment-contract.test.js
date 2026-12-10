@@ -121,8 +121,11 @@ test('Kubernetes platform image ships every directory the server reads beside sr
   const root = path.resolve(__dirname, '..');
   const reads = [];
   for (const rel of fs.readdirSync(path.join(root, 'src'), { recursive: true })) {
-    // The CLI runs from a developer's checkout, never in this image.
-    if (!rel.endsWith('.js') || rel.startsWith(`cli${path.sep}`)) continue;
+    // The CLI runs from a developer's checkout, never in this image, and so
+    // do the new framework's local host and conformance suite (`app dev`,
+    // `app test`), which read the runner's analyzer from runtime/.
+    const local = ['cli', path.join('framework2', 'dev-host'), path.join('framework2', 'conformance')];
+    if (!rel.endsWith('.js') || local.some((d) => rel.startsWith(`${d}${path.sep}`))) continue;
     const file = path.join(root, 'src', rel);
     for (const [call] of read(file).matchAll(/path\.(?:join|resolve)\(__dirname(?:,\s*'[^']*')+/g)) {
       const segments = [...call.matchAll(/'([^']*)'/g)].map((m) => m[1]);
@@ -260,9 +263,9 @@ test('Kubernetes workflow resolves every image before publishing a release', () 
   const workerDockerfile = read('worker/Dockerfile');
   const action = read('.github/actions/build-kubernetes-image/action.yml');
   const resolver = read('scripts/resolve-kubernetes-image.js');
-  assert.match(workflow, /component: \[platform, worker, capture, wasm-runner, wasm-data\]/);
+  assert.match(workflow, /component: \[platform, worker, capture, wasm-runner, wasm-data, wasm-tables\]/);
   // Wasm previews' images are pinned by the release beside the worker's.
-  assert.match(workflow, /wasmRunnerImage:[\s\S]*digest\('wasm-runner'\)[\s\S]*wasmDataImage:[\s\S]*digest\('wasm-data'\)/);
+  assert.match(workflow, /wasmRunnerImage:[\s\S]*digest\('wasm-runner'\)[\s\S]*wasmDataImage:[\s\S]*digest\('wasm-data'\)[\s\S]*wasmTablesImage:[\s\S]*digest\('wasm-tables'\)/);
   assert.match(workflow, /packages: write/);
   assert.match(workflow, /uses: \.\/\.github\/actions\/build-kubernetes-image/);
   assert.match(resolver, /ghcr\.io\/\$\{owner\.toLowerCase\(\)\}\/social-vibecoding-\$\{component\}/);

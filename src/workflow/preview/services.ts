@@ -110,6 +110,14 @@ export function previewServices({ config, pool }: Deps): Record<string, WorkHand
     }
     return all;
   };
+  // A new-framework app's preview (`framework: 2` in the machine's input)
+  // has no runtime of its own and only copies of production's database:
+  // framework2/release.js retires it.
+  const framework2 = (input: any, whole: boolean): Promise<Json> => legacy('framework2/release').retirePreview(config, pool, {
+    appId: Number(input.appId), sessionId: Number(input.sessionId), whole,
+    dbs: whole ? (input.attempts || []).flatMap((a: { db: string; dbs?: string[] }) => a.dbs ?? [a.db])
+      : (Array.isArray(input.dbs) ? input.dbs : [input.db]),
+  });
   // An attempt's early unit suite, running or finished: its Jobs go.
   const dropUnitEarly = async (sessionId: number, n: number) => {
     if (config.workerRuntime !== 'kubernetes') return;
@@ -447,6 +455,7 @@ export function previewServices({ config, pool }: Deps): Record<string, WorkHand
       async run({ input }): Promise<Json> {
         // Never what serves: a cancelled attempt whose deploy could not be
         // given back still has the live pods on its database and Secret.
+        if (input.framework === 2) return framework2(input, false);
         if (await serves(input)) throw new Error(`Attempt ${input.n} still serves the preview; not retired`);
         for (const db of await withTwins(input.appId, Array.isArray(input.dbs) ? input.dbs : [input.db])) {
           await dbManager().dropDatabase(db, { strict: true });
@@ -470,6 +479,11 @@ export function previewServices({ config, pool }: Deps): Record<string, WorkHand
       maxAttempts: 5,
       leaseMs: 120000,
       async run({ input }): Promise<Json> {
+        if (input.framework === 2) {
+          if (config.captureRuntime === 'kubernetes') await kubernetes().cancelPreviewChecks(config, input.sessionId);
+          for (const a of (input.attempts || []) as { n: number }[]) await dropUnitEarly(input.sessionId, a.n);
+          return framework2(input, true);
+        }
         const attempts = (input.attempts || []) as { n: number; db: string }[];
         const kube = runtimeMode() === 'kubernetes';
         const k = kubernetes();

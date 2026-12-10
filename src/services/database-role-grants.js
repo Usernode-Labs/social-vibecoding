@@ -259,6 +259,10 @@ async function ensureRuntimeGrants(pool, env = process.env) {
   for (const item of functions) if (!item.current) statements.push(`GRANT EXECUTE ON ROUTINE ${item.name} TO ${runtime}`);
   if (statements.length) await pool.query(statements.join(';\n'));
   if (!await webWorkflowCurrent(pool, roles.web)) await grantWebWorkflow(pool, roles.web);
+  // The frontend server's read-only login, when one is configured
+  // (framework2/frontend-reader-role.js): the frontend tables and nothing else.
+  const frontend = require('../framework2/frontend-reader-role').roleName(env);
+  if (frontend) await require('../framework2/frontend-reader-role').ensureReaderGrants(pool, frontend);
   require('./logger').info('db-roles', 'Runtime permissions reconciled', {
     examined: rows.length, statements: statements.length, durationMs: Date.now() - started,
   });

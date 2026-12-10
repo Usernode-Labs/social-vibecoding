@@ -27,6 +27,23 @@ const { clientIp, isDirectInternalCall } = require('../services/client-ip');
 //       through. Verified with the shared JWT_SECRET; claims give the
 //       user. The 1h expiry is the same bound app auth lives with.
 //
+// A new-framework app's function (`ctx.ai`, app framework v2) sends no user
+// token: its process holds none, and no pass either. The Wasm runner adds the
+// call's own `fn` pass to that one request, as
+//
+//   x-usernode-pass  — production's pass for this function call
+//       (wasm-production.signPass, scope 'fn'), signed with
+//       WASM_PROD_PASS_KEY, which only the platform holds; verified here
+//       with its public half. It stands where the user token does, and only
+//       when no user token came: scope 'fn', not expired, no preview's
+//       (`ses` 0; a preview's pass is signed with another key and fails the
+//       signature anyway), its `app` the app the app token names, and a
+//       person (`user`), never a guest. The rest is unchanged: the grant,
+//       its consent and its budget are that person's.
+//
+// A request with a user token never reads the pass: the old apps' path is
+// exactly as before.
+//
 // On success the middleware loads the (app, user) grant row and
 // requires status='active' — 403 { code: 'grant_required' } otherwise,
 // which is the documented signal for an app to call
@@ -263,6 +280,58 @@ function appPlatformAuth(pool, opts = {}) {
   };
 }
 
+// ── A function's `fn` pass ───────────────────────────────────────────────
+
+// The production pass's public half, as a key object, kept while the
+// platform's key stays the same.
+let passVerifier = null;
+function productionPassKey() {
+  const raw = require('../services/wasm-production').passPublicKey();
+  if (!passVerifier || passVerifier.raw !== raw) {
+    // SPKI prefix for an Ed25519 key (RFC 8410).
+    const der = Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), Buffer.from(raw, 'base64')]);
+    passVerifier = { raw, key: crypto.createPublicKey({ key: der, format: 'der', type: 'spki' }) };
+  }
+  return passVerifier.key;
+}
+
+const PASS_MAX_CHARS = 8192;
+const PASS_PART = /^[A-Za-z0-9_-]+$/;
+// A function's pass lives 300 s (wasm-production PASS_TTL_S); one that
+// claims to live longer was not made for a function call.
+const FN_PASS_MAX_S = 300;
+// Room for a pass signed by another of the platform's processes.
+const PASS_SKEW_S = 5;
+
+/**
+ * The person a function call's `fn` pass names, for `appId`: { user } or
+ * { refused: { status, body } }. Throws only when the platform holds no
+ * production pass key (WASM_PROD_PASS_KEY).
+ */
+function fnPassUser(pass, appId, { now = Date.now() } = {}) {
+  const bad = (message) => ({ refused: { status: 401, body: { ok: false, code: 'bad_pass', message } } });
+  if (pass.length > PASS_MAX_CHARS) return bad('The pass is too long');
+  const parts = pass.split('.');
+  if (parts.length !== 2 || !PASS_PART.test(parts[0]) || !PASS_PART.test(parts[1])) return bad('The pass is not one');
+  const sig = Buffer.from(parts[1], 'base64url');
+  if (sig.length !== 64 || !crypto.verify(null, Buffer.from(parts[0]), productionPassKey(), sig)) {
+    return bad('The pass is not production\'s');
+  }
+  let claims;
+  try { claims = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8')); } catch { return bad('The pass is not one'); }
+  if (!claims || typeof claims !== 'object' || claims.v !== 1) return bad('The pass is not one');
+  if (claims.scope !== 'fn') return bad('The pass is not a function call\'s');
+  if (claims.ses !== 0) return bad('The pass is a preview\'s');
+  const s = Math.floor(now / 1000);
+  // The platform signs it and reads it here, on one clock: expired is expired.
+  if (!Number.isSafeInteger(claims.exp) || claims.exp <= s) return bad('The pass has expired');
+  if (claims.exp > s + FN_PASS_MAX_S + PASS_SKEW_S) return bad('The pass lives longer than a function call');
+  if (claims.app !== Number(appId)) return bad('The pass is another app\'s');
+  if (claims.user == null || claims.role === 'guest') return { refused: { status: 401, body: ACCOUNT_REQUIRED } };
+  if (!Number.isSafeInteger(claims.user) || claims.user <= 0) return bad('The pass names nobody');
+  return { user: claims.user };
+}
+
 function appLlmAuth(pool, config) {
   return async function appLlmAuthMiddleware(req, res, next) {
     // #2506: "is the resolved address private" is not the same question as
@@ -280,6 +349,9 @@ function appLlmAuth(pool, config) {
     }
 
     const userToken = req.headers['x-usernode-user-token'];
+    // A function's call: no user token, its runner's `fn` pass instead.
+    const fnPass = (!userToken || typeof userToken !== 'string') ? req.headers['x-usernode-pass'] : null;
+    if (typeof fnPass === 'string' && fnPass) return fnPassCall(pool, req, res, next, appToken, fnPass);
     if (!userToken || typeof userToken !== 'string') {
       return res.status(401).json({ ok: false, code: 'missing_user_token' });
     }
@@ -322,40 +394,83 @@ function appLlmAuth(pool, config) {
     if (!claims || typeof claims.id !== 'number' || claims.scope) {
       return res.status(403).json({ ok: false, code: 'bad_user_token' });
     }
-    const userId = claims.id;
-
-    let grant;
-    try {
-      grant = await loadGrant(pool, app.id, userId);
-    } catch (err) {
-      log.error('app-llm-auth', 'Grant lookup failed', {
-        appId: app.id, userId, err: err.message,
-      });
-      return res.status(500).json({ ok: false, code: 'lookup_failed' });
-    }
-    if (!grant || grant.status !== 'active') {
-      return res.status(403).json({
-        ok: false,
-        code: 'grant_required',
-        message: 'The user has not granted this app access to their AI budget. ' +
-          'Have the frontend call usernode.requestLlmAccess() and retry.',
-      });
-    }
-
-    req.appLlm = {
-      appId: app.id,
-      appSlug: app.slug,
-      userId,
-      grant: {
-        dailyCapCents: Number(grant.daily_cap_cents),
-        allowByok: !!grant.allow_byok,
-        // Pictures are a separate acknowledgement: a grant made before
-        // they existed has no timestamp and must be asked again.
-        picturesAllowed: !!grant.pictures_allowed_at,
-      },
-    };
-    next();
+    return admit(pool, req, res, next, app, claims.id);
   };
 }
 
-module.exports = { appLlmAuth, appPlatformAuth, invalidateGrant };
+// The person's grant for the app, whichever credential named them.
+async function admit(pool, req, res, next, app, userId) {
+  let grant;
+  try {
+    grant = await loadGrant(pool, app.id, userId);
+  } catch (err) {
+    log.error('app-llm-auth', 'Grant lookup failed', {
+      appId: app.id, userId, err: err.message,
+    });
+    return res.status(500).json({ ok: false, code: 'lookup_failed' });
+  }
+  if (!grant || grant.status !== 'active') {
+    return res.status(403).json({
+      ok: false,
+      code: 'grant_required',
+      message: 'The user has not granted this app access to their AI budget. ' +
+        'Have the frontend call usernode.requestLlmAccess() and retry.',
+    });
+  }
+
+  req.appLlm = {
+    appId: app.id,
+    appSlug: app.slug,
+    userId,
+    grant: {
+      dailyCapCents: Number(grant.daily_cap_cents),
+      allowByok: !!grant.allow_byok,
+      // Pictures are a separate acknowledgement: a grant made before
+      // they existed has no timestamp and must be asked again.
+      picturesAllowed: !!grant.pictures_allowed_at,
+    },
+  };
+  return next();
+}
+
+// A function's `ctx.ai` (the header comment): the app by its token, then
+// the person by the call's `fn` pass, verified for that app.
+// The new-framework app an app token names, or null for any other token.
+async function resolveFramework2App(pool, token) {
+  const { rows } = await pool.query(
+    'SELECT id, slug, llm_proxy_token, framework FROM apps WHERE llm_proxy_token = $1',
+    [token]
+  );
+  const app = rows[0];
+  if (!app || !app.llm_proxy_token || Number(app.framework) !== 2) return null;
+  const a = Buffer.from(token);
+  const b = Buffer.from(app.llm_proxy_token);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  return { id: app.id, slug: app.slug };
+}
+
+async function fnPassCall(pool, req, res, next, appToken, pass) {
+  let app;
+  try {
+    app = await resolveFramework2App(pool, appToken);
+  } catch (err) {
+    log.error('app-llm-auth', 'App token lookup failed', { err: err.message });
+    return res.status(500).json({ ok: false, code: 'lookup_failed' });
+  }
+  // Only a new-framework app's function sends a pass. Any other caller with
+  // no user token is answered as it always was.
+  if (!app) {
+    return res.status(401).json({ ok: false, code: 'missing_user_token' });
+  }
+  let who;
+  try {
+    who = fnPassUser(pass, app.id);
+  } catch (err) {
+    log.error('app-llm-auth', 'No production pass key to verify a function\'s pass', { err: err.message });
+    return res.status(500).json({ ok: false, code: 'server_misconfigured' });
+  }
+  if (who.refused) return res.status(who.refused.status).json(who.refused.body);
+  return admit(pool, req, res, next, app, who.user);
+}
+
+module.exports = { appLlmAuth, appPlatformAuth, invalidateGrant, fnPassUser };

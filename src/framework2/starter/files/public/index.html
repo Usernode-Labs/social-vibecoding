@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{APP_NAME}}</title>
+  <!-- Compiled by Homeroom's frontend build from styles/tailwind-input.css;
+       never committed. Write class names as whole literals: the compiler
+       reads this file and app.js as text. -->
+  <link rel="stylesheet" href="/tailwind.css">
+  <!-- The platform's page library, served on the app's own address: keep the
+       relative path. On this framework it also gives the page
+       window.homeroom, the SDK app.js reads and writes the tables with. -->
+  <script src="/usernode-bridge/v1/bridge.js"></script>
+  <!-- Follow the viewer's Homeroom theme, else the system's. -->
+  <script>
+    (function () {
+      var media = window.matchMedia('(prefers-color-scheme: dark)');
+      function applyTheme() {
+        var theme = (window.usernode && window.usernode.theme) || (media.matches ? 'dark' : 'light');
+        document.documentElement.classList.toggle('dark', theme === 'dark');
+        document.documentElement.style.colorScheme = theme;
+      }
+      applyTheme();
+      window.addEventListener('usernode:theme-changed', applyTheme);
+      media.addEventListener('change', applyTheme);
+    })();
+  </script>
+  <script src="/app.js" defer></script>
+</head>
+<body class="min-h-screen bg-ground text-fg">
+  <main class="page-column flex flex-col gap-6 px-4 py-8">
+    <header class="flex flex-col gap-1">
+      <h1 class="text-title">{{APP_NAME}}</h1>
+      <p id="stats" class="text-small text-muted" aria-live="polite"></p>
+    </header>
+
+    <form id="note-form" class="flex flex-col gap-3" hidden>
+      <label for="note-body" class="section-label">Write a note</label>
+      <textarea id="note-body" name="body" class="field" rows="3" maxlength="280" required placeholder="What is on your mind?"></textarea>
+      <p id="form-error" class="text-small text-danger" role="alert" hidden></p>
+      <div class="flex justify-end">
+        <button type="submit" class="btn-primary">Post</button>
+      </div>
+    </form>
+    <p id="sign-in" class="text-body text-muted" hidden>Sign in to write a note.</p>
+
+    <section class="flex flex-col gap-2" aria-labelledby="notes-label">
+      <div class="flex items-center justify-between gap-3">
+        <h2 id="notes-label" class="section-label">Notes</h2>
+        <label class="sr-only" for="note-order">Sort notes</label>
+        <select id="note-order" class="field w-auto">
+          <option value="-created_at">Newest first</option>
+          <option value="body">A to Z</option>
+        </select>
+      </div>
+
+      <ul id="notes-loading" class="list" aria-busy="true" aria-label="Loading notes">
+        <li class="list-row"><span class="skeleton h-4 w-2/3"></span></li>
+        <li class="list-row"><span class="skeleton h-4 w-1/2"></span></li>
+        <li class="list-row"><span class="skeleton h-4 w-3/5"></span></li>
+      </ul>
+      <ul id="notes" class="list" hidden></ul>
+      <div id="notes-empty" class="state-empty" hidden>
+        <p class="text-heading">No notes yet</p>
+        <p class="text-body text-muted">The first one you write shows here for everyone.</p>
+      </div>
+      <div id="notes-error" class="state-error" hidden>
+        <p class="text-heading">The notes did not load</p>
+        <p class="text-body text-muted">Check your connection and try again.</p>
+        <button id="retry" type="button" class="btn-secondary">Retry</button>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

@@ -765,6 +765,21 @@
       "id": "media-captures-and-request-pictures",
       "sha256": "4187db86168e7294f55febc3d159d3f24103c991aeb41a3db4d9998b1b537a00",
       "schemaSha256": "a75cbbabd5697f969efc54325af8c5a3dc071408cf90f2278be3c5f8b030145a"
+    },
+    {
+      "id": "frontend-releases",
+      "sha256": "17a36bb6f386cacba38c01f8ecb1bc78492bb09e6a0e3e47c4e19b7a5f716158",
+      "schemaSha256": "cd4842daad3d9ac0082393a32f6c57df49923d937632c80ca16c8c814d496d2f"
+    },
+    {
+      "id": "apps-framework",
+      "sha256": "4754afa4210f99782594f356b1d3a7a00311009af604618f6ca1dbd5c7c7ef27",
+      "schemaSha256": "9d8d0c497a9235afe7f0d19fe5058164bf068721e9d37107d92ead475030e45f"
+    },
+    {
+      "id": "releases-functions-and-spa",
+      "sha256": "da2a08e3bb6de71096a6b851d8640c94c6d510eec43ca184efe8215dcdc5c5c8",
+      "schemaSha256": "896d9c01f4a48c0aa75dff24c6fbb40b0a0cdd1a395131406ebd47fa982fea13"
     }
   ]
 }

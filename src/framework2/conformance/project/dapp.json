@@ -1,0 +1,284 @@
+{
+  "name": "Conformance",
+  "category": "other",
+  "tables": {
+    "p_anyone_members": {
+      "read": "anyone",
+      "write": "members",
+      "columns": {
+        "label": {
+          "type": "text",
+          "maxLength": 80
+        }
+      }
+    },
+    "p_anyone_owner": {
+      "read": "anyone",
+      "write": "owner",
+      "columns": {
+        "label": {
+          "type": "text",
+          "maxLength": 80
+        }
+      }
+    },
+    "p_anyone_admin": {
+      "read": "anyone",
+      "write": "admin",
+      "columns": {
+        "label": {
+          "type": "text",
+          "maxLength": 80
+        }
+      }
+    },
+    "p_anyone_none": {
+      "read": "anyone",
+      "write": "none",
+      "columns": {
+        "label": {
+          "type": "text",
+          "maxLength": 80
+        }
+      }
+    },
+    "p_members_members": {
+      "read": "members",
+      "write": "members",
+      "columns": {
+        "label": {
+          "type": "text",
+          "maxLength": 80
+        }
+      }
+    },
+    "p_members_owner": {
+      "read": "members",
+      "write": "owner",
+      "columns": {
+        "label": {
+          "type": "text",
+          "maxLength": 80
+        }
+      }
+    },
+    "p_members_admin": {
+      "read": "members",
+      "write": "admin",
+      "columns": {
+        "label": {
+          "type": "text",
+          "maxLength": 80
+        }
+      }
+    },
+    "p_members_none": {
+      "read": "members",
+      "write": "none",
+      "columns": {
+        "label": {
+          "type": "text",
+          "maxLength": 80
+        }
+      }
+    },
+    "p_owner_owner": {
+      "read": "owner",
+      "write": "owner",
+      "columns": {
+        "label": {
+          "type": "text",
+          "maxLength": 80
+        }
+      }
+    },
+    "p_owner_none": {
+      "read": "owner",
+      "write": "none",
+      "columns": {
+        "label": {
+          "type": "text",
+          "maxLength": 80
+        }
+      }
+    },
+    "p_admin_admin": {
+      "read": "admin",
+      "write": "admin",
+      "columns": {
+        "label": {
+          "type": "text",
+          "maxLength": 80
+        }
+      }
+    },
+    "p_admin_none": {
+      "read": "admin",
+      "write": "none",
+      "columns": {
+        "label": {
+          "type": "text",
+          "maxLength": 80
+        }
+      }
+    },
+    "p_none_none": {
+      "read": "none",
+      "write": "none",
+      "columns": {
+        "label": {
+          "type": "text",
+          "maxLength": 80
+        }
+      }
+    },
+    "paged": {
+      "preset": "members",
+      "columns": {
+        "batch": {
+          "type": "text",
+          "required": true,
+          "maxLength": 40
+        },
+        "rank": {
+          "type": "int"
+        },
+        "name": {
+          "type": "text",
+          "maxLength": 80
+        },
+        "nat": {
+          "type": "text",
+          "maxLength": 80,
+          "sort": "natural"
+        },
+        "day": {
+          "type": "date"
+        },
+        "at": {
+          "type": "timestamp"
+        }
+      },
+      "index": [
+        [
+          "batch",
+          "rank"
+        ],
+        [
+          "batch",
+          "name"
+        ]
+      ]
+    },
+    "tags": {
+      "preset": "members",
+      "columns": {
+        "name": {
+          "type": "text",
+          "required": true,
+          "maxLength": 80
+        },
+        "color": {
+          "type": "text",
+          "oneOf": [
+            "red",
+            "green"
+          ]
+        },
+        "size": {
+          "type": "int",
+          "min": 1,
+          "max": 10
+        }
+      },
+      "unique": [
+        [
+          "name"
+        ]
+      ]
+    },
+    "groups": {
+      "preset": "members",
+      "columns": {
+        "name": {
+          "type": "text",
+          "maxLength": 80
+        }
+      }
+    },
+    "entries": {
+      "preset": "members",
+      "columns": {
+        "grp": {
+          "type": "ref",
+          "to": "groups",
+          "required": true
+        },
+        "zone": {
+          "type": "zone"
+        }
+      }
+    },
+    "tallies": {
+      "preset": "functions_only",
+      "columns": {
+        "batch": {
+          "type": "text",
+          "required": true,
+          "maxLength": 40
+        }
+      }
+    }
+  },
+  "functions": {
+    "seed": {
+      "call": "admin",
+      "input": {
+        "owner": "user",
+        "label": "text"
+      }
+    },
+    "tally": {
+      "input": {
+        "batch": "text"
+      }
+    },
+    "owner": {
+      "input": {
+        "batch": "text",
+        "other": "user"
+      }
+    },
+    "refuse": {
+      "input": {
+        "code": "text"
+      }
+    },
+    "boom": {
+      "input": {}
+    },
+    "adminOnly": {
+      "call": "admin",
+      "input": {}
+    },
+    "echo": {
+      "input": {
+        "n": "int",
+        "z?": "zone",
+        "s": {
+          "type": "text",
+          "maxLength": 5,
+          "required": false
+        },
+        "pick": {
+          "type": "text",
+          "oneOf": [
+            "a",
+            "b"
+          ],
+          "required": false
+        }
+      }
+    }
+  }
+}

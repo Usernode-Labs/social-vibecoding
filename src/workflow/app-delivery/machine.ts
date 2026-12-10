@@ -44,6 +44,8 @@ export const WORK = Object.freeze({ deploy: 'app.deploy', heal: 'app.heal', wake
 
 // The machines that may ask by message, and are answered.
 const ASKERS: ReadonlySet<string> = new Set(['merge-followups', 'governance-proposal', 'app-creation']);
+// Where a new-framework app's deploy goes, and who answers it.
+const FRAMEWORK2 = 'framework2-release';
 
 const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
@@ -155,6 +157,10 @@ const EVENTS = {
   WakeRequested: (p: any) => ({ appId: int(p?.appId, 'appId') }),
   // The drift retry's deadline.
   RetryDue: () => ({}),
+  // A new-framework app's release, ended: the attempt it was for, and what
+  // the deploy's work would have answered ({ sha }, or { message }).
+  Released: (p: any) => ({ attempt: int(p?.attempt, 'attempt'), result: (p?.result && typeof p.result === 'object' ? p.result : {}) as Json }),
+  ReleaseFailed: (p: any) => ({ attempt: int(p?.attempt, 'attempt'), result: (p?.result && typeof p.result === 'object' ? p.result : {}) as Json }),
 };
 
 // ── Outcomes ────────────────────────────────────────────────────────────
@@ -170,7 +176,8 @@ const BY_HAND: ReadonlySet<string> = new Set(['redeploy', 'check_updates', 'demo
 const RETRIED: ReadonlySet<string> = new Set(['drift']);
 // Failures no retry of the same commit changes: the next commit, or the
 // keys' change, asks again.
-const FINAL: ReadonlySet<string> = new Set(['root_image', 'missing_secrets']);
+// A new-framework release the change itself got wrong (framework2/release.js).
+const FINAL: ReadonlySet<string> = new Set(['root_image', 'missing_secrets', 'release_refused']);
 
 // What one deploy may skip: the running revision (after a crash that had
 // already deployed it) or the build (an offered image). Only when every
@@ -201,8 +208,16 @@ function start(d: Data, f: Facts, ctx: TransitionContext,
   const n = d.attempts + 1;
   const fromSha = x.fromSha !== undefined ? x.fromSha : f.app?.mainSha ?? null;
   const attempt: Attempt = { n, covers, startedAt: ctx.now.toISOString(), fromSha };
-  const work: WorkRequest[] = [{ kind: WORK.deploy, key: `deploy:${n}`, input: { appId: d.appId, ...options(d.requests) } }];
   const push = [...(x.push || []), redeployStatus({ appSlug: d.appSlug, deploying: true, startedAt: attempt.startedAt, fromSha: attempt.fromSha })];
+  // An app made on the new framework has no image to build: its deploy is a
+  // release, which framework2-release makes and answers (Released or
+  // ReleaseFailed, read below as this attempt's result).
+  if (f.app?.framework === 2) {
+    const messages = [...(x.messages || []), { to: { machine: FRAMEWORK2, key: `app:${d.appId}` },
+      event: { type: 'ReleaseRequested', payload: { appId: d.appId, reason: 'deploy', attempt: n } } }];
+    return { next: { name: 'deploying', data: { ...d, attempts: n, attempt, healing: null } }, messages, push, timer: null };
+  }
+  const work: WorkRequest[] = [{ kind: WORK.deploy, key: `deploy:${n}`, input: { appId: d.appId, ...options(d.requests) } }];
   // The retry's deadline goes: this deploy serves what it held.
   return { next: { name: 'deploying', data: { ...d, attempts: n, attempt, healing: null } }, work, messages: x.messages, push, timer: null };
 }
@@ -454,6 +469,8 @@ function reported(deps: Deps) {
 const reportGuard = (f: Facts): Check => {
   if (!f.app) return reject('no_app');
   if (f.app.selfHosted) return reject('self_hosted');
+  // A new-framework app runs in no container of its own: nothing to heal.
+  if (f.app.framework === 2) return reject('no_runtime');
   if (f.app.status !== 'running') return reject('not_running');
   return ok();
 };
@@ -530,6 +547,15 @@ export function appDelivery(deps: Deps = {}): Machine<DeliveryState, Facts> {
   };
   const heal = { guard: ofHeal, to: (s: any, e: Event<any>, f: Facts, ctx: TransitionContext) => healed(s, e, f, ctx) };
   const noAttempt = { ignore: 'no_attempt' };
+  // A new-framework app's release, read as its attempt's work result.
+  const asWork = (s: any, e: Event<any>): Event<any> => ({ ...e,
+    payload: { kind: WORK.deploy, workKey: `deploy:${s.data.attempt.n}`, result: e.payload.result, error: null } });
+  const releaseOf = (s: any, e: Event<any>): Check => (s.data.attempt && e.payload.attempt === s.data.attempt.n ? ok() : reject('stale_result'));
+  const releaseEnded = {
+    guard: releaseOf,
+    to: (s: any, e: Event<any>, f: Facts, ctx: TransitionContext) =>
+      (e.type === 'Released' ? deployed(s, asWork(s, e), f, ctx) : failed(s, asWork(s, e), f, ctx)),
+  };
 
   return defineMachine<DeliveryState, Facts>({
     name: MACHINE,
@@ -551,6 +577,8 @@ export function appDelivery(deps: Deps = {}): Machine<DeliveryState, Facts> {
       WakeRequested: (e) => (e.source.kind === 'system' ? ok() : reject('system_only')),
       RetryDue: (e) => (e.source.kind === 'timer' ? ok() : reject('timer_only')),
       EndDeploy: (e) => (e.source.kind === 'admin' ? ok() : reject('admin_only')),
+      Released: (e) => (e.source.kind === 'message' && e.source.from.machine === FRAMEWORK2 ? ok() : reject('release_only')),
+      ReleaseFailed: (e) => (e.source.kind === 'message' && e.source.from.machine === FRAMEWORK2 ? ok() : reject('release_only')),
     },
     transitions: {
       [NONE]: { DeployRequested: request, MainMoved: main, Unhealthy: report, Unreachable: report, WakeRequested: report },
@@ -565,6 +593,8 @@ export function appDelivery(deps: Deps = {}): Machine<DeliveryState, Facts> {
         WorkSucceeded: noAttempt,
         WorkFailed: noAttempt,
         WorkExhausted: noAttempt,
+        Released: noAttempt,
+        ReleaseFailed: noAttempt,
       },
       deploying: {
         DeployRequested: request,
@@ -581,6 +611,8 @@ export function appDelivery(deps: Deps = {}): Machine<DeliveryState, Facts> {
         WorkSucceeded: succeeded,
         WorkFailed: result(failed),
         WorkExhausted: result(failed),
+        Released: releaseEnded,
+        ReleaseFailed: releaseEnded,
       },
       healing: {
         DeployRequested: request,
@@ -597,6 +629,8 @@ export function appDelivery(deps: Deps = {}): Machine<DeliveryState, Facts> {
         WorkSucceeded: heal,
         WorkFailed: heal,
         WorkExhausted: heal,
+        Released: noAttempt,
+        ReleaseFailed: noAttempt,
       },
     },
     writes: {
