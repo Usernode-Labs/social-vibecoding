@@ -287,7 +287,10 @@ test('Stop: offered to who the server lets stop it, and sent to the session\'s s
   assert.match(request, /const stopSession = track && track\.busy && track\.sessionId \? track\.sessionId : null;/);
   assert.match(request, /stop: !!stopSession && mayStop\(\(r\.standing as \{ mine\?: boolean \} \| null \| undefined\)\?\.mine === true\),/);
   // Watch it work opens Homeroom bot's progress card, the timeline's layer.
-  assert.match(request, /const watchable = !!track && !working && !r\.status\.closed;/);
+  assert.match(request, /const trackShown = !!track && !r\.status\.closed && !holding && !\(layout\.close && layout\.close\.status === 'open'\)\s*&& layout\.changes\.every\(\(c\) => c\.state === 'underway'\);/,
+    'Homeroom bot\'s progress card while the thread\'s only change is still being built (its owner sees the draft)');
+  assert.match(request, /const watchable = trackShown;/);
+  assert.match(request, /\{track && trackShown \? \(/);
   assert.match(request, /watch: \{ label: t\('project:topic\.status\.action\.watch'\), run: \(\) => openRail\(\{ kind: 'track' \}\) \},/);
 });
 

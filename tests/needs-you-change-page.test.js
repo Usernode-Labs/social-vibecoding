@@ -442,6 +442,12 @@ test('the vote and the preview are the status card’s; everything else is the s
   assert.match(card.html, /<button type="button" class="gc-vote-btn" data-act="swapToStagingForSession" data-status-act="tryIt">Try it<\/button>/);
   // What the panel said of the vote is the card's detail line.
   assert.match(card.html, /<p class="dev-status-detail" data-status-detail="">[^<]*You haven’t voted[^<]*<\/p>/);
+  // Its preview still being built: Try it is the disabled pill the panel drew
+  // (the declared check "Imported proposal mid-build shows the Preview
+  // building pill" selects on it).
+  const building = statusCard(av, { ...PR, staging_url: null, staging_building: true, check_state: 'pending' });
+  assert.ok(building.ids.includes('tryIt'), building.ids.join());
+  assert.match(building.html, /<span class="contents" data-status-act="tryIt"><button type="button" class="gc-vote-btn gc-vote-btn-building gc-checks-running-badge" disabled=""[^>]*>[\s\S]*?Preview building…<\/button><\/span>/);
   assert.doesNotMatch(page, /gc-explore-chat-btn|>Share<|gc-card-actions/, 'no action band');
   const menu = av._cardMenuItems(v.card.rail.menuKey).map((a) => a.label);
   for (const row of ['Details', 'Explore in a coding agent', 'Share to…', 'View PR on GitHub']) {

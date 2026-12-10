@@ -702,6 +702,12 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
   // section held open while the thread loads counts the same way: its own
   // outline already says where things stand.
   const working = layout.changes.length > 0 || (!!layout.close && layout.close.status === 'open') || holding;
+  // 10 Dec 2026: while the thread's only changes are still being built (its
+  // owner sees Homeroom bot's draft there), the bot's progress card stays the
+  // timeline's layer, which its last step and the status card's Watch it
+  // work open: the change has no cards of its own to say how it goes yet.
+  const trackShown = !!track && !r.status.closed && !holding && !(layout.close && layout.close.status === 'open')
+    && layout.changes.every((c) => c.state === 'underway');
   // #6207/#6210: Homeroom bot's plan, read once for the page: its card draws
   // it to be read and the foot draws its Build it (1 Dec 2026).
   const planShown = !working && !r.status.closed && !!slug;
@@ -885,7 +891,7 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
   const appRuns = !!appSlug && !appData?.self_hosted;
   const box = typeof document !== 'undefined' && !!document.getElementById('gc-thread-input');
   const stopSession = track && track.busy && track.sessionId ? track.sessionId : null;
-  const watchable = !!track && !working && !r.status.closed;
+  const watchable = trackShown;
   const status = statusView({
     kind: 'request',
     row: standing,
@@ -1078,7 +1084,7 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
           {/* #6207/#6210: Homeroom bot's plan, public, with Build it for any member. */}
           {planShown && slug && !planPosted ? <RequestPlan slug={slug} number={r.number} ctl={planCtl} specs={specs} /> : null}
           {ownAgent && agentOpen ? <OwnAgentLink slug={agentSlug} number={r.number} startOpen onClose={() => setAgentOpen(false)} /> : null}
-          {track && !working ? (
+          {track && trackShown ? (
             // Homeroom bot's progress card (16 Oct 2026, C4, V3) is the
             // content of the timeline's last step: kept in the page, opened
             // over the card. The foot below says the stage and its try.

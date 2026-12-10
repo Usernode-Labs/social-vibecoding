@@ -6,7 +6,9 @@
  *   - Approve and Ask for changes open the change's own vote picker on that
  *     side (../card/dev-card.tsx VoteButton `face`), from the same specs the
  *     vote panel draws its Vote from; Take back my vote is AppView.retractVote.
- *   - Try it is the preview its Preview opens (AppView.swapToStagingForSession).
+ *   - Try it is the preview its Preview opens (AppView.swapToStagingForSession);
+ *     while the preview is still being built, it is the disabled "Preview
+ *     building…" pill instead.
  *   - See checks, See what failed and See what's wrong open the layer its
  *     timeline opens, with its tests or its merge card (`open`).
  *   - Fix it is its Testing card's (./failed-checks.ts askFix).
@@ -40,8 +42,8 @@ import type { ReactNode } from 'react';
 import { t as translate } from '../../../lib/i18n/runtime';
 import { changeHref } from '../../../lib/change-href';
 import type { Standing } from '../../../lib/work-state';
-import { ActionButton, VoteButton, isVoteSpec } from '../card/dev-card';
-import type { ActionSpec, DevCardModel } from '../card/model';
+import { ActionButton, Preview, VoteButton, isVoteSpec } from '../card/dev-card';
+import type { ActionSpec, DevCardModel, PreviewSpec } from '../card/model';
 import { votedSide } from '../card/model';
 import { changePhase, fixStanding, type ChangePhase } from './card-model';
 import { askFix } from './failed-checks';
@@ -62,6 +64,11 @@ export interface ChangeParts {
   mine: 'yes' | 'no' | null;
   /** Its preview, while it runs. */
   preview: { sessionId: number; url: string } | null;
+  /**
+   * Its preview while it is still being built: the card's Try it is then the
+   * disabled "Preview building…" pill the vote panel drew (10 Dec 2026).
+   */
+  previewBuilding: PreviewSpec | null;
   /** Open app, once it is merged. */
   openApp: ActionSpec | null;
   /** Its author's Submit for review, while it is not up for a vote yet. */
@@ -99,6 +106,7 @@ export function changePartsOf(id: number, card: Pick<DevCardModel, 'actions'>, v
     no: v.votes.hold ? null : no,
     mine: votedSide(yes) || votedSide(no) || v.work?.myVote || null,
     preview: preview && preview.state === 'live' ? { sessionId: preview.sessionId, url: preview.url } : null,
+    previewBuilding: preview ? null : all.map((a) => a.preview).find((p) => p && p.state === 'building') || null,
     openApp: all.find((a) => a.key === 'open-app') || null,
     propose: all.find((a) => a.key === 'propose-change') || null,
     // With Fix it on the card, the re-run waits in the layer See what failed
@@ -183,7 +191,7 @@ export function changeCan(parts: ChangeParts, { onRequestPage }: { onRequestPage
     approve: !!(parts.yes && parts.no),
     askChanges: !!(parts.yes && parts.no),
     takeBack: !!(parts.yes && parts.mine),
-    tryIt: !!parts.preview,
+    tryIt: !!parts.preview || !!parts.previewBuilding,
     seeChecks: true,
     seeFailed: true,
     fix: !!parts.fixSpec,
@@ -232,6 +240,14 @@ export function changeButtons(parts: ChangeParts, { slug, open }: { slug: string
   if (parts.preview) {
     const p = parts.preview;
     out.tryIt = { label: translate('project:topic.status.action.tryIt'), act: 'swapToStagingForSession', run: () => call('swapToStagingForSession', [p.sessionId, p.url]) };
+  }
+  if (!parts.preview && parts.previewBuilding) {
+    const building = parts.previewBuilding;
+    // Not a press yet: the disabled pill says the preview is on its way.
+    out.tryIt = {
+      label: translate('project:card.preview.building'),
+      render: (): ReactNode => <Preview spec={{ ...building, iconOnly: false }} />,
+    };
   }
   if (parts.propose) out.propose = specButton([parts.propose]);
   if (parts.rerun && parts.rerun.length) out.rerun = specButton(parts.rerun);
