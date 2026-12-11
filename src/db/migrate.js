@@ -179,7 +179,6 @@ async function migrate(config) {
 
   await runStagingSeeds(pool, config, { onPhase: finishPhase });
   finishPhase('stagingFixturesMs');
-  await sweepInterruptedDbExports(pool);
   await backfillEvents(pool);
   await backfillVotesRequired(pool);
   // Must run BEFORE backfillOrphanedSpecDrafts: unwrapping spec_md after that
@@ -10347,32 +10346,12 @@ async function seedStagingPlatformEnv(pool, config) {
   }
 }
 
-// Boot sweep for the database-export audit log. A row is written BEFORE
-// the dump is spawned and only reaches a terminal status when the stream
-// resolves — so a process killed mid-export (deploy cutover, OOM, hard
-// crash) leaves the row stuck in `requested` or `streaming`. A boot settles
-// the ones nothing will finish: a dump whose process stopped renewing it,
-// and a request whose ticket expired (services/db-export.js
-// settleAbandoned, which a claim runs too). A dump another process still
-// streams is left alone. NOT staging-gated — this is a production
-// correctness sweep.
-async function sweepInterruptedDbExports(pool) {
-  try {
-    const count = await require('../services/db-export').settleAbandoned(pool);
-    if (count) {
-      log.warn('db', 'Marked stale database exports interrupted', { count });
-    }
-  } catch (err) {
-    log.warn('db', 'Database-export sweep failed', { message: err.message });
-  }
-}
-
 // `db_exports` is BOTH brand new and tagged staging:private, so a staging
-// clone starts with an empty table and the export-history UI would render
-// as a bare "no exports yet" line — untestable in a preview, especially
-// since the export button itself is (deliberately) disabled there. Seed
-// one obviously-fake row per visual state. Fake IPs come from 203.0.113.0/24
-// (RFC 5737 documentation range) so no row can be mistaken for a real one.
+// clone starts with an empty table and the Access review page's "Last
+// database export" column would read "Never" for everyone — untestable in a
+// preview. Seed one obviously-fake row per state the record can hold. Fake
+// IPs come from 203.0.113.0/24 (RFC 5737 documentation range) so no row can
+// be mistaken for a real one.
 async function seedStagingDbExports(pool) {
   if (process.env.USERNODE_ENV !== 'staging') return;
   try {

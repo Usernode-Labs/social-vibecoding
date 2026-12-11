@@ -145,13 +145,6 @@
     {
       "source": "src/routes/admin.js",
       "kind": "structural-template",
-      "fingerprint": "6ada0efa7e568e6e8a47",
-      "count": 1,
-      "preview": "`SELECT id, user_id, username, db_name, status, denied_reason, ip, bytes_sent, requested_at, started_at, finished_at, error FROM db_exports ORDER BY requested_a"
-    },
-    {
-      "source": "src/routes/admin.js",
-      "kind": "structural-template",
       "fingerprint": "9ad8dcc4959b05006aae",
       "count": 1,
       "preview": "`SELECT COUNT(*)::int AS total FROM issues i WHERE i.kind = 'general'${statusClause}`"

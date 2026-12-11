@@ -161,11 +161,6 @@ const SKIP_FILES = new Map([
 // Individual lines, by the text that identifies them.
 const ALLOW = [
   {
-    file: 'frontend/src/features/admin/admin-db-export.tsx',
-    contains: '<li className="list-none ps-4">—',
-    reason: 'the dash is the bullet glyph on an unbulleted list, not punctuation',
-  },
-  {
     file: 'frontend/src/features/settings/settings.js',
     contains: 'Something went wrong',
     reason: "quotes an OAuth provider's own error screen verbatim, so a user can match it",

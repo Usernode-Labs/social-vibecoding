@@ -55,14 +55,6 @@ test('Kubernetes previews are administered like Docker ones', () => {
     'the section renders what the route reports; it does not detect the runtime');
 });
 
-test('database export remains runtime-neutral through networked pg_dump', () => {
-  const source = read('src/services/db-export.js');
-  assert.match(source, /spawnFn \|\| spawn\)\('pg_dump'/);
-  assert.match(source, /DB_ADMIN_URL \|\| process\.env\.DATABASE_URL/);
-  assert.doesNotMatch(source, /docker exec/);
-});
-
-
 test('capacity distinguishes idle connections from busy pool slots and labels missing previews honestly', () => {
   const source = read('frontend/src/features/admin/admin-status.tsx');
   assert.match(source, /Math.max\(0, db.total - db.idle\)/);

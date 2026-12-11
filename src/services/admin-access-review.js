@@ -18,10 +18,8 @@
 //     topochain_console_ro role that cannot read credential columns);
 //   * only a full admin (`requireAdminWrite`, is_admin AND NOT
 //     admin_readonly) changes anything, and takes any export that carries
-//     personal data or secrets: the whole-database dump (which also asks
-//     for their password every time, routes/admin.js), the programme
-//     database export, and the user, waitlist, bot-verdict, shots and
-//     benchmark CSVs.
+//     personal data or secrets: the programme database export, and the
+//     user, waitlist, bot-verdict, shots and benchmark CSVs.
 //
 // "Last sign-in" is the newest live browser session's start
 // (sessions.created_at). A session ends when it expires or is signed out,
@@ -49,7 +47,6 @@ function capabilitiesFor(role) {
     readConsole: admin,
     sqlConsole: admin,
     changeThings: full,
-    databaseExport: full,
     personalDataExports: full,
     manageAdmins: full,
   };

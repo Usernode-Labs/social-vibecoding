@@ -22,13 +22,10 @@
 //      a clean end-of-file) and terminates the response, and logs the
 //      real error server-side.
 //
-// WHY THIS DOESN'T REUSE db-export.js (the platform's OWN db-export
-// service, `src/services/db-export.js`): that service shells out to
-// `docker exec <container> pg_dump ... <database>` and streams pg_dump's
-// binary custom-format (`-Fc`) output verbatim — pg_dump dumps a WHOLE
-// database or a set of whole TABLES, with no way to drop two columns
-// out of one of them, and its `-Fc` format isn't even human-readable SQL
-// text (SPEC 2860 calls for "a streamed SQL file"). Column-level
+// WHY THIS DOESN'T SHELL OUT TO pg_dump: pg_dump dumps a WHOLE database
+// or a set of whole TABLES, with no way to drop two columns out of one of
+// them, and its binary custom-format (`-Fc`) output isn't even
+// human-readable SQL text (SPEC 2860 calls for "a streamed SQL file"). Column-level
 // redaction is the hard requirement here, so this export is generated
 // directly from Postgres via the app's own connection pool instead:
 // CREATE TABLE / CREATE INDEX statements are read out of `schema.sql`

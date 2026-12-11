@@ -27,8 +27,7 @@ import type { Column } from './topochain/ui.tsx';
 // Same move as the four before it. The CSV export stays a Blob on purpose and
 // is the one place in the console where that is right: it is assembled in
 // memory from paged JSON the client already holds, so there is nothing to
-// stream and no ticket to issue. (The database export next door is the
-// opposite case, and its header says why.)
+// stream and no ticket to issue.
 //
 // What changes is the summary line. It was one `<p>` written by
 // `summary.textContent` from four different places — "Loading…", an access
