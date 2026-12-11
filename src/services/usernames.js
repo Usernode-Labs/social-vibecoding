@@ -11,7 +11,7 @@ const crypto = require('crypto');
 // person by their handle STRING, and two of them read data the platform
 // does not own:
 //
-//   • `@name` in chat text already written  — src/services/notifications.js
+//   • `@name` in chat text already written  — src/services/mentions.js
 //   • `#leaderboard/users/<name>` links already shared — src/routes/kudos.js
 //   • `admins: [...]` in each app repo's dapp.json — src/services/app-manifest.js
 //   • `/api/public/profiles/<name>`          — src/routes/profiles.js
@@ -35,12 +35,15 @@ const crypto = require('crypto');
 
 // ─── What a chosen handle may be ───────────────────────────────────────
 //
-// Deliberately a SUBSET of what MENTION_RE in src/services/notifications.js
-// can capture (`[A-Za-z0-9_]{1,32}`). That regex is the reason hyphens are
-// out: `@ada-lovelace` parses as `@ada`, so a user who renamed into a
-// hyphen would quietly stop being mentionable and someone named `ada` would
-// collect their notifications. Existing hyphenated handles (the seeded
-// service identities among them) predate this and keep working — they are
+// Deliberately a SUBSET of what an @mention can name
+// (src/services/mentions.js: letters, digits and underscores, with hyphens
+// and dots inside). Mentions read hyphens and dots so the handles people
+// already hold with them (the seeded service identities, `merged-<id>`,
+// dotted legacy names) can be mentioned; a NEW handle still may not hold
+// them, because a name with a hyphen or a dot in it is also read as a
+// shorter name with words after it (`@ada-lovelace` is ada when nobody
+// holds ada-lovelace), which is a choice nobody should have to make for
+// their own name. Those handles predate this and keep working — they are
 // simply names nobody can rename INTO.
 // It is ALSO a subset of src/services/branch-names.js's
 // BRANCH_SAFE_CHARS_RE, and must stay one. Dev sessions mint a branch as
@@ -417,15 +420,13 @@ async function resolveHandle(pool, raw) {
 }
 
 /**
- * Batch form of `resolveHandle`, for dapp.json's `admins` block — one query
- * per source instead of one per declared name.
- *
- * Returns the rows that resolved, as `{ id, username, declared }` where
- * `declared` is the lowercased name that matched. A live handle wins over a
- * retired one for the same person, and a person is returned ONCE even if
- * the manifest declares both their current and a former handle.
+ * Every holder of any of `names`, live or retired, one row per name a person
+ * matched: `{ id, username, declared, live }`, `declared` the lowercased name
+ * that matched and `username` the one they hold now. Not deduplicated, so a
+ * caller choosing between names (mentions.js: the longest held one) sees
+ * every name that is held. One query.
  */
-async function resolveHandles(pool, names) {
+async function matchHandles(pool, names) {
   const lowered = [...new Set(
     (Array.isArray(names) ? names : [])
       .map((n) => normalize(n).toLowerCase())
@@ -444,7 +445,20 @@ async function resolveHandles(pool, names) {
       WHERE LOWER(h.username) = ANY($1::text[])`,
     [lowered]
   );
+  return rows;
+}
 
+/**
+ * Batch form of `resolveHandle`, for dapp.json's `admins` block — one query
+ * per source instead of one per declared name.
+ *
+ * Returns the rows that resolved, as `{ id, username, declared }` where
+ * `declared` is the lowercased name that matched. A live handle wins over a
+ * retired one for the same person, and a person is returned ONCE even if
+ * the manifest declares both their current and a former handle.
+ */
+async function resolveHandles(pool, names) {
+  const rows = await matchHandles(pool, names);
   const byUser = new Map();
   for (const row of rows) {
     const prev = byUser.get(row.id);
@@ -543,5 +557,6 @@ module.exports = {
   checkCooldown,
   resolveHandle,
   resolveHandles,
+  matchHandles,
   renameUser,
 };

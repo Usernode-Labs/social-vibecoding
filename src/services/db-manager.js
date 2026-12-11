@@ -2476,6 +2476,12 @@ async function databaseExists(dbName, { strict = false } = {}) {
   let lookupError = null;
   for (const server of serversHolding(dbName)) {
     try {
+      if (databaseAccess.enabled() && process.env.PROCESS_ROLE === 'web') {
+        const { rowCount } = await withCatalogReader(server, client => client.query(
+          'SELECT 1 FROM pg_catalog.pg_database WHERE datname = $1', [dbName]));
+        if (rowCount) return true;
+        continue;
+      }
       const stdout = await adminExecutor(server)(
         `SELECT 1 FROM pg_database WHERE datname = '${dbName}'`,
         { tuplesOnly: true }
@@ -4111,12 +4117,7 @@ async function previewServerDatabaseHasSessions(dbName) {
   return rows.length > 0;
 }
 
-// Every `app_…` database name on a server, kept for a minute: the heal pass
-// asks about each preview in turn.
-const PREVIEW_NAMES_TTL_MS = 60 * 1000;
-const _serverDbNames = new Map();
-
-async function readDatabaseNames(server) {
+async function withCatalogReader(server, read) {
   return onMainServer(server, async () => {
     const url = databaseAccess.readUrl(server);
     const client = new Client({ ...pgClientConfig(url, server),
@@ -4124,11 +4125,21 @@ async function readDatabaseNames(server) {
       application_name: connectionName('dbadmin') });
     try {
       await client.connect();
-      const { rows } = await client.query("SELECT datname FROM pg_catalog.pg_database WHERE datname LIKE 'app\\_%'");
-      return rows.map(row => row.datname).join('\n');
+      return await read(client);
     } finally { await client.end().catch(() => {}); }
   });
 }
+
+async function readDatabaseNames(server) {
+  const { rows } = await withCatalogReader(server, client => client.query(
+    "SELECT datname FROM pg_catalog.pg_database WHERE datname LIKE 'app\\_%'"));
+  return rows.map(row => row.datname).join('\n');
+}
+
+// Every `app_…` database name on a server, kept for a minute: the heal pass
+// asks about each preview in turn.
+const PREVIEW_NAMES_TTL_MS = 60 * 1000;
+const _serverDbNames = new Map();
 
 async function appDatabaseNames(server, { fresh = false } = {}) {
   const key = serverKey(server);

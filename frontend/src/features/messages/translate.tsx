@@ -23,6 +23,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useMessages } from '../../lib/i18n/react';
 import { getLanguage, languageName } from '../../lib/i18n/runtime';
+import { replaceMentions } from '../../lib/mentions';
 
 export interface TranslateResult {
   state: 'translated' | 'same' | 'failed';
@@ -65,7 +66,6 @@ export function cacheKey(texts: readonly string[], language: string): string {
 const CODE_BLOCK = /```[\s\S]*?```/g;
 const INLINE_CODE = /`[^`]*`/g;
 const URL = /https?:\/\/\S+|\bwww\.\S+/gi;
-const MENTION = /(^|\s)@[A-Za-z0-9_.-]+/g;
 const NUMBER_REF = /(^|\s)#\d+\b/g;
 
 export function worthAsking(text: string): boolean {
@@ -73,10 +73,10 @@ export function worthAsking(text: string): boolean {
   const words = text
     .replace(CODE_BLOCK, ' ')
     .replace(INLINE_CODE, ' ')
-    .replace(URL, ' ')
-    .replace(MENTION, ' ')
-    .replace(NUMBER_REF, ' ');
-  return /\p{L}/u.test(words);
+    .replace(URL, ' ');
+  // A name (../../lib/mentions.ts reads it) is not words to translate.
+  const rest = replaceMentions(words, () => ' ').replace(NUMBER_REF, ' ');
+  return /\p{L}/u.test(rest);
 }
 
 /**

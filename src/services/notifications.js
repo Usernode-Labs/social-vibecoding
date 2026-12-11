@@ -60,7 +60,7 @@
 
 const log = require('./logger');
 const notifyCopy = require('./homeroom-bot-notify-copy');
-const usernames = require('./usernames');
+const mentions = require('./mentions');
 const { listActiveUserIds } = require('./active-users');
 const notificationPreferences = require('./notification-preferences');
 const notificationBookmarks = require('./notification-bookmarks');
@@ -76,11 +76,6 @@ const threads = require('./threads');
 const PARKED_KINDS_SQL = PARKED_NOTIFICATION_KINDS.length
   ? `n.kind NOT IN (${PARKED_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', ')})`
   : 'TRUE';
-
-// Usernames in this app are [A-Za-z0-9_]+, length-restricted on signup.
-// Match @token that is NOT preceded by a word character (so emails don't
-// trigger mentions) and capture up to 32 chars.
-const MENTION_RE = /(^|[^\w])@([A-Za-z0-9_]{1,32})/g;
 
 // Platform conversations deliberately use their own kinds rather than the
 // app-chat mention/reply/reaction kinds. That keeps routing, access checks,
@@ -344,27 +339,21 @@ const FILED_MESSAGE_JOIN_SQL = `LEFT JOIN chat_bot_requests bot_request
        ON n.kind IN ('first_message', 'channel_message') AND bot_request.chat_message_id = n.chat_message_id
       AND bot_request.kind IN ('filed', 'group', 'revise') AND bot_request.issue_number IS NOT NULL`;
 
-function parseMentions(text) {
-  if (!text || typeof text !== 'string') return [];
-  const out = new Set();
-  let m;
-  MENTION_RE.lastIndex = 0;
-  while ((m = MENTION_RE.exec(text)) !== null) {
-    out.add(m[2].toLowerCase());
-  }
-  return [...out];
-}
+// The names `text` mentions as written, lowercased: the grammar is
+// services/mentions.js, the one definition of what `@name` names.
+const { parseMentions } = mentions;
 
-// Resolve `@name` captures to users. Reads the retired-handle ledger as
-// well as `users`: once someone renames, their old handle is
-// reserved forever, so `@alice` in a message written after alice became
-// `ada` would otherwise resolve to nobody and the mention would silently
-// do nothing. Nobody else can ever hold `alice`, so pointing it at ada is
-// unambiguous. Named `names` here because `usernames` is now the module.
-async function resolveUsers(pool, names) {
-  if (!names.length) return [];
-  return (await usernames.resolveHandles(pool, names))
-    .map((r) => ({ id: r.id, username: r.username }));
+// The people `text` mentions (mentions.js resolveMentionedUsers): each
+// `@name` names the LONGEST name somebody holds that it can be cut to at a
+// hyphen or a dot, so "@usernode-capture" is usernode-capture and never a
+// user called `usernode`, and "@evan-thanks" is evan when nobody holds
+// evan-thanks. Reads the retired-handle ledger as well as `users`: once
+// someone renames, their old handle is reserved forever, so `@alice` in a
+// message written after alice became `ada` would otherwise resolve to nobody
+// and the mention would silently do nothing. Nobody else can ever hold
+// `alice`, so pointing it at ada is unambiguous.
+async function resolveUsers(pool, text) {
+  return mentions.resolveMentionedUsers(pool, text);
 }
 
 // Visibility scoping: for a collab-private app, restrict a candidate
@@ -392,10 +381,9 @@ async function filterToCollaborators(pool, appId, userIds) {
 // a real user (excluding the sender). Returns the inserted notification rows
 // joined with recipient + app info so callers can push them over WS.
 async function createMentionNotifications(pool, { appId, chatMessageId, senderId, content }) {
-  const names = parseMentions(content);
-  if (!names.length) return [];
+  if (!parseMentions(content).length) return [];
 
-  let users = await resolveUsers(pool, names);
+  let users = await resolveUsers(pool, content);
   // B9: a platform account (the Homeroom bot) reads no notifications: a
   // mention of it is a request to it (homeroom-bot-chat.js), and the rows
   // written for it were never read.
@@ -842,9 +830,9 @@ function requestMentionText(text) {
 // filing path that runs twice does not ring twice.
 async function createIssueMentionNotifications(pool, { appId, issueNumber, authorId, text }) {
   if (!appId || !issueNumber) return [];
-  const names = parseMentions(requestMentionText(text));
-  if (!names.length) return [];
-  const users = await resolveUsers(pool, names);
+  const said = requestMentionText(text);
+  if (!parseMentions(said).length) return [];
+  const users = await resolveUsers(pool, said);
   if (!users.length) return [];
   const { rows: people } = await pool.query(
     'SELECT id FROM users WHERE id = ANY($1::int[]) AND is_synthetic = FALSE',

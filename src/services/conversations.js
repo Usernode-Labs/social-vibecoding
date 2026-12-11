@@ -5,6 +5,7 @@ const messageBookmarks = require('./message-bookmarks');
 const log = require('./logger');
 const contactPrivacy = require('./contact-privacy');
 const { avatarUrlFor } = require('./avatar-url');
+const mentions = require('./mentions');
 
 const MAX_ID = 2147483647;
 const MAX_MESSAGE_LENGTH = 8000;
@@ -982,8 +983,9 @@ const MENTION_CANDIDATES_MAX = 25;
 const MENTION_RECENT_WINDOW = 1000;
 
 // The typed prefix, or null when it cannot begin any username. Usernames
-// are not only [A-Za-z0-9_]: legacy and imported accounts carry hyphens and
-// other punctuation, and mentionsUsername below matches them exactly, so the
+// are not only [A-Za-z0-9_]: legacy and imported accounts carry hyphens,
+// dots and other punctuation, which a mention reads (services/mentions.js,
+// and mentionsMember below for the handles its grammar cannot hold), so the
 // prefix may be any text a composer's `@token` can hold (no whitespace, no
 // second `@`), clipped to MENTION_QUERY_MAX. The query is parameterised and LIKE-escaped, so no
 // character in it widens the match. Shared with the app channel's list
@@ -1905,22 +1907,16 @@ async function removeMember(pool, user, conversationId, targetId) {
   });
 }
 
-function escapeRegex(value) {
-  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function mentionsUsername(content, username) {
-  if (!content || !username) return false;
-  // Usernames are stored up to 255 characters and legacy/imported accounts
-  // may contain hyphens or other punctuation. Match the exact active-member
-  // username instead of first tokenizing with a narrower assumed alphabet.
-  // The leading boundary prevents an address like mail@host from notifying
-  // `host`; the trailing boundary prevents @ann from matching @ann-marie.
-  const pattern = new RegExp(
-    `(^|[^\\p{L}\\p{N}_])@${escapeRegex(username)}(?=$|[^\\p{L}\\p{N}_-])`,
-    'iu'
-  );
-  return pattern.test(content);
+// Whether `content` names a member, given `named`, the ids it mentions by
+// the one grammar (services/mentions.js resolveMentionedUsers: the longest
+// name somebody holds, so "@ann-marie" is ann-marie and never ann, and
+// "@evan-thanks" is evan when nobody holds evan-thanks). A legacy handle the
+// grammar cannot hold (a space, an `@`, a `+`: names from before usernames
+// were checked) is matched whole instead, which only a conversation can do,
+// because it knows who may be named.
+function mentionsMember(content, member, named) {
+  if (named.has(member.user_id)) return true;
+  return !mentions.isMentionable(member.username) && mentions.mentionsExactly(content, member.username);
 }
 
 // B4: `notify: false` stores a message that counts as unread but rings no
@@ -2133,9 +2129,12 @@ async function sendMessage(pool, user, conversationId, input, {
       await afterInsert(db, { messageId, membership, memberIds: members.rows.map((row) => row.user_id) });
     }
     const notifications = [];
+    const named = notify && members.rows.length
+      ? new Set((await mentions.resolveMentionedUsers(db, sendContent)).map((u) => u.id))
+      : new Set();
     for (const member of members.rows) {
       if (!notify) break;
-      const mentioned = mentionsUsername(sendContent, member.username);
+      const mentioned = mentionsMember(sendContent, member, named);
       let kind = 'conversation_message';
       if (membership.kind === 'direct' && notificationKind) kind = notificationKind;
       else if (membership.kind === 'channel') {
@@ -2759,7 +2758,7 @@ module.exports = {
   mentionPrefixQuery,
   escapeMentionLike,
   MENTION_CANDIDATES_MAX,
-  mentionsUsername,
+  mentionsMember,
   ensureChannelMemberships,
   sendMessage,
   editMessage,

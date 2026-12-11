@@ -51,7 +51,8 @@ function loadGroupChat() {
     location: { search: '', protocol: 'http:', host: 'localhost' },
     URLSearchParams,
     document: makeDocument(),
-    window: { matchMedia: () => ({ matches: false }) },
+    // The @mention grammar the shell bundle publishes (frontend/src/lib/mentions.ts).
+    window: { matchMedia: () => ({ matches: false }), UsernodeReact: { mentions: loadTsx('frontend/src/lib/mentions.ts') } },
     navigator: {},
     localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} },
     App: { user: { id: 1, username: 'alice' } },

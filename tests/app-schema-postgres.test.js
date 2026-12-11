@@ -184,7 +184,7 @@ test('access matrix: every allowed preset pair, for every audience and action', 
   if (!f) return;
   const seeded = new Map();
   for (const name of Object.keys(tables)) {
-    const { rows: [row] } = await f.client.query(`INSERT INTO public."${name}" ("owner_id", "v") VALUES ($1, 'seed') RETURNING "id"`, [OWNER]);
+    const { rows: [row] } = await f.client.query(`INSERT INTO public."${name}" ("owner_id", "v", "updated_at") VALUES ($1, 'seed', '2000-01-01T00:00:00Z') RETURNING "id"`, [OWNER]);
     seeded.set(name, row.id);
   }
   const svc = await service(f);
@@ -226,16 +226,16 @@ test('access matrix: every allowed preset pair, for every audience and action', 
   ]) {
     assert.equal(await outcome(svc.as(m, (c) => c.query(sql))), '42501', sql);
   }
-  // A new row is its author's; a later update moves updated_at.
+  // A new row is its author's. Updating the dated fixture must stamp the
+  // transaction time, even when two requests fit in one JavaScript millisecond.
   const inserted = await svc.as(m, async (c) => (await c.query('INSERT INTO public."t_members_members" ("v") VALUES (\'mine\') RETURNING *')).rows[0], { commit: true });
-  const updated = await svc.as(m, async (c) => (await c.query('UPDATE public."t_members_members" SET "v" = \'again\' WHERE "id" = $1 RETURNING *, ("updated_at" > "created_at") AS "moved"', [inserted.id])).rows[0]);
-  const row = { r: inserted, u: updated };
-  assert.equal(row.r.owner_id, String(m.user));
-  // Compared in the database: `pg` hands a timestamptz back as a Date, which
-  // keeps only milliseconds, so two writes less than a millisecond apart read
-  // equal in JavaScript. The insert set created_at and updated_at to the same
-  // now(), so the trigger's value is later only if it fired.
-  assert.equal(row.u.moved, true, 'the touch trigger fires for the table role');
+  assert.equal(inserted.owner_id, String(m.user));
+  const updated = await svc.as(m, (c) => c.query(
+    `UPDATE public."t_members_members" SET "v" = 'again' WHERE "id" = $1
+     RETURNING "updated_at" = transaction_timestamp() AS touched`,
+    [seeded.get('t_members_members')],
+  ));
+  assert.equal(updated.rows[0].touched, true, 'the touch trigger fires for the table role');
   // A guest's insert carries no owner and is refused on a members table.
   assert.equal(await outcome(svc.as(PERSONAS.guest, (c) => c.query('INSERT INTO public."t_anyone_members" ("v") VALUES (\'x\')'))), '42501');
 });
