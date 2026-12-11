@@ -279,7 +279,7 @@ test('public exact lookup is opt-in, no-store, and returns only shared profile f
     assert.match(found.headers.get('cache-control'), /no-store/);
     assert.deepEqual(
       Object.keys(found.body.profile).sort(),
-      ['avatarUrl', 'bio', 'displayName', 'links', 'url', 'username']
+      ['avatarUrl', 'banner', 'bio', 'displayName', 'links', 'url', 'username']
     );
     assert.equal(found.body.profile.avatarUrl, `/avatars/${BOB_AVATAR}`);
     assert.deepEqual(found.body.profile.links, {

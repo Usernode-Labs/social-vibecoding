@@ -1,0 +1,119 @@
+'use strict';
+
+// A project's usage (#5624): how much its app was used over the last 7 or
+// 30 days, for the Usage sheet its members open from Settings & rules
+// (frontend/src/features/popularity/usage-sheet.tsx).
+//
+// Every figure is read from what hearts and plays already keep
+// (services/app-popularity.js); nothing new is recorded for it.
+//
+//   daily      one entry per day of the window, oldest first, the days
+//              nobody came included: that day's plays. A PLAY is one person
+//              using the app on one day (an app_activity row for an account,
+//              app_visitor_plays for visitors with none).
+//   plays      the window's plays, added up
+//   people     the accounts that used it in the window, each once
+//   returning  of them, the ones who used it on more than one day
+//   hearts     the accounts that have given it a heart, all time, and
+//   newHearts  the ones given inside the window
+//
+// Counts only: no account is named, and a visitor is nobody at all. Days
+// are the server's (UTC), as the tables keep them.
+
+const WINDOWS = Object.freeze([7, 30]);
+const DEFAULT_DAYS = 7;
+const CACHE_MS = 60 * 1000;
+const CACHE_MAX = 500;
+
+const cache = new Map();
+const toCount = (value) => Math.max(0, parseInt(value, 10) || 0);
+
+/** The window a query string asks for, held to the two the sheet offers. */
+function windowDays(raw) {
+  const n = Number.parseInt(raw, 10);
+  return WINDOWS.includes(n) ? n : DEFAULT_DAYS;
+}
+
+const USAGE_SQL = `
+  WITH days AS (
+    SELECT generate_series(CURRENT_DATE - ($2::int - 1), CURRENT_DATE, interval '1 day')::date AS day
+  ),
+  member AS (
+    SELECT aa.date AS day, aa.user_id
+      FROM app_activity aa
+      JOIN users pu ON pu.id = aa.user_id
+     WHERE aa.app_id = $1
+       AND aa.date > CURRENT_DATE - $2::int
+       AND aa.date <= CURRENT_DATE
+       AND pu.is_synthetic IS NOT TRUE
+  ),
+  per_user AS (
+    SELECT user_id, COUNT(*) AS days_used FROM member GROUP BY user_id
+  )
+  SELECT (SELECT COALESCE(json_agg(json_build_object(
+                   'day', to_char(d.day, 'YYYY-MM-DD'),
+                   'plays', (SELECT COUNT(*) FROM member m WHERE m.day = d.day)
+                          + COALESCE((SELECT vp.plays FROM app_visitor_plays vp
+                                       WHERE vp.app_id = $1 AND vp.day = d.day), 0)
+                 ) ORDER BY d.day), '[]'::json)
+            FROM days d) AS daily,
+         (SELECT COUNT(*) FROM per_user) AS people,
+         (SELECT COUNT(*) FROM per_user WHERE days_used > 1) AS returning,
+         (SELECT COUNT(*) FROM app_hearts ah JOIN users hu ON hu.id = ah.user_id
+           WHERE ah.app_id = $1 AND hu.is_synthetic IS NOT TRUE) AS hearts,
+         (SELECT COUNT(*) FROM app_hearts ah JOIN users hu ON hu.id = ah.user_id
+           WHERE ah.app_id = $1 AND hu.is_synthetic IS NOT TRUE
+             AND ah.created_at >= CURRENT_DATE - ($2::int - 1)) AS new_hearts`;
+
+/** What an app with nothing recorded answers: every figure zero, no days. */
+function empty(days) {
+  return { days, daily: [], plays: 0, people: 0, returning: 0, hearts: 0, newHearts: 0 };
+}
+
+/** The row the query answers, as the sheet reads it. */
+function shape(row, days) {
+  if (!row) return empty(days);
+  const list = Array.isArray(row.daily) ? row.daily : [];
+  const daily = list
+    .filter((d) => d && typeof d.day === 'string')
+    .map((d) => ({ day: d.day, plays: toCount(d.plays) }));
+  return {
+    days,
+    daily,
+    plays: daily.reduce((sum, d) => sum + d.plays, 0),
+    people: toCount(row.people),
+    returning: toCount(row.returning),
+    hearts: toCount(row.hearts),
+    newHearts: toCount(row.new_hearts),
+  };
+}
+
+/**
+ * One app's usage over the last `days` days. Kept for a minute per app and
+ * window: the figures move once a day per person, and a sheet opened twice
+ * should not read five tables twice.
+ */
+async function forApp(pool, appId, rawDays, { now = Date.now() } = {}) {
+  const days = windowDays(rawDays);
+  if (!appId) return empty(days);
+  const key = `${appId}:${days}`;
+  const hit = cache.get(key);
+  if (hit && hit.until > now) return hit.value;
+  const { rows } = await pool.query(USAGE_SQL, [appId, days]);
+  const value = shape(rows[0], days);
+  if (cache.size >= CACHE_MAX) cache.clear();
+  cache.set(key, { value, until: now + CACHE_MS });
+  return value;
+}
+
+module.exports = {
+  WINDOWS,
+  DEFAULT_DAYS,
+  CACHE_MS,
+  USAGE_SQL,
+  windowDays,
+  empty,
+  shape,
+  forApp,
+  _clearCache: () => cache.clear(),
+};

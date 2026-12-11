@@ -284,7 +284,7 @@ test('validateAvatarUpload: the byte cap bites before the sniff', () => {
 
 test('shapeProfile: a missing row is all-nulls, never a throw', () => {
   assert.deepEqual(shapeProfile(undefined), {
-    displayName: null, bio: null, avatarUrl: null,
+    displayName: null, bio: null, banner: 'sky', avatarUrl: null,
     hasPhoto: false, generatedAvatarUrl: null,
     links: { github: null, x: null },
   });
@@ -359,6 +359,7 @@ test('PATCH echoes the post-write profile in the /api/auth/me shape', async () =
   assert.deepEqual(res.body.profile, {
     displayName: 'Ada',
     bio: null,
+    banner: 'sky',
     avatarUrl: generatedAvatarUrl(USER.id),
     hasPhoto: false,
     generatedAvatarUrl: generatedAvatarUrl(USER.id),
