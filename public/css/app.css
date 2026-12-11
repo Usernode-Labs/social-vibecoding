@@ -39957,6 +39957,20 @@ html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][d
   background: none; box-shadow: none;
   font-size: 0.71875rem; line-height: 1rem; font-weight: 600; color: var(--ws-ask-ink);
 }
+/* 11 Dec 2026: who a section is for, after its count and tag, in the muted
+   ink: Private requests' small lock and "admins only" (a project's List,
+   for platform admins only, ../list/private-card.tsx; All workshop threads
+   draws no such section, and keeps the twin rule as every List rule does).
+   It gives way before the section's name does, as the tag does. */
+html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .board-card-head .board-card-aside,
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .board-card-head .board-card-aside {
+  order: 4; display: inline-flex; align-items: center; gap: 4px; flex: 0 100 auto; min-width: 0; margin-inline-start: 4px; overflow: hidden;
+  font-size: 0.71875rem; line-height: 1rem; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--one-ink-3);
+}
+html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .board-card-head .board-card-aside-lock,
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .board-card-head .board-card-aside-lock { flex: none; width: 12px; height: 12px; }
+html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .board-card-head .board-card-aside-text,
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .board-card-head .board-card-aside-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .board-card[data-owe] .board-card-name::before,
 html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .board-card[data-owe] .board-card-name::before { content: none; }
 html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .board-card-head .board-card-name,
