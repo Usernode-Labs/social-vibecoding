@@ -41,6 +41,45 @@ test('the crash suite itself spends its budget and grace, never bigger numbers o
   assert.match(src, /started \+ BUDGET_MS \+ GRACE_MS/);
 });
 
+test('the lane waits pass the deadline-clipped number itself, never an undefined `.ms`', () => {
+  const src = fs.readFileSync(path.join(root, 'tests', 'bot-build-crash-postgres.test.js'), 'utf8');
+  assert.doesNotMatch(src, /\bw\.ms\b/,
+    'waitFor returns a number: `w.ms` is undefined, so the wait falls back to its 30 s default and ignores the deadline');
+  assert.match(src, /world\.until\(ended, `\$\{key\} to end`, w, 25,/);
+  assert.match(src, /'the turns under way to finish', w, 20,/);
+});
+
+test('a child that never answers start or arm times out with a "timed out" error', async () => {
+  const { EventEmitter } = require('node:events');
+  const { waitForChildMessage } = require('./lib/bot-build-crash');
+  const lib = fs.readFileSync(path.join(root, 'tests', 'lib', 'bot-build-crash.js'), 'utf8');
+  assert.match(lib, /async start\(\{[^}]*timeoutMs/s, 'start takes a timeout for a child that never becomes ready');
+  assert.match(lib, /async arm\(\{[^}]*timeoutMs/s, 'arm takes a timeout for a child that never arms');
+  assert.match(lib, /timed out waiting for the child to be/);
+  // A child-like emitter that never sends the message: the wait must reject
+  // with a "timed out" message, which runOne treats as its own wait.
+  const started = Date.now();
+  await assert.rejects(
+    waitForChildMessage(new EventEmitter(), 'ready', new Promise(() => {}), () => '', 'ready', 20),
+    (err) => /^timed out waiting for the child to be ready/.test(err.message),
+  );
+  assert.ok(Date.now() - started < 5000, 'the timeout ended the wait, not a missing answer');
+});
+
+test('the suite hard-stops every lane at its budget plus grace, and skips what it cut short', () => {
+  const src = fs.readFileSync(path.join(root, 'tests', 'bot-build-crash-postgres.test.js'), 'utf8');
+  assert.match(src, /lane\.abort\(\)/, 'the hard stop ends every lane\'s run');
+  assert.match(src, /started \+ BUDGET_MS \+ GRACE_MS - Date\.now\(\)/,
+    'the hard stop is armed at the same budget plus grace the lane deadlines use');
+  assert.match(src, /if \(halted\)/, 'a run the hard stop ended comes back overBudget, not as a failure');
+});
+
+test('the suite\'s teardown is bounded by TEARDOWN_MS', () => {
+  const src = fs.readFileSync(path.join(root, 'tests', 'bot-build-crash-postgres.test.js'), 'utf8');
+  assert.match(src, /TEARDOWN_MS/, 'teardown must be bounded so a stalled database cannot hold the file open');
+  assert.match(src, /Promise\.race\(\[\s*teardown,\s*new Promise/s, 'teardown is raced against its bound');
+});
+
 test('the crash suite\'s parts run every scenario once, and each part has its file', () => {
   const parts = require('./lib/bot-build-crash-parts');
   for (const file of parts.partFiles()) assert.ok(fs.existsSync(path.join(root, file)), `${file} is missing`);
