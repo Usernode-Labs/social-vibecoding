@@ -3,7 +3,8 @@
  * its tally and the viewer's own vote, and the buttons the card may draw for
  * it, every one a press its page already has:
  *
- *   - Approve and Ask for changes open the change's own vote picker on that
+ *   - Vote (or Approve, for a one-person approval on a project that is just
+ *     yours) and Ask for changes open the change's own vote picker on that
  *     side (../card/dev-card.tsx VoteButton `face`), from the same specs the
  *     vote panel draws its Vote from; Take back my vote is AppView.retractVote.
  *   - Try it is the preview its Preview opens (AppView.swapToStagingForSession);
@@ -230,7 +231,12 @@ export function changeButtons(parts: ChangeParts, { slug, open }: { slug: string
     seeMerge: { label: translate('project:topic.status.action.seeMerge'), run: () => open({ kind: 'votes', changeId: parts.id }) },
   };
   if (yes && no) {
-    out.approve = { label: translate('project:topic.status.action.approve'), short: translate('project:card.vote.face.vote'), render: vote('yes', translate('project:topic.status.action.approve')) };
+    // #7684: a group's vote reads Vote, the same word the change card's own
+    // Vote button uses; only a project that is just yours, where this Yes is
+    // the one the change needs, reads Approve (dev-card.tsx's own rule).
+    const oneTap = !!yes.approve && yes.act?.fn === 'castVote';
+    const label = translate(oneTap ? 'project:topic.status.action.approve' : 'project:topic.status.action.vote');
+    out.approve = { label, short: translate('project:card.vote.face.vote'), render: vote('yes', label) };
     out.askChanges = { label: translate('project:topic.status.action.askChanges'), render: vote('no', translate('project:topic.status.action.askChanges')) };
   }
   if (yes && parts.mine) {
