@@ -1728,10 +1728,11 @@ html:root .messages-message.messages-message-end .messages-message-author { flex
   color: var(--text-secondary);
   background: var(--dc-raised);
 }
-/* #3770: an offer's File it is the act, filled in the accent as Accept is;
-   its Not now takes the neutral fill above. */
-.messages-bot-answers .messages-bot-primary { color: var(--accent-ink); background: var(--accent); }
-.messages-bot-answers .messages-bot-primary:hover { filter: none; background: var(--accent-light); }
+/* #3770: an offer's File it is the act, filled in the sun as Accept is;
+   its Not now takes the neutral fill above. #7673: the act is the platform's
+   main action, the sun with dark ink and the sticker edge, as .one-btn-1. */
+.messages-bot-answers .messages-bot-primary { color: #121a0e; background: var(--one-sun); box-shadow: var(--one-edge-sun); }
+.messages-bot-answers .messages-bot-primary:hover { filter: none; background: var(--one-sun-hover); }
 /* #4046: "Notify me when it's ready" under the plan: an action in the
    accent's tint, quieter than the plan's Build it. */
 .messages-bot-answers .messages-bot-tint { color: var(--accent-tint-ink); background: var(--accent-tint); }
@@ -12314,6 +12315,13 @@ html:root .wip-head-more:active > .wip-fold-pill { box-shadow: none; transform: 
 @media (max-width: 639.98px) {
   .cm-grid[data-cm-grid="join"] .cm-card-skel-body { height: 110px; }
 }
+/* The compact card's placeholder: an icon's square beside two lines, in the
+   picture's own ground. Still: nothing in a placeholder card moves. */
+.cm-card-skel[data-cm-size="compact"] { flex-direction: row; align-items: center; gap: 14px; }
+.cm-card-skel-icon { flex: none; width: 44px; height: 44px; border-radius: 11px; background-color: var(--cm-pic-ground); }
+.cm-card-skel-lines { display: flex; flex: 1 1 auto; flex-direction: column; gap: 8px; min-width: 0; }
+.cm-card-skel-lines > i { display: block; width: 46%; height: 10px; border-radius: 5px; background-color: var(--cm-pic-ground); }
+.cm-card-skel-lines > i + i { width: 30%; height: 8px; }
 /* The compact card: the icon smaller, on a dark hairline (it sits on the
    card's own white), beside the name and its week, centred, with room round
    them: 16px in, 14px from the icon to the words, 5px between the lines,
@@ -12546,6 +12554,22 @@ html:root #communities-screen .cm-grid[data-cm-grid="joined"] :is(.cm-card-membe
   html:root #communities-screen .cm-grid[data-cm-grid="joined"] :is(.cm-card-members, .cm-card-live) { display: inline; }
   html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-live::before { content: "\00B7"; content: "\00B7" / ""; margin-inline: 0.3em; }
   html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-live-tick { display: none; }
+}
+
+/* WHILE THE PAGE'S FIRST READ IS ON ITS WAY (11 Dec 2026,
+   features/communities/index.tsx) Pinned and Joined hold their place with
+   placeholders of their cards' own size, so nothing moves when the cards
+   land. A pin's words stand 62.75px under its band on a phone and 61.75px
+   from 768px (the same cover Featured's placeholder holds, above); a joined
+   community's row is 62px on a phone and 64px from 768px. The row's
+   placeholder has no chevron: nothing there opens yet. */
+html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card-skel .cm-card-skel-body { height: 62.75px; }
+html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card-skel { gap: 12px; min-height: 62px; }
+html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card-skel::after { content: none; }
+html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-skel-icon { width: 32px; height: 32px; border-radius: 9px; }
+@media (min-width: 768px) {
+  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card-skel .cm-card-skel-body { height: 61.75px; }
+  html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card-skel { min-height: 64px; }
 }
 
 /* ── END ONE LOOK · THE COMMUNITY CARD AS A COVER AND A ROW ── */

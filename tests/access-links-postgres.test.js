@@ -4,8 +4,10 @@
 // services/access-links.js) against the real schema in a throwaway database:
 // the preview says only whether a link still lets somebody in; the account a
 // sign-in finds or makes with the link's cookie is let in and spends it, one
-// link one account, two sign-ups racing on one link let in exactly one; an
-// account that already has access spends nothing; and an email code carrying
+// use one account, two sign-ups racing on the last use let in exactly one; a
+// link with more uses lets in that many and records each, then is used up;
+// one that ended or was turned off lets nobody in; an account that already
+// has access spends nothing; and an email code carrying
 // the link makes an account that never waits and gets no waitlist spot.
 // Then the wiring, read from source: every sign-in path follows the cookie,
 // the page is a shell document for a signed-out or waiting visitor, and the
@@ -81,6 +83,14 @@ test('admin invite links on the real schema: preview, one link one account, raci
     };
     const access = async (id) => (await one('SELECT has_platform_access FROM users WHERE id = $1', [id])).has_platform_access;
     const spentBy = async (value) => (await one('SELECT used_by FROM activation_codes WHERE code = $1', [value])).used_by;
+    const usesOf = async (value) => (await one('SELECT uses FROM activation_codes WHERE code = $1', [value])).uses;
+    const letInBy = async (value) => (await pool.query(
+      `SELECT acu.user_id FROM activation_code_uses acu JOIN activation_codes ac ON ac.id = acu.code_id
+        WHERE ac.code = $1 ORDER BY acu.user_id`, [value])).rows.map((r) => r.user_id);
+    const groupCode = async (value, { maxUses, endsAt = null }) => {
+      await pool.query('INSERT INTO activation_codes (code, max_uses, ends_at) VALUES ($1, $2, $3)', [value, maxUses, endsAt]);
+      return value;
+    };
     const marked = async (id) => (await one(
       "SELECT COUNT(*)::int AS n FROM events WHERE user_id = $1 AND event_type = 'access_link_let_in'", [id])).n;
 
@@ -134,8 +144,101 @@ test('admin invite links on the real schema: preview, one link one account, raci
       assert.equal(results.filter((r) => r.status === 'used').length, 3);
       const winner = racers[results.findIndex((r) => r.status === 'let_in')];
       assert.equal(await spentBy(value), winner);
+      assert.deepEqual(await letInBy(value), [winner]);
       const accesses = await Promise.all(racers.map(access));
       assert.equal(accesses.filter(Boolean).length, 1);
+    });
+
+    await t.test('a single-use link keeps its old record: one use, its account, the event with its id', async () => {
+      const who = await waiting('single_use');
+      const value = await code('iiiiiiiiiiii');
+      const result = await accessLinks.admit(pool, { code: value, userId: who });
+      assert.equal(result.status, 'let_in');
+      const row = await one('SELECT id, uses, max_uses, used_by, used_at FROM activation_codes WHERE code = $1', [value]);
+      assert.equal(row.max_uses, 1, 'a link is single-use unless the admin asks for more');
+      assert.equal(row.uses, 1);
+      assert.equal(row.used_by, who);
+      assert.ok(row.used_at);
+      assert.equal(result.codeId, row.id);
+      assert.deepEqual(await letInBy(value), [who]);
+    });
+
+    await t.test('a link with 3 uses lets in 3 accounts, records each, then is used up', async () => {
+      const value = await groupCode('jjjjjjjjjjjj', { maxUses: 3 });
+      const people = await Promise.all(['tester_a', 'tester_b', 'tester_c', 'tester_d'].map(waiting));
+      for (const who of people.slice(0, 3)) {
+        assert.deepEqual(await accessLinks.preview(pool, value), { live: true, reason: null });
+        assert.equal((await accessLinks.admitWith(pool, value, who)).status, 'let_in');
+        assert.equal(await access(who), true);
+        assert.equal(await marked(who), 1, 'each account is recorded with the event');
+      }
+      assert.equal(await usesOf(value), 3);
+      assert.equal(await spentBy(value), people[0], 'used_by stays the first account');
+      assert.deepEqual(await letInBy(value), people.slice(0, 3).sort((a, b) => a - b));
+      assert.deepEqual(await accessLinks.preview(pool, value), { live: false, reason: 'used' });
+      assert.equal((await accessLinks.admit(pool, { code: value, userId: people[3] })).status, 'used');
+      assert.equal(await access(people[3]), false);
+      assert.equal(await usesOf(value), 3);
+    });
+
+    await t.test('an account that already has access spends none of a group link\u2019s uses', async () => {
+      const value = await groupCode('kkkkkkkkkkkk', { maxUses: 2 });
+      const first = await waiting('group_first');
+      assert.equal((await accessLinks.admit(pool, { code: value, userId: first })).status, 'let_in');
+      // The same account again, and an account let in some other way.
+      assert.equal((await accessLinks.admit(pool, { code: value, userId: first })).status, 'already_in');
+      const inAlready = (await one(
+        "INSERT INTO users (username, password, has_platform_access) VALUES ('group_in_already', 'x', TRUE) RETURNING id")).id;
+      assert.equal((await accessLinks.admit(pool, { code: value, userId: inAlready })).status, 'already_in');
+      assert.equal(await usesOf(value), 1);
+      assert.deepEqual(await accessLinks.preview(pool, value), { live: true, reason: null });
+    });
+
+    await t.test('sign-ups racing on the last use of a group link: exactly one is let in', async () => {
+      const value = await groupCode('llllllllllll', { maxUses: 2 });
+      const early = await waiting('race_early');
+      assert.equal((await accessLinks.admit(pool, { code: value, userId: early })).status, 'let_in');
+      const racers = await Promise.all(['last_a', 'last_b', 'last_c', 'last_d', 'last_e'].map(waiting));
+      const results = await Promise.all(racers.map((userId) => accessLinks.admit(pool, { code: value, userId })));
+      assert.equal(results.filter((r) => r.status === 'let_in').length, 1);
+      assert.equal(results.filter((r) => r.status === 'used').length, 4);
+      assert.equal(await usesOf(value), 2);
+      assert.equal((await letInBy(value)).length, 2);
+      assert.equal((await Promise.all(racers.map(access))).filter(Boolean).length, 1);
+    });
+
+    await t.test('a link whose end has passed lets nobody in, and says it ended', async () => {
+      const value = await groupCode('mmmmmmmmmmmm', { maxUses: 5, endsAt: new Date(Date.now() + 60 * 60 * 1000) });
+      assert.deepEqual(await accessLinks.preview(pool, value), { live: true, reason: null });
+      const before = await waiting('before_end');
+      assert.equal((await accessLinks.admit(pool, { code: value, userId: before })).status, 'let_in');
+      await pool.query("UPDATE activation_codes SET ends_at = NOW() - INTERVAL '1 minute' WHERE code = $1", [value]);
+      assert.deepEqual(await accessLinks.preview(pool, value), { live: false, reason: 'ended' });
+      const after = await waiting('after_end');
+      assert.equal((await accessLinks.admit(pool, { code: value, userId: after })).status, 'ended');
+      assert.equal(await access(after), false);
+      assert.equal(await usesOf(value), 1);
+    });
+
+    await t.test('a link an admin turned off lets nobody in, and says it ended', async () => {
+      const value = await groupCode('nnnnnnnnnnnn', { maxUses: 5 });
+      await pool.query('UPDATE activation_codes SET turned_off_at = NOW() WHERE code = $1', [value]);
+      assert.deepEqual(await accessLinks.preview(pool, value), { live: false, reason: 'ended' });
+      const who = await waiting('after_off');
+      assert.equal((await accessLinks.admit(pool, { code: value, userId: who })).status, 'ended');
+      assert.equal(await access(who), false);
+      assert.equal(await usesOf(value), 0);
+    });
+
+    await t.test('the register form spends a group link\u2019s uses through the same claim', async () => {
+      const value = await groupCode('oooooooooooo', { maxUses: 1 });
+      const a = await waiting('register_a');
+      const b = await waiting('register_b');
+      const { withTransaction } = require('../src/services/cli-auth');
+      const first = await withTransaction(pool, (client) => accessLinks.claim(client, value, a));
+      assert.ok(first, 'the first claim gets the code\u2019s id');
+      assert.equal(await withTransaction(pool, (client) => accessLinks.claim(client, value, b)), null);
+      assert.deepEqual(await letInBy(value), [a]);
     });
 
     await t.test('the carried cookie is used once, whatever the answer, and a bad one is ignored', async () => {
@@ -225,3 +328,29 @@ function loadSpaDocumentPath() {
   // eslint-disable-next-line no-new-func
   return { isSpaDocumentPath: new Function(`${src.slice(start, end)}; return isSpaDocumentPath;`)() };
 }
+
+test('an admin gives a link its uses and an end, turns it off, and deletes only one that let nobody in', () => {
+  const accessLinks = require('../src/services/access-links');
+  assert.equal(accessLinks.cleanMaxUses(undefined), 1, 'one use unless the admin asks for more');
+  assert.equal(accessLinks.cleanMaxUses(''), 1);
+  assert.equal(accessLinks.cleanMaxUses('10'), 10);
+  assert.equal(accessLinks.cleanMaxUses(accessLinks.MAX_USES_LIMIT), accessLinks.MAX_USES_LIMIT);
+  for (const bad of [0, -1, 2.5, 'ten', accessLinks.MAX_USES_LIMIT + 1]) {
+    assert.equal(accessLinks.cleanMaxUses(bad), null, `refused: ${bad}`);
+  }
+  const now = Date.parse('2026-12-11T12:00:00Z');
+  assert.equal(accessLinks.cleanEndsAt(undefined, now), undefined, 'no end');
+  assert.equal(accessLinks.cleanEndsAt(null, now), undefined);
+  assert.equal(accessLinks.cleanEndsAt('2026-12-25T23:59:59Z', now).toISOString(), '2026-12-25T23:59:59.000Z');
+  assert.equal(accessLinks.cleanEndsAt('2026-12-01T00:00:00Z', now), null, 'an end in the past is refused');
+  assert.equal(accessLinks.cleanEndsAt('soon', now), null);
+
+  const adminRoutes = read('src/routes/admin.js');
+  assert.match(adminRoutes, /router\.post\('\/api\/admin\/codes\/:id\/turn-off', requireAdminWrite,/);
+  assert.match(adminRoutes, /DELETE FROM activation_codes WHERE id = \$1 AND uses = 0 AND used_by IS NULL AND used_at IS NULL/);
+  assert.match(adminRoutes, /FROM activation_code_uses acu/, 'the list names every account a link let in');
+  const list = read('frontend/src/features/admin/admin-codes.tsx');
+  assert.match(list, /maxUses: uses\.current\?\.value \|\| 1/);
+  assert.match(list, /`\$\{code\.uses\} of \$\{code\.max_uses\} used`/);
+  assert.match(list, /\/api\/admin\/codes\/\$\{code\.id\}\/turn-off/);
+});
