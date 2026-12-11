@@ -128,6 +128,7 @@ import type { CropRect } from './avatar-crop';
 import { avatarPng, designFromSeed, seedOf, type AvatarDesign } from './avatar-builder';
 import { AvatarBuilderDialog } from './avatar-builder-dialog';
 import { AvatarCropDialog, type CropSource } from './avatar-crop-dialog';
+import { bannerKey, PROFILE_BANNERS, type ProfileBanner } from './banners';
 import { cleanDisplayName, displayNameProblem } from './display-name';
 import { Profile } from './profile.js';
 import { PublicProfileCard } from './public-profile-card';
@@ -171,6 +172,18 @@ function photoNote(pending: 'new' | 'removed' | null): string {
   if (pending === 'new') return translate('profile:edit.photo.noteNew');
   if (pending === 'removed') return translate('profile:edit.photo.noteRemoved');
   return translate('profile:edit.photo.note');
+}
+
+/** A banner's name, under its swatch (#7367). Whole literals, one per key. */
+function bannerName(key: ProfileBanner): string {
+  switch (key) {
+    case 'dawn': return translate('profile:edit.banner.dawn');
+    case 'meadow': return translate('profile:edit.banner.meadow');
+    case 'sun': return translate('profile:edit.banner.sun');
+    case 'sea': return translate('profile:edit.banner.sea');
+    case 'spring': return translate('profile:edit.banner.spring');
+    default: return translate('profile:edit.banner.sky');
+  }
 }
 
 /** The section heading + card pair every group is made of. */
@@ -360,6 +373,9 @@ export function ProfileEditSheet({
       if (host._draftSource === read) host._draftSource = null;
     };
   }, []);
+  // #7367: the band at the head of the profile. Picked here, written by Save.
+  const savedBanner = bannerKey(user.banner);
+  const [banner, setBanner] = useState<ProfileBanner>(savedBanner);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
@@ -376,6 +392,7 @@ export function ProfileEditSheet({
   // trimmed bio, so a stored "iqiyi." can be saved as "iqiyi" straight away.
   const dirty = cleanDisplayName(name) !== String(user.displayName || '')
     || bio.trim() !== String(user.bio || '')
+    || banner !== savedBanner
     || pendingPhoto === 'new' || pendingPhoto === 'removed';
 
   // The staged photo's object URL is revoked by Profile._clearPendingAvatar;
@@ -465,7 +482,7 @@ export function ProfileEditSheet({
     setFieldErrors({});
     setName(cleaned);
     const result = await Profile._save({
-      displayName: cleaned, bio,
+      displayName: cleaned, bio, banner,
     });
     if (result.ok) return;
     if (result.fieldErrors) setFieldErrors(result.fieldErrors);
@@ -544,6 +561,34 @@ export function ProfileEditSheet({
           >
             {photoError || ''}
           </p>
+        </section>
+
+        {/* #7367: the banner, beside the picture it sits behind. One of
+            Homeroom's own bands (./banners.ts), each drawn by app.css from
+            its key; a press picks it and Save writes it with the rest. */}
+        <section className="mb-4">
+          <Group title={t('profile:edit.banner.group')}>
+            <div
+              id="profile-edit-banner"
+              role="group"
+              aria-label={t('profile:edit.banner.group')}
+              className="un-group-row grid grid-cols-3 gap-x-3 gap-y-2 px-4 py-3"
+            >
+              {PROFILE_BANNERS.map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  className="profile-banner-pick"
+                  aria-pressed={banner === key}
+                  onClick={() => setBanner(key)}
+                >
+                  <span className="profile-banner-swatch" data-profile-banner={key} aria-hidden="true" />
+                  <span className="block mt-1 text-xs text-zinc-700 dark:text-zinc-300">{bannerName(key)}</span>
+                </button>
+              ))}
+            </div>
+          </Group>
+          <p className={FOOTNOTE_CLASS}>{t('profile:edit.banner.note')}</p>
         </section>
 
         <section className="mb-4">
