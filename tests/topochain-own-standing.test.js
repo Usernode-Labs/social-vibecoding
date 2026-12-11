@@ -118,6 +118,8 @@ test('computeOwnStanding matches computeStandings for every user and scope', asy
     await pool.query(DDL);
     await seed(pool);
 
+    let sawNext = false;
+    let sawExcludedNext = false;
     for (const seasonId of [null, 1, 2, 3]) {
       const standings = await computeStandings(pool, { seasonId });
       if (seasonId === 1 || seasonId === null) {
@@ -127,13 +129,26 @@ test('computeOwnStanding matches computeStandings for every user and scope', asy
         assert.ok([...byPoints.values()].some((n) => n > 1), 'the fixture exercises ties');
       }
       for (let userId = 1; userId <= 61; userId += 1) {
-        const { own, totalParticipants } = await computeOwnStanding(pool, { seasonId, userId });
+        const { own, totalParticipants, next } = await computeOwnStanding(pool, { seasonId, userId });
         const expected = standings.find((s) => s.user_id === userId) || null;
         const label = `season ${seasonId}, user ${userId}`;
         assert.equal(totalParticipants, standings.length, `${label}: participants`);
         if (!expected) {
           assert.equal(own, null, `${label}: no row`);
+          assert.equal(next, null, `${label}: no row, no place ahead`);
           continue;
+        }
+        // #6964: the place to catch is the nearest row ahead with strictly
+        // more points that holds a place of its own (not podium-excluded).
+        const ahead = standings.filter((s) => !s.is_non_podium && s.total_points > expected.total_points);
+        const target = ahead[ahead.length - 1] || null;
+        assert.deepEqual(next, target
+          ? { rank: target.rank, points: target.total_points - expected.total_points }
+          : null, `${label}: place ahead`);
+        if (next) {
+          sawNext = true;
+          assert.ok(next.rank < expected.rank, `${label}: the place ahead is a better one`);
+          if (expected.is_non_podium) sawExcludedNext = true;
         }
         assert.deepEqual(own, {
           user_id: expected.user_id,
@@ -145,6 +160,8 @@ test('computeOwnStanding matches computeStandings for every user and scope', asy
         }, label);
       }
     }
+    assert.ok(sawNext, 'the fixture exercises a place ahead');
+    assert.ok(sawExcludedNext, 'and one for a podium-excluded user');
   } finally {
     await pool.end().catch(() => {});
     await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`).catch(() => {});
