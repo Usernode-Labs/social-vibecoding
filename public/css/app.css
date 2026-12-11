@@ -2952,6 +2952,44 @@ html[data-text-size="larger"] { font-size: 125%; }
 html[data-text-size="xlarge"] { font-size: 137.5%; }
 html[data-text-size="xxlarge"] { font-size: 150%; }
 
+/* ── THE EASIER-TO-READ FONT (#6510) ────────────────────────────────
+   Settings › Accessibility › Easier-to-read font. The head module writes
+   data-reading-font="easy" on <html> before first paint, and this block is
+   all that reads it: the face is --reading-font, and the two spacings are
+   --reading-letter and --reading-word.
+
+   The face is Atkinson Hyperlegible Next (Braille Institute, SIL OFL;
+   public/fonts/atkinson-hyperlegible-next/), drawn so that letters people
+   mix up (I, l and 1; O and 0; b, d, p and q) do not look alike. It is
+   declared with the other faces at the foot of this file and is not
+   preloaded: a browser fetches a face only when a rule that names it
+   draws text, and no rule names it until the switch is on.
+
+   The shell names its typefaces in well over a hundred rules (Geist, the
+   serif headings, the system stack), so the one rule below is !important
+   rather than a second copy of each. Code keeps its own face: code, pre,
+   kbd, samp and Tailwind's font-mono, and whatever is inside them, where
+   columns have to line up. A running app is in its own frame and keeps
+   its own fonts. The spacing is inherited from body, so a rule that sets
+   its own tracking (a small-caps label) keeps it. */
+html[data-reading-font="easy"] {
+  --reading-font: 'Atkinson Hyperlegible Next', 'Atkinson Hyperlegible', Verdana, ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --reading-letter: 0.02em;
+  --reading-word: 0.08em;
+}
+html[data-reading-font="easy"] body,
+html[data-reading-font="easy"] body :not(:is(code, pre, kbd, samp, .font-mono), :is(code, pre, kbd, samp, .font-mono) *) {
+  font-family: var(--reading-font) !important;
+}
+html[data-reading-font="easy"] body {
+  letter-spacing: var(--reading-letter);
+  word-spacing: var(--reading-word);
+}
+html[data-reading-font="easy"] :is(code, pre, kbd, samp, .font-mono) {
+  letter-spacing: normal;
+  word-spacing: normal;
+}
+
 html:not(.dark)[data-contrast="more"] {
   --text-muted: #3a3a3c;
   --text-faint: #48484a;
@@ -32368,6 +32406,26 @@ html.in-side-panel.side-panel-beside-ai .dev-thread-kicker { display: none; }
   font-weight: 400;
   font-style: normal;
   font-display: swap;
+}
+/* The easier-to-read font (#6510, Settings › Accessibility): named only by
+   --reading-font under html[data-reading-font="easy"], so nobody fetches
+   it with the switch off. Two subsets, split as the package splits them;
+   the second is fetched only for a letter in its range. */
+@font-face {
+  font-family: 'Atkinson Hyperlegible Next';
+  src: url('/fonts/atkinson-hyperlegible-next/atkinson-hyperlegible-next-latin-wght-normal.woff2') format('woff2');
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible Next';
+  src: url('/fonts/atkinson-hyperlegible-next/atkinson-hyperlegible-next-latin-ext-wght-normal.woff2') format('woff2');
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
 }
 
 /* ══ ONE LOOK (design review, 25 Nov 2026): "B + sticker accents" across every

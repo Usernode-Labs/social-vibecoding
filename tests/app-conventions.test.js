@@ -503,6 +503,37 @@ test('the data rules ban what is meant, not whole topics (#6769)', () => {
   assert.match(essentials, /connecting an outside account for its data is fine/);
 });
 
+// #6049 (item 7): the Terms of Service forbid regulated services and ask
+// for data minimisation, and the data rules said neither. Each is a ban on
+// what is meant, with what stays allowed beside it, as #6769 wrote the rest.
+test('the data rules carry the Terms\' regulated services and data minimisation rules (#6049)', () => {
+  const prompts = require('../src/services/prompts.js');
+  const { content } = prompts.getConventionSection('data-rules-what-no-app-may-collect-or-load');
+  const flat = content.replace(/\s+/g, ' ');
+
+  // Regulated services: no more than "the Terms do not allow".
+  assert.match(flat, /\*\*Regulated services\.\*\* The Terms of Service do not allow an app to offer a financial, payment, investment, insurance, medical, legal or gambling service, or anything else that needs a licence or an authorisation to provide\./);
+  assert.match(flat, /a diagnosis, a treatment or legal advice for their own case/);
+  // A person's own records and general information are never the ban.
+  assert.match(flat, /a budget or expense tracker, a split-the-bill calculator that moves no money, a symptom or workout diary/);
+  assert.match(flat, /the pretend-currency games the content rules allow/);
+
+  // Data minimisation.
+  assert.match(flat, /\*\*More data than the app needs\.\*\* Collect and keep only what the app's function needs\./);
+  assert.match(flat, /don't keep it once the feature no longer needs it/);
+  assert.match(flat, /Ask for one of the sensitive traits named above only when the feature a person chose cannot work without it\./);
+
+  // Children: one statement, under 13, and no child's data knowingly.
+  assert.match(flat, /children under 13, which is Homeroom's minimum age, and no app knowingly collects a child's data\./);
+  assert.doesNotMatch(getAppConventions(), /No app is designed for children/);
+
+  // Essentials rule 12 says both in a line each.
+  const essentials = prompts.getWorkOrderEssentials().replace(/\s+/g, ' ');
+  assert.match(essentials, /No regulated services \(banking, investing, insurance, medical or legal advice, anything that needs a licence\)\./);
+  assert.match(essentials, /Collect and keep only the data the app needs\./);
+  assert.match(essentials, /Nothing for children under 13\./);
+});
+
 // 7 Dec 2026: where an app's state lives and what its start-up may do, for
 // every app and every runtime: memory is a cache, the disk is not kept, the
 // start is cheap. One section; the work order's rule 9 points at it, and the

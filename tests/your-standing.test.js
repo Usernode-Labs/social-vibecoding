@@ -91,6 +91,33 @@ test('the card reads "#3 of 12 ranked", inside the grid (polish N11: ranked, bes
   assert.match(grid, /<YourStanding \/>/, 'first in #tc-se-grid, so it steps aside with a challenge page');
 });
 
+test('it says how many points behind the next place you are, and nothing when first (#6964)', () => {
+  const { standingView } = loadTsx(STANDING);
+  const view = (extra) => standingView({ status: 'ready', ranking: { ...RANKING, ...extra } });
+  assert.equal(view({ next_rank: 2, points_to_next: 12 }).behind, '12 points behind #2');
+  assert.equal(view({ next_rank: 2, points_to_next: 1 }).behind, '1 point behind #2');
+  assert.equal(view({ next_rank: 1, points_to_next: 1500 }).behind, '1,500 points behind #1');
+  assert.equal(message('leaderboard:standing.behind', { count: 12, points: '12', rank: 41 }), '12 points behind #41');
+  for (const [why, extra] of [
+    ['first place: the read carries neither number', { rank: 1 }],
+    ['no gap known', { next_rank: 2 }],
+    ['a zero says nothing', { next_rank: 2, points_to_next: 0 }],
+    ['a place that is not ahead', { next_rank: 3, points_to_next: 12 }],
+    ['no place of your own yet', { rank: null, total_points: 0, next_rank: 2, points_to_next: 12 }],
+  ]) {
+    const v = standingView({ status: 'ready', ranking: { ...RANKING, ...extra }, pending: 50 });
+    assert.equal(v.behind, null, why);
+  }
+
+  const html = renderCard({ status: 'ready', ranking: { ...RANKING, next_rank: 2, points_to_next: 12 } });
+  assert.match(html, /<p id="lb-your-standing-behind"[^>]*>12 points behind #2<\/p>/);
+  assert.ok(html.indexOf('12 points behind #2') > html.indexOf('of 12 ranked'), 'under the place');
+  assert.ok(html.indexOf('12 points behind #2') < html.indexOf(message('leaderboard:standing.pointsNote')),
+    'before the notes');
+  assert.doesNotMatch(renderCard({ status: 'ready', ranking: { ...RANKING, rank: 1 } }), /lb-your-standing-behind|behind #/,
+    'first: no line and no empty element');
+});
+
 test('challenge points the standings have not caught up with keep the card (#3187)', () => {
   const { standingView } = loadTsx(STANDING);
   const empty = { ...RANKING, rank: null, total_points: 0 };

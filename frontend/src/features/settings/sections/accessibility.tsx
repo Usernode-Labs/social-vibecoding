@@ -1,6 +1,7 @@
 /**
  * Settings → Accessibility: text size and high contrast (#3969), reduce
- * motion (#6510), and whether project cards play their animated previews.
+ * motion and the easier-to-read font (#6510), and whether project cards
+ * play their animated previews.
  *
  * A page of one part, right after Appearance in Preferences, so the two
  * reading controls are visible without opening Appearance first. It follows
@@ -153,7 +154,7 @@ function TextSizeControl() {
  * read in an effect and re-read on Display.onChange, on every entry into
  * this section, and when the device's own reduce motion changes.
  */
-type PreviewState = { percent: number; contrast: boolean; still: boolean };
+type PreviewState = { percent: number; contrast: boolean; still: boolean; easyFont: boolean };
 
 function PreviewCard() {
   const t = useMessages('settings');
@@ -165,6 +166,7 @@ function PreviewCard() {
       percent: Math.round(SIZE_PERCENT[TEXT_SIZES.includes(size as TextSize) ? (size as TextSize) : 'normal']),
       contrast: !!window.Display?.getContrast?.(),
       still: reducedMotion(),
+      easyFont: !!window.Display?.getReadingFont?.(),
     });
   }, []);
 
@@ -204,7 +206,9 @@ function PreviewCard() {
               t(state.still
                 ? 'settings:accessibility.preview.summary.motionReduced'
                 : 'settings:accessibility.preview.summary.motionPlays'),
-            ].join(' ')
+              // Said only when it is on: off is how Homeroom always looked.
+              state.easyFont ? t('settings:accessibility.preview.summary.fontEasy') : '',
+            ].filter(Boolean).join(' ')
           : null}
       </p>
     </div>
@@ -309,6 +313,54 @@ function ReduceMotionRow() {
 }
 
 /**
+ * Easier-to-read font (#6510): the same switch row, through the same head
+ * module. On, it writes data-reading-font="easy" on <html>, and one block of
+ * app.css ("THE EASIER-TO-READ FONT") draws the shell's words in Atkinson
+ * Hyperlegible Next (public/fonts/atkinson-hyperlegible-next/, fetched only
+ * then) with a little more room between letters and words. Kept on this
+ * device, as text size is.
+ */
+function ReadingFontRow() {
+  const t = useMessages('settings');
+  const [on, setOn] = useState(false);
+
+  const sync = useCallback(() => setOn(!!window.Display?.getReadingFont?.()), []);
+
+  useIsomorphicLayoutEffect(() => {
+    sync();
+    window.Display?.onChange?.(sync);
+  }, [sync]);
+
+  useWindowEvent('usernode:settings-section', sync);
+
+  return (
+    <div className="mt-6 pt-6 border-t border-zinc-200 dark:border-zinc-800">
+      {/* The same neutral wrapper as High contrast (looks v2): one card's switch row under a look. */}
+      <div className="ui-card ui-swrow">
+      <label className="flex items-center gap-2 cursor-pointer select-none">
+        <Switch
+          id="settings-reading-font"
+          aria-describedby="settings-reading-font-note"
+          checked={on}
+          onChange={(e) => {
+            const next = e.currentTarget.checked;
+            window.Display?.setReadingFont?.(next);
+            setOn(next);
+          }}
+        />
+        <span className="text-sm text-zinc-800 dark:text-zinc-200">
+          {t('settings:accessibility.readingFont.label')}
+        </span>
+      </label>
+      <p id="settings-reading-font-note" className="text-xs text-zinc-500 dark:text-zinc-500 mt-2 leading-relaxed">
+        {t('settings:accessibility.readingFont.description')}
+      </p>
+      </div>
+    </div>
+  );
+}
+
+/**
  * "Play previews": a project card's short, silent loop plays when you point
  * at the card (../../../lib/card-previews.ts). On by default, kept on this
  * device, and
@@ -370,6 +422,7 @@ export function AccessibilitySection() {
           <TextSizeControl />
         </div>
         <HighContrastRow />
+        <ReadingFontRow />
         <ReduceMotionRow />
         <CardPreviewsRow />
       </div>
