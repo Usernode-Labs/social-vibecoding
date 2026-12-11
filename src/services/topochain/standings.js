@@ -144,6 +144,12 @@ async function computeStandings(pool, { seasonId = null } = {}) {
 //     computes walking the list: only a normal user bumps the counter.
 //     `exclude_podium` NULL counts as a normal user, as `!!` does there.
 //   - total_participants = every ranked row, as `standings.length` was.
+//   - next_rank / points_to_next (#6964) = the place to catch: the nearest
+//     row ahead with STRICTLY more points that holds a place of its own. A
+//     podium-excluded user holds none (it shares the next normal user's
+//     number, which can be the caller's own), and a row level on points is
+//     not ahead by any, so neither is ever the answer. Both are NULL for
+//     whoever is first. `ranked` is read twice, so it is computed once.
 // tests/topochain-own-standing.test.js pins it against computeStandings().
 const OWN_STANDING_SQL = `
   WITH latest_at AS (
@@ -171,6 +177,7 @@ const OWN_STANDING_SQL = `
     SELECT t.user_id, t.total_points, t.extra_points, t.events_participated,
            t.total_produced_blocks,
            COUNT(*) OVER () AS total_participants,
+           COALESCE(u.exclude_podium, FALSE) AS is_non_podium,
            1 + COALESCE(SUM(CASE WHEN u.exclude_podium THEN 0 ELSE 1 END) OVER (
                  ORDER BY t.total_points DESC, t.user_id ASC
                  ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
@@ -178,10 +185,20 @@ const OWN_STANDING_SQL = `
       FROM totals t
       JOIN users u ON u.id = t.user_id
   )
-  SELECT user_id, total_points, extra_points, events_participated,
-         total_produced_blocks, total_participants, rank
-    FROM ranked
-   WHERE user_id = $2
+  SELECT r.user_id, r.total_points, r.extra_points, r.events_participated,
+         r.total_produced_blocks, r.total_participants, r.rank,
+         nxt.rank AS next_rank,
+         nxt.total_points - r.total_points AS points_to_next
+    FROM ranked r
+    LEFT JOIN LATERAL (
+           SELECT a.rank, a.total_points
+             FROM ranked a
+            WHERE a.total_points > r.total_points
+              AND NOT a.is_non_podium
+            ORDER BY a.total_points ASC, a.user_id DESC
+            LIMIT 1
+         ) nxt ON TRUE
+   WHERE r.user_id = $2
 `;
 
 // Participant count when the user has no row of their own (so the query
@@ -197,7 +214,9 @@ const PARTICIPANT_COUNT_SQL = `
 
 // computeOwnStanding(pool, { seasonId, userId })
 //   -> { own: <row as computeStandings would have found it> | null,
-//        totalParticipants: <what standings.length was> }
+//        totalParticipants: <what standings.length was>,
+//        next: { rank, points } | null — the place to catch and how many
+//              points away it is; null for the first place and for no row }
 async function computeOwnStanding(pool, { seasonId = null, userId } = {}) {
   const { rows } = await pool.query(OWN_STANDING_SQL, [seasonId, userId]);
   const r = rows[0];
@@ -212,10 +231,25 @@ async function computeOwnStanding(pool, { seasonId = null, userId } = {}) {
         total_produced_blocks: Number(r.total_produced_blocks) || 0,
       },
       totalParticipants: Number(r.total_participants) || 0,
+      next: nextPlace(r),
     };
   }
   const { rows: countRows } = await pool.query(PARTICIPANT_COUNT_SQL, [seasonId]);
-  return { own: null, totalParticipants: Number(countRows[0] && countRows[0].total_participants) || 0 };
+  return {
+    own: null,
+    totalParticipants: Number(countRows[0] && countRows[0].total_participants) || 0,
+    next: null,
+  };
+}
+
+// The place ahead and the points to it, or null: nobody ahead, or a row
+// that carries neither number.
+function nextPlace(r) {
+  const rank = Number(r.next_rank);
+  const points = num(r.points_to_next);
+  if (r.next_rank == null || !Number.isInteger(rank) || rank < 1) return null;
+  if (points == null || !(points > 0)) return null;
+  return { rank, points };
 }
 
 module.exports = {
