@@ -1141,6 +1141,7 @@ function authRoutes(config) {
         // treatment; the numbers below explain that state in the create
         // dialog. A null used/remaining value means the count query was not
         // available, never a fabricated zero.
+        ...(allowance.canCreateTablesProjects ? { canCreateTablesProjects: true } : {}),
         canCreateApps: allowance.canCreateApps,
         appCreationQuota: allowance.quota,
         appQuotaRequestedAt: allowance.requestedAt,

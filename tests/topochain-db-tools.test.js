@@ -746,6 +746,11 @@ test('#1130: no credential-SHAPED column name in schema.sql is readable without 
     'cli_access_tokens.scopes',
     'chat_sessions.handoff_request_fingerprint', // a non-reversible request digest
     'sessions.native_session_credential_reference', // public opaque reference, never bearer/cookie material
+    // Framework v2 releases (src/db/migrations/frontend-releases.sql): the
+    // SHA-256 of a built frontend's file list and of the backend's
+    // declarations, both content addresses of build output, never a secret.
+    'releases.frontend_hash',
+    'releases.declarations_hash',
     // #3654: opaque handles the benchmark's judge uses so it never sees a
     // trial's model or id. They blind the judge, not anyone at the console,
     // and every route that takes one also requires an admin who can write.

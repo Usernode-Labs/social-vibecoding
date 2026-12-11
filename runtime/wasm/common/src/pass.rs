@@ -1,6 +1,15 @@
 //! The pass (version 1): `base64url(JSON) "." base64url(Ed25519 signature over
 //! the first part)`, signed by the platform with WASM_PASS_KEY and checked
 //! here with WASM_PASS_PUBKEY (the raw 32-byte public key, base64).
+//!
+//! Version 1 has two kinds of holder. An old app's Wasm twin (or a switched
+//! app's production) gets `req` and `setup` passes, as before. A
+//! new-framework app (`apps.framework = 2`) gets `tables`, `fn`, `watch`,
+//! `erase` and `migrate` passes, which also say who is asking (`role`,
+//! `username`) and which declarations the release holds (`decl`). The new
+//! fields are optional, so a pass the platform signed before them still
+//! reads; which of them a scope needs is checked here (`verify`), so every
+//! holder relies on the same shape.
 
 use anyhow::{anyhow, bail, Context, Result};
 use base64::engine::general_purpose::{STANDARD, URL_SAFE, URL_SAFE_NO_PAD};
@@ -12,29 +21,132 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// What a pass says. `user` is null for a guest. `env` is optional: extra
 /// environment the app sees (USERNODE_APP_NAME, USERNODE_APP_SLUG, …).
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+///
+/// `module` is the module's hash for `req`, `setup` and `fn`, and empty for
+/// the other scopes, whose passes carry no `mod` (a table-only app has no
+/// module): `module()` reads it as an option. It stays a string so holders
+/// that only take `req` and `setup` read it as before.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct Pass {
     pub v: u32,
     pub app: u64,
     pub ses: u64,
-    #[serde(rename = "mod")]
+    #[serde(rename = "mod", default, skip_serializing_if = "String::is_empty")]
     pub module: String,
     pub db: String,
     #[serde(default)]
     pub user: Option<i64>,
+    /// The person's username; absent for a guest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub username: Option<String>,
+    /// Who the person is to the app (B3); required for `tables`, `fn` and `watch`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<Role>,
+    /// SHA-256 (lowercase hex) of the release's normalized declarations;
+    /// required for `tables`, `fn` and `migrate`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decl: Option<String>,
     pub scope: Scope,
     pub exp: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub env: Option<BTreeMap<String, String>>,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+impl Pass {
+    /// The module's hash, for the scopes that carry one.
+    pub fn module(&self) -> Option<&str> {
+        (!self.module.is_empty()).then_some(self.module.as_str())
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "lowercase")]
 pub enum Scope {
-    /// One request (the platform signs it for 60 s).
+    /// One request of an old app's Wasm twin or switched production (300 s).
+    #[default]
     Req,
     /// The release's setup run (300 s).
     Setup,
+    /// A new-framework app's table call (60 s): the table service's, run by
+    /// the data service as `<db>_tbl` under the person's settings.
+    Tables,
+    /// A new-framework app's function call (300 s: a function may wait on
+    /// an AI call): the runner's, its statements run as `<db>_fn`.
+    Fn,
+    /// A live-update stream (1,800 s): the database's change signals only.
+    Watch,
+    /// A person's data exported or erased by the platform (300 s), as `<db>_fn`.
+    Erase,
+    /// A release's data migrations (600 s), as `<db>_fn`, each statement
+    /// committed on its own.
+    Migrate,
+}
+
+impl Scope {
+    pub fn name(self) -> &'static str {
+        match self {
+            Scope::Req => "req",
+            Scope::Setup => "setup",
+            Scope::Tables => "tables",
+            Scope::Fn => "fn",
+            Scope::Watch => "watch",
+            Scope::Erase => "erase",
+            Scope::Migrate => "migrate",
+        }
+    }
+
+    /// How long the platform signs a pass of this scope for, in seconds.
+    pub fn lifetime_s(self) -> u64 {
+        match self {
+            Scope::Req | Scope::Setup | Scope::Fn | Scope::Erase => 300,
+            Scope::Tables => 60,
+            Scope::Watch => 1_800,
+            Scope::Migrate => 600,
+        }
+    }
+
+    /// A new-framework app's scope (anything but `req` and `setup`).
+    pub fn is_new_framework(self) -> bool {
+        !matches!(self, Scope::Req | Scope::Setup)
+    }
+
+    /// Whether its pass names the module (`mod`): required then, absent otherwise.
+    pub fn has_module(self) -> bool {
+        matches!(self, Scope::Req | Scope::Setup | Scope::Fn)
+    }
+
+    /// Whether its pass must carry the declarations' hash (`decl`).
+    pub fn needs_decl(self) -> bool {
+        matches!(self, Scope::Tables | Scope::Fn | Scope::Migrate)
+    }
+
+    /// Whether its pass must say who is asking (`role`).
+    pub fn needs_role(self) -> bool {
+        matches!(self, Scope::Tables | Scope::Fn | Scope::Watch)
+    }
+}
+
+/// Who the person is to the app (B3): no account, an account outside the
+/// community, a member, a member who is an app admin.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    Guest,
+    SignedIn,
+    Member,
+    Admin,
+}
+
+impl Role {
+    /// The word the pass and `homeroom.role` use.
+    pub fn name(self) -> &'static str {
+        match self {
+            Role::Guest => "guest",
+            Role::SignedIn => "signed_in",
+            Role::Member => "member",
+            Role::Admin => "admin",
+        }
+    }
 }
 
 /// Why a pass was refused, worded for a 502 body or a log line.
@@ -91,7 +203,10 @@ impl PassKey {
     }
 
     /// Checks the signature, the version, the expiry and the shape of the
-    /// fields every holder relies on (the module's hash).
+    /// fields every holder relies on: the module's hash where the scope has
+    /// one (and none where it has not), the declarations' hash and the role
+    /// where the scope needs them, and a user exactly when the role is not
+    /// `guest`.
     pub fn verify(&self, pass: &str, now: u64) -> Result<Pass, PassError> {
         let pass = pass.trim();
         if pass.is_empty() {
@@ -103,18 +218,92 @@ impl PassKey {
             .verify(body.as_bytes(), &sig)
             .map_err(|_| PassError::BadSignature)?;
         let json = URL_SAFE_NO_PAD.decode(body.trim_end_matches('=')).map_err(|_| PassError::Malformed)?;
-        let p: Pass = serde_json::from_slice(&json).map_err(|_| PassError::Malformed)?;
-        if p.v != 1 {
-            return Err(PassError::Unsupported(format!("version {}", p.v)));
+        let w: Wire = serde_json::from_slice(&json).map_err(|_| PassError::Malformed)?;
+        if w.v != 1 {
+            return Err(PassError::Unsupported(format!("version {}", w.v)));
         }
-        if p.exp < now {
+        if w.exp < now {
             return Err(PassError::Expired);
         }
-        if p.module.len() != 64 || !p.module.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
-            return Err(PassError::Unsupported("mod is not a lowercase sha256 hex".into()));
-        }
-        Ok(p)
+        shape(&w)?;
+        Ok(Pass {
+            v: w.v,
+            app: w.app,
+            ses: w.ses,
+            module: w.module.unwrap_or_default(),
+            db: w.db,
+            user: w.user,
+            username: w.username,
+            role: w.role,
+            decl: w.decl,
+            scope: w.scope,
+            exp: w.exp,
+            env: w.env,
+        })
     }
+}
+
+/// A pass as it is read: `mod` as an option, so a pass that leaves it out
+/// and one that sends it empty are told apart.
+#[derive(Deserialize)]
+struct Wire {
+    v: u32,
+    app: u64,
+    ses: u64,
+    #[serde(rename = "mod", default)]
+    module: Option<String>,
+    db: String,
+    #[serde(default)]
+    user: Option<i64>,
+    #[serde(default)]
+    username: Option<String>,
+    #[serde(default)]
+    role: Option<Role>,
+    #[serde(default)]
+    decl: Option<String>,
+    scope: Scope,
+    exp: u64,
+    #[serde(default)]
+    env: Option<BTreeMap<String, String>>,
+}
+
+fn is_sha256_hex(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+/// The rules of the build contract's section 2, per scope.
+fn shape(w: &Wire) -> Result<(), PassError> {
+    let refuse = |why: String| Err(PassError::Unsupported(why));
+    let scope = w.scope.name();
+    match (&w.module, w.scope.has_module()) {
+        (Some(m), true) if is_sha256_hex(m) => {}
+        (Some(_), true) => return refuse("mod is not a lowercase sha256 hex".into()),
+        (None, true) => return refuse(format!("a {scope} pass names its module")),
+        (Some(_), false) => return refuse(format!("a {scope} pass names no module")),
+        (None, false) => {}
+    }
+    match (&w.decl, w.scope.needs_decl()) {
+        (Some(d), _) if !is_sha256_hex(d) => return refuse("decl is not a lowercase sha256 hex".into()),
+        (None, true) => return refuse(format!("a {scope} pass names its declarations")),
+        _ => {}
+    }
+    if w.role.is_none() && w.scope.needs_role() {
+        return refuse(format!("a {scope} pass says who is asking"));
+    }
+    if let Some(role) = w.role {
+        if (role == Role::Guest) != w.user.is_none() {
+            return refuse("user is null exactly when role is guest".into());
+        }
+    }
+    if let Some(name) = &w.username {
+        if w.user.is_none() {
+            return refuse("a guest has no username".into());
+        }
+        if name.is_empty() || name.len() > 128 {
+            return refuse("username is empty or too long".into());
+        }
+    }
+    Ok(())
 }
 
 /// Signs a pass with a PKCS#8 Ed25519 key (WASM_PASS_KEY's format; v1 or
@@ -148,8 +337,14 @@ mod tests {
             user: Some(789),
             scope: Scope::Req,
             exp,
-            env: None,
+            ..Default::default()
         }
+    }
+
+    fn token(pk8: &[u8], json: &str) -> String {
+        let body = URL_SAFE_NO_PAD.encode(json.as_bytes());
+        let kp = Ed25519KeyPair::from_pkcs8(pk8).unwrap();
+        format!("{body}.{}", URL_SAFE_NO_PAD.encode(kp.sign(body.as_bytes()).as_ref()))
     }
 
     #[test]
@@ -201,6 +396,113 @@ mod tests {
         assert_eq!(got.scope, Scope::Setup);
         assert_eq!(got.user, None);
         assert_eq!(got.env.unwrap()["USERNODE_APP_NAME"], "X");
+    }
+
+    /// An old pass, signed before the new fields, reads as it did and
+    /// signs back to the same bytes: nothing new is written for it.
+    #[test]
+    fn old_passes_read_and_write_as_before() {
+        let (pk8, public) = generate().unwrap();
+        let key = PassKey::from_base64(&STANDARD.encode(&public)).unwrap();
+        let now = 1_800_000_000;
+        let p = sample(now + 60);
+        let json = serde_json::to_string(&p).unwrap();
+        assert_eq!(
+            json,
+            format!(r#"{{"v":1,"app":123,"ses":456,"mod":"{}","db":"app_slug_staging_s456_ab12cd_w","user":789,"scope":"req","exp":{}}}"#, "a".repeat(64), now + 60)
+        );
+        let got = key.verify(&sign(&pk8, &p).unwrap(), now).unwrap();
+        assert_eq!((got.role, got.username.as_deref(), got.decl.as_deref(), got.module()), (None, None, None, Some("a".repeat(64).as_str())));
+        // A guest's req pass: user null and no role, as today.
+        let mut g = sample(now + 60);
+        g.user = None;
+        assert_eq!(key.verify(&sign(&pk8, &g).unwrap(), now).unwrap().user, None);
+    }
+
+    /// The build contract's section 2, scope by scope.
+    #[test]
+    fn new_scopes_and_their_fields() {
+        let (pk8, public) = generate().unwrap();
+        let key = PassKey::from_base64(&STANDARD.encode(&public)).unwrap();
+        let now = 1_800_000_000;
+        let (m, d) = ("1".repeat(64), "2".repeat(64));
+        let pass = |fields: &str| token(&pk8, &format!(r#"{{"v":1,"app":9,"ses":0,"db":"app_x","exp":{},{fields}}}"#, now + 60));
+        let ok = |fields: &str| key.verify(&pass(fields), now).unwrap_or_else(|e| panic!("{fields}: {e}"));
+        let refused = |fields: &str| match key.verify(&pass(fields), now) {
+            Err(PassError::Unsupported(why)) => why,
+            other => panic!("{fields}: {other:?}"),
+        };
+
+        // tables: decl and role, no module.
+        let t = ok(&format!(r#""scope":"tables","decl":"{d}","role":"member","user":42,"username":"jo""#));
+        assert_eq!((t.scope, t.role, t.user, t.username.as_deref(), t.decl.as_deref(), t.module()), (Scope::Tables, Some(Role::Member), Some(42), Some("jo"), Some(d.as_str()), None));
+        let g = ok(&format!(r#""scope":"tables","decl":"{d}","role":"guest","user":null"#));
+        assert_eq!((g.role, g.user), (Some(Role::Guest), None));
+        ok(&format!(r#""scope":"tables","decl":"{d}","role":"guest""#));
+        ok(&format!(r#""scope":"tables","decl":"{d}","role":"signed_in","user":7"#));
+        ok(&format!(r#""scope":"tables","decl":"{d}","role":"admin","user":7"#));
+        assert!(refused(&format!(r#""scope":"tables","decl":"{d}","role":"member","user":1,"mod":"{m}""#)).contains("names no module"));
+        assert!(refused(&format!(r#""scope":"tables","role":"member","user":1"#)).contains("declarations"));
+        assert!(refused(&format!(r#""scope":"tables","decl":"{d}","user":1"#)).contains("who is asking"));
+        assert!(refused(&format!(r#""scope":"tables","decl":"{d}","role":"member""#)).contains("exactly when"));
+        assert!(refused(&format!(r#""scope":"tables","decl":"{d}","role":"guest","user":3"#)).contains("exactly when"));
+        assert!(refused(&format!(r#""scope":"tables","decl":"{d}","role":"guest","username":"jo""#)).contains("no username"));
+        assert!(refused(&format!(r#""scope":"tables","decl":"{}","role":"member","user":1"#, "A".repeat(64))).contains("decl"));
+        assert!(refused(&format!(r#""scope":"tables","decl":"{d}","role":"member","user":1,"username":"""#)).contains("username"));
+        // An unknown role or scope is not a pass at all.
+        assert_eq!(key.verify(&pass(&format!(r#""scope":"tables","decl":"{d}","role":"owner","user":1"#)), now), Err(PassError::Malformed));
+        assert_eq!(key.verify(&pass(r#""scope":"admin""#), now), Err(PassError::Malformed));
+
+        // fn: module, decl and role.
+        let f = ok(&format!(r#""scope":"fn","mod":"{m}","decl":"{d}","role":"member","user":5"#));
+        assert_eq!((f.scope, f.module()), (Scope::Fn, Some(m.as_str())));
+        assert!(refused(&format!(r#""scope":"fn","decl":"{d}","role":"member","user":5"#)).contains("names its module"));
+        assert!(refused(&format!(r#""scope":"fn","mod":"","decl":"{d}","role":"member","user":5"#)).contains("sha256"));
+        assert!(refused(&format!(r#""scope":"fn","mod":"{m}","role":"member","user":5"#)).contains("declarations"));
+        assert!(refused(&format!(r#""scope":"fn","mod":"{m}","decl":"{d}","user":5"#)).contains("who is asking"));
+
+        // watch: role only.
+        let w = ok(r#""scope":"watch","role":"guest","user":null"#);
+        assert_eq!((w.scope, w.decl.as_deref(), w.module()), (Scope::Watch, None, None));
+        assert!(refused(r#""scope":"watch","user":null"#).contains("who is asking"));
+        assert!(refused(&format!(r#""scope":"watch","role":"member","user":2,"mod":"{m}""#)).contains("names no module"));
+
+        // erase: neither module nor declarations nor role.
+        let e = ok(r#""scope":"erase","user":42"#);
+        assert_eq!((e.scope, e.user), (Scope::Erase, Some(42)));
+        assert!(refused(&format!(r#""scope":"erase","user":42,"mod":"{m}""#)).contains("names no module"));
+
+        // migrate: the declarations.
+        let g = ok(&format!(r#""scope":"migrate","decl":"{d}","user":null"#));
+        assert_eq!(g.scope, Scope::Migrate);
+        assert!(refused(r#""scope":"migrate","user":null"#).contains("declarations"));
+
+        // req and setup still need their module.
+        assert!(refused(r#""scope":"req","user":null"#).contains("names its module"));
+        assert!(refused(r#""scope":"setup","user":null"#).contains("names its module"));
+
+        // A new pass signed here reads back the same, and writes no empty module.
+        let p = Pass { v: 1, app: 9, db: "app_x".into(), user: Some(4), username: Some("jo".into()), role: Some(Role::Admin), decl: Some(d.clone()), scope: Scope::Tables, exp: now + 60, ..Default::default() };
+        let tok = sign(&pk8, &p).unwrap();
+        assert!(!String::from_utf8(URL_SAFE_NO_PAD.decode(tok.split('.').next().unwrap()).unwrap()).unwrap().contains("\"mod\""));
+        assert_eq!(key.verify(&tok, now).unwrap(), p);
+    }
+
+    #[test]
+    fn scope_rules() {
+        let all = [Scope::Req, Scope::Setup, Scope::Tables, Scope::Fn, Scope::Watch, Scope::Erase, Scope::Migrate];
+        let names: Vec<_> = all.iter().map(|s| s.name()).collect();
+        assert_eq!(names, ["req", "setup", "tables", "fn", "watch", "erase", "migrate"]);
+        for s in all {
+            assert_eq!(serde_json::to_string(&s).unwrap(), format!("\"{}\"", s.name()));
+        }
+        let life: Vec<_> = all.iter().map(|s| s.lifetime_s()).collect();
+        assert_eq!(life, [300, 300, 60, 300, 1_800, 300, 600]);
+        let new: Vec<_> = all.iter().filter(|s| s.is_new_framework()).map(|s| s.name()).collect();
+        assert_eq!(new, ["tables", "fn", "watch", "erase", "migrate"]);
+        for r in [Role::Guest, Role::SignedIn, Role::Member, Role::Admin] {
+            assert_eq!(serde_json::to_string(&r).unwrap(), format!("\"{}\"", r.name()));
+        }
     }
 
     #[test]

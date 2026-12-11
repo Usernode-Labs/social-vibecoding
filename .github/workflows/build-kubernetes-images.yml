@@ -118,7 +118,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        component: [platform, worker, capture, wasm-runner, wasm-data]
+        component: [platform, worker, capture, wasm-runner, wasm-data, wasm-tables]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -338,6 +338,9 @@ jobs:
             '  wasmDataImage:',
             `    repository: ghcr.io/${owner}/social-vibecoding-wasm-data`,
             `    digest: ${digest('wasm-data')}`,
+            '  wasmTablesImage:',
+            `    repository: ghcr.io/${owner}/social-vibecoding-wasm-tables`,
+            `    digest: ${digest('wasm-tables')}`,
             '',
           ].join('\n');
 

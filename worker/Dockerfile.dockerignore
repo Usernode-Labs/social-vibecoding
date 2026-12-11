@@ -1,0 +1,21 @@
+# Tracked worker build inputs, also used by the release image cache key.
+**
+!worker
+!package.json
+!package-lock.json
+!vendor/decode-uri-component
+!src
+!.agents/hooks
+!app-templates
+!app-runtime
+!public/usernode-bridge
+!public/usernode-native
+!public/usernode-tailwind
+!tools/social-vibecoding
+!runtime/wasm/Cargo.toml
+!runtime/wasm/Cargo.lock
+!runtime/wasm/common
+!runtime/wasm/dsvc
+!runtime/wasm/tables
+!runtime/wasm/runner/Cargo.toml
+!runtime/wasm/runner/src/main.rs

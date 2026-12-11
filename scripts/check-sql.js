@@ -410,6 +410,32 @@ function conciseError(error) {
   return String(error && error.message ? error.message : error).replace(/\s+/g, ' ').trim();
 }
 
+// Platform SQL and app SQL resolve names in different databases. Keep the
+// app queries in the inventory and describe them against their own manifest.
+function catalogFor(source) {
+  if (source.startsWith('src/framework2/conformance/project/')) return 'conformance/project';
+  if (source.startsWith('src/framework2/starter/files/')) return 'starter/files';
+  return 'platform';
+}
+
+async function validateAppQueries(baseUrl, catalog, queries) {
+  const schema = require('../src/framework2/schema');
+  const { normalizeDeclarations } = require('../src/framework2/declarations');
+  const shadow = await createShadowDatabase(baseUrl);
+  try {
+    const client = new Client({ connectionString: shadow.shadowUrl });
+    try {
+      await client.connect();
+      for (const sql of schema.platform.bootstrapStatements()) await client.query(sql);
+      const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/framework2', catalog, 'dapp.json'), 'utf8'));
+      for (const table of schema.model.build(normalizeDeclarations(manifest)).tables.values()) {
+        await client.query(schema.apply.createTableSql(table));
+      }
+    } finally { await client.end(); }
+    return await validateQueries({ queries }, shadow.shadowUrl);
+  } finally { await shadow.cleanup(); }
+}
+
 async function validateQueries(inventory, connectionUrl) {
   const referencesByText = new Map();
   for (const query of inventory.queries) {
@@ -491,7 +517,17 @@ async function main() {
     await applySchema(shadow.shadowUrl);
     const debugPolicy = await validateDebugAccess(shadow.shadowUrl);
     console.log(`Debug SQL policy verified for ${debugPolicy.columns} reviewed columns (${debugPolicy.durationMs} ms).`);
-    const uniqueCount = await validateQueries(inventory, shadow.shadowUrl);
+    const catalogs = new Map();
+    for (const query of inventory.queries) {
+      const name = catalogFor(query.source);
+      if (!catalogs.has(name)) catalogs.set(name, []);
+      catalogs.get(name).push(query);
+    }
+    let uniqueCount = 0;
+    for (const [name, queries] of catalogs) {
+      uniqueCount += name === 'platform' ? await validateQueries({ queries }, shadow.shadowUrl)
+        : await validateAppQueries(baseUrl, name, queries);
+    }
     console.log(
       `PostgreSQL validation passed for ${uniqueCount} unique statements `
       + `(${inventory.queries.length} static variants).`

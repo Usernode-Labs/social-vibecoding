@@ -353,8 +353,9 @@ async function mintHomeroomReadGrant(sessionId, mode) {
   if (!pool) return null;
   try {
     const { rows } = await pool.query(
-      `SELECT cs.user_id, cs.app_id, u.username, u.is_synthetic AS user_is_synthetic
+      `SELECT cs.user_id, cs.app_id, u.username, u.is_synthetic AS user_is_synthetic, a.tables_starter
          FROM chat_sessions cs JOIN users u ON u.id = cs.user_id
+         JOIN apps a ON a.id = cs.app_id
         WHERE cs.id = $1 AND cs.status IN ('active', 'promoted')`,
       [sessionId]
     );
@@ -375,7 +376,8 @@ async function mintHomeroomReadGrant(sessionId, mode) {
       appId: rows[0].app_id,
       ttlSeconds: HOMEROOM_READ_TTL_SECONDS,
     });
-    return { token: grant.accessToken, grantId: grant.grantId };
+    return { token: grant.accessToken, grantId: grant.grantId,
+      ...(rows[0].tables_starter === 'react-vite' ? { reactPreview: true } : {}) };
   } catch (err) {
     log.warn('worker', 'Read-only platform MCP not issued for this turn', { sessionId, err: err.message });
     return null;
@@ -2271,11 +2273,11 @@ async function ensureWorkerImage() {
   // old CLI emits the legacy thinking shape. Day-granular so steady-state
   // session bootstraps stay cache-fast (no per-session npm reinstall).
   const path = require('path');
-  const workerDir = path.join(__dirname, '../../worker');
+  const contextDir = path.join(__dirname, '../..');
   const cacheBust = new Date().toISOString().slice(0, 10); // YYYY-MM-DD (UTC)
-  log.info('worker', 'Building worker image', { dir: workerDir, cacheBust });
-  await docker.buildImage(workerDir, WORKER_IMAGE, {
-    CLAUDE_CODE_CACHE_BUST: cacheBust,
+  log.info('worker', 'Building worker image', { dir: contextDir, cacheBust });
+  await docker.buildImage(contextDir, WORKER_IMAGE, { CLAUDE_CODE_CACHE_BUST: cacheBust }, {
+    dockerfile: path.join(contextDir, 'worker', 'Dockerfile'), timeoutMs: 30 * 60 * 1000,
   });
 }
 
@@ -3735,6 +3737,7 @@ async function execInWorker(sessionId, {
   // (claude-openrouter-request.js pruneStaleToolOutput). LEAN_TURNS=1, for
   // a first version's build that Claude Code runs, and nothing else.
   leanTurns = false,
+  reactPreview = false,
   // A first version's build under its configuration's `roomy_context`
   // tweak: Claude Code compacts its conversation at a larger window
   // (claude-openrouter-request.js ROOMY_AUTO_COMPACT_TOKEN_LIMIT): 200k
@@ -4208,6 +4211,7 @@ async function execInWorker(sessionId, {
       if (checksGate.requireTests === true) safeEnv.STOP_GUARD_REQUIRE_TESTS = '1';
     }
   }
+  if (mode === 'build' && (reactPreview || homeroomGrant?.reactPreview)) safeEnv.HOMEROOM_REACT_PREVIEW = '1';
   if (buildProfile === 'first_version' && mode === 'build') safeEnv.BUILD_PROFILE = 'first_version';
   if (leanTurns === true && buildProfile === 'first_version' && mode === 'build' && runsClaude) safeEnv.LEAN_TURNS = '1';
   if (roomyContext === true && buildProfile === 'first_version' && mode === 'build' && runsClaude) safeEnv.ROOMY_CONTEXT = '1';
@@ -5596,7 +5600,7 @@ const APP_CHECK_PORT = 3191;
 const APP_CHECK_DATABASE_URL = 'postgres://postgres:postgres@127.0.0.1:5432/inloop_checks';
 
 /** The command that runs the app's declared checks (see above), for app `appId`. Pure. */
-function buildAppCheckCommand(appId) {
+function buildAppCheckCommand(appId, framework) {
   const id = Number(appId);
   if (!Number.isInteger(id) || id <= 0) throw new Error(`writeAppCheck: invalid app id ${appId}`);
   return [
@@ -5605,7 +5609,7 @@ function buildAppCheckCommand(appId) {
     '# Run from the repository root; it prints each result. Written by the platform.',
     'cd "${1:-/home/node/workspace}" 2>/dev/null || cd /home/node/workspace || exit 2',
     `exec env BENCH_CAPTURE_MODE=checks INLOOP_PORT=${APP_CHECK_PORT} INLOOP_DATABASE_URL=${APP_CHECK_DATABASE_URL} `
-      + `BENCH_INLOOP_DB_SCRIPT=/nonexistent BENCH_APP_ID=${id} node ${APP_CHECK_SCRIPT_PATH}`,
+      + `BENCH_INLOOP_DB_SCRIPT=/nonexistent BENCH_APP_ID=${id}${Number(framework) === 2 ? ' BENCH_APP_FRAMEWORK=2' : ''} node ${APP_CHECK_SCRIPT_PATH}`,
     '',
   ].join('\n');
 }
@@ -5614,13 +5618,13 @@ function buildAppCheckCommand(appId) {
  * Write the check script and its command into a session's worker (see
  * above). Throws when it cannot: the caller runs its turn without the gate.
  */
-async function writeAppCheck(sessionId, { source, appId } = {}) {
+async function writeAppCheck(sessionId, { source, appId, framework } = {}) {
   const meta = _registryGet(sessionId);
   if (!meta) throw new Error(`writeAppCheck: no warm worker registered for session ${sessionId}`);
   if (typeof source !== 'string' || !source) throw new Error('writeAppCheck: no script');
   const script = [
     buildTurnContextFileScript(source, APP_CHECK_SCRIPT_PATH),
-    buildTurnContextFileScript(buildAppCheckCommand(appId), APP_CHECK_COMMAND_PATH),
+    buildTurnContextFileScript(buildAppCheckCommand(appId, framework), APP_CHECK_COMMAND_PATH),
     `chmod 0755 ${APP_CHECK_COMMAND_PATH}`,
     '',
   ].join('\n');

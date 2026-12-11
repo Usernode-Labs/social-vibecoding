@@ -14,6 +14,7 @@ const COMPONENTS = {
   // Wasm previews' images (runtime/wasm/README.md), built by the release.
   'wasm-runner': ['runtime/wasm/Dockerfile.runner', 'runtime/wasm'],
   'wasm-data': ['runtime/wasm/Dockerfile.data', 'runtime/wasm'],
+  'wasm-tables': ['runtime/wasm/Dockerfile.tables', 'runtime/wasm'],
 };
 
 function buildBaseline({ component, revision, output, root = path.join(__dirname, '..'),
@@ -39,10 +40,16 @@ function buildBaseline({ component, revision, output, root = path.join(__dirname
       exec(process.execPath, [path.join(source, 'scripts/security-starter.js'), context], source);
       dockerfile = path.join(context, 'Dockerfile');
     } else {
+      if (component === 'worker' && fs.existsSync(path.join(source, 'worker/Dockerfile.dockerignore'))) context = '.';
       dockerfile = path.join(source, dockerfile);
       context = path.join(source, context);
     }
-    exec('docker', ['buildx', 'build', '--load', '--pull', '--platform', platform, '-t', image, '-f', dockerfile, context]);
+    if (component === 'worker' && fs.existsSync(path.join(source, 'worker/docker-bake.hcl'))) {
+      exec('docker', ['buildx', 'bake', '-f', 'worker/docker-bake.hcl', '--load', '--pull',
+        '--set', `*.platform=${platform}`, '--set', `worker.tags=${image}`, 'worker'], source);
+    } else {
+      exec('docker', ['buildx', 'build', '--load', '--pull', '--platform', platform, '-t', image, '-f', dockerfile, context]);
+    }
     const inventory = path.join(dir, 'sbom.spdx.json');
     exec('sh', [path.join(root, 'scripts/create-image-sbom.sh'), image, inventory]);
     sbom = JSON.parse(fs.readFileSync(inventory, 'utf8'));

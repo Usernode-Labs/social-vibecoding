@@ -60,6 +60,13 @@ const ACTION_RULES = Object.freeze(['marked', 'kit-primary', 'form-submit', 'acc
 // fresh by the step.
 const CAPTURE_PORT = 3190;
 
+function captureEnv(appId, framework) {
+  return {
+    INLOOP_PORT: CAPTURE_PORT, INLOOP_DATABASE_URL, BENCH_APP_ID: Number(appId) || 1,
+    ...(Number(framework) === 2 ? { BENCH_APP_FRAMEWORK: 2 } : {}),
+  };
+}
+
 // The order grading shows them in, and so which eight it shows (pickShots
 // skips a screenshot identical to one already chosen, then stops at
 // eight). With every screen different, the eight are:
@@ -361,7 +368,7 @@ const DETACHED_POLL_MS = 3000;
  * past its time.
  */
 async function runDetached({
-  worker, containerName = null, sessionId = null, appId, timeoutMs = CAPTURE_TIMEOUT_MS,
+  worker, containerName = null, sessionId = null, appId, framework = 1, timeoutMs = CAPTURE_TIMEOUT_MS,
   prior = null, onStarted = null, ensure = null,
   pollMs = DETACHED_POLL_MS, now = Date.now, sleep = (ms) => new Promise((r) => { setTimeout(r, ms); }),
   // The build's durable fence (services/durable-steps.js): once the build is
@@ -400,7 +407,7 @@ async function runDetached({
       }
     }
     await worker.startDetachedCapture(where, {
-      id, source: script(), env: { INLOOP_PORT: CAPTURE_PORT, INLOOP_DATABASE_URL, BENCH_APP_ID: Number(appId) || 1 },
+      id, source: script(), env: captureEnv(appId, framework),
     });
   }
   for (;;) {
@@ -434,7 +441,7 @@ async function runDetached({
  * otherwise over one exec, as before. Never throws.
  */
 async function captureTrial({
-  pool, trialId, worker, containerName, appId, timeoutMs = CAPTURE_TIMEOUT_MS,
+  pool, trialId, worker, containerName, appId, framework = 1, timeoutMs = CAPTURE_TIMEOUT_MS,
   // Where the screenshots go when they are not a trial's own (the bot's
   // review rounds, services/bot-review.js storeRoundShots): kept => ids.
   store = null,
@@ -443,12 +450,12 @@ async function captureTrial({
   let stdout;
   try {
     if (detached && typeof worker.startDetachedCapture === 'function' && typeof worker.detachedCaptureStatus === 'function') {
-      stdout = await runDetached({ worker, containerName, appId, timeoutMs, ...detached });
+      stdout = await runDetached({ worker, containerName, appId, framework, timeoutMs, ...detached });
     } else {
       if (!containerName && detached?.ensure) containerName = await detached.ensure();
       stdout = await worker.runBenchCapture(containerName, {
         source: script(),
-        env: { INLOOP_PORT: CAPTURE_PORT, INLOOP_DATABASE_URL, BENCH_APP_ID: Number(appId) || 1 },
+        env: captureEnv(appId, framework),
         timeoutMs,
       });
     }

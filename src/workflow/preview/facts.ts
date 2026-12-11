@@ -41,7 +41,9 @@ export interface Session {
   lastActivityAt: string | null;
 }
 
-export interface App { id: number; slug: string; selfHosted: boolean; repoUrl: string | null }
+// `framework`: 2 for an app made on the new framework, whose previews are
+// releases (framework2-release); 1 for every other.
+export interface App { id: number; slug: string; selfHosted: boolean; repoUrl: string | null; framework: number }
 
 export interface Facts {
   session: Session | null;
@@ -96,7 +98,7 @@ export async function readFacts(tx: Tx, sessionId: number,
             cs.staging_runtime_kind, cs.staging_runtime_name, cs.staging_commit_sha, cs.last_activity_at,
             cs.active_turn IS NOT NULL AS turn_running,
             ${shotsRunningSql('cs.id')} AS shots_running,
-            a.slug AS app_slug, a.self_hosted, a.repo_url
+            a.slug AS app_slug, a.self_hosted, a.repo_url, a.framework
        FROM chat_sessions cs JOIN apps a ON a.id = cs.app_id WHERE cs.id = $1`, [sessionId]);
   const alive = new Set<string>();
   if (holders.length) {
@@ -124,7 +126,8 @@ export async function readFacts(tx: Tx, sessionId: number,
       turnRunning: !!r.turn_running, shotsRunning: !!r.shots_running,
       lastActivityAt: r.last_activity_at ? new Date(r.last_activity_at).toISOString() : null,
     },
-    app: { id: r.app_id, slug: r.app_slug, selfHosted: !!r.self_hosted, repoUrl: r.repo_url ?? null },
+    app: { id: r.app_id, slug: r.app_slug, selfHosted: !!r.self_hosted, repoUrl: r.repo_url ?? null,
+      framework: Number(r.framework) === 2 ? 2 : 1 },
     alive,
   };
 }

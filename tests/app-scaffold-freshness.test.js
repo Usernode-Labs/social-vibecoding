@@ -167,7 +167,7 @@ test('a create names its own new repository', () => {
   // is made beside the repository rather than before it.
   assert.match(creator, /const repoUrl = repo\.html_url;[\s\S]{0,400}const files = starterFiles\(row, \{ repoUrl, sketch, category \}\);/,
     'the GitHub create passes the repository it just made');
-  assert.match(creator, /return getTemplateFiles\(row\.name, row\.slug, null, repoUrl, \{/);
+  assert.match(creator, /getTemplateFiles\(row\.name, row\.slug, null, repoUrl, \{/);
 });
 
 // #4895: the database and the repository are made side by side, which holds

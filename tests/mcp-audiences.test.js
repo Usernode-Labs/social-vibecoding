@@ -249,11 +249,24 @@ test('get_connector_guidance and the conventions preamble follow the kind', asyn
   assert.deepEqual(guidance.structuredContent.sections.map((s) => s.id),
     charter.sectionsFor('agent_mayor').map((s) => s.id));
 
-  const worker = register('worker_read');
+  const pool = { query: async (sql, args) => {
+    if (/FROM apps WHERE slug/.test(sql) && args[0] === 'recipe-box') {
+      return { rows: [{ id: 3, slug: 'recipe-box', framework: 2, tables_starter: 'react-vite', collab_visibility: 'public' }] };
+    }
+    return { rows: [] };
+  } };
+  const worker = register('worker_read', { pool });
   const conventions = await worker.handlers.get('get_platform_conventions')({});
   assert.equal(conventions.structuredContent.preamble, charter.DELEGATED_CONVENTIONS_PREAMBLES.worker_read);
   assert.match(conventions.structuredContent.preamble, /ALL of it applies to you/);
-  const external = register('external');
+  assert.match(conventions.structuredContent.essentials, /src\/routes\/index\.tsx/);
+  const lookup = worker.handlers.get('get_platform_conventions');
+  assert.ok((await lookup({project: 'another-project'})).isError);
+  const external = register('external', {pool});
+  const externalRead = external.handlers.get('get_platform_conventions');
+  assert.deepEqual((await externalRead({project: 'recipe-box'})).structuredContent.sections, conventions.structuredContent.sections);
+  assert.ok((await externalRead({project: 'missing-project'})).isError);
+  assert.match((await externalRead({project: 'recipe-box', section: 'typed-data-and-live-reads'})).structuredContent.content, /useLiveRows/);
   const externalConventions = await external.handlers.get('get_platform_conventions')({});
   assert.match(externalConventions.structuredContent.preamble, /THREE SECTIONS DO NOT APPLY TO YOU/);
 });

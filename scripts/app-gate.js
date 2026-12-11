@@ -43,7 +43,37 @@
 //   GATE_UPSTREAM_DOMAIN  suffix for app Service names (optional; empty
 //                         resolves them in this pod's own namespace)
 //   GATE_UPSTREAM_PORT    the apps' Service port (default 3000)
+//   GATE_FRONTEND_URL     the shared frontend server's in-cluster URL
+//                         (scripts/serve-frontend.js), in social-platform;
+//                         without it, a new-framework app's files answer 503
 //   PORT                  this server's port (default 3000)
+//
+// AN APP MADE ON THE NEW FRAMEWORK (framework v2, step 2; the platform's
+// answer says `X-Usernode-Framework: 2`, framework2/decision.js) is
+// not one Service: each request goes where its kind of path goes
+// (src/framework2/routes.js), with the one pass the platform
+// signed for that kind:
+//
+//   a file          the frontend server (GATE_FRONTEND_URL): the release's
+//                   file list is fetched with the pass and kept by its hash,
+//                   and read only once the platform has allowed the request,
+//                   so nobody can probe a private app's paths; `/` is
+//                   `/index.html`; a path that is no file is 404 (or the
+//                   index page, to a page request of a declared single-page
+//                   app)
+//   /_homeroom/v1/t/…, /me   the table service, a write held whole (B2's
+//                   limits) to name it and to send it once more
+//   /_homeroom/v1/live       the table service, as one long request on a
+//                   connection of its own, never from the shared pool
+//   /_homeroom/v1/f/<name>   the app's runner, as a Wasm twin's request is
+//
+// Every write carries `x-usernode-op = sha256(app, the SDK's X-Homeroom-Op,
+// method, path, sha256(body))`, and X-Homeroom-Op is never passed on. An
+// API request that names an API version (X-Usernode-Api-Version, the
+// bridge's) older than the release's oldest gets 426 from this gate, cached
+// decisions included. No identity token, cookie or credential reaches any of
+// these services: the person is in the pass. An old app's requests go
+// exactly as they always have.
 
 const crypto = require('crypto');
 const http = require('http');
@@ -59,6 +89,9 @@ const { createActivity } = require('../src/services/gateway-activity');
 // Which runner serves a Wasm app database: the one the platform's own calls
 // reach too (src/services/wasm-runner-choice.js).
 const { highestFor, routeKey } = require('../src/services/wasm-runner-choice');
+// Dependency-free: a new-framework app's kinds of path, and its file paths.
+const framework2 = require('../src/framework2/routes');
+const { requestPath: frontendPath } = require('../src/framework2/frontend-store');
 
 // The same stripping the Caddyfile does with a header_up replacement: the
 // access cookie, the anonymous marker and the sign-in hop's state
@@ -93,6 +126,24 @@ const GATE_HEADERS = ['x-usernode-identity', 'x-usernode-upstream', 'x-usernode-
   // A Wasm twin's pass, its runtime and each write's operation ID
   // (runtime/wasm/README.md): only the platform and this gate set them.
   'x-usernode-pass', 'x-usernode-runtime', 'x-usernode-op', 'x-usernode-resend'];
+// What a new-framework app's decision says beside those, the frontend
+// server's pass, and the SDK's name for a write (x-homeroom-op, read here,
+// turned into x-usernode-op): never passed on to a new app's services. Kept
+// out of GATE_HEADERS, so an old app receives a request exactly as before;
+// the platform is never asked with them.
+const NEW_APP_HEADERS = ['x-usernode-framework', 'x-usernode-kind', 'x-usernode-release', 'x-usernode-api-oldest',
+  'x-usernode-spa', 'x-usernode-frontend-pass', 'x-homeroom-op'];
+// A new-framework app's services: how long a connection may take, and how
+// long the table service may take to begin its answer (its statements stop
+// at 30 s) or a live stream its headers (it sends them at once).
+const NEW_API_CONNECT_MS = 2000;
+const TABLES_ANSWER_MS = 60_000;
+const LIVE_ANSWER_MS = 15_000;
+const FRONTEND_TIMEOUT_MS = 10_000;
+// Release file lists kept, by app and frontend hash (a list never changes).
+const FILE_LISTS_MAX = 1000;
+const FRONTEND_PASS_HEADER = 'x-usernode-frontend-pass';
+const UPGRADE_REQUIRED = JSON.stringify({ error: { code: 'upgrade_required', message: 'This page is out of date. Reload it.' } });
 // A Wasm twin's request is held whole so it can be sent again: the largest.
 const WASM_MAX_BODY = 10 * 1024 * 1024;
 // A runner that has not accepted the connection by then is taken as gone,
@@ -246,6 +297,35 @@ function anonymousRead(req) {
   return true;
 }
 
+// A new-framework app's signed-in read from its own page (B7): the SDK reads
+// its live lists again after every change, which would otherwise be one
+// question to the platform per read. Its decision is kept for a few seconds
+// too, keyed by the credential it carried (the gate's cookies, the token
+// header, Authorization) and the kind of path. Only a GET or HEAD the app's
+// own page made (`Sec-Fetch-Site: same-origin`), never a page load, a
+// WebSocket, the sign-in callback or an address that carries a token, and
+// only an answer for such an app: a write is always asked, since the
+// platform refuses a cookie-only write from another origin, which a kept
+// allow would skip. Returns the credential's digest, or null.
+function personReadCredential(req) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return null;
+  if (String(req.headers['sec-fetch-site'] || '').toLowerCase() !== 'same-origin') return null;
+  if (offlineCache.isPageRequest(req) || String(req.headers['sec-fetch-dest'] || '').toLowerCase() === 'document') return null;
+  if (req.headers['sec-websocket-key'] || req.headers.upgrade) return null;
+  const url = String(req.url || '/');
+  if (url.startsWith('/__usernode_access') || /[?&]token=/.test(url)) return null;
+  const parts = String(req.headers.cookie || '').split(';').map((p) => p.trim())
+    .filter((p) => p && GATE_COOKIE_RE.test(p.split('=')[0].trim())).sort();
+  if (req.headers['x-usernode-token']) parts.push(`token ${req.headers['x-usernode-token']}`);
+  if (req.headers.authorization) parts.push(`authorization ${req.headers.authorization}`);
+  if (!parts.length) return null;
+  return crypto.createHash('sha256').update(parts.join('\n')).digest('hex');
+}
+
+function isNewFramework(decision) {
+  return decision.headers['x-usernode-framework'] === '2';
+}
+
 function createGate({
   platformUrl,
   upstreamDomain = '',
@@ -261,6 +341,13 @@ function createGate({
   decisionTimeoutMs = 10_000,
   retryWindowMs = 15_000,
   anonCacheMs = ANON_CACHE_MS,
+  // A new-framework app (see the header): the frontend server's URL, how
+  // long a signed-in read's decision is kept, and its services' waits.
+  frontendUrl = '',
+  personCacheMs = ANON_CACHE_MS,
+  newApiConnectMs = NEW_API_CONNECT_MS,
+  tablesAnswerMs = TABLES_ANSWER_MS,
+  liveAnswerMs = LIVE_ANSWER_MS,
   wakeWaitMs = 45_000,
   wakePollMs = 1000,
   activity = createActivity(),
@@ -277,7 +364,17 @@ function createGate({
   const upstreamAgent = new http.Agent({ keepAlive: true, maxSockets: 1024, timeout: upstreamIdleMs });
   const transport = platform.protocol === 'https:' ? https : http;
 
-  const anonDecisions = new Map(); // host -> { at, decision }
+  // A new-framework app's by host + kind of path -> { at, decision }: a
+  // decision for one kind (a file, a table call, /live, a function) is never
+  // used for another, since its answer carries only that kind's pass. An old
+  // app's by host alone, as before: its answer is the same for every path.
+  const anonDecisions = new Map();
+  // A new-framework app's signed-in reads: host + kind + credential -> { at, decision }.
+  const personDecisions = new Map();
+  const frontend = frontendUrl ? new URL(frontendUrl) : null;
+  const frontendTransport = frontend?.protocol === 'https:' ? https : http;
+  const frontendAgent = frontend ? new frontendTransport.Agent({ keepAlive: true, maxSockets: 256, timeout: upstreamIdleMs }) : null;
+  const fileLists = new Map(); // `${app}:${frontend hash}` -> Promise<Map(path -> entry)>
 
   const upstreamTarget = (name) => (resolveUpstream
     ? resolveUpstream(name)
@@ -353,6 +450,8 @@ function createGate({
   // a rolling restart's worth of time; an ANSWER is never retried.
   function askOnce(req) {
     const headers = cleanHeaders(req.headers);
+    // The platform reads none of these; a request's own copy is never passed on.
+    for (const name of NEW_APP_HEADERS) delete headers[name];
     delete headers['content-length'];
     delete headers.host;
     Object.assign(headers, {
@@ -393,12 +492,67 @@ function createGate({
   }
 
   async function askPlatform(req) {
+    return (await decide(req)).decision;
+  }
+
+  // The decision for a request, and whether it was a kept one. `fresh` asks
+  // the platform whatever is kept (a new-framework app's release may have
+  // moved since: see serveFile).
+  async function decide(req, { fresh = false } = {}) {
     const cacheable = anonymousRead(req);
     const host = String(req.headers.host || '').toLowerCase();
-    if (cacheable) {
-      const hit = anonDecisions.get(host);
-      if (hit && Date.now() - hit.at < anonCacheMs) return hit.decision;
+    const kind = framework2.kindOf(req.url);
+    const anonKey = `${host}\n${kind}`;
+    const credential = cacheable ? null : personReadCredential(req);
+    const personKey = credential ? `${host}\n${kind}\n${credential}` : null;
+    if (!fresh) {
+      // An old app's decision is kept by host, as it always was (it is the
+      // same for every path); a new app's by host and kind.
+      const hit = cacheable ? (anonDecisions.get(host) || anonDecisions.get(anonKey))
+        : personKey ? personDecisions.get(personKey) : null;
+      const ttl = cacheable ? anonCacheMs : personCacheMs;
+      // A new-framework app's page is always asked: a page loaded after its
+      // release moved must be the new release's.
+      if (hit && Date.now() - hit.at < ttl && !(isNewFramework(hit.decision) && offlineCache.isPageRequest(req))) {
+        return { decision: hit.decision, cached: true };
+      }
     }
+    const decision = await askFresh(req);
+    if (personKey && personCacheMs > 0 && isNewFramework(decision) && decision.status >= 200 && decision.status < 300
+      && !decision.headers['x-usernode-identity'] && !decision.headers['x-usernode-runtime-sleep']) {
+      if (personDecisions.size >= 5000) personDecisions.clear();
+      personDecisions.set(personKey, { at: Date.now(), decision });
+    }
+    // Only an allow, and never one that carries an identity.
+    if (cacheable && anonCacheMs > 0 && decision.status >= 200 && decision.status < 300
+      && !decision.headers['x-usernode-identity'] && !decision.headers['x-usernode-runtime-sleep']) {
+      if (anonDecisions.size >= 1000) anonDecisions.clear();
+      anonDecisions.set(isNewFramework(decision) ? anonKey : host, { at: Date.now(), decision });
+    }
+    return { decision, cached: false };
+  }
+
+  // Every decision this gate keeps for a host, dropped: a 426 says that
+  // host's release moved, so its next requests are asked again here.
+  // A new app's service answered 503: the kept decision it was sent with may
+  // name the release before the one now live (a column renamed or dropped
+  // as the pointer moved, B8), so the SDK's retry is decided afresh rather
+  // than sent with the same decision until it expires.
+  function forgetDecision(req) {
+    const host = String(req.headers.host || '').toLowerCase();
+    const kind = framework2.kindOf(req.url);
+    anonDecisions.delete(`${host}\n${kind}`);
+    const credential = personReadCredential(req);
+    if (credential) personDecisions.delete(`${host}\n${kind}\n${credential}`);
+  }
+
+  function forgetHost(host) {
+    for (const map of [anonDecisions, personDecisions]) {
+      for (const key of map.keys()) if (key === host || key.startsWith(`${host}\n`)) map.delete(key);
+    }
+  }
+
+  async function askFresh(req) {
     let decision = await askWithRetry(req);
     // Only repeat the body's access decision. The original request has not
     // reached the app, and is forwarded once, only after readiness. A client
@@ -408,12 +562,6 @@ function createGate({
       && Date.now() < wakeDeadline && !req.aborted && !req.socket?.destroyed) {
       await new Promise((resolve) => setTimeout(resolve, wakePollMs));
       decision = await askWithRetry(req);
-    }
-    // Only an allow, and never one that carries an identity.
-    if (cacheable && anonCacheMs > 0 && decision.status >= 200 && decision.status < 300
-      && !decision.headers['x-usernode-identity'] && !decision.headers['x-usernode-runtime-sleep']) {
-      if (anonDecisions.size >= 1000) anonDecisions.clear();
-      anonDecisions.set(host, { at: Date.now(), decision });
     }
     return decision;
   }
@@ -510,14 +658,15 @@ function createGate({
       res.writeHead(200, { 'content-type': 'text/plain' });
       return res.end('ok');
     }
-    let decision;
+    let decided;
     try {
-      decision = await askPlatform(req);
+      decided = await decide(req);
     } catch (err) {
       log.error?.('[app-gate] platform unreachable', err.message);
       res.writeHead(503, { 'content-type': 'text/plain; charset=utf-8', 'retry-after': '5' });
       return res.end('Homeroom is updating. Try again in a moment.');
     }
+    const { decision } = decided;
     if (decision.status < 200 || decision.status >= 300) {
       if (decision.status === 503 && decision.headers['x-usernode-runtime-sleep'] === 'waking'
         && (req.method === 'GET' || req.method === 'HEAD')
@@ -528,6 +677,7 @@ function createGate({
       return relayRefusal(res, decision);
     }
     if (req.aborted || res.destroyed) return;
+    if (isNewFramework(decision)) return routeNewApp(req, res, decided);
 
     const upstream = String(decision.headers['x-usernode-upstream'] || '');
     if (!SERVICE_NAME_RE.test(upstream)) {
@@ -716,6 +866,299 @@ function createGate({
     return undefined;
   }
 
+  // ── An app made on the new framework (see the header) ──────────────────
+
+  function sendJson(res, status, body, extra = {}) {
+    const text = typeof body === 'string' ? body : JSON.stringify(body);
+    res.writeHead(status, {
+      'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store',
+      'content-length': String(Buffer.byteLength(text)), ...extra,
+    });
+    res.end(text);
+  }
+
+  function sendText(res, status, text, extra = {}) {
+    res.writeHead(status, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', ...extra });
+    res.end(text);
+  }
+
+  // What a robot is told about an answer: an app host's rule for a file, and
+  // never a page for an API answer.
+  function withRobots(req, headers, api) {
+    const rule = searchRobots.appHostRobots({ host: req.headers.host, url: req.url }) || (api ? 'noindex' : null);
+    if (rule) headers['x-robots-tag'] = searchRobots.withRobots(headers['x-robots-tag'], rule);
+    return headers;
+  }
+
+  async function routeNewApp(req, res, { decision, cached }) {
+    const kind = framework2.kindOf(req.url);
+    // A decision is for the kind it names, and used for that kind only.
+    if (decision.headers['x-usernode-kind'] !== kind) {
+      log.warn?.('[app-gate] a new app\'s decision named another kind of path', kind, decision.headers['x-usernode-kind']);
+      return sendText(res, 502, '502 Bad Gateway');
+    }
+    if (framework2.tooOld(req.headers['x-usernode-api-version'], decision.headers['x-usernode-api-oldest'])) {
+      forgetHost(String(req.headers.host || '').toLowerCase());
+      return sendJson(res, 426, UPGRADE_REQUIRED);
+    }
+    if (kind === 'file') return serveFile(req, res, decision, cached);
+    const upstream = String(decision.headers['x-usernode-upstream'] || '');
+    if (!SERVICE_NAME_RE.test(upstream)) return sendText(res, 502, '502 Bad Gateway');
+    if (kind === 'live') return proxyLive(req, res, decision, upstream);
+    return proxyNewApi(req, res, decision, upstream, kind);
+  }
+
+  // A release's file list, by path, from the frontend server with the pass
+  // the platform signed for it: fetched once per app and frontend hash
+  // (lists never change), and read only for a request already allowed.
+  function fileList(pass) {
+    const claims = framework2.passClaims(pass);
+    const key = claims && Number.isSafeInteger(claims.app) && /^[0-9a-f]{64}$/.test(String(claims.rel || ''))
+      ? `${claims.app}:${claims.rel}` : null;
+    if (!key) return Promise.reject(new Error('the frontend pass names no release'));
+    const kept = fileLists.get(key);
+    if (kept) {
+      fileLists.delete(key);
+      fileLists.set(key, kept);
+      return kept;
+    }
+    const read = new Promise((resolve, reject) => {
+      const ask = frontendTransport.request({
+        protocol: frontend.protocol, hostname: frontend.hostname,
+        port: frontend.port || (frontend.protocol === 'https:' ? 443 : 80),
+        path: `${frontend.pathname.replace(/\/+$/, '')}/v1/list`, method: 'GET',
+        headers: { host: frontend.host, [FRONTEND_PASS_HEADER]: pass, accept: 'application/json' },
+        agent: frontendAgent, timeout: FRONTEND_TIMEOUT_MS,
+      }, (listRes) => {
+        const chunks = [];
+        listRes.on('data', (c) => chunks.push(c));
+        listRes.on('error', reject);
+        listRes.on('end', () => {
+          if (listRes.statusCode !== 200) return reject(new Error(`the frontend server answered ${listRes.statusCode} for a file list`));
+          try {
+            const list = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+            if (!list || !Array.isArray(list.files)) throw new Error('not a file list');
+            return resolve(new Map(list.files.map((f) => [String(f.path), f])));
+          } catch (err) { return reject(err); }
+        });
+      });
+      ask.on('timeout', () => ask.destroy(new Error('the frontend server did not answer in time')));
+      ask.on('error', reject);
+      ask.end();
+    });
+    read.catch(() => { if (fileLists.get(key) === read) fileLists.delete(key); });
+    fileLists.set(key, read);
+    while (fileLists.size > FILE_LISTS_MAX) fileLists.delete(fileLists.keys().next().value);
+    return read;
+  }
+
+  // One file of the release, from the frontend server. Its caching and
+  // robots headers are an app host's (offline-cache.js, search-robots.js),
+  // and the page goes out as stored: its files' names are content-hashed
+  // already, so it is not rewritten (sendVersionedPage).
+  async function serveFile(req, res, decision, cached) {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return sendText(res, 405, 'Method Not Allowed', { allow: 'GET, HEAD' });
+    if (!frontend) {
+      log.error?.('[app-gate] GATE_FRONTEND_URL is not set; a new app\'s files cannot be served');
+      return sendText(res, 503, 'This app is not available here.', { 'retry-after': '30' });
+    }
+    const pass = String(decision.headers['x-usernode-pass'] || '');
+    let list;
+    try {
+      list = await fileList(pass);
+    } catch (err) {
+      log.warn?.('[app-gate] file list unavailable', err.message);
+      if (res.headersSent) { res.destroy(); return undefined; }
+      return unavailable(req, res);
+    }
+    if (req.aborted || res.destroyed) return undefined;
+    const path = frontendPath(framework2.pathOf(req.url));
+    let entry = path ? list.get(path) : null;
+    if (!entry && cached) {
+      // A kept decision may name the release before the one now live (a new
+      // page asking for its new files): ask again, once, before a 404.
+      let fresh;
+      try { fresh = await decide(req, { fresh: true }); } catch {
+        return sendText(res, 503, 'Homeroom is updating. Try again in a moment.', { 'retry-after': '5' });
+      }
+      if (fresh.decision.status < 200 || fresh.decision.status >= 300) return relayRefusal(res, fresh.decision);
+      if (!isNewFramework(fresh.decision)) return sendText(res, 502, '502 Bad Gateway');
+      return routeNewApp(req, res, { decision: fresh.decision, cached: false });
+    }
+    if (!entry && decision.headers['x-usernode-spa'] === '1' && offlineCache.isPageRequest(req)) entry = list.get('index.html');
+    if (!entry) return sendText(res, 404, 'Not found', withRobots(req, {}, false));
+
+    const headers = { host: frontend.host, [FRONTEND_PASS_HEADER]: pass, 'x-forwarded-for': forwardedFor(req) };
+    if (req.headers['if-none-match']) headers['if-none-match'] = String(req.headers['if-none-match']);
+    const filePath = String(entry.path).split('/').map(encodeURIComponent).join('/');
+    const sent = frontendTransport.request({
+      protocol: frontend.protocol, hostname: frontend.hostname,
+      port: frontend.port || (frontend.protocol === 'https:' ? 443 : 80),
+      path: `${frontend.pathname.replace(/\/+$/, '')}/v1/files/${filePath}`, method: req.method,
+      headers, agent: frontendAgent, timeout: FRONTEND_TIMEOUT_MS,
+    }, (upRes) => {
+      sent.setTimeout(0);
+      const out = cleanHeaders(upRes.headers);
+      if (decision.headers[offlineCache.DECISION_HEADER] === offlineCache.DECISION_APP) {
+        const cc = offlineCache.appCacheControl({
+          method: req.method, url: req.url, status: upRes.statusCode,
+          cacheControl: out['cache-control'], setCookie: out['set-cookie'],
+        });
+        if (cc) {
+          out['cache-control'] = cc;
+          delete out.expires;
+          delete out.pragma;
+        }
+      }
+      res.writeHead(upRes.statusCode || 502, withRobots(req, out, false));
+      upRes.pipe(res);
+    });
+    sent.on('timeout', () => sent.destroy(new Error('the frontend server did not answer in time')));
+    sent.on('error', (err) => {
+      log.warn?.('[app-gate] frontend server failed', err.code || err.message);
+      if (res.headersSent) { res.destroy(); return; }
+      unavailable(req, res);
+    });
+    req.on('aborted', () => sent.destroy());
+    sent.end();
+    return undefined;
+  }
+
+  // What a new app's service receives: the request's own headers, without
+  // anything only the platform sets and without any credential (cookies,
+  // the frame's token, Authorization): the person is in the pass.
+  function newApiHeaders(req, pass) {
+    const headers = cleanHeaders(req.headers);
+    for (const name of NEW_APP_HEADERS) delete headers[name];
+    delete headers.cookie;
+    delete headers['x-usernode-token'];
+    delete headers.authorization;
+    headers['x-forwarded-for'] = forwardedFor(req);
+    headers['x-forwarded-proto'] = String(req.headers['x-forwarded-proto'] || 'https');
+    headers['x-forwarded-host'] = String(req.headers.host || '');
+    headers['x-usernode-pass'] = pass;
+    return headers;
+  }
+
+  // A table call or a function call (B5): held whole within B2's limits,
+  // named when it writes, and sent once more, on a new connection (to
+  // another runner, for a function), when the service fails before it
+  // answers. A repeated write answers what the first one committed.
+  function proxyNewApi(req, res, decision, upstream, kind) {
+    const limit = framework2.BODY_LIMITS[kind];
+    const chunks = [];
+    let size = 0;
+    req.on('data', (c) => {
+      if (size > limit) return;
+      size += c.length;
+      if (size <= limit) { chunks.push(c); return; }
+      // Over the limit: answered at once, and the rest is read and dropped.
+      chunks.length = 0;
+      sendJson(res, 413, { error: { code: 'too_large', message: 'This request is too large.' } }, { connection: 'close' });
+    });
+    req.on('error', () => res.destroy());
+    const onEnd = () => {
+      if (size > limit) return undefined;
+      const body = Buffer.concat(chunks);
+      const pass = String(decision.headers['x-usernode-pass'] || '');
+      const headers = newApiHeaders(req, pass);
+      if (framework2.isWrite(req.method)) {
+        headers['x-usernode-op'] = framework2.operationId({
+          app: framework2.passClaims(pass)?.app, op: req.headers['x-homeroom-op'], method: req.method, path: req.url, body,
+        });
+      }
+      headers['content-length'] = String(body.length);
+      const service = upstreamTarget(upstream);
+      const key = routeKey(pass, String(req.headers.host || '').toLowerCase().replace(/:\d+$/, ''));
+      const answerMs = kind === 'fn' ? wasmAnswerMs : tablesAnswerMs;
+      const connectMs = kind === 'fn' ? wasmConnectMs : newApiConnectMs;
+      const send = async (attempt, avoid) => {
+        // A function goes to its app's runner, chosen as a twin's request is;
+        // a table call to the table service's address.
+        const addr = kind === 'fn' ? await pickRunner(upstream, avoid, key).catch(() => null) : null;
+        const target = addr ? { host: addr, port: service.port } : service;
+        const sendHeaders = attempt === 1 ? headers : { ...headers, 'x-usernode-resend': '1' };
+        const proxied = http.request({
+          hostname: target.host, port: target.port, path: req.url, method: req.method, headers: sendHeaders,
+          agent: attempt === 1 ? upstreamAgent : false,
+        }, (upRes) => {
+          clearTimeout(connectTimer);
+          clearTimeout(answerTimer);
+          if (upRes.statusCode === 503) forgetDecision(req);
+          res.writeHead(upRes.statusCode || 502, withRobots(req, cleanHeaders(upRes.headers), true));
+          upRes.pipe(res);
+        });
+        let connected = false;
+        proxied.on('socket', (socket) => {
+          if (!socket.connecting) connected = true;
+          else socket.once('connect', () => { connected = true; });
+        });
+        const connectTimer = setTimeout(() => {
+          if (!connected) proxied.destroy(new Error('the service did not accept the connection in time'));
+        }, connectMs);
+        const answerTimer = setTimeout(() => proxied.destroy(new Error('the service did not begin its answer in time')), answerMs);
+        proxied.on('error', (err) => {
+          clearTimeout(connectTimer);
+          clearTimeout(answerTimer);
+          if (res.headersSent) { res.destroy(); return; }
+          if (addr) {
+            passedOver.set(addr, Date.now() + WASM_PASS_OVER_MS);
+            recheckRunners(upstream);
+          }
+          if (attempt === 1 && !req.aborted) {
+            log.warn?.('[app-gate] a new app\'s service failed before answering; sending once more', upstream, addr || '', err.code || err.message);
+            send(2, addr);
+            return;
+          }
+          log.warn?.('[app-gate] upstream failed', upstream, err.code || err.message);
+          sendJson(res, 503, { error: { code: 'unavailable', message: 'Try again in a moment.' } }, { 'retry-after': '5' });
+        });
+        proxied.end(body);
+      };
+      send(1, null);
+      return undefined;
+    };
+    req.on('end', onEnd);
+    return undefined;
+  }
+
+  // The live-update stream (B7): one long request to the table service on a
+  // connection of its own (`agent: false`), never from the shared pool,
+  // whose sockets every other request waits on. Not sent twice: the SDK
+  // opens it again, and reads its lists again when it does.
+  function proxyLive(req, res, decision, upstream) {
+    if (req.method !== 'GET') return sendText(res, 405, 'Method Not Allowed', { allow: 'GET' });
+    const target = upstreamTarget(upstream);
+    const headers = newApiHeaders(req, String(decision.headers['x-usernode-pass'] || ''));
+    const proxied = http.request({
+      hostname: target.host, port: target.port, path: req.url, method: 'GET', headers, agent: false,
+    }, (upRes) => {
+      clearTimeout(connectTimer);
+      clearTimeout(answerTimer);
+      res.writeHead(upRes.statusCode || 502, withRobots(req, cleanHeaders(upRes.headers), true));
+      upRes.pipe(res);
+    });
+    let connected = false;
+    proxied.on('socket', (socket) => {
+      if (!socket.connecting) connected = true;
+      else socket.once('connect', () => { connected = true; });
+    });
+    const connectTimer = setTimeout(() => {
+      if (!connected) proxied.destroy(new Error('the table service did not accept the stream in time'));
+    }, newApiConnectMs);
+    const answerTimer = setTimeout(() => proxied.destroy(new Error('the table service did not begin the stream in time')), liveAnswerMs);
+    proxied.on('error', (err) => {
+      clearTimeout(connectTimer);
+      clearTimeout(answerTimer);
+      if (res.headersSent) { res.destroy(); return; }
+      log.warn?.('[app-gate] live stream failed', upstream, err.code || err.message);
+      sendJson(res, 503, { error: { code: 'unavailable', message: 'Try again in a moment.' } }, { 'retry-after': '3' });
+    });
+    res.on('close', () => proxied.destroy());
+    proxied.end();
+    return undefined;
+  }
+
   function writeRefusalToSocket(socket, decision) {
     const lines = [`HTTP/1.1 ${decision.status} ${http.STATUS_CODES[decision.status] || 'Error'}`];
     for (const name of RELAYED) {
@@ -748,6 +1191,12 @@ function createGate({
       return;
     }
     if (socket.destroyed) return;
+    // A new-framework app has no WebSocket (its updates are /live); the
+    // platform refuses one, and an answer that says otherwise is not used.
+    if (isNewFramework(decision)) {
+      socket.end('HTTP/1.1 404 Not Found\r\nconnection: close\r\ncontent-length: 0\r\n\r\n');
+      return;
+    }
     const upstream = String(decision.headers['x-usernode-upstream'] || '');
     if (!SERVICE_NAME_RE.test(upstream)) {
       socket.end('HTTP/1.1 502 Bad Gateway\r\nconnection: close\r\ncontent-length: 0\r\n\r\n');
@@ -823,6 +1272,7 @@ function start() {
     platformUrl: process.env.GATE_PLATFORM_URL,
     upstreamDomain: process.env.GATE_UPSTREAM_DOMAIN || '',
     upstreamPort: Number(process.env.GATE_UPSTREAM_PORT || 3000),
+    frontendUrl: process.env.GATE_FRONTEND_URL || '',
   });
   const port = Number(process.env.PORT || 3000);
   server.listen(port, () => console.log(`app gate listening on :${port}`));

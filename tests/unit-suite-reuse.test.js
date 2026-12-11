@@ -105,6 +105,8 @@ test('the job definition covers what the platform wraps around the tests, and ea
   assert.deepEqual(def.env, { CI: 'true', NODE_ENV: 'test', npm_config_update_notifier: 'false' });
   const base = reuse.jobHashOf(def);
   assert.equal(unitSuite.jobHash(), base);
+  assert.notEqual(unitSuite.jobHash(2), base);
+  assert.equal(unitSuite.jobDefinition(2).shards, 1);
   const changes = {
     script: 'x'.repeat(64), shards: def.shards + 1, cpus: '4', memory: '2g', shardCpuRequest: '1000m',
     shardMemory: '4g', timeoutMs: def.timeoutMs + 1, env: { ...def.env, NODE_OPTIONS: '--max-old-space-size=1' }, v: 2,

@@ -274,13 +274,13 @@ test('the Wasm images pass the release image check: no Node probe, patched base,
   // the Debian base carried a fixed high finding, and the SBOM scanned empty.
   const fs = require('node:fs');
   const check = fs.readFileSync(require.resolve('../scripts/check-image-security.sh'), 'utf8');
-  const wasmCase = /\n\s+wasm-runner\|wasm-data\)\n([\s\S]*?);;/.exec(check);
-  assert.ok(wasmCase, 'the check has its own case for the two Wasm images');
+  const wasmCase = /\n\s+wasm-runner\|wasm-data\|wasm-tables\)\n([\s\S]*?);;/.exec(check);
+  assert.ok(wasmCase, 'the check has its own case for the Wasm images');
   assert.doesNotMatch(wasmCase[1], /--entrypoint node/, 'and runs no Node in them');
   assert.match(wasmCase[1], /docker pull --quiet "\$image"/, 'but still pulls the image for the full-image scan');
   // A pull request's image is built here under a local tag, which no registry holds (#7297's first run).
   assert.match(wasmCase[1], /! docker image inspect "\$image"/, 'only when it is not already here');
-  for (const name of ['data', 'runner']) {
+  for (const name of ['data', 'runner', 'tables']) {
     const file = fs.readFileSync(require.resolve(`../runtime/wasm/Dockerfile.${name}`), 'utf8');
     assert.match(file, /cargo auditable build --release --locked/, `${name}: the crates are embedded for the SBOM`);
     assert.match(file, /apt-get upgrade -y --no-install-recommends/, `${name}: the base's packages are upgraded`);

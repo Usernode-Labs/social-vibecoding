@@ -1,0 +1,8 @@
+{
+  "singleQuote": true,
+  "semi": true,
+  "ignorePatterns": [
+    "src/routeTree.gen.ts",
+    "package-lock.json"
+  ]
+}

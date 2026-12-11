@@ -11,9 +11,11 @@ side. An admin can also serve an app's production from the same runners, one
 app at a time, beside its sleeping container: see "Production".
 
 ```
-common/   the pass, the twin database's name and password, frames, log lines (Rust)
+common/   the pass, the twin database's name and password, frames, log lines,
+          the replica ranking (Rust)
 runner/   the runner (Rust, Wasmtime 51)
-dsvc/     the data service (Rust, tokio-postgres)
+dsvc/     the data service (Rust, tokio-postgres, pg_query)
+tables/   the table service: new-framework apps' tables and live streams (Rust)
 guest/    the guest runtime and the adapters bundled into every module (JavaScript)
 test/     e2e.sh (Docker end to end) and its helpers
 Dockerfile.runner, Dockerfile.data
@@ -94,13 +96,45 @@ signed by the platform with `WASM_PASS_KEY` (PKCS#8), checked with
   `WASM_PROD_PASS_KEY` instead, with `ses` 0 and `db` the app's own
   production database. Only production's own runners take one.
 
+### New-framework passes
+
+The same pass, still version 1, carries the new framework's scopes (step 2
+build contract, section 2) and three optional fields:
+
+```json
+{ "v": 1, "app": 123, "ses": 0, "db": "app_slug_staging_s456_ab12cd_w", "user": 42,
+  "username": "jo", "role": "member", "decl": "<sha256 hex of the declarations>",
+  "scope": "tables", "exp": 1795800000 }
+```
+
+| scope | what it is for | `mod` | `decl` | `role` | lifetime signed |
+|---|---|---|---|---|---|
+| `req`, `setup` | an old app's twin or switched production app, unchanged | required | | | 300 s |
+| `tables` | one table read or write, from the table service | absent | required | required | 60 s |
+| `fn` | a function's statements, from the runner | required | required | required | 300 s |
+| `watch` | a page's live stream | absent | | required | 1,800 s |
+| `erase` | erasing a person's rows, from the platform | absent | | | 300 s |
+| `migrate` | a release's data migrations, from the platform | absent | required | | 600 s |
+
+- `role` is `guest`, `signed_in`, `member` or `admin`; when it is present,
+  `user` is null exactly when it is `guest`. `username` (at most 128 bytes)
+  needs a user. `decl` is lowercase SHA-256 hex.
+- `common`'s `verify` refuses a pass that breaks any of these. An old pass
+  reads and signs as before: an absent field is not written.
+- Who takes which: the runner `req`, `setup`, `fn`; the table service
+  `tables` and `watch`; the data service's frame port `req`, `setup`,
+  `tables`, `fn`, `erase`, `migrate`, and its watch port `watch` and `fn`.
+
 ## Runner (`runner/`, port 3000)
 
 - `GET /health` without a pass: 200 `{ok, engine, runtime, modules, module_bytes,
-  failures, apps, spares, requests, locked_down, warm, warm_busy, warm_mb, streams}`
+  failures, apps, spares, requests, locked_down, warm, warm_busy, warm_mb, streams,
+  calls_in_flight, watched}`
   (`runtime`: the runtime id, see "What a module is"; `failures`: module
   failures remembered; `apps`: app processes; `requests`: in flight; `warm_mb`: the warm
-  instances' memory; `streams`: event streams kept open), 503 until an app process has started
+  instances' memory; `streams`: event streams kept open; `calls_in_flight`:
+  function calls with an operation ID running here; `watched`: new-framework
+  databases whose signals this runner listens to, see "Functions"), 503 until an app process has started
   and locked itself down (the first spare at boot); with a pass it is the
   app's own `/health`.
 - Any other request with `x-usernode-pass`: the app's request. Also read:
@@ -116,6 +150,9 @@ signed by the platform with `WASM_PASS_KEY` (PKCS#8), checked with
   `WASM_REQUEST_TIMEOUT_MS`. No room for the app now: 503 with
   `retry-after: 1` (the app has `WASM_APP_MAX_REQUESTS` requests here
   already, or `WASM_APPS_MAX` other apps are busy).
+- `POST /_homeroom/v1/f/<name>` with an `fn` pass: a new-framework app's
+  function (see "Functions"). The same path with a `req` pass is an old
+  app's own route, as before.
 - `POST /_wasm/build`, `authorization: Bearer <WASM_RUNNER_TOKEN>` (else 401),
   body a gzip tar of the commit's tree (at most 20 MB, else 413; one wrapping
   top directory is unwrapped; only regular files are unpacked: links,
@@ -139,7 +176,8 @@ signed by the platform with `WASM_PASS_KEY` (PKCS#8), checked with
   `built` with `x-wasm-stylesheet-ms`, or `none; <why>` or
   `failed; <why>`, the module then built without one), or 422
   `{"error": "<reason>"}` (an npm package or Node module the adapters do
-  not cover, by name; a syntax error).
+  not cover, by name; a syntax error). With `x-wasm-framework: 2` it builds
+  a new-framework app's functions instead (see "Functions").
 - **The build runs no project code natively.** The one piece of project
   code it runs is the Tailwind config, and that only inside Wasm, in an app
   process of its own (see "The stylesheet"). Everything else is read:
@@ -333,6 +371,130 @@ shares a process, an address space or a thread with another's.
   (500 naming why); its next request gets a new process. Other apps do not
   notice.
 
+### Functions (the new framework)
+
+A new-framework app (`apps.framework = 2`) has no server: its backend is
+`functions/*.js`, each a function its declarations in `dapp.json` name
+(build contract, section 9; B5, B6, B7 of the design). The runner builds
+them into a module and runs one per call. `runner/src/functions.rs` holds
+the declarations, who may call and the input; `main.rs` (`build`,
+`function_call`) the two routes; `guest/functions.js` the module's side.
+
+**The build.** `POST /_wasm/build` with `x-wasm-framework: 2`,
+`x-wasm-declarations` (the release's normalized declarations, canonical
+JSON, base64url) and `x-wasm-declarations-sha256` (their hash, the
+release's `declarations_hash`): 400 when the JSON does not hash to it or
+is not declarations of version 1, or when a stylesheet is sent beside it.
+The tree's top-level `functions/*.js` (a name of a lowercase letter, then
+letters and digits, at most 64; `functions/_lib/` and other folders are shared code, never a
+function) are bundled with `guest/functions.js` through a generated entry,
+so the platform's part is never copied into an app. A refusal is 422
+with the reason as plain text, at most 600 characters (the platform shows
+it as the release's failure), naming each thing refused:
+a `server.js`; a function file without a declaration, or a declaration
+without a file; a `.mjs`, `.ts` or other file at the top of `functions/`;
+the project's own code importing anything but `homeroom/state` and its own
+files (express, pg, http, fs, Node's other modules, the old adapters); a
+package importing a Node module the pure adapters do not cover (`assert`,
+`buffer`, `crypto`, `events`, `os`, `path`, `process`, `querystring`,
+`string_decoder`, `timers`, `url`, `util` are covered; a package comes in
+the tree's `node_modules`). The module is answered with the same headers
+as a server's, without `x-wasm-stylesheet` (a functions module has none),
+and with `x-wasm-warning` when the reading below finds something (one
+line, at most 1,000 characters, warnings joined by ` | `); a warning never
+refuses the build. The platform records it with the release, as the
+release's event (`src/framework2/release.js`, `framework2_functions_warning`). The engine with Intl is taken only when the code names
+it, as for a server. Its meta carries `framework: 2`, which a module made
+again for another runtime keeps: a functions module carries no project
+files, only the inputs its bundle read (`usernode.inputs`), and the
+function files are listed again from those.
+
+**The reading** (`runner/analyzer/`, `WASM_ANALYZER`): acorn, bundled and
+compiled to Wasm when the image is built, run in an app process as the
+stylesheet guest is (10 s of CPU), never natively. It reads each function
+file and warns when one makes two or more writes outside `db.tx` (a
+`.query` whose text starts with INSERT, UPDATE, DELETE or MERGE, or a WITH
+that writes, not inside a callback given to `.tx`): each commits on its
+own, so a failure between them leaves half the change. Without the guest
+(or when it fails) the build answers without warnings and logs why.
+
+**A call.** `POST /_homeroom/v1/f/<name>` with an `fn` pass (it names the
+module, the declarations' hash in `decl`, and the caller's `role`), body
+the input as JSON, at most 1 MiB (413). In order:
+
+1. The declarations: `GET ${PLATFORM_INTERNAL_URL}/internal/declarations/<decl>`
+   with the runner token, checked against the hash and kept (512 at most;
+   an answer is never refetched). Unavailable: 502 or 503.
+2. Who may call: `members` functions take a member or an admin, `admin`
+   ones an admin. A guest is 401 `account_required` (as the table service
+   answers one), a signed-in non-member 403 `join_required`, a member
+   calling an admin function 403 `forbidden`.
+3. The input, by the declared types (`wasm_tables::values`, the table
+   service's own rules): a JSON object (empty body: `{}`), no undeclared
+   key, every required one present, each value its type (text up to its
+   `maxLength`, 10,000 by default; an int a whole number in range, and so
+   on). 400 `{error: {code: "bad_request", message, field}}` naming the
+   first field refused. The function gets the converted values.
+4. A repeat (`x-usernode-op`, the gate's operation ID): a call of the same
+   person and operation already running here is waited for and gets its
+   answer; one that finished before gets its kept answer without running
+   (the record `answer`); one that began writing and was cut off runs
+   again with its first attempt's time (the record `start`), its
+   statements answered from what the data service stored, and a statement
+   that differs from the first attempt's ends it with 409
+   `retry_diverged`, nothing more written. A repeat that writes nothing
+   where the first attempt wrote is not caught (nothing is compared).
+5. The run: the request frame's head carries `fn` (the name, the person,
+   the role, the call's time in milliseconds, and the person's identity
+   token when they sent one and it is theirs). `guest/functions.js` gives
+   the function `ctx`: `user`, `role`, `now` (a Date), `db.query`,
+   `db.tx(async (tx) => ...)` (one client: `begin`, then `commit` or
+   `rollback`, through the data service's `tx` frames; not nested),
+   `fail(status, code, message[, field])`, and `ai.messages(body)` where
+   the pass's env has `USERNODE_LLM_PROXY_URL` (production; never a
+   preview). The global `fetch` throws, saying why. The call is recorded as
+   started (`start`, with its time) before its first write: a statement
+   that is not a read, or `begin`.
+6. Outside calls: the only one a function may make is to the AI proxy's
+   `/v1/messages` at the env's address. Any other is refused
+   (`refused`), one without the address `no_ai`, and one while a
+   transaction is open `outside_call_in_tx` (the module refuses it too;
+   the runner refuses it whatever the module sends). That one call carries
+   the call's own `fn` pass as `x-usernode-pass`, added by the runner (any
+   header of that name the function set is dropped) and never followed
+   through a redirect: the proxy bills the person it names
+   (`src/middleware/app-llm-auth.js`), since a function's process holds
+   no user token and never sees its pass (the head carries none). No other
+   address, and no old app's `fetch`, is ever given a pass.
+7. The answer: the return value as JSON (200), or `{error: {code, message,
+   field?}}` with `fail`'s status; anything thrown is 500
+   `function_failed` (with the error's message outside production). A call
+   that began writing keeps its answer (`returned` or `failed`, never a
+   throw) as the record `answer`; the first one kept stands. Which of the
+   three it was is the guest's `x-homeroom-answer`, read from its reply
+   alone: a function's head carries no request header, so a browser's copy
+   is never read, and the header is never sent back (a function's answer
+   carries `content-type`, `cache-control` and `retry-after` only, and the
+   request path drops it from a guest's headers).
+
+Limits: a request's (`WASM_CPU_MS` 2 s, `WASM_MEMORY_MB` 64,
+`WASM_REQUEST_TIMEOUT_MS` 280 s, `WASM_APP_MAX_REQUESTS` 32 at once per
+app), and 1 MiB of input. Answers are `application/json`, `no-store`; a
+503 carries `retry-after`. `x-usernode-test: kill-after-commit` (test
+hooks) ends the process after a transaction's COMMIT or a write outside
+one, as for a server.
+
+**State (B7).** A function's `homeroom/state` is the app's, as for a
+server (see "App state between requests"). A call that wrote drops the
+app's `'clear'` entries at once; a write made elsewhere (another runner,
+the table service) reaches this runner as the data service's signal. While
+the app holds `'clear'` entries, the runner subscribes to its database on
+every data-service replica's watch port (`WASM_DATA_WATCH_PORT`, at the
+data address's name) with the newest `fn` pass it was given, and drops
+them on each signal, when a connection is made again (what happened
+meanwhile is unknown) and when the subscription's pass runs out with no
+newer one (`runner/src/watch.rs`).
+
 ### Env
 
 | Variable | Default | |
@@ -372,6 +534,9 @@ shares a process, an address space or a thread with another's.
 | `WASM_FETCH_EXTRA_CA` | none | a PEM bundle apps' outside calls trust besides the usual roots (tests only: stand-in providers) |
 | `WASM_PLATFORM_URL` | none | production's runners only (a previews' runner refuses to start with it): the platform's in-network base URL, whose addresses for apps an app may call (see "Production") |
 | `WASM_APP_ENV` | `staging` | the app's `USERNODE_ENV` |
+| `PLATFORM_INTERNAL_URL` | the platform `WASM_MODULE_URL` names | the platform's in-network base URL, where a function call's declarations are read (`/internal/declarations/<hash>`, with the runner token). Unset, it is `WASM_MODULE_URL` less `/internal/wasm/modules`, so the platform's runners need no new setting; with neither, every function call answers 502 |
+| `WASM_DATA_WATCH_PORT` | 3001 | the data service's watch port (its `DSVC_WATCH_PORT`), on the data address's name (see "Functions", State) |
+| `WASM_ANALYZER` | the image's `/opt/wasm/analyzer.wasm` | the functions build's reading (see "Functions"); empty: no warnings |
 | `WASM_TEST_HOOKS` | 0 | |
 | `WASM_TEST_TWO_INSTANCES` | 0 | 1, with `WASM_TEST_HOOKS=1` on a previews' runner: requests one at a time alternate between two warm instances of their app (see "Guards" under "App state between requests") |
 | `WASM_WARM` | 200 | warm instances (the default), each recycled after N requests; 0: a fresh instance per request (see "Warm instances") |
@@ -913,11 +1078,147 @@ Env: `PORT` (3000), `WASM_PASS_PUBKEY`, `WASM_DB_SECRET`, `WASM_PG_HOST`
 database, 4; the platform sets 8), `LOGINS` (logins at once, 4),
 `IDLE_MS` (5000), `WORKERS`, `WASM_STATEMENT_TIMEOUT_MS` (30000),
 `WASM_IDLE_TX_TIMEOUT_MS` (15000: Postgres ends a transaction left idle
-longer). No TLS to Postgres.
+longer), `DSVC_WATCH_PORT` (3001, the new framework's change signals). No
+TLS to Postgres.
 
 Password of a twin database's owner login (`<db>_owner`):
 `hex(HMAC-SHA256(WASM_DB_SECRET, db))`, the secret's bytes as the key, set
 by the platform when it clones the database.
+
+### The new framework
+
+A database the platform made for the new framework (step 2 build contract,
+section 4; B3 of the backend design) is reached only with the new scopes,
+and an old twin or a switched production app only with `req` and `setup`,
+as before: `dsvc/test/pg-check.sh` compares an old twin's answers with the
+base commit's data service, byte for byte.
+
+**Login.** `<db>_wasm`, the database's only login, with the password
+derived as above, in both modes, started with `-c role=<db>_fn`: every
+statement runs as `<db>_fn`, except under the tables sequence, which steps
+down to `<db>_tbl`, and under `migrate`, which runs as `<db>_mig`. The login
+is a member of those three roles to set them, not to inherit them.
+`<db>_owner` is NOLOGIN there; the service never logs in as it.
+Pools are kept per database and per framework, so an old pass never gets a
+`<db>_fn` connection. Once a replica has served a database one way, a pass
+of the other kind is refused (`code: "pass"`); before that, the wrong login
+is refused by Postgres itself.
+
+**The revoke check.** Before a new connection serves anything, the service
+asks Postgres whether `<db>_tbl`, `<db>_fn` or `<db>_mig` may still execute
+`set_config`, `setseed`, any overload of `pg_advisory_lock`,
+`pg_advisory_lock_shared`, `pg_try_advisory_lock` or
+`pg_try_advisory_lock_shared`, any `lo_*`, `loread` or `lowrite`, or UPDATE
+`pg_catalog.pg_settings` (`pool.rs` `REVOKE_CHECK`). If one is granted the
+connection is closed and the frame answered `<db> is not served: N still
+granted (…)`, logged as `database refused: a revoke is missing` and counted
+in `revokes_missing`. A database without one of the three roles is refused
+too. The transaction-level advisory locks stay granted: the tables sequence
+takes one. The platform's revokes must cover exactly this list.
+
+**The statement check** (`check.rs`, Postgres's own parser through
+`pg_query`) runs under `tables`, `fn`, `erase` and `migrate` before
+Postgres sees anything: exactly one statement, which is a SELECT with no
+INTO anywhere in it, an INSERT, an UPDATE, a DELETE, or under `fn` a MERGE.
+Anything else (SET, RESET, BEGIN, COMMIT, savepoints, DDL, DO, CALL, COPY,
+LISTEN, PREPARE, DECLARE, EXPLAIN, LOCK, SHOW, two statements, …) is
+answered `{"e": "statement refused: …", "code": "refused"}`, counted in
+`checks_refused`. The simple query that runs an old twin's several
+statements is never reached. Verdicts are cached by text (4,096 entries).
+
+**Frames by scope:**
+
+- `tables`: `{pass, r, s, p, op?, ro}`, one statement the table service
+  built; no batch, client or transaction. A read (`ro: true`) is one SELECT
+  with no `op`: `BEGIN READ ONLY`, the settings, the statement and `COMMIT`,
+  pipelined. A write is one INSERT, UPDATE or DELETE with its `op`, in B3's
+  sequence: `BEGIN`; `pg_advisory_xact_lock(hashtextextended(key, 0))`,
+  where the key is `sha256(user ":" op)` (user empty for a guest); the key
+  looked up in `_ops`, and if it is there `ROLLBACK` and the stored answer;
+  `SET LOCAL homeroom."user"` (`''` for a guest), `SET LOCAL homeroom.role`,
+  `SET LOCAL ROLE <db>_tbl`; the statement; back to `<db>_fn` and the result
+  stored with `user_id` and `stmt` (the statement's SHA-256); `COMMIT`. Two
+  repeats of one write at once queue on the lock: one runs, the other gets
+  its stored answer.
+- `fn`: today's statement, batch and client frames, as `<db>_fn`, every
+  statement checked (a batch item by item: a refused item is answered in
+  its place). `op` and `seq` as today, stored under `sha256(user ":" op)`
+  with `user_id` and `stmt`; a repeat whose statement differs from the
+  stored one is answered `code: "retry_diverged"`. Since a BEGIN statement
+  is refused, a client's transaction is opened and ended by frames:
+  `{pass, r, c, tx: "begin" | "commit" | "rollback"}`, answered with `cmd`
+  `BEGIN`, `COMMIT` or `ROLLBACK`. Every transaction a function opens
+  carries the person's settings, as `tables` sets them (`SET LOCAL
+  homeroom."user"`, `''` for a guest, and `SET LOCAL homeroom.role`, from
+  the pass's own claims; the role stays `<db>_fn`): a client's `begin`, a
+  statement with an `op`, and a statement sent outside a transaction, which
+  runs in one of its own (`BEGIN` and the settings, the statement and
+  `COMMIT` in one flight, under the 30 s statement limit as before; a
+  batch's plain reads each so, in order, so a read that fails ends only its
+  own). A row a function inserts thus gets the caller as `owner_id`
+  through the column's default (NULL for a guest), unless the function
+  sets it. Being LOCAL, the settings end with their transaction: nothing is
+  left on a connection for the next request. The function host's records, kept in
+  `_ops` at seq −1 and −2 under the same key: `{pass, r, op, rec: "get"}`
+  answers `{"start": …, "answer": …}` (null when not kept); `{…, rec:
+  "start" | "answer", v}` keeps `v` unless one is kept already and answers
+  `{"v": <the kept one>}`.
+- `erase`: statement and client frames (no batch, no `op`), as `<db>_fn`,
+  every statement checked (no MERGE). The platform sends B10's statements
+  in one client, between `tx: "begin"` and `tx: "commit"`, under the
+  `migrate` scope's timers (below). A statement sent outside a client runs
+  in a transaction of its own, so the same limits apply to it.
+- `migrate`: `{pass, r, s, p, seq}`, one statement a frame, run as
+  `<db>_mig` (`SET LOCAL ROLE`, after `BEGIN`), committed on its own with a
+  `statement_timeout` of 300 s and recorded in `_homeroom_schema` as
+  `(kind 'migrate', decl, seq, stmt)` in the same transaction. `<db>_mig`
+  holds what `<db>_fn` holds, plus SELECT and INSERT on `_homeroom_schema`;
+  `<db>_fn` has no grant on it, so a function can neither read a record
+  nor forge one that would make a later run skip a statement. Asked again for a `(decl, seq)` already recorded, it answers
+  `{…, "done": true}` without running it, or `retry_diverged` when the
+  statement differs: a release that failed halfway resumes where it stopped.
+
+**`_ops`.** The platform makes it (contract section 4); the service never
+creates or marks it on a new-framework database. Rows older than an hour
+are deleted at most once an hour per database, on a connection of its own,
+when a write is stored.
+
+**Timers.** The service cuts each statement at 30 s, besides Postgres's
+own `statement_timeout`. A client's transaction is ended 10 s after its
+BEGIN, idle or mid-statement: the statement is cancelled, the connection
+dropped (Postgres rolls back), and the client's next frame answered
+`code: "tx_timeout"`; the frame after it opens a new client. Under
+`migrate` and `erase` a statement may run 5 minutes (the service raises
+`statement_timeout` inside the transaction), and an erasure's transaction
+is ended 5 minutes after its BEGIN instead of 10 s; a migration's
+transaction is one statement and its record. Postgres still ends a
+transaction left idle for 15 s (`WASM_IDLE_TX_TIMEOUT_MS`), so the
+platform sends an erasure's statements without pauses. Clients holding a transaction take at most
+`PER_APP − 2` of a database's connections (at least one); one more waits up
+to 10 s and is then refused, so table reads and single statements keep
+theirs.
+
+**Change signals.** After a COMMIT whose statements changed an app table's
+rows (an INSERT, UPDATE, DELETE or MERGE with a row count above 0 on a
+table whose name does not start with `_`; a writing WITH always counts),
+the replica signals the database on its watch port, once for the commit.
+Writes to `_ops` and `_homeroom_*`, a stored answer and a rollback never
+signal. A database's signals come only from the replica that holds it, the
+one the ranking in `common` (`rank`) picks.
+
+**Watch port** (`DSVC_WATCH_PORT`, 3001), same framing:
+
+- `{pass, sub: "<db>"}`, scope `watch` or `fn` naming that database:
+  answered `{"sub": db, "exp": …}`, or `{"sub": db, "e": …, "code":
+  "pass"}`. `{unsub: db}`: answered `{"unsub": db}`.
+- Then `{"db": db}` after each commit that changed its rows, and
+  `{"unsub": db, "e": "pass expired", "code": "pass"}` when the pass that
+  subscribed expires: subscribe again with a fresh one.
+
+Error codes besides SQLSTATEs and `pass`: `refused`, `retry_diverged`,
+`tx_timeout`. `{ctl: "stats"}` adds `checks_refused`, `tx_cut`,
+`revokes_missing`, `signals`, `watch_subscriptions` and
+`watch_connections`.
 
 ## Production
 
@@ -1052,12 +1353,16 @@ engines built from `plugin/` with WASI SDK 24.0 and their preludes from
 guest, the stylesheet
 guest built from `stylesheet/` with its packages pinned by
 `stylesheet/package-lock.json`) and `Dockerfile.data` (the data
-service), both with build context `runtime/wasm`, no build target. Javy
+service; its build stage installs `libclang-dev`, which `pg_query`'s
+bindgen needs), both with build context `runtime/wasm`, no build target. Javy
 9.1.0 is in the `tools` stage only: it makes the engines ready
 (`javy init-plugin`) and compiles the stylesheet guest, and the runner
 image takes their output and not Javy. Built by
 `.github/workflows/build-kubernetes-images.yml` as the `wasm-runner` and
-`wasm-data` components (linux/amd64; they build on arm64 too). Debian trixie
+`wasm-data` components (linux/amd64; they build on arm64 too). The runner image also carries
+`analyzer.wasm`, the functions build's reading: acorn, pinned by
+`runner/analyzer/package-lock.json`, bundled in a Node stage and compiled
+by Javy in the `tools` stage, as the stylesheet guest is. Debian trixie
 slim, base images pinned by digest, tool downloads by version and SHA-256.
 Both run as UID 1000 and listen on `PORT` (3000). Runner pods have no init
 container: work in an init container kills a Kata VM 45 s in (measured on
@@ -1104,7 +1409,40 @@ image.
   wrapper against Javy's own output (base and Intl), failure memory's
   times and bound, a module of this runtime used as it is, another's made
   again, a made module checked, a version 1 module made again, and a
-  check's queries refused.
+  check's queries refused. The new framework: the pass's new scopes and
+  fields and their rules, old passes unchanged; the replica ranking pinned
+  to the runner's; the statement check (what passes, a long list refused,
+  SELECT INTO anywhere, writes and writing WITHs found); logins, roles and
+  the revoke list; operations bound to the person; the watch port's
+  subscriptions, signals and expiry. Functions on the runner: names, the
+  declarations read (the grocery fixture), who may call, the input checks,
+  answers and their records, a repeat waiting for a call in flight, the
+  declarations fetched (refused, a wrong hash, a 404) and kept; the
+  build's function files and refusals; the watch (only an app with
+  `'clear'` entries, the newest pass, a signal, an expiry).
+- `runner/analyzer`: `node --test analyze.test.js` (writes inside and
+  outside `db.tx`, reads, a writing WITH).
+- `dsvc/test/pg-check.sh` (Docker, node and cargo; `PG_VERSIONS`,
+  `TOOLCHAIN=+1.97.1`): the data service against `postgres:17` and
+  `postgres:18` (`max_locks_per_transaction` 1024), on a new-framework
+  database made by hand as the platform makes one (roles, tables with
+  policies, the revokes as the superuser): the tables sequence as a member,
+  a guest, a row's owner and an admin; the statement check's refusals; SET
+  ROLE through `set_config`, `pg_settings` and `query_to_xml`, session
+  advisory locks, large objects and `setseed` refused; a missing revoke
+  refuses the database; two repeats of one write at once give one row and
+  one answer (without the lock, one of them fails on the unique rule);
+  `retry_diverged` and the
+  records; a function's transactions carrying the caller (`owner_id` by
+  default or set by the function, a guest's NULL, a failed batch read
+  ending only its own) and nothing left on a connection afterwards; the
+  10 s cut, idle and mid-statement; the pinned share; signals
+  only for changing commits; erase, past 10 s and under 5-minute limits;
+  migrate as `<db>_mig`, resumed, its records closed to functions; a
+  revoke missing for `<db>_mig` alone, and a database without that role,
+  refused; production mode's login. It also builds the base commit's data service (`BASE`, `WORK`
+  keeps it) and checks that an old twin's answers are the same, byte for
+  byte.
 - `test/e2e.sh` (Docker and node on the host; `SKIP_BUILD=1` reuses the
   images, `KEEP=1` leaves them up): Postgres 17, the data service, three
   runners, a stand-in module endpoint (`test/module-server.js`: it serves
@@ -1154,6 +1492,23 @@ image.
   it (runner C runs with that token), takes C's answers: started (the app
   id it sends reaching the app), inconclusive with its reason, refused, a
   module for another runtime refused, and a version 1 module made again.
+  Then a framework-2 project (`test/functions-e2e.js`, alone with
+  `ONLY=functions`): a twin made as the schema step makes one (its own
+  login, `_fn`, the revokes) with two hand-made tables, and four functions
+  built through runner A with the declarations in the headers (the
+  platform's own `src/framework2/declarations.js` writes and hashes them;
+  the stand-in endpoint serves them): the warning for two writes outside
+  `db.tx`, the engines, and each refusal by name; who may call and the
+  input; 20 people racing for a shift's last place across runners A and B,
+  one winner; runner A killed right after a call's commit and the call
+  resent to B (one write, the answer kept); a repeat on another path (409
+  `retry_diverged`, nothing more written); one operation twice at once;
+  `fetch` throwing; `ctx.ai` inside `db.tx` throwing and outside it
+  reaching a stand-in proxy with the app's and the person's tokens (never
+  another person's) and the call's own `fn` pass, which the function
+  cannot read; a browser's `x-homeroom-answer` never read and never sent
+  back; and a cached read on A dropped by a write through B (the watch
+  signal).
   Prints a JSON summary.
   - `WW_SRC=<checkout>` adds World Weather (somebody else's code: its Node
     twin runs only in a container of its own, unprivileged, on its own

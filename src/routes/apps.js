@@ -85,6 +85,7 @@ const validateVisibilityCombo = createOptions.visibilityComboError;
 // reject the known race before creating another async failure row.
 function forkSourceReadinessError(sourceApp) {
   if (!sourceApp) return 'The project this version came from no longer exists.';
+  if (Number(sourceApp.framework) === 2) return 'Making a copy of a tables-only project is not supported yet.';
   if (sourceApp.self_hosted) return 'You cannot make your own version of Homeroom itself.';
   if (sourceApp.status === 'creating') {
     return 'This project is still being set up. Try making your own version again once it is ready.';
@@ -1350,6 +1351,14 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
     }
     const { collabVisibility, viewVisibility, invitees, inviteEmails, governance: rule, description, template } = options;
 
+    const framework = req.body.framework === undefined ? 1 : req.body.framework;
+    if (framework !== 1 && framework !== 2) {
+      return res.status(400).json({ error: 'Unsupported project framework.' });
+    }
+    if (framework === 2 && (repoUrl || template !== appTemplates.DEFAULT_TEMPLATE)) {
+      return res.status(400).json({ error: 'The tables framework is available only for new custom projects.' });
+    }
+
     // An import is paused (GET /api/github/verify-access above): refused with
     // the Check's own answer, so a client that skipped Check (or a script
     // POSTing directly) is told the same.
@@ -1515,6 +1524,15 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
       };
       try {
         await db.query('BEGIN');
+        if (framework === 2) {
+          // Serialize the decision with an admin granting or revoking access.
+          const { rows } = await db.query(
+            'SELECT can_create_tables_projects FROM users WHERE id = $1 FOR SHARE', [req.user.id]);
+          if (!rows[0]?.can_create_tables_projects) {
+            await db.query('ROLLBACK');
+            return res.status(403).json({ error: 'Your account does not have access to create tables-framework projects.' });
+          }
+        }
         // The CTE makes app row + creator membership atomic — the creator
         // must always have a member row (it's what makes a collab-private
         // app reachable by anyone at all). Its insert starts its making
@@ -1522,8 +1540,8 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
         const { rows } = await db.query(
           `WITH new_app AS (
              INSERT INTO apps (name, slug, repo_url, created_by, status,
-                               collab_visibility, view_visibility)
-             VALUES ($1, $2, $3, $4, 'creating', $5, $6)
+                               collab_visibility, view_visibility, framework, tables_starter)
+             VALUES ($1, $2, $3, $4, 'creating', $5, $6, $7, CASE WHEN $7::smallint = 2 THEN 'react-vite' END)
              RETURNING *
            ), membership AS (
              INSERT INTO app_collaborators (app_id, user_id, status, accepted_at)
@@ -1531,7 +1549,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
              ON CONFLICT (app_id, user_id) DO NOTHING
            )
            SELECT * FROM new_app`,
-          [name.trim(), slug, null, req.user.id, collabVisibility, viewVisibility]
+          [name.trim(), slug, null, req.user.id, collabVisibility, viewVisibility, framework]
         );
 
         appRow = rows[0];
@@ -1960,7 +1978,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
       // banner and the vote picker word themselves by it. `template` is
       // what it started from, for its `exampleChange` below.
       const { rows } = await pool.query(
-        `SELECT ${appAccess.nonSecretAppColumnList()}, template,
+        `SELECT ${appAccess.nonSecretAppColumnList()}, template, framework, tables_starter, current_release,
                 ${communities.audienceSql('apps', '(SELECT COUNT(*) FROM community_members m WHERE m.community_id = apps.community_id)')}
                   AS audience
            FROM apps WHERE slug = $1`,
@@ -2127,6 +2145,9 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
       const contributorCount = contributorCounts.get(appRow.id) || 0;
       const appPayload = {
         ...appAccess.stripAppSecrets(appRow),
+        // 2 for an app on the new framework; absent (left out of the JSON)
+        // for every other app, whose answer is unchanged.
+        framework: appAccess.frameworkOf(appRow),
         // `?manifest=summary`: the shell's own reads of an app (the Improve
         // target, AppView) use only the snapshot's description, and the
         // platform's snapshot alone is ~280 KB. Without the flag the whole

@@ -2110,7 +2110,7 @@ function parseRepo(url) {
 // while the starter is built and deployed, not once it runs. The rule is
 // one SQL constant because the refresh (listApps) and the filing step
 // (takeDecision, one project by id) must agree (#7516).
-const BOT_PROJECTS_SQL = `SELECT id, slug, name, repo_url, self_hosted
+const BOT_PROJECTS_SQL = `SELECT id, slug, name, repo_url, self_hosted, framework, tables_starter
      FROM apps
     WHERE (status = 'running' AND repo_url IS NOT NULL
        OR (status = 'creating' AND repo_url IS NOT NULL AND EXISTS (
@@ -5999,7 +5999,7 @@ async function runLiveBuild({ pool, config, id, input = {}, steps, deps = {} }) 
   );
   if (!run) return { acted: 'gone' };
   const { rows: [app] = [] } = await pool.query(
-    'SELECT id, slug, name, repo_url, self_hosted FROM apps WHERE id = $1', [run.app_id],
+    'SELECT id, slug, name, repo_url, self_hosted, framework, tables_starter FROM apps WHERE id = $1', [run.app_id],
   );
   if (!app) return { acted: 'gone' };
   const repo = parseRepo(app.repo_url);
@@ -10727,7 +10727,7 @@ async function buildLive({
         // build turn is measured, with whether it was watched.
         const caption = firstVersionScreens().captionWatcher(pool, runId);
         const liveWatch = firstVersionLive().liveController({
-          pool, runId, appId: app.id, worker: deps.worker || require('./worker'),
+          pool, runId, appId: app.id, framework: app.framework, worker: deps.worker || require('./worker'),
         });
         // 13 Oct 2026: the main screen the spec saved first is drawn as the
         // first look at once, while the spec goes on; the spec's own figure
@@ -12699,7 +12699,7 @@ async function lookAt(config, pool, { input, steps, signal = null, owner = null,
   const held = steps?.resumed ? null : githubHoldUntil(deps);
   if (held) return { outcome: 'github', until: held };
   const bot = await ensureBotUser(pool, config);
-  const { rows: [app] = [] } = await pool.query('SELECT id, slug, name, repo_url, self_hosted, status FROM apps WHERE id = $1', [appId]);
+  const { rows: [app] = [] } = await pool.query('SELECT id, slug, name, repo_url, self_hosted, status, framework, tables_starter FROM apps WHERE id = $1', [appId]);
   if (!app) return { outcome: 'done' };
   const { rows: [row] = [] } = await pool.query('SELECT id FROM homeroom_bot_queue WHERE app_id = $1 AND issue_number = $2', [appId, issueNumber]);
   const owed = input.owed || {};
@@ -13025,7 +13025,7 @@ async function startBuild(config, pool, { appId, issueNumber, runId, replyTo, pe
   const held = githubHoldUntil(deps);
   if (held) return { outcome: 'github', until: held };
   const bot = await ensureBotUser(pool, config);
-  const { rows: [app] = [] } = await pool.query('SELECT id, slug, name, repo_url, self_hosted FROM apps WHERE id = $1', [Number(appId)]);
+  const { rows: [app] = [] } = await pool.query('SELECT id, slug, name, repo_url, self_hosted, framework, tables_starter FROM apps WHERE id = $1', [Number(appId)]);
   const { rows: [run] = [] } = await pool.query('SELECT * FROM homeroom_bot_runs WHERE id = $1', [Number(runId)]);
   if (!app || !run || run.app_id !== Number(appId) || Number(run.issue_number) !== Number(issueNumber)) return { outcome: 'skipped', why: 'gone' };
   // An attempt before this one asked for the build and was cut off before

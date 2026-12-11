@@ -1,0 +1,13 @@
+{
+  "name": "Grocery List",
+  "tables": {
+    "lists": { "read": "members", "write": "members", "onOwnerDeleted": "keep",
+               "columns": { "name": { "type": "text", "required": true, "maxLength": 80, "sort": "natural" } } },
+    "items": { "preset": "members",
+               "columns": { "list": { "type": "ref", "to": "lists", "required": true, "onDelete": "cascade" },
+                            "title": { "type": "text", "required": true },
+                            "done": { "type": "bool", "default": false } },
+               "index": [["list", "created_at"]] }
+  },
+  "functions": { "clearDone": { "input": { "listId": "int" } } }
+}

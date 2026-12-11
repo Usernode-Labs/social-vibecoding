@@ -78,7 +78,7 @@ test('the build agent has the command, and the first version\'s prompt asks for 
   assert.match(script, /^#!\/bin\/sh/);
   assert.match(script, /exit 0\s*$/, 'a note never fails a build');
   const dockerfile = read('worker/Dockerfile');
-  assert.match(dockerfile, /COPY usernode-progress \/usr\/local\/bin\/usernode-progress/);
+  assert.match(dockerfile, /COPY worker\/usernode-progress \/usr\/local\/bin\/usernode-progress/);
   assert.match(dockerfile, /\/usr\/local\/bin\/usernode-progress \\/);
   const live = require('../src/services/homeroom-bot-live');
   const lines = live.FIRST_VERSION_PROGRESS_LINES.join(' ');

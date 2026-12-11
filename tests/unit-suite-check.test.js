@@ -804,3 +804,37 @@ test('strict: only an absent package.json exempts the suite; a read error is a s
   assert.match(out.row.failureReason, /package\.json could not be read \(Bad gateway\)/);
   assert.equal(out.history, null, 'a suite that never ran records nothing');
 });
+
+test('Workshop discovers tables project tests without package.json and records their check history', async (t) => {
+  const github = require('../src/services/github');
+  const history = require('../src/services/check-history');
+  const kubernetes = require('../src/services/kubernetes');
+  const args = { framework: 2, config: { workerRuntime: 'kubernetes' }, pool: { query: async () => ({ rows: [] }) },
+    appId: 10, sessionId: 42, repoOwner: 'example', repoName: 'tables', ref: 'a'.repeat(40) };
+  t.mock.method(github, 'isEnabled', () => true);
+  const pkg = t.mock.method(github, 'getFileContent', async () => null);
+  t.mock.method(github, 'getCloneUrl', async () => 'https://example.test/tables');
+  const key = unitSuite.suiteIdentity(2).checkKey;
+  t.mock.method(history, 'loadGraduated', async () => new Set([key]));
+  let failed = false;
+  t.mock.method(kubernetes, 'runUnitSuiteJob', async (_, job) => {
+    assert.equal(job.env.GIT_REF, args.ref);
+    assert.match(job.cmd[2], /TEST_CMD="social-vibecoding app test"/);
+    assert.doesNotMatch(job.cmd[2], /npm (ci|install)/);
+    const stdout = [SENTINEL, failed ? 'not ok 1 - opens project' : 'ok 1 - opens project',
+      '# tests 1', '# pass ' + Number(!failed), '# fail ' + Number(failed)].join('\n');
+    if (failed) throw Object.assign(new Error('exit 1'), { stdout, code: 1 });
+    return { stdout };
+  });
+  assert.equal(await unitSuite.suiteApplies(args), true);
+  for (failed of [false, true]) {
+    const result = await unitSuite.maybeRunUnitSuite(args);
+    assert.equal(result.row.status, failed ? 'fail' : 'pass');
+    assert.equal(result.row.name, 'Project tests (app test) pass');
+    assert.equal(result.row.advisory, false);
+    assert.equal(result.history.checkKey, key);
+    assert.equal(result.row.summary.fail, Number(failed));
+    if (failed) assert.match(result.row.failureReason, /opens project/);
+  }
+  assert.equal(pkg.mock.callCount(), 0);
+});

@@ -225,7 +225,7 @@ test('the limit is chosen when the worker is made, for both runtimes, and can be
 
 test('every runner reports its container\'s memory on its result line, and the image carries the helper', () => {
   const dockerfile = read('worker/Dockerfile');
-  assert.match(dockerfile, /\nCOPY memory-fields\.sh \/usr\/local\/bin\/memory-fields\.sh\n/);
+  assert.match(dockerfile, /\nCOPY worker\/memory-fields\.sh \/usr\/local\/bin\/memory-fields\.sh\n/);
   for (const runner of ['worker/run-cc.sh', 'worker/run-codex-agent.sh']) {
     const src = read(runner);
     assert.match(src, /\n\. "\$\(dirname "\$0"\)\/memory-fields\.sh"\n/, runner);

@@ -166,8 +166,10 @@ test('publishing stamps the built head on the row and unpublishing clears it', (
   assert.match(read('src/services/staging.js'), /commitSha: resolvedRevision \|\| null,/, 'the build hands back the commit it cloned');
   assert.match(read('src/db/schema.sql'), /ALTER TABLE chat_sessions\s+ADD COLUMN IF NOT EXISTS staging_commit_sha VARCHAR\(64\);/);
   // A Preview click judges the preview against the head the row is about.
-  assert.match(read('src/routes/sessions.js'),
-    /const headSha = stagingRecovery\.recheckHeadSha\(session\);\n\s+if \(await stagingRecovery\.stagingNeedsRebuild\(session, \{ config, headSha \}\)\)/);
+  const inspect = read('src/routes/sessions.js').split('async function inspectPreview(')[1].split('\n  }')[0];
+  assert.match(inspect, /const headSha = stagingRecovery\.recheckHeadSha\(session\);/);
+  assert.match(inspect, /stagingRecovery\.tablesPreviewStatus\(session, headSha\)/);
+  assert.match(inspect, /stagingRecovery\.stagingNeedsRebuild\(session, \{ config, headSha \}\)/);
 });
 
 // ── 2. the CPU ceiling reaches both runtimes ───────────────────────────

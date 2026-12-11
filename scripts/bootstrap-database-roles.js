@@ -203,19 +203,21 @@ async function extensionPlans(url, platformDb) {
   return [...plans.values()];
 }
 
-async function prepareTemplates(url, roles, plans) {
+async function prepareTemplates(url, roles, plans, { framework2 = false } = {}) {
+  const wall = require('../src/framework2/schema/wall');
   return connected(url, async client => {
     const { rows: available } = await client.query(`SELECT a.name, a.default_version AS version,
       v.superuser AND NOT v.trusted AS admin_only FROM pg_catalog.pg_available_extensions a
       JOIN pg_catalog.pg_available_extension_versions v ON v.name=a.name AND v.version=a.default_version`);
     const catalog = new Map(available.map(row => [row.name, row]));
     const prepared = new Set();
-    for (const plan of plans) {
-      const extensions = plan.map(name => catalog.get(name)).filter(row => row?.admin_only);
-      if (!extensions.length) continue;
-      const name = access.templateName(roles.provisioner, extensions);
+    for (const plan of (framework2 ? [...plans, null] : plans)) {
+      const walled = plan === null;
+      const extensions = (plan || []).map(name => catalog.get(name)).filter(row => row?.admin_only);
+      if (!walled && !extensions.length) continue;
+      const name = walled ? wall.templateName(roles.provisioner) : access.templateName(roles.provisioner, extensions);
       if (prepared.has(name)) continue;
-      const marker = JSON.stringify({ purpose: 'homeroom-extension-template', extensions: extensions.map(({ name, version }) => ({ name, version })) });
+      const marker = JSON.stringify({ purpose: walled ? 'homeroom-framework2-template' : 'homeroom-extension-template', extensions: extensions.map(({ name, version }) => ({ name, version })) });
       const lock = `homeroom-extension-template:${name}`;
       await client.query('SELECT pg_catalog.pg_advisory_lock(pg_catalog.hashtextextended($1, 0))', [lock]);
       try {
@@ -227,10 +229,15 @@ async function prepareTemplates(url, roles, plans) {
           // A killed Job may leave this empty attempt behind, but can never
           // reserve the canonical name before a complete template is ready.
           const attempt = `homeroom_prepare_${crypto.randomBytes(12).toString('hex')}`;
-          await client.query(`CREATE DATABASE ${ident(attempt)} TEMPLATE template0 OWNER ${ident(roles.provisioner)}`);
+          if (walled) {
+            await client.query(`CREATE DATABASE ${ident(attempt)} TEMPLATE template0 ENCODING 'UTF8' OWNER ${ident(roles.provisioner)}`);
+          } else {
+            await client.query(`CREATE DATABASE ${ident(attempt)} TEMPLATE template0 OWNER ${ident(roles.provisioner)}`);
+          }
           try {
             await client.query(`REVOKE ALL ON DATABASE ${ident(attempt)} FROM PUBLIC`);
             await connected(url, async template => {
+              if (walled) for (const sql of wall.revokeStatements()) await template.query(sql);
               for (const extension of extensions) await template.query(
                 `CREATE EXTENSION IF NOT EXISTS ${ident(extension.name)} WITH SCHEMA public`);
             }, attempt);
@@ -272,10 +279,15 @@ async function bootstrap(env = process.env, onStage = () => {}) {
     onStage(`${side} tenant ownership preflight`);
     await connected(url, client => assertTenantOwners(client, roles, database));
   }
+  // The frontend server's read-only login (framework2/frontend-reader-role.js),
+  // only when one is configured.
+  const frontend = require('../src/framework2/frontend-reader-role').roleName(env);
   onStage('primary roles');
   await connected(primary, async client => {
     for (const [kind, name] of Object.entries(roles)) await ensureRole(client, name,
       env[`DATABASE_${kind.toUpperCase()}_PASSWORD`], kind === 'provisioner');
+    if (frontend) await require('../src/framework2/frontend-reader-role').ensureReaderLogin(client, frontend,
+      verifier(env.DATABASE_FRONTEND_PASSWORD));
     await installAdoption(client, roles, database);
     const { rows } = await client.query('SELECT 1 FROM pg_catalog.pg_database WHERE datname=$1', [database]);
     if (!rows.length) await client.query(`CREATE DATABASE ${ident(database)} OWNER ${ident(roles.migrator)}`);
@@ -284,11 +296,12 @@ async function bootstrap(env = process.env, onStage = () => {}) {
   await connected(primary, async client => {
     await ownPlatformSchema(client, roles, database, env);
     await installConnectionCounts(client, [roles.web, roles.conductor, roles.migrator]);
+    if (frontend) await client.query(`GRANT CONNECT ON DATABASE ${ident(database)} TO ${ident(frontend)}`);
   }, database);
   onStage('extension inventory');
   const plans = await extensionPlans(primary, database);
   onStage('primary extension templates');
-  const primaryTemplates = await prepareTemplates(primary, roles, plans);
+  const primaryTemplates = await prepareTemplates(primary, roles, plans, { framework2: !!frontend });
   let previewTemplates = 0;
   if (preview) {
     onStage('preview roles');
@@ -301,9 +314,9 @@ async function bootstrap(env = process.env, onStage = () => {}) {
       await client.query(`GRANT CONNECT ON DATABASE ${ident(maintenance)} TO ${ident(roles.web)}, ${ident(roles.provisioner)}`);
     });
     onStage('preview extension templates');
-    previewTemplates = await prepareTemplates(preview, roles, plans);
+    previewTemplates = await prepareTemplates(preview, roles, plans, { framework2: !!frontend });
   }
-  return { roles: 4, primaryTemplates, previewTemplates };
+  return { roles: frontend ? 5 : 4, primaryTemplates, previewTemplates };
 }
 
 if (require.main === module) {

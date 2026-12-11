@@ -32,9 +32,9 @@ test('worker runtime contract invalidates warm images from before the new runner
   const dockerfile = fs.readFileSync(path.join(__dirname, '..', 'worker', 'Dockerfile'), 'utf8');
   const workerRun = fs.readFileSync(path.join(__dirname, '..', 'worker', 'worker-run.sh'), 'utf8');
   const workerHost = fs.readFileSync(path.join(__dirname, '..', 'src', 'services', 'worker.js'), 'utf8');
-  assert.match(dockerfile, /COPY classify-codex-resume\.js \/usr\/local\/bin\/classify-codex-resume\.js/);
-  assert.match(dockerfile, /COPY build-codex-model-catalog\.js \/usr\/local\/bin\/build-codex-model-catalog\.js/);
-  assert.match(dockerfile, /COPY codex-openrouter-request\.js \/usr\/local\/bin\/codex-openrouter-request\.js/);
+  assert.match(dockerfile, /COPY worker\/classify-codex-resume\.js \/usr\/local\/bin\/classify-codex-resume\.js/);
+  assert.match(dockerfile, /COPY worker\/build-codex-model-catalog\.js \/usr\/local\/bin\/build-codex-model-catalog\.js/);
+  assert.match(dockerfile, /COPY worker\/codex-openrouter-request\.js \/usr\/local\/bin\/codex-openrouter-request\.js/);
   assert.match(dockerfile,
     /codex debug models --bundled > \/usr\/local\/share\/usernode-codex-bundled-models\.json/,
     'the image extracts only the pinned CLI catalog and never performs a build-time refresh');

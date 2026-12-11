@@ -107,6 +107,9 @@ fi
 if [ "$MODE" = "build" ]; then
   sh "$(dirname "$0")/start-inloop-db.sh" \
     || echo "__USERNODE_WARN__ in-loop postgres setup failed"
+  if [ "${HOMEROOM_REACT_PREVIEW:-}" = 1 ]; then
+    . "$(dirname "$0")/start-react-preview.sh"
+  fi
 fi
 
 # Codex home lives INSIDE the persistent Claude volume so session/rollout

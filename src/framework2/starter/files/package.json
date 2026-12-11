@@ -1,0 +1,25 @@
+{
+  "name": "homeroom-project",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "22.23.4",
+    "npm": "11.21.1"
+  },
+  "packageManager": "npm@11.21.1",
+  "dependencies": {
+    "@tanstack/react-router": "1.171.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@tanstack/router-plugin": "1.170.1",
+    "@vitejs/plugin-react": "6.3.1",
+    "vite": "8.4.2",
+    "typescript": "6.0.3",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "oxlint": "1.97.0",
+    "oxfmt": "0.82.0"
+  }
+}

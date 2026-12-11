@@ -172,7 +172,7 @@ function buildKitUnavailable(err) {
     || /unknown flag: --progress/.test(text);
 }
 
-async function buildImage(contextPath, tag, buildArgs = {}, { onProgress = null, dockerfile = null } = {}) {
+async function buildImage(contextPath, tag, buildArgs = {}, { onProgress = null, dockerfile = null, timeoutMs = 5 * 60 * 1000 } = {}) {
   const buildArgFlags = Object.entries(buildArgs).flatMap(
     ([k, v]) => ['--build-arg', `${k}=${v}`]
   );
@@ -187,7 +187,7 @@ async function buildImage(contextPath, tag, buildArgs = {}, { onProgress = null,
       // Generous maxBuffer so a chatty build still yields a usable log
       // tail instead of a bare "maxBuffer exceeded" error (#416).
       {
-        timeout: 5 * 60 * 1000,
+        timeout: timeoutMs,
         maxBuffer: 8 * 1024 * 1024,
         env: { ...process.env, DOCKER_BUILDKIT: useBuildKit ? '1' : '0' },
       }

@@ -14,7 +14,14 @@
 //! the production pass key's public half and the production secret, never
 //! the previews' ones.
 //!
-//! Env: PORT, WASM_DATA_MODE (preview or production; preview),
+//! A new-framework app's database (`apps.framework = 2`) is reached with
+//! the new scopes, `tables`, `fn`, `erase` and `migrate`, as its own
+//! `<db>_wasm` login acting as `<db>_fn`, never its owner, every statement
+//! checked by Postgres's parser first (fw.rs, check.rs). Its commits that
+//! change an app table's rows are signalled on the watch port
+//! (DSVC_WATCH_PORT, 3001: watch.rs).
+//!
+//! Env: PORT, DSVC_WATCH_PORT (3001), WASM_DATA_MODE (preview or production; preview),
 //! WASM_PASS_PUBKEY, WASM_DB_SECRET, WASM_PG_HOST, WASM_PG_PORT,
 //! CAP (connections per replica, 20), PER_APP (per database, 4), LOGINS
 //! (logins at once, 4), IDLE_MS (5000), WORKERS (threads),
@@ -22,10 +29,13 @@
 //! WASM_IDLE_TX_TIMEOUT_MS (15000: a transaction left idle longer is ended
 //! by Postgres).
 
+mod check;
+mod fw;
 mod pool;
 mod service;
 mod sql;
 mod values;
+mod watch;
 
 use anyhow::{Context, Result};
 use pool::{PoolConfig, Pools};
@@ -71,9 +81,15 @@ async fn serve() -> Result<()> {
         idle_tx_timeout_ms: env_or("WASM_IDLE_TX_TIMEOUT_MS", 15_000u64),
     };
     let port: u16 = env_or("PORT", 3000u16);
-    let started = json!({ "mode": mode.name(), "port": port, "pg": format!("{}:{}", cfg.host, cfg.port), "cap": cfg.cap, "per_app": cfg.per_db, "logins": cfg.logins, "idle_ms": cfg.idle.as_millis() as u64 });
+    let watch_port: u16 = env_or("DSVC_WATCH_PORT", 3001u16);
+    let host = env_or("WASM_BIND_ADDR", String::from("0.0.0.0"));
+    let listener = tokio::net::TcpListener::bind((host.as_str(), port)).await.with_context(|| format!("listening on {port}"))?;
+    let port = listener.local_addr()?.port();
+    let hub = Arc::new(watch::Hub::default());
+    let watch_port = watch::listen(hub.clone(), key.clone(), mode, &host, watch_port).await?;
+    let started = json!({ "mode": mode.name(), "port": port, "watch_port": watch_port, "pg": format!("{}:{}", cfg.host, cfg.port), "cap": cfg.cap, "per_app": cfg.per_db, "logins": cfg.logins, "idle_ms": cfg.idle.as_millis() as u64 });
     let pools = Pools::new(cfg);
-    let svc = Arc::new(Service::new(key, pools.clone(), mode));
+    let svc = Arc::new(Service::new(key, pools.clone(), mode, hub));
 
     // Idle connections close after IDLE_MS; a stats line each minute something changed.
     let p2 = pools.clone();
@@ -95,7 +111,6 @@ async fn serve() -> Result<()> {
         }
     });
 
-    let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await.with_context(|| format!("listening on {port}"))?;
     log::info("data service listening", started);
     loop {
         let (mut sock, _) = match listener.accept().await {
@@ -116,7 +131,12 @@ async fn serve() -> Result<()> {
                 let out = if let Ok(c) = serde_json::from_slice::<Ctl>(&b) {
                     match c.ctl.as_str() {
                         "health" => "{\"ok\":true}".to_string(),
-                        "stats" => svc.pools.snapshot().to_string(),
+                        "stats" => {
+                            let mut s = svc.pools.snapshot();
+                            s["watch_subscriptions"] = svc.watch.subscriptions().into();
+                            s["watch_connections"] = svc.watch.connections.load(std::sync::atomic::Ordering::Relaxed).into();
+                            s.to_string()
+                        }
                         _ => "{\"e\":\"unknown ctl\"}".to_string(),
                     }
                 } else {

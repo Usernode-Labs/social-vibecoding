@@ -141,7 +141,9 @@ async function removeApp(pool, config, app) {
   // Each is best-effort, as always, so a failure never leaves a
   // half-deleted app; now each failure is kept on the receipt, and the
   // app-data-purges clock retries it (services/app-data-retention.js).
-  await retention.purgeData(pool, config, { appId: app.id, dbName });
+  // A new-framework app's database (framework2/schema) goes with its four
+  // roles besides its owner.
+  await retention.purgeData(pool, config, { appId: app.id, dbName, ...(Number(app.framework) === 2 ? { framework: 2 } : {}) });
 
   // Delete from DB (cascades to chat_messages, sessions, etc.)
   await pool.query('DELETE FROM apps WHERE id = $1', [app.id]);

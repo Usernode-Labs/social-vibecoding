@@ -427,7 +427,7 @@ test('the bootstrap and both runners use the library, and the image ships it', (
     assert.doesNotMatch(src, /^if \[ -n "\$\(git status --porcelain\)" \]; then\n\s+git add -A/m, runner);
     assert.match(src, /branch_mismatch=1/, runner);
   }
-  assert.match(read('worker/Dockerfile'), /COPY session-branch\.sh \/usr\/local\/bin\/session-branch\.sh/);
+  assert.match(read('worker/Dockerfile'), /COPY worker\/session-branch\.sh \/usr\/local\/bin\/session-branch\.sh/);
 });
 
 test('the host reads a branch mismatch off the turn, and pushes the session branch, never HEAD', () => {

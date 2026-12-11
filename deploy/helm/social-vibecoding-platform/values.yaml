@@ -96,6 +96,11 @@ platform:
   wasmDataImage:
     repository: ghcr.io/replace-me/social-vibecoding-wasm-data
     digest: ""
+  # New-framework apps' table service (runtime/wasm/tables). Optional: with
+  # no digest the platform makes no table service.
+  wasmTablesImage:
+    repository: ghcr.io/replace-me/social-vibecoding-wasm-tables
+    digest: ""
   resources:
     requests:
       cpu: 500m
@@ -191,6 +196,36 @@ databaseRoles:
   existingConductorSecret: ""
   existingMigrationSecret: ""
   existingBootstrapSecret: ""
+  # The frontend server's read-only login (src/framework2/frontend-reader-role.js):
+  # empty, the default, makes none. The bootstrap Job makes it with
+  # DATABASE_FRONTEND_PASSWORD from its Secret (secrets.frontendDatabasePassword
+  # when the chart makes the Secrets), and the migration Job grants it SELECT on
+  # the frontend tables and nothing else.
+  frontend: ""
+
+# The shared frontend server (scripts/serve-frontend.js): it serves the
+# frontends of apps made on the new framework, to the app gate alone. Off by
+# default; on, it needs databaseRoles.frontend and the frontend pass's public
+# key. Its database URL is FRONTEND_DATABASE_URL in its own Secret: the chart
+# makes it when it makes the Secrets, else frontendServer.existingSecret names
+# one. No Ingress: its NetworkPolicy admits the app gate's Pods only.
+frontendServer:
+  enabled: false
+  replicas: 2
+  # The frontend pass's public key (frontend-pass.js passPublicKey): the raw
+  # 32 bytes, base64. The platform signs with FRONTEND_PASS_KEY.
+  passPublicKey: ""
+  existingSecret: ""
+  dbPoolMax: 4
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+      ephemeral-storage: 64Mi
+    limits:
+      cpu: "1"
+      memory: 256Mi
+      ephemeral-storage: 128Mi
 
 migration:
   enabled: true
@@ -425,6 +460,11 @@ secrets:
   provisionerDatabasePassword: ""
   previewReadDatabasePassword: ""
   previewProvisionerDatabasePassword: ""
+  # The frontend server's login (databaseRoles.frontend).
+  frontendDatabasePassword: ""
+  # Ed25519 PKCS#8 PEM (or base64 of the PEM) matching frontendServer.passPublicKey.
+  # With external Secrets, put FRONTEND_PASS_KEY in secrets.existingSecret.
+  frontendPassKey: ""
   adminUsername: ""
   adminPassword: ""
   sessionSecret: ""

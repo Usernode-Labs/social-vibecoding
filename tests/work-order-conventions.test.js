@@ -282,7 +282,8 @@ test('the work order says the appendix is partial and names the lookup', () => {
   // An agent that does not know the handbook is reachable guesses instead —
   // and the guesses are what the excerpt exists to prevent.
   assert.match(order, /EXCERPT/, 'it says so in as many words');
-  assert.match(order, /get_platform_conventions/);
+  assert.match(order, /get_platform_conventions with project set to "recipe-box"/);
+  assert.match(order, /Keep that project argument/);
   assert.match(order, /index of every\s+section/, 'and how to use it: index first');
   assert.match(order, /section slug for the full text/, 'then one section');
   // The reason the call works when the site does not answer. Without this an

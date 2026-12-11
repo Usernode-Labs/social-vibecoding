@@ -1,5 +1,5 @@
-// Unit-suite check: run the proposal repo's own `npm test` as ONE synthetic
-// row in the proposal checks run.
+// Workshop runs the project's test suite as one check. Tables projects use
+// `social-vibecoding app test`; other projects supply an npm test script.
 //
 // Why this exists. The dapp.json checks are browser acceptance tests driven
 // against the staged deployment; a repo's node unit suite was invisible to
@@ -10,7 +10,7 @@
 // without spending any of the MAX_DECLARED_TESTS ceiling.
 //
 // How it runs. Its own one-shot container (the worker image: node + git),
-// which clones the proposal's pinned ref, `npm ci`, `npm test`, judged by
+// which checks out the proposal's pinned ref and runs its suite, judged by
 // EXIT CODE — never by parsing `# fail` counts. TAP counts cancelled tests
 // separately from failed ones: a suite whose event loop dies mid-file
 // reports `# fail 0` while whole files never finished (exactly the masking
@@ -954,7 +954,7 @@ function notRunOutcome({
 // cli-handoff ones — see visuals.sessionGitRef). A fork-headed SHA that the
 // base repo can't serve directly is reachable through GitHub's pull/N/head
 // mirror, same fallback staging's clone uses.
-const RUN_SCRIPT = `
+const CHECKOUT_SCRIPT = `
 set -eu
 # Epoch milliseconds, for the phase times printed at the end
 # (${TIMING_SENTINEL}). bash 5's EPOCHREALTIME, else whole seconds.
@@ -990,7 +990,9 @@ git submodule update --init --recursive --depth 1 >/dev/null 2>&1 || true
 T_CLONED=$(now_ms)
 echo "${HEAD_SENTINEL}=$(git rev-parse HEAD)"
 echo "${CLONED_SENTINEL}"
-if [ -f package-lock.json ]; then
+`;
+
+const NPM_TEST_SETUP = `if [ -f package-lock.json ]; then
   npm ci --no-audit --no-fund --loglevel=error
 else
   npm install --no-audit --no-fund --loglevel=error
@@ -1054,7 +1056,21 @@ if [ -n "\${TEST_SHARD:-}" ] && node -e "process.exit(require('./package.json').
   T_PRE1=$(now_ms)
   TEST_CMD="npm run test:shard"
 fi
-# A copy of the run's own output, so a red run can print its failures again
+`;
+
+const TABLES_TEST_SETUP = `# This worker owns its database server. The framework runner creates and
+# drops a separate test database and uses the packaged Rust services.
+T_INSTALLED=$T_CLONED
+T_PG0=$(now_ms)
+pg_ctl -D /home/node/pgdata -w -l /tmp/unit-suite-postgres.log start >/dev/null
+trap 'pg_ctl -D /home/node/pgdata -m fast stop >/dev/null 2>&1 || true' EXIT
+T_PG1=$(now_ms)
+export INLOOP_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/postgres
+echo "${SETUP_DONE_SENTINEL}"
+TEST_CMD="social-vibecoding app test"
+`;
+
+const TEST_AND_REPORT = `# A copy of the run's own output, so a red run can print its failures again
 # at the end (${RECAP_SENTINEL}): the log the cluster keeps of a long run
 # can lose its start. The exit code stays npm test's.
 TEST_LOG="$WS/.unit-suite-test.log"
@@ -1118,6 +1134,9 @@ if [ "$TEST_STATUS" -ne 0 ]; then
 fi
 exit "$TEST_STATUS"
 `;
+
+const RUN_SCRIPT = CHECKOUT_SCRIPT + NPM_TEST_SETUP + TEST_AND_REPORT;
+const TABLES_RUN_SCRIPT = CHECKOUT_SCRIPT + TABLES_TEST_SETUP + TEST_AND_REPORT;
 
 // The TAP summary counters a run ends with. `duration_ms` is the longest
 // shard's, the rest add up.
@@ -1540,12 +1559,13 @@ function readFailure({
 // means there is no suite. Any other failure to read it is a suite that
 // could not run, the row an 'error' once the suite blocks merges, rather
 // than a run that passes without its suite.
-async function maybeRunUnitSuite({ config, pool, appId, sessionId, repoOwner, repoName, ref, prNumber, onProgress = null, signal = null, previewRunId = null, jobNamePrefix = null, commitSha = null, strict = false }) {
+async function maybeRunUnitSuite({ config, pool, appId, framework = 1, sessionId, repoOwner, repoName, ref, prNumber, onProgress = null, signal = null, previewRunId = null, jobNamePrefix = null, commitSha = null, strict = false }) {
   if (!isEnabled() || !github.isEnabled() || !repoOwner || !repoName || !ref) return null;
 
+  const tables = Number(framework) === 2;
   let rawPkg = null;
   try {
-    rawPkg = await github.getFileContent(repoOwner, repoName, UNIT_CHECK_PATH, ref);
+    if (!tables) rawPkg = await github.getFileContent(repoOwner, repoName, UNIT_CHECK_PATH, ref);
   } catch (err) {
     log.warn('unit-suite', strict ? 'package.json could not be read — the unit suite could not run'
       : 'package.json fetch failed — skipping unit suite', {
@@ -1560,9 +1580,9 @@ async function maybeRunUnitSuite({ config, pool, appId, sessionId, repoOwner, re
     const reason = `package.json could not be read (${String(err.message || 'unknown error').slice(0, 200)})`;
     return shapeOutcome({ passed: false, reason, graduated, summary: null, notRun: { reason, detail: reason } });
   }
-  if (!hasRunnableTestScript(rawPkg)) return null;
+  if (!tables && !hasRunnableTestScript(rawPkg)) return null;
 
-  const checkKey = appManifest.checkKey(UNIT_CHECK_NAME, UNIT_CHECK_PATH);
+  const { checkKey } = suiteIdentity(framework);
   // Ungraduated on any doubt: the safe default is advisory, so a history
   // hiccup can only under-block, never wrongly block.
   let graduated = false;
@@ -1606,7 +1626,7 @@ async function maybeRunUnitSuite({ config, pool, appId, sessionId, repoOwner, re
       signal, previewRunId,
       ...(jobNamePrefix ? { namePrefix: jobNamePrefix } : {}),
       image: UNIT_SUITE_IMAGE,
-      cmd: ['bash', '-c', RUN_SCRIPT],
+      cmd: ['bash', '-c', tables ? TABLES_RUN_SCRIPT : RUN_SCRIPT],
       env: {
         REPO_URL: cloneUrl,
         ...(privateRead ? { PROJECT_SOURCE_TOKEN: privateRead.token } : {}),
@@ -1639,7 +1659,7 @@ async function maybeRunUnitSuite({ config, pool, appId, sessionId, repoOwner, re
     ({ reason, unitDetails, notRun, setupFailed } = readFailure({
       sessionId, stdout: err.stdout, stderr: err.stderr, error: err, timedOut, runtime,
       reachedTests: err.shardNotRun ? false : tracker.reachedTests(),
-      fallback: String(err.message || 'npm test failed').slice(0, FAILURE_DETAIL_MAX),
+      fallback: String(err.message || (tables ? 'app test failed' : 'npm test failed')).slice(0, FAILURE_DETAIL_MAX),
     }));
   }
   const finalSnap = tracker.finish(passed, { notRun: !!(notRun || setupFailed) });
@@ -1655,12 +1675,12 @@ async function maybeRunUnitSuite({ config, pool, appId, sessionId, repoOwner, re
 
   if (passed && commitSha) {
     await recordPassForReuse({
-      config, pool, appId, sessionId, repoOwner, repoName, commitSha, runId: previewRunId, summary, shards,
+      config, pool, appId, framework, sessionId, repoOwner, repoName, commitSha, runId: previewRunId, summary, shards,
       headLines: [resultStdout.split('\n'), tracker.headLines()],
     });
   }
 
-  return shapeOutcome({ passed, reason, graduated, summary, unitDetails, notRun, setupFailed, timings });
+  return shapeOutcome({ framework, passed, reason, graduated, summary, unitDetails, notRun, setupFailed, timings });
 }
 
 // ── Reusing a pass (services/unit-suite-reuse.js) ────────────────────────
@@ -1677,12 +1697,13 @@ const JOB_ENV = Object.freeze({ CI: 'true', NODE_ENV: 'test', npm_config_update_
 // its env. What the repository decides (its `test` and `test:shard` scripts,
 // Node flags, the `pretest` preflight, the lockfile) is in the commit; Node
 // and PostgreSQL are in the image.
-function jobDefinition() {
+function jobDefinition(framework = 1) {
+  const tables = Number(framework) === 2;
   return {
     v: 1,
     runtime: 'kubernetes',
-    script: require('crypto').createHash('sha256').update(RUN_SCRIPT).digest('hex'),
-    shards: unitSuiteShardCount(),
+    script: require('crypto').createHash('sha256').update(tables ? TABLES_RUN_SCRIPT : RUN_SCRIPT).digest('hex'),
+    shards: tables ? 1 : unitSuiteShardCount(),
     cpus: String(UNIT_SUITE_CPUS),
     memory: String(UNIT_SUITE_MEMORY),
     shardCpuRequest: String(UNIT_SUITE_SHARD_CPU_REQUEST),
@@ -1692,8 +1713,8 @@ function jobDefinition() {
   };
 }
 
-function jobHash() {
-  return require('./unit-suite-reuse').jobHashOf(jobDefinition());
+function jobHash(framework) {
+  return require('./unit-suite-reuse').jobHashOf(jobDefinition(framework));
 }
 
 // Record a pass the suite's own process saw end. `headLines` are the places
@@ -1701,10 +1722,10 @@ function jobHash() {
 // output, then the live stream, which keeps them when a long log lost its
 // start). Nothing is recorded unless all `shards` named `commitSha`.
 async function recordPassForReuse({
-  config, pool, appId, sessionId, repoOwner, repoName, commitSha, runId, summary, shards = 1, headLines = [],
+  config, pool, appId, framework = 1, sessionId, repoOwner, repoName, commitSha, runId, summary, shards = 1, headLines = [],
 }) {
   const reuse = require('./unit-suite-reuse');
-  const key = reuse.keyFor(config, { appId, repoOwner, repoName, commitSha, jobHash: jobHash() });
+  const key = reuse.keyFor(config, { appId, repoOwner, repoName, commitSha, jobHash: jobHash(framework) });
   if (!key) return false;
   const seen = headLines.map((lines) => reuse.checkedOutCommit(lines, HEAD_SENTINEL, shards)).find(Boolean) || null;
   if (seen !== key.commitSha) {
@@ -1745,15 +1766,15 @@ async function settleTreeReads() {
  * the outcome the run stores, or null (reuse off, a person's request, no
  * matching pass). Never throws.
  */
-async function reusablePass({ config, pool, appId, sessionId = null, repoOwner, repoName, commitSha, trigger }) {
+async function reusablePass({ config, pool, appId, framework = 1, sessionId = null, repoOwner, repoName, commitSha, trigger }) {
   try {
     if (!isEnabled() || !github.isEnabled()) return null;
     const reuse = require('./unit-suite-reuse');
-    const key = reuse.keyFor(config, { appId, repoOwner, repoName, commitSha, jobHash: jobHash() });
+    const key = reuse.keyFor(config, { appId, repoOwner, repoName, commitSha, jobHash: jobHash(framework) });
     if (!key) return null;
     const pass = await reuse.findPass(pool, key, { trigger, sessionId });
     if (!pass) return null;
-    return { ...reuse.reusedOutcome(shapeOutcome, pass), snapshot: reuse.reusedSnapshot(pass) };
+    return { ...reuse.reusedOutcome(shapeOutcome, pass, framework), snapshot: reuse.reusedSnapshot(pass) };
   } catch (err) {
     log.warn('unit-suite', 'Unit-suite reuse lookup failed — running the suite', { commitSha, err: err.message });
     return null;
@@ -1771,19 +1792,19 @@ async function reusablePass({ config, pool, appId, sessionId = null, repoOwner, 
  * deadline (UNIT_SUITE_TREE_LOOKUP_MS, 5 s) or once `signal` aborts it
  * answers null. Never throws: anything unreadable or slow runs the suite.
  */
-async function reusableTreePass({ config, pool, appId, appSlug = null, repoOwner, repoName, commitSha, signal = null }) {
+async function reusableTreePass({ config, pool, appId, framework = 1, appSlug = null, repoOwner, repoName, commitSha, signal = null }) {
   const reuse = require('./unit-suite-reuse');
   try {
     if (!isEnabled() || !github.isEnabled()) return null;
     if (!reuse.treeReuseAudited(config, { appSlug, repoOwner, repoName })) return null;
-    const base = reuse.keyFor(config, { appId, repoOwner, repoName, commitSha, jobHash: jobHash() });
+    const base = reuse.keyFor(config, { appId, repoOwner, repoName, commitSha, jobHash: jobHash(framework) });
     if (!base) return null;
     return await reuse.withDeadline(async () => {
       const treeSha = await reuse.treeOf({ github, owner: repoOwner, repo: repoName, commitSha: base.commitSha });
       if (!treeSha) return null;
       const pass = await reuse.findTreePass(pool, { ...base, treeSha });
       if (!pass) return null;
-      const outcome = reuse.reusedOutcome(shapeOutcome, pass);
+      const outcome = reuse.reusedOutcome(shapeOutcome, pass, framework);
       const reused = { ...outcome.reused, commitSha: pass.commitSha, treeSha };
       return { ...outcome, row: { ...outcome.row, reused }, reused };
     }, { signal });
@@ -1802,9 +1823,10 @@ async function reusableTreePass({ config, pool, appId, appSlug = null, repoOwner
  * show, so a missing package.json is only taken as absent when the tree of
  * that commit was readable without it. Never throws.
  */
-async function suiteApplies({ repoOwner, repoName, ref }) {
+async function suiteApplies({ repoOwner, repoName, ref, framework = 1 }) {
   if (!isEnabled() || !github.isEnabled()) return false;
   if (!repoOwner || !repoName || !ref) return null;
+  if (Number(framework) === 2) return true;
   try {
     const raw = await github.getFileContent(repoOwner, repoName, UNIT_CHECK_PATH, ref);
     if (raw != null) return hasRunnableTestScript(raw);
@@ -1893,6 +1915,13 @@ function passedIn(testResults) {
   return !!row && row.status === 'pass';
 }
 
+function suiteIdentity(framework) {
+  const tables = Number(framework) === 2;
+  const name = tables ? 'Project tests (app test) pass' : UNIT_CHECK_NAME;
+  const path = tables ? 'tests/' : UNIT_CHECK_PATH;
+  return { name, path, checkKey: appManifest.checkKey(name, path) };
+}
+
 // The unit-suite check as the checks pipeline consumes it: one extraRows
 // entry plus its check-history record. Shared by the live run above and the
 // harvest path below so the two can never drift in shape.
@@ -1909,16 +1938,16 @@ function passedIn(testResults) {
 // (`setupFailed`) is a red suite like any other: failing, recorded in
 // history. Its row is marked `setupFailed` so main-watch, which never paused
 // merges for a suite that could not get going, still reads it as 'error'.
-function shapeOutcome({ passed, reason, graduated, summary, unitDetails = null, notRun = null, setupFailed = false, timings = null }) {
-  const checkKey = appManifest.checkKey(UNIT_CHECK_NAME, UNIT_CHECK_PATH);
+function shapeOutcome({ framework = 1, passed, reason, graduated, summary, unitDetails = null, notRun = null, setupFailed = false, timings = null }) {
+  const { name, path, checkKey } = suiteIdentity(framework);
   const neverRan = !passed && !!notRun;
   const ownSetup = !passed && !neverRan && !!setupFailed;
   const details = !neverRan && unitDetails && Array.isArray(unitDetails.details) ? unitDetails.details : [];
   return {
     row: {
       index: UNIT_CHECK_INDEX,
-      name: UNIT_CHECK_NAME,
-      path: UNIT_CHECK_PATH,
+      name,
+      path,
       status: passed ? 'pass' : 'fail',
       advisory: passed ? false : !graduated,
       ...(neverRan ? { couldNotRun: true } : {}),
@@ -1938,7 +1967,7 @@ function shapeOutcome({ passed, reason, graduated, summary, unitDetails = null, 
       // slowest shard with the spread to the fastest. For the record only.
       ...(timings ? { timings } : {}),
     },
-    history: neverRan ? null : { checkKey, name: UNIT_CHECK_NAME, path: UNIT_CHECK_PATH, passed },
+    history: neverRan ? null : { checkKey, name, path, passed },
     ...(neverRan ? { notRun: notRun.detail } : {}),
     // The failing tests by name, beside the row rather than in it: only
     // main-watch reads them (its known-flake rule), and the row is what
@@ -1959,7 +1988,7 @@ function shapeOutcome({ passed, reason, graduated, summary, unitDetails = null, 
 // got going, whatever the tracker heard from the others, as the live path's
 // runUnitSuiteShards does.
 async function outcomeFromLog({
-  pool, appId, sessionId, succeeded, stdout, stderr = '', timedOut = false, exitCode = undefined,
+  pool, appId, framework = 1, sessionId, succeeded, stdout, stderr = '', timedOut = false, exitCode = undefined,
   graduated = false, tracker = null, podStart = null, shardNotRun = false, timings = null,
 }) {
   const t = tracker || makeUnitSuiteTracker(await loadExpectedTests(pool, appId));
@@ -1972,7 +2001,7 @@ async function outcomeFromLog({
   const { reason = '', unitDetails = null, notRun = null, setupFailed = false } = passed ? {} : readFailure({
     sessionId, stdout, stderr, timedOut, runtime: 'kubernetes', exitCode, podStart,
     reachedTests: !shardNotRun && typeof t.reachedTests === 'function' && t.reachedTests(),
-    fallback: timedOut ? 'npm test timed out' : 'npm test failed',
+    fallback: `${Number(framework) === 2 ? 'app test' : 'npm test'} ${timedOut ? 'timed out' : 'failed'}`,
   });
   const finalSnap = t.finish(passed, { notRun: !!(notRun || setupFailed) });
   const summary = finalSnap.summary || null;
@@ -1982,7 +2011,7 @@ async function outcomeFromLog({
     ...(notRun ? { notRun: notRun.reason } : {}),
     ...(timings ? { timings: timingsForLog(timings) } : {}),
   });
-  return shapeOutcome({ passed, reason, graduated, summary, unitDetails, notRun, setupFailed, timings });
+  return shapeOutcome({ framework, passed, reason, graduated, summary, unitDetails, notRun, setupFailed, timings });
 }
 
 // The unit suite a launcher started under `previewRunId` (the preview
@@ -1993,7 +2022,7 @@ async function outcomeFromLog({
 // then runs its own suite, never settles without one. Throws when whether
 // the suite blocks merges cannot be read, as a collected run does (#4996,
 // #4973).
-async function collectUnitSuite({ config, pool, appId, sessionId, previewRunId, onProgress = null, signal = null }) {
+async function collectUnitSuite({ config, pool, appId, framework = 1, sessionId, previewRunId, onProgress = null, signal = null }) {
   if (!isEnabled() || config?.workerRuntime !== 'kubernetes' || !previewRunId) return null;
   const jobs = await kubernetes.findCheckJobs(config, { sessionId, previewRunId });
   const unitJobs = Array.isArray(jobs.unitSuites) && jobs.unitSuites.length
@@ -2019,9 +2048,9 @@ async function collectUnitSuite({ config, pool, appId, sessionId, previewRunId, 
   const unit = require('./check-harvest').joinUnitResults(results, shards);
   if (!unit || !['succeeded', 'failed', 'timeout'].includes(unit.state)) return null;
   const graduated = (await checkHistory.loadGraduated(pool, appId, { sessionId, strict: true }))
-    .has(appManifest.checkKey(UNIT_CHECK_NAME, UNIT_CHECK_PATH));
+    .has(suiteIdentity(framework).checkKey);
   const outcome = await outcomeFromLog({
-    pool, appId, sessionId, succeeded: unit.state === 'succeeded',
+    pool, appId, framework, sessionId, succeeded: unit.state === 'succeeded',
     stdout: unit.stdout, stderr: unit.stderr, timedOut: unit.timedOut || unit.state === 'timeout',
     exitCode: unit.exitCode, graduated, tracker, podStart: unit.podStart || null, shardNotRun: !!unit.shardNotRun,
     timings: readTimings(results),
@@ -2032,6 +2061,7 @@ async function collectUnitSuite({ config, pool, appId, sessionId, previewRunId, 
 
 module.exports = {
   maybeRunUnitSuite,
+  suiteIdentity,
   collectUnitSuite,
   outcomeFromLog,
   passedIn,

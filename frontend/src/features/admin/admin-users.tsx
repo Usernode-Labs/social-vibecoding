@@ -77,6 +77,7 @@ interface User {
   cost_today_cents?: number | string;
   cost_week_cents?: number | string;
   app_quota?: number | null;
+  can_create_tables_projects?: boolean;
   app_quota_requested_at?: string | null;
   apps_created?: number | null;
   // All-time programme points, the same total the global leaderboard shows.
@@ -770,6 +771,21 @@ function UserDetails({ user, allUsers, fullAdminCount, canWrite, notice, onBack,
   onBack: () => void; onReload: () => void; onDeleted: () => void;
   onMerged: (keptId: number, message: string) => void;
 }) {
+  const [pendingTablesAccess, setPendingTablesAccess] = useState<boolean | null>(null);
+  async function setTablesAccess(enabled: boolean) {
+    setPendingTablesAccess(enabled);
+    try {
+      const response = await fetch(`/api/admin/users/${user.id}/tables-framework`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled }),
+      });
+      if (!response.ok) throw new Error((await response.json()).error || 'Could not save tables framework access');
+      await onReload();
+    } catch (err) {
+      console_()._alert(err instanceof Error ? err.message : 'Could not save tables framework access');
+    } finally {
+      setPendingTablesAccess(null);
+    }
+  }
   // "Deduplicate user" (admin-user-merge.tsx): full admins only.
   const [merging, setMerging] = useState(false);
   const role = roleOf(user);
@@ -1025,6 +1041,12 @@ function UserDetails({ user, allUsers, fullAdminCount, canWrite, notice, onBack,
                 <option value="admin">Admin</option>
               </select>
             ) : <span>{ROLE_LABEL[role]}</span>}
+          </Row>
+          <Row label="Allow tables-framework projects" help="Lets this person choose the tables framework when starting a custom project.">
+            {canWrite ? <input type="checkbox" aria-label="Allow tables-framework projects"
+              checked={pendingTablesAccess ?? !!user.can_create_tables_projects} disabled={pendingTablesAccess !== null}
+              onChange={(event) => setTablesAccess(event.target.checked)} />
+              : <span>{user.can_create_tables_projects ? 'On' : 'Off'}</span>}
           </Row>
           <Row label="App quota" help="Max apps this user may create. 0 means they cannot create any. Admins bypass this.">
             {canWrite ? (

@@ -237,9 +237,9 @@ test('the tool is registered as a read, and returns both shapes', () => {
   assert.match(body, /annotations: readAnnotations/, 'it is a read');
   assert.match(body, /scopeGuard\(READ_SCOPE\)/, 'and still scope-gated');
   // Index shape, then section shape.
-  assert.match(body, /essentials: prompts\.getWorkOrderEssentials\(\)/);
+  assert.match(body, /essentials: prompts\.getWorkOrderEssentials\(app\)/);
   assert.match(body, /sections: index/);
-  assert.match(body, /fullDocUrl: `\$\{origin\}\/claude\.md`/);
+  assert.match(body, /fullDocUrl: .*docUrl\(app\)/);
   assert.match(body, /toolError\(\s*'invalid_request'/, 'an unknown slug is a structured error');
 });
 
@@ -297,12 +297,19 @@ test('the work order tells the agent the tool exists', () => {
   // rules PLUS a pointer to the rest. An agent that does not know the lookup
   // exists guesses instead.
   const svc = require('../src/services/external-agent-tasks');
-  const order = svc.buildWorkOrder({
+  const options = {
     appName: 'A', appSlug: 'a', upstreamUrl: 'u', upstreamSlug: 'o/a', forkUrl: 'f',
     forkCloneUrl: 'f.git', forkRepo: 'a', forkPageUrl: 'p', forkStatus: 'ready',
     branch: 'b', baseSha: 's', brief: 'x', taskId: 7,
     platformRules: prompts.getWorkOrderEssentials(),
-  });
+  };
+  const react = { framework: 2, tables_starter: 'react-vite' };
+  const projectOrder = svc.buildWorkOrder({ ...options, framework: 2, tablesStarter: react.tables_starter,
+    platformRules: prompts.getWorkOrderEssentials(react), webPath: 'https://example.org/app/a' });
+  assert.ok(projectOrder.includes(prompts.getWorkOrderEssentials(react)));
+  assert.match(projectOrder, /project set to "a"/);
+  assert.ok(projectOrder.includes('/claude.md?framework=2&starter=react-vite'));
+  const order = svc.buildWorkOrder(options);
   assert.match(order, /get_platform_conventions/);
   assert.match(order, /EXCERPT/);
   // And it says why the call works when the website does not answer.

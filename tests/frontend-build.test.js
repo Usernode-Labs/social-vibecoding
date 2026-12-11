@@ -1,0 +1,142 @@
+'use strict';
+
+// The frontend build (framework2/frontend-build.js) on a starter's tree: what
+// it makes is the source's public/ files byte for byte, plus exactly the
+// stamps it is there to add (the name filled in, the API version, the
+// hashed names the page points at), and a tailwind.css identical to the
+// starter's own `npm run build:css`. Then what refuses a build.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const build = require('../src/framework2/frontend-build');
+const { getTemplateFiles } = require('../src/services/template');
+
+const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
+const starter = () => getTemplateFiles('Grocery Test', 'grocery-test', 'postgres://unused/unused', null, { template: 'grocery-list' });
+const NAME = 'Grocery & "Co"';
+const fakeCss = async () => ({ bytes: Buffer.from('.x{color:red}'), ms: 0 });
+
+// The starter's stylesheet as its image build makes it: its files on disk,
+// then the command line its package.json's build:css runs, with the
+// Tailwind the platform ships (the version the starter pins).
+function starterStylesheet(tree) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frontend-build-test-'));
+  try {
+    for (const f of tree) {
+      if (!/^(tailwind\.config\.js|styles\/|public\/)/.test(f.path)) continue;
+      fs.mkdirSync(path.join(dir, path.dirname(f.path)), { recursive: true });
+      fs.writeFileSync(path.join(dir, f.path), f.content);
+    }
+    const script = JSON.parse(tree.find((f) => f.path === 'package.json').content).scripts['build:css'];
+    assert.equal(script, 'tailwindcss -c tailwind.config.js -i styles/tailwind-input.css -o public/tailwind.css --minify');
+    execFileSync(process.execPath, [require.resolve('tailwindcss/lib/cli.js'), ...script.split(' ').slice(1)], { cwd: dir, stdio: 'ignore' });
+    return fs.readFileSync(path.join(dir, 'public/tailwind.css'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('a starter builds to its own files plus the stamps, and the stylesheet its image build would make', { timeout: 120000 }, async () => {
+  const tree = starter();
+  const source = new Map(tree.filter((f) => f.path.startsWith('public/')).map((f) => [f.path.slice(7), Buffer.from(f.content)]));
+  const out = await build.buildFrontend(tree, { appName: NAME, apiVersion: 3 });
+  assert.equal(out.stylesheet.made, true);
+  const built = new Map(out.files.map((f) => [f.path, f]));
+
+  // The stylesheet: byte for byte the starter's own build.
+  const css = starterStylesheet(tree);
+  assert.ok(css.length > 1000);
+  assert.ok(built.get('tailwind.css').bytes.equals(css), 'tailwind.css is what npm run build:css makes');
+
+  // Every other source file is served unchanged under its own name and under
+  // a hashed one; only index.html changes.
+  const alias = new Map();
+  for (const [p, bytes] of [...source, ['tailwind.css', css]]) {
+    if (p === 'index.html') continue;
+    assert.ok(built.get(p).bytes.equals(bytes), `${p} is unchanged`);
+    assert.equal(built.get(p).immutable, false);
+    const named = p.replace(/(\.[a-z]+)$/, `.${sha(bytes).slice(0, 12)}$1`);
+    assert.ok(built.get(named).bytes.equals(bytes), `${named} carries ${p}'s bytes`);
+    assert.equal(built.get(named).immutable, true);
+    alias.set(p, named);
+  }
+  assert.deepEqual([...built.keys()].sort(), [...source.keys(), 'tailwind.css', ...alias.values()].sort(),
+    'nothing else is served');
+
+  // index.html: the source with exactly the stamps.
+  const page = source.get('index.html').toString('utf8');
+  const stamps = [
+    ['<head>', '<head>\n<meta name="usernode-api-version" content="3">'],
+    ['href="/tailwind.css"', `href="/${alias.get('tailwind.css')}"`],
+    ['src="/live-updates.js"', `src="/${alias.get('live-updates.js')}"`],
+    ['src="/app.js"', `src="/${alias.get('app.js')}"`],
+  ];
+  let expected = page.replaceAll('{{APP_NAME}}', 'Grocery &amp; &quot;Co&quot;');
+  for (const [from, to] of stamps) {
+    assert.equal(expected.split(from).length, 2, `${from} appears once in the source page`);
+    expected = expected.replace(from, to);
+  }
+  assert.equal(page.split('{{APP_NAME}}').length - 1, 3, 'the name is filled in three places');
+  assert.equal(built.get('index.html').bytes.toString('utf8'), expected);
+  assert.equal(built.get('index.html').type, 'text/html; charset=utf-8');
+  assert.equal(built.get('app.js').type, 'text/javascript; charset=utf-8');
+  assert.equal(built.get('tailwind.css').type, 'text/css; charset=utf-8');
+});
+
+test('words.json fills the page, and only local scripts and stylesheets get hashed names', async () => {
+  const tree = [
+    { path: 'public/index.html', content: [
+      '<!doctype html><html><HEAD lang="x"><title>{{APP_NAME}}</title>',
+      '<!-- <script src="/a.js"></script> -->',
+      '<link rel="stylesheet" href="css/s.css"><link rel="icon" href="https://cdn.example/x.png">',
+      "<script src='./a.js'></script><script src=\"/a.js?v=1\"></script><script src=//cdn.example/a.js></script>",
+      '<script src=a.js defer></script><img src="/a.js"></head><body>{{WORD}}</body></html>'].join('\n') },
+    { path: 'public/a.js', content: 'console.log(1)' },
+    { path: 'public/css/s.css', content: 'b{}' },
+    { path: 'words.json', content: JSON.stringify({ WORD: 'Hello <you>' }) },
+    { path: 'server.js', content: 'ignored' },
+  ];
+  const out = await build.buildFrontend(tree, { appName: 'P', apiVersion: 1, compile: fakeCss });
+  assert.equal(out.stylesheet.made, false, 'no input stylesheet, no compile');
+  const page = out.files.find((f) => f.path === 'index.html').bytes.toString('utf8');
+  const a = `a.${sha('console.log(1)').slice(0, 12)}.js`;
+  const s = `css/s.${sha('b{}').slice(0, 12)}.css`;
+  assert.match(page, /<HEAD lang="x">\n<meta name="usernode-api-version" content="1"><title>P<\/title>/);
+  assert.match(page, /<!-- <script src="\/a.js"><\/script> -->/, 'a comment is left as it is');
+  assert.ok(page.includes(`<link rel="stylesheet" href="/${s}">`));
+  assert.ok(page.includes('href="https://cdn.example/x.png"'));
+  assert.ok(page.includes(`<script src='/${a}'></script><script src="/a.js?v=1"></script><script src=//cdn.example/a.js></script>`));
+  assert.ok(page.includes(`<script src="/${a}" defer></script><img src="/a.js">`));
+  assert.ok(page.includes('<body>Hello &lt;you&gt;</body>'));
+  assert.ok(!out.files.some((f) => f.path === 'server.js' || f.path === 'words.json'), 'only public/ is served');
+});
+
+test('a build is refused for paths it cannot serve, a config of its own, a stylesheet that reads files, or a page it cannot stamp', async () => {
+  const page = { path: 'public/index.html', content: '<html><head></head></html>' };
+  const refused = async (tree, code, opts = {}) => assert.rejects(
+    build.buildFrontend(tree, { appName: 'P', apiVersion: 1, compile: fakeCss, ...opts }), { code });
+  await refused([page, { path: 'public/../server.js', content: 'x' }], 'frontend_path');
+  await refused([page, { path: 'public/a\u0000.js', content: 'x' }], 'frontend_path');
+  for (const reserved of ['usernode-bridge', 'usernode-native', 'usernode-tailwind', '_homeroom']) {
+    await refused([page, { path: `public/${reserved}/x.js`, content: 'x' }], 'frontend_path');
+  }
+  await refused([{ path: 'public/app.js', content: 'x' }], 'frontend_no_page');
+  await refused([{ path: 'public/index.html', content: '<html><body></body></html>' }], 'frontend_api_version');
+  await refused([{ path: 'public/index.html', content: '<head><meta name="usernode-api-version" content="9"></head>' }], 'frontend_api_version');
+  const css = { path: 'styles/tailwind-input.css', content: '@tailwind base;' };
+  await refused([page, css, { path: 'tailwind.config.js', content: 'module.exports = { plugins: [require("fs")] }' }], 'frontend_tailwind_config');
+  for (const rule of ['@import "../../src/config.js";', '@config "../x.js";', '@plugin "x";', '@IMPORT url(x.css);']) {
+    await refused([page, { path: 'styles/tailwind-input.css', content: `@tailwind base;\n${rule}` }], 'frontend_stylesheet');
+  }
+  await refused([page, { path: 'public/big.bin', content: Buffer.alloc(build.MAX_FILE_BYTES + 1) }], 'frontend_too_large');
+  // A comment mentioning @import is not a rule; the starter's own config passes.
+  const ok = await build.buildFrontend([page, { path: 'styles/tailwind-input.css', content: '/* no @import */ @tailwind base;' },
+    { path: 'tailwind.config.js', content: build.starterTailwindConfig() }], { appName: 'P', apiVersion: 1, compile: fakeCss });
+  assert.equal(ok.stylesheet.made, true);
+  assert.ok(ok.files.some((f) => f.path === 'tailwind.css'));
+});

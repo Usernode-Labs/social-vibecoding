@@ -652,7 +652,7 @@ function buildWorkOrder({
   appName, appSlug, upstreamUrl, upstreamSlug, forkUrl, forkCloneUrl, forkRepo,
   forkPageUrl, forkStatus, branch, baseSha, issueNumber, issueNumbers, brief, webPath,
   taskId, agentLabelText, platformRules, targetProposal, startedFromWalkthrough, specs = [],
-  patchUpload = null, gitHost = null,
+  patchUpload = null, gitHost = null, framework = 1, tablesStarter = null,
 }) {
   // An app on Homeroom's own git host (gitHostRepoFor): cloned from there,
   // handed in as a patch, no fork anywhere. The fork-shaped sections below
@@ -1182,15 +1182,11 @@ function buildWorkOrder({
     // Lowercase "platform rules" on purpose: the appendix heading is the
     // marker used to tell instruction text from appendix text, so this
     // pointer must not read as a second one.
-    `- The platform rules ${platformRules ? 'at the end of this work order are' : 'for this app are'} an EXCERPT. Your`,
-    '  Homeroom connector has the whole handbook: call',
-    '  `get_platform_conventions` with no arguments for an index of every',
-    '  section, then again with a section slug for the full text. Use it rather',
-    '  than guessing whenever you need the real rule — how auth works, how to',
-    '  declare a secret in dapp.json, how to call the platform\'s LLM proxy or',
-    '  file storage, what the centrally hosted native UI kit provides, what the',
-    '  automated checks require. Your sandbox cannot reach the Homeroom website;',
-    '  connector traffic does not go through your container, so that call works.',
+    `- The platform rules ${platformRules ? 'at the end of this work order are' : 'for this app are'} an EXCERPT.`,
+    `  Call get_platform_conventions with project set to ${JSON.stringify(appSlug)} for the essentials and an index of every section.`,
+    '  Keep that project argument and pass the section slug for the full text.',
+    '  The project handbook covers its screen, data access, platform UI and supported checks.',
+    '  If your sandbox cannot reach the Homeroom website, use the connector. The connector traffic does not go through your container.',
     // The account the paste lands in may never have added the connector at
     // all — a second Claude or ChatGPT account does not inherit the first
     // one's. Said here, next to the first thing the connector is needed for,
@@ -1945,7 +1941,7 @@ function buildWorkOrder({
   // background guidance, never the base SHA, the push commands or the task
   // id, all of which are above.
   if (platformRules) {
-    lines.push('', ...hostedAssetWarning(webPath), '', 'PLATFORM RULES', platformRules);
+    lines.push('', ...hostedAssetWarning(webPath, framework, tablesStarter), '', 'PLATFORM RULES', platformRules);
   }
   return lines.join('\n');
 }
@@ -1979,8 +1975,16 @@ function platformOriginFrom(webPath) {
   return domain ? `https://${domain}` : null;
 }
 
-function hostedAssetWarning(webPath) {
+function hostedAssetWarning(webPath, framework = 1, tablesStarter = null) {
   const origin = platformOriginFrom(webPath);
+  if (Number(framework) === 2 && tablesStarter === 'react-vite') {
+    const doc = require('../framework2/conventions').docUrl({ framework, tables_starter: tablesStarter });
+    return [
+      'Use the native UI and bridge provided by app dev and the Homeroom frame.',
+      'Read the conventions index and sections with get_platform_conventions and the project slug from this work order.',
+      ...(origin ? ['Full project conventions: ' + origin + doc] : []),
+    ];
+  }
   const lines = [
     'ABOUT THE APP\'S HOSTED ASSETS (read before you "fix" the styling)',
     'Every Homeroom app loads three files from the platform, centrally hosted.',
@@ -2003,7 +2007,7 @@ function hostedAssetWarning(webPath) {
   ];
   if (origin) {
     lines.push(
-      `The full, always-current platform conventions live at ${origin}/claude.md if`,
+      `The full, always-current platform conventions live at ${origin}${require('../framework2/conventions').docUrl({ framework, tables_starter: tablesStarter })} if`,
       'you can reach it. The PLATFORM RULES below are the offline excerpt.'
     );
   }
@@ -2765,7 +2769,11 @@ function renderPreparedTask({
     // work — so the badge does not depend on whatever client name the
     // submitting session happens to register.
     agentLabelText: agent,
-    platformRules: workOrderEssentials(prompts),
+    platformRules: workOrderEssentials(prompts, app),
+    tablesStarter: app?.tables_starter,
+    // App framework v2: an app made on the new framework reads its own
+    // conventions (src/framework2/conventions.md).
+    framework: app && Number(app.framework) === 2 ? 2 : 1,
     targetProposal: targetProposal || null,
     // A job the browser walkthrough prepared carries `usernode-web:<agent>`
     // as its client id; everything else is a chat assistant's connector.
@@ -2819,10 +2827,12 @@ function renderPreparedTask({
 // caller can omit it (and so tests can pin the work order without reading
 // a 2,400-line markdown file). Never fatal: an appendix that cannot be read
 // costs background guidance, nothing load-bearing.
-function workOrderEssentials(prompts) {
+// An app made on the new framework (apps.framework = 2) gets its own
+// conventions' excerpt (prompts.js hands it over).
+function workOrderEssentials(prompts, app = null) {
   if (!prompts || typeof prompts.getWorkOrderEssentials !== 'function') return '';
   try {
-    return prompts.getWorkOrderEssentials() || '';
+    return (app && Number(app.framework) === 2 ? prompts.getWorkOrderEssentials(app) : prompts.getWorkOrderEssentials()) || '';
   } catch (err) {
     log.warn('external-agent-tasks', 'work-order essentials unavailable', { err: err.message });
     return '';

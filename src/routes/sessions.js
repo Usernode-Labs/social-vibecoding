@@ -3158,33 +3158,38 @@ function sessionRoutes(config) {
   // that order before anybody is allowed to navigate an iframe (#2328).
   async function inspectPreview(session, { repairDockerAlias = false } = {}) {
     const headSha = stagingRecovery.recheckHeadSha(session);
-    if (await stagingRecovery.stagingNeedsRebuild(session, { config, headSha })) {
-      return { status: 'missing' };
-    }
-    // Asleep (#6157, services/preview-sleep.js): not missing, since its
-    // image, database and address are all there, and not ready, since it has
-    // no pod. The route wakes it. One out of date was answered missing above,
-    // and is rebuilt rather than woken.
-    if (require('../services/preview-sleep').isAsleep(session)) return { status: 'asleep' };
+    if (session.staging_runtime_kind === 'wasm') {
+      const status = await stagingRecovery.tablesPreviewStatus(session, headSha);
+      if (status !== 'ready') return { status };
+    } else {
+      if (await stagingRecovery.stagingNeedsRebuild(session, { config, headSha })) {
+        return { status: 'missing' };
+      }
+      // Asleep (#6157, services/preview-sleep.js): not missing, since its
+      // image, database and address are all there, and not ready, since it has
+      // no pod. The route wakes it. One out of date was answered missing above,
+      // and is rebuilt rather than woken.
+      if (require('../services/preview-sleep').isAsleep(session)) return { status: 'asleep' };
 
-    const stagingName = `usernode-staging-${session.app_slug}--${session.id}`;
-    const runtimeKind = session.staging_runtime_kind || applicationRuntime.mode(config);
-    if (repairDockerAlias && runtimeKind === 'docker') {
-      await docker.ensureNetworkAlias(
-        stagingName,
-        applicationRuntime.dnsAlias({ environment: 'staging', sessionId: session.id })
-      ).catch(() => false);
-    }
+      const stagingName = `usernode-staging-${session.app_slug}--${session.id}`;
+      const runtimeKind = session.staging_runtime_kind || applicationRuntime.mode(config);
+      if (repairDockerAlias && runtimeKind === 'docker') {
+        await docker.ensureNetworkAlias(
+          stagingName,
+          applicationRuntime.dnsAlias({ environment: 'staging', sessionId: session.id })
+        ).catch(() => false);
+      }
 
-    const healthy = await applicationRuntime.probeHealth(config, {
-      runtimeKind,
-      runtimeName: session.staging_runtime_name || (runtimeKind === 'docker' ? stagingName : null),
-    }, { timeoutMs: 3000 }).catch(() => false);
-    if (!healthy) {
-      log.warn('sessions', 'preview runtime is live but did not answer its healthcheck', {
-        sessionId: session.id, appSlug: session.app_slug,
-      });
-      return { status: 'unavailable', reason: 'unhealthy' };
+      const healthy = await applicationRuntime.probeHealth(config, {
+        runtimeKind,
+        runtimeName: session.staging_runtime_name || (runtimeKind === 'docker' ? stagingName : null),
+      }, { timeoutMs: 3000 }).catch(() => false);
+      if (!healthy) {
+        log.warn('sessions', 'preview runtime is live but did not answer its healthcheck', {
+          sessionId: session.id, appSlug: session.app_slug,
+        });
+        return { status: 'unavailable', reason: 'unhealthy' };
+      }
     }
 
     let edgeRequired = false;

@@ -629,7 +629,7 @@ async function runSuite(config, pool, app, parsed, mergeSha, { adopt = null, onR
       // the suite (it never throws; this keeps a throw from becoming an
       // 'error' verdict all the same).
       const copied = await unitSuite.reusableTreePass({
-        config, pool, appId: app.id, appSlug: app.slug, repoOwner: parsed.owner, repoName: parsed.repo,
+        config, pool, appId: app.id, framework: app.framework, appSlug: app.slug, repoOwner: parsed.owner, repoName: parsed.repo,
         commitSha: mergeSha, signal,
       }).catch(() => null);
       if (copied) {
@@ -646,6 +646,7 @@ async function runSuite(config, pool, app, parsed, mergeSha, { adopt = null, onR
     // its verdict one nobody reads.
     if (slot.runId) watch = watchVerdict(config, pool, app, { sha: mergeSha, phase, runId: slot.runId });
     const running = unitSuite.maybeRunUnitSuite({
+      framework: app.framework,
       config, pool, appId: app.id,
       // Not a proposal's run: named for the app so a session's own cleanup
       // (kubernetes.cancelPreviewChecks matches on `s<sessionId>-`) cannot
@@ -738,10 +739,10 @@ async function adoptRun(config, pool, app, mergeSha, dead) {
     let graduated = false;
     try {
       graduated = (await require('./check-history').loadGraduated(pool, app.id, { sessionId }))
-        .has(require('./app-manifest').checkKey(unitSuite.UNIT_CHECK_NAME, unitSuite.UNIT_CHECK_PATH));
+        .has(unitSuite.suiteIdentity(app.framework).checkKey);
     } catch { /* advisory on any doubt, as a live run */ }
     const outcome = await unitSuite.outcomeFromLog({
-      pool, appId: app.id, sessionId, succeeded: unit.state === 'succeeded',
+      pool, appId: app.id, framework: app.framework, sessionId, succeeded: unit.state === 'succeeded',
       stdout: unit.stdout, stderr: unit.stderr, timedOut: unit.timedOut, exitCode: unit.exitCode, graduated,
     });
     kubernetes.deleteSettledCheckJobs(config, { sessionId, previewRunId: dead.runId }).catch(() => {});

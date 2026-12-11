@@ -310,9 +310,9 @@ function sanitizeEvents(list) {
 // ── The worker's side ────────────────────────────────────────────────────
 
 /** The watcher's three files, each { path, content }. */
-function watcherFiles({ appId }) {
+function watcherFiles({ appId, framework }) {
   const config = {
-    dir: DIR, port: PORT, databaseUrl: DATABASE_URL, appId: Number(appId) || 1,
+    framework, dir: DIR, port: PORT, databaseUrl: DATABASE_URL, appId: Number(appId) || 1,
     startHeadroomMb: START_HEADROOM_MB, runHeadroomMb: RUN_HEADROOM_MB,
     libPath: `${DIR}/capture-lib.js`, rrwebPath: `${DIR}/rrweb.cjs`,
   };
@@ -492,7 +492,7 @@ function tally(stats, key, value) {
  * answers `{ end({ buildTurnMs, turnsMs, nudged }) }`, which stops it and
  * records the run's numbers. Neither ever throws or waits on the worker.
  */
-function liveController({ pool, runId, appId, sessionId = null, worker }) {
+function liveController({ pool, runId, appId, framework = 1, sessionId = null, worker }) {
   let progress = false;
   let started = false;
   return {
@@ -537,7 +537,7 @@ function liveController({ pool, runId, appId, sessionId = null, worker }) {
         setting = await liveEnabled(pool);
         if (!setting || !containerName || typeof worker?.runLiveScript !== 'function') return;
         await openRun(pool, runId);
-        await worker.runLiveScript(containerName, START_SCRIPT, { files: watcherFiles({ appId }), timeoutMs: 20000 });
+        await worker.runLiveScript(containerName, START_SCRIPT, { files: watcherFiles({ appId, framework }), timeoutMs: 20000 });
         ran = true;
         started = true;
         if (!ended) timer = setTimeout(tick, POLL_MS);

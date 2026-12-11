@@ -176,6 +176,29 @@ const { readSessionCookie } = require('./browser-session-cookies');
 //     from either path without the door. The fallback offers a direct visit
 //     to set up a separate access cookie, then requests storage on a tap
 //     inside the frame. It can also open the app directly in its own tab.
+//
+// ── Apps made on the new framework (framework v2, step 2) ───────────────
+//
+// An app with `apps.framework = 2` has no code of its own to check a token,
+// so for it this decision settles who is asking on every path, and the
+// person rides only in the pass (framework2/decision.js):
+//
+//   * a token the request carries (the frame's `?token=`, or the
+//     `x-usernode-token` header the SDK sends on every call) is verified
+//     here, on a public app too, where an old app's request passes with it
+//     untouched; one that does not verify is no credential at all;
+//   * on a private app the frame's token is read before the storage cookie,
+//     which never names the person (the cookie alone would make every SDK
+//     call a guest's);
+//   * the cookie names the person where it would give an old app the
+//     identity (identityAllowed), and a preview's frame token names them on
+//     the preview, since what reaches the preview is a pass, never a token;
+//   * every allowed request is answered by framework2/decision.js `answer`:
+//     the release, the oldest API version it serves, and only the pass for
+//     the kind of path asked. No identity token is ever minted for it.
+//
+// Every other step (the hop, the doors, the frame door page, refusals) is
+// the same for these apps as for any other.
 
 const crypto = require('crypto');
 const platformJwt = require('./platform-jwt');
@@ -186,6 +209,7 @@ const appAgent = require('./app-agent-oauth');
 const log = require('./logger');
 const { USERNODE_DOMAIN } = require('./caddy');
 const { appHostIsIsolated } = require('./browser-site-isolation');
+const framework2 = require('../framework2/decision');
 
 const CALLBACK_PATH = '/__usernode_access';
 // Where a client may look for the document naming who gives out tokens for
@@ -556,6 +580,7 @@ function resetCachesForTest() {
   liveSessions.clear(); identities.clear(); upstreams.clear();
   guestTokens.clear(); crossSiteHosts.clear(); appAccess.resetOfflineOptOutsForTest?.();
   captureId = { at: 0, id: null };
+  framework2.resetForTest();
 }
 
 // Is the platform session this cookie came from still live? Signing out
@@ -775,6 +800,9 @@ async function handleAccess(pool, req, res) {
   const vis = await appAccess.getHostVisibility(pool, slug);
   if (!vis) return res.status(404).send('Not found');
   if (vis.suspended) return res.status(403).send('App suspended by moderation');
+  // An app made on the new framework (see the header): read with the app's
+  // row above, so no other app's decision makes a query it did not make.
+  const fw2 = vis.framework === 2;
 
   const query = parseUriQuery(uri);
   const signin = signinEnabled() && isProduction;
@@ -838,13 +866,23 @@ async function handleAccess(pool, req, res) {
 
   // Every 2xx goes out through here, so what an edge copies onto the
   // request is decided in one place.
-  const allow = async ({ identityFor = null, guest = false, cacheApp = true, agent = false } = {}) => {
+  // `person` is read for a new-framework app only: the person a token it
+  // carried names, where an old app is handed that token instead.
+  const allow = async ({ identityFor = null, guest = false, cacheApp = true, agent = false, person = null } = {}) => {
     // A request that reaches a preview is a use of it: a preview in use
     // does not go to sleep (#6157). At most once a minute per preview, and
     // never awaited.
     if (!isProduction) {
       const named = require('./preview-sleep').previewSessionOfHost(host);
       if (named) require('./preview-sleep').touchActivity(pool, named.sessionId, { slug: named.slug }).catch(() => {});
+    }
+    // A new-framework app (see the header): served on Kubernetes only, by
+    // the release and the pass for this kind of path, never an identity.
+    if (fw2) {
+      if (!viaKubernetesGate) return res.status(404).send('Not found');
+      return framework2.answer(pool, res, {
+        vis, slug, label: parsed.label, isProduction, uri, ws, cacheApp, person: person ?? identityFor,
+      });
     }
     if (identityFor != null) {
       const token = await mintIdentity(pool, vis.appId, identityFor, { publicApp: !vis.viewPrivate, platformPreview: !isProduction && slug === require('./platform-preview-data-policy').PLATFORM_SLUG, agent });
@@ -1137,6 +1175,16 @@ async function handleAccess(pool, req, res) {
 
   const ownToken = header(req.headers, 'x-usernode-token');
   const queryToken = query.get('token') || '';
+  // A new-framework app's token, checked here as step 2 below checks the
+  // token a private app's request carries (see the header). `previewOnly`
+  // is the rule a preview host's tokens are checked by: a preview's own
+  // identity there, a production one on a production host.
+  const ownIdentity = () => {
+    const claims = platformJwt.orNull(
+      () => platformJwt.verifyAppIdentityToken(queryToken || ownToken || '', { appId: vis.appId, previewOnly: !isProduction })
+    );
+    return claims && Number.isInteger(claims.id) ? claims : null;
+  };
 
   // ── View-public apps ──────────────────────────────────────────────────
   if (!vis.viewPrivate) {
@@ -1148,7 +1196,13 @@ async function handleAccess(pool, req, res) {
     // it passes untouched. Only a request with no credential at all can be a
     // guest, so turning guests on for every public app changes nothing for
     // a signed-in person, however an existing app sends their token.
-    if (ownToken || queryToken || header(req.headers, 'authorization')) return allow();
+    // A new-framework app's token is checked here instead (see the header):
+    // one that verifies names the person; one that does not is no
+    // credential, and the request goes on as if it carried none.
+    if (fw2) {
+      const claims = (ownToken || queryToken) ? ownIdentity() : null;
+      if (claims) return allow({ person: claims.id });
+    } else if (ownToken || queryToken || header(req.headers, 'authorization')) return allow();
     if (signin && cookie?.sid
         && await appAccess.isViewMember(pool, vis.appId, cookie.uid)
         && await sessionLive(pool, cookie.sid, cookie.uid)) {
@@ -1171,8 +1225,11 @@ async function handleAccess(pool, req, res) {
   // ── View-private apps: a member with view access, or nothing ──────────
 
   // This cookie is issued only by first-party setup and released to the frame
-  // by the browser's storage grant. It never becomes the app's identity.
-  const storageCookie = storageEnabled && !topNav && !cookie && readAccessCookie(req, app, STORAGE_COOKIE);
+  // by the browser's storage grant. It never becomes the app's identity. A
+  // new-framework app's request that carries a valid token is read by that
+  // token first (step 2 below), so its SDK's calls run as the person.
+  const tokenFirst = fw2 && (queryToken || ownToken) ? ownIdentity() : null;
+  const storageCookie = storageEnabled && !topNav && !cookie && !tokenFirst && readAccessCookie(req, app, STORAGE_COOKIE);
   if (storageCookie?.sid && await appAccess.isViewMember(pool, vis.appId, storageCookie.uid)
       && await sessionLive(pool, storageCookie.sid, storageCookie.uid)) {
     if ((ws && !identityAllowed({ method, headers: req.headers, host }))
@@ -1192,7 +1249,7 @@ async function handleAccess(pool, req, res) {
   if (iframeJwt && Number.isInteger(iframeJwt.id)
       && (await appAccess.isViewMember(pool, vis.appId, iframeJwt.id)
         || (!isProduction && await isCaptureIdentity(pool, iframeJwt.id)))) {
-    if (tokenFrame && queryToken) return allow({ cacheApp: false });
+    if (tokenFrame && queryToken) return allow({ cacheApp: false, person: iframeJwt.id });
     // A frame on another site that came back from that bounce without the
     // door: this browser keeps no cookie there, so the page's assets would
     // all be refused. It is told so, with the app offered in its own tab.
@@ -1201,7 +1258,7 @@ async function handleAccess(pool, req, res) {
     }
     // A header-credentialed fetch, a WebSocket handshake (which cannot
     // follow a redirect) or a cookie-set retry that came back cookieless.
-    if (!queryToken || ws || query.get(RETRY_MARKER) === '1') return allow();
+    if (!queryToken || ws || query.get(RETRY_MARKER) === '1') return allow({ person: iframeJwt.id });
     // The first iframe document load: set the scoped cookie and bounce back
     // to the same URL so the page's assets (no token, no header) pass too.
     // It carries no platform session, so it only ever opens the door. In a

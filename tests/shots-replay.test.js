@@ -340,7 +340,7 @@ test('the agent\'s browsers, its bridge and the first pass share one device', ()
   for (const file of ['worker/write-shots-mcp-config.js', 'worker/shots-mcp.js', 'worker/shots-replay.js']) {
     assert.match(read(file), /require\('\.\/shots-device'\)/, file);
   }
-  assert.match(read('worker/Dockerfile'), /COPY shots-device\.js \/usr\/local\/bin\/shots-device\.js/);
+  assert.match(read('worker/Dockerfile'), /COPY worker\/shots-device\.js \/usr\/local\/bin\/shots-device\.js/);
   assert.doesNotMatch(read('worker/shots-replay.js'), /'iPhone 15'|deviceScaleFactor/);
 });
 
@@ -384,7 +384,7 @@ test('the runner, the image, the bridge and the agent are wired to it', () => {
   // The pass runs after the browsers' sign-in wrote the storage states.
   assert.ok(runner.indexOf('shots-browser-bootstrap.js') < runner.indexOf('shots-replay.js'));
   const dockerfile = read('worker/Dockerfile');
-  assert.match(dockerfile, /COPY shots-replay\.js \/usr\/local\/bin\/shots-replay\.js/);
+  assert.match(dockerfile, /COPY worker\/shots-replay\.js \/usr\/local\/bin\/shots-replay\.js/);
   const bridge = read('worker/shots-mcp.js');
   assert.match(bridge, /withoutReplayed\(withTwins\(context\)\)/);
   assert.match(bridge, /alreadyShot/);

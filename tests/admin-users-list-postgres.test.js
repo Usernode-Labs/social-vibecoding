@@ -49,10 +49,11 @@ test('the admin users list carries each account, and the inline podium switch fl
        (3, 'podium-excluded', 'not-a-login', FALSE, FALSE)`);
   await pool.query('UPDATE users SET exclude_podium = TRUE WHERE id = 3');
 
+  let viewer = { id: 1, username: 'podium-admin', isAdmin: true, canAdminWrite: true, adminReadonly: false };
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => {
-    req.user = { id: 1, username: 'podium-admin', isAdmin: true, canAdminWrite: true, adminReadonly: false };
+    req.user = viewer;
     next();
   });
   app.use(adminRoutes(config));
@@ -68,6 +69,30 @@ test('the admin users list carries each account, and the inline podium switch fl
     return { status: response.status, data: await response.json() };
   };
   t.after(() => server.close());
+
+  await t.test('tables framework access defaults off and only a full admin can change it', async () => {
+    const access = async () => (await request('GET', '/api/admin/users')).data.find(u => u.id === 1).can_create_tables_projects;
+    const grant = (enabled, id = 1) => request('PUT', `/api/admin/users/${id}/tables-framework`, { enabled });
+    assert.equal(await access(), false);
+    assert.equal((await grant('yes')).status, 400);
+    assert.equal((await grant(true, 123456)).status, 404);
+    assert.equal((await grant(true)).status, 200);
+    assert.equal((await grant(true)).status, 200);
+    assert.equal(await access(), true);
+    const full = viewer;
+    viewer = { ...full, canAdminWrite: false, adminReadonly: true };
+    assert.equal((await grant(false)).status, 403);
+    viewer = { ...viewer, isAdmin: false };
+    const denied = await fetch(base + '/api/admin/users/1/tables-framework', {
+      method: 'PUT', redirect: 'manual', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: false }),
+    });
+    assert.ok([302, 403].includes(denied.status));
+    viewer = full;
+    assert.equal(await access(), true);
+    assert.equal((await grant(false)).status, 200);
+    assert.equal(await access(), false);
+  });
 
   const listPodium = async () => {
     const response = await request('GET', '/api/admin/users');

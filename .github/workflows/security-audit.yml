@@ -47,7 +47,7 @@ jobs:
         include:
           - { component: platform, dockerfile: Dockerfile.kubernetes, context: '.' }
           - { component: standalone, dockerfile: Dockerfile, context: '.' }
-          - { component: worker, dockerfile: worker/Dockerfile, context: worker }
+          - { component: worker, dockerfile: worker/Dockerfile, context: '.' }
           - { component: capture, dockerfile: capture/Dockerfile, context: '.' }
           - { component: starter, dockerfile: '', context: '' }
     steps:

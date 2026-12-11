@@ -1,0 +1,144 @@
+'use strict';
+
+// The platform's own tables in every new-framework database (contract
+// section 4; B5, B8, B11), made by the schema step as the owner, each
+// statement idempotent:
+//
+//   _ops              a stored answer per (operation, statement) (B5): the
+//                     data service reads and writes it as <db>_fn and prunes
+//                     it after an hour; `user_id` lets an erasure find a
+//                     person's answers (B10). Marked staging:private (B11):
+//                     it holds what statements returned, private rows too.
+//   _homeroom_schema  what the schema step did (B8): one row per step, the
+//                     release's normalized declarations on a `switch` row,
+//                     one row per kept table or column, one per data
+//                     migration statement and file. Owner's; <db>_mig (the
+//                     data service's `migrate` scope) may read it and add a
+//                     statement's record in the statement's own transaction
+//                     (runtime/wasm/dsvc fw.rs: ('migrate', decl, seq, stmt)),
+//                     which its unique key refuses twice and its guard
+//                     trigger lets carry nothing else; <db>_fn and <db>_tbl
+//                     have no grant on it.
+//   _homeroom_zones   the zone names a `zone` column accepts (zones.js).
+//
+// Two trigger functions, run as the role writing (so <db>_tbl and <db>_fn
+// read _homeroom_zones): `_homeroom_touch` keeps updated_at, and
+// `_homeroom_zone` stores a zone column's canonical name, leaving an
+// unknown name as sent so its foreign key refuses it (B8).
+
+const N = require('./names');
+
+function bootstrapStatements() {
+  const ops = N.table(N.OPS);
+  const schema = N.table(N.SCHEMA);
+  const zones = N.table(N.ZONES);
+  return [
+    `CREATE COLLATION IF NOT EXISTS public.${N.ident(N.NATURAL)} (provider = icu, locale = 'und-u-kn')`,
+    `CREATE TABLE IF NOT EXISTS ${schema} (
+  "id" bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  "kind" text NOT NULL,
+  "release" bigint,
+  "decl" text,
+  "name" text,
+  "seq" integer,
+  "stmt" text,
+  "sql" text,
+  "declarations" jsonb,
+  "detail" jsonb,
+  "at" timestamptz NOT NULL DEFAULT pg_catalog.now()
+)`,
+    // The data service's record of a migration statement (runtime/wasm/dsvc
+    // fw.rs MIGRATE_PUT: kind 'migrate', decl, seq, stmt), once per statement.
+    `CREATE UNIQUE INDEX IF NOT EXISTS "_homeroom_schema_migrate" ON ${schema} ("decl", "seq") WHERE "kind" = 'migrate'`,
+    `CREATE TABLE IF NOT EXISTS ${ops} (
+  "op" text NOT NULL,
+  "seq" integer NOT NULL,
+  "user_id" bigint,
+  "stmt" text,
+  "reply" text,
+  "at" timestamptz NOT NULL DEFAULT pg_catalog.now(),
+  PRIMARY KEY ("op", "seq")
+)`,
+    `CREATE INDEX IF NOT EXISTS "_ops_user_id" ON ${ops} ("user_id")`,
+    `CREATE INDEX IF NOT EXISTS "_ops_at" ON ${ops} ("at")`,
+    `COMMENT ON TABLE ${ops} IS 'staging:private'`,
+    `CREATE TABLE IF NOT EXISTS ${zones} ("name" text PRIMARY KEY, "canonical" text NOT NULL)`,
+    `CREATE OR REPLACE FUNCTION public."_homeroom_touch"() RETURNS trigger LANGUAGE plpgsql AS $touch$
+BEGIN
+  NEW."updated_at" := pg_catalog.now();
+  RETURN NEW;
+END $touch$`,
+    `CREATE OR REPLACE FUNCTION public."_homeroom_zone"() RETURNS trigger LANGUAGE plpgsql AS $zone$
+DECLARE
+  c text;
+  v text;
+  k text;
+  patch jsonb := '{}';
+BEGIN
+  FOREACH c IN ARRAY TG_ARGV LOOP
+    v := pg_catalog.to_jsonb(NEW) OPERATOR(pg_catalog.->>) c;
+    IF v IS NOT NULL THEN
+      k := (SELECT z."canonical" FROM public."_homeroom_zones" z WHERE z."name" OPERATOR(pg_catalog.=) v);
+      IF k IS NOT NULL AND k OPERATOR(pg_catalog.<>) v THEN
+        patch := patch OPERATOR(pg_catalog.||) pg_catalog.jsonb_build_object(c, k);
+      END IF;
+    END IF;
+  END LOOP;
+  IF patch OPERATOR(pg_catalog.<>) '{}'::jsonb THEN
+    NEW := pg_catalog.jsonb_populate_record(NEW, patch);
+  END IF;
+  RETURN NEW;
+END $zone$`,
+    // <db>_mig may add a statement's record and nothing else: every other
+    // kind (a switch with its declarations, a kept table, a finished file)
+    // is the schema step's, written as the owner, so a data migration
+    // cannot write a record that changes what a later step does.
+    `CREATE OR REPLACE FUNCTION public."_homeroom_schema_guard"() RETURNS trigger LANGUAGE plpgsql AS $guard$
+BEGIN
+  IF NOT pg_catalog.pg_has_role(CURRENT_USER, (SELECT c."relowner" FROM pg_catalog.pg_class c WHERE c."oid" OPERATOR(pg_catalog.=) TG_RELID), 'USAGE')
+     AND (NEW."kind" IS DISTINCT FROM 'migrate' OR NEW."release" IS NOT NULL OR NEW."name" IS NOT NULL OR NEW."sql" IS NOT NULL
+          OR NEW."declarations" IS NOT NULL OR NEW."detail" IS NOT NULL) THEN
+    RAISE EXCEPTION 'only a data migration statement''s record may be written here' USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END $guard$`,
+    `CREATE OR REPLACE TRIGGER "hr_guard" BEFORE INSERT ON ${schema} FOR EACH ROW EXECUTE FUNCTION public."_homeroom_schema_guard"()`,
+    `REVOKE ALL ON FUNCTION public."_homeroom_touch"() FROM PUBLIC`,
+    `REVOKE ALL ON FUNCTION public."_homeroom_zone"() FROM PUBLIC`,
+    `REVOKE ALL ON FUNCTION public."_homeroom_schema_guard"() FROM PUBLIC`,
+  ];
+}
+
+/** The platform tables' grants (B3, B11), written again at every switch. */
+function grantStatements(db) {
+  const r = N.roles(db);
+  const fn = N.ident(r.fn);
+  const tbl = N.ident(r.tbl);
+  const mig = N.ident(r.mig);
+  // <db>_mig holds what <db>_fn holds, and the migration records (contract
+  // section 4); <db>_fn and <db>_tbl have no grant on _homeroom_schema.
+  return [
+    `REVOKE ALL ON ${N.table(N.OPS)}, ${N.table(N.SCHEMA)}, ${N.table(N.ZONES)} FROM PUBLIC, ${fn}, ${tbl}, ${mig}`,
+    `GRANT SELECT, INSERT, UPDATE, DELETE ON ${N.table(N.OPS)} TO ${fn}, ${mig}`,
+    `GRANT SELECT ON ${N.table(N.ZONES)} TO ${fn}, ${tbl}, ${mig}`,
+    `GRANT SELECT, INSERT ON ${N.table(N.SCHEMA)} TO ${mig}`,
+  ];
+}
+
+/**
+ * Fill `_homeroom_zones` from the server's list and the shipped links
+ * ($1: a JSON array of [name, canonical], zones.zoneRows), then rewrite the
+ * stored names of every zone column whose canonical name changed.
+ */
+const ZONES_FILL_SQL = `INSERT INTO public."_homeroom_zones" ("name", "canonical")
+SELECT z->>0, z->>1 FROM pg_catalog.jsonb_array_elements($1::jsonb) z
+ON CONFLICT ("name") DO UPDATE SET "canonical" = EXCLUDED."canonical"
+ WHERE "_homeroom_zones"."canonical" IS DISTINCT FROM EXCLUDED."canonical"`;
+
+function zoneRewriteStatement(tableName, column) {
+  const c = N.ident(column);
+  return `UPDATE ${N.table(tableName)} t SET ${c} = z."canonical" FROM ${N.table(N.ZONES)} z
+ WHERE t.${c} = z."name" AND z."canonical" <> z."name"`;
+}
+
+module.exports = { bootstrapStatements, grantStatements, ZONES_FILL_SQL, zoneRewriteStatement };

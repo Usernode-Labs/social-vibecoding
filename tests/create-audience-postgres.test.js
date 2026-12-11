@@ -71,7 +71,8 @@ test('creating a project for someone, against the full schema', { timeout: 18000
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => { req.user = viewer; next(); });
-  app.use(appRoutes({ maxApps: 0 }));
+  const config = { maxApps: 0 };
+  app.use(appRoutes(config));
   const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
   const base = `http://127.0.0.1:${server.address().port}`;
   const create = async (body) => {
@@ -203,11 +204,20 @@ test('creating a project for someone, against the full schema', { timeout: 18000
     assert.equal(plain.data.exampleScreen, undefined, 'only a ready-made app has an example picture');
     const readApp = async (slug) => (await (await fetch(`${base}/api/apps/${slug}?status_recheck=1&manifest=summary`)).json()).app;
     assert.equal((await readApp(plain.data.app.slug)).exampleChange, null, 'nor an example change for the walk');
-    const named = await create({ name: 'Named empty', audience: 'solo', template: 'empty' });
+    assert.equal((await made(plain.data.app.id)).framework, 1);
+    await pool.query('UPDATE users SET can_create_tables_projects = TRUE WHERE id = $1', [starter.id]);
+    const named = await create({ name: 'Named empty', audience: 'solo', template: 'empty', framework: 2 });
     assert.equal(named.status, 201, JSON.stringify(named.data));
     assert.equal(named.data.app.template, null, 'naming the empty starter stores nothing either');
-    assert.equal((await made(named.data.app.id)).template, null,
-      'the build reads no template as the empty starter');
+    const emptyProject = await made(named.data.app.id);
+    assert.equal(emptyProject.template, null);
+    assert.equal(emptyProject.framework, 2);
+    const files = require('../src/services/app-creator').starterFiles(emptyProject);
+    const manifest = JSON.parse(files.find(f => f.path === 'dapp.json').content);
+    assert.equal(manifest.frontend.starter, 'react-vite');
+    assert.ok(manifest.tables.entries);
+    assert.ok(files.some(f => f.path === 'src/routes/index.tsx'));
+    assert.ok(!files.some(f => f.path === 'server.js'));
     // A ready-made app (services/app-templates.js) is stored, built from, and
     // has nothing for Homeroom bot to build or sketch, even with a description.
     // (Made by mailer: the create limiter allows five an hour each.)
@@ -218,6 +228,7 @@ test('creating a project for someone, against the full schema', { timeout: 18000
     });
     assert.equal(groceries.status, 201, JSON.stringify(groceries.data));
     assert.equal(groceries.data.app.template, 'grocery-list');
+    assert.equal((await made(groceries.data.app.id)).framework, 1);
     assert.equal((await made(groceries.data.app.id)).template, 'grocery-list', 'the making makes the ready-made app');
     assert.equal(groceries.data.homeroomBot, undefined, 'no first version is started');
     // Its example picture, for the made screen's card to show at once.
@@ -239,6 +250,25 @@ test('creating a project for someone, against the full schema', { timeout: 18000
     assert.equal(imported.status, 400);
     const { rows } = await pool.query(`SELECT name FROM apps WHERE name IN ('Star catch', 'Mystery', 'Imported')`);
     assert.deepEqual(rows, [], 'a refused template creates nothing');
+  });
+
+  await t.test('the tables grant is per creator and selection is per project', async () => {
+    const { rows: [user] } = await pool.query(
+      "INSERT INTO users (username, password, is_admin, app_quota) VALUES ('pilot', 'x', TRUE, 10) RETURNING id, username");
+    viewer = { ...user, isAdmin: true, canAdminWrite: true };
+    const choose = (name, extra) => create({ name, audience: 'solo', framework: 2, ...extra });
+    assert.equal((await choose('No grant')).status, 403);
+    await pool.query('UPDATE users SET can_create_tables_projects = TRUE WHERE id = $1', [user.id]);
+    const ordinary = await create({ name: 'Ordinary', audience: 'solo' });
+    assert.equal((await made(ordinary.data.app.id)).framework, 1);
+    assert.equal((await choose('Ready made', { template: 'grocery-list' })).status, 400);
+    const selected = await choose('Selected');
+    assert.equal(selected.status, 201, JSON.stringify(selected.data));
+    await pool.query('UPDATE users SET can_create_tables_projects = FALSE WHERE id = $1', [user.id]);
+    assert.equal((await choose('Revoked grant')).status, 403);
+    assert.equal((await made(selected.data.app.id)).framework, 2);
+    const refused = await pool.query("SELECT 1 FROM apps WHERE name IN ('No grant', 'Ready made', 'Revoked grant')");
+    assert.equal(refused.rowCount, 0);
   });
 
   await t.test('an older client\'s body still works, and a bad choice is a 400 before anything exists', async () => {

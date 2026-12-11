@@ -1,0 +1,39 @@
+'use strict';
+
+// Files installed by the existing project creator for an opted-in React tables project.
+
+const fs = require('node:fs');
+const path = require('node:path');
+
+const FILES_DIR = path.join(__dirname, 'files');
+const GITIGNORE = 'node_modules/\n.homeroom/\n.tanstack/\nsrc/routeTree.gen.ts\nsrc/tables.gen.d.ts\n';
+
+function walk(dir, prefix = '') {
+  const out = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) out.push(...walk(path.join(dir, entry.name), rel));
+    else if (entry.isFile()) out.push({ path: rel, content: fs.readFileSync(path.join(dir, entry.name), 'utf8') });
+  }
+  return out;
+}
+
+/** The starter's files, [{ path, content }] sorted by path. */
+function starterFiles(template = require('../../services/template').getTemplateFiles('App', 'app', 'postgres://unused/unused'), projectName = null) {
+  const files = walk(FILES_DIR);
+  const generated = JSON.parse(template.find(f => f.path === 'dapp.json').content);
+  const manifest = files.find(f => f.path === 'dapp.json');
+  const declarations = JSON.parse(manifest.content);
+  for (const key of ['name', 'description', 'category', 'icon', 'governance']) {
+    if (generated[key] != null) declarations[key] = generated[key];
+  }
+  if (projectName) declarations.name = projectName;
+  manifest.content = JSON.stringify(declarations, null, 2) + '\n';
+  for (const file of template) {
+    if (file.path.startsWith('design/') || file.path.startsWith('brand/') || file.path === '.claude/homeroom-canonical-repo') files.push(file);
+  }
+  files.push({ path: '.gitignore', content: GITIGNORE });
+  return files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+}
+
+module.exports = { FILES_DIR, starterFiles };

@@ -13,5 +13,5 @@
     "types": ["node"],
     "skipLibCheck": true
   },
-  "include": ["src/workflow/**/*.ts"]
+  "include": ["src/workflow/**/*.ts", "src/framework2/dev-host/**/*.ts"]
 }

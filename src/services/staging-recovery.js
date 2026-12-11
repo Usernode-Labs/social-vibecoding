@@ -177,6 +177,7 @@ const ROLLOUT_RETRY_DETAIL = 'Checks ran while Homeroom was updating, so they wi
 // the new build's previews by its own fingerprint; the preview-env clock,
 // acting only in the newest build, does that (staging-reap tellStaleEnv).
 async function stagingNeedsRebuild(session, { config = null, headSha = null, envCheck = true } = {}) {
+  if (session.staging_runtime_kind === 'wasm') return (await tablesPreviewStatus(session, headSha)) === 'missing';
   if (!session.staging_url) return true;
   let state;
   if (session.staging_runtime_kind === 'kubernetes') {
@@ -237,7 +238,7 @@ async function stagingNeedsRebuild(session, { config = null, headSha = null, env
 async function lookForLostPreviews(config, { signal = null } = {}) {
   const pool = require('../db/pool').getPool(config);
   const { rows } = await pool.query(
-    `SELECT cs.id, cs.app_id, cs.staging_url, cs.staging_runtime_kind, cs.staging_runtime_name,
+    `SELECT cs.id, cs.app_id, cs.staging_url, cs.release_seq, cs.wasm_twin, cs.staging_runtime_kind, cs.staging_runtime_name,
             cs.staging_container_id, cs.staging_commit_sha, cs.staging_asleep_at
        FROM wf_instances w JOIN chat_sessions cs ON w.key = 'session:' || cs.id
       WHERE w.machine = 'preview' AND w.state IN ('settled', 'deferred')
@@ -255,11 +256,28 @@ async function lookForLostPreviews(config, { signal = null } = {}) {
   return { examined: rows.length, lost };
 }
 
+// Tables previews share their services. The attempt's release and database
+// identify what the gate serves. A failed administrative lookup can be retried.
+async function tablesPreviewStatus(session, headSha = null) {
+  const twin = session.wasm_twin;
+  if (!session.staging_url || twin?.framework !== 2 || !Number.isSafeInteger(twin.release)
+      || twin.release < 1 || twin.release !== Number(session.release_seq)
+      || !require('./wasm-previews').isTwinDb(twin.db)
+      || previewIsOfAnotherCommit(session, headSha)
+      || (twin.commit && twin.commit !== session.staging_commit_sha)) return 'missing';
+  try {
+    return await require('./db-manager').databaseExists(twin.db, { strict: true }) ? 'ready' : 'missing';
+  } catch {
+    return 'unavailable';
+  }
+}
+
 // Whether the runtime a preview row names is gone: it names none, or the
 // runtime it names is not there. Narrower than stagingNeedsRebuild: one
 // that is there but restarting, stale or of another commit is not gone,
 // and neither is one that cannot be read.
 async function previewRuntimeGone(session, config = null) {
+  if (session.staging_runtime_kind === 'wasm') return (await tablesPreviewStatus(session)) === 'missing';
   const named = session.staging_runtime_kind === 'kubernetes' ? session.staging_runtime_name : session.staging_container_id;
   if (!session.staging_url || !named) return true;
   return (await inspectPreviewRuntime(session, config))?.status === 'not_found';
@@ -275,7 +293,7 @@ async function previewRuntimeGone(session, config = null) {
 async function lookForGoneRuns(config, { appSlug, signal = null } = {}) {
   const pool = require('../db/pool').getPool(config);
   const { rows } = await pool.query(
-    `SELECT cs.id, cs.app_id, cs.staging_url, cs.staging_runtime_kind, cs.staging_runtime_name, cs.staging_container_id
+    `SELECT cs.id, cs.app_id, cs.staging_url, cs.release_seq, cs.wasm_twin, cs.staging_runtime_kind, cs.staging_runtime_name, cs.staging_container_id
        FROM wf_instances w JOIN chat_sessions cs ON w.key = 'session:' || cs.id JOIN apps a ON a.id = cs.app_id
       WHERE w.machine = 'preview' AND w.state = 'checking' AND jsonb_typeof(w.data->'serving') = 'object'
         AND a.slug = $1 AND a.self_hosted IS TRUE
@@ -643,7 +661,7 @@ async function recheckSessionChecks({ pool, session, reason }) {
   const system = !FORCED_RECHECK_REASONS.has(reason) && reason !== 'preview-click';
   if (await workflow().held(session.id) && (!system || !await workflow().working(session.id))) {
     const { rows: [runtime] } = await pool.query(
-      `SELECT cs.id, cs.staging_url, cs.staging_runtime_kind, cs.staging_runtime_name, cs.staging_container_id,
+      `SELECT cs.id, cs.staging_url, cs.release_seq, cs.wasm_twin, cs.staging_runtime_kind, cs.staging_runtime_name, cs.staging_container_id,
               COALESCE((w.data->>'previewOnly')::boolean, FALSE) AS preview_only
          FROM chat_sessions cs LEFT JOIN wf_instances w ON w.machine = 'preview' AND w.key = 'session:' || cs.id
         WHERE cs.id = $1`, [session.id]);
@@ -663,6 +681,7 @@ module.exports = {
   errorWithinAutoRetries,
   ROLLOUT_RETRY_DETAIL,
   stagingNeedsRebuild,
+  tablesPreviewStatus,
   lookForLostPreviews,
   lookForGoneRuns,
   previewRuntimeGone,

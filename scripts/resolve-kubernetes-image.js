@@ -8,11 +8,13 @@ const fs = require('node:fs');
 
 const BUILD_ACTION = '.github/actions/build-kubernetes-image';
 const RESOLVER = 'scripts/resolve-kubernetes-image.js';
-const CAPTURE_IGNORE = 'capture/Dockerfile.dockerignore';
+
 // Wasm previews' images and their Dockerfiles, both built in runtime/wasm.
 const WASM_COMPONENTS = new Map([
   ['wasm-runner', 'runtime/wasm/Dockerfile.runner'],
   ['wasm-data', 'runtime/wasm/Dockerfile.data'],
+  // New-framework apps' table service (runtime/wasm/tables).
+  ['wasm-tables', 'runtime/wasm/Dockerfile.tables'],
 ]);
 const DIGEST = /^sha256:[a-f0-9]{64}$/;
 const NPM_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
@@ -52,17 +54,18 @@ function pause(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
-function captureTree(revision, cwd, run) {
-  const rules = run('git', ['show', `${revision}:${CAPTURE_IGNORE}`], cwd);
+function imageTree(component, revision, cwd, run) {
+  const ignore = `${component}/Dockerfile.dockerignore`;
+  const rules = run('git', ['show', `${revision}:${ignore}`], cwd);
   const [exclude, ...allow] = rules.split(/\r?\n/).map(line => line.trim())
     .filter(line => line && !line.startsWith('#'));
-  // Docker uses this file in place of .dockerignore for capture. Restrict it
+  // Docker uses this file in place of .dockerignore for this image. Restrict it
   // to literal paths so Git describes exactly what Docker can read.
   if (exclude !== '**' || !allow.length || allow.some(rule => !/^![\w.-]+(?:\/[\w.-]+)*$/.test(rule)
       || rule.slice(1).split('/').some(part => part === '.' || part === '..'))) {
-    throw new Error(`${CAPTURE_IGNORE} must exclude ** and allow only literal paths`);
+    throw new Error(`${ignore} must exclude ** and allow only literal paths`);
   }
-  const files = run('git', ['ls-tree', '-rz', revision, '--', 'capture/Dockerfile', CAPTURE_IGNORE,
+  const files = run('git', ['ls-tree', '-rz', revision, '--', `${component}/Dockerfile`, ignore,
     ...allow.map(rule => rule.slice(1))], cwd);
   return { rules, files };
 }
@@ -74,9 +77,9 @@ function inputKey({ component, revision, ref, claudeCodeVersion }, { cwd, run = 
     run('git', ['rev-parse', `${revision}:${file}`], cwd));
   // The Wasm runner and data service build from runtime/wasm alone
   // (runtime/wasm/README.md, "Images"), so that tree is their whole input.
-  const context = component === 'capture'
-    ? captureTree(revision, cwd, run)
-    : run('git', ['rev-parse', `${revision}:${WASM_COMPONENTS.has(component) ? 'runtime/wasm' : 'worker'}`], cwd);
+  const context = (component === 'capture' || component === 'worker')
+    ? imageTree(component, revision, cwd, run)
+    : run('git', ['rev-parse', `${revision}:runtime/wasm`], cwd);
   const inputs = { component, ref, recipe, context };
   if (component === 'worker') inputs.claudeCodeVersion = claudeCodeVersion;
   return createHash('sha256').update(JSON.stringify(inputs)).digest('hex');
@@ -148,7 +151,7 @@ if (require.main === module) {
       GITHUB_REF: ref, FORCE_REBUILD: forceRebuild, CLAUDE_CODE_VERSION: claudeCodeVersion } = process.env;
     const result = resolveImage({ component, revision, owner, ref, forceRebuild, claudeCodeVersion });
     if (!result.digest) {
-      result.context = component === 'worker' ? 'worker' : WASM_COMPONENTS.has(component) ? 'runtime/wasm' : '.';
+      result.context = WASM_COMPONENTS.has(component) ? 'runtime/wasm' : '.';
       result.dockerfile = WASM_COMPONENTS.get(component) || {
         platform: 'Dockerfile.kubernetes', worker: 'worker/Dockerfile', capture: 'capture/Dockerfile',
       }[component];

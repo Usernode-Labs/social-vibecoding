@@ -108,6 +108,83 @@
       "preview": "text"
     },
     {
+      "source": "src/framework2/dev-host/database.ts",
+      "kind": "structural-template",
+      "fingerprint": "0379fac8ba19d61bcce5",
+      "count": 1,
+      "preview": "`DROP DATABASE IF EXISTS ${S.names.ident(db)} WITH (FORCE)`"
+    },
+    {
+      "source": "src/framework2/dev-host/database.ts",
+      "kind": "structural-template",
+      "fingerprint": "56a2358e2e2fe41729f6",
+      "count": 1,
+      "preview": "`DROP ROLE IF EXISTS ${S.names.ident(role)}`"
+    },
+    {
+      "source": "src/framework2/dev-host/database.ts",
+      "kind": "structural-template",
+      "fingerprint": "d8b4637b1e7e0fd9778c",
+      "count": 1,
+      "preview": "`TRUNCATE ${names.map((n) => S.names.table(n)).join(', ')} RESTART IDENTITY CASCADE`"
+    },
+    {
+      "source": "src/framework2/frontend-reader-role.js",
+      "kind": "runtime-expression",
+      "fingerprint": "96c1fb05c4f66e1d6284",
+      "count": 1,
+      "preview": "statements.join(';\\n')"
+    },
+    {
+      "source": "src/framework2/frontend-reader-role.js",
+      "kind": "structural-template",
+      "fingerprint": "24a07bc19da1125bb9f3",
+      "count": 1,
+      "preview": "`ALTER ROLE ${ident} SET statement_timeout = '${STATEMENT_TIMEOUT}'`"
+    },
+    {
+      "source": "src/framework2/frontend-reader-role.js",
+      "kind": "structural-template",
+      "fingerprint": "9095e224ba2256e62d06",
+      "count": 1,
+      "preview": "`REVOKE ${access.identifier(rolname)} FROM ${ident}`"
+    },
+    {
+      "source": "src/framework2/frontend-reader-role.js",
+      "kind": "structural-template",
+      "fingerprint": "e80f445ef26163e0271a",
+      "count": 1,
+      "preview": "`ALTER ROLE ${ident} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT CONNECTION LIMIT ${CONNECTION_LIMIT} PASSWORD '${passwordVeri"
+    },
+    {
+      "source": "src/framework2/frontend-reader-role.js",
+      "kind": "structural-template",
+      "fingerprint": "f07d5b4eabecc92f3dfd",
+      "count": 1,
+      "preview": "`ALTER ROLE ${ident} SET default_transaction_read_only = on`"
+    },
+    {
+      "source": "src/framework2/frontend-reader-role.js",
+      "kind": "structural-template",
+      "fingerprint": "f7f53904f1b6b2f15014",
+      "count": 1,
+      "preview": "`CREATE ROLE ${ident}`"
+    },
+    {
+      "source": "src/framework2/release.js",
+      "kind": "structural-template",
+      "fingerprint": "b7620c669f4c52df505c",
+      "count": 1,
+      "preview": "`SELECT \"decl\" FROM ${records} WHERE \"kind\" = 'switch' ORDER BY \"id\" DESC LIMIT 1`"
+    },
+    {
+      "source": "src/framework2/schema/run.js",
+      "kind": "runtime-built-identifier",
+      "fingerprint": "4ec7c53222c8a758c722",
+      "count": 2,
+      "preview": "sql"
+    },
+    {
       "source": "src/middleware/auth.js",
       "kind": "structural-template",
       "fingerprint": "e0d77bfa774112c07eae",
@@ -236,9 +313,9 @@
     {
       "source": "src/routes/apps.js",
       "kind": "structural-template",
-      "fingerprint": "f8846f57b8bf055ee97d",
+      "fingerprint": "d73e9f82213f7fe53d1c",
       "count": 1,
-      "preview": "`SELECT ${appAccess.nonSecretAppColumnList()}, template, ${communities.audienceSql('apps', '(SELECT COUNT(*) FROM community_members m WHERE m.community_id = app"
+      "preview": "`SELECT ${appAccess.nonSecretAppColumnList()}, template, framework, tables_starter, current_release, ${communities.audienceSql('apps', '(SELECT COUNT(*) FROM co"
     },
     {
       "source": "src/routes/auth.js",
@@ -2938,16 +3015,16 @@
     {
       "source": "src/workflow/preview/facts.ts",
       "kind": "structural-template",
-      "fingerprint": "7735b563301b21a31c5b",
+      "fingerprint": "b07755383912776139d2",
       "count": 1,
-      "preview": "`SELECT cs.id, cs.app_id, cs.user_id, cs.status, cs.source, cs.is_headless, cs.shared_at, cs.branch_name, cs.pr_number, cs.imported_pr_head_sha, cs.reviewed_hea"
+      "preview": "`SELECT h AS holder FROM unnest($1::text[]) AS h WHERE ${holderAliveSql('h')}`"
     },
     {
       "source": "src/workflow/preview/facts.ts",
       "kind": "structural-template",
-      "fingerprint": "b07755383912776139d2",
+      "fingerprint": "cc5bc076e567e0e5641a",
       "count": 1,
-      "preview": "`SELECT h AS holder FROM unnest($1::text[]) AS h WHERE ${holderAliveSql('h')}`"
+      "preview": "`SELECT cs.id, cs.app_id, cs.user_id, cs.status, cs.source, cs.is_headless, cs.shared_at, cs.branch_name, cs.pr_number, cs.imported_pr_head_sha, cs.reviewed_hea"
     },
     {
       "source": "src/workflow/proposal/facts.ts",

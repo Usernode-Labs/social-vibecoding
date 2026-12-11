@@ -1,0 +1,65 @@
+{
+  "drop": {
+    "columns": {},
+    "tables": []
+  },
+  "functions": {
+    "clearDone": {
+      "call": "members",
+      "input": {
+        "listId": {
+          "required": true,
+          "type": "int"
+        }
+      }
+    }
+  },
+  "tables": {
+    "items": {
+      "columns": {
+        "done": {
+          "default": false,
+          "required": false,
+          "type": "bool"
+        },
+        "list": {
+          "onDelete": "cascade",
+          "required": true,
+          "to": "lists",
+          "type": "ref"
+        },
+        "title": {
+          "maxLength": 10000,
+          "required": true,
+          "sort": "standard",
+          "type": "text"
+        }
+      },
+      "index": [
+        ["list", "created_at"]
+      ],
+      "onOwnerDeleted": "delete",
+      "private": false,
+      "read": "members",
+      "unique": [],
+      "write": "members"
+    },
+    "lists": {
+      "columns": {
+        "name": {
+          "maxLength": 80,
+          "required": true,
+          "sort": "natural",
+          "type": "text"
+        }
+      },
+      "index": [],
+      "onOwnerDeleted": "keep",
+      "private": false,
+      "read": "members",
+      "unique": [],
+      "write": "members"
+    }
+  },
+  "v": 1
+}

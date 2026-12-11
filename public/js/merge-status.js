@@ -157,6 +157,11 @@
     visibility: 'who can see this app',
     platform_env: 'this app\u2019s platform settings',
     secrets: 'this app\u2019s keys',
+    // A new-framework app's tables and functions (explicit-approval.js).
+    data_access: 'who can reach this app\u2019s data',
+    data_previews: 'what previews can read of this app\u2019s data',
+    data_drop: 'which data this app keeps',
+    data_migration: 'this app\u2019s stored data',
   };
 
   // The whole sentence and the whole line for each reason, as message ids:
@@ -170,6 +175,10 @@
     visibility: 'session:explicitApproval.sentence.visibility',
     platform_env: 'session:explicitApproval.sentence.platformEnv',
     secrets: 'session:explicitApproval.sentence.secrets',
+    data_access: 'session:explicitApproval.sentence.dataAccess',
+    data_previews: 'session:explicitApproval.sentence.dataPreviews',
+    data_drop: 'session:explicitApproval.sentence.dataDrop',
+    data_migration: 'session:explicitApproval.sentence.dataMigration',
   };
   var EXPLICIT_LINES = {
     admins: 'session:explicitApproval.line.admins',
@@ -177,6 +186,10 @@
     visibility: 'session:explicitApproval.line.visibility',
     platform_env: 'session:explicitApproval.line.platformEnv',
     secrets: 'session:explicitApproval.line.secrets',
+    data_access: 'session:explicitApproval.line.dataAccess',
+    data_previews: 'session:explicitApproval.line.dataPreviews',
+    data_drop: 'session:explicitApproval.line.dataDrop',
+    data_migration: 'session:explicitApproval.line.dataMigration',
   };
 
   // { phrase, sentence, line } for a reason; an unknown or missing reason

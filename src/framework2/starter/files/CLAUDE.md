@@ -1,0 +1,1 @@
+Read the conventions for this project with `get_platform_conventions` (the hosted worker uses its assigned project, external builders pass the project slug) or `social-vibecoding app conventions`. The screen is in `src/routes/index.tsx`. Run `social-vibecoding app dev` for the preview and `social-vibecoding app test` to check a change.

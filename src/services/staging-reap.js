@@ -974,9 +974,32 @@ async function sweepOrphanDbs(config, { limit = null } = {}) {
     ];
     summary.orphaned = work.length;
     if (!work.length) return summary;
-    const dropOrphan = ({ dbName, server }) => (server
-      ? dbManager.dropDatabase(dbName, { server })
-      : dbManager.dropDatabase(dbName));
+    // A new-framework app's preview database (framework2/release.js, named
+    // as a twin's) goes with its four roles besides its owner: the sessions
+    // of such apps among the twins found, read once.
+    const twins = work.filter((w) => STAGING_DB_NAME_RE.exec(w.dbName)?.[2]?.endsWith('_w'));
+    const framework2Sessions = new Set();
+    if (twins.length) {
+      const ids = [...new Set(twins.map((w) => Number(STAGING_DB_NAME_RE.exec(w.dbName)[1])))];
+      try {
+        const { rows } = await pool.query(
+          `SELECT cs.id FROM chat_sessions cs JOIN apps a ON a.id = cs.app_id WHERE cs.id = ANY($1::int[]) AND a.framework = 2`, [ids]);
+        for (const r of rows) framework2Sessions.add(Number(r.id));
+      } catch (err) {
+        // Dropped as before: the database goes, its extra roles stay for a later pass.
+        log.warn('staging-reap', 'Could not read which orphans are new-framework previews', { err: err.message });
+      }
+    }
+    const framework2 = (dbName) => {
+      const m = STAGING_DB_NAME_RE.exec(dbName);
+      return !!m && m[2].endsWith('_w') && framework2Sessions.has(Number(m[1]));
+    };
+    const dropOrphan = ({ dbName, server }) => {
+      if (framework2(dbName)) return dbManager.dropDatabase(dbName, server ? { server, framework: 2 } : { framework: 2 });
+      return server
+        ? dbManager.dropDatabase(dbName, { server })
+        : dbManager.dropDatabase(dbName);
+    };
     // Is anything connected to it, on the server it is on?
     const hasSessions = async ({ dbName, server }) => {
       if (server && server === previewServer) return dbManager.previewServerDatabaseHasSessions(dbName);

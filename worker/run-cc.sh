@@ -748,6 +748,9 @@ fi
 if [ "$MODE" = "build" ]; then
   sh "$(dirname "$0")/start-inloop-db.sh" \
     || echo "__USERNODE_WARN__ in-loop postgres setup failed"
+  if [ "${HOMEROOM_REACT_PREVIEW:-}" = 1 ]; then
+    . "$(dirname "$0")/start-react-preview.sh"
+  fi
 fi
 
 # What HEAD was when the agent started, so the commit step can tell whether

@@ -1224,7 +1224,7 @@ function appGateLabels() {
 }
 
 // Pure, so the shape can be asserted without a cluster.
-function appGateDeploymentManifest({ namespace, image, cfg, platformUrl }) {
+function appGateDeploymentManifest({ namespace, image, cfg, platformUrl, frontendUrl }) {
   const selectorLabels = { 'social.usernode.io/runtime-name': APP_GATE_NAME };
   const labels = appGateLabels();
   const health = { httpGet: { path: APP_GATE_HEALTH_PATH, port: 'http' } };
@@ -1253,6 +1253,7 @@ function appGateDeploymentManifest({ namespace, image, cfg, platformUrl }) {
             // reads no database; the platform decides.
             env: [
               { name: 'GATE_PLATFORM_URL', value: String(platformUrl || '') },
+              ...(frontendUrl ? [{ name: 'GATE_FRONTEND_URL', value: frontendUrl }] : []),
               { name: 'GATE_UPSTREAM_PORT', value: '3000' },
               { name: 'GATE_POD_UID', valueFrom: { fieldRef: { fieldPath: 'metadata.uid' } } },
             ],
@@ -1302,7 +1303,7 @@ async function ensureAppGateBackend(config, { readyTimeoutMs = 60000, retryAfter
       },
     });
     await upsert(apps, 'readNamespacedDeployment', 'createNamespacedDeployment', 'replaceNamespacedDeployment', namespace,
-      appGateDeploymentManifest({ namespace, image, cfg, platformUrl }));
+      appGateDeploymentManifest({ namespace, image, cfg, platformUrl, frontendUrl: process.env.GATE_FRONTEND_URL }));
     // Only a gate that answers may carry the apps' traffic.
     await waitForDeployment(namespace, APP_GATE_NAME, { timeoutMs: readyTimeoutMs });
     appGateBackendReady = true;
@@ -2092,6 +2093,52 @@ function wasmDataManifest({ namespace, cfg, name, pgHost, pgPort, production = f
   };
 }
 
+// The table service of new-framework apps (runtime/wasm/tables): one per
+// side, beside that side's data service, which it reaches by the same
+// headless Service the runners use (each database on one replica) and on its
+// watch port for the live streams. It runs no app code, so no microVM; it
+// holds no database login, only the side's pass key and runner token (the
+// declarations it reads from the platform). Made only where its image is set.
+function wasmTablesManifest({ namespace, cfg, name, platformUrl, production = false }) {
+  const selectorLabels = { 'social.usernode.io/runtime-name': name };
+  const secret = production ? WASM_PROD_KEYS_SECRET : WASM_KEYS_SECRET;
+  const fromKeys = (key) => ({ valueFrom: { secretKeyRef: { name: secret, key } } });
+  const dataName = production ? require('./wasm-production').DATA_NAME : require('./wasm-previews').DATA_NAME;
+  return {
+    apiVersion: 'apps/v1', kind: 'Deployment',
+    metadata: { name, namespace, labels: wasmLabels(name) },
+    spec: {
+      replicas: 2,
+      strategy: { type: 'RollingUpdate', rollingUpdate: { maxUnavailable: 0, maxSurge: 1 } },
+      selector: { matchLabels: selectorLabels },
+      template: {
+        metadata: { labels: { ...wasmLabels(name), ...selectorLabels } },
+        spec: {
+          serviceAccountName: cfg.generatedAppServiceAccount,
+          automountServiceAccountToken: false,
+          securityContext: nodePodSecurityContext(),
+          ...(production ? sharedBackendPlacement(cfg, selectorLabels) : databaseAffinity(cfg, 'staging')),
+          containers: [{
+            name: 'tables', image: cfg.wasmTablesImage, imagePullPolicy: 'IfNotPresent',
+            env: [
+              { name: 'PORT', value: '3000' },
+              { name: 'WASM_PASS_PUBKEY', ...fromKeys('pass-pubkey') },
+              { name: 'DSVC_URLS', value: `${dataName}-pods.${namespace}.svc:3000` },
+              { name: 'DSVC_WATCH_PORT', value: '3001' },
+              { name: 'PLATFORM_INTERNAL_URL', value: String(platformUrl || '').replace(/\/$/, '') },
+              { name: 'WASM_RUNNER_TOKEN', ...fromKeys('runner-token') },
+            ],
+            ports: [{ name: 'http', containerPort: 3000 }],
+            readinessProbe: { tcpSocket: { port: 'http' }, periodSeconds: 2, failureThreshold: 3 },
+            resources: { requests: { cpu: '250m', memory: '128Mi' }, limits: { cpu: '1', memory: '512Mi' } },
+            securityContext: containerSecurityContext(),
+          }],
+        },
+      },
+    },
+  };
+}
+
 // The Wasm backends' Services. Each Service address (ClusterIP) sends a
 // connection to any ready replica: the gate's fallback for the runners, and
 // the data service's for runners of the previous release while they are
@@ -2103,13 +2150,14 @@ function wasmDataManifest({ namespace, cfg, name, pgHost, pgPort, production = f
 //     replica (runtime/wasm/runner/src/data.rs), so its connections are held
 //     once, not by every replica (27 Nov: 200 busy apps over two replicas of
 //     20 logged in for almost every statement and queued for minutes).
-function wasmServiceManifests(namespace, { production = false } = {}) {
+function wasmServiceManifests(namespace, { production = false, tables = false } = {}) {
   const previews = require('./wasm-previews');
   const service = (name, selected, spec) => ({
     apiVersion: 'v1', kind: 'Service', metadata: { name, namespace, labels: wasmLabels(name) },
     spec: { selector: { 'social.usernode.io/runtime-name': selected }, ports: [{ name: 'http', port: 3000, targetPort: 3000 }], ...spec },
   });
   const { RUNNER_NAME: prodRunner, DATA_NAME: prodData } = require('./wasm-production');
+  const TABLES = require('../framework2/decision').TABLES_UPSTREAM;
   return [
     service(previews.RUNNER_NAME, previews.RUNNER_NAME, { type: 'ClusterIP' }),
     service(previews.DATA_NAME, previews.DATA_NAME, { type: 'ClusterIP' }),
@@ -2120,6 +2168,12 @@ function wasmServiceManifests(namespace, { production = false } = {}) {
       service(prodData, prodData, { type: 'ClusterIP' }),
       service(`${prodRunner}-pods`, prodRunner, { clusterIP: 'None' }),
       service(`${prodData}-pods`, prodData, { clusterIP: 'None' }),
+    ] : []),
+    // The table services, where their image is set: the gate sends a table
+    // call to the Service's address (framework2/decision.js TABLES_UPSTREAM).
+    ...(tables ? [
+      service(TABLES.preview, TABLES.preview, { type: 'ClusterIP' }),
+      ...(production ? [service(TABLES.production, TABLES.production, { type: 'ClusterIP' })] : []),
     ] : []),
   ];
 }
@@ -2185,6 +2239,13 @@ async function ensureWasmBackends(config, { readyTimeoutMs = 240000, retryAfterM
     if (!cfg.wasmRunnerImage?.includes('@sha256:') || !cfg.wasmDataImage?.includes('@sha256:')) {
       throw new Error('KUBERNETES_WASM_RUNNER_IMAGE and KUBERNETES_WASM_DATA_IMAGE must be immutable digests');
     }
+    // New-framework apps' table services, only where their image is set as
+    // an immutable digest (one that is not is logged, and none is made).
+    let tablesOn = !!cfg.wasmTablesImage;
+    if (tablesOn && !cfg.wasmTablesImage.includes('@sha256:')) {
+      log.warn('kubernetes', 'KUBERNETES_WASM_TABLES_IMAGE is not an immutable digest; no table service is made');
+      tablesOn = false;
+    }
     const platformUrl = process.env.PLATFORM_INTERNAL_URL || '';
     if (!platformUrl) throw new Error('PLATFORM_INTERNAL_URL is not set; runners have nowhere to fetch modules from');
     const runnerToken = process.env.WASM_RUNNER_TOKEN || '';
@@ -2219,7 +2280,7 @@ async function ensureWasmBackends(config, { readyTimeoutMs = 240000, retryAfterM
         },
       });
     }
-    for (const service of wasmServiceManifests(namespace, { production: prodOn })) {
+    for (const service of wasmServiceManifests(namespace, { production: prodOn, tables: tablesOn })) {
       await upsert(core, 'readNamespacedService', 'createNamespacedService', 'replaceNamespacedService', namespace, service);
     }
     await upsert(apps, 'readNamespacedDeployment', 'createNamespacedDeployment', 'replaceNamespacedDeployment', namespace,
@@ -2239,6 +2300,22 @@ async function ensureWasmBackends(config, { readyTimeoutMs = 240000, retryAfterM
     // run writes them (services/wasm-rolls.js).
     if (prodOn) {
       await writeProductionRunner(config, { apps, namespace, platformUrl, pool: pool || require('../db/pool').getPool(config) });
+    }
+    // New-framework apps' table services, last and on their own: a failure
+    // here is logged and tried again at the next start, never one that holds
+    // up the runners and data services every Wasm app uses.
+    if (tablesOn) {
+      const TABLES = require('../framework2/decision').TABLES_UPSTREAM;
+      try {
+        await upsert(apps, 'readNamespacedDeployment', 'createNamespacedDeployment', 'replaceNamespacedDeployment', namespace,
+          wasmTablesManifest({ namespace, cfg, name: TABLES.preview, platformUrl }));
+        if (prodOn) {
+          await upsert(apps, 'readNamespacedDeployment', 'createNamespacedDeployment', 'replaceNamespacedDeployment', namespace,
+            wasmTablesManifest({ namespace, cfg, name: TABLES.production, platformUrl, production: true }));
+        }
+      } catch (err) {
+        log.warn('kubernetes', 'The table services were not written; Wasm runners go on without them', { err: err.message });
+      }
     }
     await waitForDeployment(namespace, previews.DATA_NAME, { timeoutMs: readyTimeoutMs });
     await waitForDeployment(namespace, previews.RUNNER_NAME, { timeoutMs: readyTimeoutMs });
@@ -2582,6 +2659,19 @@ async function applyTwinIngress(config, { app, sessionId, name, hostname }) {
     'social.usernode.io/runtime-name': name,
     'social.usernode.io/wasm-twin': 'true',
   };
+  await upsert(networking, 'readNamespacedIngress', 'createNamespacedIngress', 'replaceNamespacedIngress', namespace,
+    appIngressManifest({ name, namespace, hostname, resourceLabels, cfg, assetBackend: true, gateBackend: APP_GATE_NAME }));
+}
+
+async function applyFramework2ProductionIngress(config, app) {
+  if (appGateMode(config) !== 'on') throw new Error('A framework 2 app requires APP_GATE=on');
+  const cfg = config.kubernetes;
+  const namespace = cfg.appNamespace;
+  const name = appResourceName(app, 'production');
+  const hostname = `${app.slug}.${cfg.appDomain}`;
+  require('./caddy').assertAppHostname(hostname, cfg.platformDomain);
+  const resourceLabels = labels({ appId: app.id, environment: 'production' });
+  const { networking } = getClients();
   await upsert(networking, 'readNamespacedIngress', 'createNamespacedIngress', 'replaceNamespacedIngress', namespace,
     appIngressManifest({ name, namespace, hostname, resourceLabels, cfg, assetBackend: true, gateBackend: APP_GATE_NAME }));
 }
@@ -5279,9 +5369,9 @@ async function execInWorker(config, runtimeName, command, stdinText = null, { ti
 
 module.exports = {
   ensureAppModules, appModulesSecret, appModulesVolume, APP_MODULES_NAME, APP_MODULES_MOUNT,
-  ensureWasmBackends, ensureWasmProduction, wasmRunnerOrigin, wasmRunnerHost, applyTwinIngress, deleteTwinIngress,
+  ensureWasmBackends, ensureWasmProduction, wasmRunnerOrigin, wasmRunnerHost, applyFramework2ProductionIngress, applyTwinIngress, deleteTwinIngress,
   wasmProductionRunnerImage, applyWasmProductionRunner, startWasmCheckRunner, deleteWasmCheckRunners, WASM_CHECK_NAME,
-  _wasmManifestsForTest: { wasmRunnerManifest, wasmDataManifest, wasmServiceManifests, wasmIdentityKeys, wasmCheckRunnerManifest },
+  _wasmManifestsForTest: { wasmRunnerManifest, wasmDataManifest, wasmTablesManifest, wasmServiceManifests, wasmIdentityKeys, wasmCheckRunnerManifest },
   _resetWasmBackendsForTest: () => { wasmBackends = null; wasmBackendsRetryAfter = 0; wasmProductionPool = null; wasmProductionRetryAfter = 0; },
   batchWorkPlacement, waitForBatchPool,
   reconcileAppResourceProfiles,

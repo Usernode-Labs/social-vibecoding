@@ -415,6 +415,21 @@ test('nothing under Make it says what you write is public on GitHub', () => {
 // #6842: somebody who has never made an app saw a pale Make it with no
 // reason at all on any door but Create, and the refusal said they had used
 // their slots. Every door now says which limit it is, in one line.
+test('only accounts granted tables access see the unchecked option in the custom project form', () => {
+  for (const canCreateTablesProjects of [false, true]) {
+    const html = renderComponent(`${DIR}/make.tsx`, 'MakeScreen',
+      { who: 'Jordan', entry: 'create', onMade() {}, onClose() {} }, { stubs: {
+        '../dialogs/app-allowance': {
+          useAppAllowance: () => ({ blocked: false, canCreateTablesProjects }),
+          AppAllowance: () => null,
+        },
+      } });
+    const label = 'Use the tables framework for this project';
+    assert.equal(html.includes(label), canCreateTablesProjects);
+    if (canCreateTablesProjects) assert.match(html, /<input type="checkbox"\/>Use the tables framework for this project/);
+  }
+});
+
 test('a blocked Make it says which limit it is, outside Create too', () => {
   const render = (reason, entry = 'first-session', extra = {}) => renderComponent(
     `${DIR}/make.tsx`,
