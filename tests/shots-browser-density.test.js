@@ -21,8 +21,9 @@ const { pngWidth } = require('../worker/verify-shots-browser-mcp');
 const root = path.join(__dirname, '..');
 // From @playwright/mcp 0.0.87's playwright-core 1.66.0-alpha-2026-12-10,
 // lib/coreBundle.js (Apache-2.0, Microsoft Corporation): where an answer's
-// files are saved, the three lines of the answer renderer that decide where
-// an action's snapshot goes, then the whole browser_take_screenshot tool.
+// files are saved, the lines of the answer renderer that decide where an
+// action's snapshot goes and how its section is titled, then the whole
+// browser_take_screenshot tool.
 const HANDLE = fs.readFileSync(path.join(__dirname, 'fixtures', 'playwright-mcp-0.0.87-screenshot.txt'), 'utf8');
 // The tool on its own is a whole piece of the bundle that parses.
 const toolOf = (text) => text.slice(text.indexOf('// packages/playwright-core/src/tools/backend/screenshot.ts'));
@@ -56,6 +57,16 @@ test('an action answers with the page snapshot, unless a snapshot is saved to a 
   const patched = patchSource(HANDLE);
   assert.match(patched, /const snapshotToFile = !!this\._includeSnapshotFileName;/);
   assert.doesNotMatch(patched, /_includeSnapshot !== "explicit" \|\|/);
+});
+
+// The MCP began numbering snapshots: its section was titled "Snapshot r2"
+// with a "Snapshot changes since r1" diff after it. An action's answer reads
+// as it did before, and verify-shots-browser-mcp.js reads the plain heading.
+test('a snapshot section is titled "Snapshot", with no revision number or changed-since diff', () => {
+  assert.match(HANDLE, /const revision = this\._json \? void 0 : tabSnapshot\.revision;\n {12}const title = revision \? `Snapshot r\$\{revision\}` : "Snapshot";/);
+  const patched = patchSource(HANDLE);
+  assert.match(patched, /const revision = void 0;\n {12}const title = "Snapshot";/);
+  assert.doesNotMatch(patched, /Snapshot r\$\{revision\}/);
 });
 
 // A named file used to go into --output-dir, like an unnamed one; upstream

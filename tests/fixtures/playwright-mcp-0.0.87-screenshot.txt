@@ -16,6 +16,8 @@
         }
         const snapshotToFile = this._includeSnapshot !== "explicit" || !!this._includeSnapshotFileName;
         const ariaFormat = this._includeSnapshot === "none" ? "none" : this._json && !snapshotToFile ? "json" : "text";
+            const revision = this._json ? void 0 : tabSnapshot.revision;
+            const title = revision ? `Snapshot r${revision}` : "Snapshot";
 
 // packages/playwright-core/src/tools/backend/screenshot.ts
 function inferTypeFromFilename(filename) {

@@ -61,7 +61,10 @@
 //   to a file and answers with a link, which the shots agent cannot read
 //   (it has no file tools) and which would cost every step an extra
 //   browser_snapshot call. An explicit browser_snapshot with a filename
-//   still saves to that file.
+//   still saves to that file. Its section is titled "Snapshot", as it was
+//   before the MCP began numbering snapshots ("Snapshot r2") and adding a
+//   changed-since section after it: an answer reads as it always has, and
+//   verify-shots-browser-mcp.js reads that heading.
 //
 // Each edit must match exactly once, so a pin bump that moves the code fails
 // the image build here; verify-shots-browser-mcp.js then proves the result
@@ -175,6 +178,12 @@ const EDITS = [
     + ' : tab2.page.screenshot({ ...options, scale: "css" })), fileType);\n'],
   ['const snapshotToFile = this._includeSnapshot !== "explicit" || !!this._includeSnapshotFileName;',
     'const snapshotToFile = !!this._includeSnapshotFileName;'],
+  // The snapshot section keeps its plain "Snapshot" title and carries no
+  // "Snapshot changes since r…" diff after it: every action's answer reads as
+  // it did before the MCP numbered snapshots.
+  ['            const revision = this._json ? void 0 : tabSnapshot.revision;\n'
+    + '            const title = revision ? `Snapshot r${revision}` : "Snapshot";\n',
+  '            const revision = void 0;\n            const title = "Snapshot";\n'],
   ['        if (template.suggestedFilename && (import_path52.default.isAbsolute(template.suggestedFilename) || isSuitableOutputDirectory(this._context.options, this._clientWorkspace)))\n          fileName = await this.resolveClientFilename(template.suggestedFilename);\n'
     + '        else\n          fileName = await this._context.outputFile(template, { origin: "llm" });\n',
   '        fileName = await this._context.outputFile(template, { origin: "llm" });\n'],
