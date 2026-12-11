@@ -79,7 +79,7 @@ import { openRequestSpec } from './request-model';
 import { TopicPageContext } from './topic-store';
 import { ThreadItems, pageSlug } from './thread-items';
 import type { ClosesRequest } from './thread-model';
-import { changeMenuKey } from './thread-menu';
+import { changeMenuKey, useReportRow } from './thread-menu';
 import { ThreadRail } from './thread-rail';
 import { ShotsViewer } from '../../review-flow/shots-viewer';
 import { openShotsDetail } from './shots-detail';
@@ -1210,6 +1210,8 @@ export function ChangeThreadHead({ id, card, body, v, linkedIssues, onIssuesSave
   // 1 Nov 2026: ask about it, or sketch a revision, privately. #6392: the
   // words say so, and the bot building or fixing it leaves this out. 10 Dec
   // 2026: a row of the ⋯, now that the vote panel it rode in is gone.
+  // #6049: Report, the ⋯'s last row.
+  useReportRow(menuKey, 'change', id, v.number, v.author);
   useWorkWithBotRow(menuKey, {
     slug,
     number: v.number,

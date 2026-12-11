@@ -80,7 +80,7 @@ import { rereadOnChangeNews } from './change-detail-refresh';
 import { TopicBack } from './topic-back';
 import { saveIssueBody } from './topic-head';
 import { OwnAgentLink } from './own-agent-link';
-import { requestMenuKey, useThreadMenu } from './thread-menu';
+import { requestMenuKey, useReportRow, useThreadMenu } from './thread-menu';
 import { holdTopInView, isVotesInViewAsked } from './votes-in-view';
 import { usePanelHead } from '../../side-panel/head-store';
 import { dotLine } from './topic-page';
@@ -770,6 +770,9 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
   // 10 Dec 2026: with one change, its private suggestion is a ⋯ row
   // (./work-with-bot.tsx useWorkWithBotRow).
   const signedIn = typeof window !== 'undefined' && !!(window as any).App?.user;
+  // #6049: and Report, for anyone signed in but the asker.
+  const reportSlug = agentSlug || slug;
+  const reportable = useReportRow(menuKey, 'request', reportSlug && r.number ? `${reportSlug}/${r.number}` : null, r.number, r.asker);
   const threadMenu = ownAgent || !!threadRead.data?.follow || (signedIn && layout.changes.length === 1);
   // "How it got here": the thread's big events, beside the card on a wide
   // page and under it on a narrow one (./thread-rail.tsx).
@@ -985,7 +988,7 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
   return (
     <>
       {back ? createPortal(<TopicBack />, back) : null}
-      {bar ? createPortal(<RequestBar r={r} pill={pill} threadMenu={threadMenu} title={shownTitle} steps={steps} shortcut={shortcut} />, bar) : null}
+      {bar ? createPortal(<RequestBar r={r} pill={pill} threadMenu={threadMenu || reportable} title={shownTitle} steps={steps} shortcut={shortcut} />, bar) : null}
       {rail ? createPortal(<ThreadRail steps={railSteps} onOpen={openRail} current={openNow} />, rail) : null}
       {planPosted && slug && next ? createPortal(<PlanPost slug={slug} number={r.number} ctl={planCtl} specs={specs} />, next) : null}
       {statusHost ? createPortal(<StatusCard view={status} buttons={buttons} note={<PlanRefused ctl={planCtl} />} />, statusHost) : null}

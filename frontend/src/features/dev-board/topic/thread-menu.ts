@@ -13,6 +13,8 @@
  */
 
 import { useEffect, useRef } from 'react';
+import { openReport } from '../../dialogs/report';
+import { useMessages } from '../../../lib/i18n/react';
 
 export interface ThreadMenuRow {
   /** The row's words, already translated. */
@@ -45,4 +47,30 @@ export function useThreadMenu(key: string | null | undefined, source: string, ro
     })));
     return () => av._setThreadCardActions(key, source, []);
   }, [key, source, signature]);
+}
+
+/**
+ * #6049: Report, the last row of a request's or a change's ⋯ for anyone
+ * signed in but its maker. It opens the shared report sheet
+ * (../../dialogs/report.tsx), which files into the one moderation queue; the
+ * server decides again who may report what (services/moderation.js).
+ * `target` is "<slug>/<number>" for a request and the change's id for a
+ * change; `by` is who made it, as the page names them. Answers whether the
+ * row is offered, for a head that draws its ⋯ only when it has rows.
+ */
+export function useReportRow(key: string | null | undefined, kind: 'request' | 'change', target: string | number | null | undefined, number: number | null | undefined, by?: string | null, mine = false): boolean {
+  const t = useMessages('project');
+  const user = typeof window !== 'undefined' ? (window as any).App?.user : null;
+  const own = mine || (!!by && !!user?.username && by.replace(/^@/, '').toLowerCase() === String(user.username).toLowerCase());
+  const offered = !!user && !!target && !own;
+  const label = number
+    ? t(kind === 'request' ? 'project:topic.thread.report.requestLabel' : 'project:topic.thread.report.changeLabel', { number })
+    : t('project:topic.thread.report.changeUnnumbered');
+  // The source's name sorts it after the thread's own rows (AppView._threadMenuRows).
+  useThreadMenu(offered ? key : null, 'unsafe', offered ? [{
+    label: t(kind === 'request' ? 'project:topic.thread.report.request' : 'project:topic.thread.report.change'),
+    icon: 'report',
+    act: () => openReport({ targetType: kind, target: target!, label }),
+  }] : []);
+  return offered;
 }

@@ -780,6 +780,11 @@
       "id": "homeroom-bot-reply-style",
       "sha256": "38752e52fff6301980864eca1277c44e7de6fe0c20145c861d8595cdd2ddec81",
       "schemaSha256": "7a67ae5bef060a41f9cfe33681d4ec622511fc9d50a93e83c4b6f75597a9c74d"
+    },
+    {
+      "id": "moderation-request-change-targets",
+      "sha256": "cae088d7251302a952af6371f63ff22430c4838c6d28437fdb67d6e97da7f86d",
+      "schemaSha256": "311dc216dd030e2b346f74a68ae8cbe7d18146461bc35bbf083e76010a49823e"
     }
   ]
 }
