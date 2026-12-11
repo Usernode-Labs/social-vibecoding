@@ -9,9 +9,15 @@
 // drains the marks first, as that clock would have.
 async function settleWorkStates(pool) {
   const ws = require('../../src/services/work-state');
-  for (let i = 0; i < 50; i += 1) {
+  const deadline = Date.now() + 15000;
+  for (;;) {
     const { taken } = await ws.drainDirty(pool);
     if (!taken) return;
+    // An item another writer's transaction holds is skipped and marked
+    // again (B3): give that transaction time to commit before the next pass,
+    // rather than draining every pass while it still holds the lock.
+    if (Date.now() >= deadline) return;
+    await new Promise((resolve) => setTimeout(resolve, 25));
   }
 }
 
