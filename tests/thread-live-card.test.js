@@ -71,6 +71,11 @@ test('it\'s live is one card: the sentence, Open <app> inside it, Open public th
   const html = renderToHtml(inThread(thread(), createElement(merged.BotMergedCard, { message: news() })));
   assert.match(html, /data-bot-merged="live"/);
   assert.equal(html.split('data-bot-merged="live"').length - 1, 1, 'one card');
+  // A live card sits on the success tint; one still going live stays plain.
+  assert.match(html, /<div class="[^"]*bg-\[color:var\(--state-ok-bg\)\][^"]*"[^>]*data-bot-merged="live"/);
+  const going = renderToHtml(createElement(merged.BotMergedCard, { message: news({ live: false }) }));
+  assert.match(going, /data-bot-merged="going_live"/);
+  assert.doesNotMatch(going, /state-ok-bg/);
   assert.ok(html.includes(message('messages:bot.liveNews.live', { app: 'Recipe Box' }).replace(/'/g, '&#x27;'))
     || html.includes(message('messages:bot.liveNews.live', { app: 'Recipe Box' })), 'its sentence, in the catalog\'s words');
   // The filled act, inside the card: a long name is cut (truncate), its name whole.
