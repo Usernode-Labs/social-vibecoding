@@ -22,7 +22,19 @@
 //     row takes it away again;
 //   - in between (the card would be on screen without the row, not with it)
 //     the row stays as it is, and never swaps back and forth;
-//   - its buttons are the card's own (same words), marked as the row's.
+//   - its buttons are the card's own (same words), marked as the row's, and
+//     where it stands, in the card's own words, opens the row;
+//   - once the reader has moved the thread, its content alone no longer
+//     decides; a resized window does (never a scroll).
+//
+// Since the later 11 Dec 2026 rule (topic/action-places.ts), a page hands
+// the row its `places`, and while the state expects something of the viewer
+// (the vote among them), or their vote is cast, the row is always drawn
+// instead (one of three copies of the main action,
+// tests/action-places-browser.test.js). What this pins is the row drawn
+// without them, read off the layout as above, which is still how it is drawn
+// where the state expects nothing of the viewer (a vote open while the
+// change's tests run or after they failed).
 //
 // Skipped (with the reason) where Chromium cannot launch.
 //
@@ -69,7 +81,7 @@ function bundle() {
         <>
           <article className="messages-message dev-request-root dev-thread-card" data-thread-card="change" style={{ display: 'block', padding: '16px' }}>
             <h1 style={{ margin: 0, height: 40 }}>Bed labels on the garden map</h1>
-            <p style={{ margin: 0, height: 120 }}>Each bed on the map shows what is planted in it.</p>
+            <p style={{ margin: 0, height: 20 }}>Each bed on the map shows what is planted in it.</p>
             <StatusVoteRow view={view} buttons={buttons} />
           </article>
           {createPortal(<StatusCard view={view} buttons={buttons} />, document.getElementById('gc-thread-status')!)}
@@ -177,8 +189,15 @@ test('the description card\'s vote row: drawn while the status card is out of vi
     assert.deepEqual(row.card.filter((a) => !a.startsWith('seeChecks')), row.acts, 'the card\'s own buttons, the same words and the same primary');
     assert.equal(row.rowInCard, 0, 'the row is not found as the card');
     assert.match(row.line, /^0 of 2 yes · 2 waiting · You haven.t voted$/);
-    await page.click('#gc-thread-head [data-status-vote-act="askChanges"]');
-    assert.deepEqual(await page.evaluate(() => window.pressed), ['askChanges'], 'the card\'s own press');
+    // And where it stands, in the card's own words, above the tally (11 Dec 2026, later).
+    const status = await page.evaluate(() => {
+      const el = document.querySelector('#gc-thread-head .dev-status-vote [data-status-vote-status]');
+      return el ? { title: el.querySelector('.dev-status-state')?.textContent || '', fact: !!el.querySelector('.dev-status-fact'), card: document.querySelector('#gc-thread-status .dev-status-state')?.textContent || '', next: el.nextElementSibling?.getAttribute('data-status-vote-line') } : null;
+    });
+    assert.ok(status, `${at}: the status card is not on screen with it: where it stands, here`);
+    assert.equal(status.title, status.card, 'the card\'s own words');
+    assert.equal(status.fact, false, 'the tally says the count');
+    assert.equal(status.next, '', 'above the tally line');
 
     // Scrolling to the card and back changes nothing about the row.
     const flips = await page.evaluate(async () => {
@@ -229,13 +248,31 @@ test('the description card\'s vote row: drawn while the status card is out of vi
     await render({ replies: 0, voted: false, spacer });
     const states = [];
     for (let i = 0; i < 6; i += 1) { states.push(await drawn()); await settle(); }
-    assert.deepEqual(states, [true, true, true, true, true, true], `${at}: between the two, the row stays and never swaps`);
+    // 11 Dec 2026, later: the row also carries where it stands, decided on
+    // the card's words rather than its buttons, so coming from a long
+    // thread it may settle either way here; what it never does is swap back
+    // and forth.
+    assert.ok(states.every((v) => v === states[0]), `${at}: between the two, the row settles and never swaps (${states.join(', ')})`);
     await render({ replies: 0, voted: false });
     assert.equal(await drawn(), false);
     await render({ replies: 0, voted: false, spacer });
     const after = [];
     for (let i = 0; i < 6; i += 1) { after.push(await drawn()); await settle(); }
     assert.deepEqual(after, [false, false, false, false, false, false], `${at}: and from a short thread it stays away`);
+
+    // The reader moves the thread (their first press in it): from then on its
+    // content no longer decides; a new state or the window's size does.
+    await render({ replies: 14, voted: false });
+    assert.equal(await drawn(), true);
+    await page.click('#gc-thread-head [data-status-vote-act="askChanges"]');
+    assert.deepEqual(await page.evaluate(() => window.pressed), ['askChanges'], 'the card\'s own press');
+    await render({ replies: 0, voted: false });
+    assert.equal(await drawn(), true, `${at}: after the reader's first move the content alone changes nothing`);
+    await page.setViewportSize({ width: viewport.width, height: viewport.height + 40 });
+    await settle(); await settle();
+    assert.equal(await drawn(), false, `${at}: a resized window decides again`);
+    await page.setViewportSize(viewport);
+    await settle();
     assert.deepEqual(errors, [], `${at}: no errors`);
     await context.close();
   }

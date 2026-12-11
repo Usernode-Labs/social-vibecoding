@@ -325,25 +325,22 @@ test('what the vote panel said that the card does not is its detail line', () =>
   assert.equal(model.statusView({ kind: 'change', row: null, phase: 'vote', detail: '  ', viewer: member, can: {} }).detail, null);
 });
 
-test('the shortcut in the head: only while something is expected and the card is out of view', () => {
-  const { showShortcut } = model;
-  assert.equal(showShortcut({ primary: 'build', cardSeen: false }), true);
-  assert.equal(showShortcut({ primary: 'build', cardSeen: true }), false, 'the card is on screen');
-  assert.equal(showShortcut({ primary: 'build', cardSeen: null }), false, 'not measured yet');
-  assert.equal(showShortcut({ primary: null, cardSeen: false }), false, 'nothing is expected of the viewer');
-  assert.equal(showShortcut({ primary: 'approve', cardSeen: false }), true, 'a vote too: the card is the one place to vote');
+// 11 Dec 2026, later: the head's shortcut ("Build it ↓"), which only scrolled
+// down to the card, is gone. The head holds a copy of the card's main action
+// itself (tests/action-places.test.js); what is left here is the way a copy
+// that needs a choice first, with nowhere nearer to choose, brings the card
+// into view.
+test('the shortcut in the head is replaced by the main action itself; the card is still brought into view', () => {
+  assert.equal(model.showShortcut, undefined, 'no shortcut rule');
   assert.equal(model.shortcutTarget, undefined, 'no vote panel to go to instead');
   const src = read(CARD);
-  assert.match(src, /new IntersectionObserver\(/);
-  assert.match(src, /typeof IntersectionObserver !== 'function'\) return undefined;/, 'no observer, no shortcut');
-  assert.match(src, /const into = node\.closest<HTMLElement>\('#gc-thread-status'\) \|\| node;\s+into\.scrollIntoView\?\.\(\{ block: 'end'/, 'the card\'s host, whose foot clears the reply box');
+  assert.doesNotMatch(src, /export function StatusShortcut|IntersectionObserver|data-status-jump/, 'no shortcut, and nothing watches for one');
+  assert.match(src, /const into = node\.closest<HTMLElement>\('#gc-thread-status'\) \|\| node;\s+bringIntoThread\(into, 'end'\);/, 'the card\'s host, whose foot clears the reply box, in the thread\'s own scroller');
   assert.doesNotMatch(src, /dev-thread-foot|\.dev-vote-btn/, 'there is no vote panel to watch or go to');
   assert.match(src, /node\.focus\?\.\(\{ preventScroll: true \}\);/, 'it moves focus to the button it brings into view');
-  // 10 Dec 2026: Approve is the vote picker's own button in a box-less
-  // `contents` wrapper, which an observer never sees: with the wrapper
-  // watched, the shortcut showed over a card that was on screen.
-  assert.match(src, /marked\?\.classList\.contains\('contents'\)\s*\?\s*marked\.querySelector<HTMLElement>\('button, a\[href\]'\)/, 'the button inside a drawn button\'s wrapper is what is watched and focused');
-  assert.doesNotMatch(src.slice(src.indexOf('export function StatusShortcut')), /\.run\?\.|call\(/, 'it does not act');
+  // A button drawn by its owner (the vote picker's) sits in a box-less
+  // `contents` wrapper, which focus cannot land on.
+  assert.match(src, /marked\?\.classList\.contains\('contents'\) \? marked\.querySelector<HTMLElement>\('button, a\[href\]'\)/, 'the button inside a drawn button\'s wrapper is what is focused');
 });
 
 test('the card\'s markup: icon, words, the private thread\'s step line, then its buttons', () => {
@@ -375,11 +372,14 @@ test('the pages draw it over the reply box, pass the shortcut to their heads, an
     const src = read(`${TOPIC}/${file}`);
     assert.match(src, /const statusHost = host\('gc-thread-status'\);/, file);
     assert.match(src, /createPortal\(<StatusCard view=\{status\} buttons=\{buttons\}/, file);
-    assert.match(src, /<StatusShortcut primary=\{status\.primary\} label=\{primary \? primary\.short \|\| primary\.label : ''\} stateKey=\{status\.key\} \/>/, file);
+    // 11 Dec 2026: the head draws its copy of the main action
+    // (./status-card.tsx StatusHead, tests/action-places.test.js).
+    assert.match(src, /const places = useActionPlaces\(status\);\s+const shortcut = <StatusHead buttons=\{buttons\} places=\{places\} \/>;/, file);
     assert.match(src, /\{shortcut\}\s*\{menuKey \? \(/, `${file}: the shortcut comes before the ⋯`);
   }
   // The vote: the card's Approve opens the vote panel's own picker.
-  assert.match(read(`${TOPIC}/status-parts.tsx`), /<VoteButton yes=\{yes\} no=\{no\} face=\{\{ side, label, className: cls \}\} \/>/);
+  assert.match(read(`${TOPIC}/status-parts.tsx`), /\(cls: string, words\?: string\): ReactNode => <VoteButton yes=\{yes\} no=\{no\} face=\{\{ side, label: words \|\| label, className: cls \}\} \/>/);
+  assert.match(read(CARD), /export function StatusHead\(/, 'the head\'s copy of the main action, in place of the shortcut');
   // #7684: a group's vote reads Vote, and only a one-person approval (a Yes
   // whose act is castVote and whose spec approves) reads Approve.
   assert.match(read(`${TOPIC}/status-parts.tsx`),
@@ -518,17 +518,38 @@ test('the vote at the foot of the description card: the card\'s own vote buttons
 
   const src = read(CARD);
   const row0 = src.slice(src.indexOf('function useCardAtTop'));
-  assert.match(row0, /const atTop = target\.getBoundingClientRect\(\)\.bottom \+ scroller\.scrollTop;/, 'where the buttons would be with the thread at its top');
-  assert.match(row0, /setFits\(atTop <= box\.bottom - covered \+ 1\);/, 'above the reply box over the scroller\'s foot');
-  assert.match(row0, /new ResizeObserver\(later\)/, 'read again when the scroller or a part of it changes size');
+  assert.match(row0, /const atTop = node\.getBoundingClientRect\(\)\.bottom \+ scroller\.scrollTop;/, 'where the buttons (and the words) would be with the thread at its top');
+  assert.match(row0, /acts: onScreen\(acts && acts\.getBoundingClientRect\(\)\.height > 0 \? acts : card\),\s+words: onScreen\(words && words\.getBoundingClientRect\(\)\.height > 0 \? words : card\),/);
+  assert.match(row0, /return atTop <= box\.bottom - covered \+ 1;/, 'above the reply box over the scroller\'s foot');
+  // 11 Dec 2026, later: read before the first paint and again on a new
+  // state; on the window's size; and, until the reader first moves the
+  // thread, as its parts grow. Never on scroll.
+  assert.match(row0, /useLayoutEffect\(\(\) => \{\s+settled\.current = false;/);
+  assert.match(row0, /\}, \[slot, stateKey, active\]\);/);
+  assert.match(row0, /window\.addEventListener\('resize', update\);/);
+  assert.match(row0, /const moves = \['wheel', 'touchstart', 'pointerdown', 'keydown'\] as const;/);
+  assert.match(row0, /new ResizeObserver\(settling\)/, 'read again when the scroller or a part of it changes size, while the page settles');
   assert.match(row0, /for \(const part of Array\.from\(scroller\.children\)\) sizes\.observe\(part\);/);
   assert.match(row0, /new MutationObserver\(/);
   assert.doesNotMatch(row0, /addEventListener\('scroll'|onScroll|IntersectionObserver/, 'never from where the reader is');
-  assert.match(src, /\{active && fits === false \? \(/, 'drawn only once measured out of view');
-  assert.match(src, /<Act key=\{a\.id\} id=\{a\.id\} primary=\{a\.primary\} b=\{buttons\[a\.id\]!\} row \/>/, 'the card\'s own Act, marked as the row\'s');
+  // 11 Dec 2026: while the state expects something of the viewer, or their
+  // vote is cast, always (one of the page's three copies,
+  // tests/action-places.test.js); otherwise only once measured out of view.
+  assert.match(src, /const always = !!standing && shown\.some\(\(a\) => \(standing\.kind === 'act' \? a\.id === standing\.id : a\.id === 'takeBack'\)\);/);
+  assert.match(src, /const rowShown = always \|\| \(active && !!fits && !fits\.acts\);/, 'drawn only once measured out of view, unless it is one of the three');
+  assert.match(src, /const away = !!fits && !fits\.words;/, 'where it stands, while the card\'s own words are not on screen with it');
+  // Where it stands is drawn by the card's own pieces, from the same view:
+  // its words are written once.
+  const card0 = src.slice(src.indexOf('export function StatusCard('), src.indexOf('export function useStatusViewer'));
+  assert.match(card0, /<StatusTitle view=\{view\} \/>/);
+  assert.match(card0, /<StatusSteps view=\{view\} \/>/);
+  const row1 = src.slice(src.indexOf('export function StatusVoteRow('));
+  assert.match(row1, /<div className="dev-status-vote-status" data-status-vote-status="">\s+<StatusTitle view=\{view\} fact=\{!line\} \/>\s+\{view\.sentence \? <p className="dev-status-sentence">\{say\(view\.sentence\)\}<\/p> : null\}\s+<StatusSteps view=\{view\} \/>/);
+  assert.match(src, /\{away \|\| rowShown \? \(/);
+  assert.match(src, /<Act key=\{a\.id\} id=\{a\.id\} primary=\{a\.primary\} b=\{buttons\[a\.id\]!\} place="row" \/>/, 'the card\'s own Act, marked as the row\'s');
   assert.match(src, /\? \{ 'data-status-vote-act': id, 'data-status-vote-primary': primary \? '' : undefined \}/, 'what finds the card\'s buttons finds only those');
   for (const file of ['request-head.tsx', 'change-head.tsx']) {
-    assert.match(read(`${TOPIC}/${file}`), /<StatusVoteRow view=\{status\} buttons=\{buttons\} \/>/, `${file}: the card's own view and buttons`);
+    assert.match(read(`${TOPIC}/${file}`), /<StatusVoteRow view=\{status\} buttons=\{buttons\} places=\{places\} \/>/, `${file}: the card's own view and buttons`);
     assert.match(read(`${TOPIC}/${file}`), /waiting: (leadParts|parts) \? (leadParts|parts)\.waiting : null,/, file);
   }
   const css = read('public/css/app.css');

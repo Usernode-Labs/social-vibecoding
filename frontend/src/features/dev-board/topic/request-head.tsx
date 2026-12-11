@@ -65,7 +65,8 @@ import { requestShots, togglePinShot } from './request-shots';
 import { leadRow, newestPlan, requestRail, type RailOpen } from './rail-model';
 import { projectChangesOnGithub } from '../../../lib/change-ref';
 import { closeStep, openStep, useLead, useOpenStep, useParts } from './step-store';
-import { StatusCard, StatusShortcut, StatusVoteRow, joinButton, useStatusViewer, type StatusButtons } from './status-card';
+import { StatusCard, StatusHead, StatusVoteRow, bringIntoThread, goToStatus, joinButton, useStatusViewer, type StatusButtons } from './status-card';
+import { useActionPlaces } from './action-places';
 import { statusView } from './status-card-model';
 import { changeButtons, changeCan, mayStop, stopButton } from './status-parts';
 import { shortDate } from '../../../lib/timestamp';
@@ -177,7 +178,7 @@ export function summaryWords(text: string): string {
 export function RequestBar({ r, pill = null, threadMenu: threadRows = false, title = null, steps = null, shortcut = null }: {
   r: RequestView;
   pill?: StatusPillState | null;
-  /** 10 Dec 2026: the shortcut to the status card's main button, before ⋯ (./status-card.tsx StatusShortcut). */
+  /** Before ⋯: the head's copy of the main action, or how the viewer voted (./status-card.tsx StatusHead; 10 Dec 2026, the shortcut to it). */
   shortcut?: ReactNode;
   /** 8 Dec 2026: how far it has come, the five steps under the title (./request-steps.ts). */
   steps?: RequestSteps | null;
@@ -956,7 +957,16 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
     build: (() => {
       // #7617: Build with this (or these) when the plan waits only for its choices.
       const label = planBuildLabel(planCtl.plan);
-      return { label: t(label.id, label.values), run: () => planCtl.build() };
+      // 11 Dec 2026: a plan with choices builds with the ones picked in its
+      // card, so the head's and the description card's copies take the
+      // viewer to the plan rather than build blind (./action-places.ts).
+      const choose = planCtl.plan?.choices?.length ? (from: HTMLElement) => {
+        const page = from.closest('.dev-request');
+        const plan = page?.querySelector<HTMLElement>('[data-request-plan-post]') || page?.querySelector<HTMLElement>('[data-request-plan]') || null;
+        if (!plan || !bringIntoThread(plan, 'start')) { goToStatus(from, 'build'); return; }
+        plan.focus?.({ preventScroll: true });
+      } : undefined;
+      return { label: t(label.id, label.values), run: () => planCtl.build(), choose };
     })(),
     readPlan: {
       label: t('project:topic.card.foot.readPlan'),
@@ -986,6 +996,13 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
       act: act?.fn,
       run: act ? () => call(act.fn, act.args || []) : undefined,
       short: act?.fn === 'answerBotOnRequest' ? t('project:topic.status.short.answer') : undefined,
+      // 11 Dec 2026: Homeroom bot's question is answered in the replies, so
+      // the head's and the description card's copies take the viewer to it
+      // rather than open an answer to a question they have not read.
+      choose: act?.fn === 'answerBotOnRequest' ? (from: HTMLElement) => {
+        if (question && (window as any).GroupChat?.revealInThread) (window as any).GroupChat.revealInThread(appSlug, question);
+        else goToStatus(from, 'next');
+      } : undefined,
     };
   }
   if (!leadParts?.openApp && appRuns) {
@@ -996,15 +1013,19 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
       run: () => call('openLiveApp', [appSlug]),
     };
   }
-  const primary = status.primary ? buttons[status.primary] : null;
-  const shortcut = <StatusShortcut primary={status.primary} label={primary ? primary.short || primary.label : ''} stateKey={status.key} />;
+  // 11 Dec 2026: what the state expects of the viewer (Vote, Build it, Fix
+  // it, …) is in the head, the description card and the status card, and
+  // one of the three is yellow by where the reader is (./action-places.ts,
+  // the one place that decides). The head's replaces its shortcut.
+  const places = useActionPlaces(status);
+  const shortcut = <StatusHead buttons={buttons} places={places} />;
   return (
     <>
       {back ? createPortal(<TopicBack />, back) : null}
       {bar ? createPortal(<RequestBar r={r} pill={pill} threadMenu={threadMenu} title={shownTitle} steps={steps} shortcut={shortcut} />, bar) : null}
       {rail ? createPortal(<ThreadRail steps={railSteps} onOpen={openRail} current={openNow} />, rail) : null}
       {planPosted && slug && next ? createPortal(<PlanPost slug={slug} number={r.number} ctl={planCtl} specs={specs} />, next) : null}
-      {statusHost ? createPortal(<StatusCard view={status} buttons={buttons} note={<PlanRefused ctl={planCtl} />} />, statusHost) : null}
+      {statusHost ? createPortal(<StatusCard view={status} buttons={buttons} places={places} note={<PlanRefused ctl={planCtl} />} />, statusHost) : null}
       {images.viewer}
       <ThreadRootPost className="dev-thread-card" attrs={{ 'data-ref-issue': r.number, 'data-request-root': r.number, 'data-thread-card': 'request' }} author={r.asker} bodyProps={images.scope}>
         <ThreadKicker kind="request" number={r.number} category={r.category} />
@@ -1119,8 +1140,10 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
         </ThreadCardContext.Provider>
         {/* 11 Dec 2026: its one change's vote again, under that change,
             where its vote panel stood, while the status card is out of
-            view at the thread's top. */}
-        <StatusVoteRow view={status} buttons={buttons} />
+            view at the thread's top; always while the state expects
+            something of the viewer, or their vote is cast: then it is the
+            description card's action row (./action-places.ts). */}
+        <StatusVoteRow view={status} buttons={buttons} places={places} />
         {/* The foot: a request with no change yet keeps its own rows here
             (the bot's overlap question, a claim's lapse); where it stands
             is the status card's, over the reply box. */}

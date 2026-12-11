@@ -274,7 +274,7 @@ test('the plan\'s Build it and Give input on the plan are the status card\'s, un
   assert.match(view, /\{open && actions \? \(/);
   // The status card draws them, and the refusal under them; the request's foot draws neither.
   const head = read('frontend/src/features/dev-board/topic/request-head.tsx');
-  assert.match(head, /createPortal\(<StatusCard view=\{status\} buttons=\{buttons\} note=\{<PlanRefused ctl=\{planCtl\} \/>\} \/>, statusHost\)/);
+  assert.match(head, /createPortal\(<StatusCard view=\{status\} buttons=\{buttons\} places=\{places\} note=\{<PlanRefused ctl=\{planCtl\} \/>\} \/>, statusHost\)/);
   assert.match(head, /const writtenPlan = r\.status\.closed \|\| planCtl\.plan \? null : newestPlan\(specs\);/, 'Read plan opens a plan with no card of its own in the reader');
 });
 

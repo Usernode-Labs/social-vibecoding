@@ -62,7 +62,7 @@ import {
 import { StateTag } from '@/components/ui/state-tag';
 
 import { RichMessage, useMessages } from '../../lib/i18n/react';
-import { groupRows, holdOrder, openRows, type AiApp, type AiThread, type WorkRow } from './model';
+import { groupRows, mergeHeld, openRows, type AiApp, type AiThread, type WorkRow } from './model';
 import { ThreadDoneMenu } from '../messages/private-thread-done';
 import { reload as reloadTab } from '../../lib/tab-build';
 import { Marked, followFound } from './found';
@@ -72,6 +72,7 @@ import { usePhone } from './phone';
 import { ProjectPicker } from './project-picker';
 import { SettingsPencil } from '../dev-board/settings-pencil';
 import { ListPane } from '../dev-board/list/list-pane';
+import { foldsOlder } from '../dev-board/list/task-model';
 import { AllProjectsHero, AllProjectsSwitch, type PickerFace } from './all-projects-head';
 import { SmallTile } from './small-tile';
 import { GlyphTile } from './glyph-tile';
@@ -454,11 +455,18 @@ function RowsWithLine({ lines, before, since, from = 0 }: { lines: Line[]; befor
  * behind Show more, so the band keeps its default length.
  * Opened, the rows that were in sight stay where they were (openRows).
  */
-export function BandRows({ lines, first, since = '', lift = true, more = null }: {
+export function BandRows({ lines, first, since = '', lift = true, more = null, older = false }: {
   lines: Line[];
   first: number;
   since?: string;
   lift?: boolean | 'moved';
+  /**
+   * 11 Dec 2026: the band folds at its settled rows (../dev-board/list/
+   * task-model.ts foldAt), so while every row it folds is settled its Show
+   * more says "Show 4 older" (foldsOlder). Needs you and Waiting on someone
+   * pass it; elsewhere a folded row is only further down, not older.
+   */
+  older?: boolean;
   /**
    * 1 Dec 2026 (one task list, rule 14): what reads further once every row
    * here is shown (the Workshop's board pager). Its press is the band's one
@@ -479,6 +487,8 @@ export function BandRows({ lines, first, since = '', lift = true, more = null }:
   const before = lineBefore(items);
   // Every row in sight (none folded, or the fold open): the next Show more reads further.
   const further = !!more && (!hidden || open);
+  // What the fold's Show more says while shut: older, when all it hides is settled.
+  const olderFold = older && foldsOlder(folded);
   return (
     <>
       <RowsWithLine lines={visible} before={before} since={since} from={0} />
@@ -518,7 +528,9 @@ export function BandRows({ lines, first, since = '', lift = true, more = null }:
           aria-expanded={open}
           data-ai-group-more=""
         >
-          {open ? t('messages:ai.work.showLess') : t('messages:ai.work.showMore', { count: hidden })}
+          {open ? t('messages:ai.work.showLess')
+            : olderFold ? t('messages:ai.work.showOlder', { count: hidden })
+              : t('messages:ai.work.showMore', { count: hidden })}
           <ChevronDownIcon className={`h-4 w-4 transition-transform motion-reduce:transition-none${open ? ' rotate-180' : ''}`} aria-hidden="true" />
         </button>
       ) : null}
@@ -536,9 +548,14 @@ export interface BandMore {
 /**
  * #6245: while the pointer is over a card or a row in it has keyboard
  * focus, keep the order it was drawn in, so a live refresh cannot slide a row
- * out from under the one being pressed. Rows that arrived meanwhile follow
- * the drawn ones; anything that left drops out at once. On release the card
- * settles into the incoming order.
+ * out from under the one being pressed. Anything that left drops out at once.
+ * On release the card settles into the incoming order.
+ *
+ * 11 Dec 2026: a row that arrived meanwhile (new, or moved in from another
+ * section) is drawn where the card's own order puts it (./model.ts
+ * mergeHeld): a new thread in Needs you is at the top, not under the rows
+ * drawn before it. The drawn rows keep their order among themselves and
+ * shift down by it, and once it is drawn it is held with them.
  *
  * 7 Dec 2026 (Evan): and while a row in it is open (`lit`, the row the panel
  * beside the list shows). Opening a row takes its dot off at once, and a
@@ -561,7 +578,12 @@ export function useHeld(lines: Line[]) {
   // Set while rendering, so the first frame of a hold already keeps the order.
   if (holding && !drawn) setDrawn(onScreen.current || lines.map((line) => line.key));
   if (!holding && drawn) setDrawn(null);
-  const held = holding && drawn ? holdOrder(lines, drawn) : lines;
+  const hold = holding && drawn ? mergeHeld(lines, drawn) : null;
+  const held = hold ? hold.rows : lines;
+  // 11 Dec 2026: a row that arrived is drawn at its place in the list's
+  // order, and from then on it is one of the drawn rows: a later refresh
+  // moves it no more than them.
+  if (hold && hold.drawn.length !== drawn!.length) setDrawn(hold.drawn);
   useEffect(() => {
     onScreen.current = held.map((line) => line.key);
   });
@@ -1658,6 +1680,7 @@ export function AiCards(props: AiBandsProps): ReactNode {
         line: settled ? doneLine : t('messages:ai.history.loading'),
         badge: settled && today && !searching ? { text: tp('project:boardList.card.today', { count: today }), state: 'plain' } : null,
         open: opened.done || doneAsked > 0,
+        lit: doneShown.find((line) => line.lit) || null,
         some: doneShown.length > 0 || doneMoreThere || pastWeeks.length > 0,
         onToggle: (next) => { setDoneAsked(0); botTabCards.setCardOpen('done', next); },
         children: (

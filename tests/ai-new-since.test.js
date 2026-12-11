@@ -272,7 +272,9 @@ test('while the opened row is lit, its card keeps the drawn order; it settles on
   // Reading the panel: the pointer leaves the card, and a refresh brings a new row.
   out.handlers.onPointerLeave();
   out = runner.render(useHeld, card([row('e', { isNew: true }), ...opened]));
-  assert.deepEqual(keys(out), ['d', 'a', 'b', 'c', 'e'], 'still open, the card holds; what arrived joins after');
+  // 11 Dec 2026: what arrived goes where the card's order puts it (new
+  // first), not after the rows drawn before it (../frontend/src/features/ai/model.ts mergeHeld).
+  assert.deepEqual(keys(out), ['e', 'd', 'a', 'b', 'c'], 'still open, the card holds its rows; what arrived is at its place, first');
   // The panel shuts (or a row in another card opens): nothing here is lit.
   out = runner.render(useHeld, card([row('e', { isNew: true }), row('a'), row('b'), row('c'), row('d')]));
   assert.deepEqual(keys(out), ['e', 'a', 'b', 'c', 'd'], 'closed, the card settles and the row read goes to its place');

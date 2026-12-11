@@ -84,7 +84,7 @@ const MENU_HIDES = [
   'html:root #platform-tabs.platform-tabs-folded:not(.platform-tabs-peek)::before',
   // and the words, headings, pins and nested places are the open menu's (asked 20 Nov 2026); the counts on the
   // places stay, on their glyphs' corners (phone review #81, 23 Nov 2026).
-  'html:root #platform-tabs.platform-tabs-folded:not(.platform-tabs-peek) :is(.platform-tab-label, .platform-rail-name, .platform-rail-head, .platform-side-apps-head, .platform-rail-pin, .platform-rail-nest, .platform-rail-votes, .platform-side-app-x)',
+  'html:root #platform-tabs.platform-tabs-folded:not(.platform-tabs-peek) :is(.platform-tab-label, .platform-rail-name, .platform-rail-creating, .platform-rail-head, .platform-side-apps-head, .platform-rail-pin, .platform-rail-nest, .platform-rail-votes, .platform-side-app-x)',
 ];
 
 function menuBlock() {

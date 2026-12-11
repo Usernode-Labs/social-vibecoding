@@ -90,6 +90,11 @@ test('the vote row threads seed, against the full schema', { timeout: 120000 }, 
     assert.ok(own.every((m) => Number(m.thread_id) === threadOf.get(number)), `all in #${number}'s thread`);
   }
   assert.ok(replies.every((m) => m.content.startsWith('Staging demo:') && m.username.startsWith('staging-demo-')), 'fake people, obviously fake words');
+  // 11 Dec 2026: the short thread has one short stored comment of its own, so
+  // it is drawn short rather than with the staging stand-in replies.
+  const { rows: stored } = await pool.query(
+    'SELECT number, author_login, body FROM request_comments WHERE app_id = $1 ORDER BY number, id', [app.id]);
+  assert.deepEqual(stored.map((c) => [c.number, c.author_login, c.body]), [[9182, 'staging-demo-vote-reader-1', 'Staging demo: sorted by aisle works for me.']], 'once, a second boot adds nothing');
 
   // Derived again from their facts, both still stand up for a vote.
   const workState = require('../src/services/work-state');

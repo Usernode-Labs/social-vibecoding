@@ -2070,9 +2070,9 @@
       "expectText": "Needs a Yes from another member"
     },
     {
-      "name": "Explicit-approval proposal whose votes are all in: the Votes card asks for the viewer’s Yes and says why (#3826, #4455)",
+      "name": "Explicit-approval proposal whose votes are all in: the Votes card asks for the viewer’s Yes and says why (#3826, #4455); while that vote is owed the head holds a Vote of its own beside its ⋯ that opens the same picker, one of the page’s three copies (11 Dec 2026)",
       "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/proposals/9000095",
-      "expectSelector": "[data-change-gate=\"votes\"][data-tone=\"ask\"] .dev-change-gate-figure",
+      "expectSelector": "body:has(#gc-thread-bar [data-head-act=\"approve\"] > button[data-vote-face=\"yes\"]) [data-change-gate=\"votes\"][data-tone=\"ask\"] .dev-change-gate-figure",
       "expectText": "Needs your yes"
     },
     {
@@ -3516,9 +3516,9 @@
       "expectSelector": ".dev-step-blocked[data-note=\"checks\"] .dev-step-run .dev-ledger-fails > [data-check-unit]:has(.dev-ledger-unit-said) > .dev-ledger-why > .dev-ledger-why-body > .dev-ledger-why-details > li .dev-ledger-why-excerpt"
     },
     {
-      "name": "A change whose checks failed: the status card over the reply box offers Fix it as its main button, with See what failed; the timeline says Tests failed; the plain-words account is read for the layer (one place to vote, 10 Dec 2026)",
+      "name": "A change whose checks failed: the status card over the reply box offers Fix it, with See what failed, and Fix it is the page’s one yellow main action in one of its three places, the head, the description card or the card (11 Dec 2026); the timeline says Tests failed; the plain-words account is read for the layer (one place to vote, 10 Dec 2026)",
       "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/proposals/9000494",
-      "expectSelector": ".dev-change:has(.dev-change-root .dev-change-gate-why[data-change-gate-why=\"explained\"]):has(#gc-thread-rail [data-rail-step]) #gc-thread-status > .dev-status-card[data-status-failed] .dev-status-acts:has(> [data-status-act=\"seeFailed\"]) > [data-status-act=\"fix\"][data-status-primary]",
+      "expectSelector": ".dev-change:has(.dev-change-root .dev-change-gate-why[data-change-gate-why=\"explained\"]):has(#gc-thread-rail [data-rail-step]):has(:is([data-head-act=\"fix\"][data-head-act-primary], [data-status-vote-act=\"fix\"][data-status-vote-primary], [data-status-act=\"fix\"][data-status-primary])) #gc-thread-status > .dev-status-card[data-status-failed] .dev-status-acts:has(> [data-status-act=\"seeFailed\"]) > [data-status-act=\"fix\"]",
       "expectText": "Tests failed"
     },
     {

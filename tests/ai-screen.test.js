@@ -293,15 +293,34 @@ test('#6245: a row pressed in an opened group keeps its place, and a live refres
   assert.deepEqual([open.shown, open.hidden], [5, 3]);
 
   // The drawn order holds while the person is on the list: existing rows
-  // keep their place, a new one joins below them, and one that left drops.
+  // keep their order, one that left drops, and (11 Dec 2026) one that
+  // arrived goes where the incoming order puts it: before the first drawn
+  // row that order puts after it.
   const drawn = ['a', 'b', 'c', 'd'];
-  assert.deepEqual(
-    holdOrder([{ key: 'c' }, { key: 'x' }, { key: 'a' }, { key: 'd' }, { key: 'b' }], drawn).map((r) => r.key),
-    ['a', 'b', 'c', 'd', 'x'],
-    'the drawn order, then what arrived, in its own order');
-  assert.deepEqual(holdOrder([{ key: 'a' }, { key: 'c' }], drawn).map((r) => r.key), ['a', 'c'],
-    'a row that no longer needs you goes at once');
+  const order = (rows, d = drawn) => holdOrder(rows.map((key) => ({ key })), d).map((r) => r.key);
+  assert.deepEqual(order(['c', 'x', 'a', 'd', 'b']), ['x', 'a', 'b', 'c', 'd'],
+    'the drawn order kept, what arrived before the first drawn row the incoming order puts after it');
+  assert.deepEqual(order(['a', 'c'], drawn), ['a', 'c'], 'a row that no longer needs you goes at once');
   assert.deepEqual(holdOrder([], drawn), [], 'an emptied list holds nothing');
+  // 11 Dec 2026 (the owner's Needs you: PR#7704, 7 minutes old, drawn under
+  // threads from Oct 28 and Nov 4): the newest thread is first, wherever the
+  // drawn rows are.
+  assert.deepEqual(order(['new', 'a', 'b', 'c', 'd']), ['new', 'a', 'b', 'c', 'd'], 'newest first: at the top');
+  assert.deepEqual(order(['a', 'b', 'x', 'c', 'd']), ['a', 'b', 'x', 'c', 'd'], 'between two drawn rows: between them');
+  assert.deepEqual(order(['a', 'b', 'c', 'd', 'x']), ['a', 'b', 'c', 'd', 'x'], 'last in the order: last');
+  assert.deepEqual(order(['y', 'a', 'x', 'b', 'c', 'd']), ['y', 'a', 'x', 'b', 'c', 'd'], 'two arrivals, each at its place');
+  assert.deepEqual(order(['x', 'y', 'b', 'c', 'd', 'a']), ['x', 'y', 'a', 'b', 'c', 'd'],
+    'arrivals keep their own order; a drawn row the incoming order moved (its dot gone) keeps its drawn place');
+  // A row that moved in from another section is an arrival like any other.
+  assert.deepEqual(order(['a', 'moved', 'b', 'd']), ['a', 'moved', 'b', 'd'], 'a row that moved in lands at its place');
+  // The order to keep: arrivals at their places, and the keys of rows that
+  // left where they were, so one that comes back returns to its drawn place.
+  const { mergeHeld } = loadTsx(MODEL);
+  const merged = mergeHeld([{ key: 'x' }, { key: 'a' }, { key: 'd' }], drawn);
+  assert.deepEqual(merged.rows.map((r) => r.key), ['x', 'a', 'd']);
+  assert.deepEqual(merged.drawn, ['x', 'a', 'b', 'c', 'd'], 'kept: the arrival at its place, the rows that left too');
+  assert.deepEqual(order(['c', 'x', 'a', 'd'], merged.drawn), ['x', 'a', 'c', 'd'], 'a row that came back is where it was drawn');
+  assert.deepEqual(mergeHeld([{ key: 'a' }, { key: 'b' }], ['a', 'b']).drawn, ['a', 'b'], 'nothing arrived: the same keys');
 
   // Executed, render by render (7 Dec 2026): the hook itself, under the
   // pointer, under focus, and while a row of the card is open beside the list.
@@ -316,7 +335,17 @@ test('#6245: a row pressed in an opened group keeps its place, and a live refres
   assert.deepEqual(keys(out), ['c', 'a', 'b'], 'not in use, a card follows its rows');
   out.handlers.onPointerEnter();
   out = runner.render(useHeld, rowsOf('b', 'x', 'c', 'a'));
-  assert.deepEqual(keys(out), ['c', 'a', 'b', 'x'], 'the pointer on it: the order on screen, then what arrived');
+  assert.deepEqual(keys(out), ['x', 'c', 'a', 'b'],
+    'the pointer on it: the order on screen, and what arrived before the first drawn row the incoming order puts after it');
+  // 11 Dec 2026: once drawn, an arrival is held with the rest: a later read
+  // that orders it elsewhere moves it no more than them, and the next
+  // arrival goes to its own place among them.
+  out = runner.render(useHeld, rowsOf('b', 'c', 'a', 'x'));
+  assert.deepEqual(keys(out), ['x', 'c', 'a', 'b'], 'a drawn arrival keeps its place');
+  out = runner.render(useHeld, rowsOf('y', 'b', 'c', 'a', 'x'));
+  assert.deepEqual(keys(out), ['y', 'x', 'c', 'a', 'b'], 'the next arrival, newest, goes to the top');
+  out = runner.render(useHeld, rowsOf('b', 'x', 'c', 'a'));
+  assert.deepEqual(keys(out), ['x', 'c', 'a', 'b'], 'one that leaves goes at once');
   out.handlers.onPointerLeave();
   assert.deepEqual(keys(runner.result), ['b', 'x', 'c', 'a'], 'let go, it settles into the incoming order');
   runner.result.handlers.onFocus({ relatedTarget: null });
@@ -345,8 +374,10 @@ test('#6245: a row pressed in an opened group keeps its place, and a live refres
     'in use, or with a row of it open');
   assert.match(lists, /if \(holding && !drawn\) setDrawn\(onScreen\.current \|\| lines\.map\(\(line\) => line\.key\)\);/,
     'from the order last on screen');
-  assert.match(lists, /const held = holding && drawn \? holdOrder\(lines, drawn\) : lines;/,
+  assert.match(lists, /const hold = holding && drawn \? mergeHeld\(lines, drawn\) : null;\s+const held = hold \? hold\.rows : lines;/,
     'a card holds its order, only while held');
+  assert.match(lists, /if \(hold && hold\.drawn\.length !== drawn!\.length\) setDrawn\(hold\.drawn\);/,
+    'a row that arrived is held with the rest once drawn');
   assert.match(lists, /onPointerEnter: start,\s+onPointerLeave: end,/, 'the pointer over the band holds it');
   assert.match(lists, /onFocus: \(e: React\.FocusEvent\) => \{ if \(!within\(e\.relatedTarget\)\) start\(\); \},/,
     'a row with keyboard focus holds it too');

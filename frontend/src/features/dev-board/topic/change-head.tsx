@@ -57,7 +57,8 @@ import { AppIconContent, appIconKind } from '../../apps/app-card-view';
 import { askToFit, upstreamAction } from '../../versions/upstream';
 import { useInlineImageViewer } from '../../image-viewer/image-viewer';
 import { ActionButton, ChangeTag, TitleContent, TitleEditButton, VoteButton, isVoteSpec, useSavedVote } from '../card/dev-card';
-import { StatusCard, StatusShortcut, StatusVoteRow, joinButton, useStatusViewer, type StatusButtons } from './status-card';
+import { StatusCard, StatusHead, StatusVoteRow, joinButton, useStatusViewer, type StatusButtons } from './status-card';
+import { useActionPlaces } from './action-places';
 import { statusView } from './status-card-model';
 import { changeButtons, changeCan, changePartsOf, mayStop, stopButton } from './status-parts';
 import type { ActionSpec, DevCardModel, StatusPillState, TitleSpec } from '../card/model';
@@ -118,7 +119,7 @@ export function headPill(v: Pick<ChangeThreadView, 'pill' | 'status'>): StatusPi
 export function ChangeBar({ v, menuKey, detailsId = null, titleSpec = null, shortcut = null }: {
   v: ChangeThreadView;
   menuKey: string;
-  /** 10 Dec 2026: the shortcut to the status card's main button, before ⋯ (./status-card.tsx StatusShortcut). */
+  /** Before ⋯: the head's copy of the main action, or how the viewer voted (./status-card.tsx StatusHead; 10 Dec 2026, the shortcut to it). */
   shortcut?: ReactNode;
   detailsId?: number | null;
   /** The change's own title as its card draws it: its lead and trail runs and the author's pencil. */
@@ -1040,8 +1041,8 @@ export function ChangeFoot({ id, card, v, page, ballot = false, tail = null, row
   // Short facts lead, a dot between them; the sentences follow.
   const line = (lead: string[], rest: string[]) => dotLine([...lead.map((f) => f.replace(/[.\s]+$/, '')), sentences(rest)]);
   // 10 Dec 2026: the foot used to fold into the header once it scrolled up
-  // behind it (FootFloat); the head's shortcut brings it back into view
-  // instead (./status-card.tsx StatusShortcut).
+  // behind it (FootFloat); since 11 Dec 2026 the head holds the card's main
+  // action itself (./status-card.tsx StatusHead).
   return (
     <ThreadFoot
       what={foot.key}
@@ -1198,8 +1199,12 @@ export function ChangeThreadHead({ id, card, body, v, linkedIssues, onIssuesSave
     ...(id ? { stop: stopButton(id) } : {}),
     join: joinButton(slug || '', translate('core:join.prompt.join')),
   };
-  const primary = status.primary ? buttons[status.primary] : null;
-  const shortcut = <StatusShortcut primary={status.primary} label={primary ? primary.short || primary.label : ''} stateKey={status.key} />;
+  // 11 Dec 2026: what the state expects of the viewer (Vote, Build it, Fix
+  // it, …) is in the head, the description card and the status card, and
+  // one of the three is yellow by where the reader is (./action-places.ts,
+  // the one place that decides). The head's replaces its shortcut.
+  const places = useActionPlaces(status);
+  const shortcut = <StatusHead buttons={buttons} places={places} />;
   // 1 Nov 2026: ask about it, or sketch a revision, privately. #6392: the
   // words say so, and the bot building or fixing it leaves this out. 10 Dec
   // 2026: a row of the ⋯, now that the vote panel it rode in is gone.
@@ -1217,7 +1222,7 @@ export function ChangeThreadHead({ id, card, body, v, linkedIssues, onIssuesSave
       {back ? createPortal(<TopicBack />, back) : null}
       {bar ? createPortal(<ChangeBar v={v} menuKey={menuKey} detailsId={id && body.changeId ? id : null} titleSpec={card.title} shortcut={shortcut} />, bar) : null}
       {rail ? createPortal(<ThreadRail steps={railSteps} onOpen={openRail} current={openNow} />, rail) : null}
-      {statusHost ? createPortal(<StatusCard view={status} buttons={buttons} />, statusHost) : null}
+      {statusHost ? createPortal(<StatusCard view={status} buttons={buttons} places={places} />, statusHost) : null}
       {images.viewer}
       <ThreadCardContext.Provider value={cardContext}>
       <ThreadRootPost className="dev-change-root dev-thread-card" attrs={{ 'data-change-root': id ?? '', 'data-thread-card': 'change' }} author={v.author} bodyProps={images.scope}>
@@ -1268,8 +1273,10 @@ export function ChangeThreadHead({ id, card, body, v, linkedIssues, onIssuesSave
             said it again here is gone). */}
         {!v.shots ? <NoPicture none={!!v.shotsNone} phase={phaseOf(v)} stopped={fixStanding(v.testing) === 'stopped'} diagram={body.diagram} diagramLed={!!readDiagram(body.diagram)} /> : null}
         {/* 11 Dec 2026: the card's vote again, where the vote panel stood,
-            while the card is out of view at the thread's top. */}
-        <StatusVoteRow view={status} buttons={buttons} />
+            while the card is out of view at the thread's top; always while
+            the state expects something of the viewer, or their vote is cast:
+            then it is the description card's action row (./action-places.ts). */}
+        <StatusVoteRow view={status} buttons={buttons} places={places} />
       </ThreadRootPost>
       </ThreadCardContext.Provider>
     </>
