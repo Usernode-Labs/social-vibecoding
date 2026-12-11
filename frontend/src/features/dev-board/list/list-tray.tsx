@@ -97,7 +97,7 @@ const RANK: Readonly<Record<TrayState, number>> = { shut: 0, half: 1, open: 2 };
 /**
  * Pure: which of the three the tray is in. `chosen`: open in the cards'
  * store, which is the person's own open (kept) or an address's ask for this
- * visit (`?cards=`, #homeroom-bot/history, a door). `matched`: a search or a
+ * visit (`?cards=`, #workshop/history, a door). `matched`: a search or a
  * filter finds something only in the tray (not kept). `peek`: the row open
  * beside the list is one of the tray's, and the rows are read. Half is never
  * kept anywhere: it is this, worked out again on every render.

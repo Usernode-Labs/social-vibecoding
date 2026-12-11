@@ -26,7 +26,7 @@
  * of the panel, holds the other two, shut as one bar that says their
  * numbers. It is open while either section is open in the cards' store, so
  * the bar, and every address and door that opened one (`?cards=progress`,
- * `?cards=done`, #homeroom-bot/history, the hub's Done door), opens it. It
+ * `?cards=done`, #workshop/history, the hub's Done door), opens it. It
  * also opens, not kept, while a search or a filter finds nothing in the list
  * but something in the tray; a search keeps narrowing its rows and its
  * numbers.
