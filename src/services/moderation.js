@@ -133,6 +133,46 @@ function blockActions(type, target, userId) {
   return { blockAppSlug: null, blockUserId: target.userId !== userId ? target.userId : null,
     blockUsername: type === 'user' ? target.evidence.username : target.evidence.author };
 }
+// What a moderation notice says (#6049 item 1). Every decision here is a
+// person's: moderate() refuses an actor without administrator write access
+// and nothing automated calls it, so the notice can say so. A notice that
+// restricts somebody, and the one that tells a reporter how their report
+// ended, names the way to contest it: the support address, within 30 days
+// (Terms 10.4). The address is the deployment's (config.mailReplyTo), read
+// through the one helper that holds its default.
+const APPEAL_DAYS = 30;
+const DECIDED_BY = 'A person on the Homeroom team made this decision, not an automated system.';
+const ACTION_LABELS = { hide_message: 'Your message was hidden', restore_message: 'Your message was restored', suspend_app: 'Your app was suspended', restore_app: 'Your app was restored', suspend_user: 'Your account was suspended from participation and your public profile was hidden', hide_profile: 'Your public profile was hidden', restore_profile: 'Your public profile was restored', restrict_user: 'Your participation was restricted', restore_user: 'Your participation was restored' };
+const RESTRICTING = new Set(['hide_message', 'suspend_app', 'suspend_user', 'hide_profile', 'restrict_user']);
+// The grounds a report can name, in the words of the report dialog.
+const GROUNDS = { [CHILD_SAFETY]: 'child safety', spam: 'spam', scam: 'a scam', harassment: 'harassment', hate: 'hate', threats: 'threats', sexual_content: 'sexual content', impersonation: 'impersonation', unsafe_avatar: 'an unsafe picture', unsafe_content: 'unsafe content' };
+function supportAddress(config) { return require('./waitlist-reminders').replyToOf(config); }
+function groundsText(grounds) {
+  const named = [...new Set((grounds || []).map(g => GROUNDS[g]).filter(Boolean))].slice(0, 3);
+  if (!named.length) return '';
+  return named.length === 1 ? named[0] : `${named.slice(0, -1).join(', ')} and ${named[named.length - 1]}`;
+}
+// The admin's reason is cut, never the sentences after it: the row holds
+// 1,200 characters and the way to appeal is the part that must arrive.
+function withReason(head, reason, tail) {
+  const room = Math.max(0, 1200 - head.length - tail.length - ' Reason: '.length - 2);
+  let text = String(reason || '').trim().replace(/[.\s]+$/, '');
+  if (text.length > room) text = `${text.slice(0, Math.max(0, room - 1)).trimEnd()}…`;
+  return `${head}${text ? ` Reason: ${text}.` : ''}${tail}`;
+}
+function actionNotice(action, reason, { grounds = [], config = null } = {}) {
+  const reported = groundsText(grounds);
+  let tail = '';
+  if (RESTRICTING.has(action)) {
+    if (reported) tail += ` It was reported for ${reported}.`;
+    tail += ` ${DECIDED_BY} To appeal, write to ${supportAddress(config)} within ${APPEAL_DAYS} days.`;
+  } else tail += ` ${DECIDED_BY}`;
+  return withReason(`${ACTION_LABELS[action]}.`, reason, tail);
+}
+function reportNotice(action, reason, { config = null } = {}) {
+  const head = `Your report has been reviewed. ${action === 'resolve' ? 'We took action on what you reported.' : 'We took no action on what you reported.'}`;
+  return withReason(head, reason, ` ${DECIDED_BY} To ask for a second look, write to ${supportAddress(config)} within ${APPEAL_DAYS} days.`);
+}
 async function notify(db, userId, kind, detail) {
   if (!userId) return;
   const { rows } = await db.query('INSERT INTO notifications (user_id, kind, detail) VALUES ($1, $2, $3) RETURNING id', [userId, kind, detail.slice(0, 1200)]);
@@ -214,7 +254,7 @@ async function submitReport(pool, user, input, { config = null, sendMail = null 
   return result;
 }
 
-async function moderate(pool, actor, caseId, input) {
+async function moderate(pool, actor, caseId, input, { config = null } = {}) {
   if (!actor?.canAdminWrite) fail(403, 'Administrator write access required');
   const action = input?.action;
   const reason = details(input?.reason, true);
@@ -301,10 +341,11 @@ async function moderate(pool, actor, caseId, input) {
       await db.query(`UPDATE conversation_message_reports old SET status = $2, resolved_at = NOW(), resolved_by = $3 FROM moderation_reports r WHERE r.case_id = $1 AND r.legacy_type = 'conversation' AND r.legacy_id = old.id AND old.status = 'pending'`, [c.id,status,actor.id]);
       await db.query(`UPDATE chat_message_reports old SET status = $2, resolved_at = NOW(), resolved_by = $3 FROM moderation_reports r WHERE r.case_id = $1 AND r.legacy_type = 'app_message' AND r.legacy_id = old.id AND old.status = 'pending'`, [c.id,status,actor.id]);
       await db.query(`UPDATE app_reports old SET status = $2, resolved_at = NOW(), resolved_by = $3 FROM moderation_reports r WHERE r.case_id = $1 AND r.legacy_type = 'app' AND r.legacy_id = old.id AND old.status = 'pending'`, [c.id,status,actor.id]);
-      for (const r of reporters.rows) await notify(db, r.reporter_user_id, 'moderation_report', `Your report has been reviewed. ${action === 'resolve' ? 'Review completed.' : 'The case was dismissed.'}`);
+      for (const r of reporters.rows) await notify(db, r.reporter_user_id, 'moderation_report', reportNotice(action, reason, { config }));
     } else if (!caseAction) {
-      const labels = { hide_message: 'Your message was hidden', restore_message: 'Your message was restored', suspend_app: 'Your app was suspended', restore_app: 'Your app was restored', suspend_user: 'Your account was suspended from participation and your public profile was hidden', hide_profile: 'Your public profile was hidden', restore_profile: 'Your public profile was restored', restrict_user: 'Your participation was restricted', restore_user: 'Your participation was restored' };
-      await notify(db, c.target_user_id, 'moderation_action', `${labels[action]}. Reason: ${reason}`);
+      // The ground is what this round's reports named; who reported is never said.
+      const grounds = await db.query('SELECT DISTINCT reason FROM moderation_reports WHERE case_id = $1 AND cycle = $2 ORDER BY reason', [c.id, c.cycle]);
+      await notify(db, c.target_user_id, 'moderation_action', actionNotice(action, reason, { grounds: grounds.rows.map(r => r.reason), config }));
     }
     return { id: c.id, revision: c.revision + 1, status, effect };
   });
@@ -354,4 +395,4 @@ async function purgeExpired(db) {
   await db.query(`DELETE FROM moderation_message_originals o WHERE o.target_type = 'conversation_message' AND NOT EXISTS (SELECT 1 FROM conversation_messages m WHERE m.id = o.target_id)
     AND NOT EXISTS (SELECT 1 FROM moderation_cases c WHERE c.target_type = o.target_type AND c.target_id = o.target_id AND c.preserve_evidence)`);
 }
-module.exports = { REMOVED, CHILD_SAFETY, REASONS, TYPES, STATUSES, ACTIONS, ModerationError, id, details, transaction, resolveTarget, submitReport, moderate, reviewState, isRestricted, purgeExpired };
+module.exports = { REMOVED, CHILD_SAFETY, REASONS, TYPES, STATUSES, ACTIONS, ModerationError, id, details, transaction, resolveTarget, submitReport, moderate, actionNotice, reportNotice, reviewState, isRestricted, purgeExpired };
