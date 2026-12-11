@@ -36,6 +36,13 @@
 // template is built through a connection of its own to it.
 // USERNODE_TEST_SCHEMA_TEMPLATE=0 makes create() the plain CREATE DATABASE and
 // load, for comparing the two.
+//
+// The template's build is serialised across every process using the server by
+// an advisory lock. A process waits for it by polling with a deadline
+// (LOCK_WAIT_MS), not with an unbounded lock wait: a stalled builder makes the
+// waiter fail with the holder's identity rather than hang until the suite's
+// own time runs out. A waiter that sees a finished template copies it without
+// the lock, because a builder only renames a whole one.
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -47,6 +54,22 @@ const SCHEMA = path.join(__dirname, '..', '..', 'src', 'db', 'schema.sql');
 const LOCK_KEY = 0x5c4e3a;
 // How long one template is used before the next is built (see above).
 const TEMPLATE_TTL_MS = 10 * 60 * 1000;
+// How long a process waits for the build lock before giving up. It stays
+// under the 60 s budget every postgres test has, leaving room to copy the
+// template and run the test body. USERNODE_TEST_SCHEMA_LOCK_WAIT_MS
+// overrides it with a positive integer; read once per call.
+const LOCK_WAIT_MS = 40 * 1000;
+// A waiter looks again every 50 to 150 ms, with jitter so waiters that
+// started together do not try in lockstep.
+const LOCK_POLL_MIN_MS = 50;
+const LOCK_POLL_MAX_MS = 150;
+
+function lockWaitMs() {
+  const raw = process.env.USERNODE_TEST_SCHEMA_LOCK_WAIT_MS;
+  if (raw == null || raw === '') return LOCK_WAIT_MS;
+  const ms = Number(raw);
+  return Number.isInteger(ms) && ms > 0 ? ms : LOCK_WAIT_MS;
+}
 // The suites that use this depend on the schema the way a suite that loads
 // schema.sql itself does; scripts/test-changed.js reads this marker for
 // every suite that requires this file.
@@ -91,8 +114,33 @@ async function ensureTemplate(admin) {
   // Advisory locks are per database: every process takes it in `postgres`.
   const locker = new Client(urlFor(admin, 'postgres'));
   await locker.connect();
+  let held = false;
+  const waitMs = lockWaitMs();
+  const started = Date.now();
   try {
-    await locker.query('SELECT pg_advisory_lock($1)', [LOCK_KEY]);
+    // Poll for the build lock instead of blocking on it: a stalled builder
+    // must not hold every waiting suite until its test budget runs out.
+    for (;;) {
+      const { rows } = await locker.query('SELECT pg_try_advisory_lock($1) AS ok', [LOCK_KEY]);
+      if (rows[0] && rows[0].ok) { held = true; break; }
+      // A builder renames only a whole template, so a finished one can be
+      // copied without the lock.
+      if (await exists()) return name;
+      const waited = Date.now() - started;
+      if (waited >= waitMs) {
+        // Best effort: say who is building, so the failure names the wait
+        // rather than looking like the reuse logic itself.
+        const holder = await locker.query(
+          "SELECT l.pid, a.state, a.query_start FROM pg_locks l LEFT JOIN pg_stat_activity a USING (pid) WHERE l.locktype = 'advisory' AND l.objid = $1 AND l.granted LIMIT 1",
+          [LOCK_KEY]).catch(() => ({ rows: [] }));
+        const h = holder.rows[0];
+        const who = h
+          ? `the build lock is held by pid ${h.pid} (${h.state || 'unknown'}, since ${h.query_start ? new Date(h.query_start).toISOString() : 'unknown'})`
+          : 'the build lock is held by another process that could not be read';
+        throw new Error(`schema-db: waited ${waited} ms for template ${name}; ${who}`);
+      }
+      await new Promise((r) => setTimeout(r, LOCK_POLL_MIN_MS + Math.random() * (LOCK_POLL_MAX_MS - LOCK_POLL_MIN_MS)));
+    }
     if (await exists()) return name;
     // Built under another name and renamed when whole, so no process ever
     // copies a half-loaded template.
@@ -118,7 +166,9 @@ async function ensureTemplate(admin) {
     }
     return name;
   } finally {
-    await locker.query('SELECT pg_advisory_unlock($1)', [LOCK_KEY]).catch(() => {});
+    // Unlock only what this call took: a waiter that returned on a finished
+    // template holds nothing.
+    if (held) await locker.query('SELECT pg_advisory_unlock($1)', [LOCK_KEY]).catch(() => {});
     await locker.end();
   }
 }
@@ -152,4 +202,4 @@ async function create(admin, name) {
   }
 }
 
-module.exports = { create, ensureTemplate, schemaText };
+module.exports = { create, ensureTemplate, schemaText, lockWaitMs, LOCK_KEY, LOCK_WAIT_MS };
