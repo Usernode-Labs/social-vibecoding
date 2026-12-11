@@ -96,7 +96,8 @@ test('Report is a row of a request\'s and a change\'s ⋯, and the queue names b
   assert.match(read(topic+'thread-changes.tsx'),/useReportRow\(key, 'change', item\.id, item\.number, item\.by, !!item\.mine\)/);
   const menu = read(topic+'thread-menu.ts');
   assert.match(menu,/openReport\(\{ targetType: kind, target: target!, label \}\)/,'the shared report sheet');
-  assert.match(menu,/const offered = !!user && !!target && !own;/,'signed in, and not its maker');
+  assert.match(menu,/return !!user && !own;/,'signed in, and not its maker');
+  assert.match(menu,/const offered = !!target && canReport\(by, mine\);/);
   const { message } = require('./lib/platform-i18n');
   assert.equal(message('project:topic.thread.report.request'),'Report request');
   assert.equal(message('project:topic.thread.report.change'),'Report change');

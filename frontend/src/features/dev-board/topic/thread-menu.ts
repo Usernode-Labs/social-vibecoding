@@ -58,11 +58,15 @@ export function useThreadMenu(key: string | null | undefined, source: string, ro
  * change; `by` is who made it, as the page names them. Answers whether the
  * row is offered, for a head that draws its ⋯ only when it has rows.
  */
-export function useReportRow(key: string | null | undefined, kind: 'request' | 'change', target: string | number | null | undefined, number: number | null | undefined, by?: string | null, mine = false): boolean {
-  const t = useMessages('project');
+/** Whether the viewer is offered Report: signed in, and not its maker. */
+export function canReport(by?: string | null, mine = false): boolean {
   const user = typeof window !== 'undefined' ? (window as any).App?.user : null;
   const own = mine || (!!by && !!user?.username && by.replace(/^@/, '').toLowerCase() === String(user.username).toLowerCase());
-  const offered = !!user && !!target && !own;
+  return !!user && !own;
+}
+export function useReportRow(key: string | null | undefined, kind: 'request' | 'change', target: string | number | null | undefined, number: number | null | undefined, by?: string | null, mine = false): boolean {
+  const t = useMessages('project');
+  const offered = !!target && canReport(by, mine);
   const label = number
     ? t(kind === 'request' ? 'project:topic.thread.report.requestLabel' : 'project:topic.thread.report.changeLabel', { number })
     : t('project:topic.thread.report.changeUnnumbered');
