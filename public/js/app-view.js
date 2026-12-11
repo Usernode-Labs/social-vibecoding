@@ -8543,6 +8543,12 @@ const AppView = {
       // card may offer Stop for a turn running on it (POST
       // /api/sessions/:id/stop answers for its owner).
       mine: !!(typeof App !== 'undefined' && App.user && item && Number(item.user_id) === Number(App.user.id)),
+      // The status card's Ask for changes opens the same private chat with
+      // Homeroom bot as the ⋯ row of that name (askBotForChanges), so it
+      // shows under the same test: a change the bot built, for a viewer who
+      // may act. The card is handed the title that row passes.
+      askBot: kind === 'proposal' && AppView._botBuilt(item) && !AppView.readOnly,
+      askBotTitle: AppView._changeTitle(item) || null,
       // #7117 discussion: an update after the first is an event on the
       // timeline, as the Discussion line it wrote is (src/routes/votes.js).
       updates: item && Array.isArray(item.updates) ? item.updates : [],

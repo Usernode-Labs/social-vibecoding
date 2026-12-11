@@ -7137,7 +7137,7 @@
   },
   "topic.status.action.askChanges": {
     "text": "Ask for changes",
-    "description": "Button in the status card over the reply box on a request's or a change's page while the change's vote is open: opens the person's vote with No picked, where they say what should change."
+    "description": "Button in the status card over the reply box on a request's or a change's page while the change's vote is open, on a change Homeroom bot built: opens the person's private chat with Homeroom bot about the change, where they say what should change. It casts no vote."
   },
   "topic.status.action.takeBack": {
     "text": "Take back my vote",

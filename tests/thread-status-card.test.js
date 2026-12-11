@@ -377,9 +377,20 @@ test('the pages draw it over the reply box, pass the shortcut to their heads, an
     assert.match(src, /<StatusShortcut primary=\{status\.primary\} label=\{primary \? primary\.short \|\| primary\.label : ''\} stateKey=\{status\.key\} \/>/, file);
     assert.match(src, /\{shortcut\}\s*\{menuKey \? \(/, `${file}: the shortcut comes before the ⋯`);
   }
-  // The vote: the card's Approve and Ask for changes open the vote panel's own picker.
+  // The vote: the card's Approve opens the vote panel's own picker.
   assert.match(read(`${TOPIC}/status-parts.tsx`), /<VoteButton yes=\{yes\} no=\{no\} face=\{\{ side, label, className: cls \}\} \/>/);
   assert.match(read('frontend/src/features/dev-board/card/dev-card.tsx'), /const startSide = \(\): 'yes' \| 'no' => \(face \? face\.side : \(mine === 'no' \? 'no' : 'yes'\)\);/);
+  // #7681: Ask for changes is the ⋯ row's press (the private chat with
+  // Homeroom bot), never the vote picker's No side.
+  const partsSrc = read(`${TOPIC}/status-parts.tsx`);
+  assert.match(partsSrc, /out\.askChanges = \{\s+label: translate\('project:topic\.status\.action\.askChanges'\),\s+act: 'askBotForChanges',\s+run: \(\) => call\('askBotForChanges', \[parts\.id, ask\.title, parts\.number\]\),\s+\};/);
+  assert.doesNotMatch(partsSrc, /askChanges[^\n]*vote\('no'/);
+  // It shows only where the bot can revise the change, as the ⋯ row does.
+  const parts = loadTsx(`${TOPIC}/status-parts.tsx`);
+  const open = { yes: {}, no: {}, askBot: null };
+  assert.equal(parts.changeCan(open, { onRequestPage: false }).askChanges, false, 'no bot-built change, no Ask for changes');
+  assert.equal(parts.changeCan({ ...open, askBot: { title: null } }, { onRequestPage: false }).askChanges, true, 'the bot built it and the vote is open');
+  assert.equal(parts.changeCan({ ...open, askBot: { title: null }, no: null }, { onRequestPage: false }).askChanges, false, 'only while the vote is open');
 
   const { requestPill, threadLayout } = loadTsx(`${TOPIC}/thread-model.ts`);
   const layout = threadLayout(null, { type: 'request', id: 1 });
