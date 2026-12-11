@@ -46,9 +46,10 @@ import { inZone } from '../../lib/time-zone';
 
 /**
  * 8 Dec 2026 (#7527): the quiet line under the new request card a private
- * thread shows once Build it filed the request. It says the request was
- * made and the bot is working on it (or that it waits for the group, on a
- * project the bot does not build on), and its number opens the request.
+ * thread shows once Build it filed the request. It says the bot created a
+ * task to work on the request (or that the request waits for the group, on
+ * a project the bot does not build on), and tapping its number opens the
+ * request.
  * Drawn in the settled style a plan card's outcome uses: a grey check and
  * small grey text, no fill (services/homeroom-bot-activity.js sendCard puts
  * `filedCard` on the card's metadata; BotCardOrTrack below draws it).

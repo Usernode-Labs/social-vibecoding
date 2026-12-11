@@ -259,15 +259,15 @@ test('#7527: the request’s new card says it was made and links the request', (
   const drawLine = (props) => renderToHtml(createElement(FiledCardLine, props));
   const builds = drawLine({ builds: true, href: '#app/sample-garden/dev/issues/12', number: 12, project: 'Sample Garden' });
   assert.match(builds, /data-bot-filed-card="builds"/);
-  assert.ok(builds.includes('Request #12 was created and Homeroom bot is working on it. Open '), 'the bot is on it');
-  assert.match(builds, /<a href="#app\/sample-garden\/dev\/issues\/12" class="font-semibold text-violet-700 hover:underline dark:text-violet-300" data-bot-filed-link="">request #12<\/a> to see more details\./);
+  assert.ok(builds.includes('Homeroom bot created a task to work on '), 'the bot is on it');
+  assert.match(builds, /<a href="#app\/sample-garden\/dev\/issues\/12" class="font-semibold text-violet-700 hover:underline dark:text-violet-300" data-bot-filed-link="">request #12<\/a>\. Tap it to see how it goes\./);
   assert.match(builds, /text-zinc-500 dark:text-zinc-400/, 'the settled style: small grey text, no fill');
   assert.match(builds, /<svg[^>]*aria-hidden="true"/, 'after a grey check');
 
   const waits = drawLine({ builds: false, href: '#app/sample-garden/dev/issues/12', number: 12, project: 'Sample Garden' });
   assert.match(waits, /data-bot-filed-card="waits"/);
-  assert.match(waits, /Request #12 was created\. It waits in Sample Garden(?:&#x27;|')s requests for the group\./);
-  assert.match(waits, /<a href="#app\/sample-garden\/dev\/issues\/12"[^>]*data-bot-filed-link="">request #12<\/a> to see more details\./);
+  assert.match(waits, /Homeroom bot does not build on Sample Garden yet, so /);
+  assert.match(waits, /<a href="#app\/sample-garden\/dev\/issues\/12"[^>]*data-bot-filed-link="">request #12<\/a> waits for the group\. Tap it to see the details\./);
 
   // The row draws it under the card that follows the plan, once the server
   // says the request was filed from its private thread.

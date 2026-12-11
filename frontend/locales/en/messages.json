@@ -5036,12 +5036,12 @@
     "description": "What a request draft's card says in a private chat with Homeroom bot once the person tapped File it, on a project Homeroom bot does not build on. {{number}} is the new request's number and {{project}} the project's name. \"I\" is Homeroom bot; \"the group\" is the project's members."
   },
   "bot.words.filedExplainBuilds": {
-    "text": "Request #{{number}} was created and Homeroom bot is working on it. Open <0>request #{{number}}</0> to see more details.",
-    "description": "One quiet line under the new card of a request filed from a private thread with Homeroom bot, on a project Homeroom bot builds on. {{number}} is the new request's number; the linked words open the request's page, and <0> is that link."
+    "text": "Homeroom bot created a task to work on <0>request #{{number}}</0>. Tap it to see how it goes.",
+    "description": "One quiet line under the new card of a request filed from a private thread with Homeroom bot, on a project Homeroom bot builds on. {{number}} is the new request's number; the linked words open the request's page, and <0> is that link; \"it\" is the linked request, and \"task\" is the work Homeroom bot starts."
   },
   "bot.words.filedExplainWaits": {
-    "text": "Request #{{number}} was created. It waits in {{project}}'s requests for the group. Open <0>request #{{number}}</0> to see more details.",
-    "description": "One quiet line under the new card of a request filed from a private thread with Homeroom bot, on a project Homeroom bot does not build on. {{number}} is the new request's number and {{project}} the project's name; \"the group\" is the project's members. The linked words open the request's page, and <0> is that link."
+    "text": "Homeroom bot does not build on {{project}} yet, so <0>request #{{number}}</0> waits for the group. Tap it to see the details.",
+    "description": "One quiet line under the new card of a request filed from a private thread with Homeroom bot, on a project Homeroom bot does not build on. {{number}} is the new request's number and {{project}} the project's name; \"the group\" is the project's members. The linked words open the request's page, and <0> is that link; \"it\" is the linked request."
   },
   "bot.words.filedLineBuilds": {
     "text": "Filed. I'll look at it now. How it goes shows on its page.",

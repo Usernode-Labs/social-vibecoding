@@ -116,7 +116,7 @@ test('the live card moves through the stages in the words every screen uses, wit
   const foot = createElement(FiledCardLine, { builds: true, href: '#app/plant-pal/dev/issues/12', number: 12, project: 'Plant Pal' });
   const justFiled = renderToHtml(createElement(LiveTrackCard, { track: track(), title: 'Dark mode', foot }));
   assert.match(justFiled, /data-bot-filed-card="builds"/, 'at its foot');
-  assert.ok(justFiled.includes('Request #12 was created and Homeroom bot is working on it.'));
+  assert.ok(justFiled.includes('Homeroom bot created a task to work on'));
   const liveSrc = read(LIVE);
   assert.match(liveSrc, /filed && !ENDED_STAGES\.has\(track\.work\.stage\)/, 'never once the work has ended');
 
