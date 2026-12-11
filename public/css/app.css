@@ -32797,12 +32797,15 @@ html:root:where([data-motion="reduce"]) .one-btn { transition: none; }
    and the rows give up their fill only once it is placed, so before it is measured they are lit as before. A change
    of tab or row slides it (MARKER_SLIDE, a transform-only FLIP); reduced motion lands it. The offsets it is placed at
    are the bar's own from its left, in either reading direction. Not the iPhone Duo's side strip, which keeps each
-   tab's own fill and hides the marker. */
+   tab's own fill and hides the marker.
+   THE PHONE'S TAB GIVES UP ITS FILL ONLY ONCE THE PILL IS PLACED TOO (11 Dec 2026), as the sidebar's rows do: on a
+   cold load the tab is lit before anything is measured (app.js's boot step draws `aria-current`), and its own fill
+   is the pill's colour on the pill's box, so the first paint is the lit bar the marker then lands on. */
 html:root:not([data-side-strip]) #platform-tabs .platform-tabs-marker { inset: 0 auto auto 0; background: var(--wip-nav-on-bg); box-shadow: none; }
 @media (max-width: 767.98px) {
   html:root:not([data-side-strip]) #platform-tabs { --platform-tabs-marker-fit: tab; }
   html:root:not([data-side-strip]) #platform-tabs .platform-tabs-marker { border-radius: var(--wip-nav-row-radius); }
-  html:root:not([data-side-strip]) #platform-tabs .platform-tab[aria-current="page"] { background: transparent; }
+  html:root:not([data-side-strip]) #platform-tabs:has(> .platform-tabs-marker[data-marker-at]) .platform-tab[aria-current="page"] { background: transparent; }
 }
 @media (min-width: 768px) {
   html:root:not([data-side-strip]) #platform-tabs { --platform-tabs-marker-fit: row; }
@@ -40267,12 +40270,14 @@ html[data-browser-scroller="dev-forum-scroll"] .dev-ws[data-ws-view="list"] #dev
 }
 .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray-spin { width: 11px; height: 11px; margin: 0; border-color: var(--one-ink-2); border-inline-end-color: transparent; }
 .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray-chev { flex: none; width: 18px; height: 18px; color: var(--one-ink-2); transition: transform 150ms ease; }
-/* Open: the bar steps aside to its chevron, at the top right, pointing down. */
+/* Open: the bar stays, the open tray's head (list-tray.tsx THE BAR IS THE
+   OPEN TRAY'S HEAD), on its shut colour and with a hairline under it, as
+   the rows scroll under it; only its chevron turns down. */
 .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray="open"] .ai-tray-toggle {
-  position: absolute; top: 2px; inset-inline-end: 4px; z-index: 1;
-  justify-content: center; width: 44px; height: 44px; padding: 0; border-radius: 12px;
+  background: var(--ws-tray-rest); box-shadow: inset 0 -1px 0 var(--ws-tray-line);
 }
-.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray="open"] .ai-tray-toggle > .ai-tray-parts { display: none; }
+.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray="open"] .ai-tray-toggle:hover { background: var(--ws-panel-hover); }
+.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray="open"] .ai-tray-toggle:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
 .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray="open"] .ai-tray-chev { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) {
   .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray-chev { transition: none; }
@@ -40290,10 +40295,14 @@ html[data-browser-scroller="dev-forum-scroll"] .dev-ws[data-ws-view="list"] #dev
    whole height the moment it opens, so the sheet knows where to go. */
 .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray-body :is(.board-card-fold, .board-card-fold-in) { transition: none; }
 /* At the quiet list's own weight (THE LIST, QUIET), which sets a head's
-   padding and a section's margin: room for the chevron beside the first
-   head, and Done's space above it. */
-html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .ai-tray-body > .board-card:first-child .board-card-head,
-html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .ai-tray-body > .board-card:first-child .board-card-head { padding-inline-end: 48px; }
+   padding and a section's margin: Done's space above it, and a head that is
+   its name alone. Its number and its "new" or "today" are the bar's, just
+   over it (list-tray.tsx THE BAR IS THE OPEN TRAY'S HEAD): drawn, so the
+   page's checks still find them, but not shown twice. */
+html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .ai-tray-body .board-card-head > .board-card-n,
+html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .ai-tray-body .board-card-head .board-card-badge,
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .ai-tray-body .board-card-head > .board-card-n,
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .ai-tray-body .board-card-head .board-card-badge { display: none; }
 html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .ai-tray-body > .board-card.board-card + .board-card,
 html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .ai-tray-body > .board-card.board-card + .board-card { margin-block-start: 10px; }
 /* The Workshop's card from 768px: the corner under the tray is rounded only

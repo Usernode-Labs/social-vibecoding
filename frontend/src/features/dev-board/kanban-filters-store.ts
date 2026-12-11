@@ -47,6 +47,13 @@ export interface KanbanFiltersState {
    * reads it to draw the Homeroom bot tab's own bands for the project.
    */
   yours?: boolean;
+  /**
+   * 11 Dec 2026: the Workshop's List is showing, not the Board. The List has
+   * no Filters button, so the strip draws only the search and Yours, and the
+   * Board's own filters are neither published nor applied there (they stay
+   * saved for the Board). AppView decides it from the Workshop's `listView`.
+   */
+  listView?: boolean;
 }
 
 export const EMPTY_KANBAN_FILTERS: KanbanFiltersState = {
@@ -56,6 +63,7 @@ export const EMPTY_KANBAN_FILTERS: KanbanFiltersState = {
   chips: [],
   seq: 0,
   quick: null,
+  listView: false,
 };
 
 export const kanbanFiltersStore = createStore<KanbanFiltersState>(EMPTY_KANBAN_FILTERS);

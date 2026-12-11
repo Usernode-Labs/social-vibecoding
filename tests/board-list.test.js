@@ -1073,3 +1073,12 @@ test('Board/List and the gear finish the Workshop list\'s search line (#7712)', 
   assert.ok(css.includes(`${P} > .dev-ws-viewbar { order: 4; margin: 0; margin-inline-start: auto; }`));
   assert.ok(css.includes(`${P} > .dev-ws-plus { order: 5; }`));
 });
+
+// 11 Dec 2026: the Workshop's List has no Filters button, so the Board's
+// filters are not applied or published there. The List never counts a hidden
+// filter, even if a late Board publish arrives.
+test('the List never counts a Board filter it cannot show', () => {
+  const list = read(LIST);
+  assert.match(list, /const filtering = !!filters\.q \|\| \(!filters\.listView && filters\.count > 0\);/);
+  assert.match(list, /useListPrivateRequests\(slug, filters\.q \|\| '', filters\.listView \? false : filters\.count > 0\)/);
+});

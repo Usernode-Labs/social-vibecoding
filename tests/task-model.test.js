@@ -123,20 +123,41 @@ test('rule 5: Done with nothing live this week says what went before', () => {
   assert.equal(say(r.doneWords({ week: null, before: 7 })), 'went live');
 });
 
-test('rules 6 and 7: Needs you new first then newest; In progress what moved since your visit on top; Waiting by what it waits on', () => {
+// 11 Dec 2026 (the owner's pick): Needs you is newest first, always, by the
+// date each row shows. A mark (unread, or arrived since the visit) is a dot
+// and keeps its row above Show more, but reorders nothing: new first put two
+// requests from Nov 4 and Oct 10 above a change from 12 minutes ago.
+test('rules 6 and 7: Needs you newest first, marks or not; In progress what moved since your visit on top; Waiting by what it waits on, then yours, then newest', () => {
   const row = (key, extra) => ({ key, task: { stage: 'making' }, ...extra });
   const needs = r.orderOf('needs', [
     row('old', { at: '2026-11-20T10:00:00Z' }),
     row('newest', { at: '2026-12-01T10:00:00Z' }),
-    row('fresh-old', { at: '2026-11-01T10:00:00Z', isNew: true }),
+    row('fresh-old', { at: '2026-11-01T10:00:00Z', isNew: true, fresh: true }),
     row('no-time'),
   ]);
-  assert.deepEqual(needs.map((x) => x.key), ['fresh-old', 'newest', 'old', 'no-time']);
+  assert.deepEqual(needs.map((x) => x.key), ['newest', 'old', 'fresh-old', 'no-time'], 'a new mark does not put an old row first');
+  // The owner's Needs you after a refresh: two requests unread for weeks, and the change opened 12 minutes ago.
+  const owner = r.orderOf('needs', [
+    row('R#6277', { at: '2026-11-04T11:55:18Z', isNew: true, fresh: true }),
+    row('R#4678', { at: '2026-10-10T13:57:45Z', isNew: true, fresh: true }),
+    row('PR#7704', { at: '2026-12-11T16:41:59Z', lit: true }),
+    row('R#6005', { at: '2026-10-28T10:00:00Z', settled: true }),
+  ]);
+  assert.deepEqual(owner.map((x) => x.key), ['PR#7704', 'R#6277', 'R#4678', 'R#6005'], 'the change first; the settled row still last');
   const progress = r.orderOf('progress', [row('a'), row('b', { isNew: true }), row('c')]);
-  assert.deepEqual(progress.map((x) => x.key), ['b', 'a', 'c'], 'otherwise the list\'s own order');
+  assert.deepEqual(progress.map((x) => x.key), ['b', 'a', 'c'], 'In progress still puts what moved first, otherwise the list\'s own order');
   const wait = (key, stage, extra = {}) => ({ key, task: { stage }, ...extra });
-  const others = r.orderOf('others', [wait('ns', 'notStarted'), wait('st', 'stalled'), wait('an', 'answer'), wait('ns2', 'notStarted', { isNew: true })]);
-  assert.deepEqual(others.map((x) => x.key), ['ns2', 'an', 'st', 'ns']);
+  const others = r.orderOf('others', [
+    wait('ns', 'notStarted', { at: '2026-12-02T00:00:00Z' }),
+    wait('st', 'stalled'),
+    wait('an', 'answer'),
+    wait('ns2', 'notStarted', { isNew: true, at: '2026-12-01T00:00:00Z' }),
+    wait('ns3', 'notStarted', { at: '2026-12-03T00:00:00Z', tookPart: true }),
+  ]);
+  assert.deepEqual(others.map((x) => x.key), ['an', 'st', 'ns', 'ns2', 'ns3'],
+    'by what it waits on; in each, yours before what you only took part in, then newest first; a mark moves nothing');
+  // However the rows arrive (the tab hands them over new first), the order is read off them.
+  assert.deepEqual(r.orderOf('others', [...others].reverse()).map((x) => x.key), ['an', 'st', 'ns', 'ns2', 'ns3'], 'the same, from any input order');
   // Every row in its card, a row without facts in none.
   const placed = r.placeRows([row('m'), wait('w', 'notStarted'), { key: 'v', task: { stage: 'approval', asks: 'vote' } }, { key: 'x' }]);
   assert.deepEqual([placed.needs, placed.others, placed.progress, placed.done].map((list) => list.map((x) => x.key)), [['v'], ['w'], ['m'], []]);
@@ -911,7 +932,7 @@ test('Needs you and Waiting on someone put settled rows last and fold at the fir
     { key: 'new', at: '2026-11-01T00:00:00Z', isNew: true },
     { key: 'recent', at: '2026-12-01T00:00:00Z' },
   ];
-  assert.deepEqual(r.orderOf('needs', needs).map((x) => x.key), ['new', 'recent', 'old-seen'], 'new first, then newest, settled last');
+  assert.deepEqual(r.orderOf('needs', needs).map((x) => x.key), ['recent', 'new', 'old-seen'], 'newest first (a new mark moves nothing), settled last');
   const others = [
     { key: 'settled-answer', task: { stage: 'answer' }, settled: true },
     { key: 'not-started', task: { stage: 'notStarted' } },
@@ -968,7 +989,9 @@ test('the shared cards, rendered: Waiting on someone folds at its first old, see
   const open = renderComponent('frontend/src/features/dev-board/list/task-cards.tsx', 'TaskCards', props({ needs: true, others: true, progress: true, done: false }));
   const openTray = open.slice(open.indexOf('data-ai-tray='));
   assert.match(openTray, /^data-ai-tray="open"/);
-  assert.match(openTray, new RegExp(`aria-expanded="true" aria-controls="[^"]+" aria-label="${message('project:boardList.tray.hide')}"`));
+  // 11 Dec 2026 (THE BAR IS THE OPEN TRAY'S HEAD): open, the bar is still the one button, named by its own words.
+  assert.match(openTray, new RegExp(`<button type="button" class="ai-tray-toggle" aria-expanded="true" aria-controls="[^"]+" title="${message('project:boardList.tray.hide')}" data-ai-tray-toggle=""><span class="ai-tray-parts">`));
+  assert.doesNotMatch(openTray, /aria-label="Hide/, 'no label over its words');
   assert.match(openTray, /data-ai-sheet="progress" data-board-card="open"[\s\S]*data-ai-sheet="done" data-board-card="open"/);
   // A first visit has seen nothing: nothing folds early.
   const first = renderComponent('frontend/src/features/dev-board/list/task-cards.tsx', 'TaskCards', props({ needs: true, others: true, progress: false, done: false }, ''));

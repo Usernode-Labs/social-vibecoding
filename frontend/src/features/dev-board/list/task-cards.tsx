@@ -105,8 +105,9 @@ export interface TaskCardsProps {
    * tag ("2 new since 9:40", 10 Dec 2026) and no line is drawn under the new
    * rows: in the quiet list a rule between two rows was the strongest divider
    * on the page, stronger than the sections' own names, and the tag still
-   * says it while the section is shut. The new rows stay first, each with
-   * its dot.
+   * says it while the section is shut. Each new row has its dot; since 11
+   * Dec 2026 it keeps its place by date in Needs you and Waiting on someone
+   * (./task-model.ts orderOf), and In progress still puts what moved first.
    */
   since?: string;
   /** Drawn under a card's rows (a note the list has for it). */

@@ -41,6 +41,7 @@ import { TouchesPicture, readTouches } from '../workshop/touches';
 import { ShotDetails, ShotsPanel, shotDetailsShown } from '../../review-flow/shots-panel';
 import type { ShotsSource } from '../../review-flow/shots-viewer';
 import { useStoreState } from '../../../lib/use-store-state';
+import { useModalFocus } from '../../../lib/modal-focus';
 import { Button } from '@/components/ui/button';
 import { CheckIcon, ChevronRightIcon, PencilSquareIcon, PlusIcon, SearchIcon, XIcon } from '@/components/ui/icons';
 import { Input } from '@/components/ui/input';
@@ -1734,6 +1735,9 @@ export function DetailsSheet({ id, prRef, steps, help, html, shots = null, touch
   });
   const [part, setPart] = useState<string | null>(null);
   const card = useRef<HTMLDivElement>(null);
+  // #6510: focus comes in when it opens, Tab stays in it, and closing gives
+  // focus back to the row or button that opened it.
+  useModalFocus(open, card);
   useEffect(() => {
     const onOpen = (event: Event) => {
       const detail = (event as CustomEvent).detail;

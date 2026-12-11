@@ -67,6 +67,27 @@
 // caret when the answer lands, a send pressed meanwhile waiting quietly and
 // going once it lands, and a failed answer said in the card with Try again.
 //
+// THE CHAT'S COLUMN AND THE LIST'S WIDTH FROM THE FIRST PAINT (11 Dec 2026;
+// App._drawBootColumn, features/ai/boot-standin.ts). The column is a portal
+// the client alone renders, once the page is mounted and knows who is signed
+// in, so the place beside the List was the page's ground until then, and a
+// width the person had dragged the List to applied only once the column's
+// divider mounted. The boot step now draws a stand-in that app.css places
+// and paints as the column, and the width the divider keeps. The third test
+// runs that step with app.js's own functions, measures the first paint,
+// hydrates, waits for the column, and requires the same column box and fill
+// and the same List; without the step (the control) the first paint has no
+// column, and the List its default width.
+//
+// A THREAD'S LINK WITH NO ROOM IS ITS PAGE FROM THE FIRST PAINT (App.
+// _bootItemPage). `#workshop/request/<slug>/<n>` opens beside the List
+// where there is room, and on its own page anywhere else, which the page
+// asked for once mounted: a phone saw the List first. The fourth test runs
+// app.js's own boot step on such an address and requires the first paint to
+// be the app view with the List hidden, hydration to agree (no mismatch at
+// all), the router's first pass to go straight to the page, and app.js's
+// reading of the address to be door.ts's.
+//
 // Skipped (with the reason) where Chromium cannot launch.
 //
 // Run with: node --test tests/ai-cold-entry-browser.test.js
@@ -128,6 +149,8 @@ function bundle() {
     import { renderToString } from 'react-dom/server';
     import { hydrateRoot } from 'react-dom/client';
     import { AiScreen } from ${JSON.stringify(PAGE)};
+    import { botItemAt, botItemRoute } from ${JSON.stringify(path.join(FRONTEND, 'src/features/ai/door.ts'))};
+    (window as any).door = { botItemAt, botItemRoute };
     (window as any).prerender = () => renderToString(<AiScreen />);
     (window as any).hydrate = (el: Element) => hydrateRoot(el, <AiScreen />);
   `);
@@ -400,12 +423,15 @@ test('an old address opened cold says #workshop before the first paint, and the 
 // tests/tailwind-build.test.js does, since a test run has no compiled
 // stylesheet. On app.css alone the box is another shape, wraps at its first
 // letter, and its stacking (lib/use-composer-stack.ts) never settles.
+let compiled = null;
 function compileUtilities() {
+  if (compiled) return compiled;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-cold-entry-tw-'));
   const out = path.join(dir, 'tailwind.css');
   try {
     require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'build-tailwind.js'), '--output', out], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
-    return fs.readFileSync(out);
+    compiled = fs.readFileSync(out);
+    return compiled;
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -586,6 +612,282 @@ test('All workshop threads draws its resting chat while it asks which chat is th
     await page.close();
   } finally {
     for (const release of held.splice(0)) release();
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+// THE COLUMN AND THE WIDTH FROM THE FIRST PAINT (header, above).
+
+// app.js's boot step for the column, as app.js defines it.
+function columnFunctions() {
+  const pick = (re, what) => {
+    const m = APP_JS.match(re);
+    assert.ok(m, `app.js defines ${what}`);
+    return m[0];
+  };
+  return bootFunctions()
+    + pick(/App\._drawBootColumn = function _drawBootColumn\(\) \{[\s\S]*?\n\};\n/, 'App._drawBootColumn')
+    + pick(/App\.WS_LIST_W_KEY = '[^']+';\n/, 'App.WS_LIST_W_KEY')
+    + pick(/App\._bootListWidth = function _bootListWidth\(\) \{[\s\S]*?\n\};\n/, 'App._bootListWidth')
+    + pick(/App\._listWidthValue = function _listWidthValue\(px\) \{[\s\S]*?\n\};\n/, 'App._listWidthValue');
+}
+
+test('the list\'s width and its divider\'s are one rule in app.js and side-divider.tsx', () => {
+  const divider = fs.readFileSync(path.join(FRONTEND, 'src/features/dev-board/workshop/side-divider.tsx'), 'utf8');
+  const key = divider.match(/const LIST_W_KEY = '([^']+)';/);
+  const min = divider.match(/const LIST_MIN = (\d+);/);
+  const value = divider.match(/return `clamp\(\$\{LIST_MIN\}px, \$\{Math\.round\(px\)\}px, (calc\([^`]*\))\)`;/);
+  assert.ok(key && min && value, 'side-divider.tsx keeps the width under its key, over its floor, by its clamp');
+  assert.match(APP_JS, new RegExp(`App\\.WS_LIST_W_KEY = '${key[1]}';`), 'app.js reads the divider\'s key');
+  assert.match(APP_JS, new RegExp(`px < ${min[1]}\\) return;`), 'over the divider\'s floor');
+  assert.ok(APP_JS.includes(`return \`clamp(${min[1]}px, \${Math.round(px)}px, ${value[1]})\`;`), 'and writes the divider\'s value');
+});
+
+test('All workshop threads opened cold draws the chat\'s column, and the List at its chosen width, from the first paint', async (t) => {
+  const { browser, skip } = await launch();
+  if (skip) { t.skip(skip); return; }
+  const code = bundle();
+  const utilities = compileUtilities();
+  const boot = columnFunctions();
+  const server = http.createServer((req, res) => {
+    const url = req.url.split('?')[0];
+    const json = (status, data) => { res.statusCode = status; res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(data)); };
+    if (url === '/') {
+      res.setHeader('Content-Type', 'text/html');
+      res.end(`<!doctype html><html lang="en" dir="ltr"><head>
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/tailwind.css"><script src="/bundle.js"></script></head><body></body></html>`);
+      return;
+    }
+    if (url === '/app.css') { res.setHeader('Content-Type', 'text/css'); res.end(APP_CSS); return; }
+    if (url === '/tailwind.css') { res.setHeader('Content-Type', 'text/css'); res.end(utilities); return; }
+    if (url === '/bundle.js') { res.setHeader('Content-Type', 'text/javascript'); res.end(code); return; }
+    if (req.method === 'POST' && url === '/api/conversations/homeroom-bot') { json(200, { conversationId: 42 }); return; }
+    json(404, {});
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  // In the page: the prerender, signed in, revealed as the boot step reveals
+  // it, the List's marks, then (or not) the column and the width; the first
+  // paint; hydration; the page's own column.
+  const arrive = (page, { drawn, width }) => page.evaluate(async ({ drawn, width, bootSrc }) => {
+    const w = window;
+    try { if (width) localStorage.setItem('homeroom:ws-side-list-w', String(width)); else localStorage.removeItem('homeroom:ws-side-list-w'); } catch { /* none */ }
+    document.body.innerHTML = w.prerender();
+    w.App = { user: { id: 7, username: 'ada' } };
+    new Function('App', bootSrc)(w.App);
+    if (!w.__usernodeVisibility) w.__usernodeVisibility = { visible: Object.create(null), listeners: new Set() };
+    w.__usernodeVisibility.visible['ai-screen'] = true;
+    document.getElementById('ai-screen').classList.remove('hidden');
+    w.App._drawBootList();
+    if (drawn) w.App._drawBootColumn();
+    const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    const box = (el) => {
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)];
+    };
+    const look = () => {
+      const column = [...document.querySelectorAll('body > .dev-ws-side')].pop() || null;
+      const cs = column ? getComputedStyle(column) : null;
+      // The List's place and width: its height is its contents', which come later.
+      const across = (el) => { const b = box(el); return b && b.slice(0, 3); };
+      return {
+        column: column ? { box: box(column), fill: cs.backgroundColor, ground: cs.backgroundImage, corners: cs.borderRadius } : null,
+        list: across(document.getElementById('ai-screen')),
+        card: across(document.querySelector('#ai-screen .dev-ws-pane')),
+      };
+    };
+    await frame();
+    const first = look();
+    w.hydrate(document.body);
+    const end = Date.now() + 5000;
+    while (Date.now() < end && !document.querySelector('body > #dev-ws-chat')) await new Promise((resolve) => setTimeout(resolve, 50));
+    await frame();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    return {
+      first,
+      settled: look(),
+      chat: !!document.querySelector('body > #dev-ws-chat'),
+      standins: document.querySelectorAll('body > [data-boot-standin]').length,
+      columns: document.querySelectorAll('body > .dev-ws-side').length,
+    };
+  }, { drawn, width, bootSrc: boot });
+  try {
+    for (const { width, saved, control: check } of [
+      { width: 2000 }, { width: 1100 }, { width: 900, control: true }, { width: 1440, saved: 520, control: true },
+    ]) {
+      const at = `at ${width}px${saved ? `, the List dragged to ${saved}px` : ''}`;
+      const page = await browser.newPage({ viewport: { width, height: 1000 } });
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      page.on('console', (m) => {
+        // The reads this server does not answer are the browser's lines, not the page's.
+        if (m.type() !== 'error' || /^Failed to load resource/.test(m.text())) return;
+        const left = unexplained(m.text());
+        if (left) errors.push(left.slice(0, 1200));
+      });
+      await page.goto(`${base}/`);
+      const got = await arrive(page, { drawn: true, width: saved });
+      assert.deepEqual(errors, [], `${at}: no page or console errors, a hydration mismatch included`);
+      assert.equal(got.chat, true, `${at}: the page's own column came`);
+      assert.equal(got.standins, 0, `${at}: and the stand-in went`);
+      assert.equal(got.columns, 1, `${at}: one column beside the List`);
+      assert.ok(got.first.column && got.first.column.box[2] > 300, `${at}: the first paint has the column beside the List`);
+      assert.deepEqual(got.first, got.settled, `${at}: the first paint's column and List are the settled ones`);
+      if (saved) assert.ok(Math.abs(got.settled.list[2] - saved) <= 1, `${at}: the List stands at its width (${got.settled.list[2]}px)`);
+      await page.close();
+      if (!check) continue;
+      // CONTROL, on a fresh page: without the step, the place beside the
+      // List is bare at first, and a dragged List stands at its default width.
+      const control = await browser.newPage({ viewport: { width, height: 1000 } });
+      await control.goto(`${base}/`);
+      const before = await arrive(control, { drawn: false, width: saved });
+      await control.close();
+      assert.equal(before.first.column, null, `control ${at}: without the step the first paint has no column`);
+      if (saved) assert.notDeepEqual(before.first.list, before.settled.list, `control ${at}: and the List moves to its width at hydration`);
+    }
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+// A THREAD'S LINK WITH NO ROOM IS ITS PAGE FROM THE FIRST PAINT (header, above).
+
+// app.js's boot step, whole, as app.js defines it, with what it reads that
+// this page has no part of: the session (a saved one), the bar's chrome (its
+// own test, tests/cold-load-chrome-browser.test.js) and the store's publish.
+function bootStepFunctions() {
+  const pick = (re, what) => {
+    const m = APP_JS.match(re);
+    assert.ok(m, `app.js defines ${what}`);
+    return m[0];
+  };
+  const fn = (name, args = '') => pick(new RegExp(`App\\.${name} = function ${name}\\(${args}\\) \\{[\\s\\S]*?\\n\\};\\n`), `App.${name}`);
+  return columnFunctions()
+    + fn('_applyBootScreen')
+    + fn('_revealBootScreen', 'id, visible')
+    + fn('_bootScreenFor', 'hash, pathname, signedIn')
+    + fn('_foldBootRail')
+    + fn('_bootIsHome', 'frag, pathname')
+    + fn('_bootAppIsRunning', 'frag, pathname')
+    + fn('_botItemAddress', 'frag')
+    + fn('_bootItemPage', 'route');
+}
+
+test('a thread\'s link with no room beside the List is drawn as the thread\'s page from the first paint', async (t) => {
+  // The router's first pass goes straight to the page the boot step drew,
+  // before it would show the List (navigateToAi), and only for that address.
+  const branch = APP_JS.match(/if \(parts\[0\] === 'workshop'\) \{[\s\S]*?App\.navigateToAi\(\);/);
+  assert.ok(branch, 'the router has its `workshop` branch');
+  assert.match(branch[0], /const bootItem = App\._bootItemRoute;\n\s*App\._bootItemRoute = null;\n\s*if \(bootItem && App\._botItemAddress\(parts\.join\('\/'\)\) === bootItem\.route\) \{\n\s*window\.Improve\?\.enterTopicFrom\?\.\('#workshop'\);\n\s*location\.replace\(`#\$\{bootItem\.route\}`\);\n\s*return;\n\s*\}/,
+    'the boot step\'s page is taken as openItem takes it, before the List is shown');
+
+  const { browser, skip } = await launch();
+  if (skip) { t.skip(skip); return; }
+  const code = bundle();
+  const boot = bootStepFunctions();
+  const server = http.createServer((req, res) => {
+    const url = req.url.split('?')[0];
+    if (url === '/') {
+      res.setHeader('Content-Type', 'text/html');
+      res.end(`<!doctype html><html lang="en" dir="ltr"><head>
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <link rel="stylesheet" href="/app.css"><script src="/bundle.js"></script>
+        <style>.hidden{display:none!important}</style></head><body></body></html>`);
+      return;
+    }
+    if (url === '/app.css') { res.setHeader('Content-Type', 'text/css'); res.end(APP_CSS); return; }
+    if (url === '/bundle.js') { res.setHeader('Content-Type', 'text/javascript'); res.end(code); return; }
+    res.statusCode = 404;
+    res.end('{}');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  // In the page: the prerender with the app view after it (the shell's, which
+  // this root does not render), app.js's boot step on the address, the first
+  // paint, hydration.
+  const arrive = (page, { hash, decide }) => page.evaluate(async ({ hash, decide, bootSrc }) => {
+    const w = window;
+    history.replaceState(null, '', `/${hash}`);
+    document.body.innerHTML = `${w.prerender()}<main id="app-view" class="hidden"></main>`;
+    const visibility = (w.__usernodeVisibility ||= { visible: Object.create(null), listeners: new Set() });
+    const App = {
+      REACT_SCREEN_IDS: ['ai-screen'],
+      Visibility: { publish(id, on) { visibility.visible[id] = on; for (const fn of [...visibility.listeners]) fn(); } },
+      readSessionSnapshot: () => ({ user: { id: 7 } }),
+      _railBesideApp: () => false,
+      _drawBootChrome: () => {},
+    };
+    new Function('App', bootSrc)(App);
+    // The control: the step as it was, which drew the List whatever the room.
+    if (!decide) App._botItemAddress = () => null;
+    App._applyBootScreen();
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    const look = () => {
+      const root = document.querySelector('#ai-screen > .dev-ws');
+      return {
+        list: !document.getElementById('ai-screen').classList.contains('hidden'),
+        page: !document.getElementById('app-view').classList.contains('hidden'),
+        marks: ['data-ws-view', 'data-ws-list-split', 'data-ws-list-compact'].map((a) => root.getAttribute(a)),
+        standin: !!document.querySelector('body > [data-boot-standin]'),
+      };
+    };
+    const first = look();
+    w.hydrate(document.body);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    return { first, settled: look(), route: App._bootItemRoute ? App._bootItemRoute.route : null };
+  }, { hash, decide, bootSrc: boot });
+  try {
+    // app.js reads a thread's address as door.ts does.
+    const page = await browser.newPage({ viewport: { width: 390, height: 800 } });
+    await page.goto(`${base}/`);
+    const addresses = [
+      'workshop/request/audit-garden/21', 'workshop/change/audit-garden/31', 'workshop/decision/tide-tables/4',
+      'workshop/request/audit-garden/21/plan/3', 'workshop/change/a-b/7/shots/2', 'workshop/request/x/9/design/2/5',
+      'homeroom-bot/request/audit-garden/21', 'ai/request/audit-garden/21', 'workshop/request/audit-garden/21/',
+      'workshop/request/audit-garden/21?x=1', 'workshop/request/Audit/21', 'workshop/request/audit-garden/0',
+      'workshop/request/audit-garden', 'workshop', 'workshop/thread/12', 'app/audit-garden/dev/issues/21',
+      'communities/request/audit-garden/21',
+    ];
+    const parity = await page.evaluate(({ addresses, bootSrc }) => {
+      const App = {};
+      new Function('App', bootSrc)(App);
+      return addresses.map((a) => [a, App._botItemAddress(a), window.door.botItemRoute(window.door.botItemAt(a))]);
+    }, { addresses, bootSrc: boot });
+    for (const [address, ours, door] of parity) assert.equal(ours, door, `app.js reads ${address} as door.ts does`);
+    await page.close();
+
+    for (const { width, room } of [{ width: 390, room: false }, { width: 700, room: false }, { width: 1440, room: true }]) {
+      const at = `at ${width}px`;
+      const tab = await browser.newPage({ viewport: { width, height: 900 } });
+      const errors = [];
+      tab.on('pageerror', (e) => errors.push(e.message));
+      // React's development build says so when hydration finds the document
+      // drawn otherwise; here nothing at all may disagree.
+      tab.on('console', (m) => { if (m.type() === 'error' && !/^Failed to load resource/.test(m.text())) errors.push(m.text().slice(0, 1200)); });
+      await tab.goto(`${base}/`);
+      const got = await arrive(tab, { hash: '#workshop/request/audit-garden/21', decide: true });
+      if (room) {
+        assert.deepEqual(got.first, { list: true, page: false, marks: ['list', '', null], standin: true }, `${at}: with room, the List and the column beside it`);
+        assert.equal(got.route, null, `${at}: and no page for the router to take`);
+      } else {
+        assert.deepEqual(got.first, { list: false, page: true, marks: [null, null, null], standin: false }, `${at}: the first paint is the thread's page, not the List`);
+        assert.equal(got.route, 'app/audit-garden/dev/issues/21', `${at}: the page the router goes to`);
+        assert.deepEqual(errors, [], `${at}: hydration agrees with the document, with nothing to explain`);
+      }
+      assert.deepEqual(got.settled, got.first, `${at}: nothing changes at hydration`);
+      if (!room) {
+        // CONTROL: the step as it was drew the List first.
+        const before = await arrive(tab, { hash: '#workshop/request/audit-garden/21', decide: false });
+        assert.equal(before.first.list, true, `control ${at}: without the decision the first paint is the List`);
+        assert.notDeepEqual(before.first, got.first, `control ${at}: which is not the thread's page`);
+      }
+      await tab.close();
+    }
+  } finally {
     await browser.close();
     await new Promise((resolve) => server.close(resolve));
   }
