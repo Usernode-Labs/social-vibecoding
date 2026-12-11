@@ -32440,6 +32440,10 @@ button.dev-thread-ballot-row { min-height: 44px; font: inherit; color: inherit; 
   button.dev-thread-ballot-row { min-height: 44px; }
   .dev-thread-ballot-tail { flex-direction: column; align-items: flex-end; gap: 1px; }
 }
+/* The foot's own controls are thumb-sized too: the Vote button and the
+   Cancel / Change my vote links keep their look and grow their box. */
+.dev-thread-foot .dev-vote-btn,
+.dev-thread-foot .dev-change-gate-link { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
 /* A change opened over the card from its row: the section its fold held. */
 .dev-step-body > [data-thread-look] { padding-bottom: 4px; }
 
