@@ -9439,6 +9439,10 @@ const AppView = {
         name: PlatformI18n.t('changes:page.testing.name.testing'), figure: PlatformI18n.t('changes:page.testing.figure.previewFailed'), tone: 'bad', done: false, segments: full('bad'),
         label: PlatformI18n.t('changes:page.testing.label.previewFailed'),
         note: [String(item.staging_error).slice(0, 280)], actions, details: true,
+        // 11 Dec 2026: what its checks came to, for the status card, the
+        // timeline and the head (card-model.ts failedChecks): its preview
+        // never started, so no test ran.
+        failure: 'preview',
       };
     }
     // #6521: the last verdict is about an older version of this change, so a
@@ -9561,6 +9565,8 @@ const AppView = {
         fix,
         authorNote,
         botFix: botFix ? botFix.state : null,
+        // Its tests ran and failed (card-model.ts failedChecks).
+        failure: 'tests',
       };
     }
     if (cs && cs !== 'pending') {
@@ -9575,6 +9581,8 @@ const AppView = {
         label: PlatformI18n.t('changes:page.testing.label.broke'),
         note: [item.check_error_detail ? String(item.check_error_detail).slice(0, 280) : PlatformI18n.t('changes:page.testing.note.broke')],
         actions, details: true,
+        // The run itself broke before its tests finished (card-model.ts failedChecks).
+        failure: 'run',
       };
     }
     const building = !!item.staging_building || (!item.staging_url && !cs && !!p);
