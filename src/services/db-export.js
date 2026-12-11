@@ -1,8 +1,12 @@
-// Platform database export — the unredacted `pg_dump` an admin can download
-// from the admin console (#admin/db-export), as a gzip-compressed plain-SQL
-// file (`.sql.gz`). Ephemeral mobile-push device/delivery rows are the sole
-// data exception: their schemas are retained, but their rows are excluded so
-// a restore cannot resurrect destinations or an old outbox in another env.
+// Platform database export — the `pg_dump` an admin can download from the
+// admin console (#admin/db-export), as a gzip-compressed plain-SQL file
+// (`.sql.gz`). Two things are left out of it. Ephemeral mobile-push
+// device/delivery rows: their schemas are retained, but their rows are
+// excluded so a restore cannot resurrect destinations or an old outbox in
+// another env. And secrets (#6049): the columns listed in
+// db-export-redaction.js (testnet private keys, passwords, tokens, API keys,
+// app secrets) are blanked in the stream between pg_dump and the compressor,
+// so no copy of them ever leaves the platform this way.
 //
 // WHY PLAIN SQL + GZIP: a custom-format (`-Fc`) dump can only be read by
 // `pg_restore` of a compatible version, which makes the one artifact an
@@ -43,6 +47,7 @@ const { spawn } = require('child_process');
 const crypto = require('crypto');
 const zlib = require('zlib');
 const log = require('./logger');
+const { createRedactor } = require('./db-export-redaction');
 
 const DB_USER = process.env.DB_USER || 'usernode';
 
@@ -350,6 +355,8 @@ function runExport({ dbName, res, filename, onStart, spawnFn }) {
     // The compressor sits between pg_dump and the socket. Errors from it
     // are handled like any other mid-stream failure.
     const gzip = zlib.createGzip({ level: GZIP_LEVEL });
+    // Secret columns are blanked before a byte reaches the compressor.
+    const redactor = createRedactor();
 
     let headersSent = false;
     let bytesSent = 0;     // compressed, on the wire
@@ -429,12 +436,26 @@ function runExport({ dbName, res, filename, onStart, spawnFn }) {
     child.stdout.on('data', (chunk) => {
       if (clientGone || settled) return;
       rawBytes += chunk.length;
-      if (gzip.write(chunk) === false) {
+      let clean;
+      try { clean = redactor.push(chunk); } catch (err) { failRedaction(err); return; }
+      if (clean.length && gzip.write(clean) === false) {
         gzipFull = true;
         applyFlow();
         gzip.once('drain', () => { gzipFull = false; applyFlow(); });
       }
     });
+
+    // A secret column could not be blanked (db-export-redaction.js): stop
+    // rather than send what was not checked. Same ending as a gzip failure.
+    const failRedaction = (err) => {
+      log.error('db-export', 'Redaction failed', { dbName, message: err.message });
+      killChild();
+      if (headersSent) { try { res.destroy(); } catch { /* socket already gone */ } }
+      else if (!res.headersSent) {
+        try { res.status(500).json({ error: 'Export failed', code: 'export_failed' }); } catch {}
+      }
+      finish('failed', err.message);
+    };
 
     // gzip → socket. This is where the response is actually committed.
     gzip.on('data', (chunk) => {
@@ -507,7 +528,10 @@ function runExport({ dbName, res, filename, onStart, spawnFn }) {
         // Flush the compressor and let its 'end' finish the response —
         // ending the socket here would truncate the gzip trailer.
         resumeChild();
-        try { gzip.end(); } catch (err) { finish('failed', `gzip flush failed: ${err.message}`); }
+        if (settled) return; // redaction already failed it
+        let tail;
+        try { tail = redactor.end(); } catch (err) { failRedaction(err); return; }
+        try { if (tail.length) gzip.write(tail); gzip.end(); } catch (err) { finish('failed', `gzip flush failed: ${err.message}`); }
         return;
       }
       // Non-zero exit. If bytes are already on the wire we CANNOT send an

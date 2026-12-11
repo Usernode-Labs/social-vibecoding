@@ -1,7 +1,7 @@
 // Platform database export — service layer (src/services/db-export.js).
 //
 // This module is the part that can hurt: it spawns a process against the
-// production database and streams unredacted bytes at a socket. The tests
+// production database and streams its bytes at a socket. The tests
 // below pin the properties that keep that safe rather than the happy path
 // alone:
 //
@@ -323,6 +323,37 @@ test('the response is committed on pg_dump\'s first byte, gzip header and all', 
   assert.equal(out.status, 'failed');
   assert.ok(res.destroyed, 'a partial .gz is never handed over as a clean download');
   assert.ok(!res.ended);
+});
+
+test('secret columns are blanked before the dump reaches the compressor', async () => {
+  // The list and the rewrite are pinned in tests/db-export-redaction.test.js;
+  // this is that the export sends its bytes through it, cut anywhere.
+  const sql = 'COPY public.onchain_accounts (id, secret_key, tier) FROM stdin;\n1\tTESTNET-PRIVATE-KEY\tgold\n\\.\n';
+  const child = fakeChild();
+  const res = fakeRes();
+  const p = dbExport.runExport({ dbName: 'usernode', res, filename: 'd.sql.gz', spawnFn: () => child });
+  child.emitOut(sql.slice(0, 75));
+  child.emitOut(sql.slice(75));
+  child.exit(0);
+  const out = await p;
+
+  assert.equal(out.status, 'completed');
+  const text = zlib.gunzipSync(Buffer.concat(res.chunks)).toString('utf8');
+  assert.ok(!text.includes('TESTNET-PRIVATE-KEY'), 'the key is not in the file');
+  assert.match(text, /^COPY public\.onchain_accounts \(id, secret_key, tier\) FROM stdin;\n1\tredacted-[0-9a-f]{16}\tgold\n\\\.\n$/);
+});
+
+test('a dump the rewrite cannot read is failed, never sent as it is', async () => {
+  const child = fakeChild();
+  const res = fakeRes();
+  const p = dbExport.runExport({ dbName: 'usernode', res, filename: 'd.sql.gz', spawnFn: () => child });
+  child.emitOut('COPY public.users FROM stdin;\n1\tSECRET-hash\n');
+  const out = await p;
+
+  assert.equal(out.status, 'failed');
+  assert.ok(child.killed, 'pg_dump is stopped');
+  assert.equal(res.statusCode, 500);
+  assert.equal(res.bytes(), 0, 'nothing was sent');
 });
 
 test('a mid-stream failure destroys the socket instead of ending it truthfully', async () => {

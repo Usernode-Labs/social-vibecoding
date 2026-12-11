@@ -8,8 +8,8 @@ import { FIELD_CLS } from './topochain/tokens.ts';
 import { Badge, EmptyState, List, ScreenHeader } from './topochain/ui.tsx';
 import type { Column } from './topochain/ui.tsx';
 
-// Database export (#admin/db-export) — an unredacted dump of durable platform
-// data, behind a two-field confirmation, a per-day cap, no re-entry on every
+// Database export (#admin/db-export) — a dump of durable platform data with
+// its secret columns blanked (src/services/db-export-redaction.js), behind a two-field confirmation, a per-day cap, no re-entry on every
 // run, and an append-only history nobody can clear.
 //
 // WHY THE BUTTON'S ENABLED STATE COMES FROM THE SERVER: availability is
@@ -242,21 +242,22 @@ function DbExportSection() {
       <div className="rounded-lg border border-red-300 dark:border-red-900 bg-red-50 dark:bg-red-950/40 p-4">
         <h2 className="text-lg font-semibold text-red-700 dark:text-red-300">Database export: handle as a credential</h2>
         <p className="text-sm text-red-800 dark:text-red-200 mt-2">
-          This downloads an unredacted copy of durable platform data. Ephemeral mobile push registrations and delivery rows are excluded.
-          Anyone holding the file can take over accounts and reach every app&apos;s data.
+          This downloads a copy of durable platform data. Ephemeral mobile push registrations and delivery rows are excluded.
+          Anyone holding the file can read what people wrote and made here.
           It contains:
         </p>
         <ul className="text-sm text-red-800 dark:text-red-200 mt-2 list-disc ps-5 space-y-1">
-          <li>every user&apos;s password hash and every currently-valid login session token</li>
-          <li>every activation code, used and unused</li>
-          <li>every app&apos;s database password, LLM proxy token and file-storage token</li>
-          <li>the encrypted blobs for users&apos; own Anthropic API keys and every app&apos;s stored secrets</li>
+          <li>every account&apos;s profile and contact details</li>
           <li>every chat message, plan, dev-session transcript, uploaded attachment and screenshot</li>
           <li>all analytics, votes, kudos, bounties and moderation history</li>
         </ul>
+        <p id="admin-db-export-secrets" className="text-sm text-red-800 dark:text-red-200 mt-3">
+          <span className="font-semibold">The export leaves secrets out.</span>
+          {' Passwords, login sessions, activation codes, invite links, testnet private keys, every app’s database password and tokens, and stored API keys and app secrets are blanked in the file. A copy restored from it needs new passwords and secrets. One-way hashes of access tokens are kept.'}
+        </p>
         <p className="text-sm text-red-800 dark:text-red-200 mt-3">
           {'It does '}<span className="font-semibold">not</span>
-          {' contain the individual apps’ own databases, uploaded app-file bytes (those live in object storage), the chain node’s data, or the platform’s environment file, which matters because the key that decrypts the API-key and app-secret blobs lives only there.'}
+          {' contain the individual apps’ own databases, uploaded app-file bytes (those live in object storage), the chain node’s data, or the platform’s environment file.'}
         </p>
       </div>
 
@@ -357,17 +358,14 @@ function DbExportSection() {
           After you download it, and what to do if it leaks
         </summary>
         <ul className="text-sm text-amber-800 dark:text-amber-200 mt-3 list-disc ps-5 space-y-1">
-          <li>Treat the file as a live credential: keep it encrypted, never on shared storage, and delete it when you&apos;re done.</li>
+          <li>Treat the file as private: keep it encrypted, never on shared storage, and delete it when you&apos;re done.</li>
           <li>
             {'It is unencrypted in your Downloads folder. Gzip is compression, not protection; cloud backup may sync it and anyone can read it with '}
             <code className="font-mono">zless</code>{'.'}
           </li>
-          <li>If it may have been exposed, deletion is not enough. Rotate:</li>
-          <li className="list-none ps-4">— the platform JWT secret (invalidates every session; stored API keys and app secrets must be re-entered afterwards)</li>
-          <li className="list-none ps-4">— the platform database password</li>
-          <li className="list-none ps-4">— every per-app database password, LLM proxy token and storage token</li>
-          <li className="list-none ps-4">— invalidate all activation codes, and force a password reset for all users</li>
-          <li>Everything in the file stays valid until those rotations happen.</li>
+          <li>If it may have been exposed, deletion is not enough: people&apos;s messages and contact details are in it, so handle it as a data breach.</li>
+          <li>No password, session, key or app credential is in the file, so none of those needs rotating for it.</li>
+          <li>It does hold one-way hashes of access tokens (command line, connector, phone). They cannot be turned back into tokens; revoke the tokens if you want to be sure.</li>
         </ul>
       </details>
 

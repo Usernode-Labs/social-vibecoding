@@ -445,7 +445,9 @@ const dbExportTsx = fs.readFileSync(
   path.join(root, 'frontend/src/features/admin/admin-db-export.tsx'), 'utf8');
 
 test('the export section warns before it offers, and never uses a native prompt', () => {
-  assert.match(dbExportTsx, /password hash/, 'spells out what the file contains');
+  assert.match(dbExportTsx, /every chat message/, 'spells out what the file contains');
+  assert.match(dbExportTsx, /id="admin-db-export-secrets"[^]*The export leaves secrets out\./, 'and what it leaves out (#6049)');
+  assert.ok(!/unredacted|password hash and every/.test(dbExportTsx), 'no claim left from when secrets were in the file');
   assert.match(dbExportTsx, /admin-db-export-phrase/, 'the typed EXPORT confirmation is an in-page field');
   assert.match(dbExportTsx, /admin-db-export-password/, 'password re-entry is an in-page field');
   assert.ok(!/\bprompt\(/.test(dbExportTsx), 'no native prompt() — the platform renders its own dialogs');
@@ -506,9 +508,12 @@ test('history rows cannot render admin-controlled strings as markup', () => {
   }
 });
 
-test('the section spells out post-export rotation guidance', () => {
-  assert.match(dbExportTsx, /rotate/i, 'the section tells the admin what to rotate if the file leaks');
-  assert.match(dbExportTsx, /JWT secret/i, 'naming the one rotation that invalidates every session');
+test('the section says what to do if the file leaks', () => {
+  // No secret is in the file since #6049, so there is nothing to rotate for
+  // it: what leaks is what people wrote, and the token hashes it keeps.
+  assert.match(dbExportTsx, /handle it as a data breach/, 'what leaked is people\'s data');
+  assert.match(dbExportTsx, /none of those needs rotating/, 'and no credential');
+  assert.match(dbExportTsx, /one-way hashes of access tokens/, 'the hashes it keeps are named');
 });
 
 

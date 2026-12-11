@@ -1,7 +1,7 @@
 // Platform database export — the rate limit (dbExportLimiter).
 //
 // Three full dumps per admin per rolling day. The number is small on
-// purpose: each ticket authorizes a complete, unredacted copy of the
+// purpose: each ticket authorizes a complete copy (less its secret columns) of the
 // platform database, so an admin account that has been taken over should
 // be able to walk away with the crown jewels at most a handful of times
 // before it is stopped, not indefinitely.

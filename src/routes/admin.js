@@ -2750,13 +2750,13 @@ function adminRoutes(config) {
 
   // ── Database export ────────────────────────────────────────
   //
-  // A full, unredacted pg_dump of the platform database — plain SQL, gzip
+  // A full pg_dump of the platform database — plain SQL, gzip
   // compressed on the way out (`<db>-<stamp>.sql.gz`) — streamed straight
-  // to a full admin's browser as a file download. The dumped file contains
-  // every bcrypt hash in `users`, every live row of `sessions`, every
-  // activation code, every app's db_password / llm_proxy_token /
-  // storage_api_token / groups_api_token, and the AES-GCM ciphertext of every BYOK key and
-  // app secret. It deliberately bypasses BOTH containment mechanisms the
+  // to a full admin's browser as a file download. Its secret columns are
+  // blanked in the stream (#6049, services/db-export-redaction.js): no
+  // password hash, session token, activation code, app credential, testnet
+  // key or stored secret is in the file. Everything people wrote is, and it
+  // deliberately bypasses BOTH containment mechanisms the
   // platform otherwise relies on — the `staging:private` scrub in
   // db-manager.js and the grant-level deny lists in debug-access.js.
   //

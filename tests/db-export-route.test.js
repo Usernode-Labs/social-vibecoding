@@ -1,6 +1,6 @@
 // Platform database export — the HTTP surface (src/routes/admin.js).
 //
-// The endpoint hands an admin a complete, unredacted copy of the platform
+// The endpoint hands an admin a complete copy (less its secret columns) of the platform
 // database: every bcrypt hash, every live session token, every app
 // credential. So what is pinned here is the gate and the paper trail, not
 // the payload:
