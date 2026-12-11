@@ -294,7 +294,7 @@ export function BesideChat({
    * The project the list is of: a new chat here is set to it, as the tab's
    * is to the project picked there. Null on All workshop threads, the same
    * page with every project (../../ai/index.tsx), whose new chat is set by
-   * `preset` and whose addresses are its own (#homeroom-bot/thread/<n>).
+   * `preset` and whose addresses are its own (#workshop/thread/<n>).
    */
   slug: string | null;
   /**
@@ -487,7 +487,7 @@ export function BesideChat({
   const slugForAddress = useRef(slug);
   slugForAddress.current = slug;
   // (All workshop threads mounts the column with no project: its own
-  // #homeroom-bot addresses say where the thread is, ../../ai/index.tsx.)
+  // #workshop addresses say where the thread is, ../../ai/index.tsx.)
   useEffect(() => () => { if (slugForAddress.current != null) restoreThreadAddressSoon(slugForAddress.current); }, []);
   // A THREAD THE ADDRESS NAMED THAT CANNOT OPEN (7 Dec 2026: somebody else's
   // root id, a thread gone, signed out) falls back to the column's new chat,
