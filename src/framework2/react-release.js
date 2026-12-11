@@ -3,6 +3,23 @@ const crypto = require('node:crypto');
 const { gunzipSync } = require('node:zlib');
 const { checkPath } = require('./frontend-store');
 const { MAX_TOTAL_BYTES, MAX_FILE_BYTES, MAX_FILES } = require('./frontend-build');
+const { redactString } = require('../services/log-redaction');
+
+function buildFailureDetail(error, url, token) {
+  const limit = 3000;
+  const [stderr, stdout] = [error.stderr, error.stdout].map((stream) => {
+    const text = String(stream || '')
+      .replace(/HOMEROOM_ASSET_CHUNK [A-Za-z0-9+/=]+/g, '')
+      .replaceAll(url, '[project repository]');
+    return redactString(token ? text.replaceAll(token, '[redacted]') : text).trim();
+  });
+  if (!stderr || !stdout) return (stderr || stdout || 'The build worker did not complete.').slice(-limit);
+
+  // Kubernetes puts the Job reason in stderr and the pod log in stdout.
+  // Keep the tail of both, letting a short stream leave room for the other.
+  const reason = stderr.slice(-Math.max(limit / 2, limit - 1 - stdout.length));
+  return reason + '\n' + stdout.slice(-(limit - 1 - reason.length));
+}
 
 async function buildReactAssets(config, app, sha, signal) {
   if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error('A React release needs an exact commit');
@@ -45,13 +62,7 @@ async function buildReactAssets(config, app, sha, signal) {
     signal?.throwIfAborted();
     // A child-process error's message includes Docker's argv, which can
     // contain clone credentials. Only forward the worker's build diagnostics.
-    const diagnostic = String(error.stderr || error.stdout || 'The build worker did not complete.')
-      .replaceAll(url, '[project repository]')
-      .replaceAll(read?.token || url, '[redacted]')
-      .replace(/HOMEROOM_ASSET_CHUNK [A-Za-z0-9+/=]+/g, '')
-      .trim()
-      .slice(-3000);
-    throw new Error('React frontend build failed. ' + diagnostic);
+    throw new Error('React frontend build failed. ' + buildFailureDetail(error, url, read?.token));
   }
   const lines = result.stdout.trimEnd().split('\n');
   const chunks = lines
