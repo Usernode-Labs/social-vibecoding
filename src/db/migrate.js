@@ -21997,10 +21997,12 @@ async function migrateAppDbsToPerRole(pool, config) {
 
   log.info('db', 'Running per-app role migration');
 
+  // Tables projects provision a NOLOGIN database owner and a separate Wasm
+  // login. Neither adoption nor repair may turn that owner into an app login.
   const { rows } = await pool.query(
     `SELECT id, slug, name, container_id, manifest_snapshot, db_password, status, self_hosted
        FROM apps
-       WHERE COALESCE(self_hosted, FALSE) = FALSE
+       WHERE framework = 1 AND COALESCE(self_hosted, FALSE) = FALSE
          AND status NOT IN ('deleted', 'creating', 'awaiting_secrets')`
   );
 
