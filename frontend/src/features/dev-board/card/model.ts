@@ -605,6 +605,12 @@ export interface RowBrief {
   /** When it was made (epoch ms; 0 when unknown). */
   at: number;
   /**
+   * 11 Dec 2026: when anything last happened on it (epoch ms; 0 or absent
+   * when unknown), AppView._workshopActiveAt: the List's Show more folds
+   * early at a row seen and quiet for a week (../list/task-model.ts settledRow).
+   */
+  active?: number;
+  /**
    * 30 Nov 2026: the change's after still, for its row's picture on the
    * Workshop's list (AppView._briefPicture): a same-origin shots URL, or
    * null for a request, a decision or a change with no verified shots.

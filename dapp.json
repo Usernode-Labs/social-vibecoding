@@ -4660,9 +4660,9 @@
       "expectText": "Waiting on you"
     },
     {
-      "name": "#6544 (#6019, #6160; one task list, 1 Dec 2026): the AI tab's Waiting on someone card holds what waits on another person (a request nobody has started, ending in its grey state), and In progress, the card after it, what is moving: a change up for a vote you cannot cast or have cast, being built, going live",
+      "name": "#6544 (#6019, #6160; one task list, 1 Dec 2026): the AI tab's Waiting on someone card holds what waits on another person (a request nobody has started, ending in its grey state), and In progress, in the tray at the list's foot that ?cards= opens (11 Dec 2026), what is moving: a change up for a vote you cannot cast or have cast, being built, going live",
       "path": "/?demo=1&cards=others,progress#homeroom-bot",
-      "expectSelector": "#ai-screen:not(.hidden) [data-ai-sheet=\"others\"][data-board-card=\"open\"]:has([data-ai-line=\"reading\"] [data-ai-row-end=\"state\"]) + [data-ai-sheet=\"busy\"][data-board-card=\"open\"] [data-ai-list=\"busy\"]:has([data-ai-line=\"up_for_vote\"] [data-ai-row-end=\"state\"]):has([data-ai-line=\"building\"]) [data-ai-line=\"going_live\"] [data-ai-row-end=\"state\"]",
+      "expectSelector": "#ai-screen:not(.hidden) [data-ai-sheet=\"others\"][data-board-card=\"open\"]:has([data-ai-line=\"reading\"] [data-ai-row-end=\"state\"]) ~ [data-ai-tray=\"open\"] [data-ai-sheet=\"busy\"][data-board-card=\"open\"] [data-ai-list=\"busy\"]:has([data-ai-line=\"up_for_vote\"] [data-ai-row-end=\"state\"]):has([data-ai-line=\"building\"]) [data-ai-line=\"going_live\"] [data-ai-row-end=\"state\"]",
       "expectText": "Going live"
     },
     {
@@ -4681,9 +4681,9 @@
     },
     {
       "id": "workshop.new.cards",
-      "name": "With the new Workshop on (?newWorkshop=1, Settings › Experimental), a project's Workshop opens on its list: no way back and no Only your work box, Needs you, Waiting on someone, In progress and Done as cards, Done resting shut with its number and its line (30 Nov 2026; its first pictures went with the old card form, 11 Dec 2026); one head box, New chat at the end of its first line and no Homeroom bot card over the cards (1 Dec 2026); what is new since your last visit to the list tagged on its card (2 new, the demo's last visit, 1 Dec 2026)",
+      "name": "With the new Workshop on (?newWorkshop=1, Settings › Experimental), a project's Workshop opens on its list: no way back and no Only your work box, Needs you and Waiting on someone as cards, In progress and Done in the shut tray at the list's foot (11 Dec 2026), Done resting shut with its number and its line (30 Nov 2026; its first pictures went with the old card form, 11 Dec 2026); one head box, New chat at the end of its first line and no Homeroom bot card over the cards (1 Dec 2026); what is new since your last visit to the list tagged on its card (2 new, the demo's last visit, 1 Dec 2026)",
       "path": "/?demo=1&newWorkshop=1#app/usernode-2d5619/workshop",
-      "expectSelector": "#dev-workshop .dev-ws[data-ws-tab=\"all\"][data-ws-new][data-ws-view=\"list\"]:not(:has([data-ws-page-back], [data-board-yours])):has(.dev-ws-allbar > [data-ws-new-chat] [data-ai-new-chat]) #dev-board-list[data-board-list-look=\"cards\"]:not(:has([data-ai-hero])) > .ai-lists > [data-board-card][data-ai-sheet=\"needs\"] ~ [data-ai-sheet=\"others\"] ~ [data-ai-sheet=\"progress\"]:has([data-board-card-badge]) ~ [data-board-card=\"shut\"][data-ai-sheet=\"done\"] [data-board-card-line]",
+      "expectSelector": "#dev-workshop .dev-ws[data-ws-tab=\"all\"][data-ws-new][data-ws-view=\"list\"]:not(:has([data-ws-page-back], [data-board-yours])):has(.dev-ws-allbar > [data-ws-new-chat] [data-ai-new-chat]) #dev-board-list[data-board-list-look=\"cards\"]:not(:has([data-ai-hero])) > .ai-lists > [data-board-card][data-ai-sheet=\"needs\"] ~ [data-ai-sheet=\"others\"] ~ [data-ai-tray=\"shut\"] [data-ai-sheet=\"progress\"]:has([data-board-card-badge]) ~ [data-board-card=\"shut\"][data-ai-sheet=\"done\"] [data-board-card-line]",
       "expectText": "Waiting on someone",
       "visual": true,
       "impact": [
