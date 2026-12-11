@@ -28,6 +28,7 @@ import { useModalFocus } from '../../../lib/modal-focus';
 import { ArtifactFrame } from '../../artifact/frame';
 import { ImageViewer, openInViewer } from '../../image-viewer/image-viewer';
 import { decideCard, sayAsMe, type BotCardProps } from './index';
+import { PHONE_QUERY } from '../../../lib/layout';
 
 const PICTURE_PATH = '/api/conversations/homeroom-bot/pictures/';
 const ID_RE = /^[0-9a-f]{32}$/;
@@ -433,7 +434,7 @@ export function EmailViewerPanel({ body, caption, onClose }: { body: EmailBody; 
   // #6548: the first width follows the viewer's own screen; reopening starts
   // again from the screen.
   const [size, setSize] = useState<EmailSize>(() => (
-    typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 767px)').matches
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(PHONE_QUERY).matches
       ? 'phone' : 'desktop'
   ));
   const [height, setHeight] = useState(MIN_EMAIL_HEIGHT);

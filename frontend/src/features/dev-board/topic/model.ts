@@ -723,9 +723,11 @@ export interface ChangeGateView {
   /**
    * #3800: Votes only, while a change is up for a vote: its lines under the
    * bar, worded (AppView._changeVoteFacts). `ask` is the viewer's vote still
-   * being wanted, in the accent.
+   * being wanted, in the accent. The tally also carries how many may still
+   * vote (`waiting`), when that is known (11 Dec 2026, for the vote at the
+   * foot of the description card).
    */
-  facts?: { key: 'tally' | 'ends' | 'mine'; text: string; ask?: boolean }[];
+  facts?: { key: 'tally' | 'ends' | 'mine'; text: string; ask?: boolean; waiting?: number }[];
   /** Why this status is shown, disclosed beside the note when available. */
   noteDetail?: string;
   /** Testing only: its re-run, or a retry of the preview. */
@@ -792,6 +794,16 @@ export type GithubFailedCheck = { name: string; url: string | null; findings: st
 export interface ChangeThreadView {
   /** 10 Dec 2026: the viewer owns the change's session (AppView._changeThreadView), for the status card's Stop. */
   mine?: boolean;
+  /**
+   * The viewer may ask Homeroom bot for changes to this one, as the change
+   * page's ⋯ row "Ask for changes" tests it: a proposal the bot built, for a
+   * viewer who may act. The status card's Ask for changes opens that same
+   * private chat (AppView.askBotForChanges). An older view without it is
+   * treated as false.
+   */
+  askBot?: boolean;
+  /** The change's title, which that chat opens with (AppView._changeTitle). */
+  askBotTitle?: string | null;
   /** The pull request's number, for "Change #N"; null before it has one. */
   number: number | null;
   /**

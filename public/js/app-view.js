@@ -321,7 +321,12 @@ const AppView = {
   // side-by-side. Must stay in step with the two kanban media queries in
   // app.css (`max-width: 639px` for the tab strip, `min-width: 640px`
   // for the multi-column band) and with `sm:hidden` on #dev-kanban-tabs.
-  KANBAN_MULTICOL_MEDIA: '(min-width: 640px)',
+  // lib/layout.ts, published as window.PlatformLayout once the bundle runs; the
+  // copy is for a page without it (tests/layout-widths.test.js holds the two).
+  get KANBAN_MULTICOL_MEDIA() {
+    const layout = typeof window !== 'undefined' && window.PlatformLayout;
+    return (layout && layout.FROM_NARROW_QUERY) || '(min-width: 640px)';
+  },
   // The unset default is the Workshop on EVERY width — and with the Board
   // mode retired this is the only resolution left to reach. It used to be the
   // kanban above 640px and the feed below, which made the lander depend on
@@ -8029,6 +8034,8 @@ const AppView = {
       }
       if (g.key === 'checks') {
         if (item.check_state === 'pending' && item.check_phase === 'deferred') return PlatformI18n.t('changes:page.draft.line.checksAfterSync');
+        // #7683: a paused change whose latest version has not been built.
+        if (item.status === 'paused' && item.unbuilt_version) return PlatformI18n.t('changes:page.draft.line.checksNotBuilt');
         if (g.state === 'pending' && !item.check_state) return PlatformI18n.t('changes:page.draft.line.checksNotRun');
         return AppView._checksLine(g, item, false);
       }
@@ -8543,6 +8550,12 @@ const AppView = {
       // card may offer Stop for a turn running on it (POST
       // /api/sessions/:id/stop answers for its owner).
       mine: !!(typeof App !== 'undefined' && App.user && item && Number(item.user_id) === Number(App.user.id)),
+      // The status card's Ask for changes opens the same private chat with
+      // Homeroom bot as the ⋯ row of that name (askBotForChanges), so it
+      // shows under the same test: a change the bot built, for a viewer who
+      // may act. The card is handed the title that row passes.
+      askBot: kind === 'proposal' && AppView._botBuilt(item) && !AppView.readOnly,
+      askBotTitle: AppView._changeTitle(item) || null,
       // #7117 discussion: an update after the first is an event on the
       // timeline, as the Discussion line it wrote is (src/routes/votes.js).
       updates: item && Array.isArray(item.updates) ? item.updates : [],
@@ -9049,6 +9062,9 @@ const AppView = {
       facts.push({
         key: 'tally',
         text: parts.reduce((first, second) => PlatformI18n.t('changes:facts.pair', { first, second })),
+        // 11 Dec 2026: the count itself, for the vote at the foot of the
+        // description card (topic/status-card-model.ts voteRow).
+        ...(waiting ? { waiting } : {}),
       });
     }
     // A change has no fixed deadline, only these two clocks (statusPillState).
@@ -10132,6 +10148,7 @@ const AppView = {
     'notify',     // a thread's Notify me, and Unmute
     'mute',       // a thread's Mute
     'move',       // a thread's merge, split or break up
+    'report',     // a request or a change, to the moderators
     // Nothing should reach this, but a descriptor added later without an
     // icon must still line up with its neighbours rather than losing the
     // leading column and shifting its own label left.
@@ -13690,6 +13707,24 @@ const AppView = {
     const m = /!\[[^\]]*\]\((?:https?:\/\/[^/\s)]+)?\/issue-images\/(\d{1,12})(?=[#?)\s])/.exec(body);
     return m ? `/issue-images/${m[1]}` : null;
   },
+  /**
+   * 11 Dec 2026: when anything last happened on a Workshop item, epoch ms (0
+   * when nothing can be read): the same reading the board's columns order by
+   * (`_kanbanView`'s issueT, prT and govT), for the List's brief.
+   */
+  _workshopActiveAt(kind, item) {
+    const it = item || {};
+    const ts = (v) => {
+      const t = Date.parse(v || '');
+      return Number.isFinite(t) ? t : 0;
+    };
+    if (kind === 'issue') return Math.max(ts(it.updatedAt || it.updated_at), ts(it.lastMessageAt || it.last_message_at), ts(it.createdAt || it.created_at));
+    if (kind === 'proposal') return Math.max(ts(it.promoted_at || it.created_at), ts(it.last_message_at), ts(it.last_activity_at));
+    if (kind === 'gov') return Math.max(ts(it.created_at), ts(it.last_message_at));
+    if (kind === 'merged') return Math.max(ts(it.merged_at || it.closed_at || it.created_at), ts(it.last_message_at));
+    return Math.max(ts(it.last_activity_at), ts(it.shared_at), ts(it.created_at));
+  },
+
   _workshopBrief(kind, item, card) {
     const it = item || {};
     const meId = App.user && App.user.id;
@@ -13780,6 +13815,11 @@ const AppView = {
       category: '',
       replies: 0, linked: [], closed: [], stage: 'worked', at: 0, ago: agoOf(it.created_at), tags, vote: null,
       pic: AppView._briefPicture(kind, it),
+      // 11 Dec 2026: when anything last happened on it (its last message, a
+      // request's own update), as the board orders its columns by: the List's
+      // Show more folds early at what is seen and quiet for a week
+      // (frontend/src/features/dev-board/list/task-model.ts settledRow).
+      active: AppView._workshopActiveAt(kind, it),
     };
     if (kind === 'issue') {
       const ws = AppView._issueWorkState(it);
@@ -13936,16 +13976,26 @@ const AppView = {
     // #4486: your session nobody else can see says so, with a lock, where
     // the board's "Yours · not shared" divider said it for the whole group.
     if (kind === 'my-session' && !it.shared_at) tags.push(AppView._onlyYouTag());
-    tags.push({
-      label: busy ? PlatformI18n.t('changes:workshop.row.tag.changeBeingWorkedOn') : PlatformI18n.t('changes:workshop.row.tag.changeStarted'),
-      tone: busy ? 'run' : 'plain',
-    });
+    // #7683: a version of your own change an update landed without building
+    // is the row's tag, until it is built.
+    const unbuilt = !!it.unbuilt_version && !!(App.user && Number(it.user_id) === Number(App.user.id));
+    if (unbuilt) tags.push({ label: PlatformI18n.t('project:boardList.notBuilt'), tone: 'plain' });
+    else {
+      tags.push({
+        label: busy ? PlatformI18n.t('changes:workshop.row.tag.changeBeingWorkedOn') : PlatformI18n.t('changes:workshop.row.tag.changeStarted'),
+        tone: busy ? 'run' : 'plain',
+      });
+    }
     if (it.pr_number) checkTags(it);
     if (preview) tags.push({ label: PlatformI18n.t('changes:workshop.row.tag.previewReady'), short: PlatformI18n.t('changes:workshop.row.tag.previewReadyShort'), tone: 'plain', glyph: 'eye' });
     // 1 Dec 2026 (one task list): a session nobody has touched for a week is
     // Not moving on the List (task-model.ts STALL_DAYS), not being made.
     const quiet = !busy && AppView._quietFor(it.last_activity_at || it.created_at);
-    return { ...out, stage: 'worked', ...(quiet ? { quiet: true } : {}) };
+    return {
+      ...out, stage: 'worked',
+      ...(quiet ? { quiet: true } : {}),
+      ...(unbuilt ? { unbuilt: true } : {}),
+    };
   },
 
   // #4486: the two tags that say only the viewer can see something, with a
@@ -14621,7 +14671,12 @@ const AppView = {
   // Where the Workshop has room for the panel beside its list: the
   // Workshop's own WORKSHOP_SIDE_QUERY (frontend/src/features/dev-board/
   // workshop/panel-target.ts), asked before the page is drawn.
-  PANEL_SIDE_QUERY: '(min-width: 1180px)',
+  // lib/layout.ts, published as window.PlatformLayout once the bundle runs; the
+  // copy is for a page without it (tests/layout-widths.test.js holds the two).
+  get PANEL_SIDE_QUERY() {
+    const layout = typeof window !== 'undefined' && window.PlatformLayout;
+    return (layout && layout.WORKSHOP_SIDE_QUERY) || '(min-width: 1180px)';
+  },
   // How long a reloaded panel's row waits for the Workshop to mount and take
   // it (_takeResumedPanel). The row is set on the document's first route and
   // taken by the first Workshop of its project that can draw it, so this
@@ -21311,6 +21366,23 @@ const AppView = {
     };
   },
 
+  // #7683: "Build it" on a paused change whose latest version was never
+  // built. The same accent pill as "Re-run checks"; the server's resume route
+  // decides whether a slot is free and builds the version when it is.
+  _buildUnbuiltAction(pr) {
+    if (!pr || AppView.readOnly) return null;
+    const owner = !!(App.user && pr.user_id === App.user.id);
+    if (!owner && !App.user?.canAdminWrite) return null;
+    if (AppView._buildUnbuiltInFlight.has(pr.id)) {
+      return { key: 'build-unbuilt', cls: 'gc-vote-btn gc-vote-btn-accent', label: PlatformI18n.t('changes:checks.unbuilt.building'), disabled: true };
+    }
+    return {
+      key: 'build-unbuilt', cls: 'gc-vote-btn gc-vote-btn-accent',
+      label: PlatformI18n.t('changes:checks.unbuilt.build'),
+      act: { fn: 'buildUnbuiltVersion', args: [pr.id] }, passNode: true,
+    };
+  },
+
   // The checks run's NON-verdict states — starting, running, errored,
   // skipped — plus the legacy console fallback. Each is one note box; the
   // pass/fail verdict has its own shape (_checksVerdictView below), because
@@ -21812,6 +21884,17 @@ const AppView = {
       // has never started a run — every push pends its checks before the
       // build — so there is nothing starting to wait for. Say when they will
       // run instead of spinning on a draft with no changes.
+      // #7683: a paused change whose latest version was never built. Its one
+      // action, Build it, opens the change and builds that version; the
+      // server is the one that decides whether a slot is free.
+      if (pr.status === 'paused' && pr.unbuilt_version) {
+        return [{
+          key: 'checks', tone: 'neutral', spinner: false,
+          heading: PlatformI18n.t('changes:checks.unbuilt.heading'),
+          rows: [{ t: 'line', parts: [PlatformI18n.t('changes:checks.unbuilt.body')] }],
+          action: AppView._buildUnbuiltAction(pr),
+        }];
+      }
       if (['active', 'paused'].includes(pr.status)) {
         return [{
           key: 'checks', tone: 'neutral', spinner: false,
@@ -22386,6 +22469,33 @@ const AppView = {
   // server; progress arrives via the checks_ready / staging_ready broadcasts
   // that drive refreshDevData, so we just disable the button transiently.
   _recheckInFlight: new Set(),
+  _buildUnbuiltInFlight: new Set(),
+
+  // #7683: open a paused change again and build the version it keeps
+  // unbuilt. The resume route refuses when no slot is free, and its refusal
+  // is shown as it is worded.
+  async buildUnbuiltVersion(sessionId, btn) {
+    if (AppView._buildUnbuiltInFlight.has(sessionId)) return;
+    AppView._buildUnbuiltInFlight.add(sessionId);
+    if (btn) { btn.disabled = true; btn.textContent = PlatformI18n.t('changes:checks.unbuilt.building'); }
+    try {
+      const resp = await fetch(`/api/sessions/${sessionId}/resume`, { method: 'POST' });
+      if (!resp.ok) {
+        const data = await resp.json().catch(() => ({}));
+        PlatformUI.toast(PlatformI18n.errorText(data) || PlatformI18n.t('changes:checks.unbuilt.failedHttp', { status: resp.status }));
+        if (btn) { btn.disabled = false; btn.textContent = PlatformI18n.t('changes:checks.unbuilt.build'); }
+        return;
+      }
+      AppView.refreshDevData('build-unbuilt');
+      if (typeof window.dispatchEvent === 'function') window.dispatchEvent(new CustomEvent('change-detail-refresh', { detail: Number(sessionId) }));
+      return true;
+    } catch (err) {
+      PlatformUI.toast(PlatformI18n.t('changes:checks.unbuilt.failedWith', { error: _plainErrorText(err) }));
+      if (btn) { btn.disabled = false; btn.textContent = PlatformI18n.t('changes:checks.unbuilt.build'); }
+    } finally {
+      AppView._buildUnbuiltInFlight.delete(sessionId);
+    }
+  },
 
   // #6284: one press at a time of Let it try again, as a re-run is.
   _tryAgainInFlight: new Set(),

@@ -214,7 +214,7 @@ test('both lists draw the four cards through the one component, and neither work
     assert.doesNotMatch(src, /needsTally|waitsOn\(|notMoving\(/, `${name}: no rule of its own`);
   }
   const cards = read('frontend/src/features/dev-board/list/task-cards.tsx');
-  assert.match(cards, /const placed = placeRows\(rows\.map\(\(line\) => withTag\(line, say\)\)\);/);
+  assert.match(cards, /const placed = placeRows\(rows\.map\(\(line\) => \{\s*const tagged = withTag\(line, say\);\s*return settledRow\(tagged, !!since, now\) \? \{ \.\.\.tagged, settled: true \} : tagged;\s*\}\)\);/);
   assert.match(cards, /const needs = useHeld\(placed\.needs\);/, 'Needs you holds still under the pointer');
   assert.equal((cards.match(/lift="moved"/g) || []).length, 2, 'what moved stays above Show more');
 });
@@ -347,12 +347,11 @@ test('a row\'s picture: the pair from both lists, drawn in the page\'s mode by t
   assert.equal(r.pictureFor(null, true), null);
   assert.equal(r.pictureFor(undefined, false), null);
 
-  // The one row and the peek deck pick by the live mode; neither list picks on its own.
+  // The one row picks by the live mode; neither list picks on its own. (The
+  // sections' deck of pictures went with the old card form, 11 Dec 2026.)
   const lists = read('frontend/src/features/ai/lists.tsx');
   assert.match(lists, /function RowTile\([^)]*pic\?: RowPicture \| null[^)]*\)[^{]*\{[\s\S]{0,400}const dark = usePageDark\(\);\s*if \(pic !== undefined\) \{\s*const src = pictureFor\(pic, dark\);/);
-  const deck = read('frontend/src/features/dev-board/list/list-card.tsx');
-  assert.match(deck, /const dark = usePageDark\(\);[\s\S]{0,400}src: card\.line \? pictureFor\(card\.line\.pic, dark\) : null/);
-  assert.doesNotMatch(deck, /src=\{card\.line\.pic\}/);
+  assert.doesNotMatch(read('frontend/src/features/dev-board/list/list-card.tsx'), /pictureFor|<img/);
   assert.match(read('frontend/src/lib/page-theme.ts'), /window\.Theme\?\.onChange\?\./, 'the mode is followed live, not read once');
 
   // The Workshop's adapter hands the row the same pair: the light row picture,
@@ -839,4 +838,141 @@ test('#7501: a request whose standing is a change stage is being worked on with 
   }
   row.standing = { stage: 'reading', line: { code: 'waiting' } };
   assert.equal(AppView._issueLiveWork(row), false, 'waiting to be read is not being worked on');
+});
+
+// #7683: a version of your own change that was submitted while the change
+// was paused and never built. It waits on you to build it: Needs you,
+// tagged "Not built yet", in both lists.
+test('#7683: an unbuilt version of yours is Needs you, tagged Not built yet', () => {
+  const m = loadTsx('frontend/src/features/ai/model.ts');
+  const l = loadTsx('frontend/src/features/dev-board/list/model.ts');
+  const th = {
+    threadId: 1, number: 7, kind: 'change', title: 'T', app: null, change: { id: 1, number: 7 },
+    href: '', group: 'next', at: null, whoYou: true, unbuilt: true,
+    work: { stage: 'building', line: null, why: null, reason: null, since: null },
+  };
+  const tab = m.threadTask(th);
+  assert.equal(tab.stage, 'stalled');
+  assert.equal(r.cardOf(tab), 'needs', 'in Needs you');
+  assert.equal(say(r.tagOf(tab)), 'Not built yet');
+  assert.equal(r.tagOf(tab).kind, 'state', 'the same grey state tag as "Not started"');
+
+  const change = {
+    kind: 'change', noun: 'change', n: 7, by: 'you', mine: true, requested: false,
+    category: '', replies: 0, linked: [], closed: [], stage: 'worked', at: 0, ago: '', tags: [], vote: null,
+    unbuilt: true,
+  };
+  const item = (b) => ({
+    key: 'k',
+    entry: { key: 'k', col: 'inprogress', row: { t: 'card', key: 'k', card: {}, brief: b }, thread: 'c:7', ref: null },
+    line: null, end: { kind: 'row' },
+  });
+  const board = l.entryTask(item(change));
+  assert.equal(board.stage, 'stalled');
+  assert.equal(r.cardOf(board), 'needs', 'in Needs you');
+  assert.equal(say(r.tagOf(board)), 'Not built yet');
+  // Somebody else's row carries no such fact, and keeps its own words.
+  assert.equal(l.entryTask(item({ ...change, unbuilt: false })).stage, 'making');
+});
+
+// ── 11 Dec 2026: Show more folds early at old, seen threads; In progress and Done in the tray ──
+
+test('a settled row is seen (no mark since a last visit) and quiet for a week, by the later of its last activity and its own time', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const now = Date.parse('2026-12-11T12:00:00Z');
+  const ago = (days) => new Date(now - days * DAY).toISOString();
+  assert.equal(r.lastActiveMs({ at: ago(30), lastAt: ago(1) }), now - DAY, 'the later of the two');
+  assert.equal(r.lastActiveMs({ at: ago(3), lastAt: null }), now - 3 * DAY);
+  assert.equal(r.lastActiveMs({}), 0);
+  assert.equal(r.settledRow({ at: ago(30), lastAt: ago(8) }, true, now), true, 'seen, quiet 8 days');
+  assert.equal(r.settledRow({ at: ago(30), lastAt: ago(1) }, true, now), false, 'made a month ago, talked about yesterday: not settled');
+  assert.equal(r.settledRow({ at: ago(30), lastAt: ago(8), isNew: true }, true, now), false, 'not seen since the last visit');
+  assert.equal(r.settledRow({ at: ago(30), lastAt: ago(8), fresh: true }, true, now), false, 'unread messages');
+  assert.equal(r.settledRow({ at: ago(30), lastAt: ago(8) }, false, now), false, 'a first visit has seen nothing');
+  assert.equal(r.settledRow({}, true, now), false, 'no time to read: never settled');
+});
+
+test('Needs you and Waiting on someone put settled rows last and fold at the first of them, never before three, never after the usual number', () => {
+  const rows = (flags) => flags.map((settled, i) => ({ key: String(i), settled }));
+  assert.equal(r.foldAt(rows([false, false, false, false, false, false, false, false]), 6), 6, 'nothing settled: the usual number');
+  assert.equal(r.foldAt(rows([false, false, false, false, true, true, true, true]), 6), 4, 'at the first settled row');
+  assert.equal(r.foldAt(rows([false, true, true, true, true]), 6), 3, 'never before three');
+  assert.equal(r.foldAt(rows([true, true, true, true]), 5), 3, 'all of them settled: still three');
+  assert.equal(r.foldAt(rows([false, false, false, false, false, false, false, true]), 6), 6, 'never after the usual number');
+  assert.equal(r.FOLD_FLOOR, 3);
+
+  const needs = [
+    { key: 'old-seen', at: '2026-12-10T00:00:00Z', settled: true },
+    { key: 'new', at: '2026-11-01T00:00:00Z', isNew: true },
+    { key: 'recent', at: '2026-12-01T00:00:00Z' },
+  ];
+  assert.deepEqual(r.orderOf('needs', needs).map((x) => x.key), ['new', 'recent', 'old-seen'], 'new first, then newest, settled last');
+  const others = [
+    { key: 'settled-answer', task: { stage: 'answer' }, settled: true },
+    { key: 'not-started', task: { stage: 'notStarted' } },
+  ];
+  assert.deepEqual(r.orderOf('others', others).map((x) => x.key), ['not-started', 'settled-answer'], 'Waiting on someone too');
+  const progress = [{ key: 'a', settled: true }, { key: 'b' }];
+  assert.deepEqual(r.orderOf('progress', progress).map((x) => x.key), ['a', 'b'], 'In progress keeps its own order');
+});
+
+test('the shared cards, rendered: Waiting on someone folds at its first old, seen row; In progress and Done are in the tray, shut as one bar', () => {
+  const noop = () => {};
+  const DAY = 24 * 60 * 60 * 1000;
+  const ago = (days) => new Date(Date.now() - days * DAY).toISOString();
+  const line = (key, task, title, extra = {}) => ({ key, kind: 'x', app: null, glyph: 'code', number: 1, title, right: 'own words', tooltip: title, why: null, owe: false, open: noop, task, end: { kind: 'state', text: 'own words' }, pic: null, ...extra });
+  const old = (i) => line(`old${i}`, { stage: 'notStarted' }, `Old and seen ${i}`, { at: ago(40), lastAt: ago(10 + i) });
+  const props = (opened, since = '9:40') => ({
+    rows: [
+      old(1), old(2), old(3), old(4),
+      line('talked', { stage: 'notStarted' }, 'Made long ago, talked about yesterday', { at: ago(40), lastAt: ago(1) }),
+      line('run', { stage: 'checking' }, 'Being checked'),
+    ],
+    ready: { needs: true, others: true, progress: true },
+    reading: () => 'Reading',
+    names: { needs: 'Needs you', others: 'Waiting on someone', progress: 'In progress', done: 'Done' },
+    lists: { needs: 'work', others: 'others', progress: 'busy', done: 'done' },
+    opened,
+    onToggle: noop,
+    narrowed: false,
+    none: (key) => `none:${key}`,
+    since,
+    plane: '',
+    done: { count: 158, line: 'went live this week', badge: { text: '6 today', state: 'plain' }, some: true, open: false, onToggle: noop, children: null },
+  });
+  const html = renderComponent('frontend/src/features/dev-board/list/task-cards.tsx', 'TaskCards', props({ needs: true, others: true, progress: false, done: false }));
+  const others = html.slice(html.indexOf('data-board-list-group="others"'), html.indexOf('data-ai-tray='));
+  const shown = others.slice(0, others.indexOf('data-ai-group-rest'));
+  assert.ok(shown.indexOf('Made long ago, talked about yesterday') >= 0 && shown.indexOf('Made long ago') < shown.indexOf('Old and seen 1'), 'recent activity first, above the fold');
+  assert.equal((shown.match(/data-ai-row=""/g) || []).length, 3, 'three rows before Show more: the one that moved and two old ones');
+  assert.ok(shown.includes('Old and seen 2') && !shown.includes('Old and seen 3'), 'the old ones in their own order');
+  assert.match(others, /Show 2 more/, 'the rest fold');
+  // The tray: shut, one button with the numbers, the sections in the page but hidden.
+  const tray = html.slice(html.indexOf('data-ai-tray='));
+  assert.match(tray, /^data-ai-tray="shut"/);
+  assert.match(tray, /<button type="button" class="ai-tray-toggle" aria-expanded="false" data-ai-tray-toggle="">/, 'no id while shut: the shell declares its ids');
+  assert.match(tray, /data-ai-tray-part="progress"><span class="dc-status-spinner-arc ai-tray-spin" aria-hidden="true" data-ai-tray-running=""><\/span><span class="ai-tray-name">In progress<\/span><span class="ai-tray-n" data-ai-tray-count="">1<\/span>/, 'its spinner while something runs');
+  assert.match(tray, /data-ai-tray-part="done"><span class="ai-tray-name">Done<\/span><span class="ai-tray-n" data-ai-tray-count="">158<\/span><span class="ai-tray-extra" data-ai-tray-extra="">6 today<\/span>/);
+  assert.match(tray, new RegExp(`role="region" aria-label="${message('project:boardList.tray.region')}" hidden="" data-ai-tray-body="">`));
+  assert.match(tray, /data-ai-sheet="progress" data-board-card="shut"[\s\S]*data-ai-sheet="done" data-board-card="shut"/, 'In progress, then Done, shut in it');
+  assert.doesNotMatch(html.slice(0, html.indexOf('data-ai-tray=')), /data-board-list-group="(progress|done)"/, 'neither is in the list any more');
+  // Open (In progress or Done open in the store): both sections open, the chevron its way back.
+  const open = renderComponent('frontend/src/features/dev-board/list/task-cards.tsx', 'TaskCards', props({ needs: true, others: true, progress: true, done: false }));
+  const openTray = open.slice(open.indexOf('data-ai-tray='));
+  assert.match(openTray, /^data-ai-tray="open"/);
+  assert.match(openTray, new RegExp(`aria-expanded="true" aria-controls="[^"]+" aria-label="${message('project:boardList.tray.hide')}"`));
+  assert.match(openTray, /data-ai-sheet="progress" data-board-card="open"[\s\S]*data-ai-sheet="done" data-board-card="open"/);
+  // A first visit has seen nothing: nothing folds early.
+  const first = renderComponent('frontend/src/features/dev-board/list/task-cards.tsx', 'TaskCards', props({ needs: true, others: true, progress: false, done: false }, ''));
+  assert.doesNotMatch(first.slice(first.indexOf('data-board-list-group="others"'), first.indexOf('data-ai-tray=')), /data-ai-group-rest/, 'five rows, under the usual five');
+});
+
+test('the tray docks at the foot of what scrolls the list, clear of a phone\'s tab bar, and asks no width of its own', () => {
+  const css = read('public/css/app.css');
+  const block = css.slice(css.indexOf('/* ── THE TRAY (11 Dec 2026)'), css.indexOf('/* ── THE CHAT\'S SIDE: SMALL CARDS ON WHITE'));
+  assert.match(block, /\.dev-ws\[data-ws-view="list"\] :is\(#ai-board-list, #dev-board-list\) \.ai-tray \{\s*position: sticky; bottom: 0;/);
+  assert.match(block, /html\[data-browser-scroller="dev-forum-scroll"\] \.dev-ws\[data-ws-view="list"\] #dev-board-list \.ai-tray \{ bottom: var\(--platform-foot, 0px\); \}/);
+  assert.equal((block.match(/@media/g) || []).length, 2, 'only the card from 768px and reduced motion ask the window anything');
+  assert.match(block, /@media \(min-width: 768px\) \{[\s\S]*border-end-start-radius: 8px;/, 'the card\'s corner under the tray');
+  assert.doesNotMatch(block, /violet|--accent-tint|--lit-/, 'no accent on the tray');
 });

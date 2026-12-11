@@ -96,7 +96,10 @@ test('the head card draws the private thread\'s step line under its title, green
 
   const src = read(HEAD);
   assert.match(src, /below=\{steps \? \(\s*<div className="dev-thread-head-steps" data-request-steps=\{steps\.step\} data-live=\{steps\.live \? '' : undefined\}>\s*<StepLine change=\{\{ step: steps\.step, turn: steps\.live \? 'live' : 'waiting', busy: steps\.busy \}\} \/>/);
-  assert.match(src, /holding \? null : requestSteps\(\{ standing, changes: layout\.changes, closed: !!r\.status\.closed \}\)/, 'not while the thread is still being read');
+  // 11 Dec 2026: off the row the timeline's last step reads (`headRow`:
+  // ./rail-model.ts leadRow), so the head's steps, its pill and the timeline
+  // agree once a change's votes are in.
+  assert.match(src, /holding \? null : requestSteps\(\{ standing: headRow, changes: layout\.changes, closed: !!r\.status\.closed \}\)/, 'not while the thread is still being read');
   assert.match(src, /<RequestBar r=\{r\} pill=\{pill\} threadMenu=\{threadMenu\} title=\{shownTitle\} steps=\{steps\} shortcut=\{shortcut\} \/>/);
   // 10 Dec 2026: `inline` draws the same line with spans, for a held bar (a button).
   assert.match(read(LINE), /export function StepLine\(\{ change, inline = false \}: \{ change: Pick<ThreadChange, 'step' \| 'turn' \| 'busy'>; inline\?: boolean \}\)/);

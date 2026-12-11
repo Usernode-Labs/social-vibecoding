@@ -105,11 +105,10 @@ const EVENT_TYPES = Object.freeze({
   // Whole-chain refusal: the requested model AND its fallback declined
   // (or the fallback couldn't run and the direct retry declined too).
   MODEL_REFUSAL: 'model_refusal',
-  // A full platform database export was streamed to an admin's browser
-  // (src/routes/admin.js /api/admin/db-export). Emitted only on the
-  // completed path — the authoritative record of every attempt, including
-  // denials and failures, is the append-only `db_exports` table. No
-  // backfill: the capability didn't exist before this shipped.
+  // A full platform database export was streamed to an admin's browser.
+  // The capability is retired and no code emits this now; the kind stays so
+  // the rows already written keep their name. The authoritative record of
+  // every attempt remains the append-only `db_exports` table.
   DB_EXPORTED: 'db_exported',
   // A platform environment variable was set or cleared from the admin
   // console (src/routes/admin.js /api/admin/platform-env). Metadata

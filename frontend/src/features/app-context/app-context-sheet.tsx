@@ -899,6 +899,7 @@ export function AppsSwitcherSheet({ sheet }: {
         {/* THE ONLY VERTICAL SCROLLER. Everything above is `shrink-0`. */}
         <nav
           id="switcher-nav"
+          aria-label={t('agent:appContext.navLabel')}
           className="flex-1 min-h-0 overflow-y-auto pb-2 platform-safe-sheet"
         >
           {view === 'about' ? <AboutPane label={appLabel} unnamed={!appName} /> : view === 'invite' ? (

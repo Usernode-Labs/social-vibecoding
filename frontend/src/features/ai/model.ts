@@ -122,6 +122,9 @@ export interface AiThread {
   requests?: number;
   href: string;
   group: 'needs' | 'next' | 'waiting' | 'live';
+  /** #7683: a version of the viewer's own change an update landed without
+   * building. The task list puts it in Needs you, tagged "Not built yet". */
+  unbuilt?: boolean;
   /**
    * Where it stands: its request's stored work state, or its change's
    * (lib/work-state.ts). #6271: a private thread marked done this week is
@@ -141,6 +144,8 @@ export interface AiThread {
    */
   botFixFailed?: boolean;
   at: string | null;
+  /** 11 Dec 2026: when its thread last had a message (thread-reads.js lastActivityFor); absent from an older server. */
+  lastAt?: string | null;
   /**
    * #6233: on a Live row, when the change merged and its id, so the tab can
    * tell whether the build it loaded contains it (the "reload to get it"
@@ -229,6 +234,8 @@ export interface AiNamed {
   /** The message that named you, which Reply opens the thread at; null for an @ in a request's own text. */
   messageId: number | null;
   unread?: number;
+  /** 11 Dec 2026: when its thread last had a message (thread-reads.js lastActivityFor). */
+  lastAt?: string | null;
 }
 
 export interface AiWork {
@@ -292,6 +299,8 @@ export interface NeedItem {
   unread?: number;
   /** When it started needing the viewer: the day its row is grouped under. */
   at?: string | null;
+  /** 11 Dec 2026: when its thread last had a message (thread-reads.js lastActivityFor). */
+  lastAt?: string | null;
 }
 
 /** Homeroom bot's account: its changes up for a vote hold a project's build slots. */
@@ -363,6 +372,13 @@ export interface WorkRow {
    * day). A private thread's last activity; absent from an older server.
    */
   at: string | null;
+  /**
+   * 11 Dec 2026: when its thread last had a message (the server's `lastAt`,
+   * thread-reads.js lastActivityFor), where it has a thread; a private
+   * thread's `at` already is its last activity. Show more folds early on
+   * the later of the two (../dev-board/list/task-model.ts settledRow).
+   */
+  lastAt?: string | null;
   /**
    * 24 Nov 2026 (mobile 04): a thread somebody named you in: the message
    * Reply opens it at (null for an @ in a request's own text), and Dismiss.
@@ -1028,6 +1044,7 @@ export function needsYou(needs: NeedItem[] | null, work: AiWork | null): WorkRow
       threadId: item.threadId ?? null,
       unread: Math.max(0, Number(item.unread) || 0),
       at: item.at || null,
+      lastAt: item.lastAt || null,
       pic: item.kind === 'proposal' ? shotsPicture(item.shots) : null,
       maker: item.kind === 'proposal' || item.kind === 'ballot' ? cardMaker(item.author) : null,
       // A vote on a change: its number, and the request it is for.
@@ -1069,6 +1086,7 @@ export function needsYou(needs: NeedItem[] | null, work: AiWork | null): WorkRow
       threadId: t.threadId,
       unread: Math.max(0, Number(t.unread) || 0),
       at: t.at,
+      lastAt: t.lastAt ?? null,
       pic: t.pic ?? null,
       maker: makerOf(t),
       ...(kind === 'fix_yours' && Number(t.change?.id) > 0 ? { fixChange: Number(t.change!.id) } : {}),
@@ -1102,6 +1120,7 @@ export function needsYou(needs: NeedItem[] | null, work: AiWork | null): WorkRow
       threadId: n.threadId,
       unread: Math.max(0, Number(n.unread) || 0),
       at: n.at,
+      lastAt: n.lastAt ?? null,
       named: { messageId: n.messageId ?? null },
     });
   }
@@ -1411,6 +1430,9 @@ export function threadTask(t: AiThread): TaskFacts {
   const stage = t.work.stage;
   const yours = t.whoYou === true || t.by === 'you';
   const code = t.work.line?.code || '';
+  // #7683: a version of your own change that was never built waits on you to
+  // build it: Needs you, "Not built yet", until it is.
+  if (t.unbuilt) return { stage: 'stalled', yours, yourMove: true, word: { id: 'project:boardList.notBuilt' } };
   if (stage === 'reading' && code === 'waiting') return { stage: 'notStarted', yours };
   if (stage === 'stopped') return { stage: 'stalled', yours };
   // 1 Dec 2026: a turn running on its change (Homeroom bot fixing what its

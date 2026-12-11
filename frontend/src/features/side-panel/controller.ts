@@ -73,6 +73,7 @@ import {
   workshopItemOf,
 } from './routes';
 import { INITIAL, sidePanelRefs, sidePanelStore } from './store.js';
+import { DESKTOP_QUERY } from '../../lib/layout';
 
 /**
  * 1 Nov 2026: beside the Homeroom bot tab's page the panel is the column a
@@ -81,7 +82,7 @@ import { INITIAL, sidePanelRefs, sidePanelStore } from './store.js';
  * `(max-width: 1023.98px)` rule for #platform-side-panel in
  * public/css/app.css.
  */
-export const BESIDE_AI_QUERY = '(min-width: 768px)';
+export const BESIDE_AI_QUERY = DESKTOP_QUERY;
 
 /**
  * Whether a link to `route` opens in the panel: a panel page, and not the

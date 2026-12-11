@@ -155,6 +155,21 @@ test('an unpublished id reads as undefined, not false', () => {
   assert.equal(App._isScreenVisible('settings-screen'), false);
 });
 
+test('a hydrating render reads what the prerender shipped, even when app.js has published first (11 Dec 2026)', () => {
+  // app.js's boot screen (App._applyBootScreen) publishes the root an address
+  // names before the deferred bundle hydrates. useVisibility handed that value
+  // to the hydrating render, which then disagreed with the prerendered
+  // document, and React never wrote the attributes it drew from it: All
+  // workshop threads opened cold kept no `data-ws-view` and drew its list in
+  // the old card form (tests/ai-cold-entry-browser.test.js). The server
+  // snapshot is the shipped value; React reads the live one straight after.
+  assert.match(storeTs, /const shipped = \(\) => initial;/);
+  assert.match(storeTs, /useSyncExternalStore\(subscribe, snapshot, shipped\)/);
+  assert.doesNotMatch(storeTs, /useSyncExternalStore\(subscribe, snapshot, snapshot\)/);
+  // And the boot step it guards against still publishes before hydration.
+  assert.match(appJs, /App\._revealBootScreen = function _revealBootScreen\(id, visible\) \{\s*if \(App\.REACT_SCREEN_IDS\.includes\(id\)\) App\.Visibility\.publish\(id, visible\);/);
+});
+
 test('publish notifies subscribers, and only on a real change', () => {
   const { App, win } = legacyHalf({ reactOwned: ['admin-screen'] });
   let calls = 0;

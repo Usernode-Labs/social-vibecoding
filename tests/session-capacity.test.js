@@ -54,7 +54,8 @@ test('every start, resume and reopen passes the same gate, and says where it ask
   const resume = sessions.slice(sessions.indexOf('async function resumePausedSession'));
   assert.match(resume, /global: await require\('\.\.\/services\/session-limit'\)\.effective\(pool, config\),/);
   assert.match(resume, /reason === 'global_cap'[\s\S]*?sessionLifecycle\.freeGlobalSlot\(\{ pool, graceMs: config && config\.sessionPressureGraceMs, excludeSessionId: sessionId \}\)/);
-  assert.match(resume, /recordCapacityRefusal\(pool, \{ cap: 'global', path: 'resume', userId: user\.id \}\);\n\s+return \{ ok: false, status: 429, error: sessionLifecycle\.PLATFORM_AT_CAPACITY \};/);
+  // #7683: and it carries a `code` the paused-update path turns into words.
+  assert.match(resume, /recordCapacityRefusal\(pool, \{ cap: 'global', path: 'resume', userId: user\.id \}\);\n\s+return \{ ok: false, status: 429, code: 'global_cap', error: sessionLifecycle\.PLATFORM_AT_CAPACITY \};/);
   const handoff = read('src/routes/proposal-handoff.js');
   assert.match(handoff, /claimGlobalSlot\(\{\s+pool, config, path: 'proposal_start', userId: req\.user\.id, appId: app\.id, discount: replacedActiveSlot,/);
   assert.match(handoff, /if \(!global\.ok\) return res\.status\(429\)\.json\(\{ error: sessionLifecycle\.PLATFORM_AT_CAPACITY \}\);/);
@@ -112,4 +113,23 @@ const PLATFORM_AT_CAPACITY_TEXT = 'Platform is at capacity right now. Try again 
 test('recording a refusal never throws, even when the write fails', async () => {
   const pool = { query: async () => { throw new Error('db down'); } };
   await assert.doesNotReject(lifecycle.recordCapacityRefusal(pool, { cap: 'user', path: 'resume', userId: 3 }));
+});
+
+// #7683: an update submitted to a paused change opens it under the same caps
+// as the Build it button. When it cannot, the refusal names its reason in a
+// code the tool can turn into words, and a resume that succeeds builds the
+// version the change kept unbuilt. A sync never races that build.
+test('#7683: a resume refusal names its reason, and an accepted resume builds an unbuilt head', () => {
+  const src = read('src/routes/sessions.js');
+  // Each refusal the paused-update path words carries a code of its own,
+  // including the teardown that used to fall into the generic 404.
+  for (const code of ['global_cap', 'user_cap', 'tearing_down']) {
+    assert.match(src, new RegExp(`code: '${code}'`), code);
+  }
+  // syncBehind: false is what a paused update passes, so no sync races the
+  // build it starts. The route only kicks one for an ordinary reopen.
+  assert.match(src, /async function resumePausedSession\(\{ pool, config, user, sessionId, syncBehind = true \}\)/);
+  assert.match(src, /if \(!syncBehind\) return \{ ok: true \};/);
+  // The Build it button resumes, and an unbuilt head is built after it.
+  assert.match(src, /if \(opened && opened\.unbuilt_version\) \{\s*await proposalUpdate\.buildUnbuiltHead\(/);
 });

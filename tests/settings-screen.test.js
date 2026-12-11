@@ -774,8 +774,8 @@ test('the BYOK dot went with the row it marked', () => {
 // Overnight audit W01 (1 Nov 2026): lg, not md. From 768 the app's 212px rail
 // is open too, and at 800 the pane beside the section list was ~260px wide.
 test('one breakpoint constant, read through matchMedia, in step with lg:', () => {
-  assert.match(settingsJs, /DESKTOP_MEDIA: '\(min-width: 1024px\)'/,
-    'the sidebar breakpoint is declared once, as 1024px (Tailwind lg)');
+  assert.match(settingsJs, /get DESKTOP_MEDIA\(\) \{[^}]*\(layout && layout\.LARGE_QUERY\) \|\| '\(min-width: 1024px\)'/,
+    'the sidebar breakpoint is the shell\'s 1024px (Tailwind lg), read from window.PlatformLayout (tests/layout-widths.test.js)');
   const isMobile = settingsJs.slice(settingsJs.indexOf('    _isMobile() {'));
   assert.match(isMobile.slice(0, 300), /matchMedia\(Settings\.DESKTOP_MEDIA\)/,
     '_isMobile reads the constant, never a hardcoded width');

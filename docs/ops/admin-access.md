@@ -23,7 +23,6 @@ What each admin role reaches:
 | Read every admin console screen | yes | yes |
 | SQL console (`POST /api/v4/admin/sql-query/execute`) | yes | yes |
 | Change anything (every `POST`/`PUT`/`PATCH`/`DELETE` under `/api/admin` and `/api/v4/admin`) | no | yes |
-| Whole-database export (`/api/admin/db-export`) | no | yes, with their password each time |
 | Programme database export (`/api/v4/admin/database/export`) | no | yes |
 | CSVs carrying personal data or verdicts (programme users, waitlist, bot verdicts, shots runs, benchmark trials) | no | yes |
 | Programme configuration CSV (`/api/v4/admin/programme/export.csv`) | yes | yes |
@@ -32,6 +31,10 @@ What each admin role reaches:
 
 Notes on the rows above:
 
+- **The whole-database export has been retired.** No admin can download a
+  full copy of the platform database any more. The history of the exports
+  that were taken stays in the `db_exports` table and the Access review
+  page's "Last database export" column, and nothing is deleted from it.
 - **The SQL console is open to view-only admins on purpose**
   (`src/routes/topochain/admin/db-tools.js`). A query runs SELECT-only, in a
   `READ ONLY` transaction, as the `topochain_console_ro` role, which has a
@@ -80,11 +83,8 @@ Every quarter, a full admin who is not the only full admin should:
    The platform refuses to remove the last full admin.
 3. Check that no one holds full admin who only needs to read. Prefer
    view-only.
-4. Open **Platform > Database export** and read the history. Every export,
-   refused ones included, is there and cannot be cleared. Ask about any you
-   cannot account for.
-5. Review infrastructure access (next section) the same day.
-6. Back in Access review, write what changed in the note (for example
+4. Review infrastructure access (next section) the same day.
+5. Back in Access review, write what changed in the note (for example
    "removed old-ops; lowered sam to view-only") and press **Reviewed**.
    The review records who pressed it, when, and the list of admin ids and
    roles at that moment (`admin_access_reviews`).
@@ -134,10 +134,9 @@ record of the whole review.
 ## Re-authentication for dangerous actions
 
 There is no shared "signed in recently" check in the platform today. The
-whole-database export already asks for the admin's own password on every
-export, beside a typed `EXPORT`, a daily cap and an audit row
-(`src/routes/admin.js`, `POST /api/admin/db-export/ticket`). No other admin
-action asks again.
+whole-database export used to ask for the admin's own password on every
+export, beside a typed `EXPORT`, a daily cap and an audit row; that export
+has been retired. No admin action asks again today.
 
 Plan, after MFA lands (below), so one step-up covers both:
 
@@ -149,10 +148,9 @@ Plan, after MFA lands (below), so one step-up covers both:
   the admin has MFA, and stamps `stepped_up_at` on the current session only.
 - The console's fetch wrapper turns `step_up_required` into a prompt and a
   retry, the way `join_required` works for membership.
-- Apply it to the actions that hand over the platform: the database export
-  ticket (replacing its inline password check), setting a role, resetting
-  another account's password, merging and deleting accounts, revealing or
-  rotating platform secrets, and recording an access review.
+- Apply it to the actions that hand over the platform: setting a role,
+  resetting another account's password, merging and deleting accounts,
+  revealing or rotating platform secrets, and recording an access review.
 
 ## MFA plan: TOTP for admins
 

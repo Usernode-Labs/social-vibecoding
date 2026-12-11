@@ -2547,8 +2547,14 @@ test('a push that started no build says so, rather than promising a preview', as
     const res = await handlers.get('submit_work')({ proposalId: 4158, branch: 'my-fix' });
     assert.equal(res.structuredContent.previewRebuilding, false);
     assert.equal(res.structuredContent.resumeRequired, true);
-    assert.match(res.structuredContent.nextStep, /idle, so the commit landed and no preview was built/,
-      'a paused session takes the commit and deliberately does not build (said without "paused")');
+    // #7683: the old wording said "It is idle", which read as nothing left to
+    // do. A refused paused-update now says why it was not built and what
+    // builds it.
+    assert.match(res.structuredContent.nextStep, /this version was not built.*Build it/,
+      'a paused session that could not be opened says so, and what builds it');
+    assert.match(res.structuredContent.buildNote, /this version was not built/,
+      'the same sentence is on the result as its own field');
+    assert.doesNotMatch(res.structuredContent.nextStep, /idle/);
     assert.doesNotMatch(res.structuredContent.nextStep, /rebuilding now/);
   } finally {
     restore(); gh.isEnabled = realGh; githubLink.isEnabled = realLink;
@@ -6742,4 +6748,39 @@ test('list_requests takes closed ones on request, and a cursor stays tied to its
     assert.equal(mismatch.isError, true);
     assert.equal(mismatch.structuredContent.code, 'invalid_request');
   } finally { c.restore(); }
+});
+
+// ── #7683: a version submitted to a paused change ─────────────────────
+//
+// The tool used to say "It is idle", which an agent finishing a task reads
+// as done. A refused paused-update now names the actual reason and the one
+// thing that builds it; the change page says "This version hasn't been
+// built yet" instead of promising checks after the next push.
+
+test('#7683: a refused paused-update says why it was not built, and never "idle"', () => {
+  const expected = {
+    user_cap: /paused to free a slot/,
+    global_cap: /at capacity/,
+    tearing_down: /still being removed/,
+    not_decided: /still being removed/,
+  };
+  for (const [reason, why] of Object.entries(expected)) {
+    const note = tools.unbuiltBuildNote(reason);
+    assert.match(note, why, `${reason} names its reason`);
+    assert.match(note, /Build it/, `${reason} says what builds it`);
+    assert.match(note, /submit again/, `${reason} names the other way to build it`);
+    assert.doesNotMatch(note, /idle/i, `${reason} never says "idle"`);
+  }
+});
+
+test('#7683: a paused change with an unbuilt version says so, not "No checks have reported"', () => {
+  const session = {
+    status: 'paused', branch_name: 'dev/evan-1', unbuilt_version: true,
+  };
+  const next = tools.changeNextStep(session, {}, {}, 'agent_mayor');
+  assert.equal(next, 'This version hasn\'t been built yet. Open the change to build it.');
+
+  // The same paused change without the fact keeps the old wording.
+  const idle = tools.changeNextStep({ ...session, unbuilt_version: false }, {}, {}, 'agent_mayor');
+  assert.match(idle, /No checks have reported/);
 });

@@ -72,6 +72,15 @@ const repoRef = require('./repo-ref');
 
 const SHA_RE = /^[0-9a-f]{40}$/i;
 
+// #7683: "this change keeps a version that was never built". A paused session
+// whose latest submitted head is not the commit its checks last ran on. The
+// build of that head sets checks_commit_sha to it, so nothing is cleared: the
+// fact stops being true on its own. Exported for every reader that shows it
+// (routes/sessions.js, routes/workshop-overview.js, services/ai-work.js), and
+// written against the `cs` alias all of them select with.
+const UNBUILT_SQL = `(cs.status = 'paused' AND cs.unbuilt_head_sha IS NOT NULL
+  AND cs.unbuilt_head_sha IS DISTINCT FROM cs.checks_commit_sha)`;
+
 // The two homes a proposal's head can live in.
 //
 //   'user_fork' — the head is a branch in the AUTHOR'S OWN fork. The platform
@@ -467,6 +476,8 @@ async function updateProposalFromForkBranch(deps, params) {
       const ctx = {
         pool, config, steps, gh, head, votes, prImportSync, githubPublic,
         prMetadata: deps.prMetadata || require('./pr-metadata'), username: user.username,
+        // #7683: the submitter, for taking a paused change's slot.
+        user,
         // No linked login on the git host: nothing there is read from a fork.
         session, owner, repo, forkOwner: link ? link.login : null, forkRepo, branch,
         expectedLogin: link ? link.login : null, expectedHeadSha, sessionId,
@@ -493,6 +504,8 @@ async function updateProposalFromForkBranch(deps, params) {
         pipeline: deps.pipeline,
         lifecycle: deps.lifecycle,
         pushSessionUpdate: deps.pushSessionUpdate,
+        // #7683: how a paused change takes its slot for the update.
+        takeSlot: deps.takeSlot,
       };
       // #4263. A head in the author's fork is written by the author alone:
       // the platform holds no credential for it, so a patch has nowhere to
@@ -1508,14 +1521,46 @@ async function resubmitUnchanged(ctx, headSha, via) {
   // a side effect of changing a capture route, so correcting a stale verdict
   // meant editing a route that was already right. An explicit ask reaches it
   // now, and nothing else about the path changes.
-  if (!applied.changed && !shotsApplied.changed && !ctx.recheck) return reported;
+  // #7683: a paused change whose latest version was never built owes a build
+  // even when nothing else about this submit changed, so the early return
+  // does not apply to it.
+  const unbuilt = session.status === 'paused' && session.unbuilt_head_sha
+    && String(session.unbuilt_head_sha).toLowerCase() !== String(session.checks_commit_sha || '').toLowerCase();
+  if (!applied.changed && !shotsApplied.changed && !ctx.recheck && !unbuilt) return reported;
 
-  // A paused session has no container and no preview to shoot against, and
-  // starting a build for one is the thing settlePausedSession exists to avoid.
-  // The metadata is stored; the screenshots follow when it is reopened.
+  // #7683: an update submitted to a paused change opens it again first, under
+  // the same slot limits as opening it by hand, and then runs the build the
+  // new instructions or the unbuilt version need. When the slot cannot be
+  // taken, the metadata is stored and the caller is told why nothing was
+  // built (and what builds it).
+  // Whether THIS submit opened a paused change. Reported so a caller can see
+  // a build was started where it used to be told the change was idle.
+  let openedForBuild = false;
   if (session.status === 'paused') {
-    log.info('proposal-update', 'stored new testing metadata on a paused session', { sessionId });
-    return { ...reported, resumeRequired: true };
+    const taken = await takeSlotForUpdate({
+      config, pool, user: ctx.user, sessionId, takeSlot: ctx.takeSlot,
+    });
+    if (!taken.taken) {
+      log.info('proposal-update', 'stored new testing metadata on a paused session', {
+        sessionId, blocked: taken.reason || 'not_decided',
+      });
+      return { ...reported, resumeRequired: true, buildBlocked: taken.reason || 'not_decided' };
+    }
+    if (unbuilt) {
+      const built = await buildUnbuiltHead({ config, pool, sessionId, ctx });
+      log.info('proposal-update', 'built the unbuilt version of a resumed paused session', {
+        sessionId, rebuilding: built.rebuilding,
+      });
+      return {
+        ...reported,
+        captureRerun: built.rebuilding,
+        checksRerun: built.rebuilding,
+        previewRebuilding: built.rebuilding,
+      };
+    }
+    // Opened for the new metadata alone: the ordinary active change now.
+    session.status = 'active';
+    openedForBuild = true;
   }
 
   // The same operation the "Re-run checks" button performs, under the same
@@ -1526,8 +1571,9 @@ async function resubmitUnchanged(ctx, headSha, via) {
   //
   // Detached: a dead preview means a full staging rebuild, which takes
   // minutes, and the caller is an HTTP request that has been told the answer
-  // already. `previewRebuilding` stays false — nothing about the code changed,
-  // so no reviewer is waiting on a new preview of it.
+  // already. `previewRebuilding` stays false — nothing about the code
+  // changed, so no reviewer is waiting on a new preview of it — unless this
+  // submit OPENED a paused change, where it is the build that was owed.
   const recovery = ctx.recovery || require('./staging-recovery');
   try {
     // 'shots-update' only when the shots are ALL that changed. New testing
@@ -1555,7 +1601,12 @@ async function resubmitUnchanged(ctx, headSha, via) {
     sessionId, headSha, via, paths: displayPaths(applied.paths),
     because: applied.changed ? 'new testing routes' : 'recheck requested',
   });
-  return { ...reported, captureRerun: true, checksRerun: true };
+  return {
+    ...reported,
+    captureRerun: true,
+    checksRerun: true,
+    ...(openedForBuild ? { previewRebuilding: true } : {}),
+  };
 }
 
 // ── What a push may land on ────────────────────────────────────────────
@@ -2020,13 +2071,33 @@ async function landOnAppRepoBranch(ctx, {
     };
   }
 
+  // #7683: a submit is the clearest sign somebody is watching, so an update
+  // sent to a PAUSED change opens it again first, under the same slot limits
+  // as opening it by hand. Taken: the ordinary active-session tail below
+  // builds the preview, runs the checks and takes the shots. Refused (the
+  // user or the platform at capacity, or a teardown still running): the
+  // change stays paused, and the answer says why the version was not built.
+  let sessionStatus = session.status;
+  let buildBlocked = null;
+  if (kind === 'session' && session.status === 'paused') {
+    const taken = await takeSlotForUpdate({
+      config, pool, user: ctx.user, sessionId, takeSlot: ctx.takeSlot,
+    });
+    if (taken.taken) {
+      sessionStatus = 'active';
+      session.status = 'active';
+    } else {
+      buildBlocked = taken.reason || 'not_decided';
+    }
+  }
+
   // ── Tail 2: an ACTIVE session (#1071) ───────────────────────────────
   //
   // No votes, no re-review note, no reconciliation — nobody is voting on it.
   // What it needs is the thing a native session gets after every other commit:
   // its checks marked pending against the new head and the staging pipeline
   // started, so its preview describes the code that just arrived.
-  if (kind === 'session' && session.status === 'active') {
+  if (kind === 'session' && sessionStatus === 'active') {
     const settled = await settleActiveSession({
       config, pool, session, sessionId, headSha: verified.headSha, parts,
     });
@@ -2064,6 +2135,7 @@ async function landOnAppRepoBranch(ctx, {
       checksRerun: false,
       previewRebuilding: false,
       resumeRequired: true,
+      ...(buildBlocked ? { buildBlocked } : {}),
     };
   }
 
@@ -2157,7 +2229,33 @@ function sessionParts(ctx) {
   };
 }
 
-async function settleActiveSession({ config, pool, session, sessionId, headSha, parts, via = null }) {
+// #7683: open a paused change again for the update its author just sent,
+// through the same route the Build it button and a person's own reopen use —
+// so the same slot limits, and every refusal answers why. `syncBehind: false`
+// keeps a sync from racing the build the update is about to start.
+// `ctx.takeSlot` overrides it for tests. Answers { taken, reason? }.
+async function takeSlotForUpdate({ config, pool, user, sessionId, takeSlot = null }) {
+  if (typeof takeSlot === 'function') {
+    return await takeSlot({ config, pool, user, sessionId });
+  }
+  if (!user) return { taken: false, reason: 'not_decided' };
+  let resumed;
+  try {
+    // Required lazily, as ./votes is: the route pulls in the server's socket
+    // and workflow state.
+    const sessionsRoute = require('../routes/sessions');
+    resumed = await sessionsRoute.resumePausedSession({
+      pool, config, user, sessionId, syncBehind: false,
+    });
+  } catch (err) {
+    log.warn('proposal-update', 'could not open a paused change for its update', { sessionId, err: err.message });
+    return { taken: false, reason: 'not_decided' };
+  }
+  if (resumed && resumed.ok) return { taken: true };
+  return { taken: false, reason: (resumed && resumed.code) || 'not_decided' };
+}
+
+async function settleActiveSession({ config, pool, session, sessionId, headSha, parts, via = null, card = true }) {
   const { pipeline } = parts;
   const { beginHandoffPipeline, startHandoffPipeline, OWNED_SOURCE_SQL } = pipeline;
 
@@ -2195,7 +2293,9 @@ async function settleActiveSession({ config, pool, session, sessionId, headSha, 
     return { rebuilding: false };
   }
 
-  await recordChangesReadyCard({ pool, session, sessionId, headSha, via });
+  // A head that is being REBUILT because its update landed unbuilt already
+  // has its changes-ready card; `card: false` does not write a second one.
+  if (card) await recordChangesReadyCard({ pool, session, sessionId, headSha, via });
 
   const app = {
     id: session.app_id,
@@ -2238,8 +2338,15 @@ async function settlePausedSession({ pool, session, sessionId, headSha, parts, v
   // is the correct answer here). checks_commit_sha stays, as said above.
   // Only while it is still paused (bug 13): a proposal that went up for a
   // vote meanwhile keeps its verdict and its preview.
-  const still = await pool.query(`UPDATE chat_sessions SET last_activity_at = NOW() WHERE id = $1 AND status = 'paused'`, [sessionId])
-    .catch(() => ({ rowCount: 0 }));
+  // #7683: and remember the head that arrived without a build, so the change
+  // can say "This version hasn't been built yet" and its author's task lists
+  // can list it. The build of that head sets checks_commit_sha to it, which
+  // is what makes the derived fact stop being true.
+  const still = await pool.query(
+    `UPDATE chat_sessions SET last_activity_at = NOW(), unbuilt_head_sha = $2
+      WHERE id = $1 AND status = 'paused'`,
+    [sessionId, headSha || null]
+  ).catch(() => ({ rowCount: 0 }));
   if (!still.rowCount) return;
   await require('./preview-workflow').clear({ session: { ...session, id: sessionId }, reason: 'paused-update' })
     .catch((err) => log.warn('proposal-update', 'could not clear the stale verdict', { sessionId, err: err.message }));
@@ -2261,6 +2368,33 @@ async function settlePausedSession({ pool, session, sessionId, headSha, parts, v
     });
   } catch (err) {
     log.warn('proposal-update', 'session-update notify failed (non-fatal)', { sessionId, err: err.message });
+  }
+}
+
+// #7683: build the version an update or a Homeroom push landed on a paused
+// change without building, now that the change is open again (the Build it
+// button's resume, or a resume from sync-main). The row is re-read: only an
+// ACTIVE change whose unbuilt head is not the commit its checks last ran on
+// has anything to build. Resolves { rebuilding }. Never throws: a build that
+// cannot start leaves the change reading "Not built yet", which is honest.
+async function buildUnbuiltHead({ config, pool, sessionId, ctx = {} }) {
+  const parts = sessionParts(ctx);
+  try {
+    const now = await reloadSession(pool, Number(sessionId));
+    if (!now || now.status !== 'active') return { rebuilding: false };
+    const head = now.unbuilt_head_sha ? String(now.unbuilt_head_sha).toLowerCase() : null;
+    const last = now.checks_commit_sha ? String(now.checks_commit_sha).toLowerCase() : null;
+    if (!head || head === last) return { rebuilding: false };
+    const settled = await settleActiveSession({
+      config, pool, session: now, sessionId: Number(sessionId), headSha: head, parts, card: false,
+    });
+    log.info('proposal-update', 'built the version an update landed on a paused change', {
+      sessionId, headSha: head, rebuilding: settled.rebuilding,
+    });
+    return { rebuilding: !!settled.rebuilding };
+  } catch (err) {
+    log.error('proposal-update', 'could not build an unbuilt version', { sessionId, err: err.message });
+    return { rebuilding: false };
   }
 }
 
@@ -2667,6 +2801,11 @@ module.exports = {
   reconcileManagedCommitUpload,
   // #6537: a commit the Homeroom bot pushed onto a change's own branch.
   settleLandedHead,
+  // #7683: build the head an update landed on a paused change without
+  // building, and the derived "unbuilt version" fact every reader selects.
+  buildUnbuiltHead,
+  takeSlotForUpdate,
+  UNBUILT_SQL,
   // The request-linking half of an update (#1310), unit-tested directly.
   applyLinkedIssues,
   // #3344's author summary, likewise.

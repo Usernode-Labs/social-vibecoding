@@ -12,9 +12,10 @@
  * prerendered document's (open) and nothing mismatches at hydration.
  */
 import { navStore } from './nav-store.js';
+import { DESKTOP_QUERY, RAIL_MEDIUM_QUERY } from '../../lib/layout';
 
 /** The widths at which the menu starts as its strip. */
-export const RAIL_MEDIUM = '(min-width: 768px) and (max-width: 1023.98px)';
+export const RAIL_MEDIUM = RAIL_MEDIUM_QUERY;
 
 /** Follow the display's size; answers the function that stops following. */
 export function followDisplaySize(): () => void {
@@ -22,7 +23,7 @@ export function followDisplaySize(): () => void {
   const medium = window.matchMedia(RAIL_MEDIUM);
   const apply = () => {
     // A phone has no fold: its bar is the bottom bar, whatever this says.
-    if (!window.matchMedia('(min-width: 768px)').matches) return;
+    if (!window.matchMedia(DESKTOP_QUERY).matches) return;
     const open = !medium.matches;
     if (navStore.get().railOpen !== open) navStore.set({ railOpen: open, peek: false, peekOut: false });
   };

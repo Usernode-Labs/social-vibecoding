@@ -31,9 +31,8 @@ import { BotPressedLine } from './bot-pressed';
 import { LinkEmbeds } from './link-cards';
 import { plainText } from './plain-text';
 import { botLine } from './bot-words';
-import { useAutoGrow } from '../../lib/use-auto-grow';
-import { enterSends } from '../../lib/enter-sends';
 import { messageStamp, timeOfDay } from '../../lib/timestamp';
+import { MessageEditBox } from '../message-actions/edit-box';
 import { useMessageControls } from '../message-actions/controls';
 import { MessageReactions } from '../message-actions/reactions';
 import { messageActions } from '../message-actions/rules';
@@ -246,13 +245,8 @@ export const MessageRow = memo(function MessageRow({
   // chat (audit C05/Y06).
   const bare = kind === 'direct';
   const [editing, setEditing] = useState(false);
-  const [editValue, setEditValue] = useState(message.content);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
-  // #1408: the edit box grows with the message being edited, same as the
-  // composer it visually replaces.
-  const editRef = useRef<HTMLTextAreaElement>(null);
-  useAutoGrow(editRef, editValue);
 
   const slowSend = useSlowSend(!!message.pending, message.createdAt);
   // A quiet step line in a request's thread ("Reading it.", "Built. Testing it…").
@@ -267,9 +261,9 @@ export const MessageRow = memo(function MessageRow({
   const fileAttachments = (message.attachments || []).filter((att) => !att.contentType.startsWith('image/'));
   useCanSaveImage(images[0]?.url || '');
 
-  async function saveEdit() {
-    const content = editValue.trim();
-    if (!content || content === message.content) { setEditing(false); return; }
+  // The box (../message-actions/edit-box.tsx) hands over only words that
+  // changed; an empty or unchanged box closes there.
+  async function saveEdit(content: string) {
     setBusy(true); setNotice('');
     try { await edit(message.id, content); setEditing(false); }
     catch (err) { setNotice(plainErrorText(err, t('messages:row.error.edit'))); }
@@ -288,7 +282,7 @@ export const MessageRow = memo(function MessageRow({
     catch (err) { setNotice(plainErrorText(err, t('messages:row.error.saved'))); }
   }
 
-  function startEdit() { setEditValue(message.content); setEditing(true); }
+  function startEdit() { setEditing(true); }
 
   // What the viewer can do with this message here: the one rule every chat
   // asks (../message-actions/rules.ts). Threads where the chat keeps them
@@ -403,7 +397,8 @@ export const MessageRow = memo(function MessageRow({
       {/* Homeroom bot parity, P1: what the reply looked at, above its words (./bot-looked.tsx). */}
       {!editing ? <BotLookedLine message={message} /> : null}
       {editing ? (
-        <div className="messages-edit"><textarea ref={editRef} dir="auto" aria-label={t('messages:row.editLabel')} value={editValue} onChange={(event) => setEditValue(event.target.value.slice(0, 8000))} rows={2} maxLength={8000} autoFocus onKeyDown={(event) => { if (event.key === 'Escape') setEditing(false); else if (enterSends(event.nativeEvent)) { event.preventDefault(); void saveEdit(); } }} /><div><button type="button" disabled={busy} onClick={() => void saveEdit()}>{t('core:common.save')}</button><button type="button" onClick={() => setEditing(false)}>{t('core:common.cancel')}</button></div></div>
+        // The one edit box, in Messages' look (#1408: it grows with the words).
+        <MessageEditBox look="messages" initial={message.content} busy={busy} onSave={(content) => { void saveEdit(content); }} onCancel={() => setEditing(false)} />
       ) : planOffer ? (
         <BotPlanOfferCard message={message} conversationId={conversationId} head={head} channels={channels} marks={marks} />
       ) : filedNext && words ? (

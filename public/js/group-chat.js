@@ -2903,9 +2903,9 @@ const GroupChat = {
       // pill calls `GroupChat.sendReact` from an onClick in
       // features/group-chat/transcript.tsx instead. It is a <button>, so the
       // tap-to-quote tail below already declines it.
-      // Clicks inside an open inline editor (textarea, notice span, or any
-      // other non-button descendant) belong to the editor — it manages its
-      // own behaviour through the listeners attached in _startEdit. Handled
+      // Clicks inside an open edit box (textarea, notice span, or any other
+      // non-button descendant) belong to the box — it is React's
+      // (features/message-actions/edit-box.tsx, the `.gc-edit` look). Handled
       // before tap-to-quote so the click doesn't also stage a reply.
       if (e.target.closest('.gc-edit')) return;
       // #130: PR / issue reference chips reveal the matching row in the
@@ -3556,54 +3556,6 @@ const GroupChat = {
 
   // ── message editing ─────────────────────────────────────────────────
 
-  // Auto-grow a composer / inline-editor <textarea>: expand to fit its
-  // content, capped at MAX so it scrolls internally instead of taking over
-  // the screen. Idempotent — safe to call on every input event, draft
-  // restore, and after a send (value='' shrinks back).
-  //
-  // #6810: it used to reset to one row and back on EVERY keystroke. For that
-  // instant the composer below a thread's scroller was one row, so the
-  // scroller was taller by the box's extra lines; a scroller at its bottom
-  // could not stay there and the browser pulled it back a line, while the
-  // height written back left the scroller the size it was — so the
-  // ResizeObserver in `_attachThreadFollow` never followed, the scroll
-  // handler saw a gap, and past THREAD_FOLLOW_PX the thread stopped
-  // following. The measuring is now the React composers' own
-  // (frontend/src/lib/use-auto-grow.ts, published as `UsernodeAutoGrow`): one
-  // read while text is only being inserted, the collapse only after a
-  // deletion, replacement or clear — and a collapse puts a scroller that was
-  // at its bottom back there before the frame is drawn.
-  _COMPOSER_MAX_PX: 140, // ~5–6 lines before it scrolls
-  _autoGrowTextarea(el) {
-    if (!el) return;
-    // Only the inline editor grows here now (the message boxes are
-    // Messages' own, which measure themselves). It sits INSIDE the
-    // transcript, so nothing is kept at its bottom.
-    const scroller = null;
-    const fit = window.UsernodeAutoGrow && window.UsernodeAutoGrow.fit;
-    if (fit) {
-      fit(el, el.value, { max: GroupChat._COMPOSER_MAX_PX, scroller });
-      return;
-    }
-    // The global arrives with the shell bundle; without it (a sandboxed test,
-    // a bundle that failed) measure the old way, with the same gap kept.
-    const atBottom = !!scroller && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 1;
-    el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, GroupChat._COMPOSER_MAX_PX)}px`;
-    if (atBottom) scroller.scrollTop = scroller.scrollHeight;
-  },
-
-  // Whether this keydown sends the message (or saves the edit): the one rule
-  // every message box keeps, frontend/src/lib/enter-sends.ts, which the shell
-  // bundle publishes for the classic scripts. Enter sends where there is a
-  // keyboard and Shift+Enter is a new line; on a touch device Enter is a new
-  // line and the button sends; ⌘/Ctrl+Enter sends anywhere (#2145); the Enter
-  // that ends an IME composition never sends.
-  _enterSends(e) {
-    const rule = window.UsernodeEnterSends;
-    return !!(rule && rule.enterSends(e));
-  },
-
   // When a message was posted, in the two forms a row needs (#1808).
   //
   // The transcript used to stamp the time of day alone, so a row read
@@ -3695,81 +3647,14 @@ const GroupChat = {
     return true;
   },
 
-  // Turn a message row into an inline editor pre-filled with its raw
-  // content. No-op for rows already being edited (just refocus).
-  _startEdit(id) {
-    const row = GroupChat._findRow(id);
-    if (!row) return;
-    if (row.dataset.editing === '1') {
-      const ta = row.querySelector('.gc-edit-textarea');
-      if (ta) ta.focus();
-      return;
-    }
-    const msg = GroupChat._findMessage(id);
-    const contentEl = row.querySelector('.gc-msg-content');
-    if (!msg || !contentEl) return;
-
-    const editor = document.createElement('div');
-    editor.className = 'gc-edit';
-    editor.innerHTML =
-      `<textarea class="gc-edit-textarea gc-composer-input" maxlength="${GC_MAX_MESSAGE_LEN}" rows="1"></textarea>` +
-      `<div class="gc-edit-actions">` +
-        `<button type="button" class="gc-edit-save">${PlatformI18n.htmlText('core:common.save')}</button>` +
-        `<button type="button" class="gc-edit-cancel">${PlatformI18n.htmlText('core:common.cancel')}</button>` +
-        `<span class="gc-edit-notice" hidden></span>` +
-      `</div>`;
-    const ta = editor.querySelector('.gc-edit-textarea');
-    ta.value = msg.content || '';
-    contentEl.style.display = 'none';
-    contentEl.insertAdjacentElement('afterend', editor);
-    row.dataset.editing = '1';
-
-    GroupChat._autoGrowTextarea(ta);
-    ta.focus();
-    try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch {}
-
-    ta.addEventListener('input', () => GroupChat._autoGrowTextarea(ta));
-    ta.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { e.preventDefault(); GroupChat._cancelEdit(row); return; }
-      // Enter saves by the message boxes' rule (`_enterSends`).
-      if (GroupChat._enterSends(e)) {
-        e.preventDefault();
-        GroupChat._saveEdit(id, row, ta);
-      }
-    });
-    editor.querySelector('.gc-edit-save').addEventListener('click', () => GroupChat._saveEdit(id, row, ta));
-    editor.querySelector('.gc-edit-cancel').addEventListener('click', () => GroupChat._cancelEdit(row));
-  },
-
-  // Tear down the inline editor and restore the (possibly already-patched)
-  // content node.
-  _cancelEdit(row) {
-    if (!row || row.dataset.editing !== '1') return;
-    const editor = row.querySelector('.gc-edit');
-    if (editor) editor.remove();
-    const contentEl = row.querySelector('.gc-msg-content');
-    if (contentEl) contentEl.style.display = '';
-    delete row.dataset.editing;
-  },
-
-  // Commit an inline edit. Empty content cancels (editing is not a delete
-  // path). If the socket is down, surface a notice and keep the editor open
-  // rather than dropping or queueing the edit.
-  _saveEdit(id, row, ta) {
-    const content = ta.value.trim();
-    if (!content) { GroupChat._cancelEdit(row); return; }
-    if (!GroupChat.sendEdit(id, content)) {
-      const notice = row.querySelector('.gc-edit-notice');
-      if (notice) {
-        notice.hidden = false;
-        notice.textContent = PlatformI18n.t('chat:group.edit.notConnected');
-      }
-      return;
-    }
-    // Optimistically paint the new content so there's no flash; the
-    // authoritative content + "edited" marker arrive via the broadcast.
-    GroupChat._patchBody(id, content);
-    GroupChat._cancelEdit(row);
+  // Editing a message is the row's own (Dec 2026): the Edit press opens the
+  // shared box in place of its body (frontend/src/features/message-actions/
+  // edit-box.tsx, through features/group-chat/edit-store.ts), which saves
+  // through sendEdit above and paints the words through _patchBody below.
+  // This module only closes the box when a broadcast settles the message.
+  _stopEdit(id) {
+    const bridge = window.UsernodeReact && window.UsernodeReact.groupChat;
+    if (bridge && typeof bridge.stopEdit === 'function') bridge.stopEdit(id);
   },
 
   // Apply an incoming 'chat_edit' broadcast: update cached state and patch
@@ -3782,9 +3667,9 @@ const GroupChat = {
     GroupChat._applyLive({ kind: 'edit', id: messageId, content, editedAt });
     const row = GroupChat._findRow(messageId);
     if (!row) return;
-    // If the author had this open in an editor, close it — the broadcast is
-    // authoritative.
-    GroupChat._cancelEdit(row);
+    // If the author had this open in the edit box, close it — the broadcast
+    // is authoritative.
+    GroupChat._stopEdit(messageId);
     GroupChat._patchBody(messageId, content, editedAt);
   },
 

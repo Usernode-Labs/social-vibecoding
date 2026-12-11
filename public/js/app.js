@@ -6212,12 +6212,19 @@ const App = {
     return preferred;
   },
 
+  // The desktop's layout, 768px and up: lib/layout.ts, published as window.PlatformLayout once the bundle runs; the
+  // copy is for a page without it (tests/layout-widths.test.js holds the two).
+  _desktopQuery() {
+    const layout = typeof window !== 'undefined' && window.PlatformLayout;
+    return (layout && layout.DESKTOP_QUERY) || '(min-width: 768px)';
+  },
+
   // Below the 768px breakpoint — PlatformUI.isPhoneLayout's question, asked
   // here directly so the gate reads the same answer wherever PlatformUI is
   // stubbed. Unreadable answers false: the desktop's motion.
   _isPhoneLayout() {
     try {
-      return !!(window.matchMedia && !window.matchMedia('(min-width: 768px)').matches);
+      return !!(window.matchMedia && !window.matchMedia(App._desktopQuery()).matches);
     } catch (_) {
       return false;
     }
@@ -6252,7 +6259,7 @@ const App = {
   _isRailSwitch(preferred, screenEl) {
     if (!screenEl || (preferred !== 'push' && preferred !== 'zoom-out')) return false;
     try {
-      if (!window.matchMedia || !window.matchMedia('(min-width: 768px)').matches) return false;
+      if (!window.matchMedia || !window.matchMedia(App._desktopQuery()).matches) return false;
       const rail = document.getElementById('platform-tabs');
       if (!rail || rail.classList.contains('hidden')) return false;
       if (preferred === 'zoom-out') {
@@ -7085,7 +7092,7 @@ const App = {
     if (App._railBreakpointWatched) return;
     App._railBreakpointWatched = true;
     try {
-      const mql = window.matchMedia?.('(min-width: 768px)');
+      const mql = window.matchMedia?.(App._desktopQuery());
       mql?.addEventListener?.('change', () => {
         if (App._railPinned()) App._resyncRailBesideApp();
       });

@@ -37,12 +37,13 @@ import { closeDetail, detailEntry, openDetail, subscribeDetail } from '../ai/det
 import { isBesideAi } from '../side-panel/controller';
 import { sidePanelStore } from '../side-panel/store.js';
 import { stagingHandlers, stagingStore } from './staging-store.js';
+import { PHONE_QUERY } from '../../lib/layout';
 
 /** The narrowest column a preview stands in; below it, it takes the panel instead. */
 export const MIN_COLUMN = 400;
 
 /** A phone: the preview always takes the whole screen. Matches the detail column's own. */
-export const PHONE_QUERY = '(max-width: 767px)';
+export { PHONE_QUERY };
 
 export type Placement = 'full' | 'column' | 'panel';
 

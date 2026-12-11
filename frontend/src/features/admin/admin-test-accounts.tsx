@@ -23,8 +23,8 @@ import type { Column } from './topochain/ui.tsx';
 //
 // PERMISSIONS: every one of those routes is requireAdminWrite, the LIST
 // included, so a view-only admin can neither make nor see test accounts. The
-// section says so and fetches nothing for them (the db-export section's
-// "requires full admin" shape); a full admin gets the form and the list.
+// section says so and fetches nothing for them (the same "requires full
+// admin" shape other sections use); a full admin gets the form and the list.
 //
 // THE ONE-TIME PASSWORD. POST /api/test-accounts answers with the password
 // once (no-store) and never again. Here it lives in exactly one place: the

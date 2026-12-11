@@ -110,7 +110,7 @@ const statusCard = (av, item, kind = 'proposal', viewer = { signedIn: true, memb
     can: { ...parts.changeCan(p, { onRequestPage: false }), takeBack: !!(p.yes && p.mine) },
   });
   const buttons = parts.changeButtons(p, { slug: 'example', open: () => {} });
-  return { view, ids: view.actions.map((a) => `${a.primary ? '*' : ''}${a.id}`), html: renderToHtml(createElement(StatusCard, { view, buttons })) };
+  return { view, ids: view.actions.map((a) => `${a.primary ? '*' : ''}${a.id}`), html: renderToHtml(createElement(StatusCard, { view, buttons })), parts: p, buttons };
 };
 
 test('the page is the thread’s root post, the steps are in Details, and nothing the old shape had (#4455)', () => {
@@ -436,10 +436,27 @@ test('the vote and the preview are the status card’s; everything else is the s
   assert.doesNotMatch(votes, /dev-vote-btn|dev-change-gate-act/, 'put away, the Votes card carries no button');
   assert.doesNotMatch(page, /dev-thread-foot|class="dev-vote-btn"|gc-vote-btn-preview/, 'no vote panel under the summary');
   const card = statusCard(av, PR);
-  assert.deepEqual(card.ids, ['*approve', 'askChanges', 'tryIt'], 'Approve first, then Ask for changes, then Try it');
+  assert.deepEqual(card.ids, ['*approve', 'tryIt'], 'Approve first, then Try it: a person built this change');
   assert.match(card.html, /<span class="contents" data-status-act="approve" data-status-primary=""><button[^>]*class="dev-request-primary"[^>]*data-vote-face="yes"/);
-  assert.match(card.html, /<span class="contents" data-status-act="askChanges"><button[^>]*class="gc-vote-btn"[^>]*data-vote-face="no"/);
+  assert.doesNotMatch(card.html, /data-status-act="askChanges"/, 'a person\'s change has no Ask for changes: the bot cannot revise it');
   assert.match(card.html, /<button type="button" class="gc-vote-btn" data-act="swapToStagingForSession" data-status-act="tryIt">Try it<\/button>/);
+  // #7681: on a change Homeroom bot built, Ask for changes opens the private
+  // chat with the bot, the ⋯ row's own press, and casts no vote.
+  const botBuilt = { ...PR, user_id: 77, username: 'homeroom_bot' };
+  const botCard = statusCard(av, botBuilt);
+  assert.deepEqual(botCard.ids, ['*approve', 'askChanges', 'tryIt'], 'Approve first, then Ask for changes, then Try it');
+  assert.match(botCard.html, /<button type="button" class="gc-vote-btn" data-act="askBotForChanges" data-status-act="askChanges">Ask for changes<\/button>/);
+  assert.doesNotMatch(botCard.html, /data-vote-face="no"/, 'no vote picker on the No side');
+  const opened = [];
+  const before = av.askBotForChanges;
+  const savedWindow = global.window;
+  av.askBotForChanges = (...args) => opened.push(args);
+  global.window = { AppView: av };
+  try { botCard.buttons.askChanges.run(); } finally {
+    av.askBotForChanges = before;
+    if (savedWindow === undefined) delete global.window; else global.window = savedWindow;
+  }
+  assert.deepEqual(opened, [[4090, 'Authenticate previews', 12]], 'the ⋯ row\'s own press, with the title it passes');
   // What the panel said of the vote is the card's detail line.
   assert.match(card.html, /<p class="dev-status-detail" data-status-detail="">[^<]*You haven’t voted[^<]*<\/p>/);
   // Its preview still being built: Try it is the disabled pill the panel drew

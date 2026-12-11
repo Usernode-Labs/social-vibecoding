@@ -583,7 +583,7 @@ test('over the Workshop on a phone the editor is the ⋯\'s first item, and the 
   assert.equal((editor.match(/useEditorAction\(rootId, draft\)/g) || []).length, 2, 'the button and the item press one action');
 
   const menu = read(`${DIR}/private-thread-done.tsx`);
-  assert.match(menu, /\{editor \? <EditorMenuItem rootId=\{rootId\} draft=\{editor\.draft\} enabled=\{editor\.enabled\} onPressed=\{leave\} \/> : null\}\n\s*<button type="button" role="menuitem" data-private-thread-act="rename"/,
+  assert.match(menu, /\{editor \? <EditorMenuItem rootId=\{rootId\} draft=\{editor\.draft\} enabled=\{editor\.enabled\} onPressed=\{menu\.leave\} \/> : null\}\n\s*<button type="button" role="menuitem" data-private-thread-act="rename"/,
     'first, above Rename');
 
   const index = read(`${DIR}/index.tsx`);

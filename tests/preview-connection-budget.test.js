@@ -407,7 +407,6 @@ const COPY_CONNECTIONS = Object.freeze({
   'schema-observer': 'boot only, while the migration runs and before the bus, locks and workflow pool open',
   census: 'the preview server\'s maintenance database',
   admin: 'the role provisioner, only with DATABASE_ROLE_SPLIT, which a copy\'s environment does not set',
-  export: 'an app export\'s pg_dump, against the app\'s own database',
   retention: 'held while this process builds an image, and a copy builds none (services/preview-projects.js)',
 });
 

@@ -244,6 +244,7 @@ export function MembersDialog() {
               </div>
               <Input
                 id="members-approvals-n"
+                aria-label={t('dialogs:members.governance.approvalsCount')}
                 type="number"
                 min="1"
                 max="50"
@@ -285,6 +286,7 @@ export function MembersDialog() {
             <div className="relative">
               <Input
                 id="members-initial-approver-input"
+                aria-label={t('dialogs:members.initialApprovers.fieldName')}
                 type="text"
                 autoComplete="off"
                 spellCheck="false"
@@ -344,6 +346,7 @@ export function MembersDialog() {
           <div id="members-approver-invite" className="hidden relative mt-2">
             <Input
               id="members-approver-invite-input"
+              aria-label={t('dialogs:members.approvers.inviteFieldName')}
               type="text"
               autoComplete="off"
               spellCheck="false"
@@ -383,6 +386,7 @@ export function MembersDialog() {
             <div className="relative">
               <Input
                 id="members-appadmins-input"
+                aria-label={t('dialogs:members.appAdmins.fieldName')}
                 type="text"
                 autoComplete="off"
                 spellCheck="false"

@@ -1091,9 +1091,9 @@
       "expectText": "Change #900143"
     },
     {
-      "name": "#4455: Vote is the status card’s Approve, which opens the vote picker on Yes (the one place to vote, 10 Dec 2026); Re-run checks is the blocked Checks step’s accent pill, in Details (B10b)",
+      "name": "#4455: Vote is the status card’s Approve, which opens the vote picker on Yes (the one place to vote, 10 Dec 2026), and the description card holds the place where that vote is repeated while the card is out of view at the thread’s top (11 Dec 2026); Re-run checks is the blocked Checks step’s accent pill, in Details (B10b)",
       "path": "/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000043",
-      "expectSelector": "body:has(#gc-thread-status .dev-status-acts > [data-status-act=\"approve\"] > button[data-vote-face=\"yes\"]) .dev-details-card .dev-topic-steps [data-req-gate=\"checks\"][data-req-state=\"blocked\"] .dev-ledger-ops > .gc-vote-btn-accent[data-act=\"castRecheck\"]",
+      "expectSelector": "body:has(#gc-thread-status .dev-status-acts > [data-status-act=\"approve\"] > button[data-vote-face=\"yes\"]):has([data-change-root] > .min-w-0 > [data-status-vote-slot]) .dev-details-card .dev-topic-steps [data-req-gate=\"checks\"][data-req-state=\"blocked\"] .dev-ledger-ops > .gc-vote-btn-accent[data-act=\"castRecheck\"]",
       "expectText": "Re-run checks"
     },
     {
@@ -3066,21 +3066,6 @@
       "expectSelector": "#admin-section-content #admin-overview-stuck"
     },
     {
-      "name": "Admin console renders the Database export section",
-      "path": "/#admin/db-export",
-      "expectSelector": "#admin-db-export-panel #admin-db-export-history"
-    },
-    {
-      "name": "Database export warns before it offers",
-      "path": "/#admin/db-export",
-      "expectText": "handle as a credential"
-    },
-    {
-      "name": "Database export documents the gunzip + psql restore",
-      "path": "/#admin/db-export",
-      "expectText": "gunzip -c"
-    },
-    {
       "name": "Settings renders as its own screen at #settings",
       "path": "/#settings",
       "expectSelector": "#settings-screen:not(.hidden) #settings-section-content"
@@ -4663,9 +4648,9 @@
       "expectText": "Also closes"
     },
     {
-      "name": "#6019 (one task list, 1 Dec 2026): the AI tab opens on its own page: a head card with the project picker and New chat over the search and Filters, then the Workshop's cards: Needs you open with picture rows, one band with no project or day headings, with a plan waiting for you to review it and a request Homeroom bot handed back for a person to say what's next, another project's build that stopped (Restart build), and a private idea, each ending in what you do; Done shut with this week's days",
+      "name": "#6019 (one task list, 1 Dec 2026): the AI tab opens on its own page: a head card with the project picker and New chat over the search and Filters, then the Workshop's cards: Needs you open with picture rows, one band with no project or day headings, with a plan waiting for you to review it and a request Homeroom bot handed back for a person to say what's next, another project's build that stopped (Restart build), and a private idea, each ending in what you do; Done shut (11 Dec 2026: its week's bar chart went with the old card form)",
       "path": "/?demo=1#homeroom-bot",
-      "expectSelector": "#ai-screen:not(.hidden):has([data-ai-tools] > [data-ai-filters]):has([data-ai-sheet=\"open\"][data-board-card=\"open\"] [data-ai-row-pic=\"shot\"]):has([data-ai-sheet=\"live\"] [data-board-card-days]):has([data-ws-head-hero] [data-ai-project-more]):has([data-ws-new-chat] > [data-ai-new-chat]):not(:has([data-ai-group], [data-ai-project-head], [data-ai-day])) [data-ai-list=\"work\"]:has([data-ai-line=\"stopped\"]):has([data-ai-line=\"private\"] [data-ai-row-end=\"act\"]):has([data-ai-line=\"plan\"]) [data-ai-line=\"decide\"]",
+      "expectSelector": "#ai-screen:not(.hidden):has([data-ai-tools] > [data-ai-filters]):has([data-ai-sheet=\"open\"][data-board-card=\"open\"] [data-ai-row-pic=\"shot\"]):has([data-ai-sheet=\"live\"][data-board-card=\"shut\"]):has([data-ws-head-hero] [data-ai-project-more]):has([data-ws-new-chat] > [data-ai-new-chat]):not(:has([data-ai-group], [data-ai-project-head], [data-ai-day])) [data-ai-list=\"work\"]:has([data-ai-line=\"stopped\"]):has([data-ai-line=\"private\"] [data-ai-row-end=\"act\"]):has([data-ai-line=\"plan\"]) [data-ai-line=\"decide\"]",
       "expectText": "Restart build"
     },
     {
@@ -4675,9 +4660,9 @@
       "expectText": "Waiting on you"
     },
     {
-      "name": "#6544 (#6019, #6160; one task list, 1 Dec 2026): the AI tab's Waiting on someone card holds what waits on another person (a request nobody has started, ending in its grey state), and In progress, the card after it, what is moving: a change up for a vote you cannot cast or have cast, being built, going live",
+      "name": "#6544 (#6019, #6160; one task list, 1 Dec 2026): the AI tab's Waiting on someone card holds what waits on another person (a request nobody has started, ending in its grey state), and In progress, in the tray at the list's foot that ?cards= opens (11 Dec 2026), what is moving: a change up for a vote you cannot cast or have cast, being built, going live",
       "path": "/?demo=1&cards=others,progress#homeroom-bot",
-      "expectSelector": "#ai-screen:not(.hidden) [data-ai-sheet=\"others\"][data-board-card=\"open\"]:has([data-ai-line=\"reading\"] [data-ai-row-end=\"state\"]) + [data-ai-sheet=\"busy\"][data-board-card=\"open\"] [data-ai-list=\"busy\"]:has([data-ai-line=\"up_for_vote\"] [data-ai-row-end=\"state\"]):has([data-ai-line=\"building\"]) [data-ai-line=\"going_live\"] [data-ai-row-end=\"state\"]",
+      "expectSelector": "#ai-screen:not(.hidden) [data-ai-sheet=\"others\"][data-board-card=\"open\"]:has([data-ai-line=\"reading\"] [data-ai-row-end=\"state\"]) ~ [data-ai-tray=\"open\"] [data-ai-sheet=\"busy\"][data-board-card=\"open\"] [data-ai-list=\"busy\"]:has([data-ai-line=\"up_for_vote\"] [data-ai-row-end=\"state\"]):has([data-ai-line=\"building\"]) [data-ai-line=\"going_live\"] [data-ai-row-end=\"state\"]",
       "expectText": "Going live"
     },
     {
@@ -4696,9 +4681,9 @@
     },
     {
       "id": "workshop.new.cards",
-      "name": "With the new Workshop on (?newWorkshop=1, Settings › Experimental), a project's Workshop opens on its list: no way back and no Only your work box, Needs you, Waiting on someone, In progress and Done as cards, Done resting shut with its number, its line and its first pictures (30 Nov 2026); one head box, New chat at the end of its first line and no Homeroom bot card over the cards (1 Dec 2026); what is new since your last visit to the list tagged on its card (2 new, the demo's last visit, 1 Dec 2026)",
+      "name": "With the new Workshop on (?newWorkshop=1, Settings › Experimental), a project's Workshop opens on its list: no way back and no Only your work box, Needs you and Waiting on someone as cards, In progress and Done in the shut tray at the list's foot (11 Dec 2026), Done resting shut with its number and its line (30 Nov 2026; its first pictures went with the old card form, 11 Dec 2026); one head box, New chat at the end of its first line and no Homeroom bot card over the cards (1 Dec 2026); what is new since your last visit to the list tagged on its card (2 new, the demo's last visit, 1 Dec 2026)",
       "path": "/?demo=1&newWorkshop=1#app/usernode-2d5619/workshop",
-      "expectSelector": "#dev-workshop .dev-ws[data-ws-tab=\"all\"][data-ws-new][data-ws-view=\"list\"]:not(:has([data-ws-page-back], [data-board-yours])):has(.dev-ws-allbar > [data-ws-new-chat] [data-ai-new-chat]) #dev-board-list[data-board-list-look=\"cards\"]:not(:has([data-ai-hero])) > .ai-lists > [data-board-card][data-ai-sheet=\"needs\"] ~ [data-ai-sheet=\"others\"] ~ [data-ai-sheet=\"progress\"]:has([data-board-card-badge]) ~ [data-board-card=\"shut\"][data-ai-sheet=\"done\"]:has([data-board-card-peek]) [data-board-card-line]",
+      "expectSelector": "#dev-workshop .dev-ws[data-ws-tab=\"all\"][data-ws-new][data-ws-view=\"list\"]:not(:has([data-ws-page-back], [data-board-yours])):has(.dev-ws-allbar > [data-ws-new-chat] [data-ai-new-chat]) #dev-board-list[data-board-list-look=\"cards\"]:not(:has([data-ai-hero])) > .ai-lists > [data-board-card][data-ai-sheet=\"needs\"] ~ [data-ai-sheet=\"others\"] ~ [data-ai-tray=\"shut\"] [data-ai-sheet=\"progress\"]:has([data-board-card-badge]) ~ [data-board-card=\"shut\"][data-ai-sheet=\"done\"] [data-board-card-line]",
       "expectText": "Waiting on someone",
       "visual": true,
       "impact": [

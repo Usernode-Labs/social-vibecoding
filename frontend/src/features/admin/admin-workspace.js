@@ -32,7 +32,6 @@ export const SEARCH_SYNONYMS = Object.freeze({
   'email-templates': ['mail', 'email', 'template', 'copy'],
   incidents: ['errors', 'error', 'exceptions', 'incidents', 'bugs'],
   reports: ['reports', 'report', 'abuse', 'flag', 'flagged', 'moderation'],
-  'db-export': ['backup', 'dump', 'export', 'database', 'db'],
   status: ['health', 'uptime', 'docker', 'cpu', 'load'],
   node: ['chain', 'blocks', 'node'],
   users: ['accounts', 'people', 'roles', 'quota'],

@@ -480,7 +480,7 @@ test('the bar going away hides at once; a restored app does not slide in', () =>
 
 test('reduced motion and the desktop skip the leave, and a timer always ends it', () => {
   assert.match(STRIP, /if \(reducedMotion\(\)\) return false;/, 'the device or the Reduce motion setting (#6510)');
-  assert.match(STRIP, /matchMedia\('\(max-width: 767px\)'\)\.matches;/);
+  assert.match(STRIP, /matchMedia\(PHONE_QUERY\)\.matches;/);
   assert.match(STRIP, /window\.setTimeout\(finish, \(leaving \? LEAVE_MS : ENTER_MS\) \+ SLACK_MS\);/,
     'no animationend under display: none, so a timer backs it');
   assert.match(STRIP, /el\.toggleAttribute\('inert', out\);/, 'a leaving strip takes no taps');
@@ -499,7 +499,7 @@ test('a forgotten app is still drawn while it leaves', () => {
 });
 
 test('the motion is phone-only, clips the root and slides only its children', () => {
-  const at = CSS.indexOf('@media (max-width: 767px) {\n  .platform-parked-enter {');
+  const at = CSS.indexOf('@media (max-width: 767.98px) {\n  .platform-parked-enter {');
   assert.ok(at > 0, 'phone-only phase rules');
   const block = CSS.slice(at, CSS.indexOf('\n}\n', at));
   assert.match(block, /\.platform-parked-enter \{\s*animation: platform-parked-reveal 220ms/);

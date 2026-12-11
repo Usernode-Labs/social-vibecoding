@@ -123,11 +123,14 @@ test('Q18: the conversation ⋯ is a keyboard menu, and New message\'s To field 
   assert.match(pane, /role="option"\s+aria-selected=\{index === active\}/);
   // The conversation's ⋯ is the Menu's (lib/menu.ts): the keys, an outside
   // press, Escape and Back, and focus in and back to its button.
+  // Dec 2026: drawn by the thread's ⋯ (../dev-board/topic/thread-menu-host.tsx), as a private thread's is.
   const head = src.slice(src.indexOf('function ThreadHeader()'), src.indexOf('/** The day a message was sent'));
-  assert.match(head, /useMenu\(menu, \{ trigger: menuBtnRef, panel: menuRef, onClose: closeMenu \}\);/, 'an outside press and Escape close it');
-  assert.match(head, /className="messages-thread-menu"\s+role="menu"[\s\S]{0,120}?\{\.\.\.menuPanelProps\}/);
-  assert.match(head, /aria-haspopup="menu" aria-expanded=\{menu\}/);
-  assert.match(head, /className="messages-thread-menu"\s+role="menu"/);
+  assert.match(head, /const menu = useThreadMenu\(\);/);
+  assert.match(head, /<ThreadMenu menu=\{menu\} label=\{t\('messages:header\.actions'\)\}>/);
+  const host = read('frontend/src/features/dev-board/topic/thread-menu-host.tsx');
+  assert.match(host, /useMenu\(menu\.open, \{ trigger: menu\.button, panel, onClose: menu\.close \}\);/, 'an outside press and Escape close it');
+  assert.match(host, /className="messages-thread-menu" role="menu" aria-label=\{label\} \{\.\.\.panelProps\}/);
+  assert.match(host, /aria-haspopup="menu"\s+aria-expanded=\{menu\.open\}/);
   // Includes Rename group and the conversation-level Report user action.
   // The Homeroom bot DM's "Activity & history" (#3692) left the menu: the
   // bot's name block in the header opens the panel now. Polish N15: the bot
@@ -380,16 +383,17 @@ test('a project channel, a thread, both inline editors and a board card\'s reply
   const rule = read('frontend/src/lib/enter-sends.ts');
   assert.match(rule, /\.UsernodeEnterSends = \{ enterSends \};/);
   assert.match(read('frontend/src/main.tsx'), /import '\.\/lib\/enter-sends';/);
-  const gc = read('public/js/group-chat.js');
-  assert.match(gc, /_enterSends\(e\) \{\s*const rule = window\.UsernodeEnterSends;\s*return !!\(rule && rule\.enterSends\(e\)\);/);
-  assert.match(gc, /if \(GroupChat\._enterSends\(e\)\) \{\s*e\.preventDefault\(\);\s*GroupChat\._saveEdit/, 'the channel\'s inline editor');
+  // Dec 2026: a channel's edit is the one edit box every chat draws (no legacy editor left).
+  assert.match(read('frontend/src/features/message-actions/edit-box.tsx'),
+    /if \(enterSends\(event\.nativeEvent\)\) \{ event\.preventDefault\(\); save\(\); \}/, 'the channel\'s edit box');
   // One message box (27 Nov 2026): a channel's, a thread's and a board
   // card's reply box are Messages' box, which keeps the rule itself.
   const box = read('frontend/src/features/messages/composer.tsx');
   assert.match(box, /if \(enterSends\(event\.nativeEvent\)\) \{ event\.preventDefault\(\); submit\(\); \}/, 'every box');
   assert.match(read('frontend/src/features/group-chat/composer.tsx'), /<MessageBox place=\{place\}/, 'a channel\'s and a thread\'s box');
-  assert.match(read('frontend/src/features/messages/message-row.tsx'),
-    /if \(event\.key === 'Escape'\) setEditing\(false\); else if \(enterSends\(event\.nativeEvent\)\) \{ event\.preventDefault\(\); void saveEdit\(\); \}/,
+  assert.match(read('frontend/src/features/messages/message-row.tsx'), /<MessageEditBox look="messages"/);
+  assert.match(read('frontend/src/features/message-actions/edit-box.tsx'),
+    /if \(event\.key === 'Escape'\) \{ event\.preventDefault\(\); onCancel\(\); return; \}\s*if \(enterSends\(event\.nativeEvent\)\) \{ event\.preventDefault\(\); save\(\); \}/,
     'Messages\' inline editor: on a touch screen Enter is a new line there too');
   assert.match(read('frontend/src/features/dev-board/card/feed-thread.tsx'), /<MessageBox place=\{place\} \/>/, 'a board card\'s reply');
 });

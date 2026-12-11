@@ -43,11 +43,11 @@ test('the sheet is the phone test at open, and only for a dialog that opted in',
   // The phone test is the keyboard handling's own, inlined rather than
   // imported — importing keyboard-open would run its keyboard tracker on
   // load, which a dialog presenting has no business starting.
+  // Both read it from lib/layout.ts (PHONE_TOUCH_QUERY), which runs nothing.
   const kb = read('frontend/src/lib/keyboard-open.ts');
-  const query = kb.match(/export const PHONE_QUERY = '([^']+)'/);
-  assert.ok(query, 'keyboard-open publishes its phone test');
-  assert.ok(STATIC_MODAL.includes(query[1]), 'static-modal asks the very same question');
-  assert.match(STATIC_MODAL, /inlined rather than imported/);
+  assert.match(kb, /export const PHONE_QUERY = PHONE_TOUCH_QUERY;/, 'keyboard-open publishes its phone test');
+  assert.match(STATIC_MODAL, /const PHONE_QUERY = PHONE_TOUCH_QUERY;/, 'static-modal asks the very same question');
+  assert.match(STATIC_MODAL, /read from lib\/layout\.ts rather than from that module/);
   assert.match(STATIC_MODAL, /if \(opts\.current\.phoneSheet && isPhoneViewport\(\)\) \{\s*sheetRef\.current = true;\s*presentSheet\(root, stillOwns\);/,
     'decided at open, from the option and the screen together');
   // A matchMedia-less window (the suspend-exit test's, and old browsers)

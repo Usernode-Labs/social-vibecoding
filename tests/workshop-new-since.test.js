@@ -105,11 +105,11 @@ test('the list as wired: a visit per project while it is on screen, the tab\'s m
   // is drawn for it: not under a card's new rows, not under Done's.
   assert.equal((list.match(/since=\{newSince\}/g) || []).length, 1, 'the cards are told when the visit was; Done\'s weeks are not');
   const shared = read('frontend/src/features/dev-board/list/task-cards.tsx');
-  assert.match(shared, /const inHead = look === 'workshop';\s+const rowSince = inHead \? '' : since;/, 'the Workshop\'s list hands its rows no time, so they draw no line');
-  assert.equal((shared.match(/since=\{rowSince\}/g) || []).length, 3, 'each open card\'s rows');
-  assert.doesNotMatch(shared, /since=\{since\}/);
+  // 11 Dec 2026: both lists are quiet (the card form went), so neither hands its rows a time.
+  assert.equal((shared.match(/<BandRows /g) || []).length, 3, 'each open card\'s rows');
+  assert.doesNotMatch(shared, /<BandRows [^>]*since=/, 'the rows are handed no time, so they draw no line');
   assert.match(shared, /const fresh = newCount\(lines\);/);
-  assert.match(shared, /const freshWords = inHead && since\s+\? tp\('project:boardList\.card\.freshSince', \{ count: fresh, time: since \}\)\s+: tp\('project:boardList\.card\.fresh', \{ count: fresh \}\);/, 'the tag says how many and since when');
+  assert.match(shared, /const freshWords = since\s+\? tp\('project:boardList\.card\.freshSince', \{ count: fresh, time: since \}\)\s+: tp\('project:boardList\.card\.fresh', \{ count: fresh \}\);/, 'the tag says how many and since when');
   assert.match(shared, /badge=\{settled && fresh \? \{ text: freshWords, state: 'needs' \} : null\}/, 'the cards\' tags');
   assert.equal(message('project:boardList.card.freshSince', { count: 2, time: '9:40 AM' }), '2 new since 9:40 AM');
   assert.equal(message('project:boardList.card.fresh', { count: 2 }), '2 new', 'the tab\'s cards, and a list with no visit to name');

@@ -145,7 +145,8 @@ test('each row does what it says for somebody with no account', () => {
 
 test('a popover under the mark from 640px, the kit\'s bottom sheet under it', () => {
   const src = read(MENU);
-  assert.match(src, /export const VISITOR_MENU_POPOVER_QUERY = '\(min-width: 640px\)';/);
+  assert.match(src, /export const VISITOR_MENU_POPOVER_QUERY = FROM_NARROW_QUERY;/);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'frontend/src/lib/layout.ts'), 'utf8'), /export const FROM_NARROW_QUERY = '\(min-width: 640px\)';/);
   assert.match(src, /placeUnderAnchor\(anchorRectOf\(anchor\), size, viewport, \{ flip: false \}\)/);
   assert.match(src, /useAnchoredDismiss\(true, \[anchorRef, panelRef\], onClose\);/);
   assert.match(src, /useSheet\(\{ kind: 'sheet', onClose \}\)/);

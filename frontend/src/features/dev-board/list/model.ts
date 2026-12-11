@@ -207,10 +207,17 @@ export function groupAll<L>({ entries, needs, filtering = false, answered }: {
 }): Groups<L> {
   const kept = onePerThread(entries);
   const open = kept.filter((e) => e.col !== 'done');
+  // 11 Dec 2026: the threads the board has only in Done (merged, live).
+  const doneOnly = new Set(kept.filter((e) => e.col === 'done' && e.thread).map((e) => e.thread));
+  for (const e of open) if (e.thread) doneOnly.delete(e.thread);
   const taken = new Set<string>();
   const out: Groups<L> = { needs: [], others: [], making: [], review: [], backlog: [], done: [] };
 
   for (const need of needs || []) {
+    // 11 Dec 2026: a vote the tab's feed still asks for on a change this
+    // board already has in Done (merged, its feed read before the merge
+    // was recorded) is not asked any more: it is Done's row, not a Vote.
+    if (need.vote && need.thread && doneOnly.has(need.thread)) continue;
     const entry = need.thread ? rowFor(need.thread, need.vote, open.filter((e) => !taken.has(e.key))) : null;
     if (entry) {
       // The board is pushed every vote and every check; the tab's lists are
@@ -346,6 +353,9 @@ export function entryTask<L>(item: Item<L>, myVote: 'yes' | 'no' | null = null):
   const e = item.entry;
   const b = e.row.brief!;
   const yours = !!(b.mine || b.claimedYou);
+  // #7683: a version of the viewer's own change that was never built waits on
+  // them to build it: Needs you, "Not built yet", until it is.
+  if (b.unbuilt) return { stage: 'stalled', yours, yourMove: true, word: { id: 'project:boardList.notBuilt' } };
   if (b.kind === 'request' && b.waits) {
     if (b.waits.why === 'stopped') return { stage: 'stalled', yours, yourMove: !!b.mine };
     return { stage: 'answer', yours, yourMove: !!b.mine, waitsOn: b.waits.who || null, waitsFor: b.waits.why || null };
