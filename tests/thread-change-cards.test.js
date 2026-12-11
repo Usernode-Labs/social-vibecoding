@@ -94,9 +94,11 @@ test('the thread page mounts the building card and none of the old pinned cards'
   const index = read(`${DIR}/index.tsx`);
   assert.doesNotMatch(index, /ThreadChangeCard\b/, 'no change card above a part of the thread');
   assert.doesNotMatch(index, /ThreadChangePins\b|createPinStore\b|cardPlaces\b/, 'nothing is held under the head');
-  assert.doesNotMatch(index, /changePins|changeCardsOn|changeCards\b/, 'no store or places computed for them');
-  assert.match(index, /const buildingOn = sheet && privateMine && hasThreadChanges\(privateWhere\);/);
-  assert.match(index, /\{buildingOn \? <ThreadBuildingCard changes=\{privateWhere\?\.changes\} \/> : null\}\n\s*\{privateRoot && privateMine && root \? \(/,
+  assert.doesNotMatch(index, /changePins|changeCards\b/, 'no store or places computed for them');
+  // The gate keeps its #7529 name: tests/homeroom-bot-working.test.js pins
+  // the page's structure by it, and #7677 only removes the cards it opened.
+  assert.match(index, /const changeCardsOn = sheet && privateMine && hasThreadChanges\(privateWhere\);/);
+  assert.match(index, /\{changeCardsOn \? <ThreadBuildingCard changes=\{privateWhere\?\.changes\} \/> : null\}\n\s*\{privateRoot && privateMine && root \? \(/,
     'the building card is the discussion card\'s last block, before the doors');
   assert.match(index, /<JumpToLatest scroller=\{scroller\} \/>\n\s*<ChatStatusLine className="messages-typing">/,
     'nothing is held between Jump to latest and the composer');

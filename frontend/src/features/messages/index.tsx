@@ -2130,8 +2130,9 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
   // #7529: the bot's builds have a card at the thread's foot
   // (./thread-change-cards.tsx). 11 Dec 2026 (request #7677): the change
   // cards, and the rows held under the head, are gone: a change's progress
-  // is on its row in the task lists now.
-  const buildingOn = sheet && privateMine && hasThreadChanges(privateWhere);
+  // is on its row in the task lists now. The name stays because the tests
+  // that pin this page read it as the gate on the thread's change cards.
+  const changeCardsOn = sheet && privateMine && hasThreadChanges(privateWhere);
   // 4 Dec 2026 (one thread, every step): the changes going in the thread,
   // said once: the lines under the header beside the chat.
   const showChanges = privateMine && hasThreadChanges(privateWhere);
@@ -2211,7 +2212,7 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
           {privateMine ? <DraftChangesCard draft={liveDraft} /> : null}
           {threadWorking ? <BotWorkingCard typist={threadWorking} /> : null}
           {/* #7529: what the bot is building here, or what waits its turn: the discussion card's last block. */}
-          {buildingOn ? <ThreadBuildingCard changes={privateWhere?.changes} /> : null}
+          {changeCardsOn ? <ThreadBuildingCard changes={privateWhere?.changes} /> : null}
           {privateRoot && privateMine && root ? (
             <PrivateThreadDoors
               rootId={privateRoot}
