@@ -522,7 +522,8 @@ test('the old Workshop is gone (9 Dec 2026): no Settings switch, no ?newWorkshop
   const ws = read(WORKSHOP);
   assert.doesNotMatch(ws, /<PageBack|data-board-yours|newWorkshop|WorkshopFront/, 'no way back, no Only your work box, no front page');
   assert.match(ws, /data-ws-new=\{tab === 'all' \? '' : undefined\}/);
-  assert.match(ws, /\{slug \? <PrivateRequestsDoor slug=\{slug\} onOpen=\{\(\) => openFrontPage\(PRIVATE_PAGE\)\} \/> : null\}/, 'Private requests\' row under the list');
+  // 11 Dec 2026: the Board's row; the List draws them as a section (tests/workshop-private-list.test.js).
+  assert.match(ws, /\{slug && !listView \? <PrivateRequestsDoor slug=\{slug\} onOpen=\{\(\) => openFrontPage\(PRIVATE_PAGE\)\} \/> : null\}/, 'Private requests\' row under the Board');
   assert.match(ws, /onAll=\{\(\) => \{ openCard\('done'\); openTab\('workshop'\); \}\}/, 'the hub\'s All in Workshop opens Done');
 });
 
@@ -682,7 +683,8 @@ test('the old card form is gone (11 Dec 2026): no deck, faces, facts bar, label 
     assert.ok(!card.includes(gone), `list-card.tsx has no ${gone}`);
   }
   // What stays: the head's number, its name with one tag, its words for a screen reader, its line, and the fold.
-  assert.match(card, /<span className="board-card-top">\s*<span className="board-card-name">\s*<span className="truncate" aria-hidden="true">\{name\}<\/span>\s*\{!loading && badge \? <StateTag state=\{badge\.state\} className="board-card-badge" data-board-card-badge="">\{badge\.text\}<\/StateTag> : null\}\s*<\/span>\s*<span className="sr-only">\{spoken\}<\/span>\s*<span className="board-card-line" data-board-card-line="">\{line\}<\/span>/);
+  // (11 Dec 2026: and who it is for, where a section says so: Private requests' "admins only", ./private-card.tsx.)
+  assert.match(card, /<span className="board-card-top">\s*<span className="board-card-name">\s*<span className="truncate" aria-hidden="true">\{name\}<\/span>\s*\{!loading && badge \? <StateTag state=\{badge\.state\} className="board-card-badge" data-board-card-badge="">\{badge\.text\}<\/StateTag> : null\}\s*\{aside \? <span className="board-card-aside" data-board-card-aside="">\{aside\}<\/span> : null\}\s*<\/span>\s*<span className="sr-only">\{spoken\}<\/span>\s*<span className="board-card-line" data-board-card-line="">\{line\}<\/span>/);
   assert.doesNotMatch(card, /dc-status-spinner-arc|board-card-live/, 'no turning mark beside In progress (30 Nov 2026: it never stopped)');
   // The line still says what a section is made of, in the one set of rules' words (the page's checks read it).
   const shared = read('frontend/src/features/dev-board/list/task-cards.tsx');
