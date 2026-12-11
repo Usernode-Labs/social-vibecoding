@@ -4372,8 +4372,8 @@
     "description": "Label of a switch in Settings > Experimental, shown only to admins. On: Homeroom bot answers this person briefly, in everyday words. Off (the default): its usual, fuller answers."
   },
   "experimental.botStyle.simple": {
-    "text": "Homeroom bot answers you in a few everyday words and shows you the next step. Ask it to explain more whenever you want.",
-    "description": "Line under the \"Short, simple answers from Homeroom bot\" switch in Settings > Experimental while it is on: what the bot's answers are like now."
+    "text": "Homeroom bot answers you in one short line and gives you the next step. Say \"explain\" whenever you want more.",
+    "description": "Line under the \"Short, simple answers from Homeroom bot\" switch in Settings > Experimental while it is on: the bot's answers are one short line plus the next step, and asking it to explain gives more."
   },
   "experimental.botStyle.detailed": {
     "text": "Homeroom bot gives its usual answers, with more explanation when a question needs it.",
