@@ -30,6 +30,7 @@ import { useState, type ReactNode } from 'react';
 
 import { useMessages } from '../../lib/i18n/react';
 
+import { bannerKey } from './banners';
 import { publicAvatarUrl, verifiedSocialLinksView } from './profile-store.js';
 import { MessageButton } from './message-button';
 import { FriendButton } from '../friends/friend-button';
@@ -63,6 +64,9 @@ export function PublicProfileCard({
         id="public-profile-card"
         className={`rounded-2xl ${PLANE_FILL} p-5`}
       >
+        {/* #7367: the band this person picked for their profile, the sky
+            when they picked none. Drawn by app.css from its key. */}
+        <div className="profile-banner-band" data-profile-banner={bannerKey(profile.banner)} aria-hidden="true" />
         <div className="flex items-start gap-4">
           <PersonAvatar name={profile.username} src={publicAvatarUrl(profile)} size={80} aria-hidden="true" />
           <div className="min-w-0 flex-1">
