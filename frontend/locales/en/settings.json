@@ -1349,7 +1349,7 @@
   },
   "accessibility.preview.summary.size": {
     "text": "Text size: {{percent}}%.",
-    "description": "First sentence of the line under the Preview in Settings > Accessibility, saying the text size it shows. {{percent}} is a whole number from 100 to 150, where 100 is the normal size."
+    "description": "First sentence of the line under the Preview in Settings > Accessibility, saying the text size it shows. {{percent}} is a whole number from 100 to 200, where 100 is the normal size."
   },
   "accessibility.preview.summary.contrastOn": {
     "text": "High contrast is on.",
@@ -1372,7 +1372,7 @@
     "description": "Heading of the Text size part of Settings > Accessibility."
   },
   "accessibility.textSize.intro": {
-    "text": "Makes text bigger everywhere on this device, up to one and a half times the normal size.",
+    "text": "Makes text bigger everywhere on this device, up to twice the normal size.",
     "description": "Line under the Text size heading in Settings > Accessibility, saying what the control does."
   },
   "accessibility.textSize.controlName": {
@@ -1381,7 +1381,7 @@
   },
   "accessibility.textSize.percent": {
     "text": "{{percent}}%",
-    "description": "The chosen text size beside the Text size slider in Settings > Accessibility, also read to a screen reader as the slider's value. {{percent}} is a whole number from 100 to 150, where 100 is the normal size."
+    "description": "The chosen text size beside the Text size slider in Settings > Accessibility, also read to a screen reader as the slider's value. {{percent}} is a whole number from 100 to 200, where 100 is the normal size."
   },
   "accessibility.textSize.sample": {
     "text": "A",

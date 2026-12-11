@@ -319,7 +319,7 @@ declare global {
      *  text size, high contrast and reduce motion (#6510), as data-*
      *  attributes on <html>. */
     Display?: {
-      getTextSize(): 'normal' | 'large' | 'larger' | 'xlarge' | 'xxlarge';
+      getTextSize(): 'normal' | 'large' | 'larger' | 'xlarge' | 'xxlarge' | 'x162' | 'x175' | 'x187' | 'x200';
       setTextSize(size: string): void;
       getContrast(): boolean;
       setContrast(on: boolean): void;
