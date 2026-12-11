@@ -21,6 +21,7 @@
  */
 
 import { changeHref } from '../../lib/change-href';
+import { mentionTokens } from '../../lib/mentions';
 import type { AppDiscussion } from './inbox';
 import type { ConversationSummary } from './types';
 
@@ -80,9 +81,12 @@ export function channelDirectory(
  * `PR#N` and `#N` refs, and `#handle` channel references — the last only
  * when `handles` knows the handle, so a stray `#todo` stays text.
  *
- * The same boundary rules as the app chat's tokenizer (public/js/group-chat.js
- * `tokenizeMentionsAndRefs`): a token needs a non-word character or the start
- * before it, and a numeric ref may not run on into a word.
+ * A mention is what the one grammar reads (../../lib/mentions.ts, which the
+ * app chat's tokenizer in public/js/group-chat.js reads too):
+ * "@usernode-capture" is one name, and a full stop or hyphen after it is
+ * not part of it. A ref needs a non-word character or the start before it,
+ * and a numeric ref may not run on into a word, as in the app chat. The two
+ * never overlap: a name holds no `#`, and a ref no `@`.
  */
 export type RefSegment =
   | { type: 'text'; value: string }
@@ -90,7 +94,7 @@ export type RefSegment =
   | { type: 'ref'; isPr: boolean; num: string; label: string }
   | { type: 'channel'; handle: string };
 
-const TOKEN = /(^|[^\w&])(@([A-Za-z0-9_]{1,32}(?:(?<=homeroom) bot\b)?)|((?:change|proposal|pull request) ?#|pr ?#|#)(\d{1,7})(?!\w)|#([A-Za-z][A-Za-z0-9-]{0,39})(?![\w-]))/gi;
+const TOKEN = /(^|[^\w&])(((?:change|proposal|pull request) ?#|pr ?#|#)(\d{1,7})(?!\w)|#([A-Za-z][A-Za-z0-9-]{0,39})(?![\w-]))/gi;
 
 /**
  * #7066: a number the words name as a change ("Change #N", "proposal #N",
@@ -114,21 +118,32 @@ export function tokenizeRefs(text: string, handles: ReadonlySet<string>): RefSeg
     else segs.push({ type: 'text', value });
   };
   let pos = 0;
+  const mentions = mentionTokens(text);
+  let next = 0;
+  const mentionsBefore = (at: number) => {
+    for (; next < mentions.length && mentions[next].index < at; next += 1) {
+      const mention = mentions[next];
+      pushText(text.slice(pos, mention.index));
+      segs.push({ type: 'mention', name: mention.name });
+      pos = mention.end;
+    }
+  };
   TOKEN.lastIndex = 0;
   let m: RegExpExecArray | null;
   while ((m = TOKEN.exec(text)) !== null) {
-    if (m[6] != null && !handles.has(m[6].toLowerCase())) {
+    if (m[5] != null && !handles.has(m[5].toLowerCase())) {
       // An unknown `#word` is text: leave `pos` where it is, so it is
       // carried into the next text segment untouched.
       continue;
     }
-    pushText(text.slice(pos, m.index));
-    pushText(m[1]);
-    if (m[3] != null) segs.push({ type: 'mention', name: m[3] });
-    else if (m[5] != null) segs.push({ type: 'ref', isPr: m[4].trim().length > 1, num: m[5], label: refLabel(m[4], m[5]) });
-    else segs.push({ type: 'channel', handle: m[6].toLowerCase() });
+    const at = m.index + m[1].length;
+    mentionsBefore(at);
+    pushText(text.slice(pos, at));
+    if (m[4] != null) segs.push({ type: 'ref', isPr: m[3].trim().length > 1, num: m[4], label: refLabel(m[3], m[4]) });
+    else segs.push({ type: 'channel', handle: m[5].toLowerCase() });
     pos = m.index + m[0].length;
   }
+  mentionsBefore(Infinity);
   pushText(text.slice(pos));
   return segs.length ? segs : [{ type: 'text', value: '' }];
 }

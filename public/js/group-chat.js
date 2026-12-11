@@ -4947,16 +4947,38 @@ function mentionHref(name) {
   return `#leaderboard/users/${encodeURIComponent(name)}`;
 }
 
+// What `@name` names, by the browser's one grammar (frontend/src/lib/mentions.ts,
+// published for this classic script on window.UsernodeReact.mentions): a
+// name may hold hyphens and dots inside it, so "@usernode-capture" is one
+// name, and a full stop or hyphen after it is not part of it. B9: "@Homeroom
+// bot", the bot's display form, is one mention. The bundle evaluates before
+// any chat is drawn; without it (a test that loads this file alone), no text
+// is read as a mention.
+function gcMentionTokens(text) {
+  try {
+    const grammar = window.UsernodeReact && window.UsernodeReact.mentions;
+    return grammar && typeof grammar.mentionTokens === 'function' ? grammar.mentionTokens(text) : [];
+  } catch {
+    return [];
+  }
+}
+
 function renderWithMentions(raw) {
   const escaped = escapeHtml(raw || '');
   const me = (App.user?.username || '').toLowerCase();
-  // B9: "@Homeroom bot" is one mention, the bot's display form.
-  const withMentions = escaped.replace(/(^|[^\w])@([A-Za-z0-9_]{1,32}(?:(?<=homeroom) bot\b)?)/gi, (_m, pre, name) => {
-    const isMe = name.toLowerCase() === me;
-    const cls = isMe ? 'gc-mention gc-mention-self' : 'gc-mention';
-    if (isBotMention(name)) return `${pre}<span class="${cls}">@${name}</span>`;
-    return `${pre}<a class="${cls}" href="${mentionHref(name)}" data-mention="${name}">@${name}</a>`;
-  });
+  // The escaped text: an entity starts with `&`, which ends a name, so no
+  // name runs into one.
+  let withMentions = '';
+  let pos = 0;
+  for (const token of gcMentionTokens(escaped)) {
+    const name = token.name;
+    const cls = name.toLowerCase() === me ? 'gc-mention gc-mention-self' : 'gc-mention';
+    withMentions += escaped.slice(pos, token.index) + (isBotMention(name)
+      ? `<span class="${cls}">@${name}</span>`
+      : `<a class="${cls}" href="${mentionHref(name)}" data-mention="${name}">@${name}</a>`);
+    pos = token.end;
+  }
+  withMentions += escaped.slice(pos);
   return renderChannelChips(renderRefChips(withMentions));
 }
 
@@ -5146,23 +5168,25 @@ function replaceTextWithSegments(textNode, segs) {
 }
 
 // Pure tokenizer (no DOM): split a raw text run into ordered segments of
-// plain text, @mentions, and PR/issue refs. Mirrors the boundary + char-class
-// rules of renderWithMentions/renderRefChips so behaviour matches the string
-// path and the server-side mention parser (MENTION_CHARS, length 1..32). The
-// leading boundary char each pattern requires is preserved as text. One
-// combined regex so `PR#12` is never half-consumed by the bare `#N` pattern.
+// plain text, @mentions, and PR/issue refs. Mentions are the one grammar's
+// (gcMentionTokens above, as renderWithMentions reads them); refs keep the
+// boundary rules of renderRefChips, the leading boundary char each requires
+// preserved as text. One combined regex for the refs so `PR#12` is never
+// half-consumed by the bare `#N` pattern; a mention and a ref never overlap,
+// since a name holds no `#` and a ref no `@`.
 // `opts.mentionsOnly` (#3952, a request's text) leaves every ref and channel
 // as text, the way an unknown `#word` is left.
 function tokenizeMentionsAndRefs(text, me, channels, opts) {
   const mentionsOnly = !!(opts && opts.mentionsOnly);
-  // #2783: a third alternative, `#name` for a channel — a letter first, so it
+  // #2783: a second alternative, `#name` for a channel — a letter first, so it
   // never competes with `#123`. Only a handle in `channels` is one; any other
   // `#word` is left as text.
-  // B9: "@Homeroom bot", the bot's display form, is one mention too.
-  const RE = /(^|[^\w])(@([A-Za-z0-9_]{1,32}(?:(?<=homeroom) bot\b)?)|((?:change|proposal|pull request) ?#|pr ?#|#)(\d{1,7})(?!\w)|#([A-Za-z][A-Za-z0-9-]{0,39})(?![\w-]))/gi;
+  const RE = /(^|[^\w])(((?:change|proposal|pull request) ?#|pr ?#|#)(\d{1,7})(?!\w)|#([A-Za-z][A-Za-z0-9-]{0,39})(?![\w-]))/gi;
   const known = channels || new Set();
+  const mentions = gcMentionTokens(text);
   const segs = [];
   let pos = 0;
+  let next = 0;
   let m;
   const pushText = (s) => {
     if (!s) return;
@@ -5170,20 +5194,27 @@ function tokenizeMentionsAndRefs(text, me, channels, opts) {
     if (last && last.type === 'text') last.value += s;
     else segs.push({ type: 'text', value: s });
   };
-  while ((m = RE.exec(text)) !== null) {
-    if (m[6] != null && !known.has(m[6].toLowerCase())) continue;
-    if (mentionsOnly && m[3] == null) continue;
-    pushText(text.slice(pos, m.index));
-    pushText(m[1]); // boundary char (start-of-string is '')
-    if (m[3] != null) {
-      segs.push({ type: 'mention', name: m[3], isSelf: m[3].toLowerCase() === me });
-    } else if (m[6] != null) {
-      segs.push({ type: 'channel', handle: m[6].toLowerCase() });
+  const mentionsBefore = (at) => {
+    for (; next < mentions.length && mentions[next].index < at; next += 1) {
+      const mention = mentions[next];
+      pushText(text.slice(pos, mention.index));
+      segs.push({ type: 'mention', name: mention.name, isSelf: mention.name.toLowerCase() === me });
+      pos = mention.end;
+    }
+  };
+  while (!mentionsOnly && (m = RE.exec(text)) !== null) {
+    if (m[5] != null && !known.has(m[5].toLowerCase())) continue;
+    const at = m.index + m[1].length; // after the boundary char (start-of-string is '')
+    mentionsBefore(at);
+    pushText(text.slice(pos, at));
+    if (m[5] != null) {
+      segs.push({ type: 'channel', handle: m[5].toLowerCase() });
     } else {
-      segs.push({ type: 'ref', isPr: m[4].trim().length > 1, num: m[5], label: refLabel(m[4], m[5]) });
+      segs.push({ type: 'ref', isPr: m[3].trim().length > 1, num: m[4], label: refLabel(m[3], m[4]) });
     }
     pos = m.index + m[0].length;
   }
+  mentionsBefore(Infinity);
   pushText(text.slice(pos));
   if (segs.length === 0) segs.push({ type: 'text', value: '' });
   return segs;
