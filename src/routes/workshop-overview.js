@@ -81,8 +81,6 @@ const visualsService = require('../services/visuals');
 const shotsView = require('../services/shots-view');
 const { botRequestedBySql } = require('../services/bot-requested-by');
 const { governanceKindsSql } = require('../services/governance-kinds');
-// #7683: "this change keeps a version that was never built".
-const { UNBUILT_SQL } = require('../services/proposal-update');
 const { threadsInSql } = require('../services/ai-work');
 const { updateComingSql } = require('../services/homeroom-bot-progress');
 const { awaitingYesSql } = require('../services/vote-ready');
@@ -637,7 +635,6 @@ const needsFeedSql = ({ inThreads = false } = {}) => `
            cs.shots_run_id::text AS shots_run_id, cs.shots_detail, cs.status::text AS status,
            cs.source::text AS source, cs.imported_pr_head_sha::text AS imported_pr_head_sha,
            cs.reviewed_head_sha::text AS reviewed_head_sha, cs.checks_commit_sha::text AS checks_commit_sha,
-           ${UNBUILT_SQL} AS unbuilt_version,
            cs.handoff_head_sha::text AS handoff_head_sha,
            cs.pr_diagram, cs.pr_diagram_source, cs.pr_touches, cs.pr_touches_sha,
            (SELECT jsonb_object_agg(
