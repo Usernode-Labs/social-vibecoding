@@ -12,8 +12,8 @@
 //
 // So the contracts guarded here are:
 //
-//   1. Validation: a chosen handle is a SUBSET of what MENTION_RE can
-//      capture, or the renamed user stops being mentionable.
+//   1. Validation: a chosen handle is a SUBSET of what an @mention can name
+//      (services/mentions.js), or the renamed user stops being mentionable.
 //   2. Credential-gated: the current password is required, and it is checked
 //      BEFORE any availability answer — otherwise a stolen session becomes a
 //      namespace oracle.
@@ -61,17 +61,21 @@ test('a valid handle passes and is trimmed', () => {
   assert.equal(usernames.validateUsername('___').ok, true);
 });
 
-test('the charset is a SUBSET of what MENTION_RE can capture', () => {
-  // The load-bearing reason hyphens and dots are refused. If a handle can
-  // hold a character `@name` parsing stops at, the renamed user silently
-  // stops receiving mentions and a shorter name collects them instead.
-  const mentionRe = /(^|[^\w])@([A-Za-z0-9_]{1,32})/g;
+test('the charset is a SUBSET of what an @mention can name', () => {
+  // If a handle could hold a character `@name` parsing stops at, the
+  // renamed user would silently stop receiving mentions and a shorter name
+  // would collect them instead. Hyphens and dots ARE read now (handles
+  // people already hold have them), but a name with one is also read as a
+  // shorter name with words after it, so a new handle still may not hold
+  // either.
+  const mentions = require('../src/services/mentions');
   for (const candidate of ['ada_lovelace', 'Ada99', 'a'.repeat(32)]) {
     assert.equal(usernames.validateUsername(candidate).ok, true, candidate);
-    mentionRe.lastIndex = 0;
-    const m = mentionRe.exec(` @${candidate}`);
-    assert.equal(m && m[2], candidate,
+    const [token] = mentions.mentionTokens(` @${candidate}, thanks`);
+    assert.equal(token && token.name, candidate,
       `@${candidate} must parse back out WHOLE, or the rename breaks mentions`);
+    assert.deepEqual(mentions.nameCandidates(candidate), [candidate.toLowerCase()],
+      'and stand for nobody else');
   }
   for (const bad of ['ada-lovelace', 'ada.lovelace', 'ada lovelace', 'adaé']) {
     assert.equal(usernames.validateUsername(bad).ok, false, bad);
@@ -558,14 +562,16 @@ test('every handle-keyed resolver reads through the ledger', () => {
   // against `users` alone is a silent re-point of somebody's identity.
   for (const [file, why] of [
     ['src/services/app-manifest.js', "dapp.json's admins block"],
-    ['src/services/notifications.js', 'historical @mentions'],
+    ['src/services/mentions.js', 'historical @mentions'],
     ['src/routes/kudos.js', 'shared #leaderboard/users/<name> links'],
     ['src/routes/profiles.js', 'the public profile address'],
   ]) {
     const src = read(file);
     assert.match(src, /require\('\.{1,2}\/(services\/)?usernames'\)/, `${file} (${why})`);
-    assert.match(src, /usernames\.resolveHandles?\(/, `${file} (${why})`);
+    assert.match(src, /(usernames\.resolveHandles?|matchHandles)\(/, `${file} (${why})`);
   }
+  // Every chat mention resolves through that module (tests/mention-grammar.test.js).
+  assert.match(read('src/services/notifications.js'), /mentions\.resolveMentionedUsers\(pool, text\)/);
 });
 
 test('PATCH /api/me/profile still refuses to write the username', () => {
