@@ -13814,6 +13814,9 @@ const AppView = {
       requested: kind === 'proposal' && it.requested_by_me === true && !mineBy,
       category: '',
       replies: 0, linked: [], closed: [], stage: 'worked', at: 0, ago: agoOf(it.created_at), tags, vote: null,
+      // 11 Dec 2026: the moment `ago` says, which the List's Needs you sorts
+      // on (frontend/src/features/dev-board/list/board-list.tsx shownAt).
+      agoAt: ts(it.created_at),
       pic: AppView._briefPicture(kind, it),
       // 11 Dec 2026: when anything last happened on it (its last message, a
       // request's own update), as the board orders its columns by: the List's
@@ -13901,6 +13904,7 @@ const AppView = {
         // standing is already worked out above for `waits`.
         ...(ws && ws.key === 'bot' && AppView._idleWork(standing) ? { idle: true } : {}),
         at: ts(it.createdAt || it.created_at), ago: agoOf(it.createdAt || it.created_at),
+        agoAt: ts(it.createdAt || it.created_at),
       };
     }
     if (kind === 'merged') {
@@ -13917,6 +13921,7 @@ const AppView = {
         closed: nums(it.linked_issues), replies: Number(it.chat_count) || 0, stage: 'live',
         at: ts(it.merged_at || it.closed_at || it.created_at),
         ago: agoOf(closeRow ? ((it.payload && it.payload.appliedAt) || it.created_at) : it.created_at),
+        agoAt: ts(closeRow ? ((it.payload && it.payload.appliedAt) || it.created_at) : it.created_at),
       };
     }
     if (kind === 'gov') {

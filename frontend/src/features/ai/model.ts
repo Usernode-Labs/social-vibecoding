@@ -627,13 +627,25 @@ export function groupRows<T extends { lit?: boolean; fresh?: boolean; moved?: bo
  * height and it faded in again as the rest grew; shutting did the reverse.
  * #6245 still holds: a row pressed while the group is open is not in
  * `kept`, so it does not slide up under the pointer.
+ *
+ * 11 Dec 2026: a row that arrived while it is open (not in `known`) is
+ * drawn at its place, below.
  */
-export function openRows<T extends { key: string }>(items: T[], kept: readonly string[]): { items: T[]; shown: number; hidden: number } {
+export function openRows<T extends { key: string }>(items: T[], kept: readonly string[], known: readonly string[] | null = null): { items: T[]; shown: number; hidden: number } {
   const byKey = new Map(items.map((row) => [row.key, row]));
   const top = kept.map((key) => byKey.get(key)).filter((row): row is T => !!row);
   const inTop = new Set(top.map((row) => row.key));
-  const rest = items.filter((row) => !inTop.has(row.key));
-  return { items: [...top, ...rest], shown: top.length, hidden: rest.length };
+  // 11 Dec 2026: `known` is every row the group had when it was opened. One
+  // that arrived since goes where the list's order puts it (mergeHeld), as
+  // it does in a held list, not under every row that was there: two changes
+  // from minutes ago sat at the foot of an open Needs you, under September.
+  const had = known ? new Set(known) : null;
+  const rest = items.filter((row) => !inTop.has(row.key) && (!had || had.has(row.key)));
+  if (top.length + rest.length === items.length) return { items: [...top, ...rest], shown: top.length, hidden: rest.length };
+  const merged = mergeHeld(items, [...top, ...rest].map((row) => row.key)).rows;
+  // The rows in sight stay in sight, and an arrival among them with them.
+  const shown = top.length ? merged.indexOf(top[top.length - 1]) + 1 : 0;
+  return { items: merged, shown, hidden: merged.length - shown };
 }
 
 /**
