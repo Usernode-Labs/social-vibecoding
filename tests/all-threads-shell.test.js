@@ -111,7 +111,7 @@ test('the two pages draw one pane, one title line and one chat column', () => {
   assert.match(index, /const marks: ListMarks = !mounted \? bootMarks\s+: \{ view: visible, split: visible && sideWide, compact: visible && sideRoom === 'compact' \};/);
   assert.match(index, /data-ws-list-compact=\{marks\.compact \? '' : undefined\}/);
   assert.match(read('frontend/src/features/dev-board/workshop/side-room.ts'), /export function useSideRoomOf\(box: RoomBox\): WorkshopSideRoom \{/);
-  assert.match(read('public/css/app.css'), /html:root body:has\(> #ai-screen:not\(\.hidden\) > \.dev-ws\[data-ws-tab="all"\]\[data-ws-view="list"\]\[data-ws-list-compact\]\) \{\n\s+--dev-ws-side-list-w: clamp\(260px, calc\(\(var\(--platform-usable-w\) - var\(--ws-card-gap-start\) - var\(--ws-card-gap-end\)\) \* 0\.36\), 300px\) !important;/, 'its compact List is the Workshop\'s');
+  assert.match(read('public/css/app.css'), /html:root body:has\(> #ai-screen:not\(\.hidden\) > \.dev-ws\[data-ws-tab="all"\]\[data-ws-view="list"\]\[data-ws-list-compact\]\) \{\n\s+--dev-ws-side-list-w: var\(--dev-ws-compact-list-w, clamp\(260px, calc\(\(var\(--platform-usable-w\) - var\(--ws-card-gap-start\) - var\(--ws-card-gap-end\)\) \* 0\.36\), 300px\)\) !important;/, 'its compact List is the Workshop\'s, a width dragged in a compact card included');
   // The root is the Workshop's List, its view and split only while the page
   // is up; until mounted, as the document draws it (the boot step's List on
   // a cold load: tests/ai-cold-entry-browser.test.js).

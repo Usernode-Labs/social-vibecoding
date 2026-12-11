@@ -39400,11 +39400,14 @@ html:root body #messages-screen#messages-screen .messages-new-pane > .messages-c
   /* Full width hides the list only where it stands beside the chat. */
   html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card]:not([data-messages-room="wide"]) .messages-list-toggle { display: none; }
 
-  /* COMPACT: a narrower card keeps the list beside the chat at 36% of it, 260 to 300px, with no line to drag. */
+  /* COMPACT: a narrower card keeps the list beside the chat at 36% of it,
+     260 to 300px. Its line is a handle too (11 Dec 2026, the opened Duo: on
+     a touch screen there was no grip to take): a drag moves it from 260px to
+     what leaves the chat 400px, kept apart from the wide card's width
+     (list-divider.tsx, `--messages-compact-chosen-w`). */
   html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card][data-messages-room="compact"] {
-    --msg-list-w: clamp(260px, calc((var(--platform-usable-w) - var(--ws-card-gap-start) - var(--ws-card-gap-end)) * 0.36), 300px);
+    --msg-list-w: var(--messages-compact-chosen-w, clamp(260px, calc((var(--platform-usable-w) - var(--ws-card-gap-start) - var(--ws-card-gap-end)) * 0.36), 300px));
   }
-  html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card][data-messages-room="compact"] > .messages-list-pane > .messages-list-divider { display: none; }
 
   /* OVER: no room beside the list. At rest the list is the card; a
      conversation, or New message, is the whole card over it, Back leading. */
@@ -39809,18 +39812,24 @@ html.dark:root {
    700px for them (the opened Duo with its rail folded: about 800px), and
    `data-ws-list-compact` says so. The List takes 36% of the card, never
    less than 260px nor more than 300px, and the column the rest (400px at
-   the least); a width dragged on a wider window is not read here, and no
-   line is drawn to drag (its floor, 360px, is wider than this List). A
-   narrower card keeps one at a time, with ≡. */
+   the least); a width dragged on a wider window is not read here. A
+   narrower card keeps one at a time, with ≡.
+   ITS LINE IS A HANDLE TOO (11 Dec 2026, the opened Duo). No line was drawn
+   to drag here (the wide window's floor, 360px, is wider than this List),
+   so on a touch screen, where the grip is drawn at rest, there was nothing
+   to take hold of. The grip is drawn, and a drag moves the line within this
+   card's own range: the List from 260px to what leaves the column its
+   400px (side-divider.tsx writes `--dev-ws-compact-list-w`, kept apart from
+   the wide window's width), and on past 260px it puts the List away, as on
+   a wide window. */
 @media (min-width: 768px) {
   html:root body:has(#dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"][data-ws-list-compact]) {
-    --dev-ws-side-list-w: clamp(260px, calc((var(--platform-usable-w) - var(--ws-card-gap-start) - var(--ws-card-gap-end)) * 0.36), 300px) !important;
+    --dev-ws-side-list-w: var(--dev-ws-compact-list-w, clamp(260px, calc((var(--platform-usable-w) - var(--ws-card-gap-start) - var(--ws-card-gap-end)) * 0.36), 300px)) !important;
   }
   /* All workshop threads' List, the same (ALL WORKSHOP THREADS IS THE WORKSHOP, below). */
   html:root body:has(> #ai-screen:not(.hidden) > .dev-ws[data-ws-tab="all"][data-ws-view="list"][data-ws-list-compact]) {
-    --dev-ws-side-list-w: clamp(260px, calc((var(--platform-usable-w) - var(--ws-card-gap-start) - var(--ws-card-gap-end)) * 0.36), 300px) !important;
+    --dev-ws-side-list-w: var(--dev-ws-compact-list-w, clamp(260px, calc((var(--platform-usable-w) - var(--ws-card-gap-start) - var(--ws-card-gap-end)) * 0.36), 300px)) !important;
   }
-  html:root body:has(.dev-ws[data-ws-view="list"][data-ws-list-compact]) > .dev-ws-side.dev-ws-side > .dev-ws-side-divider { display: none; }
   /* A section's name (Needs you, In progress, Done this week) is kept
      whole; its own words for being empty give way, as the tag saying since
      when does. */

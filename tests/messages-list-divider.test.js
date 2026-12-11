@@ -77,9 +77,9 @@ test('09: the handle is a focusable separator with the bot tab\'s grip, after th
   assert.match(src, /armOnMove\(ref\.current\)/, 'armed by a real move, as the Workshop\'s handle');
   assert.match(src, /startSplitDrag\(e, drag\)/);
   assert.match(src, /splitKey\(e\.key, e\.shiftKey \? LIST_KEY_STEP \* 4 : LIST_KEY_STEP, drag\)/);
-  assert.match(src, /onDoubleClick=\{\(\) => \{\n\s*writeSplitWidth\(LIST_WIDTH_KEY, null\);\n\s*applyListWidth\(null\);/, 'a double-click goes back to the default');
+  assert.match(src, /onDoubleClick=\{\(\) => \{\n\s*const compact = compactAt\(ref\.current\);\n\s*writeSplitWidth\(compact \? COMPACT_WIDTH_KEY : LIST_WIDTH_KEY, null\);\n\s*applyListWidth\(null, root\(\), compact\);/, 'a double-click goes back to the default (the compact card\'s own, there)');
   // Applied when the module loads, before the screen is first drawn.
-  assert.match(src, /\nif \(typeof document !== 'undefined' && typeof window !== 'undefined'\) \{\n\s*applyListWidth\(readSplitWidth\(LIST_WIDTH_KEY, LIST_MIN\)\);\n\}/);
+  assert.match(src, /\nif \(typeof document !== 'undefined' && typeof window !== 'undefined'\) \{\n\s*applyListWidth\(readSplitWidth\(LIST_WIDTH_KEY, LIST_MIN\)\);\n\s*applyListWidth\(readSplitWidth\(COMPACT_WIDTH_KEY, COMPACT_MIN\), document\.documentElement, true\);\n\}/);
 });
 
 test('09: the handle is drawn from 768px only, and not where nothing stands beside the list', () => {
@@ -108,11 +108,20 @@ test('09: the list says what it is in its title, and its parts in small caps (10
 
 test('the divider stands on the panel\'s line of the Workshop\'s card, where the chat is beside the list (10 Dec 2026)', () => {
   // One remembered width, Messages' own (LIST_WIDTH_KEY), its default the
-  // Workshop's panel; no line to drag where the list is compact or alone.
+  // Workshop's panel; no line to drag where the list is alone.
   assert.match(CSS, /--msg-list-w: var\(--messages-list-chosen-w, var\(--ws-panel-w\)\);/);
   assert.match(CSS, /\.messages-layout\[data-messages-card\] > \.messages-list-pane > \.messages-list-divider \{ display: block; inset-inline-end: -12px; \}/);
-  assert.match(CSS, /\[data-messages-room="compact"\] > \.messages-list-pane > \.messages-list-divider \{ display: none; \}/);
   assert.match(CSS, /\[data-messages-room="over"\] > \.messages-list-pane > \.messages-list-divider \{ display: none; \}/);
+  // 11 Dec 2026 (the opened Duo): the compact card's line is a handle too, so
+  // a touch screen, where the grip shows at rest, has one to take. A drag
+  // there moves the list within that card's own range, as its own width.
+  assert.doesNotMatch(CSS, /\[data-messages-room="compact"\] > \.messages-list-pane > \.messages-list-divider \{ display: none; \}/);
+  assert.match(CSS, /\[data-messages-room="compact"\] \{\s*--msg-list-w: var\(--messages-compact-chosen-w, clamp\(260px, /);
+  const { compactWidthValue, COMPACT_WIDTH_PROPERTY, COMPACT_MIN, COMPACT_CHAT_MIN } = loadTsx('frontend/src/features/messages/list-divider.tsx');
+  assert.equal(COMPACT_WIDTH_PROPERTY, '--messages-compact-chosen-w');
+  assert.equal(COMPACT_MIN, 260);
+  assert.equal(COMPACT_CHAT_MIN, 400);
+  assert.equal(compactWidthValue(333.4), 'clamp(260px, 333px, calc(100% - 400px))', 'from its floor to what leaves the chat its own');
 });
 
 test('10: Jump to bottom, a chat\'s Jump to latest that floats on the list, which is not masked for it', () => {

@@ -19,6 +19,17 @@
  * It serves both the item's open panel (./side-panel.tsx) and the outlined
  * box that stands in its place before one is opened (../list/beside.tsx),
  * so the two states share one width and one grip.
+ *
+ * IN A NARROWER CARD TOO (11 Dec 2026, the opened iPhone Duo). Under 1180px
+ * the List stands beside the column in a compact card (`data-ws-list-
+ * compact`, ./side-room.ts) at 260 to 300px, narrower than the wide floor,
+ * and no grip was drawn there: on a touch screen, where the grip shows at
+ * rest, there was nothing to take hold of. It is drawn now, and a drag there
+ * moves the line within that card's own range, the List from COMPACT_MIN
+ * to what leaves the column COMPACT_COLUMN_MIN, written as its own width
+ * (`--dev-ws-compact-list-w`, kept under its own key) so the wide window's
+ * width is not read there, nor this one on a wide window. Past its floor it
+ * snaps away as it does on a wide window.
  */
 
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
@@ -35,16 +46,33 @@ import { drawWsDivider, restoreWsList, setWsListClosed, useWsListHidden, wsListH
 const LIST_W_KEY = 'homeroom:ws-side-list-w';
 const LIST_MIN = 360;
 const KEY_STEP = 24;
+/** The compact card's own (app.css THE LIST BESIDE THE CHAT IN A NARROWER CARD). */
+const COMPACT_W_KEY = 'homeroom:ws-side-list-w-compact';
+export const COMPACT_MIN = 260;
+export const COMPACT_COLUMN_MIN = 400;
 
 function listWidthValue(px: number): string {
   // The panel's floor, 440px, and the inset, gap and margin around them.
   return `clamp(${LIST_MIN}px, ${Math.round(px)}px, calc(var(--platform-usable-w) - 2 * var(--platform-gutter, 0px) - 520px))`;
 }
 
-function applyListWidth(px: number | null): void {
+/** Pure: the compact card's List at `px`, kept between its floor and what leaves the column its own. */
+export function compactWidthValue(px: number): string {
+  return `clamp(${COMPACT_MIN}px, ${Math.round(px)}px, calc(var(--platform-usable-w) - var(--ws-card-gap-start) - var(--ws-card-gap-end) - ${COMPACT_COLUMN_MIN}px))`;
+}
+
+/** Is the List beside the column in a compact card now (the page that is up)? */
+function compactNow(): boolean {
+  if (typeof document === 'undefined') return false;
+  const page = document.querySelector('#ai-screen:not(.hidden) > .dev-ws') || document.querySelector('#dev-workshop > .dev-ws');
+  return !!page && page.hasAttribute('data-ws-list-compact');
+}
+
+function applyListWidth(px: number | null, compact = compactNow()): void {
   if (typeof document === 'undefined') return;
-  if (px == null) document.body.style.removeProperty('--dev-ws-side-list-w');
-  else document.body.style.setProperty('--dev-ws-side-list-w', listWidthValue(px));
+  const prop = compact ? '--dev-ws-compact-list-w' : '--dev-ws-side-list-w';
+  if (px == null) document.body.style.removeProperty(prop);
+  else document.body.style.setProperty(prop, compact ? compactWidthValue(px) : listWidthValue(px));
 }
 
 /** The list's width on screen now: what a drag starts from. */
@@ -61,7 +89,7 @@ function listWidthNow(): number {
 
 /** Keep what the screen shows, not what the pointer reached past a floor. */
 function keepListWidth(): void {
-  writeSplitWidth(LIST_W_KEY, listWidthNow());
+  writeSplitWidth(compactNow() ? COMPACT_W_KEY : LIST_W_KEY, listWidthNow());
 }
 
 /**
@@ -113,9 +141,10 @@ export function SideDivider(): ReactNode {
     collapsed: boolean; collapseX: number | null;
   } | null>(null);
   useEffect(() => {
-    applyListWidth(readSplitWidth(LIST_W_KEY, LIST_MIN));
+    applyListWidth(readSplitWidth(LIST_W_KEY, LIST_MIN), false);
+    applyListWidth(readSplitWidth(COMPACT_W_KEY, COMPACT_MIN), true);
     const leave = drawWsDivider();
-    return () => { leave(); applyListWidth(null); };
+    return () => { leave(); applyListWidth(null, false); applyListWidth(null, true); };
   }, []);
   useLayoutEffect(() => {
     const place = () => placeDivider(ref.current);
@@ -154,7 +183,7 @@ export function SideDivider(): ReactNode {
       return;
     }
     const raw = d.startW + (e.clientX - d.startX) * sign;
-    if (snapsAway(LIST_MIN - raw)) {
+    if (snapsAway((compactNow() ? COMPACT_MIN : LIST_MIN) - raw)) {
       flushSync(() => { setWsListClosed(true); });
       d.collapsed = true;
       d.collapseX = e.clientX;
@@ -191,7 +220,8 @@ export function SideDivider(): ReactNode {
       return;
     }
     const now = listWidthNow();
-    if (e.key === narrow && now <= LIST_MIN + 1) {
+    const min = compactNow() ? COMPACT_MIN : LIST_MIN;
+    if (e.key === narrow && now <= min + 1) {
       e.preventDefault();
       setWsListClosed(true);
       return;
@@ -201,7 +231,7 @@ export function SideDivider(): ReactNode {
     if (e.key === widen) next = now + step;
     else if (e.key === narrow) next = now - step;
     else if (e.key === 'Home') next = 100000;
-    else if (e.key === 'End') next = LIST_MIN;
+    else if (e.key === 'End') next = min;
     if (next == null) return;
     e.preventDefault();
     applyListWidth(next);
@@ -211,7 +241,7 @@ export function SideDivider(): ReactNode {
   const reset = () => {
     // The default split is two panes: it brings the list back too.
     setWsListClosed(false);
-    writeSplitWidth(LIST_W_KEY, null);
+    writeSplitWidth(compactNow() ? COMPACT_W_KEY : LIST_W_KEY, null);
     applyListWidth(null);
   };
   return (

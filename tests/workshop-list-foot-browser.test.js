@@ -41,6 +41,17 @@
 //   - From 768px (the Duo held sideways, and opened): the sheet's foot is
 //     the card's inner foot, and its bar clears the 34px strip.
 //
+// C. THE LINE BESIDE THE LIST IS A HANDLE IN A NARROWER CARD TOO (11 Dec
+// 2026; features/dev-board/workshop/side-divider.tsx, features/messages/
+// list-divider.tsx). On the opened Duo the list stands beside the column in
+// a compact card, and no grip was drawn there at all (`display: none`), so
+// on a touch screen there was nothing to take hold of. Here, with touch
+// emulated (`pointer: coarse`, `hover: none`), at both Duo widths: the grip
+// is drawn at rest, a fingertip's size, on the line between the list and
+// the column, and is what a press at its middle reaches; a drag along it
+// widens the list; and Messages' list, beside its chat at the same width,
+// has its own.
+//
 // Before the change the phone's project tray stood 500px under the screen's
 // foot in the app, the browser's document scrolled with the rows, and the
 // opened Duo's tray ended 35px over the card's foot.
@@ -199,6 +210,41 @@ const READ = ({ list, panel }) => {
 
 const near = (a, b, what) => assert.ok(Math.abs(a - b) <= 1, `${what}: ${Math.round(a)} against ${Math.round(b)}`);
 
+// C: the grip `handle` on the line at the inline end of `list` (LTR here):
+// drawn at rest, at least 24px across and 44px tall, standing on the line,
+// the thing a press at its middle reaches, and a drag of 60px along it
+// widens the list by that much.
+async function grip(page, at, handle, list) {
+  const g = await page.evaluate(({ handle, list }) => {
+    const el = document.querySelector(handle);
+    const b = el.getBoundingClientRect();
+    const before = getComputedStyle(el, '::before');
+    const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+    return {
+      display: getComputedStyle(el).display, opacity: Number(before.opacity), barH: parseFloat(before.height),
+      box: { left: b.left, right: b.right, top: b.top, bottom: b.bottom, width: b.width, height: b.height },
+      line: document.querySelector(list).getBoundingClientRect().right,
+      hit: !!hit && (hit === el || el.contains(hit)),
+    };
+  }, { handle, list });
+  assert.notEqual(g.display, 'none', `${at}: the grip is drawn`);
+  assert.ok(g.opacity > 0 && g.barH > 0, `${at}: and seen at rest on a touch screen (opacity ${g.opacity})`);
+  assert.ok(g.box.width >= 24 && g.box.height >= 44, `${at}: a fingertip can take it (${Math.round(g.box.width)} x ${Math.round(g.box.height)})`);
+  assert.ok(g.box.left <= g.line && g.line <= g.box.right, `${at}: it stands on the line (${Math.round(g.box.left)} to ${Math.round(g.box.right)}, the line at ${Math.round(g.line)})`);
+  assert.ok(g.hit, `${at}: a press at its middle reaches it`);
+  const x = (g.box.left + g.box.right) / 2;
+  const y = (g.box.top + g.box.bottom) / 2;
+  const width = () => page.evaluate((list) => document.querySelector(list).getBoundingClientRect().width, list);
+  const was = await width();
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  for (let i = 1; i <= 6; i += 1) await page.mouse.move(x + i * 10, y);
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  const now = await width();
+  assert.ok(Math.abs(now - was - 60) <= 2, `${at}: a drag along it widens the list (${Math.round(was)} to ${Math.round(now)})`);
+}
+
 test('the Workshop\'s list: the tray runs to the panel\'s foot, and under 768px only the rows scroll', { timeout: 240_000 }, async (t) => {
   if (!fs.existsSync(path.join(PUBLIC, 'index.html'))) { t.skip('the shell is not built (npm run ensure:shell)'); return; }
   const { browser, skip } = await launch();
@@ -239,6 +285,15 @@ test('the Workshop\'s list: the tray runs to the panel\'s foot, and under 768px 
           // A: the sheet runs down to the card's inner foot, its bar clear of the strip.
           near(rest.sheet.bottom, rest.cardFoot, `${at}: the tray's foot is the card's (no bare band under it)`);
           assert.ok(rest.bar.bottom <= rest.vh - 34 + 1, `${at}: the bar clears the 34px strip (${Math.round(rest.vh - rest.bar.bottom)}px over the screen's foot)`);
+          // C: the grip on the line beside the list, on a touch screen.
+          assert.ok(await page.evaluate(() => matchMedia('(pointer: coarse)').matches && matchMedia('(hover: none)').matches), `${at}: touch is emulated`);
+          assert.ok(await page.evaluate((list) => !!document.querySelector(list).closest('.dev-ws[data-ws-list-compact]'), route.list), `${at}: the list stands beside the column in a compact card`);
+          await grip(page, at, '.dev-ws-side-divider', route.panel);
+          // Messages, at the same width: its list beside its chat, and its own grip.
+          await page.evaluate(() => { location.hash = '#messages'; });
+          await page.waitForSelector('#messages-screen:not(.hidden) .messages-layout[data-messages-card][data-messages-room="compact"] .messages-list-divider', { state: 'attached', timeout: 20_000 });
+          await page.waitForTimeout(600);
+          await grip(page, `${shape.name}, Messages`, '#messages-screen .messages-list-divider', '#messages-screen .messages-list-pane');
           continue;
         }
 
