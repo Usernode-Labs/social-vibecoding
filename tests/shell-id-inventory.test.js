@@ -554,6 +554,9 @@ const ADDED_IDS = {
   'staging-live-pill': 'The Live mark after the app\'s name in the shell header while a change preview stands in the side panel beside the running app.',
   // ── #6510: Reduce motion, Settings > Accessibility ─────────────────
   'settings-reduce-motion': 'The Reduce motion switch in Settings > Accessibility (features/settings/sections/accessibility.tsx): writes data-motion="reduce" on <html> through the head module (window.Display). Ships off in the prerender and reads the stored setting in an effect, like #settings-high-contrast beside it.',
+  // ── #6510: Easier-to-read font, Settings > Accessibility ───────────
+  'settings-reading-font': 'The Easier-to-read font switch in Settings > Accessibility (features/settings/sections/accessibility.tsx): writes data-reading-font="easy" on <html> through the head module (window.Display), which one block of app.css draws in Atkinson Hyperlegible Next. Ships off in the prerender and reads the stored setting in an effect, like #settings-high-contrast beside it.',
+  'settings-reading-font-note': 'The sentence under the Easier-to-read font switch, named by the switch\'s aria-describedby (#6510).',
   // ── Card preview loops: Settings > Accessibility ───────────────────
   'settings-card-previews': 'The Play previews switch in Settings > Accessibility (features/settings/sections/accessibility.tsx): whether project cards play their short, silent preview loops (lib/card-previews.ts). Ships off in the prerender and reads the device setting in an effect, like #settings-high-contrast beside it.',
   'settings-high-contrast-note': 'The sentence under the High contrast switch (features/settings/sections/accessibility.tsx), named by the switch\'s aria-describedby so a screen reader reads it with the switch (#6510).',

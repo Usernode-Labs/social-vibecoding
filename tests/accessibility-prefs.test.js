@@ -308,7 +308,7 @@ test('Accessibility is a one-part page in Preferences, right after Appearance', 
   assert.equal(message('settings:nav.part.accessibility'), 'Accessibility');
   assert.match(settings, /accessibility: 'settings:nav\.keywords\.accessibility',/);
   assert.equal(message('settings:nav.keywords.accessibility'),
-    'text size font bigger larger zoom read contrast high normal accessible vision motion animation reduce');
+    'text size font bigger larger zoom read contrast high normal accessible vision motion animation reduce dyslexia legible typeface letters spacing');
 });
 
 // ── The catalog ──────────────────────────────────────────────────────────
@@ -339,6 +339,7 @@ test('each switch is read with the sentence under it', () => {
   const seen = new Set();
   for (const [id, key] of [
     ['settings-high-contrast', 'contrast'],
+    ['settings-reading-font', 'readingFont'],
     ['settings-reduce-motion', 'motion'],
     ['settings-card-previews', 'previews'],
   ]) {
@@ -401,6 +402,126 @@ test('the Preview reads every setting it describes and follows each change', () 
     assert.ok(message(`settings:accessibility.preview.${id}`), `preview.${id} resolves`);
   }
   assert.equal(message('settings:accessibility.preview.summary.size'), 'Text size: {{percent}}%.');
+});
+
+// ── The easier-to-read font (#6510) ──────────────────────────────────────
+
+function runDisplayModule(stored = {}) {
+  const head = headSrc();
+  const start = head.indexOf('window.Display = (function');
+  const end = head.indexOf('}());', start) + '}());'.length;
+  const attrs = new Map();
+  const store = new Map(Object.entries(stored));
+  const listeners = {};
+  const window = {
+    localStorage: {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: (k) => store.delete(k),
+    },
+    matchMedia: () => ({ matches: false }),
+    addEventListener: (type, fn) => { listeners[type] = fn; },
+  };
+  const document = {
+    documentElement: {
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      removeAttribute: (k) => attrs.delete(k),
+      getAttribute: (k) => (attrs.has(k) ? attrs.get(k) : null),
+    },
+  };
+  require('node:vm').runInNewContext(head.slice(start, end), { window, document });
+  return { Display: window.Display, attrs, store, listeners };
+}
+
+test('the head module keeps the easier-to-read font as it keeps text size', () => {
+  const off = runDisplayModule();
+  assert.equal(off.Display.getReadingFont(), false, 'off by default');
+  assert.equal(off.attrs.has('data-reading-font'), false, 'no attribute by default');
+
+  const on = runDisplayModule({ 'homeroom:reading-font': 'easy' });
+  assert.equal(on.attrs.get('data-reading-font'), 'easy', 'a stored choice lands on <html> as the module loads');
+  let told = 0;
+  on.Display.onChange(() => { told += 1; });
+  on.Display.setReadingFont(false);
+  assert.equal(on.store.has('homeroom:reading-font'), false, 'off removes the key');
+  assert.equal(on.attrs.has('data-reading-font'), false);
+  on.Display.setReadingFont(true);
+  assert.equal(on.store.get('homeroom:reading-font'), 'easy');
+  assert.equal(on.attrs.get('data-reading-font'), 'easy');
+  assert.equal(told, 2, 'the pane and the Preview are told of each change');
+
+  // An unknown stored value is off, and another tab's change applies here.
+  const other = runDisplayModule({ 'homeroom:reading-font': 'yes' });
+  assert.equal(other.attrs.has('data-reading-font'), false);
+  other.store.set('homeroom:reading-font', 'easy');
+  other.listeners.storage({ key: 'homeroom:reading-font' });
+  assert.equal(other.attrs.get('data-reading-font'), 'easy');
+});
+
+test('Accessibility has an Easier-to-read font switch, shown in the Preview', () => {
+  const src = sectionSrc();
+  assert.match(src, /window\.Display\?\.getReadingFont\?\.\(\)/);
+  assert.match(src, /window\.Display\?\.setReadingFont\?\.\(next\)/);
+  const html = renderComponent(
+    'frontend/src/features/settings/sections/accessibility.tsx',
+    'AccessibilitySection',
+  );
+  const sw = html.match(/<input[^>]*id="settings-reading-font"[^>]*>/);
+  assert.ok(sw, 'the switch renders');
+  assert.doesNotMatch(sw[0], /\schecked\b/, 'off in the prerender: storage is read in an effect');
+  assert.ok(html.includes(message('settings:accessibility.readingFont.label')));
+  assert.ok(html.indexOf('settings-high-contrast') < html.indexOf('settings-reading-font')
+    && html.indexOf('settings-reading-font') < html.indexOf('settings-reduce-motion'),
+  'between High contrast and Reduce motion');
+  const preview = src.slice(src.indexOf('function PreviewCard'), src.indexOf('function HighContrastRow'));
+  assert.ok(preview.includes('getReadingFont'), 'the Preview reads it');
+  assert.ok(preview.includes("'settings:accessibility.preview.summary.fontEasy'"), 'and says so in words');
+  assert.equal(message('settings:accessibility.preview.summary.fontEasy'), 'The easier-to-read font is on.');
+});
+
+test('one block of app.css draws the font, and nobody else pays for it', () => {
+  const css = cssSrc();
+  const ON = 'html[data-reading-font="easy"]';
+  // One variable for the face, two for the spacing, set only under the attribute.
+  const vars = css.slice(css.indexOf(`${ON} {`), css.indexOf('}', css.indexOf(`${ON} {`)));
+  assert.match(vars, /--reading-font:\s*'Atkinson Hyperlegible Next',/);
+  assert.match(vars, /--reading-letter:\s*0\.02em;/);
+  assert.match(vars, /--reading-word:\s*0\.08em;/);
+  assert.ok(css.includes('font-family: var(--reading-font) !important;'));
+  assert.ok(css.includes('letter-spacing: var(--reading-letter);'));
+  assert.ok(css.includes('word-spacing: var(--reading-word);'));
+  // Code keeps its own face.
+  assert.ok(css.includes(`${ON} body :not(:is(code, pre, kbd, samp, .font-mono), :is(code, pre, kbd, samp, .font-mono) *) {`));
+  // Every rule that names the face or its variable sits under the attribute,
+  // so a browser with the switch off never fetches the file.
+  const postcss = require('postcss');
+  let named = 0;
+  // (app.css has one stray closing brace, which browsers skip and postcss
+  // refuses; parse around it, as tests/reduce-motion-setting.test.js does.)
+  postcss.parse(css.replace('#f87171; } }', '#f87171; }')).walkDecls((decl) => {
+    if (!/Atkinson|--reading-(font|letter|word)/.test(`${decl.prop} ${decl.value}`)) return;
+    const rule = decl.parent;
+    if (rule.type === 'atrule' && rule.name === 'font-face') return;
+    named += 1;
+    for (const sel of rule.selectors) {
+      assert.ok(sel.startsWith(ON), `"${sel}" is under the attribute`);
+    }
+  });
+  assert.ok(named >= 6);
+  // The files are ours, never preloaded, and travel with their licence.
+  const dir = path.join(ROOT, 'public', 'fonts', 'atkinson-hyperlegible-next');
+  const faces = css.match(/@font-face\s*\{\s*font-family:\s*'Atkinson Hyperlegible Next';[\s\S]*?\}/g) || [];
+  assert.equal(faces.length, 2, 'the two Latin subsets');
+  for (const face of faces) {
+    const file = (face.match(/url\('\/fonts\/atkinson-hyperlegible-next\/([^']+\.woff2)'\) format\('woff2'\)/) || [])[1];
+    assert.ok(file, 'an absolute, same-origin address');
+    assert.ok(fs.existsSync(path.join(dir, file)), `${file} is committed`);
+    assert.match(face, /font-display:\s*swap;/);
+    assert.match(face, /unicode-range:/);
+    assert.ok(fs.readFileSync(path.join(dir, 'README.md'), 'utf8').includes(`\`${file}\``), 'with its provenance');
+  }
+  assert.match(fs.readFileSync(path.join(dir, 'LICENSE.txt'), 'utf8'), /SIL Open Font License, Version 1\.1/);
+  assert.doesNotMatch(headSrc(), /atkinson/i, 'the head neither preloads nor names it');
 });
 
 // ── The other Settings switches with a sentence under them (#7369) ───────
