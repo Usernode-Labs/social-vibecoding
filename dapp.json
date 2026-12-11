@@ -1547,9 +1547,9 @@
       "expectText": "View PR on GitHub"
     },
     {
-      "name": "A dev chat's old address, dev/sessions/<id>, opens that change in its project's Workshop, in the panel beside the list (dev chats retired, 15 Nov 2026; an item's own page retired, 11 Dec 2026)",
-      "path": "/?demo=1#app/usernode-2d5619/dev/sessions/990002",
-      "expectSelector": "body:has(#messages-screen.hidden):has(#app-view:not(.hidden) #dev-workshop) .dev-ws-side[data-ws-side] #dev-topic-thread [data-change-root=\"990002\"] [data-change-title=\"990002\"]",
+      "name": "A dev chat's old address, dev/sessions/<id>, opens that change's page (dev chats retired, 15 Nov 2026)",
+      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/sessions/990002",
+      "expectSelector": "body:has(#messages-screen.hidden) #app-view:not(.hidden) #dev-topic-thread [data-change-root=\"990002\"] [data-change-title=\"990002\"]",
       "expectText": "[Mock] Paused shared session with a preview"
     },
     {
