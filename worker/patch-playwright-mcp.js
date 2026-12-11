@@ -161,8 +161,8 @@ const STILL_OPTION = '          animations: process.env.SHOTS_SCREENSHOT_SETTLE 
 const CAPTURE = '        const data = target ? await target.locator.screenshot(options) : await tab2.page.screenshot(options);\n';
 
 const EDITS = [
-  ['Default is css.\')\n    });\n    screenshot = defineTabTool({',
-    `Default is css.'),\n${CLOSEUP_SCHEMA}    });\n    screenshot = defineTabTool({`],
+  ['Not supported in Firefox.")\n    });\n    screenshot = defineTabTool({',
+    `Not supported in Firefox."),\n${CLOSEUP_SCHEMA}    });\n    screenshot = defineTabTool({`],
   ['      handle: async (tab2, params2, response2) => {\n        if (params2.fullPage && params2.target)',
     `      handle: async (tab2, params2, response2) => {\n${CLOSEUP_HANDLER}        if (params2.fullPage && params2.target)`],
   ['          scale: params2.scale,\n',
@@ -175,7 +175,7 @@ const EDITS = [
     + ' : tab2.page.screenshot({ ...options, scale: "css" })), fileType);\n'],
   ['const snapshotToFile = this._includeSnapshot !== "explicit" || !!this._includeSnapshotFileName;',
     'const snapshotToFile = !!this._includeSnapshotFileName;'],
-  ['        if (template.suggestedFilename)\n          fileName = await this.resolveClientFilename(template.suggestedFilename);\n'
+  ['        if (template.suggestedFilename && (import_path52.default.isAbsolute(template.suggestedFilename) || isSuitableOutputDirectory(this._context.options, this._clientWorkspace)))\n          fileName = await this.resolveClientFilename(template.suggestedFilename);\n'
     + '        else\n          fileName = await this._context.outputFile(template, { origin: "llm" });\n',
   '        fileName = await this._context.outputFile(template, { origin: "llm" });\n'],
 ];

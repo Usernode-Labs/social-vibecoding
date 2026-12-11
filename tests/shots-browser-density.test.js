@@ -19,11 +19,11 @@ const { patchSource, EDITS } = require('../worker/patch-playwright-mcp');
 const { pngWidth } = require('../worker/verify-shots-browser-mcp');
 
 const root = path.join(__dirname, '..');
-// From @playwright/mcp 0.0.85's playwright-core 1.66.0-alpha-2026-11-09,
+// From @playwright/mcp 0.0.87's playwright-core 1.66.0-alpha-2026-12-10,
 // lib/coreBundle.js (Apache-2.0, Microsoft Corporation): where an answer's
 // files are saved, the three lines of the answer renderer that decide where
 // an action's snapshot goes, then the whole browser_take_screenshot tool.
-const HANDLE = fs.readFileSync(path.join(__dirname, 'fixtures', 'playwright-mcp-0.0.85-screenshot.txt'), 'utf8');
+const HANDLE = fs.readFileSync(path.join(__dirname, 'fixtures', 'playwright-mcp-0.0.87-screenshot.txt'), 'utf8');
 // The tool on its own is a whole piece of the bundle that parses.
 const toolOf = (text) => text.slice(text.indexOf('// packages/playwright-core/src/tools/backend/screenshot.ts'));
 const handlerOf = (text) => text.slice(text.indexOf('handle: async (tab2, params2, response2) => {'));
@@ -63,7 +63,7 @@ test('an action answers with the page snapshot, unless a snapshot is saved to a 
 // the app checkout its commit step would ship, and for a shots browser not
 // the directory the shots bridge reads.
 test('a file saved under a given name goes into the output directory, as an unnamed one does', () => {
-  assert.match(HANDLE, /if \(template\.suggestedFilename\)\n {10}fileName = await this\.resolveClientFilename/);
+  assert.match(HANDLE, /if \(template\.suggestedFilename && \([^\n]*\)\n {10}fileName = await this\.resolveClientFilename/);
   const patched = patchSource(HANDLE);
   const resolver = patched.slice(patched.indexOf('async resolveClientOutputFile('), patched.indexOf('async resolveClientFilename('));
   assert.match(resolver, /let fileName;\n {8}fileName = await this\._context\.outputFile\(template, \{ origin: "llm" \}\);/);

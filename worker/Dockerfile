@@ -191,10 +191,11 @@ COPY --from=esbuild-build /out/esbuild /usr/local/bin/esbuild
 # node switch below). The browser launches LAZILY — only when the agent
 # actually calls a browser tool — so turns that never reach for it pay
 # no runtime cost; scout/sync never wire the MCP server at all.
-# The Chromium is Playwright's own build (Chrome for Testing), which the image
-# audit cannot see as a distro package; scripts/security-*.js read its version
-# off the image and report the Chromium advisories that apply to it.
-ARG PLAYWRIGHT_MCP_VERSION=0.0.86
+# The Chromium is Playwright's own build (Chrome for Testing 160.0.8195.19,
+# from the MCP's bundled playwright-core), which the image audit cannot see as
+# a distro package; scripts/security-*.js read its version off the image and
+# report the Chromium advisories that apply to it.
+ARG PLAYWRIGHT_MCP_VERSION=0.0.87
 ENV PLAYWRIGHT_BROWSERS_PATH=/home/node/.cache/ms-playwright
 RUN npm install -g @playwright/mcp@${PLAYWRIGHT_MCP_VERSION} \
   && cd /usr/local/lib/node_modules/@playwright/mcp \
