@@ -4072,6 +4072,35 @@ const App = {
     }
   },
 
+  // STAGE 2 OF ONE THREAD HOST: an open thread keeps the project it opened in
+  // (AppView._topicProject). While AppView holds that project, its record IS
+  // AppView.appData and the news below patches it as always; while AppView
+  // holds another, the thread's own record is a separate copy, which this
+  // returns for news about it (null otherwise).
+  _threadProjectRecord(slug) {
+    if (typeof AppView === 'undefined' || !slug || !AppView._devTopic) return null;
+    const own = AppView._topicProject;
+    const rec = own && own.slug === slug && own.data && typeof own.data === 'object' ? own.data : null;
+    return rec && rec !== AppView.appData && rec.slug === slug ? rec : null;
+  },
+  // Whether a thread's own page (the "topic" sub-view) is showing a thread of
+  // another project than `slug`'s: news about `slug` does not re-read it.
+  _threadPageIsOthers(slug) {
+    if (typeof AppView === 'undefined' || !AppView._devTopic || App.currentSubTab !== 'topic') return false;
+    const own = typeof AppView._topicApp === 'function' ? AppView._topicApp().loadedSlug : null;
+    return !!own && own !== slug;
+  },
+  // App news for an open thread's own project while AppView holds another:
+  // patch the thread's record and, when it moves who may vote (a lock, the
+  // approval rule), re-read the thread through the live burst
+  // (AppView.refreshShownTopic), never the board.
+  _appNewsForThread(data, patch, reread) {
+    const rec = App._threadProjectRecord(data && data.appSlug);
+    if (!rec) return false;
+    for (const [k, v] of Object.entries(patch || {})) if (v !== undefined) rec[k] = v;
+    if (reread) App._liveRefresh('app', null, { appSlug: data.appSlug, dev: false });
+    return true;
+  },
   handleAppUpdate(data) {
     if (data.action === 'renamed' || data.action === 'icon_changed' || data.action === 'illustration_changed') {
       // An app's FACE changed: its name (a vote, or a deploy's dapp.json
@@ -4094,9 +4123,11 @@ const App = {
       }
       if (App.currentApp === data.appSlug
           && App.currentTab === 'dev'
-          && typeof AppView !== 'undefined' && AppView.refreshDevData) {
+          && typeof AppView !== 'undefined' && AppView.refreshDevData
+          && !App._threadPageIsOthers(data.appSlug)) {
         AppView.refreshDevData('lock');
       }
+      App._appNewsForThread(data, { locked: data.locked }, true);
     } else if (data.action === 'visibility_changed') {
       // Visibility flipped (a merged visibility PR's deploy-time
       // reconcile — see services/app-manifest.js). Reload the home grid
@@ -4113,6 +4144,7 @@ const App = {
         AppView.appData.collab_visibility = data.collabVisibility;
         AppView.appData.view_visibility = data.viewVisibility;
       }
+      App._appNewsForThread(data, { collab_visibility: data.collabVisibility, view_visibility: data.viewVisibility }, false);
     } else if (data.action === 'governance_changed') {
       // Proposal-approval settings applied (a merged governance PR's
       // deploy-time reconcile — issue #646). Patch the open app's
@@ -4134,10 +4166,11 @@ const App = {
           // the merge may have auto-seeded the creator — refetch.
           if (AppView.loadApprovers) AppView.loadApprovers();
         }
-        if (App.currentTab === 'dev' && AppView.refreshDevData) {
+        if (App.currentTab === 'dev' && AppView.refreshDevData && !App._threadPageIsOthers(data.appSlug)) {
           AppView.refreshDevData('governance');
         }
       }
+      App._appNewsForThread(data, { approver_policy: data.approverPolicy, approvals_required: data.approvalsRequired }, true);
     } else if (data.action === 'admins_changed') {
       // Per-app admin roster applied (a merged admins PR's deploy-time
       // reconcile — issue #788, or a hand-edited dapp.json). Patch the
@@ -4227,6 +4260,9 @@ const App = {
         // app on screen), every request number it named, and whether any of
         // its events named no session and no request (a close vote, say).
         slugs: new Set(), numbers: new Set(), unnamed: false,
+        // Stage 2 of one thread host: whether any event left its app unsaid
+        // (a checks verdict), so the burst may be about any project's thread.
+        anyApp: false,
         unscoped: false, merged: false, home: false, dev: false, resolve: null,
       };
       b.promise = new Promise((resolve) => { b.resolve = resolve; });
@@ -4236,6 +4272,7 @@ const App = {
     const ids = sessionIds == null ? [] : [].concat(sessionIds);
     const forThisApp = opts.appSlug == null || opts.appSlug === App.currentApp;
     if (opts.appSlug) b.slugs.add(opts.appSlug);
+    else b.anyApp = true;
     if (opts.issueNumber != null) {
       const number = Number(opts.issueNumber);
       if (Number.isFinite(number)) b.numbers.add(number);
@@ -4274,6 +4311,7 @@ const App = {
       try {
         out = AppView.refreshDevData(kind, {
           kinds: b.kinds, ids: b.unscoped ? null : b.ids, merged: b.merged,
+          slugs: b.anyApp ? null : b.slugs,
         });
       } catch { out = undefined; }
     }
@@ -6706,14 +6744,23 @@ const App = {
     if (!patch || !patch.slug) return;
     const view = typeof AppView !== 'undefined' ? AppView : null;
     const rec = view && view.appData && view.appData.slug === patch.slug ? view.appData : null;
-    if (rec) {
+    const recs = rec ? [rec] : [];
+    // Stage 2 of one thread host: the record an open thread keeps of its own
+    // project while AppView holds another (App._threadProjectRecord) takes
+    // the same face, its name included (AppView's takes it in applyRename).
+    const own = App._threadProjectRecord(patch.slug);
+    if (own) {
+      recs.push(own);
+      if (patch.name) own.name = patch.name;
+    }
+    for (const face of recs) {
       if (patch.iconUrl !== undefined) {
-        rec.icon_url = patch.iconUrl || null;
-        if ('icon_image_id' in rec) rec.icon_image_id = App._appIconIdOf(patch.iconUrl);
+        face.icon_url = patch.iconUrl || null;
+        if ('icon_image_id' in face) face.icon_image_id = App._appIconIdOf(patch.iconUrl);
       }
-      if (patch.iconEmoji !== undefined) rec.icon_emoji = patch.iconEmoji || null;
-      if (patch.iconColor !== undefined) rec.icon_color = patch.iconColor || null;
-      if (patch.featuredIllustration !== undefined) rec.featured_illustration = patch.featuredIllustration || null;
+      if (patch.iconEmoji !== undefined) face.icon_emoji = patch.iconEmoji || null;
+      if (patch.iconColor !== undefined) face.icon_color = patch.iconColor || null;
+      if (patch.featuredIllustration !== undefined) face.featured_illustration = patch.featuredIllustration || null;
     }
     const running = App._runningApp;
     if (running && running.slug === patch.slug) {

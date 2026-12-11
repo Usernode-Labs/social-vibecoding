@@ -3075,9 +3075,10 @@ const PLAN_GO_WORDS = new Set([
 // Papote #3 (18 Oct 2026): "@Homeroom bot build it" on the request is the
 // same go word as "build it": the bot's mentions in front of it come off
 // first, its handle or its display name (with the zero-width character the
-// composer writes after the @: homeroom-bot-holds.js mentionPattern).
+// composer writes after the @: homeroom-bot-holds.js mentionPattern, whose
+// edge it shares: a hyphen or a dot after the name ends it).
 const LEADING_MENTIONS_RE = new RegExp(
-  `^\\s*(?:@[\\u200b\\u200c\\u200d\\u2060]?(?:${BOT_USERNAME}|homeroombot|homeroom bot)(?![a-z0-9_-])[\\s,:;.!-]*)+`, 'i',
+  `^\\s*(?:@[\\u200b\\u200c\\u200d\\u2060]?(?:${BOT_USERNAME}|homeroombot|homeroom bot)(?![a-z0-9_])[\\s,:;.!-]*)+`, 'i',
 );
 
 /** Pure (#4488): whether words written under a plan say to go ahead (PLAN_GO_WORDS). */

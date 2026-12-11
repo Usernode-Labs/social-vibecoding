@@ -23,6 +23,7 @@ const packs = require('../../scripts/language-packs');
 const languageCache = require('./language-cache');
 const log = require('./logger');
 const { matchTag } = require('./admin-text-translations');
+const { mentionTokens } = require('./mentions');
 
 const MODEL = 'claude-sonnet-5-5';
 const MAX_TEXTS = 2;
@@ -214,7 +215,6 @@ function parseAnswer(text) {
 const URL_RE = /https?:\/\/[^\s<>()"'\]]+/g;
 const FENCE_RE = /```[\s\S]*?```/g;
 const SPAN_RE = /`[^`\n]+`/g;
-const MENTION_RE = /(?<![\w@])@[A-Za-z0-9_.-]+/g;
 const REF_RE = /\b(?:PR)?#\d+\b/g;
 
 const sorted = (list) => list.slice().sort();
@@ -234,7 +234,9 @@ function tokens(text) {
     fences,
     spans,
     urls: rest.match(URL_RE) || [],
-    mentions: rest.match(MENTION_RE) || [],
+    // Every @name as services/mentions.js reads one: punctuation after it is
+    // the sentence's, so a translation may move a full stop past "@ada".
+    mentions: mentionTokens(rest).map((token) => `@${token.name}`),
     refs: rest.match(REF_RE) || [],
   };
 }

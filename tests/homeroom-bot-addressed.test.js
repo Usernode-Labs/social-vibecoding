@@ -121,7 +121,7 @@ test('on the GitHub issue, a mention of the bot or its login speaks, and its own
 });
 
 test('the same text the holds module matches a mention with, both places build it', () => {
-  assert.equal(holds.mentionPattern(), "(^|[^a-z0-9_])@(homeroom_bot|homeroombot|[\u200b\u200c\u200d\u2060]?homeroom bot)([^a-z0-9_-]|$)");
+  assert.equal(holds.mentionPattern(), "(^|[^a-z0-9_])@(homeroom_bot|homeroombot|[\u200b\u200c\u200d\u2060]?homeroom bot)([^a-z0-9_]|$)");
   const src = read('src/services/homeroom-bot-holds.js');
   assert.match(src, /AND m\.content ~\* \$3/);
   assert.match(src, /\[appId, numbers, mentionPattern\(\), windowHours\]/, 'recentMentions uses it');

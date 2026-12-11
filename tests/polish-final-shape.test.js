@@ -113,7 +113,9 @@ test('#12: a request page drawn from the board\'s older row holds its track card
   // own single-item read frees it when that read lands.
   const open = view.slice(view.indexOf('    const paint = (fresh) => {'));
   assert.ok(open.length > 0, 'openTopic marks a paint from the lists');
-  assert.match(open, /if \(AppView\._boardListsCurrent\(\) && AppView\._findTopicItem\(\)\) paint\(false\);/,
+  // 11 Dec 2026: when the board's lists are the thread's own project's
+  // (one thread host, stage 2; tests/thread-project-live.test.js).
+  assert.match(open, /if \(AppView\._boardListsHold\(AppView\._topicApp\(\)\.loadedSlug\) && AppView\._findTopicItem\(\)\) paint\(false\);/,
     'a row the board read before paints without its own read');
   assert.match(open.slice(0, 1600), /if \(shown\) shown\.rowFresh = !!fresh;/,
     'the paint says whether its row was read for this page');

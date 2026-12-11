@@ -115,7 +115,10 @@ test('B9: the card, and no chip for the room', () => {
   const sources = read('frontend/src/features/group-chat/chat-sources.ts');
   assert.match(sources, /export const BOT_NAME = 'Homeroom bot';/);
   assert.match(sources, /username: BOT_HANDLE, insert: BOT_NAME,/);
-  assert.match(gc, /@\(\[A-Za-z0-9_\]\{1,32\}\(\?:\(\?<=homeroom\) bot\\b\)\?\)/, '"@Homeroom bot" is one mention');
+  // "@Homeroom bot" is one mention, by the one grammar group-chat.js reads
+  // (frontend/src/lib/mentions.ts; tests/mention-grammar.test.js runs it).
+  assert.match(read('frontend/src/lib/mentions.ts'), /\(\?:\(\?<=homeroom\) bot\(\?!\[\\\\p\{L\}\\\\p\{N\}_\]\)\)\?/, '"@Homeroom bot" is one mention');
+  assert.match(gc, /for \(const token of gcMentionTokens\(escaped\)\)/);
   assert.match(read('public/js/app.js'), /case 'bot_request_card':\s*\/\/[^\n]*\n[^\n]*\n\s*window\.GroupChat\?\.applyBotRequestCard\?\.\(data\);/);
 });
 
