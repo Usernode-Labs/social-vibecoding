@@ -62,12 +62,12 @@ import {
 import { StateTag } from '@/components/ui/state-tag';
 
 import { RichMessage, useMessages } from '../../lib/i18n/react';
-import { groupRows, holdOrder, openRows, type AiApp, type AiThread, type WorkRow } from './model';
+import { groupRows, mergeHeld, openRows, type AiApp, type AiThread, type WorkRow } from './model';
 import { ThreadDoneMenu } from '../messages/private-thread-done';
 import { reload as reloadTab } from '../../lib/tab-build';
 import { Marked, followFound } from './found';
 import { BAND_FIRST, DONE_STEP, newestFirst, useAiLines, type AiLines, type FoundLine, type Line } from './lines';
-import { lineBefore, newCount, newFirst, type LastVisit } from './visit';
+import { lineBefore, newCount, type LastVisit } from './visit';
 import { usePhone } from './phone';
 import { ProjectPicker } from './project-picker';
 import { SettingsPencil } from '../dev-board/settings-pencil';
@@ -476,10 +476,11 @@ export function BandRows({ lines, first, since = '', lift = true, more = null, o
   more?: BandMore | null;
 }): ReactNode {
   const t = useMessages('messages');
-  // The rows in sight when Show more was pressed, by key: open while kept.
-  const [kept, setKept] = useState<string[] | null>(null);
+  // The rows in sight when Show more was pressed, by key, and every row the
+  // group had then (an arrival since goes to its place: openRows): open while kept.
+  const [kept, setKept] = useState<{ top: string[]; known: string[] } | null>(null);
   const open = !!kept;
-  const { items, shown, hidden } = kept ? openRows(lines, kept) : groupRows(lines, first, false, lift);
+  const { items, shown, hidden } = kept ? openRows(lines, kept.top, kept.known) : groupRows(lines, first, false, lift);
   const visible = hidden ? items.slice(0, shown) : items;
   const folded = hidden ? items.slice(shown) : [];
   // Mobile polish 05: the line goes before the first seen row after the last
@@ -524,7 +525,7 @@ export function BandRows({ lines, first, since = '', lift = true, more = null, o
         <button
           type="button"
           className={MORE}
-          onClick={() => setKept(open ? null : items.slice(0, shown).map((line) => line.key))}
+          onClick={() => setKept(open ? null : { top: items.slice(0, shown).map((line) => line.key), known: items.map((line) => line.key) })}
           aria-expanded={open}
           data-ai-group-more=""
         >
@@ -548,9 +549,14 @@ export interface BandMore {
 /**
  * #6245: while the pointer is over a card or a row in it has keyboard
  * focus, keep the order it was drawn in, so a live refresh cannot slide a row
- * out from under the one being pressed. Rows that arrived meanwhile follow
- * the drawn ones; anything that left drops out at once. On release the card
- * settles into the incoming order.
+ * out from under the one being pressed. Anything that left drops out at once.
+ * On release the card settles into the incoming order.
+ *
+ * 11 Dec 2026: a row that arrived meanwhile (new, or moved in from another
+ * section) is drawn where the card's own order puts it (./model.ts
+ * mergeHeld): a new thread in Needs you is at the top, not under the rows
+ * drawn before it. The drawn rows keep their order among themselves and
+ * shift down by it, and once it is drawn it is held with them.
  *
  * 7 Dec 2026 (Evan): and while a row in it is open (`lit`, the row the panel
  * beside the list shows). Opening a row takes its dot off at once, and a
@@ -573,7 +579,12 @@ export function useHeld(lines: Line[]) {
   // Set while rendering, so the first frame of a hold already keeps the order.
   if (holding && !drawn) setDrawn(onScreen.current || lines.map((line) => line.key));
   if (!holding && drawn) setDrawn(null);
-  const held = holding && drawn ? holdOrder(lines, drawn) : lines;
+  const hold = holding && drawn ? mergeHeld(lines, drawn) : null;
+  const held = hold ? hold.rows : lines;
+  // 11 Dec 2026: a row that arrived is drawn at its place in the list's
+  // order, and from then on it is one of the drawn rows: a later refresh
+  // moves it no more than them.
+  if (hold && hold.drawn.length !== drawn!.length) setDrawn(hold.drawn);
   useEffect(() => {
     onScreen.current = held.map((line) => line.key);
   });
@@ -1149,8 +1160,9 @@ export function AiBands({
   ];
   const plane = flush ? PLANE_FLUSH : PLANE;
   // Needs you, newest first, its order held while it is being used (#6245).
-  // Mobile polish 05: what is new since your last visit before the rest.
-  const needs = useHeld(newFirst(newestFirst(needLines)));
+  // 11 Dec 2026: a new mark is a dot and reorders nothing (Mobile polish 05
+  // put what is new first; ../dev-board/list/task-model.ts orderOf).
+  const needs = useHeld(newestFirst(needLines));
 
   const { doneDrawn, doneLoading, doneCan, showDoneMore, doneMore } = useDonePaging({ history, doneLines, searching, doneOpen });
   const kindsShown = doneMore || !!historyKind;

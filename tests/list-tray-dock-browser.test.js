@@ -52,6 +52,16 @@
 // under Settings' Reduce motion (`html[data-motion="reduce"]`). Before, the
 // sheet jumped both ways and only the chevron turned.
 //
+// THE BAR IS THE OPEN TRAY'S HEAD (list-tray.tsx): open, the tray kept only
+// a 44px chevron at its top right to shut it, though the whole bar had
+// opened it. The fourth test opens the tray and requires the bar at the top
+// of the open sheet with its words in sight, still the one button (expanded,
+// named by its words), the sections' heads their names alone (their numbers
+// and tags are the bar's), the bar in place while the rows scroll under it,
+// and a press on the bar's words, not its chevron, shutting it: to half with
+// a Done thread beside the list, to the bar alone without one. Enter on the
+// bar opens and shuts it as it does shut, and Escape shuts it.
+//
 // A ZERO IS SAID ON THE BAR (list-tray.tsx): with nothing in progress, the
 // second test's bar reads "In progress 0", and no "0 new".
 //
@@ -590,6 +600,98 @@ test('the tray moves both ways between shut, half and open, never on a load, and
     }
     assert.deepEqual(still.errors, [], 'reduced motion: no page errors');
     await still.context.close();
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => http0.close(resolve));
+  }
+});
+
+// The open tray as it is drawn: where the bar is, what of it is in sight, the
+// sections' heads, and the rows' scroller.
+const READ_HEAD = () => {
+  const tray = document.querySelector('#ai-board-list .ai-tray');
+  const sheet = tray.querySelector('.ai-tray-sheet');
+  const bar = tray.querySelector('[data-ai-tray-toggle]');
+  const body = tray.querySelector('[data-ai-tray-body]');
+  const box = (el) => el.getBoundingClientRect();
+  const shown = (el) => !!el && getComputedStyle(el).display !== 'none' && box(el).width > 0;
+  const words = [...bar.querySelectorAll(':scope > .ai-tray-parts:not(.ai-tray-measure) [data-ai-tray-part]')]
+    .map((part) => [...part.children].filter(shown).map((el) => el.textContent).filter(Boolean).join(' '));
+  const heads = [...body.querySelectorAll('.board-card-head')].filter(shown).map((head) => ({
+    name: head.querySelector('.board-card-name .truncate')?.textContent || '',
+    number: shown(head.querySelector('.board-card-n')),
+    tag: shown(head.querySelector('.board-card-badge')),
+  }));
+  return {
+    state: tray.getAttribute('data-ai-tray'),
+    expanded: bar.getAttribute('aria-expanded'),
+    label: bar.getAttribute('aria-label'),
+    words,
+    barTop: Math.round(box(bar).top - box(sheet).top),
+    barAt: Math.round(box(bar).top),
+    barWide: Math.round(box(bar).width) >= Math.round(box(sheet).width) - 2,
+    heads,
+    scrolls: body.scrollHeight > body.clientHeight + 4,
+    scrollTop: body.scrollTop,
+  };
+};
+
+test('open, the bar is the tray\'s head, and pressing anywhere on it shuts the tray', async (t) => {
+  const { browser, skip } = await launch();
+  if (skip) { t.skip(skip); return; }
+  const code = bundle();
+  const http0 = server(code, { hold: 0 });
+  await new Promise((resolve) => http0.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${http0.address().port}`;
+  try {
+    // A window short enough that the open tray's rows scroll under the bar.
+    for (const [which, beside, after] of [['a Done thread beside the list', BESIDE.done, 'half'], ['New chat beside the list', null, 'shut']]) {
+      const { context, page, errors } = await visitor(browser, base, { viewport: { width: 1280, height: 640 } });
+      await page.goto(`${base}/`);
+      await page.evaluate(ARRIVE, beside ? beside.route : null);
+      await press(page);
+      const open = await page.evaluate(READ_HEAD);
+      assert.equal(open.state, 'open', `${which}: the bar opens it`);
+      assert.equal(open.expanded, 'true', `${which}: the one button says it is open`);
+      assert.equal(open.label, null, `${which}: no label over its own words`);
+      assert.ok(open.barTop >= 0 && open.barTop <= 1, `${which}: the bar is the open tray's head, at its top, inside its 1px edge (${open.barTop})`);
+      assert.ok(open.barWide, `${which}: the whole width of it, as when shut`);
+      assert.deepEqual(open.words, ['In progress 1', 'Done 6'], `${which}: its words in sight, as when shut`);
+      assert.deepEqual(open.heads.map((h) => h.name), ['In progress', 'Done'], `${which}: each section keeps its name`);
+      assert.ok(open.heads.every((h) => !h.number && !h.tag), `${which}: but not its number or tag, which the bar says just over it`);
+
+      // The rows scroll under the bar, which stays put.
+      assert.ok(open.scrolls, `${which}: the open tray's rows scroll here`);
+      await page.evaluate(() => { document.querySelector('#ai-board-list [data-ai-tray-body]').scrollTop = 120; });
+      await page.waitForTimeout(100);
+      const scrolled = await page.evaluate(READ_HEAD);
+      assert.ok(scrolled.scrollTop > 0, `${which}: the rows scrolled`);
+      assert.equal(scrolled.barAt, open.barAt, `${which}: the bar did not move`);
+      assert.ok(scrolled.barTop >= 0 && scrolled.barTop <= 1, `${which}: still the head`);
+
+      // A press on the bar's words, not its chevron, shuts it.
+      await page.click('#ai-board-list [data-ai-tray-toggle] > .ai-tray-parts:not(.ai-tray-measure) [data-ai-tray-part="done"] .ai-tray-name');
+      await page.waitForTimeout(400);
+      const shut = await page.evaluate(READ_HEAD);
+      assert.equal(shut.state, after, `${which}: pressing the bar's words shuts it, to ${after}`);
+      assert.equal(shut.expanded, 'false');
+
+      // The keyboard, as when shut: Enter opens and shuts it, Escape shuts it.
+      await page.focus('#ai-board-list [data-ai-tray-toggle]');
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(400);
+      assert.equal((await page.evaluate(READ_HEAD)).state, 'open', `${which}: Enter on the bar opens it`);
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(400);
+      assert.equal((await page.evaluate(READ_HEAD)).state, after, `${which}: Enter again shuts it`);
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(400);
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(400);
+      assert.equal((await page.evaluate(READ_HEAD)).state, after, `${which}: Escape shuts it`);
+      assert.deepEqual(errors, [], `${which}: no page errors`);
+      await context.close();
+    }
   } finally {
     await browser.close();
     await new Promise((resolve) => http0.close(resolve));

@@ -91,7 +91,10 @@ test('the tabs are the ones the bar renders', () => {
   // threads, is under Communities, which is lit there (`ai` is still what
   // the router publishes for it, and for a topic opened from it).
   assert.deepEqual(keys, ['home', 'messages', 'workshop', 'me']);
-  assert.match(bar, /const tab = \(routedTab === 'messages' && bot\) \|\| routedTab === 'ai' \? 'workshop' : routedTab;/);
+  assert.match(bar, /const routedLit = \(routedTab === 'messages' && bot\) \|\| routedTab === 'ai' \? 'workshop' : routedTab;/);
+  // …which is the tab lit once a screen is in the store; before that, the
+  // one app.js's boot step lit on the document (../src/lib/boot-chrome.ts).
+  assert.match(bar, /const fromBoot = !routed && !screen;\n\s*const tab = fromBoot && boot\.tab \? boot\.tab : routedLit;/);
   assert.match(read('frontend/src/features/messages/store.ts'),
     /bot: !!state\.route\.open && !!botId && state\.route\.conversationId === botId,/);
 });
@@ -583,8 +586,10 @@ test('the desktop rail folds by hand, and a phone can never lose its bar', () =>
   // app.css acts on inside the desktop media query and nowhere else, rather
   // than the `hidden` the router uses. A desktop window narrowed to a phone
   // gets its bar back with no store watching the viewport.
+  // (…or while the boot step's fold, which the document carries, waits for
+  // followDisplaySize: App._foldBootRail, ../src/lib/boot-chrome.ts.)
   assert.match(read('frontend/src/features/nav/tab-bar.tsx'),
-    /useClassToggle\(barRef, 'platform-tabs-folded', !railOpen\);/);
+    /useClassToggle\(barRef, 'platform-tabs-folded', !railOpen \|\| \(boot\.folded && !followed\)\);/);
   const folded = css.indexOf('.platform-tabs.platform-tabs-folded:not(.platform-tabs-peek)');
   assert.ok(folded > 0, 'a folded rail is not drawn');
   assert.ok(css.lastIndexOf('@media (min-width: 768px) {', folded) > 0);

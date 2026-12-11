@@ -96,8 +96,10 @@ test('the list as wired: a visit per project while it is on screen, the tab\'s m
   const ws = read('frontend/src/features/dev-board/workshop/workshop.tsx');
   assert.match(ws, /<BoardList\s+slug=\{slug \|\| ''\}[\s\S]*?shown=\{listOnScreen\}/, 'the list is on screen while the project\'s page is');
   assert.match(ws, /const listOnScreen = pageShown && screen === 'app-view';/, 'and leaves when the person goes to another screen');
-  // Every band: new first, the tab's line, its count.
-  for (const band of ['needsMarked', 'othersMarked', 'movingMarked']) assert.match(list, new RegExp(`const ${band} = newFirst\\(`));
+  // Every band: its marks, the tab's line, its count. In progress puts what is new first; 11 Dec 2026:
+  // Needs you and Waiting on someone no longer do (a mark is a dot: task-model.ts orderOf).
+  assert.match(list, /const movingMarked = newFirst\(/);
+  for (const band of ['needsMarked', 'othersMarked']) assert.doesNotMatch(list, new RegExp(`const ${band} = newFirst\\(`));
   // The cards: their line and tags are the shared cards' (1 Dec 2026, one
   // task list, task-cards.tsx), and Done's runs through its weeks. (The old
   // Workshop's four bands went on 9 Dec 2026.)

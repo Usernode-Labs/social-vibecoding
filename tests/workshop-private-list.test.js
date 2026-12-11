@@ -130,7 +130,9 @@ test('only an admin\'s page asks for them, and no rows draw no section', () => {
   assert.match(card, /return \{ \.\.\.list, shown: admin \? privateMatches\(requests, q, filtered\) : \[\] \};/);
   // The list draws the section only with rows in it.
   const list = read('frontend/src/features/dev-board/list/board-list.tsx');
-  assert.match(list, /const priv = useListPrivateRequests\(slug, filters\.q \|\| '', filters\.count > 0\);/, 'the search narrows them; a filter leaves none; Yours is not read');
+  // 11 Dec 2026: the List shows no filter of its own, so a Board filter leaves
+  // the private requests alone there too.
+  assert.match(list, /const priv = useListPrivateRequests\(slug, filters\.q \|\| '', filters\.listView \? false : filters\.count > 0\);/, 'the search narrows them; a filter leaves none; Yours is not read');
   assert.match(list, /after=\{priv\.shown\.length \? \(\n\s*<PrivateCard slug=\{slug\} requests=\{priv\.shown\} canWrite=\{priv\.canWrite\} narrowed=\{!!q\} onClosed=\{priv\.drop\} \/>\n\s*\) : null\}/);
   assert.match(list, /&& !found\.foundLines\.length && !priv\.shown\.length;/, 'a search that finds only a private request is not "no matches"');
   // A row opens the Workshop page's own RequestDetail in place: no page, no thread.

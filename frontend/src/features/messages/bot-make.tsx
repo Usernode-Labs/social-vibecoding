@@ -1,10 +1,11 @@
-import { type ReactNode, useEffect, useId, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { Button } from '@/components/ui/button';
 import { XIcon } from '@/components/ui/icons';
 
 import { useMessages } from '../../lib/i18n/react';
+import { useModalFocus } from '../../lib/modal-focus';
 import { radioGroupKeys } from '../../lib/radio-group';
 import { t as translate } from '../../lib/i18n/runtime';
 import { deviceTimeZone, postCreateApp } from '../dialogs/post-create-app';
@@ -89,6 +90,10 @@ export function MakeSheet({ project, onClose, onMade }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const titleId = useId();
+  // #6510: focus comes in when it opens, Tab stays in it, and closing gives
+  // focus back to the button that opened it.
+  const panel = useRef<HTMLDivElement | null>(null);
+  useModalFocus(true, panel);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape' && !busy) onClose(); };
     document.addEventListener('keydown', onKey);
@@ -113,6 +118,7 @@ export function MakeSheet({ project, onClose, onMade }: {
     <div className="fixed inset-0 z-[9001]" data-bot-make-sheet="">
       <div aria-hidden="true" onClick={busy ? undefined : onClose} className="absolute inset-0 touch-none bg-black/40" />
       <div
+        ref={panel}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
