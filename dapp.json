@@ -1547,9 +1547,9 @@
       "expectText": "View PR on GitHub"
     },
     {
-      "name": "A dev chat's old address, dev/sessions/<id>, opens that change's page (dev chats retired, 15 Nov 2026)",
+      "name": "A dev chat's old address, dev/sessions/<id>, opens that change in its project's Workshop, in the panel beside the list (dev chats retired, 15 Nov 2026; an item's own page retired, 11 Dec 2026)",
       "path": "/?demo=1#app/usernode-2d5619/dev/sessions/990002",
-      "expectSelector": "body:has(#messages-screen.hidden) #app-view:not(.hidden) #dev-topic-thread [data-change-root=\"990002\"] [data-change-title=\"990002\"]",
+      "expectSelector": "body:has(#messages-screen.hidden):has(#app-view:not(.hidden) #dev-workshop) .dev-ws-side[data-ws-side] #dev-topic-thread [data-change-root=\"990002\"] [data-change-title=\"990002\"]",
       "expectText": "[Mock] Paused shared session with a preview"
     },
     {
@@ -4564,10 +4564,10 @@
       "expectText": "Fix it"
     },
     {
-      "name": "Homeroom bot opened from a project's Your work is narrowed to that project: the project filter names it (#workshop?project=<slug>, the address the product writes)",
+      "name": "A project's Your work link (#workshop?project=<slug>, the address the product writes) opens that project's Workshop on Yours only (11 Dec 2026)",
       "path": "/?demo=1#workshop?project=staging-demo-your-app",
-      "expectSelector": "#ai-screen [data-ai-sheet=head] button[data-ai-project-more][data-ai-picked=\"staging-demo-your-app\"]",
-      "expectText": "Staging demo app"
+      "expectSelector": "body:has(#ai-screen.hidden):has(#app-view:not(.hidden) .dev-ws[data-ws-slug=\"staging-demo-your-app\"]) #app-view:not(.hidden) #dev-workshop button[data-quick-filter=\"yours\"][aria-pressed=\"true\"]",
+      "expectText": "Yours only"
     },
     {
       "name": "#homeroom-bot/new is Homeroom bot's plus pressed for you: a new thread already set to who works on it, here your own Claude Code, whose send opens Claude Code instead of messaging the bot",
