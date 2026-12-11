@@ -612,13 +612,16 @@ test('a question in the DM draws its answers, the default marked, and says an an
   assert.match(offered, /<span>File it<\/span><\/button>/);
   assert.match(offered, /<span>Not now<\/span>/);
   assert.doesNotMatch(offered, /suggested|Write my own|public discussion/);
-  // #3770: File it is the act, filled in the accent, and Not now the neutral
+  // #3770: File it is the act, filled in the sun, and Not now the neutral
   // fill beside it. Not `.messages-bot-other`, which reads as a Something else.
   assert.match(offered, /<button type="button" class="messages-bot-primary" data-bot-answer="default"><span>File it<\/span><\/button><button type="button" class="messages-bot-secondary" data-bot-answer="other"><span>Not now<\/span><\/button><\/div>/);
   assert.match(html, /<button type="button" data-bot-answer="default"><span>Newest first<\/span>/);
   assert.doesNotMatch(html, /messages-bot-primary|messages-bot-secondary/, 'a question\'s answers keep one look: none of them is the act');
   const css = read('public/css/app.css');
-  assert.match(css, /\.messages-bot-answers \.messages-bot-primary \{ color: var\(--accent-ink\); background: var\(--accent\); \}/);
+  // #7673: the act is the platform's main action, the sun with dark ink and
+  // the sticker edge.
+  assert.match(css, /\.messages-bot-answers \.messages-bot-primary \{ color: #121a0e; background: var\(--one-sun\); box-shadow: var\(--one-edge-sun\); \}/);
+  assert.match(css, /\.messages-bot-answers \.messages-bot-primary:hover \{ filter: none; background: var\(--one-sun-hover\); \}/);
   assert.match(css, /\.messages-bot-answers \.messages-bot-other,\s*\.messages-bot-answers \.messages-bot-secondary \{\s*color: var\(--text-secondary\);\s*background: var\(--dc-raised\);/);
   // 14 Nov 2026: the declared check that found this pair in Main Chat
   // (homeroom-bot-dm-question) went with Main Chat; its place in dapp.json

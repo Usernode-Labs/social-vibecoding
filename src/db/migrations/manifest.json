@@ -785,6 +785,11 @@
       "id": "user-profile-banner",
       "sha256": "b29912c76392b50960a73291be9cc0de922fee0bcd5125da6bc133d106cccf7a",
       "schemaSha256": "a0e8aa40622ef804272695dd58cd73721fd21df9b54b3d4cda6327eb0adb2a85"
+    },
+    {
+      "id": "activation-code-uses",
+      "sha256": "2bcf97a381ce12f3dbd6a5df54b6567c3a6c48c0e1e977a4779accf973311fa3",
+      "schemaSha256": "66d7a28054f6c8995c72ab827f5eee7b988122aaed28d1bfe8f27f1840d6e769"
     }
   ]
 }
