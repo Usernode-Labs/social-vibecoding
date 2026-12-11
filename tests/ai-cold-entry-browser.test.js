@@ -349,7 +349,11 @@ test('an old address opened cold says #workshop before the first paint, and the 
   const { server, base } = await serve(bundle());
   const boot = bootSource();
   // What each old link says, and where it must land: the rest of the address
-  // kept, query and all, and the page's query (`?side=`) untouched.
+  // kept, query and all, and the page's query (`?side=`) untouched. History
+  // opens Done in the tray (#7692), so its list is not the resting list a
+  // click on the page draws: its address and its first screen are checked,
+  // not its list.
+  const RESTING = (link) => !/\/history(?:[?/]|$)/.test(link);
   const OLD = [
     ['/?side=app/demo-app/dev/issues/3#homeroom-bot/request/demo-app/3', '/', '?side=app/demo-app/dev/issues/3', '#workshop/request/demo-app/3'],
     ['/#homeroom-bot?project=demo-app', '/', '', '#workshop?project=demo-app'],
@@ -375,6 +379,9 @@ test('an old address opened cold says #workshop before the first paint, and the 
       assert.deepEqual(errors, [], `${at}: no page errors`);
       assert.deepEqual(got.address, { path, search, hash, addedStep: false, screen: 'ai-screen' },
         `${at}: the address says ${hash} before the boot step reads it, with no Back step, and the boot step reveals All workshop threads`);
+      assert.equal(got.shown, true, `${at}: the page is on screen`);
+      assert.equal(got.view, 'list', `${at}: the page's root is the List (data-ws-view="list"), so app.css draws it quiet`);
+      if (!RESTING(link)) continue;
       assertQuietList(got, at);
       const { address, firstPaint, ...list } = got;
       const { address: none, firstPaint: noPaint, ...clickedList } = clicked;

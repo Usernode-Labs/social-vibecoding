@@ -363,7 +363,7 @@ export function BesideChat({
   onRetry?: () => void;
   /**
    * The page holds a thread to open until the chat is known (All workshop
-   * threads' address, `#homeroom-bot/thread/<n>`, ../../ai/index.tsx): the
+   * threads' address, `#workshop/thread/<n>`, ../../ai/index.tsx): the
    * column waits for it with a loading line, not a new chat.
    */
   threadWaiting?: boolean;
