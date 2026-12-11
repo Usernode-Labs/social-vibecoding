@@ -721,7 +721,6 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
             line: loading || doneCol?.pending ? reading(names.done) : doneLine,
             badge: !loading && !doneCol?.pending && !filtering && liveToday ? { text: t('project:boardList.card.today', { count: liveToday }), state: 'plain' } : null,
             open: opened.done,
-            lit: doneLines.some((line) => line.lit),
             some: doneLines.length > 0 || !!doneCol?.footer || (!narrowed && weeks.some((w) => !w.live)),
             onToggle: (next) => setCardOpen('done', next),
             children: (
