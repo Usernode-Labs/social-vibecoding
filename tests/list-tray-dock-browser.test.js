@@ -28,6 +28,20 @@
 // panel's, the old save opened it, and the open tray's chevron was under the
 // head.
 //
+// A THREAD OPEN BESIDE THE LIST DOES NOT OPEN THE TRAY (11 Dec 2026;
+// frontend/src/features/dev-board/list/task-cards.tsx). The tray opened by
+// itself whenever the thread open beside the list was one of its rows, and
+// saved itself open as it did. Every load reopens that thread, so a person
+// who shut the tray with a Done or In progress thread open found it open
+// again after a reload, their close overwritten. The second test signs in,
+// keeps a shut tray in this browser, and loads the page with a Done thread,
+// an In progress thread, and New chat beside the list: each must leave the
+// tray shut and write nothing on load; the bar still opens it, on the thread's
+// row lit in its section, and a tray shut again by the bar stays shut across
+// a reload. An address that asks for Done (`?cards=done`) still opens it, and
+// still writes nothing. Before the fix the Done and In progress loads drew the
+// tray open and wrote it open twice.
+//
 // Skipped (with the reason) where Chromium cannot launch.
 //
 // Run with: node --test tests/list-tray-dock-browser.test.js
@@ -42,6 +56,7 @@ const path = require('node:path');
 const ROOT = path.join(__dirname, '..');
 const FRONTEND = path.join(ROOT, 'frontend');
 const PAGE = path.join(FRONTEND, 'src/features/ai/index.tsx');
+const SIDE_PANEL = path.join(FRONTEND, 'src/features/side-panel/store.js');
 const APP_CSS = fs.readFileSync(path.join(ROOT, 'public/css/app.css'));
 
 // Done left open before the tray existed: the save it must not be opened by.
@@ -77,7 +92,10 @@ function bundle() {
   fs.writeFileSync(entry, `
     import { createRoot } from 'react-dom/client';
     import { AiScreen } from ${JSON.stringify(PAGE)};
+    import { sidePanelStore } from ${JSON.stringify(SIDE_PANEL)};
     (window as any).mount = (el: Element) => createRoot(el).render(<AiScreen />);
+    // A page open beside the list, as the shell's side panel holds it after a reload.
+    (window as any).openBeside = (route: string) => sidePanelStore.set({ open: true, route });
   `);
   try {
     const result = esbuild.buildSync({
@@ -244,6 +262,149 @@ test('the tray rests at the foot of the list\'s panel, opens to half of it under
         await context.close();
       }
     }
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+// A tray shut by hand, as the store saves it since the tray.
+const SHUT_SAVE = '{"needs":true,"others":false,"progress":false,"done":false,"tray":1}';
+
+// One thread under way (In progress) beside the one row of Needs you, and
+// the week's finished things (Done).
+const BESIDE_LISTS = {
+  ...LISTS.one,
+  next: [row(9050, 31, 'Sample thing being built', 40, { what: 'Building', work: { stage: 'building', line: null } })],
+};
+
+// What is open beside the list on load: a Done thread's page, an In progress
+// thread's page, or nothing (New chat). `sheet` is the tray's section its row is in.
+const BESIDE = [
+  { name: 'a Done thread', route: 'app/sample-garden/dev/issues/200', sheet: 'live', title: 'Sample finished thing 1' },
+  { name: 'an In progress thread', route: 'app/sample-garden/dev/issues/31', sheet: 'busy', title: 'Sample thing being built' },
+  { name: 'New chat', route: null },
+];
+
+// In the page: sign in, open the page beside the list as the shell does on a
+// reload, draw the screen and show it, then wait for the lists to be read.
+const ARRIVE = async (route) => {
+  const w = window;
+  w.App = { user: { id: 7, username: 'ada' } };
+  if (route) w.openBeside(route);
+  w.mount(document.body);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  if (!w.__usernodeVisibility) w.__usernodeVisibility = { visible: Object.create(null), listeners: new Set() };
+  const s = w.__usernodeVisibility;
+  s.visible['ai-screen'] = true;
+  for (const listener of [...s.listeners]) listener();
+  document.getElementById('ai-screen').classList.remove('hidden');
+  const end = Date.now() + 5000;
+  while (Date.now() < end && !document.querySelector('#ai-board-list [data-ai-tray-part="done"] [data-ai-tray-count]')) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  // The lists are read: give anything that answers them its turn.
+  await new Promise((resolve) => setTimeout(resolve, 600));
+};
+
+const READ_TRAY = () => {
+  const tray = document.querySelector('#ai-board-list .ai-tray');
+  return {
+    state: tray ? tray.getAttribute('data-ai-tray') : null,
+    read: !!document.querySelector('#ai-board-list [data-ai-tray-part="done"] [data-ai-tray-count]'),
+    lit: [...document.querySelectorAll('#ai-board-list .ai-tray [data-ai-lit]')].map((el) => ({
+      sheet: el.closest('[data-ai-sheet]')?.getAttribute('data-ai-sheet') || null,
+      text: el.textContent,
+    })),
+    saved: localStorage.getItem('aiTabCardsOpen'),
+    writes: window.__trayWrites.slice(),
+  };
+};
+
+test('a thread open beside the list leaves a tray shut by hand shut, and writes nothing on load', async (t) => {
+  const { browser, skip } = await launch();
+  if (skip) { t.skip(skip); return; }
+  const code = bundle();
+  const server = http.createServer((req, res) => {
+    const url = req.url.split('?')[0];
+    const json = (status, body) => { res.statusCode = status; res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(body)); };
+    if (url === '/') { res.setHeader('Content-Type', 'text/html'); res.end(pageHtml(false)); return; }
+    if (url === '/app.css') { res.setHeader('Content-Type', 'text/css'); res.end(APP_CSS); return; }
+    if (url === '/bundle.js') { res.setHeader('Content-Type', 'text/javascript'); res.end(code); return; }
+    if (url === '/api/ai/work') { json(200, BESIDE_LISTS); return; }
+    if (url === '/api/workshop/needs-feed') { json(200, { items: [], max: 50 }); return; }
+    // The chat with the bot: known, so what is beside the list is the page's.
+    if (req.method === 'POST' && url === '/api/conversations/homeroom-bot') { json(200, { conversationId: 42 }); return; }
+    json(404, {});
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const visit = async (address, beside) => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    await context.addInitScript((saved) => {
+      try {
+        // The person's shut tray, kept before the first visit; after it, what the page saved.
+        if (!sessionStorage.getItem('shut-save')) {
+          sessionStorage.setItem('shut-save', '1');
+          localStorage.setItem('aiTabCardsOpen', saved);
+        }
+      } catch { /* none kept */ }
+      // Every write of the tray's store during this load.
+      window.__trayWrites = [];
+      const setItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key === 'aiTabCardsOpen') window.__trayWrites.push(String(value));
+        return setItem.call(this, key, value);
+      };
+    }, SHUT_SAVE);
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`${base}${address}`);
+    await page.evaluate(ARRIVE, beside);
+    return { context, page, errors };
+  };
+  try {
+    for (const beside of BESIDE) {
+      const at = `${beside.name} open beside the list`;
+      const { context, page, errors } = await visit('/', beside.route);
+      const loaded = await page.evaluate(READ_TRAY);
+      assert.equal(loaded.read, true, `${at}: the lists were read`);
+      assert.equal(loaded.state, 'shut', `${at}: the tray the person shut stays shut on load`);
+      assert.deepEqual(loaded.writes, [], `${at}: nothing is written to the tray's store on load`);
+      assert.equal(loaded.saved, SHUT_SAVE, `${at}: the person's close is still what is kept`);
+
+      if (beside.route) {
+        // The bar still opens it, on the thread's row, lit in its section.
+        await page.click('#ai-board-list [data-ai-tray-toggle]');
+        await page.waitForTimeout(300);
+        const opened = await page.evaluate(READ_TRAY);
+        assert.equal(opened.state, 'open', `${at}: the bar opens it`);
+        assert.equal(opened.lit.length, 1, `${at}: one row is lit in the tray`);
+        assert.equal(opened.lit[0].sheet, beside.sheet, `${at}: in its own section`);
+        assert.ok(opened.lit[0].text.includes(beside.title), `${at}: and it is the thread open beside the list`);
+
+        // Shut again by the bar, it stays shut across a reload with the same thread open.
+        await page.click('#ai-board-list [data-ai-tray-toggle]');
+        await page.waitForTimeout(300);
+        assert.equal((await page.evaluate(READ_TRAY)).state, 'shut', `${at}: the bar shuts it`);
+        await page.reload();
+        await page.evaluate(ARRIVE, beside.route);
+        const again = await page.evaluate(READ_TRAY);
+        assert.equal(again.state, 'shut', `${at}: shut by the bar, it is shut after a reload`);
+        assert.deepEqual(again.writes, [], `${at}: and nothing is written on that load either`);
+      }
+      assert.deepEqual(errors, [], `${at}: no page errors`);
+      await context.close();
+    }
+
+    // An address that asks for Done still opens the tray, and is never written back.
+    const { context, page, errors } = await visit('/?cards=done', BESIDE[0].route);
+    const asked = await page.evaluate(READ_TRAY);
+    assert.equal(asked.state, 'open', '?cards=done: the address opens the tray');
+    assert.deepEqual(asked.writes, [], '?cards=done: and writes nothing');
+    assert.deepEqual(errors, [], '?cards=done: no page errors');
+    await context.close();
   } finally {
     await browser.close();
     await new Promise((resolve) => server.close(resolve));
