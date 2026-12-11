@@ -7567,6 +7567,10 @@
     "text": "Not started",
     "description": "Grey tag at the end of a row in the Waiting on someone group of the List view of a project's All items page: a request nobody has started on yet. These rows come last in the group."
   },
+  "boardList.notBuilt": {
+    "text": "Not built yet",
+    "description": "Grey tag on a row in the Needs you group of the List view of a project's All items page: the viewer's own change whose latest version was submitted while the change was paused, so it has no preview or checks yet. Opening the change builds it."
+  },
   "boardList.waiting.notStarted_one": {
     "text": "{{count}} not started",
     "description": "Beside the Waiting on someone heading of the List view of a project's All items page, after the count of what waits on somebody's answer: how many requests in the group nobody has started yet."

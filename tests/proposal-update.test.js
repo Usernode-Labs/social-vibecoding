@@ -191,6 +191,9 @@ function deps(over = {}, log = {}) {
     // #1199: the same-commit resubmit path's re-run. Only that path uses it,
     // and the real one rebuilds a container.
     recovery: over.recovery,
+    // #7683: how a paused change takes its slot for the update. The real one
+    // resumes the row under the caps; here it only has to say what happened.
+    takeSlot: over.takeSlot,
     beginOperation: over.beginOperation || ((id) => {
       (log.began = log.began || []).push(id);
       return () => { (log.released = log.released || []).push(id); };
@@ -1480,8 +1483,12 @@ test('a PAUSED session takes the commit and defers the build to its reopen', asy
   assert.deepEqual(log.verdictCleared, [{ sessionId: 501, reason: 'paused-update' }]);
   assert.ok(!sqlsOf(log).some((s) => /checks_commit_sha =/.test(s)),
     'the commit the last verdict described is what the resume path compares against');
-  const touched = queryOf(log, 'SET last_activity_at = NOW() WHERE id = $1 AND status = \'paused\'');
+  // #7683: the same guarded update also records the head that arrived
+  // without a build, so the change can say "This version hasn't been built
+  // yet" and its author's task lists can list it.
+  const touched = queryOf(log, 'unbuilt_head_sha = $2');
   assert.ok(touched, 'the paused row is touched, guarded on its status');
+  assert.equal(touched.params[1], FORK_HEAD, 'and the unbuilt head is written with it');
   assert.deepEqual(log.tornDown[0].sessionId, 501);
   assert.equal(log.tornDown[0].reason, 'external_update');
 
@@ -3426,4 +3433,114 @@ test('a resumed fork update adopts its landed commit when its push checkpoint wa
     assert.equal(store.saved.push.ok, true);
     assert.equal(firstLanding ? log.started.length : log.reconcile.length, 1, 'its tail runs once');
   }
+});
+
+// ── 14. An update submitted to a PAUSED change (#7683) ────────────────
+//
+// A change can be paused (to free a slot) while its author is still working.
+// The next submit used to land the branch, clear the verdict, tear the
+// preview down and leave it unbuilt with no word about it. A submit is
+// somebody watching, so it opens the change again and takes the ordinary
+// active tail — or, when no slot can be taken, says plainly why not.
+
+test('an update submitted to a paused change opens it and builds the new head (#7683)', async () => {
+  const log = {};
+  const session = sessionRow('paused');
+  const takeSlot = async () => {
+    session.status = 'active';
+    return { taken: true };
+  };
+  const result = await runSession('paused', { session, takeSlot }, log);
+
+  assert.equal(result.ok, true);
+  assert.equal(result.previewRebuilding, true, 'the preview, checks and shots run on the new head');
+  assert.equal(result.resumeRequired, undefined, 'nothing is left to reopen');
+  assert.equal(result.buildBlocked, undefined);
+  assert.equal((log.started || []).length, 1, 'the ordinary staging pipeline started');
+  assert.equal(log.started[0].headSha, FORK_HEAD, 'on the head the update landed');
+  assert.equal(log.verdictCleared, undefined, 'the old verdict is replaced by a build, not just cleared');
+  assert.equal(log.tornDown, undefined, 'and the preview is kept for it to replace');
+});
+
+test('a paused change whose slot cannot be taken keeps today\'s behaviour and says why (#7683)', async () => {
+  const log = {};
+  const session = sessionRow('paused');
+  const result = await runSession('paused', {
+    session, takeSlot: async () => ({ taken: false, reason: 'user_cap' }),
+  }, log);
+
+  assert.equal(result.ok, true);
+  assert.equal(result.previewRebuilding, false);
+  assert.equal(result.resumeRequired, true, 'the caller is told the change still needs opening');
+  assert.equal(result.buildBlocked, 'user_cap', 'and which refusal it was');
+  assert.equal((log.started || []).length, 0, 'no build started');
+  assert.equal((log.verdictCleared || []).length, 1, 'the stale verdict is cleared as before');
+  const write = queryOf(log, 'unbuilt_head_sha');
+  assert.ok(write, 'the head that arrived without a build is recorded');
+  assert.equal(write.params[1], FORK_HEAD);
+});
+
+test('a paused change takes the new routes and re-runs the checks once it is open (#7683)', async () => {
+  const log = {};
+  const rechecks = [];
+  const session = sessionRow('paused');
+  const takeSlot = async () => {
+    session.status = 'active';
+    return { taken: true };
+  };
+  const result = await run({
+    session,
+    takeSlot,
+    pool: testingPool(session, log),
+    gh: { getBranchSha: async () => FORK_HEAD },
+    recovery: { recheckSessionChecks: async (args) => { rechecks.push(args); return 'rechecked'; } },
+  }, { testing: TESTING }, log);
+
+  assert.equal(result.ok, true);
+  assert.equal(result.testingUpdated, true);
+  assert.equal(result.captureRerun, true, 'the screenshots are re-shot');
+  assert.equal(result.previewRebuilding, true);
+  assert.equal(result.resumeRequired, undefined);
+  assert.equal(rechecks.length, 1, 'the checks re-ran against the new routes');
+  assert.equal(rechecks[0].session.status, 'active', 'the change is active by the time they run');
+});
+
+test('an unbuilt version resubmitted unchanged opens the change and builds it (#7683)', async () => {
+  const log = {};
+  const session = sessionRow('paused', {
+    reviewed_head_sha: FORK_HEAD,
+    unbuilt_head_sha: FORK_HEAD,
+  });
+  const takeSlot = async () => {
+    session.status = 'active';
+    return { taken: true };
+  };
+  // Nothing new is declared: the unbuilt version alone is what this submit
+  // has to build, where the early return used to answer "nothing changed".
+  const result = await runSession('paused', {
+    session,
+    takeSlot,
+    pool: testingPool(session, log, [['UPDATE chat_sessions', [{ id: session.id }]]]),
+    gh: { getBranchSha: async () => FORK_HEAD },
+  }, log);
+
+  assert.equal(result.ok, true);
+  assert.equal(result.previewRebuilding, true);
+  assert.equal((log.started || []).length, 1, 'the unbuilt head is built');
+  assert.equal(log.started[0].headSha, FORK_HEAD);
+});
+
+test('a paused change nobody submits to is never touched, and nothing builds on a timer (#7683)', async () => {
+  const log = {};
+  const session = sessionRow('paused', { reviewed_head_sha: FORK_HEAD });
+  const result = await run({
+    session,
+    pool: testingPool(session, log),
+    gh: { getBranchSha: async () => FORK_HEAD },
+  }, {}, log);
+
+  assert.equal(result.ok, true);
+  assert.equal(result.unchanged, true, 'no commit moved and nothing was declared');
+  assert.equal((log.started || []).length, 0);
+  assert.equal(log.verdictCleared, undefined, 'a paused change is not even read by a tail');
 });

@@ -795,6 +795,11 @@
       "id": "moderation-request-change-targets",
       "sha256": "cae088d7251302a952af6371f63ff22430c4838c6d28437fdb67d6e97da7f86d",
       "schemaSha256": "116a8f5fa5d30d3c2884513752fe5e22f5639afb5aa7c9b25bb3f3f1d9c45ef8"
+    },
+    {
+      "id": "chat-sessions-unbuilt-head",
+      "sha256": "6b2109ad07744628dd1b6463f698f3d9d25f91f2839f117443db4b20b29ddc87",
+      "schemaSha256": "95d803fed3312c2647b9bb32ad03e7c41b8e11e38de0e2865d756be44729451c"
     }
   ]
 }

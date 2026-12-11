@@ -122,6 +122,9 @@ export interface AiThread {
   requests?: number;
   href: string;
   group: 'needs' | 'next' | 'waiting' | 'live';
+  /** #7683: a version of the viewer's own change an update landed without
+   * building. The task list puts it in Needs you, tagged "Not built yet". */
+  unbuilt?: boolean;
   /**
    * Where it stands: its request's stored work state, or its change's
    * (lib/work-state.ts). #6271: a private thread marked done this week is
@@ -1411,6 +1414,9 @@ export function threadTask(t: AiThread): TaskFacts {
   const stage = t.work.stage;
   const yours = t.whoYou === true || t.by === 'you';
   const code = t.work.line?.code || '';
+  // #7683: a version of your own change that was never built waits on you to
+  // build it: Needs you, "Not built yet", until it is.
+  if (t.unbuilt) return { stage: 'stalled', yours, yourMove: true, word: { id: 'project:boardList.notBuilt' } };
   if (stage === 'reading' && code === 'waiting') return { stage: 'notStarted', yours };
   if (stage === 'stopped') return { stage: 'stalled', yours };
   // 1 Dec 2026: a turn running on its change (Homeroom bot fixing what its

@@ -261,7 +261,13 @@ const said = (kind: TaskTag['kind'], w: TaskWords): TaskTag => ({ kind, id: w.id
 
 /** Pure: a row's tag by what it means, or null where the list's own words stand. */
 export function tagOf(f: TaskFacts): TaskTag | null {
-  if (cardOf(f) === 'needs') return yoursToMove(f) ? { kind: 'act', id: 'messages:ai.pill.needsYou' } : null;
+  if (cardOf(f) === 'needs') {
+    // #7683: an unbuilt version of yours says exactly what it waits on
+    // ("Not built yet", a grey state tag), rather than the general "Take a
+    // look" that a not-started or stalled row wears.
+    if (f.word?.id === 'project:boardList.notBuilt') return said('state', f.word);
+    return yoursToMove(f) ? { kind: 'act', id: 'messages:ai.pill.needsYou' } : null;
+  }
   switch (f.stage) {
     case 'notStarted': return { kind: 'state', id: 'project:boardList.notStarted' };
     case 'stalled': return said('state', f.word || { id: 'messages:ai.state.notMoving' });

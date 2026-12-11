@@ -1183,6 +1183,10 @@
     "text": "Not run yet",
     "description": "Short line under a step on the page of a change that is still being built. Under \"Checks\" when the automated tests have not been started."
   },
+  "page.draft.line.checksNotBuilt": {
+    "text": "Not built yet",
+    "description": "Short line under the Checks step on the page of a change that was paused and had a newer version submitted while paused, so that version has no preview or checks yet."
+  },
   "vote.names.loading": {
     "text": "Loading votes…",
     "description": "Shown on the voting step of a change's page while the list of who voted is being fetched."
@@ -3726,6 +3730,30 @@
   "checks.none.body": {
     "text": "Checks run once the agent commits a change: a staging preview is built, then the automated tests run against it.",
     "description": "Body of the checks note on a change's page under \"No checks yet\": says when the automated checks will first run. \"Checks run\" is a statement (the checks will run), not a command; \"the agent\" is the AI coding agent working on the change."
+  },
+  "checks.unbuilt.heading": {
+    "text": "This version hasn't been built yet",
+    "description": "Heading of the checks note on a change's page when the change was paused and a newer version was submitted while it was paused, so that version has no preview, checks or shots."
+  },
+  "checks.unbuilt.body": {
+    "text": "Your change was paused to free a slot, so its latest version has no preview, checks or shots.",
+    "description": "Body of the checks note under \"This version hasn't been built yet\": why the latest version has no preview, checks or shots."
+  },
+  "checks.unbuilt.build": {
+    "text": "Build it",
+    "description": "Button on the checks note of a change whose latest version has not been built: opens the change again and builds that version."
+  },
+  "checks.unbuilt.building": {
+    "text": "Building…",
+    "description": "The same button while the build is being asked for; the button is disabled until the server answers."
+  },
+  "checks.unbuilt.failedHttp": {
+    "text": "Could not build this version (error {{status}}). Try again shortly.",
+    "description": "Toast when the request to build an unbuilt version failed with an HTTP status. {{status}} is the number."
+  },
+  "checks.unbuilt.failedWith": {
+    "text": "Could not build this version: {{error}}",
+    "description": "Toast when the request to build an unbuilt version failed for a network or other reason. {{error}} is the reason."
   },
   "checks.starting.heading": {
     "text": "Checks are starting…",

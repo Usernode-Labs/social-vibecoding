@@ -1255,3 +1255,25 @@ test('why checks were skipped is one sentence, the same fallback the pill and th
   assert.equal(message('changes:checks.skipped.nothingToTest'), fallback);
   assert.equal(message('changes:checks.skipped.withReason', { reason: 'nothing to test' }), 'Checks were skipped: nothing to test. It can still go live.');
 });
+
+// #7683: a paused change whose latest version was never built. The note has
+// one job — say that version has no preview or checks — and its one action
+// builds it, in the same accent pill as "Re-run checks".
+test('#7683: an unbuilt version says so in the checks note, with Build it for its owner', () => {
+  const { message } = require('./lib/platform-i18n');
+  const AppView = makeAppView();
+  const owner = { id: 42, status: 'paused', unbuilt_version: true, user_id: 1 };
+  const [note] = AppView._checksStatusNotes(owner);
+  assert.equal(note.heading, message('changes:checks.unbuilt.heading'));
+  assert.equal(note.heading, 'This version hasn\'t been built yet');
+  assert.equal(note.rows[0].parts[0], message('changes:checks.unbuilt.body'));
+  assert.ok(note.action, 'the owner can build it');
+  assert.equal(note.action.label, message('changes:checks.unbuilt.build'));
+  assert.equal(note.action.cls, 'gc-vote-btn gc-vote-btn-accent', 'the existing accent button, nothing new drawn');
+  assert.deepEqual(JSON.parse(JSON.stringify(note.action.act)), { fn: 'buildUnbuiltVersion', args: [42] });
+
+  // Somebody who cannot move it sees the words, and no inert button.
+  const other = AppView._checksStatusNotes({ ...owner, user_id: 9 });
+  assert.equal(other[0].heading, message('changes:checks.unbuilt.heading'));
+  assert.equal(other[0].action, null);
+});

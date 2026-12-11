@@ -72,6 +72,7 @@ async function enrichImportedUnderwaySessions(pool, sessions, viewerUserId, { al
             cs.conflict_checked_at, cs.console_check_state, cs.console_errors,
             cs.console_checked_at, cs.check_state, ${results},
             cs.checks_checked_at, cs.checks_commit_sha, cs.checks_base_sha,
+            ${proposalUpdate.UNBUILT_SQL} AS unbuilt_version,
             cs.checks_base_verdict, cs.checks_base_behind_by,
             cs.mergeability, cs.mergeability_files,
             cs.mergeability_files_complete, cs.freshness_main_sha,
@@ -851,7 +852,7 @@ async function persistScoutPublication({
 // or { ok: false, status, error, code? }: code 'not_decided' (a 503) when the
 // machine did not decide in time, which sendResumeRefusal answers with
 // Retry-After.
-async function resumePausedSession({ pool, config, user, sessionId }) {
+async function resumePausedSession({ pool, config, user, sessionId, syncBehind = true }) {
   // Ownership FIRST: everything below is platform-wide bookkeeping (the
   // global cap can pause a third party's idle session, the per-user one one
   // of the requester's own), and none of it may run for a request that was
@@ -892,13 +893,13 @@ async function resumePausedSession({ pool, config, user, sessionId }) {
       if (freed) continue;
       if (notDecided) return RESUME_NOT_DECIDED;
       await sessionLifecycle.recordCapacityRefusal(pool, { cap: 'global', path: 'resume', userId: user.id });
-      return { ok: false, status: 429, error: sessionLifecycle.PLATFORM_AT_CAPACITY };
+      return { ok: false, status: 429, code: 'global_cap', error: sessionLifecycle.PLATFORM_AT_CAPACITY };
     }
     if (reason === 'user_cap' && !tried.has(reason)) {
       tried.add(reason);
       if (!config.sessionLruOnResume) {
         sessionLifecycle.recordCapacityRefusal(pool, { cap: 'user', path: 'resume', userId: user.id });
-        return { ok: false, status: 429, error: `You already have ${caps.activeSessions} sessions in progress. Try again when one of them finishes.` };
+        return { ok: false, status: 429, code: 'user_cap', error: `You already have ${caps.activeSessions} sessions in progress. Try again when one of them finishes.` };
       }
       // LRU: their least recently active session nobody works on is paused
       // to free a slot (never one up for a vote).
@@ -908,10 +909,18 @@ async function resumePausedSession({ pool, config, user, sessionId }) {
       if (freed) continue;
       if (notDecided) return RESUME_NOT_DECIDED;
       sessionLifecycle.recordCapacityRefusal(pool, { cap: 'user', path: 'resume', userId: user.id });
-      return { ok: false, status: 429, error: sessionLifecycle.USER_SLOTS_BUSY };
+      return { ok: false, status: 429, code: 'user_cap', error: sessionLifecycle.USER_SLOTS_BUSY };
     }
-    if (reason === 'global_cap') return { ok: false, status: 429, error: sessionLifecycle.PLATFORM_AT_CAPACITY };
-    if (reason === 'user_cap') return { ok: false, status: 429, error: sessionLifecycle.USER_SLOTS_BUSY };
+    if (reason === 'global_cap') return { ok: false, status: 429, code: 'global_cap', error: sessionLifecycle.PLATFORM_AT_CAPACITY };
+    if (reason === 'user_cap') return { ok: false, status: 429, code: 'user_cap', error: sessionLifecycle.USER_SLOTS_BUSY };
+    // #7683: named before the generic 404, so an update refused because the
+    // old worker is still being removed can say why.
+    if (reason === 'tearing_down') {
+      return {
+        ok: false, status: 409, code: 'tearing_down',
+        error: 'This change\'s previous worker is still being removed, so it cannot be opened yet. Try again in a minute.',
+      };
+    }
     return { ok: false, status: 404, error: 'Session not found or not paused' };
   }
   log.info('sessions', 'Session resumed', { sessionId });
@@ -924,6 +933,10 @@ async function resumePausedSession({ pool, config, user, sessionId }) {
   // run this only when the session has a known positive drift
   // count from a prior turn; sessions that never ran a turn
   // have behind_main=0.
+  // #7683: an update that opens a paused change builds its unbuilt head
+  // itself, and a sync started here would race that build.
+  if (!syncBehind) return { ok: true };
+
   // How far behind main it is: the mirror's measurement when there is one,
   // else the last turn's count.
   const { rows: driftRows } = await pool.query(
@@ -1971,6 +1984,7 @@ function sessionRoutes(config) {
         `SELECT cs.id, cs.user_id, cs.status, cs.shared_at, cs.session_title, cs.pr_title,
                 cs.check_state, cs.check_phase, cs.check_trigger,
                 cs.check_error_detail, cs.checks_checked_at, cs.checks_commit_sha,
+                ${proposalUpdate.UNBUILT_SQL} AS unbuilt_version,
                 cs.checks_progress, cs.test_results, cs.checks_base_sha,
                 cs.checks_base_verdict, cs.checks_base_behind_by,
                 cs.source, cs.imported_pr_head_sha, cs.reviewed_head_sha,
@@ -2092,7 +2106,8 @@ function sessionRoutes(config) {
   router.get('/api/sessions/:id', async (req, res) => {
     try {
       const { rows } = await pool.query(
-        `SELECT cs.*, a.slug as app_slug, a.name as app_name, a.repo_url, a.locked AS app_locked,
+        `SELECT cs.*, ${proposalUpdate.UNBUILT_SQL} AS unbuilt_version,
+                a.slug as app_slug, a.name as app_name, a.repo_url, a.locked AS app_locked,
                 (SELECT COUNT(*)::int FROM pr_votes pv
                   WHERE pv.session_id = cs.id AND pv.vote = 'yes'
                     AND ${countedVotePredicateSql('pv', 'cs')}) AS yes_count,
@@ -2593,6 +2608,18 @@ function sessionRoutes(config) {
       const sessionId = parseInt(req.params.id, 10);
       const resumed = await resumePausedSession({ pool, config, user: req.user, sessionId });
       if (!resumed.ok) return sendResumeRefusal(res, resumed);
+      // #7683: opening a change that keeps a version its update landed
+      // without building (the Build it button) builds it now. Its own head
+      // is read after the resume, since that is when it can be built.
+      const { rows: [opened] } = await pool.query(
+        `SELECT ${proposalUpdate.UNBUILT_SQL} AS unbuilt_version FROM chat_sessions cs WHERE cs.id = $1`,
+        [sessionId]
+      ).catch(() => ({ rows: [] }));
+      if (opened && opened.unbuilt_version) {
+        await proposalUpdate.buildUnbuiltHead({ config, pool, sessionId }).catch((err) => {
+          log.warn('sessions', 'Could not build an unbuilt version after resume', { sessionId, err: err.message });
+        });
+      }
       res.json({ ok: true });
     } catch (err) {
       log.error('sessions', 'Resume failed', { message: err.message });

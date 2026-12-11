@@ -621,9 +621,9 @@
     {
       "source": "src/routes/sessions.js",
       "kind": "structural-template",
-      "fingerprint": "01ea67c0264cf9373942",
+      "fingerprint": "11d791c48a11112d1c6d",
       "count": 1,
-      "preview": "`SELECT cs.id, cs.app_id, cs.pr_number, cs.pr_url, cs.pr_title, cs.pr_title_fallback, cs.pr_summary_md, cs.pr_summary_stale, cs.pr_body, cs.branch_name, cs.stag"
+      "preview": "`SELECT cs.id, cs.user_id, cs.status, cs.shared_at, cs.session_title, cs.pr_title, cs.check_state, cs.check_phase, cs.check_trigger, cs.check_error_detail, cs.c"
     },
     {
       "source": "src/routes/sessions.js",
@@ -649,13 +649,6 @@
     {
       "source": "src/routes/sessions.js",
       "kind": "structural-template",
-      "fingerprint": "67189bd5fbdb85424eec",
-      "count": 1,
-      "preview": "`SELECT cs.*, a.slug as app_slug, a.name as app_name, a.repo_url, a.locked AS app_locked, (SELECT COUNT(*)::int FROM pr_votes pv WHERE pv.session_id = cs.id AND"
-    },
-    {
-      "source": "src/routes/sessions.js",
-      "kind": "structural-template",
       "fingerprint": "7ffdd7f7a1fa05479558",
       "count": 1,
       "preview": "`SELECT cs.id, cs.user_id, cs.branch_name, cs.pr_number, cs.pr_url, cs.pr_title, cs.session_title, cs.proposed_pr_title, cs.status, cs.linked_issues, cs.shared_"
@@ -666,6 +659,27 @@
       "fingerprint": "974dbc333f746ae0a00c",
       "count": 1,
       "preview": "`SELECT s.version, s.content, s.content_html, s.built_at, s.commit_sha, s.pr_number, s.shared_to_group_at FROM chat_session_specs s JOIN chat_sessions cs ON cs."
+    },
+    {
+      "source": "src/routes/sessions.js",
+      "kind": "structural-template",
+      "fingerprint": "abb51f722dea33ec328c",
+      "count": 1,
+      "preview": "`SELECT cs.id, cs.app_id, cs.pr_number, cs.pr_url, cs.pr_title, cs.pr_title_fallback, cs.pr_summary_md, cs.pr_summary_stale, cs.pr_body, cs.branch_name, cs.stag"
+    },
+    {
+      "source": "src/routes/sessions.js",
+      "kind": "structural-template",
+      "fingerprint": "aef2146dde494fb7872a",
+      "count": 1,
+      "preview": "`SELECT cs.*, ${proposalUpdate.UNBUILT_SQL} AS unbuilt_version, a.slug as app_slug, a.name as app_name, a.repo_url, a.locked AS app_locked, (SELECT COUNT(*)::in"
+    },
+    {
+      "source": "src/routes/sessions.js",
+      "kind": "structural-template",
+      "fingerprint": "af1b42bc32eb675d0cb7",
+      "count": 1,
+      "preview": "`SELECT ${proposalUpdate.UNBUILT_SQL} AS unbuilt_version FROM chat_sessions cs WHERE cs.id = $1`"
     },
     {
       "source": "src/routes/sessions.js",

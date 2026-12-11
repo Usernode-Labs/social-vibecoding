@@ -530,6 +530,9 @@ export interface RowBrief {
   byBot?: boolean;
   /** The viewer made it. */
   mine: boolean;
+  /** #7683: a version of the viewer's own change an update landed without
+   * building. The task list puts it in Needs you, tagged "Not built yet". */
+  unbuilt?: boolean;
   /** Homeroom bot built it from a request made for the viewer (#4538). */
   requested: boolean;
   category: string;
