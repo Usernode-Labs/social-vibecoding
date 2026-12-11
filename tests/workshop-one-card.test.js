@@ -593,3 +593,64 @@ test('what scrolls up runs down to the message box\'s line: the band over it is 
   // No fade is drawn over the box.
   assert.doesNotMatch(block, /ws-foot-fade/);
 });
+
+// YOURS ONLY ENDS THE SEARCH'S LINE (#7711, 11 Dec 2026). The quick filter sat
+// on the row under the search (order 3, beside Filters) even when the search
+// had the whole line to itself. From 768px it moves up beside the search and
+// the search gives up its whole line: the zero-height `::after` with order 2
+// breaks the line after both, so Filters, the two views and the gear keep the
+// row below. The two Workshop pages share one shell, so both draw it
+// (all-threads-shell.test.js); Messages keeps its toolbar, and under 768px the
+// phone's order is unchanged.
+test('from 768px Yours only ends the search\'s line, and the row below keeps Filters', () => {
+  const ALLBAR = 'html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar';
+  const AIBAR = 'html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar';
+  // The chip's own rule outranks the shared one, whose `:is()` carries the
+  // Filters button's id (`:is(#dev-kanban-filters-btn, [data-quick-filter])`)
+  // and so more weight than a bare attribute selector.
+  const CHIP = `${ALLBAR} [data-quick-filter]:not(#dev-kanban-filters-btn)`;
+
+  const [bar] = rules(ALLBAR, 'min-width: 768px');
+  assert.ok(bar, 'the bar is laid out from 768px');
+  assert.equal(value(bar, 'row-gap'), '4px', 'half the old row gap, after the zero-height break');
+  assert.equal(bar.parent.type, 'atrule');
+  assert.equal(bar.parent.name, 'media');
+  assert.ok(postcss.list.comma(bar.selector).includes(AIBAR), 'All workshop threads draws the same bar: one Workshop shell');
+
+  // The chips are one group until here; its members become the bar's items,
+  // so the quick filter can leave Filters on the row below.
+  const [chips] = rules(`${ALLBAR} #dev-filter-chips`, 'min-width: 768px');
+  assert.ok(chips, 'the chips group is passed through');
+  assert.equal(value(chips, 'display'), 'contents');
+  assert.ok(postcss.list.comma(chips.selector).includes(`${AIBAR} #dev-filter-chips`), 'on All workshop threads too');
+
+  const [newchat] = rules(`${ALLBAR} > .dev-ws-newchat`, 'min-width: 768px');
+  assert.ok(newchat, 'New chat keeps its room above the search');
+  assert.equal(value(newchat, 'margin-block-end'), '6px', '6px plus the 4px row gap keeps today\'s 10px');
+
+  const [search] = rules(`${ALLBAR} .dev-ws-search`, 'min-width: 768px');
+  assert.ok(search, 'the search gives up the whole line');
+  assert.equal(value(search, 'flex'), '1 1 0');
+
+  const [chip] = rules(CHIP, 'min-width: 768px');
+  assert.ok(chip, 'Yours only moves up beside the search');
+  assert.equal(value(chip, 'order'), '2');
+  assert.equal(value(chip, 'margin-inline-start'), 'auto', 'at the search line\'s end');
+  assert.ok(postcss.list.comma(chip.selector).includes(`${AIBAR} [data-quick-filter]:not(#ai-filters-btn)`), 'All workshop threads\' chip too');
+
+  const [lineBreak] = rules(`${ALLBAR}::after`, 'min-width: 768px');
+  assert.ok(lineBreak, 'the bar breaks its line after the search and Yours only');
+  assert.equal(value(lineBreak, 'content'), '""');
+  assert.equal(value(lineBreak, 'order'), '2');
+  assert.equal(value(lineBreak, 'flex'), '0 0 100%');
+  assert.equal(value(lineBreak, 'height'), '0');
+
+  const [filters] = rules(`${ALLBAR} :is(#dev-kanban-filters-btn, [data-quick-filter])`);
+  assert.ok(filters, 'Filters keeps the row below');
+  assert.equal(value(filters, 'order'), '3');
+
+  // Under 768px nothing moves: the search still fills its own row.
+  const [searchPhone] = rules(`${ALLBAR} .dev-ws-search`, null);
+  assert.ok(searchPhone);
+  assert.equal(value(searchPhone, 'flex'), '0 0 100%');
+});

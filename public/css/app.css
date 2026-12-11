@@ -39976,6 +39976,46 @@ html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][d
   html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar #dev-kanban-active-chips > * { order: 4; }
 }
 
+/* YOURS ONLY ENDS THE SEARCH'S LINE (#7711): from 768px the chip takes its
+   place at the search's end, and Filters, the two views and the gear keep the
+   line below. The two Workshop pages share one shell (all-threads-shell.test.js),
+   so the project's Workshop and All workshop threads move together; Messages
+   keeps its row, and a phone keeps the old order. The chips group is passed
+   through first, so the chip is the bar's own item, as the search is. The
+   bar's last box is a zero-height break after the search and the chip, so
+   Filters (order 3) starts the next line; half the old row gap on either side
+   of that break keeps the search's row and the filters' row 8px apart, and
+   New chat's 6px keeps it 10px above the search. */
+@media (min-width: 768px) {
+  html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar,
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar {
+    row-gap: 4px;
+  }
+  html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar #dev-filter-chips,
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar #dev-filter-chips {
+    display: contents;
+  }
+  html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar > .dev-ws-newchat,
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar > .dev-ws-newchat {
+    margin-block-end: 6px;
+  }
+  html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar .dev-ws-search,
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar .dev-ws-search {
+    flex: 1 1 0;
+  }
+  /* The chip's rule must outrank the shared one above, whose `:is()` carries
+     the Filters button's id (`:is(#dev-kanban-filters-btn, [data-quick-filter])`
+     on the project's page, `#ai-filters-btn` on All workshop threads). */
+  html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar [data-quick-filter]:not(#ai-filters-btn),
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar [data-quick-filter]:not(#dev-kanban-filters-btn) {
+    order: 2; margin-inline-start: auto;
+  }
+  html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar::after,
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar::after {
+    content: ""; order: 2; flex: 0 0 100%; height: 0;
+  }
+}
+
 /* The sections. */
 html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] :is(.dev-ws-pane-body, .dev-ws-board),
 html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] :is(.dev-ws-pane-body, .dev-ws-board) { padding: 0; gap: 0; }

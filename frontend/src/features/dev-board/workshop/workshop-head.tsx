@@ -28,13 +28,17 @@
  * the community is for and how many are in it; who was around this week is
  * the hub's to say (the faces are still rendered, and app.css leaves them
  * out here). Back to Hub ends this line, so the controls under it are the
- * List's own: New chat, the search, then the filters and the two views.
+ * List's own: New chat, the search with Yours only at its end, then Filters,
+ * the two views and the gear.
  *
  *   [▣] Homeroom ⌄                       ← Back to Hub
  *       Public community · 265 members
  *   [            + New chat            ]
- *   [ 🔍 Search requests, changes…     ]
- *   Yours only        [Board | List]  ⚙
+ *   [ 🔍 Search requests, changes…   ][ Yours only ]
+ *   Filters                        [Board | List]  ⚙
+ *
+ * A phone keeps the old order: the search fills its own line and Yours only
+ * stays on the filters' row, beside Filters.
  */
 
 import type { ReactNode } from 'react';
