@@ -83,7 +83,7 @@ import { botTabCards, type CardKey } from '../dev-board/list/open-cards';
 import { SearchEmpty, TaskCards, withTag } from '../dev-board/list/task-cards';
 import { cardOf, doneWords, noneWordsOf, pictureFor, type RowPicture } from '../dev-board/list/task-model';
 import { usePageDark } from '../../lib/page-theme';
-import { dayStartUtc, doneDays, DoneWeeks, weekStartUtc } from '../dev-board/list/done-weeks';
+import { dayStartUtc, DoneWeeks, weekStartUtc } from '../dev-board/list/done-weeks';
 import type { SinceWeek } from '../dev-board/workshop/workshop';
 
 // The plane a list stands on, as GroupedList draws one: the sheet's solid
@@ -1534,18 +1534,17 @@ export function passesFilters(line: Pick<Line, 'past' | 'by'>, kind: HistoryKind
  * thread, the feed's own ask for a row of Needs you). This is the tab's
  * adapter: its rows, its Done and its notes.
  *
- *   ┌ 4  👤 Needs you   ● 2 votes ● 1 plan ● 1 more     ▫▫▫  Show less ⌃ ┐
- *   │  [pic] Homeroom  Rework challenges      (Review plan)              │
- *   │        #6277     @jo · Sunday                                      │
- *   └────────────────────────────────────────────────────────────────────┘
- *   ┌ 3  👥 Waiting on someone   ● 1 waiting on @jo ● 2 not moving    › ┐
- *   ┌ 2  🕒 In progress  ● 1 being made ● 1 waiting for approval       › ┐
- *   ┌ 5  ✓ Done  2 today         M T W T F S S                       ›   ┐
+ *   ⌄ NEEDS YOU 4
+ *     [pic] Homeroom  Rework challenges      Review plan
+ *           #6277     @jo · Sunday
+ *   › WAITING ON SOMEONE 3
+ *   › IN PROGRESS 2
+ *   › DONE 5  2 today
  *
  * NEEDS YOU starts open, the others shut; what the viewer opens and shuts
  * is kept in this browser under the tab's own key (botTabCards,
  * `aiTabCardsOpen`), and `?cards=` opens cards for one visit, as on the
- * Workshop. DONE is this week with its day bar, then Show more runs on into
+ * Workshop. DONE is this week, then Show more runs on into
  * History, as the bands' Done did; with nothing live this week it says
  * "None this week · N before". The head's Filters (./filters-menu.tsx), a
  * kind and who it is assigned to, narrow every card (passesFilters); a kind
@@ -1600,12 +1599,11 @@ export function AiCards(props: AiBandsProps): ReactNode {
   // An empty card's words: the List's own (../dev-board/list/task-model.ts noneWordsOf).
   const none = (key: 'needs' | 'progress') => tp(noneWordsOf(key, { narrowed }));
 
-  // DONE: this week's days and what went live today, from the rows read.
+  // DONE: what went live this week and today, from the rows read.
   const nowMs = Date.now();
   const doneItems = doneShown.map((line) => ({ line, at: Date.parse(String(line.at || '')) || 0 }));
   const weekStart = weekStartUtc(nowMs);
   const today = doneItems.filter((item) => item.line.end?.kind === 'tick' && item.at >= dayStartUtc(nowMs)).length;
-  const days = !searching && doneItems.some((item) => item.at >= weekStart) ? doneDays(doneItems.filter((item) => item.line.end?.kind === 'tick'), false, nowMs) : null;
   const week = assignee ? doneItems.filter((item) => item.line.end?.kind === 'tick' && item.at >= weekStart).length : weekCount;
   const before = doneItems.filter((item) => item.at < weekStart).length;
   const doneWordsNow = doneWords({ week: narrowed && !week ? null : week, before: narrowed && !week ? doneShown.length : before, more: !!history?.next });
@@ -1645,8 +1643,6 @@ export function AiCards(props: AiBandsProps): ReactNode {
       failed={failed}
       onRetry={onRetry}
       plane={plane}
-      // 10 Dec 2026 (one Workshop shell): the Workshop's look (../dev-board/list/list-card.tsx).
-      look="workshop"
       // #6398: nothing on the page matched the search: one short note in place of the cards.
       noMatches={noMatches ? <SearchEmpty plane={plane} text={noneWords} /> : null}
       top={ready && nothingHere && !doneLines.length && onlyApp ? (
@@ -1659,9 +1655,7 @@ export function AiCards(props: AiBandsProps): ReactNode {
         cardRef: historyRef,
         count: settled ? week : null,
         line: settled ? doneLine : t('messages:ai.history.loading'),
-        days: settled ? days : null,
         badge: settled && today && !searching ? { text: tp('project:boardList.card.today', { count: today }), state: 'plain' } : null,
-        peeks: doneShown,
         open: opened.done || doneAsked > 0,
         some: doneShown.length > 0 || doneMoreThere || pastWeeks.length > 0,
         onToggle: (next) => { setDoneAsked(0); botTabCards.setCardOpen('done', next); },

@@ -1,11 +1,10 @@
 /**
  * THE WORKSHOP (30 Nov 2026; everyone's since 1 Dec 2026, and the only
  * one since the old Workshop went on 9 Dec 2026) draws this list: each
- * section a card with a peek (./list-card.tsx: its number, its name over one
- * line saying what it is made of, its first three things as small pictures,
- * opening in place; Needs you starts open, ./open-cards.ts), every row led by
- * its change's after still or its project's tile, and the filters' Yours chip
- * in the place of "Only your work".
+ * section one line, its name and its number, opening its rows in place
+ * (./list-card.tsx; Needs you starts open, ./open-cards.ts), every row led
+ * by its change's after still or its project's tile, and the filters' Yours
+ * chip in the place of "Only your work".
  *
  * ALL ITEMS AS ONE LIST (28 Nov 2026): the board's second view, beside its
  * four columns (../card/dev-kanban.tsx). The same items, read as Needs
@@ -61,7 +60,7 @@ import { useLiveLists, withoutVoted, type Voted } from '../../ai/live';
 import { useMessagesSnapshot } from '../../messages/store';
 import { postMentionDismiss } from '../../ai/mention-dismiss';
 import {
-  NEED_PILLS, applyWorkState, cardMaker, inProgress, liveThisWeek, needsYou, owedCount, upNext, withoutDismissed,
+  NEED_PILLS, applyWorkState, inProgress, liveThisWeek, needsYou, owedCount, upNext, withoutDismissed,
   type AiApp, type AiThread, type AiWork, type NeedItem, type WorkRow,
 } from '../../ai/model';
 import { devKanbanStore, devWorkshopStore, voteSavedStore } from '../card/cards-store';
@@ -79,7 +78,7 @@ import { SearchEmpty, TaskCards, withTag } from './task-cards';
 import { doneWords, glyphOf, noneWordsOf, rowNumbers, type TaskWords } from './task-model';
 import { useProjectSearch } from './project-search';
 import { setCardOpen, useOpenCards } from './open-cards';
-import { DoneWeeks, dayStartUtc, doneDays, doneRows, yoursDoneHead, type DoneItem } from './done-weeks';
+import { DoneWeeks, dayStartUtc, yoursDoneHead, type DoneItem } from './done-weeks';
 import type { SinceWeek } from '../workshop/workshop';
 import { noteOpened, useListVisit } from '../../ai/use-visit';
 import {
@@ -478,8 +477,6 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
       task: taskOf(item),
       at: b.at ? new Date(b.at).toISOString() : null,
       past: entryKind(b),
-      // 9 Dec 2026: who made it, for its card's faces (./task-model.ts cardPeople).
-      who: b.mine ? { you: true } : b.byBot ? { bot: true } : cardMaker(b.by),
     };
   };
   // A row the tab lists that the board has no row for (a private thread, a
@@ -629,9 +626,6 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
   const narrowed = filtering || yoursOn;
   // An empty card's words: the one wording both lists use (./task-model.ts noneWordsOf).
   const noneId = (key: 'needs' | 'progress' | '') => noneWordsOf(key, { narrowed: filtering, yours: yoursOn });
-  // Done's head (its number, line, days, tag and deck) is narrowed by the
-  // filter bar alone: Yours leaves it this week's, of yours (1 Dec 2026).
-  const doneShown = doneRows(doneItems, filtering, !!doneCol?.footer && doneCol.footer.kind === 'loadMerged', Date.now());
   // Every open row, whichever band the board had it in, for the rules to place.
   const openRows = [...needsMarked, ...othersMarked, ...movingMarked];
 
@@ -673,9 +667,6 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
   const doneLine = filtering || (yoursOn && !doneLines.length)
     ? (doneLines.length ? t('project:boardList.card.done.live', { count: doneLines.length }) : t(noneId('')))
     : t(doneSaid.id, doneSaid.values);
-  // Done's week, a bar a day, unless a search or filter narrows the list:
-  // with Yours ticked it is your week (1 Dec 2026).
-  const doneWeek = !filtering && doneShown.lines.length ? doneDays(doneItems, doneShown.more, nowMs) : null;
 
   // RULE 12: a search that matches nothing, rows or messages: one note.
   const q = (filters.q || '').trim();
@@ -711,16 +702,12 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
           failed={desk.settled ? desk.failed : null}
           onRetry={desk.retry}
           plane={PLANE_FLUSH}
-          // 9 Dec 2026: the project's own list wears the Workshop's look (./list-card.tsx).
-          look="workshop"
           noMatches={noMatches}
           found={<FoundCards lines={found} flush project onFoundRetry={found.retry} />}
           done={{
             count: loading || doneCol?.pending ? null : doneCount,
             line: loading || doneCol?.pending ? reading(names.done) : doneLine,
-            days: loading || doneCol?.pending ? null : doneWeek,
             badge: !loading && !doneCol?.pending && !filtering && liveToday ? { text: t('project:boardList.card.today', { count: liveToday }), state: 'plain' } : null,
-            peeks: filtering ? doneLines : doneShown.lines,
             open: opened.done,
             some: doneLines.length > 0 || !!doneCol?.footer || (!narrowed && weeks.some((w) => !w.live)),
             onToggle: (next) => setCardOpen('done', next),

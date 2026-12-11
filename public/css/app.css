@@ -32943,35 +32943,17 @@ html:root :is(#ai-screen, #dev-board-list) .ai-lists :is([data-ai-group-more], [
   html:root :is(#ai-screen, #dev-board-list) .ai-lists [data-ai-row-project] > [data-ai-line-number] { font-size: 13px; line-height: 18px; color: var(--one-ink-2); }
 }
 
-/* ── THE NEW WORKSHOP'S CARDS (30 Nov 2026, an experiment: Settings ›
-   Experimental, features/dev-board/list/list-card.tsx) ──
-   Each section rests as a card: its number, its name over one line, its
-   first three things as small pictures and a chevron; open, the same head
-   (on the quiet fill, Show less at its end) over its rows. Needs you is
-   marked by the sky ink on its number, its name and its icon, and a dot
-   before its name, on the plane like the other cards (6 Dec 2026; it used
-   to wear the sky tint, which read as a hover). Under 520px of list the
-   pictures go and Show less is its chevron alone.
-   30 Nov 2026: more room (18 by 20 inside each head, 16 between cards), the
-   pictures a size up (64 by 42), and what a card is made of drawn under its
-   line: a dot before each fact and a bar with one part for each, in the same
-   order and shade (`--board-card-tone`, the card's own ink, then paler);
-   Done's bar is this week's days. Beside the name, one StateTag ("2 new",
-   "3 today").
-   1 Dec 2026 (option B, compact): an OPEN card's head is about 56px, not
-   the shut card's 95: 10 by 16 inside it, its number 22px, and beside it the
-   name (with its tag) and the line on one line (`.board-card-top`, 14px
-   apart, the line at 13px) over the bar as a 4px line; Done's days stand
-   18px high with no letters. Show less stays at its end. Under 520px of list
-   the name and the line may wrap onto two lines. The size eases over 0.2s,
-   not at all for reduced motion. A shut card is as it was. */
-html:root :is(#ai-screen, #dev-board-list) .board-card { padding: 6px; }
-html:root #dev-board-list[data-board-list-look="cards"] > .ai-lists,
-html:root #ai-screen .ai-lists[data-ai-look="cards"] { gap: 16px; }
-/* 1 Dec 2026 (one task list): on the Homeroom bot tab the cards stand 16px
-   in from the column's sides, as its head card does (lists.tsx PLANE), and
-   #homeroom-bot/history scrolls Done to 16px under the top. */
-html:root #ai-screen .ai-lists[data-ai-look="cards"] > .board-card { margin-inline: 16px; scroll-margin-top: 16px; }
+/* ── THE LIST'S SECTIONS (30 Nov 2026, features/dev-board/list/list-card.tsx) ──
+   Each section is one head over its rows. THE LIST, QUIET (10 Dec 2026,
+   below) draws the head as one small-caps line with its count; these are
+   the head's own defaults. 11 Dec 2026: the card form the sections had
+   from 30 Nov to 9 Dec (a big number, a line of facts with a dot and a bar
+   for each, a deck of pictures or faces, Done's week as a bar chart, each
+   section a card of its own) is gone with its rules: nothing drew it but a
+   cold load that hydrated without the List's `data-ws-view`
+   (frontend/src/lib/visibility-store.ts useVisibility). */
+/* #homeroom-bot/history scrolls Done to 16px under the top. */
+html:root #ai-screen .ai-lists[data-ai-look="cards"] > .board-card { scroll-margin-top: 16px; }
 /* THE COMMUNITIES PAGE'S ALL COMMUNITIES (1 Dec 2026; 10 Dec 2026, option B,
    "twins with a breakdown bar on both"; features/communities/all-cards.tsx,
    summary-card.tsx): Needs you and All workshop threads, one card drawn
@@ -33027,9 +33009,6 @@ html:root :is(#ai-screen, #dev-board-list) .board-card-head {
 html:root :is(#ai-screen, #dev-board-list) .board-card-head:is(button, a) { cursor: pointer; }
 html:root :is(#ai-screen, #dev-board-list) .board-card-head:is(button, a):hover { background: var(--one-quiet); }
 html:root :is(#ai-screen, #dev-board-list) .board-card-head:is(button, a):focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
-html:root :is(#ai-screen, #dev-board-list) .board-card[data-board-card="open"] .board-card-head { gap: 12px; min-height: 56px; padding: 10px 16px; background: var(--one-quiet); }
-html:root :is(#ai-screen, #dev-board-list) .board-card[data-owe] :is(.board-card-n, .board-card-name) { color: var(--one-sky-ink); }
-html:root :is(#ai-screen, #dev-board-list) .board-card[data-owe] .board-card-name::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--one-sky-ink); }
 html:root :is(#ai-screen, #dev-board-list) .board-card-n {
   flex: none; min-width: 44px; font-size: 32px; font-weight: 700; line-height: 36px;
   letter-spacing: -0.02em; font-variant-numeric: tabular-nums; text-align: center;
@@ -33040,147 +33019,22 @@ html:root :is(#ai-screen, #dev-board-list) .board-card[data-empty] .board-card-n
 html:root :is(#ai-screen, #dev-board-list) .board-card-text { display: flex; flex: 1 1 auto; flex-direction: column; gap: 4px; min-width: 0; }
 html:root :is(#ai-screen, #dev-board-list) .board-card-top { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 html:root :is(#ai-screen, #dev-board-list) .board-card-name { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 16px; font-weight: 650; line-height: 20px; }
-html:root :is(#ai-screen, #dev-board-list) .board-card-icon { display: inline-flex; flex: none; }
-html:root :is(#ai-screen, #dev-board-list) .board-card-icon > svg { width: 19px; height: 19px; }
 html:root :is(#ai-screen, #dev-board-list) .board-card-line { font-size: 14px; line-height: 19px; color: var(--one-ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* The shut card's deck (30 Nov 2026, list-card.tsx Peek): a card for each
-   thing, up to eight, as a solitaire cascade: the top card at the end, the
-   next two 16px further in, then a 5px step for each plain back, every card
-   2% smaller than the one in front (shrunk about its own inline-start edge,
-   so its slice stays in view), a shade darker, and lifted by a shadow cast
-   onto the one behind it. Placed and sized from the component (deckCard). */
-html:root :is(#ai-screen, #dev-board-list) .board-card-peek {
-  --peek-edge: color-mix(in srgb, var(--one-ink) 17%, transparent);
-  --peek-back: color-mix(in srgb, var(--one-surface) 94%, var(--one-ink));
-  --peek-cast: rgb(18 26 14 / 0.22);
-  --peek-veil-k: 0.32;
-  position: relative; display: block; flex: none; height: 46px;
-}
-html:root.dark :is(#ai-screen, #dev-board-list) .board-card-peek {
-  --peek-back: color-mix(in srgb, var(--one-surface) 88%, var(--one-ink));
-  --peek-cast: rgb(0 0 0 / 0.55);
-  --peek-veil-k: 1;
-}
-html:root :is(#ai-screen, #dev-board-list) .board-card-peek-one {
-  position: absolute; top: 2px; display: grid; place-items: center; width: 64px; height: 42px;
-  border-radius: 10px; overflow: hidden; background: var(--one-surface); transform-origin: 0% 50%;
-}
-html:root[dir="rtl"] :is(#ai-screen, #dev-board-list) .board-card-peek-one { transform-origin: 100% 50%; }
-html:root :is(#ai-screen, #dev-board-list) .board-card-peek-one::after {
-  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  box-shadow: inset 0 0 0 1px var(--peek-edge);
-}
-html:root :is(#ai-screen, #dev-board-list) .board-card-peek-one[data-cast] { box-shadow: -4px 0 7px -2px var(--peek-cast); }
-html:root[dir="rtl"] :is(#ai-screen, #dev-board-list) .board-card-peek-one[data-cast] { box-shadow: 4px 0 7px -2px var(--peek-cast); }
-html:root :is(#ai-screen, #dev-board-list) .board-card-peek-one[data-board-card-peek-one="back"] { background: var(--peek-back); }
-html:root :is(#ai-screen, #dev-board-list) .board-card-peek-one > img { width: 100%; height: 100%; object-fit: cover; }
-html:root :is(#ai-screen, #dev-board-list) .board-card-peek-veil {
-  position: absolute; inset: 0; pointer-events: none;
-  background: rgb(0 0 0); opacity: calc(var(--peek-veil, 0) * var(--peek-veil-k));
-}
 html:root :is(#ai-screen, #dev-board-list) .board-card-chev { width: 18px; height: 18px; flex: none; color: var(--one-ink-3); }
 html:root :is(#ai-screen, #dev-board-list) .board-card-less { display: inline-flex; flex: none; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; white-space: nowrap; color: inherit; opacity: .8; }
 html:root :is(#ai-screen, #dev-board-list) .board-card-less > .board-card-chev { color: inherit; }
 /* What is moving, beside the name. */
 html:root :is(#ai-screen, #dev-board-list) .board-card-badge { flex: none; }
-/* What it is made of: the card's own ink, then each fact paler. */
-html:root :is(#ai-screen, #dev-board-list) .board-card { --board-card-tone: var(--one-ink-2); }
-html:root :is(#ai-screen, #dev-board-list) .board-card[data-owe] { --board-card-tone: var(--one-sky-ink); }
-html:root :is(#ai-screen, #dev-board-list) .board-card:is([data-ai-sheet="progress"], [data-ai-sheet="busy"]) { --board-card-tone: var(--lit-ink); }
-html:root :is(#ai-screen, #dev-board-list) .board-card [data-shade="0"] { --board-card-shade: var(--board-card-tone); }
-html:root :is(#ai-screen, #dev-board-list) .board-card [data-shade="1"] { --board-card-shade: color-mix(in srgb, var(--board-card-tone) 40%, transparent); }
-html:root :is(#ai-screen, #dev-board-list) .board-card [data-shade="2"] { --board-card-shade: color-mix(in srgb, var(--board-card-tone) 24%, transparent); }
-html:root :is(#ai-screen, #dev-board-list) .board-card [data-shade="3"] { --board-card-shade: color-mix(in srgb, var(--board-card-tone) 14%, transparent); }
-html:root :is(#ai-screen, #dev-board-list) .board-card-facts { display: flex; flex-wrap: nowrap; align-items: center; gap: 2px 14px; text-overflow: clip; }
-html:root :is(#ai-screen, #dev-board-list) .board-card-fact { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
-html:root :is(#ai-screen, #dev-board-list) .board-card-key { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--board-card-shade); }
-html:root :is(#ai-screen, #dev-board-list) .board-card-bar { display: flex; gap: 3px; width: min(100%, 320px); height: 8px; margin-top: 4px; }
-html:root :is(#ai-screen, #dev-board-list) .board-card-bar > i { display: block; flex-basis: 0; min-width: 8px; height: 100%; border-radius: 4px; background: var(--board-card-shade); }
-/* Done's week: a bar a day, green as a finished count is; a day not read yet dashed; a day to come its letter alone. */
-html:root :is(#ai-screen, #dev-board-list) .board-card-days { display: flex; align-items: flex-end; gap: 6px; height: 34px; margin-top: 4px; }
-html:root :is(#ai-screen, #dev-board-list) .board-card-day { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; width: 16px; height: 100%; }
-html:root :is(#ai-screen, #dev-board-list) .board-card-day > i { display: block; width: 12px; height: 3px; border-radius: 3px; background: var(--state-ok); }
-html:root :is(#ai-screen, #dev-board-list) .board-card-day[data-day="none"] > i { background: var(--one-quiet); }
-html:root :is(#ai-screen, #dev-board-list) .board-card-day[data-day="unread"] > i { height: 12px; background: transparent; outline: 1px dashed var(--one-field-line); outline-offset: -1px; }
-html:root :is(#ai-screen, #dev-board-list) .board-card-day[data-day="later"] > i { background: transparent; }
-html:root :is(#ai-screen, #dev-board-list) .board-card-day > b { font-size: 10px; line-height: 11px; font-weight: 600; color: var(--one-ink-3); }
-html:root :is(#ai-screen, #dev-board-list) .board-card-day[data-today] > b { color: var(--one-ink); }
-html:root :is(#ai-screen, #dev-board-list) .board-card-day[data-day="later"] > b { opacity: .55; }
-/* Open, the head is compact (1 Dec 2026, option B; the comment above). */
-html:root :is(#ai-screen, #dev-board-list) .board-card[data-board-card="open"] .board-card-n { min-width: 30px; font-size: 22px; line-height: 26px; }
-html:root :is(#ai-screen, #dev-board-list) .board-card[data-board-card="open"] .board-card-text { gap: 6px; }
-html:root :is(#ai-screen, #dev-board-list) .board-card[data-board-card="open"] .board-card-top { flex-direction: row; align-items: center; gap: 14px; }
-html:root :is(#ai-screen, #dev-board-list) .board-card[data-board-card="open"] .board-card-name { flex: none; max-width: 100%; }
-html:root :is(#ai-screen, #dev-board-list) .board-card[data-board-card="open"] .board-card-line { flex: 0 1 auto; min-width: 0; font-size: 13px; line-height: 18px; }
-html:root :is(#ai-screen, #dev-board-list) .board-card[data-board-card="open"] .board-card-bar { height: 4px; margin-top: 0; }
-html:root :is(#ai-screen, #dev-board-list) .board-card[data-board-card="open"] .board-card-bar > i { min-width: 4px; border-radius: 2px; }
-html:root :is(#ai-screen, #dev-board-list) .board-card[data-board-card="open"] .board-card-days { height: 18px; margin-top: 0; }
-html:root :is(#ai-screen, #dev-board-list) .board-card[data-board-card="open"] .board-card-day { gap: 0; }
-html:root :is(#ai-screen, #dev-board-list) .board-card[data-board-card="open"] .board-card-day > i { max-height: 100%; }
-html:root :is(#ai-screen, #dev-board-list) .board-card[data-board-card="open"] .board-card-day > b { display: none; }
-html:root :is(#ai-screen, #dev-board-list) .board-card-head { transition: min-height .2s ease, padding .2s ease, gap .2s ease; }
-html:root :is(#ai-screen, #dev-board-list) .board-card-n { transition: min-width .2s ease, font-size .2s ease, line-height .2s ease; }
-@media (prefers-reduced-motion: reduce) {
-  html:root :is(#ai-screen, #dev-board-list) :is(.board-card-head, .board-card-n) { transition: none; }
-}
-html:root:where([data-motion="reduce"]) :is(#ai-screen, #dev-board-list) :is(.board-card-head, .board-card-n) { transition: none; }
+/* Under 520px of list, Show less is its chevron alone. */
 @container ai-list (max-width: 519.98px) {
-  html:root :is(#ai-screen, #dev-board-list) .board-card-facts { flex-wrap: wrap; }
-  html:root :is(#ai-screen, #dev-board-list) .board-card-bar { width: 100%; }
-}
-@container ai-list (max-width: 519.98px) {
-  html:root :is(#ai-screen, #dev-board-list) .board-card-head { gap: 14px; min-height: 72px; padding: 14px 16px; }
-  html:root :is(#ai-screen, #dev-board-list) .board-card-n { min-width: 36px; font-size: 28px; line-height: 32px; }
-  html:root :is(#ai-screen, #dev-board-list) .board-card-peek { display: none; }
   html:root :is(#ai-screen, #dev-board-list) .board-card-less { font-size: 0; gap: 0; }
-  html:root :is(#ai-screen, #dev-board-list) .board-card[data-board-card="open"] .board-card-top { flex-wrap: wrap; gap: 2px 10px; }
 }
-
-/* THE WORKSHOP'S LOOK (9 Dec 2026, list/list-card.tsx `look="workshop"`):
-   the Workshop's list and All workshop threads' (#dev-board-list and
-   #ai-board-list, the same rules). The name a size up (18px, and 21px where
-   the list is 600px wide or more), its icon 20px (22px).
-   The line is said, not shown, while the card has something to open
-   (`data-board-card-quiet`): its words are a small label over the bar while
-   the pointer is on the bar, or the head has the keyboard; Done's days carry
-   its line the same way. A card that opens unfolds its rows
+/* A SECTION UNFOLDS ITS ROWS (9 Dec 2026, list/list-card.tsx): the
+   Workshop's list and All workshop threads' (#dev-board-list and
+   #ai-board-list, the same rules). A section that opens unfolds its rows
    (`.board-card-fold`, 0.28s) and folds them back as it shuts; once open,
    the rows' own menus may hang past the fold. No motion for reduced
-   motion. Under 520px of list the name keeps the narrow card's size. */
-html:root #dev-board-list .board-card[data-board-card-look="workshop"] .board-card-name {
-  gap: 9px; font-size: 1.125rem; font-weight: 700; line-height: 1.5rem; letter-spacing: -0.01em;
-}
-html:root #dev-board-list .board-card[data-board-card-look="workshop"] .board-card-icon > svg { width: 20px; height: 20px; }
-@container ai-list (min-width: 600px) {
-  html:root #dev-board-list .board-card[data-board-card-look="workshop"] .board-card-name { font-size: 1.3125rem; line-height: 1.625rem; }
-  html:root #dev-board-list .board-card[data-board-card-look="workshop"] .board-card-icon > svg { width: 22px; height: 22px; }
-}
-html:root #dev-board-list .board-card[data-board-card-look="workshop"][data-board-card="open"] .board-card-name { font-size: 1.125rem; line-height: 1.5rem; }
-html:root #dev-board-list .board-card[data-board-card-quiet] .board-card-top > .board-card-line {
-  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
-  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
-}
-html:root #dev-board-list .board-card[data-board-card-look="workshop"] :is(.board-card-text, .board-card-bar, .board-card-days) { position: relative; }
-html:root #dev-board-list .board-card[data-board-card-look="workshop"] :is(.board-card-bar, .board-card-days)::before { content: ""; position: absolute; inset: -10px -6px; }
-html:root #dev-board-list .board-card-tip,
-html:root #ai-board-list .board-card-tip {
-  position: absolute; z-index: 10; inset-inline-start: -10px; bottom: 18px;
-  display: flex; align-items: center; gap: 14px; padding: 8px 12px; border-radius: 12px;
-  background: var(--one-surface); color: var(--one-ink);
-  box-shadow: inset 0 0 0 1px var(--one-field-line), 0 2px 4px rgb(24 39 75 / 0.08), 0 12px 24px -8px rgb(24 39 75 / 0.28);
-  font-size: 0.8125rem; font-weight: 550; line-height: 1.125rem; white-space: nowrap;
-  pointer-events: none; opacity: 0; transition: opacity .12s ease;
-}
-html:root #dev-board-list .board-card-days ~ .board-card-tip,
-html:root #ai-board-list .board-card-days ~ .board-card-tip { bottom: 44px; }
-html:root #dev-board-list .board-card-tip > .board-card-fact,
-html:root #ai-board-list .board-card-tip > .board-card-fact { gap: 7px; }
-html:root #dev-board-list .board-card[data-board-card-look="workshop"] :is(.board-card-bar, .board-card-days):hover ~ .board-card-tip,
-html:root #ai-board-list .board-card[data-board-card-look="workshop"] :is(.board-card-bar, .board-card-days):hover ~ .board-card-tip,
-html:root #dev-board-list .board-card[data-board-card-look="workshop"] .board-card-head:focus-visible .board-card-tip,
-html:root #ai-board-list .board-card[data-board-card-look="workshop"] .board-card-head:focus-visible .board-card-tip { opacity: 1; }
-html:root #dev-board-list .board-card[data-board-card="open"] .board-card-tip,
-html:root #ai-board-list .board-card[data-board-card="open"] .board-card-tip { display: none; }
+   motion. */
 html:root #dev-board-list .board-card-fold,
 html:root #ai-board-list .board-card-fold { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr; transition: grid-template-rows .28s cubic-bezier(.2, .7, .2, 1); }
 html:root #dev-board-list .board-card-fold[data-fold="shut"],
@@ -33200,15 +33054,11 @@ html:root #ai-board-list .board-card-fold[data-fold="shut"] > .board-card-fold-i
   html:root #ai-board-list .board-card-fold[data-fold="open"] > .board-card-fold-in { overflow: hidden; opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  html:root #dev-board-list :is(.board-card-fold, .board-card-fold-in, .board-card-tip),
-  html:root #ai-board-list :is(.board-card-fold, .board-card-fold-in, .board-card-tip) { transition: none; }
+  html:root #dev-board-list :is(.board-card-fold, .board-card-fold-in),
+  html:root #ai-board-list :is(.board-card-fold, .board-card-fold-in) { transition: none; }
 }
-html:root:where([data-motion="reduce"]) #dev-board-list :is(.board-card-fold, .board-card-fold-in, .board-card-tip),
-html:root:where([data-motion="reduce"]) #ai-board-list :is(.board-card-fold, .board-card-fold-in, .board-card-tip) { transition: none; }
-@container ai-list (max-width: 519.98px) {
-  html:root #dev-board-list .board-card[data-board-card-look="workshop"] .board-card-name { font-size: 1rem; line-height: 1.25rem; }
-  html:root #dev-board-list .board-card[data-board-card-look="workshop"] .board-card-icon > svg { width: 19px; height: 19px; }
-}
+html:root:where([data-motion="reduce"]) #dev-board-list :is(.board-card-fold, .board-card-fold-in),
+html:root:where([data-motion="reduce"]) #ai-board-list :is(.board-card-fold, .board-card-fold-in) { transition: none; }
 
 /* ── PICTURE ROWS on the new Workshop's list (30 Nov 2026): each row leads with
    its change's after still (features/ai/lists.tsx RowTile `pic`), or its
@@ -33227,9 +33077,6 @@ html:root #dev-board-list[data-board-list-look="cards"] .ai-lists .ai-row-projec
    one project's was the same tile down the whole list. */
 html:root :is(#ai-screen, #dev-board-list[data-board-list-look="cards"]) .ai-lists [data-ai-line] > .ai-row-pic[data-ai-row-pic="glyph"] { background: var(--one-quiet); box-shadow: none; color: var(--one-ink-2); }
 html:root :is(#ai-screen, #dev-board-list[data-board-list-look="cards"]) .ai-lists [data-ai-line] > .ai-row-pic > .ai-row-pic-glyph { width: 20px; height: 20px; }
-html:root :is(#ai-screen, #dev-board-list) .board-card-peek-one[data-board-card-peek-one="glyph"] { background: linear-gradient(var(--one-quiet), var(--one-quiet)), var(--one-surface); color: var(--one-ink-2); }
-html:root :is(#ai-screen, #dev-board-list) .board-card[data-owe] .board-card-peek-one[data-board-card-peek-one="glyph"] { color: var(--one-sky-ink); }
-html:root :is(#ai-screen, #dev-board-list) .board-card-peek-one > .ai-row-pic-glyph { width: 16px; height: 16px; }
 html:root :is(#ai-screen, #dev-board-list[data-board-list-look="cards"]) .ai-lists [data-ai-row] + [data-ai-row]::before,
 html:root :is(#ai-screen, #dev-board-list[data-board-list-look="cards"]) .ai-lists [data-ai-row] + [data-ai-group-rest] > div > [data-ai-row]:first-child::before { inset-inline-start: 84px; }
 /* 1 Dec 2026 (one task list): the Homeroom bot tab's picture rows keep its
@@ -33362,52 +33209,6 @@ html:root :is(#ai-screen, #dev-ws-chat) .ai-main-pane .messages-layout > [data-b
 html:root :is(#ai-screen, #dev-ws-chat) .ai-main-pane .messages-layout > [data-bot-new-thread-docked] .messages-starts-hello { margin-bottom: 0; }
 html:root :is(#ai-screen, #dev-ws-chat) .ai-main-pane .messages-layout > [data-bot-new-thread-docked] > .messages-composer { margin-bottom: 8px; padding-inline: max(14px, calc((100% - 720px) / 2 - var(--thread-gutter))); }
 html:root :is(#ai-screen, #dev-ws-chat) .ai-main-pane .messages-layout > [data-bot-new-thread-docked] .messages-composer-card { margin-bottom: 14px; }
-
-/* THE WORKSHOP'S CARDS ARE ONE CARD (9 Dec 2026): the project's own list
-   draws its four sections joined, as the design's F has them: no gap
-   between them, the outer corners rounded, one hairline round the whole and
-   a lighter one between the sections, and the lift under the last alone.
-   Each section is still its own `.board-card` (a declared check selects them
-   as the list's children), so the join is drawn here: a section after
-   another pulls up over the list's 16px gap (the cards look's, above), the first keeps the top
-   corners and the last the bottom ones. */
-html:root #dev-board-list .ai-lists > .board-card[data-board-card-look="workshop"] {
-  border-radius: 0;
-  box-shadow: inset 1px 0 0 var(--one-hair), inset -1px 0 0 var(--one-hair), inset 0 1px 0 var(--one-line);
-}
-html:root #dev-board-list .ai-lists > .board-card[data-board-card-look="workshop"] + .board-card[data-board-card-look="workshop"] { margin-top: -16px; }
-html:root #dev-board-list .ai-lists > .board-card[data-board-card-look="workshop"]:not(.board-card[data-board-card-look="workshop"] + *) {
-  border-start-start-radius: 20px; border-start-end-radius: 20px;
-  box-shadow: inset 1px 0 0 var(--one-hair), inset -1px 0 0 var(--one-hair), inset 0 1px 0 var(--one-hair);
-}
-html:root #dev-board-list .ai-lists > .board-card[data-board-card-look="workshop"]:not(:has(+ .board-card[data-board-card-look="workshop"])) {
-  border-end-start-radius: 20px; border-end-end-radius: 20px;
-  box-shadow: inset 1px 0 0 var(--one-hair), inset -1px 0 0 var(--one-hair), inset 0 -1px 0 var(--one-hair), inset 0 1px 0 var(--one-line), var(--one-lift);
-}
-html:root #dev-board-list .ai-lists > .board-card[data-board-card-look="workshop"]:not(.board-card[data-board-card-look="workshop"] + *):not(:has(+ .board-card[data-board-card-look="workshop"])) { box-shadow: var(--one-card-edge); }
-/* WHO EACH SECTION IS ABOUT (9 Dec 2026, list-card.tsx Faces): shut, Needs
-   you, Waiting on someone and In progress show up to three faces in the
-   deck's place (who asks you, who it waits on, who started it), 30px,
-   overlapping by 8px and ringed in the card's surface, then "+N" in a grey
-   pill the faces' height. Homeroom bot is its mark. Done keeps its deck. A
-   narrow list drops them as it drops the deck. */
-html:root #dev-board-list .board-card-faces { display: flex; flex: none; align-items: center; }
-html:root #dev-board-list .board-card-faces-row { display: inline-flex; align-items: center; }
-html:root #dev-board-list .board-card-face {
-  position: relative; flex: none; display: grid; place-items: center;
-  width: 30px; height: 30px; border-radius: 9999px; object-fit: cover;
-  font-size: 12px; font-weight: 700; line-height: 1;
-  box-shadow: 0 0 0 2px var(--one-surface);
-}
-html:root #dev-board-list .board-card-face + .board-card-face { margin-inline-start: -8px; }
-html:root #dev-board-list .board-card-face-more {
-  width: auto; min-width: 30px; padding: 0 7px; border-radius: 9999px;
-  background: color-mix(in srgb, var(--one-ink) 8%, var(--one-surface)); color: var(--one-ink);
-  font-variant-numeric: tabular-nums;
-}
-@container ai-list (max-width: 519.98px) {
-  html:root #dev-board-list .board-card-faces { display: none; }
-}
 
 /* THE WORKSHOP'S NEW CHAT (9 Dec 2026, new-thread.tsx NewThreadLook): beside
    a project's Workshop list the resting new chat is one short card in the
@@ -39811,9 +39612,10 @@ html.dark:root {
    count (blue only where the count is yours to act on); a row is a small
    glyph, its title over one line of where it is, and what it asks in plain
    words, blue only when it is yours to do. The big numbers, the bars, the
-   faces and the week's chart are the Hub's and the Board's to draw: the
-   elements are still rendered (the declared checks read them) and are left
-   out here. */
+   faces and the week's chart are the Hub's and the Board's to draw. A
+   section's line is still rendered (the declared checks read it) and is
+   left out here, except where the section is empty and the line says why;
+   the rest of the old card form went on 11 Dec 2026 (THE LIST'S SECTIONS). */
 html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"],
 html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] {
   --ws-hero-h: 0px;
@@ -39990,8 +39792,8 @@ html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws
 html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .board-card-head:not(:has(.board-card-chev)) { padding-inline-start: 26px; }
 html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .board-card-head :is(.board-card-text, .board-card-top, .board-card-name),
 html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .board-card-head :is(.board-card-text, .board-card-top, .board-card-name) { display: contents; }
-html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .board-card-head :is(.board-card-icon, .board-card-line, .board-card-bar, .board-card-days, .board-card-tip, .board-card-faces, .board-card-peek),
-html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .board-card-head :is(.board-card-icon, .board-card-line, .board-card-bar, .board-card-days, .board-card-tip, .board-card-faces, .board-card-peek) { display: none; }
+html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .board-card-head :is(.board-card-line),
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .board-card-head :is(.board-card-line) { display: none; }
 html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .board-card-head .board-card-name > .truncate,
 html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .board-card-head .board-card-name > .truncate {
   order: 1; flex: 0 1 auto; min-width: 0;

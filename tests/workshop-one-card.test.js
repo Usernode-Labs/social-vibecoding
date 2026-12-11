@@ -477,11 +477,12 @@ test('on a phone a private thread is the whole screen between the header and the
 test('the list is quiet: a section is a line, and a row says its number and when', () => {
   const W = `html:root body #dev-body #dev-workshop#dev-workshop ${LIST}`;
   assert.ok(block.includes(`${W} `), 'the List\'s rules outweigh the page\'s own, which name two ids');
-  // A section's facts, bar, days and pictures are not drawn; its name and count are.
+  // A section's line is not drawn; its name and count are. (Its bar, days, deck
+  // and faces are not rendered at all since the card form went, 11 Dec 2026.)
   const hidden = [];
   root.walkRules((r) => { if (value(r, 'display') === 'none') hidden.push(r.selector); });
   const gone = hidden.join('\n');
-  for (const part of ['.board-card-line', '.board-card-bar', '.board-card-days', '.board-card-peek', '.board-card-faces', '.ai-row-project']) {
+  for (const part of ['.board-card-line', '.ai-row-project']) {
     assert.ok(gone.includes(part), `${part} is not drawn in the quiet list`);
   }
   // The one blue in a head is a number that asks for you, and on a row the ask: one token, declared once.

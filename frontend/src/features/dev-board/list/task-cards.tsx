@@ -25,17 +25,14 @@
 
 import type { ReactNode, Ref } from 'react';
 
-import { CheckIcon, ClockIcon, UserGroupIcon, UserIcon } from '@/components/ui/icons';
-
 import { useMessages } from '../../../lib/i18n/react';
 import type { Line } from '../../ai/lines';
 import { BAND_FIRST } from '../../ai/lines';
 import { BandRows, ListsFailed, useHeld, type BandMore } from '../../ai/lists';
 import { newCount } from '../../ai/visit';
-import { ListCard, type CardFact } from './list-card';
-import type { DayBar } from './done-weeks';
+import { ListCard } from './list-card';
 import type { CardKey, OpenCards } from './open-cards';
-import { cardPeople, cardShown, factsOf, placeRows, tagOf, type TaskWords } from './task-model';
+import { cardShown, factsOf, placeRows, tagOf, type TaskWords } from './task-model';
 
 type OpenKey = Exclude<CardKey, 'done'>;
 
@@ -43,9 +40,7 @@ type OpenKey = Exclude<CardKey, 'done'>;
 export interface DoneCard {
   count: number | null;
   line: string;
-  days?: readonly DayBar[] | null;
   badge?: { text: string; state: 'plain' | 'needs' | 'working' } | null;
-  peeks: readonly Line[];
   some: boolean;
   open: boolean;
   onToggle: (next: boolean) => void;
@@ -71,12 +66,11 @@ export interface TaskCardsProps {
   /** The line under a card with nothing in it (Waiting on someone is not drawn then: cardShown). */
   none: (key: Exclude<OpenKey, 'others'>) => string;
   /**
-   * "New since 9:40": when your last visit was. The tab draws it as a line
-   * under the rows new since then. The Workshop's own list (`look`) says it
-   * in the card's tag instead ("2 new since 9:40", 10 Dec 2026) and draws no
-   * line: in that quiet list a rule between two rows was the strongest
-   * divider on the page, stronger than the cards' own names, and the tag
-   * still says it while the card is shut. The new rows stay first, each with
+   * "New since 9:40": when your last visit was. Each section says it in its
+   * tag ("2 new since 9:40", 10 Dec 2026) and no line is drawn under the new
+   * rows: in the quiet list a rule between two rows was the strongest divider
+   * on the page, stronger than the sections' own names, and the tag still
+   * says it while the section is shut. The new rows stay first, each with
    * its dot.
    */
   since?: string;
@@ -96,8 +90,6 @@ export interface TaskCardsProps {
   found?: ReactNode;
   /** The failed card's plane class (flush with the column, or with its 16px margin). */
   plane: string;
-  /** The project's own list draws its cards in the Workshop's look (./list-card.tsx `look`). */
-  look?: 'workshop';
 }
 
 type Say = (id: string, values?: Record<string, string | number>) => string;
@@ -131,7 +123,7 @@ export function withTag(line: Line, say: (w: TaskWords) => string): Line {
 
 export function TaskCards({
   rows, ready, reading, names, sheets = {}, lists, opened, onToggle, narrowed, none, since = '', extra = {}, more = {},
-  done, failed = null, onRetry, noMatches = null, top = null, found = null, plane, look,
+  done, failed = null, onRetry, noMatches = null, top = null, found = null, plane,
 }: TaskCardsProps): ReactNode {
   const tp = useMessages('project');
   useMessages('messages');
@@ -152,19 +144,15 @@ export function TaskCards({
     );
   }
 
-  const facts = (key: OpenKey, lines: readonly Line[]): CardFact[] => factsOf(key, lines.map((line) => line.task!))
-    .map((f) => ({ text: say(f), n: f.n }));
-  const sentence = (list: readonly CardFact[]) => joinFacts(list.map((f) => f.text), tp);
+  // What a section is made of, in words: its line, kept for the page's checks (./list-card.tsx).
+  const sentence = (key: OpenKey, lines: readonly Line[]) => joinFacts(factsOf(key, lines.map((line) => line.task!)).map(say), tp);
   const first = (n: number) => (narrowed ? Infinity : n);
-  // The Workshop's list says when the last visit was in each card's tag, and draws no line for it.
-  const inHead = look === 'workshop';
-  const rowSince = inHead ? '' : since;
 
-  const card = (key: OpenKey, icon: ReactNode, lines: Line[], body: ReactNode) => {
+  const card = (key: OpenKey, lines: Line[], body: ReactNode) => {
     const settled = ready[key];
-    const list = facts(key, lines);
     const fresh = newCount(lines);
-    const freshWords = inHead && since
+    // Each section says when the last visit was in its tag, and no line is drawn for it.
+    const freshWords = since
       ? tp('project:boardList.card.freshSince', { count: fresh, time: since })
       : tp('project:boardList.card.fresh', { count: fresh });
     return (
@@ -173,19 +161,14 @@ export function TaskCards({
         sheet={sheets[key]}
         list={lists[key]}
         name={names[key]}
-        icon={icon}
         count={settled ? lines.length : null}
-        line={settled ? (lines.length ? sentence(list) : key === 'others' ? '' : none(key)) : reading(key)}
-        facts={settled ? list : undefined}
+        line={settled ? (lines.length ? sentence(key, lines) : key === 'others' ? '' : none(key)) : reading(key)}
         badge={settled && fresh ? { text: freshWords, state: 'needs' } : null}
         owe={key === 'needs'}
-        peeks={lines}
-        people={look === 'workshop' ? cardPeople(key, lines) : null}
         open={opened[key]}
         some={lines.length > 0 || !!extra[key] || !!more[key]}
         held={narrowed}
         onToggle={(next) => onToggle(key, next)}
-        look={look}
       >
         {body}
         {extra[key] || null}
@@ -197,24 +180,24 @@ export function TaskCards({
     <>
       {failed ? <div className={plane} data-ai-sheet="failed"><ListsFailed failed={failed} onRetry={() => onRetry?.()} /></div> : null}
       {top}
-      {card('needs', <UserIcon />, needs.held, (
+      {card('needs', needs.held, (
         <div ref={needs.ref as Ref<HTMLDivElement>} {...needs.handlers}>
-          <BandRows lines={needs.held} first={first(BAND_FIRST.needs)} since={rowSince} more={more.needs || null} />
+          <BandRows lines={needs.held} first={first(BAND_FIRST.needs)} more={more.needs || null} />
         </div>
       ))}
       {cardShown('others', others.held.length, !!more.others || !!extra.others, ready.others)
-        ? card('others', <UserGroupIcon />, others.held, others.held.length || more.others
+        ? card('others', others.held, others.held.length || more.others
           ? (
             <div ref={others.ref as Ref<HTMLDivElement>} {...others.handlers}>
-              <BandRows lines={others.held} first={first(BAND_FIRST.busy)} since={rowSince} lift="moved" more={more.others || null} />
+              <BandRows lines={others.held} first={first(BAND_FIRST.busy)} lift="moved" more={more.others || null} />
             </div>
           )
           : null)
         : null}
-      {card('progress', <ClockIcon />, progress.held, progress.held.length || more.progress
+      {card('progress', progress.held, progress.held.length || more.progress
         ? (
           <div ref={progress.ref as Ref<HTMLDivElement>} {...progress.handlers}>
-            <BandRows lines={progress.held} first={first(BAND_FIRST.busy)} since={rowSince} lift="moved" more={more.progress || null} />
+            <BandRows lines={progress.held} first={first(BAND_FIRST.busy)} lift="moved" more={more.progress || null} />
           </div>
         )
         : null)}
@@ -224,17 +207,13 @@ export function TaskCards({
         sheet={sheets.done}
         list={lists.done}
         name={names.done}
-        icon={<CheckIcon strokeWidth="2.25" />}
         count={done.count}
         line={done.line}
-        days={done.days}
         badge={done.badge}
-        peeks={done.peeks}
         open={done.open}
         some={done.some}
         held={narrowed}
         onToggle={done.onToggle}
-        look={look}
       >
         {done.children}
       </ListCard>
