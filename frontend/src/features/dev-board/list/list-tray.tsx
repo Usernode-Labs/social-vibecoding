@@ -15,11 +15,12 @@
  *            of the tray that is open beside the list, lit as the list
  *            draws it (11 Dec 2026, below)
  *   open     the bar raises the tray over the foot of the list, which is not
- *            pushed and still scrolls behind it: In progress, then Done,
- *            each under its own small-caps head, their rows as the list
- *            draws them, at most about half the panel, scrolling inside.
- *            The chevron, now pointing down at the top right, shuts it, as
- *            Escape does
+ *            pushed and still scrolls behind it, and stays its head: the
+ *            same bar, its chevron turned down. Under it In progress, then
+ *            Done, each under its own small-caps name, their rows as the
+ *            list draws them, at most about half the panel, scrolling under
+ *            the bar. Pressing anywhere on the bar shuts it, as Escape does
+ *            (THE BAR IS THE OPEN TRAY'S HEAD, below)
  *
  * Docked: at the foot of the list's panel at every length of list, clear of
  * the phone's tab bar and the Resume strip (`--platform-foot`, app.css THE
@@ -33,8 +34,19 @@
  *
  * Open, it is at most half the panel, and never taller than the room between
  * the pinned head (New chat, the search, Filters) and the panel's foot, so
- * its first head and the chevron that shuts it are always in sight
- * (`trayCap`, measured while it is open and written as `--ai-tray-room`).
+ * the bar that shuts it is always in sight (`trayCap`, measured while it is
+ * open and written as `--ai-tray-room`).
+ *
+ * THE BAR IS THE OPEN TRAY'S HEAD (11 Dec 2026). Open, the tray used to
+ * hide the bar and keep only its chevron, a 44px button at the top right,
+ * while the whole bar had opened it. Now the bar stays, at the top of the
+ * open sheet, looking as it does shut but for the chevron turned down, and
+ * the whole of it is still the one button: pressing anywhere on it shuts the
+ * tray (to half when its thread is still open beside the list). Its own
+ * words name it, so it has no label of its own; `aria-expanded` says it is
+ * open. The rows scroll under it. The sections' heads in the tray keep only
+ * their names, which part In progress's rows from Done's: their numbers
+ * and their "new" and "today" are the bar's, said once (app.css THE TRAY).
  *
  * A ZERO IS SAID ON THE BAR (11 Dec 2026). Elsewhere in the shell a zero
  * says nothing; here it does, deliberately: "In progress   Done 83" read as
@@ -74,7 +86,7 @@ import { useMessages } from '../../../lib/i18n/react';
 import { useIsomorphicLayoutEffect } from '../../../lib/legacy-dom';
 import { reducedMotion } from '../../../lib/reduced-motion';
 
-/** The closed bar's height: an open tray is never shorter, so its chevron is always there to shut it. */
+/** The bar's height: an open tray is never shorter, so the bar is always there to shut it. */
 export const TRAY_BAR = 48;
 
 /** Air kept between the pinned head and an open tray's top. */
@@ -357,7 +369,8 @@ export function ListTray({ state, onToggle, progress, done, peek = null, childre
           // Named only while open, as a section's body is (./list-card.tsx):
           // the shut tray is prerendered into the shell, which declares its ids.
           aria-controls={open ? bodyId : undefined}
-          aria-label={asked ? t('project:boardList.tray.hide') : undefined}
+          // Its own words name it, open or shut (THE BAR IS THE OPEN TRAY'S
+          // HEAD): what pressing it does now is only a tooltip.
           title={asked ? t('project:boardList.tray.hide') : undefined}
           onClick={toggle}
           data-ai-tray-toggle=""
