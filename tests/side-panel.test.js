@@ -1228,13 +1228,13 @@ test('in the panel\'s document the bot page is handed to the top window, never d
   const { App, calls, context } = router({ embedded: true });
   calls.length = 0;
   App.navigateToAi();
-  assert.deepEqual(calls, [['handTop', 'homeroom-bot']],
+  assert.deepEqual(calls, [['handTop', 'workshop']],
     'the page itself when no thread is named, and nothing else happens here');
   assert.ok(!App._inAi, 'the frame reveals no AI screen: its own list is never drawn');
   calls.length = 0;
-  context.location.hash = '#homeroom-bot/thread/9';
+  context.location.hash = '#workshop/thread/9';
   App.navigateToAi();
-  assert.deepEqual(calls, [['handTop', 'homeroom-bot/thread/9']],
+  assert.deepEqual(calls, [['handTop', 'workshop/thread/9']],
     'a thread address is handed up as it is, so the top opens that thread');
   assert.ok(!App._inAi, 'and the frame still draws nothing');
 });
@@ -1313,7 +1313,8 @@ test('the layout: no app makes room for the panel; it is drawn beside the bot\'s
   const panelCss = CSS.slice(CSS.indexOf('/* ── #platform-side-panel'));
   assert.doesNotMatch(panelCss, /#app-iframe|#app-frame-host \{[^}]*display/);
   assert.equal(api.BESIDE_AI_QUERY, '(min-width: 768px)');
-  assert.doesNotMatch(read('frontend/src/features/side-panel/controller.ts'), /DESKTOP_QUERY/, 'the beside-an-app breakpoint is gone');
+  assert.doesNotMatch(read('frontend/src/features/side-panel/controller.ts'), /const DESKTOP_QUERY\b/, 'the beside-an-app breakpoint is gone');
+  assert.match(read('frontend/src/features/side-panel/controller.ts'), /export const BESIDE_AI_QUERY = DESKTOP_QUERY;/, 'the bot\'s page reads the shell\'s own 768px (lib/layout.ts)');
 });
 
 test('the panel\'s document draws no chrome and reserves no room for it', () => {

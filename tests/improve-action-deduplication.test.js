@@ -40,8 +40,8 @@ const actions = (html) => [...html.matchAll(/<button data-plus="([^"]+)"/g)].map
 test('the rendered + menu keeps only distinct actions, including app-management gates', () => {
   // B8: Suggest an improvement leads; Build it now is second.
   // #4045: "Settings & rules" is one row, its settings in the panel under it.
-  assert.deepEqual(actions(board()), ['issue', 'new-change', 'import-pr', 'settings', 'members', 'topics', 'rename', 'secrets', 'fork']);
-  assert.deepEqual(actions(board({ showsMembers: false })), ['issue', 'new-change', 'import-pr', 'settings', 'topics', 'rename', 'secrets', 'fork']);
+  assert.deepEqual(actions(board()), ['issue', 'new-change', 'import-pr', 'settings', 'members', 'topics', 'rename', 'secrets', 'usage', 'fork']);
+  assert.deepEqual(actions(board({ showsMembers: false })), ['issue', 'new-change', 'import-pr', 'settings', 'topics', 'rename', 'secrets', 'usage', 'fork']);
   const platform = board({ selfHosted: true });
   assert.deepEqual(actions(platform), ['issue', 'new-change', 'import-pr', 'settings', 'members', 'topics', 'rename', 'secrets']);
   assert.match(platform, /Proposal approvals/);
@@ -74,7 +74,7 @@ test('hiding import leaves Suggest an improvement first, so the settings divider
   // where the rest begins.
   const html = board({ canCollaborate: false });
   // #4045: "Settings & rules" is one row now, its settings in a panel under it.
-  assert.deepEqual(actions(html), ['issue', 'new-change', 'settings', 'members', 'topics', 'rename', 'secrets', 'fork']);
+  assert.deepEqual(actions(html), ['issue', 'new-change', 'settings', 'members', 'topics', 'rename', 'secrets', 'usage', 'fork']);
   assert.doesNotMatch(html, /data-plus-group="build"/);
   assert.doesNotMatch(html, /Add to the board/);
   const settings = html.match(/<button data-plus="settings" data-plus-group="settings"[^>]*>/);
@@ -212,7 +212,7 @@ for (const touch of [false, true]) {
           // Phone review S17: the settings' group labels are headings in the sheet.
           'Suggest an improvement', 'Build it now', 'Import a feature from a PR', 'Settings & rules',
           'People and rules', 'Members & approvals', 'Topics', 'Look', 'Project name', 'Advanced',
-          'Project secrets', 'Make your own',
+          'Project secrets', 'Usage', 'Make your own',
         ]);
         // #1930: every action row carries its own glyph, class-stripped.
         for (const item of sheet.actions.filter((a) => !a.heading)) {
@@ -224,8 +224,9 @@ for (const touch of [false, true]) {
         // clicks the row), so _wirePlusMenu dispatches the rest.
         // "Settings & rules" opens the settings as a sheet of their own
         // (#4045); this harness has no panel, so its rows stay on this one.
-        // #4417: Topics is React's own onClick too, like Build it now.
-        sheet.actions.filter((item) => !item.heading && !['Build it now', 'Settings & rules', 'Topics'].includes(item.label))[index].handler();
+        // #4417: Topics is React's own onClick too, like Build it now, and
+        // so is Usage (#5624).
+        sheet.actions.filter((item) => !item.heading && !['Build it now', 'Settings & rules', 'Topics', 'Usage'].includes(item.label))[index].handler();
       } else {
         assert.equal(h.attributes['aria-expanded'], 'true');
         assert.equal(h.classes.has('hidden'), false);
@@ -395,7 +396,7 @@ for (const currentApp of ['demo', 'other']) {
     const { Improve, calls } = h;
     h.sandbox.location = { hash: '' };
     Improve.startSession();
-    assert.equal(h.sandbox.location.hash, '#homeroom-bot/new?project=demo');
+    assert.equal(h.sandbox.location.hash, '#workshop/new?project=demo');
     assert.deepEqual(calls, [['close']], 'no board, no classic screen, and nothing is created by the click');
   });
 }

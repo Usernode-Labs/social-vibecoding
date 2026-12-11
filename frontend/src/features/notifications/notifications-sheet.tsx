@@ -139,6 +139,7 @@ import type { NotificationRowView } from './notifications-list';
 import { CardHistory, ProjectStack, foldLive, foldStories, type CardPlace, type LiveItem } from './notification-stacks';
 import { dayNumber } from '../../lib/time-zone';
 import { agoStamp } from '../../lib/timestamp';
+import { PHONE_QUERY } from '../../lib/layout';
 
 type ScreenRowView = NotificationRowView & {
   /** The unelided instant for the `<time>`'s title (#1808, stampFields). */
@@ -1681,7 +1682,7 @@ function LoadAtEnd({ active, rows, onReach }: { active: boolean; rows: number; o
   useEffect(() => {
     const node = mark.current;
     if (!active || !node || typeof IntersectionObserver !== 'function') return undefined;
-    if (typeof window.matchMedia !== 'function' || !window.matchMedia('(max-width: 767px)').matches) return undefined;
+    if (typeof window.matchMedia !== 'function' || !window.matchMedia(PHONE_QUERY).matches) return undefined;
     const watcher = new IntersectionObserver((entries) => {
       if (!entries.some((entry) => entry.isIntersecting) || tried.current === rows) return;
       tried.current = rows;

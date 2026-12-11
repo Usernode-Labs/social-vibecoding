@@ -751,6 +751,22 @@
     "text": "That didn't work. Try again.",
     "description": "Error under an opened private request when posting a comment or closing it failed, in the \"Private requests\" section of a project's Workshop page, shown only to platform admins. A private request is one only platform admins can see, kept in Homeroom and never posted on GitHub."
   },
+  "workshop.private.list.adminsOnly": {
+    "text": "admins only",
+    "description": "Muted words beside the count in the head of the \"Private requests\" section of a project's Workshop list, after a small lock, shown only to platform admins: says who can see the section. Lower case, a short tag rather than a sentence. A private request is one only platform admins can see, kept in Homeroom and never posted on GitHub."
+  },
+  "workshop.private.list.open": {
+    "text": "Open",
+    "description": "Quiet word at the right end of a row in the \"Private requests\" section of a project's Workshop list, shown only to platform admins. A verb: pressing the row opens the request in place, with its comments, a comment box and Close request. A private request is one only platform admins can see, kept in Homeroom and never posted on GitHub."
+  },
+  "workshop.private.list.hide": {
+    "text": "Hide",
+    "description": "Quiet word at the right end of an opened row in the \"Private requests\" section of a project's Workshop list, shown only to platform admins, in place of \"Open\". A verb: pressing the row folds the opened request away again. A private request is one only platform admins can see, kept in Homeroom and never posted on GitHub."
+  },
+  "workshop.private.list.number": {
+    "text": "R#{{number}}",
+    "description": "A private request's number at the start of the small line under its title in the \"Private requests\" section of a project's Workshop list, shown only to platform admins, for example \"R#12 · 1d ago · 2 comments\". R stands for request, as on the list's other rows. {{number}} is the private request's number."
+  },
   "since.markAllSeen": {
     "text": "Mark all seen",
     "description": "Button beside the \"What happened\" label on the Workshop tab of a project's page: marks everything new since the viewer's last visit as seen. Disabled when nothing is new."
@@ -3017,7 +3033,7 @@
   },
   "topic.change.gate.fixPrivately": {
     "text": "Ask privately instead",
-    "description": "Quiet button under a change on its own page and on a request's page, shown to the change's author when its checks failed and its Fix it button writes a message to Homeroom bot in the page's thread: opens their private chat with Homeroom bot about this change instead."
+    "description": "Quiet button under a change on a request's page, and a row of the ⋯ menu on a change's own page or on a request's page with one change, shown to the change's author when its checks failed and its Fix it button writes a message to Homeroom bot in the page's thread: opens their private chat with Homeroom bot about this change instead."
   },
   "topic.change.gate.fixAsk": {
     "text": "please fix what failed in PR {{number}}: {{test}}.",
@@ -3226,6 +3242,26 @@
   "topic.thread.follow.unmute": {
     "text": "Unmute",
     "description": "A row of a request's or a change's ⋯ menu, once the person has muted its thread: notifications for replies in the thread start again. A verb in the imperative."
+  },
+  "topic.thread.report.request": {
+    "text": "Report request",
+    "description": "Last row of a request's ⋯ menu, for anyone signed in but the person who filed it: opens the report dialog, which sends the request to Homeroom's moderators. \"Report\" is a verb."
+  },
+  "topic.thread.report.change": {
+    "text": "Report change",
+    "description": "Last row of a change's ⋯ menu, for anyone signed in but the person who made it: opens the report dialog, which sends the change to Homeroom's moderators. \"Report\" is a verb."
+  },
+  "topic.thread.report.requestLabel": {
+    "text": "Request #{{number}}",
+    "description": "Line under the report dialog's heading that names the request being reported. {{number}} is the request's number; keep the # before it."
+  },
+  "topic.thread.report.changeLabel": {
+    "text": "Change #{{number}}",
+    "description": "Line under the report dialog's heading that names the change being reported. {{number}} is the change's number; keep the # before it."
+  },
+  "topic.thread.report.changeUnnumbered": {
+    "text": "A change with no number yet",
+    "description": "Line under the report dialog's heading that names the change being reported, when the change has no number yet."
   },
   "topic.thread.move.merge": {
     "text": "Proposed: merge into #{{number}}",
@@ -3619,6 +3655,10 @@
     "text": "Request",
     "description": "Accessible name of the sheet that holds a request's page. A noun: something a member asked to have built or fixed in the project."
   },
+  "topic.tile.openHub": {
+    "text": "Open {{project}}'s hub",
+    "description": "Spoken label of the project's tile at the head of a request or change thread; pressing it opens the project's hub. {{project}} is the project's name."
+  },
   "topic.request.bar.title": {
     "text": "Request #{{number}}",
     "description": "Title in the header of a request's page. {{number}} is the request's number. \"Request\" is a noun: something a member asked to have built or fixed."
@@ -3661,19 +3701,19 @@
   },
   "topic.workWithBot.ask": {
     "text": "Ask Homeroom bot privately",
-    "description": "Quiet button under a change on a request's page and on a change's own page, when the change is not up for a vote: opens a thread only the viewer can see, in their chat with Homeroom bot (the platform's assistant), to ask about this change. \"Privately\" says the thread is theirs alone."
+    "description": "Quiet button under a change on a request's page, and a row of the ⋯ menu on a change's own page or on a request's page with one change, when the change is not up for a vote: opens a thread only the viewer can see, in their chat with Homeroom bot (the platform's assistant), to ask about this change. \"Privately\" says the thread is theirs alone."
   },
   "topic.workWithBot.askTitle": {
     "text": "Ask Homeroom bot about this change in a thread only you can see",
-    "description": "Tooltip of the \"Ask Homeroom bot privately\" button under a change. Homeroom bot is the platform's assistant."
+    "description": "Tooltip of the \"Ask Homeroom bot privately\" button or ⋯ menu row for a change. Homeroom bot is the platform's assistant."
   },
   "topic.workWithBot.suggest": {
     "text": "Suggest a change privately",
-    "description": "Quiet button under a change that is up for a vote, on a request's page and on a change's own page: opens a thread only the viewer can see, in their chat with Homeroom bot (the platform's assistant), to sketch a revision of this change. \"Privately\" says the thread is theirs alone."
+    "description": "Quiet button under a change that is up for a vote on a request's page, and a row of the ⋯ menu on a change's own page or on a request's page with one change: opens a thread only the viewer can see, in their chat with Homeroom bot (the platform's assistant), to sketch a revision of this change. \"Privately\" says the thread is theirs alone."
   },
   "topic.workWithBot.suggestTitle": {
     "text": "Sketch a revision of this change with Homeroom bot, in a thread only you can see",
-    "description": "Tooltip of the \"Suggest a change privately\" button under a change that is up for a vote. Homeroom bot is the platform's assistant."
+    "description": "Tooltip of the \"Suggest a change privately\" button or ⋯ menu row for a change that is up for a vote. Homeroom bot is the platform's assistant."
   },
   "topic.workWithBot.opening": {
     "text": "Opening…",
@@ -4882,6 +4922,106 @@
   "menu.updates.off": {
     "text": "Doesn’t get its updates",
     "description": "Second line of the \"Updates from\" row while the version does not get the original's changes."
+  },
+  "menu.usage.title": {
+    "text": "Usage",
+    "description": "Row among a project's settings: opens the sheet that shows how much the project's app was used over the last 7 or 30 days."
+  },
+  "menu.usage.sub": {
+    "text": "How much it was used, day by day",
+    "description": "Second line of the \"Usage\" row among a project's settings."
+  },
+  "usage.title": {
+    "text": "How {{project}} is used",
+    "description": "Title of the Usage sheet, opened from the \"Usage\" row among a project's settings. {{project}} is the project's name."
+  },
+  "usage.lead": {
+    "text": "Counts only. Nobody is named.",
+    "description": "Line under the title of the Usage sheet: the figures are totals and name no person."
+  },
+  "usage.window.label": {
+    "text": "Time span",
+    "description": "Accessible name of the switch between the last 7 days and the last 30 days in the Usage sheet a project's members open from its settings."
+  },
+  "usage.window.week": {
+    "text": "Last 7 days",
+    "description": "Option of the time span switch in the Usage sheet a project's members open from its settings."
+  },
+  "usage.window.month": {
+    "text": "Last 30 days",
+    "description": "Option of the time span switch in the Usage sheet a project's members open from its settings."
+  },
+  "usage.loading": {
+    "text": "Loading usage",
+    "description": "Status line shown in the Usage sheet a project's members open from its settings while its figures are being read."
+  },
+  "usage.failed": {
+    "text": "Usage could not be loaded. Close this and try again.",
+    "description": "Error shown in the Usage sheet a project's members open from its settings when its figures could not be read."
+  },
+  "usage.plays.label": {
+    "text": "Plays",
+    "description": "Label over a number in the Usage sheet a project's members open from its settings: how many times the app was used in the time span, counting each person once a day."
+  },
+  "usage.plays.note": {
+    "text": "One per person per day",
+    "description": "Small line under the Plays number in the Usage sheet a project's members open from its settings, saying how a play is counted."
+  },
+  "usage.people.label": {
+    "text": "People",
+    "description": "Label over a number in the Usage sheet a project's members open from its settings: how many signed-in accounts used the app in the time span."
+  },
+  "usage.people.note": {
+    "text": "Signed-in accounts",
+    "description": "Small line under the People number in the Usage sheet a project's members open from its settings: only people with an account are counted there."
+  },
+  "usage.returning.label": {
+    "text": "Came back",
+    "description": "Label over a number in the Usage sheet a project's members open from its settings: how many people used the app on more than one day of the time span."
+  },
+  "usage.returning.note": {
+    "text": "On more than one day",
+    "description": "Small line under the Came back number in the Usage sheet a project's members open from its settings."
+  },
+  "usage.hearts.label": {
+    "text": "Hearts",
+    "description": "Label over a number in the Usage sheet a project's members open from its settings: how many accounts have given the app a heart, all time."
+  },
+  "usage.hearts.note_one": {
+    "text": "{{count}} new",
+    "description": "Small line under the Hearts number in the Usage sheet a project's members open from its settings: how many hearts were given in the time span. {{count}} is that number."
+  },
+  "usage.hearts.note_other": {
+    "text": "{{count}} new",
+    "description": "Small line under the Hearts number in the Usage sheet a project's members open from its settings: how many hearts were given in the time span. {{count}} is that number."
+  },
+  "usage.days.title": {
+    "text": "Plays each day",
+    "description": "Heading over the row of bars in the Usage sheet a project's members open from its settings, one bar for each day of the time span."
+  },
+  "usage.days.day_one": {
+    "text": "{{day}}: {{count}} play",
+    "description": "One day of the time span in the Usage sheet a project's members open from its settings, read by screen readers and shown as a bar's tooltip. {{day}} is a short date such as \"Mon, Dec 7\" and {{count}} how many plays that day had."
+  },
+  "usage.days.day_other": {
+    "text": "{{day}}: {{count}} plays",
+    "description": "One day of the time span in the Usage sheet a project's members open from its settings, read by screen readers and shown as a bar's tooltip. {{day}} is a short date such as \"Mon, Dec 7\" and {{count}} how many plays that day had."
+  },
+  "usage.days.most_one": {
+    "text": "Busiest day: {{count}} play",
+    "description": "Line under the row of bars in the Usage sheet a project's members open from its settings, between its first and last date: how many plays the day with the most had."
+  },
+  "usage.days.most_other": {
+    "text": "Busiest day: {{count}} plays",
+    "description": "Line under the row of bars in the Usage sheet a project's members open from its settings, between its first and last date: how many plays the day with the most had."
+  },
+  "usage.none.week": {
+    "text": "Nobody used it in the last 7 days.",
+    "description": "Shown in the Usage sheet a project's members open from its settings in place of the row of bars when the app had no plays in the last 7 days."
+  },
+  "usage.none.month": {
+    "text": "Nobody used it in the last 30 days.",
+    "description": "Shown in the Usage sheet a project's members open from its settings in place of the row of bars when the app had no plays in the last 30 days."
   },
   "menu.remix.title": {
     "text": "Make your own",
@@ -6987,6 +7127,10 @@
     "text": "What you can do",
     "description": "Accessible name of the row of buttons at the foot of the status card over the reply box on a request's or a change's page."
   },
+  "topic.status.vote.label": {
+    "text": "The vote",
+    "description": "Accessible name of the row at the foot of a long request's or change's description card that says how its open vote stands and holds the vote's buttons (the same ones as the status card at the bottom of the thread)."
+  },
   "topic.status.fact.tally": {
     "text": "{{yes}} of {{needed}} yes",
     "description": "Short fact at the end of the title of the status card over the reply box on a request's or a change's page while it is up for a vote: {{yes}} is how many members said yes so far and {{needed}} how many yes votes it needs, for example \"1 of 2 yes\"."
@@ -7033,11 +7177,15 @@
   },
   "topic.status.action.approve": {
     "text": "Approve",
-    "description": "Main button in the status card over the reply box on a request's or a change's page while the change is up for a vote and the person reading has not voted: opens their vote with Yes picked."
+    "description": "Main button in the status card over the reply box on a project that is just the person's, while the change's vote is open and they have not voted. Their yes is the one the change needs: opens their vote with Yes picked. It is the one place to vote on the change."
+  },
+  "topic.status.action.vote": {
+    "text": "Vote",
+    "description": "Main button in the status card over the reply box on a request's or a change's page while a group's vote on the change is open: opens the person's vote with Yes picked. A verb."
   },
   "topic.status.action.askChanges": {
     "text": "Ask for changes",
-    "description": "Button in the status card over the reply box on a request's or a change's page while the change is up for a vote: opens the person's vote with No picked, where they say what should change."
+    "description": "Button in the status card over the reply box on a request's or a change's page while the change's vote is open, on a change Homeroom bot built: opens the person's private chat with Homeroom bot about the change, where they say what should change. It casts no vote."
   },
   "topic.status.action.takeBack": {
     "text": "Take back my vote",
@@ -7063,6 +7211,30 @@
     "text": "I'll build it",
     "description": "Button in the status card over the reply box on a request's or a change's page when nobody has started on the request: opens the panel that lets the person build it with their own Claude Code."
   },
+  "topic.status.action.stop": {
+    "text": "Stop",
+    "description": "Button in the status card over the reply box on a request's or a change's page while something is running on it this minute (Homeroom bot reading, planning, building or fixing it, a sync with the project's latest version, or the before and after screenshots): stops it where it is. Shown to the person who asked for it, the change's author, the project's managers and Homeroom's admins."
+  },
+  "topic.status.action.watch": {
+    "text": "Watch it work",
+    "description": "Button in the status card over the reply box on a request's page while Homeroom bot reads, plans or builds the request: opens Homeroom bot's progress card for it (where it is, which try, its steps and its pictures so far)."
+  },
+  "topic.status.stop.confirmTitle": {
+    "text": "Stop it now?",
+    "description": "Title of the confirmation asked after pressing Stop in the status card over the reply box on a request's or a change's page."
+  },
+  "topic.status.stop.confirmMessage": {
+    "text": "Whatever is running on it now stops where it is. You can ask for it again afterwards.",
+    "description": "Message of the confirmation asked after pressing Stop in the status card over the reply box on a request's or a change's page: what is running (Homeroom bot's work, a sync or the screenshots) stops, and the person can start it again later."
+  },
+  "topic.status.stop.done": {
+    "text": "Stopping it.",
+    "description": "Short notice shown after Stop in the status card over the reply box on a request's or a change's page was sent: what was running is being stopped."
+  },
+  "topic.status.stop.failed": {
+    "text": "Couldn't stop it. Try again in a moment.",
+    "description": "Short notice shown when Stop in the status card over the reply box on a request's or a change's page did not go through."
+  },
   "topic.status.short.answer": {
     "text": "Answer",
     "description": "Short name of the \"Answer Homeroom bot's question\" button, shown on the small button in the pinned header of a request's page that scrolls down to it."
@@ -7070,6 +7242,14 @@
   "topic.status.shortcut": {
     "text": "Go to {{action}} below",
     "description": "Accessible name and tooltip of the small button in the pinned header of a request's or a change's page, shown once the status card has scrolled out of view: it scrolls down to the card's main button. {{action}} is that button's name, for example \"Build it\"."
+  },
+  "topic.status.head.votedYes": {
+    "text": "You voted yes",
+    "description": "Short note with a check mark in the pinned header of a request's or a change's page, in place of the Vote button, once the person reading has voted yes on the change up for a vote."
+  },
+  "topic.status.head.votedNo": {
+    "text": "You voted no",
+    "description": "Short note with a check mark in the pinned header of a request's or a change's page, in place of the Vote button, once the person reading has voted no on the change up for a vote."
   },
   "topic.card.ownWords": {
     "text": "Written by {{name}}.",
@@ -7223,9 +7403,9 @@
     "text": "The leading changes are level",
     "description": "Headline at the foot of a request's card when two or more changes built for it compete for the group's vote when three or more changes share the most yes votes."
   },
-  "topic.card.ballot.count": {
-    "text": "{{choice}} {{yes}}",
-    "description": "One choice's yes votes in the line under the headline at the foot of a request's card when two or more changes built for it compete for the group's vote, for example \"A 2\". {{choice}} is a change's letter, or the word for neither or for closing the request; {{yes}} its yes votes."
+  "topic.card.ballot.yours": {
+    "text": "Your vote",
+    "description": "Beside the option you voted for, in a request's vote list."
   },
   "topic.card.ballot.vote": {
     "text": "Vote",
@@ -7411,6 +7591,10 @@
     "text": "Not started",
     "description": "Grey tag at the end of a row in the Waiting on someone group of the List view of a project's All items page: a request nobody has started on yet. These rows come last in the group."
   },
+  "boardList.notBuilt": {
+    "text": "Not built yet",
+    "description": "Grey tag on a row in the Needs you group of the List view of a project's All items page: the viewer's own change whose latest version was submitted while the change was paused, so it has no preview or checks yet. Opening the change builds it."
+  },
   "boardList.waiting.notStarted_one": {
     "text": "{{count}} not started",
     "description": "Beside the Waiting on someone heading of the List view of a project's All items page, after the count of what waits on somebody's answer: how many requests in the group nobody has started yet."
@@ -7567,34 +7751,6 @@
     "text": "Nothing waits on you",
     "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Needs you), when nothing needs the person: the card shows 0 and cannot be opened."
   },
-  "boardList.card.people.more_one": {
-    "text": "+{{count}}",
-    "description": "Last circle in the row of faces at the right end of a shut card's head on a project's Workshop list (Needs you, Waiting on someone or In progress): how many more people the card is about than the faces shown. Keep it as short as a plus sign and a number."
-  },
-  "boardList.card.people.more_other": {
-    "text": "+{{count}}",
-    "description": "Last circle in the row of faces at the right end of a shut card's head on a project's Workshop list (Needs you, Waiting on someone or In progress): how many more people the card is about than the faces shown. Keep it as short as a plus sign and a number."
-  },
-  "boardList.card.people.namesAndMore_one": {
-    "text": "{{names}} and {{count}} more",
-    "description": "Read aloud by a screen reader only. On a project's Workshop list, at the right end of a shut card's head (Needs you, Waiting on someone or In progress), beside a row of small round faces of the people that card is about. {{names}} is a list of up to three usernames with their @ (or \"Homeroom bot\"), already joined with commas and \"and\"; {{count}} is how many more people the card is about who are not named. It fills {{people}} in the card's sentence (\"Asked by {{people}}\")."
-  },
-  "boardList.card.people.namesAndMore_other": {
-    "text": "{{names}} and {{count}} more",
-    "description": "Read aloud by a screen reader only. On a project's Workshop list, at the right end of a shut card's head (Needs you, Waiting on someone or In progress), beside a row of small round faces of the people that card is about. {{names}} is a list of up to three usernames with their @ (or \"Homeroom bot\"), already joined with commas and \"and\"; {{count}} is how many more people the card is about who are not named. It fills {{people}} in the card's sentence (\"Asked by {{people}}\")."
-  },
-  "boardList.card.people.needs": {
-    "text": "Asked by {{people}}",
-    "description": "Read aloud by a screen reader only, for the faces on the Needs you card. On a project's Workshop list, at the right end of a shut card's head (Needs you, Waiting on someone or In progress), beside a row of small round faces of the people that card is about. {{people}} is who made the things that wait on the reader: usernames with their @, or \"Homeroom bot\", possibly ending \"and 18 more\"."
-  },
-  "boardList.card.people.others": {
-    "text": "Waiting on {{people}}",
-    "description": "Read aloud by a screen reader only, for the faces on the Waiting on someone card. On a project's Workshop list, at the right end of a shut card's head (Needs you, Waiting on someone or In progress), beside a row of small round faces of the people that card is about. {{people}} is who the card's requests wait on: usernames with their @, or \"Homeroom bot\", possibly ending \"and 9 more\"."
-  },
-  "boardList.card.people.progress": {
-    "text": "Started by {{people}}",
-    "description": "Read aloud by a screen reader only, for the faces on the In progress card. On a project's Workshop list, at the right end of a shut card's head (Needs you, Waiting on someone or In progress), beside a row of small round faces of the people that card is about. {{people}} is who started the requests and changes under way: usernames with their @, or \"Homeroom bot\", possibly ending \"and 4 more\"."
-  },
   "boardList.card.others.on_one": {
     "text": "{{count}} waiting on @{{who}}",
     "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Waiting on someone): how many requests wait for one person's answer. {{who}} is that person's username."
@@ -7707,17 +7863,13 @@
     "text": "{{count}} today",
     "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, a small tag beside the name of the Done card in the list view: how many changes went live today."
   },
-  "boardList.card.day_one": {
-    "text": "{{day}}: {{count}} went live",
-    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the tooltip of one day's small bar on the Done card in the list view, which draws this week a bar a day. {{day}} is the weekday's name, for example \"Monday\"."
+  "boardList.tray.region": {
+    "text": "In progress and Done",
+    "description": "The name a screen reader gives the tray docked at the bottom of a thread list (All workshop threads, and a project's Workshop in its list view) once it is opened: it holds the In progress and Done sections, out of the way of the list above it."
   },
-  "boardList.card.day_other": {
-    "text": "{{day}}: {{count}} went live",
-    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the tooltip of one day's small bar on the Done card in the list view, which draws this week a bar a day. {{day}} is the weekday's name, for example \"Monday\"."
-  },
-  "boardList.card.dayUnread": {
-    "text": "{{day}}: not loaded yet",
-    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the tooltip of one day's small bar on the Done card in the list view, drawn as a dashed outline, when the list has not read that day's finished changes yet. {{day}} is the weekday's name, for example \"Monday\"."
+  "boardList.tray.hide": {
+    "text": "Hide In progress and Done",
+    "description": "The name and tooltip of the chevron button at the top right of the opened tray at the bottom of a thread list (All workshop threads, a project's Workshop list): pressing it lowers the tray back to its one-line bar."
   },
   "topic.rail.closedByVote": {
     "text": "Closed by vote",

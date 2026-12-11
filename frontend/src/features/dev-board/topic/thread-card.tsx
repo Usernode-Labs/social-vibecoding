@@ -28,6 +28,7 @@ import { SparklesIcon, XIcon } from '@/components/ui/icons';
 import { useMessages } from '../../../lib/i18n/react';
 import type { Standing } from '../../../lib/work-state';
 import { AppIconContent, appIconKind } from '../../apps/app-card-view';
+import { openChannelHub } from '../../messages/channel-hub';
 import type { FootTone } from './card-model';
 import { dotLine } from './topic-page';
 import { Diagram, readDiagram } from '../../../lib/diagram/diagram';
@@ -48,6 +49,18 @@ export const ThreadCardContext = createContext<{
    * own page, which reads the change's row.
    */
   row?: Standing | null;
+  /**
+   * 10 Dec 2026: the key of the page's ⋯ (./thread-menu.ts), where a change
+   * the status card speaks for puts its private suggestion now that the vote
+   * panel it rode in is gone.
+   */
+  menu?: string | null;
+  /**
+   * 10 Dec 2026: a request's page, the change its status card speaks for
+   * (its one change, with no vote to close it open), which therefore draws
+   * no vote panel of its own. Null when the card speaks for none.
+   */
+  carded?: number | null;
 }>({ card: false, page: '' });
 
 function appData(): { slug: string; name: string; icon_emoji: string | null; icon_url: string | null } | null {
@@ -62,17 +75,57 @@ function appData(): { slug: string; name: string; icon_emoji: string | null; ico
 }
 
 /**
+ * The project's hub address, as App._hubHref spells it: where a project row
+ * in Communities lands, not the tab that project page was last left on.
+ */
+export function threadHubHref(slug: string): string {
+  return `#app/${encodeURIComponent(slug)}/dev/hub`;
+}
+
+type TilePress = {
+  button: number;
+  metaKey?: boolean;
+  ctrlKey?: boolean;
+  shiftKey?: boolean;
+  altKey?: boolean;
+  preventDefault: () => void;
+};
+
+/**
+ * A press on the project's tile at the head of a thread (#7685). A plain
+ * primary click lands on the hub in this tab, through the same door as a
+ * project row (openChannelHub: AppView._landOnHub, then the hub's address).
+ * Any other press, middle or Ctrl/Cmd/Shift/Alt plus click, is left to the
+ * browser, so the href opens in a new tab as any link's does.
+ */
+export function onTileClick(event: TilePress, slug: string): void {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  openChannelHub(slug);
+}
+
+/**
  * THE THREAD'S HEADER PILL (18 Nov 2026): the project's tile at the start of
  * the sheet's header, which now says what the card's kicker said (the
  * project, the number and the topic) on every surface that draws the thread.
+ * #7685: pressing it opens the project's hub, so from All projects a thread
+ * is not a dead end.
  */
 export function ThreadBarTile(): ReactNode {
+  const t = useMessages('project');
   const app = appData();
   if (!app) return null;
   return (
-    <span className="app-icon-tile dev-thread-bar-tile" data-icon={appIconKind(app as any)} aria-hidden="true">
+    <a
+      href={threadHubHref(app.slug)}
+      className="app-icon-tile dev-thread-bar-tile dev-thread-tile-link"
+      data-icon={appIconKind(app as any)}
+      data-thread-hub-link=""
+      aria-label={t('project:topic.tile.openHub', { project: app.name })}
+      onClick={(event) => onTileClick(event, app.slug)}
+    >
       <AppIconContent app={app as any} />
-    </span>
+    </a>
   );
 }
 
@@ -94,9 +147,16 @@ export function ThreadKicker({ kind, number, category = null }: {
   return (
     <p className="dev-thread-kicker" data-thread-kicker={kind}>
       {app ? (
-        <span className="app-icon-tile dev-thread-kicker-tile" data-icon={appIconKind(app as any)} aria-hidden="true">
+        <a
+          href={threadHubHref(app.slug)}
+          className="app-icon-tile dev-thread-kicker-tile dev-thread-tile-link"
+          data-icon={appIconKind(app as any)}
+          data-thread-hub-link=""
+          aria-label={t('project:topic.tile.openHub', { project: app.name })}
+          onClick={(event) => onTileClick(event, app.slug)}
+        >
           <AppIconContent app={app as any} />
-        </span>
+        </a>
       ) : null}
       <span className="min-w-0">
         {dotLine([app ? app.name : null, what, category])}

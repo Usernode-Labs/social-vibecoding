@@ -293,7 +293,7 @@ test('the chat\'s and the request\'s cards ask the choices before it builds, wit
   assert.equal(say(planBuildLabel({ ...waiting, choices: [...ONE_CHOICE, ...ONE_CHOICE] })), 'Build with these');
   assert.equal(say(planBuildLabel({ ...waiting, choicesOnly: false })), 'Build it');
   assert.match(read('frontend/src/features/dev-board/topic/request-head.tsx'),
-    /const label = planBuildLabel\(planCtl\.plan\);\s+return \{ label: t\(label\.id, label\.values\), run: \(\) => planCtl\.build\(\) \};/,
+    /const label = planBuildLabel\(planCtl\.plan\);[\s\S]{0,700}?return \{ label: t\(label\.id, label\.values\), run: \(\) => planCtl\.build\(\), choose \};/,
     'the status card\'s Build says it');
 
   assert.equal(message('project:topic.request.stream.botPlanChoices', { version: 1, title: 'Leaderboard', requester: 'maya', count: 1 }),

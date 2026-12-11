@@ -109,6 +109,7 @@ import { navStore } from './nav-store.js';
 import { parkedStore, readParked, setParked } from './parked-store.js';
 import { enterPeekByMouse, leavePeekByMouse } from './rail-peek';
 import { noteResumeOrigin } from './resume-motion';
+import { PHONE_QUERY } from '../../lib/layout';
 
 type ParkedApp = { slug: string; name: string; iconUrl: string | null; iconEmoji: string | null };
 
@@ -133,7 +134,7 @@ export function forgetParked(app: ParkedApp | null): void {
 function leaveAnimates(): boolean {
   if (typeof window === 'undefined' || !window.matchMedia) return false;
   if (reducedMotion()) return false;
-  return window.matchMedia('(max-width: 767px)').matches;
+  return window.matchMedia(PHONE_QUERY).matches;
 }
 
 export function ParkedStrip() {

@@ -193,6 +193,12 @@ test('moderation enforces scope, retains evidence, serializes decisions and reve
     await act('restore_profile'); await act('restore_user');
     assert.equal((await pool.query('SELECT profile_disabled_reason FROM users WHERE id = $1',[bob.id])).rows[0].profile_disabled_reason,null);
     assert.ok((await pool.query("SELECT detail FROM notifications WHERE user_id = $1 AND kind = 'moderation_action'",[bob.id])).rows.every(r=>!r.detail.includes('reporter')));
+    // #6049: the stored notice names the reports' ground, who decided and the appeal.
+    const told=(await pool.query("SELECT detail FROM notifications WHERE user_id = $1 AND kind = 'moderation_report'",[alice.id])).rows.map(r=>r.detail);
+    assert.ok(told.some(d=>/^Your report has been reviewed\. We took action on what you reported\. Reason: Policy violation reviewed by a moderator\. A person on the Homeroom team made this decision, not an automated system\. To ask for a second look, write to \S+@\S+ within 30 days\.$/.test(d)),told.join(' | '));
+    const sent=(await pool.query("SELECT detail FROM notifications WHERE user_id = $1 AND kind = 'moderation_action' ORDER BY id",[bob.id])).rows.map(r=>r.detail);
+    assert.ok(sent.some(d=>/^Your account was suspended from participation and your public profile was hidden\. Reason: Policy violation reviewed by a moderator\. It was reported for harassment\. A person on the Homeroom team made this decision, not an automated system\. To appeal, write to \S+@\S+ within 30 days\.$/.test(d)),sent.join(' | '));
+    assert.ok(sent.filter(d=>/ restored\./.test(d)).every(d=>!/appeal/.test(d)));
 
     // App discussions use the same evidence and restoration contract.
     const chat = (await pool.query("INSERT INTO chat_messages (app_id,user_id,content,metadata) VALUES ($1,$2,'Public evidence','{\"attachments\": []}') RETURNING id",[app.id,bob.id])).rows[0];

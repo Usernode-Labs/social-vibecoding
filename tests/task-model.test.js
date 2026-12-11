@@ -123,20 +123,41 @@ test('rule 5: Done with nothing live this week says what went before', () => {
   assert.equal(say(r.doneWords({ week: null, before: 7 })), 'went live');
 });
 
-test('rules 6 and 7: Needs you new first then newest; In progress what moved since your visit on top; Waiting by what it waits on', () => {
+// 11 Dec 2026 (the owner's pick): Needs you is newest first, always, by the
+// date each row shows. A mark (unread, or arrived since the visit) is a dot
+// and keeps its row above Show more, but reorders nothing: new first put two
+// requests from Nov 4 and Oct 10 above a change from 12 minutes ago.
+test('rules 6 and 7: Needs you newest first, marks or not; In progress what moved since your visit on top; Waiting by what it waits on, then yours, then newest', () => {
   const row = (key, extra) => ({ key, task: { stage: 'making' }, ...extra });
   const needs = r.orderOf('needs', [
     row('old', { at: '2026-11-20T10:00:00Z' }),
     row('newest', { at: '2026-12-01T10:00:00Z' }),
-    row('fresh-old', { at: '2026-11-01T10:00:00Z', isNew: true }),
+    row('fresh-old', { at: '2026-11-01T10:00:00Z', isNew: true, fresh: true }),
     row('no-time'),
   ]);
-  assert.deepEqual(needs.map((x) => x.key), ['fresh-old', 'newest', 'old', 'no-time']);
+  assert.deepEqual(needs.map((x) => x.key), ['newest', 'old', 'fresh-old', 'no-time'], 'a new mark does not put an old row first');
+  // The owner's Needs you after a refresh: two requests unread for weeks, and the change opened 12 minutes ago.
+  const owner = r.orderOf('needs', [
+    row('R#6277', { at: '2026-11-04T11:55:18Z', isNew: true, fresh: true }),
+    row('R#4678', { at: '2026-10-10T13:57:45Z', isNew: true, fresh: true }),
+    row('PR#7704', { at: '2026-12-11T16:41:59Z', lit: true }),
+    row('R#6005', { at: '2026-10-28T10:00:00Z', settled: true }),
+  ]);
+  assert.deepEqual(owner.map((x) => x.key), ['PR#7704', 'R#6277', 'R#4678', 'R#6005'], 'the change first; the settled row still last');
   const progress = r.orderOf('progress', [row('a'), row('b', { isNew: true }), row('c')]);
-  assert.deepEqual(progress.map((x) => x.key), ['b', 'a', 'c'], 'otherwise the list\'s own order');
+  assert.deepEqual(progress.map((x) => x.key), ['b', 'a', 'c'], 'In progress still puts what moved first, otherwise the list\'s own order');
   const wait = (key, stage, extra = {}) => ({ key, task: { stage }, ...extra });
-  const others = r.orderOf('others', [wait('ns', 'notStarted'), wait('st', 'stalled'), wait('an', 'answer'), wait('ns2', 'notStarted', { isNew: true })]);
-  assert.deepEqual(others.map((x) => x.key), ['ns2', 'an', 'st', 'ns']);
+  const others = r.orderOf('others', [
+    wait('ns', 'notStarted', { at: '2026-12-02T00:00:00Z' }),
+    wait('st', 'stalled'),
+    wait('an', 'answer'),
+    wait('ns2', 'notStarted', { isNew: true, at: '2026-12-01T00:00:00Z' }),
+    wait('ns3', 'notStarted', { at: '2026-12-03T00:00:00Z', tookPart: true }),
+  ]);
+  assert.deepEqual(others.map((x) => x.key), ['an', 'st', 'ns', 'ns2', 'ns3'],
+    'by what it waits on; in each, yours before what you only took part in, then newest first; a mark moves nothing');
+  // However the rows arrive (the tab hands them over new first), the order is read off them.
+  assert.deepEqual(r.orderOf('others', [...others].reverse()).map((x) => x.key), ['an', 'st', 'ns', 'ns2', 'ns3'], 'the same, from any input order');
   // Every row in its card, a row without facts in none.
   const placed = r.placeRows([row('m'), wait('w', 'notStarted'), { key: 'v', task: { stage: 'approval', asks: 'vote' } }, { key: 'x' }]);
   assert.deepEqual([placed.needs, placed.others, placed.progress, placed.done].map((list) => list.map((x) => x.key)), [['v'], ['w'], ['m'], []]);
@@ -214,7 +235,7 @@ test('both lists draw the four cards through the one component, and neither work
     assert.doesNotMatch(src, /needsTally|waitsOn\(|notMoving\(/, `${name}: no rule of its own`);
   }
   const cards = read('frontend/src/features/dev-board/list/task-cards.tsx');
-  assert.match(cards, /const placed = placeRows\(rows\.map\(\(line\) => withTag\(line, say\)\)\);/);
+  assert.match(cards, /const placed = placeRows\(rows\.map\(\(line\) => \{\s*const tagged = withTag\(line, say\);\s*return settledRow\(tagged, !!since, now\) \? \{ \.\.\.tagged, settled: true \} : tagged;\s*\}\)\);/);
   assert.match(cards, /const needs = useHeld\(placed\.needs\);/, 'Needs you holds still under the pointer');
   assert.equal((cards.match(/lift="moved"/g) || []).length, 2, 'what moved stays above Show more');
 });
@@ -322,7 +343,7 @@ test('rules 8 to 14: the heads, the search, one Filters, one note, a failed read
   // 12, 13. One note for a search with no match anywhere; the tab's failed card in the Workshop's cards too.
   const board = read('frontend/src/features/dev-board/list/board-list.tsx');
   const ws = board.slice(board.indexOf('// ── The board\'s rows, a card a section'));
-  assert.match(ws, /const nothingMatches = !!q && !loading && desk\.settled && found\.settled\s*&& !openRows\.length && !doneLines\.length && !found\.foundLines\.length;/);
+  assert.match(ws, /const nothingMatches = !!q && !loading && desk\.settled && found\.settled\s*&& !openRows\.length && !doneLines\.length && !found\.foundLines\.length && !priv\.shown\.length;/);
   assert.match(ws, /failed=\{desk\.settled \? desk\.failed : null\}\s*onRetry=\{desk\.retry\}/);
   assert.match(read('frontend/src/features/dev-board/list/task-cards.tsx'), /\{failed \? <div className=\{plane\} data-ai-sheet="failed"><ListsFailed failed=\{failed\} onRetry=\{\(\) => onRetry\?\.\(\)\} \/><\/div> : null\}/);
   // 14. No old-style rows: an archived session is a picture row, and the board's pager is the card's one Show more.
@@ -347,12 +368,11 @@ test('a row\'s picture: the pair from both lists, drawn in the page\'s mode by t
   assert.equal(r.pictureFor(null, true), null);
   assert.equal(r.pictureFor(undefined, false), null);
 
-  // The one row and the peek deck pick by the live mode; neither list picks on its own.
+  // The one row picks by the live mode; neither list picks on its own. (The
+  // sections' deck of pictures went with the old card form, 11 Dec 2026.)
   const lists = read('frontend/src/features/ai/lists.tsx');
   assert.match(lists, /function RowTile\([^)]*pic\?: RowPicture \| null[^)]*\)[^{]*\{[\s\S]{0,400}const dark = usePageDark\(\);\s*if \(pic !== undefined\) \{\s*const src = pictureFor\(pic, dark\);/);
-  const deck = read('frontend/src/features/dev-board/list/list-card.tsx');
-  assert.match(deck, /const dark = usePageDark\(\);[\s\S]{0,400}src: card\.line \? pictureFor\(card\.line\.pic, dark\) : null/);
-  assert.doesNotMatch(deck, /src=\{card\.line\.pic\}/);
+  assert.doesNotMatch(read('frontend/src/features/dev-board/list/list-card.tsx'), /pictureFor|<img/);
   assert.match(read('frontend/src/lib/page-theme.ts'), /window\.Theme\?\.onChange\?\./, 'the mode is followed live, not read once');
 
   // The Workshop's adapter hands the row the same pair: the light row picture,
@@ -839,4 +859,338 @@ test('#7501: a request whose standing is a change stage is being worked on with 
   }
   row.standing = { stage: 'reading', line: { code: 'waiting' } };
   assert.equal(AppView._issueLiveWork(row), false, 'waiting to be read is not being worked on');
+});
+
+// #7683: a version of your own change that was submitted while the change
+// was paused and never built. It waits on you to build it: Needs you,
+// tagged "Not built yet", in both lists.
+test('#7683: an unbuilt version of yours is Needs you, tagged Not built yet', () => {
+  const m = loadTsx('frontend/src/features/ai/model.ts');
+  const l = loadTsx('frontend/src/features/dev-board/list/model.ts');
+  const th = {
+    threadId: 1, number: 7, kind: 'change', title: 'T', app: null, change: { id: 1, number: 7 },
+    href: '', group: 'next', at: null, whoYou: true, unbuilt: true,
+    work: { stage: 'building', line: null, why: null, reason: null, since: null },
+  };
+  const tab = m.threadTask(th);
+  assert.equal(tab.stage, 'stalled');
+  assert.equal(r.cardOf(tab), 'needs', 'in Needs you');
+  assert.equal(say(r.tagOf(tab)), 'Not built yet');
+  assert.equal(r.tagOf(tab).kind, 'state', 'the same grey state tag as "Not started"');
+
+  const change = {
+    kind: 'change', noun: 'change', n: 7, by: 'you', mine: true, requested: false,
+    category: '', replies: 0, linked: [], closed: [], stage: 'worked', at: 0, ago: '', tags: [], vote: null,
+    unbuilt: true,
+  };
+  const item = (b) => ({
+    key: 'k',
+    entry: { key: 'k', col: 'inprogress', row: { t: 'card', key: 'k', card: {}, brief: b }, thread: 'c:7', ref: null },
+    line: null, end: { kind: 'row' },
+  });
+  const board = l.entryTask(item(change));
+  assert.equal(board.stage, 'stalled');
+  assert.equal(r.cardOf(board), 'needs', 'in Needs you');
+  assert.equal(say(r.tagOf(board)), 'Not built yet');
+  // Somebody else's row carries no such fact, and keeps its own words.
+  assert.equal(l.entryTask(item({ ...change, unbuilt: false })).stage, 'making');
+});
+
+// ── 11 Dec 2026: Show more folds early at old, seen threads; In progress and Done in the tray ──
+
+test('a settled row is seen (no mark since a last visit) and quiet for a week, by the later of its last activity and its own time', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const now = Date.parse('2026-12-11T12:00:00Z');
+  const ago = (days) => new Date(now - days * DAY).toISOString();
+  assert.equal(r.lastActiveMs({ at: ago(30), lastAt: ago(1) }), now - DAY, 'the later of the two');
+  assert.equal(r.lastActiveMs({ at: ago(3), lastAt: null }), now - 3 * DAY);
+  assert.equal(r.lastActiveMs({}), 0);
+  assert.equal(r.settledRow({ at: ago(30), lastAt: ago(8) }, true, now), true, 'seen, quiet 8 days');
+  assert.equal(r.settledRow({ at: ago(30), lastAt: ago(1) }, true, now), false, 'made a month ago, talked about yesterday: not settled');
+  assert.equal(r.settledRow({ at: ago(30), lastAt: ago(8), isNew: true }, true, now), false, 'not seen since the last visit');
+  assert.equal(r.settledRow({ at: ago(30), lastAt: ago(8), fresh: true }, true, now), false, 'unread messages');
+  assert.equal(r.settledRow({ at: ago(30), lastAt: ago(8) }, false, now), false, 'a first visit has seen nothing');
+  assert.equal(r.settledRow({}, true, now), false, 'no time to read: never settled');
+});
+
+test('Needs you and Waiting on someone put settled rows last and fold at the first of them, never after the usual number; no settled row is above the fold', () => {
+  const rows = (flags) => flags.map((settled, i) => ({ key: String(i), settled }));
+  assert.equal(r.foldAt(rows([false, false, false, false, false, false, false, false]), 6), 6, 'nothing settled: the usual number');
+  assert.equal(r.foldAt(rows([false, false, false, false, true, true, true, true]), 6), 4, 'at the first settled row');
+  assert.equal(r.foldAt(rows([false, true, true, true, true]), 6), 1, 'one row that is not settled, then the fold');
+  assert.equal(r.foldAt(rows([true, true, true, true]), 5), 0, 'all of them settled: no rows above the fold');
+  assert.equal(r.foldAt(rows([false, false, false, false, false, false, false, true]), 6), 6, 'never after the usual number');
+  assert.equal(r.foldAt([], 6), 6, 'an empty section');
+  assert.equal(r.FOLD_FLOOR, undefined, 'the floor of three rows is gone');
+  // What its Show more says: older while every row it hides is settled.
+  assert.equal(r.foldsOlder(rows([true, true, true])), true, 'all settled: older');
+  assert.equal(r.foldsOlder(rows([false, true, true])), false, 'one that is not: more');
+  assert.equal(r.foldsOlder([]), false, 'nothing hidden says nothing');
+
+  const needs = [
+    { key: 'old-seen', at: '2026-12-10T00:00:00Z', settled: true },
+    { key: 'new', at: '2026-11-01T00:00:00Z', isNew: true },
+    { key: 'recent', at: '2026-12-01T00:00:00Z' },
+  ];
+  assert.deepEqual(r.orderOf('needs', needs).map((x) => x.key), ['recent', 'new', 'old-seen'], 'newest first (a new mark moves nothing), settled last');
+  const others = [
+    { key: 'settled-answer', task: { stage: 'answer' }, settled: true },
+    { key: 'not-started', task: { stage: 'notStarted' } },
+  ];
+  assert.deepEqual(r.orderOf('others', others).map((x) => x.key), ['not-started', 'settled-answer'], 'Waiting on someone too');
+  const progress = [{ key: 'a', settled: true }, { key: 'b' }];
+  assert.deepEqual(r.orderOf('progress', progress).map((x) => x.key), ['a', 'b'], 'In progress keeps its own order');
+});
+
+test('the shared cards, rendered: Waiting on someone folds at its first old, seen row; In progress and Done are in the tray, shut as one bar', () => {
+  const noop = () => {};
+  const DAY = 24 * 60 * 60 * 1000;
+  const ago = (days) => new Date(Date.now() - days * DAY).toISOString();
+  const line = (key, task, title, extra = {}) => ({ key, kind: 'x', app: null, glyph: 'code', number: 1, title, right: 'own words', tooltip: title, why: null, owe: false, open: noop, task, end: { kind: 'state', text: 'own words' }, pic: null, ...extra });
+  const old = (i) => line(`old${i}`, { stage: 'notStarted' }, `Old and seen ${i}`, { at: ago(40), lastAt: ago(10 + i) });
+  const props = (opened, since = '9:40') => ({
+    rows: [
+      old(1), old(2), old(3), old(4),
+      line('talked', { stage: 'notStarted' }, 'Made long ago, talked about yesterday', { at: ago(40), lastAt: ago(1) }),
+      line('run', { stage: 'checking' }, 'Being checked'),
+    ],
+    ready: { needs: true, others: true, progress: true },
+    reading: () => 'Reading',
+    names: { needs: 'Needs you', others: 'Waiting on someone', progress: 'In progress', done: 'Done' },
+    lists: { needs: 'work', others: 'others', progress: 'busy', done: 'done' },
+    opened,
+    onToggle: noop,
+    narrowed: false,
+    none: (key) => `none:${key}`,
+    since,
+    plane: '',
+    done: { count: 158, line: 'went live this week', badge: { text: '6 today', state: 'plain' }, some: true, open: false, onToggle: noop, children: null },
+  });
+  const html = renderComponent('frontend/src/features/dev-board/list/task-cards.tsx', 'TaskCards', props({ needs: true, others: true, progress: false, done: false }));
+  const others = html.slice(html.indexOf('data-board-list-group="others"'), html.indexOf('data-ai-tray='));
+  const shown = others.slice(0, others.indexOf('data-ai-group-rest'));
+  assert.ok(shown.includes('Made long ago, talked about yesterday'), 'recent activity first, above the fold');
+  assert.equal((shown.match(/data-ai-row=""/g) || []).length, 1, 'one row before Show more: the one that moved, and no old one');
+  assert.ok(!shown.includes('Old and seen'), 'every old, seen row is folded');
+  const rest = others.slice(others.indexOf('data-ai-group-rest'));
+  assert.ok(['1', '2', '3', '4'].every((i, k, all) => rest.includes(`Old and seen ${i}`) && (k === 0 || rest.indexOf(`Old and seen ${all[k - 1]}`) < rest.indexOf(`Old and seen ${i}`))), 'the old ones in their own order, under the fold');
+  assert.match(others, new RegExp(`aria-expanded="false" data-ai-group-more="">${message('messages:ai.work.showOlder', { count: 4 })}<`), 'its Show more says how many older');
+  assert.equal(message('messages:ai.work.showOlder', { count: 4 }), 'Show 4 older');
+  // The tray: shut, one button with the numbers, the sections in the page but hidden.
+  const tray = html.slice(html.indexOf('data-ai-tray='));
+  assert.match(tray, /^data-ai-tray="shut"/);
+  assert.match(tray, /<button type="button" class="ai-tray-toggle" aria-expanded="false" data-ai-tray-toggle="">/, 'no id while shut: the shell declares its ids');
+  assert.match(tray, /data-ai-tray-part="progress"><span class="dc-status-spinner-arc ai-tray-spin" aria-hidden="true" data-ai-tray-running=""><\/span><span class="ai-tray-name">In progress<\/span><span class="ai-tray-n" data-ai-tray-count="">1<\/span>/, 'its spinner while something runs');
+  assert.match(tray, /data-ai-tray-part="done"><span class="ai-tray-name">Done<\/span><span class="ai-tray-n" data-ai-tray-count="">158<\/span><span class="ai-tray-extra" data-ai-tray-extra="">6 today<\/span>/);
+  assert.match(tray, new RegExp(`role="region" aria-label="${message('project:boardList.tray.region')}" hidden="" data-ai-tray-body="">`));
+  assert.match(tray, /data-ai-sheet="progress" data-board-card="shut"[\s\S]*data-ai-sheet="done" data-board-card="shut"/, 'In progress, then Done, shut in it');
+  assert.doesNotMatch(html.slice(0, html.indexOf('data-ai-tray=')), /data-board-list-group="(progress|done)"/, 'neither is in the list any more');
+  // Open (In progress or Done open in the store): both sections open, the chevron its way back.
+  const open = renderComponent('frontend/src/features/dev-board/list/task-cards.tsx', 'TaskCards', props({ needs: true, others: true, progress: true, done: false }));
+  const openTray = open.slice(open.indexOf('data-ai-tray='));
+  assert.match(openTray, /^data-ai-tray="open"/);
+  // 11 Dec 2026 (THE BAR IS THE OPEN TRAY'S HEAD): open, the bar is still the one button, named by its own words.
+  assert.match(openTray, new RegExp(`<button type="button" class="ai-tray-toggle" aria-expanded="true" aria-controls="[^"]+" title="${message('project:boardList.tray.hide')}" data-ai-tray-toggle=""><span class="ai-tray-parts">`));
+  assert.doesNotMatch(openTray, /aria-label="Hide/, 'no label over its words');
+  assert.match(openTray, /data-ai-sheet="progress" data-board-card="open"[\s\S]*data-ai-sheet="done" data-board-card="open"/);
+  // A first visit has seen nothing: nothing folds early.
+  const first = renderComponent('frontend/src/features/dev-board/list/task-cards.tsx', 'TaskCards', props({ needs: true, others: true, progress: false, done: false }, ''));
+  assert.doesNotMatch(first.slice(first.indexOf('data-board-list-group="others"'), first.indexOf('data-ai-tray=')), /data-ai-group-rest/, 'five rows, under the usual five');
+});
+
+test('a Needs you of only old, seen threads is its heading and count over Show N older; past its usual number it says Show N more', () => {
+  const noop = () => {};
+  const DAY = 24 * 60 * 60 * 1000;
+  const ago = (days) => new Date(Date.now() - days * DAY).toISOString();
+  const vote = { stage: 'approval', asks: 'vote' };
+  const line = (key, title, extra = {}) => ({ key, kind: 'x', app: null, glyph: 'code', number: 1, title, right: 'Vote', tooltip: title, why: null, owe: true, open: noop, task: vote, end: { kind: 'act', text: 'Vote' }, pic: null, ...extra });
+  const old = (i, extra = {}) => line(`old${i}`, `Old and seen ${i}`, { at: ago(40), lastAt: ago(10 + i), ...extra });
+  const recent = (i) => line(`recent${i}`, `Talked about this week ${i}`, { at: ago(40 + i), lastAt: ago(1) });
+  const needsOf = (rows) => {
+    const html = renderComponent('frontend/src/features/dev-board/list/task-cards.tsx', 'TaskCards', {
+      rows,
+      ready: { needs: true, others: true, progress: true },
+      reading: () => 'Reading',
+      names: { needs: 'Needs you', others: 'Waiting on someone', progress: 'In progress', done: 'Done' },
+      lists: { needs: 'work', others: 'others', progress: 'busy', done: 'done' },
+      opened: { needs: true, others: true, progress: false, done: false },
+      onToggle: noop,
+      narrowed: false,
+      none: (key) => `none:${key}`,
+      since: '9:40',
+      plane: '',
+      done: { count: 0, line: '', badge: null, some: false, open: false, onToggle: noop, children: null },
+    });
+    const card = html.slice(html.indexOf('data-board-list-group="needs"'), html.indexOf('data-ai-tray='));
+    const rest = card.indexOf('data-ai-group-rest');
+    return { card, above: rest < 0 ? card : card.slice(0, rest) };
+  };
+  const rowsIn = (part) => (part.match(/data-ai-row=""/g) || []).length;
+  const button = (id, count) => new RegExp(`aria-expanded="false" data-ai-group-more="">${message(id, { count })}<`);
+
+  // Only old, seen threads: the heading and its count, no row, and Show 3 older.
+  const all = needsOf([old(1), old(2), old(3)]);
+  assert.match(all.card, /data-board-card-n="">3</, 'the heading keeps its count');
+  assert.equal(rowsIn(all.above), 0, 'no row above the fold');
+  assert.equal(rowsIn(all.card), 3, 'all three are in the fold');
+  assert.match(all.card, button('messages:ai.work.showOlder', 3));
+  assert.doesNotMatch(all.card, /Show 3 more/);
+
+  // The thread open beside the list is never folded away, settled or not
+  // (../../ai/model.ts groupRows lifts the lit row): it stands alone above
+  // Show 2 older, as a lit row past the fold did before.
+  const lit = needsOf([old(1), old(2, { lit: true }), old(3)]);
+  assert.equal(rowsIn(lit.above), 1);
+  assert.match(lit.above, /aria-current="true"[\s\S]*Old and seen 2/);
+  assert.match(lit.card, button('messages:ai.work.showOlder', 2));
+
+  // Past its usual six before any settled row: the fold hides one that is
+  // not settled too, and says more.
+  const many = needsOf([1, 2, 3, 4, 5, 6, 7].map(recent).concat([old(1), old(2)]));
+  assert.equal(rowsIn(many.above), 6);
+  assert.match(many.card, button('messages:ai.work.showMore', 3));
+
+  // One hidden row: the singular.
+  assert.equal(message('messages:ai.work.showOlder', { count: 1 }), 'Show 1 older');
+});
+
+test('the tray docks at the foot of what scrolls the list, clear of a phone\'s tab bar, and asks no width of its own', () => {
+  const css = read('public/css/app.css');
+  const block = css.slice(css.indexOf('/* ── THE TRAY (11 Dec 2026)'), css.indexOf('/* ── THE CHAT\'S SIDE: SMALL CARDS ON WHITE'));
+  assert.match(block, /\.dev-ws\[data-ws-view="list"\] :is\(#ai-board-list, #dev-board-list\) \.ai-tray \{\s*position: sticky; bottom: 0;/);
+  assert.match(block, /html\[data-browser-scroller="dev-forum-scroll"\] \.dev-ws\[data-ws-view="list"\] #dev-board-list \.ai-tray \{ bottom: var\(--platform-foot, 0px\); \}/);
+  assert.equal((block.match(/@media/g) || []).length, 3, 'only the card from 768px, reduced motion and a phone browser\'s page (whose floor stops `--ws-gap` over the tab bar) ask the window anything');
+  assert.match(block, /@media \(max-width: 767\.98px\) \{\s*html\[data-browser-scroller="dev-forum-scroll"\] \.dev-ws\[data-ws-view="list"\] #dev-board-list \.ai-tray \{ margin-block-end: calc\(-16px - var\(--ws-gap, 8px\)\); \}\s*\}/, 'on a phone browser\'s page it rests on the tab bar');
+  assert.match(block, /@media \(min-width: 768px\) \{[\s\S]*border-end-start-radius: 8px;/, 'the card\'s corner under the tray');
+  assert.doesNotMatch(block, /violet|--accent-tint|--lit-/, 'no accent on the tray');
+  // 11 Dec 2026: at the panel's foot at every length of list. Every box from the
+  // page's root to the list takes the room left under it, by flex-grow and never
+  // a percentage height, and the tray is pushed to the foot of the list.
+  assert.match(block, /html:root body > #ai-screen:not\(\.hidden\):has\(> \.dev-ws\[data-ws-tab="all"\]\[data-ws-view="list"\] \.ai-tray\) \{ display: flex; flex-direction: column; \}/, 'All workshop threads is a column');
+  assert.match(block, /> \.dev-ws\[data-ws-tab="all"\]\[data-ws-view="list"\]:has\(\.ai-tray\) \{ flex: 1 0 auto; \}/);
+  assert.match(block, /\.dev-ws-pane:has\(\.ai-tray\) > \.dev-ws-pane-body \{\s*flex: 1 0 auto;\s*\}/);
+  assert.match(block, /\.dev-ws-pane-body > \.dev-ws-board:has\(\.ai-tray\) \{\s*display: flex; flex-direction: column; flex: 1 0 auto;\s*\}/);
+  assert.match(block, /> \.ai-lists:has\(> \.ai-tray\) \{\s*display: flex; flex-direction: column; flex: 1 0 auto;\s*\}/, 'the list is a column of its own, not one a utility class makes');
+  assert.match(block, /\.ai-tray \{\s*position: sticky; bottom: 0; z-index: 25;\s*flex: none; box-sizing: border-box; height: 60px; padding-block-start: 12px;\s*margin: auto -8px -16px;\s*pointer-events: none;\s*\}/, 'pushed to the foot, with its own air over the bar, which a press passes through');
+  assert.doesNotMatch(block.replace(/\/\*[\s\S]*?\*\//g, ''), /(min-)?height: \d+%/, 'no percentage heights in this chain');
+  assert.match(block, /max-height: var\(--ai-tray-room, calc\(/, 'open, as tall as the tray measured it may be');
+});
+
+// ── 11 Dec 2026: the tray half opens on the thread beside the list, says its zeros, and moves both ways ──
+
+test('the tray is shut, half or open, worked out from what is asked, never kept (list-tray.tsx trayState)', () => {
+  const { trayState } = loadTsx('frontend/src/features/dev-board/list/list-tray.tsx');
+  // Nothing asked, no tray row beside the list: shut.
+  assert.equal(trayState({ chosen: false, peek: false }), 'shut');
+  // A row of the tray beside the list (a Done or In progress thread): half.
+  assert.equal(trayState({ chosen: false, peek: true }), 'half');
+  // The person's own open, or an address's ask (`?cards=`, the history door), both in the store: open, whatever is beside it.
+  assert.equal(trayState({ chosen: true, peek: false }), 'open');
+  assert.equal(trayState({ chosen: true, peek: true }), 'open');
+  // A search or a filter that finds something only in the tray: open, not kept.
+  assert.equal(trayState({ chosen: false, matched: true, peek: false }), 'open');
+  assert.equal(trayState({ chosen: false, matched: true, peek: true }), 'open');
+  // Half is not a thing the store holds: task-cards.tsx works it out on each render and writes it nowhere.
+  const cards = read('frontend/src/features/dev-board/list/task-cards.tsx');
+  assert.match(cards, /const peekLine = progress\.held\.find\(\(line\) => line\.lit\) \|\| done\.lit \|\| null;\s*const tray = trayState\(\{ chosen: asked, matched: matchOpen, peek: !!peekLine \}\);/);
+  assert.doesNotMatch(cards, /litInTray|setTray\(true\)/, 'the old rule that opened it for the row beside the list, and saved it open, is gone');
+});
+
+test('the shared cards, rendered: a tray row beside the list half opens the tray, that row alone under the bar', () => {
+  const noop = () => {};
+  const line = (key, task, title, extra = {}) => ({ key, kind: 'x', app: null, glyph: 'code', number: 1, title, right: 'own words', tooltip: title, why: null, owe: false, open: noop, task, end: { kind: 'state', text: 'own words' }, pic: null, ...extra });
+  const props = (opened, lit) => ({
+    rows: [
+      line('ask', { stage: 'notStarted', asks: 'vote' }, 'Needs your vote'),
+      line('run', { stage: 'checking' }, 'Being checked', { lit: lit === 'run' }),
+      line('more', { stage: 'building' }, 'Being built'),
+    ],
+    ready: { needs: true, others: true, progress: true },
+    reading: () => 'Reading',
+    names: { needs: 'Needs you', others: 'Waiting on someone', progress: 'In progress', done: 'Done' },
+    lists: { needs: 'work', others: 'others', progress: 'busy', done: 'done' },
+    opened,
+    onToggle: noop,
+    narrowed: false,
+    none: (key) => `none:${key}`,
+    plane: '',
+    done: {
+      count: 0, line: 'none this week', badge: null, some: false, open: !!opened.done, onToggle: noop, children: null,
+      lit: lit === 'done' ? line('shipped', { stage: 'done' }, 'Went live', { lit: true }) : null,
+    },
+  });
+  const render = (opened, lit) => {
+    const html = renderComponent('frontend/src/features/dev-board/list/task-cards.tsx', 'TaskCards', props(opened, lit));
+    return html.slice(html.indexOf('data-ai-tray='));
+  };
+  const shut = { needs: true, others: false, progress: false, done: false };
+  // An In progress row beside the list: half, its row under the bar, lit, and nothing else.
+  const half = render(shut, 'run');
+  assert.match(half, /^data-ai-tray="half"/);
+  assert.match(half, /<button type="button" class="ai-tray-toggle" aria-expanded="false" data-ai-tray-toggle="">/, 'still the one button, not expanded, no id');
+  const peek = half.slice(half.indexOf('data-ai-tray-peek'), half.indexOf('data-ai-tray-body'));
+  assert.equal((peek.match(/data-ai-row=""/g) || []).length, 1, 'one row under the bar');
+  assert.match(peek, /data-ai-lit=""[^>]*aria-current="true"[\s\S]*Being checked/, 'the thread open beside the list, lit as the list draws it');
+  assert.doesNotMatch(peek, /Being built|board-card-head/, 'and nothing else of the tray');
+  assert.match(half, /hidden="" data-ai-tray-body=""/, 'the sections stay in the page, hidden');
+  // A Done row beside the list: half too, Done's own row.
+  assert.match(render(shut, 'done'), /^data-ai-tray="half"[\s\S]*data-ai-tray-peek=""[\s\S]*Went live/);
+  // No tray row beside the list: the plain bar.
+  const plain = render(shut, null);
+  assert.match(plain, /^data-ai-tray="shut"/);
+  assert.doesNotMatch(plain, /data-ai-tray-peek/);
+  // Opened by the person: open, the row in its section and not under the bar.
+  const open = render({ ...shut, progress: true }, 'run');
+  assert.match(open, /^data-ai-tray="open"/);
+  assert.doesNotMatch(open, /data-ai-tray-peek/);
+  assert.match(open, /data-ai-sheet="progress" data-board-card="open"[\s\S]*data-ai-lit=""/);
+  // A ZERO IS SAID ON THE BAR: nothing done is "Done 0", with nothing after it.
+  assert.match(plain, /data-ai-tray-part="done"><span class="ai-tray-name">Done<\/span><span class="ai-tray-n" data-ai-tray-count="">0<\/span><\/span>/);
+  // Still being read: the name alone.
+  const reading = renderComponent('frontend/src/features/dev-board/list/task-cards.tsx', 'TaskCards', { ...props(shut, null), ready: { needs: false, others: false, progress: false }, done: { ...props(shut, null).done, count: null } });
+  const bar = reading.slice(reading.indexOf('data-ai-tray='));
+  assert.match(bar, /data-ai-tray-part="progress">(?:<span[^>]*data-ai-tray-running=""><\/span>)?<span class="ai-tray-name">In progress<\/span><\/span>/, 'no number while it is read');
+  assert.match(bar, /data-ai-tray-part="done"><span class="ai-tray-name">Done<\/span><\/span>/);
+});
+
+test('a zero is said on the bar, and the sections\' own heads in the tray say theirs (list-tray.tsx, list-card.tsx)', () => {
+  const src = read('frontend/src/features/dev-board/list/list-tray.tsx');
+  assert.match(src, /A ZERO IS SAID ON THE BAR \(11 Dec 2026\)/, 'the exception to "a zero says nothing" is written down where it is made');
+  assert.match(src, /\{count != null \? <span className="ai-tray-n" data-ai-tray-count="">\{count\}<\/span> : null\}/, 'a number whenever it is read, zero included');
+  assert.match(src, /\{count \? \(part\.extra \? <span className="ai-tray-extra"/, 'no "0 new", no "0 today"');
+  const card = read('frontend/src/features/dev-board/list/list-card.tsx');
+  assert.match(card, /data-board-card-n="">\{loading \? '' : count\}<\/span>/, 'a section\'s head draws its 0 too');
+});
+
+test('the tray moves both ways, on one curve, never on a load, never under reduced motion (list-tray.tsx IT MOVES BOTH WAYS)', () => {
+  const m = loadTsx('frontend/src/features/dev-board/list/list-tray.tsx');
+  assert.equal(m.TRAY_MOTION_MS, 220);
+  assert.equal(m.TRAY_EASE, 'cubic-bezier(0.2, 0, 0, 1)');
+  const src = read('frontend/src/features/dev-board/list/list-tray.tsx');
+  assert.match(src, /\{ duration: TRAY_MOTION_MS, easing: TRAY_EASE, direction: grows \? 'normal' : 'reverse', fill: 'forwards' \}/, 'a shut is an open played in reverse');
+  assert.match(src, /const still = !armed\.current \|\| reducedMotion\(\) \|\| typeof sheet\.animate !== 'function';/, 'still before the person has done anything, and under reduced motion');
+  assert.match(src, /window\.addEventListener\('pointerdown', arm, \{ capture: true, once: true \}\);/);
+  assert.match(src, /hidden=\{!open\}/, 'the sections stay drawn while the sheet goes down, and are hidden once it is');
+  const css = read('public/css/app.css');
+  const block = css.slice(css.indexOf('/* ── THE TRAY (11 Dec 2026)'), css.indexOf('/* ── THE CHAT\'S SIDE: SMALL CARDS ON WHITE'));
+  assert.match(block, /\.ai-tray\[data-ai-tray="half"\] \{ height: calc\(60px \+ var\(--ai-tray-peek, 52px\)\); \}/, 'half: the slot grows by its row, which covers nothing of the list');
+  assert.match(block, /\.ai-tray\[data-ai-tray="half"\] \.ai-tray-sheet \{ height: auto; max-height: none; \}/);
+  assert.match(block, /\.ai-tray-body :is\(\.board-card-fold, \.board-card-fold-in\) \{ transition: none; \}/, 'the sheet is what moves; its sections do not unfold as well');
+});
+
+test('an open tray is at most half the panel and never above the list\'s head (list-tray.tsx trayCap)', () => {
+  const m = loadTsx('frontend/src/features/dev-board/list/list-tray.tsx');
+  // A desktop panel from 55 to 888 with its head ending at 251: half the panel.
+  assert.equal(m.trayCap(888, 55, 251), 416);
+  // A short one, the head ending at 251 and the foot at 377: the room under the head, less its air.
+  assert.equal(m.trayCap(377, 55, 251), 377 - 251 - m.TRAY_AIR);
+  // A head scrolled away (above the panel's top) gives the panel's own top.
+  assert.equal(m.trayCap(640, 48, -20), Math.floor((640 - 48) / 2));
+  // Never less than the bar itself, so its chevron is always there to shut it.
+  assert.equal(m.trayCap(300, 55, 290), m.TRAY_BAR);
+  assert.equal(m.trayCap(NaN, 0, 0), null);
+  assert.equal(m.trayCap(10, 20, null), null);
+  const src = read('frontend/src/features/dev-board/list/list-tray.tsx');
+  assert.match(src, /useIsomorphicLayoutEffect\(\(\) => \{\s*const tray = trayRef\.current;\s*if \(!open \|\| !tray\) return undefined;/, 'measured while open, before it is painted');
+  assert.match(src, /tray\.style\.setProperty\('--ai-tray-room', `\$\{cap\}px`\)/);
 });

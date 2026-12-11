@@ -6,16 +6,16 @@
  * writes in it, brings it back (services/private-threads.js).
  */
 
-import { createContext, useContext, useRef, useState } from 'react';
+import { createContext, useContext, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { CheckIcon, EllipsisHorizontalIcon } from '@/components/ui/icons';
+import { CheckIcon } from '@/components/ui/icons';
 
 import { useMessages } from '../../lib/i18n/react';
 import { plainErrorText } from '../../lib/error-text';
-import { useMenu } from '../../lib/menu';
 import { noteThreadName } from './private-thread-bar';
 import type { PrivateThreadState } from './private-thread-bar';
+import { ThreadMenu, useThreadMenu } from '../dev-board/topic/thread-menu-host';
 import { EditorMenuItem } from './editor-button';
 import type { LiveDraft } from './live-draft-bar';
 
@@ -65,28 +65,17 @@ export function ThreadDoneMenu({ rootId, done, name = null, onChanged, onRenamed
   className?: string;
 }): ReactNode {
   const t = useMessages('messages');
-  const [open, setOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const btnRef = useRef<HTMLButtonElement>(null);
-  const close = () => setOpen(false);
-  // An item's press: the menu goes and the focus goes back to the ⋯ first.
-  const leave = () => {
-    setOpen(false);
-    btnRef.current?.focus({ preventScroll: true });
-  };
-  // The Menu (lib/menu.ts): a press outside, Escape, Back, the rows' keys,
-  // and focus in and back to the ⋯.
-  const { panelProps } = useMenu(open, { trigger: btnRef, panel: menuRef, onClose: close });
+  // The thread's ⋯ (../dev-board/topic/thread-menu-host.tsx): a press
+  // outside, Escape, Back, the rows' keys, and focus in and back to the ⋯.
+  const menu = useThreadMenu();
   const act = async () => {
-    setOpen(false);
-    btnRef.current?.focus({ preventScroll: true });
+    menu.leave();
     const next = done ? await reopenThread(rootId) : await markThreadDone(rootId);
     if (next) onChanged(next);
   };
   // The same small prompt a group chat's rename uses (index.tsx renameGroup).
   const rename = async () => {
-    setOpen(false);
-    btnRef.current?.focus({ preventScroll: true });
+    menu.leave();
     const ui = (window as unknown as {
       PlatformUI?: {
         prompt?: (opts: { title: string; value?: string; placeholder?: string; confirmLabel?: string; maxLength?: number }) => Promise<string | null>;
@@ -111,31 +100,15 @@ export function ThreadDoneMenu({ rootId, done, name = null, onChanged, onRenamed
     }
   };
   return (
-    <div className={`relative ${className}`} data-private-thread-menu="">
-      <button
-        ref={btnRef}
-        type="button"
-        className="messages-thread-action"
-        aria-label={t('messages:privateThread.menu')}
-        title={t('messages:privateThread.menu')}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={(e) => { e.stopPropagation(); setOpen((shown) => !shown); }}
-      >
-        <EllipsisHorizontalIcon aria-hidden="true" />
+    <ThreadMenu menu={menu} label={t('messages:privateThread.menu')} titled stopPropagation className={className} attrs={{ 'data-private-thread-menu': '' }}>
+      {editor ? <EditorMenuItem rootId={rootId} draft={editor.draft} enabled={editor.enabled} onPressed={menu.leave} /> : null}
+      <button type="button" role="menuitem" data-private-thread-act="rename" onClick={(e) => { e.stopPropagation(); void rename(); }}>
+        {t('messages:privateThread.rename')}
       </button>
-      {open ? (
-        <div ref={menuRef} className="messages-thread-menu" role="menu" aria-label={t('messages:privateThread.menu')} {...panelProps}>
-          {editor ? <EditorMenuItem rootId={rootId} draft={editor.draft} enabled={editor.enabled} onPressed={leave} /> : null}
-          <button type="button" role="menuitem" data-private-thread-act="rename" onClick={(e) => { e.stopPropagation(); void rename(); }}>
-            {t('messages:privateThread.rename')}
-          </button>
-          <button type="button" role="menuitem" data-private-thread-act={done ? 'reopen' : 'done'} onClick={(e) => { e.stopPropagation(); void act(); }}>
-            {done ? t('messages:privateThread.reopen') : t('messages:privateThread.markDone')}
-          </button>
-        </div>
-      ) : null}
-    </div>
+      <button type="button" role="menuitem" data-private-thread-act={done ? 'reopen' : 'done'} onClick={(e) => { e.stopPropagation(); void act(); }}>
+        {done ? t('messages:privateThread.reopen') : t('messages:privateThread.markDone')}
+      </button>
+    </ThreadMenu>
   );
 }
 

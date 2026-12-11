@@ -1,11 +1,10 @@
 /**
  * THE WORKSHOP (30 Nov 2026; everyone's since 1 Dec 2026, and the only
  * one since the old Workshop went on 9 Dec 2026) draws this list: each
- * section a card with a peek (./list-card.tsx: its number, its name over one
- * line saying what it is made of, its first three things as small pictures,
- * opening in place; Needs you starts open, ./open-cards.ts), every row led by
- * its change's after still or its project's tile, and the filters' Yours chip
- * in the place of "Only your work".
+ * section one line, its name and its number, opening its rows in place
+ * (./list-card.tsx; Needs you starts open, ./open-cards.ts), every row led
+ * by its change's after still or its project's tile, and the filters' Yours
+ * chip in the place of "Only your work".
  *
  * ALL ITEMS AS ONE LIST (28 Nov 2026): the board's second view, beside its
  * four columns (../card/dev-kanban.tsx). The same items, read as Needs
@@ -21,8 +20,9 @@
  * (`entryLine`) and hands them to the cards.
  *
  * WHAT IS NEW SINCE YOUR LAST VISIT (1 Dec 2026): the list marks it as the
- * tab marks its own, with the tab's code: a dot on each new row, the new
- * rows first, and a count on each card's tag, which here also says when
+ * tab marks its own, with the tab's code: a dot on each new row (since 11
+ * Dec 2026 first only in In progress: ./task-model.ts orderOf), and a
+ * count on each card's tag, which here also says when
  * the last visit was ("2 new since 9:40"; the tab draws that as an accent
  * line under the new rows, and this list draws no line: ./task-cards.tsx
  * `since`). It is measured from
@@ -61,7 +61,7 @@ import { useLiveLists, withoutVoted, type Voted } from '../../ai/live';
 import { useMessagesSnapshot } from '../../messages/store';
 import { postMentionDismiss } from '../../ai/mention-dismiss';
 import {
-  NEED_PILLS, applyWorkState, cardMaker, inProgress, liveThisWeek, needsYou, owedCount, upNext, withoutDismissed,
+  NEED_PILLS, applyWorkState, inProgress, liveThisWeek, needsYou, owedCount, upNext, withoutDismissed,
   type AiApp, type AiThread, type AiWork, type NeedItem, type WorkRow,
 } from '../../ai/model';
 import { devKanbanStore, devWorkshopStore, voteSavedStore } from '../card/cards-store';
@@ -78,8 +78,9 @@ import { WORKSHOP_CHAT_HOST } from './beside-chat';
 import { SearchEmpty, TaskCards, withTag } from './task-cards';
 import { doneWords, glyphOf, noneWordsOf, rowNumbers, type TaskWords } from './task-model';
 import { useProjectSearch } from './project-search';
+import { PrivateCard, useListPrivateRequests } from './private-card';
 import { setCardOpen, useOpenCards } from './open-cards';
-import { DoneWeeks, dayStartUtc, doneDays, doneRows, yoursDoneHead, type DoneItem } from './done-weeks';
+import { DoneWeeks, dayStartUtc, yoursDoneHead, type DoneItem } from './done-weeks';
 import type { SinceWeek } from '../workshop/workshop';
 import { noteOpened, useListVisit } from '../../ai/use-visit';
 import {
@@ -219,8 +220,10 @@ function appOf(slug: string): AiApp {
 const VOTE_KEY = /^need:(proposal|governance|ballot):/;
 
 /** What a request of the viewer's own waits on them for, as the tab's pill says it. */
-function yoursPill(why: string | null): string {
-  const kind = why === 'plan' ? 'plan' : why === 'decide' ? 'decide' : why === 'stopped' ? 'stopped' : 'detail';
+export function yoursPill(why: string | null): string {
+  // 10 Dec 2026: an answer it waits for (the bot's question, or a plan's
+  // choices: AppView._waitsFor) is a reply, as the tab's row says it.
+  const kind = why === 'plan' ? 'plan' : why === 'question' ? 'question' : why === 'decide' ? 'decide' : why === 'stopped' ? 'stopped' : 'detail';
   return verbOf({ id: NEED_PILLS[kind] || 'messages:ai.pill.needsYou' });
 }
 
@@ -282,8 +285,10 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
   const app = useMemo(() => appOf(slug), [slug]);
   const entries = useMemo(() => entriesOf(v.cols), [v.cols]);
   // Yours narrows the rows without opening every card (`yoursOn`, above):
-  // the filter bar's search and filters do both.
-  const filtering = !!filters.q || filters.count > 0;
+  // the filter bar's search and filters do both. On the List the strip draws
+  // no filters, so `count` is already published as 0 there; this also ignores
+  // it if a Board publish lands late, so a hidden filter never counts.
+  const filtering = !!filters.q || (!filters.listView && filters.count > 0);
 
   // The tab's lists, by the tab's rules. `read`: both arrived, which is what
   // Needs you takes as the viewer's word on what is theirs. `listed`: at
@@ -336,6 +341,11 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
   // this project's threads too (./project-search.ts), listed under the
   // cards; a message opens where a row does.
   const found = useProjectSearch(slug, filters.q || '', (href) => follow(href, null));
+  // 11 Dec 2026: the project's private requests, for a platform admin only
+  // (none for anyone else), as a section after Waiting on someone
+  // (./private-card.tsx): the search narrows them, a filter leaves none. The
+  // List shows no filter of its own, so on it a Board filter leaves none.
+  const priv = useListPrivateRequests(slug, filters.q || '', filters.listView ? false : filters.count > 0);
   // The row lit is what is open beside the list: an item's page, or a
   // private thread in the chat there (the tab's own key for it).
   const chat = useMessagesSnapshot().route;
@@ -473,11 +483,16 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
       pic: b.pic || null,
       // 1 Dec 2026 (one task list): what the row is as the one set of rules
       // reads it, when it was made (Needs you is newest first) and its kind.
+      // 11 Dec 2026: the moment the row says ("12m ago", "Nov 4": `agoAt`,
+      // the time behind `ago`), so the order can be read off the rows. A
+      // change says when it was made but was sorted by when it went up for
+      // a vote.
       task: taskOf(item),
-      at: b.at ? new Date(b.at).toISOString() : null,
+      at: shownAt(b),
+      // 11 Dec 2026: when it last moved, the later of the board's own word
+      // and the tab's (its thread's newest message), for the early fold.
+      lastAt: lastOf(b.active, tab?.lastAt),
       past: entryKind(b),
-      // 9 Dec 2026: who made it, for its card's faces (./task-model.ts cardPeople).
-      who: b.mine ? { you: true } : b.byBot ? { bot: true } : cardMaker(b.by),
     };
   };
   // A row the tab lists that the board has no row for (a private thread, a
@@ -558,8 +573,10 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
       },
     };
   };
-  const needsMarked = newFirst(baseNeeds.map((line) => mark(line, 'needs')));
-  const othersMarked = newFirst(baseOthers.map(([line, as]) => mark(line, 'busy', as)));
+  // 11 Dec 2026: Needs you and Waiting on someone are not new first (a mark
+  // reorders nothing there: ./task-model.ts orderOf); In progress still is.
+  const needsMarked = baseNeeds.map((line) => mark(line, 'needs'));
+  const othersMarked = baseOthers.map(([line, as]) => mark(line, 'busy', as));
   const movingMarked = newFirst(baseMoving.map(([line, as]) => mark(line, 'busy', as)));
   // 1 Dec 2026 (release stalls): a Done row whose source says more than
   // "Live" ("Release failed") wears that tag (./task-model.ts).
@@ -627,9 +644,6 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
   const narrowed = filtering || yoursOn;
   // An empty card's words: the one wording both lists use (./task-model.ts noneWordsOf).
   const noneId = (key: 'needs' | 'progress' | '') => noneWordsOf(key, { narrowed: filtering, yours: yoursOn });
-  // Done's head (its number, line, days, tag and deck) is narrowed by the
-  // filter bar alone: Yours leaves it this week's, of yours (1 Dec 2026).
-  const doneShown = doneRows(doneItems, filtering, !!doneCol?.footer && doneCol.footer.kind === 'loadMerged', Date.now());
   // Every open row, whichever band the board had it in, for the rules to place.
   const openRows = [...needsMarked, ...othersMarked, ...movingMarked];
 
@@ -671,14 +685,11 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
   const doneLine = filtering || (yoursOn && !doneLines.length)
     ? (doneLines.length ? t('project:boardList.card.done.live', { count: doneLines.length }) : t(noneId('')))
     : t(doneSaid.id, doneSaid.values);
-  // Done's week, a bar a day, unless a search or filter narrows the list:
-  // with Yours ticked it is your week (1 Dec 2026).
-  const doneWeek = !filtering && doneShown.lines.length ? doneDays(doneItems, doneShown.more, nowMs) : null;
 
   // RULE 12: a search that matches nothing, rows or messages: one note.
   const q = (filters.q || '').trim();
   const nothingMatches = !!q && !loading && desk.settled && found.settled
-    && !openRows.length && !doneLines.length && !found.foundLines.length;
+    && !openRows.length && !doneLines.length && !found.foundLines.length && !priv.shown.length;
   const noMatches = nothingMatches ? (
     <SearchEmpty
       plane={PLANE_FLUSH}
@@ -709,17 +720,18 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
           failed={desk.settled ? desk.failed : null}
           onRetry={desk.retry}
           plane={PLANE_FLUSH}
-          // 9 Dec 2026: the project's own list wears the Workshop's look (./list-card.tsx).
-          look="workshop"
           noMatches={noMatches}
+          after={priv.shown.length ? (
+            <PrivateCard slug={slug} requests={priv.shown} canWrite={priv.canWrite} narrowed={!!q} onClosed={priv.drop} />
+          ) : null}
+          afterSome={priv.shown.length > 0}
           found={<FoundCards lines={found} flush project onFoundRetry={found.retry} />}
           done={{
             count: loading || doneCol?.pending ? null : doneCount,
             line: loading || doneCol?.pending ? reading(names.done) : doneLine,
-            days: loading || doneCol?.pending ? null : doneWeek,
             badge: !loading && !doneCol?.pending && !filtering && liveToday ? { text: t('project:boardList.card.today', { count: liveToday }), state: 'plain' } : null,
-            peeks: filtering ? doneLines : doneShown.lines,
             open: opened.done,
+            lit: doneLines.find((line) => line.lit) || null,
             some: doneLines.length > 0 || !!doneCol?.footer || (!narrowed && weeks.some((w) => !w.live)),
             onToggle: (next) => setCardOpen('done', next),
             children: (
@@ -738,6 +750,23 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
       </div>
     </div>
   );
+}
+
+/** Pure (11 Dec 2026): the later of the board's last activity (epoch ms) and the tab's (an ISO time), as an ISO time; null when neither is known. */
+/**
+ * Pure (11 Dec 2026): the moment a board row says, as an ISO string: the time
+ * behind its `ago` ("12m ago", "Nov 4"), else when it was made; null when
+ * neither can be read. Needs you sorts on it, so its order reads off the rows.
+ */
+export function shownAt(b: { at?: number | null; agoAt?: number | null }): string | null {
+  const t = Number(b.agoAt) > 0 ? Number(b.agoAt) : Number(b.at) > 0 ? Number(b.at) : 0;
+  return t > 0 ? new Date(t).toISOString() : null;
+}
+
+export function lastOf(board: number | null | undefined, tab: string | null | undefined): string | null {
+  const fromTab = Date.parse(String(tab || ''));
+  const t = Math.max(Number.isFinite(Number(board)) ? Number(board) : 0, Number.isFinite(fromTab) ? fromTab : 0);
+  return t > 0 ? new Date(t).toISOString() : null;
 }
 
 /** The item a page address names, as the Workshop's panel opens one: by its number for a request or a decision, by the change's own id for a change. */

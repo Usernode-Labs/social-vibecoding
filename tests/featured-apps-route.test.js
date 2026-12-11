@@ -28,7 +28,6 @@ function stub(id, exports) {
 const ids = {
   logger: require.resolve('../src/services/logger'),
   limits: require.resolve('../src/services/limits'),
-  dbExport: require.resolve('../src/services/db-export'),
   events: require.resolve('../src/services/events'),
   appRollover: require.resolve('../src/services/app-rollover'),
   stagingReap: require.resolve('../src/services/staging-reap'),
@@ -50,7 +49,6 @@ stub(ids.limits, {
   getSystemTokensLimitCents: async () => 0,
   invalidate: () => {},
 });
-stub(ids.dbExport, {});
 stub(ids.events, { record: () => {} });
 stub(ids.appRollover, {});
 stub(ids.stagingReap, {});
@@ -58,7 +56,6 @@ stub(ids.stagingEnv, {});
 stub(ids.clientIp, { clientIp: () => '127.0.0.1' });
 stub(ids.lifecycle, { drainGuard: (_req, _res, next) => next() });
 stub(ids.rateLimits, {
-  dbExportLimiter: (_req, _res, next) => next(),
   mailTestLimiter: (_req, _res, next) => next(),
   emailPreviewLimiter: (_req, _res, next) => next(),
   // The email image upload's (routes/email-images.js), composed into admin.js.

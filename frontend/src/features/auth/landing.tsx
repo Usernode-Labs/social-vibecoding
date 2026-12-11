@@ -88,7 +88,7 @@ import {
 import { CHANGELOG_PATH, COMMUNITIES_PATH, Story } from './story';
 import { cardCover, morph, projectHero } from '../guest/card-morph';
 import { GuestChangelog } from '../guest/changelog';
-import { GuestCommunities } from '../guest/guest-communities';
+import { GROUPS_HOW_ID, GuestCommunities } from '../guest/guest-communities';
 import { GuestDiscover } from '../guest/guest-discover';
 import { GUEST_APPS_ID, GUEST_HOW_ID, GuestBarSearch, GuestHero, scrollToPart } from '../guest/guest-home';
 import { guestSearchFrom, withGuestSearch } from '../guest/search-history';
@@ -416,7 +416,7 @@ export function LandingTile({
               alt=""
               loading="lazy"
               draggable={false}
-              className="w-full h-full rounded-xl object-cover"
+              className="w-full h-full object-cover"
             />
           </div>
         ) : app.icon_emoji ? (
@@ -1111,6 +1111,13 @@ export function LandingScreen() {
     () => typeof location !== 'undefined' && location.pathname === COMMUNITIES_PATH,
   );
   useEffect(() => { setOnGroupsPath(location.pathname === COMMUNITIES_PATH); }, []);
+  // Back and Forward between Home and /communities, which are one document
+  // (10 Dec 2026: the page's bar search and menu go to Home in place).
+  useEffect(() => {
+    const read = () => setOnGroupsPath(location.pathname === COMMUNITIES_PATH);
+    window.addEventListener('popstate', read);
+    return () => window.removeEventListener('popstate', read);
+  }, []);
   // The public changelog has an address of its own too (./story.tsx
   // CHANGELOG_PATH), read in the first render for the same reason.
   const [onChangelogPath, setOnChangelogPath] = useState(
@@ -1176,9 +1183,10 @@ export function LandingScreen() {
     setSheet('start');
   }, [accessLink, storyOn]);
   // Its title says what the link does, with no line under it (#4037): the
-  // sheet it opened skips the waitlist, or the link was used already.
+  // sheet it opened skips the waitlist, or the link has ended, or was used.
   const accessTitle = !accessLink ? null
-    : accessLink.live ? t('auth:landing.sheet.accessInvite') : t('auth:landing.sheet.accessUsed');
+    : accessLink.live ? t('auth:landing.sheet.accessInvite')
+      : accessLink.reason === 'ended' ? t('auth:landing.sheet.accessEnded') : t('auth:landing.sheet.accessUsed');
   // An account still on the waitlist looks around too: the guest Discover
   // under its waitlist card, and a public project's page, where every public
   // app opens for it, signed in (features/guest/waitlist-card.tsx).
@@ -1842,11 +1850,15 @@ export function LandingScreen() {
   // ground and the footer around the project's own page. Its search, its
   // menu's kinds and How it works are Home's, so they go there (`toHome`).
   const guestProjectPage = guestPages && !!guestProject && !openApp && !gate && !linkPending;
-  const guestHPage = guestHomePage || guestProjectPage;
+  // THE PAGE ABOUT PRIVATE COMMUNITIES IN VERSION H TOO (10 Dec 2026,
+  // ../guest/guest-communities.tsx): the same bar, the Browse menu with
+  // Private communities as its page, and Home's footer.
+  const guestGroupsPage = groupsPage && !openApp;
+  const guestHPage = guestHomePage || guestProjectPage || guestGroupsPage;
   // Inside the Homeroom app #apps is the app's own Discover, under its
   // back-arrow bar with no search: there a project page's bar keeps no H
   // search or How it works, or the words typed would be lost (review, 9 Dec 2026).
-  const guestBarH = guestTop && (guestHomePage || (guestProjectPage && !(storyOn && inApp)));
+  const guestBarH = guestTop && (guestHomePage || ((guestProjectPage || guestGroupsPage) && !(storyOn && inApp)));
   // The kind picked on Home, held here so a project page's menu can pick it.
   const [guestKind, setGuestKind] = useState<string | null>(null);
   // What a project page asked Home for, applied once Home is drawn.
@@ -1874,6 +1886,11 @@ export function LandingScreen() {
     homeAsk.current = { query: ask.query, part: ask.part };
     if (ask.kind !== undefined) setGuestKind(ask.kind);
     if (ask.query !== undefined) { guestQueryNow.current = ask.query; setGuestQuery(ask.query); }
+    // From /communities, Home is the same document at `/`: its address first.
+    if (location.pathname === COMMUNITIES_PATH) {
+      try { window.history.pushState(null, '', '/'); } catch { /* History unavailable: the hash still moves. */ }
+      setOnGroupsPath(false);
+    }
     location.hash = '#apps';
   }, []);
   useEffect(() => {
@@ -1894,14 +1911,14 @@ export function LandingScreen() {
   }, [guestHomePage, mounted]);
   const changeGuestQuery = useCallback((value: string) => {
     // On a project page the words are for Home's Open apps: the first letter goes there.
-    if (guestProject && value.trim()) { toHome({ query: value }); return; }
+    if ((guestProject || groupsPage) && value.trim()) { toHome({ query: value }); return; }
     // The first letter typed brings Open apps, where the results are, to the
     // top: the hero would otherwise hold them below the screen.
     if (!guestQueryNow.current.trim() && value.trim()) scrollToPart(GUEST_APPS_ID);
     guestQueryNow.current = value;
     setGuestQuery(value);
     try { window.history.replaceState(withGuestSearch(window.history.state, value), ''); } catch { /* History unavailable: search still works. */ }
-  }, [guestProject, toHome]);
+  }, [guestProject, groupsPage, toHome]);
   const onBack = useCallback(() => {
     if (st.openSlug) { live.current.closeLandingApp(); return; }
     // Discover in the app goes back to the story it was opened from.
@@ -2110,7 +2127,7 @@ export function LandingScreen() {
               type="button"
               data-guest-h-bar-how=""
               className="un-touch-target -my-2 min-h-11 rounded-full px-2 text-[15px] font-medium"
-              onClick={() => (guestProject ? toHome({ part: GUEST_HOW_ID }) : scrollToPart(GUEST_HOW_ID))}
+              onClick={() => (guestProject ? toHome({ part: GUEST_HOW_ID }) : scrollToPart(groupsPage ? GROUPS_HOW_ID : GUEST_HOW_ID))}
             >
               {t('auth:guest.h.how')}
             </button>
@@ -2622,7 +2639,15 @@ export function LandingScreen() {
           {changelogPage ? (
             <GuestChangelog />
           ) : groupsPage ? (
-            <GuestCommunities waitlist={accountsWait} onStart={() => setSheet('start')} />
+            <GuestCommunities
+              waitlist={accountsWait}
+              onStart={() => setSheet('start')}
+              apps={apps}
+              month={month}
+              onKind={(k) => toHome({ kind: k, part: GUEST_APPS_ID })}
+              account={menuAccount}
+              signedIn={waitingGuest}
+            />
           ) : (
             <>
           {guestPages && !guestProject && !linkPending ? (

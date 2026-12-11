@@ -28,7 +28,7 @@
  * are drawn, so this module needs no i18n runtime and its tests read it bare.
  */
 
-import { lineWords, normalizeWorkState, stageWords, standingOfPush, waitsForPlan, withoutClosedVote } from '../../lib/work-state';
+import { lineWords, normalizeWorkState, stageWords, standingOfPush, waitsForChoices, waitsForPlan, withoutClosedVote } from '../../lib/work-state';
 import type { WorkState, WorkStatePush } from '../../lib/work-state';
 import { dayKeyOf } from '../../lib/time-zone';
 import { FAILING_LINES, NOT_STARTED, READY } from '../../lib/work-stages';
@@ -122,6 +122,9 @@ export interface AiThread {
   requests?: number;
   href: string;
   group: 'needs' | 'next' | 'waiting' | 'live';
+  /** #7683: a version of the viewer's own change an update landed without
+   * building. The task list puts it in Needs you, tagged "Not built yet". */
+  unbuilt?: boolean;
   /**
    * Where it stands: its request's stored work state, or its change's
    * (lib/work-state.ts). #6271: a private thread marked done this week is
@@ -141,6 +144,8 @@ export interface AiThread {
    */
   botFixFailed?: boolean;
   at: string | null;
+  /** 11 Dec 2026: when its thread last had a message (thread-reads.js lastActivityFor); absent from an older server. */
+  lastAt?: string | null;
   /**
    * #6233: on a Live row, when the change merged and its id, so the tab can
    * tell whether the build it loaded contains it (the "reload to get it"
@@ -229,6 +234,8 @@ export interface AiNamed {
   /** The message that named you, which Reply opens the thread at; null for an @ in a request's own text. */
   messageId: number | null;
   unread?: number;
+  /** 11 Dec 2026: when its thread last had a message (thread-reads.js lastActivityFor). */
+  lastAt?: string | null;
 }
 
 export interface AiWork {
@@ -292,6 +299,8 @@ export interface NeedItem {
   unread?: number;
   /** When it started needing the viewer: the day its row is grouped under. */
   at?: string | null;
+  /** 11 Dec 2026: when its thread last had a message (thread-reads.js lastActivityFor). */
+  lastAt?: string | null;
 }
 
 /** Homeroom bot's account: its changes up for a vote hold a project's build slots. */
@@ -363,6 +372,13 @@ export interface WorkRow {
    * day). A private thread's last activity; absent from an older server.
    */
   at: string | null;
+  /**
+   * 11 Dec 2026: when its thread last had a message (the server's `lastAt`,
+   * thread-reads.js lastActivityFor), where it has a thread; a private
+   * thread's `at` already is its last activity. Show more folds early on
+   * the later of the two (../dev-board/list/task-model.ts settledRow).
+   */
+  lastAt?: string | null;
   /**
    * 24 Nov 2026 (mobile 04): a thread somebody named you in: the message
    * Reply opens it at (null for an @ in a request's own text), and Dismiss.
@@ -502,16 +518,55 @@ export function byDay<T extends { at?: string | null }>(rows: readonly T[]): T[]
 
 /**
  * Pure (#6245): the order a list was drawn in, kept while the person is
- * using it. Rows still present keep their drawn place; rows that arrived
- * since follow in their incoming order; rows that left drop out at once.
- * So a live refresh never slides a row out from under the pointer or the
- * keyboard, and the list settles into its new order when they move away.
+ * using it. Rows still present keep their drawn order among themselves;
+ * rows that left drop out at once. So a live refresh never reorders the
+ * rows under the pointer or the keyboard, and the list settles into its new
+ * order when they move away.
+ *
+ * 11 Dec 2026: a row that ARRIVED since (new to this list, or moved into it
+ * from another section) goes where the list's own order puts it: just before
+ * the first drawn row that order puts after it, so a new thread in Needs you
+ * (newest first) is at the top. Drawn rows below it shift down by it. It
+ * used to follow every drawn row, and groupRows then lifted it (new, or
+ * moved) to just above Show more: a thread from 7 minutes ago sat under
+ * threads from weeks ago. Arrivals keep their own order among themselves.
+ *
+ * `drawn` is the merged order by key, for the hold to keep: the arrivals at
+ * their places, and the keys of rows that left where they were, so a row
+ * that comes back while the list is held returns to its drawn place.
  */
+export function mergeHeld<T extends { key: string }>(rows: readonly T[], drawn: readonly string[]): { rows: T[]; drawn: string[] } {
+  const at = new Map<string, number>();
+  rows.forEach((row, i) => { if (!at.has(row.key)) at.set(row.key, i); });
+  const kept = new Set(drawn.filter((key) => at.has(key)));
+  const arrived = rows.map((row, i) => ({ row, i })).filter(({ row, i }) => !kept.has(row.key) && at.get(row.key) === i);
+  const out: T[] = [];
+  const keys: string[] = [];
+  const done = new Set<string>();
+  let next = 0;
+  for (const key of drawn) {
+    if (done.has(key)) continue;
+    done.add(key);
+    const i = at.get(key);
+    if (i === undefined) { keys.push(key); continue; }
+    // Every arrival the list's order puts before this drawn row goes above it.
+    for (; next < arrived.length && arrived[next].i < i; next += 1) {
+      out.push(arrived[next].row);
+      keys.push(arrived[next].row.key);
+    }
+    out.push(rows[i]);
+    keys.push(key);
+  }
+  for (; next < arrived.length; next += 1) {
+    out.push(arrived[next].row);
+    keys.push(arrived[next].row.key);
+  }
+  return { rows: out, drawn: keys };
+}
+
+/** Pure (#6245): the rows in their held order (mergeHeld). */
 export function holdOrder<T extends { key: string }>(rows: T[], drawn: readonly string[]): T[] {
-  const seen = new Set(drawn);
-  const byKey = new Map(rows.map((row) => [row.key, row]));
-  const kept = drawn.map((key) => byKey.get(key)).filter((row) => row !== undefined) as T[];
-  return [...kept, ...rows.filter((row) => !seen.has(row.key))];
+  return mergeHeld(rows, drawn).rows;
 }
 
 /**
@@ -572,13 +627,25 @@ export function groupRows<T extends { lit?: boolean; fresh?: boolean; moved?: bo
  * height and it faded in again as the rest grew; shutting did the reverse.
  * #6245 still holds: a row pressed while the group is open is not in
  * `kept`, so it does not slide up under the pointer.
+ *
+ * 11 Dec 2026: a row that arrived while it is open (not in `known`) is
+ * drawn at its place, below.
  */
-export function openRows<T extends { key: string }>(items: T[], kept: readonly string[]): { items: T[]; shown: number; hidden: number } {
+export function openRows<T extends { key: string }>(items: T[], kept: readonly string[], known: readonly string[] | null = null): { items: T[]; shown: number; hidden: number } {
   const byKey = new Map(items.map((row) => [row.key, row]));
   const top = kept.map((key) => byKey.get(key)).filter((row): row is T => !!row);
   const inTop = new Set(top.map((row) => row.key));
-  const rest = items.filter((row) => !inTop.has(row.key));
-  return { items: [...top, ...rest], shown: top.length, hidden: rest.length };
+  // 11 Dec 2026: `known` is every row the group had when it was opened. One
+  // that arrived since goes where the list's order puts it (mergeHeld), as
+  // it does in a held list, not under every row that was there: two changes
+  // from minutes ago sat at the foot of an open Needs you, under September.
+  const had = known ? new Set(known) : null;
+  const rest = items.filter((row) => !inTop.has(row.key) && (!had || had.has(row.key)));
+  if (top.length + rest.length === items.length) return { items: [...top, ...rest], shown: top.length, hidden: rest.length };
+  const merged = mergeHeld(items, [...top, ...rest].map((row) => row.key)).rows;
+  // The rows in sight stay in sight, and an arrival among them with them.
+  const shown = top.length ? merged.indexOf(top[top.length - 1]) + 1 : 0;
+  return { items: merged, shown, hidden: merged.length - shown };
 }
 
 /**
@@ -664,7 +731,7 @@ export function rankProjects(rows: WorkRow[], progress: AiThread[], waiting: AiT
 /**
  * Pure (5 Nov 2026): the ranking, then any project it does not name, once
  * each and in their order, needing nothing: History's projects, and one a
- * link picked (#homeroom-bot?project=…) that no list names yet. Their chips
+ * link picked (#workshop?project=…) that no list names yet. Their chips
  * come after the rest, under More; a picked one leads the rail (railProjects).
  */
 export function withProjects(ranked: ProjectTally[], apps: readonly (AiApp | null | undefined)[]): ProjectTally[] {
@@ -733,6 +800,9 @@ function waitingRow(reasons: string[]) {
 function needKind(work: WorkState): string {
   if (work.stage === 'stopped') return work.reason === 'fix_stopped' ? 'fix_stopped' : 'stopped';
   if (work.stage !== 'waiting_for_you') return 'needs';
+  // 10 Dec 2026: a plan its requester said Build it to already waits for
+  // their answers to its choices alone: Needs reply, never "Review plan".
+  if (waitsForChoices(work)) return 'question';
   if (waitsForPlan(work)) return 'plan';
   if (work.why === 'already_works') return 'works';
   if (work.why === 'needs_detail') return 'detail';
@@ -766,6 +836,8 @@ export const DECIDE_KINDS: Readonly<Record<string, string>> = {
  */
 export const NEED_PILLS: Readonly<Record<string, string>> = {
   plan: 'messages:ai.pill.buildIt',
+  // A plan's choices left to answer (needKind): its answer, as a question's is.
+  question: 'messages:ai.pill.answer',
   decide: 'messages:ai.pill.decide',
   // T2.10: who decides it, a move offered, a close vote offered.
   others_decide: 'messages:ai.pill.othersDecide',
@@ -1023,6 +1095,7 @@ export function needsYou(needs: NeedItem[] | null, work: AiWork | null): WorkRow
       threadId: item.threadId ?? null,
       unread: Math.max(0, Number(item.unread) || 0),
       at: item.at || null,
+      lastAt: item.lastAt || null,
       pic: item.kind === 'proposal' ? shotsPicture(item.shots) : null,
       maker: item.kind === 'proposal' || item.kind === 'ballot' ? cardMaker(item.author) : null,
       // A vote on a change: its number, and the request it is for.
@@ -1064,6 +1137,7 @@ export function needsYou(needs: NeedItem[] | null, work: AiWork | null): WorkRow
       threadId: t.threadId,
       unread: Math.max(0, Number(t.unread) || 0),
       at: t.at,
+      lastAt: t.lastAt ?? null,
       pic: t.pic ?? null,
       maker: makerOf(t),
       ...(kind === 'fix_yours' && Number(t.change?.id) > 0 ? { fixChange: Number(t.change!.id) } : {}),
@@ -1097,6 +1171,7 @@ export function needsYou(needs: NeedItem[] | null, work: AiWork | null): WorkRow
       threadId: n.threadId,
       unread: Math.max(0, Number(n.unread) || 0),
       at: n.at,
+      lastAt: n.lastAt ?? null,
       named: { messageId: n.messageId ?? null },
     });
   }
@@ -1406,6 +1481,9 @@ export function threadTask(t: AiThread): TaskFacts {
   const stage = t.work.stage;
   const yours = t.whoYou === true || t.by === 'you';
   const code = t.work.line?.code || '';
+  // #7683: a version of your own change that was never built waits on you to
+  // build it: Needs you, "Not built yet", until it is.
+  if (t.unbuilt) return { stage: 'stalled', yours, yourMove: true, word: { id: 'project:boardList.notBuilt' } };
   if (stage === 'reading' && code === 'waiting') return { stage: 'notStarted', yours };
   if (stage === 'stopped') return { stage: 'stalled', yours };
   // 1 Dec 2026: a turn running on its change (Homeroom bot fixing what its
@@ -1413,7 +1491,11 @@ export function threadTask(t: AiThread): TaskFacts {
   // checks say: In progress, "Fixing". Never Needs you while it runs.
   if (code === 'fixing' || code === 'fixing_check') return { stage: 'checking', yours, word: { id: 'core:work.stage.fixing' } };
   // It waits on its requester: when that is you (you filed it), the move is yours (rule 2b).
-  if (stage === 'waiting_for_you') return { stage: 'answer', yours, yourMove: t.whoYou === true, waitsOn: t.whoYou ? null : t.who || null, waitsFor: t.work.why || null };
+  // 10 Dec 2026: a plan's choices wait for an answer, not for the plan's OK (waitsForChoices).
+  if (stage === 'waiting_for_you') {
+    const waitsFor = waitsForChoices(t.work) ? 'question' : t.work.why || null;
+    return { stage: 'answer', yours, yourMove: t.whoYou === true, waitsOn: t.whoYou ? null : t.who || null, waitsFor };
+  }
   if (stage === 'up_for_vote') {
     const v = t.votes || null;
     return { stage: 'approval', yours, vote: v ? { yes: v.yes, need: v.need, mine: t.myVote || null } : null };

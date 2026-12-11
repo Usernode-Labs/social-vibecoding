@@ -757,9 +757,10 @@ function authRoutes(config) {
       // one simply overwrote the first. One invite, several accounts, each
       // with platform access and an included key.
       //
-      // The claim is now the UPDATE itself, carrying `AND used_by IS NULL`,
-      // so the database decides the winner: exactly one caller sees
-      // rowCount 1 and the loser sees 0. Both statements sit in one
+      // The claim is now the UPDATE itself (services/access-links.js claim),
+      // which re-checks that the code has a use left, so the database
+      // decides the winner: on the last use exactly one caller gets the
+      // code's id and the loser gets nothing. Both statements sit in one
       // transaction, so a loser's half-made user is rolled back rather than
       // left orphaned, and the code stays free if the insert fails.
       // A cheap preflight, and ONLY that. It is not the claim and nothing
@@ -770,7 +771,7 @@ function authRoutes(config) {
       // per-IP limiter does not bound because it only bites after several
       // such requests and a distributed caller has many addresses.
       const { rows: preflight } = await pool.query(
-        'SELECT 1 FROM activation_codes WHERE code = $1 AND used_by IS NULL AND used_at IS NULL',
+        `SELECT 1 FROM activation_codes WHERE code = $1 AND ${accessLinks.LIVE_SQL}`,
         [code.trim()]
       );
       if (preflight.length === 0) {
@@ -796,17 +797,15 @@ function authRoutes(config) {
             [username.trim(), hash]
           );
           const uid = userRows[0].id;
-          const claim = await client.query(
-            `UPDATE activation_codes SET used_by = $1, used_at = NOW()
-              WHERE code = $2 AND used_by IS NULL AND used_at IS NULL
-              RETURNING id`,
-            [uid, code.trim()]
-          );
+          // The same guarded claim an invite link makes
+          // (services/access-links.js claim): one use of the code, if it
+          // has one left, or nothing.
+          const claimed = await accessLinks.claim(client, code.trim(), uid);
           // THROWN, not returned: the rollback is the point. A loser has
           // already inserted its user inside this transaction, and returning
           // normally would commit that orphan.
-          if (claim.rowCount !== 1) throw CODE_TAKEN;
-          return { userId: uid, codeId: claim.rows[0].id };
+          if (!claimed) throw CODE_TAKEN;
+          return { userId: uid, codeId: claimed };
         }));
       } catch (err) {
         if (err === CODE_TAKEN) {
@@ -1049,7 +1048,7 @@ function authRoutes(config) {
     try {
       const { rows } = await pool.query(
         `SELECT u.usernode_pubkey,
-                u.display_name, u.bio,
+                u.display_name, u.bio, u.profile_banner,
                 u.needs_username_choice,
                 u.needs_communities_choice,
                 u.password_set,
@@ -1227,6 +1226,9 @@ function authRoutes(config) {
         // what a staged removal previews.
         displayName: profile.displayName,
         bio: profile.bio,
+        // #7367: the band picked for the head of the profile, one key of
+        // services/profile-banners.js; absent reads as the default sky.
+        banner: profile.banner,
         avatarUrl: profile.avatarUrl,
         hasPhoto: profile.hasPhoto,
         generatedAvatarUrl: profile.generatedAvatarUrl,

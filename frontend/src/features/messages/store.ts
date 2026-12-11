@@ -36,6 +36,7 @@ import type {
   SharedObjectReference,
   StagedObject,
 } from './types';
+import { DESKTOP_QUERY } from '../../lib/layout';
 
 const MAX_ID = 2_147_483_647;
 
@@ -1501,7 +1502,7 @@ export function handleBack(): boolean {
 }
 
 export function isMobile(): boolean {
-  try { return typeof window !== 'undefined' && !window.matchMedia('(min-width: 768px)').matches; }
+  try { return typeof window !== 'undefined' && !window.matchMedia(DESKTOP_QUERY).matches; }
   catch { return false; }
 }
 
@@ -1816,8 +1817,9 @@ let revealedAppFocus: string | null = null;
  */
 export function openAddress(href: string): void {
   if (typeof window === 'undefined') return;
-  // 1 Nov 2026: the chat with Homeroom bot is its tab's, by either address.
-  if (/^#homeroom-bot(?:\/|$)/.test(href)) { goBotAddress(href); return; }
+  // 1 Nov 2026: the chat with Homeroom bot is its tab's, by either address
+  // (`#workshop…`, or `#homeroom-bot…` in a message written before 11 Dec 2026).
+  if (/^#(?:workshop|homeroom-bot)(?:\/|$)/.test(href)) { goBotAddress(href); return; }
   if (!/^#messages(?:\/|$)/.test(href)) return;
   const botTab = botTabFromMessages(href, botConversationId());
   if (botTab) { goBotAddress(botTab); return; }

@@ -347,7 +347,7 @@ test('the Workshop: with no room beside it, New chat opens over the Workshop, an
   assert.match(workshop, /useEffect\(\(\) => \{ if \(chatBeside \|\| !pageShown\) setChatOver\(false\); \}, \[chatBeside, pageShown\]\);/);
   // 7 Dec 2026: the column also takes the thread an address named
   // (`/app/<slug>/workshop/thread/<id>`), and hears when it has settled.
-  assert.match(workshop, /<BesideChat botId=\{botId\} slug=\{slug\} at=\{chatAt\} over=\{!chatBeside\} arrived=\{arrivedRoot\} onArrivedSettled=\{\(\) => setArrivedRoot\(null\)\} \/>/);
+  assert.match(workshop, /<BesideChat botId=\{botId\} failed=\{botFailed\} onRetry=\{retryBot\} slug=\{slug\} project=\{slug\} at=\{chatAt\} over=\{!chatBeside\} arrived=\{arrivedRoot\} onArrivedSettled=\{\(\) => setArrivedRoot\(null\)\} \/>/);
   const chat = read('frontend/src/features/dev-board/list/beside-chat.tsx');
   // 9 Dec 2026: the aside also carries its ref and the list's band (useListBand).
   assert.match(chat, /data-ws-chat-over=\{over \? '' : undefined\} ref=\{asideRef\} style=\{bandStyle\}>\s+\{over \? null : <SideDivider \/>\}/, 'no line to drag over the Workshop');
@@ -375,15 +375,28 @@ test('a private thread\'s reply box joins its discussion card, and keeps New cha
   };
   const [a, b] = [weight(none), weight(spacer)];
   assert.ok(a[0] > b[0] || (a[0] === b[0] && a[1] > b[1]), `outranks the spacer: ${a} over ${b}`);
-  // The box: New chat's own hairline, lift and accent ring, in the same words.
-  const newChat = css.match(/html:root \[data-bot-new-thread-pane\] \.messages-composer-card \{[^}]*box-shadow: ([^;]+);/)[1];
-  const newChatFocus = css.match(/html:root \[data-bot-new-thread-pane\] \.messages-composer-card:focus-within \{\s+box-shadow: ([^;]+);/)[1];
+  // The box: New chat's own hairline, lift and accent ring. Since 10 Dec 2026
+  // (THE MESSAGE BOX IS ONE BOX) it is the same rule, not a copy in the same
+  // words: one selector list carries the edge for New chat, Messages, a
+  // request's replies and the private thread, and one carries the ring for
+  // New chat and the private thread.
+  const newChat = 'html:root [data-bot-new-thread-pane] .messages-composer-card';
   const box = 'html:root :is(#ai-screen, #dev-ws-chat) .dev-request.dev-private-thread .dev-request-sheet > .messages-composer .messages-composer-card';
-  const rest = css.slice(css.indexOf(`${box} {`), css.indexOf('}', css.indexOf(`${box} {`)));
-  const focus = css.slice(css.indexOf(`${box}:focus-within {`), css.indexOf('}', css.indexOf(`${box}:focus-within {`)));
-  assert.ok(rest.includes(`box-shadow: ${newChat};`), 'the thread\'s box has New chat\'s edge');
-  assert.ok(focus.includes(`box-shadow: ${newChatFocus};`), 'and its ring while it is typed in');
-  assert.match(newChatFocus, /inset 0 0 0 2px var\(--accent\)/);
+  const messages = 'html:root :is(#messages-screen .messages-thread-pane, #messages-screen .messages-reply-pane, #dev-topic-thread .dev-request-sheet) .messages-composer-card';
+  const edge = `${newChat},\n${messages},\n${box} {`;
+  assert.ok(css.includes(edge), 'one rule gives every message box its edge');
+  const edgeBody = css.slice(css.indexOf(edge), css.indexOf('}', css.indexOf(edge)));
+  assert.match(edgeBody, /background: var\(--one-surface\);/);
+  assert.match(edgeBody, /box-shadow: inset 0 0 0 1px var\(--one-field-line\), 0 6px 18px -10px rgb\(18 26 14 \/ 0\.35\);/);
+  const ring = `${newChat}:focus-within,\n${box}:focus-within {`;
+  assert.ok(css.includes(ring), 'one rule gives New chat\'s box and the thread\'s their ring');
+  const ringBody = css.slice(css.indexOf(ring), css.indexOf('}', css.indexOf(ring)));
+  assert.match(ringBody, /box-shadow: inset 0 0 0 2px var\(--accent\), 0 6px 18px -10px rgb\(18 26 14 \/ 0\.35\);/);
+  // No second copy: the thread's box is named in no other rule that sets an edge.
+  const copies = css.split(box).length - 1;
+  assert.equal(copies, 2, 'the private thread\'s box is named only in the shared edge and ring');
+  // A list, never one `:is()`: each selector keeps its own weight.
+  assert.doesNotMatch(css, /:is\(\[data-bot-new-thread-pane\][^)]*#/);
 });
 
 // 6 Dec 2026: Open editor carries a live start to the Workshop, whose column

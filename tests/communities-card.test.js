@@ -265,5 +265,5 @@ test('a stored picture is asked for at the card\'s size', () => {
   assert.ok(html.includes(`<img src="${light}?w=512"`), 'the picture');
   assert.ok(html.includes(`<img src="${dark}?w=512"`), 'and its dark twin');
   const src = read(CARD);
-  assert.match(src, /window\.innerWidth >= 768 \? 1024 : 512/, 'a wide screen takes the next size up');
+  assert.match(src, /window\.innerWidth >= WIDTH\.desktop \? 1024 : 512/, 'a wide screen takes the next size up');
 });

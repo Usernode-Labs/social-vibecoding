@@ -19,23 +19,53 @@
  *   an open card     holds still while the pointer or focus is on it, or one
  *                    of its rows is open beside the list (useHeld, 7 Dec 2026)
  *   In progress, Waiting on someone   a row that moved stays above Show more
+ *   Needs you, Waiting on someone   fold early at a settled row (11 Dec 2026)
  *
- * Under the cards, the messages the search found (`found`).
+ * IN PROGRESS AND DONE ARE IN THE TRAY (11 Dec 2026, ./list-tray.tsx): the
+ * list is Needs you and Waiting on someone, and the tray, docked at the foot
+ * of the panel, holds the other two, shut as one bar that says their
+ * numbers. It is open while either section is open in the cards' store, so
+ * the bar, and every address and door that opened one (`?cards=progress`,
+ * `?cards=done`, #workshop/history, the hub's Done door), opens it. It
+ * also opens, not kept, while a search or a filter finds nothing in the list
+ * but something in the tray; a search keeps narrowing its rows and its
+ * numbers.
+ *
+ * THE THREAD OPEN BESIDE THE LIST HALF OPENS IT, AND IS NEVER KEPT (11 Dec
+ * 2026). It opened it: every load reopens the thread that was open, so a
+ * Done or In progress thread opened the tray again on each visit and saved
+ * it open over the person's own close. Now that thread's row is shown under
+ * the shut bar, alone (half open, ./list-tray.tsx trayState), worked out on
+ * every render and written nowhere: a tray shut by hand stays shut across
+ * visits, whatever thread is open, and a thread elsewhere gives the plain
+ * bar. Until the rows are read nobody knows the thread is the tray's, so the
+ * bar is plain until then.
+ *
+ * SHOW MORE FOLDS EARLY (11 Dec 2026, ./task-model.ts foldAt): a row the
+ * viewer has seen (no mark since their last visit, no unread message) on
+ * which nothing has happened for a week is settled. Needs you and Waiting
+ * on someone put their settled rows last and fold at the first of them, or
+ * at their usual number if that comes first: no settled row is above the
+ * fold, and while all the fold hides is settled it says "Show 4 older".
+ *
+ * PRIVATE REQUESTS (11 Dec 2026, ./private-card.tsx): on a project's
+ * Workshop, for platform admins only, a section after Waiting on someone,
+ * in the list and not the tray (`after`).
+ *
+ * Under the cards, the messages the search found (`found`), then the tray.
  */
 
-import type { ReactNode, Ref } from 'react';
-
-import { CheckIcon, ClockIcon, UserGroupIcon, UserIcon } from '@/components/ui/icons';
+import { useEffect, useState, type ReactNode, type Ref } from 'react';
 
 import { useMessages } from '../../../lib/i18n/react';
 import type { Line } from '../../ai/lines';
 import { BAND_FIRST } from '../../ai/lines';
 import { BandRows, ListsFailed, useHeld, type BandMore } from '../../ai/lists';
 import { newCount } from '../../ai/visit';
-import { ListCard, type CardFact } from './list-card';
-import type { DayBar } from './done-weeks';
+import { ListCard } from './list-card';
+import { ListTray, trayState } from './list-tray';
 import type { CardKey, OpenCards } from './open-cards';
-import { cardPeople, cardShown, factsOf, placeRows, tagOf, type TaskWords } from './task-model';
+import { cardShown, factsOf, foldAt, placeRows, runningOf, settledRow, tagOf, type TaskWords } from './task-model';
 
 type OpenKey = Exclude<CardKey, 'done'>;
 
@@ -43,13 +73,13 @@ type OpenKey = Exclude<CardKey, 'done'>;
 export interface DoneCard {
   count: number | null;
   line: string;
-  days?: readonly DayBar[] | null;
   badge?: { text: string; state: 'plain' | 'needs' | 'working' } | null;
-  peeks: readonly Line[];
   some: boolean;
   open: boolean;
   onToggle: (next: boolean) => void;
   cardRef?: Ref<HTMLDivElement>;
+  /** Its row that is open beside the list, if one is: the shut tray shows it under its bar (half open). */
+  lit?: Line | null;
   children: ReactNode;
 }
 
@@ -71,13 +101,13 @@ export interface TaskCardsProps {
   /** The line under a card with nothing in it (Waiting on someone is not drawn then: cardShown). */
   none: (key: Exclude<OpenKey, 'others'>) => string;
   /**
-   * "New since 9:40": when your last visit was. The tab draws it as a line
-   * under the rows new since then. The Workshop's own list (`look`) says it
-   * in the card's tag instead ("2 new since 9:40", 10 Dec 2026) and draws no
-   * line: in that quiet list a rule between two rows was the strongest
-   * divider on the page, stronger than the cards' own names, and the tag
-   * still says it while the card is shut. The new rows stay first, each with
-   * its dot.
+   * "New since 9:40": when your last visit was. Each section says it in its
+   * tag ("2 new since 9:40", 10 Dec 2026) and no line is drawn under the new
+   * rows: in the quiet list a rule between two rows was the strongest divider
+   * on the page, stronger than the sections' own names, and the tag still
+   * says it while the section is shut. Each new row has its dot; since 11
+   * Dec 2026 it keeps its place by date in Needs you and Waiting on someone
+   * (./task-model.ts orderOf), and In progress still puts what moved first.
    */
   since?: string;
   /** Drawn under a card's rows (a note the list has for it). */
@@ -92,12 +122,18 @@ export interface TaskCardsProps {
   noMatches?: ReactNode;
   /** Over the cards (the tab's "nothing of yours in this project"). */
   top?: ReactNode;
+  /**
+   * 11 Dec 2026: a section of the list's own after Waiting on someone, out
+   * of the tray (a project's Workshop gives its admins Private requests,
+   * ./private-card.tsx; All workshop threads gives none). Null draws nothing.
+   */
+  after?: ReactNode;
+  /** `after` holds rows: a search that finds them there leaves the tray shut. */
+  afterSome?: boolean;
   /** Under the cards: the messages the search found. */
   found?: ReactNode;
   /** The failed card's plane class (flush with the column, or with its 16px margin). */
   plane: string;
-  /** The project's own list draws its cards in the Workshop's look (./list-card.tsx `look`). */
-  look?: 'workshop';
 }
 
 type Say = (id: string, values?: Record<string, string | number>) => string;
@@ -131,17 +167,40 @@ export function withTag(line: Line, say: (w: TaskWords) => string): Line {
 
 export function TaskCards({
   rows, ready, reading, names, sheets = {}, lists, opened, onToggle, narrowed, none, since = '', extra = {}, more = {},
-  done, failed = null, onRetry, noMatches = null, top = null, found = null, plane, look,
+  done, failed = null, onRetry, noMatches = null, top = null, after = null, afterSome = false, found = null, plane,
 }: TaskCardsProps): ReactNode {
   const tp = useMessages('project');
   useMessages('messages');
   const say = (w: TaskWords) => tp(w.id, w.values);
-  const placed = placeRows(rows.map((line) => withTag(line, say)));
+  // 11 Dec 2026: what the viewer has seen is measured from their last visit
+  // (`since` says when it was), so a first visit has no settled row.
+  const now = Date.now();
+  const placed = placeRows(rows.map((line) => {
+    const tagged = withTag(line, say);
+    return settledRow(tagged, !!since, now) ? { ...tagged, settled: true } : tagged;
+  }));
   // Each open card keeps the order it was drawn in while it is in use: a row
   // opened keeps its place, without its dot, until the card is let go.
   const needs = useHeld(placed.needs);
   const others = useHeld(placed.others);
   const progress = useHeld(placed.progress);
+
+  // THE TRAY: open while In progress or Done is (the cards' store), or, not
+  // kept, while a search or filter finds something only there.
+  const asked = !!opened.progress || done.open;
+  const onlyInTray = narrowed && !needs.held.length && !others.held.length && !afterSome && (progress.held.length > 0 || done.some);
+  const [matchOpen, setMatchOpen] = useState(false);
+  useEffect(() => { setMatchOpen(onlyInTray); }, [onlyInTray]);
+  const trayOpen = asked || matchOpen;
+  const setTray = (next: boolean) => {
+    setMatchOpen(false);
+    if (!!opened.progress !== next) onToggle('progress', next);
+    if (done.open !== next) done.onToggle(next);
+  };
+  // Nothing else opens it. The row open beside the list, when it is one of
+  // the tray's, half opens it: that row alone under the shut bar, never kept.
+  const peekLine = progress.held.find((line) => line.lit) || done.lit || null;
+  const tray = trayState({ chosen: asked, matched: matchOpen, peek: !!peekLine });
 
   if (noMatches) {
     return (
@@ -152,19 +211,15 @@ export function TaskCards({
     );
   }
 
-  const facts = (key: OpenKey, lines: readonly Line[]): CardFact[] => factsOf(key, lines.map((line) => line.task!))
-    .map((f) => ({ text: say(f), n: f.n }));
-  const sentence = (list: readonly CardFact[]) => joinFacts(list.map((f) => f.text), tp);
+  // What a section is made of, in words: its line, kept for the page's checks (./list-card.tsx).
+  const sentence = (key: OpenKey, lines: readonly Line[]) => joinFacts(factsOf(key, lines.map((line) => line.task!)).map(say), tp);
   const first = (n: number) => (narrowed ? Infinity : n);
-  // The Workshop's list says when the last visit was in each card's tag, and draws no line for it.
-  const inHead = look === 'workshop';
-  const rowSince = inHead ? '' : since;
 
-  const card = (key: OpenKey, icon: ReactNode, lines: Line[], body: ReactNode) => {
+  const card = (key: OpenKey, lines: Line[], body: ReactNode, inTray = false) => {
     const settled = ready[key];
-    const list = facts(key, lines);
     const fresh = newCount(lines);
-    const freshWords = inHead && since
+    // Each section says when the last visit was in its tag, and no line is drawn for it.
+    const freshWords = since
       ? tp('project:boardList.card.freshSince', { count: fresh, time: since })
       : tp('project:boardList.card.fresh', { count: fresh });
     return (
@@ -173,72 +228,84 @@ export function TaskCards({
         sheet={sheets[key]}
         list={lists[key]}
         name={names[key]}
-        icon={icon}
         count={settled ? lines.length : null}
-        line={settled ? (lines.length ? sentence(list) : key === 'others' ? '' : none(key)) : reading(key)}
-        facts={settled ? list : undefined}
+        line={settled ? (lines.length ? sentence(key, lines) : key === 'others' ? '' : none(key)) : reading(key)}
         badge={settled && fresh ? { text: freshWords, state: 'needs' } : null}
         owe={key === 'needs'}
-        peeks={lines}
-        people={look === 'workshop' ? cardPeople(key, lines) : null}
-        open={opened[key]}
+        // In the tray a section is open while the tray is: its head is a
+        // heading there, not a second fold.
+        open={inTray ? trayOpen : opened[key]}
         some={lines.length > 0 || !!extra[key] || !!more[key]}
-        held={narrowed}
+        held={inTray ? trayOpen : narrowed}
         onToggle={(next) => onToggle(key, next)}
-        look={look}
       >
         {body}
         {extra[key] || null}
       </ListCard>
     );
   };
+  // Where a section of the list folds: at its usual number, or at its first settled row.
+  const needsFirst = foldAt(needs.held, BAND_FIRST.needs);
+  const othersFirst = foldAt(others.held, BAND_FIRST.busy);
+  // The closed bar's words: the same numbers and "new"/"today" its sections' heads say.
+  const progressNew = newCount(progress.held);
 
   return (
     <>
       {failed ? <div className={plane} data-ai-sheet="failed"><ListsFailed failed={failed} onRetry={() => onRetry?.()} /></div> : null}
       {top}
-      {card('needs', <UserIcon />, needs.held, (
+      {card('needs', needs.held, (
         <div ref={needs.ref as Ref<HTMLDivElement>} {...needs.handlers}>
-          <BandRows lines={needs.held} first={first(BAND_FIRST.needs)} since={rowSince} more={more.needs || null} />
+          <BandRows lines={needs.held} first={first(needsFirst)} more={more.needs || null} older />
         </div>
       ))}
       {cardShown('others', others.held.length, !!more.others || !!extra.others, ready.others)
-        ? card('others', <UserGroupIcon />, others.held, others.held.length || more.others
+        ? card('others', others.held, others.held.length || more.others
           ? (
             <div ref={others.ref as Ref<HTMLDivElement>} {...others.handlers}>
-              <BandRows lines={others.held} first={first(BAND_FIRST.busy)} since={rowSince} lift="moved" more={more.others || null} />
+              <BandRows lines={others.held} first={first(othersFirst)} lift="moved" more={more.others || null} older />
             </div>
           )
           : null)
         : null}
-      {card('progress', <ClockIcon />, progress.held, progress.held.length || more.progress
-        ? (
-          <div ref={progress.ref as Ref<HTMLDivElement>} {...progress.handlers}>
-            <BandRows lines={progress.held} first={first(BAND_FIRST.busy)} since={rowSince} lift="moved" more={more.progress || null} />
-          </div>
-        )
-        : null)}
-      <ListCard
-        id="done"
-        cardRef={done.cardRef}
-        sheet={sheets.done}
-        list={lists.done}
-        name={names.done}
-        icon={<CheckIcon strokeWidth="2.25" />}
-        count={done.count}
-        line={done.line}
-        days={done.days}
-        badge={done.badge}
-        peeks={done.peeks}
-        open={done.open}
-        some={done.some}
-        held={narrowed}
-        onToggle={done.onToggle}
-        look={look}
-      >
-        {done.children}
-      </ListCard>
+      {after}
       {found}
+      <ListTray
+        state={tray}
+        onToggle={setTray}
+        peek={peekLine ? <BandRows lines={[peekLine]} first={Infinity} lift={false} /> : null}
+        progress={{
+          name: names.progress,
+          count: ready.progress ? progress.held.length : null,
+          extra: ready.progress && progressNew ? tp('project:boardList.card.fresh', { count: progressNew }) : null,
+          running: progress.held.some((line) => !!line.task && runningOf(line.task)),
+        }}
+        done={{ name: names.done, count: done.count, extra: done.badge ? done.badge.text : null }}
+      >
+        {card('progress', progress.held, progress.held.length || more.progress
+          ? (
+            <div ref={progress.ref as Ref<HTMLDivElement>} {...progress.handlers}>
+              <BandRows lines={progress.held} first={first(BAND_FIRST.busy)} lift="moved" more={more.progress || null} />
+            </div>
+          )
+          : null, true)}
+        <ListCard
+          id="done"
+          cardRef={done.cardRef}
+          sheet={sheets.done}
+          list={lists.done}
+          name={names.done}
+          count={done.count}
+          line={done.line}
+          badge={done.badge}
+          open={trayOpen}
+          some={done.some}
+          held={trayOpen}
+          onToggle={done.onToggle}
+        >
+          {done.children}
+        </ListCard>
+      </ListTray>
     </>
   );
 }

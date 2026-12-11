@@ -9,13 +9,18 @@ const REMOVED = 'Removed by moderation';
 // preserve_evidence so the retention purge below keeps its evidence.
 const CHILD_SAFETY = 'child_safety';
 const REASONS = new Set([CHILD_SAFETY, 'spam', 'scam', 'harassment', 'hate', 'threats', 'sexual_content', 'impersonation', 'unsafe_avatar', 'unsafe_content', 'other']);
-const TYPES = new Set(['app', 'user', 'app_message', 'conversation_message']);
+const TYPES = new Set(['app', 'user', 'app_message', 'conversation_message', 'request', 'change']);
 const STATUSES = new Set(['new', 'in_review', 'resolved', 'dismissed']);
 const ACTIONS = {
   app: ['suspend_app', 'restore_app'],
   user: ['suspend_user', 'hide_profile', 'restore_profile', 'restrict_user', 'restore_user'],
   app_message: ['hide_message', 'restore_message'],
   conversation_message: ['hide_message', 'restore_message'],
+  // #6049: a request or a change has no restriction of its own here. A
+  // moderator closes the request or withdraws the change with the project's
+  // own tools, then resolves the case, or dismisses it.
+  request: [],
+  change: [],
 };
 class ModerationError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -88,6 +93,7 @@ async function resolveTarget(db, user, type, key, lock = false) {
     return { id: row.id, userId: row.id, label: `@${row.username}`,
       evidence: { username: row.username, ...(published ? { displayName: row.display_name, bio: row.bio } : {}) }, files: avatars.rows };
   }
+  if (type === 'request' || type === 'change') return resolveWork(db, user, type, key, lock);
   const messageId = id(key);
   if (!messageId) fail(404, 'Target unavailable');
   const conversation = type === 'conversation_message';
@@ -128,10 +134,88 @@ async function resolveTarget(db, user, type, key, lock = false) {
       threadType: row.thread_type || null, threadRef: row.thread_ref || null, objects },
     files: row.moderation_hidden_at ? [] : files.rows };
 }
+// #6049: a request, keyed "<slug>/<number>", or a change (a proposal), keyed
+// by its id. Reportable by whoever may read it: the project's view gate, and
+// for a change the rule its own page reads by (routes/sessions.js
+// canViewSession). The snapshot is its title and description as reported.
+async function resolveWork(db, user, type, key, lock) {
+  let row = null;
+  if (type === 'request') {
+    const [slug, number, extra] = String(key ?? '').split('/');
+    if (slug && id(number) && extra === undefined) {
+      row = (await db.query(
+        `SELECT r.id, r.app_id, r.number, r.title, r.body, r.created_by
+           FROM requests r JOIN apps a ON a.id = r.app_id
+          WHERE a.slug = $1 AND r.number = $2 ${lock ? 'FOR SHARE OF r' : ''}`, [slug, id(number)])).rows[0];
+    }
+  } else if (id(key)) {
+    row = (await db.query(
+      `SELECT id, app_id, pr_number AS number, COALESCE(pr_title, session_title) AS title, pr_body AS body,
+              user_id AS created_by, status, shared_at
+         FROM chat_sessions WHERE id = $1 ${lock ? 'FOR SHARE' : ''}`, [id(key)])).rows[0];
+  }
+  if (!row) fail(404, 'Target unavailable');
+  const apps = await db.query(`SELECT ${appAccess.ACCESS_COLUMNS}, name FROM apps WHERE id = $1`, [row.app_id]);
+  const app = apps.rows[0];
+  if (!app || !(await appAccess.checkAppAccess(db, app, user, 'view'))) fail(404, 'Target unavailable');
+  const own = row.created_by != null && Number(row.created_by) === Number(user.id);
+  if (type === 'change' && !own && !user.isAdmin
+    && !(row.shared_at && ['active', 'paused'].includes(row.status))
+    && !['promoted', 'merging', 'merged'].includes(row.status)) fail(404, 'Target unavailable');
+  if (own) fail(400, type === 'request' ? 'You cannot report your own request.' : 'You cannot report your own change.');
+  const author = row.created_by ? await db.query('SELECT username FROM users WHERE id = $1', [row.created_by]) : { rows: [] };
+  const project = app.name || app.slug;
+  const named = `${type === 'request' ? 'Request' : 'Change'}${row.number ? ` #${row.number}` : ''}`;
+  return { id: row.id, userId: row.created_by || null, label: `${named} in ${project}`,
+    evidence: { author: author.rows[0]?.username || null, location: project, slug: app.slug,
+      [type === 'request' ? 'requestNumber' : 'changeId']: type === 'request' ? row.number : row.id,
+      title: row.title || '', content: String(row.body || '').slice(0, 20000) },
+    files: [] };
+}
 function blockActions(type, target, userId) {
   if (type === 'app') return { blockUserId: null, blockAppSlug: target.blockAppSlug || null };
   return { blockAppSlug: null, blockUserId: target.userId !== userId ? target.userId : null,
     blockUsername: type === 'user' ? target.evidence.username : target.evidence.author };
+}
+// What a moderation notice says (#6049 item 1). Every decision here is a
+// person's: moderate() refuses an actor without administrator write access
+// and nothing automated calls it, so the notice can say so. A notice that
+// restricts somebody, and the one that tells a reporter how their report
+// ended, names the way to contest it: the support address, within 30 days
+// (Terms 10.4). The address is the deployment's (config.mailReplyTo), read
+// through the one helper that holds its default.
+const APPEAL_DAYS = 30;
+const DECIDED_BY = 'A person on the Homeroom team made this decision, not an automated system.';
+const ACTION_LABELS = { hide_message: 'Your message was hidden', restore_message: 'Your message was restored', suspend_app: 'Your app was suspended', restore_app: 'Your app was restored', suspend_user: 'Your account was suspended from participation and your public profile was hidden', hide_profile: 'Your public profile was hidden', restore_profile: 'Your public profile was restored', restrict_user: 'Your participation was restricted', restore_user: 'Your participation was restored' };
+const RESTRICTING = new Set(['hide_message', 'suspend_app', 'suspend_user', 'hide_profile', 'restrict_user']);
+// The grounds a report can name, in the words of the report dialog.
+const GROUNDS = { [CHILD_SAFETY]: 'child safety', spam: 'spam', scam: 'a scam', harassment: 'harassment', hate: 'hate', threats: 'threats', sexual_content: 'sexual content', impersonation: 'impersonation', unsafe_avatar: 'an unsafe picture', unsafe_content: 'unsafe content' };
+function supportAddress(config) { return require('./waitlist-reminders').replyToOf(config); }
+function groundsText(grounds) {
+  const named = [...new Set((grounds || []).map(g => GROUNDS[g]).filter(Boolean))].slice(0, 3);
+  if (!named.length) return '';
+  return named.length === 1 ? named[0] : `${named.slice(0, -1).join(', ')} and ${named[named.length - 1]}`;
+}
+// The admin's reason is cut, never the sentences after it: the row holds
+// 1,200 characters and the way to appeal is the part that must arrive.
+function withReason(head, reason, tail) {
+  const room = Math.max(0, 1200 - head.length - tail.length - ' Reason: '.length - 2);
+  let text = String(reason || '').trim().replace(/[.\s]+$/, '');
+  if (text.length > room) text = `${text.slice(0, Math.max(0, room - 1)).trimEnd()}…`;
+  return `${head}${text ? ` Reason: ${text}.` : ''}${tail}`;
+}
+function actionNotice(action, reason, { grounds = [], config = null } = {}) {
+  const reported = groundsText(grounds);
+  let tail = '';
+  if (RESTRICTING.has(action)) {
+    if (reported) tail += ` It was reported for ${reported}.`;
+    tail += ` ${DECIDED_BY} To appeal, write to ${supportAddress(config)} within ${APPEAL_DAYS} days.`;
+  } else tail += ` ${DECIDED_BY}`;
+  return withReason(`${ACTION_LABELS[action]}.`, reason, tail);
+}
+function reportNotice(action, reason, { config = null } = {}) {
+  const head = `Your report has been reviewed. ${action === 'resolve' ? 'We took action on what you reported.' : 'We took no action on what you reported.'}`;
+  return withReason(head, reason, ` ${DECIDED_BY} To ask for a second look, write to ${supportAddress(config)} within ${APPEAL_DAYS} days.`);
 }
 async function notify(db, userId, kind, detail) {
   if (!userId) return;
@@ -214,7 +298,7 @@ async function submitReport(pool, user, input, { config = null, sendMail = null 
   return result;
 }
 
-async function moderate(pool, actor, caseId, input) {
+async function moderate(pool, actor, caseId, input, { config = null } = {}) {
   if (!actor?.canAdminWrite) fail(403, 'Administrator write access required');
   const action = input?.action;
   const reason = details(input?.reason, true);
@@ -233,7 +317,9 @@ async function moderate(pool, actor, caseId, input) {
     if (action === 'release_evidence' && !c.preserve_evidence) fail(409, 'Evidence is not preserved for this case');
     if (['resolve', 'dismiss'].includes(action)) {
       const { actionTaken } = await reviewState(db, c);
-      if (action === 'resolve' && !actionTaken) fail(409, 'No moderation action has been taken. Dismiss this case instead.');
+      // A request or a change is acted on with the project's own tools
+      // (ACTIONS above), so its case may be resolved with no action here.
+      if (action === 'resolve' && !actionTaken && ACTIONS[c.target_type].length) fail(409, 'No moderation action has been taken. Dismiss this case instead.');
       if (action === 'dismiss' && actionTaken) fail(409, 'A moderation action has been taken. Resolve this case instead.');
     }
     let effect = null;
@@ -301,10 +387,11 @@ async function moderate(pool, actor, caseId, input) {
       await db.query(`UPDATE conversation_message_reports old SET status = $2, resolved_at = NOW(), resolved_by = $3 FROM moderation_reports r WHERE r.case_id = $1 AND r.legacy_type = 'conversation' AND r.legacy_id = old.id AND old.status = 'pending'`, [c.id,status,actor.id]);
       await db.query(`UPDATE chat_message_reports old SET status = $2, resolved_at = NOW(), resolved_by = $3 FROM moderation_reports r WHERE r.case_id = $1 AND r.legacy_type = 'app_message' AND r.legacy_id = old.id AND old.status = 'pending'`, [c.id,status,actor.id]);
       await db.query(`UPDATE app_reports old SET status = $2, resolved_at = NOW(), resolved_by = $3 FROM moderation_reports r WHERE r.case_id = $1 AND r.legacy_type = 'app' AND r.legacy_id = old.id AND old.status = 'pending'`, [c.id,status,actor.id]);
-      for (const r of reporters.rows) await notify(db, r.reporter_user_id, 'moderation_report', `Your report has been reviewed. ${action === 'resolve' ? 'Review completed.' : 'The case was dismissed.'}`);
+      for (const r of reporters.rows) await notify(db, r.reporter_user_id, 'moderation_report', reportNotice(action, reason, { config }));
     } else if (!caseAction) {
-      const labels = { hide_message: 'Your message was hidden', restore_message: 'Your message was restored', suspend_app: 'Your app was suspended', restore_app: 'Your app was restored', suspend_user: 'Your account was suspended from participation and your public profile was hidden', hide_profile: 'Your public profile was hidden', restore_profile: 'Your public profile was restored', restrict_user: 'Your participation was restricted', restore_user: 'Your participation was restored' };
-      await notify(db, c.target_user_id, 'moderation_action', `${labels[action]}. Reason: ${reason}`);
+      // The ground is what this round's reports named; who reported is never said.
+      const grounds = await db.query('SELECT DISTINCT reason FROM moderation_reports WHERE case_id = $1 AND cycle = $2 ORDER BY reason', [c.id, c.cycle]);
+      await notify(db, c.target_user_id, 'moderation_action', actionNotice(action, reason, { grounds: grounds.rows.map(r => r.reason), config }));
     }
     return { id: c.id, revision: c.revision + 1, status, effect };
   });
@@ -314,6 +401,8 @@ async function reviewState(db, c) {
   let result;
   if (c.target_type === 'app') result = await db.query('SELECT id, name, slug, self_hosted, moderation_suspended_at FROM apps WHERE id = $1', [c.target_id]);
   else if (c.target_type === 'user') result = await db.query('SELECT id, username, profile_disabled_at, participation_restricted_at FROM users WHERE id = $1', [c.target_id]);
+  else if (c.target_type === 'request') result = await db.query('SELECT r.id, r.number, r.state, a.slug FROM requests r JOIN apps a ON a.id = r.app_id WHERE r.id = $1', [c.target_id]);
+  else if (c.target_type === 'change') result = await db.query('SELECT s.id, s.pr_number AS number, s.status AS state, a.slug FROM chat_sessions s JOIN apps a ON a.id = s.app_id WHERE s.id = $1', [c.target_id]);
   else result = await db.query(`SELECT id, moderation_hidden_at FROM ${c.target_type === 'app_message' ? 'chat_messages' : 'conversation_messages'} WHERE id = $1`, [c.target_id]);
   const target = result.rows[0] || null;
   // Read the full audit, not the paginated history shown in the console. Notes,
@@ -354,4 +443,4 @@ async function purgeExpired(db) {
   await db.query(`DELETE FROM moderation_message_originals o WHERE o.target_type = 'conversation_message' AND NOT EXISTS (SELECT 1 FROM conversation_messages m WHERE m.id = o.target_id)
     AND NOT EXISTS (SELECT 1 FROM moderation_cases c WHERE c.target_type = o.target_type AND c.target_id = o.target_id AND c.preserve_evidence)`);
 }
-module.exports = { REMOVED, CHILD_SAFETY, REASONS, TYPES, STATUSES, ACTIONS, ModerationError, id, details, transaction, resolveTarget, submitReport, moderate, reviewState, isRestricted, purgeExpired };
+module.exports = { REMOVED, CHILD_SAFETY, REASONS, TYPES, STATUSES, ACTIONS, ModerationError, id, details, transaction, resolveTarget, submitReport, moderate, actionNotice, reportNotice, reviewState, isRestricted, purgeExpired };

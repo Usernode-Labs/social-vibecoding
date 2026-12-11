@@ -1225,7 +1225,7 @@ test('#4896: the button opens a new chat with Homeroom bot already set to this p
   assert.equal(plain(startHereBotReference('demo-app', '')).title, null);
   // 14 Nov 2026: it attached the project in Main Chat's box. There is no
   // Main Chat: a reference that is a project opens a new chat set to it
-  // (#homeroom-bot/new?project=<slug>), with nothing attached.
+  // (#workshop/new?project=<slug>), with nothing attached.
   const fakeApi = new Proxy({},
     { get: (t, k) => (k in t ? t[k] : () => { throw new Error(`api.${String(k)} not stubbed`); }) });
   const went = [];
@@ -1239,7 +1239,7 @@ test('#4896: the button opens a new chat with Homeroom bot already set to this p
   });
   assert.equal(store.stagedComplete(ref), true);
   await store.openBot(ref);
-  assert.deepEqual(went, ['#homeroom-bot/new?project=demo-app']);
+  assert.deepEqual(went, ['#workshop/new?project=demo-app']);
   assert.equal(carry.takeCarried(), null, 'a project is the chat\'s chip, not an item in its box');
 });
 
@@ -1713,7 +1713,8 @@ test('#4457: a row opens its page beside the list on a wide window, and that pag
   // #6380: the breakpoint is still 1180px, in one place now — the module the
   // column beside the Homeroom bot's list asks too (./panel-target.ts).
   const PANEL_TARGET = read('frontend/src/features/dev-board/workshop/panel-target.ts');
-  assert.match(PANEL_TARGET, /export const WORKSHOP_SIDE_QUERY = '\(min-width: 1180px\)';/);
+  assert.match(PANEL_TARGET, /export \{ WORKSHOP_SIDE_QUERY \} from '\.\.\/\.\.\/\.\.\/lib\/layout';/);
+  assert.match(read('frontend/src/lib/layout.ts'), /export const WORKSHOP_SIDE_QUERY = '\(min-width: 1180px\)';/);
   // 10 Dec 2026: and below it, on the List view, where the card has the
   // room for a compact List beside it (./side-room.ts).
   assert.match(WORKSHOP, /const sideRoom = useWorkshopSideRoom\(\);/);
@@ -3344,7 +3345,8 @@ test('#2767/#2769: the phone rail sits at the HEAD of the page, in flow, and lea
   assert.ok(!/dev-ws-rail-host/.test(SHELL), 'the shell keeps no anchor for it');
   assert.ok(!/dev-ws-rail-host/.test(CSS), 'and no rule styles one');
   // ONE SPELLING OF THE BREAKPOINT survives for the ask composer and the feed.
-  assert.match(WORKSHOP, /const WIDE_QUERY = '\(min-width: 700px\)';/);
+  assert.match(WORKSHOP, /const WIDE_QUERY = WORKSHOP_WIDE_QUERY;/);
+  assert.match(read('frontend/src/lib/layout.ts'), /export const WORKSHOP_WIDE_QUERY = '\(min-width: 700px\)';/);
 
   // NOTHING OVERLAYS THE LANDER, so nothing reserves room for a bar: the
   // tokens that held the pill's box and the air under it are gone, and the
@@ -3361,7 +3363,7 @@ test('#2767/#2769: the phone rail sits at the HEAD of the page, in flow, and lea
   const area = /\.dev-ws \{[\s\S]*?--ws-area: calc\(([\s\S]*?)\);\n/.exec(CSS);
   assert.ok(area, 'the floor exists');
   assert.match(area[1], /var\(--ws-gap\)/);
-  assert.match(area[1], /max\(var\(--platform-tabs-h, 0px\), var\(--platform-safe-bottom, 0px\)\)/);
+  assert.match(area[1], /var\(--platform-foot\)/, 'the bar or the strip, whichever is taller (THE FOOT, ONE VALUE)');
   // QA 2026-09-24 Q8: and the fixed strips above the header ("Get the app",
   // offline), which body padding reserves at the head of the page. Without
   // this a phone browser with the install strip up pushed the foot of every
@@ -3562,7 +3564,7 @@ test('Needs you is a fitted screen on a phone, in the page-scrolling layout too'
   // tablets included, and above 700px `--ws-area` no longer takes the bar off
   // — so `--ws-fit` would be a bar too tall up there.
   assert.match(read('frontend/src/lib/browser-scroll.ts'),
-    /MOBILE_PAGE_QUERY = '\(max-width: 767px\), \(hover: none\) and \(pointer: coarse\)';/,
+    /MOBILE_PAGE_QUERY = `\$\{PHONE_QUERY\}, \(hover: none\) and \(pointer: coarse\)`;/,
     'which is why the layout attribute alone is not a phone');
   // What scrolls when the card is long is the card's own pane; the answers,
   // the page arrows and the ask box are the fitted parts and stay put.
@@ -3997,9 +3999,9 @@ test('10 Nov 2026: somebody who has made nothing here is asked who should build,
   assert.match(html, /data-ws-card-close="first"/, 'closed for good, like the hub\'s cards');
   const rows = [...html.matchAll(/<a [^>]*href="([^"]+)"[^>]*data-ws-first-builder="([^"]+)"/g)].map((m) => [m[2], m[1].replace(/&amp;/g, '&')]);
   assert.deepEqual(rows, [
-    ['homeroom', '#homeroom-bot/new?project=demo-app'],
-    ['claude-code', '#homeroom-bot/new?project=demo-app&with=claude-code'],
-    ['chatgpt', '#homeroom-bot/new?project=demo-app&with=chatgpt'],
+    ['homeroom', '#workshop/new?project=demo-app'],
+    ['claude-code', '#workshop/new?project=demo-app&with=claude-code'],
+    ['chatgpt', '#workshop/new?project=demo-app&with=chatgpt'],
   ], 'three links, each to a new thread set to this project and that builder');
   assert.doesNotMatch(html, /data-ws-first-setup/, 'no Set up until the connections are read');
   for (const id of ['project:workshop.first.text', 'project:workshop.first.homeroom.sub']) {
@@ -4862,4 +4864,17 @@ test('T2.5: a change row whose stored row is not up for a vote draws that row\'s
   // The row draws it in place of the card's pill.
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'frontend/src/features/dev-board/workshop/work-row.tsx'), 'utf8');
   assert.match(src, /<Votes card=\{card\} pill=\{b\.pill \|\| null\} \/>/);
+});
+
+// 11 Dec 2026: the List has no Filters button, so AppView publishes only the
+// search and Yours there. The Workshop tells it which view is showing, after
+// the first render so hydration is unchanged, and restores Board matching
+// when the page goes.
+test('the Workshop reports its List view to AppView and restores Board matching on leave', () => {
+  const workshop = fs.readFileSync(
+    path.join(__dirname, '..', 'frontend', 'src', 'features', 'dev-board', 'workshop', 'workshop.tsx'),
+    'utf8',
+  );
+  assert.match(workshop, /const listView = tab === 'all' && group === 'stage' && boardPrefs\.view === 'list';/);
+  assert.match(workshop, /useLayoutEffect\(\(\) => \{\s+callAppView\('_setKanbanListView', listView\);\s+return \(\) => callAppView\('_setKanbanListView', false\);\s+\}, \[listView\]\);/);
 });

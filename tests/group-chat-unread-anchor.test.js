@@ -266,7 +266,7 @@ test('openAtUnreadLine moves the stream to the line, holds it, and counts the op
   const src = read('frontend/src/features/group-chat/mount.ts');
   assert.match(src, /unreadOpenings\.set\(\(s: \{ count: number \}\) => \(\{ count: s\.count \+ 1 \}\)\);/);
   assert.match(src, /slack: GENERAL_FOLLOW_PX,/, 'at the bottom within the channel\'s own allowance');
-  assert.match(src, /openAtUnreadLine,\s*\};/, 'on the seam the module calls by name');
+  assert.match(src, /openAtUnreadLine,\s*(?:\/\/[^\n]*\n\s*)*stopEdit: stopChatEdit,\s*\};/, 'on the seam the module calls by name');
 });
 
 // ── 5. The pane ─────────────────────────────────────────────────────────

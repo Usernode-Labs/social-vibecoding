@@ -96,7 +96,10 @@ test('the head card draws the private thread\'s step line under its title, green
 
   const src = read(HEAD);
   assert.match(src, /below=\{steps \? \(\s*<div className="dev-thread-head-steps" data-request-steps=\{steps\.step\} data-live=\{steps\.live \? '' : undefined\}>\s*<StepLine change=\{\{ step: steps\.step, turn: steps\.live \? 'live' : 'waiting', busy: steps\.busy \}\} \/>/);
-  assert.match(src, /holding \? null : requestSteps\(\{ standing, changes: layout\.changes, closed: !!r\.status\.closed \}\)/, 'not while the thread is still being read');
+  // 11 Dec 2026: off the row the timeline's last step reads (`headRow`:
+  // ./rail-model.ts leadRow), so the head's steps, its pill and the timeline
+  // agree once a change's votes are in.
+  assert.match(src, /holding \? null : requestSteps\(\{ standing: headRow, changes: layout\.changes, closed: !!r\.status\.closed \}\)/, 'not while the thread is still being read');
   assert.match(src, /<RequestBar r=\{r\} pill=\{pill\} threadMenu=\{threadMenu\} title=\{shownTitle\} steps=\{steps\} shortcut=\{shortcut\} \/>/);
   // 10 Dec 2026: `inline` draws the same line with spans, for a held bar (a button).
   assert.match(read(LINE), /export function StepLine\(\{ change, inline = false \}: \{ change: Pick<ThreadChange, 'step' \| 'turn' \| 'busy'>; inline\?: boolean \}\)/);
@@ -148,7 +151,7 @@ test('where it stands is said once, in the status card, never again where the di
   assert.match(shell, /<div id="gc-thread-messages" \/>[\s\S]{0,400}\{change \|\| decision \? null : <div id="gc-thread-next" className="dev-request-next" \/>\}[\s\S]{0,400}\{decision \? null : <div id="gc-thread-status" className="dev-thread-status" \/>\}\s*<\/ThreadPage>/);
   const head = read(HEAD);
   assert.doesNotMatch(head, /mirror|mirrorOnly|seePlan|echo=/);
-  assert.match(head, /\{statusHost \? createPortal\(<StatusCard view=\{status\} buttons=\{buttons\} note=\{<PlanRefused ctl=\{planCtl\} \/>\} \/>, statusHost\) : null\}/);
+  assert.match(head, /\{statusHost \? createPortal\(<StatusCard view=\{status\} buttons=\{buttons\} places=\{places\} note=\{<PlanRefused ctl=\{planCtl\} \/>\} \/>, statusHost\) : null\}/);
   assert.doesNotMatch(read(`${TOPIC}/thread-changes.tsx`), /mirror=/);
   assert.doesNotMatch(read(`${TOPIC}/change-head.tsx`), /float=|mirror=/);
 
@@ -184,7 +187,7 @@ test('the waiting plan is Homeroom bot\'s post where the discussion ends, and it
   assert.match(head, /\{planPosted && slug && next \? createPortal\(<PlanPost slug=\{slug\} number=\{r\.number\} ctl=\{planCtl\} specs=\{specs\} \/>, next\) : null\}/);
   // The status card's Build it, Read plan and Give input on the plan are the plan's own.
   // #7617: Build with this (or these) when the plan waits only for its choices (request-plan.tsx planBuildLabel).
-  assert.match(head, /const label = planBuildLabel\(planCtl\.plan\);\s+return \{ label: t\(label\.id, label\.values\), run: \(\) => planCtl\.build\(\) \};/);
+  assert.match(head, /const label = planBuildLabel\(planCtl\.plan\);[\s\S]{0,700}?return \{ label: t\(label\.id, label\.values\), run: \(\) => planCtl\.build\(\), choose \};/);
   assert.match(head, /if \(planPosted && showPlanPost\(from, !reducedMotion\(\)\)\) return;/);
   assert.match(head, /changePlan: \{ label: t\('project:topic\.card\.foot\.changePlan'\), run: \(\) => planCtl\.change\(\) \},/);
   const plan = read(PLAN);

@@ -13,6 +13,12 @@
 //   markRead(db, { userId, threadId }) → { unread }; the cursor only ever
 //                                       moves forward (GREATEST), as
 //                                       app_chat_reads does.
+//   lastActivityFor(db, threadIds)    → Map<threadId, ISO time> of each
+//                                       thread's newest message, of any
+//                                       kind (11 Dec 2026: the bot tab's
+//                                       Show more folds early at threads
+//                                       quiet for a week that the viewer
+//                                       has seen).
 //   threadOf(db, appId, type, ref)    → a thread id from the address a page
 //                                       uses: 'issue' (a request's number),
 //                                       'session' (a chat_sessions id) or
@@ -82,6 +88,34 @@ async function unreadFor(db, userId, threadIds) {
 }
 
 /**
+ * When each of `threadIds` last had a message: a person's, Homeroom bot's or
+ * a platform line in its own thread (a check's verdict, a merge), not
+ * deleted. One index probe a thread (chat_messages_thread_id_idx, newest id
+ * first). A thread with no message has no entry.
+ */
+async function lastActivityFor(db, threadIds) {
+  const ids = idsOf(threadIds);
+  const last = new Map();
+  if (!ids.length) return last;
+  const { rows } = await db.query(
+    `SELECT t.id AS thread_id, m.created_at AS last_at
+       FROM unnest($1::bigint[]) AS t(id)
+       CROSS JOIN LATERAL (
+         SELECT c.created_at FROM chat_messages c
+          WHERE c.thread_id = t.id AND c.deleted_at IS NULL
+          ORDER BY c.id DESC
+          LIMIT 1
+       ) m`,
+    [ids]
+  );
+  for (const row of rows) {
+    const at = row.last_at instanceof Date ? row.last_at.toISOString() : (row.last_at ? new Date(row.last_at).toISOString() : null);
+    if (at) last.set(Number(row.thread_id), at);
+  }
+  return last;
+}
+
+/**
  * Move the viewer's cursor in `threadId` to its newest message, never back.
  * Returns how many messages were unread afterwards (normally zero), or null
  * when the thread does not exist.
@@ -133,4 +167,4 @@ async function threadOf(db, appId, type, ref) {
   return id == null ? null : Number(id) || null;
 }
 
-module.exports = { unreadFor, markRead, threadOf };
+module.exports = { unreadFor, lastActivityFor, markRead, threadOf };

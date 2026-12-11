@@ -62,16 +62,17 @@ import {
 import { StateTag } from '@/components/ui/state-tag';
 
 import { RichMessage, useMessages } from '../../lib/i18n/react';
-import { groupRows, holdOrder, openRows, type AiApp, type AiThread, type WorkRow } from './model';
+import { groupRows, mergeHeld, openRows, type AiApp, type AiThread, type WorkRow } from './model';
 import { ThreadDoneMenu } from '../messages/private-thread-done';
 import { reload as reloadTab } from '../../lib/tab-build';
 import { Marked, followFound } from './found';
 import { BAND_FIRST, DONE_STEP, newestFirst, useAiLines, type AiLines, type FoundLine, type Line } from './lines';
-import { lineBefore, newCount, newFirst, type LastVisit } from './visit';
+import { lineBefore, newCount, type LastVisit } from './visit';
 import { usePhone } from './phone';
 import { ProjectPicker } from './project-picker';
 import { SettingsPencil } from '../dev-board/settings-pencil';
 import { ListPane } from '../dev-board/list/list-pane';
+import { foldsOlder } from '../dev-board/list/task-model';
 import { AllProjectsHero, AllProjectsSwitch, type PickerFace } from './all-projects-head';
 import { SmallTile } from './small-tile';
 import { GlyphTile } from './glyph-tile';
@@ -83,7 +84,7 @@ import { botTabCards, type CardKey } from '../dev-board/list/open-cards';
 import { SearchEmpty, TaskCards, withTag } from '../dev-board/list/task-cards';
 import { cardOf, doneWords, noneWordsOf, pictureFor, type RowPicture } from '../dev-board/list/task-model';
 import { usePageDark } from '../../lib/page-theme';
-import { dayStartUtc, doneDays, DoneWeeks, weekStartUtc } from '../dev-board/list/done-weeks';
+import { dayStartUtc, DoneWeeks, weekStartUtc } from '../dev-board/list/done-weeks';
 import type { SinceWeek } from '../dev-board/workshop/workshop';
 
 // The plane a list stands on, as GroupedList draws one: the sheet's solid
@@ -212,6 +213,7 @@ function RowButton({ line, inLitRow = false, striped = false }: { line: Line; in
       data-ai-fresh={line.fresh ? '' : undefined}
       data-ai-new={line.isNew ? '' : undefined}
       aria-current={line.lit ? 'true' : undefined}
+      aria-expanded={line.expanded}
     >
       {line.fresh || line.isNew ? <span className={DOT} aria-hidden="true" data-ai-dot="" /> : null}
       <RowTile app={line.app} pic={line.pic} glyph={line.glyph} />
@@ -453,11 +455,18 @@ function RowsWithLine({ lines, before, since, from = 0 }: { lines: Line[]; befor
  * behind Show more, so the band keeps its default length.
  * Opened, the rows that were in sight stay where they were (openRows).
  */
-export function BandRows({ lines, first, since = '', lift = true, more = null }: {
+export function BandRows({ lines, first, since = '', lift = true, more = null, older = false }: {
   lines: Line[];
   first: number;
   since?: string;
   lift?: boolean | 'moved';
+  /**
+   * 11 Dec 2026: the band folds at its settled rows (../dev-board/list/
+   * task-model.ts foldAt), so while every row it folds is settled its Show
+   * more says "Show 4 older" (foldsOlder). Needs you and Waiting on someone
+   * pass it; elsewhere a folded row is only further down, not older.
+   */
+  older?: boolean;
   /**
    * 1 Dec 2026 (one task list, rule 14): what reads further once every row
    * here is shown (the Workshop's board pager). Its press is the band's one
@@ -467,10 +476,11 @@ export function BandRows({ lines, first, since = '', lift = true, more = null }:
   more?: BandMore | null;
 }): ReactNode {
   const t = useMessages('messages');
-  // The rows in sight when Show more was pressed, by key: open while kept.
-  const [kept, setKept] = useState<string[] | null>(null);
+  // The rows in sight when Show more was pressed, by key, and every row the
+  // group had then (an arrival since goes to its place: openRows): open while kept.
+  const [kept, setKept] = useState<{ top: string[]; known: string[] } | null>(null);
   const open = !!kept;
-  const { items, shown, hidden } = kept ? openRows(lines, kept) : groupRows(lines, first, false, lift);
+  const { items, shown, hidden } = kept ? openRows(lines, kept.top, kept.known) : groupRows(lines, first, false, lift);
   const visible = hidden ? items.slice(0, shown) : items;
   const folded = hidden ? items.slice(shown) : [];
   // Mobile polish 05: the line goes before the first seen row after the last
@@ -478,6 +488,8 @@ export function BandRows({ lines, first, since = '', lift = true, more = null }:
   const before = lineBefore(items);
   // Every row in sight (none folded, or the fold open): the next Show more reads further.
   const further = !!more && (!hidden || open);
+  // What the fold's Show more says while shut: older, when all it hides is settled.
+  const olderFold = older && foldsOlder(folded);
   return (
     <>
       <RowsWithLine lines={visible} before={before} since={since} from={0} />
@@ -513,11 +525,13 @@ export function BandRows({ lines, first, since = '', lift = true, more = null }:
         <button
           type="button"
           className={MORE}
-          onClick={() => setKept(open ? null : items.slice(0, shown).map((line) => line.key))}
+          onClick={() => setKept(open ? null : { top: items.slice(0, shown).map((line) => line.key), known: items.map((line) => line.key) })}
           aria-expanded={open}
           data-ai-group-more=""
         >
-          {open ? t('messages:ai.work.showLess') : t('messages:ai.work.showMore', { count: hidden })}
+          {open ? t('messages:ai.work.showLess')
+            : olderFold ? t('messages:ai.work.showOlder', { count: hidden })
+              : t('messages:ai.work.showMore', { count: hidden })}
           <ChevronDownIcon className={`h-4 w-4 transition-transform motion-reduce:transition-none${open ? ' rotate-180' : ''}`} aria-hidden="true" />
         </button>
       ) : null}
@@ -535,9 +549,14 @@ export interface BandMore {
 /**
  * #6245: while the pointer is over a card or a row in it has keyboard
  * focus, keep the order it was drawn in, so a live refresh cannot slide a row
- * out from under the one being pressed. Rows that arrived meanwhile follow
- * the drawn ones; anything that left drops out at once. On release the card
- * settles into the incoming order.
+ * out from under the one being pressed. Anything that left drops out at once.
+ * On release the card settles into the incoming order.
+ *
+ * 11 Dec 2026: a row that arrived meanwhile (new, or moved in from another
+ * section) is drawn where the card's own order puts it (./model.ts
+ * mergeHeld): a new thread in Needs you is at the top, not under the rows
+ * drawn before it. The drawn rows keep their order among themselves and
+ * shift down by it, and once it is drawn it is held with them.
  *
  * 7 Dec 2026 (Evan): and while a row in it is open (`lit`, the row the panel
  * beside the list shows). Opening a row takes its dot off at once, and a
@@ -560,7 +579,12 @@ export function useHeld(lines: Line[]) {
   // Set while rendering, so the first frame of a hold already keeps the order.
   if (holding && !drawn) setDrawn(onScreen.current || lines.map((line) => line.key));
   if (!holding && drawn) setDrawn(null);
-  const held = holding && drawn ? holdOrder(lines, drawn) : lines;
+  const hold = holding && drawn ? mergeHeld(lines, drawn) : null;
+  const held = hold ? hold.rows : lines;
+  // 11 Dec 2026: a row that arrived is drawn at its place in the list's
+  // order, and from then on it is one of the drawn rows: a later refresh
+  // moves it no more than them.
+  if (hold && hold.drawn.length !== drawn!.length) setDrawn(hold.drawn);
   useEffect(() => {
     onScreen.current = held.map((line) => line.key);
   });
@@ -1136,8 +1160,9 @@ export function AiBands({
   ];
   const plane = flush ? PLANE_FLUSH : PLANE;
   // Needs you, newest first, its order held while it is being used (#6245).
-  // Mobile polish 05: what is new since your last visit before the rest.
-  const needs = useHeld(newFirst(newestFirst(needLines)));
+  // 11 Dec 2026: a new mark is a dot and reorders nothing (Mobile polish 05
+  // put what is new first; ../dev-board/list/task-model.ts orderOf).
+  const needs = useHeld(newestFirst(needLines));
 
   const { doneDrawn, doneLoading, doneCan, showDoneMore, doneMore } = useDonePaging({ history, doneLines, searching, doneOpen });
   const kindsShown = doneMore || !!historyKind;
@@ -1534,18 +1559,17 @@ export function passesFilters(line: Pick<Line, 'past' | 'by'>, kind: HistoryKind
  * thread, the feed's own ask for a row of Needs you). This is the tab's
  * adapter: its rows, its Done and its notes.
  *
- *   ┌ 4  👤 Needs you   ● 2 votes ● 1 plan ● 1 more     ▫▫▫  Show less ⌃ ┐
- *   │  [pic] Homeroom  Rework challenges      (Review plan)              │
- *   │        #6277     @jo · Sunday                                      │
- *   └────────────────────────────────────────────────────────────────────┘
- *   ┌ 3  👥 Waiting on someone   ● 1 waiting on @jo ● 2 not moving    › ┐
- *   ┌ 2  🕒 In progress  ● 1 being made ● 1 waiting for approval       › ┐
- *   ┌ 5  ✓ Done  2 today         M T W T F S S                       ›   ┐
+ *   ⌄ NEEDS YOU 4
+ *     [pic] Homeroom  Rework challenges      Review plan
+ *           #6277     @jo · Sunday
+ *   › WAITING ON SOMEONE 3
+ *   › IN PROGRESS 2
+ *   › DONE 5  2 today
  *
  * NEEDS YOU starts open, the others shut; what the viewer opens and shuts
  * is kept in this browser under the tab's own key (botTabCards,
  * `aiTabCardsOpen`), and `?cards=` opens cards for one visit, as on the
- * Workshop. DONE is this week with its day bar, then Show more runs on into
+ * Workshop. DONE is this week, then Show more runs on into
  * History, as the bands' Done did; with nothing live this week it says
  * "None this week · N before". The head's Filters (./filters-menu.tsx), a
  * kind and who it is assigned to, narrow every card (passesFilters); a kind
@@ -1600,12 +1624,11 @@ export function AiCards(props: AiBandsProps): ReactNode {
   // An empty card's words: the List's own (../dev-board/list/task-model.ts noneWordsOf).
   const none = (key: 'needs' | 'progress') => tp(noneWordsOf(key, { narrowed }));
 
-  // DONE: this week's days and what went live today, from the rows read.
+  // DONE: what went live this week and today, from the rows read.
   const nowMs = Date.now();
   const doneItems = doneShown.map((line) => ({ line, at: Date.parse(String(line.at || '')) || 0 }));
   const weekStart = weekStartUtc(nowMs);
   const today = doneItems.filter((item) => item.line.end?.kind === 'tick' && item.at >= dayStartUtc(nowMs)).length;
-  const days = !searching && doneItems.some((item) => item.at >= weekStart) ? doneDays(doneItems.filter((item) => item.line.end?.kind === 'tick'), false, nowMs) : null;
   const week = assignee ? doneItems.filter((item) => item.line.end?.kind === 'tick' && item.at >= weekStart).length : weekCount;
   const before = doneItems.filter((item) => item.at < weekStart).length;
   const doneWordsNow = doneWords({ week: narrowed && !week ? null : week, before: narrowed && !week ? doneShown.length : before, more: !!history?.next });
@@ -1645,8 +1668,6 @@ export function AiCards(props: AiBandsProps): ReactNode {
       failed={failed}
       onRetry={onRetry}
       plane={plane}
-      // 10 Dec 2026 (one Workshop shell): the Workshop's look (../dev-board/list/list-card.tsx).
-      look="workshop"
       // #6398: nothing on the page matched the search: one short note in place of the cards.
       noMatches={noMatches ? <SearchEmpty plane={plane} text={noneWords} /> : null}
       top={ready && nothingHere && !doneLines.length && onlyApp ? (
@@ -1659,10 +1680,9 @@ export function AiCards(props: AiBandsProps): ReactNode {
         cardRef: historyRef,
         count: settled ? week : null,
         line: settled ? doneLine : t('messages:ai.history.loading'),
-        days: settled ? days : null,
         badge: settled && today && !searching ? { text: tp('project:boardList.card.today', { count: today }), state: 'plain' } : null,
-        peeks: doneShown,
         open: opened.done || doneAsked > 0,
+        lit: doneShown.find((line) => line.lit) || null,
         some: doneShown.length > 0 || doneMoreThere || pastWeeks.length > 0,
         onToggle: (next) => { setDoneAsked(0); botTabCards.setCardOpen('done', next); },
         children: (

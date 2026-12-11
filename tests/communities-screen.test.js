@@ -71,12 +71,15 @@ test('the page ships hidden, with both groups hidden and empty', () => {
   assert.match(read('frontend/src/Shell.tsx'), /<Island name="CommunitiesScreen"><CommunitiesScreen \/><\/Island>/);
 });
 
-test('#communities routes to the page, which is its tab\'s root; #workshop is rewritten to it', () => {
+test('#communities routes to the page, which is its tab\'s root; #workshop is All workshop threads now', () => {
   const appJs = read('public/js/app.js');
-  const route = appJs.slice(appJs.indexOf("if (parts[0] === 'communities' || parts[0] === 'workshop') {"), appJs.indexOf("if (parts[0] === 'apps' || parts[0] === 'discover') {"));
+  const route = appJs.slice(appJs.indexOf("if (parts[0] === 'communities') {"), appJs.indexOf("if (parts[0] === 'apps' || parts[0] === 'discover') {"));
   assert.match(route, /if \(toNeeds\) \{[\s\S]*?App\._rootUrl\('#needs'\)[\s\S]*?App\.navigateToWorkshop\(\);\s*return;\s*\}/,
     'with ?ws=needs it is still Needs you');
-  assert.match(route, /if \(parts\[0\] === 'workshop'\) \{\s*try \{ history\.replaceState\(null, '', App\._rootUrl\('#communities'\)\); \}/);
+  // 11 Dec 2026: `#workshop`, the tab's older address, is no alias of this
+  // page any more (tests/workshop-address.test.js drives both).
+  assert.doesNotMatch(route, /parts\[0\] === 'workshop'/);
+  assert.doesNotMatch(route, /App\._rootUrl\('#communities'\)/);
   assert.match(route, /App\.navigateToCommunities\(\);\s*return;\s*\}\s*$/);
   assert.doesNotMatch(route, /App\.navigateHome\(\)/, 'no longer Home');
   const nav = appJs.slice(appJs.indexOf('  navigateToCommunities() {'), appJs.indexOf('  navigateToAi() {'));
@@ -364,4 +367,99 @@ test('on a phone a pin with votes waiting draws the tag alone on its second line
   // One column: the name's line, then the tag's, which starts where the members did.
   assert.match(block, /\.cm-card-id:has\(> \.cm-card-name-row\) \{\s*display: grid;\s*grid-template-columns: minmax\(0, 1fr\);/);
   assert.match(block, /\.cm-card-name-row > \.one-tag \{ grid-row: 2; justify-self: start; \}/);
+});
+
+// ── While the first read is on its way (11 Dec 2026) ─────────────────────
+// The page drew its search row alone and then everything under it arrived at
+// once. Pinned and Joined now hold as many placeholders, of their cards' own
+// size, as this device last saw; a person in no community is held nothing.
+function withHeld(held, pins, run) {
+  const mod = loadTsx('tests/fixtures/communities-page-api.ts');
+  const before = [mod.homePinsStore.get(), mod.homePinsHeldStore.get()];
+  if (pins) mod.homePinsStore.set(pins);
+  mod.homePinsHeldStore.set(held);
+  try {
+    return run(mod);
+  } finally {
+    mod.homePinsStore.set(before[0]);
+    mod.homePinsHeldStore.set(before[1]);
+  }
+}
+const skeletons = (html) => (html.match(/class="cm-card cm-card-skel"/g) || []).length;
+
+test('while the pins are read, Pinned and Joined hold placeholders of their cards, as many as this device last saw', () => {
+  const html = withHeld({ known: true, pinned: 3, joined: 2 }, null,
+    (mod) => renderToHtml(createElement(mod.CommunitiesScreen, {})));
+  const pinned = section(html, 'communities-pinned-section');
+  assert.match(pinned, /^<section id="communities-pinned-section" class="px-3">/, 'Pinned is shown');
+  assert.equal(skeletons(pinned), 3);
+  assert.doesNotMatch(pinned, /data-cm-size="compact"/, 'a pin\'s placeholder is the cover');
+  assert.match(pinned, /data-communities-held-edit=""/, 'the first heading is as tall as it is with Edit in it');
+  assert.match(pinned, /class="[^"]*\binvisible\b[^"]*" aria-hidden="true" data-communities-held-edit=""/);
+  const joined = section(html, 'communities-joined-section');
+  assert.match(joined, /^<section id="communities-joined-section" class="px-3">/, 'Joined is shown');
+  assert.equal((joined.match(/class="cm-card cm-card-skel" data-cm-size="compact" aria-hidden="true"/g) || []).length, 2);
+  assert.doesNotMatch(joined, /data-communities-held-edit/, 'one Edit, on the first group');
+  assert.doesNotMatch(html, /data-home-community=/, 'no community is drawn from the count');
+  // One line for a screen reader, and the rest of the page holds its place too.
+  assert.match(html, /<p class="sr-only" role="status" data-communities-holding="">Loading your communities<\/p>/);
+  assert.match(html, /<section id="communities-overview-section" class="px-3" data-communities-overview="">/);
+  assert.match(html, /communities-all-section/, 'Communities to join holds its own placeholders');
+});
+
+test('a group this device saw none of is not held, and a long one holds its folded rows', () => {
+  const html = withHeld({ known: true, pinned: 0, joined: 40 }, null,
+    (mod) => renderToHtml(createElement(mod.CommunitiesScreen, {})));
+  assert.match(html, /<section id="communities-pinned-section" class="px-3" hidden="">/);
+  const joined = section(html, 'communities-joined-section');
+  assert.equal(skeletons(joined), 12);
+  assert.match(joined, /data-communities-held-edit=""/, 'with nothing pinned, Edit rides Joined');
+});
+
+test('nothing is held for a person in no community, or on a device with no copy', () => {
+  const first = renderComponent(PAGE, 'CommunitiesScreen', {});
+  for (const held of [{ known: false, pinned: 0, joined: 0 }, { known: true, pinned: 0, joined: 0 }]) {
+    const html = withHeld(held, null, (mod) => renderToHtml(createElement(mod.CommunitiesScreen, {})));
+    assert.equal(html, first, 'the shipped page, as before');
+    assert.doesNotMatch(html, /cm-card-skel|data-communities-holding/);
+  }
+});
+
+test('the placeholders give way to the answer', () => {
+  const html = withHeld({ known: true, pinned: 3, joined: 2 }, { ready: true, pins: PINS, joined: JOINED, owed: {} },
+    (mod) => renderToHtml(createElement(mod.CommunitiesScreen, {})));
+  assert.equal(skeletons(section(html, 'communities-pinned-section')), 0);
+  assert.equal(skeletons(section(html, 'communities-joined-section')), 0);
+  assert.doesNotMatch(html, /data-communities-holding|data-communities-held-edit/);
+  assert.match(html, /data-home-community="tide"/);
+});
+
+test('the placeholders are the cards\' own size, and still', () => {
+  const css = read('public/css/app.css');
+  const rule = (selector) => {
+    const at = css.indexOf(`${selector} {`);
+    assert.ok(at >= 0, `rule: ${selector}`);
+    return css.slice(at, css.indexOf('}', at));
+  };
+  // Measured against the cards in Chrome: a pin's words under its band, and a joined community's row.
+  assert.match(rule('html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card-skel .cm-card-skel-body'), /height: 62\.75px;/);
+  assert.match(rule('html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card-skel'), /min-height: 62px;/);
+  assert.match(rule('html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card-skel::after'), /content: none;/);
+  const wide = css.slice(css.indexOf("WHILE THE PAGE'S FIRST READ IS ON ITS WAY"));
+  const from768 = wide.slice(wide.indexOf('@media (min-width: 768px)'), wide.indexOf('END ONE LOOK · THE COMMUNITY CARD AS A COVER AND A ROW'));
+  assert.match(from768, /\.cm-card-skel \.cm-card-skel-body \{ height: 61\.75px; \}/);
+  assert.match(from768, /> \.cm-card-skel \{ min-height: 64px; \}/);
+  // Nothing in a placeholder card moves, so there is nothing to stop for reduced motion.
+  for (const line of css.split('\n').filter((l) => /cm-card-skel/.test(l))) {
+    assert.doesNotMatch(line, /animation|transition/, line);
+  }
+  assert.doesNotMatch(read('frontend/src/features/communities/card.tsx').match(/export function CommunityCardSkeleton[\s\S]*?\n}\n/)[0], /animate-/);
+});
+
+test('the count comes from the kept copy, after mount, and never once an answer is in', () => {
+  const store = read('frontend/src/features/home/home-pins-store.ts');
+  const hold = store.slice(store.indexOf('export async function holdHomePins'), store.indexOf('* A community\'s face changed'));
+  assert.match(hold, /if \(homePinsStore\.get\(\)\.ready\) return;\n {2}await keptLoaded\(\);\n {2}if \(homePinsStore\.get\(\)\.ready\) return;/);
+  assert.match(hold, /keptCopy<KeptPins>\(KEPT_NAME\)/);
+  assert.match(read(PAGE), /useEffect\(\(\) => \{ if \(shown && !state\.ready\) void holdHomePins\(\); \}, \[shown, state\.ready\]\);/);
 });

@@ -1119,24 +1119,34 @@ function topochainMobileRoutes(config) {
         // global), with a season filter. computeOwnStanding returns only
         // this user's row of it and the participant count (#2777) — the
         // same numbers computeStandings(...).find() produced.
-        const [{ own, totalParticipants }, totalTokens] = await Promise.all([
+        const [{ own, totalParticipants, next, previousRank }, totalTokens] = await Promise.all([
           computeOwnStanding(pool, { seasonId: season.id, userId }),
           termsGate.termsAccepted ? sumSeasonTokens(pool, userId, season.id) : 0,
         ]);
 
-        return ok(res, {
-          data: {
-            scope: 'season',
-            season_id: Number(season.id),
-            season_name: season.name,
-            rank: own ? own.rank : null,
-            total_points: own ? own.total_points : 0,
-            total_tokens: totalTokens,
-            extra_points: own ? own.extra_points : 0,
-            total_participants: totalParticipants,
-            ...termsFields,
-          },
-        });
+        const data = {
+          scope: 'season',
+          season_id: Number(season.id),
+          season_name: season.name,
+          rank: own ? own.rank : null,
+          total_points: own ? own.total_points : 0,
+          total_tokens: totalTokens,
+          extra_points: own ? own.extra_points : 0,
+          total_participants: totalParticipants,
+          ...termsFields,
+        };
+        // #6964: the place to catch and how many points away it is. Left
+        // out entirely (as extra_points is in event scope) for whoever is
+        // first or has no row: there is no place ahead to name.
+        if (next) {
+          data.next_rank = next.rank;
+          data.points_to_next = next.points;
+        }
+        // #6964: how many places the caller moved since the season's
+        // previous history point; positive is up, 0 is where they were.
+        // Left out when there is no such point, or they had no place then.
+        if (own && previousRank != null) data.rank_change = previousRank - own.rank;
+        return ok(res, { data });
       }
 
       // Global scope (SPEC 1798-1805; §4.10's third listed consumer).

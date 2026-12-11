@@ -37,8 +37,8 @@ import { open as openConversation } from './store';
 import type { ConversationDetail } from './types';
 import { stripWidth } from '../../lib/side-strip';
 import { dirSign } from '../../lib/i18n/direction';
+import { PHONE_QUERY } from '../../lib/layout';
 
-const PHONE_QUERY = '(max-width: 767.98px)';
 
 /** What the drawer needs to know from the screen's snapshot. */
 export interface DrawerRoute {

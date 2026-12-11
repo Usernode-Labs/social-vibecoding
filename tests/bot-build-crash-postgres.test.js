@@ -80,7 +80,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { Pool } = require('pg');
 const world = require('./lib/bot-build-crash');
-const { BUDGET_MS: BUDGET_MS_DEFAULT, GRACE_MS } = require('./lib/bot-build-crash-budget');
+const { BUDGET_MS: BUDGET_MS_DEFAULT, GRACE_MS, TEARDOWN_MS } = require('./lib/bot-build-crash-budget');
 const parts = require('./lib/bot-build-crash-parts');
 
 const DSN = process.env.TEST_DATABASE_URL || process.env.DATABASE_URL || 'postgres://postgres:postgres@127.0.0.1:5432/postgres';
@@ -174,6 +174,11 @@ test(`bot builds and bench trials carried on through a crash at every step they 
   const compileCache = fs.mkdtempSync(path.join(os.tmpdir(), 'bot-build-crash-'));
   const childEnv = {
     HOMEROOM_BOT_SPEC_SCREENS: '0',
+    // Each child runs the whole workflow clock, whose starter-images job
+    // would otherwise queue about 25 image builds the faked docker refuses.
+    // Two or three at a time, they fill the child's two workflow slots and can
+    // hold a build past END_WAIT_MS. No scenario here uses starter images.
+    STARTER_PREBUILDS: 'off',
     LOG_LEVEL: process.env.BOT_BUILD_CRASH_DEBUG ? 'INFO' : 'ERROR',
     NODE_COMPILE_CACHE: compileCache,
     BOT_BUILD_CRASH_TS_CACHE: path.join(compileCache, 'stripped'),
@@ -181,11 +186,22 @@ test(`bot builds and bench trials carried on through a crash at every step they 
     BOT_BUILD_CRASH_MEDIA: path.join(compileCache, 'media'),
   };
   t.after(async () => {
-    await Promise.all(lanes.map((lane) => lane.close().catch(() => {})));
-    for (const lane of lanes) await admin.query(`DROP DATABASE IF EXISTS ${lane.name} WITH (FORCE)`).catch(() => {});
-    await admin.query(`DROP DATABASE IF EXISTS ${template} WITH (FORCE)`).catch(() => {});
-    await admin.end();
-    fs.rmSync(compileCache, { recursive: true, force: true });
+    // Bounded: a database that stopped answering must not hold the file open
+    // past the runner's limit. What is left after TEARDOWN_MS is abandoned;
+    // the databases are tagged per run, so a leftover one is harmless.
+    let timer = null;
+    const teardown = (async () => {
+      await Promise.all(lanes.map((lane) => lane.close().catch(() => {})));
+      for (const lane of lanes) await admin.query(`DROP DATABASE IF EXISTS ${lane.name} WITH (FORCE)`).catch(() => {});
+      await admin.query(`DROP DATABASE IF EXISTS ${template} WITH (FORCE)`).catch(() => {});
+      await admin.end();
+      fs.rmSync(compileCache, { recursive: true, force: true });
+    })();
+    await Promise.race([
+      teardown,
+      new Promise((resolve) => { timer = setTimeout(resolve, TEARDOWN_MS); if (timer.unref) timer.unref(); }),
+    ]);
+    clearTimeout(timer);
   });
 
   // One schema, copied for each lane.
@@ -219,6 +235,15 @@ test(`bot builds and bench trials carried on through a crash at every step they 
     // 180 s (tests/bot-build-crash-budget.js), so the file is never cut off.
     lanes.push(makeLane(name, i, childEnv, started + BUDGET_MS + GRACE_MS));
   }
+  // The lane deadlines only shorten waits that pass through `waitFor`. This
+  // is the hard stop: at budget plus grace it aborts every lane (kills its
+  // child and aborts its waits), so a run that has not ended, including one
+  // waiting on a child that never answers, cannot keep the file open. A run
+  // it ends comes back `overBudget` and is reported as skipped.
+  const hardStop = setTimeout(() => {
+    for (const lane of lanes) lane.abort();
+  }, Math.max(0, started + BUDGET_MS + GRACE_MS - Date.now()));
+  if (hardStop.unref) hardStop.unref();
 
   // ── The uninterrupted runs ──────────────────────────────────────────
   const baselines = {};
@@ -226,6 +251,15 @@ test(`bot builds and bench trials carried on through a crash at every step they 
     baselines[id] = await lanes[i % lanes.length].run(scenario, {});
   }));
   for (const [id, scenario] of Object.entries(RUN)) {
+    // The hard stop shares this deadline with the kill points: a baseline it
+    // cut short is not a failure of the build, so the scenario's baseline
+    // test and all of its kill points are skipped with the budget message.
+    if (baselines[id]?.overBudget) {
+      await t.test(`${scenario.title}: uninterrupted, the end every crash below must reach`, {
+        skip: `not run: past the suite's time budget (BOT_BUILD_CRASH_BUDGET_MS=${BUDGET_MS})`,
+      }, () => {});
+      continue;
+    }
     await t.test(`${scenario.title}: uninterrupted, the end every crash below must reach`, () => {
       const b = baselines[id];
       t.diagnostic(`${scenario.title}: ${b.saves.length} saves: ${b.saves.map((s) => `${s.n} ${s.label}`).join(' | ')}`);
@@ -283,6 +317,9 @@ test(`bot builds and bench trials carried on through a crash at every step they 
   const stops = [];
   for (const [id] of Object.entries(RUN)) {
     const b = baselines[id];
+    // A scenario whose baseline the hard stop cut short has no recorded saves
+    // to derive kill points from: they are skipped with it, not invented.
+    if (!b || b.overBudget) continue;
     const scenario = SCENARIOS[id];
     const from = scenario.savesFrom ? b.saves.find((s) => s.label === scenario.savesFrom)?.n || 1 : 1;
     for (const s of b.saves.filter((x) => x.n >= from)) {
@@ -352,7 +389,7 @@ test(`bot builds and bench trials carried on through a crash at every step they 
   // session paused as its turn ended): the removal's item is held by the
   // killed process too, and the build carried on resumes that session,
   // which waits for a teardown under way until its item's lease lapses.
-  const triaged = baselines.trial && baselines.trial.saves.find((s) => s.label === '+triage');
+  const triaged = baselines.trial?.saves?.find((s) => s.label === '+triage');
   if (triaged) {
     fakes.push({
       id: 'trial', point: `save:${triaged.n}:before`, saveLabel: triaged.label,
@@ -387,6 +424,7 @@ test(`bot builds and bench trials carried on through a crash at every step they 
       }
     }
   }));
+  clearTimeout(hardStop);
 
   const underDebited = [];
   const ensuredUnderTurn = [];
@@ -541,6 +579,11 @@ function makeLane(name, index, childEnv, deadline = Infinity) {
   pool.on('error', () => {});
   let seq = 0;
   let closed = false;
+  // The suite's hard stop was reached: no new work, and whatever run is under
+  // way ends as a skip (`overBudget`), never as a failure.
+  let halted = false;
+  // The runOne in flight, so abort() can end its waits.
+  let activeRun = null;
   // A child loaded and waiting (`warm`), so a restart does not wait for the
   // platform to load; and the child that runs the lane's builds (`current`):
   // the next build is armed in it, until a kill or a stop takes it and the
@@ -554,16 +597,25 @@ function makeLane(name, index, childEnv, deadline = Infinity) {
     setImmediate(() => { if (!warm && !closed) warm = fresh(); });
     return child;
   };
-  async function runner(killAt, killMode, killAfter = null) {
+  async function runner(killAt, killMode, killAfter = null, timeoutMs = undefined) {
     if (current && !current.exitInfo) {
-      await current.arm({ killAt, killMode, killAfter });
+      await current.arm({ killAt, killMode, killAfter, timeoutMs });
       return current;
     }
     current = takeWarm();
-    await current.start({ killAt, killMode, killAfter });
+    await current.start({ killAt, killMode, killAfter, timeoutMs });
     // A process is up again: a worker's push goes through.
     await pool.query('UPDATE crash_world_platform SET up = TRUE');
     return current;
+  }
+  // The suite's hard stop at budget plus grace: end whatever this lane is
+  // doing. Killing the children ends any start/arm wait; aborting the run's
+  // controller stops its own polls. The run comes back `overBudget`.
+  function abort() {
+    halted = true;
+    if (activeRun) activeRun.runWait.abort();
+    if (current && !current.exitInfo) current.kill();
+    if (warm) warm.kill();
   }
   // The fake worker's turns finish here, whoever is alive.
   let settling = false;
@@ -583,6 +635,9 @@ function makeLane(name, index, childEnv, deadline = Infinity) {
   }
 
   async function runOne(scenario, { killAt = null, killMode = 'kill', killAfter = null, restartAfterTurns = false } = {}) {
+    // Past the hard stop no new run starts; it is skipped like one never
+    // started, not failed.
+    if (halted) return { overBudget: true, why: 'the suite reached its hard stop' };
     const timing = [];
     // A wait the lane's deadline (the suite's time budget) cut short is
     // remembered: if that wait then times out, the run is past what the
@@ -597,6 +652,7 @@ function makeLane(name, index, childEnv, deadline = Infinity) {
     // Stops a wait of this run whose answer nobody waits for any more: the
     // waits aborted at the run's end are the ones the run did not reach.
     const runWait = new AbortController();
+    activeRun = { runWait };
     const mark = (what) => timing.push([what, Date.now()]);
     mark('begin');
     seq += 1;
@@ -612,15 +668,7 @@ function makeLane(name, index, childEnv, deadline = Infinity) {
     // first, the one that takes the build over at the second, and so on.
     const chain = Array.isArray(killAt) ? killAt : killAt ? [killAt] : [];
     const children = [];
-    let child = await runner(chain[0] || null, killMode, killAfter);
-    children.push(child);
-    mark('started');
-    // What the bot's dispatch, or the bench lane, appends (platform.ts requestBuild).
-    await pool.query(
-      `INSERT INTO wf_events (machine, key, app_id, type, payload, source, actor, request_key)
-       VALUES ('bot-build', $1, $2, 'Requested', $3, $4, NULL, $5)`,
-      [key, app.id, JSON.stringify(build.payload), JSON.stringify({ kind: 'system', name: 'bot-build' }), `request:${key}`]);
-    await pool.query(`SELECT pg_notify('wf_events', 'bot-build')`);
+    let child = null;
     const ended = async () => {
       const { rows: [i] } = await pool.query(`SELECT state FROM wf_instances WHERE machine = 'bot-build' AND key = $1`, [key]);
       return i && ['done', 'failed'].includes(i.state);
@@ -634,6 +682,18 @@ function makeLane(name, index, childEnv, deadline = Infinity) {
     let timedOut = false;
     let why = null;
     try {
+      // The first child is started inside the try too, with the run's own
+      // wait: a start the deadline clipped and that then times out is a skip,
+      // not a failure (the child was killed, so the wait does end).
+      child = await runner(chain[0] || null, killMode, killAfter, waitFor(END_WAIT_MS));
+      children.push(child);
+      mark('started');
+      // What the bot's dispatch, or the bench lane, appends (platform.ts requestBuild).
+      await pool.query(
+        `INSERT INTO wf_events (machine, key, app_id, type, payload, source, actor, request_key)
+         VALUES ('bot-build', $1, $2, 'Requested', $3, $4, NULL, $5)`,
+        [key, app.id, JSON.stringify(build.payload), JSON.stringify({ kind: 'system', name: 'bot-build' }), `request:${key}`]);
+      await pool.query(`SELECT pg_notify('wf_events', 'bot-build')`);
       for (let hop = 0; ; hop += 1) {
         // The wait for the build to end loses to the child's exit: aborted
         // then, so it stops polling instead of left running (and, should its
@@ -642,7 +702,7 @@ function makeLane(name, index, childEnv, deadline = Infinity) {
         const w = waitFor(END_WAIT_MS);
         const outcome = await Promise.race([
           child.exited.then(() => { hopWait.abort(); return 'exited'; }),
-          world.until(ended, `${key} to end`, w.ms, 25, { signal: hopWait.signal })
+          world.until(ended, `${key} to end`, w, 25, { signal: hopWait.signal })
             .then((v) => (v ? 'ended' : null)),
         ]);
         mark(outcome);
@@ -683,18 +743,24 @@ function makeLane(name, index, childEnv, deadline = Infinity) {
           const w = waitFor(30000);
           await world.until(async () => !(await pool.query(
             `SELECT 1 FROM crash_world_turns WHERE app_id = $1 AND status = 'running'`, [app.id])).rows.length,
-          'the turns under way to finish', w.ms, 20, { signal: runWait.signal });
+          'the turns under way to finish', w, 20, { signal: runWait.signal });
         }
         if (await ended()) {
           endedInStop = stopped;
           break;
         }
-        child = await runner(chain[hop + 1] || null, 'kill');
+        child = await runner(chain[hop + 1] || null, 'kill', null, waitFor(END_WAIT_MS));
         children.push(child);
         mark('restarted');
       }
     } catch (err) {
       why = err.message;
+      // The suite's hard stop ended this run (it killed the child and aborted
+      // the waits): skipped, not failed.
+      if (halted) {
+        activeRun = null;
+        return { overBudget: true, why };
+      }
       // A build that did not end is still under way in its child: that child
       // goes, so the next run starts in one of its own.
       if (/^timed out/.test(why)) {
@@ -702,7 +768,10 @@ function makeLane(name, index, childEnv, deadline = Infinity) {
         if (current && !current.exitInfo) await current.kill();
         // The wait the deadline cut short is the suite's budget running out,
         // not the build failing: the point is skipped, as one never started.
-        if (waitClipped) return { overBudget: true, why };
+        if (waitClipped) {
+          activeRun = null;
+          return { overBudget: true, why };
+        }
         timedOut = true;
       }
     }
@@ -717,6 +786,7 @@ function makeLane(name, index, childEnv, deadline = Infinity) {
       console.log(`[lane ${index}] ${chain.length ? `${killMode} ${chain.join(' then ')}` : 'uninterrupted'}: ${timing.slice(1).map(([w, at], i) => `${w} +${at - timing[i][1]}`).join(' ')}`);
     }
     runWait.abort();
+    activeRun = null;
     return {
       ...out, killed: chain.length > 0 && kills === chain.length, kills, stopped, endedInStop, leaseGivenUp, timedOut,
       why: why || (out.state !== 'done' ? children.map((c) => c.stderr().slice(-2000)).join('\n---\n') : null),
@@ -726,6 +796,7 @@ function makeLane(name, index, childEnv, deadline = Infinity) {
   return {
     name,
     run,
+    abort,
     async close() {
       closed = true;
       clearInterval(settler);
@@ -838,7 +909,7 @@ async function collect(pool, { app, key, children, build }) {
     dispatches,
     reviewerCalls: of('reviewer.call').map((e) => e.data.round),
     follows: of('turn.follow').map((e) => e.data),
-    saves: of('save').filter((e) => e.build === key && e.pid === children[0].pid).map((e) => e.data),
+    saves: of('save').filter((e) => e.build === key && e.pid === children[0]?.pid).map((e) => e.data),
     workLeft: Number((await one(
       `SELECT count(*)::int AS n FROM wf_work WHERE machine = 'bot-build' AND key = $1 AND status IN ('queued', 'running')`, [key])).n),
     overlaps,

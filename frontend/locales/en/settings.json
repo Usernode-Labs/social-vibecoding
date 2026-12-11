@@ -1349,7 +1349,7 @@
   },
   "accessibility.preview.summary.size": {
     "text": "Text size: {{percent}}%.",
-    "description": "First sentence of the line under the Preview in Settings > Accessibility, saying the text size it shows. {{percent}} is a whole number from 100 to 150, where 100 is the normal size."
+    "description": "First sentence of the line under the Preview in Settings > Accessibility, saying the text size it shows. {{percent}} is a whole number from 100 to 200, where 100 is the normal size."
   },
   "accessibility.preview.summary.contrastOn": {
     "text": "High contrast is on.",
@@ -1367,12 +1367,16 @@
     "text": "Motion is reduced, so moving things stay still.",
     "description": "Last sentence of the line under the Preview in Settings > Accessibility, when Reduce motion or the device's own setting stills animations."
   },
+  "accessibility.preview.summary.fontEasy": {
+    "text": "The easier-to-read font is on.",
+    "description": "Sentence of the line under the Preview in Settings > Accessibility, shown only when the Easier-to-read font switch is on."
+  },
   "accessibility.textSize.title": {
     "text": "Text size",
     "description": "Heading of the Text size part of Settings > Accessibility."
   },
   "accessibility.textSize.intro": {
-    "text": "Makes text bigger everywhere on this device, up to one and a half times the normal size.",
+    "text": "Makes text bigger everywhere on this device, up to twice the normal size.",
     "description": "Line under the Text size heading in Settings > Accessibility, saying what the control does."
   },
   "accessibility.textSize.controlName": {
@@ -1381,7 +1385,7 @@
   },
   "accessibility.textSize.percent": {
     "text": "{{percent}}%",
-    "description": "The chosen text size beside the Text size slider in Settings > Accessibility, also read to a screen reader as the slider's value. {{percent}} is a whole number from 100 to 150, where 100 is the normal size."
+    "description": "The chosen text size beside the Text size slider in Settings > Accessibility, also read to a screen reader as the slider's value. {{percent}} is a whole number from 100 to 200, where 100 is the normal size."
   },
   "accessibility.textSize.sample": {
     "text": "A",
@@ -1402,6 +1406,14 @@
   "accessibility.motion.description": {
     "text": "Turns off most animations, slides and moving effects, so screens change in place. When this is off, Homeroom follows your device's own reduce motion setting.",
     "description": "Explanation under the Reduce motion switch in Settings > Accessibility."
+  },
+  "accessibility.readingFont.label": {
+    "text": "Easier-to-read font",
+    "description": "Label of a switch in Settings > Accessibility: draws Homeroom's text in a typeface made to be easier to read, for example for people with low vision or dyslexia."
+  },
+  "accessibility.readingFont.description": {
+    "text": "Shows Homeroom in Atkinson Hyperlegible, a typeface made so that letters are hard to mix up, with a little more space between letters and words. Code keeps its own font.",
+    "description": "Explanation under the Easier-to-read font switch in Settings > Accessibility. Atkinson Hyperlegible is the name of a typeface and is not translated."
   },
   "accessibility.previews.label": {
     "text": "Play previews on project cards",
@@ -2608,7 +2620,7 @@
     "description": "Not shown on screen. Extra search words for \"Developer console\" in the Settings menu's filter box: lower-case words separated by spaces that people might type to find it. Translate them into the words people would type in your language; you may add or drop words."
   },
   "nav.keywords.accessibility": {
-    "text": "text size font bigger larger zoom read contrast high normal accessible vision motion animation reduce",
+    "text": "text size font bigger larger zoom read contrast high normal accessible vision motion animation reduce dyslexia legible typeface letters spacing",
     "description": "Not shown on screen. Extra search words for \"Accessibility\" in the Settings menu's filter box: lower-case words separated by spaces that people might type to find it. Translate them into the words people would type in your language; you may add or drop words."
   },
   "nav.keywords.language": {
@@ -4360,8 +4372,8 @@
     "description": "Label of a switch in Settings > Experimental, shown only to admins. On: Homeroom bot answers this person briefly, in everyday words. Off (the default): its usual, fuller answers."
   },
   "experimental.botStyle.simple": {
-    "text": "Homeroom bot answers you in a few everyday words and shows you the next step. Ask it to explain more whenever you want.",
-    "description": "Line under the \"Short, simple answers from Homeroom bot\" switch in Settings > Experimental while it is on: what the bot's answers are like now."
+    "text": "Homeroom bot answers you in one short line and gives you the next step. Say \"explain\" whenever you want more.",
+    "description": "Line under the \"Short, simple answers from Homeroom bot\" switch in Settings > Experimental while it is on: the bot's answers are one short line plus the next step, and asking it to explain gives more."
   },
   "experimental.botStyle.detailed": {
     "text": "Homeroom bot gives its usual answers, with more explanation when a question needs it.",

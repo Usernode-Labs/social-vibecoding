@@ -26,6 +26,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { BOT_FLOORS, WORKSHOP_FLOORS, previewFit, threeNeeds, useRoom, workshopRoom, type DetailLayout } from '../detail/arrangement';
+import { LARGE_QUERY, PHONE_QUERY } from '../../lib/layout';
 
 export type { DetailLayout };
 
@@ -133,9 +134,9 @@ export const THREE_COLUMNS = `(min-width: ${threeNeeds(BOT_FLOORS)}px)`;
  */
 export const WORKSHOP_THREE = `(min-width: ${threeNeeds(WORKSHOP_FLOORS)}px)`;
 /** Where a request's own page docks its detail beside the page. */
-export const TOPIC_DOCK = '(min-width: 1024px)';
+export const TOPIC_DOCK = LARGE_QUERY;
 /** A phone: the detail takes the whole screen. */
-export const DETAIL_PHONE = '(max-width: 767px)';
+export const DETAIL_PHONE = PHONE_QUERY;
 
 /** The width a surface makes its three columns from. */
 export function detailThreeQuery(surface: DetailSurface): string {
@@ -331,7 +332,7 @@ function topStore(): any {
     // (./index.tsx). Every other page's column is a DetailSlot, which lives in
     // the frame's own document — so an open there stays in the frame's store
     // instead of being sent to a top document that draws nothing.
-    if (!/^#homeroom-bot(?:\/|$)/.test(String((window.top as any).location?.hash || ''))) return null;
+    if (!/^#workshop(?:\/|$)/.test(String((window.top as any).location?.hash || ''))) return null;
     const detail = (window.top as any).UsernodeReact?.detail;
     return detail && typeof detail.open === 'function' ? detail : null;
   } catch {
@@ -370,7 +371,7 @@ export function detailDrawn(doc?: Document): boolean {
   if (doc) return false;
   try {
     if (typeof window === 'undefined' || window.top === window.self) return false;
-    if (!/^#homeroom-bot(?:\/|$)/.test(String((window.top as any).location?.hash || ''))) return false;
+    if (!/^#workshop(?:\/|$)/.test(String((window.top as any).location?.hash || ''))) return false;
     return drawnIn((window.top as any).document);
   } catch {
     return false;
@@ -468,8 +469,8 @@ export function openDetail(input: {
     const rootId = ref.rootId;
     const go = () => {
       if (!rootId || detailDrawn(doc)) return;
-      if (/^#homeroom-bot(?:\/|$)/.test(window.location.hash)) return;
-      window.location.hash = `homeroom-bot/thread/${rootId}`;
+      if (/^#workshop(?:\/|$)/.test(window.location.hash)) return;
+      window.location.hash = `workshop/thread/${rootId}`;
     };
     if (typeof window.requestAnimationFrame === 'function') {
       window.requestAnimationFrame(() => window.requestAnimationFrame(go));
@@ -479,8 +480,8 @@ export function openDetail(input: {
   }
   // #6248: a draft goes to the thread it was said in (the page itself for
   // one with no thread, which none has since Main Chat went).
-  if (kind === 'draft' && typeof window !== 'undefined' && !/^#homeroom-bot(?:\/|$)/.test(window.location.hash)) {
-    window.location.hash = valid(ref.rootId) ? `homeroom-bot/thread/${ref.rootId}` : 'homeroom-bot';
+  if (kind === 'draft' && typeof window !== 'undefined' && !/^#workshop(?:\/|$)/.test(window.location.hash)) {
+    window.location.hash = valid(ref.rootId) ? `workshop/thread/${ref.rootId}` : 'workshop';
   }
 }
 

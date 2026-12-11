@@ -60,13 +60,13 @@ const BOOT_ORDER = [
   'seedCaptureAdminUser', 'seedStagingLongInbox', 'seedStagingLinkedBrowsers', 'seedStagingDemoUser',
   'seedStagingAdminDetailsUser', 'seedStagingSupportUser', 'seedStagingDuplicateUser',
   'seedSelfApp', 'seedTermsVersions', 'seedStagingPrivateRequest',
-  'seedStagingCollabOnlyVote', 'seedStagingCloseVote', 'seedStagingSpunOutChange', 'seedStagingFailingChecksCard', 'seedStagingNeverBuiltArchived', 'seedStagingJoinedBuildOffer', 'seedStagingNamedInThread',
+  'seedStagingCollabOnlyVote', 'seedStagingWhoDecidesPending', 'seedStagingCloseVote', 'seedStagingSpunOutChange', 'seedStagingFailingChecksCard', 'seedStagingNeverBuiltArchived', 'seedStagingJoinedBuildOffer', 'seedStagingNamedInThread',
   'seedStagingBotWaitingRows', 'seedStagingBotHandedBackFix', 'seedStagingChangePictures',
   'seedStagingChangeClaim', 'seedStagingFixInThread', 'seedStagingGoneRequestChange', 'seedStagingBotAlreadyWorks', 'seedStagingBotGoneCloseOffer',
   'seedStagingBotWrongProject', 'seedStagingBotOutdatedReason', 'seedStagingClosedPrivateThread',
   'seedStagingShortPrivateThread', 'seedStagingBotReportReply', 'seedStagingBotFiledLiveCard', 'seedStagingBotFailureNotes',
   'seedStagingMainChatLastVisit', 'seedStagingFoldedLiveNotifications', 'seedStagingStorageNotices',
-  'seedStagingLiveDraftThread', 'seedStagingDraftVoteThread', 'seedStagingOpenLiveDraft', 'seedStagingBehindLiveDraft', 'seedStagingThreadChanges', 'seedStagingThreadAtVote', 'seedStagingThreadAtVoteShots', 'seedStagingThreadLive', 'seedStagingPlanOnThreadProject', 'seedStagingLimitRefusals', 'seedStagingWasmFallBackAlert', 'seedStagingDesignThread',
+  'seedStagingLiveDraftThread', 'seedStagingDraftVoteThread', 'seedStagingOpenLiveDraft', 'seedStagingBehindLiveDraft', 'seedStagingThreadChanges', 'seedStagingThreadAtVote', 'seedStagingThreadAtVoteShots', 'seedStagingVoteRowThreads', 'seedStagingThreadLive', 'seedStagingPlanOnThreadProject', 'seedStagingLimitRefusals', 'seedStagingWasmFallBackAlert', 'seedStagingDesignThread',
   'seedStagingCapturedPageThread', 'seedStagingArtifactsThread', 'seedStagingPageTableThread', 'seedStagingBotPlanWaiting',
   'seedStagingBotPlanSettled', 'seedStagingBotFollowUp', 'seedStagingBotOverlap',
   'seedStagingBotOverlapBuilt', 'seedStagingFootAsk', 'seedStagingBotTellMeWhen', 'seedStagingBotReplyWaiting',
@@ -116,7 +116,9 @@ const BOOT_ORDER = [
   'seedStagingBotBuiltDeleteApp', 'seedStagingPhoneFailures', 'seedStagingPlatformMail', 'seedStagingPinnedCommunities',
   'seedStagingEmojiThreadRequest', 'seedStagingDiscussion', 'seedStagingHubContributors',
   'seedStagingGuestProjectPage', 'seedStagingGuestDiscussion', 'seedStagingHeartsAndPlays',
-  'seedStagingClosedRequestWaiting', 'seedStagingInviteLinkJoined', 'seedStagingFeedback',
+  'seedStagingFeaturedCommunity',
+  'seedStagingClosedRequestWaiting', 'seedStagingInviteLinkJoined',
+  'seedStagingFeaturedLiveChange', 'seedStagingQuietList', 'seedStagingFeedback',
 ];
 
 test('the extracted list is exactly the boot order main ran, seed for seed', () => {

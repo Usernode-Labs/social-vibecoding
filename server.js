@@ -103,6 +103,7 @@ const { sinceSummaryRoutes } = require('./src/routes/since-summary');
 const { topicFiguresRoutes } = require('./src/routes/topic-figures');
 const { workshopOverviewRoutes, demoNeedsVoteRoutes } = require('./src/routes/workshop-overview');
 const { appNoticesRoutes } = require('./src/routes/app-notices');
+const { appUsageRoutes } = require('./src/routes/app-usage');
 const { messagesOverviewRoutes } = require('./src/routes/messages-overview');
 const { platformAboutRoutes } = require('./src/routes/platform-about');
 const { reportSnapshotRoutes, reportShareRoutes } = require('./src/routes/report-snapshots');
@@ -900,6 +901,9 @@ app.use(workshopOverviewRoutes(config));
 // A project's notices on its Workshop tab: settings changed lately and this
 // week's card (services/app-notices.js). View access, as its chat is.
 app.use(appNoticesRoutes(config));
+// A project's usage over the last 7 or 30 days, for its members' Usage sheet
+// (services/app-usage.js, #5624): counts read from what hearts and plays keep.
+app.use(appUsageRoutes(config));
 app.use(messagesOverviewRoutes(config));
 // The mark menu's "About Homeroom" pane: the platform's name, tagline and
 // version, and its apps / members / merged figures. One cached answer for

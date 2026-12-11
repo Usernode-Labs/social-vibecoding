@@ -52,15 +52,15 @@ import { releaseSentence } from '../../../lib/release-eta';
 import { useReleaseNow } from '../../../lib/use-release-now';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { PersonAvatar } from '@/components/ui/feed';
-import { CheckIcon, EllipsisHorizontalIcon, XIcon } from '@/components/ui/icons';
+import { CheckIcon, XIcon } from '@/components/ui/icons';
 import { AppIconContent, appIconKind } from '../../apps/app-card-view';
 import { askToFit, upstreamAction } from '../../versions/upstream';
 import { useInlineImageViewer } from '../../image-viewer/image-viewer';
 import { ActionButton, ChangeTag, TitleContent, TitleEditButton, VoteButton, isVoteSpec, useSavedVote } from '../card/dev-card';
-import { StatusCard, StatusShortcut, joinButton, useStatusViewer, type StatusButtons } from './status-card';
+import { StatusCard, StatusHead, StatusVoteRow, joinButton, useStatusViewer, type StatusButtons } from './status-card';
+import { useActionPlaces } from './action-places';
 import { statusView } from './status-card-model';
-import { changeButtons, changeCan, changePartsOf } from './status-parts';
+import { changeButtons, changeCan, changePartsOf, mayStop, stopButton } from './status-parts';
 import type { ActionSpec, DevCardModel, StatusPillState, TitleSpec } from '../card/model';
 import { ThreadHeadCard } from './thread-head';
 import type { ChangeGateView, ChangeMergeView, ChangeThreadView, ChangeUpstreamView, FixChecksView, GithubFailedCheck, TopicBody } from './model';
@@ -79,13 +79,15 @@ import { openRequestSpec } from './request-model';
 import { TopicPageContext } from './topic-store';
 import { ThreadItems, pageSlug } from './thread-items';
 import type { ClosesRequest } from './thread-model';
-import { changeMenuKey } from './thread-menu';
+import { changeMenuKey, useReportRow } from './thread-menu';
 import { ThreadRail } from './thread-rail';
 import { ShotsViewer } from '../../review-flow/shots-viewer';
 import { openShotsDetail } from './shots-detail';
 import { usePanelHead } from '../../side-panel/head-store';
+import { CardMenuButton } from './thread-menu-host';
+import { ThreadRootPost } from './thread-root';
 import { TopicBack } from './topic-back';
-import { WorkWithBotButton } from './work-with-bot';
+import { useWorkWithBotRow } from './work-with-bot';
 import { holdVotesInView, onVotesAsked, takeVotesInView } from './votes-in-view';
 import { IncludedIn, IssueAssociations, ProposalBody, SummaryMore } from './topic-head';
 import { dotLine } from './topic-page';
@@ -117,7 +119,7 @@ export function headPill(v: Pick<ChangeThreadView, 'pill' | 'status'>): StatusPi
 export function ChangeBar({ v, menuKey, detailsId = null, titleSpec = null, shortcut = null }: {
   v: ChangeThreadView;
   menuKey: string;
-  /** 10 Dec 2026: the shortcut to the status card's main button, before ⋯ (./status-card.tsx StatusShortcut). */
+  /** Before ⋯: the head's copy of the main action, or how the viewer voted (./status-card.tsx StatusHead; 10 Dec 2026, the shortcut to it). */
   shortcut?: ReactNode;
   detailsId?: number | null;
   /** The change's own title as its card draws it: its lead and trail runs and the author's pencil. */
@@ -187,16 +189,7 @@ export function ChangeBar({ v, menuKey, detailsId = null, titleSpec = null, shor
         <>
           {shortcut}
           {menuKey ? (
-            <button
-              type="button"
-              className="messages-thread-action dev-card-menu-btn"
-              data-card-menu={menuKey}
-              aria-haspopup="true"
-              aria-label={t('project:topic.change.bar.more')}
-              title={t('project:topic.change.bar.more')}
-            >
-              <EllipsisHorizontalIcon aria-hidden="true" />
-            </button>
+            <CardMenuButton menuKey={menuKey} label={t('project:topic.change.bar.more')} />
           ) : null}
         </>
       )}
@@ -948,6 +941,59 @@ function ChecksSummary({ v, actions }: { v: ChangeThreadView; actions: ReactNode
   );
 }
 
+/**
+ * 10 Dec 2026 (one place to vote): what a change's old vote panel said that
+ * the status card's own words do not, as the card's one quiet detail line
+ * (./status-card-model.ts `detail`), in the page's own words:
+ *
+ *   - its vote open: how many said yes and no and how many may still vote,
+ *     when a countdown ends and, until they vote, "You haven't voted" (a vote
+ *     they cast is the card's own sentence); then, up for a vote, the vote's
+ *     sentences (who said yes, who may vote, an update on its way);
+ *   - tests running: how far they are; failed: what failed and why ("The
+ *     preview didn't start"), unless the card's own fact counts them;
+ *   - approved, going live or stuck: what the merge waits on, or who said
+ *     yes; when Homeroom's own release reaches everyone;
+ *   - live or closed: the vote's sentences (why it was closed, reload to get
+ *     it), less a bare "It's live.".
+ *
+ * The card's title says where it stands and its tally ("0 of 1 yes"), so
+ * neither is said again. Null when there is nothing more to say.
+ */
+export function panelDetail(v: Pick<ChangeThreadView, 'votes' | 'testing' | 'merge' | 'work'>, phase: ChangePhase, { myVote = null, release = null }: {
+  myVote?: 'yes' | 'no' | null;
+  release?: string | null;
+} = {}): string | null {
+  const bare = (text: string | null | undefined) => String(text || '').replace(/[.\s]+$/, '');
+  const facts = (v.votes.facts || [])
+    .filter((f) => !(f.key === 'mine' && myVote))
+    .map((f) => bare(f.text))
+    .filter(Boolean);
+  const notes = (v.votes.note || []).filter(Boolean);
+  const merge = v.merge || null;
+  // The card's own fact counts failing tests when the row says how many.
+  const counted = v.work?.line?.code === 'checks_failing' && !!v.work.line.failing;
+  let lead: string[] = [];
+  let rest: string[] = [];
+  switch (phase) {
+    case 'vote': lead = facts; rest = notes; break;
+    // Tests still running, or failed: how far they are, or what failed, then
+    // the open vote's facts, as the panel said them.
+    case 'testing': lead = [bare(v.testing.figure), ...facts]; break;
+    case 'failed': lead = [counted ? '' : bare(v.testing.figure), ...facts]; rest = v.testing.note || []; break;
+    case 'approved': lead = merge ? [bare(merge.figure)] : []; rest = merge ? [] : notes; break;
+    case 'going':
+      lead = merge ? [bare(merge.figure)] : [];
+      rest = release ? [translate('project:topic.change.gate.release', { release })] : [];
+      break;
+    case 'stuck': rest = merge && merge.tone === 'bad' ? [merge.figure, ...merge.note] : notes; break;
+    case 'live': rest = notes.filter((n) => n !== translate('changes:page.votes.note.live')); break;
+    case 'closed': rest = notes; break;
+    default: break;
+  }
+  return dotLine([...lead.filter(Boolean), sentences(rest.filter(Boolean))]) || null;
+}
+
 /** The one phase a change is in (./card-model.ts), from its page's view. */
 export function phaseOf(v: ChangeThreadView): ChangePhase {
   return changePhase({ status: v.status ? { key: v.status.key, label: v.status.label } : null, votes: v.votes, testing: v.testing, merge: v.merge || null });
@@ -995,8 +1041,8 @@ export function ChangeFoot({ id, card, v, page, ballot = false, tail = null, row
   // Short facts lead, a dot between them; the sentences follow.
   const line = (lead: string[], rest: string[]) => dotLine([...lead.map((f) => f.replace(/[.\s]+$/, '')), sentences(rest)]);
   // 10 Dec 2026: the foot used to fold into the header once it scrolled up
-  // behind it (FootFloat); the head's shortcut brings it back into view
-  // instead (./status-card.tsx StatusShortcut).
+  // behind it (FootFloat); since 11 Dec 2026 the head holds the card's main
+  // action itself (./status-card.tsx StatusHead).
   return (
     <ThreadFoot
       what={foot.key}
@@ -1067,10 +1113,11 @@ export function ChangeThreadHead({ id, card, body, v, linkedIssues, onIssuesSave
   useEffect(() => {
     let release: (() => void) | null = null;
     const show = () => {
-      // Under the card look the vote is the card's foot, and the Votes card
-      // is in the layer. Found from the pair itself, never by a
-      // document-wide lookup: another pane can hold the same change (#4640).
-      const card = pair.current?.closest('[data-thread-card]')?.querySelector<HTMLElement>('.dev-thread-foot')
+      // 10 Dec 2026: the vote is the status card over the reply box, the one
+      // place to vote; the Votes card is in the layer. Found from the pair
+      // itself, never by a document-wide lookup: another pane can hold the
+      // same change (#4640).
+      const card = pair.current?.closest('.dev-request')?.querySelector<HTMLElement>('#gc-thread-status .dev-status-card')
         || pair.current?.querySelector<HTMLElement>('[data-change-gate="votes"]');
       if (!card || !takeVotesInView(id)) return;
       release?.();
@@ -1117,99 +1164,120 @@ export function ChangeThreadHead({ id, card, body, v, linkedIssues, onIssuesSave
   const cardContext = useMemo(() => ({ card: true, page }), [page]);
   // 10 Dec 2026 (one status card): where the change stands, said once, in
   // the card over the reply box (./status-card.tsx), with its vote, its
-  // preview and its tests as buttons (./status-parts.tsx). The vote panel
-  // above keeps its own Vote: the one press drawn twice on purpose.
+  // preview and its tests as buttons (./status-parts.tsx). It is the one
+  // place to vote: the vote panel that sat under the summary is gone, and
+  // what it said that the card's own words do not is the card's detail line
+  // (`panelDetail`).
   const statusHost = host('gc-thread-status');
   const viewer = useStatusViewer(slug || '');
   const parts = id ? changePartsOf(id, card, v) : null;
   const savedVote = useSavedVote(parts?.yes || null);
   const myVote = savedVote || parts?.mine || null;
+  const now = useReleaseNow(v.votes.release);
+  const release = v.votes.release ? releaseSentence(v.votes.release, now) : null;
+  const phase = parts ? parts.phase : phaseOf(v);
   const status = statusView({
     kind: 'change',
     row: v.work || null,
-    phase: parts ? parts.phase : phaseOf(v),
+    phase,
     fix: parts ? parts.fix : null,
     tally: parts ? parts.tally : null,
+    waiting: parts ? parts.waiting : null,
     myVote,
+    detail: panelDetail(v, phase, { myVote, release }),
     viewer: { signedIn: viewer.signedIn, member: viewer.member },
-    can: { join: viewer.canJoin, ...(parts ? { ...changeCan(parts, { onRequestPage: false }), takeBack: !!(parts.yes && myVote) } : {}) },
+    can: {
+      join: viewer.canJoin,
+      ...(parts ? { ...changeCan(parts, { onRequestPage: false }), takeBack: !!(parts.yes && myVote) } : {}),
+      // Stop, for a turn on the change's own session: its owner, its
+      // project's managers or a write admin (./status-parts.tsx mayStop).
+      stop: !!id && mayStop(v.mine === true),
+    },
   }, v.liveAt ? shortDate(v.liveAt) : null);
   const buttons: StatusButtons = {
     ...(parts ? changeButtons({ ...parts, mine: myVote }, { slug: slug || '', open: openRail }) : {}),
+    ...(id ? { stop: stopButton(id) } : {}),
     join: joinButton(slug || '', translate('core:join.prompt.join')),
   };
-  const primary = status.primary ? buttons[status.primary] : null;
-  const shortcut = <StatusShortcut primary={status.primary} label={primary ? primary.short || primary.label : ''} stateKey={status.key} />;
+  // 11 Dec 2026: what the state expects of the viewer (Vote, Build it, Fix
+  // it, …) is in the head, the description card and the status card, and
+  // one of the three is yellow by where the reader is (./action-places.ts,
+  // the one place that decides). The head's replaces its shortcut.
+  const places = useActionPlaces(status);
+  const shortcut = <StatusHead buttons={buttons} places={places} />;
   // 1 Nov 2026: ask about it, or sketch a revision, privately. #6392: the
-  // words say so, and the bot building or fixing it leaves this out.
-  const workWithBot = (
-    <WorkWithBotButton
-      slug={slug}
-      number={v.number}
-      voting={!!v.votes.facts?.length}
-      botAtWork={v.testing.botFix === 'fixing' || v.testing.botFix === 'queued'}
-      instead={!!v.testing.fix?.inThread}
-    />
-  );
+  // words say so, and the bot building or fixing it leaves this out. 10 Dec
+  // 2026: a row of the ⋯, now that the vote panel it rode in is gone.
+  // #6049: Report, the ⋯'s last row.
+  useReportRow(menuKey, 'change', id, v.number, v.author);
+  useWorkWithBotRow(menuKey, {
+    slug,
+    number: v.number,
+    voting: !!v.votes.facts?.length,
+    botAtWork: v.testing.botFix === 'fixing' || v.testing.botFix === 'queued',
+    instead: !!v.testing.fix?.inThread,
+  });
   return (
     <>
       {back ? createPortal(<TopicBack />, back) : null}
       {bar ? createPortal(<ChangeBar v={v} menuKey={menuKey} detailsId={id && body.changeId ? id : null} titleSpec={card.title} shortcut={shortcut} />, bar) : null}
       {rail ? createPortal(<ThreadRail steps={railSteps} onOpen={openRail} current={openNow} />, rail) : null}
-      {statusHost ? createPortal(<StatusCard view={status} buttons={buttons} />, statusHost) : null}
+      {statusHost ? createPortal(<StatusCard view={status} buttons={buttons} places={places} />, statusHost) : null}
       {images.viewer}
       <ThreadCardContext.Provider value={cardContext}>
-      <article className="messages-message dev-request-root dev-change-root dev-thread-card" data-change-root={id ?? ''} data-thread-card="change">
-        <PersonAvatar name={v.author} size={36} aria-hidden="true" />
-        <div className="min-w-0 flex-1" {...images.scope}>
-          <ThreadKicker kind="change" number={v.number} category={v.category} />
-          <div className="messages-message-head">
-            <span className="messages-message-author">{v.author}</span>
-            {v.time ? <time dateTime={v.at || undefined} title={v.timeTitle}>{v.time}</time> : null}
-            {v.via ? <span className="dev-change-via">{`· ${v.via}`}</span> : null}
-          </div>
-          <h1 className="dev-request-title" data-change-title={id ?? ''}>
-            <TitleContent t={card.title} />
-          </h1>
-          <ChangeDiagram value={body.diagram} />
-          <RequestWords html={body.summaryHtml || ''} />
-          {body.summaryBy ? <WordsBy who={body.summaryBy} name={v.author || null} /> : null}
-          {body.summaryMore ? <SummaryMore m={body.summaryMore} /> : null}
-          {v.upstream ? <UpstreamCard u={v.upstream} /> : null}
-          {body.descriptionFold && body.proposalBody
-            ? <ProposalBody b={body.proposalBody} named="description" part="description" />
-            : null}
-          {body.summaryStale && body.summaryHtml
-            ? <p className="dev-change-stale" role="note">{t('project:topic.change.summaryStale')}</p>
-            : null}
-          {body.includedIn ? <IncludedIn r={body.includedIn} /> : null}
-          {id && (issues.length || body.canEditIssues || thanks) ? (
-            <IssueAssociations
-              proposalId={id}
-              issues={issues}
-              issueOptions={body.issueOptions || []}
-              linkedIssues={linkedIssues}
-              editable={body.canEditIssues === true}
-              onSaved={onIssuesSaved}
-              thread={{ thanks }}
-            />
-          ) : null}
-          {/* #6019: the requests, other changes and votes in its thread. */}
-          {id ? <ThreadItems slug={slug} number={threadNumber} asChange={threadAsChange} here={{ type: 'change', id }} menuKey={menuKey || null} /> : null}
-          {body.note ? <p className="dev-change-stale">{body.note}</p> : null}
-          {v.codeMissing ? <CodeMissingNotice /> : null}
-          {v.waitsFor || v.baseNotMain ? <StackNotice v={v} /> : null}
-          <ChangeGates ref={pair} id={id} card={card} v={v} />
-          {v.upstream ? <UpstreamDecline u={v.upstream} id={id} /> : null}
-          {v.shots ? <ShotsCard s={v.shots} single status={v.status?.key || null} /> : null}
-          {/* The card look: with nothing to picture it says so; then the foot,
-              which says where it stands once. Votes and Testing above are the
-              content of the layer their steps open, kept in the page. */}
-          {!v.shots ? <NoPicture none={!!v.shotsNone} phase={phaseOf(v)} stopped={fixStanding(v.testing) === 'stopped'} diagram={body.diagram} diagramLed={!!readDiagram(body.diagram)} /> : null}
-          {/* The private suggestion rides at the foot's end, inside its band. */}
-          <ChangeFoot id={id} card={card} v={v} page={page} tail={workWithBot} />
+      <ThreadRootPost className="dev-change-root dev-thread-card" attrs={{ 'data-change-root': id ?? '', 'data-thread-card': 'change' }} author={v.author} bodyProps={images.scope}>
+        <ThreadKicker kind="change" number={v.number} category={v.category} />
+        <div className="messages-message-head">
+          <span className="messages-message-author">{v.author}</span>
+          {v.time ? <time dateTime={v.at || undefined} title={v.timeTitle}>{v.time}</time> : null}
+          {v.via ? <span className="dev-change-via">{`· ${v.via}`}</span> : null}
         </div>
-      </article>
+        <h1 className="dev-request-title" data-change-title={id ?? ''}>
+          <TitleContent t={card.title} />
+        </h1>
+        <ChangeDiagram value={body.diagram} />
+        <RequestWords html={body.summaryHtml || ''} />
+        {body.summaryBy ? <WordsBy who={body.summaryBy} name={v.author || null} /> : null}
+        {body.summaryMore ? <SummaryMore m={body.summaryMore} /> : null}
+        {v.upstream ? <UpstreamCard u={v.upstream} /> : null}
+        {body.descriptionFold && body.proposalBody
+          ? <ProposalBody b={body.proposalBody} named="description" part="description" />
+          : null}
+        {body.summaryStale && body.summaryHtml
+          ? <p className="dev-change-stale" role="note">{t('project:topic.change.summaryStale')}</p>
+          : null}
+        {body.includedIn ? <IncludedIn r={body.includedIn} /> : null}
+        {id && (issues.length || body.canEditIssues || thanks) ? (
+          <IssueAssociations
+            proposalId={id}
+            issues={issues}
+            issueOptions={body.issueOptions || []}
+            linkedIssues={linkedIssues}
+            editable={body.canEditIssues === true}
+            onSaved={onIssuesSaved}
+            thread={{ thanks }}
+          />
+        ) : null}
+        {/* #6019: the requests, other changes and votes in its thread. */}
+        {id ? <ThreadItems slug={slug} number={threadNumber} asChange={threadAsChange} here={{ type: 'change', id }} menuKey={menuKey || null} /> : null}
+        {body.note ? <p className="dev-change-stale">{body.note}</p> : null}
+        {v.codeMissing ? <CodeMissingNotice /> : null}
+        {v.waitsFor || v.baseNotMain ? <StackNotice v={v} /> : null}
+        <ChangeGates ref={pair} id={id} card={card} v={v} />
+        {v.upstream ? <UpstreamDecline u={v.upstream} id={id} /> : null}
+        {v.shots ? <ShotsCard s={v.shots} single status={v.status?.key || null} /> : null}
+        {/* The card look: with nothing to picture it says so. Votes and
+            Testing above are the content of the layer their steps open,
+            kept in the page. Where it stands, and the vote, are the status
+            card's over the reply box (10 Dec 2026: the vote panel that
+            said it again here is gone). */}
+        {!v.shots ? <NoPicture none={!!v.shotsNone} phase={phaseOf(v)} stopped={fixStanding(v.testing) === 'stopped'} diagram={body.diagram} diagramLed={!!readDiagram(body.diagram)} /> : null}
+        {/* 11 Dec 2026: the card's vote again, where the vote panel stood,
+            while the card is out of view at the thread's top; always while
+            the state expects something of the viewer, or their vote is cast:
+            then it is the description card's action row (./action-places.ts). */}
+        <StatusVoteRow view={status} buttons={buttons} places={places} />
+      </ThreadRootPost>
       </ThreadCardContext.Provider>
     </>
   );

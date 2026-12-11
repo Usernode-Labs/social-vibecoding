@@ -144,33 +144,93 @@ async function computeStandings(pool, { seasonId = null } = {}) {
 //     computes walking the list: only a normal user bumps the counter.
 //     `exclude_podium` NULL counts as a normal user, as `!!` does there.
 //   - total_participants = every ranked row, as `standings.length` was.
+//   - next_rank / points_to_next (#6964) = the place to catch: the nearest
+//     row ahead with STRICTLY more points that holds a place of its own. A
+//     podium-excluded user holds none (it shares the next normal user's
+//     number, which can be the caller's own), and a row level on points is
+//     not ahead by any, so neither is ever the answer. Both are NULL for
+//     whoever is first. `ranked` is read twice, so it is computed once.
+//   - previous_rank (#6964) = the caller's rank at the PREVIOUS HISTORY
+//     POINT of the scope, by the same aggregate and the same rank rule.
+//     The builder writes one shared snapshot_at per run and rewrites the
+//     newest in place between runs, so the scope's newest snapshot_at is
+//     "now" and the newest one below it (`cut.at`) is the point before.
+//     The standings as of that point are each (user, event)'s latest
+//     snapshot at or before it: an event nobody rebuilt since (one that
+//     ended) gives the same row to both sides, so it moves nobody. NULL
+//     when the scope has a single point, or the caller had no row then.
+//     Cost: `newest` and `cut` are one index probe per event in scope
+//     (idx_leaderboard_snapshots_season_event_snapshot); the previous
+//     snapshot is picked in the scan `latest_at` already makes, both
+//     totals come out of the one join back (every group has its latest
+//     row, so the user set is unchanged; previous_points is NULL for a
+//     user with no row then), and the previous ranks are one more window
+//     of the same size as the current one. Still one query.
 // tests/topochain-own-standing.test.js pins it against computeStandings().
 const OWN_STANDING_SQL = `
-  WITH latest_at AS (
-    SELECT ls.season_event_id, ls.user_id, MAX(ls.snapshot_at) AS snapshot_at
+  WITH newest AS (
+    SELECT MAX(p.snapshot_at) AS at
+      FROM season_events se
+     CROSS JOIN LATERAL (
+           SELECT ls.snapshot_at FROM leaderboard_snapshots ls
+            WHERE ls.season_event_id = se.id
+            ORDER BY ls.snapshot_at DESC LIMIT 1
+         ) p
+     WHERE se.internal = FALSE
+       AND ($1::bigint IS NULL OR se.season_id = $1)
+  ),
+  cut AS (
+    SELECT MAX(p.snapshot_at) AS at
+      FROM season_events se
+     CROSS JOIN newest n
+     CROSS JOIN LATERAL (
+           SELECT ls.snapshot_at FROM leaderboard_snapshots ls
+            WHERE ls.season_event_id = se.id AND ls.snapshot_at < n.at
+            ORDER BY ls.snapshot_at DESC LIMIT 1
+         ) p
+     WHERE se.internal = FALSE
+       AND ($1::bigint IS NULL OR se.season_id = $1)
+  ),
+  latest_at AS (
+    SELECT ls.season_event_id, ls.user_id, MAX(ls.snapshot_at) AS snapshot_at,
+           MAX(ls.snapshot_at) FILTER (WHERE ls.snapshot_at <= c.at) AS previous_at
       FROM leaderboard_snapshots ls
       JOIN season_events se ON se.id = ls.season_event_id
+     CROSS JOIN cut c
      WHERE se.internal = FALSE
        AND ($1::bigint IS NULL OR se.season_id = $1)
      GROUP BY ls.season_event_id, ls.user_id
   ),
   totals AS (
     SELECT ls.user_id,
-           SUM(ls.total_points)                AS total_points,
-           SUM(ls.extra_points)                AS extra_points,
+           SUM(ls.total_points) FILTER (WHERE ls.snapshot_at = la.snapshot_at) AS total_points,
+           SUM(ls.extra_points) FILTER (WHERE ls.snapshot_at = la.snapshot_at) AS extra_points,
            COUNT(DISTINCT ls.season_event_id)  AS events_participated,
-           SUM(ls.event_total_produced_blocks) AS total_produced_blocks
+           SUM(ls.event_total_produced_blocks)
+             FILTER (WHERE ls.snapshot_at = la.snapshot_at) AS total_produced_blocks,
+           SUM(ls.total_points) FILTER (WHERE ls.snapshot_at = la.previous_at) AS previous_points
       FROM latest_at la
       JOIN leaderboard_snapshots ls
         ON ls.season_event_id = la.season_event_id
        AND ls.user_id = la.user_id
-       AND ls.snapshot_at = la.snapshot_at
+       AND (ls.snapshot_at = la.snapshot_at OR ls.snapshot_at = la.previous_at)
      GROUP BY ls.user_id
+  ),
+  previous_ranked AS (
+    SELECT t.user_id,
+           1 + COALESCE(SUM(CASE WHEN u.exclude_podium THEN 0 ELSE 1 END) OVER (
+                 ORDER BY t.previous_points DESC, t.user_id ASC
+                 ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
+               ), 0) AS rank
+      FROM totals t
+      JOIN users u ON u.id = t.user_id
+     WHERE t.previous_points IS NOT NULL
   ),
   ranked AS (
     SELECT t.user_id, t.total_points, t.extra_points, t.events_participated,
            t.total_produced_blocks,
            COUNT(*) OVER () AS total_participants,
+           COALESCE(u.exclude_podium, FALSE) AS is_non_podium,
            1 + COALESCE(SUM(CASE WHEN u.exclude_podium THEN 0 ELSE 1 END) OVER (
                  ORDER BY t.total_points DESC, t.user_id ASC
                  ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
@@ -178,10 +238,22 @@ const OWN_STANDING_SQL = `
       FROM totals t
       JOIN users u ON u.id = t.user_id
   )
-  SELECT user_id, total_points, extra_points, events_participated,
-         total_produced_blocks, total_participants, rank
-    FROM ranked
-   WHERE user_id = $2
+  SELECT r.user_id, r.total_points, r.extra_points, r.events_participated,
+         r.total_produced_blocks, r.total_participants, r.rank,
+         nxt.rank AS next_rank,
+         nxt.total_points - r.total_points AS points_to_next,
+         pr.rank AS previous_rank
+    FROM ranked r
+    LEFT JOIN previous_ranked pr ON pr.user_id = r.user_id
+    LEFT JOIN LATERAL (
+           SELECT a.rank, a.total_points
+             FROM ranked a
+            WHERE a.total_points > r.total_points
+              AND NOT a.is_non_podium
+            ORDER BY a.total_points ASC, a.user_id DESC
+            LIMIT 1
+         ) nxt ON TRUE
+   WHERE r.user_id = $2
 `;
 
 // Participant count when the user has no row of their own (so the query
@@ -197,7 +269,11 @@ const PARTICIPANT_COUNT_SQL = `
 
 // computeOwnStanding(pool, { seasonId, userId })
 //   -> { own: <row as computeStandings would have found it> | null,
-//        totalParticipants: <what standings.length was> }
+//        totalParticipants: <what standings.length was>,
+//        next: { rank, points } | null — the place to catch and how many
+//              points away it is; null for the first place and for no row,
+//        previousRank: <the rank at the scope's previous history point> |
+//              null — no earlier point, or no row of the caller's then }
 async function computeOwnStanding(pool, { seasonId = null, userId } = {}) {
   const { rows } = await pool.query(OWN_STANDING_SQL, [seasonId, userId]);
   const r = rows[0];
@@ -212,10 +288,33 @@ async function computeOwnStanding(pool, { seasonId = null, userId } = {}) {
         total_produced_blocks: Number(r.total_produced_blocks) || 0,
       },
       totalParticipants: Number(r.total_participants) || 0,
+      next: nextPlace(r),
+      previousRank: previousRank(r),
     };
   }
   const { rows: countRows } = await pool.query(PARTICIPANT_COUNT_SQL, [seasonId]);
-  return { own: null, totalParticipants: Number(countRows[0] && countRows[0].total_participants) || 0 };
+  return {
+    own: null,
+    totalParticipants: Number(countRows[0] && countRows[0].total_participants) || 0,
+    next: null,
+    previousRank: null,
+  };
+}
+
+function previousRank(r) {
+  if (r.previous_rank == null) return null;
+  const rank = Number(r.previous_rank);
+  return Number.isInteger(rank) && rank >= 1 ? rank : null;
+}
+
+// The place ahead and the points to it, or null: nobody ahead, or a row
+// that carries neither number.
+function nextPlace(r) {
+  const rank = Number(r.next_rank);
+  const points = num(r.points_to_next);
+  if (r.next_rank == null || !Number.isInteger(rank) || rank < 1) return null;
+  if (points == null || !(points > 0)) return null;
+  return { rank, points };
 }
 
 module.exports = {

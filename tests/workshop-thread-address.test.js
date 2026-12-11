@@ -373,3 +373,52 @@ test('closing a side item asks for the column\'s remembered thread root', () => 
   assert.match(workshop, /const chatRoot = useWorkshopChatRoot\(v\.slug \|\| ''\)/, 'the root is the one the column reported');
   assert.match(read('frontend/src/features/dev-board/workshop/thread-address.ts'), /export function noteWorkshopChatRoot\(/, 'and it is kept by the address module');
 });
+
+// ── 7. A column's thread belongs to the project it was opened for (#7651) ──
+
+test('each thread records the project it was opened for, per page and root', () => {
+  helpers.clearChatProjects();
+  helpers.noteChatProject('workshop', 41, 'garden');
+  helpers.noteChatProject('ai', 41, 'books');
+  assert.equal(helpers.chatProjectOf('workshop', 41), 'garden');
+  assert.equal(helpers.chatProjectOf('ai', 41), 'books', 'the two pages keep their own records');
+  assert.equal(helpers.chatProjectOf('workshop', 42), null, 'another root was never recorded');
+  assert.equal(helpers.chatProjectOf('workshop', 0), null, 'a bad root is refused');
+  assert.equal(helpers.chatProjectOf('', 41), null, 'a bad page is refused');
+  helpers.noteChatProject('workshop', 43, null);
+  helpers.noteChatProject('workshop', 43, '');
+  helpers.noteChatProject('workshop', 0, 'garden');
+  assert.equal(helpers.chatProjectOf('workshop', 43), null, 'a null project is ignored');
+  assert.equal(helpers.chatProjectOf('workshop', 0), null, 'and a bad root too');
+  // The project record is what notices the move: clearing the remembered roots
+  // on every slug change must not take it with them.
+  helpers.clearWorkshopChatRoots();
+  assert.equal(helpers.chatProjectOf('workshop', 41), 'garden', 'it survives clearWorkshopChatRoots');
+  helpers.clearChatProjects();
+  assert.equal(helpers.chatProjectOf('workshop', 41), null, 'the test seam forgets every one');
+});
+
+test('a thread is from elsewhere only when another project owns it and nobody asked for it here', () => {
+  const { threadFromElsewhere } = loadTsx(BESIDE);
+  assert.equal(threadFromElsewhere('garden', 'books', false), true, 'another project\'s thread');
+  assert.equal(threadFromElsewhere('garden', 'garden', false), false, 'the same project');
+  assert.equal(threadFromElsewhere(null, 'books', false), false, 'a thread never recorded (a new chat\'s first message)');
+  assert.equal(threadFromElsewhere('garden', null, false), false, 'a column for no single project (Any project)');
+  assert.equal(threadFromElsewhere('garden', 'books', true), false, 'a row or link asked for it here');
+});
+
+test('another project\'s thread is never followed, and the Workshop closes it on a real move', () => {
+  const beside = read(BESIDE);
+  assert.match(beside, /export function threadFromElsewhere\(/, 'the rule is a pure export');
+  assert.match(beside, /chatProjectOf\(host, rootId as number\), project, askedHere\)/, 'the open thread\'s recorded project is checked');
+  const address = beside.slice(beside.indexOf('const hadOpenThread'), beside.indexOf('Leaving the column'));
+  assert.match(address, /if \(foreign\) return;/, 'the address effect skips while another project\'s thread is open');
+  assert.match(beside, /noteChatProject\(host, rootId, project\)/, 'a thread opened here is recorded for this project');
+  assert.match(beside, /const askedHere = threadOpen && rootId != null && \(rootId === asked\.current \|\| rootId === arrived\)/,
+    'a consumed ask does not count forever: All workshop threads keeps its `at`');
+  const workshop = read('frontend/src/features/dev-board/workshop/workshop.tsx');
+  assert.match(workshop, /if \(was === undefined \|\| was === \(v\.slug \?\? null\)\) return;/, 'only a real project change closes it');
+  assert.match(workshop, /route\.host === WORKSHOP_CHAT_HOST && route\.threadRootId\) closeThread\(\)/, 'the Workshop\'s own thread is closed');
+  assert.match(workshop, /newThreadIn\(\)[\s\S]{0,80}closeNewThread\(\)/, 'and its unsent new chat');
+  assert.match(workshop, /<BesideChat botId=\{botId\} failed=\{botFailed\} onRetry=\{retryBot\} slug=\{slug\} project=\{slug\}/, 'the Workshop passes the project explicitly');
+});

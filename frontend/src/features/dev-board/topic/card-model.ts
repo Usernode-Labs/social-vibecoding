@@ -9,7 +9,7 @@
  * press away, in the layer a step of the timeline opens.
  */
 
-import { lineWords, stageWords, type Phrase, type Standing, type WorkState } from '../../../lib/work-state';
+import { lineWords, stageWords, waitsForChoices, type Phrase, type Standing, type WorkState } from '../../../lib/work-state';
 import { FAILING_LINES, lookOf, type KnownWhy, type Stage } from '../../../lib/work-stages';
 
 export type FootTone = 'bad' | 'ok' | 'muted' | null;
@@ -147,6 +147,30 @@ export function changeFoot(input: ChangeFootInput): ChangeFoot {
 
 /** The phases a change's own status settles: merged, merging, a stalled release, closed. */
 export const SETTLED_PHASES: ReadonlySet<ChangePhase> = new Set<ChangePhase>(['live', 'closed', 'going', 'stuck']);
+
+/**
+ * 11 Dec 2026 (a head that said "Up for a vote" over a timeline that said
+ * Approved): the phases in which a change's vote is over: its yes votes are
+ * in, or it is merging, live or stalled on its way out.
+ */
+export const PAST_THE_VOTE: ReadonlySet<ChangePhase> = new Set<ChangePhase>(['approved', 'going', 'live', 'stuck']);
+
+/**
+ * Pure: whether a stored row that says only "Up for a vote" gives way to
+ * the change's live phase, because that phase says the vote is over.
+ *
+ * The stored row and the change's gates reach a page by different reads,
+ * and the row is the slower: a request's row is read with the request, and
+ * is not read again when a yes lands on its change. The timeline's last
+ * step already let the live phase speak over such a row (rail-model.ts
+ * withStoredNow), so it said "Approved" while the head's chip and the status
+ * card still said "Up for a vote". All three read this rule now. The server
+ * stores the same thing once it reads the row again (services/work-state.js
+ * promotedChange: votes in is going live, never up for a vote).
+ */
+export function pastTheVote(row: { stage?: string | null } | null | undefined, phase: ChangePhase | null | undefined): phase is ChangePhase {
+  return !!row && row.stage === 'up_for_vote' && !!phase && PAST_THE_VOTE.has(phase);
+}
 
 /**
  * #6821: the foot worded from the stored work state instead of the live
@@ -340,6 +364,9 @@ export const WHY_NOTES: Readonly<Record<KnownWhy, string | null>> = Object.freez
 export function stageNote(standing: WorkState): Phrase | null {
   const stage = standing.stage;
   if (!Object.prototype.hasOwnProperty.call(STAGE_NOTES, stage)) return null;
+  // 10 Dec 2026: a plan its requester said Build it to already waits for the
+  // answers to its choices: the question's note, never "The plan is ready".
+  if (waitsForChoices(standing)) return { id: WHY_NOTES.question as string };
   if (stage === 'waiting_for_you' && standing.why && Object.prototype.hasOwnProperty.call(WHY_NOTES, standing.why)) {
     const id = WHY_NOTES[standing.why as KnownWhy];
     if (id) return { id };

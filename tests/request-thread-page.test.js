@@ -212,7 +212,7 @@ test('voted in and closed say so in the status card and the pill, never in a bol
 test('#6680: a request filed from a private thread links its owner back to it', () => {
   const html = renderComponent(HEAD, 'RequestHead', { r: { ...requestView(), fromThread: { rootId: 17372 } } });
   assert.match(html, /<p class="mt-1 text-\[13px\][^"]*" data-request-from-thread="17372">/);
-  assert.match(html, /href="#homeroom-bot\/thread\/17372"/);
+  assert.match(html, /href="#workshop\/thread\/17372"/);
   assert.match(html, />Open the thread it came from</);
   // Right after the request's words, before where it stands.
   assert.match(html, /data-request-words="">[\s\S]*?data-request-from-thread="17372"[\s\S]*?data-thread-foot=/);
@@ -227,7 +227,7 @@ test('#6680: a request filed from a private thread links its owner back to it', 
 // sees the plan's own screens.
 test('artifacts: a plan made from its owner\'s design opens that design, at the version the plan shows, for its owner', () => {
   const html = renderComponent(HEAD, 'RequestHead', { r: { ...requestView(), fromThread: { rootId: 17372, designVersion: 3 } } });
-  assert.match(html, /href="#homeroom-bot\/thread\/17372\/design\/3" data-request-design-door="3">Open the artifact, version 3<\/a>/);
+  assert.match(html, /href="#workshop\/thread\/17372\/design\/3" data-request-design-door="3">Open the artifact, version 3<\/a>/);
   assert.match(html, /data-request-from-thread="17372">[\s\S]*?data-request-design-door="3"/, 'beside the link back to its thread');
   assert.doesNotMatch(renderComponent(HEAD, 'RequestHead', { r: { ...requestView(), fromThread: { rootId: 17372 } } }), /data-request-design-door/,
     'a thread that filed no plan from a design opens no design');
@@ -917,7 +917,7 @@ test('the request bar publishes the page\'s pill and its ⋯ key for the column 
   // the rows beside the bot page, and this is what tells it which.
   assert.match(src, /const menuKey = r\.menuKey \|\| threadMenu \? requestMenuKey\(r\.menuKey, r\.number\) : null;/);
   assert.match(src, /usePanelHead\(\{ kind: 'request', pill, menuKey, title: closing \? shown : null \}\);/);
-  assert.match(src, /data-card-menu=\{menuKey\}/, 'the page\'s ⋯ carries the same key it publishes');
+  assert.match(src, /<CardMenuButton menuKey=\{menuKey\} label=\{t\('project:topic\.request\.bar\.more'\)\} \/>/, 'the page\'s ⋯ carries the same key it publishes');
   const store = fs.readFileSync(path.join(__dirname, '..', 'frontend/src/features/side-panel/head-store.ts'), 'utf8');
   assert.match(store, /if \(!isEmbeddedPanel\(\)\) return undefined;/,
     'and nothing is published where the page keeps its own bar');

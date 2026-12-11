@@ -193,6 +193,7 @@ export function Card({ app, eager, featured = false, lead = false }: {
       <CommunityCardContent
         community={communityFromDirectory(app)}
         eager={eager}
+        liveDot={featured}
         pictureAttrs={{ 'data-guest-card-cover': '' }}
         aboutAttrs={{ 'data-guest-card-about': '' }}
         picture={(shown) => (

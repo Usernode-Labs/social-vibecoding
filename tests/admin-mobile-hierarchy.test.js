@@ -35,8 +35,11 @@ const consoleJs = fs.readFileSync(path.join(root, 'frontend/src/features/admin/a
 const islandTsx = fs.readFileSync(path.join(root, 'frontend/src/features/admin/index.tsx'), 'utf8');
 
 test('one breakpoint constant, read through matchMedia, in step with the md: classes', () => {
-  assert.match(consoleJs, /DESKTOP_MEDIA: '\(min-width: 768px\)'/,
-    'the sidebar breakpoint is declared once, as 768px (Tailwind md)');
+  assert.match(consoleJs, /DESKTOP_MEDIA: DESKTOP_QUERY,/,
+    'the sidebar breakpoint is the shell\'s desktop width (frontend/src/lib/layout.ts)');
+  assert.match(consoleJs, /import \{ DESKTOP_QUERY \} from '\.\.\/\.\.\/lib\/layout';/);
+  assert.match(fs.readFileSync(path.join(root, 'frontend/src/lib/layout.ts'), 'utf8'), /export const DESKTOP_QUERY = '\(min-width: 768px\)';/,
+    'which is 768px (Tailwind md)');
   const isMobile = consoleJs.slice(consoleJs.indexOf('  _isMobile()'));
   assert.match(isMobile.slice(0, 300), /matchMedia\(AdminConsole\.DESKTOP_MEDIA\)/,
     '_isMobile reads the constant, never a hardcoded width');

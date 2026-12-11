@@ -321,7 +321,12 @@ const AppView = {
   // side-by-side. Must stay in step with the two kanban media queries in
   // app.css (`max-width: 639px` for the tab strip, `min-width: 640px`
   // for the multi-column band) and with `sm:hidden` on #dev-kanban-tabs.
-  KANBAN_MULTICOL_MEDIA: '(min-width: 640px)',
+  // lib/layout.ts, published as window.PlatformLayout once the bundle runs; the
+  // copy is for a page without it (tests/layout-widths.test.js holds the two).
+  get KANBAN_MULTICOL_MEDIA() {
+    const layout = typeof window !== 'undefined' && window.PlatformLayout;
+    return (layout && layout.FROM_NARROW_QUERY) || '(min-width: 640px)';
+  },
   // The unset default is the Workshop on EVERY width — and with the Board
   // mode retired this is the only resolution left to reach. It used to be the
   // kanban above 640px and the feed below, which made the lander depend on
@@ -4339,7 +4344,7 @@ const AppView = {
     const messages = window.UsernodeReact && window.UsernodeReact.messages;
     if (slug && messages && typeof messages.openBotFirstVersion === 'function') messages.openBotFirstVersion(slug);
     else if (messages && typeof messages.open === 'function') messages.open(id);
-    else location.hash = '#homeroom-bot';
+    else location.hash = '#workshop';
   },
 
   _stopFirstVersionWatch() {
@@ -5924,11 +5929,11 @@ const AppView = {
     // which replaces the top's entry with it and drops this frame with the
     // panel. Nothing here moves or reveals a screen.
     if (typeof App !== 'undefined' && App.embeddedPanel) {
-      window.UsernodeReact?.sidePanelEmbed?.handTop?.('homeroom-bot/thread/' + root);
+      window.UsernodeReact?.sidePanelEmbed?.handTop?.('workshop/thread/' + root);
       return true;
     }
     try {
-      history.replaceState(null, '', `#homeroom-bot/thread/${root}`);
+      history.replaceState(null, '', `#workshop/thread/${root}`);
     } catch (err) { /* opaque origin: the page still opens below */ }
     if (typeof App !== 'undefined' && App.navigateToAi) App.navigateToAi();
     window.UsernodeReact?.ai?.openAt?.({ threadRootId: root, focusMessageId: null });
@@ -7087,6 +7092,23 @@ const AppView = {
     closed: 'core:work.stage.closed',
   },
 
+  // 10 Dec 2026: the words a wait for an answer is said with, its
+  // requester's and anyone else's (the table's `question` why; lib/
+  // work-stages.ts QUESTION_WORDS). The server says a plan its requester
+  // said Build it to, which waits only for the answers to its choices, with
+  // them too (work-state.js stagePhrase): _waitsFor.
+  STANDING_ANSWER_IDS: ['core:work.why.question', 'core:work.whyOthers.question'],
+
+  // What a request waiting for its requester waits for, as the Workshop's
+  // list files it: its why, except that a plan whose choices are all it
+  // waits for asks an answer, not the plan's OK (lib/work-state.ts
+  // waitsForChoices reads the same words).
+  _waitsFor(s) {
+    if (!s || s.why !== 'plan' || !s.words || typeof s.words !== 'object') return (s && s.why) || null;
+    const said = [s.words.stage, s.words.stageOthers].map((p) => (p && typeof p.id === 'string' ? p.id : ''));
+    return said.some((id) => AppView.STANDING_ANSWER_IDS.includes(id)) ? 'question' : 'plan';
+  },
+
   // The standing's own words, as this viewer reads them: the requester's
   // (`mine`, and a row that does not say), or anyone else's. The same phrase
   // ids lib/work-state.ts stageWords and lineWords hand every React screen.
@@ -8015,6 +8037,8 @@ const AppView = {
       }
       if (g.key === 'checks') {
         if (item.check_state === 'pending' && item.check_phase === 'deferred') return PlatformI18n.t('changes:page.draft.line.checksAfterSync');
+        // #7683: a paused change whose latest version has not been built.
+        if (item.status === 'paused' && item.unbuilt_version) return PlatformI18n.t('changes:page.draft.line.checksNotBuilt');
         if (g.state === 'pending' && !item.check_state) return PlatformI18n.t('changes:page.draft.line.checksNotRun');
         return AppView._checksLine(g, item, false);
       }
@@ -8525,6 +8549,16 @@ const AppView = {
       // (src/services/work-state.js). The foot words its headline and line
       // from it, so this page and the Homeroom bot tab cannot disagree.
       work: item && item.work && typeof item.work === 'object' ? item.work : null,
+      // 10 Dec 2026: the viewer owns the change's session, so the status
+      // card may offer Stop for a turn running on it (POST
+      // /api/sessions/:id/stop answers for its owner).
+      mine: !!(typeof App !== 'undefined' && App.user && item && Number(item.user_id) === Number(App.user.id)),
+      // The status card's Ask for changes opens the same private chat with
+      // Homeroom bot as the ⋯ row of that name (askBotForChanges), so it
+      // shows under the same test: a change the bot built, for a viewer who
+      // may act. The card is handed the title that row passes.
+      askBot: kind === 'proposal' && AppView._botBuilt(item) && !AppView.readOnly,
+      askBotTitle: AppView._changeTitle(item) || null,
       // #7117 discussion: an update after the first is an event on the
       // timeline, as the Discussion line it wrote is (src/routes/votes.js).
       updates: item && Array.isArray(item.updates) ? item.updates : [],
@@ -9031,6 +9065,9 @@ const AppView = {
       facts.push({
         key: 'tally',
         text: parts.reduce((first, second) => PlatformI18n.t('changes:facts.pair', { first, second })),
+        // 11 Dec 2026: the count itself, for the vote at the foot of the
+        // description card (topic/status-card-model.ts voteRow).
+        ...(waiting ? { waiting } : {}),
       });
     }
     // A change has no fixed deadline, only these two clocks (statusPillState).
@@ -10114,6 +10151,7 @@ const AppView = {
     'notify',     // a thread's Notify me, and Unmute
     'mute',       // a thread's Mute
     'move',       // a thread's merge, split or break up
+    'report',     // a request or a change, to the moderators
     // Nothing should reach this, but a descriptor added later without an
     // icon must still line up with its neighbours rather than losing the
     // leading column and shifting its own label left.
@@ -13672,6 +13710,24 @@ const AppView = {
     const m = /!\[[^\]]*\]\((?:https?:\/\/[^/\s)]+)?\/issue-images\/(\d{1,12})(?=[#?)\s])/.exec(body);
     return m ? `/issue-images/${m[1]}` : null;
   },
+  /**
+   * 11 Dec 2026: when anything last happened on a Workshop item, epoch ms (0
+   * when nothing can be read): the same reading the board's columns order by
+   * (`_kanbanView`'s issueT, prT and govT), for the List's brief.
+   */
+  _workshopActiveAt(kind, item) {
+    const it = item || {};
+    const ts = (v) => {
+      const t = Date.parse(v || '');
+      return Number.isFinite(t) ? t : 0;
+    };
+    if (kind === 'issue') return Math.max(ts(it.updatedAt || it.updated_at), ts(it.lastMessageAt || it.last_message_at), ts(it.createdAt || it.created_at));
+    if (kind === 'proposal') return Math.max(ts(it.promoted_at || it.created_at), ts(it.last_message_at), ts(it.last_activity_at));
+    if (kind === 'gov') return Math.max(ts(it.created_at), ts(it.last_message_at));
+    if (kind === 'merged') return Math.max(ts(it.merged_at || it.closed_at || it.created_at), ts(it.last_message_at));
+    return Math.max(ts(it.last_activity_at), ts(it.shared_at), ts(it.created_at));
+  },
+
   _workshopBrief(kind, item, card) {
     const it = item || {};
     const meId = App.user && App.user.id;
@@ -13761,7 +13817,15 @@ const AppView = {
       requested: kind === 'proposal' && it.requested_by_me === true && !mineBy,
       category: '',
       replies: 0, linked: [], closed: [], stage: 'worked', at: 0, ago: agoOf(it.created_at), tags, vote: null,
+      // 11 Dec 2026: the moment `ago` says, which the List's Needs you sorts
+      // on (frontend/src/features/dev-board/list/board-list.tsx shownAt).
+      agoAt: ts(it.created_at),
       pic: AppView._briefPicture(kind, it),
+      // 11 Dec 2026: when anything last happened on it (its last message, a
+      // request's own update), as the board orders its columns by: the List's
+      // Show more folds early at what is seen and quiet for a week
+      // (frontend/src/features/dev-board/list/task-model.ts settledRow).
+      active: AppView._workshopActiveAt(kind, it),
     };
     if (kind === 'issue') {
       const ws = AppView._issueWorkState(it);
@@ -13813,7 +13877,7 @@ const AppView = {
       // up. No who, so the tag takes the list's unknown-author words
       // ("Waiting on someone"). Its author line still names the bot (`who`).
       const waits = st && (st.stage === 'waiting_for_you' || st.stage === 'stopped')
-        ? { why: st.stage === 'stopped' ? 'stopped' : (st.why || null), who: isBot ? '' : String(it.created_by_username || it.user || '') }
+        ? { why: st.stage === 'stopped' ? 'stopped' : AppView._waitsFor(st), who: isBot ? '' : String(it.created_by_username || it.user || '') }
         : null;
       // 1 Dec 2026 (one task list): claimed or being made by the viewer, as
       // well as filed by them, is theirs: the List's Needs you takes it when
@@ -13843,6 +13907,7 @@ const AppView = {
         // standing is already worked out above for `waits`.
         ...(ws && ws.key === 'bot' && AppView._idleWork(standing) ? { idle: true } : {}),
         at: ts(it.createdAt || it.created_at), ago: agoOf(it.createdAt || it.created_at),
+        agoAt: ts(it.createdAt || it.created_at),
       };
     }
     if (kind === 'merged') {
@@ -13859,6 +13924,7 @@ const AppView = {
         closed: nums(it.linked_issues), replies: Number(it.chat_count) || 0, stage: 'live',
         at: ts(it.merged_at || it.closed_at || it.created_at),
         ago: agoOf(closeRow ? ((it.payload && it.payload.appliedAt) || it.created_at) : it.created_at),
+        agoAt: ts(closeRow ? ((it.payload && it.payload.appliedAt) || it.created_at) : it.created_at),
       };
     }
     if (kind === 'gov') {
@@ -13918,16 +13984,26 @@ const AppView = {
     // #4486: your session nobody else can see says so, with a lock, where
     // the board's "Yours · not shared" divider said it for the whole group.
     if (kind === 'my-session' && !it.shared_at) tags.push(AppView._onlyYouTag());
-    tags.push({
-      label: busy ? PlatformI18n.t('changes:workshop.row.tag.changeBeingWorkedOn') : PlatformI18n.t('changes:workshop.row.tag.changeStarted'),
-      tone: busy ? 'run' : 'plain',
-    });
+    // #7683: a version of your own change an update landed without building
+    // is the row's tag, until it is built.
+    const unbuilt = !!it.unbuilt_version && !!(App.user && Number(it.user_id) === Number(App.user.id));
+    if (unbuilt) tags.push({ label: PlatformI18n.t('project:boardList.notBuilt'), tone: 'plain' });
+    else {
+      tags.push({
+        label: busy ? PlatformI18n.t('changes:workshop.row.tag.changeBeingWorkedOn') : PlatformI18n.t('changes:workshop.row.tag.changeStarted'),
+        tone: busy ? 'run' : 'plain',
+      });
+    }
     if (it.pr_number) checkTags(it);
     if (preview) tags.push({ label: PlatformI18n.t('changes:workshop.row.tag.previewReady'), short: PlatformI18n.t('changes:workshop.row.tag.previewReadyShort'), tone: 'plain', glyph: 'eye' });
     // 1 Dec 2026 (one task list): a session nobody has touched for a week is
     // Not moving on the List (task-model.ts STALL_DAYS), not being made.
     const quiet = !busy && AppView._quietFor(it.last_activity_at || it.created_at);
-    return { ...out, stage: 'worked', ...(quiet ? { quiet: true } : {}) };
+    return {
+      ...out, stage: 'worked',
+      ...(quiet ? { quiet: true } : {}),
+      ...(unbuilt ? { unbuilt: true } : {}),
+    };
   },
 
   // #4486: the two tags that say only the viewer can see something, with a
@@ -14603,7 +14679,12 @@ const AppView = {
   // Where the Workshop has room for the panel beside its list: the
   // Workshop's own WORKSHOP_SIDE_QUERY (frontend/src/features/dev-board/
   // workshop/panel-target.ts), asked before the page is drawn.
-  PANEL_SIDE_QUERY: '(min-width: 1180px)',
+  // lib/layout.ts, published as window.PlatformLayout once the bundle runs; the
+  // copy is for a page without it (tests/layout-widths.test.js holds the two).
+  get PANEL_SIDE_QUERY() {
+    const layout = typeof window !== 'undefined' && window.PlatformLayout;
+    return (layout && layout.WORKSHOP_SIDE_QUERY) || '(min-width: 1180px)';
+  },
   // How long a reloaded panel's row waits for the Workshop to mount and take
   // it (_takeResumedPanel). The row is set on the document's first route and
   // taken by the first Workshop of its project that can draw it, so this
@@ -16959,6 +17040,9 @@ const AppView = {
 
   _kanbanFiltersActive() {
     const f = AppView._kanbanFilters || {};
+    // The List applies only its search and Yours (see `_kanbanMatchFilters`),
+    // so only those count as active there.
+    if (AppView._kanbanListView) return !!((f.q && f.q.trim()) || f.yours);
     return !!((f.q && f.q.trim()) || f.priority || f.category || f.assignee || f.needsVote || f.theme
       || f.yours || AppView._kanbanStageValue(f.stage) || f.kind);
   },
@@ -17090,6 +17174,24 @@ const AppView = {
   // `?shot=quick-in-dialog` holds the flag against the strip's own answer —
   // see the fixture. Nothing else sets this.
   _quickFiltersPinned: false,
+
+  // ── THE WORKSHOP'S LIST (11 Dec 2026) ────────────────────────────────
+  //
+  // Whether the Workshop is showing its List rather than its Board. The List
+  // has no Filters button (frontend/src/features/dev-board/kanban-filters.tsx
+  // draws only the search and Yours there), so the Board's own filters are
+  // not published on it and do not narrow it: a filter nobody can see must
+  // not hide work. They stay in `_kanbanFilters` — and its saving is
+  // untouched — so the Board gets them all back, chips and count included.
+  _kanbanListView: false,
+  _setKanbanListView(on) {
+    const next = !!on;
+    if (AppView._kanbanListView === next) return;
+    AppView._kanbanListView = next;
+    // Rows and the strip both follow: the List's rows are built from the
+    // filters this changes, and the strip stops drawing the Filters chip.
+    AppView._repaintBoardSurface();
+  },
 
   /**
    * The strip reporting whether its two quick filters fitted.
@@ -17228,18 +17330,26 @@ const AppView = {
       mounted: true,
       q: f.q || '',
       seq: AppView._kanbanFilterSeq,
-      count: AppView._kanbanFilterCount(),
-      chips: AppView._kanbanActiveChips(),
+      // On the List there is no Filters button and no chip row, so neither
+      // the count nor the chips are published: what cannot be seen must not
+      // claim to narrow anything.
+      count: AppView._kanbanListView ? 0 : AppView._kanbanFilterCount(),
+      chips: AppView._kanbanListView ? [] : AppView._kanbanActiveChips(),
       // #1935: the quick toggle, Yours, only for someone who has a "you" —
       // and only while the STRIP owns it. Null once it has moved into the
       // Filters dialog for want of room; the strip measures and says so
-      // through `_setQuickFiltersInDialog`.
-      quick: (AppView._viewerUsername() && !AppView._quickFiltersInDialog)
+      // through `_setQuickFiltersInDialog`. The List has no dialog to move
+      // it into, so there it stays on the strip whenever the viewer is
+      // signed in.
+      quick: AppView._viewerUsername() && (AppView._kanbanListView || !AppView._quickFiltersInDialog)
         ? { yours: !!f.yours }
         : null,
       // Yours, wherever its toggle is drawn: the List reads it to draw the Homeroom bot tab's own bands for the
       // project (features/dev-board/list/board-list.tsx). Nobody's signed out.
       yours: !!(AppView._viewerUsername() && f.yours),
+      // The List's own flag, so the strip and the List can tell which they
+      // are drawing (frontend/src/features/dev-board/kanban-filters-store.ts).
+      listView: AppView._kanbanListView,
     };
   },
 
@@ -17251,6 +17361,8 @@ const AppView = {
     // the "+" — so filling it is all it takes to put the chips beside the
     // button. See the comment on that row in features/dev-board/board-frame.tsx
     // for why the button can never move into #dev-body instead.
+    // `_kanbanFilterView` publishes `listView` from `_kanbanListView`, which
+    // the Workshop reports (features/dev-board/workshop/workshop.tsx).
     AppView._reactDevBoard()?.mountKanbanFilters(el);
     AppView._publishKanbanFilters(AppView._kanbanFilterView());
   },
@@ -17310,6 +17422,13 @@ const AppView = {
       try { AppView._backfillMergedForSearch(); } catch { /* a paint never fails for the back-fill */ }
     }, 0);
     const f = AppView._kanbanFilters || {};
+    // On the Workshop's List only the search and Yours apply: the strip there
+    // draws no Filters button and no chips, so the Board's other filters must
+    // not hide rows the reader cannot explain. They stay in `_kanbanFilters`
+    // for the Board, which gets them back unchanged.
+    if (AppView._kanbanListView) {
+      return { q: f.q, yours: f.yours, commentHits: AppView._kanbanCommentHitsFor(f.q) };
+    }
     return { ...f, commentHits: AppView._kanbanCommentHitsFor(f.q) };
   },
 
@@ -21293,6 +21412,23 @@ const AppView = {
     };
   },
 
+  // #7683: "Build it" on a paused change whose latest version was never
+  // built. The same accent pill as "Re-run checks"; the server's resume route
+  // decides whether a slot is free and builds the version when it is.
+  _buildUnbuiltAction(pr) {
+    if (!pr || AppView.readOnly) return null;
+    const owner = !!(App.user && pr.user_id === App.user.id);
+    if (!owner && !App.user?.canAdminWrite) return null;
+    if (AppView._buildUnbuiltInFlight.has(pr.id)) {
+      return { key: 'build-unbuilt', cls: 'gc-vote-btn gc-vote-btn-accent', label: PlatformI18n.t('changes:checks.unbuilt.building'), disabled: true };
+    }
+    return {
+      key: 'build-unbuilt', cls: 'gc-vote-btn gc-vote-btn-accent',
+      label: PlatformI18n.t('changes:checks.unbuilt.build'),
+      act: { fn: 'buildUnbuiltVersion', args: [pr.id] }, passNode: true,
+    };
+  },
+
   // The checks run's NON-verdict states — starting, running, errored,
   // skipped — plus the legacy console fallback. Each is one note box; the
   // pass/fail verdict has its own shape (_checksVerdictView below), because
@@ -21794,6 +21930,17 @@ const AppView = {
       // has never started a run — every push pends its checks before the
       // build — so there is nothing starting to wait for. Say when they will
       // run instead of spinning on a draft with no changes.
+      // #7683: a paused change whose latest version was never built. Its one
+      // action, Build it, opens the change and builds that version; the
+      // server is the one that decides whether a slot is free.
+      if (pr.status === 'paused' && pr.unbuilt_version) {
+        return [{
+          key: 'checks', tone: 'neutral', spinner: false,
+          heading: PlatformI18n.t('changes:checks.unbuilt.heading'),
+          rows: [{ t: 'line', parts: [PlatformI18n.t('changes:checks.unbuilt.body')] }],
+          action: AppView._buildUnbuiltAction(pr),
+        }];
+      }
       if (['active', 'paused'].includes(pr.status)) {
         return [{
           key: 'checks', tone: 'neutral', spinner: false,
@@ -22368,6 +22515,33 @@ const AppView = {
   // server; progress arrives via the checks_ready / staging_ready broadcasts
   // that drive refreshDevData, so we just disable the button transiently.
   _recheckInFlight: new Set(),
+  _buildUnbuiltInFlight: new Set(),
+
+  // #7683: open a paused change again and build the version it keeps
+  // unbuilt. The resume route refuses when no slot is free, and its refusal
+  // is shown as it is worded.
+  async buildUnbuiltVersion(sessionId, btn) {
+    if (AppView._buildUnbuiltInFlight.has(sessionId)) return;
+    AppView._buildUnbuiltInFlight.add(sessionId);
+    if (btn) { btn.disabled = true; btn.textContent = PlatformI18n.t('changes:checks.unbuilt.building'); }
+    try {
+      const resp = await fetch(`/api/sessions/${sessionId}/resume`, { method: 'POST' });
+      if (!resp.ok) {
+        const data = await resp.json().catch(() => ({}));
+        PlatformUI.toast(PlatformI18n.errorText(data) || PlatformI18n.t('changes:checks.unbuilt.failedHttp', { status: resp.status }));
+        if (btn) { btn.disabled = false; btn.textContent = PlatformI18n.t('changes:checks.unbuilt.build'); }
+        return;
+      }
+      AppView.refreshDevData('build-unbuilt');
+      if (typeof window.dispatchEvent === 'function') window.dispatchEvent(new CustomEvent('change-detail-refresh', { detail: Number(sessionId) }));
+      return true;
+    } catch (err) {
+      PlatformUI.toast(PlatformI18n.t('changes:checks.unbuilt.failedWith', { error: _plainErrorText(err) }));
+      if (btn) { btn.disabled = false; btn.textContent = PlatformI18n.t('changes:checks.unbuilt.build'); }
+    } finally {
+      AppView._buildUnbuiltInFlight.delete(sessionId);
+    }
+  },
 
   // #6284: one press at a time of Let it try again, as a re-run is.
   _tryAgainInFlight: new Set(),
@@ -24798,7 +24972,7 @@ const AppView = {
         body: JSON.stringify({ kind: 'request' }),
       });
       const data = await resp.json().catch(() => ({}));
-      if (!resp.ok || typeof data.href !== 'string' || !data.href.startsWith('#homeroom-bot/thread/')) {
+      if (!resp.ok || typeof data.href !== 'string' || !/^#(?:workshop|homeroom-bot)\/thread\//.test(data.href)) {
         PlatformUI.toast(PlatformI18n.errorText(data) || PlatformI18n.t('changes:issue.bot.threadFailed'));
         return;
       }
@@ -24898,7 +25072,7 @@ const AppView = {
       number: Number(number) > 0 ? Number(number) : undefined,
     };
     if (messages && typeof messages.openBot === 'function') messages.openBot(reference);
-    else location.hash = '#homeroom-bot';
+    else location.hash = '#workshop';
   },
 
   /** B8: whether Homeroom bot builds requests here, for this viewer ({ typicalMinutes }), or null. */

@@ -4,13 +4,11 @@ const crypto = require('crypto');
 const bcrypt = require('bcrypt');
 const { getPool } = require('../db/pool');
 const { adminMiddleware, requireAdminWrite } = require('../middleware/admin');
-const { dbExportLimiter, mailTestLimiter, smsTestLimiter, smsTestNumberLimiter } = require('../middleware/rate-limits');
-const { clientIp } = require('../services/client-ip');
+const { mailTestLimiter, smsTestLimiter, smsTestNumberLimiter } = require('../middleware/rate-limits');
 const { drainGuard } = require('../services/lifecycle');
 const log = require('../services/logger');
 const accessLinks = require('../services/access-links');
 const limits = require('../services/limits');
-const dbExport = require('../services/db-export');
 const adminAccessReview = require('../services/admin-access-review');
 const compliance = require('../services/compliance');
 const adminAppsUsage = require('../services/admin-apps-usage');
@@ -262,7 +260,7 @@ function adminRoutes(config) {
         return res.status(409).json({ error: FLEET_JOB_REFUSED.get(reason) || FLEET_JOB_REFUSED.get('running'), reason, job });
       }
       // warn-level: a fleet-wide container recreate is worth finding in
-      // the logs later, same stance as the db-export audit lines.
+      // the logs later, same stance as the other admin audit lines.
       log.warn('admin', 'Container rollover started', {
         by: req.user.username, jobId: job?.id ?? null,
       });
@@ -485,7 +483,12 @@ function adminRoutes(config) {
                 managed.disabled_at AS openrouter_disabled_at,
                 managed.deleted_at AS openrouter_deleted_at,
                 (u.id = $1) AS is_self,
-                ac.code as activation_code,
+                -- The invite link that let this account in: one link can
+                -- let several in now (services/access-links.js).
+                (SELECT ac.code FROM activation_code_uses acu
+                   JOIN activation_codes ac ON ac.id = acu.code_id
+                  WHERE acu.user_id = u.id
+                  ORDER BY acu.used_at LIMIT 1) as activation_code,
                 COALESCE(lu.total_cost_cents, 0) as cost_today_cents,
                 -- #1788: week-to-date platform-key spend, over the same
                 -- Monday-00:00-UTC week the weekly cap is enforced on. A
@@ -498,7 +501,6 @@ function adminRoutes(config) {
                 COALESCE(ac2.n, 0) AS apps_created
          FROM users u
          LEFT JOIN credentials.managed_openrouter_keys managed ON managed.user_id = u.id
-         LEFT JOIN activation_codes ac ON ac.used_by = u.id
          LEFT JOIN llm_usage lu ON lu.user_id = u.id AND lu.date = CURRENT_DATE
          LEFT JOIN (
            SELECT created_by, COUNT(*) FILTER (WHERE status <> 'error') AS n
@@ -1189,16 +1191,22 @@ function adminRoutes(config) {
   // ── Activation Codes ───────────────────────────────────────
   //
   // Each code is also an invite link to Homeroom (/welcome/<code>,
-  // services/access-links.js): one per person, and the account signed up
-  // from it skips the waitlist. `note` is who it is for, the admin's own
-  // words, shown only here.
+  // services/access-links.js): the accounts signed up from it skip the
+  // waitlist, as many as its `max_uses` (1 unless the admin asks for more),
+  // until its `ends_at` or until an admin turns it off. `note` is who it is
+  // for, the admin's own words, shown only here.
 
   router.get('/api/admin/codes', async (req, res) => {
     try {
       const { rows } = await pool.query(
         `SELECT ac.id, ac.code, ac.created_at, ac.used_at, ac.note,
+                ac.uses, ac.max_uses, ac.ends_at, ac.turned_off_at,
                 u.username as used_by_username,
-                maker.username as created_by_username
+                maker.username as created_by_username,
+                COALESCE((SELECT json_agg(who.username ORDER BY acu.used_at)
+                            FROM activation_code_uses acu
+                            JOIN users who ON who.id = acu.user_id
+                           WHERE acu.code_id = ac.id), '[]'::json) AS used_by_usernames
          FROM activation_codes ac
          LEFT JOIN users u ON u.id = ac.used_by
          LEFT JOIN users maker ON maker.id = ac.created_by
@@ -1212,15 +1220,21 @@ function adminRoutes(config) {
   });
 
   router.post('/api/admin/codes', requireAdminWrite, async (req, res) => {
+    const maxUses = accessLinks.cleanMaxUses(req.body?.maxUses);
+    if (maxUses === null) {
+      return res.status(400).json({ error: `Uses must be a whole number from 1 to ${accessLinks.MAX_USES_LIMIT}` });
+    }
+    const endsAt = accessLinks.cleanEndsAt(req.body?.endsAt);
+    if (endsAt === null) return res.status(400).json({ error: 'The end must be a time in the future' });
     try {
       const code = crypto.randomBytes(6).toString('hex');
       const note = accessLinks.cleanNote(req.body?.note);
       const { rows } = await pool.query(
-        `INSERT INTO activation_codes (code, note, created_by) VALUES ($1, $2, $3)
-         RETURNING id, code, created_at, note`,
-        [code, note, req.user.id]
+        `INSERT INTO activation_codes (code, note, created_by, max_uses, ends_at) VALUES ($1, $2, $3, $4, $5)
+         RETURNING id, code, created_at, note, uses, max_uses, ends_at`,
+        [code, note, req.user.id, maxUses, endsAt ?? null]
       );
-      log.info('admin', 'Activation code created', { id: rows[0].id, by: req.user.username });
+      log.info('admin', 'Activation code created', { id: rows[0].id, maxUses, endsAt: endsAt ?? null, by: req.user.username });
       res.json(rows[0]);
     } catch (err) {
       log.error('admin', 'Create code failed', { message: err.message });
@@ -1228,10 +1242,33 @@ function adminRoutes(config) {
     }
   });
 
+  // Turn a link off: it lets nobody else in, and keeps its row, so the
+  // accounts it let in stay traceable. There is no turning it back on; a
+  // new link is one click.
+  router.post('/api/admin/codes/:id/turn-off', requireAdminWrite, async (req, res) => {
+    const codeId = parseInt(req.params.id);
+    try {
+      const result = await pool.query(
+        'UPDATE activation_codes SET turned_off_at = NOW() WHERE id = $1 AND turned_off_at IS NULL',
+        [codeId]
+      );
+      if (result.rowCount === 0) return res.status(400).json({ error: 'Code not found or already off' });
+      log.info('admin', 'Activation code turned off', { id: codeId, by: req.user.username });
+      res.json({ ok: true });
+    } catch (err) {
+      log.error('admin', 'Turn code off failed', { message: err.message });
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
   router.delete('/api/admin/codes/:id', requireAdminWrite, async (req, res) => {
     const codeId = parseInt(req.params.id);
     try {
-      const result = await pool.query('DELETE FROM activation_codes WHERE id = $1 AND used_by IS NULL', [codeId]);
+      // Only a link that let nobody in: one that did keeps its row.
+      const result = await pool.query(
+        'DELETE FROM activation_codes WHERE id = $1 AND uses = 0 AND used_by IS NULL AND used_at IS NULL',
+        [codeId]
+      );
       if (result.rowCount === 0) {
         return res.status(400).json({ error: 'Code not found or already used' });
       }
@@ -1957,9 +1994,9 @@ function adminRoutes(config) {
   // PERMISSIONS: requireAdminWrite, unlike the read beside it. Not because
   // the rows are more sensitive — a view-only admin reads the same fields
   // on screen — but because a bulk downloadable artifact is the exposure
-  // class the other two CSV exports (topochain users, waitlist) and the
-  // database export already put behind the write gate. Consistent with
-  // those rather than with the screen it sits on.
+  // class the other two CSV exports (topochain users, waitlist) already
+  // put behind the write gate. Consistent with those rather than with the
+  // screen it sits on.
   //
   // Streamed, not buffered: `question` and `build_note` are 4,000 characters
   // each, so the file is written chunk by chunk as the keyset pages arrive
@@ -2117,8 +2154,8 @@ function adminRoutes(config) {
   //
   // PERMISSIONS: requireAdminWrite, like the Homeroom bot's export above and
   // for the same reason: a bulk downloadable artifact is the exposure class
-  // the other CSV exports and the database export already put behind the
-  // write gate. The agent's final responses are not in the file at all.
+  // the other CSV exports already put behind the write gate. The agent's
+  // final responses are not in the file at all.
   //
   // Streamed, not buffered, and every value goes through `csvField`: the
   // declared changes, titles and failure text are author- and model-written,
@@ -2767,83 +2804,6 @@ function adminRoutes(config) {
     }
   });
 
-  // ── Database export ────────────────────────────────────────
-  //
-  // A full, unredacted pg_dump of the platform database — plain SQL, gzip
-  // compressed on the way out (`<db>-<stamp>.sql.gz`) — streamed straight
-  // to a full admin's browser as a file download. The dumped file contains
-  // every bcrypt hash in `users`, every live row of `sessions`, every
-  // activation code, every app's db_password / llm_proxy_token /
-  // storage_api_token / groups_api_token, and the AES-GCM ciphertext of every BYOK key and
-  // app secret. It deliberately bypasses BOTH containment mechanisms the
-  // platform otherwise relies on — the `staging:private` scrub in
-  // db-manager.js and the grant-level deny lists in debug-access.js.
-  //
-  // So the gate is: full platform admins only (requireAdminWrite — never
-  // adminMiddleware alone, which admits view-only admins, and never any
-  // per-app admin notion), password re-entry on every single export, an
-  // explicit typed confirmation, 3 per admin per day, one at a time
-  // platform-wide, blocked outright in staging, and an append-only
-  // `db_exports` row for every attempt — written BEFORE anything runs.
-  //
-  // Mechanics live in src/services/db-export.js (networked pg_dump +
-  // in-process gzip + ticket store + single-flight guard); this file owns
-  // auth and audit. NOTE: the audited/reported byte count is the COMPRESSED
-  // size — what actually left the server — so history rows are comparable
-  // with the file on the admin's disk, not with pg_database_size().
-
-  const DB_EXPORT_HISTORY_MAX = 200;
-
-  function auditClientIp(req) {
-    return String(clientIp(req)).slice(0, 64) || null;
-  }
-
-  // Insert the audit row. Deliberately NOT fire-and-forget: callers await
-  // this before doing the thing it records, so a dump can never run
-  // without a row already committed for it. Returns the row id, or null
-  // if the insert itself failed (in which case the caller logs and, for
-  // the export path, refuses to proceed).
-  async function recordExportAudit(req, { status, deniedReason = null, dbName = null }) {
-    try {
-      const { rows } = await pool.query(
-        `INSERT INTO db_exports (user_id, username, db_name, status, denied_reason, ip, user_agent)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
-         RETURNING id`,
-        [
-          req.user?.id ?? null,
-          req.user?.username || 'unknown',
-          dbName || '(unresolved)',
-          status,
-          deniedReason,
-          auditClientIp(req),
-          String(req.get('user-agent') || '').slice(0, 512) || null,
-        ]
-      );
-      return rows[0] ? rows[0].id : null;
-    } catch (err) {
-      log.error('admin', 'db-export audit insert failed', { message: err.message, status, deniedReason });
-      return null;
-    }
-  }
-
-  async function finishExportAudit(id, { status, bytesSent = 0, error = null, started = false }) {
-    if (!id) return;
-    try {
-      await pool.query(
-        `UPDATE db_exports
-            SET status = $2,
-                bytes_sent = $3,
-                error = $4,
-                started_at = COALESCE(started_at, CASE WHEN $5 THEN NOW() ELSE NULL END),
-                finished_at = NOW()
-          WHERE id = $1`,
-        [id, status, bytesSent, error ? log.redactString(String(error)).slice(0, 4000) : null, started]
-      );
-    } catch (err) {
-      log.error('admin', 'db-export audit update failed', { message: err.message, id });
-    }
-  }
-
   // ── Access review (#5133) ───────────────────────────────────────────
   //
   // Who holds admin rights, what each can do, and the quarterly review
@@ -2954,297 +2914,6 @@ function adminRoutes(config) {
       if (err && err.status) return res.status(err.status).json({ error: err.message });
       log.error('admin', 'Compliance scan failed', { message: err.message });
       res.status(500).json({ error: 'Internal server error' });
-    }
-  });
-
-  // Capability probe for the console. Readable by ANY admin (view-only
-  // included) — it exposes no data, only whether the button should work
-  // and, when it shouldn't, a machine-readable reason the client renders.
-  // That indirection is what keeps public/js/admin-console.js free of any
-  // USERNODE_ENV literal (pinned by tests/admin-console-page.test.js)
-  // while the staging block itself stays server-side and absolute.
-  router.get('/api/admin/db-export/status', async (req, res) => {
-    try {
-      const target = dbExport.resolveTargetDb(config);
-      const inProgress = await dbExport.isExportInProgress(pool);
-
-      let dbSizeBytes = null;
-      try {
-        const { rows } = await pool.query('SELECT pg_database_size(current_database())::bigint AS size');
-        if (rows[0]) dbSizeBytes = Number(rows[0].size);
-      } catch (err) {
-        log.warn('admin', 'db-export size probe failed', { message: err.message });
-      }
-
-      // Advisory only — the enforced budget is the rolling in-memory
-      // window in dbExportLimiter. This is the DB's view of the same
-      // thing, for display; the two can disagree across a restart.
-      let remainingToday = dbExport.MAX_PER_DAY;
-      try {
-        const { rows } = await pool.query(
-          `SELECT COUNT(*)::int AS n FROM db_exports
-            WHERE user_id = $1
-              AND status <> 'denied'
-              AND requested_at > NOW() - INTERVAL '24 hours'`,
-          [req.user.id]
-        );
-        remainingToday = Math.max(0, dbExport.MAX_PER_DAY - (rows[0] ? rows[0].n : 0));
-      } catch { /* display-only */ }
-
-      let available = true;
-      let reason = 'ok';
-      if (dbExport.isStaging()) { available = false; reason = 'staging'; }
-      else if (!target.dbName) { available = false; reason = 'unavailable'; }
-      else if (inProgress) { available = false; reason = 'in_progress'; }
-      else if (remainingToday <= 0) { available = false; reason = 'rate_limited'; }
-
-      res.json({
-        available,
-        reason,
-        dbName: target.dbName,
-        dbSizeBytes,
-        inProgress,
-        remainingToday,
-        maxPerDay: dbExport.MAX_PER_DAY,
-        canWrite: !!req.user?.canAdminWrite,
-      });
-    } catch (err) {
-      log.error('admin', 'db-export status failed', { message: err.message });
-      res.status(500).json({ error: 'Internal server error' });
-    }
-  });
-
-  // Append-only history, readable by any admin. There is no delete or
-  // edit counterpart, by design.
-  router.get('/api/admin/db-export/history', async (req, res) => {
-    try {
-      const limit = Math.min(DB_EXPORT_HISTORY_MAX, Math.max(1, parseInt(req.query.limit, 10) || 25));
-      const offset = Math.max(0, parseInt(req.query.offset, 10) || 0);
-      const { rows: countRows } = await pool.query('SELECT COUNT(*)::int AS total FROM db_exports');
-      const { rows } = await pool.query(
-        `SELECT id, user_id, username, db_name, status, denied_reason, ip,
-                bytes_sent, requested_at, started_at, finished_at, error
-           FROM db_exports
-          ORDER BY requested_at DESC, id DESC
-          LIMIT ${limit} OFFSET ${offset}`
-      );
-      res.json({ exports: rows, total: countRows[0] ? countRows[0].total : 0, limit, offset });
-    } catch (err) {
-      log.error('admin', 'db-export history failed', { message: err.message });
-      res.status(500).json({ error: 'Internal server error' });
-    }
-  });
-
-  // Audit the two denials that never reach the ticket handler: a view-only
-  // admin bounced by requireAdminWrite, and a full admin bounced by the
-  // rate limiter. Both are attempts on a credential-dump endpoint, so both
-  // belong on the record.
-  async function noteDbExportPreDenials(req, res, next) {
-    res.on('finish', () => {
-      if (res.statusCode === 429) {
-        recordExportAudit(req, { status: 'denied', deniedReason: 'rate_limited' }).catch(() => {});
-      }
-    });
-    if (!req.user?.canAdminWrite) {
-      log.warn('admin', 'db-export refused: view-only admin', {
-        by: req.user?.username, ip: clientIp(req),
-      });
-      await recordExportAudit(req, { status: 'denied', deniedReason: 'view_only' });
-    }
-    next();
-  }
-
-  // Step 1 of 2. Verifies the typed confirmation and the admin's own
-  // password, then hands back a single-use 60s ticket. The browser
-  // navigates to the ticket URL, which is what makes this a real
-  // streamed file download rather than a Blob held in page memory.
-  router.post('/api/admin/db-export/ticket',
-    noteDbExportPreDenials, requireAdminWrite, dbExportLimiter,
-    async (req, res) => {
-      try {
-        // Layer 2 of the staging block. Kubernetes made the export transport
-        // runtime-neutral (networked pg_dump), so this explicit environment
-        // denial remains the real boundary: previews must never receive a
-        // platform-database export even when they can reach PostgreSQL.
-        if (dbExport.isStaging()) {
-          await recordExportAudit(req, { status: 'denied', deniedReason: 'staging' });
-          return res.status(403).json({
-            error: 'Database export is disabled in staging previews.',
-            code: 'staging',
-          });
-        }
-
-        const { password, confirm } = req.body || {};
-        if (confirm !== 'EXPORT') {
-          return res.status(400).json({ error: 'Type EXPORT to confirm.', code: 'confirm_required' });
-        }
-        if (!password || typeof password !== 'string') {
-          return res.status(400).json({ error: 'Your password is required.', code: 'password_required' });
-        }
-
-        const { rows } = await pool.query('SELECT password FROM users WHERE id = $1', [req.user.id]);
-        const hash = rows[0] ? rows[0].password : null;
-        const ok = hash ? await bcrypt.compare(password, hash) : false;
-        if (!ok) {
-          await recordExportAudit(req, { status: 'denied', deniedReason: 'bad_password' });
-          log.warn('admin', 'db-export refused: password verification failed', {
-            by: req.user.username, ip: clientIp(req),
-          });
-          // Deliberately undifferentiated from any other verification
-          // failure in the client-visible message.
-          return res.status(401).json({ error: 'Password verification failed.', code: 'bad_password' });
-        }
-
-        const target = dbExport.resolveTargetDb(config);
-        if (!target.dbName) {
-          await recordExportAudit(req, { status: 'denied', deniedReason: 'unavailable' });
-          return res.status(503).json({
-            error: 'Database export is unavailable on this deployment.',
-            code: 'unavailable',
-          });
-        }
-        if (await dbExport.isExportInProgress(pool)) {
-          await recordExportAudit(req, { status: 'denied', deniedReason: 'in_progress', dbName: target.dbName });
-          return res.status(409).json({
-            error: 'An export is already in progress. Try again shortly.',
-            code: 'in_progress',
-          });
-        }
-
-        // AUDIT BEFORE ANYTHING RUNS. Mirrors the prod-debug idiom in
-        // routes/internal.js: the record is committed first, so even an
-        // export that dies before producing a byte is on the books.
-        const auditId = await recordExportAudit(req, { status: 'requested', dbName: target.dbName });
-        if (!auditId) {
-          return res.status(500).json({ error: 'Could not record the export, so it will not be run.' });
-        }
-
-        const { token, expiresInSeconds } = await dbExport.issueTicket(pool, { auditId });
-        log.warn('admin', 'Database export authorized', {
-          by: req.user.username, id: req.user.id, dbName: target.dbName,
-          auditId, ip: clientIp(req), ticket: `${token.slice(0, 8)}…`,
-        });
-
-        res.json({
-          token,
-          url: `/api/admin/db-export?t=${encodeURIComponent(token)}`,
-          filename: dbExport.exportFilename(target.dbName),
-          expiresInSeconds,
-        });
-      } catch (err) {
-        log.error('admin', 'db-export ticket failed', { message: err.message });
-        res.status(500).json({ error: 'Internal server error' });
-      }
-    });
-
-  // Step 2 of 2. Browser-navigated GET: consumes the ticket and streams
-  // the gzipped SQL dump with Content-Disposition: attachment. requireAdminWrite is
-  // re-applied here rather than trusted from step 1 — the ticket narrows
-  // who may use this URL, it is not the authorization.
-  router.get('/api/admin/db-export', requireAdminWrite, async (req, res) => {
-    let auditId = null;
-    let started = false;
-    try {
-      if (dbExport.isStaging()) {
-        return res.status(403).json({
-          error: 'Database export is disabled in staging previews.',
-          code: 'staging',
-        });
-      }
-
-      const ticket = await dbExport.consumeTicket(pool, String(req.query.t || ''), req.user.id);
-      if (!ticket) {
-        log.warn('admin', 'db-export refused: invalid or expired ticket', {
-          by: req.user.username, ip: clientIp(req),
-        });
-        return res.status(403).json({
-          error: 'This export link has expired. Start the export again.',
-          code: 'ticket_invalid',
-        });
-      }
-      auditId = ticket.auditId;
-
-      // A mobile client can legitimately change IP between the POST and
-      // the navigation, so this is a warning, not a block.
-      const ip = clientIp(req);
-      if (ticket.ip && ip && ticket.ip !== ip) {
-        log.warn('admin', 'db-export ticket redeemed from a different IP', {
-          by: req.user.username, issuedTo: ticket.ip, redeemedFrom: ip, auditId,
-        });
-      }
-
-      const target = dbExport.resolveTargetDb(config);
-      if (!target.dbName) {
-        await finishExportAudit(auditId, { status: 'failed', error: 'export target unavailable' });
-        return res.status(503).json({
-          error: 'Database export is unavailable on this deployment.',
-          code: 'unavailable',
-        });
-      }
-
-      // The one dump, platform-wide: its row is the claim.
-      const claim = await dbExport.beginExport(pool, auditId);
-      if (!claim.claimed && claim.reason === 'gone') {
-        return res.status(403).json({
-          error: 'This export link has expired. Start the export again.',
-          code: 'ticket_invalid',
-        });
-      }
-      if (!claim.claimed) {
-        await finishExportAudit(auditId, { status: 'denied', error: 'another export was already running' });
-        return res.status(409).json({
-          error: 'An export is already in progress. Try again shortly.',
-          code: 'in_progress',
-        });
-      }
-
-      const filename = dbExport.exportFilename(target.dbName);
-      log.warn('admin', 'Database export started', {
-        by: req.user.username, dbName: target.dbName, auditId, filename,
-      });
-
-      let result;
-      try {
-        result = await dbExport.runExport({
-          dbName: target.dbName,
-          res,
-          filename,
-          onStart: () => {
-            started = true;
-            pool.query(
-              `UPDATE db_exports SET started_at = NOW() WHERE id = $1`,
-              [auditId]
-            ).catch((err) => log.error('admin', 'db-export streaming mark failed', { message: err.message }));
-          },
-        });
-      } finally {
-        claim.end();
-      }
-
-      await finishExportAudit(auditId, {
-        status: result.status,
-        bytesSent: result.bytesSent,
-        error: result.error,
-        started,
-      });
-
-      log[result.status === 'completed' ? 'warn' : 'error']('admin', 'Database export finished', {
-        by: req.user.username, dbName: target.dbName, auditId,
-        status: result.status, bytesSent: result.bytesSent, rawBytes: result.rawBytes,
-      });
-
-      if (result.status === 'completed') {
-        events.record(pool, {
-          type: events.EVENT_TYPES.DB_EXPORTED,
-          userId: req.user.id,
-          metadata: { dbName: target.dbName, bytesSent: result.bytesSent, auditId },
-        });
-      }
-    } catch (err) {
-      log.error('admin', 'db-export stream failed', { message: err.message });
-      await finishExportAudit(auditId, { status: 'failed', error: err.message, started });
-      if (!res.headersSent) res.status(500).json({ error: 'Internal server error' });
-      else try { res.destroy(); } catch { /* socket already gone */ }
     }
   });
 

@@ -38,7 +38,9 @@
  * hand-written markup shipped with, because its FIRST render happens during
  * hydration — before app.js's router has necessarily said anything — and a
  * first render that disagrees with the prerendered markup is a hydration
- * mismatch, which console.errors and fails proposal checks.
+ * mismatch, which console.errors and fails proposal checks. The reverse also
+ * holds: when app.js HAS published by then (its boot screen does), the
+ * hydrating render must still be the shipped value (useVisibility below).
  */
 
 import { useSyncExternalStore, type RefObject } from 'react';
@@ -99,18 +101,31 @@ function subscribe(onChange: () => void): () => void {
  * Subscribe a React region to a screen's visibility.
  *
  * `initial` is what the hand-written markup shipped — the value used until
- * something publishes, so the first (hydrating) render matches the prerendered
- * DOM exactly. The snapshot is a primitive, so `useSyncExternalStore`'s
+ * something publishes. The snapshot is a primitive, so `useSyncExternalStore`'s
  * identity check is enough and no memoisation is needed.
+ *
+ * HYDRATION RENDERS `initial`, WHATEVER IS PUBLISHED (11 Dec 2026). app.js
+ * can publish before React hydrates: its boot screen (App._applyBootScreen)
+ * reveals the root an address names at module scope, ahead of the deferred
+ * bundle. Handing that value to the hydrating render made it disagree with
+ * the prerender, which was drawn from `initial`. React leaves a mismatched
+ * attribute as the server wrote it and never writes it later, since the prop
+ * does not change again. So All workshop threads opened cold on a
+ * `#homeroom-bot` address, by anyone whose device had a session record,
+ * kept the prerender's `.dev-ws` with no `data-ws-view="list"`, and app.css
+ * drew its list in the old card form: a round New chat, a cut-off search, big
+ * cards with faces and the week's chart (tests/ai-cold-entry-browser.test.js).
+ * The prerender's value as the server snapshot makes hydration agree with
+ * the document by construction; React then compares the live snapshot and
+ * renders again with the published value straight after.
  */
 export function useVisibility(id: string, initial: boolean): boolean {
   const snapshot = () => {
     const value = readVisibility(id);
     return value === undefined ? initial : value;
   };
-  // Server (prerender) and client agree by construction: the prerender pass
-  // has no publisher at all, so both sides start from `initial`.
-  return useSyncExternalStore(subscribe, snapshot, snapshot);
+  const shipped = () => initial;
+  return useSyncExternalStore(subscribe, snapshot, shipped);
 }
 
 /**

@@ -29,6 +29,14 @@
  * that: every repaint reconciles the same node, and only the dismissal
  * replaces it. See ./kanban-filters-store.ts.
  *
+ * ── The List has no Filters button (11 Dec 2026) ─────────────────────
+ *
+ * On the Workshop's List (`listView` in the store, published by app-view.js
+ * from the Workshop's own `listView`) the strip draws the search and the
+ * Yours toggle only: no `Filters (n)` button and no active-filter chips.
+ * The List's job is reading, and a filter it cannot show must not narrow
+ * it. The Board keeps the whole strip, ids included.
+ *
  * ── What stays in app-view.js ─────────────────────────────────────────
  *
  * The filters themselves (`_kanbanFilters`, persisted per app in
@@ -222,7 +230,7 @@ function useQuickFiltersFit(
 }
 
 export function KanbanFiltersView({
-  mounted, q, count, chips, seq, quick,
+  mounted, q, count, chips, seq, quick, listView,
 }: KanbanFiltersState) {
   const t = useMessages('project');
   const rowRef = useRef<HTMLDivElement | null>(null);
@@ -251,9 +259,9 @@ export function KanbanFiltersView({
   // built in app-view.js. Reported from a layout effect so the publish it
   // triggers lands in the same frame.
   useLayoutEffect(() => {
-    if (!mounted) return;
+    if (!mounted || listView) return;
     controller()?._setQuickFiltersInDialog?.(!fits);
-  }, [fits, mounted]);
+  }, [fits, mounted, listView]);
   if (!mounted) return null;
   const filtersLabel = count > 0 ? t('project:filters.button.active', { count }) : t('project:filters.button.none');
   const search = (
@@ -283,19 +291,21 @@ export function KanbanFiltersView({
           the row's own items as they always were, and one wrapping item in
           All items' one-row head (app.css `.dev-ws-allbar`). */}
       <span id="dev-filter-chips" ref={chipsRef} className="contents" style={chipsFade}>
-        <button
-          id="dev-kanban-filters-btn"
-          type="button"
-          aria-haspopup="dialog"
-          aria-label={filtersLabel}
-          className={iconChipCls(count > 0)}
-          title={filtersLabel}
-          onClick={() => controller()?._openKanbanFiltersDialog?.()}
-        >
-          <AdjustmentsIcon className={CHIP_ICON} aria-hidden="true" />
-          {count > 0 ? <span className="dev-chip-count" aria-hidden="true">{count}</span> : null}
-          <span className="sr-only dev-chip-word">{filtersLabel}</span>
-        </button>
+        {!listView ? (
+          <button
+            id="dev-kanban-filters-btn"
+            type="button"
+            aria-haspopup="dialog"
+            aria-label={filtersLabel}
+            className={iconChipCls(count > 0)}
+            title={filtersLabel}
+            onClick={() => controller()?._openKanbanFiltersDialog?.()}
+          >
+            <AdjustmentsIcon className={CHIP_ICON} aria-hidden="true" />
+            {count > 0 ? <span className="dev-chip-count" aria-hidden="true">{count}</span> : null}
+            <span className="sr-only dev-chip-word">{filtersLabel}</span>
+          </button>
+        ) : null}
         {/* The toggle the board publishes: Yours. */}
         {quick ? QUICK_FILTERS.filter(({ key }) => key in quick).map(({ key, label, Icon }) => (
           <button
@@ -313,7 +323,7 @@ export function KanbanFiltersView({
           </button>
         )) : null}
         <span id="dev-kanban-active-chips" className="contents">
-          {chips.map((chip) => (
+          {!listView ? chips.map((chip) => (
             <button
               key={chip.key}
               type="button"
@@ -325,7 +335,7 @@ export function KanbanFiltersView({
               {chip.label}
               <span aria-hidden="true">×</span>
             </button>
-          ))}
+          )) : null}
         </span>
       </span>
     </div>

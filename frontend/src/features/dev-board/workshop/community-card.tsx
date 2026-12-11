@@ -79,6 +79,7 @@ import { PersonAvatar } from '@/components/ui/feed';
 import { AppWindowIcon, ChevronRightIcon, LockIcon, PlayIcon, ShieldCheckIcon, UserGroupIcon, UserIcon, UserPlusIcon, XIcon } from '@/components/ui/icons';
 import { InlineError } from '../../apps/load-error';
 import { plainErrorText } from '../../../lib/error-text';
+import { focusInOrLost } from '../../../lib/modal-focus';
 import { RichMessage, useMessages } from '../../../lib/i18n/react';
 import { listText, t as translate } from '../../../lib/i18n/runtime';
 import { offerJoin, registerJoinAnchor } from '../../../lib/join-required';
@@ -865,7 +866,14 @@ function MakePublic({ slug, name, onOpened }: {
 
   useEffect(() => {
     if (!open) return undefined;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    // #6510: Escape from inside the question gives focus back to the button
+    // that asked it, not to the top of the page.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const back = focusInOrLost(popRef.current);
+      setOpen(false);
+      if (back) btnRef.current?.focus({ preventScroll: true });
+    };
     const onDown = (e: Event) => {
       const t = e.target as Node | null;
       if (t && (popRef.current?.contains(t) || btnRef.current?.contains(t))) return;
@@ -937,7 +945,12 @@ function MakePublic({ slug, name, onOpened }: {
               {t('project:communityCard.makePublic.propose')}
             </button>
           </div>
-          <button type="button" className="dev-ws-vote-later" data-ws-audience-answer="later" onClick={() => setOpen(false)}>
+          <button
+            type="button"
+            className="dev-ws-vote-later"
+            data-ws-audience-answer="later"
+            onClick={() => { setOpen(false); btnRef.current?.focus({ preventScroll: true }); }}
+          >
             {t('project:communityCard.makePublic.notNow')}
           </button>
         </div>

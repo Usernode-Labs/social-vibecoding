@@ -3963,6 +3963,10 @@
     "text": "What should change here?",
     "description": "Placeholder of the box for a comment pinned on the artifact."
   },
+  "design.pane.pinLabel": {
+    "text": "Your comment",
+    "description": "Accessible name of the box for a comment pinned on the artifact. Never shown."
+  },
   "design.pane.pinSend": {
     "text": "Send",
     "description": "Sends the pinned comment to Homeroom bot in the artifact thread."
@@ -5326,6 +5330,14 @@
   "ai.work.showMore_other": {
     "text": "Show {{count}} more",
     "description": "The AI tab's main view: the person's work with Homeroom bot across every project, and their private threads with it. Row at the end of a list showing only its first rows: shows the rest. {{count}} is how many more."
+  },
+  "ai.work.showOlder_one": {
+    "text": "Show {{count}} older",
+    "description": "A project's Workshop list, and All workshop threads on the Homeroom bot tab: the button at the end of the Needs you or Waiting on someone section when every row it hides is a thread the person has already seen and nothing has happened on for a week. Pressing it shows those rows. {{count}} is how many it hides."
+  },
+  "ai.work.showOlder_other": {
+    "text": "Show {{count}} older",
+    "description": "A project's Workshop list, and All workshop threads on the Homeroom bot tab: the button at the end of the Needs you or Waiting on someone section when every row it hides is a thread the person has already seen and nothing has happened on for a week. Pressing it shows those rows. {{count}} is how many it hides."
   },
   "ai.work.showLess": {
     "text": "Show less",
@@ -6918,6 +6930,10 @@
   "previewPin.placeholder": {
     "text": "What should change here?",
     "description": "Placeholder of the box for a comment pinned on a live draft's running app, sent to Homeroom bot."
+  },
+  "previewPin.label": {
+    "text": "Your comment",
+    "description": "Accessible name of the box for a comment pinned on a live draft's running app. Never shown."
   },
   "previewPin.cancel": {
     "text": "Cancel",

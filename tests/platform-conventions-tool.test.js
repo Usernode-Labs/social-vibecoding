@@ -172,6 +172,8 @@ test('the data rules are a section of their own, naming every rule (#5117)', () 
     /ethnic origin/, /political/, /biometric/, /Apps for children under 13/,
     /Account passwords or payment card data/, /Payments/, /A sign-in of its own/,
     /through any provider/, /game PIN/, /a choir/, /under 13/,
+    // #6049: the Terms' two rules the section left out.
+    /Regulated services/, /More data than the app needs/,
   ]) {
     assert.match(flat, term);
   }

@@ -91,6 +91,10 @@
     "text": "Search your communities",
     "description": "Accessible name of the search field at the top of the Communities page, which filters the person's pinned and joined communities by name."
   },
+  "page.loading": {
+    "text": "Loading your communities",
+    "description": "Read by screen readers on the Communities page while the person's pinned and joined communities are still loading and grey placeholders hold their place."
+  },
   "page.pinned": {
     "text": "Pinned",
     "description": "Small-caps heading on the Communities page over the communities the person pinned, each a tile that opens its hub. An adjective: these communities are pinned."

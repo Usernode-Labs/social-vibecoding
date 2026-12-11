@@ -496,6 +496,7 @@ export function StagingOverlay(): ReactNode {
         <iframe
           id="staging-iframe"
           ref={iframeRef}
+          title={t('devchat:staging.frameTitle')}
           className="absolute inset-0 w-full h-full border-0"
           style={{ background: state.background || "#08080f" }}
           allow="clipboard-write"

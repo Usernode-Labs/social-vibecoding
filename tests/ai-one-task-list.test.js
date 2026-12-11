@@ -100,12 +100,12 @@ test('four cards in the Workshop\'s order, Needs you open and the rest shut, eac
   assert.match(card('busy', 'live'), /data-board-card-n="">3</);
   assert.match(card('busy', 'live'), new RegExp(message('project:boardList.card.progress.running', { count: 1 })));
   assert.match(card('busy', 'live'), new RegExp(message('project:boardList.card.progress.waiting', { count: 2 })));
-  // Done: this week's count, its day bar and what went live today.
+  // Done: this week's count and what went live today.
   assert.match(card('live'), /data-board-card-n="">1</);
-  assert.match(card('live'), /data-board-card-days=""/);
   assert.match(card('live'), new RegExp(`data-board-card-badge="">${message('project:boardList.card.today', { count: 1 })}<`));
-  // A shut card shows its deck: the row's glyph where it has no picture.
-  assert.match(card('busy', 'live'), /data-board-card-peek-one="glyph"/);
+  // 11 Dec 2026: a shut section is its head alone: the old card form's day bar and deck went with it.
+  assert.doesNotMatch(card('live'), /data-board-card-days|data-board-card-peek/);
+  assert.doesNotMatch(card('busy', 'live'), /data-board-card-peek|data-board-card-faces/);
 });
 
 test('rows are picture rows: the picture, else the glyph (a lock for a private thread), Only you, and who · when', () => {

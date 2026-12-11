@@ -641,19 +641,20 @@ test('coming back from an app re-reveals the screen', () => {
     'entering an app must not clear _inWorkshop — the way back reads it');
 });
 
-test('#needs is the Needs you page; #communities is the Communities tab\'s page, #workshop lands on it, and ?ws=needs lands here', () => {
+test('#needs is the Needs you page; #communities is the Communities tab\'s page, and its ?ws=needs lands here', () => {
   assert.match(appJs, /if \(parts\[0\] === 'needs'\) \{[\s\S]*?App\.navigateToWorkshop\(\);\s*return;\s*\}/);
-  const old = /if \(parts\[0\] === 'communities' \|\| parts\[0\] === 'workshop'\) \{([\s\S]*?)\n      \}\n/.exec(appJs);
-  assert.ok(old, 'both addresses are read by one branch');
+  const old = /if \(parts\[0\] === 'communities'\) \{([\s\S]*?)\n      \}\n/.exec(appJs);
+  assert.ok(old, 'the page\'s address is read by its own branch');
   assert.match(old[1], /new URLSearchParams\(location\.search\)\.get\('ws'\) === 'needs'\s*\|\| new URLSearchParams\(fragQuery\)\.get\('ws'\) === 'needs';/);
   assert.match(old[1], /history\.replaceState\(null, '', App\._rootUrl\('#needs'\)\);[\s\S]*?App\.navigateToWorkshop\(\);\s*return;/,
     'rewritten in place, so no Back step is added');
-  // One Home (#6361) sent both to Home, whose Pinned communities held your
+  // One Home (#6361) sent it to Home, whose Pinned communities held your
   // communities. The tab and its page are back (18 Nov 2026): `#communities`
-  // is the page's own address, and `#workshop`, the tab's older one, is
-  // rewritten to it in place.
-  assert.match(old[1], /if \(parts\[0\] === 'workshop'\) \{\s*try \{ history\.replaceState\(null, '', App\._rootUrl\('#communities'\)\); \} catch \(err\) \{ \/\* non-fatal \*\/ \}\s*\}\s*App\.navigateToCommunities\(\);\s*return;/);
-  assert.doesNotMatch(old[1], /App\.navigateHome\(\)/, 'neither lands on Home any more');
+  // is the page's own address. `#workshop`, the tab's older one, is All
+  // workshop threads since 11 Dec 2026 (tests/workshop-address.test.js).
+  assert.match(old[1], /\}\s*App\.navigateToCommunities\(\);\s*return;$/);
+  assert.doesNotMatch(old[1], /parts\[0\] === 'workshop'|_rootUrl\('#communities'\)/, 'no alias of the page any more');
+  assert.doesNotMatch(old[1], /App\.navigateHome\(\)/, 'it does not land on Home any more');
   const toPage = appJs.slice(appJs.indexOf('  navigateToCommunities() {'), appJs.indexOf('  navigateToAi() {'));
   assert.match(toPage, /App\._showOnlyScreen\('communities-screen'\);/);
   assert.match(toPage, /App\.setHeaderTitle\(PlatformI18n\.t\('shell:title\.communities'\)\);/);
@@ -779,7 +780,7 @@ test('the app\'s own Workshop keeps the rail, and lights the tab it came through
   // know about it.)
   const css = read('public/css/app.css');
   assert.match(css,
-    /--ws-area: calc\([\s\S]*?max\(var\(--platform-tabs-h, 0px\), var\(--platform-safe-bottom, 0px\)\)\s*\);/);
+    /--ws-area: calc\([\s\S]*?var\(--platform-foot\)\s*\);/);
 });
 
 test('the app\'s own Workshop switches communities through Your communities, the same switcher the tab opens (#852)', () => {
@@ -1085,7 +1086,7 @@ test('#4486: the one-row head and the pipeline pin together under the project’
   // space beside the switch — they size to their icons and `margin-left:
   // auto` pushes them to the right edge, so the grouping stays left and the
   // filters read as the other group.
-  assert.match(appCss, /@media \(max-width: 639px\) \{[\s\S]*?\.dev-ws-allbar #dev-kanban-search \{ flex-basis: 100%; max-width: none; min-width: 0; \}[\s\S]*?\.dev-ws-allbar #dev-filter-chips \{ flex: 0 1 auto; margin-inline-start: auto; min-width: 0; /);
+  assert.match(appCss, /@media \(max-width: 639\.98px\) \{[\s\S]*?\.dev-ws-allbar #dev-kanban-search \{ flex-basis: 100%; max-width: none; min-width: 0; \}[\s\S]*?\.dev-ws-allbar #dev-filter-chips \{ flex: 0 1 auto; margin-inline-start: auto; min-width: 0; /);
 });
 
 // ── 4. #5463: a vote saved elsewhere marks the kept feed and the counts ─
@@ -1207,7 +1208,7 @@ test('#6380: the Workshop takes the item the column left for it, and sets that p
   // The breakpoint is the one place's now, asked by the column too; the
   // Workshop asks it through the room its card has (./side-room.ts, 10 Dec 2026).
   assert.match(workshopTsx, /import \{ useWorkshopSideRoom \} from '\.\/side-room';/);
-  assert.match(read('frontend/src/features/dev-board/workshop/side-room.ts'), /import \{ WORKSHOP_SIDE_QUERY \} from '\.\/panel-target';/);
+  assert.match(read('frontend/src/features/dev-board/workshop/side-room.ts'), /import \{ DESKTOP_QUERY, FLOOR, WORKSHOP_SIDE_QUERY \} from '\.\.\/\.\.\/\.\.\/lib\/layout';/);
   assert.match(workshopTsx, /const sideWide = sideRoom === 'wide' \|\| \(sideRoom === 'compact' && listView\);/);
   assert.doesNotMatch(workshopTsx, /const SIDE_QUERY = /);
   // Taken only where the panel can be, and into the panel's item.

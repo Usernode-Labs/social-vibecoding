@@ -91,7 +91,10 @@ test('the tabs are the ones the bar renders', () => {
   // threads, is under Communities, which is lit there (`ai` is still what
   // the router publishes for it, and for a topic opened from it).
   assert.deepEqual(keys, ['home', 'messages', 'workshop', 'me']);
-  assert.match(bar, /const tab = \(routedTab === 'messages' && bot\) \|\| routedTab === 'ai' \? 'workshop' : routedTab;/);
+  assert.match(bar, /const routedLit = \(routedTab === 'messages' && bot\) \|\| routedTab === 'ai' \? 'workshop' : routedTab;/);
+  // …which is the tab lit once a screen is in the store; before that, the
+  // one app.js's boot step lit on the document (../src/lib/boot-chrome.ts).
+  assert.match(bar, /const fromBoot = !routed && !screen;\n\s*const tab = fromBoot && boot\.tab \? boot\.tab : routedLit;/);
   assert.match(read('frontend/src/features/messages/store.ts'),
     /bot: !!state\.route\.open && !!botId && state\.route\.conversationId === botId,/);
 });
@@ -299,9 +302,11 @@ test('the bar spends the home-indicator inset exactly once', () => {
   for (const rule of ['.platform-safe-scroll', '.platform-safe-bar', '.home-body-fill']) {
     const block = css.slice(css.indexOf(`${rule} {`));
     const decl = block.slice(0, block.indexOf('}'));
-    assert.match(decl, /max\(var\(--platform-tabs-h, 0px\), var\(--platform-safe-bottom\)\)/,
+    assert.match(decl, /var\(--platform-foot\)/,
       `${rule} must clear the bar and the inset with max(), never both stacked`);
   }
+  assert.match(css, /\*, ::before, ::after \{\n  --platform-foot: max\(var\(--platform-tabs-h, 0px\), var\(--platform-safe-bottom, 0px\)\);\n\}/,
+    'the one foot is the larger of the bar and the inset, worked out on every element');
 });
 
 test('the bar sits lower on iOS, and only there (#2766)', () => {
@@ -423,7 +428,7 @@ test('the folded rail peeks back on hover, and reserves nothing while it does', 
     + 'that revealed it is the bug this excludes');
   // A phone has no pointer to hover with, and an invisible strip down the
   // left edge of a touch screen eats the swipe that goes back.
-  assert.match(css, /@media \(max-width: 767px\) \{\s*\.platform-rail-peek \{ display: none; \}/);
+  assert.match(css, /@media \(max-width: 767\.98px\) \{\s*\.platform-rail-peek \{ display: none; \}/);
   // A fade, not a slide: a rail that slides in races the pointer that
   // summoned it and arrives under it.
   assert.match(css, /animation: platform-rail-peek-in 140ms ease-out;/);
@@ -581,8 +586,10 @@ test('the desktop rail folds by hand, and a phone can never lose its bar', () =>
   // app.css acts on inside the desktop media query and nowhere else, rather
   // than the `hidden` the router uses. A desktop window narrowed to a phone
   // gets its bar back with no store watching the viewport.
+  // (…or while the boot step's fold, which the document carries, waits for
+  // followDisplaySize: App._foldBootRail, ../src/lib/boot-chrome.ts.)
   assert.match(read('frontend/src/features/nav/tab-bar.tsx'),
-    /useClassToggle\(barRef, 'platform-tabs-folded', !railOpen\);/);
+    /useClassToggle\(barRef, 'platform-tabs-folded', !railOpen \|\| \(boot\.folded && !followed\)\);/);
   const folded = css.indexOf('.platform-tabs.platform-tabs-folded:not(.platform-tabs-peek)');
   assert.ok(folded > 0, 'a folded rail is not drawn');
   assert.ok(css.lastIndexOf('@media (min-width: 768px) {', folded) > 0);
@@ -1184,7 +1191,7 @@ test('#5730: only a Communities press carries a fallback, guarded on the screen 
   assert.doesNotMatch(open.slice(0, open.indexOf('/**')), /goToCommunity\(/, 'never back through the door that calls it');
   assert.doesNotMatch(open, /console\./, 'a console error fails proposal checks');
   // The router lands that address on the page and lights the tab.
-  assert.match(appSource, /if \(parts\[0\] === 'workshop'\) \{\s*try \{ history\.replaceState\(null, '', App\._rootUrl\('#communities'\)\); \} catch \(err\) \{ \/\* non-fatal \*\/ \}\s*\}\s*App\.navigateToCommunities\(\);/);
+  assert.match(appSource, /if \(parts\[0\] === 'communities'\) \{[\s\S]*?App\.navigateToCommunities\(\);\s*return;/);
   // In the sidebar of rows the lit tab goes straight to its page, and on
   // the page it only scrolls; a press from another tab is the press above.
   assert.match(click, /if \(key === 'workshop' && sidebarRows && lit === 'workshop'\) \{\s*event\.preventDefault\(\);\s*if \(screen === 'communities-screen'\) pressLitTab\(screen\);\s*else goToCommunity\(null\);\s*return;\s*\}/);

@@ -24,9 +24,11 @@ import { CheckIcon } from '@/components/ui/icons';
 import { InlineError } from '../../apps/load-error';
 import { plainErrorText } from '../../../lib/error-text';
 import { useMessages } from '../../../lib/i18n/react';
+import { useModalFocus } from '../../../lib/modal-focus';
 import { ArtifactFrame } from '../../artifact/frame';
 import { ImageViewer, openInViewer } from '../../image-viewer/image-viewer';
 import { decideCard, sayAsMe, type BotCardProps } from './index';
+import { PHONE_QUERY } from '../../../lib/layout';
 
 const PICTURE_PATH = '/api/conversations/homeroom-bot/pictures/';
 const ID_RE = /^[0-9a-f]{32}$/;
@@ -432,11 +434,15 @@ export function EmailViewerPanel({ body, caption, onClose }: { body: EmailBody; 
   // #6548: the first width follows the viewer's own screen; reopening starts
   // again from the screen.
   const [size, setSize] = useState<EmailSize>(() => (
-    typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 767px)').matches
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(PHONE_QUERY).matches
       ? 'phone' : 'desktop'
   ));
   const [height, setHeight] = useState(MIN_EMAIL_HEIGHT);
   const frame = useRef<HTMLIFrameElement | null>(null);
+  // #6510: focus comes in when it opens, Tab stays in it, and closing gives
+  // focus back to the email's tile.
+  const box = useRef<HTMLDivElement | null>(null);
+  useModalFocus(true, box);
   const settled = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const ask = useCallback(() => {
@@ -481,7 +487,7 @@ export function EmailViewerPanel({ body, caption, onClose }: { body: EmailBody; 
   }, [size, ask]);
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-4" role="dialog" aria-modal="true" onClick={onClose}>
-      <div className="w-full max-w-[720px] rounded-2xl bg-white p-4 dark:bg-zinc-900" onClick={(event) => event.stopPropagation()}>
+      <div ref={box} className="w-full max-w-[720px] rounded-2xl bg-white p-4 dark:bg-zinc-900" onClick={(event) => event.stopPropagation()}>
         <div className="mb-1 flex flex-wrap items-center gap-2">
           <p className="min-w-0 flex-1 text-[13px] font-semibold">{t('messages:botCards.gallery.subjectLine', { subject: body.subject || caption })}</p>
           <div className="inline-flex rounded-full bg-zinc-100 p-0.5 dark:bg-zinc-800" role="group" aria-label={t('messages:botCards.compare.sizeGroup')}>

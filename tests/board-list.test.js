@@ -148,6 +148,25 @@ test('the groups: the tab\'s Needs you first, then the board\'s own votes, hand-
   assert.deepEqual(keys(m.groupAll({ entries, needs: [] }).needs), ['proposal:9141', 'proposal:9144']);
 });
 
+// 11 Dec 2026: Fire Race's PR 34 merged with the owner's yes, and the List
+// still asked for a Vote on it: the tab's feed had been read before the merge
+// was recorded. A vote the feed asks for on a thread this board has only in
+// Done is not asked any more; a thread with an open change still is.
+test('a vote the tab\'s feed still asks for on a change the board has in Done is not Needs you', () => {
+  const m = loadTsx(MODEL);
+  const entries = m.entriesOf(cols({
+    inreview: [change(9162, 62, { linked: [30], vote: { yes: 0, need: 2, ask: true } })],
+    done: [merged(9160, 60), merged(9161, 61, { closed: [30] })],
+  }));
+  const needs = [
+    { key: 'need:proposal:9160', thread: m.threadOfHref('#app/garden/dev/changes/60', 'garden', entries), vote: true, line: 'L-merged' },
+    { key: 'need:proposal:9162', thread: m.threadOfHref('#app/garden/dev/issues/30', 'garden', entries), vote: true, line: 'L-open' },
+  ];
+  const g = m.groupAll({ entries, needs });
+  assert.deepEqual(keys(g.needs), ['proposal:9162'], 'the merged one is Done\'s row; the open change on the same request still asks');
+  assert.deepEqual(keys(g.done), ['merged:9160', 'merged:9161']);
+});
+
 test('a page address names the thread the board keys its rows by', () => {
   const m = loadTsx(MODEL);
   const entries = m.entriesOf(cols({ inreview: [change(9141, 41, { linked: [18] }), change(9150, 50)] }));
@@ -274,7 +293,9 @@ test('the empty box beside the list draws the same resize handle an open item ha
   const workshopSrc = read(WORKSHOP);
   // 4 Dec 2026: or over the Workshop, where there is no room beside it and New chat was asked for (`chatShown`).
   assert.match(workshopSrc, /const chatShown = \(chatBeside \|\| chatOver\) && pageShown;/);
-  assert.match(workshopSrc, /\{chatShown && !\(sideOpen && sideItem\)\n\s+\? \(botId && slug \? <BesideChat botId=\{botId\} slug=\{slug\} at=\{chatAt\} over=\{!chatBeside\} arrived=\{arrivedRoot\} onArrivedSettled=\{\(\) => setArrivedRoot\(null\)\} \/> : signedIn \? null : chatBeside \? <BesideEmpty \/> : null\)\n\s+: null\}/,
+  // 11 Dec 2026: the chat whether or not its id is known yet: never white
+  // while the server is asked (../list/beside-chat.tsx, BesideChat `botId`).
+  assert.match(workshopSrc, /\{chatShown && !\(sideOpen && sideItem\)\n\s+\? \(signedIn && slug \? <BesideChat botId=\{botId\} failed=\{botFailed\} onRetry=\{retryBot\} slug=\{slug\} project=\{slug\} at=\{chatAt\} over=\{!chatBeside\} arrived=\{arrivedRoot\} onArrivedSettled=\{\(\) => setArrivedRoot\(null\)\} \/> : signedIn \? null : chatBeside \? <BesideEmpty \/> : null\)\n\s+: null\}/,
     'the place beside the list is drawn only while the project page is shown: the chat, or a guest\'s empty box');
   assert.match(workshopSrc, /const pageShown = useVisibility\('app-view', true\);/, 'the same flag the panel goes with');
 
@@ -346,17 +367,20 @@ test('a private thread opens beside the list, and New chat beside it from the he
   // The chat beside the list is the tab's own, a second page that embeds it.
   const chat = read('frontend/src/features/dev-board/list/beside-chat.tsx');
   assert.match(chat, /export const WORKSHOP_CHAT_HOST = 'workshop';/);
-  assert.match(chat, /<NewThreadDocked\.Provider value>\s*<EmbeddedConversation conversationId=\{botId\} active at=\{at\} threadsOnly host=\{host\} \/>\s*<\/NewThreadDocked\.Provider>/);
+  assert.match(chat, /<NewThreadDocked\.Provider value>(\s*\{\/\*[^*]*\*\/\})?\s*<ChatOpening\.Provider value=\{opening\}>\s*<EmbeddedConversation conversationId=\{botId\} active at=\{at\} threadsOnly host=\{host\} \/>\s*<\/ChatOpening\.Provider>\s*<\/NewThreadDocked\.Provider>/);
   assert.match(chat, /onArrivedSettled, host = WORKSHOP_CHAT_HOST, preset, list = WORKSHOP_LIST_ROOT,/, 'the Workshop\'s, unless the page says whose');
   assert.match(chat, /<aside id="dev-ws-chat" className="dev-ws-side dev-ws-side-chat" data-ws-side-chat="" data-ws-chat-over=\{over \? '' : undefined\} ref=\{asideRef\} style=\{bandStyle\}>\s*\{over \? null : <SideDivider \/>\}/);
   // Never empty: a new chat set to this project whenever nothing else is open in it.
-  assert.match(chat, /if \(blank \|\| threadOpen \|\| asked\.current\) return;\s*if \(over && closed\) \{ restoreWsList\(\); return; \}\s*startNewThread\(botId, newChatPreset\(\)\);/);
+  assert.match(chat, /if \(blank \|\| newThreadIn\(\) === botId \|\| threadOpen \|\| asked\.current\) return;\s*if \(over && closed\) \{ restoreWsList\(\); return; \}\s*startNewThread\(botId, newChatPreset\(\)\);/);
+  // 11 Dec 2026: before the chat is known, from the column's first frame
+  // (BEFORE THE CHAT IS KNOWN, ../../messages/new-thread.tsx).
+  assert.match(chat, /useLayoutEffect\(\(\) => \{\s*if \(botId != null\) return;\s*if \(threadAsked\) \{ if \(waiting\) closeNewThread\(\); return; \}\s*if \(!waiting\) startPendingNewThread\(newChatPreset\(\)\);\s*\}, \[botId, waiting, threadAsked\]\);/);
   assert.match(chat, /const newChatPreset = \(\): NewThreadPreset => presetRef\.current\?\.\(\) \?\? \{ project: slug, builder: 'homeroom' \};/);
   // 10 Dec 2026: All workshop threads mounts this same column, under its own name ('ai'), so the two take turns.
-  assert.match(read('frontend/src/features/ai/index.tsx'), /<BesideChat\s+botId=\{botId!\}\s+slug=\{null\}\s+host=\{AI_CHAT_HOST\}/);
+  assert.match(read('frontend/src/features/ai/index.tsx'), /<BesideChat\s+botId=\{botId\}\s+failed=\{botFailed\}\s+onRetry=\{retryBot\}\s+threadWaiting=\{threadWaiting\}\s+slug=\{null\}\s+project=\{picked\.length === 1 \? picked\[0\] : null\}\s+host=\{AI_CHAT_HOST\}/);
   // The Workshop's openers.
   const workshop = read(WORKSHOP);
-  assert.match(workshop, /const chatWanted = chatShown && signedIn;\s*const botId = useBotChatId\(chatWanted\);/);
+  assert.match(workshop, /const chatWanted = chatShown && signedIn;\s*const \{ botId, failed: botFailed, retry: retryBot \} = useBotChatId\(chatWanted\);/);
   assert.match(workshop, /<BoardList\s+slug=\{slug \|\| ''\}\s+openKey=\{sideKey\}\s+openRef=\{openRefBeside\}\s+openThread=\{openThreadBeside\}\s+weeks=\{weeks\}/);
   // And app.css draws what is inside it by the tab's column rules.
   const css = read('public/css/app.css');
@@ -386,7 +410,7 @@ test('the list\'s switch opens Your communities in its list mode: a pick opens t
   // Where the list is too narrow for its name on that line, the tile and ⌄ alone; the name stays its label.
   assert.match(css, /@container ws-board \(max-width: 699\.98px\) \{\s*\.dev-ws-allbar > \.dev-ws-switch \.dev-ws-switch-name \{ display: none; \}/);
   assert.match(sw, /<span className="dev-ws-switch-name min-w-0 truncate">\{name\}<\/span>/);
-  assert.match(css, /@media \(max-width: 639px\) \{\s*(?:[^\n{}]*#ai-screen[^\n{}]*,\n\s*)?html:root #dev-workshop \.dev-ws\[data-ws-tab="all"\] \.dev-ws-allbar > \.dev-ws-switch \{ order: 1; margin-inline-start: 0; \}/);
+  assert.match(css, /@media \(max-width: 639\.98px\) \{\s*(?:[^\n{}]*#ai-screen[^\n{}]*,\n\s*)?html:root #dev-workshop \.dev-ws\[data-ws-tab="all"\] \.dev-ws-allbar > \.dev-ws-switch \{ order: 1; margin-inline-start: 0; \}/);
 
   // The switcher: the same rows, sent elsewhere, and All projects for All communities.
   const switcher = read('frontend/src/features/workshop/community-switcher.tsx');
@@ -421,7 +445,7 @@ test('the list\'s switch opens Your communities in its list mode: a pick opens t
     assert.equal(mod.communityScopeStore.get().slug, 'swap');
     calls.length = 0;
     mod.goToCommunityList(null);
-    assert.deepEqual(calls, [['hash', '#homeroom-bot']], 'All projects: the bare Homeroom bot tab, every project');
+    assert.deepEqual(calls, [['hash', '#workshop']], 'All projects: the bare Homeroom bot tab, every project');
   } finally {
     global.window = had.window;
     global.document = had.document;
@@ -503,7 +527,8 @@ test('the old Workshop is gone (9 Dec 2026): no Settings switch, no ?newWorkshop
   const ws = read(WORKSHOP);
   assert.doesNotMatch(ws, /<PageBack|data-board-yours|newWorkshop|WorkshopFront/, 'no way back, no Only your work box, no front page');
   assert.match(ws, /data-ws-new=\{tab === 'all' \? '' : undefined\}/);
-  assert.match(ws, /\{slug \? <PrivateRequestsDoor slug=\{slug\} onOpen=\{\(\) => openFrontPage\(PRIVATE_PAGE\)\} \/> : null\}/, 'Private requests\' row under the list');
+  // 11 Dec 2026: the Board's row; the List draws them as a section (tests/workshop-private-list.test.js).
+  assert.match(ws, /\{slug && !listView \? <PrivateRequestsDoor slug=\{slug\} onOpen=\{\(\) => openFrontPage\(PRIVATE_PAGE\)\} \/> : null\}/, 'Private requests\' row under the Board');
   assert.match(ws, /onAll=\{\(\) => \{ openCard\('done'\); openTab\('workshop'\); \}\}/, 'the hub\'s All in Workshop opens Done');
 });
 
@@ -541,23 +566,29 @@ test('the list is the Workshop\'s own view, the board one press away, and Yours 
   assert.equal(message('project:boardList.card.yoursNone'), 'Nothing of yours here');
 });
 
-test('the new Workshop\'s cards: each section rests as its number, its name over one line and its first three pictures, and opens in place (30 Nov 2026)', () => {
+test('the new Workshop\'s sections: each rests as its name and its number, and opens in place (30 Nov 2026; the card form went 11 Dec 2026)', () => {
   const o = loadTsx('frontend/src/features/dev-board/list/open-cards.ts');
   assert.deepEqual({ ...o.DEFAULT_OPEN }, { needs: true, others: false, progress: false, done: false });
-  assert.deepEqual({ ...o.storedOpen('{"needs":false,"done":true,"x":1,"others":"yes"}') }, { needs: false, others: false, progress: false, done: true });
+  // 11 Dec 2026: In progress and Done are the tray now, and only a save made since it opens them:
+  // Done left open before the tray opens nothing (./list-tray.tsx starts shut for everyone).
+  assert.deepEqual({ ...o.storedOpen('{"needs":false,"done":true,"x":1,"others":"yes"}') }, { needs: false, others: false, progress: false, done: false });
+  assert.deepEqual({ ...o.storedOpen('{"needs":false,"progress":true,"done":true,"tray":1}') }, { needs: false, others: false, progress: true, done: true });
+  assert.deepEqual({ ...o.storedOpen('{"needs":true,"others":true,"done":true,"tray":"1"}') }, { needs: true, others: true, progress: false, done: false }, 'the mark is the number the store writes');
+  assert.deepEqual(JSON.parse(o.savedOpen({ needs: true, others: false, progress: false, done: true })), { needs: true, others: false, progress: false, done: true, tray: 1 });
+  assert.deepEqual({ ...o.storedOpen(o.savedOpen({ needs: false, others: true, progress: true, done: true })) }, { needs: false, others: true, progress: true, done: true }, 'what is saved now reads back as it was');
+  assert.match(read('frontend/src/features/dev-board/list/open-cards.ts'), /window\.localStorage\.setItem\(key, savedOpen\(open\)\)/, 'every save carries the mark');
   assert.deepEqual({ ...o.storedOpen('not json') }, { ...o.DEFAULT_OPEN });
   assert.equal(o.cardsAsked(''), null);
   assert.deepEqual({ ...o.cardsAsked('?cards=progress,done,nope') }, { needs: false, others: false, progress: true, done: true });
   assert.match(read('frontend/src/features/dev-board/list/open-cards.ts'), /const KEY = 'devBoardCardsOpen';/);
 
   const card = read('frontend/src/features/dev-board/list/list-card.tsx');
-  assert.match(card, /export const PEEK_MAX = 3;/);
   assert.match(card, /<h3 className="m-0">\s*\{toggles \? \(\s*<button\s+type="button"\s+className="board-card-head"\s+aria-expanded=\{shown\}/);
   assert.match(card, /const shown = !loading && some && \(open \|\| held\);\s*const toggles = !loading && some && !held;/);
   // 10 Dec 2026: the Communities page's cards are a card of their own now (../communities/summary-card.tsx).
   assert.doesNotMatch(card, /href|data-board-card-door/, 'a list\'s card always opens in place');
-  // 9 Dec 2026: the Workshop's look draws faces there instead, under the same condition.
-  assert.match(card, /\{!loading && !shown && some \? \(\n\s+look === 'workshop'[^\n]*\n\s+\? <Faces [^\n]*\n\s+: <Peek lines=\{peeks\} \/>\n\s+\) : null\}/, 'no pictures beside a number still being read');
+  // 11 Dec 2026: no pictures and no faces beside the number: the old card form's deck went with it.
+  assert.doesNotMatch(card, /<Peek|<Faces|PEEK_MAX|DECK_MAX/);
   assert.match(card, /<section data-ai-list=\{list\} data-board-list-group=\{id\}>/);
 
   const m = loadTsx(MODEL);
@@ -578,7 +609,10 @@ test('the new Workshop\'s cards: each section rests as its number, its name over
   assert.match(list, /const doneCount = filtering \? doneLines\.length : yoursOn \? yoursDone\.week : week \?\? total;/, 'Done\'s number is this week\'s merges, of yours with Yours ticked');
   // 1 Dec 2026 (one task list): the cards are drawn once (task-cards.tsx), every card held open by the one flag.
   assert.match(list, /narrowed=\{filtering\}/, 'while the filter bar narrows the list, every card with a match is open');
-  assert.equal((read('frontend/src/features/dev-board/list/task-cards.tsx').match(/held=\{narrowed\}/g) || []).length, 2, 'the three open cards and Done');
+  // 11 Dec 2026: In progress and Done are in the tray, open while it is (./list-tray.tsx).
+  const cardsSrc = read('frontend/src/features/dev-board/list/task-cards.tsx');
+  assert.equal((cardsSrc.match(/held=\{inTray \? trayOpen : narrowed\}/g) || []).length, 1, 'the list\'s cards, held open by a match; the tray\'s by the tray');
+  assert.equal((cardsSrc.match(/held=\{trayOpen\}/g) || []).length, 1, 'and Done, in the tray');
   // Picture rows.
   assert.match(list, /pic: b\.pic \|\| null,/);
   assert.match(list, /project: '',/);
@@ -592,7 +626,7 @@ test('the new Workshop\'s cards: each section rests as its number, its name over
   assert.equal(AppView._briefPicture('proposal', {}), null);
   const css = read('public/css/app.css');
   assert.match(css, /html:root :is\(#ai-screen, #dev-board-list\[data-board-list-look="cards"\]\) \.ai-lists \[data-ai-line\] > \.ai-row-pic \{/, 'the picture rows are scoped to the cards');
-  assert.match(css, /@container ai-list \(max-width: 519\.98px\) \{\s*html:root :is\(#ai-screen, #dev-board-list\) \.board-card-head \{[^}]*\}\s*html:root :is\(#ai-screen, #dev-board-list\) \.board-card-n \{[^}]*\}\s*html:root :is\(#ai-screen, #dev-board-list\) \.board-card-peek \{ display: none; \}/, 'and on a phone the pictures go');
+  assert.match(css, /\/\* Under 520px of list, Show less is its chevron alone\. \*\/\n@container ai-list \(max-width: 519\.98px\) \{\n  html:root :is\(#ai-screen, #dev-board-list\) \.board-card-less \{ font-size: 0; gap: 0; \}\n\}/, 'on a phone Show less is its chevron');
   assert.match(css, /\.dev-ws\[data-ws-new\]\[data-ws-view="list"\] \.dev-ws-allbar \.dev-ws-search \{ order: 3; flex-basis: 160px; min-width: 140px; max-width: none; \}/, 'the search starts the head\'s second line');
 });
 
@@ -635,11 +669,9 @@ test('the new Workshop\'s follow-ups: one Show more in Done, its earlier weeks, 
   assert.match(workshop, /\{weekPages && weekUp \? \(\s*<WeekPage/);
   assert.match(workshop, /\{tab === 'all' && !\(frontPage \|\| weekUp\) \? \(/);
 
-  // A row with no picture frames its glyph, and the peek puts pictures first.
+  // A row with no picture frames its glyph.
   const lists = read('frontend/src/features/ai/lists.tsx');
   assert.match(lists, /\{src \? <img src=\{src\} alt="" loading="lazy" decoding="async" \/> : <GlyphTile glyph=\{glyph\} \/>\}/);
-  const card = loadTsx('frontend/src/features/dev-board/list/list-card.tsx');
-  assert.deepEqual(card.peekLines([{ key: 'a' }, { key: 'b', pic: '/x' }, { key: 'c' }, { key: 'd', pic: '/y' }]).map((l) => l.key), ['b', 'd', 'a']);
   assert.match(list, /glyph: entryGlyph\(item\),/);
   const g = loadTsx('frontend/src/features/ai/glyph-tile.tsx');
   assert.deepEqual(Object.keys(g.GLYPH_ICON).sort(), ['again', 'ballot', 'bubble', 'camera', 'chat', 'check', 'clock', 'code', 'cog', 'eye', 'hand', 'lock', 'play', 'reply', 'upload', 'warning', 'x']);
@@ -652,47 +684,47 @@ test('the new Workshop\'s follow-ups: one Show more in Done, its earlier weeks, 
   assert.match(css, /\.dev-ws\[data-ws-new\] \.dev-ws-allbar \.dev-ws-search \{[^}]*border-radius: 9999px; background: var\(--one-surface\);[^}]*box-shadow: inset 0 0 0 1px var\(--one-field-line\);/);
 });
 
-test('the new Workshop\'s cards, more visual: what each is made of drawn under its line, Done\'s days, and what is moving (30 Nov 2026)', () => {
-  // The bar's parts are the line's facts: one each, in order, in the dot's shade.
+test('the old card form is gone (11 Dec 2026): no deck, faces, facts bar, label or week chart, and nothing left to style them', () => {
+  // From 30 Nov to 9 Dec each section was a card: a big number, a line of facts
+  // with a dot and a bar for each, a deck of pictures or faces, and Done's
+  // week as a bar chart. The quiet list (10 Dec) left all of that out, and only
+  // a cold load that hydrated without the List's data-ws-view still drew it
+  // (tests/ai-cold-entry-browser.test.js). The pieces went with their rules.
   const card = read('frontend/src/features/dev-board/list/list-card.tsx');
-  assert.match(card, /\{!loading && facts\.length > 1 \? <Facts facts=\{facts\} \/> : <span className="board-card-line" data-board-card-line="">\{line\}<\/span>\}/, 'one kind is the line alone');
-  assert.match(card, /<span key=\{fact\.text\} className="board-card-fact" data-shade=\{Math\.min\(i, SHADES - 1\)\}>\s*<i className="board-card-key" aria-hidden="true" \/>/);
-  assert.match(card, /<i key=\{fact\.text\} data-shade=\{Math\.min\(i, SHADES - 1\)\} style=\{\{ flexGrow: fact\.n \}\} \/>/);
-  assert.match(card, /<StateTag state=\{badge\.state\} className="board-card-badge" data-board-card-badge="">/, 'the tag is the shell\'s one tag');
+  for (const gone of ['function Peek', 'function Faces', 'function Facts', 'function FactsBar', 'function BarTip', 'function Days', 'deckCard', 'peekLines', 'board-card-icon', 'data-board-card-look', 'data-board-card-quiet']) {
+    assert.ok(!card.includes(gone), `list-card.tsx has no ${gone}`);
+  }
+  // What stays: the head's number, its name with one tag, its words for a screen reader, its line, and the fold.
+  // (11 Dec 2026: and who it is for, where a section says so: Private requests' "admins only", ./private-card.tsx.)
+  assert.match(card, /<span className="board-card-top">\s*<span className="board-card-name">\s*<span className="truncate" aria-hidden="true">\{name\}<\/span>\s*\{!loading && badge \? <StateTag state=\{badge\.state\} className="board-card-badge" data-board-card-badge="">\{badge\.text\}<\/StateTag> : null\}\s*\{aside \? <span className="board-card-aside" data-board-card-aside="">\{aside\}<\/span> : null\}\s*<\/span>\s*<span className="sr-only">\{spoken\}<\/span>\s*<span className="board-card-line" data-board-card-line="">\{line\}<\/span>/);
   assert.doesNotMatch(card, /dc-status-spinner-arc|board-card-live/, 'no turning mark beside In progress (30 Nov 2026: it never stopped)');
-  const list = read(LIST);
-  // 1 Dec 2026 (one task list): the facts are the one set of rules' (task-model.ts), drawn by the shared cards.
-  assert.match(read('frontend/src/features/dev-board/list/task-model.ts'), /return out\.filter\(\(f\) => f\.n > 0\);/, 'a kind with none is not a fact');
+  // The line still says what a section is made of, in the one set of rules' words (the page's checks read it).
   const shared = read('frontend/src/features/dev-board/list/task-cards.tsx');
-  assert.match(shared, /line=\{settled \? \(lines\.length \? sentence\(list\) : key === 'others' \? '' : none\(key\)\) : reading\(key\)\}\s*facts=\{settled \? list : undefined\}/, 'the line and the bar say the same facts');
-  assert.doesNotMatch(list, /live=\{/);
-  // The Done card carries no deployment line ("Live in production through PR …").
-  assert.doesNotMatch(list, /board-list-status/);
+  assert.match(shared, /line=\{settled \? \(lines\.length \? sentence\(key, lines\) : key === 'others' \? '' : none\(key\)\) : reading\(key\)\}/);
+  assert.doesNotMatch(shared, /cardPeople|people=|facts=|peeks=|look=|Icon/);
+  assert.match(read('frontend/src/features/dev-board/list/task-model.ts'), /return out\.filter\(\(f\) => f\.n > 0\);/, 'a kind with none is not a fact');
   assert.match(shared, /const fresh = newCount\(lines\);/, 'new since your last visit to this list, the tab\'s own mark (tests/workshop-new-since.test.js)');
   assert.equal(message('project:boardList.card.fresh', { count: 2 }), '2 new');
   assert.equal(message('project:boardList.card.today', { count: 3 }), '3 today');
-  assert.equal(message('project:boardList.card.day', { day: 'Monday', count: 6 }), 'Monday: 6 went live');
-
-  // Done's days: Monday first, by the week's UTC clock; a day not read yet is not a zero.
+  for (const id of ['project:boardList.card.day', 'project:boardList.card.dayUnread', 'project:boardList.card.people.needs', 'project:boardList.card.people.more']) {
+    assert.throws(() => message(id, { count: 1, day: 'Monday', people: '@jo' }), /No English catalog entry/, `${id} went with the card form`);
+  }
+  // Neither list hands the cards a deck, faces or days any more.
+  const list = read(LIST);
+  const lists = read('frontend/src/features/ai/lists.tsx');
+  for (const src of [list, lists]) assert.doesNotMatch(src, /doneDays|\bpeeks:|\bdays:|look="workshop"/);
+  assert.doesNotMatch(list, /board-list-status|live=\{/, 'the Done card carries no deployment line');
   const d = loadTsx('frontend/src/features/dev-board/list/done-weeks.tsx');
-  const now = Date.UTC(2026, 11, 2, 15); // Wednesday 2 Dec 2026
-  assert.equal(d.dayStartUtc(now), Date.UTC(2026, 11, 2));
-  const at = (day, hour) => Date.UTC(2026, 10, 30 + day, hour);
-  const items = [{ at: at(2, 9) }, { at: at(1, 20) }, { at: at(1, 8) }, { at: at(0, 7) }, { at: Date.UTC(2026, 10, 29, 12) }];
-  const days = d.doneDays(items, false, now);
-  assert.deepEqual(days.map((x) => x.n), [1, 2, 1, 0, 0, 0, 0]);
-  assert.deepEqual(days.map((x) => x.later), [false, false, false, true, true, true, true]);
-  assert.equal(days.findIndex((x) => x.today), 2);
-  // The oldest row read is Tuesday's and the history reads on: Monday is not known.
-  assert.deepEqual(d.doneDays(items.slice(0, 2), true, now).map((x) => x.n), [null, 1, 1, 0, 0, 0, 0]);
-  assert.match(list, /const doneWeek = !filtering && doneShown\.lines\.length \? doneDays\(doneItems, doneShown\.more, nowMs\) : null;/);
-
-  // More room, and the pictures a size up.
+  assert.equal(d.doneDays, undefined);
+  assert.equal(loadTsx('frontend/src/features/dev-board/list/task-model.ts').cardPeople, undefined);
+  assert.doesNotMatch(read('frontend/src/features/ai/lines.ts'), /\n\s+who: /, 'no row carries who made it for the faces');
+  // And app.css has no rule left for any of them.
   const css = read('public/css/app.css');
-  assert.match(css, /html:root :is\(#ai-screen, #dev-board-list\) \.board-card-head \{\s*display: flex; align-items: center; gap: 18px; width: 100%; min-height: 80px; padding: 18px 20px;/);
-  assert.match(css, /html:root :is\(#ai-screen, #dev-board-list\) \.board-card-peek-one \{\s*position: absolute; top: 2px; display: grid; place-items: center; width: 64px; height: 42px;/);
-  assert.match(css, /html:root #dev-board-list\[data-board-list-look="cards"\] > \.ai-lists,\s*html:root #ai-screen \.ai-lists\[data-ai-look="cards"\] \{ gap: 16px; \}/);
-  assert.match(css, /html:root :is\(#ai-screen, #dev-board-list\) \.board-card \[data-shade="1"\] \{ --board-card-shade: color-mix\(in srgb, var\(--board-card-tone\) 40%, transparent\); \}/);
+  for (const sel of ['.board-card-peek', '.board-card-face', '.board-card-bar', '.board-card-days', '.board-card-day', '.board-card-tip', '.board-card-fact', '.board-card-key', '.board-card-icon', 'data-board-card-look', 'data-board-card-quiet', '--board-card-tone', '--board-card-shade']) {
+    assert.ok(!css.includes(sel), `app.css has no ${sel}`);
+  }
+  // The quiet list still leaves the line out, but where a section is empty.
+  assert.match(css, /#dev-board-list \.board-card-head :is\(\.board-card-line\) \{ display: none; \}/);
 });
 
 test('beside the list, the line between it and its column shows its grip: the column has no box to clip it (30 Nov 2026)', () => {
@@ -769,50 +801,7 @@ test('the line beside the list snaps the list away as the bot tab\'s does, under
   assert.match(css, /html\[data-ws-list-closed\] \.dev-ws-side \.dev-thread-show-list \{ display: inline-flex; \}/);
 });
 
-test('the shut card\'s pictures are a deck: a solitaire cascade of up to eight, each card 2% smaller than the one in front (30 Nov 2026)', () => {
-  const card = loadTsx('frontend/src/features/dev-board/list/list-card.tsx');
-  assert.equal(card.DECK_MAX, 8, 'the three shown, then up to five backs');
-  assert.equal(card.PEEK_MAX, 3);
-  // The cascade's two steps, and a steady 2% shrink: the eighth is 87%.
-  assert.deepEqual([0, 1, 2, 3, 7].map((i) => card.deckCard(i).x), [0, 16, 32, 37, 57]);
-  assert.deepEqual([0, 1, 2, 7].map((i) => card.deckCard(i).scale), [1, 0.98, 0.96, 0.868]);
-  assert.ok(card.deckCard(7).veil > card.deckCard(3).veil && card.deckCard(3).veil > card.deckCard(1).veil, 'darker the further back');
-  const src = read('frontend/src/features/dev-board/list/list-card.tsx');
-  assert.match(src, /const n = Math\.min\(lines\.length, DECK_MAX\);/, 'a card for each thing, up to eight');
-  // 1 Dec 2026: each in the page's mode (task-model.ts pictureFor, pinned in task-model.test.js).
-  assert.match(src, /data-board-card-peek-one=\{card\.line \? \(card\.src \? 'shot' : 'glyph'\) : 'back'\}/, 'the top three are the things, the rest plain backs');
-  assert.match(src, /data-cast=\{card\.i < n - 1 \? '' : undefined\}/, 'each card casts onto the one behind it');
-  const css = read('public/css/app.css');
-  assert.match(css, /border-radius: 10px; overflow: hidden; background: var\(--one-surface\); transform-origin: 0% 50%;/, 'shrunk about its own start edge, so its slice stays in view');
-  assert.match(css, /html:root\[dir="rtl"\] :is\(#ai-screen, #dev-board-list\) \.board-card-peek-one \{ transform-origin: 100% 50%; \}/);
-  assert.match(css, /html:root :is\(#ai-screen, #dev-board-list\) \.board-card-peek-one\[data-cast\] \{ box-shadow: -4px 0 7px -2px var\(--peek-cast\); \}/);
-  assert.match(css, /html:root :is\(#ai-screen, #dev-board-list\) \.board-card-peek-one\[data-board-card-peek-one="glyph"\] \{ background: linear-gradient\(var\(--one-quiet\), var\(--one-quiet\)\), var\(--one-surface\);/, 'opaque, so the cards behind do not show through');
-});
 
-test('an open card\'s head is compact: about 56px, its name and line on one line over a thin bar; a shut card is as it was (1 Dec 2026, option B)', () => {
-  const card = read('frontend/src/features/dev-board/list/list-card.tsx');
-  // The name and its line share a wrapper; the bar and Done's days stand under it.
-  assert.match(card, /<span className="board-card-top">\s*<span className="board-card-name">[\s\S]*?<span className="sr-only">\{spoken\}<\/span>\s*\{!loading && facts\.length > 1 \? <Facts facts=\{facts\} \/> : <span className="board-card-line" data-board-card-line="">\{line\}<\/span>\}\s*<\/span>\s*\{!loading && facts\.length > 1 \? <FactsBar facts=\{facts\} \/> : null\}\s*\{!loading && days && days\.length \? <Days days=\{days\} \/> : null\}/);
-  assert.match(card, /<span className="board-card-bar" aria-hidden="true" data-board-card-bar="">/);
-  const css = read('public/css/app.css');
-  const at = (sel) => `html:root :is\\(#ai-screen, #dev-board-list\\) \\.board-card\\[data-board-card="open"\\] ${sel}`;
-  // The head: 10 by 16, 12 between, at least 56 high, on its fill.
-  assert.match(css, new RegExp(`${at('\\.board-card-head')} \\{ gap: 12px; min-height: 56px; padding: 10px 16px; background: var\\(--one-quiet\\); \\}`));
-  assert.match(css, new RegExp(`${at('\\.board-card-n')} \\{ min-width: 30px; font-size: 22px; line-height: 26px; \\}`));
-  assert.match(css, new RegExp(`${at('\\.board-card-text')} \\{ gap: 6px; \\}`));
-  assert.match(css, new RegExp(`${at('\\.board-card-top')} \\{ flex-direction: row; align-items: center; gap: 14px; \\}`));
-  assert.match(css, new RegExp(`${at('\\.board-card-line')} \\{[^}]*font-size: 13px;`));
-  assert.match(css, new RegExp(`${at('\\.board-card-bar')} \\{ height: 4px; margin-top: 0; \\}`));
-  assert.match(css, new RegExp(`${at('\\.board-card-days')} \\{ height: 18px; margin-top: 0; \\}`));
-  assert.match(css, new RegExp(`${at('\\.board-card-day > b')} \\{ display: none; \\}`), 'no day letters');
-  // Shut, the name stays over its line, as the column did.
-  assert.match(css, /html:root :is\(#ai-screen, #dev-board-list\) \.board-card-top \{ display: flex; flex-direction: column; gap: 4px; min-width: 0; \}/);
-  // Under 520px of list the name and the line may wrap.
-  assert.match(css, new RegExp(`@container ai-list \\(max-width: 519\\.98px\\) \\{[^@]*${at('\\.board-card-top')} \\{ flex-wrap: wrap; gap: 2px 10px; \\}`));
-  // The size eases, but not for reduced motion.
-  assert.match(css, /\.board-card-head \{ transition: min-height \.2s ease, padding \.2s ease, gap \.2s ease; \}/);
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*html:root :is\(#ai-screen, #dev-board-list\) :is\(\.board-card-head, \.board-card-n\) \{ transition: none; \}/);
-});
 
 test('the list\'s head is a card of its own in every state: thread open, pinned, any width (1 Dec 2026)', () => {
   const css = read('public/css/app.css');
@@ -848,16 +837,13 @@ test('the list\'s head is a card of its own in every state: thread open, pinned,
   assert.doesNotMatch(css, /\.dev-ws\[data-ws-tab="all"\]:not\(\[data-ws-view/, 'the Board view is not touched');
 });
 
-test('Yours narrows the rows and leaves every shut card as it was: Done keeps its days, its tag and its deck, and says this week (1 Dec 2026)', () => {
+test('Yours narrows the rows and leaves every shut section as it was: Done keeps its tag, and says this week (1 Dec 2026)', () => {
   const list = read(LIST);
   const body = list.slice(list.indexOf('// ── The board\'s rows, a card a section'));
-  // Only the filter bar's search and filters narrow how the cards are drawn.
-  assert.match(body, /const doneShown = doneRows\(doneItems, filtering,/, 'Done\'s head is this week\'s, of yours, under Yours');
-  assert.match(body, /const doneWeek = !filtering && /, 'Yours keeps Done\'s days');
+  // Only the filter bar's search and filters narrow how the sections are drawn.
   assert.match(body, /badge: !loading && !doneCol\?\.pending && !filtering && liveToday \?/, 'Yours keeps "3 today"');
-  assert.match(body, /peeks: filtering \? doneLines : doneShown\.lines,/, 'the deck is this week\'s, of yours');
-  assert.match(body, /narrowed=\{filtering\}/, 'the open cards are not held open by Yours');
-  assert.doesNotMatch(body, /(?:days|badge|peeks):[^\n]*!narrowed/, 'no shut card\'s look turns off for Yours');
+  assert.match(body, /narrowed=\{filtering\}/, 'the open sections are not held open by Yours');
+  assert.doesNotMatch(body, /badge:[^\n]*!narrowed/, 'no shut section\'s tag turns off for Yours');
   assert.match(body, /const doneSaid = yoursOn \? yoursDone\.said : /);
 
   // Done's line with Yours ticked: this week's, never everything ever.
@@ -877,8 +863,7 @@ test('Yours narrows the rows and leaves every shut card as it was: Done keeps it
   assert.deepEqual(quiet.said, { id: 'project:boardList.card.done.quietMore', values: { count: 363 } });
   assert.equal(message('project:boardList.card.done.quietMore', { count: 363 }), 'None this week · 363+ before');
   assert.deepEqual(d.yoursDoneHead(mine.slice(2), false, now).said.id, 'project:boardList.card.done.quiet');
-  // And the days are yours, this week's.
-  assert.deepEqual(d.doneDays(mine, false, now).map((x) => x.n), [1, 1, 0, 0, 0, 0, 0]);
+  // And the rows are yours, this week's.
   assert.deepEqual(d.doneRows(mine, false, false, now).lines.map((l) => l.key), ['a', 'b']);
 });
 
@@ -973,7 +958,7 @@ test('the List reads the saved-vote store as its cards do (#7510)', () => {
   assert.match(list, /const groups = groupAll<Line>\(\{ entries, needs: yourNeeds, filtering, answered \}\);/);
 });
 
-test('the Workshop list\'s head card, its cards\' own look and the new chat beside it (9 Dec 2026)', () => {
+test('the Workshop list\'s head card, its sections\' fold and the new chat beside it (9 Dec 2026)', () => {
   // The head card: who this is over the controls, from 768px; the hero scrolls away and the controls pin.
   const head = read('frontend/src/features/dev-board/workshop/workshop-head.tsx');
   assert.match(head, /<div className="dev-ws-headhero" data-ws-head-hero="">/);
@@ -993,15 +978,13 @@ test('the Workshop list\'s head card, its cards\' own look and the new chat besi
   assert.match(head, /\{end\}\n\s*<\/div>\n\s*\);\n\}/, 'the hero\'s last child');
   for (const id of ['project:workshop.head.backToHub', 'project:boardList.group.doneWeek']) assert.ok(message(id), id);
 
-  // The cards: the Workshop's look, its rows folding in and out once opened, and its line a label over the bar.
-  const list = read(LIST);
-  assert.match(list, /look="workshop"/);
+  // The sections: their rows folding in and out once opened (every section's since 11 Dec 2026, when the card form went).
   const card = read('frontend/src/features/dev-board/list/list-card.tsx');
-  assert.match(card, /const folds = look === 'workshop';/);
+  assert.match(card, /if \(shown && !unfolded\) setUnfolded\(true\);\s*const mounted = shown \|\| unfolded;/);
   assert.match(card, /className="board-card-fold" data-board-card-body="" data-fold=\{shown \? 'open' : 'shut'\} inert=\{!shown\}/, 'a shut fold cannot be reached');
   const css = read('public/css/app.css');
   assert.match(css, /html:root #dev-board-list \.board-card-fold\[data-fold="shut"\],\nhtml:root #ai-board-list \.board-card-fold\[data-fold="shut"\] \{ grid-template-rows: 0fr; \}/);
-  assert.match(css, /html:root #dev-board-list :is\(\.board-card-fold, \.board-card-fold-in, \.board-card-tip\),\n\s*html:root #ai-board-list :is\(\.board-card-fold, \.board-card-fold-in, \.board-card-tip\) \{ transition: none; \}/, 'still for reduced motion');
+  assert.match(css, /html:root #dev-board-list :is\(\.board-card-fold, \.board-card-fold-in\),\n\s*html:root #ai-board-list :is\(\.board-card-fold, \.board-card-fold-in\) \{ transition: none; \}/, 'still for reduced motion');
 
   // The new chat beside it: one card, About and Agent over the box, the starts under it; the tab keeps its pane.
   const chat = read('frontend/src/features/dev-board/list/beside-chat.tsx');
@@ -1055,16 +1038,10 @@ test('the head card wears its wash and its edge, its line parts with a dot, and 
   assert.equal(message('messages:newThread.workshop.placeholder'), 'Tell Homeroom bot what to change…');
 });
 
-test('the Workshop\'s four cards are one card, and the chat beside them is centred on them (9 Dec 2026)', () => {
-  // The join is drawn: each section stays the list's own child (a declared check selects them so).
+test('the chat beside the Workshop\'s list is centred on it (9 Dec 2026; the four cards\' join went with the card form, 11 Dec 2026)', () => {
+  // Each section stays the list's own child (a declared check selects them so); app.css draws them flat (THE LIST, QUIET).
   const css = read('public/css/app.css');
-  const W = '.board-card[data-board-card-look="workshop"]';
-  const P = `html:root #dev-board-list .ai-lists > ${W}`;
-  assert.ok(css.includes(`${P} + ${W} { margin-top: -16px; }`), 'a section after another pulls up over the list\'s 16px gap');
-  assert.match(css, /html:root #dev-board-list\[data-board-list-look="cards"\] > \.ai-lists,\nhtml:root #ai-screen \.ai-lists\[data-ai-look="cards"\] \{ gap: 16px; \}/, 'the gap the join pulls over');
-  assert.ok(css.includes(`${P}:not(${W} + *) {\n  border-start-start-radius: 20px; border-start-end-radius: 20px;`), 'the first keeps the top corners');
-  assert.ok(css.includes(`${P}:not(:has(+ ${W})) {\n  border-end-start-radius: 20px; border-end-end-radius: 20px;`), 'the last keeps the bottom ones');
-  assert.match(css, /inset 0 1px 0 var\(--one-line\), var\(--one-lift\);/, 'the lift under the last alone');
+  assert.ok(!css.includes('[data-board-card-look="workshop"]'), 'no join drawn between cards any more');
 
   // The chat's card centred on the list's column, from the head card's top to the cards' foot.
   const { listBand } = loadTsx('frontend/src/features/dev-board/list/beside-chat.tsx');
@@ -1077,45 +1054,31 @@ test('the Workshop\'s four cards are one card, and the chat beside them is centr
   assert.match(css, /> \.messages-ws-ask::after \{\n  content: ""; flex: none; height: var\(--ws-band-bottom, 0px\);\n\}/, 'the space below is a spacer: .platform-safe-scroll holds the bottom padding');
 });
 
-test('the Workshop\'s one card shows who each section is about, as faces in the deck\'s place (9 Dec 2026)', () => {
-  const { cardPeople, CARD_FACES } = loadTsx('frontend/src/features/dev-board/list/task-model.ts');
-  assert.equal(CARD_FACES, 3);
-  const rows = [
-    { who: { name: 'sam' }, task: { stage: 'approval', asks: 'vote' } },
-    { who: { you: true }, task: { stage: 'making' } },
-    { who: { name: '@Sam' }, task: { stage: 'making' } },
-    { who: { bot: true }, task: { stage: 'making' } },
-    { who: { name: 'pat' }, task: { stage: 'answer', waitsOn: 'lee' } },
-    { who: null, task: { stage: 'making' } },
-    { who: { name: 'jo' }, task: { stage: 'making' } },
-  ];
-  // Needs you and In progress: who made each row, each once, never you, Homeroom bot by its mark.
-  assert.deepEqual(plain(cardPeople('needs', rows)), { people: [{ name: 'sam' }, { bot: true }, { name: 'pat' }], total: 4 });
-  assert.deepEqual(plain(cardPeople('progress', rows.slice(0, 4))), { people: [{ name: 'sam' }, { bot: true }], total: 2 });
-  // Waiting on someone: the one person a request waits on, else who made it.
-  assert.deepEqual(plain(cardPeople('others', rows.slice(3, 5))), { people: [{ name: 'lee' }], total: 1 }, 'never Homeroom bot');
-  // Done keeps its deck; nobody to show is the deck too.
-  assert.deepEqual(plain(cardPeople('done', rows)), { people: [], total: 0 });
-  assert.deepEqual(plain(cardPeople('needs', [{ who: { you: true } }])), { people: [], total: 0 });
 
-  // Each list says who made each row: the Workshop's board rows and the tab's lines alike.
-  assert.match(read('frontend/src/features/dev-board/list/board-list.tsx'), /who: b\.mine \? \{ you: true \} : b\.byBot \? \{ bot: true \} : cardMaker\(b\.by\),/);
-  assert.match(read('public/js/app-view.js'), /kind: 'change', noun: 'change', n: null, by, mine: !!mineBy,\n(?:\s+\/\/.*\n)+\s+byBot: isBot,/, 'the bot is told by its account, never by its name on screen');
-  const lines = read('frontend/src/features/ai/lines.ts');
-  assert.match(lines, /who: row\.rootId \? \{ you: true \} : row\.maker \|\| null,/);
-  assert.match(lines, /by: th\.by \|\| null,\n\s+who: makerOf\(th\),/);
-
-  // Drawn on the Workshop's look alone, in the deck's place, Done and a door excepted.
-  assert.match(read('frontend/src/features/dev-board/list/task-cards.tsx'), /people=\{look === 'workshop' \? cardPeople\(key, lines\) : null\}/);
-  const card = read('frontend/src/features/dev-board/list/list-card.tsx');
-  assert.match(card, /look === 'workshop' && people && people\.people\.length && id !== 'done'\n\s+\? <Faces card=\{id\} people=\{people\.people\} total=\{people\.total\} \/>\n\s+: <Peek lines=\{peeks\} \/>/);
-  assert.match(card, /<PersonAvatar key=\{p\.name!\} name=\{p\.name!\} size=\{null\} className="board-card-face" data-board-card-face="" \/>/, 'a person is the one round picture every surface draws');
-  assert.match(card, /<span className="sr-only">\{t\(PEOPLE_WORDS\[card\], \{ people: said \}\)\}<\/span>/, 'a screen reader hears who');
-  assert.equal(message('project:boardList.card.people.needs'), 'Asked by {{people}}');
-  assert.equal(message('project:boardList.card.people.others'), 'Waiting on {{people}}');
-  assert.equal(message('project:boardList.card.people.progress'), 'Started by {{people}}');
+test('Board/List and the gear finish the Workshop list\'s search line (#7712)', () => {
   const css = read('public/css/app.css');
-  assert.match(css, /html:root #dev-board-list \.board-card-face \+ \.board-card-face \{ margin-inline-start: -8px; \}/);
-  assert.match(css, /box-shadow: 0 0 0 2px var\(--one-surface\);/, 'ringed in the card\'s surface');
-  assert.match(css, /@container ai-list \(max-width: 519\.98px\) \{\n  html:root #dev-board-list \.board-card-faces \{ display: none; \}\n\}/, 'a narrow list drops them as it drops the deck');
+  const at = css.indexOf('/* #7712: Board/List and the gear end the search\'s line');
+  assert.ok(at > 0, 'the block is in the stylesheet');
+  const block = css.slice(at, css.indexOf('/* The sections. */', at));
+  const P = 'html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar';
+  assert.match(block, /@container ws-board \(min-width: 370px\) \{/);
+  // The search flexes; the switch and the gear follow it, and the filters take the full line under it.
+  assert.ok(block.includes(`${P} .dev-ws-search { flex: 1 1 200px; }`));
+  assert.ok(block.includes(`${P} > .dev-ws-viewbar { order: 3; margin-inline-start: 4px; }`));
+  assert.ok(block.includes(`${P} > .dev-ws-plus { order: 3; }`));
+  assert.ok(block.includes(`${P} #dev-filter-chips { order: 4; flex: 0 0 100%; }`), 'the filters take a full line under it, 8px down');
+  assert.match(block, /#dev-kanban-active-chips > \* \{ order: 4; \}/);
+  // A list under 370px keeps what it has: the search on its own line, the switch and the gear under it.
+  assert.ok(css.includes(`${P} .dev-ws-search,\nhtml:root body #messages-screen#messages-screen .messages-list-pane .messages-toolbar > .dev-ws-search {\n  order: 2; flex: 0 0 100%;`));
+  assert.ok(css.includes(`${P} > .dev-ws-viewbar { order: 4; margin: 0; margin-inline-start: auto; }`));
+  assert.ok(css.includes(`${P} > .dev-ws-plus { order: 5; }`));
+});
+
+// 11 Dec 2026: the Workshop's List has no Filters button, so the Board's
+// filters are not applied or published there. The List never counts a hidden
+// filter, even if a late Board publish arrives.
+test('the List never counts a Board filter it cannot show', () => {
+  const list = read(LIST);
+  assert.match(list, /const filtering = !!filters\.q \|\| \(!filters\.listView && filters\.count > 0\);/);
+  assert.match(list, /useListPrivateRequests\(slug, filters\.q \|\| '', filters\.listView \? false : filters\.count > 0\)/);
 });

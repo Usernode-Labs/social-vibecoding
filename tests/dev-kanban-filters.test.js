@@ -1428,9 +1428,10 @@ test('the strip measures its own row, and cannot be read as a breakpoint', () =>
   assert.match(SRC, /child\.id === 'dev-kanban-active-chips'/);
   assert.match(SRC, /className="contents"/);
   // A LAYOUT effect, so the correction lands before the browser paints rather
-  // than as a visible flicker on a narrow window.
+  // than as a visible flicker on a narrow window. 11 Dec 2026: skipped on the
+  // List, whose strip has no Filters dialog to hand Yours to.
   assert.ok(!/useEffect\(/.test(SRC), 'no passive effect decides what is drawn');
-  assert.match(SRC, /useLayoutEffect\(\(\) => \{\s*if \(!mounted\) return;/);
+  assert.match(SRC, /useLayoutEffect\(\(\) => \{\s*if \(!mounted \|\| listView\) return;/);
   // And no media query anywhere near it.
   assert.ok(!/matchMedia|min-width/.test(SRC), 'the decision is measured, never a breakpoint');
 });
@@ -1600,4 +1601,85 @@ test('a stage filter narrows every kanban column by its own lane', () => {
   view = a._kanbanView();
   assert.equal(view.cols.find((c) => c.key === 'issues').count, 1, 'only the untouched request');
   assert.equal(view.cols.find((c) => c.key === 'inreview').count, 0);
+});
+
+// ── The Workshop's List (11 Dec 2026) ─────────────────────────────────
+//
+// The List has no Filters button, so the strip there draws only the search
+// and Yours, and the Board's own filters are neither published nor applied.
+// They stay saved, so the Board gets them back unchanged.
+
+test('on the List the strip draws the search and Yours, with no Filters button or chips', () => {
+  const base = { mounted: true, q: '', seq: 0, quick: { yours: false } };
+  const list = renderComponent('frontend/src/features/dev-board/kanban-filters.tsx', 'KanbanFiltersView',
+    { ...base, count: 0, chips: [], listView: true });
+  assert.match(list, /id="dev-kanban-search"/, 'the search stays');
+  assert.match(list, /data-quick-filter="yours"/, 'Yours stays');
+  assert.doesNotMatch(list, /id="dev-kanban-filters-btn"/, 'no Filters button on the List');
+  assert.doesNotMatch(list, /data-filter-chip=/, 'no active-filter chips on the List');
+
+  // The Board is unchanged: the button, its count and the chips are all there.
+  const board = renderComponent('frontend/src/features/dev-board/kanban-filters.tsx', 'KanbanFiltersView',
+    {
+      ...base,
+      count: 1,
+      chips: [{ key: 'priority', label: 'High priority' }],
+      listView: false,
+    });
+  assert.match(board, /id="dev-kanban-filters-btn"/);
+  assert.match(board, /data-filter-chip="priority"/);
+});
+
+test('on the List the bar publishes no count, no chips, and Yours even when the dialog held it', () => {
+  const AppView = makeAppView();
+  AppView.__sandbox.App.user = { id: 1, username: 'evan' };
+  AppView._kanbanFilters = { ...none, q: '', priority: 'high', stage: 'open', yours: true };
+  AppView._quickFiltersInDialog = true;
+  AppView._kanbanListView = true;
+
+  const view = AppView._kanbanFilterView();
+  assert.equal(view.listView, true);
+  assert.equal(view.count, 0, 'nothing to count without a Filters button');
+  assert.equal(view.chips.length, 0, 'no chips without a Filters button');
+  assert.deepEqual(plain(view.quick), { yours: true }, 'Yours stays on the List, whatever the dialog said');
+});
+
+test('on the List only the search and Yours match and count as active; the Board keeps every filter', () => {
+  const AppView = makeAppView();
+  AppView._kanbanFilters = {
+    ...none, q: 'witch', priority: 'high', assignee: 'sam', needsVote: true, stage: 'open', yours: true,
+  };
+  AppView._kanbanListView = true;
+
+  const f = plain(AppView._kanbanMatchFilters());
+  assert.equal(f.q, 'witch');
+  assert.equal(f.yours, true);
+  assert.equal(f.priority, undefined, 'a Board filter is not applied to the List');
+  assert.equal(f.assignee, undefined);
+  assert.equal(f.needsVote, undefined);
+  assert.equal(f.stage, undefined);
+  assert.equal(AppView._kanbanFiltersActive(), true, 'the search is active');
+
+  // A Board-only filter alone is not active on the List...
+  AppView._kanbanFilters = { ...none, priority: 'high', stage: 'open' };
+  assert.equal(AppView._kanbanFiltersActive(), false);
+  // ...and it is on the Board, with everything else, as before.
+  AppView._kanbanListView = false;
+  assert.equal(AppView._kanbanFiltersActive(), true);
+  assert.equal(plain(AppView._kanbanMatchFilters()).priority, 'high');
+});
+
+test('_setKanbanListView repaints once per change and remembers the view', () => {
+  const AppView = makeAppView();
+  let repaints = 0;
+  AppView._repaintBoardSurface = () => { repaints += 1; };
+  assert.equal(AppView._kanbanListView, false, 'the Board is the default');
+  AppView._setKanbanListView(true);
+  assert.equal(AppView._kanbanListView, true);
+  assert.equal(repaints, 1);
+  AppView._setKanbanListView(true);
+  assert.equal(repaints, 1, 'setting the same view repaints nothing');
+  AppView._setKanbanListView(false);
+  assert.equal(AppView._kanbanListView, false);
+  assert.equal(repaints, 2);
 });

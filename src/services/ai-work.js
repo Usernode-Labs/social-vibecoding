@@ -64,6 +64,8 @@ const log = require('./logger');
 const repoRef = require('./repo-ref');
 const workState = require('./work-state');
 const { updateComingSql, updateAskSql, updateFailedSql } = require('./homeroom-bot-progress');
+// #7683: "this change keeps a version that was never built".
+const { UNBUILT_SQL } = require('./proposal-update');
 const { planRecordSql } = require('./request-specs');
 const { draftSessionSql } = require('./live-drafts');
 
@@ -165,7 +167,7 @@ SELECT t.id, t.app_id, mine.own, mine.wrote, t.number, t.kind, t.title AS thread
        req.id AS request_id, req.title AS request_title, req.state AS request_state, req.updated_at AS request_at,
        ch.id AS change_id, ch.pr_number, ch.status AS change_status, ch.user_id AS change_user,
        ch.title AS change_title, ch.promoted_at, ch.merged_at, ch.live_at, ch.last_activity_at,
-       ch.voted, ch.my_vote, ch.check_state, ch.needs_fix,
+       ch.voted, ch.my_vote, ch.check_state, ch.needs_fix, ch.unbuilt_version,
        -- 1 Dec 2026 (one task list): its tally while it is up for a vote,
        -- for the row's "Up for a vote · 2/3"; and whether its project's main
        -- is having its tests run again after a first failure, which holds an
@@ -268,7 +270,10 @@ SELECT t.id, t.app_id, mine.own, mine.wrote, t.number, t.kind, t.title AS thread
            -- ask waits its turn, and what was asked, for the row's words.
            ${updateComingSql('cs')} AS update_coming,
            ${updateAskSql('cs')} AS update_ask,
-           ${updateFailedSql('cs')} AS update_failed
+           ${updateFailedSql('cs')} AS update_failed,
+           -- #7683: the version an update landed on a paused change without
+           -- building, so its author's own row says "Not built yet".
+           ${UNBUILT_SQL} AS unbuilt_version
       FROM chat_sessions cs
      WHERE cs.thread_id = t.id AND cs.is_headless = FALSE
        -- A posted plan is no change (threads.js ITEMS_SQL says the same).
@@ -612,8 +617,14 @@ function standing(row, viewerId, now = new Date(), botId = null, work = null, vi
       ? ((row.update_coming === 'running' || code === 'revising' || code === 'fixing' || code === 'fixing_check') ? 'next' : 'waiting')
       : null)
     : workState.placeFor(state, { requester: decides, own: inIt, voteOwed });
-  if (!place) return null;
-  const out = { group: place, work: stored, at };
+  // #7683: a version of the viewer's own change that was never built waits on
+  // them to build it, so it is Needs you until it is. For anybody else it is
+  // not theirs to move and keeps its place.
+  const unbuilt = row.unbuilt_version === true && theirs;
+  const placed = unbuilt ? 'needs' : place;
+  if (!placed) return null;
+  const out = { group: placed, work: stored, at };
+  if (unbuilt) out.unbuilt = true;
   if (state.stage === 'building' && !state.line) {
     out.by = status ? (byBot ? 'bot' : theirs ? 'you' : 'someone') : 'bot';
   }
@@ -1127,15 +1138,38 @@ async function workFor(pool, { user, showSelfHosted = false, deps = {} }) {
   const lists = arrange(threadRows, user.id, new Date(), bot ? bot.id : null, states, viewers);
   // #6262: how many messages in each listed thread are new to the viewer.
   const listed = [...lists.needs, ...lists.next, ...lists.waiting, ...lists.live, ...named];
-  const unread = await (deps.threadReads || require('./thread-reads'))
-    .unreadFor(pool, user.id, listed.map((t) => t.threadId));
+  const reads = deps.threadReads || require('./thread-reads');
+  const unread = await reads.unreadFor(pool, user.id, listed.map((t) => t.threadId));
   for (const t of listed) t.unread = unread.get(t.threadId) || 0;
+  // 11 Dec 2026: when each open thread last had a message, which the tab's
+  // Show more folds early on (frontend task-model.ts settledRow). Done's
+  // rows need none. Without it a row is placed by its own time alone.
+  await withLastActivity(pool, [...lists.needs, ...lists.next, ...lists.waiting, ...named], reads);
   await markReleases(pool, [...lists.next, ...lists.waiting], deps);
   return {
     private: privates,
     ...lists,
     named,
   };
+}
+
+/**
+ * 11 Dec 2026: each thread's `lastAt`, when its thread last had a message
+ * (thread-reads.js lastActivityFor), where it has one. Never throws: a list
+ * whose times cannot be read is drawn without them.
+ */
+async function withLastActivity(pool, threads, reads = require('./thread-reads')) {
+  const ids = (threads || []).map((t) => t && t.threadId).filter((id) => id != null);
+  if (!ids.length || !reads || typeof reads.lastActivityFor !== 'function') return;
+  try {
+    const last = await reads.lastActivityFor(pool, ids);
+    for (const t of threads) {
+      const at = t && last.get(Number(t.threadId));
+      if (at) t.lastAt = at;
+    }
+  } catch (err) {
+    log.warn('ai-work', 'Could not read when the listed threads last moved', { err: err.message });
+  }
 }
 
 // 1 Dec 2026 (release stalls): a merged change of Homeroom itself that the

@@ -96,8 +96,10 @@ test('the list as wired: a visit per project while it is on screen, the tab\'s m
   const ws = read('frontend/src/features/dev-board/workshop/workshop.tsx');
   assert.match(ws, /<BoardList\s+slug=\{slug \|\| ''\}[\s\S]*?shown=\{listOnScreen\}/, 'the list is on screen while the project\'s page is');
   assert.match(ws, /const listOnScreen = pageShown && screen === 'app-view';/, 'and leaves when the person goes to another screen');
-  // Every band: new first, the tab's line, its count.
-  for (const band of ['needsMarked', 'othersMarked', 'movingMarked']) assert.match(list, new RegExp(`const ${band} = newFirst\\(`));
+  // Every band: its marks, the tab's line, its count. In progress puts what is new first; 11 Dec 2026:
+  // Needs you and Waiting on someone no longer do (a mark is a dot: task-model.ts orderOf).
+  assert.match(list, /const movingMarked = newFirst\(/);
+  for (const band of ['needsMarked', 'othersMarked']) assert.doesNotMatch(list, new RegExp(`const ${band} = newFirst\\(`));
   // The cards: their line and tags are the shared cards' (1 Dec 2026, one
   // task list, task-cards.tsx), and Done's runs through its weeks. (The old
   // Workshop's four bands went on 9 Dec 2026.)
@@ -105,11 +107,12 @@ test('the list as wired: a visit per project while it is on screen, the tab\'s m
   // is drawn for it: not under a card's new rows, not under Done's.
   assert.equal((list.match(/since=\{newSince\}/g) || []).length, 1, 'the cards are told when the visit was; Done\'s weeks are not');
   const shared = read('frontend/src/features/dev-board/list/task-cards.tsx');
-  assert.match(shared, /const inHead = look === 'workshop';\s+const rowSince = inHead \? '' : since;/, 'the Workshop\'s list hands its rows no time, so they draw no line');
-  assert.equal((shared.match(/since=\{rowSince\}/g) || []).length, 3, 'each open card\'s rows');
-  assert.doesNotMatch(shared, /since=\{since\}/);
+  // 11 Dec 2026: both lists are quiet (the card form went), so neither hands its rows a time.
+  // 11 Dec 2026: and the half-open tray's one row, the thread open beside the list (list-tray.tsx HALF OPEN).
+  assert.equal((shared.match(/<BandRows /g) || []).length, 4, 'each open card\'s rows, and the half-open tray\'s one row');
+  assert.doesNotMatch(shared, /<BandRows [^>]*since=/, 'the rows are handed no time, so they draw no line');
   assert.match(shared, /const fresh = newCount\(lines\);/);
-  assert.match(shared, /const freshWords = inHead && since\s+\? tp\('project:boardList\.card\.freshSince', \{ count: fresh, time: since \}\)\s+: tp\('project:boardList\.card\.fresh', \{ count: fresh \}\);/, 'the tag says how many and since when');
+  assert.match(shared, /const freshWords = since\s+\? tp\('project:boardList\.card\.freshSince', \{ count: fresh, time: since \}\)\s+: tp\('project:boardList\.card\.fresh', \{ count: fresh \}\);/, 'the tag says how many and since when');
   assert.match(shared, /badge=\{settled && fresh \? \{ text: freshWords, state: 'needs' \} : null\}/, 'the cards\' tags');
   assert.equal(message('project:boardList.card.freshSince', { count: 2, time: '9:40 AM' }), '2 new since 9:40 AM');
   assert.equal(message('project:boardList.card.fresh', { count: 2 }), '2 new', 'the tab\'s cards, and a list with no visit to name');

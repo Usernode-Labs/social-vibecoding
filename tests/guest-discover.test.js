@@ -180,7 +180,7 @@ test('every card opens its project\'s page, no card is locked, and each project 
   // featured ones left out so each project shows once.
   assert.deepEqual([...html.matchAll(/data-guest-featured="([^"]+)"/g)].map((m) => m[1]), ['todo-list', 'game-corner']);
   assert.deepEqual([...html.matchAll(/data-home-h-row="([^"]+)"/g)].map((m) => m[1]), ['fresh-one']);
-  assert.ok(html.indexOf('data-home-join-lead=') < html.indexOf('data-home-h-row='), 'the row leads');
+  assert.ok(html.indexOf('data-home-h-strip=') < html.indexOf('data-home-h-row='), 'the row leads');
   assert.match(html, /<section id="guest-open-apps" data-home-join-section=""/, 'under its own id, never the signed-in Home\'s');
   // ONE link per card, its name, at the page's clean address a search
   // engine can follow, and nothing nested in a link.
@@ -230,11 +230,12 @@ test('a card says who it is and this week in words: its icon, its name over the 
   const html = renderComponent(DISCOVER, 'GuestDiscover', discoverProps({ apps: FACT_APPS.map((a, i) => ({ ...a, featured: i === 0, featured_order: 1 })) }));
   const busy = itemOf(html, 'busy');
   // Featured's card is More apps' own (9 Dec 2026; a card of its own in a
-  // sideways row before): the landing's community card, larger in the
-  // first row, its name the one link and its week in words at its foot.
-  assert.match(busy, /<article data-guest-featured="busy" data-guest-lead="" data-cm-size="lead"/);
+  // sideways row before): the landing's community card, at the first row's
+  // larger size on a phone, its name the one link and its week in words at
+  // its foot, a green dot before what went live (#7646).
+  assert.match(busy, /<article data-guest-featured="busy" data-guest-lead="" data-cm-size="lead" data-cm-lift=""/);
   assert.match(busy, /<a href="\/app\/busy" [^>]*class="cm-card-name[^"]*">Busy<\/a>/);
-  assert.match(busy, /<span class="cm-card-week" data-cm-week=""><span class="cm-week-in"><span>43 active<\/span><span class="cm-week-live">6 changes live this week<\/span><\/span><\/span>/);
+  assert.match(busy, /<span class="cm-card-week" data-cm-week=""><span class="cm-week-in"><span>43 active<\/span><span class="cm-week-live" data-cm-live-dot=""><span class="cm-week-dot" aria-hidden="true"><\/span>6 changes live this week<\/span><\/span><\/span>/);
   assert.doesNotMatch(html, /home-h-fcard|home-h-fname|data-home-h-live/, 'no second kind of card');
   // A card of More apps (round 1, #7528): the landing's community card, its
   // name the one link, its week in words at its foot, and no Open pill.
@@ -242,6 +243,7 @@ test('a card says who it is and this week in words: its icon, its name over the 
   assert.match(quiet, /<article data-guest-card="quiet"/);
   assert.match(quiet, /class="cm-card-name[^"]*">Quiet<\/a>/);
   assert.match(quiet, /<span class="cm-card-week" data-cm-week=""><span class="cm-week-in"><span>4 active this week<\/span><\/span><\/span>/);
+  assert.doesNotMatch(quiet, /cm-week-dot/, 'a More apps card has no green dot');
   assert.doesNotMatch(quiet, /home-h-open|>Open</);
   // Votes and what changed lately are the project page's, not a card's.
   for (const slug of ['busy', 'some', 'quiet']) {
@@ -252,20 +254,26 @@ test('a card says who it is and this week in words: its icon, its name over the 
 
 test('Featured is rows on the page, its first row larger, More apps a grid of the landing\'s cards eight to a page, with no Build a new app row (#7528)', () => {
   const html = renderComponent(DISCOVER, 'GuestDiscover', discoverProps());
-  // Every featured app is in view (9 Dec 2026): a larger first row, then
-  // the rest in the card grid under it. Nothing scrolls sideways, so there
-  // are no arrows. A phone's first row is one card, the whole width, which
-  // is what a render with no window draws.
+  // A render with no window draws the phone (#7646): every featured app is
+  // one sideways row of equal cards, each at the first row's larger size and
+  // a little under two thirds of the row's width, scrolled by finger, with
+  // no edge fade. The probe stays, for useLeadCount. From 640px the first
+  // row is larger, the rest in the card grid under it (9 Dec 2026).
   const featured = html.slice(html.indexOf('data-home-h-featured=""'), html.indexOf('class="home-h-split'));
-  assert.match(featured, /<h3 id="([^"]+)" class="home-h-cap">Featured<\/h3><ul class="cm-grid home-h-grid" data-cm-grid="join" data-cm-probe="" aria-hidden="true"><\/ul><ul class="cm-grid home-h-grid" aria-labelledby="\1" data-cm-grid="lead" data-home-join-lead="1" style="--cm-lead-cols:1">/);
-  assert.match(featured, /<ul class="cm-grid home-h-grid" aria-labelledby="[^"]+" data-cm-grid="join" data-home-join-featured-rest="">/);
-  assert.deepEqual([...featured.matchAll(/<article data-guest-featured="([^"]+)"( data-guest-lead="")?/g)].map((m) => [m[1], !!m[2]]),
-    [['todo-list', true], ['game-corner', false]], 'the first row is larger, the rest the grid\'s size');
-  assert.doesNotMatch(html, /home-h-rail|data-home-h-prev|data-home-h-next/, 'no sideways row, no arrows');
+  assert.match(featured, /<h3 id="([^"]+)" class="home-h-cap">Featured<\/h3><ul class="cm-grid home-h-grid" data-cm-grid="join" data-cm-probe="" aria-hidden="true"><\/ul><ul class="cm-grid home-h-grid home-h-strip" aria-labelledby="\1" data-cm-grid="lead" data-home-h-strip="">/);
+  assert.deepEqual([...featured.matchAll(/<article data-guest-featured="([^"]+)"( data-guest-lead="")?( data-cm-size="lead")?/g)].map((m) => [m[1], !!m[2], !!m[3]]),
+    [['todo-list', true, true], ['game-corner', true, true]], 'one row, every card the larger size');
+  assert.doesNotMatch(featured, /data-home-join-featured-rest/, 'nothing in a grid under it');
+  assert.doesNotMatch(html, /scrollBy|home-h-arrow|home-h-rail|data-home-h-prev|data-home-h-next/, 'no arrows on the row');
   const open = read('frontend/src/features/home/open-apps.tsx');
-  assert.doesNotMatch(open, /scrollBy|home-h-rail|home-h-arrow/);
-  assert.match(open, /const lead = featured\.slice\(0, leadCount\);/, 'as many in the first row as useLeadCount reads off the grid');
-  assert.doesNotMatch(read('public/css/app.css'), /\.home-h-(?:rail|arrows?|fcard|fname)\b/);
+  assert.match(open, /const roomy = useMinWidth\(640\);/, 'the phone row under 640px');
+  assert.match(open, /const lead = featured\.slice\(0, leadCount\);/, 'from 640px as many in the first row as useLeadCount reads off the grid');
+  const css = read('public/css/app.css');
+  assert.match(css, /\.home-h-grid\.home-h-strip \{[^}]*grid-auto-flow: column;[^}]*grid-auto-columns: 64%;[^}]*overflow-x: auto;/);
+  assert.doesNotMatch(featured, /data-fade-/, 'no blurred edge fade on the row');
+  assert.doesNotMatch(read('frontend/src/features/home/open-apps.tsx'), /stripFade|useRailFade\(stripRef\)/, 'the strip does not fade');
+  assert.match(css, /\.cm-week-dot \{[^}]*background: var\(--state-ok\);/);
+  assert.doesNotMatch(css, /\.home-h-(?:rail|arrows?|fcard|fname)\b/);
   // The count and the sort are on More apps' head, the list they are about.
   assert.match(html, /<div class="home-h-listhead"><h3 class="home-h-cap" data-home-join-rest="">More apps<\/h3><span class="home-h-listtools"><span class="home-h-range" data-home-h-range="">1–1 of 1<\/span><\/span><\/div>/);
   assert.match(open, /<span className="home-h-range" data-home-h-range="">\{range\}<\/span>\s+\{list\.length > 1 \? sortMenu : null\}/);
@@ -779,7 +787,7 @@ test('a project page reads its overview: counts from the minimums in the card, n
   // chevron; the row opens the change, where Join to vote is. One form at
   // every width, the side column's: the rows sit in that column from 768px,
   // so the wide row (a Before · After badge, a line of the summary and a
-  // Vote button, drawn from 768 to 1023px) has no window left.
+  // Vote button, drawn from 768 to 1023.98px) has no window left.
   assert.match(html, /<div data-guest-vote="1"[^>]*><button type="button" data-guest-vote-open=""/);
   assert.match(html, new RegExp(`<span class="relative h-\\[72px\\] w-\\[72px\\] shrink-0 [^"]*"><img src="${pic(101)}"`));
   assert.ok(words.includes(message('auth:guest.project.yes_other', { count: 11 })));
@@ -938,7 +946,7 @@ test('version H\'s hero heads the signed-out Home: the headline, its sentence, B
   assert.equal(newAccountsWait({ waitlist_enabled: true }), true);
   assert.equal(newAccountsWait({ waitlist_enabled: false }), false, 'only an explicit off');
   assert.equal([...read(LANDING).matchAll(/waitlist=\{accountsWait\}/g)].length, 1);
-  assert.match(read(LANDING), /<GuestCommunities waitlist=\{accountsWait\} onStart=\{\(\) => setSheet\('start'\)\} \/>/);
+  assert.match(read(LANDING), /<GuestCommunities\s+waitlist=\{accountsWait\}\s+onStart=\{\(\) => setSheet\('start'\)\}/);
   assert.doesNotMatch(message('auth:signInSheet.email.lead'), /waitlist/i);
   assert.doesNotMatch(read(LANDING), /<GuestDiscover[^>]*\bwaitlist=/, 'the card that read it is gone');
 
@@ -953,7 +961,7 @@ test('version H\'s hero heads the signed-out Home: the headline, its sentence, B
   assert.equal([...how.matchAll(/class="gh-demo-part"/g)].length, 4);
   assert.equal([...how.matchAll(/<figure class="gh-dc gh-dc-\d"/g)].length, 4);
   assert.match(read('frontend/src/features/guest/guest-demo.tsx'), /reducedMotion\(\)/, 'still under reduced motion');
-  assert.match(read(LANDING), /data-guest-h-bar-how=""[^>]*onClick=\{\(\) => \(guestProject \? toHome\(\{ part: GUEST_HOW_ID \}\) : scrollToPart\(GUEST_HOW_ID\)\)\}/);
+  assert.match(read(LANDING), /data-guest-h-bar-how=""[^>]*onClick=\{\(\) => \(guestProject \? toHome\(\{ part: GUEST_HOW_ID \}\) : scrollToPart\(groupsPage \? GROUPS_HOW_ID : GUEST_HOW_ID\)\)\}/);
 });
 
 test('inside the Homeroom app the full story stays the front door, with Look around first to Discover', () => {
@@ -1128,7 +1136,8 @@ test('the landing\'s declared checks hold Discover and the bar\'s Sign in, folde
   assert.ok(one.expectSelector.length <= 256);
   const groups = manifest.tests.find((t) => t.path === '/communities?shot=anon');
   assert.ok(groups, 'the page about private communities has a declared check');
-  assert.match(groups.expectSelector, /^#auth-landing-screen:not\(\.hidden\):not\(:has\(\[data-guest-discover\]\)\) \[data-guest-groups\]:has\(\[data-guest-groups-demo\]\):has\(button\[data-guest-groups-start\]\)/);
+  // In H's frame (10 Dec 2026), Private communities the menu's current row.
+  assert.match(groups.expectSelector, /^#auth-landing-screen\[data-guest-h\]:not\(\.hidden\):not\(:has\(\[data-guest-discover\]\)\) \[data-guest-groups\]:has\(\[data-guest-groups-demo\]\):has\(button\[data-guest-groups-start\]\):has\(a\[aria-current="page"\]\[href="\/communities"\]\)/);
   assert.equal(groups.expectText, 'You or the group');
 });
 

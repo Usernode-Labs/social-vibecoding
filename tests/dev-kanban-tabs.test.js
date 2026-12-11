@@ -5,7 +5,7 @@
 // card/dev-kanban.tsx), with every attribute the checks read kept.
 //
 // The switch WAS presentation-only — every column stayed in the markup and
-// CSS (app.css, @media max-width: 639px) decided what was visible. It is not
+// CSS (app.css, @media max-width: 639.98px) decided what was visible. It is not
 // any more: below 640px an inactive column now renders its shell (id,
 // data-kanban-col, heading, count) but not its CARDS, because building 104
 // of them so CSS can hide them was the largest single item in a phone-shaped
@@ -262,7 +262,7 @@ test('the strip is the pipeline (#4486): a step per stage, its icon, name and co
   // The lit tab on a phone wears the "where you are" tokens, as the tab
   // bars do; on a wide window nothing is lit, every column being up.
   const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'app.css'), 'utf8');
-  assert.match(css, /@media \(max-width: 639px\) \{[\s\S]*?\.dev-kanban-step\[aria-selected="true"\] \{ background: var\(--lit-tint\); box-shadow: inset 0 0 0 1px var\(--lit-line\); \}/);
+  assert.match(css, /@media \(max-width: 639\.98px\) \{[\s\S]*?\.dev-kanban-step\[aria-selected="true"\] \{ background: var\(--lit-tint\); box-shadow: inset 0 0 0 1px var\(--lit-line\); \}/);
   assert.match(css, /\.dev-kanban-step-tile\[data-kind="done"\] \{ background: var\(--state-ok-bg\); color: var\(--state-ok\); \}/, 'Done is the one green step');
 });
 
@@ -555,14 +555,14 @@ test('the 640px breakpoint agrees across the JS default and app.css', () => {
     path.join(__dirname, '..', 'public', 'css', 'app.css'), 'utf8'
   );
   // Single column (the strip is the tabs) strictly below 640px …
-  assert.match(css, /@media \(max-width: 639px\) \{\s*#dev-kanban \{ display: block; overflow-x: hidden; \}/);
-  assert.match(css, /@media \(max-width: 639px\) \{[\s\S]*?\.dev-kanban-stages \{\s*display: flex;/);
+  assert.match(css, /@media \(max-width: 639\.98px\) \{\s*#dev-kanban \{ display: block; overflow-x: hidden; \}/);
+  assert.match(css, /@media \(max-width: 639\.98px\) \{[\s\S]*?\.dev-kanban-stages \{\s*display: flex;/);
   // … and from 640px up the four columns sit on ONE grid, 220px at the
   // least, and the board scrolls sideways rather than squeezing them
   // further (#4486). The strip is laid on the same grid.
   assert.match(css, /#dev-kanban \{\s*display: grid;\s*grid-template-columns: repeat\(4, minmax\(220px, 1fr\)\);\s*column-gap: 20px;\s*align-items: start;\s*overflow-x: auto;/);
   assert.match(css, /\.dev-kanban-stages \{\s*display: grid; grid-template-columns: repeat\(4, minmax\(220px, 1fr\)\); column-gap: 20px;/);
-  assert.doesNotMatch(css, /@media \(min-width: 640px\) and \(max-width: 1023px\) \{\s*#dev-kanban/, 'no band of its own: the grid scrolls');
+  assert.doesNotMatch(css, /@media \(min-width: 640px\) and \(max-width: 1023\.98px\) \{\s*#dev-kanban/, 'no band of its own: the grid scrolls');
   // The flex sizing stays in app.css for the board route's loading skeleton,
   // which lays the same classes out in a row; inside the grid it is lifted.
   assert.match(css, /\.dev-kanban-col \{\s*flex: 1 1 0;\s*min-width: 14rem;\s*\}/);
@@ -594,7 +594,7 @@ function withNarrow(narrow, fn) {
   const prev = globalThis.window;
   const prevMM = prev && prev.matchMedia;
   const win = prev || {};
-  win.matchMedia = (q) => ({ matches: narrow && /max-width:\s*639px/.test(q), media: q });
+  win.matchMedia = (q) => ({ matches: narrow && /max-width:\s*639\.98px/.test(q), media: q });
   globalThis.window = win;
   try { return fn(); } finally {
     if (prev) { if (prevMM) win.matchMedia = prevMM; else delete win.matchMedia; }

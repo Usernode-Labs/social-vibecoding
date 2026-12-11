@@ -168,6 +168,103 @@ test('the search: Home, with its search box focused (One Home, #6361)', () => {
   assert.doesNotMatch(read('frontend/src/features/workshop/index.tsx'), /id="workshop-search"|communitiesSearchStore/);
 });
 
+test('an app you just created leads Recents, newest first, and only yours', () => {
+  const { liftCreated, isFreshlyCreated, FRESH_CREATION_MS } = loadTsx(RAIL);
+  const now = Date.parse('2026-12-11T12:00:00Z');
+  const HOUR = 60 * 60 * 1000;
+  const ago = (ms) => new Date(now - ms).toISOString();
+  const entry = (over) => ({
+    slug: 'x', name: 'X', iconUrl: null, iconEmoji: null, iconColor: null, ...over,
+  });
+
+  assert.equal(FRESH_CREATION_MS, 24 * HOUR);
+  const made = entry({ slug: 'made', createdBy: 7, createdAt: ago(HOUR), status: 'running' });
+  assert.equal(isFreshlyCreated(made, 7, now), true, 'made an hour ago by you: fresh');
+  assert.equal(isFreshlyCreated(made, null, now), false, 'signed out: nothing is lifted');
+  assert.equal(isFreshlyCreated(made, 9, now), false, 'someone else\'s app is not lifted');
+  assert.equal(isFreshlyCreated({ ...made, createdAt: ago(25 * HOUR) }, 7, now), false,
+    'a day and an hour ago, and running: its normal place');
+  assert.equal(isFreshlyCreated({ ...made, createdAt: ago(25 * HOUR), status: 'creating' }, 7, now), true,
+    'still being made after a day: it stays first');
+  assert.equal(isFreshlyCreated({ ...made, createdAt: null }, 7, now), false,
+    'a time that will not parse never counts as fresh');
+
+  // A new app you made joins the top of the five; the last one drops out.
+  const shown = ['b', 'c', 'd', 'e', 'f'];
+  const list = ['made', 'b', 'c', 'd', 'e', 'f'];
+  assert.deepEqual(liftCreated(shown, list, { made }, 7, now), ['made', 'b', 'c', 'd', 'e']);
+  assert.deepEqual(liftCreated(shown, list, { made }, null, now), shown, 'signed out: unchanged');
+  assert.deepEqual(liftCreated(shown, null, { made }, 7, now), shown, 'list not read yet: unchanged');
+  // Two fresh apps come newest first, whatever order the list arrived in.
+  const a = entry({ slug: 'a', createdBy: 7, createdAt: ago(HOUR), status: 'running' });
+  const b = entry({ slug: 'b2', createdBy: 7, createdAt: ago(10 * 60 * 1000), status: 'creating' });
+  assert.deepEqual(
+    liftCreated(['c', 'd', 'e'], ['a', 'b2', 'c', 'd', 'e'], { a, b2: b }, 7, now),
+    ['b2', 'a', 'c', 'd', 'e'],
+  );
+  // Another person's new app stays where it was.
+  assert.deepEqual(liftCreated(shown, list, { made: { ...made, createdBy: 9 } }, 7, now), shown);
+  // The one pushed out is the last whose app is not still running.
+  assert.deepEqual(liftCreated(shown, list, { made }, 7, now, ['f']), ['made', 'b', 'c', 'd', 'f']);
+  assert.deepEqual(liftCreated(shown, list, { made }, 7, now, ['e', 'f']), ['made', 'b', 'c', 'e', 'f']);
+});
+
+test('a row says "Creation in progress" only for your own app still being set up', () => {
+  const row = (status, createdBy, me) => {
+    const store = {
+      get: () => ({
+        info: {
+          'plant-swap': {
+            slug: 'plant-swap',
+            name: 'Plant Swap',
+            iconUrl: null,
+            iconEmoji: null,
+            iconColor: null,
+            status,
+            createdBy,
+            createdAt: '2026-12-11T11:00:00.000Z',
+          },
+        },
+        list: ['plant-swap'],
+      }),
+      subscribe: () => () => {},
+    };
+    const had = global.window;
+    global.window = me == null ? {} : { App: { user: { id: me } } };
+    try {
+      return renderComponent(RAIL, 'RailCommunityRow', {
+        slug: 'plant-swap',
+        here: { sidebarRows: true, screen: 'home-screen', onPage: null, onApp: null, live: [] },
+      }, { stubs: { '../workshop/community-scope': { communityScopeStore: store, goToCommunity() {} } } });
+    } finally {
+      global.window = had;
+    }
+  };
+
+  const line = new RegExp(`<span class="platform-rail-creating">${message('core:rail.creating')}</span>`);
+  assert.equal(message('core:rail.creating'), 'Creation in progress');
+  assert.match(row('creating', 7, 7), line, 'your app being made says so under its name');
+  assert.doesNotMatch(row('running', 7, 7), /platform-rail-creating/, 'ready: the line is gone');
+  assert.doesNotMatch(row('creating', 9, 7), /platform-rail-creating/, 'someone else\'s creation is not yours');
+  assert.doesNotMatch(row('creating', 7, null), /platform-rail-creating/, 'signed out, nothing says it');
+});
+
+test('a status change re-reads the sidebar\'s list; a repeated creating frame does not', () => {
+  const progress = read('frontend/src/features/dialogs/creation-progress-store.js');
+  assert.match(progress, /noteAppStatus\(data\);/, 'the existing app_status broadcast forwards to the scope');
+  const scope = read('frontend/src/features/workshop/community-scope.ts');
+  assert.match(scope, /status: r\.status,[\s\S]*?createdBy: r\.created_by \?\? null,[\s\S]*?createdAt: r\.created_at \?\? null,/,
+    'the list rows keep the creator, the time and the status');
+  assert.match(scope, /status: info\.status,[\s\S]*?createdBy: info\.createdBy \?\? null,[\s\S]*?createdAt: info\.createdAt \?\? null,/,
+    'and the kept copy carries them, so the first paint can lift');
+  const body = scope.slice(scope.indexOf('export function noteAppStatus'));
+  const note = body.slice(0, body.indexOf('\n}'));
+  assert.match(note, /if \(!slug\) return;/);
+  assert.match(note, /const prev = communityScopeStore\.get\(\)\.info\[slug\]\?\.status;/);
+  assert.match(note, /if \(prev === data\.status\) return;/, 'the same status reads nothing');
+  assert.match(note, /void loadCommunities\(true\);/, 'a changed status reads the list fresh');
+});
+
 test('the width: one block on every desktop window, from 768px; the phone\'s bar and the header\'s switcher below it', () => {
   const { SIDEBAR_ROWS_QUERY } = loadTsx('frontend/src/features/nav/sidebar-rows.ts');
   // It began at 1024px, but the strip and its column below that were 340px

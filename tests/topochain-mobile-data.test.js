@@ -391,7 +391,16 @@ function makeMockPool() {
         return row;
       });
       const own = ranked.find((r) => r.user_id === Number(userId));
-      return { rows: own ? [own] : [] };
+      if (!own) return { rows: [] };
+      // #6964: the nearest row ahead with strictly more points and a place
+      // of its own, as the LATERAL join picks it.
+      const ahead = ranked.filter((r) => !r.is_non_podium && Number(r.total_points) > Number(own.total_points));
+      const nxt = ahead[ahead.length - 1] || null;
+      return { rows: [{
+        ...own,
+        next_rank: nxt ? nxt.rank : null,
+        points_to_next: nxt ? String(Number(nxt.total_points) - Number(own.total_points)) : null,
+      }] };
     }
     if (sql.includes('AS total_participants FROM leaderboard_snapshots')) {
       return { rows: [{ total_participants: computeStandingsRows(params[0] ?? null, sql).length }] };
@@ -733,7 +742,45 @@ test('me/ranking season scope: terms NOT accepted -> total_tokens forced 0, rank
     assert.equal(body.data.total_tokens, 0, 'forced to 0 despite a real 300-token allocation row');
     assert.equal(body.data.rank, 2, 'bob shares rank 2 with excluded carol under the shared-rank rule');
     assert.equal(body.data.total_points, 100, 'points are never gated');
+    // #6964: the place to catch. Carol (150) is podium-excluded and shares
+    // bob's own rank 2, so the place ahead is alice's #1, 100 points away.
+    assert.equal(body.data.next_rank, 1);
+    assert.equal(body.data.points_to_next, 100);
   });
+});
+
+test('me/ranking season scope: first place names no place ahead (#6964)', async () => {
+  await withServer(async (base) => {
+    const body = await getJson(base, '/api/v4/mobile/me/ranking?season_id=10', ALICE).then((r) => r.json());
+    assert.equal(body.data.rank, 1);
+    assert.equal('next_rank' in body.data, false);
+    assert.equal('points_to_next' in body.data, false);
+  });
+});
+
+test('me/ranking season scope: rank_change is the places moved since the previous point, left out when unknown (#6964)', async () => {
+  // The mock's one-user row carries no previous_rank, as a season with a
+  // single history point does: the field is left out.
+  await withServer(async (base) => {
+    const body = await getJson(base, '/api/v4/mobile/me/ranking?season_id=10', BOB).then((r) => r.json());
+    assert.equal('rank_change' in body.data, false);
+  });
+  // tests/topochain-own-standing.test.js holds the SQL; here the row says
+  // where bob (rank 2 now) was, and the route turns it into the one number.
+  const was = (previousRank) => (pool) => ({
+    query: (sql, params) => pool.query(sql, params).then((result) => (
+      /latest_at AS/.test(sql) && result.rows[0]
+        ? { rows: [{ ...result.rows[0], previous_rank: previousRank }] }
+        : result
+    )),
+  });
+  for (const [previousRank, change] of [['5', 3], ['1', -1], ['2', 0]]) {
+    await withServer(async (base) => {
+      const body = await getJson(base, '/api/v4/mobile/me/ranking?season_id=10', BOB).then((r) => r.json());
+      assert.equal(body.data.rank, 2);
+      assert.equal(body.data.rank_change, change, `was #${previousRank}`);
+    }, was(previousRank));
+  }
 });
 
 test('me/ranking: season_id that does not exist -> 422', async () => {

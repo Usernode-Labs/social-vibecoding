@@ -160,8 +160,10 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     await c.query('DELETE FROM homeroom_bot_queue WHERE app_id = $1 AND ($2::int IS NULL OR issue_number = $2)', [appId, issueNumber]);
   });
   const until = async (check, what) => {
-    for (let i = 0; i < 200; i += 1) {
+    const deadline = Date.now() + 15000;
+    for (;;) {
       if (await check()) return;
+      if (Date.now() >= deadline) break;
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
     assert.fail(`timed out waiting: ${what}`);
@@ -170,12 +172,19 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
   // an enqueue asks for in the background (enqueueFront waits at most 3 s for
   // its answer, src/workflow/platform.ts botOwedAndWait), so on a loaded
   // machine a read that follows an enqueue can meet a row not written yet.
-  // Wait until its event is no longer pending (the projection commits with
-  // the transition), then drain the work states that projection marks.
+  // The chain runs through the lane too: the request's Owed event tells
+  // bot-lane, and the lane's Granted event moves the request again. A
+  // transition writes its emitted events in the transaction that commits it,
+  // so in one snapshot some link of the chain is pending until it is done:
+  // wait until a single query finds no due pending event for the request or
+  // for the lane, then drain the work states those projections mark.
   const requestSettled = async (appId, issueNumber, what) => {
     const key = `request:${Number(appId)}:${Number(issueNumber)}`;
     await until(async () => (await pool.query(
-      "SELECT 1 FROM wf_events WHERE machine = 'bot-request' AND key = $1 AND status = 'pending' LIMIT 1", [key],
+      `SELECT 1 FROM wf_events
+        WHERE status = 'pending' AND (retry_at IS NULL OR retry_at <= now())
+          AND ((machine = 'bot-request' AND key = $1) OR machine = 'bot-lane')
+        LIMIT 1`, [key],
     )).rows.length === 0, what || `request #${issueNumber}'s look recorded`);
     await settleWorkStates(pool);
   };
@@ -696,7 +705,7 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     const ack = await mayor.decideOffer(pool, CONFIG, { bot, user: ada, settings, message: tap, deps: {} });
     assert.equal(created.length, 1);
     assert.deepEqual({ title: created[0].title, repo: created[0].repo }, { title: 'Add a search box', repo: 'note-board' });
-    assert.match(created[0].body, /^Search notes by their text\.\n\n\*\*Done when\*\*\n- It does what was asked\.\n\n---\nFiled from ada_\d+'s \[chat with Homeroom bot\]\(https:\/\/apps\.example\.invalid\/#homeroom-bot\/thread\/\d+\)\.$/);
+    assert.match(created[0].body, /^Search notes by their text\.\n\n\*\*Done when\*\*\n- It does what was asked\.\n\n---\nFiled from ada_\d+'s \[chat with Homeroom bot\]\(https:\/\/apps\.example\.invalid\/#workshop\/thread\/\d+\)\.$/);
     const n = 41;
     const { rows: [issue] } = await pool.query('SELECT created_by, title FROM issues WHERE app_id = $1 AND github_issue_number = $2', [notes.id, n]);
     assert.deepEqual(issue, { created_by: ada.id, title: 'Add a search box' });

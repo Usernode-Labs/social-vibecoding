@@ -782,24 +782,44 @@
       "schemaSha256": "7a67ae5bef060a41f9cfe33681d4ec622511fc9d50a93e83c4b6f75597a9c74d"
     },
     {
+      "id": "user-profile-banner",
+      "sha256": "b29912c76392b50960a73291be9cc0de922fee0bcd5125da6bc133d106cccf7a",
+      "schemaSha256": "a0e8aa40622ef804272695dd58cd73721fd21df9b54b3d4cda6327eb0adb2a85"
+    },
+    {
+      "id": "activation-code-uses",
+      "sha256": "2bcf97a381ce12f3dbd6a5df54b6567c3a6c48c0e1e977a4779accf973311fa3",
+      "schemaSha256": "66d7a28054f6c8995c72ab827f5eee7b988122aaed28d1bfe8f27f1840d6e769"
+    },
+    {
+      "id": "moderation-request-change-targets",
+      "sha256": "cae088d7251302a952af6371f63ff22430c4838c6d28437fdb67d6e97da7f86d",
+      "schemaSha256": "116a8f5fa5d30d3c2884513752fe5e22f5639afb5aa7c9b25bb3f3f1d9c45ef8"
+    },
+    {
+      "id": "chat-sessions-unbuilt-head",
+      "sha256": "6b2109ad07744628dd1b6463f698f3d9d25f91f2839f117443db4b20b29ddc87",
+      "schemaSha256": "95d803fed3312c2647b9bb32ad03e7c41b8e11e38de0e2865d756be44729451c"
+    },
+    {
       "id": "frontend-releases",
       "sha256": "3a6cf8a73dd2eed8f7f1303a5ab9e648c02c4c2f7746c9be974216058a2432e9",
-      "schemaSha256": "cb35d755ae22f90bf1c64fb4fdb0674e64b7fdcbfae8195091195655b2dba393"
+      "schemaSha256": "e50234ebcf93e7e021e74840dac37d98a3f5750cd0a0b5cf0a2e5c7b226a205d"
     },
     {
       "id": "apps-framework",
       "sha256": "4754afa4210f99782594f356b1d3a7a00311009af604618f6ca1dbd5c7c7ef27",
-      "schemaSha256": "cc1dbee2be09008fb1705249a7ceb4028e9dd96953d752b605928a074e5b8b4d"
+      "schemaSha256": "f28e77e59c5b4ce6ed096d7710c19270dc7f1a7a03905e6dc2d212eca0cdbd2b"
     },
     {
       "id": "users-tables-framework-access",
       "sha256": "e6530e960301ad01c34952813cc220e22fe6478b20ee617f4b5c9f6194fc338c",
-      "schemaSha256": "58ad6b3200f34be57462d5b9cdd4c64b855f680873a92317eabc4d387f353cdd"
+      "schemaSha256": "d2aaf0369288bab0e5d9558221fbf9cb499cd33a357ebfccf18e06c84cfac807"
     },
     {
       "id": "apps-tables-starter",
       "sha256": "59208627955effec728ae9dc2aa723309a3df279a5cc167a75fd96815a4369a1",
-      "schemaSha256": "a3a2483098ed04facf4b7bf9e385876c06b1cc8fdf36f896b02e1d54f53993c5"
+      "schemaSha256": "c6d54290ee06faecba9ea2d12a6070b7d73a2eed0adb9d97a11c75a39d829f16"
     }
   ]
 }

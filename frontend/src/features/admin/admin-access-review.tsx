@@ -26,7 +26,6 @@ export interface Capabilities {
   readConsole: boolean;
   sqlConsole: boolean;
   changeThings: boolean;
-  databaseExport: boolean;
   personalDataExports: boolean;
   manageAdmins: boolean;
 }
@@ -121,7 +120,6 @@ const ADMIN_COLUMNS: Column<AdminRow>[] = [
 function AdminPowers({ a }: { a: AdminRow }) {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-zinc-600 dark:text-zinc-300">
-      <span className="inline-flex items-center gap-1.5">Export the database <YesNo on={a.capabilities.databaseExport} /></span>
       <span className="inline-flex items-center gap-1.5">CSV exports with personal data <YesNo on={a.capabilities.personalDataExports} /></span>
       <span className="inline-flex items-center gap-1.5">SQL console <YesNo on={a.capabilities.sqlConsole} /></span>
       <span className="inline-flex items-center gap-1.5">Change things <YesNo on={a.capabilities.changeThings} /></span>

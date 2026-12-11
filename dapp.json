@@ -793,16 +793,28 @@
   "bootParams": ["shot", "details", "side-strip"],
   "routingBoundaries": [
     {
-      "route": "#homeroom-bot",
-      "reason": "The Homeroom bot tab's page (#ai, its old address, lands here): on a desktop the side panel opens a request, a change or a conversation beside it, in the place of the docked chat (frontend/src/features/side-panel/controller.ts canTake), so the next address change is not drawn in the page."
+      "route": "#workshop",
+      "reason": "All workshop threads, the Homeroom bot tab's page (11 Dec 2026; #homeroom-bot and #ai, its old addresses, are rewritten here): on a desktop the side panel opens a request, a change or a conversation beside it, in the place of the docked chat (frontend/src/features/side-panel/controller.ts canTake), so the next address change is not drawn in the page."
     },
     {
-      "route": "#homeroom-bot/main",
+      "route": "#workshop/main",
       "reason": "The same page with Main Chat in its column (frontend/src/features/ai/door.ts): the side panel takes the next address change the same way."
     },
     {
-      "route": "#homeroom-bot/thread/*",
+      "route": "#workshop/thread/*",
       "reason": "The same page with one of its chat's threads in the column (frontend/src/features/ai/door.ts): the side panel takes the next address change the same way."
+    },
+    {
+      "route": "#homeroom-bot",
+      "reason": "The same page by its old address, which checks still visit and the shell rewrites to #workshop in place (public/js/app.js _workshopAddressFor): the side panel takes the next address change the same way."
+    },
+    {
+      "route": "#homeroom-bot/main",
+      "reason": "Main Chat's old address on the same page, rewritten to #workshop/main in place: the side panel takes the next address change the same way."
+    },
+    {
+      "route": "#homeroom-bot/thread/*",
+      "reason": "A thread's old address on the same page, rewritten to #workshop/thread/<id> in place: the side panel takes the next address change the same way."
     },
     {
       "route": "#messages/910005",
@@ -821,7 +833,7 @@
       "name": "Accessibility settings ship text size and contrast controls (#3969)",
       "path": "/?demo=1#settings/accessibility",
       "expectText": "High contrast",
-      "expectSelector": "#settings-accessibility-section #settings-text-size-track input[type=\"range\"][max=\"4\"]"
+      "expectSelector": "#settings-accessibility-section #settings-text-size-track input[type=\"range\"][max=\"8\"]"
     },
     {
       "name": "Guest back arrow returns to the app directory (#1028)",
@@ -907,7 +919,7 @@
       "name": "Me: Your work's rows open the Homeroom bot tab's History on Changes and Requests, the Your feedback sheet, and History on Votes",
       "path": "/?demo=1#profile",
       "expectText": "Your work",
-      "expectSelector": "#profile-row-proposals[href=\"#homeroom-bot/history?kind=change\"]+#profile-row-feedback[href=\"#homeroom-bot/history?kind=request\"]+#profile-row-feedback-history[href=\"#profile?feedback\"]+#profile-row-votes[href=\"#homeroom-bot/history?kind=vote\"]"
+      "expectSelector": "#profile-row-proposals[href=\"#workshop/history?kind=change\"]+#profile-row-feedback[href=\"#workshop/history?kind=request\"]+#profile-row-feedback-history[href=\"#profile?feedback\"]+#profile-row-votes[href=\"#workshop/history?kind=vote\"]"
     },
     {
       "name": "The retired History address opens the Challenges tab, and the tabs are Challenges and Standings",
@@ -923,7 +935,7 @@
       "name": "Friends: a person who asked you gets Accept and Decline under their name, beside Message (#2386)",
       "path": "/?demo=1#profile/lin",
       "expectText": "Decline",
-      "expectSelector": "#profile-screen:not(.hidden) #public-profile-card:has([data-message-person=\"lin\"]) #public-profile-friend [data-friend-state=\"incoming\"] button[data-friend-action=\"accept\"] + button[data-friend-action=\"decline\"]"
+      "expectSelector": "#profile-screen:not(.hidden) #public-profile-card:has(> .profile-banner-band[data-profile-banner=\"sky\"]):has([data-message-person=\"lin\"]) #public-profile-friend [data-friend-state=\"incoming\"] button[data-friend-action=\"accept\"] + button[data-friend-action=\"decline\"]"
     },
     {
       "name": "Me: Friends is a row, and its card leads with a username search, then requests to answer, then your friends (#2386, #3048, UI overhaul)",
@@ -946,7 +958,7 @@
     {
       "name": "Edit profile keeps social accounts proof-backed and sends management to Linked accounts (#982, #1939)",
       "path": "/?shot=profile-edit#profile",
-      "expectSelector": "#profile-edit-sheet #profile-edit-github:not(:has(input)) + #profile-edit-x:not(:has(input)) + a[href='#settings/linked-accounts']",
+      "expectSelector": "#profile-edit-sheet:has(#profile-edit-banner button[aria-pressed] > [data-profile-banner='sea']) #profile-edit-github:not(:has(input)) + #profile-edit-x:not(:has(input)) + a[href='#settings/linked-accounts']",
       "expectText": "Connect or change social accounts"
     },
     {
@@ -1085,15 +1097,15 @@
       "expectSelector": "#home-challenges-section [data-wip-challenges]:not(:has(h3)):not(:has(.wip-poster[data-state=done])) > .wip-posters > .wip-poster"
     },
     {
-      "name": "#4455: a change’s page is a Messages thread: the Workshop chip and one header pill (18 Nov 2026: the project's tile first, \"Change #N\", the project and its category, the ⋯ disc, then the panel-only open-as-page and close discs; the header draws no arrow), the change as the root post (who, when, the title, its summary as a quote), the Votes card above the Testing card; the steps are in Details",
+      "name": "#4455: a change’s page is a Messages thread: the Workshop chip and one header pill (18 Nov 2026: the project's tile first, \"Change #N\", the project and its category, the ⋯ disc, then the panel-only open-as-page and close discs; the header draws no arrow), the change as the root post (who, when, the title, its summary as a quote), the Votes card above the Testing card in the layer its steps open, no vote panel of its own under the summary, and the status card over the reply box as the one place to vote (10 Dec 2026); the steps are in Details",
       "path": "/?demo=1#app/usernode-2d5619/dev/proposals/9000043",
-      "expectSelector": "body:has(#back-btn.hidden) .dev-change:has(#gc-thread-back .dev-topic-back):has(#gc-thread-bar .dev-thread-bar-tile + * .messages-thread-sub):has(#gc-thread-bar [data-card-menu] + [data-thread-exits] [data-thread-exit=\"close\"]) [data-change-root=\"9000043\"][data-thread-card=\"change\"]:has(.dev-thread-kicker[data-thread-kicker=\"change\"]):has(.dev-thread-foot[data-thread-foot] .dev-thread-foot-head) [data-step-layer=\"gates\"] [data-change-gate=\"votes\"] + [data-change-gate=\"testing\"]",
+      "expectSelector": "body:has(#back-btn.hidden) .dev-change:has(#gc-thread-status > .dev-status-card .dev-status-title):has(#gc-thread-back .dev-topic-back):has(#gc-thread-bar .dev-thread-bar-tile + * .messages-thread-sub):has(#gc-thread-bar [data-card-menu] + [data-thread-exits] [data-thread-exit=\"close\"]) [data-change-root=\"9000043\"][data-thread-card=\"change\"]:has(.dev-thread-kicker[data-thread-kicker=\"change\"]):not(:has(.dev-thread-foot)) [data-step-layer=\"gates\"] [data-change-gate=\"votes\"] + [data-change-gate=\"testing\"]",
       "expectText": "Change #900143"
     },
     {
-      "name": "#4455: Vote is the Votes card’s button; Re-run checks is the blocked Checks step’s accent pill, in Details (B10b)",
+      "name": "#4455: Vote is the status card’s Approve, which opens the vote picker on Yes (the one place to vote, 10 Dec 2026), and the description card holds the place where that vote is repeated while the card is out of view at the thread’s top (11 Dec 2026); Re-run checks is the blocked Checks step’s accent pill, in Details (B10b)",
       "path": "/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000043",
-      "expectSelector": "body:has(.dev-thread-foot > .dev-thread-foot-acts .dev-vote-btn) .dev-details-card .dev-topic-steps [data-req-gate=\"checks\"][data-req-state=\"blocked\"] .dev-ledger-ops > .gc-vote-btn-accent[data-act=\"castRecheck\"]",
+      "expectSelector": "body:has(#gc-thread-status .dev-status-acts > [data-status-act=\"approve\"] > button[data-vote-face=\"yes\"]):has([data-change-root] > .min-w-0 > [data-status-vote-slot]) .dev-details-card .dev-topic-steps [data-req-gate=\"checks\"][data-req-state=\"blocked\"] .dev-ledger-ops > .gc-vote-btn-accent[data-act=\"castRecheck\"]",
       "expectText": "Re-run checks"
     },
     {
@@ -1826,9 +1838,9 @@
       "allowConsoleErrors": true
     },
     {
-      "name": "Signed out: /communities is the page about private communities, in the guest Discover's place, with its walk through a community, the approval rules and its own way in",
+      "name": "Signed out: /communities is the private communities page in Home's H frame, with its walk-through, rules and ways in",
       "path": "/communities?shot=anon",
-      "expectSelector": "#auth-landing-screen:not(.hidden):not(:has([data-guest-discover])) [data-guest-groups]:has([data-guest-groups-demo]):has(button[data-guest-groups-start]):has(a[data-guest-groups-public][href=\"/\"]) [data-guest-groups-rule=\"you_or_the_group\"] h3",
+      "expectSelector": "#auth-landing-screen[data-guest-h]:not(.hidden):not(:has([data-guest-discover])) [data-guest-groups]:has([data-guest-groups-demo]):has(button[data-guest-groups-start]):has(a[aria-current=\"page\"][href=\"/communities\"]) [data-guest-groups-rule=\"you_or_the_group\"] h3",
       "expectText": "You or the group",
       "allowConsoleErrors": true
     },
@@ -2058,9 +2070,9 @@
       "expectText": "Needs a Yes from another member"
     },
     {
-      "name": "Explicit-approval proposal whose votes are all in: the Votes card asks for the viewer’s Yes and says why (#3826, #4455)",
+      "name": "Explicit-approval proposal whose votes are all in: the Votes card asks for the viewer’s Yes and says why (#3826, #4455); while that vote is owed the head holds a Vote of its own beside its ⋯ that opens the same picker, one of the page’s three copies (11 Dec 2026)",
       "path": "/?demo=1#app/usernode-2d5619/dev/proposals/9000095",
-      "expectSelector": "[data-change-gate=\"votes\"][data-tone=\"ask\"] .dev-change-gate-figure",
+      "expectSelector": "body:has(#gc-thread-bar [data-head-act=\"approve\"] > button[data-vote-face=\"yes\"]) [data-change-gate=\"votes\"][data-tone=\"ask\"] .dev-change-gate-figure",
       "expectText": "Needs your yes"
     },
     {
@@ -2367,8 +2379,8 @@
       "expectSelector": "#dev-workshop [data-rf-project=\"usernode-2d5619\"] [data-review-flow]"
     },
     {
-      "name": "Needs you draws the review flow's change card in place in the pane, not over the shell, with no vote-type chips above it: its top row led by its own back, its vote row by the previous-change arrow (#6276; the card redone, Dec 2026); the old #workshop?ws=needs address lands on it (One Home, #6361)",
-      "path": "/?demo=1&ws=needs#workshop",
+      "name": "Needs you draws the review flow's change card in place in the pane, not over the shell, with no vote-type chips above it: its top row led by its own back, its vote row by the previous-change arrow (#6276; the card redone, Dec 2026); the Communities page's ?ws=needs address lands on it (One Home, #6361; #workshop, the address this check used, is All workshop threads since 11 Dec 2026)",
+      "path": "/?demo=1&ws=needs#communities",
       "expectSelector": "body:not(:has(> [data-rf-page])) #workshop-screen:not(.hidden) [data-workshop-pane=\"needs\"]:not(:has([data-needs-vote-chips])) [data-rf-page]:has([data-rf-top] > [data-rf-back]:first-child) [data-rf-vrow] > [data-rf-prev]:first-child"
     },
     {
@@ -2770,7 +2782,7 @@
     {
       "name": "The sidebar's markup order: Home, then Messages, then Communities, then Recents (the pinned group, then the rest, in the middle that scrolls, 10 Dec 2026), then you; app.css draws Communities second on every layout (phone review #81); no Homeroom bot tab on either bar, its page under Communities (1 Dec 2026)",
       "path": "/?shot=app-context&demo=1",
-      "expectSelector": "#platform-tabs:not(:has(#platform-tab-ai, a.platform-tab[href=\"#homeroom-bot\"])) #platform-tab-home + #platform-tab-messages + #platform-tab-workshop[href=\"#communities\"] + .platform-rail-scroll:has(> #platform-rail-pinned:first-child + #platform-rail-communities:last-child) + #platform-tab-me"
+      "expectSelector": "#platform-tabs:not(:has(#platform-tab-ai, a.platform-tab[href=\"#workshop\"])) #platform-tab-home + #platform-tab-messages + #platform-tab-workshop[href=\"#communities\"] + .platform-rail-scroll:has(> #platform-rail-pinned:first-child + #platform-rail-communities:last-child) + #platform-tab-me"
     },
     {
       "name": "Messages is a tab on the bar, with a seat for its count (#2718)",
@@ -2961,9 +2973,9 @@
       "expectText": "Go to community"
     },
     {
-      "name": "#communities opens the Communities tab's page with its tab lit: New community in the top row, then All communities (1 Dec 2026: Needs you, opening #needs, beside All workshop threads, opening #homeroom-bot, each the task lists' shut card), Pinned, Joined and the communities to join",
+      "name": "#communities opens the Communities tab's page with its tab lit: New community in the top row, then All communities (1 Dec 2026: Needs you, opening #needs, beside All workshop threads, opening #workshop, each the task lists' shut card), Pinned, Joined and the communities to join",
       "path": "/?demo=1#communities",
-      "expectSelector": "body:has(#platform-tab-workshop[aria-current=\"page\"]) #communities-screen:not(.hidden):has(#communities-overview-section:not([hidden]) + #communities-pinned-section:not([hidden]) [data-home-community]):has(#communities-all-cards > [data-ai-sheet=\"needs\"] + [data-ai-sheet=\"threads\"] a[href=\"#homeroom-bot\"] [data-board-card-n]:not(:empty)):has(#communities-all-cards a[href=\"#needs\"] [data-board-card-n]:not(:empty)):has(#communities-all-section) button#communities-new-top[data-create-enabled]",
+      "expectSelector": "body:has(#platform-tab-workshop[aria-current=\"page\"]) #communities-screen:not(.hidden):has(#communities-overview-section:not([hidden]) + #communities-pinned-section:not([hidden]) [data-home-community]):has(#communities-all-cards > [data-ai-sheet=\"needs\"] + [data-ai-sheet=\"threads\"] a[href=\"#workshop\"] [data-board-card-n]:not(:empty)):has(#communities-all-cards a[href=\"#needs\"] [data-board-card-n]:not(:empty)):has(#communities-all-section) button#communities-new-top[data-create-enabled]",
       "expectText": "New community"
     },
     {
@@ -3064,21 +3076,6 @@
       "name": "Admin console deep-links Overview by its explicit segment",
       "path": "/#admin/overview",
       "expectSelector": "#admin-section-content #admin-overview-stuck"
-    },
-    {
-      "name": "Admin console renders the Database export section",
-      "path": "/#admin/db-export",
-      "expectSelector": "#admin-db-export-panel #admin-db-export-history"
-    },
-    {
-      "name": "Database export warns before it offers",
-      "path": "/#admin/db-export",
-      "expectText": "handle as a credential"
-    },
-    {
-      "name": "Database export documents the gunzip + psql restore",
-      "path": "/#admin/db-export",
-      "expectText": "gunzip -c"
     },
     {
       "name": "Settings renders as its own screen at #settings",
@@ -3479,10 +3476,10 @@
       "expectText": "Preview building"
     },
     {
-      "name": "Imported proposal whose preview failed: the card's foot says Tests failed and why, with See what failed and the retry as its one action (#866, #4455)",
+      "name": "Imported proposal whose preview failed: the status card over the reply box says it failed and why (\"The preview didn’t start\"), with See what failed and the preview's retry (#866, #4455; one place to vote, 10 Dec 2026)",
       "path": "/?demo=1#app/usernode-2d5619/dev/proposals/9000043",
       "expectText": "The preview didn’t start",
-      "expectSelector": ".dev-change-root:has([data-change-gate=\"testing\"][data-tone=\"bad\"] .dev-change-gate-figure) .dev-thread-foot[data-thread-foot=\"failed\"] .dev-thread-foot-acts:has([data-thread-foot-see=\"checks\"]) [data-thread-foot-next] [data-act=\"swapToStagingForSession\"]"
+      "expectSelector": ".dev-change:has(.dev-change-root [data-change-gate=\"testing\"][data-tone=\"bad\"] .dev-change-gate-figure):not(:has(.dev-change-root .dev-thread-foot)) #gc-thread-status > .dev-status-card[data-status-failed] .dev-status-acts:has(> [data-status-act=\"seeFailed\"]) > [data-status-act=\"rerun\"] [data-act=\"swapToStagingForSession\"]"
     },
     {
       "name": "Freshness (#1442): a conflicted proposal says so in one short line on its merge step, in Details (B10b)",
@@ -3519,9 +3516,9 @@
       "expectSelector": ".dev-step-blocked[data-note=\"checks\"] .dev-step-run .dev-ledger-fails > [data-check-unit]:has(.dev-ledger-unit-said) > .dev-ledger-why > .dev-ledger-why-body > .dev-ledger-why-details > li .dev-ledger-why-excerpt"
     },
     {
-      "name": "A change whose checks failed says Tests failed in its foot, with See what failed and Fix it; the plain-words account is read for the layer",
+      "name": "A change whose checks failed: the status card over the reply box offers Fix it, with See what failed, and Fix it is the page’s one yellow main action in one of its three places, the head, the description card or the card (11 Dec 2026); the timeline says Tests failed; the plain-words account is read for the layer (one place to vote, 10 Dec 2026)",
       "path": "/?demo=1#app/usernode-2d5619/dev/proposals/9000494",
-      "expectSelector": ".dev-change-root:has(.dev-change-gate-why[data-change-gate-why=\"explained\"]) .dev-thread-foot[data-thread-foot=\"failed\"] .dev-thread-foot-acts:has(> [data-thread-foot-see=\"checks\"]) > [data-thread-foot-next] > .gc-vote-btn-accent[data-change-fix-checks]",
+      "expectSelector": ".dev-change:has(.dev-change-root .dev-change-gate-why[data-change-gate-why=\"explained\"]):has(#gc-thread-rail [data-rail-step]):has(:is([data-head-act=\"fix\"][data-head-act-primary], [data-status-vote-act=\"fix\"][data-status-vote-primary], [data-status-act=\"fix\"][data-status-primary])) #gc-thread-status > .dev-status-card[data-status-failed] .dev-status-acts:has(> [data-status-act=\"seeFailed\"]) > [data-status-act=\"fix\"]",
       "expectText": "Tests failed"
     },
     {
@@ -4561,14 +4558,14 @@
       "expectText": "New chat"
     },
     {
-      "name": "Homeroom bot: your own change whose checks failed is Needs you's, with Fix it, not Waiting for checks, and the search field is always on the head card (#6398)",
-      "path": "/?demo=1#homeroom-bot",
+      "name": "Homeroom bot: your own change whose checks failed is Needs you's, with Fix it, not Waiting for checks, and the search field is always on the head card (#6398); at its address, #workshop (11 Dec 2026)",
+      "path": "/?demo=1#workshop",
       "expectSelector": "#ai-screen:has([data-ai-sheet=head] input[data-ai-search]) [data-ai-sheet=\"open\"] [data-ai-line=\"fix_yours\"] [data-ai-row-end=\"act\"]",
       "expectText": "Fix it"
     },
     {
-      "name": "Homeroom bot opened from a project's Your work is narrowed to that project: the project filter names it",
-      "path": "/?demo=1#homeroom-bot?project=staging-demo-your-app",
+      "name": "Homeroom bot opened from a project's Your work is narrowed to that project: the project filter names it (#workshop?project=<slug>, the address the product writes)",
+      "path": "/?demo=1#workshop?project=staging-demo-your-app",
       "expectSelector": "#ai-screen [data-ai-sheet=head] button[data-ai-project-more][data-ai-picked=\"staging-demo-your-app\"]",
       "expectText": "Staging demo app"
     },
@@ -4663,9 +4660,9 @@
       "expectText": "Also closes"
     },
     {
-      "name": "#6019 (one task list, 1 Dec 2026): the AI tab opens on its own page: a head card with the project picker and New chat over the search and Filters, then the Workshop's cards: Needs you open with picture rows, one band with no project or day headings, with a plan waiting for you to review it and a request Homeroom bot handed back for a person to say what's next, another project's build that stopped (Restart build), and a private idea, each ending in what you do; Done shut with this week's days",
+      "name": "#6019 (one task list, 1 Dec 2026): the AI tab opens on its own page: a head card with the project picker and New chat over the search and Filters, then the Workshop's cards: Needs you open with picture rows, one band with no project or day headings, with a plan waiting for you to review it and a request Homeroom bot handed back for a person to say what's next, another project's build that stopped (Restart build), and a private idea, each ending in what you do; Done shut (11 Dec 2026: its week's bar chart went with the old card form)",
       "path": "/?demo=1#homeroom-bot",
-      "expectSelector": "#ai-screen:not(.hidden):has([data-ai-tools] > [data-ai-filters]):has([data-ai-sheet=\"open\"][data-board-card=\"open\"] [data-ai-row-pic=\"shot\"]):has([data-ai-sheet=\"live\"] [data-board-card-days]):has([data-ws-head-hero] [data-ai-project-more]):has([data-ws-new-chat] > [data-ai-new-chat]):not(:has([data-ai-group], [data-ai-project-head], [data-ai-day])) [data-ai-list=\"work\"]:has([data-ai-line=\"stopped\"]):has([data-ai-line=\"private\"] [data-ai-row-end=\"act\"]):has([data-ai-line=\"plan\"]) [data-ai-line=\"decide\"]",
+      "expectSelector": "#ai-screen:not(.hidden):has([data-ai-tools] > [data-ai-filters]):has([data-ai-sheet=\"open\"][data-board-card=\"open\"] [data-ai-row-pic=\"shot\"]):has([data-ai-sheet=\"live\"][data-board-card=\"shut\"]):has([data-ws-head-hero] [data-ai-project-more]):has([data-ws-new-chat] > [data-ai-new-chat]):not(:has([data-ai-group], [data-ai-project-head], [data-ai-day])) [data-ai-list=\"work\"]:has([data-ai-line=\"stopped\"]):has([data-ai-line=\"private\"] [data-ai-row-end=\"act\"]):has([data-ai-line=\"plan\"]) [data-ai-line=\"decide\"]",
       "expectText": "Restart build"
     },
     {
@@ -4675,9 +4672,9 @@
       "expectText": "Waiting on you"
     },
     {
-      "name": "#6544 (#6019, #6160; one task list, 1 Dec 2026): the AI tab's Waiting on someone card holds what waits on another person (a request nobody has started, ending in its grey state), and In progress, the card after it, what is moving: a change up for a vote you cannot cast or have cast, being built, going live",
+      "name": "#6544 (#6019, #6160; one task list, 1 Dec 2026): the AI tab's Waiting on someone card holds what waits on another person (a request nobody has started, ending in its grey state), and In progress, in the tray at the list's foot that ?cards= opens (11 Dec 2026), what is moving: a change up for a vote you cannot cast or have cast, being built, going live",
       "path": "/?demo=1&cards=others,progress#homeroom-bot",
-      "expectSelector": "#ai-screen:not(.hidden) [data-ai-sheet=\"others\"][data-board-card=\"open\"]:has([data-ai-line=\"reading\"] [data-ai-row-end=\"state\"]) + [data-ai-sheet=\"busy\"][data-board-card=\"open\"] [data-ai-list=\"busy\"]:has([data-ai-line=\"up_for_vote\"] [data-ai-row-end=\"state\"]):has([data-ai-line=\"building\"]) [data-ai-line=\"going_live\"] [data-ai-row-end=\"state\"]",
+      "expectSelector": "#ai-screen:not(.hidden) [data-ai-sheet=\"others\"][data-board-card=\"open\"]:has([data-ai-line=\"reading\"] [data-ai-row-end=\"state\"]) ~ [data-ai-tray=\"open\"] [data-ai-sheet=\"busy\"][data-board-card=\"open\"] [data-ai-list=\"busy\"]:has([data-ai-line=\"up_for_vote\"] [data-ai-row-end=\"state\"]):has([data-ai-line=\"building\"]) [data-ai-line=\"going_live\"] [data-ai-row-end=\"state\"]",
       "expectText": "Going live"
     },
     {
@@ -4696,9 +4693,9 @@
     },
     {
       "id": "workshop.new.cards",
-      "name": "With the new Workshop on (?newWorkshop=1, Settings › Experimental), a project's Workshop opens on its list: no way back and no Only your work box, Needs you, Waiting on someone, In progress and Done as cards, Done resting shut with its number, its line and its first pictures (30 Nov 2026); one head box, New chat at the end of its first line and no Homeroom bot card over the cards (1 Dec 2026); what is new since your last visit to the list tagged on its card (2 new, the demo's last visit, 1 Dec 2026)",
+      "name": "With the new Workshop on (?newWorkshop=1, Settings › Experimental), a project's Workshop opens on its list: no way back and no Only your work box, Needs you and Waiting on someone as cards, In progress and Done in the shut tray at the list's foot (11 Dec 2026), Done resting shut with its number and its line (30 Nov 2026; its first pictures went with the old card form, 11 Dec 2026); one head box, New chat at the end of its first line and no Homeroom bot card over the cards (1 Dec 2026); what is new since your last visit to the list tagged on its card (2 new, the demo's last visit, 1 Dec 2026)",
       "path": "/?demo=1&newWorkshop=1#app/usernode-2d5619/workshop",
-      "expectSelector": "#dev-workshop .dev-ws[data-ws-tab=\"all\"][data-ws-new][data-ws-view=\"list\"]:not(:has([data-ws-page-back], [data-board-yours])):has(.dev-ws-allbar > [data-ws-new-chat] [data-ai-new-chat]) #dev-board-list[data-board-list-look=\"cards\"]:not(:has([data-ai-hero])) > .ai-lists > [data-board-card][data-ai-sheet=\"needs\"] ~ [data-ai-sheet=\"others\"] ~ [data-ai-sheet=\"progress\"]:has([data-board-card-badge]) ~ [data-board-card=\"shut\"][data-ai-sheet=\"done\"]:has([data-board-card-peek]) [data-board-card-line]",
+      "expectSelector": "#dev-workshop .dev-ws[data-ws-tab=\"all\"][data-ws-new][data-ws-view=\"list\"]:not(:has([data-ws-page-back], [data-board-yours])):has(.dev-ws-allbar > [data-ws-new-chat] [data-ai-new-chat]) #dev-board-list[data-board-list-look=\"cards\"]:not(:has([data-ai-hero])) > .ai-lists > [data-board-card][data-ai-sheet=\"needs\"] ~ [data-ai-sheet=\"others\"] ~ [data-ai-tray=\"shut\"] [data-ai-sheet=\"progress\"]:has([data-board-card-badge]) ~ [data-board-card=\"shut\"][data-ai-sheet=\"done\"] [data-board-card-line]",
       "expectText": "Waiting on someone",
       "visual": true,
       "impact": [

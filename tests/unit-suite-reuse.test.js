@@ -40,6 +40,9 @@ const kubernetes = require('../src/services/kubernetes');
 const github = require('../src/services/github');
 const checkHistory = require('../src/services/check-history');
 const checkStore = require('../src/workflow/rules/check-store.ts');
+// The whole schema, copied from a template instead of loaded nine times
+// (tests/lib/schema-db.js).
+const schemaDb = require('./lib/schema-db');
 
 const ROOT = path.join(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -519,7 +522,7 @@ test('a reused pass earns the receiving proposal the unit-suite gate, without a 
   assert.match(read('src/workflow/preview/machine.ts'), /if \(w\.unitEarned\) await store\.recordEarned\(tx, w\.appId, w\.sessionId, \[w\.unitEarned\]\);/);
 });
 
-test('postgres: a proposal that reused a pass blocks its own later head that fails the suite', async (t) => {
+test('postgres: a proposal that reused a pass blocks its own later head that fails the suite', { timeout: 60000 }, async (t) => {
   const conn = await connect();
   if (!conn) return t.skip('the pg driver is not installed in this environment');
   if (conn.error) return t.skip(`no postgres reachable at ${DSN}: ${conn.error}`);
@@ -585,7 +588,7 @@ test('every manual entry marks the head as owed a fresh suite, durably, before i
     'and the manual pending stamp sets it');
 });
 
-test('postgres: found by the same key alone, within the age limit, and still there after a restart', async (t) => {
+test('postgres: found by the same key alone, within the age limit, and still there after a restart', { timeout: 60000 }, async (t) => {
   const conn = await connect();
   if (!conn) return t.skip('the pg driver is not installed in this environment');
   if (conn.error) return t.skip(`no postgres reachable at ${DSN}: ${conn.error}`);
@@ -656,7 +659,7 @@ test('postgres: found by the same key alone, within the age limit, and still the
 
 // ── Against the real schema: a person's request and the verdict store ────
 
-test('postgres, full schema: while a fresh run is owed, a verdict with a copied pass is refused and the gate reads pending', async (t) => {
+test('postgres, full schema: while a fresh run is owed, a verdict with a copied pass is refused and the gate reads pending', { timeout: 60000 }, async (t) => {
   const conn = await connect();
   if (!conn) return t.skip('the pg driver is not installed in this environment');
   if (conn.error) return t.skip(`no postgres reachable at ${DSN}: ${conn.error}`);
@@ -666,11 +669,11 @@ test('postgres, full schema: while a fresh run is owed, a verdict with a copied 
   let pool = null;
   try {
     await admin.query(`DROP DATABASE IF EXISTS ${dbName}`);
-    await admin.query(`CREATE DATABASE ${dbName}`);
+    // The whole schema, copied from a template (tests/lib/schema-db.js).
+    await schemaDb.create(admin, dbName);
     const url = new URL(DSN);
     url.pathname = `/${dbName}`;
-    pool = new Pool({ connectionString: url.toString(), max: 2 });
-    await pool.query(SCHEMA_SQL);
+    pool = new Pool({ connectionString: url.toString(), max: 2, connectionTimeoutMillis: 5000 });
     const { rows: [u] } = await pool.query("INSERT INTO users (username, password) VALUES ('fresh-test', 'x') RETURNING id");
     const { rows: [app] } = await pool.query("INSERT INTO apps (slug, name, repo_url) VALUES ('fresh-test', 'T', 'https://github.com/o/r') RETURNING id");
     const { rows: [s] } = await pool.query(
@@ -760,12 +763,15 @@ async function fullSchemaDb(t) {
   if (conn.error) { t.skip(`no postgres reachable at ${DSN}: ${conn.error}`); return null; }
   const admin = conn.pool;
   const dbName = `unit_suite_settle_${process.pid}_${Math.floor(Math.random() * 1e6)}`;
-  await admin.query(`CREATE DATABASE ${dbName}`);
+  await admin.query(`DROP DATABASE IF EXISTS ${dbName}`);
+  // The whole schema, copied from a template instead of loaded from
+  // schema.sql (tests/lib/schema-db.js): nine copies are most of this file's
+  // time on a loaded server.
+  await schemaDb.create(admin, dbName);
   const url = new URL(DSN);
   url.pathname = `/${dbName}`;
   const { Pool } = require('pg');
-  const pool = new Pool({ connectionString: url.toString(), max: 3 });
-  await pool.query(SCHEMA_SQL);
+  const pool = new Pool({ connectionString: url.toString(), max: 3, connectionTimeoutMillis: 5000 });
   t.after(async () => {
     await pool.end().catch(() => {});
     await admin.query(`DROP DATABASE IF EXISTS ${dbName}`).catch(() => {});
@@ -790,7 +796,7 @@ async function settleAndStore(settlePool, run, storePool = settlePool) {
   return result;
 }
 
-test('postgres, real settlement: a pass becomes reusable only when its history observation was written', async (t) => {
+test('postgres, real settlement: a pass becomes reusable only when its history observation was written', { timeout: 60000 }, async (t) => {
   const pool = await fullSchemaDb(t);
   if (!pool) return;
   const { rows: [app] } = await pool.query("INSERT INTO apps (slug, name, repo_url) VALUES ('observe-test', 'T', 'https://github.com/o/r') RETURNING id, slug, name, repo_url");
@@ -828,7 +834,7 @@ test('postgres, real settlement: a pass becomes reusable only when its history o
   assert.match(read('src/workflow/preview/machine.ts'), /if \(w\.unitObserved && history\.some\(\(h: any\) => h && h\.checkKey === w\.unitObserved\s+&& \(Number\.isInteger\(h\.passes\) \? h\.passes > 0 : !!h\.passed\)\)\) \{\s+await store\.markUnitPassObserved/);
 });
 
-test('postgres: a request folded into a busy session is owed a fresh suite; the machine stamps it and runs it once idle', async (t) => {
+test('postgres: a request folded into a busy session is owed a fresh suite; the machine stamps it and runs it once idle', { timeout: 60000 }, async (t) => {
   const pool = await fullSchemaDb(t);
   if (!pool) return;
   const { rows: [app] } = await pool.query("INSERT INTO apps (slug, name, repo_url) VALUES ('busy-test', 'T', 'https://github.com/o/r') RETURNING id");
@@ -875,7 +881,7 @@ async function settleFixture(pool, slug) {
 const frameFor = (i) => [`__USERNODE_TEST__ index=${i} status=pass loadStatus=200`,
   Buffer.from(JSON.stringify({ name: `check ${i}`, path: '/' })).toString('base64'), '__USERNODE_TEST_END__'].join('\n');
 
-test('postgres, real settlement: a manual run whose unit suite never started keeps the request and is retried; a suite confirmed absent answers it', async (t) => {
+test('postgres, real settlement: a manual run whose unit suite never started keeps the request and is retried; a suite confirmed absent answers it', { timeout: 60000 }, async (t) => {
   const pool = await fullSchemaDb(t);
   if (!pool) return;
   const { app, session } = await settleFixture(pool, 'absent-test');
@@ -919,7 +925,7 @@ test('postgres, real settlement: a manual run whose unit suite never started kee
   assert.equal(r.unit_suite_fresh_sha, null);
 });
 
-test('postgres, real settlement: a unit pass behind as many browser checks as the old history cap still carries its observation', async (t) => {
+test('postgres, real settlement: a unit pass behind as many browser checks as the old history cap still carries its observation', { timeout: 60000 }, async (t) => {
   // services/check-history.js recordRun keeps MAX_ROWS_PER_RUN rows, and the
   // unit row comes after the browser checks: a pass it dropped was never to
   // be observed. The preview machine records every row of a settlement, in
@@ -948,7 +954,7 @@ test('postgres, real settlement: a unit pass behind as many browser checks as th
     'the machine passes no row cap');
 });
 
-test('postgres: once the in-process drain is gone, the preview machine itself runs every open proposal\'s owed fresh run of its head', async (t) => {
+test('postgres: once the in-process drain is gone, the preview machine itself runs every open proposal\'s owed fresh run of its head', { timeout: 60000 }, async (t) => {
   // The route's busy branch folds a person's request into what the session
   // is doing (the machine's RecheckFolded), and the machine's own
   // deadline (ChecksDue, src/workflow/preview/machine.ts) runs the request
@@ -1105,7 +1111,7 @@ test('postgres: once the in-process drain is gone, the preview machine itself ru
   }
 });
 
-test('postgres, real settlement and the real GitHub reader: a 404 on package.json is not taken as no suite without proof', async (t) => {
+test('postgres, real settlement and the real GitHub reader: a 404 on package.json is not taken as no suite without proof', { timeout: 60000 }, async (t) => {
   const pool = await fullSchemaDb(t);
   if (!pool) return;
   const { app, session } = await settleFixture(pool, 'gh404-test');
@@ -1169,7 +1175,7 @@ test('postgres, real settlement and the real GitHub reader: a 404 on package.jso
   }
 });
 
-test('postgres, real settlement: one failed marker read keeps an owed head pending and recoverable; unmarked runs are unchanged', async (t) => {
+test('postgres, real settlement: one failed marker read keeps an owed head pending and recoverable; unmarked runs are unchanged', { timeout: 60000 }, async (t) => {
   const pool = await fullSchemaDb(t);
   if (!pool) return;
   const { app, session } = await settleFixture(pool, 'markerread-test');
@@ -1276,7 +1282,7 @@ test('missing-unit advice acknowledges browser checks that failed in the same ru
   assert.doesNotMatch(change, /no test failed/);
 });
 
-test('postgres, real settlement: with the unit suite switched off, a manual request is answered even for a commit with a recorded pass', async (t) => {
+test('postgres, real settlement: with the unit suite switched off, a manual request is answered even for a commit with a recorded pass', { timeout: 60000 }, async (t) => {
   const pool = await fullSchemaDb(t);
   if (!pool) return;
   const { app, session } = await settleFixture(pool, 'switched-off-test');
@@ -1416,7 +1422,7 @@ test('reusableTreePass: no tree, no pass, a failed lookup, Docker, or reuse off 
   });
 });
 
-test('postgres: a pass is found by its tree under another commit, and only under the same image, job, age and observation', async (t) => {
+test('postgres: a pass is found by its tree under another commit, and only under the same image, job, age and observation', { timeout: 60000 }, async (t) => {
   const conn = await connect();
   if (!conn) return t.skip('the pg driver is not installed in this environment');
   if (conn.error) return t.skip(`no postgres reachable at ${DSN}: ${conn.error}`);
@@ -1478,7 +1484,7 @@ test('postgres: a pass is found by its tree under another commit, and only under
   }
 });
 
-test('postgres: the tree column arrives on a table that already holds passes, as often as the schema runs', async (t) => {
+test('postgres: the tree column arrives on a table that already holds passes, as often as the schema runs', { timeout: 60000 }, async (t) => {
   const conn = await connect();
   if (!conn) return t.skip('the pg driver is not installed in this environment');
   if (conn.error) return t.skip(`no postgres reachable at ${DSN}: ${conn.error}`);
@@ -1606,7 +1612,7 @@ test('reusableTreePass gives up at its deadline or when the run is cancelled, an
   assert.equal(reuse.treeDeadlineMs(), 5000, 'five seconds unless set');
 });
 
-test('postgres: the tree set after the pass keeps its observation, whichever comes first', async (t) => {
+test('postgres: the tree set after the pass keeps its observation, whichever comes first', { timeout: 60000 }, async (t) => {
   const conn = await connect();
   if (!conn) return t.skip('the pg driver is not installed in this environment');
   if (conn.error) return t.skip(`no postgres reachable at ${DSN}: ${conn.error}`);

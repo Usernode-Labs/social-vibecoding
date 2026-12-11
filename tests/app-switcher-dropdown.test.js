@@ -18,7 +18,7 @@
 //      paints above the header), so the closed state is opacity +
 //      visibility. `.platform-sheet-adopted` flattens transform, position,
 //      border and shadow but NOT those two — so a touch device wider than
-//      639px, which matches the desktop rule and the kit adoption at once,
+//      639.98px, which matches the desktop rule and the kit adoption at once,
 //      would present an invisible sheet without an explicit reset.
 //   2. Where the mark is depends on the header's layout, so the popover is
 //      placed from the mark's measured rect — through lib/anchor-popover.ts,
@@ -252,7 +252,7 @@ test('no dim at sm+, and an outside click still lands', () => {
   // kit's own desktop idiom (.un-popover, which has no backdrop).
   const SCRIM = read('frontend/src/lib/overlay-scrim.js');
   assert.match(SCRIM,
-    /surface\.id === 'apps-switcher-sheet' && matchMedia\('\(min-width: 640px\)'\)\.matches\) return null;/,
+    /surface\.id === 'apps-switcher-sheet' && matchMedia\(\(layout && layout\.FROM_NARROW_QUERY\) \|\| '\(min-width: 640px\)'\)\.matches\) return null;/,
     'the scrim paints nothing for the desktop popover');
 
   // The backdrop is still mounted and still covers the page — below `sm` it
@@ -299,7 +299,7 @@ test('no dim at sm+, and an outside click still lands', () => {
 test('below sm it is still a bottom sheet, dim and all', () => {
   // #2784 researched this too: WeChat, Alipay and LINE open their platform
   // menu as a sheet from the bottom of the screen, which is what this is.
-  const block = blockWith('max-width: 639px', '#apps-switcher-sheet {');
+  const block = blockWith('max-width: 639.98px', '#apps-switcher-sheet {');
   const sheet = block.slice(block.indexOf('#apps-switcher-sheet {'));
   assert.match(sheet, /bottom:\s*0/);
   assert.match(sheet, /transform:\s*translateY\(100%\)/, 'it still comes up from the floor');

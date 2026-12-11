@@ -12,12 +12,15 @@
  * where a project's invite link (services/community-invites.js) would bring
  * them into one project and leave them waiting for the platform.
  *
- * One link is one account. The code is spent by the account it lets in
- * (`activation_codes.used_by`), claimed with the same guarded UPDATE the
- * register form uses (routes/auth.js /api/auth/register), so two sign-ups
- * racing on one link cannot both get in. An account that already has
- * access spends nothing: the link stays free for the person it was meant
- * for.
+ * A link lets in as many accounts as the admin gave it uses: one, as every
+ * link before, or more for a group that all opens the same link (testers in
+ * a recorded user test, say), and it can end at a set time or be turned off
+ * by an admin. Each account it lets in counts once and is recorded
+ * (`activation_code_uses`); `used_by` and `used_at` keep the first. A use is
+ * claimed with one guarded UPDATE (`claim`, which the register form uses
+ * too, routes/auth.js /api/auth/register), so two sign-ups racing on the
+ * last use cannot both get in. An account that already has access spends
+ * nothing: the use stays free for somebody who needs it.
  *
  * The page leaves the code in an HttpOnly cookie (`hr_access`), the way an
  * invite page leaves its token (community-invites.js INVITE_COOKIE), so the
@@ -44,6 +47,14 @@ const ACCESS_COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 // person who opens it.
 const NOTE_MAX = 200;
 
+// The most accounts one link may let in. Enough for a test group or a
+// workshop; a link for a crowd is a different tool.
+const MAX_USES_LIMIT = 100;
+
+// Whether a code row still lets somebody in, as SQL on `activation_codes`.
+// The preflight, the preview and the claim all read it from here.
+const LIVE_SQL = 'uses < max_uses AND turned_off_at IS NULL AND (ends_at IS NULL OR ends_at > NOW())';
+
 function isCode(value) {
   return typeof value === 'string' && CODE_RE.test(value);
 }
@@ -59,20 +70,73 @@ function cleanNote(value) {
   return note || null;
 }
 
+/** A use limit an admin asked for: a whole number from 1 to MAX_USES_LIMIT, or null. */
+function cleanMaxUses(value) {
+  if (value === undefined || value === null || value === '') return 1;
+  const n = typeof value === 'number' ? value : Number(String(value).trim());
+  return Number.isInteger(n) && n >= 1 && n <= MAX_USES_LIMIT ? n : null;
+}
+
+/**
+ * An end time an admin asked for: a Date in the future, `undefined` for
+ * none, or null for one that is no time or has passed.
+ */
+function cleanEndsAt(value, now = Date.now()) {
+  if (value === undefined || value === null || value === '') return undefined;
+  const at = new Date(value);
+  return Number.isFinite(at.getTime()) && at.getTime() > now ? at : null;
+}
+
+/**
+ * Why a code row lets nobody in, or null when it still does. `ended` covers
+ * an end time that passed and a link an admin turned off: the person who
+ * opens it needs to know only that it no longer works.
+ */
+function deadReason(row) {
+  if (!row) return 'unknown';
+  if (row.turned_off || row.ended) return 'ended';
+  if (row.used_up) return 'used';
+  return null;
+}
+
+const STATE_SQL = `SELECT uses >= max_uses AS used_up,
+         turned_off_at IS NOT NULL AS turned_off,
+         ends_at IS NOT NULL AND ends_at <= NOW() AS ended
+    FROM activation_codes WHERE code = $1`;
+
 /**
  * What the page may say about a link before anybody signs in: whether it
- * still lets somebody in. Nothing else: not who it is for, not who made it,
- * not who used it.
+ * still lets somebody in, and if not, whether it was used up or has ended.
+ * Nothing else: not who it is for, not who made it, not who used it, not
+ * how many uses are left.
  */
 async function preview(pool, code) {
   if (!isCode(code)) return { live: false, reason: 'unknown' };
-  const { rows } = await pool.query(
-    'SELECT used_by IS NOT NULL OR used_at IS NOT NULL AS used FROM activation_codes WHERE code = $1',
-    [code]
+  const { rows } = await pool.query(STATE_SQL, [code]);
+  const reason = deadReason(rows[0]);
+  return reason ? { live: false, reason } : { live: true, reason: null };
+}
+
+/**
+ * Spend one use of `code` on account `userId`, inside the caller's
+ * transaction. The UPDATE re-checks that the link is live as it takes the
+ * row lock, so of two claims on the last use exactly one gets a row back.
+ * Resolves the code's id, or null when it let nobody in.
+ */
+async function claim(client, code, userId) {
+  const { rows } = await client.query(
+    `UPDATE activation_codes
+        SET uses = uses + 1, used_by = COALESCE(used_by, $1), used_at = COALESCE(used_at, NOW())
+      WHERE code = $2 AND ${LIVE_SQL}
+      RETURNING id`,
+    [userId, code]
   );
-  if (!rows[0]) return { live: false, reason: 'unknown' };
-  if (rows[0].used) return { live: false, reason: 'used' };
-  return { live: true, reason: null };
+  if (!rows[0]) return null;
+  await client.query(
+    'INSERT INTO activation_code_uses (code_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+    [rows[0].id, userId]
+  );
+  return rows[0].id;
 }
 
 /**
@@ -81,7 +145,8 @@ async function preview(pool, code) {
  *   'let_in'      the code was free and is this account's now; it has access
  *   'already_in'  the account had access already (or is an admin); the code
  *                 is left as it was
- *   'used'        another account spent it first
+ *   'used'        other accounts spent every use first
+ *   'ended'       its end time passed, or an admin turned it off
  *   'unknown'     no such code, or no such account
  *
  * The claim and the grant are one transaction: the grant's UPDATE is the
@@ -101,18 +166,13 @@ async function admit(pool, { code, userId }) {
     );
     if (!users[0]) return { status: 'unknown' };
     if (users[0].has_platform_access || users[0].is_admin) return { status: 'already_in' };
-    const claim = await client.query(
-      `UPDATE activation_codes SET used_by = $1, used_at = NOW()
-        WHERE code = $2 AND used_by IS NULL AND used_at IS NULL
-        RETURNING id`,
-      [userId, code]
-    );
-    if (claim.rowCount !== 1) {
-      const { rows } = await client.query('SELECT 1 FROM activation_codes WHERE code = $1', [code]);
-      return { status: rows[0] ? 'used' : 'unknown' };
+    const codeId = await claim(client, code, userId);
+    if (!codeId) {
+      const { rows } = await client.query(STATE_SQL, [code]);
+      return { status: deadReason(rows[0]) || 'used' };
     }
     await waitlist.grantPlatformAccess(client, userId);
-    return { status: 'let_in', codeId: claim.rows[0].id };
+    return { status: 'let_in', codeId };
   });
 }
 
@@ -172,8 +232,8 @@ async function admitWith(pool, code, userId) {
       const events = require('./events');
       // Awaited, and it never throws: Admin › Journey reads it with the grant.
       await events.record(pool, { type: events.EVENT_TYPES.ACCESS_LINK_LET_IN, userId, metadata: { codeId: result.codeId } });
-    } else if (result.status === 'used') {
-      log.info('access-links', 'Admin invite link was already used', { userId });
+    } else if (result.status === 'used' || result.status === 'ended') {
+      log.info('access-links', 'Admin invite link no longer lets anybody in', { userId, reason: result.status });
     }
     return result;
   } catch (err) {
@@ -185,10 +245,15 @@ async function admitWith(pool, code, userId) {
 module.exports = {
   ACCESS_COOKIE,
   NOTE_MAX,
+  MAX_USES_LIMIT,
+  LIVE_SQL,
   isCode,
   linkPath,
   cleanNote,
+  cleanMaxUses,
+  cleanEndsAt,
   preview,
+  claim,
   admit,
   admitWith,
   admitCarried,

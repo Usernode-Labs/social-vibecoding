@@ -272,7 +272,7 @@ test('#6599: a built draft of yours puts itself up for a vote from its card', ()
   const src = read(`${TOPIC}/thread-changes.tsx`);
   assert.match(src, /useThreadMenu\(propose\.can \? key : null, 'propose', propose\.can/, 'the row goes on the change\'s own ⋯');
   assert.match(src, /\{ label: t\('project:topic\.thread\.page\.proposeAction'\), icon: 'default', act: propose\.propose \}/);
-  assert.match(src, /const propose = useProposeChange\(item, onChanged\);\s*const thread = useContext\(ThreadCardContext\);\s*useInView/, 'the line and its ⋯ draw from one hook');
+  assert.match(src, /const propose = useProposeChange\(item, onChanged\);\s*const thread = useContext\(ThreadCardContext\);/, 'the line and its ⋯ draw from one hook');
   assert.match(src, /<ChangeMenu item=\{item\} view=\{view\} propose=\{propose\} \/>/);
 });
 
@@ -614,7 +614,7 @@ test('D2: a change built for a request lands on the request\'s page, at it; one 
   assert.match(sub, /const draftHome = await AppView\._draftHomeOf\(ref\.id\);[\s\S]{0,200}?AppView\._openDraftThread\(draftHome\);/);
   assert.ok(sub.indexOf('_draftHomeOf') > -1 && sub.indexOf('_draftHomeOf') < sub.indexOf('_requestHomeOf'),
     'the draft home is read first');
-  assert.match(view, /history\.replaceState\(null, '', `#homeroom-bot\/thread\/\$\{root\}`\)/);
+  assert.match(view, /history\.replaceState\(null, '', `#workshop\/thread\/\$\{root\}`\)/);
   const panel = view.slice(view.indexOf('  async openTopicInPanel(kind, id) {'), view.indexOf('  async openTopicInPanel(kind, id) {') + 1400);
   // 24 Nov 2026: an unproposed live draft's address opens its thread instead.
   assert.match(panel, /const draftHome = await AppView\._draftHomeOf\(id\);/);
@@ -633,13 +633,15 @@ test('D2: a change built for a request lands on the request\'s page, at it; one 
 // takes the ask and holds nothing. One up for a vote still lands at its card.
 test('bug 03: a change that went in opens its request at the top; one up for a vote at its Votes card', () => {
   const changes = read(`${TOPIC}/thread-changes.tsx`);
-  assert.match(changes, /useInView\(item\.id, !!view \|\| item\.state === 'underway', box, item\.state === 'merged'\);/,
+  // 10 Dec 2026: and whether the request's status card speaks for it, where
+  // its vote is cast (`carded`, one place to vote).
+  assert.match(changes, /useInView\(item\.id, !!view \|\| item\.state === 'underway', box, item\.state === 'merged', undefined, carded\);/,
     'the section says whether its change went in');
   const hook = changes.slice(changes.indexOf('function useInView('), changes.indexOf('/** "#6159, #6210'));
   assert.match(hook, /const show = \(\) => \{\s+if \(settled\) \{ takeVotesInView\(id\); return; \}/,
     'a change that went in takes its door\'s ask before any card is looked for');
   assert.ok(hook.indexOf('if (settled)') < hook.indexOf('holdVotesInView(card)'), 'and holds nothing');
-  assert.match(hook, /\}, \[id, ready, settled, target\]\);/);
+  assert.match(hook, /\}, \[id, ready, settled, target, carded\]\);/);
   // The request's head holds the top unless a hold of the card took over
   // (votes-in-view.ts, one hold per scroller: tests/change-votes-in-view.test.js).
   const head = read(`${TOPIC}/request-head.tsx`);
@@ -654,14 +656,14 @@ test('#7140: a draft opened in the side panel\'s document hands its thread to th
   const fn = view.slice(start, view.indexOf('  // 6 Nov 2026 (#6439)', start));
   // The frame draws no bot page: its list belongs to the top window, so the
   // thread is handed up in place and nothing here moves or reveals a screen.
-  assert.match(fn, /if \(typeof App !== 'undefined' && App\.embeddedPanel\) \{[\s\S]{0,320}?sidePanelEmbed\?\.handTop\?\.\('homeroom-bot\/thread\/' \+ root\);[\s\S]{0,80}?return true;/);
+  assert.match(fn, /if \(typeof App !== 'undefined' && App\.embeddedPanel\) \{[\s\S]{0,320}?sidePanelEmbed\?\.handTop\?\.\('workshop\/thread\/' \+ root\);[\s\S]{0,80}?return true;/);
   assert.ok(fn.indexOf('handTop') < fn.indexOf('history.replaceState'),
     'handed up before this document\'s own address moves');
   assert.ok(fn.indexOf('handTop') < fn.indexOf('App.navigateToAi'),
     'and the frame never reveals the bot page beside its own list');
   // Outside the panel the draft keeps today's behaviour: its old address is
   // replaced in place and the thread opens in the tab's column.
-  assert.match(fn, /history\.replaceState\(null, '', `#homeroom-bot\/thread\/\$\{root\}`\)/);
+  assert.match(fn, /history\.replaceState\(null, '', `#workshop\/thread\/\$\{root\}`\)/);
   assert.match(fn, /App\.navigateToAi\(\);[\s\S]{0,120}?ai\?\.openAt\?\.\(\{ threadRootId: root, focusMessageId: null \}\)/);
 });
 

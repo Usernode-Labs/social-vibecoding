@@ -98,11 +98,35 @@
  *     number to come, as the prerendered page draws it.
  *
  *   THE ORDER (orderOf)
- *     Needs you          new since your visit first, then newest first
+ *     Needs you          newest first, by the date the row shows
  *     Waiting on someone what waits on an answer, then what stalled, then
- *                        what nobody has started; new since your visit first
+ *                        what nobody has started; in each, your own before
+ *                        the ones you only took part in, then newest first
  *     In progress        a row that moved since your visit at the top, then
  *                        the list's own order
+ *   In Needs you and Waiting on someone a SETTLED row (settledRow: seen,
+ *   and nothing has happened on it for STALL_DAYS) goes after the rest, in
+ *   the same order among its own (11 Dec 2026).
+ *
+ *   MARKS DO NOT REORDER (11 Dec 2026, the owner's pick). A row's new mark
+ *   (unread messages, or arrived since your last visit) is its dot, and it
+ *   keeps the row above Show more (it is never settled, and the fold lifts
+ *   it), but it no longer puts the row first. New first put two of the
+ *   owner's requests from Nov 4 and Oct 10, unread for weeks, above a change
+ *   from 12 minutes ago that they had opened (its mark gone), so Needs you
+ *   could not be read newest first. In Waiting on someone it did the same
+ *   across the stage ranks. In progress keeps what moved at the top: there
+ *   the mark is the news.
+ *
+ *   WHERE A SECTION FOLDS (foldAt, 11 Dec 2026): Needs you and Waiting on
+ *   someone fold at their usual number of rows, or earlier, at their first
+ *   settled row. A settled row is never above the fold: a section of only
+ *   old, seen threads is its heading and count over its Show more, which
+ *   says "Show 10 older" while every row it hides is settled (and "Show 10
+ *   more" once it hides any other). A thread that is not seen yet, or moved
+ *   within the week, is above the fold however long ago it was made, and
+ *   new activity brings one back up by itself. The floor of three rows a
+ *   section kept until then is gone: it showed three weeks-old threads first.
  *
  * Pure; no React, no catalog: a fact or a tag is a message id and its values.
  */
@@ -261,7 +285,13 @@ const said = (kind: TaskTag['kind'], w: TaskWords): TaskTag => ({ kind, id: w.id
 
 /** Pure: a row's tag by what it means, or null where the list's own words stand. */
 export function tagOf(f: TaskFacts): TaskTag | null {
-  if (cardOf(f) === 'needs') return yoursToMove(f) ? { kind: 'act', id: 'messages:ai.pill.needsYou' } : null;
+  if (cardOf(f) === 'needs') {
+    // #7683: an unbuilt version of yours says exactly what it waits on
+    // ("Not built yet", a grey state tag), rather than the general "Take a
+    // look" that a not-started or stalled row wears.
+    if (f.word?.id === 'project:boardList.notBuilt') return said('state', f.word);
+    return yoursToMove(f) ? { kind: 'act', id: 'messages:ai.pill.needsYou' } : null;
+  }
   switch (f.stage) {
     case 'notStarted': return { kind: 'state', id: 'project:boardList.notStarted' };
     case 'stalled': return said('state', f.word || { id: 'messages:ai.state.notMoving' });
@@ -369,6 +399,68 @@ export interface Ordered {
   task?: TaskFacts;
   isNew?: boolean;
   at?: string | null;
+  /** Seen, and quiet for STALL_DAYS (settledRow): after the rest of its card, below its Show more (foldAt, 11 Dec 2026). */
+  settled?: boolean;
+  /** The viewer only wrote in it or was named in it (../../ai/lines.ts ownFirst): after their own in Waiting on someone's ranks. */
+  tookPart?: boolean;
+}
+
+/**
+ * Pure: when a row last moved, as epoch ms: the later of its last activity
+ * (`lastAt`, the newest message in its thread, or the board's own last
+ * activity for it) and its own time (`at`). 0 when neither can be read.
+ */
+export function lastActiveMs(row: { lastAt?: string | null; at?: string | null }): number {
+  const read = (v: string | null | undefined) => {
+    const t = Date.parse(String(v || ''));
+    return Number.isFinite(t) && t > 0 ? t : 0;
+  };
+  return Math.max(read(row.lastAt), read(row.at));
+}
+
+/**
+ * Pure (11 Dec 2026): whether a row is SETTLED: the viewer has seen it and
+ * nothing has happened on it for STALL_DAYS. Seen is the list's own mark:
+ * there is a last visit to measure from (`visitKnown`), the row is not new
+ * since it (it was in the list then, or was opened since) and it has no
+ * unread messages. A first visit knows nothing seen, and a row whose last
+ * activity cannot be read is never settled.
+ */
+export function settledRow(
+  row: { isNew?: boolean; fresh?: boolean; lastAt?: string | null; at?: string | null },
+  visitKnown: boolean,
+  now: number = Date.now(),
+): boolean {
+  if (!visitKnown || row.isNew || row.fresh) return false;
+  const at = lastActiveMs(row);
+  return at > 0 && quietSince(at, now);
+}
+
+/** Pure: settled rows after the rest, each run in the order it came. */
+function settledLast<T extends Ordered>(rows: readonly T[]): T[] {
+  if (!rows.some((r) => r.settled)) return [...rows];
+  return [...rows.filter((r) => !r.settled), ...rows.filter((r) => r.settled)];
+}
+
+/**
+ * Pure (11 Dec 2026): how many rows a section shows before its Show more:
+ * `usual`, or fewer, up to its first settled row (rows in the card's order,
+ * settled last). No settled row is above the fold, so a section whose rows
+ * are all settled shows none (0), and its Show more says how many older
+ * (../../ai/lists.tsx BandRows `older`).
+ */
+export function foldAt(rows: readonly { settled?: boolean }[], usual: number): number {
+  const at = rows.findIndex((r) => r.settled);
+  return at < 0 ? usual : Math.min(usual, at);
+}
+
+/**
+ * Pure (11 Dec 2026): whether a section's Show more says "older": every row
+ * it hides is settled. Once it hides any other row (the section passed its
+ * usual number before its settled rows), it says "more".
+ */
+export function foldsOlder(hidden: readonly { settled?: boolean }[]): boolean {
+  return hidden.length > 0 && hidden.every((r) => r.settled);
 }
 
 const atOf = (row: Ordered) => new Date(String(row.at || '')).getTime();
@@ -392,13 +484,16 @@ const WAIT_RANK: Readonly<Partial<Record<TaskStage, number>>> = { answer: 0, sta
 
 /** Pure: a card's rows in the card's order (above). Stable: rows that tie keep the list's own order. */
 export function orderOf<T extends Ordered>(card: CardKey, rows: readonly T[]): T[] {
-  if (card === 'needs') return fresh(newest(rows));
+  // 11 Dec 2026: newest first, whatever is marked new (MARKS DO NOT REORDER).
+  if (card === 'needs') return settledLast(newest(rows));
   if (card === 'others') {
-    const ranked = rows
-      .map((row, i) => ({ row, i, r: WAIT_RANK[row.task?.stage || 'notStarted'] ?? 3 }))
-      .sort((a, b) => a.r - b.r || a.i - b.i)
+    // By stage, then your own, then newest first. Read off the rows, not
+    // the order they came in: the tab hands them over new first.
+    const ranked = newest(rows)
+      .map((row, i) => ({ row, i, r: WAIT_RANK[row.task?.stage || 'notStarted'] ?? 3, took: row.tookPart ? 1 : 0 }))
+      .sort((a, b) => a.r - b.r || a.took - b.took || a.i - b.i)
       .map(({ row }) => row);
-    return fresh(ranked);
+    return settledLast(ranked);
   }
   if (card === 'progress') return fresh(rows);
   return [...rows];
@@ -409,38 +504,6 @@ export function placeRows<T extends Ordered>(rows: readonly T[]): Record<Exclude
   const out: Record<CardKey, T[]> = { needs: [], others: [], progress: [], done: [] };
   for (const row of rows) if (row.task) out[cardOf(row.task)].push(row);
   return { needs: orderOf('needs', out.needs), others: orderOf('others', out.others), progress: orderOf('progress', out.progress), done: out.done };
-}
-
-/**
- * WHO A CARD IS ABOUT (9 Dec 2026, the Workshop's one card): the faces a shut
- * card of the project's own list shows in its deck's place. Needs you shows
- * who asks you (who made each row), Waiting on someone who it waits on (the
- * one person a request waits on, else who made it, unless that was Homeroom
- * bot, which never waits on itself), In progress who is
- * making it (Homeroom bot by its mark). Never you: the card is yours
- * already. Each person once, in the card's own order. Done keeps its deck.
- */
-export interface CardPerson { name?: string | null; bot?: boolean; you?: boolean }
-
-/** How many faces a card shows before "+N" says the rest. */
-export const CARD_FACES = 3;
-
-/** Pure: the people a card's rows are about, each once, in order (above), and how many there are. */
-export function cardPeople(card: CardKey, rows: readonly { who?: CardPerson | null; task?: TaskFacts | null }[]): { people: CardPerson[]; total: number } {
-  if (card === 'done') return { people: [], total: 0 };
-  const seen = new Set<string>();
-  const all: CardPerson[] = [];
-  for (const row of rows) {
-    const waits = card === 'others' && row.task?.waitsOn ? row.task.waitsOn : null;
-    const who: CardPerson | null = waits ? { name: waits } : row.who || null;
-    // Waiting on someone never waits on Homeroom bot: what it made and left waits on a person it does not name.
-    if (!who || who.you || (card === 'others' && who.bot)) continue;
-    const key = who.bot ? 'bot' : String(who.name || '').trim().replace(/^@/, '').toLowerCase();
-    if (!key || seen.has(key)) continue;
-    seen.add(key);
-    all.push(who.bot ? { bot: true } : { name: String(who.name).trim().replace(/^@/, '') });
-  }
-  return { people: all.slice(0, CARD_FACES), total: all.length };
 }
 
 /**
@@ -461,8 +524,7 @@ export function doneWords({ week, before, more = false }: { week: number | null;
  * mostly, in dark too (services/shots-row-picture.js cuts a row copy from
  * each). Both lists hand their rows the pair, the tab from the server
  * (services/ai-work.js pictureOf), the Workshop from AppView._briefPicture,
- * and the one row (../../ai/lists.tsx RowTile) and the cards' peek deck
- * (./list-card.tsx) pick with this, by the page's mode as it is now
+ * and the one row (../../ai/lists.tsx RowTile) picks with this, by the page's mode as it is now
  * (lib/page-theme.ts usePageDark, which follows a switch without a reload).
  * A plain address is a picture that exists in one mode only (a request's own
  * screenshot, /issue-images): it is drawn in both.
