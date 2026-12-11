@@ -48,7 +48,7 @@ export type StatusKey =
   | 'vote' | 'approved' | 'goingLive' | 'waitingToMerge' | 'stuck' | 'live' | 'stopped' | 'closed';
 
 /** The round icon at the card's start. */
-export type StatusIcon = 'working' | 'asks' | 'done' | 'live' | 'failed' | 'idle';
+export type StatusIcon = 'working' | 'goingLive' | 'asks' | 'done' | 'live' | 'failed' | 'idle';
 
 /**
  * Every button the card can draw. Each is a press the page already has
@@ -291,6 +291,8 @@ export function statusIcon(key: StatusKey, { owed = false, waits = false }: { ow
   if (FAILED.has(key)) return 'failed';
   if (key === 'live') return 'live';
   if (key === 'approved') return 'done';
+  // 11 Dec 2026: going live is publishing, not still working: its own mark.
+  if (key === 'goingLive') return waits ? 'idle' : 'goingLive';
   if (WORKING.has(key)) return waits ? 'idle' : 'working';
   return 'idle';
 }

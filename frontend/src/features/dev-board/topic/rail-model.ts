@@ -20,7 +20,7 @@ import type { ThreadItem } from './thread-model';
 /** Which glyph a step's marker wears. */
 export type RailIcon =
   | 'asked' | 'plan' | 'built' | 'tested' | 'failed' | 'vote' | 'approved'
-  | 'live' | 'closed' | 'stopped' | 'working' | 'waiting' | 'shots';
+  | 'live' | 'closed' | 'stopped' | 'working' | 'waiting' | 'shots' | 'goingLive';
 
 /** A step that is not plainly done: something failed, went live, or ended. */
 export type RailTone = 'bad' | 'ok' | 'muted';
@@ -98,7 +98,7 @@ export const STAGE_ICON: Readonly<Record<Stage, RailIcon>> = {
   building: 'working',
   checking: 'working',
   up_for_vote: 'vote',
-  going_live: 'approved',
+  going_live: 'goingLive',
   live: 'live',
   stopped: 'stopped',
   closed: 'closed',
@@ -455,7 +455,7 @@ export function changeRail(input: ChangeRailInput): RailStep[] {
       if (testing.done && testing.tone !== 'bad') tested();
       voted();
       now({
-        icon: 'working', title: { id: 'core:work.stage.goingLive' }, busy: true,
+        icon: 'goingLive', title: { id: 'core:work.stage.goingLive' }, busy: true,
         note: input.merge && input.merge.note.length ? sentence(input.merge.note) : { id: 'project:topic.rail.note.goingLive' },
         open: ballot,
       });

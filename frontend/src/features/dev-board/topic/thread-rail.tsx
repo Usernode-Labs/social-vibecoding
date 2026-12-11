@@ -22,7 +22,7 @@
 import { useState, type ReactNode } from 'react';
 
 import {
-  ArrowPathIcon, BallotIcon, BoltIcon, CameraIcon, ChatIcon, CheckIcon, CheckLongIcon, ChevronUpIcon,
+  ArrowPathIcon, ArrowUpTrayIcon, BallotIcon, BoltIcon, CameraIcon, ChatIcon, CheckIcon, CheckLongIcon, ChevronUpIcon,
   ClockIcon, CodeIcon, DescriptionIcon, NoSymbolIcon, WarningTriangleIcon, XIcon,
 } from '@/components/ui/icons';
 
@@ -50,6 +50,7 @@ const ICONS: Record<RailIcon, (props: { className?: string; 'aria-hidden'?: bool
   working: ArrowPathIcon,
   waiting: ClockIcon,
   shots: CameraIcon,
+  goingLive: ArrowUpTrayIcon,
 };
 
 function Mark({ step, bare = false }: { step: RailStep; bare?: boolean }): ReactNode {

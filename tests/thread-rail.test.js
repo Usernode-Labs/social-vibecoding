@@ -141,6 +141,8 @@ test('up for a vote, approved and going live, live, and closed', () => {
   const going = requestRail({ ...base, changes: [change()], standing: standing({ stage: 'going_live', change: lead({ votes: { yes: 2, no: 0 } }) }) });
   assert.deepEqual(names(going), ['Asked', 'Built', 'Tested', 'Approved', 'Going live']);
   assert.equal(words(going[3].desc), '2 yes votes.');
+  assert.equal(going[4].icon, 'goingLive', 'going live wears its own publish mark');
+  assert.equal(going[4].busy, true, 'and keeps turning');
 
   const live = requestRail({ ...base, changes: [change({ state: 'merged', status: 'merged' })], standing: standing({ stage: 'live', change: lead({ status: 'merged', votes: { yes: 1, no: 0 } }) }) });
   assert.deepEqual(names(live), ['Asked', 'Built', 'Tested', 'Approved', 'Live']);
@@ -513,6 +515,7 @@ test('T2.3: a change\'s timeline ends on its stored row\'s words while it is not
   assert.equal(words(update[update.length - 1].note), 'An update is on its way');
   const held = changeRail({ ...input, work: standing({ stage: 'going_live', line: { code: 'github_checks' } }) });
   assert.equal(names(held).pop(), 'Approved');
+  assert.equal(held[held.length - 1].icon, 'goingLive', 'still the going-live stage, so the publish mark');
   // GitHub holding its merge (the Merging card, AppView._changeMergeView):
   // the note stays the card's own account. Under the card look the card
   // itself sits in the shut step layer, so this note is the only place the
