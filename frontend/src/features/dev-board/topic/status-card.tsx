@@ -38,7 +38,8 @@
  * ./action-places.ts, and handed to all three (`places`).
  */
 
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 
 import { ArrowUpIcon, CheckIcon, ClockIcon, HandRaisedIcon, SpinnerArcIcon, XIcon } from '@/components/ui/icons';
 
@@ -143,6 +144,38 @@ function Act({ id, primary, b, place = 'card' }: {
   );
 }
 
+/** The card's words, said by the catalog (a phrase) or as the page gave them. */
+function useSay(): (p: Phrase | string | null) => string {
+  const t = useMessages('project');
+  return (p) => (typeof p === 'string' ? p : p ? t(p.id, p.values) : '');
+}
+
+/**
+ * Where it stands, in the status card's own words: the state and, unless
+ * the place says it otherwise (`fact` false), its short fact. Drawn by the
+ * card and, while the card is not on screen with it, by the description
+ * card (`StatusVoteRow`), from the same view: the words are said once.
+ */
+function StatusTitle({ view, fact = true }: { view: StatusView; fact?: boolean }): ReactNode {
+  const say = useSay();
+  return (
+    <p className="dev-status-title">
+      <b className="dev-status-state">{say(view.title)}</b>
+      {fact && view.fact ? <span className="dev-status-fact">{say(view.fact)}</span> : null}
+    </p>
+  );
+}
+
+/** The five steps, as the card draws them; nothing for a state with none. */
+function StatusSteps({ view }: { view: StatusView }): ReactNode {
+  if (!view.steps) return null;
+  return (
+    <div className="dev-status-steps" data-status-steps={view.steps.step} data-live={view.steps.live ? '' : undefined} data-failed={view.failed ? '' : undefined}>
+      <StepLine change={{ step: view.steps.step, turn: view.steps.live ? 'live' : 'waiting', busy: view.steps.busy }} />
+    </div>
+  );
+}
+
 /**
  * The card. `note` is a line under its buttons (a Build it refused, and why).
  * `places` says whether its main button is the page's yellow one
@@ -152,7 +185,7 @@ export function StatusCard({ view, buttons, note = null, places = null }: {
   view: StatusView; buttons: StatusButtons; note?: ReactNode; places?: ActionPlaces | null;
 }): ReactNode {
   const t = useMessages('project');
-  const say = (p: Phrase | string | null) => (typeof p === 'string' ? p : p ? t(p.id, p.values) : '');
+  const say = useSay();
   const Glyph = GLYPHS[view.icon];
   const shown = placeActions(view.actions, places, 'card').filter((a) => !!buttons[a.id]);
   const settled = view.key === 'live' || view.key === 'closed';
@@ -171,19 +204,12 @@ export function StatusCard({ view, buttons, note = null, places = null }: {
           <Glyph className={view.icon === 'working' ? 'motion-safe:animate-spin [animation-duration:2.4s]' : undefined} aria-hidden="true" />
         </span>
         <div className="dev-status-words" role="status">
-          <p className="dev-status-title">
-            <b className="dev-status-state">{say(view.title)}</b>
-            {view.fact ? <span className="dev-status-fact">{say(view.fact)}</span> : null}
-          </p>
+          <StatusTitle view={view} />
           {view.sentence ? <p className="dev-status-sentence">{say(view.sentence)}</p> : null}
           {view.detail ? <p className="dev-status-detail" data-status-detail="">{view.detail}</p> : null}
         </div>
       </div>
-      {view.steps ? (
-        <div className="dev-status-steps" data-status-steps={view.steps.step} data-live={view.steps.live ? '' : undefined} data-failed={view.failed ? '' : undefined}>
-          <StepLine change={{ step: view.steps.step, turn: view.steps.live ? 'live' : 'waiting', busy: view.steps.busy }} />
-        </div>
-      ) : null}
+      <StatusSteps view={view} />
       {shown.length ? (
         <div className="dev-status-acts" role="group" aria-label={t('project:topic.status.actions')}>
           {shown.map((a) => <Act key={a.id} id={a.id} primary={a.primary} b={buttons[a.id]!} />)}
@@ -278,60 +304,100 @@ export function goToStatus(from: Element | null, id: StatusActionId | null = nul
 
 // ── The vote at the foot of the description card ─────────────────────────
 
+/** Whether the status card's buttons, and its words, would be on screen with the thread at its top. */
+interface CardAtTop {
+  acts: boolean;
+  words: boolean;
+}
+
 /**
- * Whether the card's buttons would be on screen with the thread scrolled to
- * its top: read off the layout, never off where the reader is, so a row
- * that depends on it does not come and go while they read.
+ * Whether the status card is on screen with the description card: whether
+ * its buttons (its `.dev-status-acts`, else the card) would be on screen
+ * with the thread scrolled to its top (`acts`, for the vote row #7686
+ * drew), and whether its words (its `.dev-status-top`: the state and its
+ * sentence) would be (`words`, for where it stands). It is read off the layout, never off
+ * where the reader is, so what depends on it does not come and go while
+ * they read.
  *
- * The card's buttons (its `.dev-status-acts`, else the card) are measured
- * where they stand now plus how far the thread is scrolled: where they
- * would stand at its top. That is on screen when it is above the reply box
- * over the scroller's foot. The head is laid over the scroller's top, and
- * tightening it moves nothing in the scroller (./thread-head-fit.ts), so a
- * scroll never changes the answer and is not listened for. What does change
- * it is read again, once a frame at most: the scroller's size (the window,
- * the reply box growing) and the size of each of its parts (a new reply,
- * pictures landing, the card's own buttons changing).
+ * The buttons are measured where they stand now plus how far the thread is
+ * scrolled: where they would stand at its top. That is on screen when it is
+ * above the reply box over the scroller's foot. The head is laid over the
+ * scroller's top, and tightening it moves nothing in the scroller
+ * (./thread-head-fit.ts), so a scroll never changes the answer.
  *
- * The row this decides stands above the card, so while it is drawn it is
- * part of what is measured: drawing it can only push the card further
- * down. The card then counts as in view only when it is in view below the
- * row too, so the row, once drawn, goes again only when the card would be in
- * view either way, and the answer never swaps back and forth because of the
- * row itself.
+ * WHEN IT IS READ (11 Dec 2026, later), so the description card never
+ * changes height under the reader's finger:
+ *   - once when the page opens, in a layout effect, so the first paint is
+ *     already right, and again whenever the thread's state changes
+ *     (`stateKey`);
+ *   - whenever the window is resized;
+ *   - while the page is still settling, as its parts grow (the replies, the
+ *     pictures landing, the card's own buttons): until the reader first
+ *     moves the thread (a wheel, a touch, a press, a key in it). From then
+ *     on its content's growth no longer decides it.
+ * Never on scroll.
+ *
+ * What it decides stands above the card, so while it is drawn it is part of
+ * what is measured: drawing it can only push the card further down. The
+ * card then counts as in view only when it is in view below it too, so it
+ * goes again only when the card would be in view either way, and the answer
+ * never swaps back and forth because of what it draws.
  *
  * Null until measured, with no page around it, with no card, or without a
  * ResizeObserver. While a phone's keyboard is up it is not read again (the
  * card folds then): the answer from before it opened stands until the
  * scroller grows back.
  */
-function useCardAtTop(slot: RefObject<HTMLElement | null>, active: boolean): boolean | null {
-  const [fits, setFits] = useState<boolean | null>(null);
+function useCardAtTop(slot: RefObject<HTMLElement | null>, stateKey: string, active: boolean): CardAtTop | null {
+  const [fits, setFits] = useState<CardAtTop | null>(null);
+  const fitsRef = useRef<CardAtTop | null>(fits);
+  fitsRef.current = fits;
+  const same = (a: CardAtTop | null, b: CardAtTop | null) => a === b || (!!a && !!b && a.acts === b.acts && a.words === b.words);
+  // The reader has moved the thread since it opened or its state changed.
+  const settled = useRef(false);
+  // The answer now, or undefined when it cannot be read (a phone's keyboard up).
+  const read = (): CardAtTop | null | undefined => {
+    const where = active ? pageOf(slot.current) : null;
+    if (!where || typeof ResizeObserver !== 'function') return null;
+    const { page, scroller } = where;
+    const root = typeof document !== 'undefined' ? document.documentElement : null;
+    if (root && (root.classList.contains('un-kb') || root.classList.contains('platform-kb-open'))) return undefined;
+    const card = page.querySelector<HTMLElement>('#gc-thread-status .dev-status-card');
+    if (!card) return null;
+    const box = scroller.getBoundingClientRect();
+    const foot = page.querySelector<HTMLElement>(':scope > .dev-request-sheet > :is(.messages-composer, .platform-safe-bar)');
+    const covered = foot ? Math.max(0, box.bottom - foot.getBoundingClientRect().top) : 0;
+    const onScreen = (node: HTMLElement) => {
+      const atTop = node.getBoundingClientRect().bottom + scroller.scrollTop;
+      return atTop <= box.bottom - covered + 1;
+    };
+    const acts = card.querySelector<HTMLElement>('.dev-status-acts');
+    const words = card.querySelector<HTMLElement>('.dev-status-top');
+    return {
+      acts: onScreen(acts && acts.getBoundingClientRect().height > 0 ? acts : card),
+      words: onScreen(words && words.getBoundingClientRect().height > 0 ? words : card),
+    };
+  };
+  const readRef = useRef(read);
+  readRef.current = read;
+  // The page opening, and each new state: before the browser paints.
+  useLayoutEffect(() => {
+    settled.current = false;
+    const next = readRef.current();
+    if (next !== undefined && !same(next, fitsRef.current)) setFits(next);
+  }, [slot, stateKey, active]);
   useEffect(() => {
     const where = active ? pageOf(slot.current) : null;
-    if (!where || typeof ResizeObserver !== 'function') { setFits(null); return undefined; }
-    const { page, scroller } = where;
-    let frame = 0;
-    const measure = () => {
-      frame = 0;
-      const root = typeof document !== 'undefined' ? document.documentElement : null;
-      if (root && (root.classList.contains('un-kb') || root.classList.contains('platform-kb-open'))) return;
-      const card = page.querySelector<HTMLElement>('#gc-thread-status .dev-status-card');
-      if (!card) { setFits(null); return; }
-      const acts = card.querySelector<HTMLElement>('.dev-status-acts');
-      const target = acts && acts.getBoundingClientRect().height > 0 ? acts : card;
-      const box = scroller.getBoundingClientRect();
-      const foot = page.querySelector<HTMLElement>(':scope > .dev-request-sheet > :is(.messages-composer, .platform-safe-bar)');
-      const covered = foot ? Math.max(0, box.bottom - foot.getBoundingClientRect().top) : 0;
-      const atTop = target.getBoundingClientRect().bottom + scroller.scrollTop;
-      setFits(atTop <= box.bottom - covered + 1);
+    if (!where || typeof ResizeObserver !== 'function') return undefined;
+    const { scroller } = where;
+    const update = () => {
+      const next = readRef.current();
+      if (next === undefined || same(next, fitsRef.current)) return;
+      fitsRef.current = next;
+      flushSync(() => setFits(next));
     };
-    const later = () => {
-      if (frame) return;
-      frame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(measure) : 0;
-      if (!frame) measure();
-    };
-    const sizes = new ResizeObserver(later);
+    const settling = () => { if (!settled.current) update(); };
+    const sizes = new ResizeObserver(settling);
     const watchParts = () => {
       sizes.disconnect();
       sizes.observe(scroller);
@@ -339,13 +405,18 @@ function useCardAtTop(slot: RefObject<HTMLElement | null>, active: boolean): boo
     };
     watchParts();
     // A part put in or taken out (a host the thread fills later).
-    const parts = typeof MutationObserver === 'function' ? new MutationObserver(() => { watchParts(); later(); }) : null;
+    const parts = typeof MutationObserver === 'function' ? new MutationObserver(() => { watchParts(); settling(); }) : null;
     parts?.observe(scroller, { childList: true });
-    later();
+    // The reader's first move ends the settling.
+    const moved = () => { settled.current = true; };
+    const moves = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
+    for (const type of moves) scroller.addEventListener(type, moved, { passive: true });
+    if (typeof window !== 'undefined') window.addEventListener('resize', update);
     return () => {
-      if (frame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame);
       sizes.disconnect();
       parts?.disconnect();
+      for (const type of moves) scroller.removeEventListener(type, moved);
+      if (typeof window !== 'undefined') window.removeEventListener('resize', update);
     };
   }, [slot, active]);
   return fits;
@@ -376,6 +447,15 @@ function useCardAtTop(slot: RefObject<HTMLElement | null>, active: boolean): boo
  * of anyone) as #7686 drew it: only while the card is NOT on screen with the
  * thread at its top, read off the layout.
  *
+ * AND WHERE IT STANDS (11 Dec 2026, later). While the status card is not
+ * on screen together with this card (`useCardAtTop`: read when the page
+ * opens, when its state changes and when the window is resized, never on
+ * scroll), the row opens on where the thread stands: the card's own title,
+ * its sentence and its five steps, drawn by the card's own pieces from the
+ * same view (`StatusTitle`, `StatusSteps`), with or without buttons under
+ * them. The vote's tally keeps its own line, so the title says no fact
+ * beside it.
+ *
  * Its buttons are the card's: the same view (`actionRow` filters the card's
  * actions), the same presses and words (`buttons`, the page's own), drawn by
  * the same `Act`, marked as the row's. The marks keep their vote names
@@ -383,6 +463,7 @@ function useCardAtTop(slot: RefObject<HTMLElement | null>, active: boolean): boo
  */
 export function StatusVoteRow({ view, buttons, places = null }: { view: StatusView; buttons: StatusButtons; places?: ActionPlaces | null }): ReactNode {
   const t = useMessages('project');
+  const say = useSay();
   const row = actionRow(view);
   const shown = row ? placeActions(row.actions, places, 'description').filter((a) => !!buttons[a.id]) : [];
   const standing = places ? places.standing : null;
@@ -391,20 +472,39 @@ export function StatusVoteRow({ view, buttons, places = null }: { view: StatusVi
   const active = always || shown.some((a) => a.id === 'approve' || a.id === 'takeBack' || a.id === 'join');
   const own = useRef<HTMLDivElement>(null);
   const slot = places ? places.anchor : own;
-  const fits = useCardAtTop(slot, active && !always);
+  // Is the status card on screen with this card? Read when the page opens,
+  // when its state changes and when the window is resized; never on scroll.
+  const fits = useCardAtTop(slot, view.key, true);
+  // Where it stands, while the card's own words are not on screen with
+  // this card; the vote's row #7686 drew, while the card's buttons are not.
+  const away = !!fits && !fits.words;
+  const rowShown = always || (active && !!fits && !fits.acts);
   // Where the vote stands, as the card's detail line says it (short, a dot
-  // between them). Any other row is its buttons alone: where the thread
-  // stands is said once, by the status card.
+  // between them). Any other row is its buttons alone.
   const voting = !!row && (row.facts.length > 0 || row.actions.some((a) => a.id === 'approve' || a.id === 'takeBack'));
-  const line = row && voting ? dotLine(row.facts.map((p) => t(p.id, p.values).replace(/[.\s]+$/, ''))) : '';
+  const line = rowShown && row && voting ? dotLine(row.facts.map((p) => t(p.id, p.values).replace(/[.\s]+$/, ''))) : '';
+  const acts = rowShown ? shown : [];
+  const label = voting && rowShown ? 'project:topic.status.vote.label' : acts.length ? 'project:topic.status.actions' : 'project:topic.status.label';
   return (
     <div ref={slot} className="contents" data-status-vote-slot="">
-      {always || (active && fits === false) ? (
-        <div className="dev-status-vote" data-status-vote={view.key} role="group" aria-label={t(voting ? 'project:topic.status.vote.label' : 'project:topic.status.actions')}>
+      {away || rowShown ? (
+        <div className="dev-status-vote" data-status-vote={view.key} role="group" aria-label={t(label)}>
+          {/* 11 Dec 2026, later: while the status card is not on screen with
+              this card, where it stands, in the card's own words and steps
+              (the tally keeps its own line, so the title says no fact). */}
+          {away ? (
+            <div className="dev-status-vote-status" data-status-vote-status="">
+              <StatusTitle view={view} fact={!line} />
+              {view.sentence ? <p className="dev-status-sentence">{say(view.sentence)}</p> : null}
+              <StatusSteps view={view} />
+            </div>
+          ) : null}
           {line ? <p className="dev-status-vote-line" data-status-vote-line="">{line}</p> : null}
-          <div className="dev-status-acts dev-status-vote-acts">
-            {shown.map((a) => <Act key={a.id} id={a.id} primary={a.primary} b={buttons[a.id]!} place="row" />)}
-          </div>
+          {acts.length ? (
+            <div className="dev-status-acts dev-status-vote-acts">
+              {acts.map((a) => <Act key={a.id} id={a.id} primary={a.primary} b={buttons[a.id]!} place="row" />)}
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

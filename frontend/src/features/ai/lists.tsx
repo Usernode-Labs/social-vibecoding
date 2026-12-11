@@ -72,6 +72,7 @@ import { usePhone } from './phone';
 import { ProjectPicker } from './project-picker';
 import { SettingsPencil } from '../dev-board/settings-pencil';
 import { ListPane } from '../dev-board/list/list-pane';
+import { foldsOlder } from '../dev-board/list/task-model';
 import { AllProjectsHero, AllProjectsSwitch, type PickerFace } from './all-projects-head';
 import { SmallTile } from './small-tile';
 import { GlyphTile } from './glyph-tile';
@@ -454,11 +455,18 @@ function RowsWithLine({ lines, before, since, from = 0 }: { lines: Line[]; befor
  * behind Show more, so the band keeps its default length.
  * Opened, the rows that were in sight stay where they were (openRows).
  */
-export function BandRows({ lines, first, since = '', lift = true, more = null }: {
+export function BandRows({ lines, first, since = '', lift = true, more = null, older = false }: {
   lines: Line[];
   first: number;
   since?: string;
   lift?: boolean | 'moved';
+  /**
+   * 11 Dec 2026: the band folds at its settled rows (../dev-board/list/
+   * task-model.ts foldAt), so while every row it folds is settled its Show
+   * more says "Show 4 older" (foldsOlder). Needs you and Waiting on someone
+   * pass it; elsewhere a folded row is only further down, not older.
+   */
+  older?: boolean;
   /**
    * 1 Dec 2026 (one task list, rule 14): what reads further once every row
    * here is shown (the Workshop's board pager). Its press is the band's one
@@ -479,6 +487,8 @@ export function BandRows({ lines, first, since = '', lift = true, more = null }:
   const before = lineBefore(items);
   // Every row in sight (none folded, or the fold open): the next Show more reads further.
   const further = !!more && (!hidden || open);
+  // What the fold's Show more says while shut: older, when all it hides is settled.
+  const olderFold = older && foldsOlder(folded);
   return (
     <>
       <RowsWithLine lines={visible} before={before} since={since} from={0} />
@@ -518,7 +528,9 @@ export function BandRows({ lines, first, since = '', lift = true, more = null }:
           aria-expanded={open}
           data-ai-group-more=""
         >
-          {open ? t('messages:ai.work.showLess') : t('messages:ai.work.showMore', { count: hidden })}
+          {open ? t('messages:ai.work.showLess')
+            : olderFold ? t('messages:ai.work.showOlder', { count: hidden })
+              : t('messages:ai.work.showMore', { count: hidden })}
           <ChevronDownIcon className={`h-4 w-4 transition-transform motion-reduce:transition-none${open ? ' rotate-180' : ''}`} aria-hidden="true" />
         </button>
       ) : null}
@@ -1658,6 +1670,7 @@ export function AiCards(props: AiBandsProps): ReactNode {
         line: settled ? doneLine : t('messages:ai.history.loading'),
         badge: settled && today && !searching ? { text: tp('project:boardList.card.today', { count: today }), state: 'plain' } : null,
         open: opened.done || doneAsked > 0,
+        lit: doneShown.find((line) => line.lit) || null,
         some: doneShown.length > 0 || doneMoreThere || pastWeeks.length > 0,
         onToggle: (next) => { setDoneAsked(0); botTabCards.setCardOpen('done', next); },
         children: (
