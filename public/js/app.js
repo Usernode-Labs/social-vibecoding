@@ -4598,6 +4598,9 @@ const App = {
       App._previousRoute = App._currentRoute;
       App._currentRoute = arriving;
     }
+    // A route that is not a project's takes the boot step's cover off the
+    // page it no longer leads to (_bootItemOver).
+    if (!/^#?app\//.test(arriving) && !/^\/app\//.test(String(location.pathname || ''))) App._dropBootItemOver?.();
     // #3620: an entry a project page's tab press pushed names that tab (see
     // AppView._pushWorkshopTab). Remembered BEFORE the router runs, so a page
     // it mounts opens on it, and shown to a page already up after it. Shown,
@@ -10090,6 +10093,12 @@ App._applyBootScreen = function _applyBootScreen() {
   }
   App._revealBootScreen('home-screen', false);
   App._revealBootScreen(target, true);
+  // An item's own address with no room beside its project's list: the
+  // Workshop's panel stands over the list, so nothing of the page under it is
+  // drawn on the way (_bootItemOver).
+  if (target === 'app-view') {
+    try { App._bootItemOver(frag, location.pathname, location.search); } catch (err) { /* the page as it comes */ }
+  }
   // All workshop threads is drawn as its List from this paint on, not from
   // hydration's (_drawBootList). Guarded: a throw costs this and nothing else.
   if (target === 'ai-screen') {
@@ -10248,6 +10257,49 @@ App._bootAppIsRunning = function _bootAppIsRunning(frag, pathname) {
   if (!parts || !parts[1]) return false;
   const tab = parts[2] || 'app';
   return tab === 'app' || tab === 'full';
+};
+
+/**
+ * AN ITEM'S LINK ON A PHONE IS THE ITEM FROM THE FIRST PAINT (11 Dec 2026).
+ *
+ * A request's, a change's or a decision's own address (`app/<slug>/dev/
+ * issues/<n>`, `dev/changes/<N>`, …: what emails and the bell link to) opens
+ * its project's Workshop with the item in the panel, which stands over the
+ * list where the window has no room beside it (always on a phone, under
+ * 768px). The panel paints nothing of its own there: its cards
+ * lie on the page's ground. But it is only up once the project and the item
+ * have loaded, and until then a cold load drew the project's page under the
+ * header on the way: the Workshop's head for a moment, then bare ground.
+ *
+ * From this paint the page under the header is not drawn
+ * (`data-boot-item-over` on <html>, app.css), which is what the panel over
+ * the list shows, so the first frames are the header, the tab bar and the
+ * ground, and then the item. The mark is taken off by the Workshop once its
+ * panel is open (over the list, or beside it should the page turn out to
+ * have room) or it has nothing waiting to open
+ * (features/dev-board/workshop/workshop.tsx), by any route that is not a
+ * project's (_routeFromHash), and in any case after BOOT_ITEM_OVER_MS.
+ */
+App.BOOT_ITEM_OVER_MS = 10000;
+App._bootItemOverAt = function _bootItemOverAt(frag, pathname, search) {
+  if (/(?:^|[?&])panel=1(?:&|$)/.test(String(search || ''))) return false;
+  let route = String(frag || '').split('?')[0];
+  if (!/^app\//.test(route)) route = /^\/app\/[^/]/.test(String(pathname || '')) && !route ? String(pathname).replace(/^\/+/, '') : '';
+  if (!/^app\/[a-z0-9][a-z0-9-]{0,254}\/dev\/(?:issues|changes|proposals|shared|governance)\/\d{1,10}(?:\/|$)/.test(route)) return false;
+  // Under 768px the Workshop has no room beside its list at all
+  // (side-room.ts sideRoomFor), so the panel always stands over it. Wider,
+  // whether it does depends on the room measured and on the List or the
+  // Board being shown, which only the page knows.
+  return !window.matchMedia(App._desktopQuery()).matches;
+};
+App._bootItemOver = function _bootItemOver(frag, pathname, search) {
+  if (!App._bootItemOverAt(frag, pathname, search)) return false;
+  document.documentElement.setAttribute('data-boot-item-over', '');
+  setTimeout(() => App._dropBootItemOver(), App.BOOT_ITEM_OVER_MS);
+  return true;
+};
+App._dropBootItemOver = function _dropBootItemOver() {
+  try { document.documentElement.removeAttribute('data-boot-item-over'); } catch (err) { /* no document to cover */ }
 };
 
 /**

@@ -774,7 +774,11 @@ function bootStepFunctions() {
     + fn('_bootScreenFor', 'hash, pathname, signedIn')
     + fn('_foldBootRail')
     + fn('_bootIsHome', 'frag, pathname')
-    + fn('_bootAppIsRunning', 'frag, pathname');
+    + fn('_bootAppIsRunning', 'frag, pathname')
+    + pick(/App\.BOOT_ITEM_OVER_MS = \d+;\n/, 'App.BOOT_ITEM_OVER_MS')
+    + fn('_bootItemOverAt', 'frag, pathname, search')
+    + fn('_bootItemOver', 'frag, pathname, search')
+    + fn('_dropBootItemOver');
 }
 
 test('a thread\'s link with no room beside the List is the List from the first paint, the thread over it once open', async (t) => {
@@ -852,6 +856,99 @@ test('a thread\'s link with no room beside the List is the List from the first p
       // (The List's own cold paint and its hydration are the first test's:
       // this page's harness publishes no visibility to hydrate with.)
       assert.deepEqual(errors.filter((e) => !/hydrat/i.test(e)), [], `${at}: nothing else goes wrong`);
+      await tab.close();
+    }
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+// AN ITEM'S LINK ON A PHONE IS THE ITEM FROM THE FIRST PAINT (11 Dec 2026,
+// App._bootItemOver). An item's own address (what emails and the bell link
+// to) opens its project's Workshop with the item in the panel over the list
+// where there is no room beside it (always under 768px). The panel is up
+// only once the project and the item have loaded; until then a cold load drew the project's page
+// under the header (the Workshop's head, then bare ground). The boot step
+// now keeps that page undrawn from the first paint, as the panel over it
+// shows, and the Workshop takes the mark off once its panel stands there.
+test('an item\'s link with no room beside its project\'s list draws nothing of the page under the header from the first paint', async (t) => {
+  // Who takes the mark off: the Workshop once its panel is over the list or
+  // nothing waits, any route that is not a project's, and the timer.
+  const workshop = fs.readFileSync(path.join(FRONTEND, 'src/features/dev-board/workshop/workshop.tsx'), 'utf8');
+  assert.match(workshop, /const panelShown = sideOpen && pageShown;\s*useEffect\(\(\) => \{\s*if \(panelShown\) dropBootItemOver\(\);\s*\}, \[panelShown\]\);/, 'the panel open, over the list or beside it, takes it off');
+  assert.match(workshop, /if \(!ref \|\| \(ref\.kind !== 'issue' && ref\.kind !== 'proposal' && ref\.kind !== 'gov'\)\) \{ dropBootItemOver\(\); return; \}/, 'and so does nothing waiting to open');
+  assert.match(APP_JS, /if \(!\/\^#\?app\\\/\/\.test\(arriving\) && !\/\^\\\/app\\\/\/\.test\(String\(location\.pathname \|\| ''\)\)\) App\._dropBootItemOver\?\.\(\);/, 'and a route that is not a project\'s');
+  assert.match(APP_JS, /setTimeout\(\(\) => App\._dropBootItemOver\(\), App\.BOOT_ITEM_OVER_MS\);/, 'and the timer, whatever happens');
+  assert.match(String(APP_CSS), /html\[data-boot-item-over\] body #app-view > #app-content \{ visibility: hidden; \}/);
+
+  const { browser, skip } = await launch();
+  if (skip) { t.skip(skip); return; }
+  const boot = bootStepFunctions();
+  const server = http.createServer((req, res) => {
+    const url = req.url.split('?')[0];
+    if (url === '/app.css') { res.setHeader('Content-Type', 'text/css'); res.end(APP_CSS); return; }
+    res.setHeader('Content-Type', 'text/html');
+    res.end(`<!doctype html><html lang="en" dir="ltr"><head>
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <link rel="stylesheet" href="/app.css">
+      <style>.hidden{display:none!important}</style></head><body></body></html>`);
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  // app.js's boot step on `address`, the first paint, then what it drew.
+  const arrive = (page, address) => page.evaluate(async ({ address, bootSrc }) => {
+    history.replaceState(null, '', address);
+    document.documentElement.removeAttribute('data-boot-item-over');
+    document.body.innerHTML = '<main id="home-screen"></main>'
+      + '<main id="app-view" class="hidden"><div id="app-content"><p id="probe">The project\'s Workshop</p></div></main>';
+    const App = {
+      REACT_SCREEN_IDS: [],
+      Visibility: { publish() {} },
+      readSessionSnapshot: () => ({ user: { id: 7 } }),
+      _railBesideApp: () => false,
+      _drawBootChrome: () => {},
+    };
+    new Function('App', bootSrc)(App);
+    App._applyBootScreen();
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    const probe = document.getElementById('probe');
+    const first = {
+      appView: !document.getElementById('app-view').classList.contains('hidden'),
+      covered: document.documentElement.hasAttribute('data-boot-item-over'),
+      drawn: getComputedStyle(probe).visibility === 'visible',
+    };
+    App._dropBootItemOver();
+    return { first, after: getComputedStyle(probe).visibility === 'visible' };
+  }, { address, bootSrc: boot });
+  try {
+    const cases = [
+      // [width, address, covered from the first paint]
+      [390, '/#app/audit-garden/dev/issues/21', true],
+      [390, '/#app/audit-garden/dev/changes/31/7', true],
+      [390, '/app/audit-garden/dev/governance/4', true],
+      [767, '/?demo=1#app/audit-garden/dev/proposals/12', true],
+      // From 768px the page may have room beside the list: only it knows.
+      [900, '/#app/audit-garden/dev/issues/21', false],
+      [390, '/?panel=1#app/audit-garden/dev/issues/21', false],
+      [390, '/#app/audit-garden/workshop', false],
+      [390, '/#app/audit-garden/app', false],
+      [1440, '/#app/audit-garden/dev/issues/21', false],
+    ];
+    for (const [width, address, covered] of cases) {
+      const at = `${address} at ${width}px`;
+      const tab = await browser.newPage({ viewport: { width, height: 844 } });
+      const errors = [];
+      tab.on('pageerror', (e) => errors.push(e.message));
+      await tab.goto(`${base}/`);
+      const got = await arrive(tab, address);
+      assert.equal(got.first.covered, covered, `${at}: ${covered ? 'the item\'s link is marked' : 'nothing is marked'}`);
+      if (got.first.appView) {
+        assert.equal(got.first.drawn, !covered, `${at}: the page under the header is ${covered ? 'not drawn' : 'drawn'} on the first paint`);
+      }
+      if (covered) assert.equal(got.first.appView, true, `${at}: the project's page is the screen, as the router will have it`);
+      assert.equal(got.after, true, `${at}: and drawn once the mark is off`);
+      assert.deepEqual(errors, [], `${at}: nothing goes wrong`);
       await tab.close();
     }
   } finally {

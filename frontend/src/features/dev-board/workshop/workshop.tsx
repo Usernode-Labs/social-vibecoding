@@ -1454,6 +1454,16 @@ function useWorkshopHostState(
   }, [hostRef]);
 }
 
+/**
+ * Take off the boot step's cover of the project's page (public/js/app.js
+ * _bootItemOver, 11 Dec 2026): an item's link with no room beside the list
+ * draws nothing under the header until the panel stands over the list.
+ */
+function dropBootItemOver(): void {
+  if (typeof window === 'undefined') return;
+  try { (window as any).App?._dropBootItemOver?.(); } catch { /* the timer takes it off */ }
+}
+
 export function DevWorkshop(): ReactNode {
   const t = useMessages('project');
   const v = useStoreState(devWorkshopStore);
@@ -2136,7 +2146,9 @@ export function DevWorkshop(): ReactNode {
       if (tab !== 'all' && tab !== 'bot') return;
       const slug = v.slug;
       const ref = callAppView('_takeResumedPanel', slug) as (TopicRef & { pr?: number }) | null | undefined;
-      if (!ref || (ref.kind !== 'issue' && ref.kind !== 'proposal' && ref.kind !== 'gov')) return;
+      // Nothing waiting to open: the boot step's cover over this page (an
+      // item's link, public/js/app.js _bootItemOver) comes off.
+      if (!ref || (ref.kind !== 'issue' && ref.kind !== 'proposal' && ref.kind !== 'gov')) { dropBootItemOver(); return; }
       const kind = ref.kind;
       const known = Number(ref.id);
       const asked = Number.isSafeInteger(known) && known > 0 ? Promise.resolve(known)
@@ -2145,7 +2157,8 @@ export function DevWorkshop(): ReactNode {
           : Promise.resolve(0);
       void asked.then((id) => {
         if (live && slug === v.slug && Number.isSafeInteger(id) && id > 0) setSideItem({ kind, id });
-      }, () => { /* nothing to open */ });
+        else dropBootItemOver();
+      }, () => { dropBootItemOver(); });
     };
     take();
     let timer = 0;
@@ -2307,6 +2320,14 @@ export function DevWorkshop(): ReactNode {
     if (!itemOver) return undefined;
     return showWsChatOver(() => setSideItem(null));
   }, [itemOver]);
+  // The panel is open, over the list (whose cover is the line above's now)
+  // or beside it: the boot step's cover of the page (an item's link,
+  // public/js/app.js _bootItemOver) comes off. After the effect above, so
+  // over the list there is no frame between the two.
+  const panelShown = sideOpen && pageShown;
+  useEffect(() => {
+    if (panelShown) dropBootItemOver();
+  }, [panelShown]);
 
   // The hub is drawn once, with its community record (ONE DRAW, NOT TWO,
   // ./community-card.tsx communityPending).

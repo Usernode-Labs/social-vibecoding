@@ -36374,6 +36374,13 @@ html[data-ws-list-closed] .dev-ws-side .dev-thread-show-list { display: inline-f
    banner, which a narrower window draws in the page, not the header) is not
    the chat's either: the whole page under the header is kept and not drawn. */
 html[data-ws-chat-over] body #dev-forum-scroll { visibility: hidden; }
+/* …AND FROM THE FIRST PAINT OF AN ITEM'S LINK (11 Dec 2026, public/js/app.js
+   _bootItemOver). A request's, a change's or a decision's own address opens
+   its project's Workshop with the item over the list where there is no room
+   beside it. Until the panel is up, nothing of the page under the header is
+   drawn, as the panel over it shows, so a cold load is the header, the tab
+   bar and the ground, then the item: never the Workshop on the way. */
+html[data-boot-item-over] body #app-view > #app-content { visibility: hidden; }
 html:root[data-ws-chat-over] body > .dev-ws-side {
   inset-inline-end: 0; bottom: 0;
   border-radius: 0; background: transparent; background-color: transparent; box-shadow: none;

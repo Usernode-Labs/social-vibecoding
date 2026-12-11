@@ -1050,6 +1050,8 @@ test('#4486: a row on All items opens its page beside the board, over it where t
   assert.match(workshopTsx, /useEffect\(\(\) => \{\s*setSideItem\(null\);\s*setOpenWeek\(null\);\s*\}, \[tab\]\);/);
   assert.doesNotMatch(workshopTsx, /if \(!sideWide\) setSideItem\(null\);/);
   assert.match(workshopTsx, /const itemOver = sideOpen && !sideWide && pageShown;\s*useEffect\(\(\) => \{\s*if \(!itemOver\) return undefined;\s*return showWsChatOver\(\(\) => setSideItem\(null\)\);\s*\}, \[itemOver\]\);/);
+  assert.match(workshopTsx, /const panelShown = sideOpen && pageShown;\s*useEffect\(\(\) => \{\s*if \(panelShown\) dropBootItemOver\(\);\s*\}, \[panelShown\]\);/,
+    'once the panel is open, over the list or beside it, the boot step\'s cover of the page comes off (public/js/app.js _bootItemOver)');
   // #6208: the list keeps its reading width at the 24px inset and the panel
   // takes the room it leaves (the width body defines, which the portalled
   // panel reads too). The old centring margin is gone.
