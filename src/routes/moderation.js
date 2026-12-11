@@ -61,7 +61,7 @@ function moderationRoutes(config, { pool = getPool(config) } = {}) {
     if (!['resolve','dismiss'].includes(action)) throw new svc.ModerationError(404, 'Action unavailable');
     const { rows } = await pool.query(`SELECT c.id, c.revision FROM moderation_cases c JOIN moderation_reports r ON r.case_id = c.id WHERE r.legacy_type = $1 AND r.legacy_id = $2`, [legacyType,svc.id(req.params.id)]);
     if (!rows[0]) throw new svc.ModerationError(404, 'Report unavailable');
-    const result = await svc.moderate(pool, req.user, rows[0].id, { action, revision:rows[0].revision, reason:req.body?.reason || 'Reviewed through the previous moderation screen' });
+    const result = await svc.moderate(pool, req.user, rows[0].id, { action, revision:rows[0].revision, reason:req.body?.reason || 'Reviewed through the previous moderation screen' }, { config });
     res.json({ report: { id:req.params.id, status:result.status } });
   }));
   router.post('/api/admin/profiles/:username/moderation', adminMiddleware, requireAdminWrite, run(async (req,res) => {
@@ -71,7 +71,7 @@ function moderationRoutes(config, { pool = getPool(config) } = {}) {
     if (!rows[0]) throw new svc.ModerationError(404, 'User unavailable');
     await pool.query(`INSERT INTO moderation_cases (target_type,target_id,target_label,target_user_id) VALUES ('user',$1::integer,$2,$1::integer) ON CONFLICT (target_type,target_id) DO NOTHING`, [rows[0].id,'@'+rows[0].username]);
     const c = (await pool.query("SELECT id,revision FROM moderation_cases WHERE target_type = 'user' AND target_id = $1", [rows[0].id])).rows[0];
-    await svc.moderate(pool, req.user, c.id, { action:req.body.disabled ? 'hide_profile' : 'restore_profile',reason,revision:c.revision });
+    await svc.moderate(pool, req.user, c.id, { action:req.body.disabled ? 'hide_profile' : 'restore_profile',reason,revision:c.revision }, { config });
     res.json({ ok:true, username:rows[0].username,disabled:req.body.disabled });
   }));
   router.get(['/api/admin/conversation-reports/:id/attachments/:attachmentId', '/api/admin/conversation-reports/:id/attachments/:attachmentId/view'], adminMiddleware, run(async (req,res) => {
@@ -139,7 +139,7 @@ function moderationRoutes(config, { pool = getPool(config) } = {}) {
     res.send(rows[0].data);
   }));
   router.post('/api/admin/moderation/:id/actions', requireAdminWrite, run(async (req, res) => {
-    const result = await svc.moderate(pool, req.user, svc.id(req.params.id), req.body);
+    const result = await svc.moderate(pool, req.user, svc.id(req.params.id), req.body, { config });
     if (['suspend_app','restore_app'].includes(req.body.action)) {
       const app = await pool.query('SELECT a.id, a.slug FROM apps a JOIN moderation_cases c ON c.target_id = a.id WHERE c.id = $1', [result.id]);
       if (app.rows[0]) require('../services/app-access').invalidateVisibility(app.rows[0].id, app.rows[0].slug);
