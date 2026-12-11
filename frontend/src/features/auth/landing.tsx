@@ -416,7 +416,7 @@ export function LandingTile({
               alt=""
               loading="lazy"
               draggable={false}
-              className="w-full h-full rounded-xl object-cover"
+              className="w-full h-full object-cover"
             />
           </div>
         ) : app.icon_emoji ? (
@@ -1183,9 +1183,10 @@ export function LandingScreen() {
     setSheet('start');
   }, [accessLink, storyOn]);
   // Its title says what the link does, with no line under it (#4037): the
-  // sheet it opened skips the waitlist, or the link was used already.
+  // sheet it opened skips the waitlist, or the link has ended, or was used.
   const accessTitle = !accessLink ? null
-    : accessLink.live ? t('auth:landing.sheet.accessInvite') : t('auth:landing.sheet.accessUsed');
+    : accessLink.live ? t('auth:landing.sheet.accessInvite')
+      : accessLink.reason === 'ended' ? t('auth:landing.sheet.accessEnded') : t('auth:landing.sheet.accessUsed');
   // An account still on the waitlist looks around too: the guest Discover
   // under its waitlist card, and a public project's page, where every public
   // app opens for it, signed in (features/guest/waitlist-card.tsx).

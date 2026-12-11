@@ -461,7 +461,13 @@ test('the ballot\'s foot says who leads, that the leaders are level, or that the
   assert.match(changes, /className="dev-vote-btn" data-ballot-vote="" onClick=\{\(\) => setAsking\(true\)\}/);
   assert.match(changes, /<p className="dev-thread-foot-q">\{t\('project:topic\.card\.ballot\.which'\)\}<\/p>/);
   assert.match(changes, /setBusy\(false\);\s*setAsking\(false\);/, 'a vote cast puts the question away');
+  // #7682: the foot lists each option by its name and picture, and the
+  // question's choices are those rows, not small letter buttons.
+  assert.match(changes, /className="dev-thread-ballot" role="list"/);
+  assert.match(changes, /function BallotRow[\s\S]*?project:topic\.card\.opt\.name[\s\S]*?project:topic\.card\.opt\.yes/);
+  assert.match(changes, /return asking \? \(\s*<button[\s\S]*?role="radio"[\s\S]*?className="dev-thread-ballot-row"/);
   assert.equal(message('project:topic.card.ballot.which'), 'Which one should go live?');
+  assert.equal(message('project:topic.card.ballot.yours'), 'Your vote');
 });
 
 test('#6832: a change with nothing visible shows its picture where the empty box was, and a box saying it has none yet', () => {

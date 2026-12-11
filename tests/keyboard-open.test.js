@@ -283,7 +283,7 @@ test('only on a phone layout', () => {
   h.focus(TEXTAREA);
   h.resized(768 - KEYBOARD);
   assert.equal(h.open, false);
-  assert.match(PHONE_QUERY, /^\(max-width: 767px\)/, 'the bar\'s own breakpoint');
+  assert.match(PHONE_QUERY, /^\(max-width: 767\.98px\)/, 'the bar\'s own breakpoint');
   assert.match(PHONE_QUERY, /\(pointer: coarse\)/, 'and a touch screen, where an on-screen keyboard is');
 });
 
@@ -308,7 +308,7 @@ test('without the kit there is no answer, so nothing is hidden', () => {
 // ── 3. app.css ──────────────────────────────────────────────────────────────
 
 const block = (() => {
-  const start = APP_CSS.indexOf(`@media (max-width: 767px) {\n  html.${KB_OPEN_CLASS} body {`);
+  const start = APP_CSS.indexOf(`@media (max-width: 767.98px) {\n  html.${KB_OPEN_CLASS} body {`);
   assert.ok(start > 0, 'the phone-only keyboard block is missing');
   const end = APP_CSS.indexOf('\n}\n', start);
   return APP_CSS.slice(start, end + 2);

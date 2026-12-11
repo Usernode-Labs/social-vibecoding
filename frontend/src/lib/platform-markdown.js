@@ -199,6 +199,14 @@ const PlatformMarkdown = {
               PlatformMarkdown._renderImageWithinLink = previous;
             }
             if (!linkOk) return inner;
+            // Phone audit #7164: a long address written bare fills several
+            // lines of a phone. It is shown cut in the middle; the link and
+            // its tooltip keep the whole address. A link with words of its
+            // own is left as written.
+            const short = PlatformMarkdown.shortBareLink(href, tokens);
+            if (short) {
+              return `<a class="dc-link-short" href="${href}" title="${escAttr(short.full)}" target="_blank" rel="noopener noreferrer">${esc(short.shown)}</a>`;
+            }
             return `<a href="${href}" target="_blank" rel="noopener noreferrer">${inner}</a>`;
           },
           image({ href, title, text }) {
@@ -273,13 +281,32 @@ const PlatformMarkdown = {
         // the images it sits beside (render's images option).
         ...(allowImages ? ['img', 'video'] : [])],
       // 'start' keeps non-1 ordered lists numbering correctly (F2).
-      ALLOWED_ATTR: ['class', 'href', 'target', 'rel', 'start',
+      ALLOWED_ATTR: ['class', 'href', 'target', 'rel', 'start', 'title',
         ...(allowImages ? ['src', 'alt', 'loading', 'aria-label',
           'controls', 'playsinline', 'preload'] : [])],
       ALLOW_DATA_ATTR: false,
     });
     if (cacheable && typeof out === 'string') PlatformMarkdown._mdCachePut(text, flags, out);
     return out;
+  },
+
+  // ── A long bare address, shown cut in the middle (phone audit #7164) ──
+  // Only an address written as itself (an autolink, or a link whose words
+  // are its own address) of more than 60 characters. The start keeps the
+  // whole site name, so what is cut is never the part that says where the
+  // link goes; the end keeps the last 14 characters, which is where a
+  // number or a file name is. Returns null for anything left as written.
+  shortBareLink(href, tokens) {
+    if (!Array.isArray(tokens) || tokens.length !== 1 || tokens[0].type !== 'text') return null;
+    const full = String(tokens[0].text || '');
+    if (full !== href && `http://${full}` !== href) return null;
+    const MAX = 60;
+    const TAIL = 14;
+    if (full.length <= MAX) return null;
+    const site = /^(?:https?:\/\/)?[^/?#]+/i.exec(full);
+    const head = Math.max(MAX - TAIL - 1, Math.min(site ? site[0].length + 1 : 0, 80));
+    if (head + TAIL + 1 >= full.length) return null;
+    return { full, shown: `${full.slice(0, head)}\u2026${full.slice(-TAIL)}` };
   },
 
   // ── A fence written at the end of a line (phone review #29) ──────

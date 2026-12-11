@@ -787,7 +787,7 @@ test('a project page reads its overview: counts from the minimums in the card, n
   // chevron; the row opens the change, where Join to vote is. One form at
   // every width, the side column's: the rows sit in that column from 768px,
   // so the wide row (a Before · After badge, a line of the summary and a
-  // Vote button, drawn from 768 to 1023px) has no window left.
+  // Vote button, drawn from 768 to 1023.98px) has no window left.
   assert.match(html, /<div data-guest-vote="1"[^>]*><button type="button" data-guest-vote-open=""/);
   assert.match(html, new RegExp(`<span class="relative h-\\[72px\\] w-\\[72px\\] shrink-0 [^"]*"><img src="${pic(101)}"`));
   assert.ok(words.includes(message('auth:guest.project.yes_other', { count: 11 })));

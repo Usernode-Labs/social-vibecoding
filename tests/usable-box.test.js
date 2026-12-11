@@ -88,7 +88,7 @@ test('the box is declared once, on body, beside the rail\'s tokens', () => {
   assert.match(CSS, /\nbody \{\n  --platform-page-pad-left: var\(--platform-float-left\);\n  --platform-page-pad-right: var\(--platform-float-right\);/);
   // The column, on the side the body pads it out: the strip at every width,
   // the folded Duo's corner on a phone only, as THE SIDE CORNER pads it.
-  assert.match(CSS, /\nhtml\[data-side-strip="left"\] body \{ --platform-float-left: var\(--platform-strip-w, 0px\); \}\nhtml\[data-side-strip="right"\] body \{ --platform-float-right: var\(--platform-strip-w, 0px\); \}\n@media \(max-width: 767px\) \{\n  html\[data-side-corner="left"\] body \{ --platform-float-left: var\(--platform-corner-w, 0px\); \}\n  html\[data-side-corner="right"\] body \{ --platform-float-right: var\(--platform-corner-w, 0px\); \}\n\}/);
+  assert.match(CSS, /\nhtml\[data-side-strip="left"\] body \{ --platform-float-left: var\(--platform-strip-w, 0px\); \}\nhtml\[data-side-strip="right"\] body \{ --platform-float-right: var\(--platform-strip-w, 0px\); \}\n@media \(max-width: 767\.98px\) \{\n  html\[data-side-corner="left"\] body \{ --platform-float-left: var\(--platform-corner-w, 0px\); \}\n  html\[data-side-corner="right"\] body \{ --platform-float-right: var\(--platform-corner-w, 0px\); \}\n\}/);
   // Nothing else writes the box: one set of facts, read everywhere.
   for (const prop of ['--platform-usable-left', '--platform-usable-right', '--platform-usable-w', '--platform-float-w']) {
     const writes = cssCode(CSS).match(new RegExp(`${prop}\\s*:`, 'g')) || [];

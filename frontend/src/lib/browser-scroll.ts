@@ -5,7 +5,9 @@
  * offset, to undo a stranded pan); React continues to own the screen roots. Controllers use PlatformUI.scrollElement() when
  * reading or restoring a page's position.
  */
-export const MOBILE_PAGE_QUERY = '(max-width: 767px), (hover: none) and (pointer: coarse)';
+import { PHONE_QUERY } from './layout';
+
+export const MOBILE_PAGE_QUERY = `${PHONE_QUERY}, (hover: none) and (pointer: coarse)`;
 export const INSTALLED_QUERY = '(display-mode: standalone), (display-mode: fullscreen)';
 
 /**

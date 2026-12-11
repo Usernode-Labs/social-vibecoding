@@ -118,6 +118,34 @@ const DDL = `
     user_id INTEGER,
     last_used_at TIMESTAMPTZ
   );
+  CREATE TABLE user_oauth_identities (
+    id BIGSERIAL PRIMARY KEY, user_id INTEGER NOT NULL, provider TEXT NOT NULL,
+    subject TEXT NOT NULL, email TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), last_used_at TIMESTAMPTZ
+  );
+  CREATE TABLE user_social_identities (
+    id BIGSERIAL PRIMARY KEY, user_id INTEGER NOT NULL, provider VARCHAR(16) NOT NULL,
+    provider_subject VARCHAR(40) NOT NULL, handle VARCHAR(64) NOT NULL,
+    linked_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+  CREATE TABLE user_phone_identities (
+    id BIGSERIAL PRIMARY KEY, user_id INTEGER NOT NULL, firebase_uid TEXT NOT NULL,
+    phone_e164 VARCHAR(16) NOT NULL, last_used_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+  CREATE TABLE seasons (id BIGSERIAL PRIMARY KEY, name VARCHAR(255) NOT NULL);
+  CREATE TABLE season_events (id BIGSERIAL PRIMARY KEY, name VARCHAR(255) NOT NULL);
+  CREATE TABLE user_activities (
+    id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL, season_event_id BIGINT NOT NULL,
+    activity_type VARCHAR(100) NOT NULL, points NUMERIC(10,2) NOT NULL DEFAULT 0,
+    description TEXT, metadata JSONB, activity_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    added_by BIGINT, challenge_id BIGINT
+  );
+  CREATE TABLE token_allocation (
+    id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL, season_id BIGINT NOT NULL,
+    total_points NUMERIC(14,2) NOT NULL DEFAULT 0, total_season_tokens NUMERIC(18,2) NOT NULL DEFAULT 0,
+    allocated_tokens NUMERIC(30,8) NOT NULL DEFAULT 0, description VARCHAR(255), updated_at TIMESTAMPTZ
+  );
   CREATE TABLE mobile_push_registrations (
     native_session_credential_reference VARCHAR(47),
     user_id INTEGER,
@@ -217,13 +245,60 @@ test('export holds the account\'s own data and none of its secrets', async (t) =
       [owner.id],
     );
 
+    await pool.query(
+      `INSERT INTO user_oauth_identities (user_id, provider, subject, email)
+       VALUES ($1, 'google', 'SUBJECT-OWNER', 'owner@gmail.example'), ($2, 'google', 'SUBJECT-OTHER', 'other@gmail.example')`,
+      [owner.id, other.id],
+    );
+    await pool.query(
+      `INSERT INTO user_social_identities (user_id, provider, provider_subject, handle)
+       VALUES ($1, 'github', '1001', 'owner-hub'), ($2, 'github', '1002', 'other-hub')`,
+      [owner.id, other.id],
+    );
+    await pool.query(
+      `INSERT INTO user_phone_identities (user_id, firebase_uid, phone_e164)
+       VALUES ($1, 'FIREBASE-OWNER', '+15550100'), ($2, 'FIREBASE-OTHER', '+15550199')`,
+      [owner.id, other.id],
+    );
+    await pool.query(`INSERT INTO seasons (name) VALUES ('Season one')`);
+    await pool.query(`INSERT INTO season_events (name) VALUES ('Week one')`);
+    await pool.query(
+      `INSERT INTO user_activities (user_id, season_event_id, activity_type, points, description, metadata, challenge_id)
+       VALUES ($1, 1, 'challenge', 12.5, 'Mine to keep', '{"scorer":"SCORER-NOTE"}', 7),
+              ($2, 1, 'challenge', 99, 'Their points', NULL, 7)`,
+      [owner.id, other.id],
+    );
+    await pool.query(
+      `INSERT INTO token_allocation (user_id, season_id, total_points, allocated_tokens)
+       VALUES ($1, 1, 12.5, 3), ($2, 1, 99, 40)`,
+      [owner.id, other.id],
+    );
+    await pool.query(
+      `INSERT INTO conversation_messages (conversation_id, sender_id, content) VALUES (2, $1, 'my second message')`,
+      [owner.id],
+    );
+
     const data = await accountExport.buildExport(pool, owner.id);
-    assert.equal(data.export.version, 1);
+    assert.equal(data.export.version, 2);
+    assert.deepEqual(data.export.cut, []);
+    assert.equal(data.unavailable, undefined, 'every section reads against the real tables');
+    assert.equal(data.apps.included, false);
+    assert.deepEqual(data.identities.signIn.map((i) => [i.provider, i.handle]), [['google', 'owner@gmail.example']]);
+    assert.deepEqual(data.identities.accounts.map((i) => [i.provider, i.handle]), [['github', 'owner-hub']]);
+    assert.deepEqual(data.identities.phones.map((i) => [i.provider, i.handle]), [['phone', '+15550100']]);
+    assert.deepEqual(data.points.activities.map((a) => [a.kind, a.points, a.event, a.challengeId]), [['challenge', '12.50', 'Week one', '7']]);
+    assert.deepEqual(data.points.allocations.map((a) => [a.season, a.totalPoints]), [['Season one', '12.50']]);
+    assert.deepEqual(data.messages.map((m) => m.conversationId).sort(), [1, 2]);
+
+    // A section with more rows than the limit keeps the limit and says so.
+    const small = await accountExport.buildExport(pool, owner.id, { limit: 1 });
+    assert.equal(small.messages.length, 1);
+    assert.deepEqual(small.export.cut.map((c) => [c.section, c.kept]), [['messages', 1]]);
     assert.equal(data.profile.username, 'owner');
     assert.equal(data.profile.email, 'owner@example.com');
     assert.equal(data.profile.timeZone, 'Europe/Paris');
     assert.deepEqual(data.requests.map((r) => r.title), ['Mine']);
-    assert.deepEqual(data.messages.map((m) => m.content), ['my own message']);
+    assert.deepEqual(data.messages.map((m) => m.content).sort(), ['my own message', 'my second message']);
     assert.deepEqual(data.votes.requests.map((v) => v.vote), ['yes']);
     assert.deepEqual(data.votes.changes.map((v) => v.vote), ['yes']);
     assert.deepEqual(data.favorites.map((f) => f.slug), ['plant-pal']);
@@ -239,6 +314,7 @@ test('export holds the account\'s own data and none of its secrets', async (t) =
     assert.doesNotMatch(text, /HASHED-PASSWORD|HASHED-OTHER|sk-secret/);
     assert.doesNotMatch(text, /someone else private message/);
     assert.doesNotMatch(text, /Theirs/);
+    assert.doesNotMatch(text, /SUBJECT-|FIREBASE-|SCORER-NOTE|other-hub|other@gmail|\+15550199|Their points/);
     assert.equal(accountExport.filenameFor(data.profile), 'homeroom-data-owner.json');
   });
 });

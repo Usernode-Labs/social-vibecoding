@@ -1119,7 +1119,7 @@ function topochainMobileRoutes(config) {
         // global), with a season filter. computeOwnStanding returns only
         // this user's row of it and the participant count (#2777) — the
         // same numbers computeStandings(...).find() produced.
-        const [{ own, totalParticipants, next }, totalTokens] = await Promise.all([
+        const [{ own, totalParticipants, next, previousRank }, totalTokens] = await Promise.all([
           computeOwnStanding(pool, { seasonId: season.id, userId }),
           termsGate.termsAccepted ? sumSeasonTokens(pool, userId, season.id) : 0,
         ]);
@@ -1142,6 +1142,10 @@ function topochainMobileRoutes(config) {
           data.next_rank = next.rank;
           data.points_to_next = next.points;
         }
+        // #6964: how many places the caller moved since the season's
+        // previous history point; positive is up, 0 is where they were.
+        // Left out when there is no such point, or they had no place then.
+        if (own && previousRank != null) data.rank_change = previousRank - own.rank;
         return ok(res, { data });
       }
 

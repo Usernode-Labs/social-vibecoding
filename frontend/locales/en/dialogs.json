@@ -11,6 +11,14 @@
     "text": "Report message",
     "description": "Heading of the report dialog when the thing being reported to the moderators is one chat message. \"Report\" is a verb."
   },
+  "report.title.request": {
+    "text": "Report request",
+    "description": "Heading of the report dialog when the thing being reported to the moderators is a request filed on a project. \"Report\" is a verb."
+  },
+  "report.title.change": {
+    "text": "Report change",
+    "description": "Heading of the report dialog when the thing being reported to the moderators is a change (a proposal) to a project. \"Report\" is a verb."
+  },
   "report.title.received": {
     "text": "Report received",
     "description": "Heading of the report dialog after the report was sent. \"Report\" is a noun here: the moderators now have it."
@@ -1935,6 +1943,10 @@
     "text": "At least",
     "description": "Choice under \"How many approvals are needed\" in the \"Proposal approvals\" section of the \"Members & approvals\" dialog of an app: a fixed minimum number of approvals. A number field follows it, so it reads \"At least 3\"."
   },
+  "members.governance.approvalsCount": {
+    "text": "Number of approvals needed",
+    "description": "Accessible name of the number field after the \"At least\" choice in the \"Proposal approvals\" section of the \"Members & approvals\" dialog of an app. Never shown."
+  },
   "members.governance.propose": {
     "text": "Propose",
     "description": "Button beside the number field in the \"Proposal approvals\" section of the \"Members & approvals\" dialog of an app: puts the new number of approvals up as a proposal. A verb."
@@ -1991,6 +2003,10 @@
     "text": "add approvers to invite (optional)",
     "description": "Greyed text inside the empty username field of the \"Initial approvers\" step of the \"Members & approvals\" dialog of an app."
   },
+  "members.initialApprovers.fieldName": {
+    "text": "Username of an approver to invite",
+    "description": "Accessible name of the username field of the \"Initial approvers\" step of the \"Members & approvals\" dialog of an app. Never shown."
+  },
   "members.initialApprovers.propose": {
     "text": "Propose",
     "description": "Button of the \"Initial approvers\" step of the \"Members & approvals\" dialog of an app: puts the switch to invited approvers, with the listed people, up as a proposal. A verb."
@@ -2030,6 +2046,10 @@
   "members.approvers.invitePlaceholder": {
     "text": "invite an approver by username",
     "description": "Greyed text inside the empty username field of the \"Approvers\" section of the \"Members & approvals\" dialog of an app."
+  },
+  "members.approvers.inviteFieldName": {
+    "text": "Username of an approver to invite",
+    "description": "Accessible name of the username field of the \"Approvers\" section of the \"Members & approvals\" dialog of an app. Never shown."
   },
   "members.approvers.empty": {
     "text": "No approvers yet. Platform admins can approve proposals until an approver is added.",
@@ -2090,6 +2110,10 @@
   "members.appAdmins.placeholder": {
     "text": "add an admin by username",
     "description": "Greyed text inside the empty username field of the \"App admins\" section of the \"Members & approvals\" dialog of an app."
+  },
+  "members.appAdmins.fieldName": {
+    "text": "Username of an admin to add",
+    "description": "Accessible name of the username field of the \"App admins\" section of the \"Members & approvals\" dialog of an app. Never shown."
   },
   "members.appAdmins.propose": {
     "text": "Propose",

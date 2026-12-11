@@ -24,7 +24,6 @@ import { t as translate } from '../../lib/i18n/runtime';
 import { useIsomorphicLayoutEffect } from '../../lib/legacy-dom';
 import { unmountLegacyPortal } from '../../lib/legacy-portals';
 import { confirmAction } from '../../lib/confirm';
-import { useMenu } from '../../lib/menu';
 import { matchesSearch } from '../../lib/search-rank.js';
 import { agoStamp, timeOfDay } from '../../lib/timestamp';
 import { getTimeZone, inZone, zonedDay } from '../../lib/time-zone';
@@ -67,7 +66,11 @@ import { ShareItemDialog } from './share-dialog';
 import { ShareToDialog } from './share-to-dialog';
 import { JumpToLatest } from './jump-to-latest';
 import { ThreadPage } from '../group-chat/thread-page';
-import { ThreadHeadCard } from '../dev-board/topic/thread-head';
+// The thread's header frame, every conversation's (../dev-board/topic/thread-head.tsx);
+// `ThreadHeader` below is this screen's own conversation header, drawn with it.
+import { ThreadHeadCard, ThreadHeader as HeadRow } from '../dev-board/topic/thread-head';
+import { ThreadMenu, useThreadMenu } from '../dev-board/topic/thread-menu-host';
+import { ThreadRootPost } from '../dev-board/topic/thread-root';
 import { centreInScroller, isNearBottom, isNearStart, isNearTop, LOAD_NEWER_SLACK_PX, needsMoreHistory, useStickToBottom } from './stick-to-bottom';
 import {
   firstUnreadId, jumpLabel, lineTopIn, messageRow, newMessagesLabel, openingScrollTop, useLineHold, useUnreadAffordances,
@@ -107,7 +110,7 @@ import { DesignPane, DesignViewSwitch, isDesignRoot, isDesignThread, setDesignVi
 import { NewThreadPanel, startedThreadTitle, useNewThread } from './new-thread';
 import { isBotMention, issueRefHref } from './channels';
 import { AppIconContent, AppIconLink, appIconKind } from '../apps/app-card-view';
-import { PageBackButton } from '../dev-board/workshop/page-back';
+import { BackChip, PageBackButton } from '../dev-board/workshop/page-back';
 import { useSideRoomOf, type RoomBox } from '../dev-board/workshop/side-room';
 import { NewLineButton } from '../ai/new-chat-button';
 import { NewMessagePane } from './new-message';
@@ -117,6 +120,7 @@ import { ThreadActivityCard } from '../message-actions/thread-activity';
 import { INBOX_QUERY_MAX, buildInbox, savedInboxQuery } from './inbox';
 import { useSidebarRows } from '../nav/sidebar-rows';
 import type { ConversationMessage, ConversationSummary, DiscussionMessage } from './types';
+import { FLOOR } from '../../lib/layout';
 
 /*
  * ── The screen, in the widget language ─────────────────────────────────
@@ -828,35 +832,30 @@ function ThreadHeader() {
   // is, on a phone as on a desktop: the bar says Messages (barWords, above)
   // and the page opens on a title card of its own, with the face, "Direct
   // message" over the name, and the discs.
-  const [menu, setMenu] = useState(false);
-  const [busy, setBusy] = useState(false);
   // QA 2026-09-24 Q18: the ⋯ menu is a real menu now. It closes on a press
   // outside it and on Escape (it used to stay open until its own button was
   // pressed again), takes focus to its first row when it opens, moves
   // between rows on the arrow keys, and hands focus back to the ⋯ on
-  // Escape: the Menu's (lib/menu.ts), Back included. Hooks before the early
-  // return below, so their order is stable.
-  const menuRef = useRef<HTMLDivElement>(null);
-  const menuBtnRef = useRef<HTMLButtonElement>(null);
+  // Escape: the Menu's (lib/menu.ts), Back included. Dec 2026: drawn by the
+  // thread's ⋯ (../dev-board/topic/thread-menu-host.tsx), as a private
+  // thread's is. Hooks before the early return below, so their order is
+  // stable.
+  const menu = useThreadMenu();
+  const [busy, setBusy] = useState(false);
   // #3407: #general's hub is the platform project's, whose slug may land
   // after this header first draws (channel-hub.ts), so it is subscribed to;
   // the disc's label and its press come from that one value.
   const hubBack = generalHubBack(usePlatformSlug(active?.kind === 'channel'));
-  const closeMenu = () => setMenu(false);
-  const toggleMenu = () => {
-    setMenu((open) => !open);
-  };
-  const { panelProps: menuPanelProps } = useMenu(menu, { trigger: menuBtnRef, panel: menuRef, onClose: closeMenu });
   // Another conversation is another header: a menu left open does not follow.
-  useEffect(() => { setMenu(false); }, [active?.id]);
+  useEffect(() => { menu.close(); }, [active?.id]);
   const peer = active ? conversationPeer(active) : null;
   if (!active) return null;
   async function blockPeer() {
     if (!peer) return;
     // The menu goes first and focus returns to the ⋯, so the confirm below
     // hands focus back there whichever way it is answered.
-    menuBtnRef.current?.focus({ preventScroll: true });
-    setMenu(false);
+    menu.button.current?.focus({ preventScroll: true });
+    menu.close();
     // QA 2026-09-24 Q15: the app's own confirm (lib/confirm.ts), not the
     // browser's, which some webview hosts suppress.
     const ok = await confirmAction({
@@ -871,13 +870,13 @@ function ThreadHeader() {
     setBusy(true);
     try { await setUserBlocked(peer.id, true); }
     catch (err) { window.PlatformUI?.toast?.(plainErrorText(err, t('messages:header.block.failed'))); }
-    finally { setBusy(false); setMenu(false); }
+    finally { setBusy(false); menu.close(); }
   }
   // QA 2026-09-24 Q14: rename, for whoever the server lets rename — the
   // group's owner (`canManage`, the same gate PATCH /api/conversations/:id
   // applies). The kit's own one-field dialog, pre-filled with the name.
   async function renameGroup() {
-    setMenu(false);
+    menu.close();
     const current = active?.title || '';
     // PlatformUI.prompt (public/js/platform-ui.js) is the kit alert's inset
     // text field, resolving the string or null on Cancel.
@@ -933,61 +932,51 @@ function ThreadHeader() {
     <>
       {active.kind === 'group' ? <button type="button" onClick={() => openDialog('messagesMembers')} className="messages-thread-action" aria-label={t('messages:header.groupMembers')} title={t('messages:header.groupMembers')}><UserGroupIcon aria-hidden="true" /></button> : null}
       <FullWidthToggle />
-      <div className="relative">
-        <button ref={menuBtnRef} type="button" onClick={toggleMenu} className="messages-thread-action" aria-label={t('messages:header.actions')} aria-haspopup="menu" aria-expanded={menu}><EllipsisHorizontalIcon aria-hidden="true" /></button>
-        {menu ? (
-          <div
-            ref={menuRef}
-            className="messages-thread-menu"
-            role="menu"
-            aria-label={t('messages:header.actions')}
-            {...menuPanelProps}
-          >
-            {active.kind === 'group' && active.canManage
-              ? <button type="button" role="menuitem" data-rename-group="" onClick={() => { menuBtnRef.current?.focus({ preventScroll: true }); void renameGroup(); }}>{t('messages:header.menu.rename')}</button>
+      <ThreadMenu menu={menu} label={t('messages:header.actions')}>
+        {active.kind === 'group' && active.canManage
+          ? <button type="button" role="menuitem" data-rename-group="" onClick={() => { menu.button.current?.focus({ preventScroll: true }); void renameGroup(); }}>{t('messages:header.menu.rename')}</button>
+          : null}
+        {active.kind === 'group'
+          ? <button type="button" role="menuitem" onClick={() => { menu.button.current?.focus({ preventScroll: true }); menu.close(); openDialog('messagesMembers'); }}>{t('messages:header.menu.members')}</button>
+          : withBot
+            ? <button type="button" role="menuitem" data-bot-feedback="" onClick={() => { menu.button.current?.focus({ preventScroll: true }); menu.close(); (window as unknown as { App?: { openFeedbackModal?: () => void } }).App?.openFeedbackModal?.(); }}>{t('messages:header.menu.botFeedback')}</button>
+            : active.kind === 'direct'
+              ? <button type="button" role="menuitem" disabled={busy || !peer} onClick={() => void blockPeer()} className="text-red-700 dark:text-red-400">{!peer ? t('messages:header.menu.blockUnknown')
+                : peer.unnamed ? (peer.id ? t('messages:header.menu.blockUnnamedHandle') : t('messages:header.menu.blockUnnamed'))
+                  : t('messages:header.menu.block', { name: senderName(peer, { bare: active.kind === 'direct' }) })}</button>
               : null}
-            {active.kind === 'group'
-              ? <button type="button" role="menuitem" onClick={() => { menuBtnRef.current?.focus({ preventScroll: true }); setMenu(false); openDialog('messagesMembers'); }}>{t('messages:header.menu.members')}</button>
-              : withBot
-                ? <button type="button" role="menuitem" data-bot-feedback="" onClick={() => { menuBtnRef.current?.focus({ preventScroll: true }); setMenu(false); (window as unknown as { App?: { openFeedbackModal?: () => void } }).App?.openFeedbackModal?.(); }}>{t('messages:header.menu.botFeedback')}</button>
-                : active.kind === 'direct'
-                  ? <button type="button" role="menuitem" disabled={busy || !peer} onClick={() => void blockPeer()} className="text-red-700 dark:text-red-400">{!peer ? t('messages:header.menu.blockUnknown')
-                    : peer.unnamed ? (peer.id ? t('messages:header.menu.blockUnnamedHandle') : t('messages:header.menu.blockUnnamed'))
-                      : t('messages:header.menu.block', { name: senderName(peer, { bare: active.kind === 'direct' }) })}</button>
-                  : null}
-            {peer && !withBot ? <button type="button" role="menuitem" onClick={() => { menuBtnRef.current?.focus({ preventScroll: true }); setMenu(false); openReport({ targetType: 'user', target: peer.username, label: senderName(peer, { bare: active.kind === 'direct' }), userId: peer.id }); }}>{t('messages:header.menu.report')}</button> : null}
-            <button type="button" role="menuitem" onClick={() => { menuBtnRef.current?.focus({ preventScroll: true }); setMenu(false); void loadConversations(true); }}>{t('messages:header.menu.refresh')}</button>
-          </div>
-        ) : null}
-      </div>
+        {peer && !withBot ? <button type="button" role="menuitem" onClick={() => { menu.button.current?.focus({ preventScroll: true }); menu.close(); openReport({ targetType: 'user', target: peer.username, label: senderName(peer, { bare: active.kind === 'direct' }), userId: peer.id }); }}>{t('messages:header.menu.report')}</button> : null}
+        <button type="button" role="menuitem" onClick={() => { menu.button.current?.focus({ preventScroll: true }); menu.close(); void loadConversations(true); }}>{t('messages:header.menu.refresh')}</button>
+      </ThreadMenu>
     </>
   );
   return (
-    <header className="messages-thread-header">
-      {/* 10 Dec 2026: where the conversation stands over the list as the
-          whole card (no room beside it, MESSAGES IS THE WORKSHOP'S CARD), its
-          head leads with the way back to the list; app.css draws it there
-          alone. A phone's header has the drawer's own arrow. */}
-      {channel
+    <HeadRow
+      // 10 Dec 2026: where the conversation stands over the list as the
+      // whole card (no room beside it, MESSAGES IS THE WORKSHOP'S CARD), its
+      // head leads with the way back to the list; app.css draws it there
+      // alone. A phone's header has the drawer's own arrow.
+      lead={channel
         ? <PageBackButton label={hubBack.label} onBack={hubBack.onBack} data-channel-back="" />
         : <PageBackButton label={t('core:header.drawer.messages')} onBack={() => openConversation(null)} data-messages-back="" />}
-      {channel
+      tile={channel
         ? <span className="messages-inbox-tile messages-channel-tile messages-thread-channel-tile" aria-hidden="true">#</span>
         : groupFaces ? <GroupFaces conversation={active} />
           : <UserAvatar user={active.kind === 'direct' ? person : null} title={person?.username || active.title} shape="square" />}
-      <button
-        type="button"
-        className="min-w-0 text-start flex-1"
-        onClick={() => { if (active.kind === 'group') openDialog('messagesMembers'); }}
-      >
-        <div className="messages-thread-name" title={threadName || undefined}>{active.kind === 'direct' && person ? senderName(person, { bare: true }) : channel ? `#${active.channelKey || active.title}` : active.title}{active.kind === 'direct' && person?.bot ? <span className="messages-bot-badge">{t('messages:header.aiBadge')}</span> : null}</div>
-        {/* One request, one story: what the bot is doing is the strip under
-            this header (./bot-strip.tsx); the line under its name says what
-            it is for. */}
-        <div className="messages-thread-sub">{botDm ? t('messages:header.subtitle.homeroomBot') : subtitle}</div>
-      </button>
-      {discs}
-    </header>
+      textAs="button"
+      textClassName="min-w-0 text-start flex-1"
+      textProps={{ type: 'button', onClick: () => { if (active.kind === 'group') openDialog('messagesMembers'); } }}
+      text={(
+        <>
+          <div className="messages-thread-name" title={threadName || undefined}>{active.kind === 'direct' && person ? senderName(person, { bare: true }) : channel ? `#${active.channelKey || active.title}` : active.title}{active.kind === 'direct' && person?.bot ? <span className="messages-bot-badge">{t('messages:header.aiBadge')}</span> : null}</div>
+          {/* One request, one story: what the bot is doing is the strip under
+              this header (./bot-strip.tsx); the line under its name says what
+              it is for. */}
+          <div className="messages-thread-sub">{botDm ? t('messages:header.subtitle.homeroomBot') : subtitle}</div>
+        </>
+      )}
+      actions={discs}
+    />
   );
 }
 
@@ -1136,26 +1125,31 @@ function AppDiscussionThread({ slug }: { slug: string }) {
           bar says "Messages", and the group chat's own intro banner shows
           once per browser and then never again. The conversation pane beside
           it carries the same row (ThreadHeader). */}
-      <header className="messages-thread-header">
-        <PageBackButton label={name} onBack={() => openChannelHub(slug)} data-channel-back="" />
-        <AppIconLink
-          slug={slug}
-          name={name}
-          data-icon={appIconKind(iconRecord as never)}
-          className="app-icon-tile messages-inbox-tile"
-        >
-          <AppIconContent app={iconRecord as never} />
-        </AppIconLink>
-        <span className="min-w-0 flex-1">
-          <span className="messages-thread-name block">{name}</span>
-          <span className="messages-thread-sub block">
-            {archived
-              ? t('messages:discussion.subtitle.archived')
-              : handle ? t('messages:discussion.subtitle.channel', { channel: handle }) : t('messages:discussion.subtitle.everyone')}
-          </span>
-        </span>
-        <FullWidthToggle />
-      </header>
+      <HeadRow
+        lead={<PageBackButton label={name} onBack={() => openChannelHub(slug)} data-channel-back="" />}
+        tile={(
+          <AppIconLink
+            slug={slug}
+            name={name}
+            data-icon={appIconKind(iconRecord as never)}
+            className="app-icon-tile messages-inbox-tile"
+          >
+            <AppIconContent app={iconRecord as never} />
+          </AppIconLink>
+        )}
+        textAs="span"
+        text={(
+          <>
+            <span className="messages-thread-name block">{name}</span>
+            <span className="messages-thread-sub block">
+              {archived
+                ? t('messages:discussion.subtitle.archived')
+                : handle ? t('messages:discussion.subtitle.channel', { channel: handle }) : t('messages:discussion.subtitle.everyone')}
+            </span>
+          </>
+        )}
+        actions={<FullWidthToggle />}
+      />
       {/* NO `dc-lift dc-lift-session` HERE, unlike the conversation pane
           beside it: features/group-chat/general-chat.tsx opens with exactly
           that pair, so the sheet is drawn once, inside. What this section
@@ -1695,8 +1689,8 @@ function ReplyRowSkeleton() {
 // device's own, under a key of its own, kept
 // between the thread's floor and the room the chat has to keep.
 const REPLY_WIDTH_KEY = 'messages-reply-width-v1';
-const REPLY_MIN_WIDTH = 320;
-const REPLY_CHAT_MIN_WIDTH = 360;
+const REPLY_MIN_WIDTH = FLOOR.replyPane;
+const REPLY_CHAT_MIN_WIDTH = FLOOR.replyChat;
 /** The strip's margins beside the chat and right of the thread. */
 const REPLY_MARGINS = 24;
 
@@ -2292,10 +2286,7 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
           scrollClassName="messages-reply-scroll platform-safe-scroll"
           scrollProps={{ 'aria-live': 'polite' }}
           back={onBack ? (
-            <button type="button" className="dev-topic-back un-touch-target" data-reply-back="" onClick={onBack} title={t('messages:ai.drawer.back')}>
-              <ChevronLeftIcon className="dev-topic-back-icon" aria-hidden="true" />
-              <span>{t('messages:ai.drawer.back')}</span>
-            </button>
+            <BackChip label={t('messages:ai.drawer.back')} title={t('messages:ai.drawer.back')} onBack={onBack} data-reply-back="" />
           ) : null}
           bar={(
             <ThreadHeadCard
@@ -2376,78 +2367,96 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
               card is scrolled past (#7529, ./thread-change-cards.tsx), is
               the one place its steps are said. */}
           <div className="dev-thread-page-post" data-thread-page-post="">
-            <div className="dev-request-root dev-thread-card" data-thread-card="">
+            <ThreadRootPost as="div" message={false} className="dev-thread-card" attrs={{ 'data-thread-card': '' }}>
               {rootRow ? <div className="min-w-0">{rootRow}</div> : null}
               {footShown ? (
                 <PrivateThreadFoot where={privateWhere} rootId={privateRoot}
                   onChanged={(state) => { if (privateWhere) setPrivateWhere({ ...privateWhere, state }); }} />
               ) : null}
-            </div>
+            </ThreadRootPost>
           </div>
           <div className="dev-thread-page-replies" data-thread-page-replies="">{repliesPart}</div>
         </ThreadPage>
       ) : (
         <>
-          <header className="messages-thread-header" data-reply-head={alone ? 'alone' : undefined}>
-            {/* #6963: the list is hidden, and this is the way back to it —
-                first in the head, where a phone draws its back arrow. */}
-            {showListButton}
-            {alone && onBack ? (
-              <button type="button" className="messages-thread-action messages-thread-back" data-reply-back=""
-                aria-label={t('messages:ai.drawer.back')} title={t('messages:ai.drawer.back')} onClick={onBack}>
-                <ChevronLeftIcon aria-hidden="true" />
-              </button>
-            ) : null}
-            {/* #6863: the sheet's head card opens on the other member's round
-                picture, the way a public thread's head opens on its face. */}
-            {sheet ? <span data-reply-avatar=""><UserAvatar user={face} title={aloneTitle || undefined} size="lg" shape="circle" /></span> : null}
-            {alone ? (
-              // 1 Nov 2026: the thread alone in the column, under its own name
-              // and the line that says it is theirs alone.
-              <div className="min-w-0 flex-1" title={aloneTitle || undefined}>
-                <div className="messages-thread-name min-w-0 truncate" data-reply-title="">{aloneTitle}</div>
-                <div className="messages-thread-sub flex min-w-0 items-center gap-1" data-private-thread-sub="">
-                  <LockIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  <span className="truncate">{t('messages:ai.thread.sub')}</span>
-                </div>
-              </div>
-            ) : (
-              <div className="min-w-0 flex-1">
-                <div className="messages-thread-name flex min-w-0 items-center gap-2">
-                  {request && !request.firstVersion ? <RequestTag number={request.number} size="head" /> : null}
-                  <span className="min-w-0 truncate" title={replyTitle}>{started ? startedThreadTitle(t, started.changeKind) : request ? botThreadTitle(request) : t('messages:replies.title')}</span>
-                </div>
-                {where ? <div className="messages-thread-sub">{where}</div> : null}
-              </div>
+          <HeadRow
+            attrs={{ 'data-reply-head': alone ? 'alone' : undefined }}
+            lead={(
+              <>
+                {/* #6963: the list is hidden, and this is the way back to it —
+                    first in the head, where a phone draws its back arrow. */}
+                {showListButton}
+                {alone && onBack ? (
+                  <button type="button" className="messages-thread-action messages-thread-back" data-reply-back=""
+                    aria-label={t('messages:ai.drawer.back')} title={t('messages:ai.drawer.back')} onClick={onBack}>
+                    <ChevronLeftIcon aria-hidden="true" />
+                  </button>
+                ) : null}
+              </>
             )}
-            {/* #6071: in a design thread, the way to its preview: on a phone the
-                switch back to it. 1 Nov 2026 (C1): in the bot tab's column, any
-                thread holding a design (a version said anywhere in it) has
-                Preview, which opens the design as the tab's own column
-                (../ai/preview.ts), while it is not open already. */}
-            {isDesignRoot(root) && !snap.route.embedded ? <DesignViewSwitch onView={setDesignView} /> : null}
-            {alone ? (
-              <ArtifactsButton conversationId={conversationId} rootId={rootId}
-                hasArtifact={isDesignThread(root, replies)} liveDraft={liveDraft}
-                className="messages-thread-action messages-thread-preview" />
-            ) : null}
-            {/* #6159: Mark done, or Reopen, in the thread's own ⋯. */}
-            {privateMine && privateRoot && privateWhere ? (
-              <ThreadDoneMenu rootId={privateRoot} done={privateWhere.state === 'done'} name={aloneTitle}
-                onChanged={(state) => setPrivateWhere({ ...privateWhere, state })}
-                onRenamed={(title) => setPrivateWhere({ ...privateWhere, title, titled: 'person' })} />
-            ) : null}
-            {/* On a phone the Messages screen's header bar has the way back
-                (app.css hides this one there, polish N16), and in the bot tab's
-                drawer its own back arrow leads the head instead, so no ✕ is
-                drawn. 6 Nov 2026 (#6425): on a desktop the ✕ closes the thread,
-                leaving the lists alone. */}
-            {alone && onBack ? null : (
-              <button type="button" className="messages-thread-action" data-reply-close="" aria-label={t('messages:replies.close')} title={t('messages:replies.close')} onClick={() => closeThread()}>
-                <XIcon aria-hidden="true" />
-              </button>
+            tile={(
+              <>
+                {/* #6863: the sheet's head card opens on the other member's round
+                    picture, the way a public thread's head opens on its face. */}
+                {sheet ? <span data-reply-avatar=""><UserAvatar user={face} title={aloneTitle || undefined} size="lg" shape="circle" /></span> : null}
+              </>
             )}
-          </header>
+            textProps={alone ? { title: aloneTitle || undefined } : undefined}
+            text={(
+              <>
+                {alone ? (
+                  // 1 Nov 2026: the thread alone in the column, under its own name
+                  // and the line that says it is theirs alone.
+                  <>
+                    <div className="messages-thread-name min-w-0 truncate" data-reply-title="">{aloneTitle}</div>
+                    <div className="messages-thread-sub flex min-w-0 items-center gap-1" data-private-thread-sub="">
+                      <LockIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{t('messages:ai.thread.sub')}</span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="messages-thread-name flex min-w-0 items-center gap-2">
+                      {request && !request.firstVersion ? <RequestTag number={request.number} size="head" /> : null}
+                      <span className="min-w-0 truncate" title={replyTitle}>{started ? startedThreadTitle(t, started.changeKind) : request ? botThreadTitle(request) : t('messages:replies.title')}</span>
+                    </div>
+                    {where ? <div className="messages-thread-sub">{where}</div> : null}
+                  </>
+                )}
+              </>
+            )}
+            actions={(
+              <>
+                {/* #6071: in a design thread, the way to its preview: on a phone the
+                    switch back to it. 1 Nov 2026 (C1): in the bot tab's column, any
+                    thread holding a design (a version said anywhere in it) has
+                    Preview, which opens the design as the tab's own column
+                    (../ai/preview.ts), while it is not open already. */}
+                {isDesignRoot(root) && !snap.route.embedded ? <DesignViewSwitch onView={setDesignView} /> : null}
+                {alone ? (
+                  <ArtifactsButton conversationId={conversationId} rootId={rootId}
+                    hasArtifact={isDesignThread(root, replies)} liveDraft={liveDraft}
+                    className="messages-thread-action messages-thread-preview" />
+                ) : null}
+                {/* #6159: Mark done, or Reopen, in the thread's own ⋯. */}
+                {privateMine && privateRoot && privateWhere ? (
+                  <ThreadDoneMenu rootId={privateRoot} done={privateWhere.state === 'done'} name={aloneTitle}
+                    onChanged={(state) => setPrivateWhere({ ...privateWhere, state })}
+                    onRenamed={(title) => setPrivateWhere({ ...privateWhere, title, titled: 'person' })} />
+                ) : null}
+                {/* On a phone the Messages screen's header bar has the way back
+                    (app.css hides this one there, polish N16), and in the bot tab's
+                    drawer its own back arrow leads the head instead, so no ✕ is
+                    drawn. 6 Nov 2026 (#6425): on a desktop the ✕ closes the thread,
+                    leaving the lists alone. */}
+                {alone && onBack ? null : (
+                  <button type="button" className="messages-thread-action" data-reply-close="" aria-label={t('messages:replies.close')} title={t('messages:replies.close')} onClick={() => closeThread()}>
+                    <XIcon aria-hidden="true" />
+                  </button>
+                )}
+              </>
+            )}
+          />
           {/* Its head says it is theirs alone in the bot tab's column; under
               it, where it went once it was filed or posted. */}
           {looseChanges ? (
@@ -2561,13 +2570,15 @@ export function AppReplyThreadPane({ slug, rootId, ready, readOnly, where, close
   }, [slug, rootId, ready, readOnly]);
   return (
     <aside className="messages-reply-pane messages-reply-pane-app" aria-label={t('messages:replies.paneName')} data-reply-thread={rootId}>
-      <header className="messages-thread-header">
-        <div className="min-w-0 flex-1">
-          <div className="messages-thread-name">{t('messages:replies.title')}</div>
-          <div className="messages-thread-sub">{where}</div>
-        </div>
-        {close}
-      </header>
+      <HeadRow
+        text={(
+          <>
+            <div className="messages-thread-name">{t('messages:replies.title')}</div>
+            <div className="messages-thread-sub">{where}</div>
+          </>
+        )}
+        actions={close}
+      />
       {/* The host's class string is constant and its subtree is the group
           chat's — the one-owner rule, satisfied at this boundary. */}
       <div ref={host} className="messages-reply-host flex-1 min-h-0" />

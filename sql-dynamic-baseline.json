@@ -26,6 +26,13 @@
     {
       "source": "src/db/migrate.js",
       "kind": "structural-template",
+      "fingerprint": "17622b5ca259da56dc28",
+      "count": 1,
+      "preview": "`INSERT INTO leaderboard_snapshots (id, season_event_id, user_id, rank, total_points, extra_points, snapshot_at, season_id, created_at, updated_at) VALUES (${ba"
+    },
+    {
+      "source": "src/db/migrate.js",
+      "kind": "structural-template",
       "fingerprint": "5827127ec18b1ca8f607",
       "count": 1,
       "preview": "`INSERT INTO topic_attribute_votes (app_id, target_type, target_ref, field, value, user_id, created_at) VALUES ($1, 'proposal', $2, $3, $4, $5, ${when}) ON CONF"
@@ -50,13 +57,6 @@
       "fingerprint": "7ad7a570203416ff9eca",
       "count": 1,
       "preview": "`INSERT INTO user_enrollments (id, user_id, season_id, season_event_id, created_at, updated_at) VALUES (${base}, $1, $2, NULL, NOW(), NOW()), (${base + 1}, $1, "
-    },
-    {
-      "source": "src/db/migrate.js",
-      "kind": "structural-template",
-      "fingerprint": "85238dd33f2bcdd26548",
-      "count": 1,
-      "preview": "`INSERT INTO leaderboard_snapshots (id, season_event_id, user_id, rank, total_points, extra_points, snapshot_at, season_id, created_at, updated_at) VALUES (${ba"
     },
     {
       "source": "src/db/migrate.js",
@@ -246,6 +246,13 @@
       "fingerprint": "f8846f57b8bf055ee97d",
       "count": 1,
       "preview": "`SELECT ${appAccess.nonSecretAppColumnList()}, template, ${communities.audienceSql('apps', '(SELECT COUNT(*) FROM community_members m WHERE m.community_id = app"
+    },
+    {
+      "source": "src/routes/auth.js",
+      "kind": "structural-template",
+      "fingerprint": "4ed3308a09fc793d9ea9",
+      "count": 1,
+      "preview": "`SELECT 1 FROM activation_codes WHERE code = $1 AND ${accessLinks.LIVE_SQL}`"
     },
     {
       "source": "src/routes/chat.js",
@@ -1909,6 +1916,20 @@
     {
       "source": "src/services/moderation.js",
       "kind": "structural-template",
+      "fingerprint": "019f8f2d7d06854088c8",
+      "count": 1,
+      "preview": "`SELECT id, app_id, pr_number AS number, COALESCE(pr_title, session_title) AS title, pr_body AS body, user_id AS created_by, status, shared_at FROM chat_session"
+    },
+    {
+      "source": "src/services/moderation.js",
+      "kind": "structural-template",
+      "fingerprint": "31e0ffa1d9fdf46a5cf6",
+      "count": 1,
+      "preview": "`SELECT ${appAccess.ACCESS_COLUMNS}, name FROM apps WHERE id = $1`"
+    },
+    {
+      "source": "src/services/moderation.js",
+      "kind": "structural-template",
       "fingerprint": "356f708962d79716e928",
       "count": 1,
       "preview": "`SELECT id, username, display_name, bio, profile_published, profile_disabled_at FROM users WHERE username = $1 ${lock ? 'FOR SHARE' : ''}`"
@@ -1975,6 +1996,13 @@
       "fingerprint": "d5425a9cf2e8e3ed4a75",
       "count": 1,
       "preview": "`SELECT id, filename, content_type, data FROM ${conversation ? 'conversation_message_attachments' : 'chat_message_attachments'} WHERE message_id = $1`"
+    },
+    {
+      "source": "src/services/moderation.js",
+      "kind": "structural-template",
+      "fingerprint": "d5e4e0025b0bc0de95c9",
+      "count": 1,
+      "preview": "`SELECT r.id, r.app_id, r.number, r.title, r.body, r.created_by FROM requests r JOIN apps a ON a.id = r.app_id WHERE a.slug = $1 AND r.number = $2 ${lock ? 'FOR"
     },
     {
       "source": "src/services/moderation.js",

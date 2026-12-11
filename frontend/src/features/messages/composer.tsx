@@ -2,13 +2,15 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Chan
 
 import { Button } from '@/components/ui/button';
 import { ChatComposerBar } from '@/components/ui/chat';
-import { ArrowUpIcon, ArrowUpTrayIcon, BoldIcon, CheckIcon, CopyIcon, FaceSmileIcon, FormatTextIcon, HeadingIcon, ItalicIcon, LinkIcon, ListBulletIcon, PaperClipIcon, PlusIcon, QuoteIcon, SaveDraftIcon, StrikethroughIcon, UnderlineIcon } from '@/components/ui/icons';
+import { ArrowUpIcon, ArrowUpTrayIcon, BoldIcon, CheckIcon, CopyIcon, FaceSmileIcon, FormatTextIcon, ItalicIcon, LinkIcon, PaperClipIcon, PlusIcon, QuoteIcon, SaveDraftIcon, StrikethroughIcon, UnderlineIcon } from '@/components/ui/icons';
 import { EmojiPicker } from '../message-actions/emoji-picker';
 import { RichMessage, useMessages } from '../../lib/i18n/react';
 import { InlineError } from '../apps/load-error';
 import { plainErrorText } from '../../lib/error-text';
 import * as api from './api';
 import { applyFormat, hasFormatting, normalizeLinkUrl, type FormatKind } from './composer-format';
+// #6035: the formatting row's buttons, one table for every box that opens one.
+import { FORMAT_BUTTONS } from './format-buttons';
 import { waitingFor } from './waiting-for';
 import { channels, draftAttachmentsFor, draftFor, notifyTyping, replyFor, scopeKey, send, setDraft, setDraftAttachments, setReply, takePendingShare, typingUsers, useMessagesSnapshot, type ComposerScope } from './store';
 import { mirrorsReplies } from './bot-question';
@@ -36,19 +38,6 @@ import { NotifyAsk } from '../notify-ask/notify-ask';
 
 // People asked for per `@` prefix in a channel (#3361).
 const CHANNEL_MENTION_LIMIT = 8;
-
-// #6035: the formatting row a channel's composer wears. Each button is named
-// by its catalog entry, shown as its tooltip and announced by screen readers.
-const FORMAT_BUTTONS: Array<{ kind: FormatKind; label: string; Icon: typeof BoldIcon }> = [
-  { kind: 'bold', label: 'messages:composer.format.bold', Icon: BoldIcon },
-  { kind: 'italic', label: 'messages:composer.format.italic', Icon: ItalicIcon },
-  { kind: 'underline', label: 'messages:composer.format.underline', Icon: UnderlineIcon },
-  { kind: 'strike', label: 'messages:composer.format.strike', Icon: StrikethroughIcon },
-  { kind: 'heading', label: 'messages:composer.format.heading', Icon: HeadingIcon },
-  { kind: 'quote', label: 'messages:composer.format.quote', Icon: QuoteIcon },
-  { kind: 'bullet', label: 'messages:composer.format.bullets', Icon: ListBulletIcon },
-  { kind: 'link', label: 'messages:composer.format.link', Icon: LinkIcon },
-];
 
 // #6653: the same inline marks on selected words, offered where the pointer
 // is, plus Copy. Every row is one action; the menu has no primary.

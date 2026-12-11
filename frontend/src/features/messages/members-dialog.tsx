@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { DialogCard, DialogRoot } from '@/components/ui/dialog';
@@ -29,6 +29,9 @@ const STATUS_LABELS: Record<string, string> = {
 
 export function ConversationMembersDialog() {
   const t = useMessages('messages');
+  // The two labels below name their fields (#6510): a label beside a field names nothing.
+  const noteId = useId();
+  const peopleId = useId();
   const snap = useMessagesSnapshot();
   const active = snap.active;
   const [query, setQuery] = useState('');
@@ -114,11 +117,11 @@ export function ConversationMembersDialog() {
         </div>
         {active?.canInvite ? (
           <div className="mt-4 pt-4 border-t border-zinc-200 dark:border-zinc-800">
-            <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">{t('messages:members.inviteNote')}</label>
-            <Input value={note} onChange={(event) => setNote(event.target.value.slice(0, 140))} placeholder={t('messages:members.inviteNotePlaceholder')} maxLength={140} autoComplete="off" className="mb-3" />
-            <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">{t('messages:members.invitePeople')}</label>
+            <label htmlFor={noteId} className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">{t('messages:members.inviteNote')}</label>
+            <Input id={noteId} value={note} onChange={(event) => setNote(event.target.value.slice(0, 140))} placeholder={t('messages:members.inviteNotePlaceholder')} maxLength={140} autoComplete="off" className="mb-3" />
+            <label htmlFor={peopleId} className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">{t('messages:members.invitePeople')}</label>
             {selected.length ? <div className="flex flex-wrap gap-1 mb-2">{selected.map((user) => <button type="button" key={user.id} onClick={() => setSelected((current) => current.filter((item) => item.id !== user.id))} className="rounded-full bg-violet-100 dark:bg-violet-950 text-violet-700 dark:text-violet-300 px-2 py-1 text-xs">@{user.username} ×</button>)}</div> : null}
-            <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('messages:members.searchPlaceholder')} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+            <Input id={peopleId} value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('messages:members.searchPlaceholder')} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
             {query.trim() ? <div className="mt-1 max-h-32 overflow-y-auto">{available.map((user) => <button type="button" key={user.id} onClick={() => { setSelected((current) => [...current, user]); setQuery(''); }} className="w-full flex items-center gap-2 py-1.5 px-1 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded"><UserAvatar user={user} size="sm" />@{user.username}<span className="ms-auto text-xs text-violet-700 dark:text-violet-400">{t('messages:members.add')}</span></button>)}</div> : null}
             <Button type="button" className="mt-3 w-full" disabled={busy || !selected.length} onClick={() => void invite()}>{busy ? t('messages:members.inviting') : selected.length ? t('messages:members.inviteCount', { count: selected.length }) : t('messages:members.inviteNone')}</Button>
           </div>

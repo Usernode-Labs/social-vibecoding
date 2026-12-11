@@ -3227,6 +3227,26 @@
     "text": "Unmute",
     "description": "A row of a request's or a change's ⋯ menu, once the person has muted its thread: notifications for replies in the thread start again. A verb in the imperative."
   },
+  "topic.thread.report.request": {
+    "text": "Report request",
+    "description": "Last row of a request's ⋯ menu, for anyone signed in but the person who filed it: opens the report dialog, which sends the request to Homeroom's moderators. \"Report\" is a verb."
+  },
+  "topic.thread.report.change": {
+    "text": "Report change",
+    "description": "Last row of a change's ⋯ menu, for anyone signed in but the person who made it: opens the report dialog, which sends the change to Homeroom's moderators. \"Report\" is a verb."
+  },
+  "topic.thread.report.requestLabel": {
+    "text": "Request #{{number}}",
+    "description": "Line under the report dialog's heading that names the request being reported. {{number}} is the request's number; keep the # before it."
+  },
+  "topic.thread.report.changeLabel": {
+    "text": "Change #{{number}}",
+    "description": "Line under the report dialog's heading that names the change being reported. {{number}} is the change's number; keep the # before it."
+  },
+  "topic.thread.report.changeUnnumbered": {
+    "text": "A change with no number yet",
+    "description": "Line under the report dialog's heading that names the change being reported, when the change has no number yet."
+  },
   "topic.thread.move.merge": {
     "text": "Proposed: merge into #{{number}}",
     "description": "Line under the list of a thread (every request, change and vote about one piece of work) on a request's or a change's page: someone proposed merging this thread into another one. {{number}} is the other thread's number."
@@ -3618,6 +3638,10 @@
   "topic.request.sheetLabel": {
     "text": "Request",
     "description": "Accessible name of the sheet that holds a request's page. A noun: something a member asked to have built or fixed in the project."
+  },
+  "topic.tile.openHub": {
+    "text": "Open {{project}}'s hub",
+    "description": "Spoken label of the project's tile at the head of a request or change thread; pressing it opens the project's hub. {{project}} is the project's name."
   },
   "topic.request.bar.title": {
     "text": "Request #{{number}}",
@@ -7133,7 +7157,11 @@
   },
   "topic.status.action.approve": {
     "text": "Approve",
-    "description": "Main button in the status card over the reply box on a request's or a change's page while the change's vote is open and the person reading has not voted: opens their vote with Yes picked. It is the one place to vote on the change."
+    "description": "Main button in the status card over the reply box on a project that is just the person's, while the change's vote is open and they have not voted. Their yes is the one the change needs: opens their vote with Yes picked. It is the one place to vote on the change."
+  },
+  "topic.status.action.vote": {
+    "text": "Vote",
+    "description": "Main button in the status card over the reply box on a request's or a change's page while a group's vote on the change is open: opens the person's vote with Yes picked. A verb."
   },
   "topic.status.action.askChanges": {
     "text": "Ask for changes",
@@ -7347,9 +7375,9 @@
     "text": "The leading changes are level",
     "description": "Headline at the foot of a request's card when two or more changes built for it compete for the group's vote when three or more changes share the most yes votes."
   },
-  "topic.card.ballot.count": {
-    "text": "{{choice}} {{yes}}",
-    "description": "One choice's yes votes in the line under the headline at the foot of a request's card when two or more changes built for it compete for the group's vote, for example \"A 2\". {{choice}} is a change's letter, or the word for neither or for closing the request; {{yes}} its yes votes."
+  "topic.card.ballot.yours": {
+    "text": "Your vote",
+    "description": "Beside the option you voted for, in a request's vote list."
   },
   "topic.card.ballot.vote": {
     "text": "Vote",

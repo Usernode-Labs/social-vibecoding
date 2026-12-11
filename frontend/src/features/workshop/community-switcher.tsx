@@ -68,8 +68,9 @@ import {
 } from './community-scope';
 import { COMMUNITY_SHORTCUT_KEYS, installCommunityShortcut } from './community-shortcut';
 import { matchRows } from './sections';
+import { DESKTOP_QUERY } from '../../lib/layout';
 
-const WIDE = '(min-width: 768px)';
+const WIDE = DESKTOP_QUERY;
 /** The menu's width, app.css `.community-switcher-menu`. */
 const MENU_WIDTH = 364;
 

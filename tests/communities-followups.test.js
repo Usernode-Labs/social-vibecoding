@@ -110,7 +110,7 @@ test('#3516: on a phone the Needs you feed ends where the screen\'s clearance be
   assert.match(screen, /\{state\.open \? \(\n\s*<div data-workshop-pane="needs">/);
   // And the clearance counts the strip: one token for the bar and the strip,
   // read by every screen through .platform-safe-scroll.
-  assert.match(css, /\.platform-safe-scroll \{[^}]*padding-bottom: max\(var\(--platform-tabs-h, 0px\), var\(--platform-safe-bottom\)\) !important;/);
+  assert.match(css, /\.platform-safe-scroll \{[^}]*padding-bottom: var\(--platform-foot\) !important;/);
   assert.match(css, /html:not\(\.un-kb\) body:has\(#platform-tabs:not\(\.hidden\):not\(\.platform-tabs-peek\)\):has\(#platform-parked:not\(\.hidden\)\) \{\n  --platform-tabs-h: calc\(52px \+ 56px \+ var\(--platform-tabs-inset, 0px\)\);/);
   // Communities is not a page the document scrolls in a phone browser, which
   // is why its root is a bounded scroller in both layouts.

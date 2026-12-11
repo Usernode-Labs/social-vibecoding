@@ -743,6 +743,38 @@
     "text": "{{points}} points behind #{{rank}}",
     "description": "On the \"Your standing\" card at the top of the Challenges tab, under the viewer's place: how many points separate them from the nearest place ahead, e.g. \"12 points behind #21\". {{points}} is a number, already formatted (\"1,500\"); {{count}} is the same number, for the plural; {{rank}} is the place ahead. Not shown to whoever is first."
   },
+  "standing.movedUp_one": {
+    "text": "Up {{places}} place",
+    "description": "On the \"Your standing\" card at the top of the Challenges tab, beside the viewer's place, after an arrow: how many places they moved up since the standings were last recorded. {{places}} is a number, already formatted; {{count}} is the same number, for the plural."
+  },
+  "standing.movedUp_other": {
+    "text": "Up {{places}} places",
+    "description": "On the \"Your standing\" card at the top of the Challenges tab, beside the viewer's place, after an arrow: how many places they moved up since the standings were last recorded. {{places}} is a number, already formatted; {{count}} is the same number, for the plural."
+  },
+  "standing.movedDown_one": {
+    "text": "Down {{places}} place",
+    "description": "On the \"Your standing\" card at the top of the Challenges tab, beside the viewer's place, after an arrow: how many places they moved down since the standings were last recorded. {{places}} is a number, already formatted; {{count}} is the same number, for the plural."
+  },
+  "standing.movedDown_other": {
+    "text": "Down {{places}} places",
+    "description": "On the \"Your standing\" card at the top of the Challenges tab, beside the viewer's place, after an arrow: how many places they moved down since the standings were last recorded. {{places}} is a number, already formatted; {{count}} is the same number, for the plural."
+  },
+  "standing.movedUpSpoken_one": {
+    "text": "Up {{places}} place since the standings were last recorded",
+    "description": "What a screen reader says for the movement beside the viewer's place on the \"Your standing\" card: how many places they moved up since the standings were last recorded. {{places}} is a number, already formatted; {{count}} is the same number, for the plural."
+  },
+  "standing.movedUpSpoken_other": {
+    "text": "Up {{places}} places since the standings were last recorded",
+    "description": "What a screen reader says for the movement beside the viewer's place on the \"Your standing\" card: how many places they moved up since the standings were last recorded. {{places}} is a number, already formatted; {{count}} is the same number, for the plural."
+  },
+  "standing.movedDownSpoken_one": {
+    "text": "Down {{places}} place since the standings were last recorded",
+    "description": "What a screen reader says for the movement beside the viewer's place on the \"Your standing\" card: how many places they moved down since the standings were last recorded. {{places}} is a number, already formatted; {{count}} is the same number, for the plural."
+  },
+  "standing.movedDownSpoken_other": {
+    "text": "Down {{places}} places since the standings were last recorded",
+    "description": "What a screen reader says for the movement beside the viewer's place on the \"Your standing\" card: how many places they moved down since the standings were last recorded. {{places}} is a number, already formatted; {{count}} is the same number, for the plural."
+  },
   "standing.yourStanding": {
     "text": "Your standing",
     "description": "On the \"Your standing\" card, in place of the rank, when the viewer has points the ranking does not show yet."

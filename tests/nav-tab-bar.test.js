@@ -299,9 +299,11 @@ test('the bar spends the home-indicator inset exactly once', () => {
   for (const rule of ['.platform-safe-scroll', '.platform-safe-bar', '.home-body-fill']) {
     const block = css.slice(css.indexOf(`${rule} {`));
     const decl = block.slice(0, block.indexOf('}'));
-    assert.match(decl, /max\(var\(--platform-tabs-h, 0px\), var\(--platform-safe-bottom\)\)/,
+    assert.match(decl, /var\(--platform-foot\)/,
       `${rule} must clear the bar and the inset with max(), never both stacked`);
   }
+  assert.match(css, /\*, ::before, ::after \{\n  --platform-foot: max\(var\(--platform-tabs-h, 0px\), var\(--platform-safe-bottom, 0px\)\);\n\}/,
+    'the one foot is the larger of the bar and the inset, worked out on every element');
 });
 
 test('the bar sits lower on iOS, and only there (#2766)', () => {
@@ -423,7 +425,7 @@ test('the folded rail peeks back on hover, and reserves nothing while it does', 
     + 'that revealed it is the bug this excludes');
   // A phone has no pointer to hover with, and an invisible strip down the
   // left edge of a touch screen eats the swipe that goes back.
-  assert.match(css, /@media \(max-width: 767px\) \{\s*\.platform-rail-peek \{ display: none; \}/);
+  assert.match(css, /@media \(max-width: 767\.98px\) \{\s*\.platform-rail-peek \{ display: none; \}/);
   // A fade, not a slide: a rail that slides in races the pointer that
   // summoned it and arrives under it.
   assert.match(css, /animation: platform-rail-peek-in 140ms ease-out;/);
