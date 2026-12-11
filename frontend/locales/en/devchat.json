@@ -91,6 +91,10 @@
     "text": "Show",
     "description": "Accessible name of the two-way switch in a change's preview header that picks between the running preview and the change's before-and-after screenshots."
   },
+  "staging.frameTitle": {
+    "text": "Preview of the change",
+    "description": "Accessible name of the frame in a change's preview that runs the changed app. Read by a screen reader when it reaches the frame; never shown."
+  },
   "staging.switch.preview": {
     "text": "Preview",
     "description": "One side of the switch in a change's preview header: the running app with the change in it, which you can use. A noun."
@@ -158,6 +162,10 @@
   "console.title": {
     "text": "Developer console",
     "description": "Title of the panel at the bottom of the screen that lists an app's console messages (errors, warnings and logs) for people building it."
+  },
+  "console.filter.label": {
+    "text": "Show messages",
+    "description": "Accessible name of the menu in the developer console header that picks which level of console messages is listed (all, errors, warnings and so on). Never shown."
   },
   "console.filter.all": {
     "text": "All",
