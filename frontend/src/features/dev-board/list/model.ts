@@ -207,10 +207,17 @@ export function groupAll<L>({ entries, needs, filtering = false, answered }: {
 }): Groups<L> {
   const kept = onePerThread(entries);
   const open = kept.filter((e) => e.col !== 'done');
+  // 11 Dec 2026: the threads the board has only in Done (merged, live).
+  const doneOnly = new Set(kept.filter((e) => e.col === 'done' && e.thread).map((e) => e.thread));
+  for (const e of open) if (e.thread) doneOnly.delete(e.thread);
   const taken = new Set<string>();
   const out: Groups<L> = { needs: [], others: [], making: [], review: [], backlog: [], done: [] };
 
   for (const need of needs || []) {
+    // 11 Dec 2026: a vote the tab's feed still asks for on a change this
+    // board already has in Done (merged, its feed read before the merge
+    // was recorded) is not asked any more: it is Done's row, not a Vote.
+    if (need.vote && need.thread && doneOnly.has(need.thread)) continue;
     const entry = need.thread ? rowFor(need.thread, need.vote, open.filter((e) => !taken.has(e.key))) : null;
     if (entry) {
       // The board is pushed every vote and every check; the tab's lists are

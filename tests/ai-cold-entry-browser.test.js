@@ -165,6 +165,8 @@ async function arrive(page, bootFirst, boot = null) {
       newChat: newChat ? Math.round(newChat.width) : null,
       search: search ? Math.round(search.width) : null,
       heads: [...document.querySelectorAll('#ai-board-list .board-card-head')].map((h) => Math.round(h.getBoundingClientRect().height)),
+      // 11 Dec 2026: In progress and Done are in the tray at the list's foot, one bar while shut.
+      tray: (() => { const bar = document.querySelector('#ai-board-list .ai-tray[data-ai-tray="shut"] [data-ai-tray-toggle]'); return bar ? Math.round(bar.getBoundingClientRect().height) : null; })(),
       oldForm: document.querySelectorAll('#ai-board-list :is(.board-card-peek, .board-card-faces, .board-card-bar, .board-card-days, .board-card-tip, .board-card-icon)').length,
       address,
     };
@@ -201,6 +203,7 @@ function assertQuietList(got, at) {
   assert.ok(got.bar > 0 && got.newChat >= got.bar - 2, `${at}: New chat spans the bar (${got.newChat}px of ${got.bar}px), not a round "+"`);
   assert.ok(got.search >= got.bar - 2, `${at}: the search spans the bar (${got.search}px of ${got.bar}px)`);
   assert.ok(got.heads.length >= 3, `${at}: Needs you, In progress and Done are drawn`);
+  assert.ok(got.tray >= 40 && got.tray <= 56, `${at}: In progress and Done rest in the tray, one bar (${got.tray}px)`);
   for (const h of got.heads) assert.ok(h <= 40, `${at}: every section is one line, not a card (a head ${h}px tall)`);
   assert.equal(got.oldForm, 0, `${at}: nothing of the old card form (deck, faces, bar, days) is drawn`);
 }

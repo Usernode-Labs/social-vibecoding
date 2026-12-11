@@ -100,6 +100,15 @@ export interface Line {
   left?: boolean;
   /** When it started needing the viewer, for the day its row is grouped under. */
   at?: string | null;
+  /**
+   * 11 Dec 2026: when anything last happened on it, where that is later than
+   * `at` (its thread's newest message; the board's last activity for a row of
+   * a project's Workshop). With `at`, what Show more folds early on
+   * (../dev-board/list/task-model.ts settledRow); the row still says `at`.
+   */
+  lastAt?: string | null;
+  /** 11 Dec 2026: seen and quiet for a week (task-model.ts settledRow), set by the cards: after the rest of its card. */
+  settled?: boolean;
   /*
    * The three bands' row (24 Nov 2026, ./lists.tsx).
    */
@@ -513,6 +522,7 @@ export function useAiLines({
       done: row.rootId && onDone ? { rootId: row.rootId, mark: () => onDone(row.rootId!) } : null,
       dismiss: row.named && onDismiss ? () => onDismiss(row) : null,
       at: row.at,
+      lastAt: row.lastAt ?? null,
       project: projectOf(row.app),
       // A private thread is Only you there, whatever it is about (its reason says that).
       ref: onChange && nums.for.length && !row.rootId
@@ -559,6 +569,7 @@ export function useAiLines({
       tookPart: th.tookPart === true,
       open: () => openThread(th),
       at: th.at,
+      lastAt: th.lastAt ?? null,
       project: projectOf(th.app),
       ref: refOf(th.number, changeOnGithub(th), false),
       // #6158: a thread nobody is moving stays in In progress, its state

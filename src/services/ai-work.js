@@ -1138,15 +1138,38 @@ async function workFor(pool, { user, showSelfHosted = false, deps = {} }) {
   const lists = arrange(threadRows, user.id, new Date(), bot ? bot.id : null, states, viewers);
   // #6262: how many messages in each listed thread are new to the viewer.
   const listed = [...lists.needs, ...lists.next, ...lists.waiting, ...lists.live, ...named];
-  const unread = await (deps.threadReads || require('./thread-reads'))
-    .unreadFor(pool, user.id, listed.map((t) => t.threadId));
+  const reads = deps.threadReads || require('./thread-reads');
+  const unread = await reads.unreadFor(pool, user.id, listed.map((t) => t.threadId));
   for (const t of listed) t.unread = unread.get(t.threadId) || 0;
+  // 11 Dec 2026: when each open thread last had a message, which the tab's
+  // Show more folds early on (frontend task-model.ts settledRow). Done's
+  // rows need none. Without it a row is placed by its own time alone.
+  await withLastActivity(pool, [...lists.needs, ...lists.next, ...lists.waiting, ...named], reads);
   await markReleases(pool, [...lists.next, ...lists.waiting], deps);
   return {
     private: privates,
     ...lists,
     named,
   };
+}
+
+/**
+ * 11 Dec 2026: each thread's `lastAt`, when its thread last had a message
+ * (thread-reads.js lastActivityFor), where it has one. Never throws: a list
+ * whose times cannot be read is drawn without them.
+ */
+async function withLastActivity(pool, threads, reads = require('./thread-reads')) {
+  const ids = (threads || []).map((t) => t && t.threadId).filter((id) => id != null);
+  if (!ids.length || !reads || typeof reads.lastActivityFor !== 'function') return;
+  try {
+    const last = await reads.lastActivityFor(pool, ids);
+    for (const t of threads) {
+      const at = t && last.get(Number(t.threadId));
+      if (at) t.lastAt = at;
+    }
+  } catch (err) {
+    log.warn('ai-work', 'Could not read when the listed threads last moved', { err: err.message });
+  }
 }
 
 // 1 Dec 2026 (release stalls): a merged change of Homeroom itself that the

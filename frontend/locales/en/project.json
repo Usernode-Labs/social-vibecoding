@@ -7839,6 +7839,14 @@
     "text": "{{count}} today",
     "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, a small tag beside the name of the Done card in the list view: how many changes went live today."
   },
+  "boardList.tray.region": {
+    "text": "In progress and Done",
+    "description": "The name a screen reader gives the tray docked at the bottom of a thread list (All workshop threads, and a project's Workshop in its list view) once it is opened: it holds the In progress and Done sections, out of the way of the list above it."
+  },
+  "boardList.tray.hide": {
+    "text": "Hide In progress and Done",
+    "description": "The name and tooltip of the chevron button at the top right of the opened tray at the bottom of a thread list (All workshop threads, a project's Workshop list): pressing it lowers the tray back to its one-line bar."
+  },
   "topic.rail.closedByVote": {
     "text": "Closed by vote",
     "description": "Title of the last step in the \"How it got here\" timeline on a request's page (the list of the thread's big events, beside its card), when the group voted to close the request."

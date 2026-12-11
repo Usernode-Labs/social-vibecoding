@@ -476,6 +476,9 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
       // reads it, when it was made (Needs you is newest first) and its kind.
       task: taskOf(item),
       at: b.at ? new Date(b.at).toISOString() : null,
+      // 11 Dec 2026: when it last moved, the later of the board's own word
+      // and the tab's (its thread's newest message), for the early fold.
+      lastAt: lastOf(b.active, tab?.lastAt),
       past: entryKind(b),
     };
   };
@@ -709,6 +712,7 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
             line: loading || doneCol?.pending ? reading(names.done) : doneLine,
             badge: !loading && !doneCol?.pending && !filtering && liveToday ? { text: t('project:boardList.card.today', { count: liveToday }), state: 'plain' } : null,
             open: opened.done,
+            lit: doneLines.some((line) => line.lit),
             some: doneLines.length > 0 || !!doneCol?.footer || (!narrowed && weeks.some((w) => !w.live)),
             onToggle: (next) => setCardOpen('done', next),
             children: (
@@ -727,6 +731,13 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
       </div>
     </div>
   );
+}
+
+/** Pure (11 Dec 2026): the later of the board's last activity (epoch ms) and the tab's (an ISO time), as an ISO time; null when neither is known. */
+export function lastOf(board: number | null | undefined, tab: string | null | undefined): string | null {
+  const fromTab = Date.parse(String(tab || ''));
+  const t = Math.max(Number.isFinite(Number(board)) ? Number(board) : 0, Number.isFinite(fromTab) ? fromTab : 0);
+  return t > 0 ? new Date(t).toISOString() : null;
 }
 
 /** The item a page address names, as the Workshop's panel opens one: by its number for a request or a decision, by the change's own id for a change. */
