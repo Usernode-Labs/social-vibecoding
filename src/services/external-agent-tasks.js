@@ -1182,11 +1182,11 @@ function buildWorkOrder({
     // Lowercase "platform rules" on purpose: the appendix heading is the
     // marker used to tell instruction text from appendix text, so this
     // pointer must not read as a second one.
-    `- The platform rules ${platformRules ? 'at the end of this work order are' : 'for this app are'} an EXCERPT. Your`,
-    `  Call get_platform_conventions with project set to ${JSON.stringify(appSlug)} for the essentials and index.`,
-    '  Keep that project argument and add section to read a listed section.',
+    `- The platform rules ${platformRules ? 'at the end of this work order are' : 'for this app are'} an EXCERPT.`,
+    `  Call get_platform_conventions with project set to ${JSON.stringify(appSlug)} for the essentials and an index of every section.`,
+    '  Keep that project argument and pass the section slug for the full text.',
     '  The project handbook covers its screen, data access, platform UI and supported checks.',
-    '  The connector traffic does not go through your container, so the handbook is available there.',
+    '  If your sandbox cannot reach the Homeroom website, use the connector. The connector traffic does not go through your container.',
     // The account the paste lands in may never have added the connector at
     // all — a second Claude or ChatGPT account does not inherit the first
     // one's. Said here, next to the first thing the connector is needed for,

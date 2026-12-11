@@ -3360,7 +3360,7 @@ function registerTools(server, ctx) {
     inputSchema: {
       project: z.string().optional().describe('Exact project slug from list_apps. Use it on the index and section reads. Assigned workers use their own project automatically.'),
       section: z.string().optional()
-        .describe('A section slug from the index this tool returns with no arguments. Omit for the index.'),
+        .describe('A section slug from this project’s index. Omit section to read the index.'),
     },
     outputSchema: {
       preamble: z.string(),
