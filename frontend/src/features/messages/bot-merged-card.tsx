@@ -24,7 +24,8 @@
  * bell and a push; the card's sentence replaces them only in the transcript.
  *
  * A live card sits on the platform's success tint, the green the Live tick
- * uses; a card still going live keeps its plain background (request #7694).
+ * uses, at the softer strength `--state-ok-bg-soft` gives a large surface; a
+ * card still going live keeps its plain background (request #7694).
  */
 
 import { useContext, useState, type ReactNode } from 'react';
@@ -82,7 +83,7 @@ export function BotMergedCard({ message }: { message: ConversationMessage }): Re
   const live = meta.live !== false;
   return (
     <div
-      className={`mt-1 flex max-w-[480px] flex-col gap-2.5 rounded-2xl px-3 py-2.5 shadow-[inset_0_0_0_1px_var(--app-sheet-line)]${live ? ' bg-[color:var(--state-ok-bg)]' : ''}`}
+      className={`mt-1 flex max-w-[480px] flex-col gap-2.5 rounded-2xl px-3 py-2.5 shadow-[inset_0_0_0_1px_var(--app-sheet-line)]${live ? ' bg-[color:var(--state-ok-bg-soft)]' : ''}`}
       role="group"
       aria-label={sentence}
       data-bot-merged={live ? 'live' : 'going_live'}
