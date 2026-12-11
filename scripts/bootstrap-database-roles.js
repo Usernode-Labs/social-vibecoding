@@ -229,7 +229,11 @@ async function prepareTemplates(url, roles, plans, { framework2 = false } = {}) 
           // A killed Job may leave this empty attempt behind, but can never
           // reserve the canonical name before a complete template is ready.
           const attempt = `homeroom_prepare_${crypto.randomBytes(12).toString('hex')}`;
-          await client.query(`CREATE DATABASE ${ident(attempt)} TEMPLATE template0 OWNER ${ident(roles.provisioner)}`);
+          if (walled) {
+            await client.query(`CREATE DATABASE ${ident(attempt)} TEMPLATE template0 ENCODING 'UTF8' OWNER ${ident(roles.provisioner)}`);
+          } else {
+            await client.query(`CREATE DATABASE ${ident(attempt)} TEMPLATE template0 OWNER ${ident(roles.provisioner)}`);
+          }
           try {
             await client.query(`REVOKE ALL ON DATABASE ${ident(attempt)} FROM PUBLIC`);
             await connected(url, async template => {

@@ -820,6 +820,8 @@ test('db-manager: a new-framework database is made, walled, applied and dropped 
   const isolated = await open(maintenance);
   try { await bootstrap.installAdoption(isolated, { provisioner }, maintenance); } finally { await isolated.end(); }
   await bootstrap.prepareTemplates(at(maintenance), { provisioner }, [], { framework2: true });
+  const prepared = await admin.query('SELECT pg_encoding_to_char(encoding) AS encoding FROM pg_database WHERE datname = $1', [template]);
+  assert.equal(prepared.rows[0].encoding, 'UTF8');
   process.env.DATABASE_ROLE_SPLIT = 'true';
   process.env.DATABASE_PROVISIONER_USER = provisioner;
   process.env.DB_ADMIN_URL = at(maintenance, { user: provisioner, password: provisionerPassword });

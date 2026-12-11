@@ -64,7 +64,7 @@ test('app allowances: migration, create/fork, requests and admin review', async 
         collab_visibility VARCHAR(16) DEFAULT 'public', view_visibility VARCHAR(16) DEFAULT 'public',
         self_hosted BOOLEAN DEFAULT FALSE, forked_from JSONB,
         -- A copy is a version of its original (docs/plans/versions.md).
-        upstream JSONB,
+        upstream JSONB, framework SMALLINT NOT NULL DEFAULT 1, tables_starter TEXT,
         -- #4666: a new project's approval rule (You or the group) is written on create.
         governance_rules JSONB,
         -- The workflow makes a new project (src/workflow/app-creation/).
@@ -77,6 +77,8 @@ test('app allowances: migration, create/fork, requests and admin review', async 
         (3, 'bob', 1, FALSE, FALSE), (4, 'trusted', 7, FALSE, FALSE),
         (5, 'viewer', 0, TRUE, TRUE);
     `);
+
+    await client.query(fs.readFileSync(path.join(__dirname, '../src/db/migrations/users-tables-framework-access.sql'), 'utf8'));
 
     await t.test('existing low allowances become two once; higher values and later restrictions survive', async () => {
       await client.query(defaults);

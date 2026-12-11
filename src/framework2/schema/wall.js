@@ -90,7 +90,7 @@ END $roles$`,
 
 /** Pure: make the database, UTF8 from template0 (B12), owned by its owner role. */
 function templateName(provisioner) {
-  const hash = require('node:crypto').createHash('sha256').update(JSON.stringify([provisioner, revokeStatements()])).digest('hex');
+  const hash = require('node:crypto').createHash('sha256').update(JSON.stringify([provisioner, 'UTF8', revokeStatements()])).digest('hex');
   return 'homeroom_framework2_' + hash.slice(0, 20);
 }
 
