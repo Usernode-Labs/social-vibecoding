@@ -4227,6 +4227,9 @@ const App = {
         // app on screen), every request number it named, and whether any of
         // its events named no session and no request (a close vote, say).
         slugs: new Set(), numbers: new Set(), unnamed: false,
+        // Stage 2 of one thread host: whether any event left its app unsaid
+        // (a checks verdict), so the burst may be about any project's thread.
+        anyApp: false,
         unscoped: false, merged: false, home: false, dev: false, resolve: null,
       };
       b.promise = new Promise((resolve) => { b.resolve = resolve; });
@@ -4236,6 +4239,7 @@ const App = {
     const ids = sessionIds == null ? [] : [].concat(sessionIds);
     const forThisApp = opts.appSlug == null || opts.appSlug === App.currentApp;
     if (opts.appSlug) b.slugs.add(opts.appSlug);
+    else b.anyApp = true;
     if (opts.issueNumber != null) {
       const number = Number(opts.issueNumber);
       if (Number.isFinite(number)) b.numbers.add(number);
@@ -4274,6 +4278,7 @@ const App = {
       try {
         out = AppView.refreshDevData(kind, {
           kinds: b.kinds, ids: b.unscoped ? null : b.ids, merged: b.merged,
+          slugs: b.anyApp ? null : b.slugs,
         });
       } catch { out = undefined; }
     }

@@ -6259,7 +6259,7 @@ const AppView = {
       // AND app, since issue numbers repeat across every app's repo.
       return (listsCurrent ? (AppView._ghIssues || []).find((i) => i.number === t.id) : null)
         || (AppView._topicIssue && AppView._topicIssue.number === t.id
-            && AppView._topicIssueSlug === AppView._topicApp().loadedSlug
+            && AppView._topicIssueSlug === (slug === undefined ? AppView._topicApp().loadedSlug : slug)
           ? AppView._topicIssue : null)
         || null;
     }
@@ -11728,7 +11728,13 @@ const AppView = {
       return AppView.loadVoteState(AppView.appData.slug);
     }
     if (App.currentSubTab === 'topic') {
-      if (live) return AppView._refreshTopicLive(live);
+      if (live) {
+        // Stage 2 of one thread host: a burst that named only other projects
+        // is not about this thread, whichever project AppView holds.
+        const own = AppView._topicApp().loadedSlug;
+        if (live.slugs && own && !live.slugs.has(own)) return Promise.resolve(true);
+        return AppView._refreshTopicLive(live);
+      }
       // #6604: a direct caller ('vote', 'tryAgain', 'recheck') re-reads what
       // is SHOWN — this change's row, or this issue's / decision's own row —
       // instead of reloading the whole board behind one thread. The roster

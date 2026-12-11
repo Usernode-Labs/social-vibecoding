@@ -37,8 +37,11 @@ function method(src, name) {
 const VIEW_METHODS = [
   '_topicApp', '_recordTopicProject', '_boardListsCurrent', '_boardListsHold', '_findItem', '_findTopicItem',
   'refreshShownTopic', 'refreshOpenChangeForRelease', '_pushIsFor', '_applyWorkStatePush', '_applyChangeWorkState',
-  '_putCachedRow',
+  '_putCachedRow', '_fetchIssueByNumber', '_itemReadRow', '_itemUnanswered',
 ];
+// app-view.js's own refreshDevData, for the tests that need its topic-page
+// branch; page() stubs it with a recorder otherwise.
+const REFRESH_DEV_DATA = method(APP_VIEW, 'refreshDevData');
 const APP_METHODS = ['_liveRefresh', '_flushLiveRefresh'];
 
 const ALPHA = { id: 1, slug: 'alpha', name: 'Alpha' };
@@ -49,8 +52,8 @@ const BETA = { id: 2, slug: 'beta', name: 'Beta' };
  * panel, opened while AppView held `openedIn`. Returns the sandbox and what
  * the page was asked to do.
  */
-function page({ holds = BETA, openedIn = ALPHA, topic = { kind: 'issue', id: 7 }, readOnly = false } = {}) {
-  const calls = { resync: [], head: 0, told: [], devData: [], events: [], rowRefresh: 0 };
+function page({ holds = BETA, openedIn = ALPHA, topic = { kind: 'issue', id: 7 }, readOnly = false, realDevData = false, rows = {} } = {}) {
+  const calls = { resync: [], head: 0, told: [], devData: [], events: [], rowRefresh: 0, topicLive: [], fetched: [] };
   const timers = [];
   const AppView = {
     appData: openedIn,
@@ -68,6 +71,9 @@ function page({ holds = BETA, openedIn = ALPHA, topic = { kind: 'issue', id: 7 }
     _refreshOpenRequestRow() { calls.rowRefresh += 1; return Promise.resolve(false); },
     refreshDevData(kind, opts) { calls.devData.push(kind); return undefined; },
     loadVoteState() { return null; },
+    _refreshTopicLive(l) { calls.topicLive.push(l); return Promise.resolve(true); },
+    _demoQS() { return ''; },
+    _issueRowReads: null,
     _liveHandedOff: null,
     _changeBoardSig: 'x',
   };
@@ -75,6 +81,7 @@ function page({ holds = BETA, openedIn = ALPHA, topic = { kind: 'issue', id: 7 }
     currentApp: openedIn.slug, currentTab: 'dev', currentSubTab: 'forum',
     LIVE_REFRESH_MS: 0, _liveBurst: null,
     _refreshHomeLive() {},
+    _announceRefreshIntent() {},
   };
   const window = {
     UsernodeReact: { liveReads: { resync: (scope, p) => calls.resync.push(p) } },
@@ -85,9 +92,18 @@ function page({ holds = BETA, openedIn = ALPHA, topic = { kind: 'issue', id: 7 }
     CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init && init.detail; } },
     setTimeout: (fn) => { timers.push(fn); return timers.length; },
     Promise,
+    // Each project's own request rows, as /api/apps/<slug>/github-issues/<n>
+    // answers them.
+    fetch: async (url) => {
+      calls.fetched.push(url);
+      const m = /^\/api\/apps\/([^/]+)\/github-issues\/(\d+)$/.exec(url);
+      const row = m && rows[m[1]] && rows[m[1]][m[2]];
+      return { ok: !!row, status: row ? 200 : 404, json: async () => ({ issue: row }) };
+    },
   };
   vm.createContext(sandbox);
   vm.runInContext(`Object.assign(AppView, { ${VIEW_METHODS.map((n) => method(APP_VIEW, n)).join(',\n')} });`, sandbox);
+  if (realDevData) vm.runInContext(`Object.assign(AppView, { ${REFRESH_DEV_DATA} });`, sandbox);
   vm.runInContext(`Object.assign(App, { ${APP_METHODS.map((n) => method(APP_JS, n)).join(',\n')} });`, sandbox);
   // The thread opens in `openedIn`, as openTopicInPanel opens it…
   AppView._recordTopicProject();
@@ -99,6 +115,9 @@ function page({ holds = BETA, openedIn = ALPHA, topic = { kind: 'issue', id: 7 }
   const flush = () => { while (timers.length) timers.shift()(); };
   return { AppView, App, calls, flush };
 }
+
+/** Let every pending promise in the sandbox settle. */
+const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 const live = (slugs, more = {}) => ({
   kinds: new Set(), ids: new Set(), numbers: new Set(), slugs: new Set(slugs),
@@ -152,6 +171,111 @@ test('a reply, a vote and a checks run for its project reach the open thread thr
   other.flush();
   assert.deepEqual(other.calls.resync, [], 'beta\'s #7 is not alpha\'s #7');
   assert.deepEqual(other.calls.devData, ['issue'], 'beta\'s board takes it');
+});
+
+test('on a thread\'s own page, a burst about AppView\'s other project does not re-read the thread', () => {
+  // The page (sub-tab "topic") is where refreshDevData answers for the shown
+  // thread; it is gated by the thread's project, not by App.currentApp.
+  const other = page({ realDevData: true });
+  other.App.currentSubTab = 'topic';
+  other.App._liveRefresh('issue', null, { appSlug: 'beta', issueNumber: 7 });
+  other.flush();
+  assert.deepEqual(other.calls.topicLive, [], 'beta\'s #7 is not alpha\'s #7');
+  assert.deepEqual(other.calls.resync, []);
+
+  // Alpha's own news still reaches it, through refreshShownTopic (AppView
+  // holds beta, so the burst is not the board's).
+  const own = page({ realDevData: true });
+  own.App.currentSubTab = 'topic';
+  own.App._liveRefresh('issue', null, { appSlug: 'alpha', issueNumber: 7 });
+  own.flush();
+  assert.deepEqual(own.calls.resync, ['/api/apps/alpha/threads/7']);
+  assert.equal(own.calls.rowRefresh, 1);
+
+  // A checks verdict names no app: the page of the change it names re-reads.
+  const checks = page({ realDevData: true, topic: { kind: 'proposal', id: 55 } });
+  checks.App.currentSubTab = 'topic';
+  checks.App._liveRefresh('checks', 55, {});
+  checks.flush();
+  assert.equal(checks.calls.topicLive.length, 1);
+  assert.deepEqual([...checks.calls.topicLive[0].ids], [55]);
+
+  // Opened in AppView's own project, unchanged: its project's burst re-reads it.
+  const same = page({ realDevData: true, holds: ALPHA });
+  same.App.currentSubTab = 'topic';
+  same.App._liveRefresh('issue', null, { appSlug: 'alpha', issueNumber: 7 });
+  same.flush();
+  assert.equal(same.calls.topicLive.length, 1);
+});
+
+test('A\'s #7, then B\'s #7, then back to A\'s #7: no row of B\'s is ever A\'s', async () => {
+  const alphaSeven = { number: 7, title: 'alpha\'s seven' };
+  const betaSeven = { number: 7, title: 'beta\'s seven' };
+  const { AppView, App, calls } = page({
+    holds: ALPHA, openedIn: ALPHA, rows: { alpha: { 7: alphaSeven }, beta: { 7: betaSeven } },
+  });
+  // A's #7, opened from A's Workshop: the board's row.
+  AppView._devDataSlug = 'alpha';
+  AppView._ghIssues = [alphaSeven];
+  assert.equal(AppView._findTopicItem(), alphaSeven);
+
+  // AppView moves to B, and B's #7 opens in the other view: B's board row,
+  // then B's own read, fill the one request slot, tagged with B.
+  AppView.appData = BETA; App.currentApp = 'beta';
+  AppView._devDataSlug = 'beta';
+  AppView._ghIssues = [betaSeven];
+  AppView._recordTopicProject();
+  assert.equal(AppView._topicApp().slug, 'beta');
+  assert.equal(AppView._findTopicItem(), betaSeven);
+  assert.equal(await AppView._fetchIssueByNumber(7), betaSeven);
+  assert.equal(AppView._topicIssue, betaSeven);
+  assert.equal(AppView._topicIssueSlug, 'beta');
+
+  // Back to A's #7 while AppView still holds B (stage 4 records the thread's
+  // project itself): neither B's board row nor B's slot answers for it, so
+  // the page reads A's own row.
+  AppView._recordTopicProject('alpha', ALPHA, false);
+  assert.equal(AppView._findTopicItem(), null, 'nothing in hand is A\'s');
+  assert.equal(AppView._findItem('issue', 7, 'alpha'), null);
+  calls.fetched.length = 0;
+  assert.equal(await AppView._fetchIssueByNumber(7), alphaSeven);
+  assert.deepEqual(calls.fetched, ['/api/apps/alpha/github-issues/7']);
+  assert.equal(AppView._findTopicItem(), alphaSeven);
+
+  // Back to A's #7 by AppView loading A again: until A's board lands, B's
+  // lists answer nothing for it.
+  AppView._topicIssue = betaSeven; AppView._topicIssueSlug = 'beta';
+  AppView.appData = ALPHA; App.currentApp = 'alpha';
+  AppView._recordTopicProject();
+  assert.equal(AppView._findTopicItem(), null, 'B\'s lists and B\'s slot are not A\'s');
+  AppView._devDataSlug = 'alpha';
+  AppView._ghIssues = [alphaSeven];
+  assert.equal(AppView._findTopicItem(), alphaSeven);
+
+  // A read of B's #7 still in flight when A's #7 is back paints nothing of
+  // B's: the slot is filled only for the project open when it lands.
+  const late = page({ holds: BETA, openedIn: BETA, rows: { beta: { 7: betaSeven } } });
+  late.AppView._devTopic = { kind: 'issue', id: 7 };
+  const reading = late.AppView._fetchIssueByNumber(7);
+  late.AppView._recordTopicProject('alpha', ALPHA, false);
+  assert.equal(await reading, null);
+  assert.equal(late.AppView._topicIssue, null);
+  await settle();
+});
+
+test('change and decision ids are global, so their one-slot caches cannot cross projects', () => {
+  // chat_sessions.id and issues.id are SERIAL keys over every project.
+  const schema = fs.readFileSync(path.join(ROOT, 'src/db/migrations/0001-baseline.sql'), 'utf8');
+  for (const table of ['chat_sessions', 'issues']) {
+    const def = new RegExp(`CREATE TABLE IF NOT EXISTS ${table} \\(\\s*id\\s+SERIAL PRIMARY KEY`);
+    assert.match(schema, def, `${table}.id is one sequence for every project`);
+  }
+  // A change of B's in the slot never answers for A's change.
+  const { AppView } = page({ topic: { kind: 'proposal', id: 55 } });
+  AppView._topicProposal = { id: 56 };
+  assert.equal(AppView._findTopicItem(), null);
+  AppView._topicProposal = { id: 55 };
+  assert.equal(AppView._findTopicItem().id, 55);
 });
 
 test('refreshShownTopic and a release ask for the thread\'s project, not AppView\'s', () => {
