@@ -5429,6 +5429,8 @@ const AppView = {
     // #6604: what was on screen before this page, so a thread the reader was
     // already on can stay up until the next one has content.
     const previousTopic = AppView._devTopic;
+    // Stage 2 of one thread host: the thread keeps the project it opened in.
+    AppView._recordTopicProject();
     // #4367: `dev/changes/<N>` names a change by its pull request's number.
     // Look up the session it is, with the page's skeleton up; a number this
     // app has no change for is the same miss as a bad session id.
@@ -5780,7 +5782,7 @@ const AppView = {
     // what moves in it — where Homeroom bot's work stands, the request's
     // track card — arrives a moment later rather than never.
     // `rowFresh` is false only for that first paint.
-    if (AppView._boardListsCurrent() && AppView._findTopicItem()) paint(false);
+    if (AppView._boardListsHold(AppView._topicApp().loadedSlug) && AppView._findTopicItem()) paint(false);
     // One read for this item, always: it refreshes a row the lists answered
     // with and is what paints a cold open.
     Promise.resolve(AppView._fetchTopicItem(ref)).then((row) => {
@@ -6129,7 +6131,7 @@ const AppView = {
 
   _findTopicItem() {
     const t = AppView._devTopic;
-    return t ? AppView._findItem(t.kind, t.id) : null;
+    return t ? AppView._findItem(t.kind, t.id, AppView._topicApp().loadedSlug) : null;
   },
 
   // The single-item fetch behind the topic page's fast open (#4524):
@@ -6176,6 +6178,13 @@ const AppView = {
     return !AppView._devDataSlug
       || AppView._devDataSlug === (AppView.appData && AppView.appData.slug);
   },
+  // Whether the board's lists are `slug`'s (stage 2 of one thread host): an
+  // open thread looks a row up in them only when they are its own project's.
+  // For AppView's loaded project it is _boardListsCurrent() exactly.
+  _boardListsHold(slug) {
+    const loaded = (AppView.appData && AppView.appData.slug) || null;
+    return AppView._devDataSlug ? AppView._devDataSlug === slug : (slug || null) === loaded;
+  },
 
   /**
    * One item, by kind and id — the lookup `_findTopicItem` has always done,
@@ -6196,7 +6205,7 @@ const AppView = {
       if (i >= 0) list[i] = row;
     };
     if (kind === 'issue') {
-      if (!AppView._boardListsCurrent()) return;
+      if (!AppView._boardListsHold(AppView._topicApp().loadedSlug)) return;
       put(AppView._ghIssues, (x) => x && Number(x.number) === Number(row.number));
       return;
     }
@@ -6237,19 +6246,20 @@ const AppView = {
     }
   },
 
-  _findItem(kind, id) {    const t = { kind, id };
+  _findItem(kind, id, slug) {    const t = { kind, id };
     // The one-shot caches are keyed differently (`_topicIssue` carries its
     // own slug; proposal and governance ids are global and the caches are
     // cleared per topic), so they need no guard here — only the LIST caches
-    // do, through `_boardListsCurrent()`.
-    const listsCurrent = AppView._boardListsCurrent();
+    // do, through `_boardListsCurrent()`; for an open thread's project
+    // (`slug`, stage 2 of one thread host), through `_boardListsHold(slug)`.
+    const listsCurrent = slug === undefined ? AppView._boardListsCurrent() : AppView._boardListsHold(slug);
     if (t.kind === 'issue') {
       // _ghIssues holds OPEN issues only; _topicIssue is the fetch-on-demand
       // fallback (#2365) for a closed one — checked last, and keyed by number
       // AND app, since issue numbers repeat across every app's repo.
       return (listsCurrent ? (AppView._ghIssues || []).find((i) => i.number === t.id) : null)
         || (AppView._topicIssue && AppView._topicIssue.number === t.id
-            && AppView._topicIssueSlug === AppView._topicApp().loadedSlug
+            && AppView._topicIssueSlug === (slug === undefined ? AppView._topicApp().loadedSlug : slug)
           ? AppView._topicIssue : null)
         || null;
     }
@@ -6274,7 +6284,7 @@ const AppView = {
       // → miss → the topic view falls back to the card list.
       return (listsCurrent ? (AppView._sharedSessions || []).find((s) => s.id === t.id) : null)
         || (listsCurrent ? (AppView._mySessions || []).find((s) => s.id === t.id) : null)
-        || AppView._findItem('proposal', t.id);
+        || AppView._findItem('proposal', t.id, slug);
     }
     // Open governance proposals first; APPLIED close-issue proposals live
     // on in the Completed stream (row_type='close_issue' rows in _merged)
@@ -6476,11 +6486,32 @@ const AppView = {
    *   data        the loaded record itself (its icon, `self_hosted`, …)
    *
    * tests/thread-project.test.js keeps the page's methods off the globals.
+   *
+   * …AND ITS OWN PROJECT, ONCE OPEN (stage 2). The thread records the
+   * project it opened in (`_recordTopicProject`, from openTopicInPanel and
+   * _renderTopicSubView) and keeps it while it is open: while AppView holds
+   * that project the answer is AppView's, live, as above; should AppView
+   * hold another one while the thread is still open, the answer is the
+   * recorded one, so its reads and live updates stay its own project's
+   * (tests/thread-project-live.test.js). Stage 4 records a project AppView
+   * has not loaded at all.
    */
   _topicApp() {
     const data = AppView.appData || null;
     const current = typeof App !== 'undefined' && App ? App.currentApp || null : null;
     const loadedSlug = (data && data.slug) || null;
+    const own = AppView._devTopic ? AppView._topicProject : null;
+    if (own && own.slug && own.slug !== loadedSlug) {
+      const record = own.data || null;
+      return {
+        slug: own.slug,
+        loadedSlug: record ? own.slug : null,
+        loaded: !!record,
+        name: record ? record.name || null : null,
+        readOnly: !!own.readOnly,
+        data: record,
+      };
+    }
     return {
       slug: loadedSlug || current,
       loadedSlug,
@@ -6489,6 +6520,25 @@ const AppView = {
       readOnly: !!AppView.readOnly,
       data,
     };
+  },
+  // The open thread's project, as it was when the thread opened: its slug,
+  // its record (null when AppView has not loaded it) and whether the viewer
+  // may only read it. Read through _topicApp() alone.
+  _topicProject: null,
+  // Record it: by default, what _topicApp() answers at this moment, so a
+  // thread opened in AppView's project keeps answering live from AppView.
+  _recordTopicProject(slug, data, readOnly) {
+    // What AppView itself answers now, never the record of the thread that
+    // was open before this one (another item in the same panel).
+    AppView._topicProject = null;
+    const now = AppView._topicApp();
+    const own = slug || now.slug || null;
+    AppView._topicProject = own ? {
+      slug: own,
+      data: data !== undefined ? (data || null) : (now.slug === own ? now.data : null),
+      readOnly: readOnly !== undefined ? !!readOnly : (now.slug === own ? now.readOnly : true),
+    } : null;
+    return AppView._topicProject;
   },
 
   // (#2365) The issue twin of _topicGov: a single-item cache for an issue
@@ -6732,7 +6782,7 @@ const AppView = {
     let card;
     let body;
     if (t.kind === 'issue') {
-      card = AppView._issueCardModel(item, { noNav: true });
+      card = AppView._issueCardModel(item, { noNav: true, readOnly: AppView._topicApp().readOnly });
       const closedBand = AppView._issueClosedBandView(item);
       // #396: the issue body. Its GitHub comments ride the thread's own
       // first page since #6497 (`request_comments`), so they are in hand
@@ -6807,7 +6857,7 @@ const AppView = {
       // Only the cached row draws: this builder loads nothing, so the
       // Workshop's inline expansion shows it once it is already loaded.
       const closesTarget = AppView._govRequestNumber(item);
-      const closesSlug = (AppView.appData && AppView.appData.slug) || null;
+      const closesSlug = AppView._topicApp().loadedSlug;
       const closesCached = closesTarget && closesSlug
         ? AppView._govRequest[`${closesSlug}:${closesTarget}`] : null;
       body = {
@@ -10822,6 +10872,8 @@ const AppView = {
   _panelRowCarried: null,
   async openTopicInPanel(kind, id) {
     if (!kind || !id) return;
+    // Stage 2 of one thread host: the thread keeps the project it opened in.
+    AppView._recordTopicProject();
     const row = AppView._panelRowCarried || { kind, id };
     AppView._panelRowCarried = null;
     AppView._panelRow = row;
@@ -10867,7 +10919,7 @@ const AppView = {
     // a row. `known` is a row already in hand (the board's lists), which the
     // panel has always painted from without a read.
     const slugForReads = AppView._topicApp().slug;
-    const known = AppView._findItem(kind, id);
+    const known = AppView._findItem(kind, id, AppView._topicApp().loadedSlug);
     // #6827: a change's one page read starts with the panel's own, exactly
     // as a change's address starts it with the page's.
     if ((kind === 'proposal' || kind === 'session') && slugForReads && known) {
@@ -11007,7 +11059,7 @@ const AppView = {
     AppView._devTopicInPanel = false;
     AppView._devTopicPanelRow = null;
     if (typeof GroupChat !== 'undefined' && GroupChat.unmountThread) GroupChat.unmountThread();
-    if (typeof App === 'undefined' || App.currentSubTab !== 'topic') { AppView._devTopic = null; AppView._paintedTopic = null; }
+    if (typeof App === 'undefined' || App.currentSubTab !== 'topic') { AppView._devTopic = null; AppView._paintedTopic = null; AppView._topicProject = null; }
   },
 
   // ── Full-screen general chat sub-view ───────────────────────────────
@@ -11676,7 +11728,13 @@ const AppView = {
       return AppView.loadVoteState(AppView.appData.slug);
     }
     if (App.currentSubTab === 'topic') {
-      if (live) return AppView._refreshTopicLive(live);
+      if (live) {
+        // Stage 2 of one thread host: a burst that named only other projects
+        // is not about this thread, whichever project AppView holds.
+        const own = AppView._topicApp().loadedSlug;
+        if (live.slugs && own && !live.slugs.has(own)) return Promise.resolve(true);
+        return AppView._refreshTopicLive(live);
+      }
       // #6604: a direct caller ('vote', 'tryAgain', 'recheck') re-reads what
       // is SHOWN — this change's row, or this issue's / decision's own row —
       // instead of reloading the whole board behind one thread. The roster
@@ -11860,10 +11918,11 @@ const AppView = {
     if (!AppView._devTopicInPanel && !onPage) return Promise.resolve(false);
     const id = Number(topic.id);
     if (!Number.isInteger(id) || id <= 0) return Promise.resolve(false);
-    const key = `${(AppView.appData && AppView.appData.slug) || ''}:${id}`;
+    const project = AppView._topicApp().loadedSlug;
+    const key = `${project || ''}:${id}`;
     // What the page is drawn from now, so a read that changes nothing the
     // card shows does not repaint it.
-    const cached = AppView._boardListsCurrent() && Array.isArray(AppView._ghIssues)
+    const cached = AppView._boardListsHold(project) && Array.isArray(AppView._ghIssues)
       ? AppView._ghIssues.find((x) => x && Number(x.number) === id) || null
       : null;
     const running = AppView._requestRowRefresh;
@@ -11894,7 +11953,7 @@ const AppView = {
         if (cached && JSON.stringify(cached) === JSON.stringify(row)) return false;
         // _findItem('issue') prefers the board's list over _topicIssue, so
         // the open row in it is replaced too, where that list is this app's.
-        if (AppView._boardListsCurrent() && Array.isArray(AppView._ghIssues)) {
+        if (AppView._boardListsHold(project) && Array.isArray(AppView._ghIssues)) {
           const i = AppView._ghIssues.findIndex((x) => x && Number(x.number) === id);
           if (i >= 0) AppView._ghIssues[i] = row;
         }
@@ -11941,6 +12000,13 @@ const AppView = {
     return !((!!push.appSlug && push.appSlug === app.slug)
       || (Number(push.appId) > 0 && Number(push.appId) === Number(app.id)));
   },
+  // Whether a push names `app` (a project's record), by its slug (or
+  // `slug`) or its id.
+  _pushIsFor(push, app, slug) {
+    const own = slug || (app && app.slug) || null;
+    return (!!push.appSlug && !!own && push.appSlug === own)
+      || (Number(push.appId) > 0 && !!app && Number(push.appId) === Number(app.id));
+  },
   _applyWorkStatePush(push) {
     if (!push || push.type !== 'work_state' || !push.item) return false;
     // #6821: a change's own stored row moved: the change open on screen (or
@@ -11948,15 +12014,18 @@ const AppView = {
     if (push.item.kind === 'change') return AppView._applyChangeWorkState(push);
     if (push.item.kind !== 'request') return false;
     if (!push.state || typeof push.state !== 'object' || typeof push.state.stage !== 'string') return false;
-    const app = AppView.appData || {};
-    const sameApp = (!!push.appSlug && push.appSlug === app.slug)
-      || (Number(push.appId) > 0 && Number(push.appId) === Number(app.id));
+    // Stage 2 of one thread host: the board's rows when the push is for the
+    // project the board holds, the open thread's own when it is for the
+    // thread's project; the same project, as today, both.
+    const board = AppView._pushIsFor(push, AppView.appData);
+    const thread = AppView._topicApp();
+    const own = AppView._pushIsFor(push, thread.data, thread.loadedSlug);
     const n = Number(push.item.issueNumber);
-    if (!sameApp || !Number.isInteger(n) || n <= 0) return false;
+    if ((!board && !own) || !Number.isInteger(n) || n <= 0) return false;
     const rows = [
-      ...(AppView._boardListsCurrent() && Array.isArray(AppView._ghIssues) ? AppView._ghIssues : []),
-      ...(AppView._topicIssue && AppView._topicIssueSlug === app.slug ? [AppView._topicIssue] : []),
-    ].filter((row) => row && Number(row.number) === n);
+      ...(board && AppView._boardListsCurrent() && Array.isArray(AppView._ghIssues) ? AppView._ghIssues : []),
+      ...(own && AppView._topicIssue && AppView._topicIssueSlug === thread.loadedSlug ? [AppView._topicIssue] : []),
+    ].filter((row, i, all) => row && Number(row.number) === n && all.indexOf(row) === i);
     if (!rows.length) return false;
     const stage = push.state.stage;
     const open = !!(push.state.change && push.state.change.voteOpen) && stage !== 'live' && stage !== 'going_live';
@@ -11982,17 +12051,20 @@ const AppView = {
   // own vote is theirs, so what the held row already says of it stays.
   _applyChangeWorkState(push) {
     if (!push.state || typeof push.state !== 'object' || typeof push.state.stage !== 'string') return false;
-    const app = AppView.appData || {};
-    const sameApp = (!!push.appSlug && push.appSlug === app.slug)
-      || (Number(push.appId) > 0 && Number(push.appId) === Number(app.id));
+    // Stage 2 of one thread host: the lists' rows when the push is for the
+    // project the board holds, the open change's own when it is for the
+    // thread's project; the same project, as today, all of them.
+    const board = AppView._pushIsFor(push, AppView.appData);
+    const thread = AppView._topicApp();
+    const own = AppView._pushIsFor(push, thread.data, thread.loadedSlug);
     const id = Number(push.item.sessionId != null ? push.item.sessionId : push.item.ref);
-    if (!sameApp || !Number.isInteger(id) || id <= 0) return false;
-    const lists = [AppView._proposals, AppView._merged, AppView._sharedSessions, AppView._mySessions];
+    if ((!board && !own) || !Number.isInteger(id) || id <= 0) return false;
+    const lists = board ? [AppView._proposals, AppView._merged, AppView._sharedSessions, AppView._mySessions] : [];
     const rows = [
-      AppView._changeItems.get(id),
-      AppView._topicProposal && Number(AppView._topicProposal.id) === id ? AppView._topicProposal : null,
+      own || board ? AppView._changeItems.get(id) : null,
+      own && AppView._topicProposal && Number(AppView._topicProposal.id) === id ? AppView._topicProposal : null,
       ...lists.flatMap((l) => (Array.isArray(l) ? l : [])),
-    ].filter((row) => row && Number(row.id) === id);
+    ].filter((row, i, all) => row && Number(row.id) === id && all.indexOf(row) === i);
     if (!rows.length) return false;
     for (const row of rows) {
       const before = row.work && typeof row.work === 'object' ? row.work : {};
@@ -12024,7 +12096,7 @@ const AppView = {
     if (!t) return false;
     const onPage = typeof App !== 'undefined' && App.currentTab === 'dev' && App.currentSubTab === 'topic';
     if (!AppView._devTopicInPanel && !onPage) return false;
-    const slug = (AppView.appData && AppView.appData.slug) || null;
+    const slug = AppView._topicApp().loadedSlug;
     const slugs = live.slugs;
     if (!slug || !slugs || typeof slugs.has !== 'function' || !slugs.has(slug)) return false;
     const id = Number(t.id);
@@ -12070,8 +12142,9 @@ const AppView = {
   // its Votes card moves from "It's going live." to "It's live." — re-reads
   // its own row, because the live event names the app, not the change.
   refreshOpenChangeForRelease(slug) {
-    if (!slug || typeof App === 'undefined' || App.currentTab !== 'dev') return false;
-    if (!AppView.appData || AppView.appData.slug !== slug) return false;
+    if (!slug || typeof App === 'undefined') return false;
+    if (App.currentTab !== 'dev' && !AppView._devTopicInPanel) return false;
+    if (AppView._topicApp().loadedSlug !== slug) return false;
     const t = AppView._devTopic;
     if (!t || (t.kind !== 'proposal' && t.kind !== 'session')) return false;
     if (!AppView._devTopicInPanel && App.currentSubTab !== 'topic') return false;
@@ -24732,6 +24805,9 @@ const AppView = {
   // _issuePrimaryActionSpec.
   _issueCardModel(issue, opts) {
     const noNav = !!(opts && opts.noNav);
+    // Whether the viewer may only read the card's project: the page's head
+    // passes its thread's (stage 2 of one thread host); a board card, AppView's.
+    const readOnly = opts && typeof opts.readOnly === 'boolean' ? opts.readOnly : !!AppView.readOnly;
     const n = issue.number;
     // ── Meta line ──
     // #N, the creator, and the facts that used to be badges: the ★ bounty
@@ -24806,7 +24882,7 @@ const AppView = {
 
     // ── Actions: the state-driven primary + the claim toggle ──
     const actions = [];
-    if (!AppView.readOnly && !closed) {
+    if (!readOnly && !closed) {
       const primary = AppView._issuePrimaryActionSpec(issue, { noNav });
       if (primary) actions.push(primary);
       // Promoted off the ⋯ menu: claiming an issue is what a reader does
@@ -24817,7 +24893,7 @@ const AppView = {
       const claim = noNav ? null : AppView._issueProgressActionSpec(issue);
       if (claim) actions.push(claim);
     }
-    const menu = AppView._issueMenuItems(issue, { noNav, progressOnFace: !noNav && !AppView.readOnly && !closed });
+    const menu = AppView._issueMenuItems(issue, { noNav, progressOnFace: !noNav && !readOnly && !closed });
 
     const extra = [];
     // #1112: the chip is four words wide — it can name the state but not
@@ -24835,7 +24911,7 @@ const AppView = {
     // Once a change for it already waits for approval the ask button is
     // gone (_issuePrimaryActionSpec), so nothing is about to be built and
     // the "Usually ready…" line goes with it.
-    if (noNav && !closed && !AppView._botOn(issue) && AppView._botDoor() && !AppView.readOnly) {
+    if (noNav && !closed && !AppView._botOn(issue) && AppView._botDoor() && !readOnly) {
       const waiting = AppView._botWaiting(issue);
       if (waiting || !AppView._issueAwaitingApproval(issue)) {
         extra.push({
