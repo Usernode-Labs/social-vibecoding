@@ -7,7 +7,6 @@ const path = require('node:path');
 
 const schema = fs.readFileSync(path.join(__dirname, '../src/db/schema.sql'), 'utf8');
 const debugAccess = require('../src/services/debug-access');
-const dbExport = require('../src/services/db-export');
 const { CATEGORY_DEFINITIONS } = require('../src/services/mobile-push-preferences');
 
 const PRIVATE_TABLES = [
@@ -23,7 +22,6 @@ test('push schema keeps deployment and user device state private with bounded ex
     assert.match(schema, new RegExp(`CREATE TABLE IF NOT EXISTS ${table} \\(`));
     assert.match(schema, new RegExp(`COMMENT ON TABLE ${table} IS 'staging:private'`));
     assert.ok(debugAccess.DENIED_TABLES.has(table));
-    assert.ok(dbExport.EXCLUDED_TABLE_DATA.includes(table));
   }
   const registrations = schema.match(
     /CREATE TABLE IF NOT EXISTS mobile_push_registrations \([\s\S]*?\n\);/

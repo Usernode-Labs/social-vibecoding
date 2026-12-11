@@ -914,9 +914,8 @@ Postgres: consequences owed by the transaction that decides them (`Voted`, `Mail
 `PlanOwed`, `DiagramStored`, `ConflictResolved` from the measurement, a turn's stalled
 notice and name), shared rate limits (`rate_limit_hits`), wallet challenges and the
 waitlist's connect states in tables, the wallet-link poller as the `wallet-links` clock,
-the Workshop's debounce on its row, the admin's fleet jobs as on-demand clocks, the
-database export's claim and ticket on its `db_exports` row, report and dictation claims,
-and the hand-off's ordering under the proposal lock. `docs/workflows.md` explains each.
+the Workshop's debounce on its row, the admin's fleet jobs as on-demand clocks,
+report and dictation claims, and the hand-off's ordering under the proposal lock. `docs/workflows.md` explains each.
 
 - **During the rollout.** Events an older conductor refuses as unknown are asked again
   once no older workflow process serves (the `reask-refused` clock). An admin's rollover
@@ -950,9 +949,7 @@ and the hand-off's ordering under the proposal lock. `docs/workflows.md` explain
   an empty report. Work of this release's kinds (`dm.mail`, `bot.tellApproved`,
   `turn.stalled`, `turn.name`, `app.plan`, `app.earlyLook`, the new clocks' runs) waits
   unclaimed; on the roll forward a notice owed more than six hours earlier, and a fleet
-  job asked more than six hours earlier, is skipped rather than said or run late. Older
-  code's boot marks a database export this release was streaming interrupted. Nothing
-  in the infra values needs keeping for it.
+  job asked more than six hours earlier, is skipped rather than said or run late.
 
 ## Read-only inventory and logs
 
