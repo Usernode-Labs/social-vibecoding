@@ -277,6 +277,65 @@ export function identityView(state) {
   };
 }
 
+/** An uploaded photo's address: /avatars/<32 hex>. The generated picture
+ *  every account starts with (/avatars/g/…) is not one. */
+const UPLOADED_AVATAR_RE = /^\/avatars\/[a-f0-9]{32}$/;
+
+/**
+ * "Finish your profile" (#7367): what the account can fill in today and has
+ * not, for the viewer's own page only. Four things, each read off the user
+ * the page already holds: a picture of their own (not the generated one), a
+ * display name, a bio, and a verified account shown on the profile. Each
+ * missing one is a door: `href` to a Settings page, or `edit` for the
+ * profile editor, which holds the picture, the name and the bio.
+ *
+ * Null when nothing is left, and when no account is known: a finished
+ * profile gets no card, as a settled state gets no fill.
+ */
+export function completionView(user) {
+  const u = user || {};
+  if (!u.username) return null;
+  const links = u.links || {};
+  const checks = [
+    { key: 'photo', done: typeof u.avatarUrl === 'string' && UPLOADED_AVATAR_RE.test(u.avatarUrl), href: null },
+    { key: 'name', done: !!(u.displayName && String(u.displayName).trim()), href: null },
+    { key: 'bio', done: !!(u.bio && String(u.bio).trim()), href: null },
+    { key: 'account', done: !!(links.github || links.x), href: '#settings/linked-accounts' },
+  ];
+  const left = checks.filter((check) => !check.done).map(({ key, href }) => ({
+    key,
+    title: t(COMPLETION_TITLES[key]),
+    hint: t(COMPLETION_HINTS[key]),
+    href: /** @type {string | null} */ (href),
+    edit: !href,
+  }));
+  if (!left.length) return null;
+  const total = checks.length;
+  const done = total - left.length;
+  return {
+    done,
+    total,
+    pct: Math.round((done / total) * 100),
+    fraction: t('profile:completion.fraction', { done, total }),
+    progress: t('profile:completion.progress', { done, total }),
+    left,
+  };
+}
+
+// Whole literals, so the language inventory can check each id exists.
+const COMPLETION_TITLES = {
+  photo: 'profile:completion.photo.title',
+  name: 'profile:completion.name.title',
+  bio: 'profile:completion.bio.title',
+  account: 'profile:completion.account.title',
+};
+const COMPLETION_HINTS = {
+  photo: 'profile:completion.photo.hint',
+  name: 'profile:completion.name.hint',
+  bio: 'profile:completion.bio.hint',
+  account: 'profile:completion.account.hint',
+};
+
 /**
  * The three stat cards (the prototype's `.stat`): merged, kudos, challenges.
  * From GET /api/me/summary. A read that failed or has not answered shows a
@@ -861,6 +920,7 @@ export function buildProfileView(state, now = Date.now()) {
   return {
     kind: 'own',
     identity: identityView(state),
+    completion: completionView(state.user),
     publicControls: publicControlsView(state),
     stats: statsView(d.summary || null),
     activity: activityView(d.summary || null),

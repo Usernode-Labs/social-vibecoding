@@ -132,6 +132,15 @@ test('on a phone, a Home icon is never wider than its cell, so large text sizes 
   assert.match(css, /html:root #app-list > \.app-card > \.relative > \.app-icon-tile \{ width: 100%; height: 100%; border-radius: min\(1\.25rem, 36%\); \}/);
 });
 
+test('the phone bar\'s tabs keep their height at every text size', () => {
+  // The bar is 56px whatever the text size. The step round a tab was in rem,
+  // so it grew with the text and came out of the tab: 44px of tab at 100%,
+  // 32px at 200%, with the label cut off under the glyph.
+  const css = cssSrc();
+  assert.match(css, /--wip-nav-bar-h: 56px;/);
+  assert.match(css, /--wip-nav-tab-inset: 6px;/, 'in px, as the bar it is taken from is');
+});
+
 test('the cascade self-check measures its probe against the root, so a large text size is not reported as broken', () => {
   // A healthy probe is 0.65rem; one that lost the cascade inherits the body's
   // size, which is the root's. Three quarters of the root sits between them
@@ -172,7 +181,10 @@ function loadDisplay(stored = {}) {
 
 test('every stop of the slider is stored, applied and sized by app.css', () => {
   const css = cssSrc();
-  const percents = { large: '112.5', larger: '125', xlarge: '137.5', xxlarge: '150' };
+  const percents = {
+    large: '112.5', larger: '125', xlarge: '137.5', xxlarge: '150',
+    x162: '162.5', x175: '175', x187: '187.5', x200: '200',
+  };
   const { Display, attrs, store } = loadDisplay();
   assert.equal(Display.getTextSize(), 'normal');
   for (const [size, percent] of Object.entries(percents)) {
@@ -192,7 +204,8 @@ test('every stop of the slider is stored, applied and sized by app.css', () => {
 });
 
 test('a size stored before the slider still applies, and an unknown one reads as Normal', () => {
-  for (const preset of ['large', 'larger']) {
+  // The two presets of #3969 and the first slider's two steps past them.
+  for (const preset of ['large', 'larger', 'xlarge', 'xxlarge']) {
     const { Display, attrs } = loadDisplay({ 'homeroom:text-size': preset });
     assert.equal(Display.getTextSize(), preset);
     assert.equal(attrs['data-text-size'], preset, 'applied before first paint');
@@ -255,11 +268,13 @@ test('the pane renders no selection in its initial markup', () => {
     'the switch starts off, which is the default');
 });
 
-test('the size control is a labelled slider of five stops (#6510)', () => {
+test('the size control is a labelled slider of nine stops, to 200% (#6510)', () => {
   const src = sectionSrc();
   assert.match(src, /id="settings-text-size-track"/);
-  assert.match(src, /TEXT_SIZES = \['normal', 'large', 'larger', 'xlarge', 'xxlarge'\] as const/,
-    'the two presets keep their names and their places');
+  assert.match(src, /TEXT_SIZES = \[\s*'normal', 'large', 'larger', 'xlarge', 'xxlarge',\s*'x162', 'x175', 'x187', 'x200',\s*\] as const/,
+    'the sizes stored before keep their names and their places, and the last is twice the normal size');
+  assert.match(src, /x200: 200,/, 'which the figure and the Preview say as 200%');
+  assert.match(message('settings:accessibility.textSize.intro'), /up to twice the normal size\./);
   // The size applies on the browser's own change (release, or a key press),
   // not on every input event of a drag.
   assert.match(src, /addEventListener\('change', apply\)/);
@@ -278,7 +293,7 @@ test('the size control is a labelled slider of five stops (#6510)', () => {
   assert.ok(input, 'the track holds the slider');
   assert.match(input[0], /type="range"/);
   assert.match(input[0], /min="0"/);
-  assert.match(input[0], /max="4"/);
+  assert.match(input[0], /max="8"/);
   assert.match(input[0], /step="1"/);
   assert.match(input[0], /value="0"/, 'it ships at Normal (storage is read in an effect)');
   const name = message('settings:accessibility.textSize.controlName');

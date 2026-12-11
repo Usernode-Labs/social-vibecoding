@@ -91,6 +91,7 @@ export const MENU_ICON_COMPONENTS: Record<string, ComponentType<IconProps>> = {
   share: ShareIcon,
   notify: BellIcon,
   mute: BellSlashIcon,
+  report: FlagIcon,
   move: ArrowsRightLeftIcon,
   default: EllipsisHorizontalIcon,
 };

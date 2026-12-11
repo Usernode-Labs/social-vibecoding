@@ -3,7 +3,8 @@
  * its tally and the viewer's own vote, and the buttons the card may draw for
  * it, every one a press its page already has:
  *
- *   - Approve opens the change's own vote picker on the yes side
+ *   - Vote (or Approve, for a one-person approval on a project that is just
+ *     yours) opens the change's own vote picker on the yes side
  *     (../card/dev-card.tsx VoteButton `face`), from the same specs the vote
  *     panel draws its Vote from; Take back my vote is AppView.retractVote.
  *   - Ask for changes opens the viewer's private chat with Homeroom bot about
@@ -240,7 +241,12 @@ export function changeButtons(parts: ChangeParts, { slug, open }: { slug: string
     seeMerge: { label: translate('project:topic.status.action.seeMerge'), run: () => open({ kind: 'votes', changeId: parts.id }) },
   };
   if (yes && no) {
-    out.approve = { label: translate('project:topic.status.action.approve'), short: translate('project:card.vote.face.vote'), render: vote('yes', translate('project:topic.status.action.approve')) };
+    // #7684: a group's vote reads Vote, the same word the change card's own
+    // Vote button uses; only a project that is just yours, where this Yes is
+    // the one the change needs, reads Approve (dev-card.tsx's own rule).
+    const oneTap = !!yes.approve && yes.act?.fn === 'castVote';
+    const label = translate(oneTap ? 'project:topic.status.action.approve' : 'project:topic.status.action.vote');
+    out.approve = { label, short: translate('project:card.vote.face.vote'), render: vote('yes', label) };
   }
   if (yes && no && parts.askBot) {
     const ask = parts.askBot;

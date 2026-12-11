@@ -392,7 +392,8 @@ test('folded, the menu is a strip of icons and logos, and a medium display start
   assert.match(slide, /if \(bar\.classList\.contains\('platform-tabs-folded'\) === open\) return;/);
   // A medium display starts on the strip.
   const auto = read('frontend', 'src', 'features', 'nav', 'rail-auto.ts');
-  assert.match(auto, /export const RAIL_MEDIUM = '\(min-width: 768px\) and \(max-width: 1023\.98px\)';/);
+  assert.match(auto, /export const RAIL_MEDIUM = RAIL_MEDIUM_QUERY;/);
+  assert.match(read('frontend', 'src', 'lib', 'layout.ts'), /export const RAIL_MEDIUM_QUERY = '\(min-width: 768px\) and \(max-width: 1023\.98px\)';/);
   assert.doesNotMatch(auto, /data-skin/);
   assert.match(read('frontend', 'src', 'features', 'nav', 'tab-bar.tsx'), /useEffect\(\(\) => followDisplaySize\(\), \[\]\);/);
   // A phone's bar keeps the shell's height: the lit pill's inset comes out of the tab, so the resume strip is not covered.

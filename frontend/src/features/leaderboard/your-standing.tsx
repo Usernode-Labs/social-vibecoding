@@ -33,6 +33,8 @@ type StandingView = {
   rank: number | null;
   /** How many people the standings rank; 0 when the server did not say. */
   people: number;
+  /** "Up 3 places" beside the place, or null: unchanged, unranked, no earlier point. */
+  moved: { up: boolean; text: string; spoken: string } | null;
   /** "12 points behind #21", or null when first, unranked or unknown. */
   behind: string | null;
   pending: string | null;
@@ -40,7 +42,8 @@ type StandingView = {
 };
 
 const RANK = 'text-2xl font-extrabold tabular-nums text-zinc-900 dark:text-zinc-100';
-const LINE = 'flex min-w-0 items-baseline gap-2 text-sm text-zinc-500 dark:text-zinc-400';
+// Wraps: on a narrow phone the movement drops under a long "of 1,284 ranked".
+const LINE = 'flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm text-zinc-500 dark:text-zinc-400';
 
 /** The allocation, when it concerns the viewer — the Me card's rules, moved. */
 function Token({ token }: { token: TokenView }): ReactNode {
@@ -109,6 +112,12 @@ export function YourStanding(): ReactNode {
             components={[<span className={RANK} />]}
           />
         )}
+        {view.moved ? (
+          <span id="lb-your-standing-moved" className="whitespace-nowrap font-medium text-zinc-700 dark:text-zinc-300">
+            <span aria-hidden="true">{view.moved.up ? '\u2191' : '\u2193'} {view.moved.text}</span>
+            <span className="sr-only">{view.moved.spoken}</span>
+          </span>
+        ) : null}
       </p>
       {view.behind ? (
         <p id="lb-your-standing-behind" className="mt-1 text-sm text-zinc-700 dark:text-zinc-300">{view.behind}</p>

@@ -59,7 +59,7 @@ export function LanguageSection() {
         </SectionHeading>
         {/* A neutral wrapper (looks v2): the kit's card round the field under a look. */}
         <div className="ui-card ui-fields">
-        <Select id="settings-locale" variant="plain">
+        <Select id="settings-locale" variant="plain" aria-label={t('settings:language.title')}>
           <option value="">
             {auto
               ? t('settings:language.autoCurrently', { language: languageName(auto) })
@@ -83,7 +83,7 @@ export function LanguageSection() {
         <SectionHeading title={t('settings:timezone.title')}>
           {t('settings:timezone.intro')}
         </SectionHeading>
-        <Select id="settings-timezone" variant="plain">
+        <Select id="settings-timezone" variant="plain" aria-label={t('settings:timezone.title')}>
           <option value="" />
         </Select>
         <StatusLine id="settings-timezone-status" size="xs" />

@@ -26,9 +26,10 @@
  */
 
 import { useEffect, useState } from 'react';
+import { DESKTOP_QUERY } from '../../lib/layout';
 
 /** The sidebar of rows, from here up. app.css's block says the same width. */
-export const SIDEBAR_ROWS_QUERY = '(min-width: 768px)';
+export const SIDEBAR_ROWS_QUERY = DESKTOP_QUERY;
 
 /**
  * Whether the sidebar of rows is up. FALSE ON THE FIRST RENDER, whatever the

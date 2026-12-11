@@ -356,8 +356,11 @@ test('"back out of an issue / proposal / governance topic" is the in-pane Worksh
 
   // THE CHIP: a real anchor with a real target, guarded before it
   // preventDefaults, exactly what #1036 bought the header's chevron.
-  assert.match(topicBackTsx, /<a\n\s+className="dev-topic-back un-touch-target"\n\s+href=\{href\}/,
+  // Dec 2026: the chip is the one way back (../workshop/page-back.tsx BackChip), a link wherever it has an href.
+  assert.match(topicBackTsx, /return <BackChip href=\{href\} name=\{[^}]*\} label=\{[^}]*\} onBack=\{onBackClick\} \/>;/,
     'topic-back.tsx: the control is an <a> with an href');
+  assert.match(read('frontend/src/features/dev-board/workshop/page-back.tsx'), /<a className="dev-topic-back un-touch-target" href=\{href\}/,
+    'BackChip draws an <a> with its href');
   assert.ok(!/target=/.test(topicBackTsx.replace(/\/\*[\s\S]*?\*\//g, '')),
     'and no target=_blank, which the native WebView would push out to the system browser');
   const click = topicBackTsx.slice(topicBackTsx.indexOf('function onBackClick('));

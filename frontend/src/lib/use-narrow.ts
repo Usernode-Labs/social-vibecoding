@@ -17,8 +17,9 @@
  * in the capture container's fixed 1280x800 frame (src/services/visuals.js).
  */
 import { useEffect, useState } from 'react';
+import { NARROW_QUERY } from './layout';
 
-export const NARROW_QUERY = '(max-width: 639px)';
+export { NARROW_QUERY };
 
 function readMatch(query: string): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;

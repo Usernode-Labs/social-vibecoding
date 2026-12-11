@@ -329,10 +329,12 @@
     // above: a deferred React bundle is several frames too late to size the
     // page, so the stored choice lands on <html> before first paint):
     //   'homeroom:text-size'  → 'large' | 'larger' | 'xlarge' | 'xxlarge'
+    //                           | 'x162' | 'x175' | 'x187' | 'x200'
     //                         → key removed for Normal (the default)
     //                           ('large' and 'larger' are the two presets
     //                           of #3969; the slider of #6510 added the
-    //                           two steps past them)
+    //                           two steps past them, then four more, up
+    //                           to twice the normal size)
     //   'homeroom:contrast'   → 'more'
     //                         → key removed for off (the default)
     //   'homeroom:motion'     → 'reduce'
@@ -354,7 +356,7 @@
       // it); null until a pick, and again when another tab writes the key.
       let _motionChosen = null;
       // Every stored size, smallest first; app.css has one rule for each.
-      const SIZES = ['large', 'larger', 'xlarge', 'xxlarge'];
+      const SIZES = ['large', 'larger', 'xlarge', 'xxlarge', 'x162', 'x175', 'x187', 'x200'];
 
       function getTextSize() {
         try {

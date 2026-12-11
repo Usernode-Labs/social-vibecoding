@@ -216,6 +216,7 @@ export const AdminUI = Object.freeze({
 if (typeof window !== 'undefined') window.AdminUI = AdminUI;
 
 import { TABS_KEY, parseStoredTabs, addTab, closeTab, searchSections } from './admin-workspace.js';
+import { DESKTOP_QUERY } from '../../lib/layout';
 
 // Which menu groups (Operations, Programme, People, Insights, Platform) the
 // viewer has COLLAPSED on the phone's level-1 menu, persisted per browser
@@ -276,7 +277,7 @@ const AdminConsole = {
   // Must stay in step with the `md:` classes in _renderShell (Tailwind's
   // md breakpoint IS 768px) — same discipline as AppView's
   // KANBAN_MULTICOL_MEDIA / _STAGING_DOCK_MEDIA.
-  DESKTOP_MEDIA: '(min-width: 768px)',
+  DESKTOP_MEDIA: DESKTOP_QUERY,
 
   // In-SPA sections. Keys are the #admin/<key> hash segments; `group` is
   // the heading they sit under — in the desktop sidebar AND in the mobile

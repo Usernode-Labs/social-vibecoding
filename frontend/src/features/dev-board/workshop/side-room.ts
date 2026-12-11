@@ -31,13 +31,11 @@
  */
 
 import { useCallback, useSyncExternalStore } from 'react';
+import { DESKTOP_QUERY, FLOOR, WORKSHOP_SIDE_QUERY } from '../../../lib/layout';
 
-import { WORKSHOP_SIDE_QUERY } from './panel-target';
 
 /** The least room the card needs for a compact List and a chat beside it, in px. */
-export const WORKSHOP_SIDE_COMPACT_MIN = 700;
-/** Where a window has the sidebar layout (no tab bar): the shell's own 768px. */
-const DESKTOP_QUERY = '(min-width: 768px)';
+export const WORKSHOP_SIDE_COMPACT_MIN = FLOOR.workshopSideCompact;
 /** The card's gaps off the page's box: `--ws-card-gap-start` and `--ws-card-gap-end` (app.css). */
 const CARD_GAPS = 8 + 12;
 

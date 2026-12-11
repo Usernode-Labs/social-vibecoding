@@ -285,7 +285,10 @@ test('the in-page measurements run under a strict Content-Security-Policy and co
 // The result state on fixture pages, through the step's own takeShot: the
 // populated screen loaded as every populated screenshot is, its primary
 // action chosen in the page and tapped once, and what it brought up shown.
+// Each page declares its own icon so a browser never asks the fixture server
+// for /favicon.ico, whose 404 would count as a console error.
 const FIXTURE_HEAD = `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
 <style>
   :root { --accent: 15 118 110; }
   body { margin: 0; font: 16px/1.4 sans-serif; background: #fff; color: #111; }

@@ -79,7 +79,9 @@ function accessLinkRoutes(config) {
     return res.status(410).json({
       error: result.status === 'used'
         ? 'This invite link has already been used.'
-        : 'This invite link does not work.',
+        : result.status === 'ended'
+          ? 'This invite link has ended.'
+          : 'This invite link does not work.',
       reason: result.status,
     });
   });

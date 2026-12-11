@@ -2111,7 +2111,12 @@
     // screen or a project page the platform draws. Keep the query and the screens in step with that rule.
     // The side strip and the community tint are left to statusBarToneFor,
     // which answers them first.
-    _PHONE_BAR_QUERY: '(max-width: 767.98px)',
+    // lib/layout.ts, published as window.PlatformLayout once the bundle runs; the
+    // copy is for a page without it (tests/layout-widths.test.js holds the two).
+    get _PHONE_BAR_QUERY() {
+      const layout = typeof window !== 'undefined' && window.PlatformLayout;
+      return (layout && layout.PHONE_QUERY) || '(max-width: 767.98px)';
+    },
     _PHONE_BAR_SCREENS: ['home-screen', 'leaderboard-screen', 'profile-screen',
       'settings-screen', 'messages-screen', 'workshop-screen', 'weekly-digest-screen',
       'communities-screen', 'ai-screen', 'profile-proposals-screen'],

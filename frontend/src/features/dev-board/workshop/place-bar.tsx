@@ -30,6 +30,7 @@ import { drawerStore } from '../../nav-drawer/drawer-store';
 import { navStore } from '../../nav/nav-store.js';
 import { placeName, placeTitleHandle, type PlaceKey } from './places';
 import { livePlace, placeStore, toggleTray } from './place-store';
+import { PHONE_QUERY } from '../../../lib/layout';
 
 /** What waits for you, aloud: "29 to vote, 4 unread", or null for nothing. Pure. */
 export function waitingPhrase(owed: number, unread: number): string | null {
@@ -89,7 +90,7 @@ export function PlacesButton({ name, open, trayId, waiting, onToggle, buttonRef,
 export function usePhoneHeader(): boolean {
   const [phone, setPhone] = useState(false);
   useEffect(() => {
-    const mq = window.matchMedia('(max-width: 767.98px)');
+    const mq = window.matchMedia(PHONE_QUERY);
     const apply = () => setPhone(mq.matches);
     apply();
     mq.addEventListener('change', apply);
