@@ -30831,6 +30831,34 @@ html.dark .rf-panel-send:disabled { opacity: 1; background: var(--wip-btn-1-off-
   .platform-rail-pin[aria-pressed="true"] { opacity: 1; color: var(--lit-ink); }
   .platform-rail-pin[aria-pressed="true"] .platform-rail-pin-glyph { fill: currentColor; }
   .platform-rail-pin:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; opacity: 1; }
+
+  /* "2 HIDDEN", the last line of Recents (#7544): the communities you hid
+     from the sidebar (features/nav/rail-hidden.ts). A quiet line in the
+     headings' muted ink, not a row: it starts where the rows' names do not,
+     at the row's own edge, and is smaller than a name. The votes the hidden
+     ones wait on you for ride its end in the rows' own pill, so hiding never
+     mutes what needs you. */
+  .platform-rail-hidden {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 30px;
+    margin-top: 2px;
+    padding-inline: var(--wip-nav-row-pad, 8px) 8px;
+    border-radius: var(--wip-nav-row-radius, 10px);
+    color: var(--wip-nav-mut, var(--text-muted));
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.125rem;
+    text-align: start;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+  .platform-rail-hidden-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .platform-rail-hidden:hover { background: var(--wip-nav-hover, var(--lit-tint)); }
+  .platform-rail-hidden:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  /* Folded to tiles, it goes with the names and the counts. */
+  #platform-tabs.platform-tabs-folded:not(.platform-tabs-peek) .platform-rail-hidden { display: none; }
 }
 @media (min-width: 768px) and (hover: none) {
   .platform-rail-pin { opacity: .55; }

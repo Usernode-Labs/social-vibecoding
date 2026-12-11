@@ -84,6 +84,15 @@
  * Either way it is listed once: a pinned one stays in Pinned, never here.
  * One you leave or pin goes, and the gap is filled at the end.
  *
+ * ── The ones you hid (#7544) ─────────────────────────────────────────
+ *
+ * A row's right-click menu hides it from the sidebar (./rail-hidden.ts, kept
+ * on this browser). A hidden community is not among the five, so the next
+ * most recent takes its place; it has a row again only while you are in it.
+ * The section then ends with one quiet line, "2 hidden", which carries the
+ * votes the hidden ones wait on you for (hiding never mutes what needs you)
+ * and opens a menu that shows each again, at the top of the five.
+ *
  * ── Where it is, and when ─────────────────────────────────────────────
  *
  * Between the Messages tab and the Communities tab, in the reading order the
@@ -139,6 +148,7 @@ import { pressLitTab } from '../workshop/tab-ladder';
 import { navStore } from './nav-store.js';
 import { isPinned, openPinMenu, togglePin } from './pin-actions';
 import { pinnedAppsStore } from './pinned-apps-store.js';
+import { clearRestored, hiddenRows, railHiddenStore, readHidden, showCommunity } from './rail-hidden';
 import { NestSlot } from './rail-nest';
 import { recentAppsStore } from './recent-apps-store.js';
 import { noteResumeOrigin } from './resume-motion';
@@ -252,10 +262,14 @@ export function useRailCommunities(): string[] {
   const { viewer } = useStoreState(navStore);
   const { slug, list: yours } = useStoreState(communityScopeStore);
   const { apps: pins } = useStoreState(pinnedAppsStore);
+  const hidden = useStoreState(railHiddenStore);
   const live = useLiveAppSlugs();
-  // The five are the most recent of yours that are not pinned.
+  // #7544: this browser's hidden list, read once the viewer is named.
+  useEffect(() => { readHidden(viewer); }, [viewer]);
+  // The five are the most recent of yours that are not pinned and not hidden.
   const pinned = pins.map((app: { slug: string }) => app.slug);
-  const listKey = yours ? yours.filter((s) => !pinned.includes(s)).join() : null;
+  const out = hidden.viewer === viewer ? [...pinned, ...hidden.slugs] : pinned;
+  const listKey = yours ? yours.filter((s) => !out.includes(s)).join() : null;
   const list = listKey == null ? null : listKey ? listKey.split(',') : [];
   const liveKey = live.join();
   // Whose order `slugs` is: a community opened before this viewer's order
@@ -295,6 +309,21 @@ export function useRailCommunities(): string[] {
     // The kept order, the list and the running apps are read through their
     // keys: the same five are the same answer.
   }, [ready, slug, listKey, viewer, savedKey, liveKey]);
+  // ONE SHOWN AGAIN COMES IN AT THE TOP (#7544), in this visit's five and in
+  // the kept order: with five listed already it would otherwise come back to
+  // no row at all, and Show would look like it did nothing.
+  const restored = hidden.viewer === viewer ? hidden.restored : null;
+  useEffect(() => {
+    if (!ready || visit.viewer !== viewer || !restored || !list || !list.includes(restored)) return;
+    const nextVisit = noteOpened(shown, restored, list, RAIL_COMMUNITIES, live);
+    if (nextVisit) setVisit({ viewer, slugs: nextVisit });
+    const nextKept = noteOpened(saved, restored, list, RAIL_COMMUNITIES, live);
+    if (nextKept) {
+      setKept({ viewer, slugs: nextKept });
+      saveKept(viewer, nextKept);
+    }
+    clearRestored();
+  }, [ready, restored, listKey, viewer, visit.viewer]);
   return shown;
 }
 
@@ -485,7 +514,7 @@ export function RailCommunityRow({ slug, here, record = null, pin }: {
         // keeps the link's Open in new tab (./pin-actions.ts).
         {...(yours ? {
           onContextMenu: (event: MouseEvent<HTMLAnchorElement>) => {
-            openPinMenu(event, { slug, name, iconUrl: icon.icon_url, iconEmoji: icon.icon_emoji }, href);
+            openPinMenu(event, { slug, name, iconUrl: icon.icon_url, iconEmoji: icon.icon_emoji }, href, list);
           },
         } : null)}
         {...(pin ? {
@@ -584,6 +613,56 @@ export function RailCommunityRow({ slug, here, record = null, pin }: {
   );
 }
 
+/**
+ * "2 hidden", the last line of Recents (#7544): how many of your communities
+ * you hid from the sidebar, with the votes they wait on you for, so a hidden
+ * one that needs you still says so. Pressing it lists them; picking one
+ * shows it again. Drawn only when something is hidden.
+ */
+function RailHiddenLine({ pinned }: { pinned: string[] }) {
+  const t = useMessages('core');
+  const { viewer } = useStoreState(navStore);
+  const { info, list } = useStoreState(communityScopeStore);
+  const hidden = useStoreState(railHiddenStore);
+  const rows = hidden.viewer === viewer ? hiddenRows(hidden.slugs, list, pinned) : [];
+  if (!rows.length) return null;
+  const needs = (slug: string) => {
+    const c = info[slug];
+    return c && !c.unchosen ? Number(c.needs) || 0 : 0;
+  };
+  const votes = rows.reduce((sum, slug) => sum + needs(slug), 0);
+  return (
+    <button
+      type="button"
+      className="platform-rail-hidden"
+      title={t('core:rail.hidden.title')}
+      aria-haspopup="menu"
+      {...(votes > 0 ? { 'data-votes': '' } : null)}
+      onClick={(event) => {
+        const kit = (window as unknown as { PlatformUI?: { menu?: (opts: unknown) => unknown } }).PlatformUI;
+        kit?.menu?.({
+          anchorEl: event.currentTarget,
+          title: t('core:rail.hidden.title'),
+          items: rows.map((slug) => {
+            const name = info[slug]?.name || slug;
+            const owed = needs(slug);
+            return {
+              label: owed > 0
+                ? t('core:rail.hidden.showNamedVotes', { name, count: owed })
+                : t('core:rail.hidden.showNamed', { name }),
+              handler: () => { showCommunity(slug, navStore.get().viewer); },
+            };
+          }),
+        });
+      }}
+    >
+      <span className="platform-rail-hidden-label">{t('core:rail.hidden.count', { count: rows.length })}</span>
+      {votes > 0 ? <span className="sr-only">{t('core:tabs.votesWaiting', { count: votes })}</span> : null}
+      {votes > 0 ? <span className="platform-rail-votes" aria-hidden="true">{capCount(votes)}</span> : null}
+    </button>
+  );
+}
+
 export function RailCommunities({ shown }: { shown: string[] }) {
   const t = useMessages('core');
   const here = useRailHere();
@@ -633,6 +712,7 @@ export function RailCommunities({ shown }: { shown: string[] }) {
         </a>
       </div>
       {rows.map((slug) => <RailCommunityRow key={slug} slug={slug} here={here} />)}
+      {here.sidebarRows ? <RailHiddenLine pinned={pinned} /> : null}
     </div>
   );
 }

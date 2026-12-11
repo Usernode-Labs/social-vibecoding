@@ -15,6 +15,7 @@ import type { MouseEvent } from 'react';
 import { t } from '../../lib/i18n/runtime';
 import { navStore } from './nav-store.js';
 import { movePin, pinApp, pinMoves, pinnedAppsStore, unpinApp } from './pinned-apps-store.js';
+import { hideCommunity, isHidden, showCommunity } from './rail-hidden';
 
 /** What a pin draws before anything has loaded: the community's project's name and face. */
 export interface PinTarget {
@@ -51,15 +52,24 @@ export function togglePin(target: PinTarget): void {
     iconEmoji: target.iconEmoji ?? null,
   }, viewer);
   if (!pinned) ui()?.toast?.(t('core:rail.pin.fullToast'));
+  // Never both: a pin shows a community you had hidden (#7544).
+  else showCommunity(target.slug, viewer, false);
 }
 
 /**
  * The right-click menu of a community's row: Pin or Unpin, Move up and Move
- * down on a pinned row (#7544; neither past the ends of the list), and Open
- * in new tab, which the browser's own menu offered for the link this
- * replaces.
+ * down on a pinned row (#7544; neither past the ends of the list), Hide
+ * from sidebar on one that is not pinned (Show in sidebar on a hidden one
+ * you are visiting; ./rail-hidden.ts), and Open in new tab, which the
+ * browser's own menu offered for the link this replaces. `yours` is every
+ * community you are in, which hiding prunes its list by.
  */
-export function openPinMenu(event: MouseEvent<HTMLElement>, target: PinTarget, href: string): void {
+export function openPinMenu(
+  event: MouseEvent<HTMLElement>,
+  target: PinTarget,
+  href: string,
+  yours: readonly string[] | null = null,
+): void {
   const kit = ui();
   if (!kit?.menu) return;
   event.preventDefault();
@@ -81,6 +91,13 @@ export function openPinMenu(event: MouseEvent<HTMLElement>, target: PinTarget, h
         label: t('core:rail.pin.moveDown'),
         handler: () => { movePin(target.slug, 'down', viewer()); },
       }] : []),
+      ...(isPinned(target.slug) ? [] : [isHidden(target.slug) ? {
+        label: t('core:rail.hidden.show'),
+        handler: () => { showCommunity(target.slug, viewer()); },
+      } : {
+        label: t('core:rail.hidden.hide'),
+        handler: () => { hideCommunity(target.slug, viewer(), yours); },
+      }]),
       {
         label: t('core:rail.pin.newTab'),
         handler: () => { window.open(href, '_blank', 'noopener'); },

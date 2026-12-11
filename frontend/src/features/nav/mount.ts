@@ -20,6 +20,7 @@ import { SIDEBAR_ROWS_QUERY } from './sidebar-rows';
 import {
   forgetPin, loadPins, patchPinnedApps, pinApp, pinDropStore, pinStatus, pinnedAppsStore, readPinnedApps,
 } from './pinned-apps-store.js';
+import { showCommunity } from './rail-hidden';
 import {
   forgetRecentApp, patchRecentApps, readRecentApps, recentAppsStore, rememberRecentApp,
 } from './recent-apps-store.js';
@@ -309,7 +310,11 @@ if (typeof window !== 'undefined') {
      * or a full list, is refused).
      */
     pinApp(app: { slug?: string; name?: string; iconUrl?: string | null; iconEmoji?: string | null }) {
-      return pinApp(app, navStore.get().viewer);
+      const viewer = navStore.get().viewer;
+      const pinned = pinApp(app, viewer);
+      // Never both pinned and hidden (#7544), as the row's own pin does.
+      if (pinned && app.slug) showCommunity(app.slug, viewer, false);
+      return pinned;
     },
     /**
      * The sidebar's drag state while a My apps tile is in the air (#5323):

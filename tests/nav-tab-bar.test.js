@@ -1276,7 +1276,7 @@ test('#5323: the drop row renders only while a drag is up', () => {
 test('#5323: a pinned row carries the Unpin menu and the drag-out path', () => {
   const src = read(PINNED);
   const row = read(RAIL);
-  assert.match(row, /\{\.\.\.\(yours \? \{\s*onContextMenu: \(event: MouseEvent<HTMLAnchorElement>\) => \{\s*openPinMenu\(event, \{ slug, name, iconUrl: icon\.icon_url, iconEmoji: icon\.icon_emoji \}, href\);/,
+  assert.match(row, /\{\.\.\.\(yours \? \{\s*onContextMenu: \(event: MouseEvent<HTMLAnchorElement>\) => \{\s*openPinMenu\(event, \{ slug, name, iconUrl: icon\.icon_url, iconEmoji: icon\.icon_emoji \}, href, list\);/,
     'the menu opens on the row itself, a pinned one among them');
   const actions = read('frontend/src/features/nav/pin-actions.ts');
   assert.match(actions, /kit\.menu\(\{/, 'the kit presents it, as a My apps tile\'s menu is presented');

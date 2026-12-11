@@ -142,9 +142,9 @@ test('the source: the part holds App, then the places; the five leave the pins o
   assert.match(src, /<NestSlot open=\{part\} className="platform-rail-nest" rows="\.platform-rail-app, \.dev-ws-place, \.dev-ws-places-head">\s*\{app \? \(/);
   assert.match(src, /\(window as unknown as \{ App\?: \{ openAppTab\?: \(slug: string, tab: string\) => void \} \}\)\.App\?\.openAppTab\?\.\(slug, 'app'\);/,
     'App opens through the router, which switches to a kept app');
-  // The five are the most recent of yours that are not pinned, and opening
-  // one keeps a running app's community in.
-  assert.match(src, /const listKey = yours \? yours\.filter\(\(s\) => !pinned\.includes\(s\)\)\.join\(\) : null;/);
+  // The five are the most recent of yours that are not pinned (nor hidden,
+  // #7544), and opening one keeps a running app's community in.
+  assert.match(src, /const listKey = yours \? yours\.filter\(\(s\) => !out\.includes\(s\)\)\.join\(\) : null;/);
   assert.match(src, /const next = noteOpened\(saved, slug, list, RAIL_COMMUNITIES, live\);/);
   // #21: the visit draws the five it read first; what you open is kept for
   // the next load.

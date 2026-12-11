@@ -155,6 +155,38 @@
     "text": "Unpin",
     "description": "The first item in the right-click menu of a community pinned to the desktop sidebar, and the caption on its tile while it is dragged out of the sidebar: it takes the community off the pinned list."
   },
+  "rail.hidden.hide": {
+    "text": "Hide from sidebar",
+    "description": "Item in the right-click menu of a community's row in the desktop sidebar's Recents, on a row that is not pinned: takes the row out of the sidebar on this browser. The person stays a member and the community stays on the Communities page."
+  },
+  "rail.hidden.show": {
+    "text": "Show in sidebar",
+    "description": "The same menu item on a community the person hid from the desktop sidebar, while they are visiting it: lets it have a row in the sidebar's Recents again."
+  },
+  "rail.hidden.count_one": {
+    "text": "{{count}} hidden",
+    "description": "Quiet last line of the desktop sidebar's Recents: how many of the person's communities they hid from the sidebar (here 1). Pressing it lists them so each can be shown again."
+  },
+  "rail.hidden.count_other": {
+    "text": "{{count}} hidden",
+    "description": "Quiet last line of the desktop sidebar's Recents: how many of the person's communities they hid from the sidebar. Pressing it lists them so each can be shown again."
+  },
+  "rail.hidden.title": {
+    "text": "Hidden from sidebar",
+    "description": "Title of the menu the \"2 hidden\" line of the desktop sidebar opens, and that line's tooltip: the communities the person hid from the sidebar."
+  },
+  "rail.hidden.showNamed": {
+    "text": "Show {{name}}",
+    "description": "Item in the Hidden from sidebar menu: brings that community's row back to the desktop sidebar. {{name}} is the community's name."
+  },
+  "rail.hidden.showNamedVotes_one": {
+    "text": "Show {{name}}, {{count}} vote waiting on you",
+    "description": "The same item when that hidden community has a change waiting for this person's vote (here 1). {{name}} is the community's name."
+  },
+  "rail.hidden.showNamedVotes_other": {
+    "text": "Show {{name}}, {{count}} votes waiting on you",
+    "description": "The same item when that hidden community has changes waiting for this person's vote. {{name}} is the community's name; {{count}} is how many."
+  },
   "parked.resume": {
     "text": "Resume",
     "description": "Label on the strip for an app the person left running: pressing the strip returns to that app as it was left."

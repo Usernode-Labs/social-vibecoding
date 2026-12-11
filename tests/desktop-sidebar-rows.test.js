@@ -52,6 +52,89 @@ test('which five: this device\'s order, then the most recently active of yours',
   assert.equal(noteOpened(['a', 'b'], null, list), null);
 });
 
+// #7544: hiding a community's row. A choice about this sidebar, kept on this
+// browser per viewer (frontend/src/features/nav/rail-hidden.ts): the hidden
+// one gives its place among the five to the next, one shown again comes back
+// first, a pin shows it, and Recents ends with a line that says how many are
+// hidden and carries the votes they wait on you for.
+test('#7544: a hidden community leaves the five, and the "N hidden" line brings it back', () => {
+  const HIDDEN = 'frontend/src/features/nav/rail-hidden.ts';
+  const store = new Map();
+  const before = global.window;
+  global.window = { localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => { store.set(k, String(v)); } } };
+  try {
+    const {
+      hiddenRows, withHidden, hideCommunity, showCommunity, readHidden, isHidden, clearRestored, railHiddenStore,
+    } = loadTsx(HIDDEN, { cache: false });
+    const yours = ['a', 'b', 'c'];
+    // The line counts the hidden ones that are still yours and not pinned.
+    assert.deepEqual(hiddenRows(['c', 'gone', 'a', 'c'], yours, ['a']), ['c']);
+    assert.deepEqual(hiddenRows(['a'], null), [], 'nothing before the list of yours is read');
+    // Hiding forgets the ones you left, as leaving forgets a pin.
+    assert.deepEqual(withHidden(['gone', 'a'], 'b', yours), ['a', 'b']);
+    assert.deepEqual(withHidden(['a', 'b'], 'a'), ['b', 'a'], 'listed once');
+
+    // Nobody signed in: nothing is kept.
+    hideCommunity('a', null, yours);
+    assert.equal(isHidden('a'), false);
+    assert.equal(store.size, 0);
+
+    readHidden('jo');
+    hideCommunity('b', 'jo', yours);
+    assert.equal(isHidden('b'), true);
+    assert.deepEqual(JSON.parse(store.get('platformRailHidden:v1')), { viewer: 'jo', slugs: ['b'] });
+    // The next person on this browser is not shown jo's list.
+    readHidden('sam');
+    assert.deepEqual(railHiddenStore.get().slugs, []);
+    readHidden('jo');
+    assert.deepEqual(railHiddenStore.get().slugs, ['b']);
+    // Shown again: off the list, and named for Recents to put first.
+    showCommunity('b', 'jo');
+    assert.deepEqual(railHiddenStore.get(), { viewer: 'jo', slugs: [], restored: 'b' });
+    clearRestored();
+    assert.equal(railHiddenStore.get().restored, null);
+    // A pin has its own place: it shows the community without asking for the top of the five.
+    hideCommunity('c', 'jo', yours);
+    showCommunity('c', 'jo', false);
+    assert.deepEqual(railHiddenStore.get(), { viewer: 'jo', slugs: [], restored: null });
+  } finally {
+    global.window = before;
+  }
+
+  const rail = read(RAIL);
+  // The five skip the hidden ones exactly as they skip the pinned ones.
+  assert.match(rail, /const out = hidden\.viewer === viewer \? \[\.\.\.pinned, \.\.\.hidden\.slugs\] : pinned;\n\s*const listKey = yours \? yours\.filter\(\(s\) => !out\.includes\(s\)\)\.join\(\) : null;/);
+  // Storage is read in an effect, never a render (the prerender shows no line).
+  assert.match(rail, /useEffect\(\(\) => \{ readHidden\(viewer\); \}, \[viewer\]\);/);
+  // One shown again is put first in this visit's five and in the kept order, once.
+  assert.match(rail, /const nextVisit = noteOpened\(shown, restored, list, RAIL_COMMUNITIES, live\);/);
+  assert.match(rail, /const nextKept = noteOpened\(saved, restored, list, RAIL_COMMUNITIES, live\);/);
+  assert.match(rail, /clearRestored\(\);\n\s*\}, \[ready, restored, listKey, viewer, visit\.viewer\]\);/);
+  // The line: only where the sidebar of rows is drawn, only when something is
+  // hidden, with the hidden ones' votes in the rows' own pill and in words.
+  assert.match(rail, /\{here\.sidebarRows \? <RailHiddenLine pinned=\{pinned\} \/> : null\}/);
+  assert.match(rail, /if \(!rows\.length\) return null;/);
+  assert.match(rail, /const votes = rows\.reduce\(\(sum, slug\) => sum \+ needs\(slug\), 0\);/);
+  assert.match(rail, /\{votes > 0 \? <span className="sr-only">\{t\('core:tabs\.votesWaiting', \{ count: votes \}\)\}<\/span> : null\}\s*\{votes > 0 \? <span className="platform-rail-votes" aria-hidden="true">\{capCount\(votes\)\}<\/span> : null\}/);
+  assert.match(rail, /handler: \(\) => \{ showCommunity\(slug, navStore\.get\(\)\.viewer\); \},/);
+
+  // The row's menu: Hide on a row that is not pinned, Show on a hidden one you are visiting; a pin shows it.
+  const actions = read('frontend/src/features/nav/pin-actions.ts');
+  assert.match(actions, /\.\.\.\(isPinned\(target\.slug\) \? \[\] : \[isHidden\(target\.slug\) \? \{\s*label: t\('core:rail\.hidden\.show'\),\s*handler: \(\) => \{ showCommunity\(target\.slug, viewer\(\)\); \},\s*\} : \{\s*label: t\('core:rail\.hidden\.hide'\),\s*handler: \(\) => \{ hideCommunity\(target\.slug, viewer\(\), yours\); \},\s*\}\]\)/);
+  assert.match(actions, /else showCommunity\(target\.slug, viewer, false\);/);
+
+  assert.equal(message('core:rail.hidden.hide'), 'Hide from sidebar');
+  assert.equal(message('core:rail.hidden.show'), 'Show in sidebar');
+  assert.equal(message('core:rail.hidden.count_other'), '{{count}} hidden');
+  assert.equal(message('core:rail.hidden.title'), 'Hidden from sidebar');
+  assert.equal(message('core:rail.hidden.showNamed'), 'Show {{name}}');
+
+  // Folded, the line goes with the names; open, it is a quiet line in rem.
+  const css = read('public/css/app.css');
+  assert.match(css, /#platform-tabs\.platform-tabs-folded:not\(\.platform-tabs-peek\) \.platform-rail-hidden \{ display: none; \}/);
+  assert.match(css, /\.platform-rail-hidden \{[^}]*color: var\(--wip-nav-mut, var\(--text-muted\)\);\s*font-size: 0\.8125rem;/);
+});
+
 // 10 Dec 2026: the sidebar's middle (the pinned and the recent communities)
 // scrolls, and its ends do not (frontend/src/features/nav/rail-scroll.tsx;
 // the layout itself in tests/desktop-sidebar-short-height-browser.test.js).
