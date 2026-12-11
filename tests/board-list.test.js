@@ -753,12 +753,12 @@ test('the line beside the list snaps the list away as the bot tab\'s does, under
   assert.match(tab, /if \(snapsAway\(raw - b\.max\)\) \{/, 'and to go');
 
   const divider = read('frontend/src/features/dev-board/workshop/side-divider.tsx');
-  assert.match(divider, /if \(snapsAway\(LIST_MIN - raw\)\) \{\s+flushSync\(\(\) => \{ setWsListClosed\(true\); \}\);/,
-    'past the list\'s 360px floor by the snap distance, the list goes');
+  assert.match(divider, /if \(snapsAway\(\(compactNow\(\) \? COMPACT_MIN : LIST_MIN\) - raw\)\) \{\s+flushSync\(\(\) => \{ setWsListClosed\(true\); \}\);/,
+    'past the list\'s floor (360px, 260px in a compact card) by the snap distance, the list goes');
   assert.match(divider, /if \(!snapsBack\(\(e\.clientX - \(d\.collapseX \?\? d\.startX\)\) \* sign\)\) return;\s+flushSync\(\(\) => \{ setWsListClosed\(false\); \}\);/,
     'dragged back out by it, the list returns and the drag carries on');
   assert.match(divider, /if \(d\.moved && !d\.collapsed\) keepListWidth\(\);/, 'a drag that put the list away chose no width');
-  assert.match(divider, /if \(e\.key === narrow && now <= LIST_MIN \+ 1\) \{\s+e\.preventDefault\(\);\s+setWsListClosed\(true\);/,
+  assert.match(divider, /const min = compactNow\(\) \? COMPACT_MIN : LIST_MIN;\s+if \(e\.key === narrow && now <= min \+ 1\) \{\s+e\.preventDefault\(\);\s+setWsListClosed\(true\);/,
     'one more arrow press at the floor puts it away, as on the tab');
   assert.match(divider, /if \(wsListHidden\(\)\) \{\s+if \(e\.key === widen\) \{\s+e\.preventDefault\(\);\s+(?:\/\/[^\n]*\n\s+)?restoreWsList\(\);/,
     'the arrow back brings it back (closing a preview it stepped aside for, tests/workshop-preview-column.test.js)');
