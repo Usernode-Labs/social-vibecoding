@@ -107,6 +107,10 @@ function router({ catalog = [WHITEBOARD, NOTES], appsLoaded = true, storage = ne
   };
   const appView = {
     appData: null,
+    // 11 Dec 2026: the row an item's address leaves for the Workshop
+    // (App._leaveTopicForWorkshop), recorded here.
+    left: [],
+    _leaveRowForWorkshop(slug, ref) { this.left.push([slug, JSON.parse(JSON.stringify(ref))]); return true; },
     close() { this.appData = null; },
     launchRecordFor: (slug) => catalog.find((r) => r.slug === slug) || null,
     open(slug) {
@@ -120,15 +124,24 @@ function router({ catalog = [WHITEBOARD, NOTES], appsLoaded = true, storage = ne
     get: (t, k) => (k in t ? t[k] : noop),
   });
   const settle = () => new Promise((r) => setTimeout(r, 0));
-  return { App: context.App, context, storage, errors, settle };
+  return { App: context.App, context, storage, errors, settle, left: appView.left };
 }
 
-// Into an app's Workshop from the selector, and onto a card.
+// Into an app's Workshop from the selector, and onto a card. 11 Dec 2026: a
+// card has no page of its own; its address is the project's Workshop with
+// the card open beside the list. The router lands on the Workshop and
+// leaves the card for its panel, which then writes the card's address over
+// the entry and notes it as the view (AppView._followPanelAddress), as here.
+const CARD_PATH = '/app/whiteboard-ab12cd/dev/proposals/7';
 async function onCard(r) {
   r.App.navigateToWorkshop();
   await r.App.navigateToApp(WHITEBOARD.slug, 'dev', null, null);
   await r.App.switchTab('dev', CARD, 'topic');
-  assert.equal(r.context.location.pathname, '/app/whiteboard-ab12cd/dev/proposals/7');
+  assert.equal(r.context.location.pathname, '/app/whiteboard-ab12cd/workshop', 'the Workshop, not a page of the card\'s own');
+  assert.equal(r.App.currentSubTab, 'forum');
+  assert.deepEqual(r.left.at(-1), [WHITEBOARD.slug, { kind: 'proposal', id: 7, pr: null }], 'the card left for the panel');
+  r.context.history.replaceState(null, '', CARD_PATH);
+  r.App._noteWorkshopView(CARD_PATH);
 }
 
 test('coming back to the Workshop tab returns to the card you left', async () => {
@@ -140,8 +153,8 @@ test('coming back to the Workshop tab returns to the card you left', async () =>
   await r.settle();
   assert.equal(r.App.currentApp, WHITEBOARD.slug);
   assert.equal(r.App.currentTab, 'dev');
-  assert.equal(r.App.currentSubTab, 'topic', 'the card, not the app\'s board');
-  assert.equal(r.context.location.pathname, '/app/whiteboard-ab12cd/dev/proposals/7');
+  assert.equal(r.App.currentSubTab, 'forum', 'the Workshop…');
+  assert.deepEqual(r.left.at(-1), [WHITEBOARD.slug, { kind: 'proposal', id: 7, pr: null }], '…with the card open again, not the app\'s board alone');
   assert.deepEqual(r.errors, []);
 });
 
@@ -214,7 +227,8 @@ test('the view is persisted, so it survives a reload', async () => {
   again.App.navigateHome();
   assert.equal(again.App.resumeWorkshopView(), true);
   await again.settle();
-  assert.equal(again.App.currentSubTab, 'topic');
+  assert.equal(again.App.currentSubTab, 'forum', 'the Workshop, with the card left for it again');
+  assert.deepEqual(again.left.at(-1), [WHITEBOARD.slug, { kind: 'proposal', id: 7, pr: null }]);
 });
 
 test('an app that is gone falls back to the selector, quietly', async () => {
@@ -227,20 +241,21 @@ test('an app that is gone falls back to the selector, quietly', async () => {
   assert.deepEqual(r.errors, []);
 });
 
-test('a card that is gone falls back to Home, quietly (One Home, #6361)', async () => {
+test('a card that is gone leaves its Workshop on screen, quietly (11 Dec 2026)', async () => {
   const r = router();
   await onCard(r);
   r.App.navigateToMessages();
   r.App.resumeWorkshopView();
   await r.settle();
-  // What the topic view does when the card does not resolve. It fell back to
-  // the Communities screen's list; that list is Home's now.
-  assert.equal(r.App._abandonWorkshopResume(), true);
-  assert.equal(r.App.currentApp, null);
-  assert.equal(r.App._inWorkshop, false, 'not on Needs you');
-  assert.equal(r.context.location.hash, '');
-  assert.equal(r.storage.has(KEY), false);
+  // A card is opened in its Workshop's panel now, never on the topic view's
+  // page, so a card that does not resolve leaves the Workshop it was left
+  // for on screen, its list as it is: nothing to fall back from.
+  assert.equal(r.App.currentApp, WHITEBOARD.slug);
+  assert.equal(r.App.currentSubTab, 'forum');
+  assert.equal(r.App._abandonWorkshopResume(), false, 'the resume landed on the Workshop');
   assert.deepEqual(r.errors, []);
+  // The column's own document still draws the topic view, and gives up there
+  // the same quiet way (One Home, #6361).
   const view = read('public/js/app-view.js');
   const miss = view.slice(view.indexOf('if (!ok || !AppView._findTopicItem()) {'));
   assert.match(miss.slice(0, miss.indexOf('App.switchTab(\'dev\');')),

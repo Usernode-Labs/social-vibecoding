@@ -14,7 +14,19 @@
  *   #workshop/m/<id>                a message, whichever thread it is in
  *   #workshop/request/<slug>/<n>    a request of a project, in the column
  *   #workshop/change/<slug>/<n>     a change, by its pull request's number
+ *   …with /<id> after the number    that change's own session (#6718)
  *   #workshop/decision/<slug>/<n>   a group decision of a project
+ *   #workshop/proposal/<slug>/<id>  a change by its session, before it has a number
+ *   #workshop/shared/<slug>/<id>    a shared session's page
+ *
+ * THE ITEM'S OWN PAGE IS RETIRED (11 Dec 2026). An item opened from this
+ * page's lists stays here, in its column, beside the list where there is
+ * room and over it where there is not, a phone included. The item's own
+ * address (`app/<slug>/dev/issues/<n>`, …) opens its project's Workshop
+ * with it beside that project's list instead (public/js/app.js
+ * `_leaveTopicForWorkshop`): the two views of threads. Only the column's own
+ * document (`?panel=1`) draws the item at that address by itself, because
+ * it is the page the column frames.
  *
  * THE PAGE WAS AT `#homeroom-bot` UNTIL 11 DEC 2026 (`#ai` before that).
  * Every address under either keeps its shape under `#workshop`, and the
@@ -159,14 +171,26 @@ export function botOldChatAt(hash: string | null | undefined): BotOldChat | null
 
 // ── A request, a change or a decision, in the column ────────────────────
 
-/** What the column can hold beside the list besides a thread. */
-export type BotItemKind = 'request' | 'change' | 'decision';
+/**
+ * What the column can hold beside the list besides a thread. A change is
+ * named by its pull request's number; one with no number yet (or an address
+ * that named its session) by its session, as `proposal`; a shared session's
+ * page as `shared`.
+ */
+export type BotItemKind = 'request' | 'change' | 'decision' | 'proposal' | 'shared';
+
+const ITEM_KINDS: readonly string[] = ['request', 'change', 'decision', 'proposal', 'shared'];
 
 /** An item opened in the column, named by its project and its number. */
 export interface BotItem {
   kind: BotItemKind;
   slug: string;
   number: number;
+  /**
+   * A change's own session id after its number (#6718: it wins over the
+   * number, which a request can share), when the address had it.
+   */
+  session?: number;
 }
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,254}$/;
@@ -174,12 +198,13 @@ const SLUG = /^[a-z0-9][a-z0-9-]{0,254}$/;
 /** A clean item, or null for anything that could not be one. */
 function cleanItem(item: Partial<BotItem> | null | undefined): BotItem | null {
   const kind = item?.kind;
-  if (kind !== 'request' && kind !== 'change' && kind !== 'decision') return null;
+  if (!kind || !ITEM_KINDS.includes(kind)) return null;
   const slug = typeof item?.slug === 'string' ? item.slug : '';
   if (!SLUG.test(slug)) return null;
   const number = item?.number;
   if (!valid(number)) return null;
-  return { kind, slug, number };
+  const session = kind === 'change' && valid(item?.session) ? item!.session as number : null;
+  return session ? { kind, slug, number, session } : { kind, slug, number };
 }
 
 /**
@@ -188,18 +213,35 @@ function cleanItem(item: Partial<BotItem> | null | undefined): BotItem | null {
  */
 export function botItemAddress(item: Partial<BotItem> | null | undefined): string {
   const clean = cleanItem(item);
-  return clean ? `${BOT_TAB}/${clean.kind}/${clean.slug}/${clean.number}` : BOT_TAB;
+  if (!clean) return BOT_TAB;
+  const base = `${BOT_TAB}/${clean.kind}/${clean.slug}/${clean.number}`;
+  return clean.session ? `${base}/${clean.session}` : base;
 }
 
 /**
  * Pure: the item a `#workshop/<kind>/<slug>/<n>` address names (its old
  * `#homeroom-bot/…` and `#ai/…` spellings too), or null for anything else.
+ * A change's number may be followed by its session id; any item's address
+ * by the detail open beside it (`/plan/…`, `/shots/…`, `/design`).
  */
 export function botItemAt(hash: string | null | undefined): BotItem | null {
-  const match = /^(?:workshop|homeroom-bot|ai)\/(request|change|decision)\/([a-z0-9][a-z0-9-]{0,254})\/(\d{1,10})(?:\/(?:plan|shots|design)(?:\/\d{1,10}){0,2})?\/?$/
+  const match = /^(?:workshop|homeroom-bot|ai)\/(request|change|decision|proposal|shared)\/([a-z0-9][a-z0-9-]{0,254})\/(\d{1,10})(?:\/(\d{1,10}))?(?:\/(?:plan|shots|design)(?:\/\d{1,10}){0,2})?\/?$/
     .exec(String(hash || '').replace(/^#/, '').split('?')[0]);
   if (!match) return null;
-  return cleanItem({ kind: match[1] as BotItemKind, slug: match[2], number: Number(match[3]) });
+  if (match[4] && match[1] !== 'change') return null;
+  return cleanItem({
+    kind: match[1] as BotItemKind,
+    slug: match[2],
+    number: Number(match[3]),
+    ...(match[4] ? { session: Number(match[4]) } : {}),
+  });
+}
+
+/** Pure: the address's own query (`?fix=<id>`, `?project=…`), or '' for none. */
+export function botItemQuery(hash: string | null | undefined): string {
+  const raw = String(hash || '');
+  const at = raw.indexOf('?');
+  return at === -1 ? '' : raw.slice(at);
 }
 
 // ── The detail beside the column (#6230) ────────────────────────────────
@@ -242,21 +284,31 @@ export function botDetailAt(hash: string | null | undefined): BotDetail | null {
 export function botItemRoute(item: Partial<BotItem> | null | undefined): string | null {
   const clean = cleanItem(item);
   if (!clean) return null;
-  const seg = clean.kind === 'request' ? 'issues' : clean.kind === 'change' ? 'changes' : 'governance';
-  return `app/${clean.slug}/dev/${seg}/${clean.number}`;
+  const seg = ROUTE_SEGMENT[clean.kind];
+  const tail = clean.session ? `/${clean.session}` : '';
+  return `app/${clean.slug}/dev/${seg}/${clean.number}${tail}`;
 }
 
+/** Each kind's segment in a page route, and back. */
+const ROUTE_SEGMENT: Record<BotItemKind, string> = {
+  request: 'issues', change: 'changes', decision: 'governance', proposal: 'proposals', shared: 'shared',
+};
+const ROUTE_KIND: Record<string, BotItemKind> = {
+  issues: 'request', changes: 'change', governance: 'decision', proposals: 'proposal', sessions: 'proposal', shared: 'shared',
+};
+
 /**
- * Pure: the item a panel route names, or null for any other page: a
- * proposal, session or shared address is a change's page under another kind
- * of address, and keeps the plain tab's address.
+ * Pure: the item a panel route names, or null for any other page. A change
+ * by its number keeps its session id when the route has one; a change by its
+ * session (`dev/proposals/<id>`, its old `dev/sessions/<id>`) is a
+ * `proposal`, and a shared session's page a `shared`.
  */
 export function botItemFromRoute(route: string | null | undefined): BotItem | null {
-  const match = /^app\/([a-z0-9][a-z0-9-]{0,254})\/dev\/(issues|changes|governance)\/(\d{1,10})(?:\/\d{1,10})?\/?$/
+  const match = /^app\/([a-z0-9][a-z0-9-]{0,254})\/dev\/(issues|changes|governance|proposals|sessions|shared)\/(\d{1,10})(?:\/(\d{1,10}))?\/?$/
     .exec(String(route || '').split('?')[0].replace(/^\/+/, ''));
   if (!match) return null;
-  const kind: BotItemKind = match[2] === 'issues' ? 'request' : match[2] === 'changes' ? 'change' : 'decision';
-  return cleanItem({ kind, slug: match[1], number: Number(match[3]) });
+  const kind = ROUTE_KIND[match[2]];
+  return cleanItem({ kind, slug: match[1], number: Number(match[3]), ...(match[4] ? { session: Number(match[4]) } : {}) });
 }
 
 /**
@@ -359,7 +411,7 @@ export function isBotChatRoute(route: string | null | undefined, botId: number |
 
 // ── Where the router asked the tab to go ────────────────────────────────
 
-let asked: { at: BotAt | null; item: BotItem | null; close?: boolean; fresh?: BotNew; seq: number } | null = null;
+let asked: { at: BotAt | null; item: BotItem | null; query?: string; close?: boolean; fresh?: BotNew; seq: number } | null = null;
 let seq = 0;
 const listeners = new Set<() => void>();
 
@@ -405,12 +457,16 @@ export function askBotClose(): void {
   listeners.forEach((fn) => fn());
 }
 
-/** The router's half, for an item opened in the column (the page takes it once). */
-export function askBotItem(item: Partial<BotItem> | null | undefined): void {
+/**
+ * The router's half, for an item opened in the column (the page takes it
+ * once). `query` is the address's own (`?fix=<id>`), which the page in the
+ * column reads as its own address does.
+ */
+export function askBotItem(item: Partial<BotItem> | null | undefined, query = ''): void {
   const clean = cleanItem(item);
   if (!clean) return;
   seq += 1;
-  asked = { at: null, item: clean, seq };
+  asked = { at: null, item: clean, ...(query ? { query } : {}), seq };
   listeners.forEach((fn) => fn());
 }
 
@@ -422,7 +478,7 @@ export function askBotNew(fresh: Partial<BotNew> | null | undefined): void {
 }
 
 /** What the router last asked, with its count, so a page takes each ask once. */
-export function useBotTabAsk(): { at: BotAt | null; item: BotItem | null; close?: boolean; fresh?: BotNew; seq: number } | null {
+export function useBotTabAsk(): { at: BotAt | null; item: BotItem | null; query?: string; close?: boolean; fresh?: BotNew; seq: number } | null {
   return useSyncExternalStore(
     (fn) => { listeners.add(fn); return () => { listeners.delete(fn); }; },
     () => asked,
@@ -453,5 +509,5 @@ export function goBotAddress(address: string): void {
 
 if (typeof window !== 'undefined') {
   const host = ((window as any).UsernodeReact ||= {});
-  host.ai = { ...(host.ai || {}), openAt: askBotTab, openItem: (hash: string) => { const item = botItemAt(hash); if (item) askBotItem(item); }, closeColumn: askBotClose, openNew: (hash: string) => { const fresh = botNewAt(hash); if (fresh) askBotNew(fresh); }, botTabFromMessages: (href: string) => botTabFromMessages(href, botConversation) };
+  host.ai = { ...(host.ai || {}), openAt: askBotTab, openItem: (hash: string) => { const item = botItemAt(hash); if (item) askBotItem(item, botItemQuery(hash)); }, closeColumn: askBotClose, openNew: (hash: string) => { const fresh = botNewAt(hash); if (fresh) askBotNew(fresh); }, botTabFromMessages: (href: string) => botTabFromMessages(href, botConversation) };
 }

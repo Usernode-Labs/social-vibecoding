@@ -4598,6 +4598,9 @@ const App = {
       App._previousRoute = App._currentRoute;
       App._currentRoute = arriving;
     }
+    // A route that is not a project's takes the boot step's cover off the
+    // page it no longer leads to (_bootItemOver).
+    if (!/^#?app\//.test(arriving) && !/^\/app\//.test(String(location.pathname || ''))) App._dropBootItemOver?.();
     // #3620: an entry a project page's tab press pushed names that tab (see
     // AppView._pushWorkshopTab). Remembered BEFORE the router runs, so a page
     // it mounts opens on it, and shown to a page already up after it. Shown,
@@ -4621,14 +4624,35 @@ const App = {
   // beside it wins, as it does beside an app path. Returns the fragment the
   // address should say instead, or null when it says it already. `#workshop`
   // named the Communities page before; that page is `#communities` only now.
+  //
+  // ONE PROJECT PICKED IS THAT PROJECT'S WORKSHOP (11 Dec 2026). All workshop
+  // threads narrowed to one project (`#workshop?project=<slug>`) is the
+  // project's own Workshop now, the same list with its Yours only on
+  // (`_projectWorkshopFor`), so that address says the project's page.
   _workshopAddressFor(hash, pathname) {
     const raw = String(hash || '').replace(/^#/, '');
     const old = /^(?:homeroom-bot|ai)(?=$|[/?])/.exec(raw);
-    if (old) return `#workshop${raw.slice(old[0].length)}`;
+    const said = old ? `workshop${raw.slice(old[0].length)}` : raw;
+    const project = App._projectWorkshopFor(said);
+    if (project) return project;
+    if (old) return `#${said}`;
     const onPath = /^\/workshop(\/.*)?$/.exec(String(pathname || ''));
     if (!onPath) return null;
     if (raw) return `#${raw}`;
     return `#workshop${String(onPath[1] || '').replace(/\/+$/, '')}`;
+  },
+
+  // `#app/<slug>/workshop` for All workshop threads' bare page narrowed to
+  // exactly one project, else null. A page under it (History, Waiting on
+  // you, a week) or more than one project keeps its filter.
+  _projectWorkshopFor(route) {
+    const m = /^workshop\?(.*)$/.exec(String(route || ''));
+    if (!m) return null;
+    let params;
+    try { params = new URLSearchParams(m[1]); } catch (_) { return null; }
+    const projects = params.getAll('project').join(',').split(',').map((p) => p.trim()).filter(Boolean);
+    if (projects.length !== 1 || !/^[a-z0-9][a-z0-9-]{0,254}$/.test(projects[0])) return null;
+    return `#app/${projects[0]}/workshop`;
   },
 
   // Swap an old address of All workshop threads for its `#workshop` twin, in
@@ -4643,6 +4667,58 @@ const App = {
     try { next = App._workshopAddressFor(location.hash, location.pathname); } catch (_) { return false; }
     if (!next) return false;
     try { history.replaceState(history.state ?? null, '', App._rootUrl(next)); } catch (_) { return false; }
+    // One project picked: its Workshop lands on Yours only, the threads that
+    // address listed (AppView._loadKanbanFilters takes the seed once).
+    if (next.startsWith('#app/') && typeof AppView !== 'undefined') AppView._kanbanYoursUrlSeed = true;
+    return true;
+  },
+
+  // Is this document the side panel's own, the page the column beside All
+  // workshop threads' list frames? Its address carries `panel=1`
+  // (features/side-panel/routes.ts frameUrl), and a framed one is marked
+  // before anything paints (App.embeddedPanel). It still draws an item's
+  // page at the item's own address; every other document opens that address
+  // on the project's Workshop, the item beside its list (below).
+  _isColumnDocument() {
+    if (App.embeddedPanel) return true;
+    try { return new URLSearchParams(location.search).get('panel') === '1'; } catch (_) { return false; }
+  },
+
+  // AN ITEM'S PAGE IS ITS PROJECT'S WORKSHOP, WITH IT OPEN (11 Dec 2026). A
+  // request's, a change's or a decision's own page, the one with no list
+  // beside it, is retired. Its address (`dev/issues/<n>`, `dev/changes/<N>`,
+  // `dev/proposals/<id>`, `dev/shared/<id>`, `dev/governance/<id>`) opens
+  // the project's Workshop place with the item open in the panel beside its
+  // list, or over the list where there is no room, a phone included. The
+  // row is left for the Workshop as a reload's is (AppView._leaveRowForWorkshop),
+  // the router lands on the Workshop, and the panel writes the item's own
+  // address back in place once it opens (AppView._followPanelAddress), so
+  // the address is the item's and a fresh load of it draws the same.
+  _leaveTopicForWorkshop(slug, ref) {
+    if (typeof AppView === 'undefined' || !ref) return false;
+    const kind = ref.kind === 'session' ? 'proposal' : ref.kind;
+    if (kind !== 'issue' && kind !== 'proposal' && kind !== 'gov') return false;
+    AppView._leaveRowForWorkshop?.(slug, { kind, id: Number(ref.id) || null, pr: App._changeNumber(ref.pr) });
+    AppView._landOnTab?.(slug, 'workshop');
+    return true;
+  },
+
+  // EVERY DOOR TO AN ITEM'S PAGE GOES TO ITS ADDRESS (11 Dec 2026): a card,
+  // a chip, a notification, AppView.openTopic. Anything that asks the dev
+  // tab for the topic sub-view goes to the item's own address instead, a
+  // step Back undoes (or in place of the entry, `replaceRoute`), and the
+  // router opens it on the project's Workshop (_leaveTopicForWorkshop). The
+  // side panel's own document keeps the sub-view. Returns whether it went.
+  _openTopicInProject(slug, tab, ref, subTab, options) {
+    if (!slug || App._isColumnDocument()) return false;
+    const norm = App._normalizeTab(tab, ref, subTab);
+    if (norm.tab !== 'dev' || norm.subTab !== 'topic' || !norm.ref) return false;
+    const url = App._appUrl(slug, 'dev', norm.ref, 'topic');
+    try {
+      if (options && options.replaceRoute) history.replaceState(null, '', url);
+      else history.pushState(null, '', url);
+    } catch (_) { return false; }
+    App._routeFromHash();
     return true;
   },
 
@@ -5772,20 +5848,8 @@ const App = {
         // (features/ai/door.ts), handed to the page, which takes each once.
         // A request, a change or a decision opened in that column has an
         // address of its own too (`request|change|decision/<slug>/<n>`): the
-        // page opens it there, or on its own page where the column does not
-        // fit.
-        //
-        // A THREAD'S LINK THE BOOT STEP DREW AS THE THREAD'S OWN PAGE
-        // (_bootItemPage: no room beside the List) goes straight there, as
-        // the page would send it (features/ai/index.tsx openItem), so the
-        // List is never shown on the way. Once, on this load's first pass.
-        const bootItem = App._bootItemRoute;
-        App._bootItemRoute = null;
-        if (bootItem && App._botItemAddress(parts.join('/')) === bootItem.route) {
-          window.Improve?.enterTopicFrom?.('#workshop');
-          location.replace(`#${bootItem.route}`);
-          return;
-        }
+        // page opens it there, beside the list or over it where the column
+        // does not fit (11 Dec 2026: the item has no page of its own).
         App.setChromeless(false);
         App.navigateToAi();
         // 6 Nov 2026 (#6425): on a desktop the tab's own page is its lists
@@ -5795,8 +5859,12 @@ const App = {
         if (parts.length === 1) {
           window.UsernodeReact?.ai?.closeColumn?.();
         }
-        if (parts[1] === 'request' || parts[1] === 'change' || parts[1] === 'decision') {
-          window.UsernodeReact?.ai?.openItem?.('#' + parts.join('/'));
+        // 11 Dec 2026: and a change by its session (`proposal`) or a shared
+        // session's page (`shared`), whose own addresses the column writes
+        // now. The address's own query (`?fix=<id>`) goes with it, for the
+        // page in the column.
+        if (['request', 'change', 'decision', 'proposal', 'shared'].includes(parts[1])) {
+          window.UsernodeReact?.ai?.openItem?.('#' + parts.join('/') + (fragQuery ? '?' + fragQuery : ''));
         }
         if (parts[1] === 'main' || parts[1] === 'old' || parts[1] === 'thread' || parts[1] === 'm') {
           const at = parts[1] === 'old' ? {}
@@ -5994,6 +6062,12 @@ const App = {
           tab = 'dev'; subTab = 'chat';
         } else {
           tab = 'app';
+        }
+        // An item's address is its project's Workshop with it open beside
+        // the list (_leaveTopicForWorkshop): never a page of its own here.
+        if (tab === 'dev' && subTab === 'topic' && ref && !App._isColumnDocument()
+            && App._leaveTopicForWorkshop(slug, ref)) {
+          subTab = 'forum'; ref = null; boardView = 'workshop';
         }
         if (App._inLeaderboard) App._exitLeaderboard();
         if (App._inProfile) App._exitProfile();
@@ -8909,6 +8983,8 @@ const App = {
     // The side panel never runs an app — not even to warm its frame. An App
     // tab asked for in there is the running app's job, beside it.
     if (App.embeddedPanel && App._forwardAppTab(slug, tab, ref, subTab)) return false;
+    // An item's page is its project's Workshop, with it open (_openTopicInProject).
+    if (App._openTopicInProject(slug, tab, ref, subTab)) return false;
     if (App.user?.usernameProvisional && !opts?.usernameChecked) {
       return App._navigateAfterUsername(slug, tab, ref, subTab);
     }
@@ -9689,6 +9765,8 @@ const App = {
   // `ref` is the view's deep-link target: { kind: 'issue'|'proposal', id }
   // for a forum card to expand. Ignored on the App tab.
   async switchTab(tab, ref, subTab, options) {
+    // An item's page is its project's Workshop, with it open (_openTopicInProject).
+    if (App._openTopicInProject(App.currentApp, tab, ref, subTab, options)) return false;
     const norm = App._normalizeTab(tab, ref, subTab);
     tab = norm.tab;
     subTab = norm.subTab;
@@ -10015,19 +10093,22 @@ App._applyBootScreen = function _applyBootScreen() {
   }
   App._revealBootScreen('home-screen', false);
   App._revealBootScreen(target, true);
+  // An item's own address with no room beside its project's list: the
+  // Workshop's panel stands over the list, so nothing of the page under it is
+  // drawn on the way (_bootItemOver).
+  if (target === 'app-view') {
+    try { App._bootItemOver(frag, location.pathname, location.search); } catch (err) { /* the page as it comes */ }
+  }
   // All workshop threads is drawn as its List from this paint on, not from
   // hydration's (_drawBootList). Guarded: a throw costs this and nothing else.
   if (target === 'ai-screen') {
     let room = null;
     try { room = App._drawBootList(); } catch (err) { /* hydration draws it, as before */ }
-    // A THREAD'S LINK WITH NO ROOM BESIDE THE LIST is the thread's own page,
-    // as the page opens it (features/ai/index.tsx openItem): drawn as that
-    // page from this paint (_bootItemPage), never the List first.
-    const item = room ? null : App._botItemAddress(frag);
-    if (item) {
-      try { target = App._bootItemPage(item); } catch (err) { /* the List, as before */ }
-    } else if (room) {
-      // …and with room, the chat's column and the List at the width chosen.
+    // …and with room, the chat's column and the List at the width chosen.
+    // A thread's link with no room beside the List is the List, with the
+    // thread over it once the page opens it (11 Dec 2026: the item has no
+    // page of its own to draw instead; features/ai/index.tsx pageOver).
+    if (room) {
       try { App._drawBootColumn(); } catch (err) { /* hydration draws them, as before */ }
     }
   }
@@ -10179,52 +10260,46 @@ App._bootAppIsRunning = function _bootAppIsRunning(frag, pathname) {
 };
 
 /**
- * A request, a change or a decision named by an address of All workshop
- * threads (`#workshop/request/<slug>/<n>`, or under its old heads,
- * features/ai/door.ts botItemAt), as the route of its own page (door.ts
- * botItemRoute), or null.
- * tests/ai-cold-entry-browser.test.js holds the two to door.ts's.
+ * AN ITEM'S LINK ON A PHONE IS THE ITEM FROM THE FIRST PAINT (11 Dec 2026).
+ *
+ * A request's, a change's or a decision's own address (`app/<slug>/dev/
+ * issues/<n>`, `dev/changes/<N>`, …: what emails and the bell link to) opens
+ * its project's Workshop with the item in the panel, which stands over the
+ * list where the window has no room beside it (always on a phone, under
+ * 768px). The panel paints nothing of its own there: its cards
+ * lie on the page's ground. But it is only up once the project and the item
+ * have loaded, and until then a cold load drew the project's page under the
+ * header on the way: the Workshop's head for a moment, then bare ground.
+ *
+ * From this paint the page under the header is not drawn
+ * (`data-boot-item-over` on <html>, app.css), which is what the panel over
+ * the list shows, so the first frames are the header, the tab bar and the
+ * ground, and then the item. The mark is taken off by the Workshop once its
+ * panel is open (over the list, or beside it should the page turn out to
+ * have room) or it has nothing waiting to open
+ * (features/dev-board/workshop/workshop.tsx), by any route that is not a
+ * project's (_routeFromHash), and in any case after BOOT_ITEM_OVER_MS.
  */
-App._botItemAddress = function _botItemAddress(frag) {
-  const match = /^(?:workshop|homeroom-bot|ai)\/(request|change|decision)\/([a-z0-9][a-z0-9-]{0,254})\/(\d{1,10})(?:\/(?:plan|shots|design)(?:\/\d{1,10}){0,2})?\/?$/
-    .exec(String(frag || '').split('?')[0]);
-  if (!match || !(Number(match[3]) > 0)) return null;
-  const seg = match[1] === 'request' ? 'issues' : match[1] === 'change' ? 'changes' : 'governance';
-  return `app/${match[2]}/dev/${seg}/${Number(match[3])}`;
+App.BOOT_ITEM_OVER_MS = 10000;
+App._bootItemOverAt = function _bootItemOverAt(frag, pathname, search) {
+  if (/(?:^|[?&])panel=1(?:&|$)/.test(String(search || ''))) return false;
+  let route = String(frag || '').split('?')[0];
+  if (!/^app\//.test(route)) route = /^\/app\/[^/]/.test(String(pathname || '')) && !route ? String(pathname).replace(/^\/+/, '') : '';
+  if (!/^app\/[a-z0-9][a-z0-9-]{0,254}\/dev\/(?:issues|changes|proposals|shared|governance)\/\d{1,10}(?:\/|$)/.test(route)) return false;
+  // Under 768px the Workshop has no room beside its list at all
+  // (side-room.ts sideRoomFor), so the panel always stands over it. Wider,
+  // whether it does depends on the room measured and on the List or the
+  // Board being shown, which only the page knows.
+  return !window.matchMedia(App._desktopQuery()).matches;
 };
-
-/**
- * A THREAD'S LINK WITH NO ROOM BESIDE THE LIST IS THE THREAD'S PAGE FROM THE
- * FIRST PAINT (11 Dec 2026).
- *
- * `#workshop/request/<slug>/<n>` (a change's or a decision's too) opens
- * its thread beside the List where the List has room for the column, and on
- * its own page anywhere else (a phone, a window to 767px wide, a narrow
- * desktop one): All workshop threads asked for that page once it was
- * mounted (features/ai/index.tsx openItem) by replacing the address with the
- * page's. So a cold load drew the List here, hydrated it, showed it again
- * from the router, and only then swapped in the thread's page.
- *
- * Drawn here instead as the page it lands on: the List's marks taken off
- * again, its screen hidden and the app view shown, empty under the header,
- * as a cold load of the page's own address is. The router's first pass goes
- * straight to that page as openItem would (`_bootItemRoute`, in its
- * `workshop` branch), so the List is never shown on the way.
- */
-App._bootItemPage = function _bootItemPage(route) {
-  const root = document.querySelector('#ai-screen > .dev-ws');
-  if (root) {
-    for (const mark of ['data-ws-view', 'data-ws-list-split', 'data-ws-list-compact']) root.removeAttribute(mark);
-  }
-  // Hidden again exactly as the prerender ships it, `hidden` first in the
-  // class (AiScreen renders it so), so the page hydrates with nothing to
-  // disagree about; _revealBootScreen would put the class back at the end.
-  const page = document.getElementById('ai-screen');
-  App.Visibility.publish('ai-screen', false);
-  if (page && !page.classList.contains('hidden')) page.className = `hidden ${page.className}`.trim();
-  App._revealBootScreen('app-view', true);
-  App._bootItemRoute = { hash: location.hash, route };
-  return 'app-view';
+App._bootItemOver = function _bootItemOver(frag, pathname, search) {
+  if (!App._bootItemOverAt(frag, pathname, search)) return false;
+  document.documentElement.setAttribute('data-boot-item-over', '');
+  setTimeout(() => App._dropBootItemOver(), App.BOOT_ITEM_OVER_MS);
+  return true;
+};
+App._dropBootItemOver = function _dropBootItemOver() {
+  try { document.documentElement.removeAttribute('data-boot-item-over'); } catch (err) { /* no document to cover */ }
 };
 
 /**

@@ -79,14 +79,14 @@
 // and the same List; without the step (the control) the first paint has no
 // column, and the List its default width.
 //
-// A THREAD'S LINK WITH NO ROOM IS ITS PAGE FROM THE FIRST PAINT (App.
-// _bootItemPage). `#workshop/request/<slug>/<n>` opens beside the List
-// where there is room, and on its own page anywhere else, which the page
-// asked for once mounted: a phone saw the List first. The fourth test runs
-// app.js's own boot step on such an address and requires the first paint to
-// be the app view with the List hidden, hydration to agree (no mismatch at
-// all), the router's first pass to go straight to the page, and app.js's
-// reading of the address to be door.ts's.
+// A THREAD'S LINK WITH NO ROOM IS THE LIST FROM THE FIRST PAINT (11 Dec
+// 2026). `#workshop/request/<slug>/<n>` opens beside the List where there is
+// room, and over it anywhere else: the item has no page of its own any more,
+// so the boot step no longer draws one in the List's place (#7707 did, as
+// the page then sent a phone there). The fourth test runs app.js's own boot
+// step on such an address and requires the first paint to be the List
+// (with the column's stand-in only where there is room), hydration to agree
+// (no mismatch at all), and the router to keep the address in #workshop.
 //
 // Skipped (with the reason) where Chromium cannot launch.
 //
@@ -379,7 +379,9 @@ test('an old address opened cold says #workshop before the first paint, and the 
   const RESTING = (link) => !/\/history(?:[?/]|$)/.test(link);
   const OLD = [
     ['/?side=app/demo-app/dev/issues/3#homeroom-bot/request/demo-app/3', '/', '?side=app/demo-app/dev/issues/3', '#workshop/request/demo-app/3'],
-    ['/#homeroom-bot?project=demo-app', '/', '', '#workshop?project=demo-app'],
+    // 11 Dec 2026: one project is that project's Workshop (tests/
+    // workshop-address.test.js); two still narrow this page in place.
+    ['/#homeroom-bot?project=demo-app,games', '/', '', '#workshop?project=demo-app,games'],
     ['/#homeroom-bot/history?kind=vote', '/', '', '#workshop/history?kind=vote'],
     ['/#ai/thread/12', '/', '', '#workshop/thread/12'],
     ['/workshop', '/', '', '#workshop'],
@@ -773,17 +775,20 @@ function bootStepFunctions() {
     + fn('_foldBootRail')
     + fn('_bootIsHome', 'frag, pathname')
     + fn('_bootAppIsRunning', 'frag, pathname')
-    + fn('_botItemAddress', 'frag')
-    + fn('_bootItemPage', 'route');
+    + pick(/App\.BOOT_ITEM_OVER_MS = \d+;\n/, 'App.BOOT_ITEM_OVER_MS')
+    + fn('_bootItemOverAt', 'frag, pathname, search')
+    + fn('_bootItemOver', 'frag, pathname, search')
+    + fn('_dropBootItemOver');
 }
 
-test('a thread\'s link with no room beside the List is drawn as the thread\'s page from the first paint', async (t) => {
-  // The router's first pass goes straight to the page the boot step drew,
-  // before it would show the List (navigateToAi), and only for that address.
+test('a thread\'s link with no room beside the List is the List from the first paint, the thread over it once open', async (t) => {
+  // The router keeps a thread's address in #workshop: the page opens it in
+  // its column (features/ai/index.tsx openItem), over the List where the
+  // column does not fit. There is no page of its own to go to first.
   const branch = APP_JS.match(/if \(parts\[0\] === 'workshop'\) \{[\s\S]*?App\.navigateToAi\(\);/);
   assert.ok(branch, 'the router has its `workshop` branch');
-  assert.match(branch[0], /const bootItem = App\._bootItemRoute;\n\s*App\._bootItemRoute = null;\n\s*if \(bootItem && App\._botItemAddress\(parts\.join\('\/'\)\) === bootItem\.route\) \{\n\s*window\.Improve\?\.enterTopicFrom\?\.\('#workshop'\);\n\s*location\.replace\(`#\$\{bootItem\.route\}`\);\n\s*return;\n\s*\}/,
-    'the boot step\'s page is taken as openItem takes it, before the List is shown');
+  assert.doesNotMatch(branch[0], /_bootItemRoute|location\.replace\(/, 'no jump to an item\'s page on the way');
+  assert.doesNotMatch(APP_JS, /App\._bootItemPage = function|App\._botItemAddress = function/, 'and nothing left that drew one');
 
   const { browser, skip } = await launch();
   if (skip) { t.skip(skip); return; }
@@ -809,7 +814,7 @@ test('a thread\'s link with no room beside the List is drawn as the thread\'s pa
   // In the page: the prerender with the app view after it (the shell's, which
   // this root does not render), app.js's boot step on the address, the first
   // paint, hydration.
-  const arrive = (page, { hash, decide }) => page.evaluate(async ({ hash, decide, bootSrc }) => {
+  const arrive = (page, { hash }) => page.evaluate(async ({ hash, bootSrc }) => {
     const w = window;
     history.replaceState(null, '', `/${hash}`);
     document.body.innerHTML = `${w.prerender()}<main id="app-view" class="hidden"></main>`;
@@ -822,44 +827,20 @@ test('a thread\'s link with no room beside the List is drawn as the thread\'s pa
       _drawBootChrome: () => {},
     };
     new Function('App', bootSrc)(App);
-    // The control: the step as it was, which drew the List whatever the room.
-    if (!decide) App._botItemAddress = () => null;
     App._applyBootScreen();
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-    const look = () => {
-      const root = document.querySelector('#ai-screen > .dev-ws');
-      return {
-        list: !document.getElementById('ai-screen').classList.contains('hidden'),
-        page: !document.getElementById('app-view').classList.contains('hidden'),
-        marks: ['data-ws-view', 'data-ws-list-split', 'data-ws-list-compact'].map((a) => root.getAttribute(a)),
-        standin: !!document.querySelector('body > [data-boot-standin]'),
-      };
-    };
+    const look = () => ({
+      list: !document.getElementById('ai-screen').classList.contains('hidden'),
+      page: !document.getElementById('app-view').classList.contains('hidden'),
+      view: document.querySelector('#ai-screen > .dev-ws').getAttribute('data-ws-view'),
+      standin: !!document.querySelector('body > [data-boot-standin]'),
+    });
     const first = look();
     w.hydrate(document.body);
     await new Promise((resolve) => setTimeout(resolve, 600));
-    return { first, settled: look(), route: App._bootItemRoute ? App._bootItemRoute.route : null };
-  }, { hash, decide, bootSrc: boot });
+    return { first };
+  }, { hash, bootSrc: boot });
   try {
-    // app.js reads a thread's address as door.ts does.
-    const page = await browser.newPage({ viewport: { width: 390, height: 800 } });
-    await page.goto(`${base}/`);
-    const addresses = [
-      'workshop/request/audit-garden/21', 'workshop/change/audit-garden/31', 'workshop/decision/tide-tables/4',
-      'workshop/request/audit-garden/21/plan/3', 'workshop/change/a-b/7/shots/2', 'workshop/request/x/9/design/2/5',
-      'homeroom-bot/request/audit-garden/21', 'ai/request/audit-garden/21', 'workshop/request/audit-garden/21/',
-      'workshop/request/audit-garden/21?x=1', 'workshop/request/Audit/21', 'workshop/request/audit-garden/0',
-      'workshop/request/audit-garden', 'workshop', 'workshop/thread/12', 'app/audit-garden/dev/issues/21',
-      'communities/request/audit-garden/21',
-    ];
-    const parity = await page.evaluate(({ addresses, bootSrc }) => {
-      const App = {};
-      new Function('App', bootSrc)(App);
-      return addresses.map((a) => [a, App._botItemAddress(a), window.door.botItemRoute(window.door.botItemAt(a))]);
-    }, { addresses, bootSrc: boot });
-    for (const [address, ours, door] of parity) assert.equal(ours, door, `app.js reads ${address} as door.ts does`);
-    await page.close();
-
     for (const { width, room } of [{ width: 390, room: false }, { width: 700, room: false }, { width: 1440, room: true }]) {
       const at = `at ${width}px`;
       const tab = await browser.newPage({ viewport: { width, height: 900 } });
@@ -869,22 +850,105 @@ test('a thread\'s link with no room beside the List is drawn as the thread\'s pa
       // drawn otherwise; here nothing at all may disagree.
       tab.on('console', (m) => { if (m.type() === 'error' && !/^Failed to load resource/.test(m.text())) errors.push(m.text().slice(0, 1200)); });
       await tab.goto(`${base}/`);
-      const got = await arrive(tab, { hash: '#workshop/request/audit-garden/21', decide: true });
-      if (room) {
-        assert.deepEqual(got.first, { list: true, page: false, marks: ['list', '', null], standin: true }, `${at}: with room, the List and the column beside it`);
-        assert.equal(got.route, null, `${at}: and no page for the router to take`);
-      } else {
-        assert.deepEqual(got.first, { list: false, page: true, marks: [null, null, null], standin: false }, `${at}: the first paint is the thread's page, not the List`);
-        assert.equal(got.route, 'app/audit-garden/dev/issues/21', `${at}: the page the router goes to`);
-        assert.deepEqual(errors, [], `${at}: hydration agrees with the document, with nothing to explain`);
+      const got = await arrive(tab, { hash: '#workshop/request/audit-garden/21' });
+      assert.deepEqual(got.first, { list: true, page: false, view: 'list', standin: room },
+        `${at}: the first paint is the List${room ? ', with the column\'s stand-in beside it' : ', which the thread stands over once open'}`);
+      // (The List's own cold paint and its hydration are the first test's:
+      // this page's harness publishes no visibility to hydrate with.)
+      assert.deepEqual(errors.filter((e) => !/hydrat/i.test(e)), [], `${at}: nothing else goes wrong`);
+      await tab.close();
+    }
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+// AN ITEM'S LINK ON A PHONE IS THE ITEM FROM THE FIRST PAINT (11 Dec 2026,
+// App._bootItemOver). An item's own address (what emails and the bell link
+// to) opens its project's Workshop with the item in the panel over the list
+// where there is no room beside it (always under 768px). The panel is up
+// only once the project and the item have loaded; until then a cold load drew the project's page
+// under the header (the Workshop's head, then bare ground). The boot step
+// now keeps that page undrawn from the first paint, as the panel over it
+// shows, and the Workshop takes the mark off once its panel stands there.
+test('an item\'s link with no room beside its project\'s list draws nothing of the page under the header from the first paint', async (t) => {
+  // Who takes the mark off: the Workshop once its panel is over the list or
+  // nothing waits, any route that is not a project's, and the timer.
+  const workshop = fs.readFileSync(path.join(FRONTEND, 'src/features/dev-board/workshop/workshop.tsx'), 'utf8');
+  assert.match(workshop, /const panelShown = sideOpen && pageShown;\s*useEffect\(\(\) => \{\s*if \(panelShown\) dropBootItemOver\(\);\s*\}, \[panelShown\]\);/, 'the panel open, over the list or beside it, takes it off');
+  assert.match(workshop, /if \(!ref \|\| \(ref\.kind !== 'issue' && ref\.kind !== 'proposal' && ref\.kind !== 'gov'\)\) \{ dropBootItemOver\(\); return; \}/, 'and so does nothing waiting to open');
+  assert.match(APP_JS, /if \(!\/\^#\?app\\\/\/\.test\(arriving\) && !\/\^\\\/app\\\/\/\.test\(String\(location\.pathname \|\| ''\)\)\) App\._dropBootItemOver\?\.\(\);/, 'and a route that is not a project\'s');
+  assert.match(APP_JS, /setTimeout\(\(\) => App\._dropBootItemOver\(\), App\.BOOT_ITEM_OVER_MS\);/, 'and the timer, whatever happens');
+  assert.match(String(APP_CSS), /html\[data-boot-item-over\] body #app-view > #app-content \{ visibility: hidden; \}/);
+
+  const { browser, skip } = await launch();
+  if (skip) { t.skip(skip); return; }
+  const boot = bootStepFunctions();
+  const server = http.createServer((req, res) => {
+    const url = req.url.split('?')[0];
+    if (url === '/app.css') { res.setHeader('Content-Type', 'text/css'); res.end(APP_CSS); return; }
+    res.setHeader('Content-Type', 'text/html');
+    res.end(`<!doctype html><html lang="en" dir="ltr"><head>
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <link rel="stylesheet" href="/app.css">
+      <style>.hidden{display:none!important}</style></head><body></body></html>`);
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  // app.js's boot step on `address`, the first paint, then what it drew.
+  const arrive = (page, address) => page.evaluate(async ({ address, bootSrc }) => {
+    history.replaceState(null, '', address);
+    document.documentElement.removeAttribute('data-boot-item-over');
+    document.body.innerHTML = '<main id="home-screen"></main>'
+      + '<main id="app-view" class="hidden"><div id="app-content"><p id="probe">The project\'s Workshop</p></div></main>';
+    const App = {
+      REACT_SCREEN_IDS: [],
+      Visibility: { publish() {} },
+      readSessionSnapshot: () => ({ user: { id: 7 } }),
+      _railBesideApp: () => false,
+      _drawBootChrome: () => {},
+    };
+    new Function('App', bootSrc)(App);
+    App._applyBootScreen();
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    const probe = document.getElementById('probe');
+    const first = {
+      appView: !document.getElementById('app-view').classList.contains('hidden'),
+      covered: document.documentElement.hasAttribute('data-boot-item-over'),
+      drawn: getComputedStyle(probe).visibility === 'visible',
+    };
+    App._dropBootItemOver();
+    return { first, after: getComputedStyle(probe).visibility === 'visible' };
+  }, { address, bootSrc: boot });
+  try {
+    const cases = [
+      // [width, address, covered from the first paint]
+      [390, '/#app/audit-garden/dev/issues/21', true],
+      [390, '/#app/audit-garden/dev/changes/31/7', true],
+      [390, '/app/audit-garden/dev/governance/4', true],
+      [767, '/?demo=1#app/audit-garden/dev/proposals/12', true],
+      // From 768px the page may have room beside the list: only it knows.
+      [900, '/#app/audit-garden/dev/issues/21', false],
+      [390, '/?panel=1#app/audit-garden/dev/issues/21', false],
+      [390, '/#app/audit-garden/workshop', false],
+      [390, '/#app/audit-garden/app', false],
+      [1440, '/#app/audit-garden/dev/issues/21', false],
+    ];
+    for (const [width, address, covered] of cases) {
+      const at = `${address} at ${width}px`;
+      const tab = await browser.newPage({ viewport: { width, height: 844 } });
+      const errors = [];
+      tab.on('pageerror', (e) => errors.push(e.message));
+      await tab.goto(`${base}/`);
+      const got = await arrive(tab, address);
+      assert.equal(got.first.covered, covered, `${at}: ${covered ? 'the item\'s link is marked' : 'nothing is marked'}`);
+      if (got.first.appView) {
+        assert.equal(got.first.drawn, !covered, `${at}: the page under the header is ${covered ? 'not drawn' : 'drawn'} on the first paint`);
       }
-      assert.deepEqual(got.settled, got.first, `${at}: nothing changes at hydration`);
-      if (!room) {
-        // CONTROL: the step as it was drew the List first.
-        const before = await arrive(tab, { hash: '#workshop/request/audit-garden/21', decide: false });
-        assert.equal(before.first.list, true, `control ${at}: without the decision the first paint is the List`);
-        assert.notDeepEqual(before.first, got.first, `control ${at}: which is not the thread's page`);
-      }
+      if (covered) assert.equal(got.first.appView, true, `${at}: the project's page is the screen, as the router will have it`);
+      assert.equal(got.after, true, `${at}: and drawn once the mark is off`);
+      assert.deepEqual(errors, [], `${at}: nothing goes wrong`);
       await tab.close();
     }
   } finally {

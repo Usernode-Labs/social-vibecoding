@@ -14727,6 +14727,10 @@ const AppView = {
       if (here !== to || carried) window.history.replaceState({ ...state, [AppView.PANEL_ADDRESS_STATE_KEY]: stamp }, '', to);
     } catch { return false; }
     AppView._panelAddress = { slug, from, to };
+    // 11 Dec 2026: the item's address is this Workshop with it open, so it is
+    // the view the Workshop tab comes back to (#2776), as the item's own page
+    // was before it was retired.
+    App._noteWorkshopView?.(to);
     return true;
   },
   // A stamp's row, as the Workshop's rows name one (TopicRef), or null.
@@ -14758,6 +14762,7 @@ const AppView = {
       delete state[AppView.PANEL_ADDRESS_STATE_KEY];
       window.history.replaceState(state, '', p.from);
     } catch { return false; }
+    App._noteWorkshopView?.(p.from);
     return true;
   },
   // What Back or Forward landed on, before the router reads it: an entry the
@@ -14824,9 +14829,9 @@ const AppView = {
     if (!stamp || typeof stamp !== 'object') return false;
     const ref = AppView._panelStampRef(stamp.ref);
     if (!ref || !AppView._panelStampFits(stamp, AppView._hereAddress())) return false;
-    let wide = false;
-    try { wide = !!window.matchMedia && window.matchMedia(AppView.PANEL_SIDE_QUERY).matches; } catch { wide = false; }
-    if (!wide) return false;
+    // 11 Dec 2026: at any width. Where there is no room beside the list the
+    // panel stands over it (dev-board/workshop/workshop.tsx), since the
+    // item has no page of its own to fall back to.
     try {
       const next = { ...state };
       delete next[AppView.PANEL_ADDRESS_STATE_KEY];
@@ -14835,15 +14840,39 @@ const AppView = {
     AppView._resumedPanel = { slug: stamp.slug, ref, at: Date.now() };
     return true;
   },
-  // The Workshop of `slug`, mounted where its panel can be drawn: the row a
-  // reload left for it (_resumePanelAddress), taken once. Null for another
-  // project, or once it has waited longer than PANEL_RESUME_TTL_MS.
+  /**
+   * AN ITEM'S ADDRESS LEAVES ITS ROW FOR THE WORKSHOP (11 Dec 2026). The
+   * router opens an item's own address (`dev/issues/<n>`, `dev/changes/<N>`,
+   * …) on its project's Workshop, with the item open in the panel beside
+   * the list (App._leaveTopicForWorkshop): the same wait a reload's row
+   * takes (_resumePanelAddress), taken once by the Workshop of `slug` as it
+   * shows, or at once by one already up (the event). `ref` is a TopicRef,
+   * with the change's pull request number when the address named it.
+   */
+  _leaveRowForWorkshop(slug, ref) {
+    if (!slug || !ref) return false;
+    const kind = ref.kind === 'issue' || ref.kind === 'proposal' || ref.kind === 'gov' ? ref.kind : null;
+    const id = Number(ref.id);
+    const pr = kind === 'proposal' ? Number(ref.pr) : 0;
+    const okId = Number.isSafeInteger(id) && id > 0;
+    const okPr = Number.isSafeInteger(pr) && pr > 0;
+    if (!kind || (!okId && !okPr)) return false;
+    AppView._resumedPanel = { slug, ref: { kind, id: okId ? id : null, ...(okPr ? { pr } : {}) }, at: Date.now() };
+    try {
+      window.dispatchEvent(new CustomEvent('usernode:workshop-panel-target', { detail: { slug } }));
+    } catch { /* taken as the Workshop shows */ }
+    return true;
+  },
+  // The Workshop of `slug`, mounted: the row a reload or an item's address
+  // left for it (_resumePanelAddress, _leaveRowForWorkshop), taken once. Null
+  // for another project, or once it has waited longer than PANEL_RESUME_TTL_MS.
   _takeResumedPanel(slug) {
     const waiting = AppView._resumedPanel;
     if (!waiting || !slug || waiting.slug !== slug) return null;
     AppView._resumedPanel = null;
     if (Date.now() - waiting.at > AppView.PANEL_RESUME_TTL_MS) return null;
-    return { kind: waiting.ref.kind, id: waiting.ref.id };
+    const pr = Number(waiting.ref.pr);
+    return { kind: waiting.ref.kind, id: waiting.ref.id, ...(pr > 0 ? { pr } : {}) };
   },
   // An item's page opened on the panel's address (a reload of it) keeps the
   // entry, so the stamp comes off: a later traversal onto it is the page's.

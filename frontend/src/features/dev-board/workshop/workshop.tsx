@@ -1454,6 +1454,16 @@ function useWorkshopHostState(
   }, [hostRef]);
 }
 
+/**
+ * Take off the boot step's cover of the project's page (public/js/app.js
+ * _bootItemOver, 11 Dec 2026): an item's link with no room beside the list
+ * draws nothing under the header until the panel stands over the list.
+ */
+function dropBootItemOver(): void {
+  if (typeof window === 'undefined') return;
+  try { (window as any).App?._dropBootItemOver?.(); } catch { /* the timer takes it off */ }
+}
+
 export function DevWorkshop(): ReactNode {
   const t = useMessages('project');
   const v = useStoreState(devWorkshopStore);
@@ -1775,15 +1785,17 @@ export function DevWorkshop(): ReactNode {
     callAppView('_workshopClearSince', slug, v.since.through);
   };
 
-  // #4457: A ROW OPENS ITS ITEM'S PAGE. On a wide window a plain click opens
-  // it in the panel beside the list (./side-panel.tsx), and a click on the
-  // row already open closes it; anything else (a phone, a modified click, a
-  // middle click) is the row's own link to the page's route.
+  // #4457: A ROW OPENS ITS ITEM'S PAGE in the panel beside the list
+  // (./side-panel.tsx), and a click on the row already open closes it;
+  // anything else (a modified click, a middle click) is the row's own link,
+  // whose address opens this Workshop with the item open too. 11 Dec 2026:
+  // at every width: where there is no room beside the list, a phone
+  // included, the panel stands over it (ITEM OVER THE LIST, below), since an
+  // item has no page of its own any more.
   const openItem = (event: ReactMouseEvent<HTMLAnchorElement>, ref: TopicRef) => {
     const nav = (window as unknown as { NavLink?: { isNativeClick?: (e: unknown) => boolean } }).NavLink;
     if (nav?.isNativeClick?.(event)) return;
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
-    if (!sideWide) return;
     event.preventDefault();
     setSideItem((cur) => (cur && cur.kind === ref.kind && cur.id === ref.id ? null : ref));
   };
@@ -1801,7 +1813,6 @@ export function DevWorkshop(): ReactNode {
   // item opens as its own page there, as before.
   const sideWide = sideRoom === 'wide' || (sideRoom === 'compact' && listView);
   const openRefBeside = (ref: TopicRef): boolean => {
-    if (!sideWide) return false;
     setSideItem(ref);
     return true;
   };
@@ -1856,9 +1867,6 @@ export function DevWorkshop(): ReactNode {
     });
     return () => { if (!backed) release(); };
   }, [panelUp]);
-  useEffect(() => {
-    if (!sideWide) setSideItem(null);
-  }, [sideWide]);
   // #6145: the panel is portalled to <body>, so it stayed over the next
   // screen (the bot's tab, Messages, Home). It goes when the project page is
   // hidden (app.js publishes 'app-view'), and back to the Workshop shows none.
@@ -2097,7 +2105,7 @@ export function DevWorkshop(): ReactNode {
       // (canonicalTab), so the item left for it is taken there. Before, it
       // waited for a 'workshop' tab that never came, and the column's Open
       // in Workshop landed on the List with nothing open.
-      if (!v.slug || tab !== 'all' || !sideWide || !pageShown) return;
+      if (!v.slug || tab !== 'all' || !pageShown) return;
       const slug = v.slug;
       void takeWorkshopPanelItem(slug).then((ref) => {
         if (live && ref && slug === v.slug) setSideItem(ref);
@@ -2119,21 +2127,54 @@ export function DevWorkshop(): ReactNode {
       window.clearTimeout(timer);
       window.removeEventListener('usernode:workshop-panel-target', onTarget);
     };
-  }, [v.slug, tab, sideWide, pageShown]);
+  }, [v.slug, tab, pageShown]);
   // 7 Dec 2026: A RELOAD WITH A ROW OPEN BESIDE THE LIST. The reload's entry
   // is the page again (AppView._resumePanelAddress), and the row that was
   // open waits for this page to take it, once: the same row, so it is the
   // one lit, and its panel's Back claim and address go on as a press's do.
   // After the resets above, as the column's item is, and only where the
-  // panel is drawn (`sideOpen`'s places) in room for it, on screen.
+  // panel is drawn (`sideOpen`'s places), on screen.
+  // 11 Dec 2026: AN ITEM'S ADDRESS leaves its row here the same way
+  // (AppView._leaveRowForWorkshop: a link, a bell row, a card elsewhere on
+  // the page), a change by its pull request's number until this resolves
+  // its session; a page already up takes it from the event. At every width:
+  // the panel stands over the list where there is no room beside it.
   useEffect(() => {
-    if (!v.slug || !sideWide || !pageShown) return;
-    if (tab !== 'all' && tab !== 'bot') return;
-    const ref = callAppView('_takeResumedPanel', v.slug) as TopicRef | null | undefined;
-    if (ref && (ref.kind === 'issue' || ref.kind === 'proposal' || ref.kind === 'gov') && Number(ref.id) > 0) {
-      setSideItem({ kind: ref.kind, id: Number(ref.id) });
-    }
-  }, [v.slug, tab, sideWide, pageShown]);
+    let live = true;
+    const take = () => {
+      if (!v.slug || !pageShown) return;
+      if (tab !== 'all' && tab !== 'bot') return;
+      const slug = v.slug;
+      const ref = callAppView('_takeResumedPanel', slug) as (TopicRef & { pr?: number }) | null | undefined;
+      // Nothing waiting to open: the boot step's cover over this page (an
+      // item's link, public/js/app.js _bootItemOver) comes off.
+      if (!ref || (ref.kind !== 'issue' && ref.kind !== 'proposal' && ref.kind !== 'gov')) { dropBootItemOver(); return; }
+      const kind = ref.kind;
+      const known = Number(ref.id);
+      const asked = Number.isSafeInteger(known) && known > 0 ? Promise.resolve(known)
+        : kind === 'proposal' && Number(ref.pr) > 0
+          ? Promise.resolve(callAppView('_sessionIdForChange', Number(ref.pr))).then(Number)
+          : Promise.resolve(0);
+      void asked.then((id) => {
+        if (live && slug === v.slug && Number.isSafeInteger(id) && id > 0) setSideItem({ kind, id });
+        else dropBootItemOver();
+      }, () => { dropBootItemOver(); });
+    };
+    take();
+    let timer = 0;
+    const onTarget = (event: Event) => {
+      const detail = (event as CustomEvent<{ slug?: string } | null>).detail;
+      if (!detail || detail.slug !== v.slug) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(take, 0);
+    };
+    window.addEventListener('usernode:workshop-panel-target', onTarget);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+      window.removeEventListener('usernode:workshop-panel-target', onTarget);
+    };
+  }, [v.slug, tab, pageShown]);
   // A deep link that names a row (the ?shot= captures): open its theme and
   // unfold it once, on the publish that carries it.
   const autoKey = v.autoExpand ? `${v.autoExpand.theme}:${v.autoExpand.key}` : null;
@@ -2269,6 +2310,24 @@ export function DevWorkshop(): ReactNode {
   }, [v.slug]);
   // The bot's slots page (?ws=bot) opens its rows beside it too.
   const sideOpen = !!sideItem && (tab === 'all' || tab === 'bot');
+  // ITEM OVER THE LIST (11 Dec 2026). Where there is no room beside the list
+  // (a phone, a narrower window, the board's columns), the item's panel
+  // stands over the Workshop as the chat does (./list-closed.ts
+  // showWsChatOver): the list is put away while it is, and its × or Back
+  // (the panel's own claim, above) gives the list back.
+  const itemOver = sideOpen && !sideWide && pageShown;
+  useEffect(() => {
+    if (!itemOver) return undefined;
+    return showWsChatOver(() => setSideItem(null));
+  }, [itemOver]);
+  // The panel is open, over the list (whose cover is the line above's now)
+  // or beside it: the boot step's cover of the page (an item's link,
+  // public/js/app.js _bootItemOver) comes off. After the effect above, so
+  // over the list there is no frame between the two.
+  const panelShown = sideOpen && pageShown;
+  useEffect(() => {
+    if (panelShown) dropBootItemOver();
+  }, [panelShown]);
 
   // The hub is drawn once, with its community record (ONE DRAW, NOT TWO,
   // ./community-card.tsx communityPending).

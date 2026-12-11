@@ -545,7 +545,9 @@ test('the quiet fixture app has a channel nobody has spoken in and one open vote
   assert.ok(!dapp.tests.some((t) => /activity-open|gc-activity/.test(`${t.path} ${t.expectSelector}`)), 'no digest anywhere in the manifest');
   const visual = checks.find((t) => t.visual);
   assert.ok(visual && visual.id === 'group-chat.proposal-event');
-  assert.equal(visual.path, '/?demo=1#app/staging-demo-quiet/dev/proposals/900110');
+  // 11 Dec 2026: the column's own document (`panel=1`), the page a change's
+  // address opens in All workshop threads' column.
+  assert.equal(visual.path, '/?demo=1&panel=1#app/staging-demo-quiet/dev/proposals/900110');
   assert.ok(visual.impact.includes('frontend/src/features/group-chat/**'));
   assert.ok(visual.impact.includes('src/db/migrate.js'), 'the fixture is part of what the shot shows');
   // One selector asserting the whole row, not an OR of two halves. The

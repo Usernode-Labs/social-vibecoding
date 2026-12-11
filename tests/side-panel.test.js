@@ -322,29 +322,35 @@ function cleanup() {
   delete globalThis.document;
 }
 
-test('the panel takes a navigation only beside the AI tab\'s page, from 768px, in the top document', () => {
+test('the panel takes a navigation only beside the AI tab\'s page, from 768px, in the top document; under it an item\'s page only', () => {
   const app = { screen: null };
+  // [window, any page, an item's page, why]. 11 Dec 2026: an item has no
+  // page of its own any more, so under 768px the column takes a request's,
+  // a change's or a decision's page too, over the list; any other page is
+  // still the phone's own screen.
   const cases = [
-    [{}, true, 'the AI tab\'s page, where it takes the place of the chat docked beside the list'],
+    [{}, true, true, 'the AI tab\'s page, where it takes the place of the chat docked beside the list'],
     // 1 Nov 2026: the AI tab docks its column from 768px, so the panel takes its place there too.
-    [{ width: 1023 }, true, 'the AI tab from 768px, where its column is docked'],
-    [{ width: 767 }, false, 'the AI tab on a phone, where nothing is docked'],
-    [{ chromeless: true }, false, 'the AI tab, chromeless'],
-    [{ screen: 'messages-screen' }, false, 'any other platform screen'],
+    [{ width: 1023 }, true, true, 'the AI tab from 768px, where its column is docked'],
+    [{ width: 767 }, false, true, 'the AI tab on a phone: an item\'s page over the list'],
+    [{ chromeless: true }, false, false, 'the AI tab, chromeless'],
+    [{ screen: 'messages-screen' }, false, false, 'any other platform screen'],
     // 18 Nov 2026: never beside a running app any more; its link opens the page itself.
-    [app, false, 'an app on its App tab, 1280 wide'],
-    [{ ...app, width: 390 }, false, 'an app on a phone'],
-    [{ user: null }, false, 'signed out'],
+    [app, false, false, 'an app on its App tab, 1280 wide'],
+    [{ ...app, width: 390 }, false, false, 'an app on a phone'],
+    [{ user: null }, false, false, 'signed out'],
     // 1 Nov 2026: iPhone Duo unfolded and held sideways docks the AI tab's
     // column, and a request from its list belongs in Main's place there too.
-    [{ native: true, width: 951 }, true, 'the native app\'s WebView, beside the AI tab\'s page'],
-    [{ native: true, width: 669 }, false, 'the native app on a phone-width screen, where nothing is docked'],
-    [{ embedded: true }, false, 'inside the panel itself'],
+    [{ native: true, width: 951 }, true, true, 'the native app\'s WebView, beside the AI tab\'s page'],
+    [{ native: true, width: 669 }, false, true, 'the native app on a phone-width screen: an item\'s page over the list'],
+    [{ embedded: true }, false, false, 'inside the panel itself'],
   ];
-  for (const [opts, expected, why] of cases) {
+  for (const [opts, anyPage, itemPage, why] of cases) {
     topWindow(opts);
-    assert.equal(api.canTake(), expected, why);
-    assert.equal(api.take('app/notes-ab12/dev/proposals/12'), expected, `take: ${why}`);
+    assert.equal(api.canTake(), anyPage, why);
+    assert.equal(api.canTake('messages/4242'), anyPage, `a conversation: ${why}`);
+    assert.equal(api.canTake('app/notes-ab12/dev/issues/7'), itemPage, `a request: ${why}`);
+    assert.equal(api.take('app/notes-ab12/dev/proposals/12'), itemPage, `take: ${why}`);
     cleanup();
   }
   topWindow();
@@ -566,44 +572,11 @@ test('the app leaving the screen drops the panel and its frame; staying keeps it
   cleanup();
 });
 
-test('Expand is ONE real navigation of the top window, with its own routing, then no panel', () => {
-  const { pushed, routed } = topWindow();
-  api.take('messages/4242');
-  fakeFrame();
-  api.embeddedApi.ready('messages/4242', 'Design review');
-  api.expand();
-  assert.deepEqual(pushed, ['/?demo=1#messages/4242'], 'pushed, as a history entry of its own');
-  assert.equal(routed.length, 1, 'and routed once, at once');
-  assert.equal(api.sidePanelStore.get().frameSrc, null, 'the panel is gone');
-  cleanup();
-});
-
-test('Expand from the Homeroom bot column records the bot page as where the page came from (#7079)', () => {
-  const { win, pushed } = topWindow();
-  win.location = new URL('https://homeroom.test/?demo=1#homeroom-bot/request/notes-ab12/42');
-  const seen = [];
-  win.Improve = { enterTopicFrom: (href) => seen.push([href, pushed.length]) };
-  assert.equal(api.take('app/notes-ab12/dev/issues/42'), true);
-  api.expand();
-  // Once, with the bot's own address, BEFORE the push: the origin is what the
-  // topic route reads as it lands, so a page expanded this way gets the
-  // "‹ Homeroom bot" chip (with "‹ Workshop" beside it) instead of a
-  // "‹ Workshop" chip back to a place the reader never visited.
-  assert.deepEqual(seen, [['#homeroom-bot/request/notes-ab12/42', 0]]);
-  assert.deepEqual(pushed, ['/?demo=1#app/notes-ab12/dev/issues/42'], 'the page itself, as Expand opens it');
-  cleanup();
-});
-
-test('Expand from anywhere but the bot page records no origin, so its back chip is unchanged (#7079)', () => {
-  const { win, pushed } = topWindow();
-  win.location = new URL('https://homeroom.test/app/notes-ab12?demo=1#app/notes-ab12');
-  const seen = [];
-  win.Improve = { enterTopicFrom: (href) => seen.push(href) };
-  api.take('app/notes-ab12/dev/issues/42');
-  api.expand();
-  assert.deepEqual(seen, [], 'an app address is not an origin');
-  assert.deepEqual(pushed, ['/?demo=1#app/notes-ab12/dev/issues/42']);
-  cleanup();
+test('there is no Expand: an item\'s own page is retired, and its address opens in this column (11 Dec 2026)', () => {
+  assert.equal(api.SidePanel.expand, undefined, 'nothing on the bridge for it');
+  assert.equal(api.expand, undefined);
+  const exits = read('frontend/src/features/dev-board/topic/thread-exits.tsx');
+  assert.doesNotMatch(exits, /data-thread-exit="expand"|ExpandIcon|openAsPage/, 'the pill ends in × alone');
 });
 
 test('Go to community opens the hub full width, leaving the app, because no community is the panel\'s', () => {
@@ -698,7 +671,11 @@ test('a panel link in the top document is refused before the browser follows it'
   assert.equal(click('https://github.com/x/y'), false, 'another site is not ours');
   cleanup();
   topWindow({ width: 700 });
-  assert.equal(click('#app/notes-ab12/dev/proposals/12'), false, 'below the breakpoint the link is followed');
+  // 11 Dec 2026: below the breakpoint a piece of work is caught too, and
+  // stands over the list (its own page is retired); a conversation is the
+  // phone's own screen, followed.
+  assert.equal(click('#messages/4242'), false, 'below the breakpoint a conversation is followed');
+  assert.equal(click('#app/notes-ab12/dev/proposals/12'), true, 'and a proposal is caught, over the list');
   cleanup();
   topWindow({ screen: null });
   assert.equal(click('#app/notes-ab12/dev/proposals/12'), false, 'from a running app the link is followed: it opens the page');
@@ -1172,13 +1149,22 @@ test('the router asks the panel first for a Workshop page, and only for a Worksh
   assert.equal(calls.filter((c) => c[0] === 'take').length, before, 'the App tab never asks');
 });
 
-test('when the panel declines, openAppTab navigates exactly as before', async () => {
-  const { App, calls } = router({ takes: false });
+test('when the panel declines, openAppTab goes to the item\'s address, its project\'s Workshop with it open (11 Dec 2026)', async () => {
+  const { App, calls, context } = router({ takes: false });
   await App.navigateToApp('notes-ab12', 'app');
+  const pushed = [];
+  context.history.pushState = (_s, _t, url) => pushed.push(url);
+  App._routeFromHash = () => calls.push(['routed']);
   await App.openAppTab('notes-ab12', 'dev', { subTab: 'topic', ref: { kind: 'proposal', id: 12 } });
   assert.deepEqual(calls.filter((c) => c[0] === 'take'), [['take', 'app/notes-ab12/dev/proposals/12']]);
-  assert.equal(App.currentTab, 'dev');
-  assert.equal(App.currentSubTab, 'topic');
+  // The item's own address, a step Back undoes; the router opens it on the
+  // project's Workshop, the item beside its list (tests/workshop-address.test.js).
+  assert.deepEqual(pushed, ['/app/notes-ab12/dev/proposals/12']);
+  assert.deepEqual(calls.at(-1), ['routed'], 'and routed at once');
+  assert.equal(App.currentTab, 'app', 'the dev tab never draws the item\'s own page');
+  // The panel's own document still draws it: it is the page the column frames.
+  const embedded = router({ embedded: true });
+  assert.equal(embedded.App._openTopicInProject('notes-ab12', 'dev', { kind: 'issue', id: 7 }, 'topic'), false);
 });
 
 test('the bot page\'s presence reaches the panel from the one place that decides it, and an app never keeps it', async () => {
@@ -1301,14 +1287,19 @@ test('embedded mode needs panel=1 AND a same-origin parent, including inside Pre
   assert.match(block, /before the first\s*(?:\/\/\s*)?paint/i, 'decided before the first paint');
 });
 
-test('the layout: no app makes room for the panel; it is drawn beside the bot\'s page from 768px', () => {
+test('the layout: no app makes room for the panel; it is drawn beside the bot\'s page from 768px, and over its list on a phone', () => {
   // 18 Nov 2026: #app-view no longer narrows by the panel's width, since the
   // panel no longer stands beside a running app.
   assert.doesNotMatch(CSS, /html\[data-side-panel\] #app-view \{/);
   assert.match(CSS, /--side-panel-w: clamp\(360px, 36vw, 560px\);/);
   // 1 Nov 2026: beside the AI tab's page it is drawn from 768px (its column).
   assert.match(CSS, /@media \(max-width: 1023\.98px\) \{[\s\S]{0,400}body:not\(:has\(#ai-screen:not\(\.hidden\)\)\) #platform-side-panel \{\s*display: none;/);
-  assert.match(CSS, /@media \(max-width: 767\.98px\) \{\s*#platform-side-panel \{\s*display: none;/);
+  // 11 Dec 2026: a phone draws it too, beside nothing but the bot's page,
+  // where an item's page stands over the list (A PAGE OVER THE LIST).
+  assert.doesNotMatch(CSS, /@media \(max-width: 767\.98px\) \{\s*#platform-side-panel \{\s*display: none;/);
+  assert.match(CSS, /@media \(max-width: 767\.98px\) \{\s*html:root body:has\(> #ai-screen:not\(\.hidden\) > \.dev-ws\[data-ws-tab="all"\]\[data-ws-view="list"\]\) \.side-panel \{\s*top: [^;]+;\s*inset-inline: 0;\s*bottom: var\(--platform-tabs-h, 0px\);/);
+  assert.match(CSS, /html:root\[data-ws-chat-over\] body:has\(> #ai-screen:not\(\.hidden\) > \.dev-ws\[data-ws-tab="all"\]\[data-ws-view="list"\]\) \.side-panel \{\s*inset-inline-start: calc\(var\(--dev-ws-side-start\) \+ var\(--ws-card-gap-start\)\);/,
+    'from 768px with no room beside the list, the whole card');
   // Never display:none, never re-parented: nothing in the panel's CSS touches the frame.
   const panelCss = CSS.slice(CSS.indexOf('/* ── #platform-side-panel'));
   assert.doesNotMatch(panelCss, /#app-iframe|#app-frame-host \{[^}]*display/);
@@ -1579,14 +1570,12 @@ test('the divider is drawn on the line between the two halves, not inside the pa
   assert.match(CSS, /\.side-panel-divider::after \{[^}]*inset-inline-start: calc\(50% - 1\.5px\);/, 'the bar on the line too');
 });
 
-test('beside the bot page the column\'s heading links the item to its own page, and ⋯ copies it', () => {
+test('beside the bot page the column\'s heading names the item, and ⋯ copies its link', () => {
   const SRC = read('frontend/src/features/side-panel/side-panel.tsx');
-  // The words "Request #N" are the link: the same page Expand opens.
-  assert.match(SRC, /const link = pageLinkFor\(route\);/);
-  assert.match(SRC, /href=\{link\}/);
-  assert.match(SRC, /try \{ \(window as any\)\.Improve\?\.enterTopicFrom\?\.\(window\.location\.hash\); \} catch \{ \/\* the page as it opens \*\/ \}\s+controller\.expand\(\);/);
-  // A modified press or a middle one gives the real address, as a link does.
-  assert.match(SRC, /if \(e\.button !== 0 \|\| e\.metaKey \|\| e\.ctrlKey \|\| e\.shiftKey \|\| e\.altKey\) return;/);
+  // 11 Dec 2026: the words "Request #N" linked to the item's own page,
+  // which is retired: this column is where its address opens. Plain words.
+  assert.doesNotMatch(SRC, /href=\{link\}|controller\.expand/);
+  assert.match(SRC, /\/\/ that page's address opens, so it is plain words now\.\s+<span \/>,/);
   // ⋯ › Copy link copies the item's own page, not the tab's address.
   assert.match(SRC, /<PanelMore route=\{s\.route\} \/>/);
   assert.match(SRC, /data-side-panel-copy-link=""/);
@@ -1616,14 +1605,15 @@ test('beside the bot page the column\'s heading links the item to its own page, 
   assert.match(CSS, /\.side-panel-head > :is\(\.side-panel-ai-close, \.side-panel-place, \.side-panel-more\) \{ display: none; \}/);
   assert.match(CSS, /body:has\(#ai-screen:not\(\.hidden\)\) \.side-panel :is\(\.side-panel-ai-close, \.side-panel-place, \.side-panel-more\) \{ display: inline-flex; \}/);
   assert.match(CSS, /\.side-panel-more \{[^}]*margin-inline-start: auto;[^}]*align-self: center;/);
-  // The item's page link is what the heading draws; a page with none is plain words.
+  // The heading names the item in plain words (11 Dec 2026: no page of its own to link to).
   api._resetForTests();
   api.sidePanelStore.set({
     open: true, frameSrc: '/?panel=1#app/x/dev/issues/6214', frameKey: 1,
     route: 'app/x/dev/issues/6214', title: 'Request', canBack: false, loading: false,
   });
   const html = renderToHtml(createElement(api.SidePanelIsland, {}));
-  assert.match(html, /href="\/app\/x\/dev\/issues\/6214">Request #6214<\/a>/);
+  assert.match(html, /<span>Request #6214<\/span>/);
+  assert.doesNotMatch(html, /href="\/app\/x\/dev\/issues\/6214"/);
   assert.match(html, /aria-haspopup="menu" aria-expanded="false"/, 'the ⋯ opens a menu, closed at first');
   api._resetForTests();
 });
@@ -2006,34 +1996,21 @@ test('the stash for the Workshop is taken once, for its project, and only while 
   }
 });
 
-test('Open in workshop leaves the item for the Workshop and opens it, and on a narrow window opens the page (#6380)', async () => {
-  // Wide: the item is stashed, the project's Workshop tab is chosen, its
-  // route is navigated to, and the column goes.
-  const wide = topWindow({ width: 1280 });
-  api.take('app/notes-ab12/dev/issues/6214');
-  fakeFrame();
-  api.embeddedApi.ready('app/notes-ab12/dev/issues/6214', 'A request');
-  let landed = null;
-  wide.win.AppView = { _landOnTab: (slug, tab) => { landed = [slug, tab]; } };
-  api.openInWorkshop();
-  assert.deepEqual(landed, ['notes-ab12', 'workshop'], 'the Workshop place, before the navigation');
-  assert.deepEqual(wide.pushed, ['/?demo=1#app/notes-ab12/workshop']);
-  assert.equal(wide.routed.length, 1);
-  assert.equal(api.sidePanelStore.get().frameSrc, null, 'the column is gone');
-  assert.deepEqual(await api.panelTarget.takeWorkshopPanelItem('notes-ab12'),
-    { kind: 'issue', id: 6214 }, 'waiting for the Workshop');
-  cleanup();
-
-  // Narrow: no panel beside the Workshop list, so it opens the item's page.
-  const narrow = topWindow({ width: 900, app: null, visible: false, screen: 'ai-screen' });
-  assert.equal(api.take('app/notes-ab12/dev/changes/6362'), true, 'the column beside the bot\'s list');
-  fakeFrame();
-  api.embeddedApi.ready('app/notes-ab12/dev/changes/6362', 'A change');
-  narrow.win.AppView = { _landOnTab: () => { throw new Error('not a Workshop navigation'); } };
-  api.openInWorkshop();
-  assert.deepEqual(narrow.pushed, ['/?demo=1#app/notes-ab12/dev/changes/6362'], 'the page, as Expand opens it');
-  assert.equal(await api.panelTarget.takeWorkshopPanelItem('notes-ab12'), null, 'nothing stashed');
-  cleanup();
+test('Open in workshop opens the item\'s own address, its project\'s Workshop with it open, at every width (#6380; 11 Dec 2026)', async () => {
+  // The column goes, and the top window goes to the item's address, which
+  // the router opens on the project's Workshop with the item beside the list
+  // (over it on a narrow window): the item has no page of its own now.
+  for (const width of [1280, 900]) {
+    const win = topWindow({ width });
+    api.take('app/notes-ab12/dev/issues/6214');
+    fakeFrame();
+    api.embeddedApi.ready('app/notes-ab12/dev/issues/6214', 'A request');
+    api.openInWorkshop();
+    assert.deepEqual(win.pushed, ['/?demo=1#app/notes-ab12/dev/issues/6214'], `the item's address (${width})`);
+    assert.equal(win.routed.length, 1);
+    assert.equal(api.sidePanelStore.get().frameSrc, null, 'the column is gone');
+    cleanup();
+  }
 
   // A page that is not a project's item (a private thread, no page at all)
   // opens nothing at all.
@@ -2216,7 +2193,9 @@ test('the page\'s list button is the same one a private thread draws, and only t
   assert.match(exits, /export function ThreadShowList\(\): ReactNode \{/);
   assert.match(exits, /className="messages-thread-action messages-thread-back dev-thread-show-list"\s+data-thread-show-list=""\s+aria-label=\{t\('project:sidePanel\.showList'\)\}/,
     'the round list button, named by its tooltip');
-  assert.match(exits, /onClick=\{\(\) => setWsListClosed\(false\)\}/,
+  // 11 Dec 2026: put away by hand, or under an item standing over it where
+  // there is no room beside it (../workshop/list-closed.ts restoreWsList).
+  assert.match(exits, /onClick=\{\(\) => restoreWsList\(\)\}/,
     'pressing it brings the Workshop\'s list back (10 Dec 2026: the bot page\'s own list, which the top document\'s panel brought back, is gone)');
   for (const file of ['request-head.tsx', 'change-head.tsx']) {
     const src = read(`frontend/src/features/dev-board/topic/${file}`);

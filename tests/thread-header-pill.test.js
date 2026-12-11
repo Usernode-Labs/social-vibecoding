@@ -63,9 +63,10 @@ test('a change\'s bar is the head: the project\'s tile first, "Change #N", its t
   assert.match(html, /<div class="messages-thread-sub" data-change-category="">Homeroom · Project workflows<\/div>/,
     'the project, then the topic, which app.css puts on the small line');
   // ⋯ stays a direct child of the header (a declared check selects on it), and
-  // the two discs end the row after it.
-  assert.match(html, /<button type="button" class="messages-thread-action dev-card-menu-btn" data-card-menu="change:17"[\s\S]*?<\/button><span class="dev-thread-exits" data-thread-exits="">/);
-  assert.match(html, new RegExp(`data-thread-exit="expand" aria-label="${message('project:sidePanel.openAsPage')}"`));
+  // the × ends the row after it. 11 Dec 2026: the ↗ beside it went with the
+  // item's own page (its address opens in the Workshop's column now).
+  assert.match(html, /<button type="button" class="messages-thread-action dev-card-menu-btn" data-card-menu="change:17"[\s\S]*?<\/button><span class="dev-thread-exits" data-thread-exits=""><button type="button" class="messages-thread-action dev-thread-exit" data-thread-exit="close"/);
+  assert.doesNotMatch(html, /data-thread-exit="expand"/);
   assert.match(html, new RegExp(`data-thread-exit="close" aria-label="${message('core:common.close')}"`));
   // With no topic, the project alone, and no category attribute.
   const bare = withProject(() => renderToHtml(createElement(ChangeBar, { v: changeView({ category: null }), menuKey: '' })));
@@ -171,15 +172,15 @@ test('while a vote to close is open the bar reads "Close: " before the title (#7
   }
 });
 
-test('the discs do what the panel they are in offers: the Workshop\'s own actions, or the top window\'s panel', () => {
+test('the disc does what the panel it is in offers: the Workshop\'s own close, or the top window\'s panel', () => {
   const { act } = EXITS;
   const ws = EXITS;
   const calls = [];
-  ws.setWorkshopSideActions({ close: () => calls.push('ws-close'), openFull: () => calls.push('ws-full') });
+  ws.setWorkshopSideActions({ close: () => calls.push('ws-close') });
   const inWorkshop = { currentTarget: { closest: (sel) => (sel === '.dev-ws-side' ? {} : null) } };
   act(inWorkshop, 'expand');
   act(inWorkshop, 'close');
-  assert.deepEqual(calls, ['ws-full', 'ws-close']);
+  assert.deepEqual(calls, ['ws-close'], '11 Dec 2026: there is no Expand any more');
   ws.setWorkshopSideActions(null);
 
   // In the column beside the bot's list: the panel's own document, same
@@ -198,12 +199,12 @@ test('the discs do what the panel they are in offers: the Workshop\'s own action
     globalThis.window = prevWin;
     if (prevWin === undefined) delete globalThis.window;
   }
-  assert.deepEqual(calls.slice(2), ['top-expand', 'top-close']);
+  assert.deepEqual(calls.slice(1), ['top-close']);
 });
 
 test('the Workshop\'s panel offers the pill its actions while open, and draws a handle on its edge', () => {
   const src = read('frontend/src/features/dev-board/workshop/side-panel.tsx');
-  assert.match(src, /setWorkshopSideActions\(\{ close: onClose, openFull \}\);\s+return \(\) => setWorkshopSideActions\(null\);/);
+  assert.match(src, /setWorkshopSideActions\(\{ close: onClose \}\);\s+return \(\) => setWorkshopSideActions\(null\);/);
   assert.match(src, /<SideDivider \/>\s+<div className="dev-ws-side-bar">/, 'the handle is the panel\'s first child');
   const divider = read('frontend/src/features/dev-board/workshop/side-divider.tsx');
   assert.match(divider, /role="separator"[\s\S]{0,80}aria-orientation="vertical"/);

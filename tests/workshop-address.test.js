@@ -130,7 +130,9 @@ test('every old address keeps its shape under #workshop; nothing else is touched
   const cases = [
     ['#homeroom-bot', '/', '#workshop'],
     ['#homeroom-bot/', '/', '#workshop/'],
-    ['#homeroom-bot?project=garden', '/', '#workshop?project=garden'],
+    // 11 Dec 2026: one project picked is that project's Workshop (below).
+    ['#homeroom-bot?project=garden', '/', '#app/garden/workshop'],
+    ['#homeroom-bot?project=a,b', '/', '#workshop?project=a,b'],
     ['#homeroom-bot/request/garden/12', '/', '#workshop/request/garden/12'],
     ['#homeroom-bot/change/garden/7', '/', '#workshop/change/garden/7'],
     ['#homeroom-bot/decision/garden/3', '/', '#workshop/decision/garden/3'],
@@ -187,7 +189,7 @@ test('the clean path /workshop is the page, at its fragment, with the page\'s ow
 test('#workshop opens All workshop threads; #communities is the Communities page, and only it takes ?ws=needs', () => {
   for (const [start, want, address] of [
     ['/#workshop', 'ai', '/#workshop'],
-    ['/#workshop?project=garden', 'ai', '/#workshop?project=garden'],
+    ['/#workshop?project=garden,games', 'ai', '/#workshop?project=garden,games'],
     // A project Workshop's `?ws=needs` can linger in the page's query: the
     // threads page is still the threads page.
     ['/?ws=needs#workshop', 'ai', '/?ws=needs#workshop'],
@@ -335,4 +337,117 @@ test('the server serves the shell at /workshop, signed out and waiting too, and 
   for (const p of ['/workshops', '/workshopx', '/admin/workshop', '/api/workshop/needs-feed']) {
     assert.equal(isSpa(p), false, `${p} keeps its old answer`);
   }
+});
+
+// ── AN ITEM'S PAGE IS ITS PROJECT'S WORKSHOP, WITH IT OPEN (11 Dec 2026) ──
+//
+// There are two ways of looking at threads, drawn by the same list: All
+// workshop threads (`#workshop`, yours across every project) and a
+// project's own Workshop. A request's, a change's or a decision's own page,
+// the one with no list beside it, is retired: its address
+// (`app/<slug>/dev/issues/<n>`, `dev/changes/<N>[/<id>]`, `dev/proposals/<id>`,
+// `dev/shared/<id>`, `dev/governance/<id>`) opens the project's Workshop
+// with the item open beside the project's list (over it where there is no
+// room). The row is left for the Workshop as a reload's is, the router lands
+// on the Workshop, and the panel writes the item's address back once it is
+// open (AppView._followPanelAddress, pinned in tests/dev-workshop.test.js).
+// Every door that asked the dev tab for the item's page goes to its address.
+// Only the side panel's own document (`?panel=1`), the page the column
+// beside All workshop threads' list frames, still draws the item's page.
+
+function withRows(r) {
+  const left = [];
+  const landed = [];
+  r.context.AppView = new Proxy({
+    _leaveRowForWorkshop: (slug, ref) => { left.push([slug, JSON.parse(JSON.stringify(ref))]); return true; },
+    _landOnTab: (slug, tab) => landed.push([slug, tab]),
+  }, { get: (t, k) => (k in t ? t[k] : () => undefined) });
+  return { left, landed };
+}
+
+test('an item\'s address opens its project\'s Workshop, the item left for the panel beside its list', async () => {
+  for (const [start, ref] of [
+    ['/#app/garden/dev/issues/12', { kind: 'issue', id: 12, pr: null }],
+    ['/app/garden/dev/changes/7', { kind: 'proposal', id: null, pr: 7 }],
+    ['/app/garden/dev/changes/7/4223', { kind: 'proposal', id: 4223, pr: 7 }],
+    ['/#app/garden/dev/proposals/4223', { kind: 'proposal', id: 4223, pr: null }],
+    ['/#app/garden/dev/shared/77', { kind: 'proposal', id: 77, pr: null }],
+    ['/#app/garden/dev/governance/3', { kind: 'gov', id: 3, pr: null }],
+  ]) {
+    const r = load(start);
+    const { left, landed } = withRows(r);
+    const opened = [];
+    r.App.navigateToApp = (slug, tab, ref2, subTab) => { opened.push([slug, tab, ref2, subTab]); return Promise.resolve(true); };
+    r.App.restoreFromHash();
+    assert.deepEqual(left, [['garden', ref]], `${start}: the row is left for the Workshop`);
+    assert.deepEqual(landed, [['garden', 'workshop']], `${start}: on its Workshop place`);
+    assert.deepEqual(opened, [['garden', 'dev', null, 'forum']], `${start}: the project's page, never the item's own`);
+    assert.equal(route(r.w), '/app/garden/workshop', `${start}: the page's address, until the panel writes the item's back`);
+    assert.equal(r.w.entries.length, 1, `${start}: in place`);
+  }
+});
+
+test('the side panel\'s own document still draws the item\'s page at its address', async () => {
+  const r = load('/?panel=1#app/garden/dev/issues/12');
+  const { left } = withRows(r);
+  const opened = [];
+  r.App.navigateToApp = (slug, tab, ref, subTab) => { opened.push([slug, tab, JSON.parse(JSON.stringify(ref)), subTab]); return Promise.resolve(true); };
+  r.App.restoreFromHash();
+  assert.deepEqual(left, []);
+  assert.deepEqual(opened, [['garden', 'dev', { kind: 'issue', id: 12 }, 'topic']]);
+  assert.equal(r.App._isColumnDocument(), true);
+  assert.equal(load('/?demo=1').App._isColumnDocument(), false);
+});
+
+test('every door that asked for an item\'s page goes to its address, a step Back undoes', () => {
+  const r = load('/#messages');
+  r.App.restoreFromHash();
+  const { left } = withRows(r);
+  r.App.navigateToApp = () => Promise.resolve(true);
+  r.App.switchTab = new Proxy(r.App.switchTab, {});
+  r.App.currentApp = 'garden';
+  r.App.currentTab = 'dev';
+  r.App.currentSubTab = 'forum';
+  // A card on the project's page (AppView.openTopic), a notification's
+  // issue by the legacy sub-tab words.
+  r.App.switchTab('dev', { kind: 'proposal', id: 4223, pr: 7 }, 'topic');
+  assert.equal(r.w.entries.length, 2, 'pushed');
+  assert.deepEqual(left.at(-1), ['garden', { kind: 'proposal', id: 4223, pr: 7 }]);
+  assert.equal(route(r.w), '/app/garden/workshop');
+  r.App.switchTab('dev', 12, 'issues');
+  assert.deepEqual(left.at(-1), ['garden', { kind: 'issue', id: 12, pr: null }]);
+  // `replaceRoute` takes the entry's place.
+  const before = r.w.entries.length;
+  r.App.switchTab('dev', { kind: 'issue', id: 13 }, 'topic', { replaceRoute: true });
+  assert.equal(r.w.entries.length, before, 'in place');
+  assert.deepEqual(left.at(-1), ['garden', { kind: 'issue', id: 13, pr: null }]);
+  // Anything that is not an item's page goes on as before.
+  assert.equal(r.App._openTopicInProject('garden', 'dev', null, 'forum'), false);
+  assert.equal(r.App._openTopicInProject('garden', 'app', null, null), false);
+  assert.equal(load('/?panel=1').App._openTopicInProject('garden', 'dev', { kind: 'issue', id: 1 }, 'topic'), false);
+});
+
+test('one project picked in All workshop threads is that project\'s Workshop, on Yours only', () => {
+  const { App } = load('/');
+  assert.equal(App._workshopAddressFor('#workshop?project=garden', '/'), '#app/garden/workshop');
+  assert.equal(App._workshopAddressFor('#workshop?project=garden&kind=vote', '/'), '#app/garden/workshop');
+  assert.equal(App._workshopAddressFor('#workshop?project=garden,games', '/'), null, 'more than one narrows in place');
+  assert.equal(App._workshopAddressFor('#workshop/history?project=garden', '/'), null, 'a page under it keeps its filter');
+  assert.equal(App._workshopAddressFor('#workshop?project=Bad Slug', '/'), null);
+  // A cold load says the project's address before anything reads it, and
+  // asks its list for Yours only.
+  const r = load('/?demo=1#workshop?project=garden');
+  assert.equal(route(r.w), '/?demo=1#app/garden/workshop');
+  assert.equal(r.w.entries.length, 1, 'in place');
+  // The project is not opened here (a promise that never settles): this is
+  // the address, not the page.
+  r.context.AppView = { open: () => new Promise(() => {}) };
+  r.w.history.pushState(null, '', '#workshop?project=games');
+  r.App._routeFromHash();
+  assert.equal(route(r.w), '/app/games/workshop?demo=1', 'a link too, rewritten before it is recorded, then the page\'s clean address');
+  assert.equal(r.App._currentRoute, '#app/games/workshop', 'the route recorded is the project\'s');
+  assert.equal(r.context.AppView._kanbanYoursUrlSeed, true, 'the list opens on Yours only');
+  // The picker goes there itself (features/ai/index.tsx `pick`).
+  const page = read('frontend/src/features/ai/index.tsx');
+  assert.match(page, /if \(slugs\.length === 1 && typeof window !== 'undefined'\) \{[\s\S]*?view\._kanbanYoursUrlSeed = true;[\s\S]*?go\(`#app\/\$\{encodeURIComponent\(slugs\[0\]\)\}\/workshop`\);\s+return;\s+\}/);
 });

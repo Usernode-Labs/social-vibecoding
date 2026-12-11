@@ -200,7 +200,9 @@ test('on a phone the chat over the Workshop stops at the Resume strip and the ta
   // app.css carries a stray top-level `}` that browsers skip and postcss
   // refuses (workshop-list-closed-cascade.test.js parses around it the same way).
   const sheet = postcss.parse(css.replace('#f87171; } }', '#f87171; }'));
-  const OVER = 'html:root[data-ws-chat-over] body > #dev-ws-chat.dev-ws-side';
+  // 11 Dec 2026: and an item's page over the Workshop (its panel,
+  // `[data-ws-side]`), the same layer, which has no page of its own to stand on.
+  const OVER = 'html:root[data-ws-chat-over] body > :is(#dev-ws-chat, [data-ws-side]).dev-ws-side';
   const all = [];
   sheet.walkRules((r) => { all.push(r); });
   const order = new Map(all.map((r, i) => [r, i]));

@@ -166,9 +166,34 @@ test('the head\'s topic is the item\'s own: the board\'s placement stays on the 
 });
 
 test('the column\'s Open in Workshop is taken on the new Workshop\'s List', () => {
-  assert.match(WORKSHOP, /if \(!v\.slug \|\| tab !== 'all' \|\| !sideWide \|\| !pageShown\) return;/);
-  assert.match(WORKSHOP, /\}, \[v\.slug, tab, sideWide, pageShown\]\);/);
+  // 11 Dec 2026: at any width; with no room beside the list, it stands over it.
+  assert.match(WORKSHOP, /if \(!v\.slug \|\| tab !== 'all' \|\| !pageShown\) return;/);
+  assert.match(WORKSHOP, /\}, \[v\.slug, tab, pageShown\]\);/);
   // The List is where the panel opens.
   assert.match(WORKSHOP, /const sideOpen = !!sideItem && \(tab === 'all' \|\| tab === 'bot'\);/);
   assert.match(WORKSHOP, /return tab === 'workshop' \? 'all' : tab;/);
+});
+
+// 11 Dec 2026, the owner at about 1900px: "the reply box / discussion area
+// not extending fully over the screen". Beside a list the panel was ~1250px,
+// so the page went two-column, capped at 1132px against the panel's start,
+// with a blank strip after the timeline and nothing under it. In a panel the
+// thread is now one column, as wide as the panel up to a reading measure
+// under the two-column width, and centred; in both views alike.
+test('a thread in a panel is one column, centred, up to a measure under the two-column width', () => {
+  const at = CSS.indexOf('/* ONE COLUMN, CENTRED, HOWEVER WIDE THE PANEL (11 Dec 2026).');
+  assert.ok(at > 0, 'the rule is said where it is written');
+  const rule = CSS.slice(CSS.indexOf('*/', at) + 2, CSS.indexOf('}', CSS.indexOf('*/', at)) + 1);
+  assert.match(rule, /html\.in-side-panel body \.gc-tab-body:not\(:has\(> \.gc-spec-side-panel-open\)\)/,
+    'All workshop threads\' column: the page in its frame, not a ?panel=1 tab of its own');
+  assert.match(rule, /\.dev-ws-side-body:not\(:has\(> #gc-spec-side-panel\.gc-spec-side-panel-open\)\)/,
+    'the project Workshop\'s panel, unless a plan is open in its other half');
+  assert.match(rule, /\) > #dev-topic-thread \{\s*width: 100%;\s*max-width: (\d+)px;\s*margin-inline: auto;\s*\}/);
+  const measure = Number(rule.match(/max-width: (\d+)px;/)[1]);
+  const wide = blocks(CSS, '@container thread-page (min-width: 888px)');
+  assert.ok(wide.length > 0);
+  assert.ok(measure < 888, 'under the width the page goes two-column at, so the timeline sits between the post and the replies');
+  assert.ok(measure >= 760, 'and wide enough that a panel at a 1440px window (about 800px) still fills, as it did');
+  // The thread host is the page's container: capping it is what keeps it one column.
+  assert.match(CSS, /html:root :has\(> \.dev-request\[data-thread-page\]\) \{ container: thread-page \/ inline-size; \}/);
 });

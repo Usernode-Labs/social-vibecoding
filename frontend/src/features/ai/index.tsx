@@ -35,13 +35,14 @@
  * and the search of what was said (./search.ts). A row says which project
  * it belongs to.
  *
- * A REQUEST, A CHANGE OR A DECISION opens beside the list from 1180px, where
- * the Workshop opens an item beside its own: in the shell's side panel,
- * which holds a page of any project (the Workshop's own panel holds one of
- * its project's), standing where the Workshop's column does. Anywhere else
- * it opens on its page, whose back chip says ‹ Homeroom bot and comes back
- * here (Improve.enterTopicFrom). A plan, or a change's before and after,
- * read beside that page shares the card with it in halves.
+ * A REQUEST, A CHANGE OR A DECISION opens in the column, in the shell's side
+ * panel, which holds a page of any project, standing where the Workshop's
+ * column does: beside the list where there is room for it, over the list
+ * where there is not, a phone included, as a thread does (11 Dec 2026: the
+ * item's own page is retired; its own address opens its project's Workshop
+ * with it beside that list, the other view of threads, ./door.ts). The
+ * pill's × or Back brings the list back. A plan, or a change's before and
+ * after, read beside that page shares the card with it in halves.
  *
  * THE CHAT IS MOUNTED THREADS ONLY (../messages EmbeddedConversation
  * `threadsOnly`, host 'ai'): the conversation's own stream is never read,
@@ -108,15 +109,12 @@ import { useSideRoomOf } from '../dev-board/workshop/side-room';
 import { drawnListMarks, type ListMarks } from './list-marks';
 import { handOverBootStandin } from './boot-standin';
 import {
-  applyWorkState, inProgress, isTopicHref, liveThisWeek, movedSince, needsYou, owedCount, rankProjects, standingsOf, upNext, withoutDismissed, type AiApp, type AiThread, type AiWork, type NeedItem, type WorkRow,
+  applyWorkState, inProgress, liveThisWeek, movedSince, needsYou, owedCount, rankProjects, standingsOf, upNext, withoutDismissed, type AiApp, type AiThread, type AiWork, type NeedItem, type WorkRow,
 } from './model';
 import type { WorkStatePush } from '../../lib/work-state';
 import { noteOpened, useListVisit } from './use-visit';
 import { openedHistory, openedNeed, openedThread, visitSeen, withOpened, type OpenedEntry } from './visit';
-import { withFixFlag } from '../../lib/fix-flag';
-
-/** This page's address: where a thread opened from it comes back to. */
-const BOT_PAGE = BOT_TAB;
+import { readFixFlag, withFixFlag } from '../../lib/fix-flag';
 
 function demoQuery(): string {
   if (typeof window === 'undefined') return '';
@@ -227,25 +225,18 @@ export function aboutRow(row: { key?: string; href: string | null; title?: strin
   return null;
 }
 
-/** The Improve controller, which records where a topic page was opened from. */
-function improve(): { enterTopicFrom?: (href: string) => void } | null {
-  return typeof window === 'undefined' ? null : (window as any).Improve || null;
-}
-
 /**
- * A request, a change or a decision, opened from the list. On a wide
- * window in the column beside the list (the side panel, drawn as this
- * page's column: the page's name over it and a ×); anywhere else, and
- * whenever the panel does not take it, its page, which goes back here.
+ * A request, a change or a decision, opened from the list: in the column
+ * (the side panel, drawn as this page's column), beside the list or over
+ * it. Only a page the panel does not take is followed as a link.
  */
-function openPublic(href: string | null, app: AiApp | null, label: string | null, wide: boolean): boolean {
+function openPublic(href: string | null, app: AiApp | null, label: string | null): boolean {
   if (!href) return false;
   try {
-    if (wide && sidePanel()?.take?.(href.replace(/^#/, ''), { place: app, label })) return true;
+    if (sidePanel()?.take?.(href.replace(/^#/, ''), { place: app, label })) return true;
   } catch {
-    /* the page instead */
+    /* followed as a link instead */
   }
-  if (isTopicHref(href)) improve()?.enterTopicFrom?.(BOT_PAGE);
   go(href);
   return false;
 }
@@ -400,7 +391,24 @@ export function AiScreen(): ReactNode {
     if (typeof window === 'undefined' || !isBotTabHash(window.location.hash)) return;
     showAddress(withFilter(window.location.hash, { projects: next.picked, kind: next.historyKind }));
   };
+  // ONE PROJECT PICKED IS THAT PROJECT'S WORKSHOP (11 Dec 2026). The two
+  // ways of looking at threads are this page (yours, across every project)
+  // and a project's own Workshop (that project's list): picking one project
+  // here goes to its Workshop, which opens on Yours only, the threads this
+  // list showed (AppView._loadKanbanFilters takes the seed). Its address
+  // (`#workshop?project=<slug>`) is rewritten there too (App.
+  // _projectWorkshopFor), so the page never stands on an address that a
+  // fresh load would draw elsewhere. More than one project narrows in place.
   const pick = (slugs: string[]) => {
+    if (slugs.length === 1 && typeof window !== 'undefined') {
+      const view = (window as { AppView?: { _kanbanYoursUrlSeed?: unknown; _landOnTab?: (slug: string, tab: string) => void } }).AppView;
+      if (view) {
+        view._kanbanYoursUrlSeed = true;
+        try { view._landOnTab?.(slugs[0], 'workshop'); } catch { /* the page's own place */ }
+      }
+      go(`#app/${encodeURIComponent(slugs[0])}/workshop`);
+      return;
+    }
     setPicked(slugs);
     writeFilter({ picked: slugs, historyKind });
   };
@@ -845,7 +853,7 @@ export function AiScreen(): ReactNode {
     if (ask.at?.threadRootId && !botId) return;
     askTaken.current = ask.seq;
     if (ask.close) closeColumn();
-    else if (ask.item) openItem(ask.item);
+    else if (ask.item) openItem(ask.item, ask.query || '');
     else if (ask.at) showAt(ask.at);
   }, [ask, visible, mounted, botId]); // eslint-disable-line react-hooks/exhaustive-deps
   // A reload or a copied link reopens the detail the address names (#6230).
@@ -937,23 +945,31 @@ export function AiScreen(): ReactNode {
     underRoot.current = null;
     if (root && visible && chatBeside) setAt({ threadRootId: root, focusMessageId: null });
   }, [panelRoute]); // eslint-disable-line react-hooks/exhaustive-deps
-  // No room beside the list for a page (the window narrowed): it closes, as
-  // the Workshop's panel does.
-  useEffect(() => { if (!sideWide && panel.open && visible) sidePanel()?.close?.(); }, [sideWide]); // eslint-disable-line react-hooks/exhaustive-deps
+  // NO ROOM BESIDE THE LIST FOR A PAGE (a phone, a narrow window, or one
+  // that narrowed with a page open): the page stands over the list, as a
+  // thread does, and the list is put away while it is (11 Dec 2026: there
+  // is no page of its own to send it to). Its pill's ×, or Back, closes it
+  // and gives the list back.
+  const pageOver = !!panelRoute && !sideWide && visible && signedIn;
+  useEffect(() => {
+    if (!pageOver) return undefined;
+    return showWsChatOver(() => { sidePanel()?.close?.(); });
+  }, [pageOver]);
   // A private thread is the chat's: beside the list, or over it.
   const openPrivate = (rootId: number) => {
     const next = { threadRootId: rootId, focusMessageId: null };
     if (!botId) { go(botTabAddress(next)); return; }
     showAt(next);
   };
-  // A request, a change or a decision: its page, beside the list from
-  // 1180px, its own page anywhere else. Every row goes to its own place
+  // A request, a change or a decision: its page in the column, beside the
+  // list where there is room and over it where there is not (11 Dec 2026:
+  // there is no page of its own to send it to). Every row goes to its own place
   // (#6210): a ▷ plan row to its request's page, where its plan and Build
   // it are, the same place a Vote or Needs reply row for it opens.
   const openPage = (href: string | null, app: AiApp | null, title: string | null, about: AboutItem | null): boolean => {
     const route = routeOf(href);
     opened.current = route ? { route, about } : null;
-    const took = openPublic(href, app, title, sideWide);
+    const took = openPublic(href, app, title);
     if (took) underPanel();
     return took;
   };
@@ -1009,19 +1025,19 @@ export function AiScreen(): ReactNode {
     return (needs || []).find((item) => item.app?.slug === slug)?.app ?? null;
   }
   // An item the router asked for by its address (#6215,
-  // `#workshop/request/<slug>/<n>`): beside the list from 1180px, its
-  // own page anywhere else, or when the panel does not take it.
-  function openItem(item: BotItem) {
+  // `#workshop/request/<slug>/<n>`): in the column, beside the list or over
+  // it. The address's `?fix=<id>` goes with the page into the column's
+  // document, which reads it as its own address. Nothing else is followed:
+  // the item's own page is retired.
+  function openItem(item: BotItem, query = '') {
     const route = botItemRoute(item);
     if (!route) { go(BOT_TAB); return; }
     opened.current = { route, about: null };
-    if (sideWide) {
-      try {
-        if (sidePanel()?.take?.(route, { place: appFromLists(item.slug), label: null })) { underPanel(); return; }
-      } catch { /* the page instead */ }
-    }
-    improve()?.enterTopicFrom?.(BOT_PAGE);
-    window.location.replace(`#${route}`);
+    const fix = readFixFlag(`#${route}${query}`);
+    const shown = fix ? withFixFlag(route, fix.changeId) : route;
+    try {
+      if (sidePanel()?.take?.(shown, { place: appFromLists(item.slug), label: null })) underPanel();
+    } catch { /* the list stays */ }
   }
   // THE ADDRESS IS THE COLUMN'S (#6215): a thread, or the item in it, so a
   // reload reopens it; a new chat and nothing are the tab itself. Not on the
