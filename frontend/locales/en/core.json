@@ -119,6 +119,10 @@
     "text": "{{name}} app",
     "description": "Accessible name and tooltip of the App row under a community in the desktop sidebar, which opens that community's app. {{name}} is the community's name."
   },
+  "rail.creating": {
+    "text": "Creation in progress",
+    "description": "Small grey line under an app's row in the desktop sidebar's Recents: the viewer created this app and it is still being set up."
+  },
   "rail.pin.here": {
     "text": "Pin here",
     "description": "The dashed slot the desktop sidebar draws under Pinned while an app's tile is dragged over from Pinned apps: dropping the tile there pins the app's community to the sidebar."

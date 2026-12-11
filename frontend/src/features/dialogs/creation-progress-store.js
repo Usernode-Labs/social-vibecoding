@@ -36,6 +36,7 @@
  */
 
 import { createStore } from '../../lib/plain-store.js';
+import { noteAppStatus } from '../workshop/community-scope';
 
 /**
  * The four steps, in the order `createApp` runs them. This list IS the
@@ -91,6 +92,10 @@ export function stopWatchingCreation() {
  */
 export function publishAppStatus(data) {
   if (!data || !data.slug) return;
+  // Every `app_status` frame passes through here, watched or not: the
+  // sidebar's Recents re-reads the list when an app's status changes, so a
+  // just-created app is lifted and a finished one loses its marker.
+  noteAppStatus(data);
   const state = creationProgressStore.get();
   if (!state.slug || data.slug !== state.slug) return;
   creationProgressStore.set({
