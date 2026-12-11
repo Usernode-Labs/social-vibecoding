@@ -299,6 +299,9 @@
   --state-blocked-fill: rgba(239, 68, 68, 0.32);
   --state-ok: #15803d;
   --state-ok-bg: rgba(34, 197, 94, 0.12);
+  /* The same success tint at a little over half its strength: a large surface
+     (the bot's It's live card, request #7694) reads as a paler green. */
+  --state-ok-bg-soft: color-mix(in srgb, var(--state-ok-bg) 60%, transparent);
   --state-ok-fill: rgba(34, 197, 94, 0.32);
   --state-admin: #b45309;
   --state-admin-bg: rgba(245, 158, 11, 0.10);
@@ -2856,6 +2859,9 @@ html:root .messages-message.messages-message-end .messages-message-author { flex
   --state-blocked-fill: rgba(239, 68, 68, 0.38);
   --state-ok: #34d399;
   --state-ok-bg: rgba(34, 197, 94, 0.18);
+  /* Declared here too: the light value would keep its light basis when
+     substituted. The same softer tint for the bot's It's live card. */
+  --state-ok-bg-soft: color-mix(in srgb, var(--state-ok-bg) 60%, transparent);
   --state-ok-fill: rgba(34, 197, 94, 0.38);
   --state-admin: #fbbf24;
   --state-admin-bg: rgba(245, 158, 11, 0.14);
