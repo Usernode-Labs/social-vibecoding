@@ -297,14 +297,18 @@ test('the sidebar, the lit tab and the back button are drawn from the first pain
     await page.goto(`${base}/${dark ? 'dark' : 'light'}`);
     return { page, errors };
   };
-  // One page per window, each arrival in it from the prerender again.
-  const pages = new Map();
+  // One page at a time, reused while the window stays the same, each arrival
+  // in it from the prerender again: the unit suite runs this beside other
+  // files, so it never holds more than one page of a development bundle.
+  let current = null;
   const pageFor = async (width, dark) => {
     const key = `${width}${dark ? 'd' : ''}`;
-    if (!pages.has(key)) pages.set(key, await open(width, dark));
-    const entry = pages.get(key);
-    entry.errors.length = 0;
-    return entry;
+    if (!current || current.key !== key) {
+      if (current) await current.page.close();
+      current = { key, ...(await open(width, dark)) };
+    }
+    current.errors.length = 0;
+    return current;
   };
   try {
     for (const { width, at, dark } of CASES) {
