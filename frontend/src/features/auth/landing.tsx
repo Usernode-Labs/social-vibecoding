@@ -416,7 +416,7 @@ export function LandingTile({
               alt=""
               loading="lazy"
               draggable={false}
-              className="w-full h-full rounded-xl object-cover"
+              className="w-full h-full object-cover"
             />
           </div>
         ) : app.icon_emoji ? (

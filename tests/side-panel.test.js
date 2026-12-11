@@ -1313,7 +1313,8 @@ test('the layout: no app makes room for the panel; it is drawn beside the bot\'s
   const panelCss = CSS.slice(CSS.indexOf('/* ── #platform-side-panel'));
   assert.doesNotMatch(panelCss, /#app-iframe|#app-frame-host \{[^}]*display/);
   assert.equal(api.BESIDE_AI_QUERY, '(min-width: 768px)');
-  assert.doesNotMatch(read('frontend/src/features/side-panel/controller.ts'), /DESKTOP_QUERY/, 'the beside-an-app breakpoint is gone');
+  assert.doesNotMatch(read('frontend/src/features/side-panel/controller.ts'), /const DESKTOP_QUERY\b/, 'the beside-an-app breakpoint is gone');
+  assert.match(read('frontend/src/features/side-panel/controller.ts'), /export const BESIDE_AI_QUERY = DESKTOP_QUERY;/, 'the bot\'s page reads the shell\'s own 768px (lib/layout.ts)');
 });
 
 test('the panel\'s document draws no chrome and reserves no room for it', () => {

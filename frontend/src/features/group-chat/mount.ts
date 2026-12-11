@@ -50,6 +50,7 @@ import {
   type TranscriptState,
 } from './transcript-store';
 import { attachLineHold, lineTopIn, openingScrollTop } from '../messages/unread-anchor';
+import { stopChatEdit } from './edit-store';
 
 /**
  * Whether two view-model values hold the same data. The rows are plain data
@@ -331,5 +332,7 @@ if (typeof window !== 'undefined') {
     publishComposer,
     putInChatComposer,
     openAtUnreadLine,
+    // A broadcast of an edit closes the box on that message (./edit-store.ts).
+    stopEdit: stopChatEdit,
   };
 }

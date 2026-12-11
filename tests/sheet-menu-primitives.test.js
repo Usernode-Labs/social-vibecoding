@@ -312,11 +312,20 @@ const MENU_CALLERS = [
   'frontend/src/features/side-panel/side-panel.tsx',
   // Messages' "+", a conversation's and a private thread's ⋯, and the blank
   // thread's "+" wrote their own outside press and Escape (or leant on
-  // menu-keys' and message-actions' halves of it).
-  'frontend/src/features/messages/index.tsx',
-  'frontend/src/features/messages/private-thread-done.tsx',
+  // menu-keys' and message-actions' halves of it). Dec 2026: a
+  // conversation's ⋯ and a private thread's are the thread's ⋯ (below).
+  'frontend/src/features/dev-board/topic/thread-menu-host.tsx',
   'frontend/src/features/messages/new-thread.tsx',
 ];
+
+test('a conversation\'s ⋯ and a private thread\'s are the thread\'s one ⋯', () => {
+  for (const file of ['frontend/src/features/messages/index.tsx', 'frontend/src/features/messages/private-thread-done.tsx']) {
+    const src = read(file);
+    assert.match(src, /import \{ ThreadMenu, useThreadMenu \} from '\.\.\/dev-board\/topic\/thread-menu-host';/, `${file} draws the thread's ⋯`);
+    assert.match(src, /<ThreadMenu menu=\{menu\}/);
+    assert.doesNotMatch(src, /useMenu\(/, `${file} hangs no menu of its own`);
+  }
+});
 
 test('the sheets are the Sheet\'s, and write no Escape, Back or kit hand-off of their own', () => {
   for (const file of SHEET_CALLERS) {
@@ -331,7 +340,7 @@ test('the sheets are the Sheet\'s, and write no Escape, Back or kit hand-off of 
 test('the menus are the Menu\'s', () => {
   for (const file of MENU_CALLERS) {
     const src = read(file);
-    assert.match(src, /useMenu\((true|open|menu|addOpen), \{/, `${file} hangs its menu through the Menu`);
+    assert.match(src, /useMenu\((true|open|menu|addOpen|menu\.open), \{/, `${file} hangs its menu through the Menu`);
     assert.match(src, /\{\.\.\.(panelProps|menuPanelProps|addPanelProps)\}/, `${file} puts the Menu's keys and mark on its panel`);
     assert.doesNotMatch(src, /addEventListener\('pointerdown', (onDown|away), true\)/, `${file} writes no outside press of its own`);
     assert.doesNotMatch(src, /useMenuKeyboard\(/, `${file} writes no menu keys of its own`);

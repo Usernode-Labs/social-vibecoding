@@ -50,11 +50,11 @@ function rule(selector, from = 0) {
   return CSS.slice(i, CSS.indexOf('\n}', i));
 }
 
-/** The `@media (max-width: 767px)` block that follows `marker`. */
+/** The `@media (max-width: 767.98px)` block that follows `marker`. */
 function phoneBlock(marker) {
   const at = CSS.indexOf(marker);
   assert.ok(at >= 0, `expected the ${marker} comment in app.css`);
-  const open = CSS.indexOf('@media (max-width: 767px) {', at);
+  const open = CSS.indexOf('@media (max-width: 767.98px) {', at);
   assert.ok(open > at, `expected a phone media block after ${marker}`);
   return CSS.slice(open, CSS.indexOf('\n}\n', open) + 2);
 }
@@ -278,7 +278,7 @@ test('the bar\'s tab-bar, home-indicator and keyboard clearances are not the pho
   // The bar is the chat foot's (1 November 2026), which brings the class.
   assert.match(composerHtml(), /^<div class="messages-composer chat-composer-bar platform-safe-bar">/);
   assert.match(rule('.platform-safe-bar'),
-    /padding-bottom: calc\(0\.5rem \+ max\(var\(--platform-tabs-h, 0px\), var\(--platform-safe-bottom\)\)\) !important;/);
+    /padding-bottom: calc\(0\.5rem \+ var\(--platform-foot\)\) !important;/);
   assert.match(CSS, /html\.un-kb \.platform-safe-bar \{\n\s*padding-bottom: 0\.5rem !important;\n\}/);
 });
 

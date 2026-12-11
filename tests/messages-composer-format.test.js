@@ -178,8 +178,9 @@ test('the composer shows the row only for a channel, named from the catalog', ()
   for (const kind of ['bold', 'italic', 'underline', 'heading', 'quote', 'bullet']) {
     assert.match(COMPOSER, new RegExp(`data-format=\\{kind\\}`), `the ${kind} button carries its kind`);
   }
+  const BUTTONS = fs.readFileSync(path.join(__dirname, '..', 'frontend/src/features/messages/format-buttons.ts'), 'utf8');
   for (const label of ['bold', 'italic', 'underline', 'heading', 'quote', 'bullets']) {
-    assert.match(COMPOSER, new RegExp(`messages:composer\\.format\\.${label}`), `the ${label} button has a name`);
+    assert.match(BUTTONS, new RegExp(`messages:composer\\.format\\.${label}`), `the ${label} button has a name`);
     assert.ok(message(`messages:composer.format.${label}`), `${label} is in the messages catalog`);
   }
 });
@@ -242,8 +243,11 @@ test('right-clicking selected words opens the format menu, and the row gains Str
 
   // The row carries Strike after Underline and a Link at its end, and the
   // link field takes the row's place.
-  assert.match(COMPOSER, /\{ kind: 'strike', label: 'messages:composer\.format\.strike', Icon: StrikethroughIcon \}/);
-  assert.match(COMPOSER, /\{ kind: 'link', label: 'messages:composer\.format\.link', Icon: LinkIcon \}/);
+  // Dec 2026: the table is shared with the hub's post box (./format-buttons.ts).
+  const BUTTONS = fs.readFileSync(path.join(__dirname, '..', 'frontend/src/features/messages/format-buttons.ts'), 'utf8');
+  assert.match(COMPOSER, /import \{ FORMAT_BUTTONS \} from '\.\/format-buttons';/);
+  assert.match(BUTTONS, /\{ kind: 'strike', label: 'messages:composer\.format\.strike', Icon: StrikethroughIcon \}/);
+  assert.match(BUTTONS, /\{ kind: 'link', label: 'messages:composer\.format\.link', Icon: LinkIcon \}/);
   assert.match(COMPOSER, /className="messages-format-link"/);
   assert.match(COMPOSER, /style=\{linkOpen \? \{ display: 'none' \} : undefined\}/);
   assert.match(COMPOSER, /applyFormat\(input\.value\.slice\(0, 8000\), range\.start, range\.end, 'link', url\)/);

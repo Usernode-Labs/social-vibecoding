@@ -96,6 +96,7 @@ import { channelPlace, channelsOf, findChannel, mergedInto, type PlaceKey } from
 import { TopicHead } from './topic-head';
 import { TopicFigures } from './topic-figures';
 import { TopicSignals } from './topic-signals';
+import { PHONE_QUERY } from '../../../lib/layout';
 
 type Channel = NonNullable<CommunityPayload['channel']>;
 
@@ -296,7 +297,7 @@ function TopicChannel({ slug, name, data, topic, readOnly, onPlace }: {
   // over the list (workshop.tsx): ✕, the lit tab's step up, leaving the
   // place or a resize to 768px spends the claim, so Back never lands on a
   // closed thread. A second door's thread keeps the one claim.
-  const phone = useMediaMatch('(max-width: 767.98px)');
+  const phone = useMediaMatch(PHONE_QUERY);
   const threadUp = !!thread;
   useEffect(() => {
     if (!threadUp || !phone) return undefined;

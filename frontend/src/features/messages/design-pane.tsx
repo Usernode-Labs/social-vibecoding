@@ -377,6 +377,7 @@ export function DesignPane({ conversationId, rootId, artifactId = null, view, on
             value={note}
             maxLength={2000}
             placeholder={t('messages:design.pane.pinPlaceholder')}
+            aria-label={t('messages:design.pane.pinLabel')}
             onChange={(event) => setNote(event.target.value)}
             autoFocus
           />

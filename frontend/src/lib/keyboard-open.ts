@@ -93,11 +93,13 @@
  * events, with the class, and 0px the moment the class comes off.
  */
 
+import { PHONE_TOUCH_QUERY } from './layout';
+
 /** The class on <html> while the on-screen keyboard is open (phone only). */
 export const KB_OPEN_CLASS = 'platform-kb-open';
 /** The phone layout, the same breakpoint as the bar and the strip in app.css,
  *  on a touch screen (where an on-screen keyboard is). */
-export const PHONE_QUERY = '(max-width: 767px) and (pointer: coarse)';
+export const PHONE_QUERY = PHONE_TOUCH_QUERY;
 /** How much shorter than at rest the page must be to be the keyboard (px). */
 export const KB_SHRINK_MIN = 150;
 /** A press this recent (its touch, or its release) may still be on its way

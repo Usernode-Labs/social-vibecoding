@@ -43,7 +43,7 @@ test('the breakpoints are the surfaces\' real widths', () => {
   assert.equal(detail.THREE_COLUMNS, '(min-width: 1500px)');
   assert.equal(detail.WORKSHOP_THREE, '(min-width: 1152px)', 'the Workshop\'s floors, for a window with no sidebar');
   assert.equal(detail.TOPIC_DOCK, '(min-width: 1024px)');
-  assert.equal(detail.DETAIL_PHONE, '(max-width: 767px)');
+  assert.equal(detail.DETAIL_PHONE, '(max-width: 767.98px)', 'the phone, as lib/layout.ts says it');
 });
 
 test('one store: opening a detail replaces the open one (the chosen answer)', () => {

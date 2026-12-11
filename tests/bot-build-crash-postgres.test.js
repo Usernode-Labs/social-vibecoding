@@ -174,6 +174,11 @@ test(`bot builds and bench trials carried on through a crash at every step they 
   const compileCache = fs.mkdtempSync(path.join(os.tmpdir(), 'bot-build-crash-'));
   const childEnv = {
     HOMEROOM_BOT_SPEC_SCREENS: '0',
+    // Each child runs the whole workflow clock, whose starter-images job
+    // would otherwise queue about 25 image builds the faked docker refuses.
+    // Two or three at a time, they fill the child's two workflow slots and can
+    // hold a build past END_WAIT_MS. No scenario here uses starter images.
+    STARTER_PREBUILDS: 'off',
     LOG_LEVEL: process.env.BOT_BUILD_CRASH_DEBUG ? 'INFO' : 'ERROR',
     NODE_COMPILE_CACHE: compileCache,
     BOT_BUILD_CRASH_TS_CACHE: path.join(compileCache, 'stripped'),

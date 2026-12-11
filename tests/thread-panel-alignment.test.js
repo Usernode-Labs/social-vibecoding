@@ -147,9 +147,10 @@ test('a decision keeps its sheet beside the Workshop list, and its bar replaces 
 test('a decision\'s bar ends in ↗ and ×, after its ⋯, as a request\'s pill does', () => {
   assert.match(GOV, /import \{ ThreadExits, ThreadShowList \} from '\.\/thread-exits';/);
   const bar = GOV.slice(GOV.indexOf('export function GovernanceBar'), GOV.indexOf('/** What the vote does'));
-  assert.match(bar, /<header className="messages-thread-header">[\s\S]*?<ThreadShowList \/>\s*<div className="min-w-0 flex-1">/);
-  assert.ok(bar.indexOf('<ThreadExits />') > bar.indexOf('data-card-menu={g.menuKey}'), 'the discs come after ⋯');
-  assert.match(bar, /<ThreadExits \/>\s*<\/header>/);
+  // Dec 2026: the bar is the thread's header frame (./thread-head.tsx ThreadHeader).
+  assert.match(bar, /<ThreadHeader\s+lead=\{<ThreadShowList \/>\}\s+text=\{\(/);
+  assert.ok(bar.indexOf('<ThreadExits />') > bar.indexOf('<CardMenuButton menuKey={g.menuKey}'), 'the discs come after ⋯');
+  assert.match(bar, /<ThreadExits \/>\s*<\/>\s*\)\}\s*\/>/, 'and end the bar');
 });
 
 test('the head\'s topic is the item\'s own: the board\'s placement stays on the board', () => {

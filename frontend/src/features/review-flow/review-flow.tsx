@@ -88,6 +88,7 @@ import {
 } from './model';
 import { VoteSheet, panelOpen, sheetOpen, type SheetState, type Vote } from './vote-sheet';
 import { dirSign } from '../../lib/i18n/direction';
+import { isDesktopWidth } from '../../lib/layout';
 
 const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const OPEN_MS = 380;
@@ -824,7 +825,7 @@ export function ReviewFlow({ items, error, capped, onDone, doneLabel, onAnswered
       // A hidden pane (the Communities screen keeps it mounted) has no top to
       // measure from: keep the last room, and measure again once it shows.
       if (!page.getClientRects().length) return;
-      const wide = typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 768px)').matches;
+      const wide = isDesktopWidth();
       const safe = safeRef.current ? safeRef.current.offsetHeight : 0;
       // Where the card's top would be with its pane scrolled to the top.
       const top = page.getBoundingClientRect().top + (scroller ? scroller.scrollTop : 0);

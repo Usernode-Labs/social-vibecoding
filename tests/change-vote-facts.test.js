@@ -203,3 +203,19 @@ test('the card draws the lines under its bar and keeps its Vote button where che
   // #6419: one card now, so its lines are drawn wherever it is, stuck or not.
   assert.match(html, /data-change-gate="votes"/);
 });
+
+// 11 Dec 2026: the tally carries how many may still vote as a number, for
+// the vote at the foot of a long thread's description card
+// (topic/status-card-model.ts voteRow, through status-parts.tsx changePartsOf),
+// and leaves it out when nobody is left to vote or the count is unknown.
+test('the tally carries how many may still vote, for the description card\'s vote', () => {
+  const av = appView();
+  assert.equal(fact(facts(av, {}), 'tally').waiting, 6);
+  assert.equal(fact(facts(appView({ activeUsers: 3 }), {}), 'tally').waiting, undefined, 'nobody left to vote');
+  assert.equal(fact(facts(appView({ activeUsers: 0 }), {}), 'tally').waiting, undefined, 'unknown');
+
+  const parts = loadTsx('frontend/src/features/dev-board/topic/status-parts.tsx');
+  const t = av._topicViewFor('proposal', { ...ROW });
+  const p = parts.changePartsOf(ROW.id, t.card, t.body.thread);
+  assert.equal(p.waiting, 6);
+});

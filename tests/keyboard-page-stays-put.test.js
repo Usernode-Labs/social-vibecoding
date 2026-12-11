@@ -228,7 +228,7 @@ test('#98: the list ends a lane past the bar, the pill floats on it unmasked, an
   // 10 Dec 2026: the pill is a chat's Jump to latest, 32px tall, so the lane
   // is 32px and 12px each side (it was 60px round the 36px worded pill).
   assert.match(rest, /--inbox-lane:\s*56px/);
-  assert.match(rest, /padding-bottom:\s*calc\(max\(var\(--platform-tabs-h, 0px\), var\(--platform-safe-bottom\)\) \+ var\(--inbox-lane\)\) !important/);
+  assert.match(rest, /padding-bottom:\s*calc\(var\(--platform-foot\) \+ var\(--inbox-lane\)\) !important/);
   const keys = ruleWith('html:is(.un-kb, .platform-kb-open) .messages-list-scroll.platform-safe-scroll');
   assert.match(keys, /padding-bottom:\s*calc\(var\(--un-kb-inset, 0px\) \+ var\(--inbox-lane\)\) !important/);
   // 5 Dec 2026: the pill sits on top of the rows; the list is never masked for it.

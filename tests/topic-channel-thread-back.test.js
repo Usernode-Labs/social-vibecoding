@@ -38,7 +38,7 @@ test('#7300: a reply thread over a topic channel claims Back on a phone', () => 
   assert.match(PD, /import \{ pushDismissible \} from '\.\.\/\.\.\/\.\.\/lib\/back-stack';/);
   assert.match(PD, /import \{ useMediaMatch \} from '\.\.\/\.\.\/\.\.\/lib\/use-narrow';/);
   const body = topicChannelBody();
-  assert.ok(body.includes(`const phone = useMediaMatch('${PHONE}');`), 'reads the phone breakpoint');
+  assert.ok(body.includes('const phone = useMediaMatch(PHONE_QUERY);'), 'reads the phone breakpoint (lib/layout.ts)');
   const effect = body.match(/useEffect\(\(\) => \{\s*if \(!threadUp \|\| !phone\) return undefined;[\s\S]*?\}, \[threadUp, phone\]\);/);
   assert.ok(effect, 'the claim is an effect on [threadUp, phone], idle unless both hold');
   assert.match(effect[0], /pushDismissible\(\(\) => \{ backed = true; setThread\(null\); return true; \}\)/,

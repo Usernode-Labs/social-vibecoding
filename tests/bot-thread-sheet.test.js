@@ -44,8 +44,8 @@ test('the alone head opens on the bot\'s round face', () => {
     'it is the conversation\'s bot, or the initials fallback');
   assert.match(messages, /const face = sheet && other \? \(other\.bot \? other : \{ \.\.\.other, bot: true \}\) : null;/,
     'the bot is drawn with its own avatar, also when the roster only names its handle');
-  // The header's own literal stays as tests/ai-screen.test.js pins it.
-  assert.match(messages, /<header className="messages-thread-header" data-reply-head=\{alone \? 'alone' : undefined\}>/);
+  // The header is the thread's header frame, its attribute as tests/ai-screen.test.js pins it.
+  assert.match(messages, /<HeadRow\n\s+attrs=\{\{ 'data-reply-head': alone \? 'alone' : undefined \}\}/);
 });
 
 test('a flat row is the named row, never a bubble', () => {

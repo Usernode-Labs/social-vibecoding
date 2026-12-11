@@ -528,9 +528,20 @@ test('image icons fill the tile inside its hairline (w-full/h-full)', () => {
   const html = Home.renderAppCard(
     baseApp({ icon_url: '/app-icons/' + 'a'.repeat(32) })
   );
-  assert.match(html, /<img[^>]*class="w-full h-full rounded-xl object-cover"/);
+  assert.match(html, /<img[^>]*class="w-full h-full object-cover"/);
+  assert.doesNotMatch(html, /<img[^>]*class="[^"]*rounded-/,
+    'the tile owns the corner: app.css inherits it to the picture (#7657)');
   assert.doesNotMatch(html, /<img[^>]*w-14 h-14/,
     'a fixed 56px image would be cropped by the 1px border box');
+});
+
+test('app.css gives an image tile the tile\'s own corner (#7657)', () => {
+  const css = fs.readFileSync(
+    path.join(__dirname, '..', 'public', 'css', 'app.css'),
+    'utf8'
+  );
+  assert.match(css, /\.app-icon-tile > img\s*\{\s*border-radius:\s*inherit;\s*\}/,
+    'an uploaded logo fills the tile as the rounded square the tile already is');
 });
 
 test('icon_url is HTML-escaped', () => {
