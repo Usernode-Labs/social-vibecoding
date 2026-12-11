@@ -84,6 +84,18 @@
  * Either way it is listed once: a pinned one stays in Pinned, never here.
  * One you leave or pin goes, and the gap is filled at the end.
  *
+ * AN APP YOU JUST CREATED LEADS, MARKED WHILE IT IS MADE (11 Dec 2026, the
+ * owner's report: "When an app is being created or recently created by me,
+ * put it first in the recents apps. If creation in progress, add an indicator
+ * that says creation in progress"). A server order built from use cannot
+ * know an app made a moment ago, so `liftCreated` moves the viewer's own
+ * apps created in the last day to the front of the five, newest first; while
+ * one is still `creating` its row says "Creation in progress" under its name.
+ * This is the drawn order only: the kept order is never rewritten, so after
+ * a day the app falls back to its normal place. Pinned apps are not among
+ * them (a pinned new app stays in Pinned), and the phone's drawer is
+ * untouched.
+ *
  * ── Where it is, and when ─────────────────────────────────────────────
  *
  * Between the Messages tab and the Communities tab, in the reading order the
@@ -184,6 +196,72 @@ export function railCommunities(kept: readonly string[], list: readonly string[]
   for (const slug of [...kept, ...list]) {
     if (out.length >= limit) break;
     if (list.includes(slug) && !out.includes(slug)) out.push(slug);
+  }
+  return out;
+}
+
+/** The signed-in viewer's id, or null in the prerender and before sign-in. */
+function viewerId(): number | null {
+  if (typeof window === 'undefined') return null;
+  return (window as unknown as { App?: { user?: { id?: number } } }).App?.user?.id ?? null;
+}
+
+/** How long a just-created app leads Recents, unless it is still being made. */
+export const FRESH_CREATION_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Whether `c` is an app the viewer created that leads Recents: still being
+ * made, or made less than a day ago. A `createdAt` that will not parse is
+ * not "fresh" (`NaN` comparisons are false), so a bad timestamp never wins.
+ * Pure.
+ */
+export function isFreshlyCreated(
+  c: Pick<CommunityInfo, 'createdBy' | 'createdAt' | 'status'> | null | undefined,
+  me: number | null,
+  now: number,
+): boolean {
+  if (me == null || !c || c.createdBy == null || Number(c.createdBy) !== Number(me)) return false;
+  if (c.status === 'creating') return true;
+  const at = Date.parse(c.createdAt || '');
+  return Number.isFinite(at) && now - at < FRESH_CREATION_MS;
+}
+
+function createdTime(value: string | null | undefined): number {
+  const at = Date.parse(value || '');
+  return Number.isFinite(at) ? at : -Infinity;
+}
+
+/**
+ * The five with the viewer's just-created apps at the front, newest creation
+ * first; everything else keeps its order. A new app coming in pushes out the
+ * last one whose app is not still running (`live`), so a running app's row
+ * stays. `list` is every community you are in less the pinned ones, so a
+ * pinned new app is never repeated here. Pure; it changes only what is
+ * drawn, never the kept order.
+ */
+export function liftCreated(
+  shown: readonly string[],
+  list: readonly string[] | null,
+  info: Record<string, CommunityInfo>,
+  me: number | null,
+  now: number,
+  live: readonly string[] = [],
+  limit = RAIL_COMMUNITIES,
+): string[] {
+  if (!list || me == null) return [...shown];
+  const fresh = list
+    .filter((slug) => isFreshlyCreated(info[slug], me, now))
+    .sort((a, b) => createdTime(info[b]?.createdAt) - createdTime(info[a]?.createdAt))
+    .slice(0, limit);
+  if (!fresh.length) return [...shown];
+  let rest = shown.filter((slug) => !fresh.includes(slug));
+  let out = [...fresh, ...rest];
+  while (out.length > limit && rest.length) {
+    let at = rest.length - 1;
+    while (at >= 0 && live.includes(rest[at])) at -= 1;
+    if (at < 0) at = rest.length - 1;
+    rest = [...rest.slice(0, at), ...rest.slice(at + 1)];
+    out = [...fresh, ...rest];
   }
   return out;
 }
@@ -439,6 +517,11 @@ export function RailCommunityRow({ slug, here, record = null, pin }: {
   // Open, its votes are Needs you's count under it.
   const needs = c && !c.unchosen ? Number(c.needs) || 0 : 0;
   const votes = open ? 0 : needs;
+  // An app you made that is still being set up says so under its name. The
+  // line is gone the moment the status changes: the scope re-reads the list
+  // (community-scope.ts noteAppStatus), so `creating` is no longer true.
+  const me = viewerId();
+  const creating = !!c && c.status === 'creating' && me != null && Number(c.createdBy) === Number(me);
   const appName = t('core:rail.appOf', { name });
   const href = `#app/${encodeURIComponent(slug)}/workshop`;
   // The App row, which the close control hands the focus to before it goes.
@@ -519,6 +602,7 @@ export function RailCommunityRow({ slug, here, record = null, pin }: {
         <PushPinIcon className="platform-rail-pin-glyph" aria-hidden="true" />
       </button>
       </div>
+      {creating ? <span className="platform-rail-creating">{t('core:rail.creating')}</span> : null}
       <NestSlot open={part} className="platform-rail-nest" rows=".platform-rail-app, .dev-ws-place, .dev-ws-places-head">
         {app ? (
           // A row wrapper, because the close control cannot live inside the
@@ -588,7 +672,12 @@ export function RailCommunities({ shown }: { shown: string[] }) {
   const t = useMessages('core');
   const here = useRailHere();
   const { apps: pins } = useStoreState(pinnedAppsStore);
+  const { info, list: yours } = useStoreState(communityScopeStore);
   const pinned = pins.map((app: { slug: string }) => app.slug);
+  // This viewer's apps, less the pinned ones: a pinned new app stays in
+  // Pinned and is never repeated here.
+  const list = yours ? yours.filter((slug) => !pinned.includes(slug)) : null;
+  const me = viewerId();
   // #6025: the rows drag onto My apps only while Home is the screen on show.
   // Anywhere else there is no grid to drop on, so nothing is attached, and
   // the detach the effect returns takes the gesture away when Home goes or
@@ -604,8 +693,12 @@ export function RailCommunities({ shown }: { shown: string[] }) {
     return Home?._attachDiscoverPlacement?.(el, { itemSelector: RAIL_DRAG_ITEMS }) || undefined;
   }, [onHome]);
   // A visit and a running app that are not among the five, first, then the
-  // five (10 Dec 2026); a pinned one is in its own section.
-  const rows = (here.sidebarRows ? railRows(shown, here.onPage || here.onApp, here.live) : shown)
+  // five (10 Dec 2026); a pinned one is in its own section. An app the
+  // viewer just created leads the five (liftCreated).
+  const lifted = here.sidebarRows
+    ? liftCreated(shown, list, info, me, Date.now(), here.live, RAIL_COMMUNITIES)
+    : shown;
+  const rows = (here.sidebarRows ? railRows(lifted, here.onPage || here.onApp, here.live) : lifted)
     .filter((slug) => !pinned.includes(slug));
   return (
     <div

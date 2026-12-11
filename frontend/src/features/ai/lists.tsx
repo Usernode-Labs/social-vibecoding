@@ -62,7 +62,7 @@ import {
 import { StateTag } from '@/components/ui/state-tag';
 
 import { RichMessage, useMessages } from '../../lib/i18n/react';
-import { groupRows, holdOrder, openRows, type AiApp, type AiThread, type WorkRow } from './model';
+import { groupRows, mergeHeld, openRows, type AiApp, type AiThread, type WorkRow } from './model';
 import { ThreadDoneMenu } from '../messages/private-thread-done';
 import { reload as reloadTab } from '../../lib/tab-build';
 import { Marked, followFound } from './found';
@@ -548,9 +548,14 @@ export interface BandMore {
 /**
  * #6245: while the pointer is over a card or a row in it has keyboard
  * focus, keep the order it was drawn in, so a live refresh cannot slide a row
- * out from under the one being pressed. Rows that arrived meanwhile follow
- * the drawn ones; anything that left drops out at once. On release the card
- * settles into the incoming order.
+ * out from under the one being pressed. Anything that left drops out at once.
+ * On release the card settles into the incoming order.
+ *
+ * 11 Dec 2026: a row that arrived meanwhile (new, or moved in from another
+ * section) is drawn where the card's own order puts it (./model.ts
+ * mergeHeld): a new thread in Needs you is at the top, not under the rows
+ * drawn before it. The drawn rows keep their order among themselves and
+ * shift down by it, and once it is drawn it is held with them.
  *
  * 7 Dec 2026 (Evan): and while a row in it is open (`lit`, the row the panel
  * beside the list shows). Opening a row takes its dot off at once, and a
@@ -573,7 +578,12 @@ export function useHeld(lines: Line[]) {
   // Set while rendering, so the first frame of a hold already keeps the order.
   if (holding && !drawn) setDrawn(onScreen.current || lines.map((line) => line.key));
   if (!holding && drawn) setDrawn(null);
-  const held = holding && drawn ? holdOrder(lines, drawn) : lines;
+  const hold = holding && drawn ? mergeHeld(lines, drawn) : null;
+  const held = hold ? hold.rows : lines;
+  // 11 Dec 2026: a row that arrived is drawn at its place in the list's
+  // order, and from then on it is one of the drawn rows: a later refresh
+  // moves it no more than them.
+  if (hold && hold.drawn.length !== drawn!.length) setDrawn(hold.drawn);
   useEffect(() => {
     onScreen.current = held.map((line) => line.key);
   });

@@ -153,9 +153,12 @@ test('the source: the part holds App, then the places; the five leave the pins o
   // 10 Dec 2026: one of yours you open that is not among them comes in at
   // the top of THIS visit's five too, not only the next load's.
   assert.match(src, /const next = noteOpened\(shown, slug, list, RAIL_COMMUNITIES, live\);\n\s+if \(next\) setVisit\(\{ viewer, slugs: next \}\);/);
-  // The section: the five, then a visit and a running app not among them,
-  // less the pinned ones.
-  assert.match(src, /railRows\(shown, here\.onPage \|\| here\.onApp, here\.live\)/);
+  // The section: the five (with an app you just created lifted to the top),
+  // then a visit and a running app not among them, less the pinned ones.
+  // 11 Dec 2026: a viewer-created app leads the five for a day, or while it
+  // is still being made (liftCreated).
+  assert.match(src, /const lifted = here\.sidebarRows\n {4}\? liftCreated\(shown, list, info, me, Date\.now\(\), here\.live, RAIL_COMMUNITIES\)\n {4}: shown;/);
+  assert.match(src, /railRows\(lifted, here\.onPage \|\| here\.onApp, here\.live\)/);
   assert.match(src, /\.filter\(\(slug\) => !pinned\.includes\(slug\)\);/);
   // #18 (19 Oct polish board): the Communities row states every vote
   // waiting on you, not the remainder after the rows under it.

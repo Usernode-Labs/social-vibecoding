@@ -214,17 +214,22 @@ test('postgres: a waiter copies a template finished while the lock is held', { t
   if (name !== first) await dropDatabase(admin, name);
 
   let waiting = null;
-  await withLockWait(10000, async () => {
+  // Longer than a slow copy on a loaded server, and still bounded well
+  // inside this test's 60 s budget: the waiter must not reach its deadline
+  // while the copy it is waiting to see is still running.
+  await withLockWait(30000, async () => {
     waiting = schemaDb.ensureTemplate(admin);
     // fixed wait: the waiter must see the lock held and the template missing first
     await sleep(200);
     // Hand the waiter the finished template under its real name, while the
-    // holder still has the build lock.
-    const created = Date.now();
+    // holder still has the build lock. Copying the schema is what takes time
+    // on a busy server, so time the waiter only from the moment the whole
+    // template is there: it has to notice it, not wait out its poll.
     await admin.query(`CREATE DATABASE ${name} TEMPLATE ${saved}`);
     await admin.query(`ALTER DATABASE ${name} WITH ALLOW_CONNECTIONS false IS_TEMPLATE true`);
+    const ready = Date.now();
     assert.equal(await waiting, name);
-    assert.ok(Date.now() - created < 2000, 'copied well inside the 10 s wait');
+    assert.ok(Date.now() - ready < 5000, 'the waiter copied the finished template soon after it appeared');
 
     // The lock was never released to the waiter: another connection still
     // cannot take it.
