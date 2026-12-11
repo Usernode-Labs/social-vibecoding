@@ -10434,7 +10434,7 @@ html:root #platform-tabs :is(.platform-rail-votes, .platform-tab-votes, .platfor
      left for the 0.4s of the morph. */
   html:root #platform-tabs.platform-tabs-folded:not(.platform-tabs-peek):not(.hidden) { display: flex; }
   html:root #platform-tabs.platform-tabs-folded:not(.platform-tabs-peek).platform-tabs { padding-inline: var(--wip-nav-mini-pad); }
-  html:root #platform-tabs.platform-tabs-folded:not(.platform-tabs-peek) :is(.platform-tab-label, .platform-rail-name, .platform-rail-head, .platform-side-apps-head, .platform-rail-pin, .platform-rail-nest, .platform-rail-votes, .platform-side-app-x) { display: none; }
+  html:root #platform-tabs.platform-tabs-folded:not(.platform-tabs-peek) :is(.platform-tab-label, .platform-rail-name, .platform-rail-creating, .platform-rail-head, .platform-side-apps-head, .platform-rail-pin, .platform-rail-nest, .platform-rail-votes, .platform-side-app-x) { display: none; }
   /* THE COUNTS STAY, ON THE GLYPH'S CORNER (phone review #81, 23 Nov 2026). Folded, the votes waiting on you were
      dropped with the words, so turning an iPhone Duo sideways (where the menu starts folded) took the Communities
      count away; and the unread count stood beside its glyph and pushed it off the column's centre. Both are the
@@ -28739,6 +28739,19 @@ html.un-android #back-btn > #back-icon-arrow:not(.hidden) + .back-icon-android {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  /* An app the viewer just created, still being set up (features/nav/
+     rail-communities.tsx): a small line under its name, lined up with it.
+     Folded to icons it is hidden with the names, in the strip's own rule. */
+  .platform-rail-creating {
+    display: block;
+    margin: -6px 0 4px 39px;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .platform-rail-votes {
     flex: none;

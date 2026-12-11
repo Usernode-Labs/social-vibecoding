@@ -103,6 +103,16 @@ export interface CommunityInfo {
   unchosen?: boolean;
   selfHosted?: boolean;
   lastActiveAt?: string | null;
+  /**
+   * The app's own status (`apps.status`): `creating` while it is being set
+   * up, then `running`, `awaiting_secrets` or `error`. The sidebar lifts an
+   * app the viewer just created and marks it while it is still being made.
+   */
+  status?: string;
+  /** Who created the app (`apps.created_by`). */
+  createdBy?: number | null;
+  /** When it was created (`apps.created_at`), so a new one leads for a day. */
+  createdAt?: string | null;
 }
 
 /**
@@ -237,6 +247,11 @@ function keptInfo(info: CommunityInfo): CommunityInfo {
     memberCount: info.memberCount,
     selfHosted: info.selfHosted,
     lastActiveAt: info.lastActiveAt ?? null,
+    // Carried so the first paint already lifts a just-created app and, while
+    // it is still being made, says so (../nav/rail-communities.tsx).
+    status: info.status,
+    createdBy: info.createdBy ?? null,
+    createdAt: info.createdAt ?? null,
   };
 }
 
@@ -448,6 +463,9 @@ type AppRow = {
   self_hosted?: boolean;
   demo?: boolean;
   is_member?: boolean;
+  status?: string;
+  created_by?: number | null;
+  created_at?: string | null;
 };
 
 let loading: Promise<void> | null = null;
@@ -505,6 +523,9 @@ export function loadCommunities(force = false): Promise<void> {
           unchosen: counts[r.slug]?.unchosen === true,
           selfHosted: !!r.self_hosted,
           lastActiveAt: r.last_active_at || null,
+          status: r.status,
+          createdBy: r.created_by ?? null,
+          createdAt: r.created_at ?? null,
         });
       }
       const list = ordered.map((r) => r.slug);
@@ -551,6 +572,22 @@ export function onVoteNews(detail: unknown): boolean {
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   // app.js dispatches every work_state push as this event (its `detail`).
   window.addEventListener('homeroom-bot-work-changed', (event) => { onVoteNews((event as CustomEvent).detail); });
+}
+
+/**
+ * An app's status changed (`app_status`, forwarded by
+ * ../dialogs/creation-progress-store.js). When it differs from what the list
+ * knows, re-read the list: a just-created app shows up so the sidebar can
+ * lift it, and a `creating` one that starts running (or fails, or waits for
+ * secrets) loses its marker. Repeated `creating` phase frames for an app
+ * already known as creating change nothing, so the read is not repeated.
+ */
+export function noteAppStatus(data: { slug?: string; status?: string } | null | undefined): void {
+  const slug = data?.slug;
+  if (!slug) return;
+  const prev = communityScopeStore.get().info[slug]?.status;
+  if (prev === data.status) return;
+  void loadCommunities(true);
 }
 
 /**
