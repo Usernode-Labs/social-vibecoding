@@ -285,8 +285,10 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
   const app = useMemo(() => appOf(slug), [slug]);
   const entries = useMemo(() => entriesOf(v.cols), [v.cols]);
   // Yours narrows the rows without opening every card (`yoursOn`, above):
-  // the filter bar's search and filters do both.
-  const filtering = !!filters.q || filters.count > 0;
+  // the filter bar's search and filters do both. On the List the strip draws
+  // no filters, so `count` is already published as 0 there; this also ignores
+  // it if a Board publish lands late, so a hidden filter never counts.
+  const filtering = !!filters.q || (!filters.listView && filters.count > 0);
 
   // The tab's lists, by the tab's rules. `read`: both arrived, which is what
   // Needs you takes as the viewer's word on what is theirs. `listed`: at
@@ -341,8 +343,9 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
   const found = useProjectSearch(slug, filters.q || '', (href) => follow(href, null));
   // 11 Dec 2026: the project's private requests, for a platform admin only
   // (none for anyone else), as a section after Waiting on someone
-  // (./private-card.tsx): the search narrows them, a filter leaves none.
-  const priv = useListPrivateRequests(slug, filters.q || '', filters.count > 0);
+  // (./private-card.tsx): the search narrows them, a filter leaves none. The
+  // List shows no filter of its own, so on it a Board filter leaves none.
+  const priv = useListPrivateRequests(slug, filters.q || '', filters.listView ? false : filters.count > 0);
   // The row lit is what is open beside the list: an item's page, or a
   // private thread in the chat there (the tab's own key for it).
   const chat = useMessagesSnapshot().route;
