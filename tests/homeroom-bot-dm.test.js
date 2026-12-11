@@ -618,8 +618,9 @@ test('a question in the DM draws its answers, the default marked, and says an an
   assert.match(html, /<button type="button" data-bot-answer="default"><span>Newest first<\/span>/);
   assert.doesNotMatch(html, /messages-bot-primary|messages-bot-secondary/, 'a question\'s answers keep one look: none of them is the act');
   const css = read('public/css/app.css');
-  // #7673: the act is the platform's main action, the sun with dark ink.
-  assert.match(css, /\.messages-bot-answers \.messages-bot-primary \{ color: #121a0e; background: var\(--one-sun\); \}/);
+  // #7673: the act is the platform's main action, the sun with dark ink and
+  // the sticker edge.
+  assert.match(css, /\.messages-bot-answers \.messages-bot-primary \{ color: #121a0e; background: var\(--one-sun\); box-shadow: var\(--one-edge-sun\); \}/);
   assert.match(css, /\.messages-bot-answers \.messages-bot-primary:hover \{ filter: none; background: var\(--one-sun-hover\); \}/);
   assert.match(css, /\.messages-bot-answers \.messages-bot-other,\s*\.messages-bot-answers \.messages-bot-secondary \{\s*color: var\(--text-secondary\);\s*background: var\(--dc-raised\);/);
   // 14 Nov 2026: the declared check that found this pair in Main Chat

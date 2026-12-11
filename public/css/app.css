@@ -1730,8 +1730,8 @@ html:root .messages-message.messages-message-end .messages-message-author { flex
 }
 /* #3770: an offer's File it is the act, filled in the sun as Accept is;
    its Not now takes the neutral fill above. #7673: the act is the platform's
-   main action, the sun with dark ink, as .one-btn-1. */
-.messages-bot-answers .messages-bot-primary { color: #121a0e; background: var(--one-sun); }
+   main action, the sun with dark ink and the sticker edge, as .one-btn-1. */
+.messages-bot-answers .messages-bot-primary { color: #121a0e; background: var(--one-sun); box-shadow: var(--one-edge-sun); }
 .messages-bot-answers .messages-bot-primary:hover { filter: none; background: var(--one-sun-hover); }
 /* #4046: "Notify me when it's ready" under the plan: an action in the
    accent's tint, quieter than the plan's Build it. */
