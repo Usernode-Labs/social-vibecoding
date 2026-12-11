@@ -39720,9 +39720,13 @@ html.dark:root {
 /* A PHONE HAS NO CARD: the List is the screen, on the panel's tint, and the
    chat over it is the screen on the card's white, from edge to edge and
    down to the tab bar (the column over the Workshop ends there too: THE
-   CHAT OVER THE WORKSHOP STOPS AT THE BARS, below). */
+   CHAT OVER THE WORKSHOP STOPS AT THE BARS, below). The screen is held
+   still and only its rows scroll (THE TRAY, UNDER 768px ONLY THE ROWS
+   SCROLL): it took `flex: 1 0 auto` here, which in the Homeroom app made
+   the scroller as tall as its list, so it never scrolled and the tray stood
+   at the foot of that, under the screen's. */
 @media (max-width: 767.98px) {
-  html:root body #dev-forum-scroll:has(> #dev-body > #dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"]) { flex: 1 0 auto; background-color: var(--ws-panel); }
+  html:root body #dev-forum-scroll:has(> #dev-body > #dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"]) { background-color: var(--ws-panel); }
   html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side { inset-inline-start: 0; }
   html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side::before {
     content: ''; position: absolute; z-index: -1; inset: -8px 0 var(--platform-foot);
@@ -40220,70 +40224,169 @@ html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][d
    button: each section's name, its number and what moved in it, and a
    chevron. Open, it rises over the foot of the list, which is not pushed
    and still scrolls behind it, to about half the panel at most, and scrolls
-   inside; its chevron at the top right shuts it.
+   inside; the bar stays its head and shuts it.
 
-   Docked to the foot of whatever scrolls the list and clear of a phone's
-   tab bar, at no width of its own. Where the screen or the panel scrolls
-   itself, its bottom padding (`--platform-foot`, .platform-safe-scroll)
-   already keeps the bar clear, and a sticky inset is measured inside that
-   padding, so the tray sticks at 0. Where the document scrolls instead (a
-   project's page in a touch browser, lib/browser-scroll.ts; All workshop
-   threads always scrolls itself), the bar is over the viewport's
-   foot, so it sticks that far up, as the pinned head moves down under the
-   header there (THE LIST, QUIET). It spans the panel: the list's own 8px
-   sides and 16px foot are given back.
-   The tray's sheet is laid on its 48px slot: shut it fills it, open it
-   grows upward from it, so opening never moves the list.
+   It spans the panel at no width of its own: the list's own 8px sides are
+   given back. Its sheet (`.ai-tray-sheet`) is laid on a slot at the end of
+   the rows, 48px and the 12px of air over it: shut it fills the slot, open
+   it grows upward from its foot, so opening never moves the list. The slot
+   is what keeps the last row clear of the bar; a press on its air passes
+   through to the rows under it.
 
-   AT THE PANEL'S FOOT AT EVERY LENGTH OF LIST (11 Dec 2026). A sticky box
-   cannot sit below its own parent, and every box from the scroller down to
-   the list was as tall as its rows, so with Needs you and Waiting on someone
-   short or empty the bar sat right under the last row, halfway up the panel,
-   and an open tray grew up from there past the top of the list, under the
-   pinned head, its own heads and chevron out of sight. So the panel is a
-   column as tall as the panel: each box from the page's root down to the
-   list takes the room left under it (`flex-grow`, never a percentage
-   height, which Firefox drops in this chain: "The lander fills what is left
-   of the scroller"), and the tray, the list's last thing, is pushed to its
-   foot (`margin-block-start: auto`), with at least 12px between it and the
-   row above: its own air over the bar, which a press passes through to the
-   rows under it. A project's page already fills its scroller that way, or,
-   where the document scrolls, takes `--ws-area`; All workshop threads is a
-   column here. Open, it is at most half the panel and
-   never taller than the room under the pinned head, measured by the tray
-   (`--ai-tray-room`, list-tray.tsx trayCap); the viewport arithmetic is
-   only its first frame's guess. */
-html:root body > #ai-screen:not(.hidden):has(> .dev-ws[data-ws-tab="all"][data-ws-view="list"] .ai-tray) { display: flex; flex-direction: column; }
-html:root body > #ai-screen:not(.hidden) > .dev-ws[data-ws-tab="all"][data-ws-view="list"]:has(.ai-tray) { flex: 1 0 auto; }
-:is(#ai-screen, #dev-workshop) .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-pane:has(.ai-tray),
-:is(#ai-screen, #dev-workshop) .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-pane:has(.ai-tray) > .dev-ws-pane-body {
-  flex: 1 0 auto;
-}
-:is(#ai-screen, #dev-workshop) .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-pane-body > .dev-ws-board:has(.ai-tray) {
-  display: flex; flex-direction: column; flex: 1 0 auto;
-}
-:is(#ai-screen, #dev-workshop) .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-board > :is(#ai-board-list, #dev-board-list):has(.ai-tray),
-:is(#ai-screen, #dev-workshop) .dev-ws[data-ws-tab="all"][data-ws-view="list"] :is(#ai-board-list, #dev-board-list) > .ai-lists:has(> .ai-tray) {
-  display: flex; flex-direction: column; flex: 1 0 auto;
+   WHERE IT IS DOCKED differs with the width, because what scrolls does.
+
+   FROM 768px the list's panel is the card's (THE WORKSHOP IS ONE CARD), and
+   the panel scrolls, head and rows together, the head pinned (THE LIST,
+   QUIET). The tray is sticky at the panel's foot. A sticky box cannot sit
+   below its own parent, and every box from the scroller down to the list
+   was as tall as its rows, so with Needs you and Waiting on someone short
+   or empty the bar sat right under the last row, halfway up the panel. So
+   there the panel is a column as tall as the panel: each box from the
+   page's root down to the list takes the room left under it (`flex-grow`,
+   never a percentage height, which Firefox drops in this chain: "The lander
+   fills what is left of the scroller"), and the tray, the list's last
+   thing, is pushed to its foot (`margin-block-start: auto`). Where the
+   document scrolls instead (a tablet's browser, lib/browser-scroll.ts), it
+   sticks over the viewport's foot.
+
+   UNDER 768px ONLY THE ROWS SCROLL (11 Dec 2026, iPhone and iPhone Duo).
+   The page scrolled there, head, rows and tray as one: in the Homeroom app
+   a project's page grew past the screen (its scroller took its content's
+   height) and the tray sat at the foot of that, under the screen's foot; in
+   a phone browser the document scrolled, so the browser's bars and the
+   rubber band moved the bar. Now the list's panel is the room between the
+   header and the foot (the tab bar, the Resume strip on it, or the screen's
+   foot where the Duo's tabs stand in its column), held still in every
+   layout: the native app, a phone browser (which leaves this page off the
+   document, lib/browser-scroll.ts) and the Duo. Its head stays where it is,
+   with what is drawn above it. The list's own box of rows (`.ai-lists`) is
+   the one scroller, between the head and the tray, its overscroll
+   contained. The tray's sheet is placed on the list itself (positioned,
+   not scrolled), so it is outside the rows' scroller, never moves with
+   them and is always whole on screen; its slot still ends the rows. Nothing
+   in the markup moves for this: an absolute box whose containing block is
+   outside a scroller is neither clipped nor scrolled by it.
+
+   AT THE PANEL'S FOOT, DOWN TO THE FOOT (11 Dec 2026, the opened iPhone
+   Duo). Where the panel's foot stands over the home-indicator strip, its
+   scroller kept the strip clear under the tray (`--platform-foot`,
+   .platform-safe-scroll), so the bar ended that high and left a band of
+   bare card under it: about 35px on the opened Duo, whose card already
+   stands 12px off the foot. There the panel keeps nothing under the tray,
+   the sheet runs on down to the panel's foot, and the part of the strip it
+   stands over (`--ai-tray-under`) is its own padding, under the bar: its
+   words and its press stay clear of the home indicator, its ground does
+   not. From 768px that part is the strip less the card's foot gap; under
+   768px it is the whole strip on the folded Duo, which has no bar at its
+   foot, and nothing where the tab bar is the foot.
+
+   Open, it is at most half the panel and never taller than the room under
+   the head, measured by the tray (`--ai-tray-room`, list-tray.tsx trayCap);
+   the viewport arithmetic is only its first frame's guess. */
+@media (min-width: 768px) {
+  html:root body > #ai-screen:not(.hidden):has(> .dev-ws[data-ws-tab="all"][data-ws-view="list"] .ai-tray) { display: flex; flex-direction: column; }
+  html:root body > #ai-screen:not(.hidden) > .dev-ws[data-ws-tab="all"][data-ws-view="list"]:has(.ai-tray) { flex: 1 0 auto; }
+  :is(#ai-screen, #dev-workshop) .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-pane:has(.ai-tray),
+  :is(#ai-screen, #dev-workshop) .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-pane:has(.ai-tray) > .dev-ws-pane-body {
+    flex: 1 0 auto;
+  }
+  :is(#ai-screen, #dev-workshop) .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-pane-body > .dev-ws-board:has(.ai-tray) {
+    display: flex; flex-direction: column; flex: 1 0 auto;
+  }
+  :is(#ai-screen, #dev-workshop) .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-board > :is(#ai-board-list, #dev-board-list):has(.ai-tray),
+  :is(#ai-screen, #dev-workshop) .dev-ws[data-ws-tab="all"][data-ws-view="list"] :is(#ai-board-list, #dev-board-list) > .ai-lists:has(> .ai-tray) {
+    display: flex; flex-direction: column; flex: 1 0 auto;
+  }
+  /* The card keeps nothing under the tray (AT THE PANEL'S FOOT, DOWN TO THE
+     FOOT): the tray's own padding clears the strip. */
+  html:root body > #ai-screen#ai-screen:has(> .dev-ws[data-ws-tab="all"][data-ws-view="list"] .ai-tray),
+  html:root body #dev-forum-scroll#dev-forum-scroll:has(> #dev-body > #dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"] .ai-tray) {
+    padding-bottom: 0 !important;
+  }
+  .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) {
+    --ai-tray-under: max(0px, calc(var(--platform-foot) - var(--ws-card-gap-foot)));
+  }
+  /* Where the document scrolls, the bar sticks over the viewport's foot by
+     the strip, or by the card's foot gap where the strip is deeper, the
+     rest of the strip its padding; at the page's end it rests on the card's
+     foot. */
+  html[data-browser-scroller="dev-forum-scroll"] .dev-ws[data-ws-view="list"] #dev-board-list .ai-tray {
+    bottom: min(var(--platform-foot, 0px), var(--ws-card-gap-foot));
+  }
 }
 .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray {
   position: sticky; bottom: 0; z-index: 25;
-  flex: none; box-sizing: border-box; height: 60px; padding-block-start: 12px;
+  flex: none; box-sizing: border-box; height: calc(60px + var(--ai-tray-under, 0px)); padding-block-start: 12px;
   margin: auto -8px -16px;
   pointer-events: none;
 }
-html[data-browser-scroller="dev-forum-scroll"] .dev-ws[data-ws-view="list"] #dev-board-list .ai-tray { bottom: var(--platform-foot, 0px); }
-/* A phone browser's page is the panel, and its floor (`.dev-ws`'s
-   `--ws-area`) stops `--ws-gap` over the tab bar: the bar takes that air
-   too, so it rests on the tab bar as All workshop threads' does. From 768px
-   the panel is the card, whose foot it already rests on. */
+/* UNDER 768px ONLY THE ROWS SCROLL (above). The panel: the room between the
+   header and the foot, held still (`clip`, so neither a finger, a focused
+   field nor a script moves it), and every box from it down to the list
+   taking what is left of it and no more (`min-height: 0` at every link: a
+   flex item's own floor is its content, and a clipped box is not a
+   scroller, so it keeps that floor unless told). The list is positioned,
+   with no foot of its own, so the tray's sheet stands on its foot; the
+   rows' box runs from the head's line to that foot, the list's 6px over
+   the rows and its 8px sides inside it, so a row is clipped only at the
+   panel's own edges. Its children keep their height: a section that clips
+   its corners would otherwise be squeezed to nothing. The slot is in the
+   flow at the end of the rows; the sheet is placed on the list. */
 @media (max-width: 767.98px) {
-  html[data-browser-scroller="dev-forum-scroll"] .dev-ws[data-ws-view="list"] #dev-board-list .ai-tray { margin-block-end: calc(-16px - var(--ws-gap, 8px)); }
+  html:root body > #ai-screen#ai-screen:not(.hidden):has(> .dev-ws[data-ws-tab="all"][data-ws-view="list"]),
+  html:root body #dev-forum-scroll#dev-forum-scroll:not(.hidden):has(> #dev-body > #dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"]) {
+    display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0;
+    overflow: hidden; overflow: clip; overscroll-behavior: none;
+  }
+  html:root body #dev-forum-scroll > #dev-body#dev-body:has(> #dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"]) { padding-bottom: 0; }
+  html:root body #ai-screen#ai-screen#ai-screen > .dev-ws[data-ws-tab="all"][data-ws-view="list"],
+  html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] :is(.dev-ws-tabbody, .dev-ws-pane, .dev-ws-pane-body, .dev-ws-board, #ai-board-list),
+  html:root body #dev-forum-scroll > #dev-body#dev-body:has(> #dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"]),
+  html:root body #dev-body > #dev-workshop#dev-workshop:has(> .dev-ws[data-ws-tab="all"][data-ws-view="list"]),
+  html:root body #dev-body #dev-workshop#dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"],
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] :is(.dev-ws-tabbody, .dev-ws-pane, .dev-ws-pane-body, .dev-ws-board, #dev-board-list) {
+    display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0;
+  }
+  html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-pane-head,
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-pane-head { flex: none; }
+  html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list,
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list {
+    position: relative; padding-block: 0;
+    --ai-tray-under: 0px;
+  }
+  html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list > .ai-lists,
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list > .ai-lists {
+    flex: 1 1 0%; min-height: 0;
+    margin-inline: -8px; padding: 6px 8px 0;
+    overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list > .ai-lists > *,
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list > .ai-lists > * { flex-shrink: 0; }
+  html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .ai-tray,
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .ai-tray {
+    position: static; margin: auto 0 0;
+  }
+  html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .ai-tray-sheet,
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .ai-tray-sheet { z-index: 25; }
+  /* THE FOLDED DUO: no bar at the foot, which is the screen's (the tabs
+     stand in its column, app.css THE SIDE STRIP), so the panel keeps
+     nothing under the tray and the tray clears the strip itself. With the
+     keyboard up there is no strip to clear. */
+  html[data-side-strip]:not(.un-kb):not(.platform-kb-open) body > #ai-screen#ai-screen:not(.hidden):has(> .dev-ws[data-ws-tab="all"][data-ws-view="list"]),
+  html[data-side-strip]:not(.un-kb):not(.platform-kb-open) body #dev-forum-scroll#dev-forum-scroll:not(.hidden):has(> #dev-body > #dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"]) {
+    padding-bottom: 0 !important;
+  }
+  html[data-side-strip]:not(.un-kb):not(.platform-kb-open) body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list,
+  html[data-side-strip]:not(.un-kb):not(.platform-kb-open) body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list {
+    --ai-tray-under: var(--platform-safe-bottom, 0px);
+  }
 }
 .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray-sheet {
   position: absolute; inset-inline: 0; bottom: 0;
   display: flex; flex-direction: column;
-  box-sizing: border-box; height: 48px; max-height: 48px;
+  box-sizing: border-box; height: calc(48px + var(--ai-tray-under, 0px)); max-height: calc(48px + var(--ai-tray-under, 0px));
+  padding-block-end: var(--ai-tray-under, 0px);
   border: 1px solid var(--ws-tray-rest-line); border-block-end: 0;
   border-start-start-radius: var(--ws-tray-r); border-start-end-radius: var(--ws-tray-r);
   background: var(--ws-tray-rest);
@@ -40301,7 +40404,7 @@ html[data-browser-scroller="dev-forum-scroll"] .dev-ws[data-ws-view="list"] #dev
    one row of the tray open beside the list, on the bar's own sheet. The slot
    grows by the row (`--ai-tray-peek`, measured), so the row covers nothing
    of the list. Its height is the script's to move (IT MOVES BOTH WAYS). */
-.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray="half"] { height: calc(60px + var(--ai-tray-peek, 52px)); }
+.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray="half"] { height: calc(60px + var(--ai-tray-peek, 52px) + var(--ai-tray-under, 0px)); }
 .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray="half"] .ai-tray-sheet { height: auto; max-height: none; }
 .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray-peek { flex: none; padding: 0 8px 8px; }
 /* The bar: the whole of it is the button. */

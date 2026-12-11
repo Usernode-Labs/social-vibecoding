@@ -1058,10 +1058,29 @@ test('the tray docks at the foot of what scrolls the list, clear of a phone\'s t
   const css = read('public/css/app.css');
   const block = css.slice(css.indexOf('/* ── THE TRAY (11 Dec 2026)'), css.indexOf('/* ── THE CHAT\'S SIDE: SMALL CARDS ON WHITE'));
   assert.match(block, /\.dev-ws\[data-ws-view="list"\] :is\(#ai-board-list, #dev-board-list\) \.ai-tray \{\s*position: sticky; bottom: 0;/);
-  assert.match(block, /html\[data-browser-scroller="dev-forum-scroll"\] \.dev-ws\[data-ws-view="list"\] #dev-board-list \.ai-tray \{ bottom: var\(--platform-foot, 0px\); \}/);
-  assert.equal((block.match(/@media/g) || []).length, 3, 'only the card from 768px, reduced motion and a phone browser\'s page (whose floor stops `--ws-gap` over the tab bar) ask the window anything');
-  assert.match(block, /@media \(max-width: 767\.98px\) \{\s*html\[data-browser-scroller="dev-forum-scroll"\] \.dev-ws\[data-ws-view="list"\] #dev-board-list \.ai-tray \{ margin-block-end: calc\(-16px - var\(--ws-gap, 8px\)\); \}\s*\}/, 'on a phone browser\'s page it rests on the tab bar');
+  // From 768px, where the document scrolls (a tablet's browser), it sticks
+  // over the viewport's foot by the strip, or by the card's foot gap where
+  // the strip is deeper (AT THE PANEL'S FOOT, DOWN TO THE FOOT).
+  assert.match(block, /html\[data-browser-scroller="dev-forum-scroll"\] \.dev-ws\[data-ws-view="list"\] #dev-board-list \.ai-tray \{\s*bottom: min\(var\(--platform-foot, 0px\), var\(--ws-card-gap-foot\)\);\s*\}/);
+  assert.equal((block.match(/@media/g) || []).length, 4, 'only the card from 768px (its column, and its corner), a phone (where only the rows scroll) and reduced motion ask the window anything');
   assert.match(block, /@media \(min-width: 768px\) \{[\s\S]*border-end-start-radius: 8px;/, 'the card\'s corner under the tray');
+  // AT THE PANEL'S FOOT, DOWN TO THE FOOT (11 Dec 2026, the opened Duo): the
+  // card keeps nothing under the tray, whose sheet runs to its foot and
+  // keeps what is left of the home-indicator strip as its own padding.
+  const wide = block.slice(block.indexOf('@media (min-width: 768px) {'), block.indexOf('\n}\n', block.indexOf('@media (min-width: 768px) {')));
+  assert.match(wide, /#ai-screen#ai-screen:has\(> \.dev-ws\[data-ws-tab="all"\]\[data-ws-view="list"\] \.ai-tray\),\s*html:root body #dev-forum-scroll#dev-forum-scroll:has\(> #dev-body > #dev-workshop > \.dev-ws\[data-ws-tab="all"\]\[data-ws-view="list"\] \.ai-tray\) \{\s*padding-bottom: 0 !important;\s*\}/);
+  assert.match(wide, /--ai-tray-under: max\(0px, calc\(var\(--platform-foot\) - var\(--ws-card-gap-foot\)\)\);/);
+  assert.match(block, /\.ai-tray-sheet \{[^}]*height: calc\(48px \+ var\(--ai-tray-under, 0px\)\); max-height: calc\(48px \+ var\(--ai-tray-under, 0px\)\);\s*padding-block-end: var\(--ai-tray-under, 0px\);/, 'the sheet runs on under its bar by the strip it stands over');
+  // UNDER 768px ONLY THE ROWS SCROLL (11 Dec 2026): the panel held still, the
+  // list's own box of rows the one scroller, the tray's slot in the flow at
+  // the rows' end and its sheet placed on the list, outside that box.
+  const phone = block.slice(block.indexOf('@media (max-width: 767.98px) {'), block.indexOf('\n}\n', block.indexOf('@media (max-width: 767.98px) {')));
+  assert.match(phone, /\{\s*display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0;\s*overflow: hidden; overflow: clip; overscroll-behavior: none;\s*\}/, 'the panel is held still');
+  assert.match(phone, /#dev-board-list > \.ai-lists \{\s*flex: 1 1 0%; min-height: 0;\s*margin-inline: -8px; padding: 6px 8px 0;\s*overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;/, 'the rows scroll, their overscroll contained');
+  assert.match(phone, /#dev-board-list \{\s*position: relative; padding-block: 0;/, 'the list is what the sheet stands on');
+  assert.match(phone, /#dev-board-list \.ai-tray \{\s*position: static; margin: auto 0 0;\s*\}/, 'the slot is in the rows\' flow, not sticky');
+  assert.match(phone, /html\[data-side-strip\]:not\(\.un-kb\):not\(\.platform-kb-open\) body #dev-body #dev-workshop#dev-workshop \.dev-ws\[data-ws-tab="all"\]\[data-ws-view="list"\] #dev-board-list \{\s*--ai-tray-under: var\(--platform-safe-bottom, 0px\);/, 'on the folded Duo the tray runs to the screen\'s foot');
+  assert.doesNotMatch(block, /data-browser-scroller="dev-forum-scroll"\][^{]*\{ margin-block-end: calc\(-16px - var\(--ws-gap/, 'a phone browser no longer pages the List (lib/browser-scroll.ts)');
   assert.doesNotMatch(block, /violet|--accent-tint|--lit-/, 'no accent on the tray');
   // 11 Dec 2026: at the panel's foot at every length of list. Every box from the
   // page's root to the list takes the room left under it, by flex-grow and never
@@ -1071,7 +1090,7 @@ test('the tray docks at the foot of what scrolls the list, clear of a phone\'s t
   assert.match(block, /\.dev-ws-pane:has\(\.ai-tray\) > \.dev-ws-pane-body \{\s*flex: 1 0 auto;\s*\}/);
   assert.match(block, /\.dev-ws-pane-body > \.dev-ws-board:has\(\.ai-tray\) \{\s*display: flex; flex-direction: column; flex: 1 0 auto;\s*\}/);
   assert.match(block, /> \.ai-lists:has\(> \.ai-tray\) \{\s*display: flex; flex-direction: column; flex: 1 0 auto;\s*\}/, 'the list is a column of its own, not one a utility class makes');
-  assert.match(block, /\.ai-tray \{\s*position: sticky; bottom: 0; z-index: 25;\s*flex: none; box-sizing: border-box; height: 60px; padding-block-start: 12px;\s*margin: auto -8px -16px;\s*pointer-events: none;\s*\}/, 'pushed to the foot, with its own air over the bar, which a press passes through');
+  assert.match(block, /\.ai-tray \{\s*position: sticky; bottom: 0; z-index: 25;\s*flex: none; box-sizing: border-box; height: calc\(60px \+ var\(--ai-tray-under, 0px\)\); padding-block-start: 12px;\s*margin: auto -8px -16px;\s*pointer-events: none;\s*\}/, 'pushed to the foot, with its own air over the bar, which a press passes through');
   assert.doesNotMatch(block.replace(/\/\*[\s\S]*?\*\//g, ''), /(min-)?height: \d+%/, 'no percentage heights in this chain');
   assert.match(block, /max-height: var\(--ai-tray-room, calc\(/, 'open, as tall as the tray measured it may be');
 });
@@ -1173,7 +1192,7 @@ test('the tray moves both ways, on one curve, never on a load, never under reduc
   assert.match(src, /hidden=\{!open\}/, 'the sections stay drawn while the sheet goes down, and are hidden once it is');
   const css = read('public/css/app.css');
   const block = css.slice(css.indexOf('/* ── THE TRAY (11 Dec 2026)'), css.indexOf('/* ── THE CHAT\'S SIDE: SMALL CARDS ON WHITE'));
-  assert.match(block, /\.ai-tray\[data-ai-tray="half"\] \{ height: calc\(60px \+ var\(--ai-tray-peek, 52px\)\); \}/, 'half: the slot grows by its row, which covers nothing of the list');
+  assert.match(block, /\.ai-tray\[data-ai-tray="half"\] \{ height: calc\(60px \+ var\(--ai-tray-peek, 52px\) \+ var\(--ai-tray-under, 0px\)\); \}/, 'half: the slot grows by its row, which covers nothing of the list');
   assert.match(block, /\.ai-tray\[data-ai-tray="half"\] \.ai-tray-sheet \{ height: auto; max-height: none; \}/);
   assert.match(block, /\.ai-tray-body :is\(\.board-card-fold, \.board-card-fold-in\) \{ transition: none; \}/, 'the sheet is what moves; its sections do not unfold as well');
 });

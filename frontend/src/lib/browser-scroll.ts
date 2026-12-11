@@ -37,7 +37,39 @@ const AUTH_PAGES = [
 ];
 const PAGES = ['home-screen', 'leaderboard-screen', 'profile-screen', 'settings-screen'];
 
-export function pageScroller(doc: Document, preferred?: string | null): HTMLElement | null {
+/**
+ * THE ROWS SCROLL, NOT THE PAGE (11 Dec 2026). Under 768px a Workshop's List
+ * (a project's, and All workshop threads) holds its page still and scrolls
+ * only its rows, in the list's own box, with its tray at the panel's foot
+ * outside that box (app.css THE TRAY). A project's page is therefore not
+ * paged on the document while it shows its List on a phone: it is bound to
+ * the viewport, as a chat is, in a phone browser as in the app. From 768px
+ * it is paged as before.
+ */
+const PAGE_LIST = ':scope > #dev-body > #dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"]';
+const LIST_ROWS = '.dev-ws[data-ws-tab="all"][data-ws-view="list"] :is(#ai-board-list, #dev-board-list) > .ai-lists';
+
+/** Pure: does this project page show the Workshop's List (where a phone scrolls its rows, not the page)? */
+export function holdsList(feed: Element | null): boolean {
+  if (!feed || typeof (feed as Element).querySelector !== 'function') return false;
+  try { return !!feed.querySelector(PAGE_LIST); } catch { return false; }
+}
+
+/**
+ * The box that scrolls a page whose rows scroll inside it (#dev-forum-scroll
+ * or #ai-screen holding a List under 768px), or null when the page itself is
+ * what scrolls. Read off the style, so a wide window's List, whose page
+ * scrolls, answers null.
+ */
+export function rowsScroller(page: Element | null, win: Window): HTMLElement | null {
+  if (!page || typeof (page as Element).querySelector !== 'function' || typeof win.getComputedStyle !== 'function') return null;
+  let rows: HTMLElement | null = null;
+  try { rows = page.querySelector<HTMLElement>(LIST_ROWS); } catch { return null; }
+  if (!rows) return null;
+  return /(auto|scroll)/.test(win.getComputedStyle(rows).overflowY) ? rows : null;
+}
+
+export function pageScroller(doc: Document, preferred?: string | null, phone: () => boolean = () => false): HTMLElement | null {
   const visible = (id: string) => {
     const el = doc.getElementById(id);
     return el && !el.classList.contains('hidden') ? el : null;
@@ -54,8 +86,10 @@ export function pageScroller(doc: Document, preferred?: string | null): HTMLElem
   if (preferred && PAGES.includes(preferred) && visible(preferred)) return visible(preferred);
   const appView = visible('app-view');
   if (appView) {
-    return appView.dataset.appSurface === 'platform' && visible('app-content')
-      ? visible('dev-forum-scroll') : null;
+    if (appView.dataset.appSurface !== 'platform' || !visible('app-content')) return null;
+    const feed = visible('dev-forum-scroll');
+    // Asked last, and only of a page that shows the List: the width's query is read on that page alone.
+    return feed && holdsList(feed) && phone() ? null : feed;
   }
   for (const id of PAGES) if (visible(id)) return visible(id);
   return null;
@@ -167,6 +201,7 @@ export function createBrowserScroll(doc: Document, win: Window) {
   const originalRestoration = win.history?.scrollRestoration;
   const root = () => (doc.scrollingElement || doc.documentElement) as HTMLElement;
   const preferred = () => (win as Window & { App?: { _revealedScreen?: string } }).App?._revealedScreen;
+  const onPhone = () => mediaQuery(win, PHONE_QUERY).matches;
   const remember = () => {
     // Dev owns per-app feed memory and restores it after the feed loads.
     if (active && active.id !== 'dev-forum-scroll') positions.set(active.id, lastTop);
@@ -186,7 +221,7 @@ export function createBrowserScroll(doc: Document, win: Window) {
       const restoration = enabled ? 'manual' : originalRestoration;
       if (win.history.scrollRestoration !== restoration) win.history.scrollRestoration = restoration;
     }
-    const next = enabled ? pageScroller(doc, preferred()) : null;
+    const next = enabled ? pageScroller(doc, preferred(), onPhone) : null;
     if (next === active) return;
     const previous = active;
     // lastTop survives layout clamping when a route hides the outgoing page.
@@ -222,12 +257,17 @@ export function createBrowserScroll(doc: Document, win: Window) {
       // Callers can restore immediately after a synchronous screen render,
       // before the MutationObserver has received the visibility change.
       sync();
-      return el && el === active ? root() : el;
+      if (el && el === active) return root();
+      // A page whose rows scroll inside it (THE ROWS SCROLL, NOT THE PAGE):
+      // its position is its rows', so a list left for an item and come back
+      // to, or the lit tab's way to the top, moves them.
+      return rowsScroller(el, win) || el;
     },
     onScroll(event: Event) {
+      const page = () => pageScroller(doc, preferred(), onPhone);
       if (event.target === doc && !active) settle();
-      else if (event.target === doc && active === pageScroller(doc, preferred())) capture();
-      else if (!active && event.target === pageScroller(doc, preferred())) {
+      else if (event.target === doc && active === page()) capture();
+      else if (!active && event.target === page()) {
         const el = event.target as HTMLElement;
         positions.set(el.id, el.scrollTop);
       }
@@ -240,9 +280,10 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
   (window as Window & { UsernodeBrowserScroll?: typeof controller }).UsernodeBrowserScroll = controller;
   // Observe the visibility seam after React applies it, including the landing
   // app viewer and Dev sub-views which change without a top-level route swap.
+  // The Workshop's view and tab too: its List on a phone is not paged.
   new MutationObserver(controller.sync).observe(document.documentElement, {
     subtree: true, childList: true, attributes: true,
-    attributeFilter: ['class', 'data-app-surface'],
+    attributeFilter: ['class', 'data-app-surface', 'data-ws-view', 'data-ws-tab'],
   });
   document.addEventListener('scroll', controller.onScroll, { capture: true, passive: true });
   window.addEventListener('resize', controller.sync);
