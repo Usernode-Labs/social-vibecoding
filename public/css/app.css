@@ -39957,6 +39957,24 @@ html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][d
 }
 html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar .dev-ws-pencil:is(:hover, [aria-expanded="true"]),
 html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar .dev-ws-pencil:is(:hover, [aria-expanded="true"]) { background: var(--one-quiet); color: var(--one-ink); }
+/* #7712: Board/List and the gear end the search's line; Filters and
+   Yours take the line under it. The list is 378px wide at its widest
+   (`--dev-ws-side-list-w`), so 370 is what "the list has room" means
+   here; a phone's 358px list keeps the search on a line of its own. */
+@container ws-board (min-width: 370px) {
+  html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar .dev-ws-search,
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar .dev-ws-search { flex: 1 1 200px; }
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar > .dev-ws-viewbar { order: 3; margin-inline-start: 4px; }
+  html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar > .dev-ws-plus,
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar > .dev-ws-plus { order: 3; }
+  /* The filters' group takes the whole line itself, rather than a break
+     drawn by an empty pseudo line: that keeps the gap between the two
+     lines at the bar's 8px. */
+  html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar #dev-filter-chips,
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar #dev-filter-chips { order: 4; flex: 0 0 100%; }
+  html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar #dev-kanban-active-chips > *,
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar #dev-kanban-active-chips > * { order: 4; }
+}
 
 /* YOURS ONLY ENDS THE SEARCH'S LINE (#7711): from 768px the chip takes its
    place at the search's end, and Filters, the two views and the gear keep the

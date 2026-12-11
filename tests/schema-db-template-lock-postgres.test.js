@@ -6,7 +6,9 @@
 //   * a waiter that never gets the lock fails within its deadline, and its
 //     message names the template and the process holding the lock;
 //   * a waiter copies a template that is finished while the lock is still
-//     held, without taking the lock itself;
+//     held, without taking the lock itself: it returns that very database,
+//     on its next look once the template is there. Its looks are recorded
+//     and ordered against the hand-over, so no step here is timed;
 //   * create() leaves the lock free, so the next suite is not delayed.
 //
 // Every case is skipped where no pg driver or server is available, as the
@@ -18,10 +20,19 @@ const schemaDb = require('./lib/schema-db');
 
 const DSN = process.env.TEST_DATABASE_URL || process.env.DATABASE_URL || 'postgres://postgres:postgres@localhost:5432/postgres';
 
+// How long a connection may take to open, and how long a pool may keep a
+// query waiting for its one client. A shard's Postgres shares its CPUs with
+// seven test files; at 3 s, pg-pool rejected a waiter's look that waited
+// behind this file's own CREATE DATABASE (#7709), and a slow connect here
+// skips the test. A server that is not there refuses at once whatever this
+// is, so only a slow one waits it out, inside each test's 60 s budget.
+// ensureTemplate's lock connection reads it off the pool it is given.
+const CONNECT_TIMEOUT_MS = 20000;
+
 async function connect() {
   let Pool;
   try { ({ Pool } = require('pg')); } catch { return null; }
-  const pool = new Pool({ connectionString: DSN, connectionTimeoutMillis: 3000, max: 1 });
+  const pool = new Pool({ connectionString: DSN, connectionTimeoutMillis: CONNECT_TIMEOUT_MS, max: 1 });
   try {
     await pool.query('SELECT 1');
   } catch (err) {
@@ -37,7 +48,47 @@ function clientFor(database) {
   const { Client } = require('pg');
   const url = new URL(DSN);
   url.pathname = `/${database}`;
-  return new Client({ connectionString: url.toString(), connectionTimeoutMillis: 5000 });
+  return new Client({ connectionString: url.toString(), connectionTimeoutMillis: CONNECT_TIMEOUT_MS });
+}
+
+// A promise's outcome as a value, so a waiter that fails while the test is
+// busy elsewhere is reported by the assertion that reads it, with its own
+// error, rather than as an unhandled rejection (#7709).
+const settle = (promise) => promise.then((value) => ({ value }), (error) => ({ error }));
+
+// The admin a waiter is given, on a pool of its own, recording each look it
+// takes for a template: the name it asked about, whether it was there, and
+// when the look started on one clock with the test's own steps (`mark()`),
+// so "after the template was there" is an order, not a time. Its own pool,
+// because a pool of one shared with the test queued the waiter's look behind
+// the test's CREATE DATABASE until pg-pool gave up on it (#7709).
+function recordingAdmin(pool) {
+  let clock = 0;
+  const looks = [];
+  const pending = [];
+  const admin = {
+    // ensureTemplate opens its lock connection with these settings.
+    options: pool.options,
+    async query(text, params) {
+      const seq = (clock += 1);
+      const res = await pool.query(text, params);
+      if (/FROM pg_database WHERE datname = \$1/.test(String(text))) {
+        looks.push({ seq, name: params[0], found: res.rowCount > 0 });
+        for (const p of pending.splice(0)) {
+          if (p.until(looks)) p.resolve();
+          else pending.push(p);
+        }
+      }
+      return res;
+    },
+  };
+  return {
+    admin,
+    looks,
+    mark: () => (clock += 1),
+    // Resolves once `until(looks)` holds; never on a timer.
+    seen: (until) => (until(looks) ? Promise.resolve() : new Promise((resolve) => pending.push({ until, resolve }))),
+  };
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -196,15 +247,19 @@ test('postgres: a waiter copies a template finished while the lock is held', { t
   if (!conn) return t.skip('the pg driver is not installed in this environment');
   if (conn.error) return t.skip(`no postgres reachable at ${DSN}: ${conn.error}`);
   const { pool: admin } = conn;
+  const { Pool } = require('pg');
+  const waiterPool = new Pool({ connectionString: DSN, connectionTimeoutMillis: CONNECT_TIMEOUT_MS, max: 1 });
   const holder = clientFor('postgres');
   const saved = `ut_schema_save_${process.pid}`;
   t.after(async () => {
     await dropDatabase(admin, saved).catch(() => {});
     await holder.end().catch(() => {});
+    await waiterPool.end().catch(() => {});
     await admin.end().catch(() => {});
   });
   await holder.connect();
   await takeLock(holder);
+  const { rows: [{ pid: holderPid }] } = await holder.query('SELECT pg_backend_pid() AS pid');
   const { name: source } = schemaDb.schemaText();
   await saveTemplate(admin, source, saved);
   const { name: first } = schemaDb.schemaText();
@@ -212,36 +267,59 @@ test('postgres: a waiter copies a template finished while the lock is held', { t
   // The waiter must be looking at the missing template before it appears.
   const { name } = schemaDb.schemaText();
   if (name !== first) await dropDatabase(admin, name);
+  const { rows: [{ oid: handedOver }] } = await admin.query('SELECT oid FROM pg_database WHERE datname = $1', [saved]);
+  // The waiter's connection is open before it starts: its looks are polls,
+  // not a connect.
+  await waiterPool.query('SELECT 1');
 
-  let waiting = null;
-  // Longer than a slow copy on a loaded server, and still bounded well
-  // inside this test's 60 s budget: the waiter must not reach its deadline
-  // while the copy it is waiting to see is still running.
+  const rec = recordingAdmin(waiterPool);
+  // The waiter's deadline. Nothing is timed against it: it only has to
+  // outlast two looks and a rename on a loaded server, and it ends a broken
+  // waiter well inside this test's 60 s budget.
   await withLockWait(30000, async () => {
-    waiting = schemaDb.ensureTemplate(admin);
-    // fixed wait: the waiter must see the lock held and the template missing first
-    await sleep(200);
-    // Hand the waiter the finished template under its real name, while the
-    // holder still has the build lock. Copying the schema is what takes time
-    // on a busy server, so time the waiter only from the moment the whole
-    // template is there: it has to notice it, not wait out its poll.
-    await admin.query(`CREATE DATABASE ${name} TEMPLATE ${saved}`);
-    await admin.query(`ALTER DATABASE ${name} WITH ALLOW_CONNECTIONS false IS_TEMPLATE true`);
-    const ready = Date.now();
-    assert.equal(await waiting, name);
-    assert.ok(Date.now() - ready < 5000, 'the waiter copied the finished template soon after it appeared');
-
-    // The lock was never released to the waiter: another connection still
-    // cannot take it.
-    const probe = clientFor('postgres');
-    await probe.connect();
-    try {
-      const { rows } = await probe.query('SELECT pg_try_advisory_lock($1) AS ok', [schemaDb.LOCK_KEY]);
-      assert.equal(rows[0].ok, false, 'the holder still has the lock');
-    } finally {
-      await probe.end().catch(() => {});
+    const outcome = settle(schemaDb.ensureTemplate(rec.admin));
+    // It must be polling first: a second empty look is one from inside its
+    // poll loop, after a refused lock (the first is the check it makes
+    // before opening its lock connection).
+    const polling = await Promise.race([
+      rec.seen((looks) => looks.filter((l) => !l.found).length >= 2).then(() => true),
+      outcome.then(() => false),
+    ]);
+    if (!polling) {
+      const early = await outcome;
+      assert.fail(`the waiter ended before it was seen polling for the missing template: ${early.error ? early.error.message : `it returned ${early.value}`}`);
     }
+    // The template it is polling for: `name`, or the next window's if the
+    // window turned since `name` was read. Either way it is missing.
+    const wanted = rec.looks[0].name;
+    assert.match(wanted, identifier);
+
+    // Hand it over the way a builder does, whole and closed, renamed into
+    // place, while the holder still has the build lock.
+    await admin.query(`ALTER DATABASE ${saved} RENAME TO ${wanted}`);
+    const appeared = rec.mark();
+    const result = await outcome;
+    assert.ifError(result.error);
+    assert.equal(result.value, wanted, 'the waiter returned the template it was polling for');
+
+    // It noticed the template on its next look, rather than at its deadline
+    // or once the lock came free: every look but its last missed, the last
+    // found it, and no look after that one began once the template was there.
+    const { looks } = rec;
+    assert.ok(looks.every((l) => l.name === wanted), 'every look was for the one template');
+    assert.deepEqual(looks.slice(0, -1).filter((l) => l.found), [], 'it returned on the first look that found the template');
+    assert.equal(looks[looks.length - 1].found, true, 'its last look found the template');
+    const firstAfter = looks.findIndex((l) => l.seq > appeared);
+    assert.ok(firstAfter === -1 || firstAfter === looks.length - 1, 'it looked once at most after the template appeared');
+    // The database it returned is the one handed over, not one it built.
+    const { rows: [returned] } = await admin.query('SELECT oid FROM pg_database WHERE datname = $1', [wanted]);
+    assert.equal(returned && returned.oid, handedOver, 'the waiter returned the template it was handed');
   });
+  // The holder kept the build lock throughout, so the waiter never had it.
+  const { rows: lockHolders } = await admin.query(
+    "SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND classid = 0 AND objid = $1 AND objsubid = 1 AND granted",
+    [schemaDb.LOCK_KEY]);
+  assert.deepEqual(lockHolders.map((r) => r.pid), [holderPid], 'the holder still has the build lock, and only the holder');
   await holder.query('SELECT pg_advisory_unlock($1)', [schemaDb.LOCK_KEY]).catch(() => {});
   await dropDatabase(admin, saved);
 });
