@@ -73,6 +73,7 @@ const { TEMPLATE_JOIN_COLUMNS_SQL } = require('./topochain/challenge-view');
 const { MY_SESSIONS_WHERE, MY_PROPOSALS_WHERE } = require('./workshop-overview');
 const { sameOriginBrowserOnly } = require('../middleware/same-site-browser');
 const { voteCastArms } = require('../services/my-votes-sql');
+const { bannerKey, parseBanner } = require('../services/profile-banners');
 
 // ─── Field limits ──────────────────────────────────────────────────────
 //
@@ -961,6 +962,13 @@ function parseProfileFields(body) {
     }
   }
 
+  // #7367: the profile's banner, one of the fixed set or nothing.
+  if ('banner' in src) {
+    const parsed = parseBanner(src.banner);
+    if (parsed.error) details.banner = ['Choose one of the banners offered.'];
+    else fields.profile_banner = parsed.column;
+  }
+
   // A pre-#1939 cached shell still posts the retired free-text fields. Do not
   // answer 200 while discarding what the person typed: fail the stale request
   // field-by-field so that client can keep the value visible and explain the
@@ -992,6 +1000,7 @@ function shapeProfile(row, verifiedLinks = {}, userId = null) {
   return {
     displayName: row?.display_name ?? null,
     bio: row?.bio ?? null,
+    banner: bannerKey(row?.profile_banner),
     avatarUrl: avatarUrlFor(row?.avatar_id, userId),
     hasPhoto: !!row?.avatar_id,
     generatedAvatarUrl: generatedAvatarUrl(userId),
@@ -1193,7 +1202,7 @@ function profileRoutes(config) {
   async function readProfile(userId) {
     const [{ rows }, verifiedLinks] = await Promise.all([
       pool.query(
-        `SELECT u.display_name, u.bio, av.id AS avatar_id
+        `SELECT u.display_name, u.bio, u.profile_banner, av.id AS avatar_id
            FROM users u
            LEFT JOIN user_avatars av ON av.user_id = u.id
           WHERE u.id = $1`,

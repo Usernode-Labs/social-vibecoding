@@ -223,6 +223,44 @@ function captureStdout() {
 
 // ── The child ───────────────────────────────────────────────────────────
 
+// How long a child may take to answer `start`/`arm` before the wait is given
+// up (a loaded machine, or a child that will never get there). The message
+// starts with `timed out`, which the suite's runOne reads as its own wait
+// timing out (skipped when the suite's budget clipped it, failed otherwise).
+const DEFAULT_CHILD_WAIT_MS = 30000;
+
+/** `promise`, or a rejection with `message` after `ms` — whichever is first. */
+function withTimeout(promise, ms, message) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), Math.max(1, ms));
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * Resolves with the first message carrying `[key]`, or rejects when the child
+ * exits or does not answer within `timeoutMs`, with `timed out waiting for
+ * the child to be <what>`.
+ */
+function waitForChildMessage(child, key, exited, stderr, what, timeoutMs = DEFAULT_CHILD_WAIT_MS) {
+  return new Promise((resolve, reject) => {
+    let done = false;
+    let timer = null;
+    const on = (m) => { if (m && m[key]) finish(resolve, m); };
+    function finish(fn, value) {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      child.off('message', on);
+      fn(value);
+    }
+    child.on('message', on);
+    exited.then(({ code, signal }) => finish(reject, new Error(`the workflow child exited (${signal || code}) before it was ${what}\n${stderr().slice(-4000)}`)));
+    timer = setTimeout(() => finish(reject, new Error(`timed out waiting for the child to be ${what}`)), Math.max(1, timeoutMs));
+  });
+}
+
 /**
  * Fork a workflow child. It loads the platform and its fakes at once and
  * waits; `start({ killAt })` starts its workflow runtime (with the loops),
@@ -261,23 +299,19 @@ function forkChild({ databaseUrl, config, env = {}, label = '' }) {
     exited,
     get exitInfo() { return exitInfo; },
     stderr: () => stderr,
-    async start({ killAt = null, killMode = 'kill', killAfter = null } = {}) {
-      await loaded;
-      const ready = new Promise((resolve, reject) => {
-        const on = (m) => { if (m?.ready) { child.off('message', on); resolve(); } };
-        child.on('message', on);
-        exited.then(({ code, signal }) => reject(new Error(`the workflow child exited (${signal || code}) before it was ready\n${stderr.slice(-4000)}`)));
-      });
+    async start({ killAt = null, killMode = 'kill', killAfter = null, timeoutMs = DEFAULT_CHILD_WAIT_MS } = {}) {
+      const deadline = Date.now() + timeoutMs;
+      // The load counts against the same wait: a child still loading the
+      // platform on a loaded machine must not hold the lane (and the file)
+      // open with nothing to stop it.
+      await withTimeout(loaded, deadline - Date.now(), 'timed out waiting for the child to be ready');
+      const ready = waitForChildMessage(child, 'ready', exited, () => stderr, 'ready', deadline - Date.now());
       child.send({ start: { killAt, killMode, killAfter } });
       await ready;
     },
     // The next build's kill point, for a child already running.
-    async arm({ killAt = null, killMode = 'kill', killAfter = null } = {}) {
-      const armed = new Promise((resolve, reject) => {
-        const on = (m) => { if (m?.armed) { child.off('message', on); resolve(); } };
-        child.on('message', on);
-        exited.then(({ code, signal }) => reject(new Error(`the workflow child exited (${signal || code}) before it was armed`)));
-      });
+    async arm({ killAt = null, killMode = 'kill', killAfter = null, timeoutMs = DEFAULT_CHILD_WAIT_MS } = {}) {
+      const armed = waitForChildMessage(child, 'armed', exited, () => stderr, 'armed', timeoutMs);
       child.send({ arm: { killAt, killMode, killAfter } });
       await armed;
     },
@@ -316,4 +350,5 @@ async function until(check, what, timeoutMs = 30000, everyMs = 40, { signal } = 
 
 module.exports = {
   WORLD_SQL, MAIN_SHA, sha1, journalLines, settleTurns, captureStdout, pngOf, forkChild, until, FIXTURE,
+  waitForChildMessage,
 };

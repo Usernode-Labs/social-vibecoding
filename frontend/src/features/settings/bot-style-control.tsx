@@ -6,7 +6,7 @@ import { useWindowEvent } from '../../lib/legacy-dom';
 /**
  * Settings › Experimental: "Short, simple answers from Homeroom bot"
  * (10 Dec 2026). Off by default; on, Homeroom bot answers this account in a
- * few plain sentences about the next step (src/services/homeroom-bot-style.js).
+ * one short line and the next step (src/services/homeroom-bot-style.js).
  *
  * Admins only while it is tried. The server decides: GET /api/me/bot-style
  * answers 403 for anybody else, and this control then draws nothing. It is

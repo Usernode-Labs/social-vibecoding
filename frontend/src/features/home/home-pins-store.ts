@@ -184,6 +184,31 @@ async function readAll(): Promise<void> {
 }
 
 /**
+ * HOW MANY CARDS THE COMMUNITIES PAGE HOLDS A PLACE FOR while its first read
+ * is on its way (../communities/index.tsx): as many pinned and joined
+ * communities as this device last saw for this account (the kept copy, never
+ * drawn in the answer's place here, only counted). With no copy, or one that
+ * says they are in none, nothing is held: a person with no communities sees
+ * no placeholder come and go. `known` stays false until a copy was counted.
+ */
+export const homePinsHeldStore = createStore<{ known: boolean; pinned: number; joined: number }>(
+  { known: false, pinned: 0, joined: 0 },
+);
+
+/** Count the kept copy for the placeholders, once the copies are readable. Does nothing once an answer is in. */
+export async function holdHomePins(): Promise<void> {
+  if (homePinsStore.get().ready) return;
+  await keptLoaded();
+  if (homePinsStore.get().ready) return;
+  const kept = keptCopy<KeptPins>(KEPT_NAME);
+  if (!kept) return;
+  const pins = Array.isArray(kept.pins) ? kept.pins : [];
+  const on = new Set(pins.map((pin) => pin && pin.slug));
+  const joined = (Array.isArray(kept.joined) ? kept.joined : []).filter((row) => row && !on.has(row.slug));
+  homePinsHeldStore.set({ known: true, pinned: pins.length, joined: joined.length });
+}
+
+/**
  * A community's face changed (../../lib/app-face.ts): its pin and its row in
  * the joined list take the new one, on Home's pinned communities and the
  * Communities page alike, and so does the copy this phone keeps for a read

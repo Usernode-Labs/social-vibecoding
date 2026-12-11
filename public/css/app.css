@@ -1728,10 +1728,11 @@ html:root .messages-message.messages-message-end .messages-message-author { flex
   color: var(--text-secondary);
   background: var(--dc-raised);
 }
-/* #3770: an offer's File it is the act, filled in the accent as Accept is;
-   its Not now takes the neutral fill above. */
-.messages-bot-answers .messages-bot-primary { color: var(--accent-ink); background: var(--accent); }
-.messages-bot-answers .messages-bot-primary:hover { filter: none; background: var(--accent-light); }
+/* #3770: an offer's File it is the act, filled in the sun as Accept is;
+   its Not now takes the neutral fill above. #7673: the act is the platform's
+   main action, the sun with dark ink and the sticker edge, as .one-btn-1. */
+.messages-bot-answers .messages-bot-primary { color: #121a0e; background: var(--one-sun); box-shadow: var(--one-edge-sun); }
+.messages-bot-answers .messages-bot-primary:hover { filter: none; background: var(--one-sun-hover); }
 /* #4046: "Notify me when it's ready" under the plan: an action in the
    accent's tint, quieter than the plan's Build it. */
 .messages-bot-answers .messages-bot-tint { color: var(--accent-tint-ink); background: var(--accent-tint); }
@@ -2951,6 +2952,49 @@ html[data-text-size="larger"] { font-size: 125%; }
 /* The slider's two steps past the presets (#6510). */
 html[data-text-size="xlarge"] { font-size: 137.5%; }
 html[data-text-size="xxlarge"] { font-size: 150%; }
+/* Four more, to twice the normal size (#6510, WCAG 1.4.4). */
+html[data-text-size="x162"] { font-size: 162.5%; }
+html[data-text-size="x175"] { font-size: 175%; }
+html[data-text-size="x187"] { font-size: 187.5%; }
+html[data-text-size="x200"] { font-size: 200%; }
+
+/* ── THE EASIER-TO-READ FONT (#6510) ────────────────────────────────
+   Settings › Accessibility › Easier-to-read font. The head module writes
+   data-reading-font="easy" on <html> before first paint, and this block is
+   all that reads it: the face is --reading-font, and the two spacings are
+   --reading-letter and --reading-word.
+
+   The face is Atkinson Hyperlegible Next (Braille Institute, SIL OFL;
+   public/fonts/atkinson-hyperlegible-next/), drawn so that letters people
+   mix up (I, l and 1; O and 0; b, d, p and q) do not look alike. It is
+   declared with the other faces at the foot of this file and is not
+   preloaded: a browser fetches a face only when a rule that names it
+   draws text, and no rule names it until the switch is on.
+
+   The shell names its typefaces in well over a hundred rules (Geist, the
+   serif headings, the system stack), so the one rule below is !important
+   rather than a second copy of each. Code keeps its own face: code, pre,
+   kbd, samp and Tailwind's font-mono, and whatever is inside them, where
+   columns have to line up. A running app is in its own frame and keeps
+   its own fonts. The spacing is inherited from body, so a rule that sets
+   its own tracking (a small-caps label) keeps it. */
+html[data-reading-font="easy"] {
+  --reading-font: 'Atkinson Hyperlegible Next', 'Atkinson Hyperlegible', Verdana, ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --reading-letter: 0.02em;
+  --reading-word: 0.08em;
+}
+html[data-reading-font="easy"] body,
+html[data-reading-font="easy"] body :not(:is(code, pre, kbd, samp, .font-mono), :is(code, pre, kbd, samp, .font-mono) *) {
+  font-family: var(--reading-font) !important;
+}
+html[data-reading-font="easy"] body {
+  letter-spacing: var(--reading-letter);
+  word-spacing: var(--reading-word);
+}
+html[data-reading-font="easy"] :is(code, pre, kbd, samp, .font-mono) {
+  letter-spacing: normal;
+  word-spacing: normal;
+}
 
 html:not(.dark)[data-contrast="more"] {
   --text-muted: #3a3a3c;
@@ -9885,7 +9929,7 @@ html:root {
   --wip-nav-row-h: 2.5rem;
   --wip-nav-row-radius: 0.75rem;
   --wip-nav-bar-h: 56px;         /* the phone's bar, as the shell reserves it (--platform-bar-h) */
-  --wip-nav-tab-inset: 0.375rem; /* round a tab on the phone's bar: what keeps the lit pill off the bar's edges */
+  --wip-nav-tab-inset: 6px;      /* round a tab on the phone's bar: what keeps the lit pill off the bar's edges. In px, as the bar's own 56px is: in rem it grew with Text size and came out of the tab's height, which at 200% left the label no room (#6510) */
   /* Sunrise's own glyphs (the kit's 24px strokes, @/components/ui/kit-icons.ts), as masks the row's ink fills. */
   --wip-nav-ic-home: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'/%3E%3C/svg%3E");
   --wip-nav-ic-spark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='16 16 480 480' fill='%23000'%3E%3Cg transform='translate(56.32 97.241) scale(1.058392)'%3E%3Cpath d='M282.189 0.0184905C293.177 -0.604608 288.538 14.682 287.489 21.4275C285.905 32.2434 284 43.0111 281.788 53.7164L266.215 133.631C261.47 158.905 253.667 190.232 255.815 215.829C256.366 220.783 259.692 230.204 264.084 232.79C284.827 245.01 310.841 225.149 324.219 210.07C326.038 208.023 331.965 199.835 333.65 199.543C340.38 201.027 333.91 209.31 331.86 212.815C313.045 244.972 244.904 303.554 211.715 261.345C195.524 240.754 205.895 198.505 210.475 173.268C204.051 173.857 197.465 175.394 191.045 176.206C180.723 177.511 170.247 178.385 159.87 179.135C159.221 184.031 157.523 191.621 156.553 196.671L148.885 235.802L143.91 262.1C140.066 282.074 141.043 280.208 122.179 287.814C112.216 291.83 101.685 296.154 91.5309 300C89.6438 298.559 88.1998 297.774 88.4988 295.149C89.1308 289.592 90.3422 284.049 91.3923 278.551L98.8461 240.768C102.015 222.82 105.524 204.933 109.372 187.118L109.168 187.156C80.3032 192.726 41.3404 213.558 29.3653 242.87C28.5769 244.8 29.377 248.673 27.985 250.494C24.7479 254.747 19.1217 249.066 16.3538 246.979C-18.4859 220.706 8.61355 179.535 39.32 164.777C43.8661 162.592 48.4964 159.119 53.4817 157.03C73.6383 148.585 95.9044 143.669 117.64 141.63C124.515 122.017 126.011 95.8396 131.239 75.3085C132.63 69.8489 134.25 50.7848 138.789 47.8492C147.904 41.9529 160.588 38.3885 170.677 34.2403C175.511 32.2766 180.441 28.6401 185.528 27.9194C188.438 27.622 189.078 32.8134 188.795 34.7593C187.414 44.2622 184.895 53.5523 183.13 62.9997L168.863 138.998C175.211 138.852 184.739 138.113 191.045 137.184C208.259 133.879 201.647 135.532 217.82 130.139C222.813 102.028 228.072 73.9639 233.597 45.952C234.64 40.3911 237.641 18.3144 239.622 15.0434C240.826 13.0533 242.425 12.0757 244.507 11.1204C248.259 9.39657 252.598 8.66044 256.552 7.47947C265.06 4.94008 273.564 2.13776 282.189 0.0184905Z'/%3E%3Cpath d='M332.573 79.3281C333.663 79.5987 333.906 79.7041 334.907 80.2198C335.932 81.6536 337.325 89.1733 338.107 91.4574C343.767 108.044 346.465 115.586 364.113 120.729C368.375 121.972 372.864 122.226 376.749 124.279C377.462 125.223 377.329 125.836 377.296 126.998C377.13 127.312 376.932 127.683 376.705 128.109C367.071 132.072 352.546 133.991 345.614 142.885C342.146 147.337 338.123 159.819 336.746 165.5C335.98 168.65 335.684 171.234 333.047 172.978L331.131 172.309C329.028 170.349 327.493 160.796 326.553 157.414C325.682 154.312 324.657 151.256 323.482 148.255C322.967 146.922 321.42 143.093 320.467 142.055C315.509 136.663 307.057 133.292 300.113 131.507C296.633 130.613 293.323 130.111 290.074 128.786C288.765 128.252 288.713 127.821 288.352 126.776C288.551 125.826 288.547 125.392 289.389 124.806C291.164 123.575 294.231 123.021 296.305 122.436C304.132 120.229 312.004 117.815 318.191 112.247C326.565 104.714 327.963 82.6316 332.573 79.3281Z'/%3E%3C/g%3E%3C/svg%3E"); /* Homeroom bot: the brand's own mark, the brush H with its spark (public/icons/v3/icon.svg), filled (20 Nov 2026; it was a drawn sparkle) */
@@ -10896,6 +10940,15 @@ html:root {
   --ed-name-size-phone: 1.5rem;
   --ed-stat-size: 1.5rem;         /* a figure in the strip */
   --ed-stat-bg: rgb(255 238 111 / 0.3); /* the strip: the sun, thinned */
+  /* A profile's banner (#7367): the bands a person can pick in the sky's
+     place, each a wash of the brand palette's own colours
+     (docs/agents/brand.md). */
+  --ed-band-dawn: linear-gradient(120deg, #3090e1 0%, #fcfab3 55%, #ffee6f 100%);
+  --ed-band-meadow: linear-gradient(120deg, #a9cf97 0%, #dcecc4 55%, #fffeea 100%);
+  --ed-band-sun: linear-gradient(120deg, #ffee6f 0%, #fcfab3 55%, #fffeea 100%);
+  --ed-band-sea: linear-gradient(120deg, #3090e1 0%, #fffeea 130%);
+  --ed-band-spring: linear-gradient(120deg, #a9cf97 0%, #fcfab3 55%, #ffee6f 100%);
+  --ed-band-veil: linear-gradient(transparent, transparent); /* over a band: nothing by day */
 }
 html:root.dark {
   --ed-ground: #10100f;
@@ -10918,6 +10971,7 @@ html:root.dark {
   --ed-lit-bg: rgb(169 207 151 / 0.22);
   --ed-lit-ink: var(--dark-cream-ink);
   --ed-stat-bg: rgb(255 238 111 / 0.1);
+  --ed-band-veil: linear-gradient(rgb(13 22 40 / 0.5), rgb(13 22 40 / 0.5)); /* the night's own tint, so a band is no light source */
 }
 
 /* SETTINGS. The page runs the window's width, as the Hub and the Workshop do. */
@@ -11154,7 +11208,10 @@ html:root #profile-root #profile-account { margin-top: 0; }
      left column and the open page the right one, the gap Profile leaves. */
   html:root #settings-root > div:has(> #settings-sidebar-col) {
     display: grid;
-    grid-template-columns: minmax(17rem, 22.5rem) minmax(0, 1fr);
+    /* Never more than 40% of the row: 17rem is 544px at Text size 200%,
+       which on a 1280px window left the open page a sliver (#6510). At the
+       normal size 40% is always the larger, so nothing moves. */
+    grid-template-columns: minmax(min(17rem, 40%), 22.5rem) minmax(0, 1fr);
     column-gap: 2.625rem;
     align-items: start;
   }
@@ -11553,7 +11610,8 @@ html:root #settings-profile-card .settings-profile-camera svg { width: 1.125rem;
   html:root #profile-identity-card .profile-id-avatar { width: 12rem; height: 12rem; }
   html:root #profile-identity-card #profile-edit-btn { margin-top: 1rem; min-height: 3.125rem; }
   html:root #profile-root > div:has(> div > #profile-identity-card) {
-    grid-template-columns: minmax(17rem, 22.5rem) minmax(0, 1fr);
+    /* The 40% cap is Settings' (its grid above says why), kept in step here. */
+    grid-template-columns: minmax(min(17rem, 40%), 22.5rem) minmax(0, 1fr);
     column-gap: 2.625rem;
   }
   html:root #profile-live-projects .profile-project-grid { gap: 2rem; }
@@ -11598,6 +11656,37 @@ html:root #settings-profile-card .settings-profile-camera svg { width: 1.125rem;
   html:root #settings-profile-card .settings-profile-camera { inset-inline-start: 2.75rem; inset-block-end: -0.25rem; width: 1.625rem; height: 1.625rem; }
   html:root #settings-profile-card .settings-profile-camera svg { width: 0.875rem; height: 0.875rem; }
 }
+/* A PROFILE'S BANNER (#7367). A person picks one of Homeroom's own bands
+   in Edit profile (features/profile/banners.ts); `data-profile-banner`
+   carries its key, and the key names the band here. On your own page it
+   takes the sky's place behind the head, under the same veil; on somebody
+   else's card it is a strip across the top; in the picker it is a swatch. */
+html:root [data-profile-banner="sky"] { --profile-band: var(--ed-sky) center / cover no-repeat; }
+html:root :is([data-profile-banner="dawn"], #profile-root:has(#profile-identity-card[data-profile-banner="dawn"])) { --profile-band: var(--ed-band-dawn); }
+html:root :is([data-profile-banner="meadow"], #profile-root:has(#profile-identity-card[data-profile-banner="meadow"])) { --profile-band: var(--ed-band-meadow); }
+html:root :is([data-profile-banner="sun"], #profile-root:has(#profile-identity-card[data-profile-banner="sun"])) { --profile-band: var(--ed-band-sun); }
+html:root :is([data-profile-banner="sea"], #profile-root:has(#profile-identity-card[data-profile-banner="sea"])) { --profile-band: var(--ed-band-sea); }
+html:root :is([data-profile-banner="spring"], #profile-root:has(#profile-identity-card[data-profile-banner="spring"])) { --profile-band: var(--ed-band-spring); }
+html:root #profile-screen #profile-root:has(#profile-identity-card[data-profile-banner]) { background-image: var(--ed-page-veil), none, var(--profile-band); }
+html:root #public-profile-card .profile-banner-band {
+  height: 5rem;
+  margin: -1.25rem -1.25rem 1.25rem;
+  border-radius: inherit;
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+  background: var(--ed-band-veil), var(--profile-band);
+  box-shadow: inset 0 0 0 1px var(--ed-line);
+}
+html:root .profile-banner-pick { min-height: 44px; padding: 0; border: 0; background: none; text-align: center; }
+html:root .profile-banner-swatch {
+  display: block;
+  height: 2.75rem;
+  border-radius: 0.625rem;
+  background: var(--ed-band-veil), var(--profile-band);
+  box-shadow: inset 0 0 0 1px var(--ed-line);
+}
+html:root .profile-banner-pick[aria-pressed="true"] .profile-banner-swatch { outline: 2px solid var(--ed-ink); outline-offset: 2px; }
+html:root .profile-banner-pick:focus-visible { outline: 2px solid var(--ed-ink); outline-offset: 4px; border-radius: 0.75rem; }
 /* END OF THE EDITORIAL PAGES. */
 /* IN THE STANDARD LOOK THE PAGE IS LAID OUT AS THE HUB, NEEDS YOU AND THE BOARD ARE (asked 20 Nov 2026): the page's
    whole width from the page's own gutter, not a column of its own in the middle of the window. The thread's card
@@ -12235,6 +12324,13 @@ html:root .wip-head-more:active > .wip-fold-pill { box-shadow: none; transform: 
 @media (max-width: 639.98px) {
   .cm-grid[data-cm-grid="join"] .cm-card-skel-body { height: 110px; }
 }
+/* The compact card's placeholder: an icon's square beside two lines, in the
+   picture's own ground. Still: nothing in a placeholder card moves. */
+.cm-card-skel[data-cm-size="compact"] { flex-direction: row; align-items: center; gap: 14px; }
+.cm-card-skel-icon { flex: none; width: 44px; height: 44px; border-radius: 11px; background-color: var(--cm-pic-ground); }
+.cm-card-skel-lines { display: flex; flex: 1 1 auto; flex-direction: column; gap: 8px; min-width: 0; }
+.cm-card-skel-lines > i { display: block; width: 46%; height: 10px; border-radius: 5px; background-color: var(--cm-pic-ground); }
+.cm-card-skel-lines > i + i { width: 30%; height: 8px; }
 /* The compact card: the icon smaller, on a dark hairline (it sits on the
    card's own white), beside the name and its week, centred, with room round
    them: 16px in, 14px from the icon to the words, 5px between the lines,
@@ -12467,6 +12563,22 @@ html:root #communities-screen .cm-grid[data-cm-grid="joined"] :is(.cm-card-membe
   html:root #communities-screen .cm-grid[data-cm-grid="joined"] :is(.cm-card-members, .cm-card-live) { display: inline; }
   html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-live::before { content: "\00B7"; content: "\00B7" / ""; margin-inline: 0.3em; }
   html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-live-tick { display: none; }
+}
+
+/* WHILE THE PAGE'S FIRST READ IS ON ITS WAY (11 Dec 2026,
+   features/communities/index.tsx) Pinned and Joined hold their place with
+   placeholders of their cards' own size, so nothing moves when the cards
+   land. A pin's words stand 62.75px under its band on a phone and 61.75px
+   from 768px (the same cover Featured's placeholder holds, above); a joined
+   community's row is 62px on a phone and 64px from 768px. The row's
+   placeholder has no chevron: nothing there opens yet. */
+html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card-skel .cm-card-skel-body { height: 62.75px; }
+html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card-skel { gap: 12px; min-height: 62px; }
+html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card-skel::after { content: none; }
+html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-skel-icon { width: 32px; height: 32px; border-radius: 9px; }
+@media (min-width: 768px) {
+  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card-skel .cm-card-skel-body { height: 61.75px; }
+  html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card-skel { min-height: 64px; }
 }
 
 /* ── END ONE LOOK · THE COMMUNITY CARD AS A COVER AND A ROW ── */
@@ -32369,6 +32481,26 @@ html.in-side-panel.side-panel-beside-ai .dev-thread-kicker { display: none; }
   font-style: normal;
   font-display: swap;
 }
+/* The easier-to-read font (#6510, Settings › Accessibility): named only by
+   --reading-font under html[data-reading-font="easy"], so nobody fetches
+   it with the switch off. Two subsets, split as the package splits them;
+   the second is fetched only for a letter in its range. */
+@font-face {
+  font-family: 'Atkinson Hyperlegible Next';
+  src: url('/fonts/atkinson-hyperlegible-next/atkinson-hyperlegible-next-latin-wght-normal.woff2') format('woff2');
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible Next';
+  src: url('/fonts/atkinson-hyperlegible-next/atkinson-hyperlegible-next-latin-ext-wght-normal.woff2') format('woff2');
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
 
 /* ══ ONE LOOK (design review, 25 Nov 2026): "B + sticker accents" across every
    page, on a phone and on a desktop. Each area below keeps its own rules together; they come last so they
@@ -35890,7 +36022,7 @@ html:root #leaderboard-screen .tc-se-card[data-challenge-state="done"] > span:la
    it takes 5px more padding above and below, pulled back by its margins so nothing under it moves, and each tab's
    box reaches into that room. The track is then drawn by the strip's ::after, 5px in, where it always was, and the
    sliding pill keeps its 2px from the track's edge.
-   A THREAD'S REACTIONS (32px). The chips wrap into rows 6px apart, so a box over the chip would take the next
+   A THREAD'S REACTIONS (32px), and the same chips under a notice or a shared plan (`.gc-reactions`). The chips wrap into rows 6px apart, so a box over the chip would take the next
    row's taps. It sits under every chip of the row instead (z-index -1 in the row's own stacking context, as the
    cards' attribute chips do): a chip's own shape always wins, and the box answers only in the gaps around it.
    THE WORKSHOP'S HEAD LINKS (Open the board, a week's list, Earlier weeks: 32px). 6px more above and below, inside
@@ -35903,13 +36035,26 @@ html:root #leaderboard-screen .tc-se-card[data-challenge-state="done"] > span:la
   html:root #leaderboard-screen #standings-tabs.one-seg::after { content: ""; position: absolute; z-index: -1; inset: 5px 0; border-radius: 9999px; background: var(--one-seg-track); }
   html:root #leaderboard-screen #standings-tabs.one-seg[style*="--one-seg-i"]::before { top: 7px; bottom: 7px; }
   html:root #leaderboard-screen #standings-tabs.one-seg > button::after { content: ""; position: absolute; inset: -7px 0; }
-  html:root .messages-reactions { isolation: isolate; }
-  html:root .messages-reactions button { position: relative; }
-  html:root .messages-reactions button::after { content: ""; position: absolute; z-index: -1; inset-inline: 0; top: 50%; height: 44px; transform: translateY(-50%); }
+  html:root :is(.messages-reactions, .gc-reactions) { isolation: isolate; }
+  html:root :is(.messages-reactions, .gc-reactions) button { position: relative; }
+  html:root :is(.messages-reactions, .gc-reactions) button::after { content: ""; position: absolute; z-index: -1; inset-inline: 0; top: 50%; height: 44px; transform: translateY(-50%); }
   html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .dev-ws-wrow-menu > .dev-card-menu-btn { position: relative; }
   html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .dev-ws-wrow-menu > .dev-card-menu-btn::after { content: ""; position: absolute; inset: -8px; }
   html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .dev-ws-wrow-status > button.attr-chip { position: relative; }
   html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .dev-ws-wrow-status > button.attr-chip::after { content: ""; position: absolute; z-index: -1; inset-inline: 0; top: 50%; height: 44px; transform: translateY(-50%); }
+}
+
+/* ── PHONE AUDIT (request 7164, leftovers): LONG BARE LINKS AND TEN 11PX LABELS ──
+   A LONG BARE LINK. The renderer shows an address of more than 60 characters cut in the middle
+   (platform-markdown.js `shortBareLink`); what is left of it, and any link in rendered words, breaks anywhere
+   rather than pushing its box wider than the screen.
+   TEN LABELS A PERSON READS, 11px until now, are 12px under 768px: a message's time, its "edited", the note over
+   an edit, a quote's author, a shared plan's by-line, its View and its panel's second line, an attachment's size,
+   and on the Testing card where a test failed and where its explanation came from. In rem, so Text size moves
+   them. A desktop keeps 11px. */
+:is(.dc-p, .dc-ol, .dc-ul, .dc-blockquote) a, a.dc-link-short { overflow-wrap: anywhere; }
+@media (max-width: 767.98px) {
+  html:root :is(.gc-msg-time, .gc-msg-edited, .gc-edit-notice, .gc-quoted-author, .gc-spec-card-attribution, .gc-spec-card-view, .gc-spec-panel-subtitle, .dc-attach-size, .dev-ledger-unit-where, .dev-ledger-explain-source) { font-size: 0.75rem; }
 }
 
 /* ── PHONE AUDIT (request 7164, points 2 and 5): A FINGER'S REACH AND 16PX BOXES ──

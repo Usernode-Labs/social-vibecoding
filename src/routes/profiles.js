@@ -23,6 +23,7 @@ const usernames = require('../services/usernames');
 const socialIdentity = require('../services/social-identity');
 const friends = require('../services/friends');
 const { avatarUrlFor } = require('../services/avatar-url');
+const { bannerKey } = require('../services/profile-banners');
 const { optionalSessionAuth } = require('../middleware/topochain-auth');
 
 const IS_STAGING = process.env.USERNODE_ENV === 'staging';
@@ -68,6 +69,7 @@ function publicShape(row, verifiedLinks = {}) {
     username: row.username,
     displayName: row.display_name || null,
     bio: row.bio || null,
+    banner: bannerKey(row.profile_banner),
     avatarUrl: avatarUrlFor(row.avatar_id, row.id),
     links: {
       github: verifiedLinks.github ?? null,
@@ -79,7 +81,7 @@ function publicShape(row, verifiedLinks = {}) {
 
 async function readOwnerProfile(db, userId) {
   const { rows } = await db.query(
-    `SELECT u.id, u.username, u.display_name, u.bio, u.profile_published,
+    `SELECT u.id, u.username, u.display_name, u.bio, u.profile_banner, u.profile_published,
             u.profile_disabled_at, av.id AS avatar_id
        FROM users u
        LEFT JOIN user_avatars av ON av.user_id = u.id
@@ -155,7 +157,7 @@ function publicProfileRoutes(config) {
           return res.status(404).json({ error: 'Profile not found' });
         }
         const { rows } = await pool.query(
-          `SELECT u.id, u.username, u.display_name, u.bio, u.profile_published,
+          `SELECT u.id, u.username, u.display_name, u.bio, u.profile_banner, u.profile_published,
                   av.id AS avatar_id
              FROM users u
              LEFT JOIN user_avatars av ON av.user_id = u.id
@@ -181,7 +183,7 @@ function publicProfileRoutes(config) {
           }
           return res.json({
             profile: {
-              ...publicShape({ ...rows[0], display_name: null, bio: null }),
+              ...publicShape({ ...rows[0], display_name: null, bio: null, profile_banner: null }),
               limited: true,
             },
             ...(resolved.retired ? { moved: { from: username, to: resolved.username } } : {}),
