@@ -80,6 +80,18 @@ test('the suite\'s teardown is bounded by TEARDOWN_MS', () => {
   assert.match(src, /Promise\.race\(\[\s*teardown,\s*new Promise/s, 'teardown is raced against its bound');
 });
 
+test('the crash suite\'s children skip starter image prebuilds, and the switch still turns them off', () => {
+  const src = fs.readFileSync(path.join(root, 'tests', 'bot-build-crash-postgres.test.js'), 'utf8');
+  // The children inherit this object (forkChild): the switch must be in it.
+  const childEnv = src.slice(src.indexOf('const childEnv = {'), src.indexOf('};', src.indexOf('const childEnv = {')));
+  assert.match(childEnv, /STARTER_PREBUILDS: 'off'/,
+    'the crash children must not queue starter image builds the faked docker refuses: '
+      + 'they fill the child\'s two workflow slots and can hold a build past END_WAIT_MS');
+  const { prebuildsOn } = require('../src/services/starter-images');
+  assert.equal(prebuildsOn({ STARTER_PREBUILDS: 'off' }), false,
+    'STARTER_PREBUILDS=off must keep switching starter image prebuilds off');
+});
+
 test('the crash suite\'s parts run every scenario once, and each part has its file', () => {
   const parts = require('./lib/bot-build-crash-parts');
   for (const file of parts.partFiles()) assert.ok(fs.existsSync(path.join(root, file)), `${file} is missing`);
