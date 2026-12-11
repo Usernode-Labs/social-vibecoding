@@ -25,11 +25,18 @@
  * list is Needs you and Waiting on someone, and the tray, docked at the foot
  * of the panel, holds the other two, shut as one bar that says their
  * numbers. It is open while either section is open in the cards' store, so
- * every address and door that opened one opens it. It also opens by itself
- * when the row open beside the list is one of its rows (a link to it, a
- * thread chosen elsewhere), and while a search or a filter finds nothing in
- * the list but something in the tray; a search keeps narrowing its rows and
- * its numbers.
+ * the bar, and every address and door that opened one (`?cards=progress`,
+ * `?cards=done`, #homeroom-bot/history, the hub's Done door), opens it. It
+ * also opens, not kept, while a search or a filter finds nothing in the list
+ * but something in the tray; a search keeps narrowing its rows and its
+ * numbers.
+ *
+ * THE THREAD OPEN BESIDE THE LIST DOES NOT OPEN IT (11 Dec 2026). It did:
+ * every load reopens the thread that was open, so a Done or In progress
+ * thread opened the tray again on each visit and saved it open over the
+ * person's own close. Now that thread stays open beside a shut tray (its row
+ * lit inside it), and a tray shut by hand stays shut across visits,
+ * whatever thread is open.
  *
  * SHOW MORE FOLDS EARLY (11 Dec 2026, ./task-model.ts foldAt): a row the
  * viewer has seen (no mark since their last visit, no unread message) on
@@ -67,8 +74,6 @@ export interface DoneCard {
   open: boolean;
   onToggle: (next: boolean) => void;
   cardRef?: Ref<HTMLDivElement>;
-  /** One of its rows is the one open beside the list: the tray opens to show it. */
-  lit?: boolean;
   children: ReactNode;
 }
 
@@ -185,13 +190,9 @@ export function TaskCards({
     if (!!opened.progress !== next) onToggle('progress', next);
     if (done.open !== next) done.onToggle(next);
   };
-  // The row open beside the list is one of the tray's: it opens to show it.
-  const litInTray = progress.held.find((line) => line.lit)?.key || (done.lit ? 'done' : '');
-  useEffect(() => {
-    if (litInTray && !trayOpen) setTray(true);
-    // Only when the open row changes: shut again by hand, it stays shut.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [litInTray]);
+  // Nothing else opens it: not the thread open beside the list, even when its
+  // row is one of the tray's (the page reopens that thread on every load, and
+  // a tray shut by hand stays shut).
 
   if (noMatches) {
     return (
