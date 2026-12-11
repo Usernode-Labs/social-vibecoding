@@ -26,15 +26,19 @@ const APP_VIEW = read('public/js/app-view.js');
 // What the page reads to know its project, wherever it reads it.
 const GLOBALS = /\bAppView\s*\??\.\s*appData\b|\bApp\s*\??\.\s*currentApp\b|\bAppView\s*\??\.\s*readOnly\b/;
 
-// The page's opening and drawing. Its live updates and caches (the board's
-// lists, the pushes that patch an open page, the vote rosters' refresh) are
-// stage 2's, and keep the globals until then.
+// The page's opening and drawing (stage 1), and its own data and live
+// updates (stage 2). The work-state pushes (_applyWorkStatePush,
+// _applyChangeWorkState) read AppView's project for the board's rows beside
+// the thread's own, and tests/thread-project-live.test.js holds them.
 const THREAD_METHODS = [
   '_clearTopicHeadBody', '_renderTopicSubView', '_canonicalizeChangeAddress', '_openChangeWhenOnline',
   '_applyVoteContext', '_fetchProposalById', '_fetchGovProposalById', '_fetchIssueByNumber',
   '_probeLinkedRequest', '_renderTopicHead', '_requestOwnRead', '_requestView', '_changeThreadView',
   '_readTopicRow', '_mountTopicThread', 'openTopicInPanel', '_openGovRosterPath', '_loadGovRequest',
   '_loadGovVoteRoster',
+  // Stage 2: the thread's own data and live updates.
+  'refreshShownTopic', 'refreshOpenChangeForRelease', '_refreshOpenRequestRow', '_findTopicItem',
+  '_putCachedRow', '_recordTopicProject', '_topicViewFor',
 ];
 
 /** A method of the AppView object literal, from its line to the next one's, comments dropped. */
