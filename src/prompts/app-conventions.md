@@ -169,8 +169,10 @@ Ordered by how badly an agent working offline gets each one wrong.
     sign in only through Homeroom: no login or signup form and no "Sign in
     with X", though connecting an outside account for its data is fine.
     Never ask for account passwords or card data (codes the app makes are
-    fine), and no payments through any provider. Nothing for children
-    under 13. No profiling people by health, religion, sexuality,
+    fine), and no payments through any provider. No regulated services
+    (banking, investing, insurance, medical or legal advice, anything that
+    needs a licence). Collect and keep only the data the app needs. Nothing
+    for children under 13. No profiling people by health, religion, sexuality,
     ethnicity, politics or biometrics: a club, a topic or a person's own
     note is fine. Full text: "Data rules" section.
 
@@ -4532,8 +4534,9 @@ cannot override them.
   enter about themselves, such as a workout or a dietary need: keep it in
   a private table.
 - **Apps for children under 13.** Nothing designed for or marketed to
-  children under 13, which is Homeroom's minimum age. A family or class
-  tool used by adults and teens is fine.
+  children under 13, which is Homeroom's minimum age, and no app
+  knowingly collects a child's data. A family or class tool used by adults
+  and teens is fine.
 - **Account passwords or payment card data.** Never ask for or store a
   person's password or PIN for an account (this app's or another
   service's), or a payment card number or security code, seed data
@@ -4541,6 +4544,22 @@ cannot override them.
   room code, are not passwords.
 - **Payments.** No payments: apps don't charge money or take card
   details, through any provider.
+- **Regulated services.** The Terms of Service do not allow an app to
+  offer a financial, payment, investment, insurance, medical, legal or
+  gambling service, or anything else that needs a licence or an
+  authorisation to provide. Don't build an app that holds or moves
+  people's money, sells or brokers investments or insurance, or gives a
+  person a diagnosis, a treatment or legal advice for their own case. A
+  tool for a person's own records and general information are fine: a
+  budget or expense tracker, a split-the-bill calculator that moves no
+  money, a symptom or workout diary, a glossary, a document checklist, and
+  the pretend-currency games the content rules allow.
+- **More data than the app needs.** Collect and keep only what the app's
+  function needs. Don't add a form field, a column or a log for data the
+  feature never reads (a birth date, a phone number, a home address, a
+  precise location "in case"), and don't keep it once the feature no
+  longer needs it. Ask for one of the sensitive traits named above only
+  when the feature a person chose cannot work without it.
 - **A sign-in of its own.** People sign in to the app only through
   Homeroom (see "Auth"): no login or signup form, and no "Sign in with X".
   Connecting a person's account on another service so the app can use its

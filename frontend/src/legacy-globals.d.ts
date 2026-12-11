@@ -328,6 +328,9 @@ declare global {
       setMotion(reduce: boolean): void;
       /** The setting or the device's prefers-reduced-motion. */
       reducedMotion(): boolean;
+      /** The easier-to-read font (#6510), data-reading-font="easy". */
+      getReadingFont(): boolean;
+      setReadingFont(on: boolean): void;
       apply(): void;
       onChange(fn: () => void): void;
     };
