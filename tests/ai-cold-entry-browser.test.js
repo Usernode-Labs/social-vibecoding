@@ -80,7 +80,7 @@
 // column, and the List its default width.
 //
 // A THREAD'S LINK WITH NO ROOM IS ITS PAGE FROM THE FIRST PAINT (App.
-// _bootItemPage). `#homeroom-bot/request/<slug>/<n>` opens beside the List
+// _bootItemPage). `#workshop/request/<slug>/<n>` opens beside the List
 // where there is room, and on its own page anywhere else, which the page
 // asked for once mounted: a phone saw the List first. The fourth test runs
 // app.js's own boot step on such an address and requires the first paint to
@@ -780,9 +780,9 @@ function bootStepFunctions() {
 test('a thread\'s link with no room beside the List is drawn as the thread\'s page from the first paint', async (t) => {
   // The router's first pass goes straight to the page the boot step drew,
   // before it would show the List (navigateToAi), and only for that address.
-  const branch = APP_JS.match(/if \(parts\[0\] === 'homeroom-bot'\) \{[\s\S]*?App\.navigateToAi\(\);/);
-  assert.ok(branch, 'the router has its `homeroom-bot` branch');
-  assert.match(branch[0], /const bootItem = App\._bootItemRoute;\n\s*App\._bootItemRoute = null;\n\s*if \(bootItem && App\._botItemAddress\(parts\.join\('\/'\)\) === bootItem\.route\) \{\n\s*window\.Improve\?\.enterTopicFrom\?\.\('#homeroom-bot'\);\n\s*location\.replace\(`#\$\{bootItem\.route\}`\);\n\s*return;\n\s*\}/,
+  const branch = APP_JS.match(/if \(parts\[0\] === 'workshop'\) \{[\s\S]*?App\.navigateToAi\(\);/);
+  assert.ok(branch, 'the router has its `workshop` branch');
+  assert.match(branch[0], /const bootItem = App\._bootItemRoute;\n\s*App\._bootItemRoute = null;\n\s*if \(bootItem && App\._botItemAddress\(parts\.join\('\/'\)\) === bootItem\.route\) \{\n\s*window\.Improve\?\.enterTopicFrom\?\.\('#workshop'\);\n\s*location\.replace\(`#\$\{bootItem\.route\}`\);\n\s*return;\n\s*\}/,
     'the boot step\'s page is taken as openItem takes it, before the List is shown');
 
   const { browser, skip } = await launch();
@@ -845,11 +845,12 @@ test('a thread\'s link with no room beside the List is drawn as the thread\'s pa
     const page = await browser.newPage({ viewport: { width: 390, height: 800 } });
     await page.goto(`${base}/`);
     const addresses = [
-      'homeroom-bot/request/audit-garden/21', 'homeroom-bot/change/audit-garden/31', 'homeroom-bot/decision/tide-tables/4',
-      'homeroom-bot/request/audit-garden/21/plan/3', 'homeroom-bot/change/a-b/7/shots/2', 'homeroom-bot/request/x/9/design/2/5',
-      'ai/request/audit-garden/21', 'homeroom-bot/request/audit-garden/21/', 'homeroom-bot/request/audit-garden/21?x=1',
-      'homeroom-bot/request/Audit/21', 'homeroom-bot/request/audit-garden/0', 'homeroom-bot/request/audit-garden', 'homeroom-bot',
-      'homeroom-bot/thread/12', 'app/audit-garden/dev/issues/21', 'workshop/request/audit-garden/21',
+      'workshop/request/audit-garden/21', 'workshop/change/audit-garden/31', 'workshop/decision/tide-tables/4',
+      'workshop/request/audit-garden/21/plan/3', 'workshop/change/a-b/7/shots/2', 'workshop/request/x/9/design/2/5',
+      'homeroom-bot/request/audit-garden/21', 'ai/request/audit-garden/21', 'workshop/request/audit-garden/21/',
+      'workshop/request/audit-garden/21?x=1', 'workshop/request/Audit/21', 'workshop/request/audit-garden/0',
+      'workshop/request/audit-garden', 'workshop', 'workshop/thread/12', 'app/audit-garden/dev/issues/21',
+      'communities/request/audit-garden/21',
     ];
     const parity = await page.evaluate(({ addresses, bootSrc }) => {
       const App = {};
@@ -868,7 +869,7 @@ test('a thread\'s link with no room beside the List is drawn as the thread\'s pa
       // drawn otherwise; here nothing at all may disagree.
       tab.on('console', (m) => { if (m.type() === 'error' && !/^Failed to load resource/.test(m.text())) errors.push(m.text().slice(0, 1200)); });
       await tab.goto(`${base}/`);
-      const got = await arrive(tab, { hash: '#homeroom-bot/request/audit-garden/21', decide: true });
+      const got = await arrive(tab, { hash: '#workshop/request/audit-garden/21', decide: true });
       if (room) {
         assert.deepEqual(got.first, { list: true, page: false, marks: ['list', '', null], standin: true }, `${at}: with room, the List and the column beside it`);
         assert.equal(got.route, null, `${at}: and no page for the router to take`);
@@ -880,7 +881,7 @@ test('a thread\'s link with no room beside the List is drawn as the thread\'s pa
       assert.deepEqual(got.settled, got.first, `${at}: nothing changes at hydration`);
       if (!room) {
         // CONTROL: the step as it was drew the List first.
-        const before = await arrive(tab, { hash: '#homeroom-bot/request/audit-garden/21', decide: false });
+        const before = await arrive(tab, { hash: '#workshop/request/audit-garden/21', decide: false });
         assert.equal(before.first.list, true, `control ${at}: without the decision the first paint is the List`);
         assert.notDeepEqual(before.first, got.first, `control ${at}: which is not the thread's page`);
       }
