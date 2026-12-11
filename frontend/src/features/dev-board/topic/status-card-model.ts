@@ -541,8 +541,10 @@ export function statusView(input: StatusInput, sinceText: string | null = null):
     : input.kind === 'change' || over ? (input.phase ? changeSteps(input.phase) : null)
       : requestSteps({ standing: row, changes: input.changes || [], closed: !!input.closed });
   // The vote, while this page may still cast or take back one: the state
-  // offers the vote, and the page says the viewer's vote can be sent.
-  const voteOpen = STATE_ACTIONS[key].includes('approve') && !!(input.can.approve || input.can.askChanges || input.can.takeBack);
+  // offers the vote, and the page says the viewer's vote can be sent. (Ask
+  // for changes casts no vote since #7681: it opens the chat with Homeroom
+  // bot, and is offered only beside a vote that can be cast.)
+  const voteOpen = STATE_ACTIONS[key].includes('approve') && !!(input.can.approve || input.can.takeBack);
   return {
     key,
     icon: statusIcon(key, { owed, waits: rowSays && WAITING_LINES.has(code) }),
@@ -583,7 +585,8 @@ export interface VoteRow {
  * vote, from the status card's own view, so its buttons are the card's
  * (same actions, same words, same primary) and never a second vote. Null
  * when the card offers no vote to this viewer: nothing to cast, take back or
- * join for, or no vote open. Whether it is drawn at all is the page's
+ * join for, or no vote open. Ask for changes rides with the vote where the
+ * card offers it, but is no vote of its own. Whether it is drawn at all is the page's
  * layout's to say (./status-card.tsx StatusVoteRow): only while the card
  * itself is out of view with the thread scrolled to its top.
  */
@@ -591,12 +594,12 @@ export function voteRow(view: StatusView): VoteRow | null {
   const vote = view.vote;
   if (!vote) return null;
   const actions = view.actions.filter((a) => VOTE_ROW_ACTIONS.has(a.id));
-  if (!actions.some((a) => a.id !== 'tryIt')) return null;
+  if (!actions.some((a) => a.id === 'approve' || a.id === 'takeBack' || a.id === 'join')) return null;
   const facts: Phrase[] = [];
   if (vote.tally) facts.push({ id: 'project:topic.status.fact.tally', values: { yes: vote.tally.yes, needed: vote.tally.needed } });
   if (vote.waiting) facts.push({ id: 'changes:page.votes.facts.waiting', values: { count: vote.waiting } });
   // The viewer's own vote, said only to one who can cast it (a non-member is offered Join).
-  if (actions.some((a) => a.id === 'approve' || a.id === 'askChanges' || a.id === 'takeBack')) {
+  if (actions.some((a) => a.id === 'approve' || a.id === 'takeBack')) {
     facts.push({
       id: vote.mine === 'yes' ? 'changes:page.votes.facts.youSaidYes'
         : vote.mine === 'no' ? 'changes:page.votes.facts.youSaidNo' : 'changes:page.votes.facts.notVoted',

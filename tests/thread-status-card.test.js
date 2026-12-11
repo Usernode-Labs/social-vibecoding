@@ -495,6 +495,11 @@ test('the vote at the foot of the description card: the card\'s own vote buttons
   assert.ok(!outsider.facts.some((f) => f.id.startsWith('changes:page.votes.facts.you') || f.id.endsWith('notVoted')));
   // Unknown counts are left out.
   assert.deepEqual(voteRow(open({ tally: null, waiting: null })).facts.map((f) => f.id), ['changes:page.votes.facts.notVoted']);
+  // #7681: Ask for changes opens the chat with Homeroom bot and casts no
+  // vote; where the bot did not build the change the card has none, and the
+  // row is the vote and Try it.
+  assert.deepEqual(ids(voteRow(open({ can: { approve: true, tryIt: true } }))), ['*approve', 'tryIt']);
+  assert.equal(voteRow(open({ can: { askChanges: true, tryIt: true } })), null, 'Ask for changes alone is no vote');
   // Nothing to cast, take back or join for: no row.
   assert.equal(voteRow(open({ viewer: { signedIn: false, member: null } })), null, 'signed out');
   assert.equal(voteRow(open({ can: { tryIt: true } })), null, 'the vote cannot be sent from here (an update on its way)');

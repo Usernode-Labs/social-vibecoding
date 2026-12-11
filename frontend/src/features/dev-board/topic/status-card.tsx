@@ -384,7 +384,8 @@ function useCardAtTop(slot: RefObject<HTMLElement | null>, active: boolean): boo
  * the card is NOT on screen with the thread at its top, the description
  * card ends on one row: where the vote stands ("1 of 2 yes · 3 waiting ·
  * You haven't voted", or "You voted yes"), then the card's own vote buttons
- * (Approve and Ask for changes, or Take back my vote once voted; Join for a
+ * (Vote, or Approve on a project that is just yours, with Ask for changes
+ * where the card offers it; Take back my vote once voted; Join for a
  * non-member) and Try it. When the card is on screen at the top, the row is
  * not drawn, so the page still offers the vote in one place at a time.
  *
@@ -397,7 +398,7 @@ export function StatusVoteRow({ view, buttons }: { view: StatusView; buttons: St
   const t = useMessages('project');
   const vote = voteRow(view);
   const shown = vote ? vote.actions.filter((a) => !!buttons[a.id]) : [];
-  const active = shown.some((a) => a.id !== 'tryIt');
+  const active = shown.some((a) => a.id === 'approve' || a.id === 'takeBack' || a.id === 'join');
   const slot = useRef<HTMLDivElement>(null);
   const fits = useCardAtTop(slot, active);
   // Facts as the card's detail line says them: short, a dot between them.
