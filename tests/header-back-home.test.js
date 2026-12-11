@@ -160,7 +160,11 @@ test('the anchor renders both glyphs and hides exactly one', () => {
   // and that inventory is a contract (tests/shell-id-inventory.test.js).
   assert.match(HEADER, /className=\{BACK_BTN_CLASS \+ \(mode === 'none' \? ' hidden' : ''\)\}/,
     "the anchor itself hides only on 'none'");
-  assert.match(HEADER, /aria-label=\{backArrow \? t\('core:header\.back'\) : backClose \? t\('core:header\.closeApp'\) : t\('core:header\.home'\)\}/,
+  // …once the router has published it. Until then the anchor keeps the
+  // label the document has (`bootLabel`, frontend/src/lib/boot-chrome.ts):
+  // app.js's boot step draws the slot before the bundle, with no words of
+  // its own to write, and hydration must agree with what it drew.
+  assert.match(HEADER, /aria-label=\{bootLabel \?\? \(backArrow \? t\('core:header\.back'\) : backClose \? t\('core:header\.closeApp'\) : t\('core:header\.home'\)\)\}/,
     'and the accessible name follows the glyph — three meanings, three names');
   assert.deepEqual(['back', 'closeApp', 'home'].map((name) => message(`core:header.${name}`)), ['Back', 'Close app', 'Home']);
 });
@@ -232,7 +236,7 @@ test('the derived answer outranks the imperative one, and only inside an app', (
   assert.match(HEADER, /const href = routeUp\n\s+\|\| \(mode === 'home' \? homeHref\(\) : backHref\);/,
     "and 'home' resolves its own href rather than relying on a caller to "
     + 'pass one');
-  assert.match(HEADER, /const \{ mode, href: resolvedBackHref, paneBack \} = useBackSlot\(\);/);
+  assert.match(HEADER, /const \{ mode, href: resolvedBackHref, paneBack, bootLabel \} = useBackSlot\(\);/);
 });
 
 // ── 4b. The ✕ in the dark (#7401) ──────────────────────────────────────

@@ -28,7 +28,7 @@
  * re-rendering the attribute would drop whatever the kit put there.
  */
 
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 
 import {
   BellIcon,
@@ -42,6 +42,7 @@ import { useMessages } from '../../lib/i18n/react';
 import { useHiddenClass, useIsomorphicLayoutEffect } from '../../lib/legacy-dom';
 import { useVisibility } from '../../lib/visibility-store';
 import { useStoreState } from '../../lib/use-store-state';
+import { drawnBackSlot } from '../../lib/boot-chrome';
 import { backButtonStore } from './back-button-store.js';
 import { ChromelessPill } from './chromeless-pill';
 import { useCommunityHeaderTint } from './community-tint';
@@ -193,10 +194,21 @@ function appRouteUpHref(
  * side strip's copy of it on an iPhone Duo (../nav/strip-back.tsx), which
  * must never disagree with it.
  */
-export function useBackSlot() {
+export function useBackSlot(fromDocument = true) {
   // The back slot's state (see ./back-button-store.js): App.setBackIcon
   // publishes here rather than writing `hidden` into React-owned DOM.
-  const { mode: backMode, href: backHref } = useStoreState(backButtonStore);
+  const { mode: storeMode, href: storeHref } = useStoreState(backButtonStore);
+  // WHAT APP.JS'S BOOT STEP DREW (../../lib/boot-chrome.ts drawnBackSlot):
+  // the slot _BACK_SLOT gives the screen it revealed, so the first paint has
+  // its back arrow. Hydration renders it as drawn, and it holds until the
+  // router publishes (setBackIcon always gives an href; the store's first
+  // state has none), which is the same slot.
+  // The side strip's copy (../nav/strip-back.tsx) is markup the boot step
+  // does not draw, so it hydrates with the store's (`fromDocument` false).
+  const [drawn] = useState(() => (fromDocument ? drawnBackSlot() : null));
+  const booted = storeHref == null && drawn != null;
+  const backMode = booted ? drawn.mode : storeMode;
+  const backHref = booted ? drawn.href : storeHref;
   // …and INSIDE AN APP the slot is derived from the ROUTE, not from the
   // imperative call: leaving the back slot to an ordering-dependent
   // setBackIcon() call is the one that kept coming up hidden on staging
@@ -230,7 +242,11 @@ export function useBackSlot() {
       : (routeUp ? 'arrow' : backMode);
   const href = routeUp
     || (mode === 'home' ? homeHref() : backHref);
-  return { mode, href, paneBack };
+  // The anchor's label as the document has it, while the boot step's slot
+  // is the one drawn: the boot step has no words to write one in (the
+  // language is the bundle's), so hydration keeps the prerender's and the
+  // router's publish brings the slot's own.
+  return { mode, href, paneBack, bootLabel: booted ? drawn.label : null };
 }
 
 export function PlatformHeader() {
@@ -248,7 +264,7 @@ export function PlatformHeader() {
   useCommunityHeaderTint();
 
   const { slug: backSlug, name: appName } = useStoreState(improveStore);
-  const { mode, href: resolvedBackHref, paneBack } = useBackSlot();
+  const { mode, href: resolvedBackHref, paneBack, bootLabel } = useBackSlot();
   const backArrow = mode === 'arrow';
   const backClose = mode === 'close';
 
@@ -508,7 +524,7 @@ export function PlatformHeader() {
           <a
             id="back-btn"
             className={BACK_BTN_CLASS + (mode === 'none' ? ' hidden' : '')}
-            aria-label={backArrow ? t('core:header.back') : backClose ? t('core:header.closeApp') : t('core:header.home')}
+            aria-label={bootLabel ?? (backArrow ? t('core:header.back') : backClose ? t('core:header.closeApp') : t('core:header.home'))}
             {...(resolvedBackHref ? { href: resolvedBackHref } : {})}
           >
             {/*

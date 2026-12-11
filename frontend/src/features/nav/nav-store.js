@@ -107,6 +107,11 @@ export const RAIL_TAB_FOR_SCREEN = Object.freeze({});
  * @property {TabKey|null} tab  The section that screen belongs to, or null
  *   before the first screen swap of the session — which is also what the
  *   prerendered document shows.
+ * @property {boolean} routed  The router has published a screen at least
+ *   once (./mount.ts setScreen). Until then the bar lights what app.js's
+ *   boot step drew on the document, if anything (../../lib/boot-chrome.ts):
+ *   `tab` and `screen` stay the prerender's, so nothing else reads a route
+ *   the router has not taken yet.
  * @property {number} messages  Unread conversations, for the Messages tab's
  *   badge. Zero renders no badge element at all, which is the prerender.
  * @property {number} ai  Unread messages in the Homeroom bot's chat (#6019:
@@ -159,6 +164,7 @@ export const RAIL_TAB_FOR_SCREEN = Object.freeze({});
 const INITIAL = {
   screen: null,
   tab: null,
+  routed: false,
   messages: 0,
   communities: 0,
   ai: 0,
