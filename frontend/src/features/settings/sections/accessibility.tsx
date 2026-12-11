@@ -116,9 +116,11 @@ function TextSizeControl() {
   const value = t('settings:accessibility.textSize.percent', { percent });
 
   // `ui-card ui-pad` (looks v2): one padded card under a look, nothing in
-  // the standard one.
+  // the standard one. The row wraps and the slider keeps 10rem (or the whole
+  // line, when the pane is narrower than that): at the largest sizes the pane
+  // is narrow and the letters wide, and the slider had no width left.
   return (
-    <div id="settings-text-size-track" className="ui-card ui-pad flex items-center gap-3">
+    <div id="settings-text-size-track" className="ui-card ui-pad flex flex-wrap items-center gap-3">
       <span aria-hidden="true" className="shrink-0 text-xs font-semibold text-zinc-500 dark:text-zinc-400">
         {t('settings:accessibility.textSize.sample')}
       </span>
@@ -132,7 +134,7 @@ function TextSizeControl() {
         data-text-size-slider=""
         aria-label={t('settings:accessibility.textSize.controlName')}
         aria-valuetext={value}
-        className="flex-1 min-w-0 h-11 accent-violet-600"
+        className="flex-1 min-w-[min(100%,10rem)] h-11 accent-violet-600"
         onChange={(e) => setDragAt(Number(e.currentTarget.value))}
       />
       <span aria-hidden="true" className="shrink-0 text-xl font-semibold text-zinc-500 dark:text-zinc-400">

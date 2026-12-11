@@ -11159,7 +11159,10 @@ html:root #profile-root #profile-account { margin-top: 0; }
      left column and the open page the right one, the gap Profile leaves. */
   html:root #settings-root > div:has(> #settings-sidebar-col) {
     display: grid;
-    grid-template-columns: minmax(17rem, 22.5rem) minmax(0, 1fr);
+    /* Never more than 40% of the row: 17rem is 544px at Text size 200%,
+       which on a 1280px window left the open page a sliver (#6510). At the
+       normal size 40% is always the larger, so nothing moves. */
+    grid-template-columns: minmax(min(17rem, 40%), 22.5rem) minmax(0, 1fr);
     column-gap: 2.625rem;
     align-items: start;
   }
@@ -11558,7 +11561,8 @@ html:root #settings-profile-card .settings-profile-camera svg { width: 1.125rem;
   html:root #profile-identity-card .profile-id-avatar { width: 12rem; height: 12rem; }
   html:root #profile-identity-card #profile-edit-btn { margin-top: 1rem; min-height: 3.125rem; }
   html:root #profile-root > div:has(> div > #profile-identity-card) {
-    grid-template-columns: minmax(17rem, 22.5rem) minmax(0, 1fr);
+    /* The 40% cap is Settings' (its grid above says why), kept in step here. */
+    grid-template-columns: minmax(min(17rem, 40%), 22.5rem) minmax(0, 1fr);
     column-gap: 2.625rem;
   }
   html:root #profile-live-projects .profile-project-grid { gap: 2rem; }
