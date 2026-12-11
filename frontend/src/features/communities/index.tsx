@@ -49,6 +49,16 @@
  * after mount (../home/home-pins-store.ts). Screen visibility is the
  * shell's store (`#communities-screen` is in App.REACT_SCREEN_IDS) and the
  * root's `className` is a constant, so the class has exactly one owner.
+ *
+ * WHILE THAT FIRST READ IS ON ITS WAY (11 Dec 2026) the page drew its search
+ * row alone, and then All communities, Pinned, Joined and Communities to
+ * join arrived at once under it. Each now holds its place: Pinned and Joined
+ * as many placeholders of their cards' own size as this device last saw
+ * (home-pins-store.ts `holdHomePins`, counted after mount), All communities
+ * its two cards, and Communities to join its own placeholders. A device with
+ * no copy, or a person in no community, is held nothing: no placeholder
+ * comes and goes for them. The placeholders are still (no shimmer), so there
+ * is nothing to stop for a person who asks for less motion.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -61,7 +71,7 @@ import { useMinWidth } from '../../lib/use-min-width';
 import { useStoreState } from '../../lib/use-store-state';
 import { useVisibility, useVisibilityHiddenClass } from '../../lib/visibility-store';
 import {
-  homePinsActivityStore, homePinsStore, loadHomePinsActivity, refreshHomePins, setHomePin,
+  holdHomePins, homePinsActivityStore, homePinsHeldStore, homePinsStore, loadHomePinsActivity, refreshHomePins, setHomePin,
   type HomePin,
 } from '../home/home-pins-store';
 import { CommunitiesToJoin, readDirectory } from '../home/communities-to-join';
@@ -70,7 +80,7 @@ import { SectionHeading } from '../home/panels/ui';
 import { ActionTile, HEAD_ACTION, NeedsTile, PinTile } from '../home/pinned-communities';
 import { matchesQuery, rankCommunities } from '../home/use-home-query';
 import { WipCard, WipCta, WipHeadMore } from '../home/wip-kit';
-import { CommunityPageCard, type CardCommunity } from './card';
+import { CommunityCardSkeleton, CommunityPageCard, type CardCommunity } from './card';
 import { AllCommunitiesCards } from './all-cards';
 
 /** A group drawn as community cards (./card.tsx): app.css `.cm-grid` lays them out. */
@@ -101,6 +111,13 @@ export function CommunitiesScreen() {
   useVisibilityHiddenClass(screenRef, 'communities-screen', false);
   const shown = useVisibility('communities-screen', false);
   const state = useStoreState(homePinsStore);
+  // The places held while the first read is on its way (see the header):
+  // counted after mount, so the first render is the shipped one.
+  const held = useStoreState(homePinsHeldStore);
+  useEffect(() => { if (shown && !state.ready) void holdHomePins(); }, [shown, state.ready]);
+  const holding = !state.ready && held.known && held.pinned + held.joined > 0;
+  const heldPinned = holding ? Math.min(held.pinned, FOLD_AT) : 0;
+  const heldJoined = holding ? Math.min(held.joined, FOLD_AT) : 0;
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState(false);
   // Standard (WIP): which groups are unfolded past their first rows.
@@ -145,7 +162,10 @@ export function CommunitiesScreen() {
   // Joined, as Home lists them (the same section, ../home/communities-to-join).
   // Read when the page is first shown; `readDirectory` answers a later visit
   // from the read already made.
-  const [directory, setDirectory] = useState<GuestApp[] | null>(null);
+  const [directoryRead, setDirectory] = useState<GuestApp[] | null>(null);
+  // Not listed until the pins' read says who is already in which community:
+  // held before it, the section draws its own placeholders.
+  const directory = state.ready ? directoryRead : null;
   const [directoryFailed, setDirectoryFailed] = useState(false);
   const [directoryAttempt, setDirectoryAttempt] = useState(0);
   useEffect(() => {
@@ -233,6 +253,13 @@ export function CommunitiesScreen() {
     </button>
   );
 
+  // The first held group's heading is as tall as it will be with Edit in it.
+  const heldEdit = (
+    <span className={`${HEAD_ACTION} invisible`} aria-hidden="true" data-communities-held-edit="">
+      <span className="whitespace-nowrap">{th('home:edit.start')}</span>
+    </span>
+  );
+  const heldEditOn: 'pinned' | 'joined' | null = !holding ? null : heldPinned ? 'pinned' : 'joined';
   return (
     <main ref={screenRef} id="communities-screen" className="hidden flex-1 overflow-y-auto platform-safe-scroll" data-page-bounce="">
       {/* `platform-safe-scroll` (phone review S15, 23 Nov 2026): the page's
@@ -287,10 +314,11 @@ export function CommunitiesScreen() {
 
         {/* ALL COMMUNITIES (1 Dec 2026, ./all-cards.tsx): Needs you and All
             workshop threads, every community at once, above Pinned. */}
-        <AllCommunitiesCards shown={shown} ready={state.ready} />
+        <AllCommunitiesCards shown={shown} ready={state.ready || holding} />
+        {holding ? <p className="sr-only" role="status" data-communities-holding="">{t('communities:page.loading')}</p> : null}
 
-        <section id="communities-pinned-section" className="px-3" hidden={!showPinned}>
-          <SectionHeading action={editOn === 'pinned' ? edit : null}>
+        <section id="communities-pinned-section" className="px-3" hidden={!showPinned && !heldPinned}>
+          <SectionHeading action={editOn === 'pinned' ? edit : heldEditOn === 'pinned' ? heldEdit : null}>
             {groupLabel('pinned', t('communities:page.pinned'), pinned.length)}
           </SectionHeading>
           <WipCard>
@@ -305,12 +333,13 @@ export function CommunitiesScreen() {
                   onUnpin={() => { void setHomePin(pin, false, say(pin.name)); }}
                 />
               ))}
+              {Array.from({ length: heldPinned }, (_, i) => <CommunityCardSkeleton key={i} />)}
             </div>
           </WipCard>
         </section>
 
-        <section id="communities-joined-section" className="px-3" hidden={!showJoined}>
-          <SectionHeading action={editOn === 'joined' ? edit : null}>
+        <section id="communities-joined-section" className="px-3" hidden={!showJoined && !heldJoined}>
+          <SectionHeading action={editOn === 'joined' ? edit : heldEditOn === 'joined' ? heldEdit : null}>
             {groupLabel('joined', t('communities:page.joined'), joined.length)}
           </SectionHeading>
           {/* Compact cards stand on the page, as the pinned ones do: no group card round them. */}
@@ -327,6 +356,7 @@ export function CommunitiesScreen() {
                   onPin={editing ? () => { void setHomePin(pinOf(c), true, say(c.name)); } : undefined}
                 />
               ))}
+              {Array.from({ length: heldJoined }, (_, i) => <CommunityCardSkeleton key={i} compact />)}
             </div>
           </WipCard>
         </section>
@@ -364,10 +394,11 @@ export function CommunitiesScreen() {
           <p id="communities-not-saved" className="communities-note" role="status">{t('communities:page.notSaved')}</p>
         ) : null}
 
-        {state.ready ? (
+        {/* Held too while the pins are read: its own placeholders. */}
+        {state.ready || holding ? (
           <CommunitiesToJoin
             apps={directory}
-            failed={directoryFailed}
+            failed={state.ready && directoryFailed}
             exclude={mine}
             signedIn
             query={q}
