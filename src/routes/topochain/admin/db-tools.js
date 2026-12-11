@@ -6,13 +6,12 @@
 //   GET  /api/v4/admin/sql-query/templates   — six canned example queries
 //
 // AUTH POSTURE (task brief: "read the existing platform export route and
-// match its posture for the topochain export"): the platform's OWN
-// `GET /api/admin/db-export` (src/routes/admin.js) gates the actual
-// download behind `requireAdminWrite` (full admins only — never a
-// view-only admin), on top of a password-re-entry ticket, a 3/day rate
-// limit, and an audit row, because it streams an UNREDACTED pg_dump of
-// the entire platform database (every user's password hash, every app's
-// secrets — see that file's own comment block). This export is a much
+// match its posture for the topochain export"): the platform's own
+// whole-database export (retired since) gated the actual download behind
+// `requireAdminWrite` (full admins only — never a view-only admin), on top
+// of a password-re-entry ticket, a 3/day rate limit, and an audit row,
+// because it streamed an UNREDACTED pg_dump of the entire platform database
+// (every user's password hash, every app's secrets). This export is a much
 // smaller blast radius (20 tables, secrets already column-scrubbed, no
 // non-topochain data at all), and SPEC 2856 itself only says "Auth:
 // admin" for D10 with no confirm step — so the ticket/password-re-entry/

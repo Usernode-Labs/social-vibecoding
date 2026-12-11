@@ -261,7 +261,13 @@ const said = (kind: TaskTag['kind'], w: TaskWords): TaskTag => ({ kind, id: w.id
 
 /** Pure: a row's tag by what it means, or null where the list's own words stand. */
 export function tagOf(f: TaskFacts): TaskTag | null {
-  if (cardOf(f) === 'needs') return yoursToMove(f) ? { kind: 'act', id: 'messages:ai.pill.needsYou' } : null;
+  if (cardOf(f) === 'needs') {
+    // #7683: an unbuilt version of yours says exactly what it waits on
+    // ("Not built yet", a grey state tag), rather than the general "Take a
+    // look" that a not-started or stalled row wears.
+    if (f.word?.id === 'project:boardList.notBuilt') return said('state', f.word);
+    return yoursToMove(f) ? { kind: 'act', id: 'messages:ai.pill.needsYou' } : null;
+  }
   switch (f.stage) {
     case 'notStarted': return { kind: 'state', id: 'project:boardList.notStarted' };
     case 'stalled': return said('state', f.word || { id: 'messages:ai.state.notMoving' });
@@ -412,38 +418,6 @@ export function placeRows<T extends Ordered>(rows: readonly T[]): Record<Exclude
 }
 
 /**
- * WHO A CARD IS ABOUT (9 Dec 2026, the Workshop's one card): the faces a shut
- * card of the project's own list shows in its deck's place. Needs you shows
- * who asks you (who made each row), Waiting on someone who it waits on (the
- * one person a request waits on, else who made it, unless that was Homeroom
- * bot, which never waits on itself), In progress who is
- * making it (Homeroom bot by its mark). Never you: the card is yours
- * already. Each person once, in the card's own order. Done keeps its deck.
- */
-export interface CardPerson { name?: string | null; bot?: boolean; you?: boolean }
-
-/** How many faces a card shows before "+N" says the rest. */
-export const CARD_FACES = 3;
-
-/** Pure: the people a card's rows are about, each once, in order (above), and how many there are. */
-export function cardPeople(card: CardKey, rows: readonly { who?: CardPerson | null; task?: TaskFacts | null }[]): { people: CardPerson[]; total: number } {
-  if (card === 'done') return { people: [], total: 0 };
-  const seen = new Set<string>();
-  const all: CardPerson[] = [];
-  for (const row of rows) {
-    const waits = card === 'others' && row.task?.waitsOn ? row.task.waitsOn : null;
-    const who: CardPerson | null = waits ? { name: waits } : row.who || null;
-    // Waiting on someone never waits on Homeroom bot: what it made and left waits on a person it does not name.
-    if (!who || who.you || (card === 'others' && who.bot)) continue;
-    const key = who.bot ? 'bot' : String(who.name || '').trim().replace(/^@/, '').toLowerCase();
-    if (!key || seen.has(key)) continue;
-    seen.add(key);
-    all.push(who.bot ? { bot: true } : { name: String(who.name).trim().replace(/^@/, '') });
-  }
-  return { people: all.slice(0, CARD_FACES), total: all.length };
-}
-
-/**
  * Pure: Done's line (rule 5). `week` is what went live this week, `before`
  * how many finished earlier as far as the list knows, and `more` that there
  * are older ones it has not read. Null `week`: the list cannot count a week.
@@ -461,8 +435,7 @@ export function doneWords({ week, before, more = false }: { week: number | null;
  * mostly, in dark too (services/shots-row-picture.js cuts a row copy from
  * each). Both lists hand their rows the pair, the tab from the server
  * (services/ai-work.js pictureOf), the Workshop from AppView._briefPicture,
- * and the one row (../../ai/lists.tsx RowTile) and the cards' peek deck
- * (./list-card.tsx) pick with this, by the page's mode as it is now
+ * and the one row (../../ai/lists.tsx RowTile) picks with this, by the page's mode as it is now
  * (lib/page-theme.ts usePageDark, which follows a switch without a reload).
  * A plain address is a picture that exists in one mode only (a request's own
  * screenshot, /issue-images): it is drawn in both.

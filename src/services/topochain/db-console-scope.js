@@ -7,9 +7,8 @@
 // the platform's only browse-any-table surface for an admin who is
 // already looking at the admin console — and an admin who cannot see
 // `apps`, `events` or `chat_sessions` from it just goes and reads them
-// some other way (the unredacted `pg_dump` behind `#admin/db-export`, or
-// the prod-debug SQL proxy) with strictly LESS redaction than this
-// console applies. So the scope was widened to the whole `public` schema.
+// some other way (the prod-debug SQL proxy) with strictly LESS redaction
+// than this console applies. So the scope was widened to the whole `public` schema.
 //
 // #1130 FIXED THE HALF-WIDENING THAT LEFT BEHIND. That first widening
 // borrowed BOTH of `services/debug-access.js`'s deny lists — its
@@ -326,8 +325,8 @@ const CONSOLE_CREDENTIAL_COLUMNS = {
   // stays readable.
   waitlist_connect_states: ['state_hash', 'token', 'verifier'],
   // A database export's download ticket, kept on its audit row as a hash
-  // until it is redeemed (services/db-export.js). The rest of the audit
-  // trail (who, when, how it ended) stays readable.
+  // until it was redeemed. The export itself is retired; the rest of the
+  // audit trail (who, when, how it ended) stays readable.
   db_exports: ['ticket_hash'],
   social_identity_pending_replacements: ['provider_subject', 'handle', 'account_created_at'],
   // Public report share links. `share_token` is the SOLE access control on

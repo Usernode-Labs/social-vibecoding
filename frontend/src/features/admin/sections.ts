@@ -23,7 +23,6 @@
 import './admin-overview.tsx';
 import './admin-codes.tsx';
 import './admin-featured-apps.tsx';
-import './admin-db-export.tsx';
 import './admin-storage.tsx';
 import './admin-domains.tsx';
 import './admin-wasm.tsx';

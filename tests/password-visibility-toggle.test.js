@@ -5,9 +5,7 @@
 // guess, and the only feedback the screens gave was a failed sign-in.
 //
 // The toggle is one primitive — frontend/@/components/ui/password-input.tsx —
-// used at every platform-shell password field, plus one hand-written twin in
-// the admin console, which is the other surface and builds from its own class
-// vocabulary (tests/admin-ui-registry.test.js).
+// used at every platform-shell password field.
 //
 // Effects do not run under renderToStaticMarkup, so what is asserted here is
 // the INITIAL render (the masked state every field must ship in, including the
@@ -35,7 +33,6 @@ function renderField(props) {
   const { PasswordInput } = loadTsx(PRIMITIVE);
   return renderToHtml(createElement(PasswordInput, props));
 }
-const ADMIN_DB_EXPORT = read('frontend/src/features/admin/admin-db-export.tsx');
 
 // The screens that hold a password field, and how many each holds.
 const SHELL_FIELDS = {
@@ -179,17 +176,4 @@ test('#cu-password is still masked on arrival — a dapp.json check selects on i
   // `#change-username-section #cu-password[type="password"]` on a fresh load.
   const html = interiorHtmlFor('settings-screen');
   assert.match(html, /<input id="cu-password"[^>]*type="password"/);
-});
-
-// ── The admin console's own field ────────────────────────────────────
-
-test('the console gets the same affordance without crossing the surface', () => {
-  assert.ok(!/@\/components\/ui\//.test(ADMIN_DB_EXPORT),
-    'an admin section never imports a shell primitive');
-  // Its own toggle, from its own class vocabulary, reset with the panel so a
-  // reopened confirm never starts revealed.
-  assert.match(ADMIN_DB_EXPORT, /id="admin-db-export-password-toggle"/);
-  assert.match(ADMIN_DB_EXPORT, /type=\{showPassword \? 'text' : 'password'\}/);
-  assert.match(ADMIN_DB_EXPORT, /setShowPassword\(false\);/);
-  assert.match(ADMIN_DB_EXPORT, /aria-label=\{showPassword \? 'Hide password' : 'Show password'\}/);
 });

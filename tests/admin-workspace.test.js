@@ -111,7 +111,7 @@ test('search finds a section by its label and by the words people use for it', (
   assert.equal(first('errors'), 'incidents');
   assert.equal(first('abuse'), 'reports');
   assert.equal(first('reports'), 'reports');
-  assert.equal(first('backup'), 'db-export');
+  assert.notEqual(first('backup'), 'db-export', 'the retired database export is no longer found');
   assert.deepEqual(ws.searchSections(SECTION_KEYS, 'xyzzy'), []);
   assert.equal(ws.searchSections(SECTION_KEYS, '  ').length, SECTION_KEYS.length, 'an empty query lists everything');
 });

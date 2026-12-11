@@ -123,10 +123,10 @@ test('a full admin reads every admin with role and capabilities', async () => {
   const [full, view] = body.admins;
   assert.equal(full.role, 'admin');
   assert.equal(full.roleSetBy, 'root');
-  assert.equal(full.capabilities.databaseExport, true);
+  assert.equal('databaseExport' in full.capabilities, false, 'the database export is retired');
   assert.equal(view.role, 'view_admin');
   assert.equal(view.roleSetAt, null);
-  assert.equal(view.capabilities.databaseExport, false);
+  assert.equal('databaseExport' in view.capabilities, false, 'the database export is retired');
   assert.equal(view.capabilities.personalDataExports, false);
   assert.equal(view.capabilities.changeThings, false);
   assert.equal(view.capabilities.sqlConsole, true);
@@ -208,8 +208,6 @@ test('what the review says matches the gates: exports are requireAdminWrite, the
   // If one of these gates moves, the capability above is wrong, and so is
   // what the review tells the person signing it off.
   const admin = read('src/routes/admin.js');
-  assert.match(admin, /router\.post\('\/api\/admin\/db-export\/ticket',\s*noteDbExportPreDenials, requireAdminWrite/);
-  assert.match(admin, /router\.get\('\/api\/admin\/db-export', requireAdminWrite/);
   assert.match(admin, /router\.get\('\/api\/admin\/homeroom-bot\/export\.csv', requireAdminWrite/);
   assert.match(admin, /router\.get\('\/api\/admin\/shots\/export\.csv', requireAdminWrite/);
   assert.match(admin, /router\.get\('\/api\/admin\/access-review', requireAdminWrite/);

@@ -3,7 +3,6 @@
 // test:changed: when src/services/database-role-access.js (connection authority)
 // test:changed: when src/services/database-role-grants.js (schema grants)
 // test:changed: when src/services/db-manager.js (tenant lifecycle)
-// test:changed: when src/services/db-export.js (runtime exports)
 // test:changed: when src/services/db-roles.js (readonly capability bootstrap)
 // test:changed: when src/db/connection-census.js (cluster connection budget)
 // test:changed: when src/db/migrations/ (actual fresh and upgraded schema under split identities)
@@ -12,9 +11,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { fork } = require('node:child_process');
 const { once } = require('node:events');
-const { Writable } = require('node:stream');
 const { setImmediate: yieldToConnections } = require('node:timers/promises');
-const { gunzipSync } = require('node:zlib');
 const { Client, Pool } = require('pg');
 const { applySchemaWithLockRetry } = require('../src/db/schema-migrations');
 const { seedReferenceData } = require('../src/db/reference-data');
@@ -562,7 +559,7 @@ test('database identities preserve runtime, migration and tenant-copy behavior',
     });
   });
 
-  await t.test('web exports and preview verdicts use only runtime reader credentials', async () => {
+  await t.test('preview verdicts and staging reads use only runtime reader credentials', async () => {
     Object.assign(process.env, { PROCESS_ROLE: 'web', DB_ADMIN_URL: '', STAGING_DB_ADMIN_URL: '',
       DATABASE_URL: at(PRIMARY, platform, roles.web, passwords.web) });
     const manager = require('../src/services/db-manager');
@@ -572,12 +569,5 @@ test('database identities preserve runtime, migration and tenant-copy behavior',
       await c.query('SELECT datname FROM pg_database');
       await denied(c, 'CREATE DATABASE role_probe');
     });
-    const chunks = [];
-    const res = new Writable({ write(chunk, _encoding, cb) { chunks.push(chunk); cb(); } });
-    res.setHeader = () => {};
-    process.env.DB_ADMIN_URL = 'postgres://synthetic:unused@127.0.0.1:1/unused';
-    const result = await require('../src/services/db-export').runExport({ dbName: platform, res, filename: 'fixture.sql.gz' });
-    assert.equal(result.status, 'completed', result.error);
-    assert.match(gunzipSync(Buffer.concat(chunks)).toString(), /CREATE TABLE public.users/);
   });
 });

@@ -138,7 +138,6 @@ test('the console island imports every admin module, console first', () => {
     'admin-campaigns', 'admin-codes',
     // #5634: Compliance, the compliance plan's items and the weekly scan.
     'admin-compliance',
-    'admin-db-export',
     // Demo accounts: the doors presenters sign in through, and their copies.
     'admin-demo-accounts',
     // #4405: every custom domain a project has claimed.
@@ -227,12 +226,14 @@ test('the menu carries every section, grouped, with no external tools left', () 
     'seasons', 'season-events', 'challenge-templates',
     'users', 'codes', 'limits', 'waitlist', 'onchain-accounts', 'user-activities',
     'journey', 'onboarding-flows', 'analytics', 'estimator', 'gallery', 'features',
-    'campaigns', 'db-export', 'mail',
+    'campaigns', 'mail',
     'settings', 'app-version', 'sql-console', 'api-tester',
   ];
   for (const key of KEYS) {
     assert.ok(new RegExp(`key: '${key}'`).test(consoleJs), `section '${key}' registered`);
   }
+  // The whole-platform database export is retired: no section, no key.
+  assert.ok(!/key: 'db-export'/.test(consoleJs), 'no database-export section is registered');
   // #860: nothing in the console opens a new browser tab any more — the
   // TOOLS external-link block and its target="_blank" anchors are gone.
   assert.ok(!/TOOLS\s*:/.test(consoleJs), 'the TOOLS external-link array is gone');
@@ -418,99 +419,9 @@ test('dapp.json locks the rendered page in with checks', () => {
     'asserts the screen is actually revealed, not just present');
   const section = tests.find((t) => t.path === '/#admin/codes');
   assert.ok(section, 'a dapp.json test renders a deep-linked section');
-  const dbExport = tests.find((t) => t.path === '/#admin/db-export');
-  assert.ok(dbExport, 'a dapp.json test renders the database-export section');
   const estimator = tests.find((t) => t.path === '/?demo=1#admin/estimator');
   assert.ok(estimator, 'a dapp.json test renders the estimator-accuracy section (#898)');
-  assert.match(dbExport.expectSelector, /#admin-db-export-panel/,
-    'asserts the export panel actually rendered, not just the shell');
 });
-
-// ─── Database export section ──────────────────────────────────────
-//
-// The console's most dangerous control. The client-side contract:
-// availability comes from the server's capability probe (never an env
-// check of its own — see the "not gated on the environment" test above),
-// the download is a NAVIGATION rather than a Blob, and every string that
-// reaches the DOM from the history API is escaped.
-
-// ── Database export ─────────────────────────────────────────────────────
-//
-// The section moved out of the chassis into its own module in #1120 slice 19,
-// so these read admin-db-export.tsx rather than slicing admin-console.js. What
-// each one pins is unchanged; only the two that were ABOUT the old renderer
-// are restated, and both got stronger for it.
-
-const dbExportTsx = fs.readFileSync(
-  path.join(root, 'frontend/src/features/admin/admin-db-export.tsx'), 'utf8');
-
-test('the export section warns before it offers, and never uses a native prompt', () => {
-  assert.match(dbExportTsx, /password hash/, 'spells out what the file contains');
-  assert.match(dbExportTsx, /admin-db-export-phrase/, 'the typed EXPORT confirmation is an in-page field');
-  assert.match(dbExportTsx, /admin-db-export-password/, 'password re-entry is an in-page field');
-  assert.ok(!/\bprompt\(/.test(dbExportTsx), 'no native prompt() — the platform renders its own dialogs');
-  assert.ok(!/\bprompt\(/.test(consoleJs), 'and none left behind in the chassis either');
-});
-
-test('the restore instructions match the file the server actually sends', () => {
-  // The download is a gzip-compressed plain-SQL dump, so the panel must
-  // document gunzip + psql. A stale `pg_restore … .dump` line here is worse
-  // than no line at all: an admin follows it during an incident and the
-  // restore fails on a file pg_restore cannot read.
-  assert.match(dbExportTsx, /\.sql\.gz/, 'names the extension the browser will save');
-  assert.match(dbExportTsx, /gunzip -c/, 'the restore starts by decompressing');
-  assert.match(dbExportTsx, /\|\s*psql/, 'and replays the SQL with psql, not pg_restore');
-  assert.ok(!/pg_restore/.test(dbExportTsx), 'no leftover custom-format restore command');
-  assert.ok(!/<file>\.dump/.test(dbExportTsx), 'no leftover .dump filename');
-});
-
-test('the export button is enabled by the server, not by the client', () => {
-  // The disabled expression is the whole assertion now: it may consult the
-  // server's `available` flag and whether the confirm panel is open, and
-  // nothing else. An environment check of the client's own would show up here
-  // as a third term.
-  assert.match(dbExportTsx, /disabled=\{!status\?\.available \|\| confirming\}/,
-    'the probe decides; the client only renders the decision');
-  assert.match(dbExportTsx, /DB_EXPORT_REASONS\[status\.reason\]/,
-    'the refusal copy is keyed off the server reason code');
-  for (const reason of ['staging', 'unavailable', 'in_progress', 'rate_limited']) {
-    assert.ok(new RegExp(`${reason}:`).test(dbExportTsx), `reason '${reason}' has copy`);
-  }
-  // And the client must not be deciding availability from the environment.
-  assert.ok(!/IS_STAGING|USERNODE_ENV|location\.hostname/.test(dbExportTsx),
-    'availability is the server’s call, so the client reads no environment signal');
-});
-
-test('the download is navigated, not fetched into memory', () => {
-  const at = dbExportTsx.indexOf('  const start = async () => {');
-  const fn = dbExportTsx.slice(at, dbExportTsx.indexOf('  return (', at));
-  assert.ok(fn.length > 400, 'located the ticket flow');
-  assert.match(fn, /\/api\/admin\/db-export\/ticket/, 'step 1 posts the confirmation');
-  assert.match(fn, /window\.location\.href = data\.url/, 'step 2 navigates to the ticket URL');
-  assert.ok(!/createObjectURL/.test(dbExportTsx),
-    'a multi-hundred-MB dump must never be held in page memory as a Blob');
-  assert.match(fn, /setPassword\(''\)/, 'the password field is cleared as soon as it is spent');
-});
-
-test('history rows cannot render admin-controlled strings as markup', () => {
-  // These fields carry admin-supplied text — a username, a database name, a
-  // pg_dump error. They used to be interpolated into an innerHTML template,
-  // so each needed its own esc(); the row is JSX now, which escapes text
-  // children by construction. The assertion is that the class is unreachable
-  // AND that the four fields still reach the output.
-  assert.ok(!/dangerouslySetInnerHTML|\.innerHTML/.test(dbExportTsx),
-    'the history row renders no raw HTML at all');
-  for (const field of ['r.username', 'r.db_name', 'r.ip', 'r.error']) {
-    assert.ok(dbExportTsx.includes(`{${field}}`) || dbExportTsx.includes(field),
-      `${field} still reaches the rendered row`);
-  }
-});
-
-test('the section spells out post-export rotation guidance', () => {
-  assert.match(dbExportTsx, /rotate/i, 'the section tells the admin what to rotate if the file leaks');
-  assert.match(dbExportTsx, /JWT secret/i, 'naming the one rotation that invalidates every session');
-});
-
 
 // ── The lazy section chunk, and what must not pull it in ──────────────────
 

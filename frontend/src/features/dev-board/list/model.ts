@@ -346,6 +346,9 @@ export function entryTask<L>(item: Item<L>, myVote: 'yes' | 'no' | null = null):
   const e = item.entry;
   const b = e.row.brief!;
   const yours = !!(b.mine || b.claimedYou);
+  // #7683: a version of the viewer's own change that was never built waits on
+  // them to build it: Needs you, "Not built yet", until it is.
+  if (b.unbuilt) return { stage: 'stalled', yours, yourMove: true, word: { id: 'project:boardList.notBuilt' } };
   if (b.kind === 'request' && b.waits) {
     if (b.waits.why === 'stopped') return { stage: 'stalled', yours, yourMove: !!b.mine };
     return { stage: 'answer', yours, yourMove: !!b.mine, waitsOn: b.waits.who || null, waitsFor: b.waits.why || null };

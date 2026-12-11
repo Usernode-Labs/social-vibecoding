@@ -347,12 +347,11 @@ test('a row\'s picture: the pair from both lists, drawn in the page\'s mode by t
   assert.equal(r.pictureFor(null, true), null);
   assert.equal(r.pictureFor(undefined, false), null);
 
-  // The one row and the peek deck pick by the live mode; neither list picks on its own.
+  // The one row picks by the live mode; neither list picks on its own. (The
+  // sections' deck of pictures went with the old card form, 11 Dec 2026.)
   const lists = read('frontend/src/features/ai/lists.tsx');
   assert.match(lists, /function RowTile\([^)]*pic\?: RowPicture \| null[^)]*\)[^{]*\{[\s\S]{0,400}const dark = usePageDark\(\);\s*if \(pic !== undefined\) \{\s*const src = pictureFor\(pic, dark\);/);
-  const deck = read('frontend/src/features/dev-board/list/list-card.tsx');
-  assert.match(deck, /const dark = usePageDark\(\);[\s\S]{0,400}src: card\.line \? pictureFor\(card\.line\.pic, dark\) : null/);
-  assert.doesNotMatch(deck, /src=\{card\.line\.pic\}/);
+  assert.doesNotMatch(read('frontend/src/features/dev-board/list/list-card.tsx'), /pictureFor|<img/);
   assert.match(read('frontend/src/lib/page-theme.ts'), /window\.Theme\?\.onChange\?\./, 'the mode is followed live, not read once');
 
   // The Workshop's adapter hands the row the same pair: the light row picture,
@@ -839,4 +838,39 @@ test('#7501: a request whose standing is a change stage is being worked on with 
   }
   row.standing = { stage: 'reading', line: { code: 'waiting' } };
   assert.equal(AppView._issueLiveWork(row), false, 'waiting to be read is not being worked on');
+});
+
+// #7683: a version of your own change that was submitted while the change
+// was paused and never built. It waits on you to build it: Needs you,
+// tagged "Not built yet", in both lists.
+test('#7683: an unbuilt version of yours is Needs you, tagged Not built yet', () => {
+  const m = loadTsx('frontend/src/features/ai/model.ts');
+  const l = loadTsx('frontend/src/features/dev-board/list/model.ts');
+  const th = {
+    threadId: 1, number: 7, kind: 'change', title: 'T', app: null, change: { id: 1, number: 7 },
+    href: '', group: 'next', at: null, whoYou: true, unbuilt: true,
+    work: { stage: 'building', line: null, why: null, reason: null, since: null },
+  };
+  const tab = m.threadTask(th);
+  assert.equal(tab.stage, 'stalled');
+  assert.equal(r.cardOf(tab), 'needs', 'in Needs you');
+  assert.equal(say(r.tagOf(tab)), 'Not built yet');
+  assert.equal(r.tagOf(tab).kind, 'state', 'the same grey state tag as "Not started"');
+
+  const change = {
+    kind: 'change', noun: 'change', n: 7, by: 'you', mine: true, requested: false,
+    category: '', replies: 0, linked: [], closed: [], stage: 'worked', at: 0, ago: '', tags: [], vote: null,
+    unbuilt: true,
+  };
+  const item = (b) => ({
+    key: 'k',
+    entry: { key: 'k', col: 'inprogress', row: { t: 'card', key: 'k', card: {}, brief: b }, thread: 'c:7', ref: null },
+    line: null, end: { kind: 'row' },
+  });
+  const board = l.entryTask(item(change));
+  assert.equal(board.stage, 'stalled');
+  assert.equal(r.cardOf(board), 'needs', 'in Needs you');
+  assert.equal(say(r.tagOf(board)), 'Not built yet');
+  // Somebody else's row carries no such fact, and keeps its own words.
+  assert.equal(l.entryTask(item({ ...change, unbuilt: false })).stage, 'making');
 });

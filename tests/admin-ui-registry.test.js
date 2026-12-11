@@ -274,7 +274,7 @@ test('every waiting-for-data line renders through AdminUI.loading', () => {
   // renderers (`<p className={…}>Loading…</p>`, `<p class="${…}">Loading…</p>`)
   // and matches neither a string handed to setState nor a ternary that picks
   // "Loading…" as one of several values for a line that also carries results
-  // and errors (admin-db-export's target line, admin-features' summary) —
+  // and errors (admin-features' summary) —
   // those are not loading-only elements and this recipe is not theirs.
   const openTagRe = /<([a-z][\w]*)((?:[^<>]|\{[^{}]*\})*)>(\s*)Loading/g;
   let found = 0;

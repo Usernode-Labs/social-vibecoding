@@ -2079,6 +2079,22 @@ function deferredStep(session, lane, live, words) {
     + 'the files that conflicted. Call get_change again.';
 }
 
+// #7683: why a version submitted to a paused change was not built, in words
+// the submitting tool can relay, naming the actual reason and the one thing
+// that builds it. Never "idle": a submit is somebody watching.
+function unbuiltBuildNote(reason) {
+  if (reason === 'user_cap') {
+    return 'Your change was paused to free a slot, so this version was not built. Open the change and press '
+      + 'Build it, or submit again once one of your other changes finishes, to build it.';
+  }
+  if (reason === 'global_cap') {
+    return 'Your change was paused and Homeroom is at capacity, so this version was not built. Open the change '
+      + 'and press Build it, or submit again in a few minutes, to build it.';
+  }
+  return 'Your change was paused and its previous worker is still being removed, so this version was not built. '
+    + 'Open the change and press Build it, or submit again in a minute, to build it.';
+}
+
 function changeNextStep(session, checks, live, kind = 'agent_mayor') {
   const words = CHANGE_NEXT_STEP_WORDS[kind] || CHANGE_NEXT_STEP_WORDS.external;
   const ref = changeRefSentence(session);
@@ -2114,6 +2130,13 @@ function changeNextStep(session, checks, live, kind = 'agent_mayor') {
   }
   if (!session.branch_name) {
     return `Nothing has been built on ${ref} yet. ${words.build}`;
+  }
+  // #7683: a paused change whose latest version has no preview or checks.
+  // Said before the "No checks have reported" line below, which told the
+  // author the checks would run after the next push — the opposite of what
+  // will happen until somebody opens it.
+  if (status === 'paused' && session.unbuilt_version && kind !== 'worker_read') {
+    return 'This version hasn\'t been built yet. Open the change to build it.';
   }
   const paused = status === 'paused'
     ? ' It is idle, so its worker is released until it is next used; its branch, preview and pull request are kept.'
@@ -6956,6 +6979,10 @@ function registerTools(server, ctx) {
         .describe('Whether the proposal gets before/after shots for its current revision.'),
       shotsNextStep: z.string().nullable()
         .describe('Machine-readable next action for the shots, such as await_shots or rerun_or_correct_shots.'),
+      // #7683: why a version submitted to a paused change was not built,
+      // else null. Names the reason and what builds it.
+      buildNote: z.string().nullable().optional()
+        .describe('Set when this update landed on a paused change that could not be opened, so this version was not built: says why (no free slot, the platform at capacity, or the old worker still being removed) and what builds it.'),
       // Set only by an UPDATE that carried `propose: true`: whether the
       // session was promoted to a vote, and — when it was not — the
       // platform's own words for why. `null` means propose was not requested
@@ -7384,7 +7411,9 @@ function registerTools(server, ctx) {
           + `routes you passed were different, so they are now this proposal's.${shotOn}`
           + (result.captureRerun
             ? ' Its checks and screenshots are being re-shot against them right now; use get_proposal to follow them.'
-            : ' It is idle, so the new screenshots are taken when it is next opened.')
+            : (result.resumeRequired
+              ? ` ${unbuiltBuildNote(result.buildBlocked)}`
+              : ' It is idle, so the new screenshots are taken when it is next opened.'))
         : `${named} was already at that commit and the testing routes you passed are the ones it already had, `
           + `so nothing changed and no votes were affected.${shotOn} If you meant to change the code, commit and `
           + 'push first, then submit again.';
@@ -7500,7 +7529,7 @@ function registerTools(server, ctx) {
       // the same payload. `targetKind` already says which this is; the propose
       // branch below reads it for exactly this reason.
       const buildNote = result.resumeRequired
-        ? ' It is idle, so the commit landed and no preview was built; opening it builds one.'
+        ? ` ${unbuiltBuildNote(result.buildBlocked)}`
         : result.previewRebuilding
           ? ' Its staging preview is rebuilding now; use get_proposal to follow it.'
           : ' No preview build started for this push.';
@@ -7563,6 +7592,9 @@ function registerTools(server, ctx) {
         previewRebuilding: result.previewRebuilding === true,
         checksRerun: result.checksRerun === true,
         resumeRequired: result.resumeRequired === true,
+        // #7683: why a version submitted to a paused change was not built,
+        // else null. Never the old "It is idle", which read as done.
+        buildNote: result.resumeRequired ? unbuiltBuildNote(result.buildBlocked) : null,
         targetKind: result.targetKind || null,
         proposed,
         proposeError,
@@ -7606,6 +7638,9 @@ function registerTools(server, ctx) {
         testingPathsRejected: result.testingPathsRejected || testing.rejectedPaths || null,
         testingUpdated: null,
         captureRerun: null,
+        // #7683: a shared card is never a paused update's answer, so there is
+        // no unbuilt version to explain.
+        buildNote: null,
         shotsState: result.shotsState || null,
         visibleChangesAccepted: acceptedVisibleChanges ? result.visibleChangesAccepted === true : null,
         visibleChangesRejected: acceptedVisibleChanges ? result.visibleChangesRejected === true : null,
@@ -12286,6 +12321,8 @@ module.exports = {
   deferredStep,
   shapeWorkOrder,
   changeNextStep,
+  // #7683: the words a refused paused-update is given.
+  unbuiltBuildNote,
   proposalRef,
   shapeChecks,
   shapeTestingNotes,
