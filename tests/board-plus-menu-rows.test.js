@@ -68,9 +68,10 @@ test('every action row has a glyph, and every glyph is decoration', () => {
   // how its changes are approved. 18 Oct 2026: Pin to sidebar, a member's,
   // after "Import a pull request". One Home (#6361): the two Home pins, the
   // app's and the community's, before it. 11 Nov 2026: See what visitors
-  // see, first, on a public project's hub.
-  assert.equal(rows.length, 22,
-    'visitor-view, new-change, issue, import-pr, home-app, home-community, pin, settings, who-decides, leave, app-settings, domain, featured-illustration, members x2, rename, topics, secrets, updates, suggest-back, fork x2');
+  // see, first, on a public project's hub. #5624: Usage, after the secrets,
+  // which opens the members' read-only sheet of plays day by day.
+  assert.equal(rows.length, 23,
+    'visitor-view, new-change, issue, import-pr, home-app, home-community, pin, settings, who-decides, leave, app-settings, domain, featured-illustration, members x2, rename, topics, secrets, usage, updates, suggest-back, fork x2');
   const icons = menu.match(/icon=\{<([A-Za-z]+Icon) className=\{PLUS_ICON_CLS\} aria-hidden="true" \/>\}/g) || [];
   assert.equal(icons.length, rows.length, 'one glyph per row, all aria-hidden');
   // No <button data-plus> survives outside the shared shell — a hand-written
