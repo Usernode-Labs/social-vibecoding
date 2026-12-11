@@ -33,8 +33,8 @@ import { improveStore } from '../improve/improve-store.js';
 import { navStore } from '../nav/nav-store.js';
 import { keepPlace } from './drawer-math';
 import { setOn, setShown } from './drawer-store';
+import { PHONE_QUERY } from '../../lib/layout';
 
-const PHONE_QUERY = '(max-width: 767.98px)';
 
 /** Phone-narrow, settled in an effect so the first render is the prerender's (place-bar.tsx usePhoneHeader). */
 function usePhone(): boolean {

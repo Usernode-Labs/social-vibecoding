@@ -7,8 +7,9 @@
  * stands over the list on a phone as the Workshop's does.
  */
 import { useEffect, useState } from 'react';
+import { PHONE_QUERY } from '../../lib/layout';
 
-export const PHONE_QUERY = '(max-width: 767.98px)';
+export { PHONE_QUERY };
 
 /** Whether this is a phone's width. False on the first render, as the prerender is. */
 export function usePhone(): boolean {

@@ -25,7 +25,7 @@ import type { TopicRef } from './work-row';
  * (Moved here from `./workshop.tsx` so the column can ask the same question
  * before it navigates.)
  */
-export const WORKSHOP_SIDE_QUERY = '(min-width: 1180px)';
+export { WORKSHOP_SIDE_QUERY } from '../../../lib/layout';
 
 /** How long a stashed item waits for the Workshop it was left for. */
 export const WORKSHOP_PANEL_TTL_MS = 30_000;

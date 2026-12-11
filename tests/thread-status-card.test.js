@@ -141,11 +141,12 @@ test('every word and sentence the card can say is in the catalog', () => {
   for (const id of said) assert.notEqual(message(id, values), id, `${id} is in the catalog`);
   for (const id of ['project:topic.status.label', 'project:topic.status.actions', 'project:topic.status.shortcut', 'project:topic.status.short.answer',
     'project:topic.status.action.addDetail', 'project:topic.status.action.readQuestion', 'project:topic.status.action.seeChecks',
-    'project:topic.status.action.seeMerge', 'project:topic.status.action.approve', 'project:topic.status.action.askChanges',
+    'project:topic.status.action.seeMerge', 'project:topic.status.action.approve', 'project:topic.status.action.vote', 'project:topic.status.action.askChanges',
     'project:topic.status.action.takeBack', 'project:topic.status.action.tryIt', 'project:topic.status.action.openChange',
     'project:topic.status.action.openApp', 'project:topic.status.action.openAppNamed', 'project:topic.status.action.ownAgent']) {
     assert.notEqual(message(id), id, `${id} is in the catalog`);
   }
+  assert.equal(message('project:topic.status.action.vote'), 'Vote');
   assert.equal(message('project:topic.status.fact.tally', { yes: 1, needed: 2 }), '1 of 2 yes');
   assert.equal(message('project:topic.status.shortcut', { action: 'Build it' }), 'Go to Build it below');
 });
@@ -379,6 +380,12 @@ test('the pages draw it over the reply box, pass the shortcut to their heads, an
   }
   // The vote: the card's Approve and Ask for changes open the vote panel's own picker.
   assert.match(read(`${TOPIC}/status-parts.tsx`), /<VoteButton yes=\{yes\} no=\{no\} face=\{\{ side, label, className: cls \}\} \/>/);
+  // #7684: a group's vote reads Vote, and only a one-person approval (a Yes
+  // whose act is castVote and whose spec approves) reads Approve.
+  assert.match(read(`${TOPIC}/status-parts.tsx`),
+    /const oneTap = !!yes\.approve && yes\.act\?\.fn === 'castVote';/);
+  assert.match(read(`${TOPIC}/status-parts.tsx`),
+    /translate\(oneTap \? 'project:topic\.status\.action\.approve' : 'project:topic\.status\.action\.vote'\)/);
   assert.match(read('frontend/src/features/dev-board/card/dev-card.tsx'), /const startSide = \(\): 'yes' \| 'no' => \(face \? face\.side : \(mine === 'no' \? 'no' : 'yes'\)\);/);
 
   const { requestPill, threadLayout } = loadTsx(`${TOPIC}/thread-model.ts`);

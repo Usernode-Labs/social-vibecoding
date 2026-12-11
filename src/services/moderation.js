@@ -9,13 +9,18 @@ const REMOVED = 'Removed by moderation';
 // preserve_evidence so the retention purge below keeps its evidence.
 const CHILD_SAFETY = 'child_safety';
 const REASONS = new Set([CHILD_SAFETY, 'spam', 'scam', 'harassment', 'hate', 'threats', 'sexual_content', 'impersonation', 'unsafe_avatar', 'unsafe_content', 'other']);
-const TYPES = new Set(['app', 'user', 'app_message', 'conversation_message']);
+const TYPES = new Set(['app', 'user', 'app_message', 'conversation_message', 'request', 'change']);
 const STATUSES = new Set(['new', 'in_review', 'resolved', 'dismissed']);
 const ACTIONS = {
   app: ['suspend_app', 'restore_app'],
   user: ['suspend_user', 'hide_profile', 'restore_profile', 'restrict_user', 'restore_user'],
   app_message: ['hide_message', 'restore_message'],
   conversation_message: ['hide_message', 'restore_message'],
+  // #6049: a request or a change has no restriction of its own here. A
+  // moderator closes the request or withdraws the change with the project's
+  // own tools, then resolves the case, or dismisses it.
+  request: [],
+  change: [],
 };
 class ModerationError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -88,6 +93,7 @@ async function resolveTarget(db, user, type, key, lock = false) {
     return { id: row.id, userId: row.id, label: `@${row.username}`,
       evidence: { username: row.username, ...(published ? { displayName: row.display_name, bio: row.bio } : {}) }, files: avatars.rows };
   }
+  if (type === 'request' || type === 'change') return resolveWork(db, user, type, key, lock);
   const messageId = id(key);
   if (!messageId) fail(404, 'Target unavailable');
   const conversation = type === 'conversation_message';
@@ -127,6 +133,44 @@ async function resolveTarget(db, user, type, key, lock = false) {
       conversationId: row.conversation_id || null, appId: row.app_id || null,
       threadType: row.thread_type || null, threadRef: row.thread_ref || null, objects },
     files: row.moderation_hidden_at ? [] : files.rows };
+}
+// #6049: a request, keyed "<slug>/<number>", or a change (a proposal), keyed
+// by its id. Reportable by whoever may read it: the project's view gate, and
+// for a change the rule its own page reads by (routes/sessions.js
+// canViewSession). The snapshot is its title and description as reported.
+async function resolveWork(db, user, type, key, lock) {
+  let row = null;
+  if (type === 'request') {
+    const [slug, number, extra] = String(key ?? '').split('/');
+    if (slug && id(number) && extra === undefined) {
+      row = (await db.query(
+        `SELECT r.id, r.app_id, r.number, r.title, r.body, r.created_by
+           FROM requests r JOIN apps a ON a.id = r.app_id
+          WHERE a.slug = $1 AND r.number = $2 ${lock ? 'FOR SHARE OF r' : ''}`, [slug, id(number)])).rows[0];
+    }
+  } else if (id(key)) {
+    row = (await db.query(
+      `SELECT id, app_id, pr_number AS number, COALESCE(pr_title, session_title) AS title, pr_body AS body,
+              user_id AS created_by, status, shared_at
+         FROM chat_sessions WHERE id = $1 ${lock ? 'FOR SHARE' : ''}`, [id(key)])).rows[0];
+  }
+  if (!row) fail(404, 'Target unavailable');
+  const apps = await db.query(`SELECT ${appAccess.ACCESS_COLUMNS}, name FROM apps WHERE id = $1`, [row.app_id]);
+  const app = apps.rows[0];
+  if (!app || !(await appAccess.checkAppAccess(db, app, user, 'view'))) fail(404, 'Target unavailable');
+  const own = row.created_by != null && Number(row.created_by) === Number(user.id);
+  if (type === 'change' && !own && !user.isAdmin
+    && !(row.shared_at && ['active', 'paused'].includes(row.status))
+    && !['promoted', 'merging', 'merged'].includes(row.status)) fail(404, 'Target unavailable');
+  if (own) fail(400, type === 'request' ? 'You cannot report your own request.' : 'You cannot report your own change.');
+  const author = row.created_by ? await db.query('SELECT username FROM users WHERE id = $1', [row.created_by]) : { rows: [] };
+  const project = app.name || app.slug;
+  const named = `${type === 'request' ? 'Request' : 'Change'}${row.number ? ` #${row.number}` : ''}`;
+  return { id: row.id, userId: row.created_by || null, label: `${named} in ${project}`,
+    evidence: { author: author.rows[0]?.username || null, location: project, slug: app.slug,
+      [type === 'request' ? 'requestNumber' : 'changeId']: type === 'request' ? row.number : row.id,
+      title: row.title || '', content: String(row.body || '').slice(0, 20000) },
+    files: [] };
 }
 function blockActions(type, target, userId) {
   if (type === 'app') return { blockUserId: null, blockAppSlug: target.blockAppSlug || null };
@@ -273,7 +317,9 @@ async function moderate(pool, actor, caseId, input, { config = null } = {}) {
     if (action === 'release_evidence' && !c.preserve_evidence) fail(409, 'Evidence is not preserved for this case');
     if (['resolve', 'dismiss'].includes(action)) {
       const { actionTaken } = await reviewState(db, c);
-      if (action === 'resolve' && !actionTaken) fail(409, 'No moderation action has been taken. Dismiss this case instead.');
+      // A request or a change is acted on with the project's own tools
+      // (ACTIONS above), so its case may be resolved with no action here.
+      if (action === 'resolve' && !actionTaken && ACTIONS[c.target_type].length) fail(409, 'No moderation action has been taken. Dismiss this case instead.');
       if (action === 'dismiss' && actionTaken) fail(409, 'A moderation action has been taken. Resolve this case instead.');
     }
     let effect = null;
@@ -355,6 +401,8 @@ async function reviewState(db, c) {
   let result;
   if (c.target_type === 'app') result = await db.query('SELECT id, name, slug, self_hosted, moderation_suspended_at FROM apps WHERE id = $1', [c.target_id]);
   else if (c.target_type === 'user') result = await db.query('SELECT id, username, profile_disabled_at, participation_restricted_at FROM users WHERE id = $1', [c.target_id]);
+  else if (c.target_type === 'request') result = await db.query('SELECT r.id, r.number, r.state, a.slug FROM requests r JOIN apps a ON a.id = r.app_id WHERE r.id = $1', [c.target_id]);
+  else if (c.target_type === 'change') result = await db.query('SELECT s.id, s.pr_number AS number, s.status AS state, a.slug FROM chat_sessions s JOIN apps a ON a.id = s.app_id WHERE s.id = $1', [c.target_id]);
   else result = await db.query(`SELECT id, moderation_hidden_at FROM ${c.target_type === 'app_message' ? 'chat_messages' : 'conversation_messages'} WHERE id = $1`, [c.target_id]);
   const target = result.rows[0] || null;
   // Read the full audit, not the paginated history shown in the console. Notes,

@@ -299,7 +299,12 @@
     // the pane shared ~560px and the pane was ~260px wide, cutting your own
     // name to "A." and "@.". Below 1024 Settings is the phone's two levels,
     // the list and then the page, each with the column to itself.
-    DESKTOP_MEDIA: '(min-width: 1024px)',
+    // lib/layout.ts, published as window.PlatformLayout once the bundle runs; the
+    // copy is for a page without it (tests/layout-widths.test.js holds the two).
+    get DESKTOP_MEDIA() {
+      const layout = typeof window !== 'undefined' && window.PlatformLayout;
+      return (layout && layout.LARGE_QUERY) || '(min-width: 1024px)';
+    },
 
     // ── Parts and pages ───────────────────────────────────────────────────
     //

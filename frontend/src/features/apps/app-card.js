@@ -78,8 +78,9 @@ export function iconTileFor(app) {
       kind: 'image',
       // w-full/h-full (not w-14/h-14): the tile draws a 1px hairline border,
       // so the image fills the border box's *content* area and stays flush
-      // inside the ring instead of being cropped.
-      html: `<img src="${escapeHtml(sizedPicture(app.icon_url, ICON_PICTURE_WIDTH))}" alt="" loading="lazy" draggable="false" class="w-full h-full rounded-xl object-cover">`,
+      // inside the ring instead of being cropped. The tile owns the corner:
+      // app.css inherits it to the picture (#7657).
+      html: `<img src="${escapeHtml(sizedPicture(app.icon_url, ICON_PICTURE_WIDTH))}" alt="" loading="lazy" draggable="false" class="w-full h-full object-cover">`,
     };
   }
   if (app.icon_emoji) {

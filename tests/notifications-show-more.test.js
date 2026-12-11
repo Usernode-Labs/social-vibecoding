@@ -201,7 +201,7 @@ test('reaching the end of the list makes the pager\'s own request, on a phone, o
   const mark = m[0];
   assert.match(mark, /new IntersectionObserver\(/);
   assert.match(mark, /typeof IntersectionObserver !== 'function'\) return undefined/, 'without it the button is the way');
-  assert.match(mark, /window\.matchMedia\('\(max-width: 767px\)'\)\.matches\) return undefined/, 'a phone only');
+  assert.match(mark, /window\.matchMedia\(PHONE_QUERY\)\.matches\) return undefined/, 'a phone only');
   assert.match(mark, /if \(!active \|\|/, 'never while the sheet is closed');
   assert.match(mark, /root: node\.closest\('\[data-notif-scroller\]'\)/, "measured against the sheet's own scroller");
   assert.match(mark, /tried\.current === rows\) return;\s*\n\s*tried\.current = rows;\s*\n\s*reach\.current\(\);/,

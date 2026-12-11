@@ -848,7 +848,7 @@ test('the top band block is keyed on the band, and only on a phone with an inset
   for (const sel of selectors) {
     assert.match(sel, /html(?::root)?\[data-top-band/, `${sel} applies only with the band`);
   }
-  assert.match(bandBlock, /@media \(max-width: 767px\) \{\s*@supports \(padding: env\(safe-area-inset-top\)\) \{/,
+  assert.match(bandBlock, /@media \(max-width: 767\.98px\) \{\s*@supports \(padding: env\(safe-area-inset-top\)\) \{/,
     'phones only, and only where a top inset exists');
 });
 
@@ -866,7 +866,7 @@ test('the top band gives the header the band and its foot to the screens below',
   // The unfolded Duo's clock and Wi-Fi ring sit in a pill about 130px wide
   // (x 540 to 669 on the simulator); at 84px the account chevron sat under it.
   assert.match(bars[1], /padding-right: calc\(10px \+ var\(--platform-tray-right, 0px\)\);/, 'the right group clears the clock and Wi-Fi pill');
-  assert.match(APP_CSS, /@media \(max-width: 767px\) \{[^}]*html\[data-top-band\] body \{ --platform-tray-right: 130px; \}/, 'the pill is 130px wide');
+  assert.match(APP_CSS, /@media \(max-width: 767\.98px\) \{[^}]*html\[data-top-band\] body \{ --platform-tray-right: 130px; \}/, 'the pill is 130px wide');
   assert.match(bandBlock, /html:root\[data-top-band\]:not\(\[data-community-tint\]\):not\(\[data-app-tone\]\) body:has\(> #platform-tabs:not\(\.hidden\):not\(\.platform-tabs-route-hidden\)\):not\(:has\(#admin-screen:not\(\.hidden\)\)\) #platform-header \{\s*min-height: 56px;/,
     'H\'s phone bar is 56px from the screen\'s top beside the band, not under it');
   // What stays put under the bar at the trailing edge clears the pill too.
@@ -891,7 +891,7 @@ test('the corner block is keyed on the corner, and only on a phone', () => {
   for (const sel of selectors) {
     assert.match(sel, /html\[data-side-corner/, `${sel} applies only with the corner`);
   }
-  assert.match(cornerBlock, /@media \(max-width: 767px\) \{/, 'phones only');
+  assert.match(cornerBlock, /@media \(max-width: 767\.98px\) \{/, 'phones only');
   assert.doesNotMatch(cornerBlock, /data-side-strip/, 'the column layout is never keyed on the corner');
 });
 

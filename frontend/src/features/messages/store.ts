@@ -36,6 +36,7 @@ import type {
   SharedObjectReference,
   StagedObject,
 } from './types';
+import { DESKTOP_QUERY } from '../../lib/layout';
 
 const MAX_ID = 2_147_483_647;
 
@@ -1501,7 +1502,7 @@ export function handleBack(): boolean {
 }
 
 export function isMobile(): boolean {
-  try { return typeof window !== 'undefined' && !window.matchMedia('(min-width: 768px)').matches; }
+  try { return typeof window !== 'undefined' && !window.matchMedia(DESKTOP_QUERY).matches; }
   catch { return false; }
 }
 

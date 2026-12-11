@@ -1930,6 +1930,20 @@
     {
       "source": "src/services/moderation.js",
       "kind": "structural-template",
+      "fingerprint": "019f8f2d7d06854088c8",
+      "count": 1,
+      "preview": "`SELECT id, app_id, pr_number AS number, COALESCE(pr_title, session_title) AS title, pr_body AS body, user_id AS created_by, status, shared_at FROM chat_session"
+    },
+    {
+      "source": "src/services/moderation.js",
+      "kind": "structural-template",
+      "fingerprint": "31e0ffa1d9fdf46a5cf6",
+      "count": 1,
+      "preview": "`SELECT ${appAccess.ACCESS_COLUMNS}, name FROM apps WHERE id = $1`"
+    },
+    {
+      "source": "src/services/moderation.js",
+      "kind": "structural-template",
       "fingerprint": "356f708962d79716e928",
       "count": 1,
       "preview": "`SELECT id, username, display_name, bio, profile_published, profile_disabled_at FROM users WHERE username = $1 ${lock ? 'FOR SHARE' : ''}`"
@@ -1996,6 +2010,13 @@
       "fingerprint": "d5425a9cf2e8e3ed4a75",
       "count": 1,
       "preview": "`SELECT id, filename, content_type, data FROM ${conversation ? 'conversation_message_attachments' : 'chat_message_attachments'} WHERE message_id = $1`"
+    },
+    {
+      "source": "src/services/moderation.js",
+      "kind": "structural-template",
+      "fingerprint": "d5e4e0025b0bc0de95c9",
+      "count": 1,
+      "preview": "`SELECT r.id, r.app_id, r.number, r.title, r.body, r.created_by FROM requests r JOIN apps a ON a.id = r.app_id WHERE a.slug = $1 AND r.number = $2 ${lock ? 'FOR"
     },
     {
       "source": "src/services/moderation.js",
