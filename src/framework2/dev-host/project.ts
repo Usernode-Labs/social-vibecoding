@@ -1,21 +1,28 @@
-'use strict';
-
 // A project directory on the new framework, read as the platform's build
 // reads a commit (build contract sections 3 and 9, frontend design A5): its
-// declarations from dapp.json (declarations.js), its functions, its data
-// migrations and its frontend's files. What the build would refuse is a
+// table declarations from dapp.json and its frontend files. What the build would refuse is a
 // problem here too, worded as the build words it, so an agent sees it
 // before it pushes.
 
-const fs = require('node:fs');
-const path = require('node:path');
-const D = require('../declarations');
+import { legacy } from '../../workflow/legacy.ts';
+import fs from 'node:fs';
+import path from 'node:path';
+const D = legacy('framework2/declarations');
+
+interface ProjectManifest {
+  name?: string;
+  frontend?: { starter?: string; spa?: boolean };
+  apiVersion?: number;
+}
+type Declarations = Record<string, unknown>;
+export type Project = ReturnType<typeof readProject>;
+export interface ProjectFile { path: string; content: Buffer }
 
 const SKIP_DIRS = new Set(['.git', 'node_modules', '.homeroom', '.tanstack']);
 const FRONTEND_FILES = new Set(['styles/tailwind-input.css', 'tailwind.config.js', 'words.json']);
 const MAX_FILES = 5000;
 
-function walk(root, rel = '', out = []) {
+function walk(root: string, rel = '', out: string[] = []) {
   for (const e of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
     const p = rel ? `${rel}/${e.name}` : e.name;
     if (e.isDirectory()) {
@@ -29,33 +36,33 @@ function walk(root, rel = '', out = []) {
 }
 
 /** A name for the project when nothing gives one: its directory's, in words. */
-function nameFromDir(dir) {
+function nameFromDir(dir: string) {
   const base = path.basename(path.resolve(dir)).replace(/[-_]+/g, ' ').trim() || 'App';
   return base.charAt(0).toUpperCase() + base.slice(1);
 }
 
-function readProject(dir, { appName = null } = {}) {
+function readProject(dir: string, { appName = null }: { appName?: string | null } = {}) {
   const root = path.resolve(dir);
   if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) throw new Error(`${dir} is not a directory`);
   const files = walk(root);
-  const problems = [];
-  const read = (p) => fs.readFileSync(path.join(root, p));
+  const problems: string[] = [];
+  const read = (p: string) => fs.readFileSync(path.join(root, p));
 
-  let manifest = null;
+  let manifest: ProjectManifest | null = null;
   if (!files.includes('dapp.json')) problems.push('dapp.json: missing');
   else {
-    try { manifest = JSON.parse(read('dapp.json').toString('utf8')); } catch (err) { problems.push(`dapp.json: not JSON (${err.message})`); }
+    try { manifest = JSON.parse(read('dapp.json').toString('utf8')); } catch (err) { problems.push(`dapp.json: not JSON (${err instanceof Error ? err.message : String(err)})`); }
   }
-  let declarations = null;
+  let declarations: Declarations | null = null;
   if (manifest) {
     const got = D.checkDeclarations(manifest);
     if (got.ok) declarations = got.declarations;
     else for (const e of got.errors) problems.push(`dapp.json ${e.path}: ${e.message}`);
   }
 
-  if (declarations) problems.push(...require('../tables-only').sourceProblems(files, declarations));
+  if (declarations) problems.push(...legacy('framework2/tables-only').sourceProblems(files, declarations));
 
-  const frontend = files.filter((p) => p.startsWith('public/') || FRONTEND_FILES.has(p)).map((p) => ({ path: p, content: read(p) }));
+  const frontend: ProjectFile[] = files.filter((p) => p.startsWith('public/') || FRONTEND_FILES.has(p)).map((p) => ({ path: p, content: read(p) }));
 
   const name = appName || (manifest && typeof manifest.name === 'string' && manifest.name.trim()) || nameFromDir(root);
   return {
@@ -63,10 +70,10 @@ function readProject(dir, { appName = null } = {}) {
     appName: name,
     manifest,
     declarations,
-    declHash: declarations ? D.declarationsHash(declarations) : null,
+    declHash: declarations ? String(D.declarationsHash(declarations)) : null,
     frontend,
     problems,
   };
 }
 
-module.exports = { readProject, nameFromDir };
+export { readProject, nameFromDir };

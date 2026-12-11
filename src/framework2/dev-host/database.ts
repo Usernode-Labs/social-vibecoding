@@ -1,5 +1,3 @@
-'use strict';
-
 // An app's database on the dev host, made and changed with the platform's
 // own schema step (src/framework2/schema): the five roles, the wall, then
 // each release's declarations applied (expand, migrate, validate, switch,
@@ -7,41 +5,49 @@
 // `drop`, a type changed) is refused here first, as compareDeclarations
 // words it; what would need a second person's Yes is said.
 
-const crypto = require('node:crypto');
-const { Client } = require('pg');
-const S = require('../schema');
-const D = require('../declarations');
+import { legacy } from '../../workflow/legacy.ts';
+import crypto from 'node:crypto';
+import path from 'node:path';
+import { Client } from './postgres.ts';
+import type { Project } from './project.ts';
+const S = legacy('framework2/schema');
+const D = legacy('framework2/declarations');
 
 const DB_RE = /^[a-z_][a-z0-9_]{0,56}$/;
 
-function at(serverUrl, db) {
+function at(serverUrl: string, db: string) {
   const u = new URL(serverUrl);
   u.pathname = `/${db}`;
   return String(u);
 }
 
-async function open(url) {
+async function open(url: string) {
   const c = new Client({ connectionString: url, connectionTimeoutMillis: 5000 });
   c.on('error', () => {});
   await c.connect();
   return c;
 }
 
-const maintenanceOf = (serverUrl) => new URL(serverUrl).pathname.replace(/^\//, '') || 'postgres';
+const maintenanceOf = (serverUrl: string) => new URL(serverUrl).pathname.replace(/^\//, '') || 'postgres';
 
 /** A database name for a project directory: app_dev_<name>_<6 hex of its path>. */
-function databaseName(dir, prefix = 'app_dev') {
-  const slug = require('node:path').basename(dir).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24) || 'app';
-  const tag = crypto.createHash('sha256').update(require('node:path').resolve(dir)).digest('hex').slice(0, 6);
+function databaseName(dir: string, prefix = 'app_dev') {
+  const slug = path.basename(dir).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24) || 'app';
+  const tag = crypto.createHash('sha256').update(path.resolve(dir)).digest('hex').slice(0, 6);
   const db = `${prefix}_${slug}_${tag}`;
   if (!DB_RE.test(db)) throw new Error(`Cannot name a database for ${dir}`);
   return db;
 }
 
+interface Database { serverUrl: string; db: string }
+interface SchemaMessage { path?: string; message: string }
+
 class ReleaseRefused extends Error {
-  constructor(refusals) {
+  readonly code = 'release_refused';
+  readonly refusals: SchemaMessage[];
+
+  constructor(refusals: SchemaMessage[]) {
     super(`The build would refuse this change to dapp.json:\n${refusals.map((r) => `  - ${r.message || `${r.path}: ${r.message}`}`).join('\n')}`);
-    this.code = 'release_refused';
     this.refusals = refusals;
   }
 }
@@ -53,19 +59,19 @@ class ReleaseRefused extends Error {
  * report }. `breaking` is what pages of the last release may still call
  * (A4): on Homeroom such a change must raise dapp.json's apiVersion.
  */
-async function applyProject({ serverUrl, db, project, password }) {
+async function applyProject({ serverUrl, db, project, password }: Database & { project: Project; password: string }) {
   if (!DB_RE.test(db)) throw new Error(`Not a database name: ${db}`);
   if (!project.declarations) throw new Error('dapp.json\'s declarations are refused: fix them first');
   const admin = await open(at(serverUrl, maintenanceOf(serverUrl)));
-  const clients = [];
+  const clients: InstanceType<typeof Client>[] = [];
   try {
-    const connect = async (name) => { const c = await open(at(serverUrl, name)); clients.push(c); return c; };
+    const connect = async (name: string) => { const c = await open(at(serverUrl, name)); clients.push(c); return c; };
     await S.createDatabase({ admin, connect, db, password });
     const client = await connect(db);
     const cur = await S.catalog.read(client);
     const last = S.catalog.lastSwitch(cur.records);
-    const cmp = D.compareDeclarations(last?.declarations, project.declarations);
-    for (const message of require('../tables-only').changeProblems(last?.declarations, project.declarations)) {
+    const cmp: { refusals: SchemaMessage[]; secondYes: SchemaMessage[]; breaking: SchemaMessage[] } = D.compareDeclarations(last?.declarations, project.declarations);
+    for (const message of legacy('framework2/tables-only').changeProblems(last?.declarations, project.declarations)) {
       cmp.refusals.push({ message });
     }
     if (cmp.refusals.length) throw new ReleaseRefused(cmp.refusals);
@@ -84,7 +90,7 @@ async function applyProject({ serverUrl, db, project, password }) {
 }
 
 /** Empties every app table and `_ops` (the tests' `reset()`). */
-async function emptyTables({ serverUrl, db }) {
+async function emptyTables({ serverUrl, db }: Database) {
   const c = await open(at(serverUrl, db));
   try {
     const cur = await S.catalog.read(c);
@@ -96,7 +102,7 @@ async function emptyTables({ serverUrl, db }) {
 }
 
 /** Drops `db` and its roles. */
-async function dropDatabase({ serverUrl, db }) {
+async function dropDatabase({ serverUrl, db }: Database) {
   const admin = await open(at(serverUrl, maintenanceOf(serverUrl)));
   try {
     await admin.query(`DROP DATABASE IF EXISTS ${S.names.ident(db)} WITH (FORCE)`);
@@ -106,4 +112,4 @@ async function dropDatabase({ serverUrl, db }) {
   }
 }
 
-module.exports = { databaseName, applyProject, emptyTables, dropDatabase, ReleaseRefused, DB_RE };
+export { databaseName, applyProject, emptyTables, dropDatabase, ReleaseRefused, DB_RE };

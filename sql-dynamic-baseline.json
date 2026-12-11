@@ -108,21 +108,21 @@
       "preview": "text"
     },
     {
-      "source": "src/framework2/dev-host/database.js",
+      "source": "src/framework2/dev-host/database.ts",
       "kind": "structural-template",
       "fingerprint": "0379fac8ba19d61bcce5",
       "count": 1,
       "preview": "`DROP DATABASE IF EXISTS ${S.names.ident(db)} WITH (FORCE)`"
     },
     {
-      "source": "src/framework2/dev-host/database.js",
+      "source": "src/framework2/dev-host/database.ts",
       "kind": "structural-template",
       "fingerprint": "56a2358e2e2fe41729f6",
       "count": 1,
       "preview": "`DROP ROLE IF EXISTS ${S.names.ident(role)}`"
     },
     {
-      "source": "src/framework2/dev-host/database.js",
+      "source": "src/framework2/dev-host/database.ts",
       "kind": "structural-template",
       "fingerprint": "d8b4637b1e7e0fd9778c",
       "count": 1,

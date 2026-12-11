@@ -86,10 +86,10 @@ async function appDev(args, io, { until = null, onStart = null } = {}) {
   const dir = projectDir(positional[0]);
   const port = options.port == null ? 4400 : Number(options.port);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('--port is a port number');
-  const P = require('../framework2/dev-host/persona');
+  const P = require('../framework2/dev-host/persona.ts');
   P.check(options.as, options.role);
   const persona = { name: options.as || P.DEFAULT.name, role: options.role || P.DEFAULT.role };
-  const { startDevHost } = require('../framework2/dev-host');
+  const { startDevHost } = require('../framework2/dev-host/index.ts');
   const host = await startDevHost({
     // Worker captures take independent snapshots, even while the author's dev server is running.
     ...(options.temporary ? {
@@ -119,7 +119,7 @@ async function appTest(args, io) {
   let files = positional;
   if (positional.length && !/\.test\.(c|m)?js$/.test(positional[0])) [dir, ...files] = positional;
   const root = projectDir(dir);
-  const { runProjectTests } = require('../framework2/dev-host/run-tests');
+  const { runProjectTests } = require('../framework2/dev-host/run-tests.ts');
   return runProjectTests({
     dir: root, files, ...postgresOf(options), out: io.out, err: io.err,
   });

@@ -1,5 +1,3 @@
-'use strict';
-
 // The dev host (B13): a project on the new framework, served on one local
 // address as the platform serves it, so an agent's loop is edit, reload,
 // `app test`, with no server of its own to write or run.
@@ -11,24 +9,27 @@
 //   /_homeroom/v1/t/…, /me     the production Rust table service
 //   /_homeroom/v1/live         the same service’s live stream
 //
-// The database is made with the platform's schema step (database.js) on a
-// local PostgreSQL (postgres.js) and used through the production data service. Who is asking comes from `?as=<name>&role=<role>` or the
-// tests' headers (persona.js). Editing a file reloads what it touches:
+// The database is made with the platform's schema step (database.ts) on a
+// local PostgreSQL (postgres.ts) and used through the production data service. Who is asking comes from `?as=<name>&role=<role>` or the
+// tests' headers (persona.ts). Editing a file reloads what it touches:
 // additive declaration edits use the release schema step.
 
-const fs = require('node:fs');
-const http = require('node:http');
-const path = require('node:path');
-const { isDeepStrictEqual } = require('node:util');
-const routes = require('../routes');
-const { buildFrontend } = require('../frontend-build');
-const { readProject } = require('./project');
-const { ensurePostgres } = require('./postgres');
-const { applyProject, databaseName, emptyTables, dropDatabase } = require('./database');
-const { startRuntime } = require('./runtime');
-const P = require('./persona');
+import { legacy } from '../../workflow/legacy.ts';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+const routes = legacy('framework2/routes');
+const { buildFrontend } = legacy('framework2/frontend-build');
+import { readProject, type Project, type ProjectFile } from './project.ts';
+import type { AddressInfo } from 'node:net';
+import type { ChildProcess } from 'node:child_process';
+import { ensurePostgres } from './postgres.ts';
+import { applyProject, databaseName, emptyTables, dropDatabase, ReleaseRefused } from './database.ts';
+import { startRuntime, type Log } from './runtime.ts';
+import * as P from './persona.ts';
 
-const PLATFORM_PUBLIC = path.join(__dirname, '..', '..', '..', 'public');
+const PLATFORM_PUBLIC = path.join(import.meta.dirname, '..', '..', '..', 'public');
 const PLATFORM_ASSETS = Object.freeze(['/usernode-bridge/', '/usernode-native/', '/usernode-tailwind/']);
 const ASSET_TYPES = new Map([['.js', 'text/javascript; charset=utf-8'], ['.css', 'text/css; charset=utf-8'], ['.json', 'application/json; charset=utf-8'], ['.svg', 'image/svg+xml'], ['.woff2', 'font/woff2'], ['.png', 'image/png']]);
 const API_VERSION = 1;
@@ -36,26 +37,57 @@ const WATCH_DEBOUNCE_MS = 250;
 const RESET_PATH = '/__homeroom_dev/reset';
 const PLATFORM_JSON = '/usernode-bridge/v1/platform.json';
 
+interface DevHostOptions {
+  dir: string;
+  port?: number;
+  host?: string;
+  databaseUrl?: string | null;
+  postgresVersion?: string;
+  db?: string | null;
+  appName?: string | null;
+  watch?: boolean;
+  persona?: P.Identity;
+  strict?: boolean;
+  allowReset?: boolean;
+  log?: Log;
+}
+interface FrontendAsset { path: string; type: string; bytes: Buffer; immutable: boolean }
+interface PreviewServer {
+  middlewares(req: http.IncomingMessage, res: http.ServerResponse, next: () => void): void;
+  close(): Promise<void>;
+}
+interface HostState {
+  project: Project | null;
+  problems: string[];
+  rejected: string[];
+  files: Map<string, FrontendAsset>;
+  spa: boolean;
+  vite?: PreviewServer;
+  checker?: ChildProcess;
+}
+
 class ProjectProblems extends Error {
-  constructor(problems) {
+  readonly code = 'project_problems';
+  readonly problems: string[];
+
+  constructor(problems: string[]) {
     super(`The project has problems the platform's build would refuse:\n${problems.map((p) => `  - ${p}`).join('\n')}`);
-    this.code = 'project_problems';
     this.problems = problems;
   }
 }
 
-function send(res, status, body, headers = {}) {
+function send(res: http.ServerResponse, status: number, body: string, headers: http.OutgoingHttpHeaders = {}) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers });
   res.end(body);
 }
 
-function sendError(res, status, code, message) {
+function sendError(res: http.ServerResponse, status: number, code: string, message: string) {
   send(res, status, JSON.stringify({ error: { code, message } }), status === 503 ? { 'retry-after': '1' } : {});
 }
 
-function readBody(req, limit) {
+function readBody(req: http.IncomingMessage, limit: number): Promise<Buffer | null> {
   return new Promise((resolve, reject) => {
-    const chunks = [];
+    const chunks: Buffer[] = [];
     let size = 0;
     let over = false;
     req.on('data', (c) => {
@@ -68,8 +100,8 @@ function readBody(req, limit) {
   });
 }
 
-function problemPage(problems) {
-  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function problemPage(problems: string[]) {
+  const esc = (s: string) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] ?? c));
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Not served</title></head><body style="font:15px system-ui;margin:2rem;max-width:52rem">
 <h1>The dev host cannot serve this project</h1><p>The platform's build would refuse it:</p><ul>${problems.map((p) => `<li><pre style="white-space:pre-wrap">${esc(p)}</pre></li>`).join('')}</ul>
 <p>Fix the files; the page reloads what changed when you open it again.</p></body></html>`;
@@ -87,14 +119,12 @@ function problemPage(problems) {
 async function startDevHost({
   dir, port = 0, host = '127.0.0.1', databaseUrl = null, postgresVersion = '17', db = null, appName = null,
   watch = false, persona = P.DEFAULT, strict = false, allowReset = false, log = () => {},
-} = {}) {
+}: DevHostOptions) {
   const root = path.resolve(dir);
-  const state = {
+  const state: HostState = {
     project: null, problems: [], rejected: [], files: new Map(), spa: false,
   };
-  let vite = null;
-  let checker = null;
-  const tooling = require('../react-toolchain');
+  const tooling = legacy('framework2/react-toolchain');
   const pg = await ensurePostgres({ databaseUrl, version: postgresVersion, log: (t) => log('info', t) });
   const dbName = db || databaseName(root);
   const runtime = await startRuntime({ serverUrl: pg.url, db: dbName, log });
@@ -104,43 +134,44 @@ async function startDevHost({
     const problems = [...project.problems];
     const previous = state.problems.length ? null : state.project;
     state.rejected = [];
-    let built = null;
-    if (!problems.length && (previous?.appName !== project.appName || !isDeepStrictEqual(previous.frontend, project.frontend) || previous.declHash !== project.declHash)) {
+    let built: { files: FrontendAsset[] } | null = null;
+    if (!problems.length && (!previous || previous.appName !== project.appName || !isDeepStrictEqual(previous.frontend, project.frontend) || previous.declHash !== project.declHash)) {
       try {
         if (project.manifest?.frontend?.starter === 'react-vite') {
           if (watch) {
-            if (!vite) {
-              vite = await tooling.frontend(root, { server, appName: project.appName });
-              checker = tooling.checker(root, 'tsc', ['--noEmit', '--watch', '--pretty', 'false'], {
-                watch: true, report: line => log('info', line),
+            if (!state.vite) {
+              state.vite = await tooling.frontend(root, { server, appName: project.appName });
+              state.checker = tooling.checker(root, 'tsc', ['--noEmit', '--watch', '--pretty', 'false'], {
+                watch: true, report: (line: string) => log('info', line),
               });
             }
             tooling.writeTableTypes(root);
           } else {
             await tooling.frontend(root, { appName: project.appName });
-            await tooling.check(root, line => log('info', line));
-            const files = await require('../release').readTree(path.join(root, '.homeroom/dist'));
+            await tooling.check(root, (line: string) => log('info', line));
+            const files: ProjectFile[] = await legacy('framework2/release').readTree(path.join(root, '.homeroom/dist'));
             built = await buildFrontend(files.map(f => ({...f, path: 'public/' + f.path})), {appName: project.appName, apiVersion: API_VERSION});
           }
         } else {
           built = await buildFrontend(project.frontend, { appName: project.appName, apiVersion: API_VERSION });
         }
       } catch (err) {
-        problems.push(`frontend: ${err.message}`);
+        problems.push(`frontend: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
-    if (!problems.length && (!previous || previous.declHash !== project.declHash || !isDeepStrictEqual(previous.migrations, project.migrations))) {
+    if (!problems.length && (!previous || previous.declHash !== project.declHash)) {
       try {
         const applied = await applyProject({ serverUrl: pg.url, db: dbName, project, password: runtime.password });
         for (const m of applied.secondYes) log('info', `On Homeroom this change needs a second person's Yes: ${m}`);
         if (applied.breaking.length) {
-          const v = Number.isSafeInteger(project.manifest.apiVersion) ? project.manifest.apiVersion : 1;
+          const v = project.manifest?.apiVersion;
+          const version = Number.isSafeInteger(v) ? v : 1;
           log('warn', `This change breaks what pages already open may still call (${applied.breaking.slice(0, 5).join('; ')}). `
-            + `On Homeroom it needs dapp.json's "apiVersion" raised above the serving release's (this project says ${v}), `
+            + `On Homeroom it needs dapp.json's "apiVersion" raised above the serving release's (this project says ${version}), `
             + 'and open pages then reload.');
         }
       } catch (err) {
-        problems.push(err.code === 'release_refused' ? err.message : `database: ${err.message}`);
+        problems.push(err instanceof ReleaseRefused ? err.message : `database: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
     if (problems.length) {
@@ -163,7 +194,7 @@ async function startDevHost({
     return true;
   }
 
-  async function api(req, res, url, kind) {
+  async function api(req: http.IncomingMessage, res: http.ServerResponse, kind: 'tables' | 'fn' | 'live' | 'none') {
     const who = P.fromRequest(req, persona);
     if (kind === 'none' || kind === 'fn') return sendError(res, 404, 'not_found', 'no such path');
     if (kind === 'live' && req.method !== 'GET') return sendError(res, 405, 'method_not_allowed', 'this path does not take that method');
@@ -172,16 +203,16 @@ async function startDevHost({
     if (body === null) {
       return sendError(res, 413, 'too_large', `a table write is at most ${limit >> 10} KiB`);
     }
-    const op = routes.isWrite(req.method)
+    const op: string | null = routes.isWrite(req.method)
       ? routes.operationId({ app: `dev:${dbName}`, op: req.headers['x-homeroom-op'], method: req.method, path: req.url, body })
       : null;
-    const pass = kind === 'live' ? runtime.sign('watch', null, who) : runtime.sign('tables', state.project.declHash, who);
+    const pass = kind === 'live' ? runtime.sign('watch', null, who) : runtime.sign('tables', state.project?.declHash ?? null, who);
     const origin = runtime.tablesUrl;
     // Only forward the identity and operation issued here. Pipe the Rust
     // response verbatim, including SSE, and cancel it when the browser goes.
     const headers = { 'x-usernode-pass': pass, ...(op && { 'x-usernode-op': op }) };
     const upstream = http.request(origin, { path: req.url, method: req.method, headers }, reply => {
-      res.writeHead(reply.statusCode, reply.headers);
+      res.writeHead(reply.statusCode ?? 502, reply.headers);
       res.flushHeaders();
       reply.on('error', () => res.destroy());
       reply.pipe(res);
@@ -193,12 +224,12 @@ async function startDevHost({
     upstream.end(body);
   }
 
-  function platformAsset(res, pathname) {
+  function platformAsset(res: http.ServerResponse, pathname: string) {
     // Where the platform is, as the platform answers it on an app's host
     // (services/app-host-config.js): the bridge asks for it on every load.
     // Locally a placeholder that reaches no host, unless USERNODE_DOMAIN says.
     if (pathname === PLATFORM_JSON) {
-      const hostConfig = require('../../services/app-host-config');
+      const hostConfig = legacy('services/app-host-config');
       const doc = hostConfig.appHostConfigFromEnv() || hostConfig.appHostConfig({ platformDomain: 'homeroom.invalid' });
       res.writeHead(200, hostConfig.CONFIG_HEADERS);
       res.end(JSON.stringify(doc));
@@ -214,13 +245,13 @@ async function startDevHost({
     fs.createReadStream(file).pipe(res);
   }
 
-  function frontendFile(req, res, url) {
+  function frontendFile(req: http.IncomingMessage, res: http.ServerResponse, url: URL) {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.writeHead(405, { 'content-type': 'text/plain; charset=utf-8' });
       res.end('Method not allowed');
       return;
     }
-    const headers = {};
+    const headers: http.OutgoingHttpHeaders = {};
     const cookie = P.cookieFromQuery(url.searchParams);
     if (cookie) headers['set-cookie'] = cookie;
     let p;
@@ -239,8 +270,8 @@ async function startDevHost({
     res.end(req.method === 'HEAD' ? undefined : f.bytes);
   }
 
-  async function handle(req, res) {
-    const url = new URL(req.url, 'http://dev.localhost');
+  async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
+    const url = new URL(req.url ?? '/', 'http://dev.localhost');
     if (PLATFORM_ASSETS.some((a) => url.pathname.startsWith(a))) return platformAsset(res, url.pathname);
     // Tests and review captures may reset the temporary database they own.
     if (allowReset && url.pathname === RESET_PATH && req.method === 'POST') {
@@ -260,18 +291,18 @@ async function startDevHost({
     }
     if (kind !== 'file') {
       try {
-        await api(req, res, url, kind);
+        await api(req, res, kind);
       } catch (err) {
-        log('error', `${req.method} ${url.pathname} failed: ${err.stack || err}`);
+        log('error', `${req.method} ${url.pathname} failed: ${err instanceof Error ? err.stack || err.message : String(err)}`);
         if (!res.headersSent) sendError(res, 500, 'internal', 'the request failed');
         else res.end();
       }
       return;
     }
-    if (vite && state.project?.manifest?.frontend?.starter === 'react-vite') {
+    if (state.vite && state.project?.manifest?.frontend?.starter === 'react-vite') {
       const cookie = P.cookieFromQuery(url.searchParams);
       if (cookie) res.setHeader('set-cookie', cookie);
-      vite.middlewares(req, res, () => frontendFile(req, res, url));
+      state.vite.middlewares(req, res, () => frontendFile(req, res, url));
       return;
     }
     frontendFile(req, res, url);
@@ -285,15 +316,15 @@ async function startDevHost({
   });
   try {
     await load();
-    await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve); });
+    await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve); });
   } catch (err) {
-    checker?.kill();
-    await vite?.close();
+    state.checker?.kill();
+    await state.vite?.close();
     await runtime.close();
     if (allowReset) await dropDatabase({ serverUrl: pg.url, db: dbName }).catch(() => {});
     throw err;
   }
-  const address = server.address();
+  const address = server.address() as AddressInfo;
   const url = `http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${address.port}`;
 
   let reloading = Promise.resolve();
@@ -301,13 +332,13 @@ async function startDevHost({
     reloading = reloading.then(load).then(applied => { if (applied) log('info', 'Reloaded.'); }, (err) => log('error', String(err && err.stack ? err.stack : err)));
     return reloading;
   };
-  let watcher = null;
-  let timer = null;
+  let watcher: fs.FSWatcher | undefined;
+  let timer: NodeJS.Timeout | undefined;
   if (watch) {
     watcher = fs.watch(root, { recursive: true }, (_event, name) => {
       const rel = String(name || '').split(path.sep).join('/');
       if (!rel || /(^|\/)(node_modules|\.git|\.homeroom)(\/|$)/.test(rel) || rel === 'public/tailwind.css') return;
-      if (vite && rel !== 'dapp.json') return;
+      if (state.vite && rel !== 'dapp.json') return;
       clearTimeout(timer);
       timer = setTimeout(reload, WATCH_DEBOUNCE_MS);
     });
@@ -326,13 +357,13 @@ async function startDevHost({
       if (watcher) watcher.close();
       clearTimeout(timer);
       await reloading;
-      checker?.kill();
-      await vite?.close();
-      await new Promise((resolve) => { server.close(() => resolve()); server.closeAllConnections?.(); });
+      state.checker?.kill();
+      await state.vite?.close();
+      await new Promise<void>((resolve) => { server.close(() => resolve()); server.closeAllConnections?.(); });
       await runtime.close();
       if (drop) await dropDatabase({ serverUrl: pg.url, db: dbName });
     },
   };
 }
 
-module.exports = { startDevHost, ProjectProblems, API_VERSION, RESET_PATH };
+export { startDevHost, ProjectProblems, API_VERSION, RESET_PATH };

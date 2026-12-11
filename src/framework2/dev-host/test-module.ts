@@ -1,25 +1,21 @@
 // `homeroom/test`: what an app's tests import under `social-vibecoding app
-// test`. The page's own SDK (node-sdk.js) for one person against the dev
+// test`. The page's own SDK (node-sdk.ts) for one person against the dev
 // host the command started, and the database's reset.
 //
 //   import { as, reset } from 'homeroom/test';
 //   const ana = as('ana');                 // a member named ana
 //   const boss = as('boss', 'admin');      // 'member' | 'admin' | 'signed_in' | 'guest'
 //   await ana.table('notes').create({ body: 'Hi' });
-//   await boss.call('clearDone', {});
 //   const stop = ana.table('notes').live({}, (rows) => { ... });   // ends with the file's tests
 //   await reset();                         // every table empty again
 
-import { createRequire } from 'node:module';
+import { homeroomFor, closeLive } from './node-sdk.ts';
+import { ROLES, check, type Role } from './persona.ts';
 import { after } from 'node:test';
-
-const require = createRequire(import.meta.url);
-const { homeroomFor, closeLive } = require('./node-sdk.js');
 
 // When a file's tests are done, its live lists end with them, stopped or
 // not, so the file's process can finish.
 after(closeLive);
-const { ROLES, check } = require('./persona.js');
 
 /** The dev host's address (HOMEROOM_DEV_URL, set by `app test`). */
 export const url = process.env.HOMEROOM_DEV_URL || '';
@@ -28,19 +24,21 @@ function need() {
   if (!url) throw new Error('homeroom/test runs under `social-vibecoding app test`, which starts the dev host and sets HOMEROOM_DEV_URL');
 }
 
-const people = new Map();
+const people = new Map<string, ReturnType<typeof homeroomFor>>();
 
-/** The SDK as `name` with `role` (default 'member'): table(), call(), me(), HomeroomError. */
-export function as(name = 'dev', role = 'member') {
+/** The SDK as `name` with `role` (default 'member'): table(), me(), HomeroomError. */
+export function as(name = 'dev', role: Role = 'member') {
   need();
   if (!ROLES.includes(role)) throw new Error(`role is one of ${ROLES.join(', ')}`);
   if (role !== 'guest') check(name, role);
   const key = role === 'guest' ? 'guest' : `${name}:${role}`;
-  if (!people.has(key)) {
-    const headers = role === 'guest' ? { 'x-homeroom-dev-role': 'guest' } : { 'x-homeroom-dev-as': name, 'x-homeroom-dev-role': role };
-    people.set(key, homeroomFor(url, { headers }));
-  }
-  return people.get(key);
+  const cached = people.get(key);
+  if (cached) return cached;
+
+  const headers: Record<string, string> = role === 'guest' ? { 'x-homeroom-dev-role': 'guest' } : { 'x-homeroom-dev-as': name, 'x-homeroom-dev-role': role };
+  const sdk = homeroomFor(url, { headers });
+  people.set(key, sdk);
+  return sdk;
 }
 
 /** Someone not signed in. */

@@ -1,4 +1,5 @@
 // test:changed: when src/workflow/ (tsc type-checks the whole tree; scripts/test-changed.js)
+// test:changed: when src/framework2/dev-host/ (the same Node type-stripping contract)
 'use strict';
 
 // The workflow foundation is plain TypeScript loaded through Node's type
@@ -13,7 +14,7 @@ const { execFileSync } = require('node:child_process');
 
 const ROOT = path.join(__dirname, '..');
 
-test('src/workflow type-checks under tsconfig.server.json', () => {
+test('the workflow and framework v2 dev host type-check under tsconfig.server.json', () => {
   const tsc = require.resolve('typescript/bin/tsc');
   try {
     execFileSync(process.execPath, [tsc, '-p', path.join(ROOT, 'tsconfig.server.json')], { cwd: ROOT, stdio: 'pipe' });
@@ -30,6 +31,9 @@ test('src/workflow modules are ESM loaded by type stripping, with erasable synta
   assert.equal(o.verbatimModuleSyntax, true);
   assert.equal(o.allowImportingTsExtensions, true);
   assert.equal(require(path.join(ROOT, 'src/workflow/package.json')).type, 'module');
+  assert.ok(config.include.includes('src/framework2/dev-host/**/*.ts'));
+  assert.equal(require(path.join(ROOT, 'src/framework2/dev-host/package.json')).type, 'module');
+  assert.equal(typeof require(path.join(ROOT, 'src/framework2/dev-host/index.ts')).startDevHost, 'function');
   const kernel = require(path.join(ROOT, 'src/workflow/kernel/index.ts'));
   assert.equal(typeof kernel.createRuntime, 'function');
 });
