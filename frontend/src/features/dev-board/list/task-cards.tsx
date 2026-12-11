@@ -41,8 +41,9 @@
  * SHOW MORE FOLDS EARLY (11 Dec 2026, ./task-model.ts foldAt): a row the
  * viewer has seen (no mark since their last visit, no unread message) on
  * which nothing has happened for a week is settled. Needs you and Waiting
- * on someone put their settled rows last and fold at the first of them,
- * never before three rows, and at their usual number at the latest.
+ * on someone put their settled rows last and fold at the first of them, or
+ * at their usual number if that comes first: no settled row is above the
+ * fold, and while all the fold hides is settled it says "Show 4 older".
  *
  * PRIVATE REQUESTS (11 Dec 2026, ./private-card.tsx): on a project's
  * Workshop, for platform admins only, a section after Waiting on someone,
@@ -248,14 +249,14 @@ export function TaskCards({
       {top}
       {card('needs', needs.held, (
         <div ref={needs.ref as Ref<HTMLDivElement>} {...needs.handlers}>
-          <BandRows lines={needs.held} first={first(needsFirst)} more={more.needs || null} />
+          <BandRows lines={needs.held} first={first(needsFirst)} more={more.needs || null} older />
         </div>
       ))}
       {cardShown('others', others.held.length, !!more.others || !!extra.others, ready.others)
         ? card('others', others.held, others.held.length || more.others
           ? (
             <div ref={others.ref as Ref<HTMLDivElement>} {...others.handlers}>
-              <BandRows lines={others.held} first={first(othersFirst)} lift="moved" more={more.others || null} />
+              <BandRows lines={others.held} first={first(othersFirst)} lift="moved" more={more.others || null} older />
             </div>
           )
           : null)
