@@ -187,7 +187,7 @@ test('the waiting plan is Homeroom bot\'s post where the discussion ends, and it
   assert.match(head, /\{planPosted && slug && next \? createPortal\(<PlanPost slug=\{slug\} number=\{r\.number\} ctl=\{planCtl\} specs=\{specs\} \/>, next\) : null\}/);
   // The status card's Build it, Read plan and Give input on the plan are the plan's own.
   // #7617: Build with this (or these) when the plan waits only for its choices (request-plan.tsx planBuildLabel).
-  assert.match(head, /const label = planBuildLabel\(planCtl\.plan\);\s+return \{ label: t\(label\.id, label\.values\), run: \(\) => planCtl\.build\(\) \};/);
+  assert.match(head, /const label = planBuildLabel\(planCtl\.plan\);[\s\S]{0,700}?return \{ label: t\(label\.id, label\.values\), run: \(\) => planCtl\.build\(\), choose \};/);
   assert.match(head, /if \(planPosted && showPlanPost\(from, !reducedMotion\(\)\)\) return;/);
   assert.match(head, /changePlan: \{ label: t\('project:topic\.card\.foot\.changePlan'\), run: \(\) => planCtl\.change\(\) \},/);
   const plan = read(PLAN);

@@ -34713,8 +34713,8 @@ html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:is([data
    of the discussion card, its sides the card's and the reply box its foot,
    so the replies, the card and the box read as one card. With no replies
    (and no plan waiting) it is that card's top. New replies arrive above it,
-   and once it scrolls out of view the head's shortcut (`.dev-status-jump`,
-   below) takes the reader back to its main button.
+   and its main button is in the head as well (`.dev-status-head-act`,
+   below), and on the description card.
    ITS STRIP IS THE REPLY BOX'S WIDTH (10 Dec 2026): it carried the old topic
    page's 900px cap and centring, which the replies card and the reply box
    do not have, so from a window of about 1530px (a replies column wider
@@ -34843,11 +34843,14 @@ html:root #dev-topic-thread#dev-topic-thread .dev-status-acts .dev-request-prima
   display: flex; flex-direction: column; gap: 10px;
   margin-top: 14px; padding-top: 12px;
   box-shadow: inset 0 1px 0 var(--app-sheet-line);
+  /* Its slot is box-less, so in a request's card (a wrapping flex line) the
+     row is the line's item: a line of its own, never beside "Written by". */
+  flex: 1 1 100%; min-width: 0;
 }
 .dev-status-vote-line { margin: 0; font-size: 13px; line-height: 18px; color: var(--text-muted); overflow-wrap: anywhere; }
-/* THE SHORTCUT IN THE PINNED HEAD: once the card's main button has scrolled
-   out of view, a small filled button named after it, with a down arrow,
-   before the ⋯. It only brings the card back. It takes its room from the
+/* THE HEAD'S BUTTON BEFORE ITS ⋯ (the shortcut of 10 Dec 2026, which only
+   brought the card back; since 11 Dec 2026 the head's copy of the card's
+   main action, below). A small filled pill. It takes its room from the
    title, which ellipsises sooner, and on a phone its words shorten before
    the ⋯ moves. */
 .dev-status-jump {
@@ -34864,14 +34867,19 @@ html:root #dev-topic-thread#dev-topic-thread .dev-status-acts .dev-request-prima
 @media (max-width: 520px) {
   .dev-status-jump { max-width: 34%; padding: 0 10px; }
 }
-/* THE HEAD'S OWN VOTE (11 Dec 2026, topic/vote-places.ts): while the viewer
-   can vote, the head holds Vote, the shortcut's size. It is the page's
-   yellow Vote only while neither card's is on screen; otherwise it is the
-   grey pill the cards' other buttons are, and still opens the vote. Once
-   they voted, a check and "You voted yes" stand in its place, no button. */
-.dev-status-head-vote { justify-content: center; }
-.dev-status-head-vote.dev-status-head-vote-quiet { background: var(--bg-tertiary); color: var(--text-primary); box-shadow: none; }
-.dev-status-head-vote.dev-status-head-vote-quiet:hover { filter: none; background: var(--accent-tint); color: var(--accent); }
+/* THE HEAD'S COPY OF THE MAIN ACTION (11 Dec 2026, topic/action-places.ts):
+   whatever the state expects of the viewer (Vote, Build it, Fix it, …) is
+   in the head too, the shortcut's size, and does what the card's does. It
+   is the page's yellow copy only while neither card's is on screen;
+   otherwise it is the grey pill the cards' other buttons are. Once they
+   voted, a check and "You voted yes" stand in its place, no button. */
+.dev-status-head-act { justify-content: center; }
+.dev-status-head-act.dev-status-head-act-quiet { background: var(--bg-tertiary); color: var(--text-primary); box-shadow: none; }
+.dev-status-head-act.dev-status-head-act-quiet:hover { filter: none; background: var(--accent-tint); color: var(--accent); }
+/* Away from the card, a press that needs a choice first takes the reader to
+   where they choose, and says so with the down arrow. */
+.dev-status-acts [data-status-choose] { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.dev-status-acts [data-status-choose] .dev-status-jump-arrow { flex: none; width: 16px; height: 16px; }
 .dev-status-head-voted {
   flex: 0 1 auto; align-self: center; min-width: 0; max-width: 42%;
   display: inline-flex; align-items: center; gap: 4px;

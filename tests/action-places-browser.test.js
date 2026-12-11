@@ -1,17 +1,17 @@
 'use strict';
 
-// ONE YELLOW VOTE ON A THREAD PAGE, IN A REAL BROWSER (11 Dec 2026,
-// frontend/src/features/dev-board/topic/vote-places.ts).
+// ONE YELLOW MAIN ACTION ON A THREAD PAGE, IN A REAL BROWSER (11 Dec 2026,
+// frontend/src/features/dev-board/topic/action-places.ts).
 //
-// The page's head component asks `useVotePlaces` once and hands the answer
-// to the head's Vote, the description card's row and the status card. This
-// bundles those three and the hook with the frontend's own esbuild into a
-// page laid out as a thread page is (the head card laid over the top of the
-// scroller, the description card, the replies, the status card as the
-// scroller's last child, the reply box laid over its foot), on
+// The page's head component asks `useActionPlaces` once and hands the answer
+// to the head's copy of the main action, the description card's row and the
+// status card. This bundles those three and the hook with the frontend's own
+// esbuild into a page laid out as a thread page is (the head card laid over
+// the top of the scroller, the description card, the replies, the status
+// card as the scroller's last child, the reply box laid over its foot), on
 // public/css/app.css, at a desktop size and a phone size, and holds:
 //
-//   - the very first commit already has exactly one yellow Vote (read
+//   - the very first commit already has exactly one yellow copy (read
 //     synchronously after it, before the browser could paint);
 //   - scrolled to each stop of a long thread, exactly one yellow Vote, and
 //     the right one: the description card's at the top, the head's in the
@@ -23,12 +23,16 @@
 //     points differ by direction (three quarters in, a quarter out);
 //   - a resize moves the yellow Vote with the layout;
 //   - the grey Votes do what the yellow one does;
+//   - another main action, Build it on a plan, follows the same rule and
+//     acts from all three places; a Build that needs the plan's choices
+//     takes the viewer there from the head and the description card, and
+//     builds from the status card;
 //   - after voting no Vote is left anywhere: the head says "You voted yes"
 //     and both cards offer Take back my vote and Try it, with the count.
 //
 // Skipped (with the reason) where Chromium cannot launch.
 //
-// Run with: node --test tests/vote-places-browser.test.js
+// Run with: node --test tests/action-places-browser.test.js
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -42,28 +46,32 @@ const FRONTEND = path.join(ROOT, 'frontend');
 const TOPIC = path.join(FRONTEND, 'src/features/dev-board/topic');
 const CARD = path.join(TOPIC, 'status-card.tsx');
 const MODEL = path.join(TOPIC, 'status-card-model.ts');
-const PLACES = path.join(TOPIC, 'vote-places.ts');
+const PLACES = path.join(TOPIC, 'action-places.ts');
 const APP_CSS = fs.readFileSync(path.join(ROOT, 'public/css/app.css'));
 
 function bundle() {
   const esbuild = require(require.resolve('esbuild', { paths: [FRONTEND] }));
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vote-places-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'action-places-'));
   const entry = path.join(dir, 'entry.tsx');
   fs.writeFileSync(entry, `
     import { createPortal, flushSync } from 'react-dom';
     import { createRoot } from 'react-dom/client';
     import { StatusCard, StatusHead, StatusVoteRow } from ${JSON.stringify(CARD)};
     import { statusView } from ${JSON.stringify(MODEL)};
-    import { useVotePlaces } from ${JSON.stringify(PLACES)};
+    import { useActionPlaces } from ${JSON.stringify(PLACES)};
     const root = createRoot(document.getElementById('gc-thread-head')!);
     const pressed: string[] = [];
     (window as any).pressed = pressed;
-    function Thread({ voted, words }: { voted: boolean; words: number }) {
-      const view = statusView({
+    function Thread({ voted, words, mode }: { voted: boolean; words: number; mode: 'vote' | 'build' | 'choose' }) {
+      const view = mode === 'vote' ? statusView({
         kind: 'change', row: null, phase: 'vote', tally: { yes: voted ? 1 : 0, needed: 2 }, waiting: voted ? 1 : 2,
         myVote: voted ? 'yes' : null,
         viewer: { signedIn: true, member: true },
         can: { approve: true, askChanges: true, takeBack: voted, tryIt: true },
+      }) : statusView({
+        kind: 'request', row: { stage: 'waiting_for_you', why: 'plan' } as any,
+        viewer: { signedIn: true, member: true },
+        can: { build: true, readPlan: true, changePlan: true },
       });
       const press = (id: string, label: string) => ({ label, run: () => { pressed.push(id); } });
       const buttons = {
@@ -74,14 +82,19 @@ function bundle() {
         askChanges: press('askChanges', 'Ask for changes'),
         takeBack: press('takeBack', 'Take back my vote'),
         tryIt: press('tryIt', 'Try it'),
+        build: mode === 'choose'
+          ? { label: 'Build with these', run: () => { pressed.push('build'); }, choose: () => { pressed.push('choose'); } }
+          : press('build', 'Build it'),
+        readPlan: press('readPlan', 'Read plan'),
+        changePlan: press('changePlan', 'Give input on the plan'),
       };
-      const places = useVotePlaces(view);
+      const places = useActionPlaces(view);
       return (
         <>
           {createPortal(
             <header className="messages-thread-header">
               <div className="min-w-0 flex-1 dev-thread-bar-text"><div className="messages-thread-name">Sample: bed labels on the garden map</div></div>
-              <StatusHead view={view} buttons={buttons} places={places} />
+              <StatusHead buttons={buttons} places={places} />
               <button type="button" className="messages-thread-action" data-card-menu="sample">⋯</button>
             </header>,
             document.getElementById('gc-thread-bar')!,
@@ -95,27 +108,28 @@ function bundle() {
         </>
       );
     }
-    // Which Votes are drawn, and which is yellow, read off the page.
-    (window as any).votes = () => {
+    // Which copies of the main action are drawn, and which is yellow, read off the page.
+    (window as any).copies = (id: string) => {
       const q = (sel: string) => document.querySelector(sel);
-      const desc = q('[data-status-vote-act="approve"]');
-      const card = q('#gc-thread-status [data-status-act="approve"]');
-      const head = q('[data-head-vote]');
+      const desc = q('[data-status-vote-act="' + id + '"]');
+      const card = q('#gc-thread-status [data-status-act="' + id + '"]');
+      const head = q('[data-head-act="' + id + '"]');
       const yellow = [
-        head && head.hasAttribute('data-head-vote-primary') ? 'head' : null,
+        head && head.hasAttribute('data-head-act-primary') ? 'head' : null,
         desc && desc.hasAttribute('data-status-vote-primary') ? 'description' : null,
         card && card.hasAttribute('data-status-primary') ? 'card' : null,
       ].filter(Boolean);
-      // The yellow class itself, wherever it is on a Vote.
-      const filled = [...document.querySelectorAll('[data-vote-face="yes"]')].filter((b) => b.classList.contains('dev-request-primary') || (b.classList.contains('dev-status-head-vote') && !b.classList.contains('dev-status-head-vote-quiet'))).length;
+      // The yellow itself, on any button of the page.
+      const filled = [...document.querySelectorAll('button, a')].filter((b) => b.classList.contains('dev-request-primary') || (b.classList.contains('dev-status-head-act') && !b.classList.contains('dev-status-head-act-quiet'))).length;
       return { drawn: [head, desc, card].filter(Boolean).length, yellow, filled };
     };
-    (window as any).renderThread = ({ replies, voted, words = 120 }: { replies: number; voted: boolean; words?: number }) => {
+    (window as any).votes = () => (window as any).copies('approve');
+    (window as any).renderThread = ({ replies, voted = false, words = 120, mode = 'vote' }: { replies: number; voted?: boolean; words?: number; mode?: 'vote' | 'build' | 'choose' }) => {
       const messages = document.getElementById('gc-thread-messages')!;
       messages.innerHTML = Array.from({ length: replies }, (_, i) => '<div style="height:90px;margin:0">Sample reply ' + (i + 1) + '</div>').join('');
-      flushSync(() => { root.render(<Thread voted={voted} words={words} />); });
+      flushSync(() => { root.render(<Thread voted={voted} words={words} mode={mode} />); });
       // Read in the same task as the commit: what the first frame paints.
-      return (window as any).votes();
+      return (window as any).copies(mode === 'vote' ? 'approve' : 'build');
     };
   `);
   const result = esbuild.buildSync({
@@ -276,12 +290,12 @@ test('one yellow Vote on a thread page: the description card\'s, else the status
     // The grey ones do what the yellow one does: each opens the vote.
     await scrollTo(0);
     await page.evaluate(() => { window.pressed.length = 0; });
-    await page.click('[data-head-vote] > button');
+    await page.click('[data-head-act="approve"] > button');
     await page.click('[data-status-vote-act="approve"] > button');
     await scrollTo(1e6);
     await page.click('#gc-thread-status [data-status-act="approve"] > button');
     assert.deepEqual(await page.evaluate(() => window.pressed.slice()), ['vote', 'vote', 'vote'], `${at}: all three open the same vote`);
-    assert.equal(await page.textContent('[data-head-vote] > button'), 'Vote', `${at}: the head's words`);
+    assert.equal(await page.textContent('[data-head-act="approve"] > button'), 'Vote', `${at}: the head's words`);
 
     // At an edge: no flicker, and the swap points differ by direction.
     await scrollTo(0);
@@ -289,7 +303,7 @@ test('one yellow Vote on a thread page: the description card\'s, else the status
     await page.evaluate(() => {
       window.swaps = 0;
       const watch = new MutationObserver((list) => { for (const m of list) if (/primary|class/.test(m.attributeName || '')) window.swaps += 1; });
-      watch.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class', 'data-head-vote-primary', 'data-status-vote-primary', 'data-status-primary'] });
+      watch.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class', 'data-head-act-primary', 'data-status-vote-primary', 'data-status-primary'] });
       window.unwatch = () => watch.disconnect();
     });
     const desc = '[data-status-vote-act="approve"] > button';
@@ -334,6 +348,61 @@ test('one yellow Vote on a thread page: the description card\'s, else the status
     await frames();
     one(await votes(), 'resized back');
 
+    // Another main action: Build it on a plan waiting for the viewer's OK.
+    const shownOf = (id) => page.evaluate((key) => {
+      const head = document.querySelector('#gc-thread-bar .messages-thread-header').getBoundingClientRect();
+      const foot = document.querySelector('.messages-composer').getBoundingClientRect();
+      const copy = (sel) => { const el = document.querySelector(sel); return el && el.classList.contains('contents') ? el.querySelector('button') : el; };
+      const ratio = (el) => {
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return Math.max(0, Math.min(1, (Math.min(r.bottom, foot.top) - Math.max(r.top, head.bottom)) / r.height));
+      };
+      return { description: ratio(copy('[data-status-vote-act="' + key + '"]')), card: ratio(copy('#gc-thread-status [data-status-act="' + key + '"]')) };
+    }, id);
+    const build = await page.evaluate(() => window.renderThread({ replies: 14, mode: 'build' }));
+    one(build, 'first commit, Build it');
+    assert.deepEqual(build.yellow, ['description'], `${at}: Build it at the top: the description card's`);
+    await scrollTo(0);
+    assert.equal((await shownOf('build')).description, 1);
+    assert.deepEqual((await page.evaluate(() => window.copies('build'))).yellow, ['description']);
+    await page.evaluate(() => {
+      const s0 = document.getElementById('gc-thread-scroll');
+      const reply = [...document.querySelectorAll('#gc-thread-messages > div')][6];
+      s0.scrollTop += reply.getBoundingClientRect().top - s0.getBoundingClientRect().top - 120;
+    });
+    await frames();
+    assert.deepEqual(await shownOf('build'), { description: 0, card: 0 });
+    v = await page.evaluate(() => window.copies('build'));
+    one(v, 'Build it, middle');
+    assert.deepEqual(v.yellow, ['head'], `${at}: Build it in the middle: the head's`);
+    assert.equal(await page.textContent('[data-head-act="build"]'), 'Build it');
+    await scrollTo(1e6);
+    v = await page.evaluate(() => window.copies('build'));
+    one(v, 'Build it, end');
+    assert.deepEqual(v.yellow, ['card'], `${at}: Build it at the end: the status card's`);
+    const row = await page.evaluate(() => [...document.querySelectorAll('[data-status-vote-act]')].map((b) => b.getAttribute('data-status-vote-act')));
+    assert.deepEqual(row, ['build', 'readPlan', 'changePlan'], `${at}: Build it with what belongs beside it`);
+    await page.evaluate(() => { window.pressed.length = 0; });
+    await page.click('#gc-thread-status [data-status-act="build"]');
+    await scrollTo(0);
+    await page.click('[data-head-act="build"]');
+    await page.click('[data-status-vote-act="build"]');
+    assert.deepEqual(await page.evaluate(() => window.pressed.slice()), ['build', 'build', 'build'], `${at}: all three build`);
+    // Build with the plan's choices: away from the card the copies take the viewer there.
+    one(await page.evaluate(() => window.renderThread({ replies: 14, mode: 'choose' })), 'first commit, a choice first');
+    await page.evaluate(() => { window.pressed.length = 0; });
+    await scrollTo(0);
+    assert.equal(await page.getAttribute('[data-head-act="build"]', 'aria-label'), 'Go to Build with these below');
+    assert.equal(await page.locator('[data-head-act="build"][data-status-choose] svg').count(), 1, `${at}: with the down arrow`);
+    await page.click('[data-head-act="build"]');
+    await page.click('[data-status-vote-act="build"]');
+    await scrollTo(1e6);
+    await page.click('#gc-thread-status [data-status-act="build"]');
+    assert.deepEqual(await page.evaluate(() => window.pressed.slice()), ['choose', 'choose', 'build'], `${at}: the head and the description card take the viewer to choose; the card builds`);
+    await page.evaluate(() => window.renderThread({ replies: 14, voted: false }));
+    await frames();
+
     // After voting: no Vote anywhere; the head says how they voted; both
     // cards offer Take back my vote and Try it, with the count.
     const after = await page.evaluate(() => window.renderThread({ replies: 14, voted: true }));
@@ -344,7 +413,7 @@ test('one yellow Vote on a thread page: the description card\'s, else the status
       row: [...document.querySelectorAll('[data-status-vote-act]')].map((b) => b.getAttribute('data-status-vote-act')),
       card: [...document.querySelectorAll('#gc-thread-status [data-status-act]')].map((b) => b.getAttribute('data-status-act')),
       line: document.querySelector('[data-status-vote-line]')?.textContent || '',
-      yellow: document.querySelectorAll('.dev-request-primary, .dev-status-head-vote').length,
+      yellow: document.querySelectorAll('.dev-request-primary, .dev-status-head-act').length,
     }));
     assert.equal(voted.head, 'You voted yes');
     assert.ok(voted.check, `${at}: with a check`);

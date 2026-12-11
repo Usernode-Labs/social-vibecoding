@@ -1,5 +1,5 @@
 /**
- * THE STATUS CARD OVER THE REPLY BOX, AND ITS SHORTCUT IN THE HEAD
+ * THE STATUS CARD OVER THE REPLY BOX, AND THE MAIN ACTION IN THE HEAD
  * (10 Dec 2026). What it says, and which of its buttons is the main one, is
  * ./status-card-model.ts; this draws it.
  *
@@ -15,14 +15,6 @@
  * ITS BUTTONS are the page's own presses, handed in by the page that draws
  * it (`StatusButtons`): the card never decides what a press does.
  *
- * THE SHORTCUT. The head card stays pinned while the thread scrolls. Once the
- * card's main button has scrolled out of view, the head draws one small
- * filled button named after it, with a down arrow ("Build it ↓"). It does not
- * act: it brings the card back into view and moves focus to its button.
- * Where the card is is read by an IntersectionObserver over the scroller,
- * less the head over its top and the reply box over its foot; a browser
- * without one draws no shortcut.
- *
  * ONE PLACE TO VOTE (10 Dec 2026, the follow-up to #7620). A change's page
  * drew its old vote panel under the summary as well (headline, facts,
  * Preview and Vote): two places to vote. Wherever this card speaks for a
@@ -35,14 +27,15 @@
  * card's own vote (`StatusVoteRow`, below): its buttons and where the vote
  * stands. When the card is in view at the top, that row is not drawn.
  *
- * ONE YELLOW VOTE, ALWAYS ONE TO REACH (11 Dec 2026, later). That still put
- * two yellow Votes on screen on a page of middling length. While the change
- * is up for a vote and the viewer can vote and has not, Vote is now in three
- * places at once, the head
- * (`StatusHead`), the description card and this card, and exactly one of
- * them is the yellow primary, by where the reader is; once they voted, none
- * is drawn and the head says how they voted. Which one is yellow is decided
- * in one place, ./vote-places.ts, and handed to all three (`places`).
+ * ONE YELLOW MAIN ACTION, ALWAYS ONE TO REACH (11 Dec 2026, later). That
+ * still put two yellow Votes on screen on a page of middling length, and
+ * the head's shortcut ("Build it ↓", 10 Dec 2026) a third yellow button that
+ * only scrolled down. Whatever the state expects of the viewer is now in
+ * three places at once: the head (`StatusHead`, which does the action
+ * itself and replaces the shortcut), the description card (`StatusVoteRow`,
+ * now its action row) and this card; exactly one of them is the yellow
+ * primary, by where the reader is. Which one is decided in one place,
+ * ./action-places.ts, and handed to all three (`places`).
  */
 
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
@@ -55,9 +48,9 @@ import { reducedMotion } from '../../../lib/reduced-motion';
 import type { Phrase } from '../../../lib/work-state';
 import { StepLine } from '../../messages/thread-changes';
 import { useCachedCommunity } from '../workshop/community-card';
-import { showShortcut, voteRow, type StatusActionId, type StatusIcon, type StatusView } from './status-card-model';
+import { actionRow, type StatusActionId, type StatusIcon, type StatusView } from './status-card-model';
 import { dotLine } from './topic-page';
-import { placeActions, type VotePlaces } from './vote-places';
+import { placeActions, type ActionPlaces } from './action-places';
 
 /** One of the card's buttons, as the page hands it in. */
 export interface StatusButton {
@@ -74,8 +67,16 @@ export interface StatusButton {
    * there (the head's shorter "Vote").
    */
   render?: (className: string, label?: string) => ReactNode;
-  /** Shorter words for the head's shortcut, where the button's own are long. */
+  /** Shorter words for the head's copy, where the button's own are long. */
   short?: string;
+  /**
+   * 11 Dec 2026: the press needs something chosen first, in a place of its
+   * own (a plan's choices, picked in its card; Homeroom bot's question,
+   * answered in the replies). The head's and the description card's copies
+   * do not act blind: they take the viewer to that place instead
+   * (./action-places.ts); the status card's own button acts.
+   */
+  choose?: (from: HTMLElement) => void;
 }
 
 export type StatusButtons = Partial<Record<StatusActionId, StatusButton>>;
@@ -93,35 +94,62 @@ const GLYPHS: Readonly<Record<StatusIcon, (props: { className?: string; 'aria-hi
 export const PRIMARY_CLASS = 'dev-request-primary';
 export const SECONDARY_CLASS = 'gc-vote-btn';
 
-function Act({ id, primary, b, row = false }: {
+/** The head's copy of the main action: the shortcut's size, yellow or grey. */
+export const HEAD_CLASS = 'dev-status-jump dev-status-head-act';
+export const HEAD_QUIET_CLASS = 'dev-status-head-act-quiet';
+
+/**
+ * One button, in one of the three places that draw the card's buttons
+ * (./action-places.ts): the card itself, the description card's row
+ * (`StatusVoteRow`) or the head (`StatusHead`). Each place marks its own,
+ * so what finds the card's buttons finds only those. Away from the card, a
+ * press that needs a choice first (`choose`) takes the viewer to where they
+ * choose, with a down arrow, instead of acting.
+ */
+function Act({ id, primary, b, place = 'card' }: {
   id: StatusActionId; primary: boolean; b: StatusButton;
-  /**
-   * Drawn in the description card's vote row (`StatusVoteRow`): marked as
-   * the row's, so what finds the card's own buttons finds only those.
-   */
-  row?: boolean;
+  place?: 'card' | 'row' | 'head';
 }): ReactNode {
-  const cls = primary ? PRIMARY_CLASS : SECONDARY_CLASS;
-  const mark = row
+  const t = useMessages('project');
+  const cls = place === 'head'
+    ? (primary ? HEAD_CLASS : `${HEAD_CLASS} ${HEAD_QUIET_CLASS}`)
+    : (primary ? PRIMARY_CLASS : SECONDARY_CLASS);
+  const mark = place === 'row'
     ? { 'data-status-vote-act': id, 'data-status-vote-primary': primary ? '' : undefined }
-    : { 'data-status-act': id, 'data-status-primary': primary ? '' : undefined };
-  if (b.render) return <span className="contents" {...mark}>{b.render(cls)}</span>;
+    : place === 'head'
+      ? { 'data-head-act': id, 'data-head-act-primary': primary ? '' : undefined }
+      : { 'data-status-act': id, 'data-status-primary': primary ? '' : undefined };
+  // The head says it in its shorter words, where the button has them.
+  const words = place === 'head' ? (b.short || b.label) : b.label;
+  const choose = place !== 'card' ? b.choose : undefined;
+  if (choose) {
+    const where = t('project:topic.status.shortcut', { action: words });
+    return (
+      <button type="button" className={cls} title={where} aria-label={where} data-status-choose="" {...mark} onClick={(event) => choose(event.currentTarget)}>
+        <span className="dev-status-jump-words">{words}</span>
+        <ArrowUpIcon className="dev-status-jump-arrow rotate-180" aria-hidden="true" />
+      </button>
+    );
+  }
+  if (b.render) return <span className="contents" {...mark}>{b.render(cls, place === 'head' ? words : undefined)}</span>;
+  const inner = place === 'head' ? <span className="dev-status-jump-words">{words}</span> : words;
   if (b.href) {
-    return <a className={cls} href={b.href} title={b.title} {...mark}>{b.label}</a>;
+    return <a className={cls} href={b.href} title={b.title} {...mark}>{inner}</a>;
   }
   return (
     <button type="button" className={cls} title={b.title} data-act={b.act} {...mark} onClick={(event) => b.run?.(event.currentTarget)}>
-      {b.label}
+      {inner}
     </button>
   );
 }
 
 /**
  * The card. `note` is a line under its buttons (a Build it refused, and why).
- * `places` says whether its Vote is the page's yellow one (./vote-places.ts).
+ * `places` says whether its main button is the page's yellow one
+ * (./action-places.ts).
  */
 export function StatusCard({ view, buttons, note = null, places = null }: {
-  view: StatusView; buttons: StatusButtons; note?: ReactNode; places?: VotePlaces | null;
+  view: StatusView; buttons: StatusButtons; note?: ReactNode; places?: ActionPlaces | null;
 }): ReactNode {
   const t = useMessages('project');
   const say = (p: Phrase | string | null) => (typeof p === 'string' ? p : p ? t(p.id, p.values) : '');
@@ -196,7 +224,7 @@ export function joinButton(slug: string, label: string): StatusButton {
   };
 }
 
-// ── The shortcut in the pinned head ──────────────────────────────────────
+// ── The page around the card ──────────────────────────────────────────
 
 /** The thread page a node is in, and its scroller. */
 function pageOf(node: Element | null): { page: HTMLElement; scroller: HTMLElement } | null {
@@ -205,119 +233,47 @@ function pageOf(node: Element | null): { page: HTMLElement; scroller: HTMLElemen
   return page && scroller ? { page, scroller } : null;
 }
 
-/** The card's main button, else the card, on one page. */
-function targetOf(page: HTMLElement): HTMLElement | null {
-  const card = page.querySelector<HTMLElement>('#gc-thread-status .dev-status-card');
-  const marked = card?.querySelector<HTMLElement>('[data-status-primary]') || null;
-  // A button drawn by its own owner (the vote picker's Approve) sits in a
-  // box-less `contents` wrapper, which an observer never sees and focus
-  // cannot land on: the button inside it is what is watched and focused.
-  const primary = marked?.classList.contains('contents')
-    ? marked.querySelector<HTMLElement>('button, a[href]') || null
-    : marked;
-  return primary || card;
-}
-
 /**
- * How far the head covers the scroller's top and the reply box its foot, as
- * an observer's margins: the part of the scroller a reader can see.
+ * Scroll the thread so `node` stands just under the pinned head (`start`) or
+ * just over the reply box (`end`), moving only the thread's own scroller.
+ * `scrollIntoView` would move every scrollable box around it too, and the
+ * shell's frame round the page then slid up under the window's top, head
+ * and all. False when `node` is in no thread page.
  */
-function marginsOf(page: HTMLElement, scroller: HTMLElement): string {
+export function bringIntoThread(node: HTMLElement, block: 'start' | 'end' = 'start'): boolean {
+  const where = pageOf(node);
+  if (!where) return false;
+  const { page, scroller } = where;
   const box = scroller.getBoundingClientRect();
-  const head = page.querySelector<HTMLElement>(':scope > .dev-request-sheet > .dev-request-bar .messages-thread-header');
-  const foot = page.querySelector<HTMLElement>(':scope > .dev-request-sheet > :is(.messages-composer, .platform-safe-bar)');
-  const top = head ? Math.max(0, Math.round(head.getBoundingClientRect().bottom - box.top)) : 0;
-  const bottom = foot ? Math.max(0, Math.round(box.bottom - foot.getBoundingClientRect().top)) : 0;
-  return `-${top}px 0px -${bottom}px 0px`;
+  const head = page.querySelector<HTMLElement>(':scope > .dev-request-sheet > .dev-request-bar .messages-thread-header')?.getBoundingClientRect();
+  const foot = page.querySelector<HTMLElement>(':scope > .dev-request-sheet > :is(.messages-composer, .platform-safe-bar)')?.getBoundingClientRect();
+  const top = (head && head.height > 0 ? Math.max(box.top, head.bottom) : box.top) + 12;
+  const bottom = (foot && foot.height > 0 ? Math.min(box.bottom, foot.top) : box.bottom) - 12;
+  const at = node.getBoundingClientRect();
+  const by = block === 'start' ? at.top - top : at.bottom - bottom;
+  if (typeof scroller.scrollBy === 'function') scroller.scrollBy({ top: by, behavior: reducedMotion() ? 'auto' : 'smooth' });
+  else scroller.scrollTop += by;
+  return true;
 }
 
 /**
- * Whether the card's main button is on screen, read from a node in the
- * head. `key` names what is drawn (the state and its main button), so the
- * observer is set up again when the card's button changes.
+ * Bring the card into view and move focus to its button `id` (else to the
+ * card), from a node anywhere on the page: where a copy that needs a choice
+ * takes the viewer when there is no nearer place to choose.
  */
-function useSeen(slot: RefObject<HTMLElement | null>, key: string, active: boolean): boolean | null {
-  const [seen, setSeen] = useState<boolean | null>(null);
-  useEffect(() => {
-    setSeen(null);
-    const where = active ? pageOf(slot.current) : null;
-    if (!where || typeof IntersectionObserver !== 'function') return undefined;
-    const { page, scroller } = where;
-    let io: IntersectionObserver | null = null;
-    let frame = 0;
-    const watch = () => {
-      io?.disconnect();
-      const card = targetOf(page);
-      if (!card) { setSeen(null); return; }
-      io = new IntersectionObserver((entries) => {
-        for (const entry of entries) {
-          if (entry.target === card) setSeen(entry.isIntersecting && entry.intersectionRatio >= 0.5);
-        }
-      }, { root: scroller, rootMargin: marginsOf(page, scroller), threshold: [0, 0.5, 1] });
-      io.observe(card);
-    };
-    // After the card's own portal has landed.
-    frame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(watch) : 0;
-    if (!frame) watch();
-    // The head and the box change height (the head tightens, the box grows):
-    // the margins follow.
-    const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => watch()) : null;
-    resize?.observe(scroller);
-    return () => {
-      if (frame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame);
-      resize?.disconnect();
-      io?.disconnect();
-    };
-  }, [slot, key, active]);
-  return seen;
-}
-
-/** Bring the card into view and move focus to its main button. */
-export function goToStatus(from: Element | null): void {
+export function goToStatus(from: Element | null, id: StatusActionId | null = null): void {
   const where = pageOf(from);
-  if (!where) return;
-  const node = targetOf(where.page);
-  if (!node) return;
+  const card = where?.page.querySelector<HTMLElement>('#gc-thread-status .dev-status-card') || null;
+  if (!card) return;
+  const marked = id ? card.querySelector<HTMLElement>(`[data-status-act="${id}"]`) : null;
+  // A button drawn by its own owner sits in a box-less `contents` wrapper,
+  // which focus cannot land on: the button inside it is what is focused.
+  const node = (marked?.classList.contains('contents') ? marked.querySelector<HTMLElement>('button, a[href]') : marked) || card;
   // The card's host, whose foot clears the reply box the thread runs on
   // under, so the card lands whole over the box.
   const into = node.closest<HTMLElement>('#gc-thread-status') || node;
-  into.scrollIntoView?.({ block: 'end', behavior: reducedMotion() ? 'auto' : 'smooth' });
+  bringIntoThread(into, 'end');
   node.focus?.({ preventScroll: true });
-}
-
-/**
- * The head's shortcut: a slot that is always there (it is what the page is
- * found from), and the button in it while the card's main button is out of
- * view. Drawn before the head's ⋯.
- */
-export function StatusShortcut({ primary, label, stateKey }: {
-  primary: StatusActionId | null;
-  /** The main button's words (or their short form). */
-  label: string;
-  /** The card's state, so the observer follows a new main button. */
-  stateKey: string;
-}): ReactNode {
-  const t = useMessages('project');
-  const slot = useRef<HTMLSpanElement>(null);
-  const seen = useSeen(slot, `${stateKey}:${primary || ''}`, !!primary);
-  const show = showShortcut({ primary, cardSeen: seen });
-  return (
-    <span ref={slot} className="contents" data-status-jump-slot="">
-      {show ? (
-        <button
-          type="button"
-          className="dev-status-jump"
-          data-status-jump={primary || ''}
-          aria-label={t('project:topic.status.shortcut', { action: label })}
-          title={t('project:topic.status.shortcut', { action: label })}
-          onClick={(event) => goToStatus(event.currentTarget)}
-        >
-          <span className="dev-status-jump-words">{label}</span>
-          <ArrowUpIcon className="dev-status-jump-arrow rotate-180" aria-hidden="true" />
-        </button>
-      ) : null}
-    </span>
-  );
 }
 
 // ── The vote at the foot of the description card ─────────────────────────
@@ -396,47 +352,58 @@ function useCardAtTop(slot: RefObject<HTMLElement | null>, active: boolean): boo
 }
 
 /**
- * THE VOTE AT THE FOOT OF THE DESCRIPTION CARD (11 Dec 2026). Since the card
- * over the reply box became the one place to vote (#7649), nothing near the
- * top of a long thread said how its vote stood or let the reader vote: they
- * had to scroll past every reply to find out. So the description card ends
- * on one row: where the vote stands ("1 of 2 yes · 3 waiting · You haven't
- * voted", or "You voted yes"), then the card's own vote buttons (Vote, or
- * Approve on a project that is just yours, with Ask for changes where the
- * card offers it; Take back my vote once voted; Join for a non-member) and
- * Try it.
+ * THE VOTE AT THE FOOT OF THE DESCRIPTION CARD (11 Dec 2026), AND ITS
+ * ACTION ROW. Since the card over the reply box became the one place to
+ * vote (#7649), nothing near the top of a long thread said how its vote
+ * stood or let the reader vote: they had to scroll past every reply to find
+ * out. So the description card ends on one row: where the vote stands ("1
+ * of 2 yes · 3 waiting · You haven't voted", or "You voted yes"), then the
+ * card's own vote buttons (Vote, or Approve on a project that is just
+ * yours, with Ask for changes where the card offers it; Take back my vote
+ * once voted; Join for a non-member) and Try it.
  *
- * WHEN IT IS DRAWN. While the change is up for a vote and the viewer can
- * vote, or has voted and can take it back (./vote-places.ts
- * `voteStanding`), always: its Vote is one of the page's three and is
- * yellow only while it is the one the rule picks (`places`). In any other
- * case (Join for a non-member, a vote open while its tests run or after
- * they failed) as #7686 drew it: only while the card is NOT on screen with
- * the thread at its top, read off the layout.
+ * 11 Dec 2026, later: it is the description card's action row for whatever
+ * the state expects of the viewer, not only a vote (`actionRow`): its main
+ * button (Build it, Fix it, the request's next step, …) with the buttons
+ * that belong beside it, and no words: where the thread stands is said
+ * once, by the status card.
  *
- * Its buttons are the card's: the same view (`voteRow` filters the card's
+ * WHEN IT IS DRAWN. While the state expects something of the viewer, or
+ * their vote is cast and can be taken back (./action-places.ts
+ * `actionStanding`), always: its main button is one of the page's three
+ * copies and is yellow only while it is the one the rule picks (`places`).
+ * Otherwise (a vote open while the change's tests run, which asks nothing
+ * of anyone) as #7686 drew it: only while the card is NOT on screen with the
+ * thread at its top, read off the layout.
+ *
+ * Its buttons are the card's: the same view (`actionRow` filters the card's
  * actions), the same presses and words (`buttons`, the page's own), drawn by
- * the same `Act`, marked as the row's.
+ * the same `Act`, marked as the row's. The marks keep their vote names
+ * (`data-status-vote-*`), which the declared checks read.
  */
-export function StatusVoteRow({ view, buttons, places = null }: { view: StatusView; buttons: StatusButtons; places?: VotePlaces | null }): ReactNode {
+export function StatusVoteRow({ view, buttons, places = null }: { view: StatusView; buttons: StatusButtons; places?: ActionPlaces | null }): ReactNode {
   const t = useMessages('project');
-  const vote = voteRow(view);
-  const shown = vote ? placeActions(vote.actions, places, 'description').filter((a) => !!buttons[a.id]) : [];
-  const active = shown.some((a) => a.id === 'approve' || a.id === 'takeBack' || a.id === 'join');
-  // One of the page's three Votes, or the vote the viewer cast: always drawn.
-  const always = active && !!places && places.standing !== null;
+  const row = actionRow(view);
+  const shown = row ? placeActions(row.actions, places, 'description').filter((a) => !!buttons[a.id]) : [];
+  const standing = places ? places.standing : null;
+  // The page's main action, or the vote the viewer cast: always drawn.
+  const always = !!standing && shown.some((a) => (standing.kind === 'act' ? a.id === standing.id : a.id === 'takeBack'));
+  const active = always || shown.some((a) => a.id === 'approve' || a.id === 'takeBack' || a.id === 'join');
   const own = useRef<HTMLDivElement>(null);
   const slot = places ? places.anchor : own;
   const fits = useCardAtTop(slot, active && !always);
-  // Facts as the card's detail line says them: short, a dot between them.
-  const line = vote ? dotLine(vote.facts.map((p) => t(p.id, p.values).replace(/[.\s]+$/, ''))) : '';
+  // Where the vote stands, as the card's detail line says it (short, a dot
+  // between them). Any other row is its buttons alone: where the thread
+  // stands is said once, by the status card.
+  const voting = !!row && (row.facts.length > 0 || row.actions.some((a) => a.id === 'approve' || a.id === 'takeBack'));
+  const line = row && voting ? dotLine(row.facts.map((p) => t(p.id, p.values).replace(/[.\s]+$/, ''))) : '';
   return (
     <div ref={slot} className="contents" data-status-vote-slot="">
       {always || (active && fits === false) ? (
-        <div className="dev-status-vote" data-status-vote={view.key} role="group" aria-label={t('project:topic.status.vote.label')}>
+        <div className="dev-status-vote" data-status-vote={view.key} role="group" aria-label={t(voting ? 'project:topic.status.vote.label' : 'project:topic.status.actions')}>
           {line ? <p className="dev-status-vote-line" data-status-vote-line="">{line}</p> : null}
           <div className="dev-status-acts dev-status-vote-acts">
-            {shown.map((a) => <Act key={a.id} id={a.id} primary={a.primary} b={buttons[a.id]!} row />)}
+            {shown.map((a) => <Act key={a.id} id={a.id} primary={a.primary} b={buttons[a.id]!} place="row" />)}
           </div>
         </div>
       ) : null}
@@ -444,46 +411,36 @@ export function StatusVoteRow({ view, buttons, places = null }: { view: StatusVi
   );
 }
 
-// ── The head's own Vote ──────────────────────────────────────────────────
+// ── The head's copy of the main action ───────────────────────────────────
 
 /**
- * WHAT THE PINNED HEAD DRAWS BEFORE ITS ⋯ (11 Dec 2026).
+ * WHAT THE PINNED HEAD DRAWS BEFORE ITS ⋯ (11 Dec 2026, later). It replaces
+ * the shortcut that only scrolled down to the card ("Build it ↓").
  *
- *   - While the change is up for a vote and the viewer can vote and has
- *     not: Vote, one of the page's three (./vote-places.ts). It is the
- *     yellow one while neither card's Vote is on screen, grey otherwise, and
- *     opens the same vote as the cards' (the page's own press,
- *     `buttons.approve`, in the head's shorter words).
+ *   - While the state expects something of the viewer: that button, one of
+ *     the page's three copies (./action-places.ts), doing what the card's
+ *     does (the page's own press, in its shorter words where it has them).
+ *     It is the yellow one while neither card's copy is on screen, grey
+ *     otherwise. A press that needs a choice first takes the viewer to
+ *     where they choose instead (`StatusButton.choose`).
  *   - Once they voted: "You voted yes" (or no) with a check, and no button.
- *   - Anything else: the shortcut to the card's main button, as before
- *     (`StatusShortcut`: "Build it ↓"); a vote no longer has one, since the
- *     head holds the vote itself.
+ *   - A state that expects nothing of the viewer: nothing.
  */
-export function StatusHead({ view, buttons, places }: { view: StatusView; buttons: StatusButtons; places: VotePlaces }): ReactNode {
+export function StatusHead({ buttons, places }: { buttons: StatusButtons; places: ActionPlaces }): ReactNode {
   const t = useMessages('project');
-  const approve = buttons.approve;
-  if (places.standing === 'cast' && approve) {
-    const primary = places.place === 'head';
-    // The head's own words for the vote, as its shortcut said it: "Vote".
-    const words = approve.short || approve.label;
-    const cls = primary ? 'dev-status-jump dev-status-head-vote' : 'dev-status-jump dev-status-head-vote dev-status-head-vote-quiet';
-    const mark = { 'data-head-vote': '', 'data-head-vote-primary': primary ? '' : undefined };
-    if (approve.render) return <span className="contents" {...mark}>{approve.render(cls, words)}</span>;
-    return (
-      <button type="button" className={cls} title={approve.title} data-act={approve.act} {...mark} onClick={(event) => approve.run?.(event.currentTarget)}>
-        {words}
-      </button>
-    );
+  const standing = places.standing;
+  if (standing && standing.kind === 'act') {
+    const b = buttons[standing.id];
+    return b ? <Act id={standing.id} primary={places.place === 'head'} b={b} place="head" /> : null;
   }
-  if (places.standing === 'voted' && view.vote?.mine) {
-    const words = t(view.vote.mine === 'yes' ? 'project:topic.status.head.votedYes' : 'project:topic.status.head.votedNo');
+  if (standing && standing.kind === 'voted') {
+    const words = t(standing.mine === 'yes' ? 'project:topic.status.head.votedYes' : 'project:topic.status.head.votedNo');
     return (
-      <span className="dev-status-head-voted" data-head-voted={view.vote.mine} title={words}>
+      <span className="dev-status-head-voted" data-head-voted={standing.mine} title={words}>
         <CheckIcon className="dev-status-head-voted-check" aria-hidden="true" />
         <span className="dev-status-head-voted-words">{words}</span>
       </span>
     );
   }
-  const primary = view.primary ? buttons[view.primary] : null;
-  return <StatusShortcut primary={view.primary} label={primary ? primary.short || primary.label : ''} stateKey={view.key} />;
+  return null;
 }

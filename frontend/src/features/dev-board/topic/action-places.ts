@@ -1,48 +1,57 @@
 /**
- * ONE YELLOW VOTE ON A THREAD PAGE, AND ALWAYS ONE TO REACH (11 Dec 2026).
+ * ONE YELLOW MAIN ACTION ON A THREAD PAGE, AND ALWAYS ONE TO REACH
+ * (11 Dec 2026).
  *
  * #7686 gave the description card a Vote of its own, decided once from the
- * layout, beside the status card's over the reply box. On a page of middling
- * length both were on screen at once, both the primary yellow. The rule now,
- * for a request's page and a change's alike, wherever they are drawn (the
- * full page, a project's Workshop panel, the column beside All workshop
- * threads; a desktop or a phone):
+ * layout, beside the status card's over the reply box, and the pinned head
+ * drew a yellow shortcut ("Build it ↓", "Vote ↓") that only scrolled down to
+ * the card. On a page of middling length two or three yellow buttons asked
+ * for the same thing at once. The rule now, for a request's page and a
+ * change's alike, wherever they are drawn (the full page, a project's
+ * Workshop panel, the column beside All workshop threads; a desktop or a
+ * phone):
  *
- *   While the viewer can vote and has not, Vote is in three places, always:
- *   the thread's head (beside its ⋯), the description card (Try it beside
- *   it) and the status card over the reply box (Try it beside it). Exactly
- *   one is the yellow primary, the other two the grey secondary, and all
- *   three open the same vote:
+ *   Whatever the state expects of the viewer, the status card's one primary
+ *   button (status-card-model.ts EXPECTED: the request's next step, Build
+ *   it, Fix it, Let it try again, Vote, See what's wrong, Open the app, and
+ *   Join for a non-member), is in three places, always: the thread's head
+ *   (beside its ⋯), the description card (with the buttons that belong
+ *   beside it, as Try it sits beside Vote) and the status card. Exactly one
+ *   is the yellow primary, the other two the grey secondary, and all three
+ *   do the same thing:
  *     - the description card's, while it is on screen;
  *     - else the status card's, while it is on screen;
  *     - else the head's (the top of a long page, the middle of a long
  *       discussion).
  *
- *   Once they voted, no Vote anywhere: the head says "You voted yes" (or
- *   no) with a check, and both cards offer Try it and Take back my vote
- *   with the count.
+ *   A state that expects nothing of the viewer keeps every button grey, and
+ *   the head draws none. Once the viewer has done the thing, its state moves
+ *   on and no copy of it is left; a vote stays up for everyone else, so
+ *   after voting the head says "You voted yes" (or no) with a check, and the
+ *   two cards offer Take back my vote and Try it with the count.
  *
- *   It is the rule of a change UP FOR A VOTE (the status card's `vote`
- *   state), the one state whose main button is the vote. Every other state
- *   keeps its buttons as they were: no vote open, a vote that is settled, a
- *   viewer who may not vote (Join stands in for it), and a change whose
- *   vote is open while its tests run or after they failed, where the vote
- *   was one of the grey buttons and stays one (a yellow Vote there would
- *   ask for a vote on a change that is still being tested, or broken).
+ *   An action that needs something chosen first must not act blind from a
+ *   place that does not show the choice: Build it on a plan with choices
+ *   (they are picked in the plan's card) and answering Homeroom bot's
+ *   question (it is answered in the replies). There the head's and the
+ *   description card's copies take the viewer to the place where they
+ *   choose, as the old shortcut did (`StatusButton.choose`, the page's own),
+ *   and the status card's acts.
  *
  * THIS IS THE ONE PLACE THAT DECIDES IT. The page's head component (a
  * request's ./request-head.tsx, a change's ./change-head.tsx) calls
- * `useVotePlaces` once and hands the answer to all three: the head's
- * `StatusHead`, the description card's `StatusVoteRow` and the `StatusCard`
- * (./status-card.tsx). They are drawn by that one component (the head and the
- * card through portals), so the three change together, in one commit.
+ * `useActionPlaces` once and hands the answer to all three: the head's
+ * `StatusHead`, the description card's `StatusVoteRow` (its action row) and
+ * the `StatusCard` (./status-card.tsx). They are drawn by that one
+ * component (the head and the card through portals), so the three change
+ * together, in one commit.
  *
  * "ON SCREEN" is the button itself, in the part of the scroller a reader can
  * see: below the pinned head card laid over its top, above the reply box at
  * its foot and above a phone's tab bar. It is read off the layout
  *
  *   - after every commit of the page's head, before the browser paints (a
- *     layout effect), so the first frame already has its one yellow Vote;
+ *     layout effect), so the first frame already has its one yellow button;
  *   - on every scroll of the scroller, and whenever the scroller, a part of
  *     it, the head or the reply box changes size (a ResizeObserver, which
  *     also runs before paint), committed at once (`flushSync`), so the
@@ -57,44 +66,45 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 
-import type { StatusAction, StatusView } from './status-card-model';
+import type { StatusAction, StatusActionId, StatusView } from './status-card-model';
 
-/** Where a Vote stands on the page. */
-export type VotePlace = 'head' | 'description' | 'card';
-
-/**
- * The page's vote, for these three places: one this viewer can cast
- * (`cast`), one they have cast and can take back (`voted`), or neither
- * (null: the page draws what it always drew).
- */
-export type VoteStanding = 'cast' | 'voted' | null;
+/** Where a copy of the main action stands on the page. */
+export type ActionPlace = 'head' | 'description' | 'card';
 
 /**
- * Pure: the page's vote as the three places read it, from the status card's
- * own view. Only while it is up for a vote (`key` 'vote'): `cast` while the
- * card's main button is this viewer's vote, `voted` once they voted and can
- * take it back.
+ * What the three places draw: the state's main action (`act`, by its id),
+ * the viewer's vote once cast (`voted`, no Vote anywhere), or nothing of
+ * their own (null: every button grey, no head button).
  */
-export function voteStanding(view: Pick<StatusView, 'key' | 'vote' | 'actions' | 'primary'>): VoteStanding {
-  const vote = view.vote;
-  if (!vote || view.key !== 'vote') return null;
-  if (vote.mine) return view.actions.some((a) => a.id === 'takeBack') ? 'voted' : null;
-  // A non-member's main button is Join, and the vote is not theirs to cast.
-  return view.primary === 'approve' ? 'cast' : null;
+export type ActionStanding =
+  | { kind: 'act'; id: StatusActionId }
+  | { kind: 'voted'; mine: 'yes' | 'no' }
+  | null;
+
+/**
+ * Pure: the page's main action, from the status card's own view. The card's
+ * primary button whatever the state (`act`); a vote this viewer has cast and
+ * can take back while it is up for a vote (`voted`); else null.
+ */
+export function actionStanding(view: Pick<StatusView, 'key' | 'vote' | 'actions' | 'primary'>): ActionStanding {
+  if (view.primary) return { kind: 'act', id: view.primary };
+  const mine = view.vote?.mine || null;
+  if (view.key === 'vote' && mine && view.actions.some((a) => a.id === 'takeBack')) return { kind: 'voted', mine };
+  return null;
 }
 
-/** Whether each of the two cards' Votes is on screen; null before it is read. */
-export interface VoteSeen {
+/** Whether each card's copy is on screen; null before it is read. */
+export interface ActionSeen {
   description: boolean | null;
   card: boolean | null;
 }
 
 /**
- * Pure: which of the three Votes is the yellow one. The description card's
+ * Pure: which of the three copies is the yellow one. The description card's
  * while it is on screen, else the status card's while it is, else the
  * head's, which is always on screen. Never none, never two.
  */
-export function primaryVotePlace(seen: VoteSeen): VotePlace {
+export function primaryPlace(seen: ActionSeen): ActionPlace {
   if (seen.description) return 'description';
   if (seen.card) return 'card';
   return 'head';
@@ -123,24 +133,25 @@ export function shownRatio(box: { top: number; bottom: number; height: number; w
 }
 
 /**
- * Pure: a place's buttons with the vote's own `primary` set by the rule:
- * filled where the yellow Vote is (`place === here`), grey anywhere else.
- * The order and every other button stay as they were, so the Vote does not
- * move when it changes colour. Anything but a vote to cast is left alone.
+ * Pure: a place's buttons with the main action's `primary` set by the rule:
+ * filled where the yellow copy is (`place === here`), grey anywhere else.
+ * The order and every other button stay as they were, so nothing moves when
+ * it changes colour. With nothing to act on, the buttons are left alone.
  */
-export function placeActions(actions: readonly StatusAction[], places: Pick<VotePlaces, 'standing' | 'place'> | null | undefined, here: VotePlace): StatusAction[] {
-  if (!places || places.standing !== 'cast') return actions.slice();
+export function placeActions(actions: readonly StatusAction[], places: Pick<ActionPlaces, 'standing' | 'place'> | null | undefined, here: ActionPlace): StatusAction[] {
+  const standing = places?.standing;
+  if (!places || !standing || standing.kind !== 'act') return actions.slice();
   const primary = places.place === here;
-  return actions.map((a) => (a.id === 'approve' ? { ...a, primary } : a));
+  return actions.map((a) => (a.id === standing.id ? { ...a, primary } : a));
 }
 
 /** What the page's head component hands to the three places. */
-export interface VotePlaces {
-  standing: VoteStanding;
-  /** Which Vote is the yellow one (only meaningful while `standing` is `cast`). */
-  place: VotePlace;
+export interface ActionPlaces {
+  standing: ActionStanding;
+  /** Which copy is the yellow one (only meaningful while `standing` is `act`). */
+  place: ActionPlace;
   /**
-   * Put on a node inside the page (the description card's vote row's slot,
+   * Put on a node inside the page (the description card's row's slot,
    * ./status-card.tsx StatusVoteRow): the page and its scroller are found
    * from it.
    */
@@ -161,18 +172,19 @@ function pageParts(node: Element | null): { page: HTMLElement; scroller: HTMLEle
 }
 
 /**
- * A place's Vote: the element marked with its id, or the button inside it
- * when it is a box-less wrapper (the vote picker's own button).
+ * A place's copy: the element marked with its id, or the button inside it
+ * when it is a box-less wrapper (a button drawn by its owner, such as the
+ * vote picker's own).
  */
-function voteButton(scope: ParentNode, selector: string): HTMLElement | null {
+function copyOf(scope: ParentNode, selector: string): HTMLElement | null {
   const marked = scope.querySelector<HTMLElement>(selector);
   if (!marked) return null;
   return marked.classList.contains('contents') ? marked.querySelector<HTMLElement>('button, a[href]') : marked;
 }
 
-/** The two cards' Votes, as ./status-card.tsx marks them. */
-export const DESCRIPTION_VOTE = '[data-status-vote-act="approve"]';
-export const CARD_VOTE = '#gc-thread-status [data-status-act="approve"]';
+/** The two cards' copies of action `id`, as ./status-card.tsx marks them. */
+export const descriptionCopy = (id: StatusActionId): string => `[data-status-vote-act="${id}"]`;
+export const cardCopy = (id: StatusActionId): string => `#gc-thread-status [data-status-act="${id}"]`;
 
 /**
  * The part of the scroller a reader can see: under the head laid over its
@@ -195,53 +207,61 @@ function bandOf(parts: NonNullable<ReturnType<typeof pageParts>>): { top: number
 }
 
 /**
- * Where the yellow Vote is on this page, for its three places. Called once,
- * by the page's head component, with the status card's view. See the top of
- * this file for when it is read.
+ * Where the yellow copy of the main action is on this page, for its three
+ * places. Called once, by the page's head component, with the status card's
+ * view. See the top of this file for when it is read.
  */
-export function useVotePlaces(view: Pick<StatusView, 'key' | 'vote' | 'actions' | 'primary'>): VotePlaces {
-  const standing = voteStanding(view);
+export function useActionPlaces(view: Pick<StatusView, 'key' | 'vote' | 'actions' | 'primary'>): ActionPlaces {
+  const standing = actionStanding(view);
+  const acting = standing && standing.kind === 'act' ? standing.id : null;
   const anchor = useRef<HTMLDivElement>(null);
-  const [place, setPlace] = useState<VotePlace>('head');
-  const placeRef = useRef<VotePlace>(place);
+  const [place, setPlace] = useState<ActionPlace>('head');
+  const placeRef = useRef<ActionPlace>(place);
   placeRef.current = place;
-  const seen = useRef<VoteSeen>({ description: null, card: null });
-  const active = useRef(false);
-  active.current = standing === 'cast';
+  const seen = useRef<ActionSeen>({ description: null, card: null });
+  // The action the readings above were taken of: a new one starts afresh.
+  const of = useRef<StatusActionId | null>(null);
+  const actingRef = useRef<StatusActionId | null>(acting);
+  actingRef.current = acting;
   const bound = useRef<{ scroller: HTMLElement; off: () => void } | null>(null);
 
-  // Reads the two Votes where they stand now, and says which is yellow.
-  const read = useRef<() => VotePlace | null>(() => null);
+  // Reads the two cards' copies where they stand now, and says which is yellow.
+  const read = useRef<() => ActionPlace | null>(() => null);
   read.current = () => {
-    const parts = pageParts(anchor.current);
-    if (!parts) return null;
+    const id = actingRef.current;
+    const parts = id ? pageParts(anchor.current) : null;
+    if (!id || !parts) return null;
+    if (of.current !== id) {
+      of.current = id;
+      seen.current = { description: null, card: null };
+    }
     const band = bandOf(parts);
     const ratio = (selector: string) => {
-      const node = voteButton(parts.page, selector);
+      const node = copyOf(parts.page, selector);
       return node ? shownRatio(node.getBoundingClientRect(), band) : 0;
     };
-    const next: VoteSeen = {
-      description: nextSeen(seen.current.description, ratio(DESCRIPTION_VOTE)),
-      card: nextSeen(seen.current.card, ratio(CARD_VOTE)),
+    const next: ActionSeen = {
+      description: nextSeen(seen.current.description, ratio(descriptionCopy(id))),
+      card: nextSeen(seen.current.card, ratio(cardCopy(id))),
     };
     seen.current = next;
-    return primaryVotePlace(next);
+    return primaryPlace(next);
   };
 
   // Every commit of the page's head, before the browser paints: a new state,
   // the cards' buttons drawn or redrawn, the page found for the first time.
   useLayoutEffect(() => {
-    const parts = active.current ? pageParts(anchor.current) : null;
+    const parts = actingRef.current ? pageParts(anchor.current) : null;
     if (bound.current && bound.current.scroller !== parts?.scroller) {
       bound.current.off();
       bound.current = null;
     }
     if (!parts) {
+      of.current = null;
       seen.current = { description: null, card: null };
       return;
     }
     if (!bound.current) bound.current = { scroller: parts.scroller, off: watch(parts, () => {
-      if (!active.current) return;
       const next = read.current();
       if (!next || next === placeRef.current) return;
       placeRef.current = next;

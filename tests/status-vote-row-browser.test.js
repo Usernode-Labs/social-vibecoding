@@ -24,13 +24,14 @@
 //     the row stays as it is, and never swaps back and forth;
 //   - its buttons are the card's own (same words), marked as the row's.
 //
-// Since the later 11 Dec 2026 rule (topic/vote-places.ts), a page hands the
-// row its `places`, and while the change is up for a vote and the viewer can
-// vote, or has voted, the row is always drawn instead (one of three Votes,
-// tests/vote-places-browser.test.js). What this pins is the row drawn
+// Since the later 11 Dec 2026 rule (topic/action-places.ts), a page hands
+// the row its `places`, and while the state expects something of the viewer
+// (the vote among them), or their vote is cast, the row is always drawn
+// instead (one of three copies of the main action,
+// tests/action-places-browser.test.js). What this pins is the row drawn
 // without them, read off the layout as above, which is still how it is drawn
-// in every other case (Join for a non-member, a vote open while the change's
-// tests run or after they failed).
+// where the state expects nothing of the viewer (a vote open while the
+// change's tests run or after they failed).
 //
 // Skipped (with the reason) where Chromium cannot launch.
 //
