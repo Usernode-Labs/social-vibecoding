@@ -39,10 +39,15 @@ test('the section list is pinned', () => {
 const OWNER = /\b(?:[a-z]+\.)?(?:user_id|sender_id|created_by) = \$1\b/;
 const SECRET = /password|\btoken\b|_token\b|token_hash|secret|_enc\b|_hash\b|subject|firebase_uid|metadata|added_by|\*/i;
 
-test('every query is the account\'s own rows, bounded, with no secret column', () => {
-  const queries = accountExport.SECTIONS.filter((section) => section.sql);
+test('every query is the account\'s own rows, bounded, with no secret column', async () => {
+  const queries = accountExport.SECTIONS.filter((section) => section.rows);
   assert.equal(queries.length, accountExport.SECTIONS.length - 2, 'only the two device sections read another way');
-  for (const { name, sql, map } of queries) {
+  for (const { name, rows, map } of queries) {
+    const seen = [];
+    await rows({ query: async (sql, params) => { seen.push({ sql, params }); return { rows: [] }; } }, 7, 11);
+    assert.equal(seen.length, 1, `${name} is one query`);
+    const [{ sql, params }] = seen;
+    assert.deepEqual(params, [7, 11], `${name} is given the account and the limit`);
     assert.match(sql, OWNER, `${name} filters on the account`);
     assert.equal(sql.split('$1').length, 2, `${name} names the account once`);
     assert.match(sql, /LIMIT \$2\s*$/, `${name} is bounded`);

@@ -43,17 +43,18 @@ const pinOf = (r) => ({ communityId: r.id, name: r.name, projectSlug: r.slug, po
 
 // THE SECTION LIST (#6048). Every list in the file is one entry here, in the
 // file's order, and nothing else adds one: `name` is where it sits in the
-// file, `sql` reads the account's own rows ($1 is the account, $2 the row
-// limit) and `map` names each field that goes out, so a column nobody listed
-// never reaches the file. The two device sections read through their own
-// services instead (`read`). tests/account-export-sections.test.js pins the
+// file, `rows` reads the account's own rows ($1 is the account, $2 the row
+// limit; each query is written out in place so lint:sql checks it) and `map`
+// names each field that goes out, so a column nobody listed never reaches
+// the file. The two device sections read through their own services instead
+// (`read`). tests/account-export-sections.test.js pins the
 // names and holds every query to $1, to the limit and to no secret column.
 const SECTIONS = [
   {
     name: 'settings.notificationPreferences',
-    sql: `SELECT category, app_id, enabled
+    rows: (db, userId, max) => db.query(`SELECT category, app_id, enabled
             FROM notification_preferences WHERE user_id = $1
-           ORDER BY category, app_id LIMIT $2`,
+           ORDER BY category, app_id LIMIT $2`, [userId, max]),
     map: (r) => ({ category: r.category, appId: r.app_id, enabled: r.enabled }),
   },
   // How the person signs in and the accounts they linked: the provider and
@@ -61,71 +62,71 @@ const SECTIONS = [
   // a Firebase uid.
   {
     name: 'identities.signIn',
-    sql: `SELECT provider, email, created_at, last_used_at
+    rows: (db, userId, max) => db.query(`SELECT provider, email, created_at, last_used_at
             FROM user_oauth_identities WHERE user_id = $1
-           ORDER BY created_at LIMIT $2`,
+           ORDER BY created_at LIMIT $2`, [userId, max]),
     map: (r) => ({ provider: r.provider, handle: r.email ?? null, linkedAt: iso(r.created_at), lastUsedAt: iso(r.last_used_at) }),
   },
   {
     name: 'identities.accounts',
-    sql: `SELECT provider, handle, linked_at
+    rows: (db, userId, max) => db.query(`SELECT provider, handle, linked_at
             FROM user_social_identities WHERE user_id = $1
-           ORDER BY linked_at LIMIT $2`,
+           ORDER BY linked_at LIMIT $2`, [userId, max]),
     map: (r) => ({ provider: r.provider, handle: r.handle, linkedAt: iso(r.linked_at) }),
   },
   {
     name: 'identities.phones',
-    sql: `SELECT phone_e164, created_at, last_used_at
+    rows: (db, userId, max) => db.query(`SELECT phone_e164, created_at, last_used_at
             FROM user_phone_identities WHERE user_id = $1
-           ORDER BY created_at LIMIT $2`,
+           ORDER BY created_at LIMIT $2`, [userId, max]),
     map: (r) => ({ provider: 'phone', handle: r.phone_e164, linkedAt: iso(r.created_at), lastUsedAt: iso(r.last_used_at) }),
   },
   {
     name: 'pins.home',
-    sql: `SELECT c.id, a.name, a.slug, p.position, p.pinned_at
+    rows: (db, userId, max) => db.query(`SELECT c.id, a.name, a.slug, p.position, p.pinned_at
             FROM home_community_pins p
             JOIN communities c ON c.id = p.community_id
             LEFT JOIN apps a ON a.community_id = c.id
            WHERE p.user_id = $1
-           ORDER BY p.position, a.name LIMIT $2`,
+           ORDER BY p.position, a.name LIMIT $2`, [userId, max]),
     map: pinOf,
   },
   {
     name: 'pins.sidebar',
-    sql: `SELECT c.id, a.name, a.slug, p.position, p.pinned_at
+    rows: (db, userId, max) => db.query(`SELECT c.id, a.name, a.slug, p.position, p.pinned_at
             FROM community_pins p
             JOIN communities c ON c.id = p.community_id
             LEFT JOIN apps a ON a.community_id = c.id
            WHERE p.user_id = $1
-           ORDER BY p.position, a.name LIMIT $2`,
+           ORDER BY p.position, a.name LIMIT $2`, [userId, max]),
     map: pinOf,
   },
   {
     name: 'favorites',
-    sql: `SELECT a.slug, a.name, f.created_at
+    rows: (db, userId, max) => db.query(`SELECT a.slug, a.name, f.created_at
             FROM app_favorites f
             JOIN apps a ON a.id = f.app_id
            WHERE f.user_id = $1
-           ORDER BY f.created_at LIMIT $2`,
+           ORDER BY f.created_at LIMIT $2`, [userId, max]),
     map: (r) => ({ slug: r.slug, name: r.name, addedAt: iso(r.created_at) }),
   },
   {
     name: 'communities',
-    sql: `SELECT c.id, a.name, m.joined_at, a.slug AS project_slug
+    rows: (db, userId, max) => db.query(`SELECT c.id, a.name, m.joined_at, a.slug AS project_slug
             FROM community_members m
             JOIN communities c ON c.id = m.community_id
             LEFT JOIN apps a ON a.community_id = c.id
            WHERE m.user_id = $1
-           ORDER BY m.joined_at LIMIT $2`,
+           ORDER BY m.joined_at LIMIT $2`, [userId, max]),
     map: (r) => ({ communityId: r.id, name: r.name, projectSlug: r.project_slug, joinedAt: iso(r.joined_at) }),
   },
   {
     name: 'requests',
-    sql: `SELECT i.id, i.title, i.description, i.kind, i.status, i.created_at, a.slug AS app_slug
+    rows: (db, userId, max) => db.query(`SELECT i.id, i.title, i.description, i.kind, i.status, i.created_at, a.slug AS app_slug
             FROM issues i
             LEFT JOIN apps a ON a.id = i.app_id
            WHERE i.created_by = $1
-           ORDER BY i.created_at DESC LIMIT $2`,
+           ORDER BY i.created_at DESC LIMIT $2`, [userId, max]),
     map: (r) => ({
       id: r.id,
       title: r.title,
@@ -138,18 +139,18 @@ const SECTIONS = [
   },
   {
     name: 'votes.requests',
-    sql: `SELECT iv.vote, iv.created_at, i.id AS issue_id, i.title, a.slug AS app_slug
+    rows: (db, userId, max) => db.query(`SELECT iv.vote, iv.created_at, i.id AS issue_id, i.title, a.slug AS app_slug
             FROM issue_votes iv
             JOIN issues i ON i.id = iv.issue_id
             LEFT JOIN apps a ON a.id = i.app_id
            WHERE iv.user_id = $1
-           ORDER BY iv.created_at DESC LIMIT $2`,
+           ORDER BY iv.created_at DESC LIMIT $2`, [userId, max]),
     map: (r) => ({ requestId: r.issue_id, title: r.title, project: r.app_slug, vote: r.vote, at: iso(r.created_at) }),
   },
   {
     name: 'votes.changes',
-    sql: `SELECT vote, created_at, session_id FROM pr_votes
-           WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2`,
+    rows: (db, userId, max) => db.query(`SELECT vote, created_at, session_id FROM pr_votes
+           WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2`, [userId, max]),
     map: (r) => ({ changeSessionId: r.session_id, vote: r.vote, at: iso(r.created_at) }),
   },
   // Only what the person wrote. The conversation is named by its id, so
@@ -157,10 +158,10 @@ const SECTIONS = [
   // else's words or names coming with them.
   {
     name: 'messages',
-    sql: `SELECT id, conversation_id, content, created_at
+    rows: (db, userId, max) => db.query(`SELECT id, conversation_id, content, created_at
             FROM conversation_messages
            WHERE sender_id = $1 AND deleted_at IS NULL
-           ORDER BY created_at DESC LIMIT $2`,
+           ORDER BY created_at DESC LIMIT $2`, [userId, max]),
     map: (r) => ({ id: r.id, conversationId: r.conversation_id, content: r.content, sentAt: iso(r.created_at) }),
   },
   // The points ledger and what a season allocated for it. `metadata` and
@@ -168,12 +169,12 @@ const SECTIONS = [
   // person's.
   {
     name: 'points.activities',
-    sql: `SELECT ua.id, ua.activity_type, ua.points, ua.description, ua.activity_at,
+    rows: (db, userId, max) => db.query(`SELECT ua.id, ua.activity_type, ua.points, ua.description, ua.activity_at,
                  ua.challenge_id, e.name AS event_name
             FROM user_activities ua
             LEFT JOIN season_events e ON e.id = ua.season_event_id
            WHERE ua.user_id = $1
-           ORDER BY ua.activity_at DESC LIMIT $2`,
+           ORDER BY ua.activity_at DESC LIMIT $2`, [userId, max]),
     map: (r) => ({
       id: r.id,
       kind: r.activity_type,
@@ -186,12 +187,12 @@ const SECTIONS = [
   },
   {
     name: 'points.allocations',
-    sql: `SELECT s.name AS season_name, t.total_points, t.total_season_tokens,
+    rows: (db, userId, max) => db.query(`SELECT s.name AS season_name, t.total_points, t.total_season_tokens,
                  t.allocated_tokens, t.description, t.updated_at
             FROM token_allocation t
             LEFT JOIN seasons s ON s.id = t.season_id
            WHERE t.user_id = $1
-           ORDER BY t.season_id LIMIT $2`,
+           ORDER BY t.season_id LIMIT $2`, [userId, max]),
     map: (r) => ({
       season: r.season_name ?? null,
       totalPoints: r.total_points == null ? null : String(r.total_points),
@@ -220,8 +221,8 @@ const APPS_NOTE = Object.freeze({
 // asked for, which is how a cut is told from an exact fit.
 async function readSection(pool, userId, section, limit) {
   let rows;
-  if (section.sql) {
-    const result = await pool.query(section.sql, [userId, limit + 1]);
+  if (section.rows) {
+    const result = await section.rows(pool, userId, limit + 1);
     rows = result.rows.map(section.map);
   } else {
     const list = await section.read(pool, userId);
