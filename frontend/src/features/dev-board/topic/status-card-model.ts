@@ -38,7 +38,7 @@
 
 import { lineWords, stageWords, waitsForAnswer, waitsForChoices, waitsForPlan, type Phrase, type WorkState } from '../../../lib/work-state';
 import { FAILING_LINES, NOT_STARTED, READY, WAITING_LINES } from '../../../lib/work-stages';
-import { SETTLED_PHASES, stageNote, type ChangePhase } from './card-model';
+import { SETTLED_PHASES, pastTheVote, stageNote, type ChangePhase } from './card-model';
 import { changeSteps, requestSteps, type RequestSteps } from './request-steps';
 
 /** Every state the card draws. */
@@ -140,6 +140,12 @@ export interface StatusInput {
   changes?: readonly { state?: 'underway' | 'review' | 'merged' | null; liveAt?: string | null }[];
   /** The vote, when it is up for one: the yes it has and the yes it needs. */
   tally?: { yes: number; needed: number } | null;
+  /**
+   * 11 Dec 2026: how many may still vote on it ("3 waiting"), as its Votes
+   * card counts them, when that is known; for the vote at the foot of the
+   * description card (`voteRow`).
+   */
+  waiting?: number | null;
   /** The viewer's own vote on it this round. */
   myVote?: 'yes' | 'no' | null;
   /** When it went live, for "Since Dec 4". */
@@ -194,6 +200,18 @@ export interface StatusView {
   actions: StatusAction[];
   /** The primary button's id, or null when nothing is expected of the viewer. */
   primary: StatusActionId | null;
+  /** 11 Dec 2026: the vote, while it is open here and this page may cast it; else null (`voteRow`). */
+  vote: StatusVote | null;
+}
+
+/** Where an open vote stands, for the vote at the foot of the description card. */
+export interface StatusVote {
+  /** The yes it has and the yes it needs ("1 of 2 yes"), when it counts them. */
+  tally: { yes: number; needed: number } | null;
+  /** How many may still vote ("3 waiting"), when known. */
+  waiting: number | null;
+  /** The viewer's own vote this round. */
+  mine: 'yes' | 'no' | null;
 }
 
 const READ_LINES: ReadonlySet<string> = new Set(['syncing', 'sync_wait']);
@@ -209,6 +227,10 @@ export function statusKey(input: Pick<StatusInput, 'kind' | 'row' | 'closed' | '
   if (phase && SETTLED_PHASES.has(phase) && (phase !== 'closed' || kind === 'change')) {
     return phase === 'live' ? 'live' : phase === 'going' ? 'goingLive' : phase === 'stuck' ? 'stuck' : 'closed';
   }
+  // 11 Dec 2026: a row that still says "Up for a vote" once the change's
+  // yes votes are in is older than the change: it is Approved, as the
+  // timeline says (card-model.ts pastTheVote).
+  if (pastTheVote(row, phase)) return fromPhase(phase, fix);
   if (!row) return phase ? fromPhase(phase, fix) : 'notStarted';
   const code = row.line?.code || '';
   const said = row.words?.stage.id || '';
@@ -501,30 +523,89 @@ export function statusActions(key: StatusKey, input: Pick<StatusInput, 'viewer' 
 /** Pure: the card for one thread, whole. */
 export function statusView(input: StatusInput, sinceText: string | null = null): StatusView {
   const key = statusKey(input);
-  const row = input.row;
+  // 11 Dec 2026: a row the change's vote has overtaken says nothing more
+  // (card-model.ts pastTheVote): its words, its line and its note are the
+  // phase's own, as the timeline's are.
+  const over = pastTheVote(input.row, input.phase);
+  const said: StatusInput = over ? { ...input, row: null } : input;
+  const row = said.row;
   const code = row?.line?.code || '';
   // The row gives the words, unless the change's own status is newer, or
   // nothing is stored yet.
   const settled = !!input.phase && SETTLED_PHASES.has(input.phase) && (input.phase !== 'closed' || input.kind === 'change');
   const rowSays = !!row && !settled && !input.closed;
   const title: Phrase = rowSays ? stageWords(row!, { yours: input.yours !== false }) : { id: KEY_WORDS[key] };
-  const actions = statusActions(key, input);
+  const actions = statusActions(key, said);
   const owed = key === 'vote' && !input.myVote && actions.some((a) => a.id === 'approve');
   const steps = key === 'notStarted' || key === 'closed' ? null
-    : input.kind === 'change' ? (input.phase ? changeSteps(input.phase) : null)
+    : input.kind === 'change' || over ? (input.phase ? changeSteps(input.phase) : null)
       : requestSteps({ standing: row, changes: input.changes || [], closed: !!input.closed });
+  // The vote, while this page may still cast or take back one: the state
+  // offers the vote, and the page says the viewer's vote can be sent. (Ask
+  // for changes casts no vote since #7681: it opens the chat with Homeroom
+  // bot, and is offered only beside a vote that can be cast.)
+  const voteOpen = STATE_ACTIONS[key].includes('approve') && !!(input.can.approve || input.can.takeBack);
   return {
     key,
     icon: statusIcon(key, { owed, waits: rowSays && WAITING_LINES.has(code) }),
     title,
-    fact: statusFact(key, input, sinceText),
-    sentence: statusSentence(key, input),
+    fact: statusFact(key, said, sinceText),
+    sentence: statusSentence(key, said),
     detail: input.detail && input.detail.trim() ? input.detail.trim() : null,
     steps,
     failed: FAILED.has(key),
     actions,
     primary: actions.find((a) => a.primary)?.id || null,
+    vote: voteOpen ? {
+      tally: input.tally && input.tally.needed > 0 ? { yes: Math.max(0, input.tally.yes), needed: input.tally.needed } : null,
+      waiting: input.waiting && input.waiting > 0 ? Math.floor(input.waiting) : null,
+      mine: input.myVote || null,
+    } : null,
   };
+}
+
+// ── The vote at the foot of the description card ─────────────────────────
+
+/**
+ * The card's presses the description card repeats while a vote is open: the
+ * vote itself (Join in its place for a non-member), Take back my vote once
+ * cast, and Try it beside them. Nothing else of the card's.
+ */
+export const VOTE_ROW_ACTIONS: ReadonlySet<StatusActionId> = new Set<StatusActionId>(['join', 'approve', 'askChanges', 'takeBack', 'tryIt']);
+
+export interface VoteRow {
+  /** The card's own buttons for the vote, in the card's order, its primary kept. */
+  actions: StatusAction[];
+  /** Where the vote stands, as short facts: "1 of 2 yes", "3 waiting", the viewer's own vote. */
+  facts: Phrase[];
+}
+
+/**
+ * Pure (11 Dec 2026): what the description card says and offers of an open
+ * vote, from the status card's own view, so its buttons are the card's
+ * (same actions, same words, same primary) and never a second vote. Null
+ * when the card offers no vote to this viewer: nothing to cast, take back or
+ * join for, or no vote open. Ask for changes rides with the vote where the
+ * card offers it, but is no vote of its own. Whether it is drawn at all is the page's
+ * layout's to say (./status-card.tsx StatusVoteRow): only while the card
+ * itself is out of view with the thread scrolled to its top.
+ */
+export function voteRow(view: StatusView): VoteRow | null {
+  const vote = view.vote;
+  if (!vote) return null;
+  const actions = view.actions.filter((a) => VOTE_ROW_ACTIONS.has(a.id));
+  if (!actions.some((a) => a.id === 'approve' || a.id === 'takeBack' || a.id === 'join')) return null;
+  const facts: Phrase[] = [];
+  if (vote.tally) facts.push({ id: 'project:topic.status.fact.tally', values: { yes: vote.tally.yes, needed: vote.tally.needed } });
+  if (vote.waiting) facts.push({ id: 'changes:page.votes.facts.waiting', values: { count: vote.waiting } });
+  // The viewer's own vote, said only to one who can cast it (a non-member is offered Join).
+  if (actions.some((a) => a.id === 'approve' || a.id === 'takeBack')) {
+    facts.push({
+      id: vote.mine === 'yes' ? 'changes:page.votes.facts.youSaidYes'
+        : vote.mine === 'no' ? 'changes:page.votes.facts.youSaidNo' : 'changes:page.votes.facts.notVoted',
+    });
+  }
+  return { actions, facts };
 }
 
 // ── The shortcut in the pinned head ──────────────────────────────────────

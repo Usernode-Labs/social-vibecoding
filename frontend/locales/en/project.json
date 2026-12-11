@@ -7111,6 +7111,10 @@
     "text": "What you can do",
     "description": "Accessible name of the row of buttons at the foot of the status card over the reply box on a request's or a change's page."
   },
+  "topic.status.vote.label": {
+    "text": "The vote",
+    "description": "Accessible name of the row at the foot of a long request's or change's description card that says how its open vote stands and holds the vote's buttons (the same ones as the status card at the bottom of the thread)."
+  },
   "topic.status.fact.tally": {
     "text": "{{yes}} of {{needed}} yes",
     "description": "Short fact at the end of the title of the status card over the reply box on a request's or a change's page while it is up for a vote: {{yes}} is how many members said yes so far and {{needed}} how many yes votes it needs, for example \"1 of 2 yes\"."

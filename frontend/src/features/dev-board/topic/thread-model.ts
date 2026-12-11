@@ -12,8 +12,8 @@
  * goes next.
  */
 
-import { isSettled, lineWords, stageWords, type WorkState } from '../../../lib/work-state';
-import { testsFailing } from './card-model';
+import { isSettled, lineWords, stageWords, type WorkState, type WorkWords } from '../../../lib/work-state';
+import { pastTheVote, testsFailing, type ChangePhase } from './card-model';
 import { lookOf, type Stage } from '../../../lib/work-stages';
 
 export type ThreadItemType = 'request' | 'change' | 'close' | 'decision';
@@ -542,13 +542,21 @@ export function requestPill(
   stand: 'closed' | WorkState | null,
   say: (id: string, values?: Record<string, string | number>) => string = (id) => id,
   yours = true,
+  /**
+   * 11 Dec 2026: the live phase of the request's one change (./card-model.ts
+   * changePhase), when the page has it. A row that still says "Up for a
+   * vote" once that phase says the vote is over gives way to it
+   * (`pastTheVote`), as the timeline's last step does.
+   */
+  phase: ChangePhase | null = null,
 ): RequestPill | null {
   // 10 Dec 2026 (one status card): the head ALWAYS says where the request
   // stands once a row says it, closed included, Reading it included; the
   // card over the reply box explains it. Only a page with no row at all (an
   // older server) is left to its thread's items.
   if (stand === 'closed') return { tier: 1, yes: 0, no: 0, majority: 1, advisory: 0, lock: false, key: 'closed', label: say('core:work.stage.closed'), tone: 'neutral' };
-  const work = stand && typeof stand === 'object' ? stand : null;
+  const stored = stand && typeof stand === 'object' ? stand : null;
+  const work = stored && pastTheVote(stored, phase) ? PAST_VOTE_ROWS[phase as keyof typeof PAST_VOTE_ROWS] || stored : stored;
   const items = threadPill(layout, work, say);
   if (!work) return items;
   // The header names the work once its row says it is built or being built,
@@ -566,6 +574,23 @@ export function requestPill(
   if (!named) return items || rowPill(work, say, yours, null);
   return rowPill(work, say, yours, items && items.key === 'choosing' ? say('project:topic.thread.pill.choosing') : null);
 }
+
+const wordsOf = (id: string): WorkWords => ({ stage: { id }, stageOthers: { id }, line: null });
+
+/**
+ * 11 Dec 2026: a change's live phase past its vote, as the row the server
+ * stores for it once it reads it again (services/work-state.js
+ * promotedChange, deriveChange): its yes votes in is Approved and going
+ * live, merging is going live, merged and running is live, and a release
+ * that stalled is stuck. The pill is drawn from it as from any row
+ * (`rowPill`), so its key and look are the ones that row will have.
+ */
+const PAST_VOTE_ROWS: Readonly<Record<'approved' | 'going' | 'live' | 'stuck', WorkState>> = Object.freeze({
+  approved: { stage: 'going_live', words: wordsOf('core:work.stage.approved') },
+  going: { stage: 'going_live', words: wordsOf('core:work.stage.goingLive') },
+  live: { stage: 'live', words: wordsOf('core:work.stage.live') },
+  stuck: { stage: 'going_live', line: { code: 'github_stuck' }, words: wordsOf('core:work.stage.stuck') },
+});
 
 /**
  * Each stage's pill in a request's header: its `data-request-status` key,

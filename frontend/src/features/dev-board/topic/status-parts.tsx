@@ -95,6 +95,8 @@ export interface ChangeParts {
   detail?: string | null;
   fixSpec: FixChecksView | null;
   tally: { yes: number; needed: number } | null;
+  /** How many may still vote, as its Votes card counts them, or null when not known (11 Dec 2026). */
+  waiting: number | null;
   work: Standing | null;
   liveAt: string | null;
 }
@@ -126,6 +128,7 @@ export function changePartsOf(id: number, card: Pick<DevCardModel, 'actions'>, v
     tryAgain: (v.testing.actions || []).find((a) => a.key === 'tryAgain') || null,
     fixSpec: v.testing.fix || null,
     tally: needed > 0 ? { yes: Math.max(0, Number(v.status?.yes) || 0), needed } : null,
+    waiting: Number((v.votes.facts || []).find((f) => f.key === 'tally')?.waiting) || null,
     work: v.work || null,
     liveAt: v.liveAt || null,
   };

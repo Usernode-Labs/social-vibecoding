@@ -35032,6 +35032,18 @@ html:root #dev-topic-thread#dev-topic-thread .dev-status-acts .dev-request-prima
 @container thread-page (max-width: 887.98px) {
   .dev-request:has(.dev-status-card) .dev-rail-step[data-rail-now] .dev-rail-note { display: none; }
 }
+/* THE VOTE AT THE FOOT OF THE DESCRIPTION CARD (11 Dec 2026,
+   topic/status-card.tsx StatusVoteRow): while a vote is open and the status
+   card is out of view at the thread's top, the description card ends where
+   its vote panel stood, on one row after a hairline: where the vote stands,
+   in the card's detail type, over the card's own vote buttons, drawn as
+   the card draws them (`.dev-status-acts`). */
+.dev-status-vote {
+  display: flex; flex-direction: column; gap: 10px;
+  margin-top: 14px; padding-top: 12px;
+  box-shadow: inset 0 1px 0 var(--app-sheet-line);
+}
+.dev-status-vote-line { margin: 0; font-size: 13px; line-height: 18px; color: var(--text-muted); overflow-wrap: anywhere; }
 /* THE SHORTCUT IN THE PINNED HEAD: once the card's main button has scrolled
    out of view, a small filled button named after it, with a down arrow,
    before the ⋯. It only brings the card back. It takes its room from the

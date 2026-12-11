@@ -9060,6 +9060,9 @@ const AppView = {
       facts.push({
         key: 'tally',
         text: parts.reduce((first, second) => PlatformI18n.t('changes:facts.pair', { first, second })),
+        // 11 Dec 2026: the count itself, for the vote at the foot of the
+        // description card (topic/status-card-model.ts voteRow).
+        ...(waiting ? { waiting } : {}),
       });
     }
     // A change has no fixed deadline, only these two clocks (statusPillState).

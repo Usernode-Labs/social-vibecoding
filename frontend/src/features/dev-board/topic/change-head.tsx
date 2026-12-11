@@ -57,7 +57,7 @@ import { AppIconContent, appIconKind } from '../../apps/app-card-view';
 import { askToFit, upstreamAction } from '../../versions/upstream';
 import { useInlineImageViewer } from '../../image-viewer/image-viewer';
 import { ActionButton, ChangeTag, TitleContent, TitleEditButton, VoteButton, isVoteSpec, useSavedVote } from '../card/dev-card';
-import { StatusCard, StatusShortcut, joinButton, useStatusViewer, type StatusButtons } from './status-card';
+import { StatusCard, StatusShortcut, StatusVoteRow, joinButton, useStatusViewer, type StatusButtons } from './status-card';
 import { statusView } from './status-card-model';
 import { changeButtons, changeCan, changePartsOf, mayStop, stopButton } from './status-parts';
 import type { ActionSpec, DevCardModel, StatusPillState, TitleSpec } from '../card/model';
@@ -1181,6 +1181,7 @@ export function ChangeThreadHead({ id, card, body, v, linkedIssues, onIssuesSave
     phase,
     fix: parts ? parts.fix : null,
     tally: parts ? parts.tally : null,
+    waiting: parts ? parts.waiting : null,
     myVote,
     detail: panelDetail(v, phase, { myVote, release }),
     viewer: { signedIn: viewer.signedIn, member: viewer.member },
@@ -1266,6 +1267,9 @@ export function ChangeThreadHead({ id, card, body, v, linkedIssues, onIssuesSave
             card's over the reply box (10 Dec 2026: the vote panel that
             said it again here is gone). */}
         {!v.shots ? <NoPicture none={!!v.shotsNone} phase={phaseOf(v)} stopped={fixStanding(v.testing) === 'stopped'} diagram={body.diagram} diagramLed={!!readDiagram(body.diagram)} /> : null}
+        {/* 11 Dec 2026: the card's vote again, where the vote panel stood,
+            while the card is out of view at the thread's top. */}
+        <StatusVoteRow view={status} buttons={buttons} />
       </ThreadRootPost>
       </ThreadCardContext.Provider>
     </>
