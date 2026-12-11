@@ -63,7 +63,9 @@ test('2a. the DM prompt: unchanged by default, short and plain in simple', () =>
   assert.ok(!simple.includes(HTML_RULE));
   assert.ok(simple.includes(SIMPLE_HEAD));
   assert.ok(simple.indexOf(SIMPLE_HEAD) < simple.indexOf('PLATFORM RULES'), 'the simple rules come before the platform rules');
-  assert.ok(simple.includes('At most three short sentences'));
+  assert.ok(simple.includes('One short sentence that answers, then one short sentence with the next step'));
+  assert.ok(simple.includes('the next reply is short again'));
+  assert.ok(!simple.includes('At most three short sentences'));
   assert.ok(!style.simpleLines().join('\n').includes('\u2014'), 'no em dash in the simple rules');
 });
 
@@ -96,6 +98,7 @@ test('3. the switch is admins only, on the account, and drawn from the catalog',
     assert.ok(catalog(`settings:experimental.botStyle.${id}`), `catalog has experimental.botStyle.${id}`);
   }
   assert.equal(catalog('settings:experimental.botStyle.label'), 'Short, simple answers from Homeroom bot');
+  assert.match(catalog('settings:experimental.botStyle.simple'), /one short line/);
 
   const html = renderComponent('frontend/src/features/settings/bot-style-control.tsx', 'BotStyleControl');
   assert.equal(html, '', 'nothing before the server says who this is');

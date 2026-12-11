@@ -9686,11 +9686,38 @@ async function seedStagingAdminConsoleData(pool) {
        VALUES ('STAGING-DEMO-UNUSED', 'Sample: a creator trying Homeroom (staging fixture)')
        ON CONFLICT (code) DO NOTHING`
     );
+    // Spent: its one use counted (a link lets in as many accounts as its
+    // max_uses) and the account it let in recorded.
     await pool.query(
-      `INSERT INTO activation_codes (code, used_by, used_at)
-       VALUES ('STAGING-DEMO-USED', $1, NOW() - INTERVAL '1 day')
+      `INSERT INTO activation_codes (code, used_by, used_at, uses)
+       VALUES ('STAGING-DEMO-USED', $1, NOW() - INTERVAL '1 day', 1)
        ON CONFLICT (code) DO NOTHING`,
       [first.id]
+    );
+    // A link for a group (a recorded user test, say): 10 uses, 2 spent by
+    // the fixture accounts, ending in two weeks; and one whose end passed,
+    // which /welcome/STAGING-DEMO-ENDED shows as ended.
+    await pool.query(
+      `INSERT INTO activation_codes (code, note, max_uses, uses, used_by, used_at, ends_at)
+       VALUES ('STAGING-DEMO-GROUP', 'Sample: user test group (staging fixture)', 10, $2::int, $1,
+               NOW() - INTERVAL '2 hours', NOW() + INTERVAL '14 days')
+       ON CONFLICT (code) DO NOTHING`,
+      [first.id, second ? 2 : 1]
+    );
+    await pool.query(
+      `INSERT INTO activation_codes (code, note, max_uses, ends_at)
+       VALUES ('STAGING-DEMO-ENDED', 'Sample: a workshop link that ended (staging fixture)', 5,
+               NOW() - INTERVAL '1 day')
+       ON CONFLICT (code) DO NOTHING`
+    );
+    await pool.query(
+      `INSERT INTO activation_code_uses (code_id, user_id)
+       SELECT ac.id, u.id FROM activation_codes ac
+         JOIN users u ON u.id = ANY($1::int[])
+        WHERE ac.code IN ('STAGING-DEMO-USED', 'STAGING-DEMO-GROUP')
+          AND (ac.code = 'STAGING-DEMO-GROUP' OR u.id = $2)
+       ON CONFLICT DO NOTHING`,
+      [[first.id, second ? second.id : first.id], first.id]
     );
 
     // ON CONFLICT DO NOTHING keeps any spend already recorded today (e.g.
@@ -19507,6 +19534,17 @@ async function seedStagingArchiveProposalFixtures(pool, config) {
 async function seedStagingTopochain(pool, config) {
   if (process.env.USERNODE_ENV !== 'staging') return;
 
+  // The two history points every leaderboard snapshot below is written at,
+  // each ONE instant for the whole seed: the top of the hour, so every
+  // statement agrees on it (and the SQL stays static text the checker can
+  // read). They were `NOW()` per statement, so each block's rows sat a few
+  // milliseconds from the next block's and the season had a dozen "points" a
+  // moment apart: the standings as of the point before the newest (what
+  // "Up 3 places" on the Your standing card is measured from, #6964) were
+  // the newest minus whichever block ran last.
+  const SEED_LATER_SNAPSHOT = `date_trunc('hour', NOW())`;
+  const SEED_EARLIER_SNAPSHOT = `date_trunc('hour', NOW()) - INTERVAL '130 hours'`;
+
   // ─── IDs (one constant block per table; see header comment) ──────────
   // Declared at function scope, not inside the try below, because the two
   // sections that follow are separate failure domains and both need them.
@@ -20144,8 +20182,8 @@ async function seedStagingTopochain(pool, config) {
     // 130 hours (~5.4 days) ago: after both users' first challenge
     // (6 days ago) but before their second (5/4/3/2 days ago) — so the
     // earlier snapshot's totals below genuinely predate the later ones.
-    const EARLIER_SNAPSHOT = `NOW() - INTERVAL '130 hours'`;
-    const LATER_SNAPSHOT = 'NOW()';
+    const EARLIER_SNAPSHOT = SEED_EARLIER_SNAPSHOT;
+    const LATER_SNAPSHOT = SEED_LATER_SNAPSHOT;
     await pool.query(
       `INSERT INTO leaderboard_snapshots
          (id, season_event_id, user_id, rank, total_points, extra_points,
@@ -20742,7 +20780,11 @@ async function seedStagingTopochain(pool, config) {
         `INSERT INTO leaderboard_snapshots
            (id, season_event_id, user_id, rank, total_points, extra_points,
             snapshot_at, season_id, created_at, updated_at)
-         VALUES (${base}, $2, $1, 2, 350, 0, NOW(), $3, NOW(), NOW())
+         VALUES (${base}, $2, $1, 2, 350, 0, ${SEED_LATER_SNAPSHOT}, $3, NOW(), NOW()),
+                -- #6964: where the viewer stood at the earlier point, on no
+                -- points yet, so the Your standing card has a place to have
+                -- moved up from ("Up 1 place": past the fixture user on 300).
+                (${base + 1}, $2, $1, 7, 0, 0, ${SEED_EARLIER_SNAPSHOT}, $3, NOW(), NOW())
          ON CONFLICT (id) DO NOTHING`,
         [viewerId, EVENT_REGULAR_ID, SEASON_ID]
       );

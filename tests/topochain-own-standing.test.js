@@ -17,7 +17,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Client, Pool } = require('pg');
 
-const { computeStandings, computeOwnStanding } = require('../src/services/topochain/standings');
+const { computeStandings, computeOwnStanding, assignSharedRanks } = require('../src/services/topochain/standings');
 
 const DSN = process.env.TEST_DATABASE_URL
   || process.env.DATABASE_URL
@@ -103,6 +103,40 @@ async function seed(pool) {
   );
 }
 
+// #6964: the standings as of the scope's previous history point, worked out
+// here in plain JS from the raw rows: the newest snapshot_at below the scope's
+// newest is the point, each (user, event)'s latest snapshot at or before it is
+// what counted then, and the rank rule is the shared one. Map of user -> rank.
+async function previousRanks(pool, seasonId) {
+  const { rows } = await pool.query(
+    `SELECT ls.user_id, ls.season_event_id, ls.total_points, ls.snapshot_at, u.exclude_podium
+       FROM leaderboard_snapshots ls
+       JOIN season_events se ON se.id = ls.season_event_id
+       JOIN users u ON u.id = ls.user_id
+      WHERE se.internal = FALSE AND ($1::bigint IS NULL OR se.season_id = $1)`,
+    [seasonId],
+  );
+  const at = (r) => new Date(r.snapshot_at).getTime();
+  const times = [...new Set(rows.map(at))].sort((a, b) => b - a);
+  if (times.length < 2) return new Map();
+  const cut = times[1];
+  const latest = new Map();
+  for (const r of rows) {
+    if (at(r) > cut) continue;
+    const key = `${r.season_event_id}:${r.user_id}`;
+    if (!latest.has(key) || at(latest.get(key)) < at(r)) latest.set(key, r);
+  }
+  const totals = new Map();
+  for (const r of latest.values()) {
+    const id = Number(r.user_id);
+    const row = totals.get(id) || { user_id: id, total_points: 0, is_non_podium: !!r.exclude_podium };
+    row.total_points += Number(r.total_points);
+    totals.set(id, row);
+  }
+  const ordered = [...totals.values()].sort((a, b) => b.total_points - a.total_points || a.user_id - b.user_id);
+  return new Map(assignSharedRanks(ordered).map((r) => [r.user_id, r.rank]));
+}
+
 test('computeOwnStanding matches computeStandings for every user and scope', async (t) => {
   const admin = new Client({ connectionString: DSN });
   try {
@@ -120,8 +154,12 @@ test('computeOwnStanding matches computeStandings for every user and scope', asy
 
     let sawNext = false;
     let sawExcludedNext = false;
+    let sawUp = false;
+    let sawDown = false;
+    let sawNoPrevious = false;
     for (const seasonId of [null, 1, 2, 3]) {
       const standings = await computeStandings(pool, { seasonId });
+      const before = await previousRanks(pool, seasonId);
       if (seasonId === 1 || seasonId === null) {
         assert.ok(standings.some((s) => s.is_non_podium), 'the fixture exercises podium exclusion');
         const byPoints = new Map();
@@ -129,15 +167,21 @@ test('computeOwnStanding matches computeStandings for every user and scope', asy
         assert.ok([...byPoints.values()].some((n) => n > 1), 'the fixture exercises ties');
       }
       for (let userId = 1; userId <= 61; userId += 1) {
-        const { own, totalParticipants, next } = await computeOwnStanding(pool, { seasonId, userId });
+        const { own, totalParticipants, next, previousRank } = await computeOwnStanding(pool, { seasonId, userId });
         const expected = standings.find((s) => s.user_id === userId) || null;
         const label = `season ${seasonId}, user ${userId}`;
         assert.equal(totalParticipants, standings.length, `${label}: participants`);
         if (!expected) {
           assert.equal(own, null, `${label}: no row`);
           assert.equal(next, null, `${label}: no row, no place ahead`);
+          assert.equal(previousRank, null, `${label}: no row, no earlier place`);
           continue;
         }
+        const was = before.has(userId) ? before.get(userId) : null;
+        assert.equal(previousRank, was, `${label}: rank at the previous history point`);
+        if (was == null) sawNoPrevious = true;
+        else if (was < expected.rank) sawDown = true;
+        else if (was > expected.rank) sawUp = true;
         // #6964: the place to catch is the nearest row ahead with strictly
         // more points that holds a place of its own (not podium-excluded).
         const ahead = standings.filter((s) => !s.is_non_podium && s.total_points > expected.total_points);
@@ -162,6 +206,19 @@ test('computeOwnStanding matches computeStandings for every user and scope', asy
     }
     assert.ok(sawNext, 'the fixture exercises a place ahead');
     assert.ok(sawExcludedNext, 'and one for a podium-excluded user');
+    assert.ok(sawUp && sawDown, 'the fixture exercises a move up and a move down');
+    assert.ok(sawNoPrevious, 'and a user who had no row at the previous point');
+
+    // One history point only: there is no point before it, so no earlier rank.
+    await pool.query(
+      `DELETE FROM leaderboard_snapshots
+        WHERE snapshot_at < (SELECT MAX(snapshot_at) FROM leaderboard_snapshots)`,
+    );
+    for (const s of await computeStandings(pool, { seasonId: null })) {
+      const one = await computeOwnStanding(pool, { seasonId: null, userId: s.user_id });
+      assert.equal(one.own.rank, s.rank, `user ${s.user_id}: one point, same rank`);
+      assert.equal(one.previousRank, null, `user ${s.user_id}: one point, no earlier rank`);
+    }
   } finally {
     await pool.end().catch(() => {});
     await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`).catch(() => {});

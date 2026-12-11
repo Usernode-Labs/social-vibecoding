@@ -4903,6 +4903,106 @@
     "text": "Doesn’t get its updates",
     "description": "Second line of the \"Updates from\" row while the version does not get the original's changes."
   },
+  "menu.usage.title": {
+    "text": "Usage",
+    "description": "Row among a project's settings: opens the sheet that shows how much the project's app was used over the last 7 or 30 days."
+  },
+  "menu.usage.sub": {
+    "text": "How much it was used, day by day",
+    "description": "Second line of the \"Usage\" row among a project's settings."
+  },
+  "usage.title": {
+    "text": "How {{project}} is used",
+    "description": "Title of the Usage sheet, opened from the \"Usage\" row among a project's settings. {{project}} is the project's name."
+  },
+  "usage.lead": {
+    "text": "Counts only. Nobody is named.",
+    "description": "Line under the title of the Usage sheet: the figures are totals and name no person."
+  },
+  "usage.window.label": {
+    "text": "Time span",
+    "description": "Accessible name of the switch between the last 7 days and the last 30 days in the Usage sheet a project's members open from its settings."
+  },
+  "usage.window.week": {
+    "text": "Last 7 days",
+    "description": "Option of the time span switch in the Usage sheet a project's members open from its settings."
+  },
+  "usage.window.month": {
+    "text": "Last 30 days",
+    "description": "Option of the time span switch in the Usage sheet a project's members open from its settings."
+  },
+  "usage.loading": {
+    "text": "Loading usage",
+    "description": "Status line shown in the Usage sheet a project's members open from its settings while its figures are being read."
+  },
+  "usage.failed": {
+    "text": "Usage could not be loaded. Close this and try again.",
+    "description": "Error shown in the Usage sheet a project's members open from its settings when its figures could not be read."
+  },
+  "usage.plays.label": {
+    "text": "Plays",
+    "description": "Label over a number in the Usage sheet a project's members open from its settings: how many times the app was used in the time span, counting each person once a day."
+  },
+  "usage.plays.note": {
+    "text": "One per person per day",
+    "description": "Small line under the Plays number in the Usage sheet a project's members open from its settings, saying how a play is counted."
+  },
+  "usage.people.label": {
+    "text": "People",
+    "description": "Label over a number in the Usage sheet a project's members open from its settings: how many signed-in accounts used the app in the time span."
+  },
+  "usage.people.note": {
+    "text": "Signed-in accounts",
+    "description": "Small line under the People number in the Usage sheet a project's members open from its settings: only people with an account are counted there."
+  },
+  "usage.returning.label": {
+    "text": "Came back",
+    "description": "Label over a number in the Usage sheet a project's members open from its settings: how many people used the app on more than one day of the time span."
+  },
+  "usage.returning.note": {
+    "text": "On more than one day",
+    "description": "Small line under the Came back number in the Usage sheet a project's members open from its settings."
+  },
+  "usage.hearts.label": {
+    "text": "Hearts",
+    "description": "Label over a number in the Usage sheet a project's members open from its settings: how many accounts have given the app a heart, all time."
+  },
+  "usage.hearts.note_one": {
+    "text": "{{count}} new",
+    "description": "Small line under the Hearts number in the Usage sheet a project's members open from its settings: how many hearts were given in the time span. {{count}} is that number."
+  },
+  "usage.hearts.note_other": {
+    "text": "{{count}} new",
+    "description": "Small line under the Hearts number in the Usage sheet a project's members open from its settings: how many hearts were given in the time span. {{count}} is that number."
+  },
+  "usage.days.title": {
+    "text": "Plays each day",
+    "description": "Heading over the row of bars in the Usage sheet a project's members open from its settings, one bar for each day of the time span."
+  },
+  "usage.days.day_one": {
+    "text": "{{day}}: {{count}} play",
+    "description": "One day of the time span in the Usage sheet a project's members open from its settings, read by screen readers and shown as a bar's tooltip. {{day}} is a short date such as \"Mon, Dec 7\" and {{count}} how many plays that day had."
+  },
+  "usage.days.day_other": {
+    "text": "{{day}}: {{count}} plays",
+    "description": "One day of the time span in the Usage sheet a project's members open from its settings, read by screen readers and shown as a bar's tooltip. {{day}} is a short date such as \"Mon, Dec 7\" and {{count}} how many plays that day had."
+  },
+  "usage.days.most_one": {
+    "text": "Busiest day: {{count}} play",
+    "description": "Line under the row of bars in the Usage sheet a project's members open from its settings, between its first and last date: how many plays the day with the most had."
+  },
+  "usage.days.most_other": {
+    "text": "Busiest day: {{count}} plays",
+    "description": "Line under the row of bars in the Usage sheet a project's members open from its settings, between its first and last date: how many plays the day with the most had."
+  },
+  "usage.none.week": {
+    "text": "Nobody used it in the last 7 days.",
+    "description": "Shown in the Usage sheet a project's members open from its settings in place of the row of bars when the app had no plays in the last 7 days."
+  },
+  "usage.none.month": {
+    "text": "Nobody used it in the last 30 days.",
+    "description": "Shown in the Usage sheet a project's members open from its settings in place of the row of bars when the app had no plays in the last 30 days."
+  },
   "menu.remix.title": {
     "text": "Make your own",
     "description": "Row in a project's ⋯ menu: makes the person their own version of this project, a project of their own made from it, to change freely."

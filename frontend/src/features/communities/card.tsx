@@ -420,9 +420,19 @@ export function CommunityPageCard({ community, votes, editing, compact = false, 
 /**
  * A card held in place while what it shows is read: the card's own ground,
  * its picture's shape and about as tall as its words, so the page does not
- * move when the cards land. `lead` holds the larger card's place.
+ * move when the cards land. `lead` holds the larger card's place, and
+ * `compact` the compact card's: no picture, an icon's square beside two
+ * lines (the Communities page's Joined).
  */
-export function CommunityCardSkeleton({ lead = false }: { lead?: boolean }) {
+export function CommunityCardSkeleton({ lead = false, compact = false }: { lead?: boolean; compact?: boolean }) {
+  if (compact) {
+    return (
+      <span className="cm-card cm-card-skel" data-cm-size="compact" aria-hidden="true">
+        <span className="cm-card-skel-icon" />
+        <span className="cm-card-skel-lines"><i /><i /></span>
+      </span>
+    );
+  }
   return (
     <span className="cm-card cm-card-skel" data-cm-size={lead ? 'lead' : undefined} aria-hidden="true">
       <span className="cm-card-pic" />

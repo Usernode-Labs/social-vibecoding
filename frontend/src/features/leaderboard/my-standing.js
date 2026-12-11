@@ -83,7 +83,8 @@ export function ledgerPoints(challenges) {
  *
  * `rank` and `people` are numbers (null and 0 when unknown); the card spells
  * them as one message, "#22 of 161 ranked". `behind` is the line under it,
- * "12 points behind #21", or null.
+ * "12 points behind #21", or null. `moved` is what sits beside the place,
+ * "Up 3 places" with the phrase a screen reader gets, or null.
  */
 export function standingView(state) {
   if (state.status !== 'ready' || !state.ranking) return null;
@@ -102,8 +103,24 @@ export function standingView(state) {
   const ranked = Number.isInteger(rank) && rank > 0;
   const behind = ranked && Number.isInteger(nextRank) && nextRank > 0 && nextRank < rank
     && Number.isFinite(gap) && gap > 0;
+  // #6964: places moved since the standings' previous history point. The
+  // read leaves it out when there is none; 0 is "where you were", and says
+  // nothing either.
+  const change = r.rank_change == null ? 0 : Number(r.rank_change);
+  const moved = ranked && Number.isInteger(change) && change !== 0;
+  const places = Math.abs(change);
+  const placesText = places.toLocaleString('en-US');
   return {
     rank: ranked ? rank : null,
+    moved: moved ? {
+      up: change > 0,
+      text: change > 0
+        ? t('leaderboard:standing.movedUp', { count: places, places: placesText })
+        : t('leaderboard:standing.movedDown', { count: places, places: placesText }),
+      spoken: change > 0
+        ? t('leaderboard:standing.movedUpSpoken', { count: places, places: placesText })
+        : t('leaderboard:standing.movedDownSpoken', { count: places, places: placesText }),
+    } : null,
     behind: behind
       ? t('leaderboard:standing.behind', { count: gap, points: gap.toLocaleString('en-US'), rank: nextRank })
       : null,
