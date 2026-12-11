@@ -36013,7 +36013,7 @@ html:root #leaderboard-screen .tc-se-card[data-challenge-state="done"] > span:la
    it takes 5px more padding above and below, pulled back by its margins so nothing under it moves, and each tab's
    box reaches into that room. The track is then drawn by the strip's ::after, 5px in, where it always was, and the
    sliding pill keeps its 2px from the track's edge.
-   A THREAD'S REACTIONS (32px). The chips wrap into rows 6px apart, so a box over the chip would take the next
+   A THREAD'S REACTIONS (32px), and the same chips under a notice or a shared plan (`.gc-reactions`). The chips wrap into rows 6px apart, so a box over the chip would take the next
    row's taps. It sits under every chip of the row instead (z-index -1 in the row's own stacking context, as the
    cards' attribute chips do): a chip's own shape always wins, and the box answers only in the gaps around it.
    THE WORKSHOP'S HEAD LINKS (Open the board, a week's list, Earlier weeks: 32px). 6px more above and below, inside
@@ -36026,13 +36026,26 @@ html:root #leaderboard-screen .tc-se-card[data-challenge-state="done"] > span:la
   html:root #leaderboard-screen #standings-tabs.one-seg::after { content: ""; position: absolute; z-index: -1; inset: 5px 0; border-radius: 9999px; background: var(--one-seg-track); }
   html:root #leaderboard-screen #standings-tabs.one-seg[style*="--one-seg-i"]::before { top: 7px; bottom: 7px; }
   html:root #leaderboard-screen #standings-tabs.one-seg > button::after { content: ""; position: absolute; inset: -7px 0; }
-  html:root .messages-reactions { isolation: isolate; }
-  html:root .messages-reactions button { position: relative; }
-  html:root .messages-reactions button::after { content: ""; position: absolute; z-index: -1; inset-inline: 0; top: 50%; height: 44px; transform: translateY(-50%); }
+  html:root :is(.messages-reactions, .gc-reactions) { isolation: isolate; }
+  html:root :is(.messages-reactions, .gc-reactions) button { position: relative; }
+  html:root :is(.messages-reactions, .gc-reactions) button::after { content: ""; position: absolute; z-index: -1; inset-inline: 0; top: 50%; height: 44px; transform: translateY(-50%); }
   html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .dev-ws-wrow-menu > .dev-card-menu-btn { position: relative; }
   html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .dev-ws-wrow-menu > .dev-card-menu-btn::after { content: ""; position: absolute; inset: -8px; }
   html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .dev-ws-wrow-status > button.attr-chip { position: relative; }
   html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .dev-ws-wrow-status > button.attr-chip::after { content: ""; position: absolute; z-index: -1; inset-inline: 0; top: 50%; height: 44px; transform: translateY(-50%); }
+}
+
+/* ── PHONE AUDIT (request 7164, leftovers): LONG BARE LINKS AND TEN 11PX LABELS ──
+   A LONG BARE LINK. The renderer shows an address of more than 60 characters cut in the middle
+   (platform-markdown.js `shortBareLink`); what is left of it, and any link in rendered words, breaks anywhere
+   rather than pushing its box wider than the screen.
+   TEN LABELS A PERSON READS, 11px until now, are 12px under 768px: a message's time, its "edited", the note over
+   an edit, a quote's author, a shared plan's by-line, its View and its panel's second line, an attachment's size,
+   and on the Testing card where a test failed and where its explanation came from. In rem, so Text size moves
+   them. A desktop keeps 11px. */
+:is(.dc-p, .dc-ol, .dc-ul, .dc-blockquote) a, a.dc-link-short { overflow-wrap: anywhere; }
+@media (max-width: 767.98px) {
+  html:root :is(.gc-msg-time, .gc-msg-edited, .gc-edit-notice, .gc-quoted-author, .gc-spec-card-attribution, .gc-spec-card-view, .gc-spec-panel-subtitle, .dc-attach-size, .dev-ledger-unit-where, .dev-ledger-explain-source) { font-size: 0.75rem; }
 }
 
 /* ── PHONE AUDIT (request 7164, points 2 and 5): A FINGER'S REACH AND 16PX BOXES ──
