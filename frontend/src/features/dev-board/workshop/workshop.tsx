@@ -3005,8 +3005,10 @@ export function DevWorkshop(): ReactNode {
           </>
           )}
           </ListPane>
-          {/* Private requests' quiet row for admins, under the Workshop's list (#5048). */}
-          {slug ? <PrivateRequestsDoor slug={slug} onOpen={() => openFrontPage(PRIVATE_PAGE)} /> : null}
+          {/* Private requests' quiet row for admins, under the Board (#5048). The
+              List draws them as a section of its own after Waiting on someone
+              (../list/private-card.tsx, 11 Dec 2026), so the row is the Board's. */}
+          {slug && !listView ? <PrivateRequestsDoor slug={slug} onOpen={() => openFrontPage(PRIVATE_PAGE)} /> : null}
         </>
       ) : null}
 

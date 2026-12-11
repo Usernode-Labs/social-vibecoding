@@ -108,11 +108,14 @@ test('the two pages draw one pane, one title line and one chat column', () => {
   // from 1180px, or compact in a card of 700px), over it elsewhere; the room
   // measured off this page's own box, since #app-content is not drawn here.
   assert.match(index, /const sideRoom = useSideRoomOf\(aiRoomBox\);\s*const sideWide = sideRoom === 'wide' \|\| sideRoom === 'compact';/, 'beside the list where the Workshop has room for it, over it elsewhere');
-  assert.match(index, /data-ws-list-compact=\{visible && sideRoom === 'compact' \? '' : undefined\}/);
+  assert.match(index, /const marks: ListMarks = !mounted \? bootMarks\s+: \{ view: visible, split: visible && sideWide, compact: visible && sideRoom === 'compact' \};/);
+  assert.match(index, /data-ws-list-compact=\{marks\.compact \? '' : undefined\}/);
   assert.match(read('frontend/src/features/dev-board/workshop/side-room.ts'), /export function useSideRoomOf\(box: RoomBox\): WorkshopSideRoom \{/);
   assert.match(read('public/css/app.css'), /html:root body:has\(> #ai-screen:not\(\.hidden\) > \.dev-ws\[data-ws-tab="all"\]\[data-ws-view="list"\]\[data-ws-list-compact\]\) \{\n\s+--dev-ws-side-list-w: clamp\(260px, calc\(\(var\(--platform-usable-w\) - var\(--ws-card-gap-start\) - var\(--ws-card-gap-end\)\) \* 0\.36\), 300px\) !important;/, 'its compact List is the Workshop\'s');
-  // The root is the Workshop's List, its view and split only while the page is up.
-  assert.match(index, /className="dev-ws"\s+data-ws-tab="all"[\s\S]*?data-ws-view=\{visible \? 'list' : undefined\}/);
+  // The root is the Workshop's List, its view and split only while the page
+  // is up; until mounted, as the document draws it (the boot step's List on
+  // a cold load: tests/ai-cold-entry-browser.test.js).
+  assert.match(index, /className="dev-ws"\s+data-ws-tab="all"[\s\S]*?data-ws-view=\{marks\.view \? 'list' : undefined\}[\s\S]*?data-ws-list-split=\{marks\.split \? '' : undefined\}/);
 });
 
 test('the twin of a List rule swaps the host and keeps the weight', () => {

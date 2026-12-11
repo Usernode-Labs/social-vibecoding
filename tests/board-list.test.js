@@ -527,7 +527,8 @@ test('the old Workshop is gone (9 Dec 2026): no Settings switch, no ?newWorkshop
   const ws = read(WORKSHOP);
   assert.doesNotMatch(ws, /<PageBack|data-board-yours|newWorkshop|WorkshopFront/, 'no way back, no Only your work box, no front page');
   assert.match(ws, /data-ws-new=\{tab === 'all' \? '' : undefined\}/);
-  assert.match(ws, /\{slug \? <PrivateRequestsDoor slug=\{slug\} onOpen=\{\(\) => openFrontPage\(PRIVATE_PAGE\)\} \/> : null\}/, 'Private requests\' row under the list');
+  // 11 Dec 2026: the Board's row; the List draws them as a section (tests/workshop-private-list.test.js).
+  assert.match(ws, /\{slug && !listView \? <PrivateRequestsDoor slug=\{slug\} onOpen=\{\(\) => openFrontPage\(PRIVATE_PAGE\)\} \/> : null\}/, 'Private requests\' row under the Board');
   assert.match(ws, /onAll=\{\(\) => \{ openCard\('done'\); openTab\('workshop'\); \}\}/, 'the hub\'s All in Workshop opens Done');
 });
 
@@ -568,7 +569,14 @@ test('the list is the Workshop\'s own view, the board one press away, and Yours 
 test('the new Workshop\'s sections: each rests as its name and its number, and opens in place (30 Nov 2026; the card form went 11 Dec 2026)', () => {
   const o = loadTsx('frontend/src/features/dev-board/list/open-cards.ts');
   assert.deepEqual({ ...o.DEFAULT_OPEN }, { needs: true, others: false, progress: false, done: false });
-  assert.deepEqual({ ...o.storedOpen('{"needs":false,"done":true,"x":1,"others":"yes"}') }, { needs: false, others: false, progress: false, done: true });
+  // 11 Dec 2026: In progress and Done are the tray now, and only a save made since it opens them:
+  // Done left open before the tray opens nothing (./list-tray.tsx starts shut for everyone).
+  assert.deepEqual({ ...o.storedOpen('{"needs":false,"done":true,"x":1,"others":"yes"}') }, { needs: false, others: false, progress: false, done: false });
+  assert.deepEqual({ ...o.storedOpen('{"needs":false,"progress":true,"done":true,"tray":1}') }, { needs: false, others: false, progress: true, done: true });
+  assert.deepEqual({ ...o.storedOpen('{"needs":true,"others":true,"done":true,"tray":"1"}') }, { needs: true, others: true, progress: false, done: false }, 'the mark is the number the store writes');
+  assert.deepEqual(JSON.parse(o.savedOpen({ needs: true, others: false, progress: false, done: true })), { needs: true, others: false, progress: false, done: true, tray: 1 });
+  assert.deepEqual({ ...o.storedOpen(o.savedOpen({ needs: false, others: true, progress: true, done: true })) }, { needs: false, others: true, progress: true, done: true }, 'what is saved now reads back as it was');
+  assert.match(read('frontend/src/features/dev-board/list/open-cards.ts'), /window\.localStorage\.setItem\(key, savedOpen\(open\)\)/, 'every save carries the mark');
   assert.deepEqual({ ...o.storedOpen('not json') }, { ...o.DEFAULT_OPEN });
   assert.equal(o.cardsAsked(''), null);
   assert.deepEqual({ ...o.cardsAsked('?cards=progress,done,nope') }, { needs: false, others: false, progress: true, done: true });
@@ -687,7 +695,8 @@ test('the old card form is gone (11 Dec 2026): no deck, faces, facts bar, label 
     assert.ok(!card.includes(gone), `list-card.tsx has no ${gone}`);
   }
   // What stays: the head's number, its name with one tag, its words for a screen reader, its line, and the fold.
-  assert.match(card, /<span className="board-card-top">\s*<span className="board-card-name">\s*<span className="truncate" aria-hidden="true">\{name\}<\/span>\s*\{!loading && badge \? <StateTag state=\{badge\.state\} className="board-card-badge" data-board-card-badge="">\{badge\.text\}<\/StateTag> : null\}\s*<\/span>\s*<span className="sr-only">\{spoken\}<\/span>\s*<span className="board-card-line" data-board-card-line="">\{line\}<\/span>/);
+  // (11 Dec 2026: and who it is for, where a section says so: Private requests' "admins only", ./private-card.tsx.)
+  assert.match(card, /<span className="board-card-top">\s*<span className="board-card-name">\s*<span className="truncate" aria-hidden="true">\{name\}<\/span>\s*\{!loading && badge \? <StateTag state=\{badge\.state\} className="board-card-badge" data-board-card-badge="">\{badge\.text\}<\/StateTag> : null\}\s*\{aside \? <span className="board-card-aside" data-board-card-aside="">\{aside\}<\/span> : null\}\s*<\/span>\s*<span className="sr-only">\{spoken\}<\/span>\s*<span className="board-card-line" data-board-card-line="">\{line\}<\/span>/);
   assert.doesNotMatch(card, /dc-status-spinner-arc|board-card-live/, 'no turning mark beside In progress (30 Nov 2026: it never stopped)');
   // The line still says what a section is made of, in the one set of rules' words (the page's checks read it).
   const shared = read('frontend/src/features/dev-board/list/task-cards.tsx');
