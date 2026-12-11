@@ -3619,6 +3619,10 @@
     "text": "Request",
     "description": "Accessible name of the sheet that holds a request's page. A noun: something a member asked to have built or fixed in the project."
   },
+  "topic.tile.openHub": {
+    "text": "Open {{project}}'s hub",
+    "description": "Spoken label of the project's tile at the head of a request or change thread; pressing it opens the project's hub. {{project}} is the project's name."
+  },
   "topic.request.bar.title": {
     "text": "Request #{{number}}",
     "description": "Title in the header of a request's page. {{number}} is the request's number. \"Request\" is a noun: something a member asked to have built or fixed."
