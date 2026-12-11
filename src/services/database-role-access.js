@@ -63,9 +63,9 @@ function provisionerUrl(server = 'primary', env = process.env) {
 }
 
 function readUrl(server = 'primary', env = process.env) {
-  return parseUrl(server === 'preview'
-    ? env.STAGING_DB_READ_URL || env.STAGING_DB_ADMIN_URL
-    : env.DATABASE_URL, server === 'preview' ? 'STAGING_DB_READ_URL' : 'DATABASE_URL');
+  if (server !== 'preview') return parseUrl(env.DATABASE_URL, 'DATABASE_URL');
+  const web = enabled(env) && env.PROCESS_ROLE === 'web';
+  return parseUrl(env.STAGING_DB_READ_URL || (!web && env.STAGING_DB_ADMIN_URL), 'STAGING_DB_READ_URL');
 }
 
 async function assertLogin(pool, kind, env = process.env) {

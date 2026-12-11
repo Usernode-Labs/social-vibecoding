@@ -564,6 +564,26 @@ test('database identities preserve runtime, migration and tenant-copy behavior',
       DATABASE_URL: at(PRIMARY, platform, roles.web, passwords.web) });
     const manager = require('../src/services/db-manager');
     assert.equal(await manager.previewDatabaseVerdict(manager.previewDatabaseLabels(targets[0], manager.PREVIEW_SERVER)), null);
+    const recovery = require('../src/services/staging-recovery');
+    const db = targets[0] + '_w';
+    const head = 'a'.repeat(40);
+    const session = { staging_url: 'https://example.test', staging_commit_sha: head, release_seq: 2,
+      wasm_twin: { db, framework: 2, release: 2, commit: head } };
+    assert.throws(() => access.readUrl('preview', { ...env, PROCESS_ROLE: 'web', STAGING_DB_READ_URL: '' }),
+      /STAGING_DB_READ_URL is required/);
+    assert.equal(await recovery.tablesPreviewStatus(session, head), 'missing');
+    dbs.add(db);
+    await use(PREVIEW, c => c.query(`CREATE DATABASE ${access.identifier(db)}`));
+    assert.equal(await recovery.tablesPreviewStatus(session, head), 'ready');
+    assert.equal(await recovery.tablesPreviewStatus(session, 'b'.repeat(40)), 'missing');
+    await use(PREVIEW, c => c.query(`DROP DATABASE ${access.identifier(db)}`));
+    assert.equal(await recovery.tablesPreviewStatus(session, head), 'missing');
+    process.env.STAGING_DB_READ_URL = at(PREVIEW, maintenance, roles.web, 'wrong-fixture-password');
+    try {
+      assert.equal(await recovery.tablesPreviewStatus(session, head), 'unavailable');
+    } finally {
+      process.env.STAGING_DB_READ_URL = env.STAGING_DB_READ_URL;
+    }
     await assert.rejects(manager.createDatabase(source + '_web_probe'), /unavailable on web/);
     await use(env.STAGING_DB_READ_URL, async c => {
       await c.query('SELECT datname FROM pg_database');
