@@ -83,6 +83,36 @@ function sh(cwd, snippet, { branch = 'dev/me' } = {}) {
 const remoteRefs = (ws) => git(ws, 'for-each-ref', '--format=%(refname)', 'refs/remotes/origin/')
   .split('\n').filter(Boolean).sort();
 
+test('the first React starter commit keeps source edits and leaves the prepared dependency link local', async (t) => {
+  const { starterFiles } = require('../src/framework2/starter');
+  const { prepare } = require('../src/framework2/react-toolchain');
+  const { dir, ws } = fixture(t);
+  git(ws, 'config', 'core.excludesFile', '/dev/null');
+  for (const { path: name, content } of starterFiles()) {
+    const dest = path.join(ws, name);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, content);
+  }
+  git(ws, 'add', '-A');
+  git(ws, 'commit', '-qm', 'Initialize project from starter');
+  const start = git(ws, 'rev-parse', 'HEAD');
+  const cache = path.join(dir, 'toolchain');
+  fs.mkdirSync(path.join(cache, 'node_modules'), { recursive: true });
+  fs.copyFileSync(path.join(ws, 'package-lock.json'), path.join(cache, 'package-lock.json'));
+  const previous = process.env.HOMEROOM_REACT_TOOLCHAIN;
+  t.after(() => {
+    if (previous === undefined) delete process.env.HOMEROOM_REACT_TOOLCHAIN;
+    else process.env.HOMEROOM_REACT_TOOLCHAIN = previous;
+  });
+  process.env.HOMEROOM_REACT_TOOLCHAIN = cache;
+  await prepare(ws);
+  assert.equal(fs.readlinkSync(path.join(ws, 'node_modules')), path.join(cache, 'node_modules'));
+  fs.appendFileSync(path.join(ws, 'src/routes/index.tsx'), '\n// First screen edit\n');
+  const result = sh(ws, `usernode_commit_leftovers '${start}' 'First version'`);
+  assert.equal(result.code, 0, result.out);
+  assert.equal(git(ws, 'diff', '--name-only', start, 'HEAD'), 'src/routes/index.tsx');
+});
+
 test('the checkout knows main and its own branch, never another member\'s (#34)', (t) => {
   const { ws } = fixture(t);
   assert.ok(remoteRefs(ws).includes('refs/remotes/origin/dev/other'), 'a full clone sees every branch');

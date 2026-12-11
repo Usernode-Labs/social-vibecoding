@@ -163,9 +163,16 @@ test('the exclude block really keeps agent output out of `git add -A`, and runs 
   const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' });
   try {
     git('init', '-q');
+    git('config', 'core.excludesFile', '/dev/null');
+    // A checkout from the old starter and worker ignored directories only.
+    fs.writeFileSync(path.join(dir, '.gitignore'), 'node_modules/\n');
+    git('add', '.gitignore');
+    git('-c', 'user.name=Test', '-c', 'user.email=test@example.org', 'commit', '-qm', 'Old starter');
+    fs.appendFileSync(path.join(dir, '.git', 'info', 'exclude'), '\nnode_modules/\n');
     fs.mkdirSync(path.join(dir, '.playwright-mcp'));
     fs.writeFileSync(path.join(dir, '.playwright-mcp', 'page.png'), 'x');
     fs.mkdirSync(path.join(dir, 'test-results'));
+    fs.symlinkSync('test-results', path.join(dir, 'node_modules'), 'dir');
     fs.writeFileSync(path.join(dir, 'test-results', 'r.json'), '{}');
     fs.writeFileSync(path.join(dir, 'app.js'), '1');
     const script = path.join(dir, '.exclude.sh');

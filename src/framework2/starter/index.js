@@ -6,7 +6,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const FILES_DIR = path.join(__dirname, 'files');
-const GITIGNORE = 'node_modules/\n.homeroom/\n.tanstack/\nsrc/routeTree.gen.ts\nsrc/tables.gen.d.ts\n';
+// The worker links node_modules to its prepared toolchain. A trailing slash
+// would ignore a local npm installation but let Git stage the worker's link.
+const GITIGNORE = 'node_modules\n.homeroom/\n.tanstack/\nsrc/routeTree.gen.ts\nsrc/tables.gen.d.ts\n';
 
 function walk(dir, prefix = '') {
   const out = [];

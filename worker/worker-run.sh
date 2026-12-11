@@ -274,10 +274,10 @@ fi
 # each checkout's LOCAL exclude file (never committed, never pushed) gets
 # them on every bootstrap: the Playwright MCP's default output directory,
 # the Playwright test runner's result and report directories, and installed
-# dependencies (three apps had committed node_modules). Only untracked
+# dependencies (a directory or the React worker's symlink). Only untracked
 # files are affected; a repository that already tracks one keeps tracking
 # it.
-for USERNODE_EXCLUDE in '.playwright-mcp/' 'test-results/' 'playwright-report/' 'node_modules/'; do
+for USERNODE_EXCLUDE in '.playwright-mcp/' 'test-results/' 'playwright-report/' 'node_modules'; do
   if ! grep -qxF "$USERNODE_EXCLUDE" .git/info/exclude 2>/dev/null; then
     { mkdir -p .git/info && printf '%s\n' "$USERNODE_EXCLUDE" >> .git/info/exclude; } \
       || echo "__USERNODE_WARN__ could not add $USERNODE_EXCLUDE to .git/info/exclude"
