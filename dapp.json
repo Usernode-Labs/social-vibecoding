@@ -821,7 +821,7 @@
       "name": "Accessibility settings ship text size and contrast controls (#3969)",
       "path": "/?demo=1#settings/accessibility",
       "expectText": "High contrast",
-      "expectSelector": "#settings-accessibility-section #settings-text-size-track input[type=\"range\"][max=\"4\"]"
+      "expectSelector": "#settings-accessibility-section #settings-text-size-track input[type=\"range\"][max=\"8\"]"
     },
     {
       "name": "Guest back arrow returns to the app directory (#1028)",
@@ -923,7 +923,7 @@
       "name": "Friends: a person who asked you gets Accept and Decline under their name, beside Message (#2386)",
       "path": "/?demo=1#profile/lin",
       "expectText": "Decline",
-      "expectSelector": "#profile-screen:not(.hidden) #public-profile-card:has([data-message-person=\"lin\"]) #public-profile-friend [data-friend-state=\"incoming\"] button[data-friend-action=\"accept\"] + button[data-friend-action=\"decline\"]"
+      "expectSelector": "#profile-screen:not(.hidden) #public-profile-card:has(> .profile-banner-band[data-profile-banner=\"sky\"]):has([data-message-person=\"lin\"]) #public-profile-friend [data-friend-state=\"incoming\"] button[data-friend-action=\"accept\"] + button[data-friend-action=\"decline\"]"
     },
     {
       "name": "Me: Friends is a row, and its card leads with a username search, then requests to answer, then your friends (#2386, #3048, UI overhaul)",
@@ -946,7 +946,7 @@
     {
       "name": "Edit profile keeps social accounts proof-backed and sends management to Linked accounts (#982, #1939)",
       "path": "/?shot=profile-edit#profile",
-      "expectSelector": "#profile-edit-sheet #profile-edit-github:not(:has(input)) + #profile-edit-x:not(:has(input)) + a[href='#settings/linked-accounts']",
+      "expectSelector": "#profile-edit-sheet:has(#profile-edit-banner button[aria-pressed] > [data-profile-banner='sea']) #profile-edit-github:not(:has(input)) + #profile-edit-x:not(:has(input)) + a[href='#settings/linked-accounts']",
       "expectText": "Connect or change social accounts"
     },
     {

@@ -1,6 +1,7 @@
 /**
  * Settings → Accessibility: text size and high contrast (#3969), reduce
- * motion (#6510), and whether project cards play their animated previews.
+ * motion and the easier-to-read font (#6510), and whether project cards
+ * play their animated previews.
  *
  * A page of one part, right after Appearance in Preferences, so the two
  * reading controls are visible without opening Appearance first. It follows
@@ -18,8 +19,8 @@
  *  - The initial render carries no selection: `size` starts null and the
  *    switch starts off, which is exactly the markup the prerender ships.
  *    Reading storage during render would mismatch the prerendered document.
- *  - Text size is a slider of five stops (#6510), a native range input in
- *    the accent, as the photo crop's zoom is. No new colours.
+ *  - Text size is a slider of nine stops, 100% to 200% (#6510), a native
+ *    range input in the accent, as the photo crop's zoom is. No new colours.
  *  - The page opens on a Preview (#6510): a sample row drawn with the
  *    shell's own row and tag, so the attributes the head module writes on
  *    <html> restyle it with everything else. It sets nothing.
@@ -37,10 +38,15 @@ import { useMessages } from '../../../lib/i18n/react';
 import { useIsomorphicLayoutEffect, useWindowEvent } from '../../../lib/legacy-dom';
 import { onReducedMotionChange, reducedMotion } from '../../../lib/reduced-motion';
 
-// The slider's five stops, smallest first, and what each stores: Normal
+// The slider's nine stops, smallest first, and what each stores: Normal
 // removes the key; the others store their name. `large` and `larger` are the
-// two presets of #3969, so a size picked before the slider still applies.
-const TEXT_SIZES = ['normal', 'large', 'larger', 'xlarge', 'xxlarge'] as const;
+// two presets of #3969 and `xlarge` and `xxlarge` the first slider's, so a
+// size picked before still applies. The four past them go on to twice the
+// normal size, which WCAG 1.4.4 asks text to reach.
+const TEXT_SIZES = [
+  'normal', 'large', 'larger', 'xlarge', 'xxlarge',
+  'x162', 'x175', 'x187', 'x200',
+] as const;
 type TextSize = (typeof TEXT_SIZES)[number];
 
 // What each stop makes the root font, as app.css sets it; shown rounded.
@@ -50,10 +56,14 @@ const SIZE_PERCENT: Record<TextSize, number> = {
   larger: 125,
   xlarge: 137.5,
   xxlarge: 150,
+  x162: 162.5,
+  x175: 175,
+  x187: 187.5,
+  x200: 200,
 };
 
 /**
- * The text size slider (#6510): five stops from 100% to 150%, in place of
+ * The text size slider (#6510): nine stops from 100% to 200%, in place of
  * the Normal / Large / Larger segments. A native range input, so the arrow
  * keys, Home and End move it, and a screen reader hears its name and the
  * size as a percentage (`aria-valuetext`).
@@ -107,9 +117,11 @@ function TextSizeControl() {
   const value = t('settings:accessibility.textSize.percent', { percent });
 
   // `ui-card ui-pad` (looks v2): one padded card under a look, nothing in
-  // the standard one.
+  // the standard one. The row wraps and the slider keeps 10rem (or the whole
+  // line, when the pane is narrower than that): at the largest sizes the pane
+  // is narrow and the letters wide, and the slider had no width left.
   return (
-    <div id="settings-text-size-track" className="ui-card ui-pad flex items-center gap-3">
+    <div id="settings-text-size-track" className="ui-card ui-pad flex flex-wrap items-center gap-3">
       <span aria-hidden="true" className="shrink-0 text-xs font-semibold text-zinc-500 dark:text-zinc-400">
         {t('settings:accessibility.textSize.sample')}
       </span>
@@ -123,7 +135,7 @@ function TextSizeControl() {
         data-text-size-slider=""
         aria-label={t('settings:accessibility.textSize.controlName')}
         aria-valuetext={value}
-        className="flex-1 min-w-0 h-11 accent-violet-600"
+        className="flex-1 min-w-[min(100%,10rem)] h-11 accent-violet-600"
         onChange={(e) => setDragAt(Number(e.currentTarget.value))}
       />
       <span aria-hidden="true" className="shrink-0 text-xl font-semibold text-zinc-500 dark:text-zinc-400">
@@ -153,7 +165,7 @@ function TextSizeControl() {
  * read in an effect and re-read on Display.onChange, on every entry into
  * this section, and when the device's own reduce motion changes.
  */
-type PreviewState = { percent: number; contrast: boolean; still: boolean };
+type PreviewState = { percent: number; contrast: boolean; still: boolean; easyFont: boolean };
 
 function PreviewCard() {
   const t = useMessages('settings');
@@ -165,6 +177,7 @@ function PreviewCard() {
       percent: Math.round(SIZE_PERCENT[TEXT_SIZES.includes(size as TextSize) ? (size as TextSize) : 'normal']),
       contrast: !!window.Display?.getContrast?.(),
       still: reducedMotion(),
+      easyFont: !!window.Display?.getReadingFont?.(),
     });
   }, []);
 
@@ -204,7 +217,9 @@ function PreviewCard() {
               t(state.still
                 ? 'settings:accessibility.preview.summary.motionReduced'
                 : 'settings:accessibility.preview.summary.motionPlays'),
-            ].join(' ')
+              // Said only when it is on: off is how Homeroom always looked.
+              state.easyFont ? t('settings:accessibility.preview.summary.fontEasy') : '',
+            ].filter(Boolean).join(' ')
           : null}
       </p>
     </div>
@@ -309,6 +324,54 @@ function ReduceMotionRow() {
 }
 
 /**
+ * Easier-to-read font (#6510): the same switch row, through the same head
+ * module. On, it writes data-reading-font="easy" on <html>, and one block of
+ * app.css ("THE EASIER-TO-READ FONT") draws the shell's words in Atkinson
+ * Hyperlegible Next (public/fonts/atkinson-hyperlegible-next/, fetched only
+ * then) with a little more room between letters and words. Kept on this
+ * device, as text size is.
+ */
+function ReadingFontRow() {
+  const t = useMessages('settings');
+  const [on, setOn] = useState(false);
+
+  const sync = useCallback(() => setOn(!!window.Display?.getReadingFont?.()), []);
+
+  useIsomorphicLayoutEffect(() => {
+    sync();
+    window.Display?.onChange?.(sync);
+  }, [sync]);
+
+  useWindowEvent('usernode:settings-section', sync);
+
+  return (
+    <div className="mt-6 pt-6 border-t border-zinc-200 dark:border-zinc-800">
+      {/* The same neutral wrapper as High contrast (looks v2): one card's switch row under a look. */}
+      <div className="ui-card ui-swrow">
+      <label className="flex items-center gap-2 cursor-pointer select-none">
+        <Switch
+          id="settings-reading-font"
+          aria-describedby="settings-reading-font-note"
+          checked={on}
+          onChange={(e) => {
+            const next = e.currentTarget.checked;
+            window.Display?.setReadingFont?.(next);
+            setOn(next);
+          }}
+        />
+        <span className="text-sm text-zinc-800 dark:text-zinc-200">
+          {t('settings:accessibility.readingFont.label')}
+        </span>
+      </label>
+      <p id="settings-reading-font-note" className="text-xs text-zinc-500 dark:text-zinc-500 mt-2 leading-relaxed">
+        {t('settings:accessibility.readingFont.description')}
+      </p>
+      </div>
+    </div>
+  );
+}
+
+/**
  * "Play previews": a project card's short, silent loop plays when you point
  * at the card (../../../lib/card-previews.ts). On by default, kept on this
  * device, and
@@ -370,6 +433,7 @@ export function AccessibilitySection() {
           <TextSizeControl />
         </div>
         <HighContrastRow />
+        <ReadingFontRow />
         <ReduceMotionRow />
         <CardPreviewsRow />
       </div>

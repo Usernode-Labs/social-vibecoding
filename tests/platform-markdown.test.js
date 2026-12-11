@@ -204,3 +204,49 @@ test('phone review #29: a fence written at the end of a line of words still open
   // Windows line ends keep theirs.
   assert.equal(fences('Below: ```js\r\nx\r\n```'), 'Below:\r\n```js\r\nx\r\n```');
 });
+
+test('phone audit #7164: a long bare address is shown cut in the middle, the link and its tooltip whole', () => {
+  const { PlatformMarkdown } = loadMarkdown();
+  const long = 'https://github.com/Usernode-Labs/social-vibecoding/pull/7251/files/0d2ab3004e2d56984a883818738?diff=split&w=1#diff-9f3c';
+  const html = PlatformMarkdown.render(`See ${long} for it`, { cache: false });
+  const anchor = /<a\b[^>]*>([^<]*)<\/a>/.exec(html);
+  assert.ok(anchor, html);
+  assert.match(anchor[0], /class="dc-link-short"/);
+  assert.match(anchor[0], /target="_blank"/);
+  assert.match(anchor[0], /rel="noopener noreferrer"/);
+  const amp = (text) => text.replace(/&/g, '&amp;');
+  assert.ok(anchor[0].includes(`href="${long}"`), 'the link is the whole address');
+  assert.ok(anchor[0].includes(`title="${amp(long)}"`), 'and so is its tooltip');
+  const shown = anchor[1].replace(/&amp;/g, '&');
+  assert.equal(shown, `${long.slice(0, 45)}\u2026${long.slice(-14)}`);
+  assert.equal(shown.length, 60);
+
+  // The site's whole name is kept even when it is longer than the start.
+  const host = `https://${'a-very-long-subdomain.'.repeat(2)}example.com`;
+  const hosted = PlatformMarkdown.shortBareLink(`${host}/a/path/that/goes/on/and/on/for/a/while/index.html`,
+    [{ type: 'text', text: `${host}/a/path/that/goes/on/and/on/for/a/while/index.html` }]);
+  assert.ok(hosted.shown.startsWith(`${host}/`), hosted.shown);
+  assert.ok(hosted.shown.endsWith('ile/index.html'));
+
+  // Left as written: a short address, and a link with words of its own.
+  const short = PlatformMarkdown.render('See https://example.com/a/b for it', { cache: false });
+  assert.match(short, /<a href="https:\/\/example\.com\/a\/b" target="_blank" rel="noopener noreferrer">https:\/\/example\.com\/a\/b<\/a>/);
+  const worded = PlatformMarkdown.render(`[the files](${long})`, { cache: false });
+  assert.match(worded, />the files<\/a>/);
+  assert.doesNotMatch(worded, /dc-link-short|title=/);
+
+  // What is left of a long address, and any link in rendered words, breaks anywhere.
+  assert.match(CSS, /:is\(\.dc-p, \.dc-ol, \.dc-ul, \.dc-blockquote\) a, a\.dc-link-short \{ overflow-wrap: anywhere; \}/);
+});
+
+test('phone audit #7164: the chips under a notice are pressed at 44px, and ten labels are 12px on a phone', () => {
+  const at = CSS.indexOf('PHONE AUDIT (request 7164, leftovers)');
+  assert.ok(at > 0);
+  const block = CSS.slice(at);
+  const labels = /@media \(max-width: 767\.98px\) \{\s*html:root :is\(([^)]*)\) \{ font-size: 0\.75rem; \}/.exec(block);
+  assert.ok(labels, 'the labels are raised under 768px only, in rem');
+  assert.deepEqual(labels[1].split(', '), ['.gc-msg-time', '.gc-msg-edited', '.gc-edit-notice', '.gc-quoted-author',
+    '.gc-spec-card-attribution', '.gc-spec-card-view', '.gc-spec-panel-subtitle', '.dc-attach-size',
+    '.dev-ledger-unit-where', '.dev-ledger-explain-source']);
+  assert.match(CSS, /html:root :is\(\.messages-reactions, \.gc-reactions\) button::after \{[^}]*height: 44px;/);
+});

@@ -118,6 +118,33 @@ test('it says how many points behind the next place you are, and nothing when fi
     'first: no line and no empty element');
 });
 
+test('it says how many places you moved beside the place, and nothing when you did not (#6964)', () => {
+  const { standingView } = loadTsx(STANDING);
+  const view = (extra) => standingView({ status: 'ready', ranking: { ...RANKING, ...extra }, pending: 50 });
+  assert.deepEqual(view({ rank_change: 3 }).moved, {
+    up: true, text: 'Up 3 places', spoken: 'Up 3 places since the standings were last recorded',
+  });
+  assert.deepEqual(view({ rank_change: -2 }).moved, {
+    up: false, text: 'Down 2 places', spoken: 'Down 2 places since the standings were last recorded',
+  });
+  assert.equal(view({ rank_change: 1 }).moved.text, 'Up 1 place');
+  assert.equal(view({ rank_change: -1 }).moved.text, 'Down 1 place');
+  for (const [why, extra] of [
+    ['no earlier point: the read leaves the number out', {}],
+    ['where you were: a zero says nothing', { rank_change: 0 }],
+    ['not a whole number of places', { rank_change: 'x' }],
+    ['no place of your own yet', { rank: null, total_points: 0, rank_change: 3 }],
+  ]) assert.equal(view(extra).moved, null, why);
+
+  const up = renderCard({ status: 'ready', ranking: { ...RANKING, rank_change: 3 } });
+  assert.match(up, /of 12 ranked<span id="lb-your-standing-moved"[^>]*><span aria-hidden="true">\u2191 Up 3 places<\/span><span class="sr-only">Up 3 places since the standings were last recorded<\/span><\/span><\/p>/,
+    'beside the place: an arrow and the words for the eye, one phrase for a screen reader');
+  assert.match(renderCard({ status: 'ready', ranking: { ...RANKING, rank_change: -2 } }),
+    /<span aria-hidden="true">\u2193 Down 2 places<\/span>/);
+  assert.doesNotMatch(renderCard({ status: 'ready', ranking: { ...RANKING, rank_change: 0 } }),
+    /lb-your-standing-moved|\u2191|\u2193/, 'unchanged: no element at all');
+});
+
 test('challenge points the standings have not caught up with keep the card (#3187)', () => {
   const { standingView } = loadTsx(STANDING);
   const empty = { ...RANKING, rank: null, total_points: 0 };

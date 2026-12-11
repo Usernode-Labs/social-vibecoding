@@ -2,20 +2,21 @@
  * An admin's invite link to Homeroom itself: `/welcome/<code>`
  * (src/routes/access-links.js, src/services/access-links.js).
  *
- * An admin makes one per person in Admin › Activation codes. Opened signed
+ * An admin makes one in Admin › Activation codes, for one person or for a
+ * group (it lets in as many accounts as its uses). Opened signed
  * out, it is the landing with the sign-up sheet already up, titled as an
  * invitation and saying that the link skips the waitlist (./landing.tsx).
  * The page left the code in an HttpOnly cookie, so the account the sheet
  * makes or signs in to is let in by the server; nothing here carries it.
  *
- * A link that was used already, or never existed, opens the same sheet
+ * A link that was used up, has ended, or never existed opens the same sheet
  * saying so: the person it let in can still sign in from it, and anybody
  * else learns to ask for a new one before they make an account that waits.
  */
 
 import { useEffect, useState } from 'react';
 
-export type AccessLinkPreview = { live: boolean; reason: 'used' | 'unknown' | null };
+export type AccessLinkPreview = { live: boolean; reason: 'used' | 'ended' | 'unknown' | null };
 
 /** The code of a `/welcome/<code>` path, or null. Same shape as the server's. */
 export function accessCodeFrom(pathname: string): string | null {

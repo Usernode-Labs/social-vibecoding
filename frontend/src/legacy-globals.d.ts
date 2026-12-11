@@ -319,7 +319,7 @@ declare global {
      *  text size, high contrast and reduce motion (#6510), as data-*
      *  attributes on <html>. */
     Display?: {
-      getTextSize(): 'normal' | 'large' | 'larger' | 'xlarge' | 'xxlarge';
+      getTextSize(): 'normal' | 'large' | 'larger' | 'xlarge' | 'xxlarge' | 'x162' | 'x175' | 'x187' | 'x200';
       setTextSize(size: string): void;
       getContrast(): boolean;
       setContrast(on: boolean): void;
@@ -328,6 +328,9 @@ declare global {
       setMotion(reduce: boolean): void;
       /** The setting or the device's prefers-reduced-motion. */
       reducedMotion(): boolean;
+      /** The easier-to-read font (#6510), data-reading-font="easy". */
+      getReadingFont(): boolean;
+      setReadingFont(on: boolean): void;
       apply(): void;
       onChange(fn: () => void): void;
     };

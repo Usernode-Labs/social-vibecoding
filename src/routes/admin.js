@@ -485,7 +485,12 @@ function adminRoutes(config) {
                 managed.disabled_at AS openrouter_disabled_at,
                 managed.deleted_at AS openrouter_deleted_at,
                 (u.id = $1) AS is_self,
-                ac.code as activation_code,
+                -- The invite link that let this account in: one link can
+                -- let several in now (services/access-links.js).
+                (SELECT ac.code FROM activation_code_uses acu
+                   JOIN activation_codes ac ON ac.id = acu.code_id
+                  WHERE acu.user_id = u.id
+                  ORDER BY acu.used_at LIMIT 1) as activation_code,
                 COALESCE(lu.total_cost_cents, 0) as cost_today_cents,
                 -- #1788: week-to-date platform-key spend, over the same
                 -- Monday-00:00-UTC week the weekly cap is enforced on. A
@@ -498,7 +503,6 @@ function adminRoutes(config) {
                 COALESCE(ac2.n, 0) AS apps_created
          FROM users u
          LEFT JOIN credentials.managed_openrouter_keys managed ON managed.user_id = u.id
-         LEFT JOIN activation_codes ac ON ac.used_by = u.id
          LEFT JOIN llm_usage lu ON lu.user_id = u.id AND lu.date = CURRENT_DATE
          LEFT JOIN (
            SELECT created_by, COUNT(*) FILTER (WHERE status <> 'error') AS n
@@ -1170,16 +1174,22 @@ function adminRoutes(config) {
   // ── Activation Codes ───────────────────────────────────────
   //
   // Each code is also an invite link to Homeroom (/welcome/<code>,
-  // services/access-links.js): one per person, and the account signed up
-  // from it skips the waitlist. `note` is who it is for, the admin's own
-  // words, shown only here.
+  // services/access-links.js): the accounts signed up from it skip the
+  // waitlist, as many as its `max_uses` (1 unless the admin asks for more),
+  // until its `ends_at` or until an admin turns it off. `note` is who it is
+  // for, the admin's own words, shown only here.
 
   router.get('/api/admin/codes', async (req, res) => {
     try {
       const { rows } = await pool.query(
         `SELECT ac.id, ac.code, ac.created_at, ac.used_at, ac.note,
+                ac.uses, ac.max_uses, ac.ends_at, ac.turned_off_at,
                 u.username as used_by_username,
-                maker.username as created_by_username
+                maker.username as created_by_username,
+                COALESCE((SELECT json_agg(who.username ORDER BY acu.used_at)
+                            FROM activation_code_uses acu
+                            JOIN users who ON who.id = acu.user_id
+                           WHERE acu.code_id = ac.id), '[]'::json) AS used_by_usernames
          FROM activation_codes ac
          LEFT JOIN users u ON u.id = ac.used_by
          LEFT JOIN users maker ON maker.id = ac.created_by
@@ -1193,15 +1203,21 @@ function adminRoutes(config) {
   });
 
   router.post('/api/admin/codes', requireAdminWrite, async (req, res) => {
+    const maxUses = accessLinks.cleanMaxUses(req.body?.maxUses);
+    if (maxUses === null) {
+      return res.status(400).json({ error: `Uses must be a whole number from 1 to ${accessLinks.MAX_USES_LIMIT}` });
+    }
+    const endsAt = accessLinks.cleanEndsAt(req.body?.endsAt);
+    if (endsAt === null) return res.status(400).json({ error: 'The end must be a time in the future' });
     try {
       const code = crypto.randomBytes(6).toString('hex');
       const note = accessLinks.cleanNote(req.body?.note);
       const { rows } = await pool.query(
-        `INSERT INTO activation_codes (code, note, created_by) VALUES ($1, $2, $3)
-         RETURNING id, code, created_at, note`,
-        [code, note, req.user.id]
+        `INSERT INTO activation_codes (code, note, created_by, max_uses, ends_at) VALUES ($1, $2, $3, $4, $5)
+         RETURNING id, code, created_at, note, uses, max_uses, ends_at`,
+        [code, note, req.user.id, maxUses, endsAt ?? null]
       );
-      log.info('admin', 'Activation code created', { id: rows[0].id, by: req.user.username });
+      log.info('admin', 'Activation code created', { id: rows[0].id, maxUses, endsAt: endsAt ?? null, by: req.user.username });
       res.json(rows[0]);
     } catch (err) {
       log.error('admin', 'Create code failed', { message: err.message });
@@ -1209,10 +1225,33 @@ function adminRoutes(config) {
     }
   });
 
+  // Turn a link off: it lets nobody else in, and keeps its row, so the
+  // accounts it let in stay traceable. There is no turning it back on; a
+  // new link is one click.
+  router.post('/api/admin/codes/:id/turn-off', requireAdminWrite, async (req, res) => {
+    const codeId = parseInt(req.params.id);
+    try {
+      const result = await pool.query(
+        'UPDATE activation_codes SET turned_off_at = NOW() WHERE id = $1 AND turned_off_at IS NULL',
+        [codeId]
+      );
+      if (result.rowCount === 0) return res.status(400).json({ error: 'Code not found or already off' });
+      log.info('admin', 'Activation code turned off', { id: codeId, by: req.user.username });
+      res.json({ ok: true });
+    } catch (err) {
+      log.error('admin', 'Turn code off failed', { message: err.message });
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
   router.delete('/api/admin/codes/:id', requireAdminWrite, async (req, res) => {
     const codeId = parseInt(req.params.id);
     try {
-      const result = await pool.query('DELETE FROM activation_codes WHERE id = $1 AND used_by IS NULL', [codeId]);
+      // Only a link that let nobody in: one that did keeps its row.
+      const result = await pool.query(
+        'DELETE FROM activation_codes WHERE id = $1 AND uses = 0 AND used_by IS NULL AND used_at IS NULL',
+        [codeId]
+      );
       if (result.rowCount === 0) {
         return res.status(400).json({ error: 'Code not found or already used' });
       }
