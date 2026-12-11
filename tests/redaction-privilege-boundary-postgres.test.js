@@ -21,6 +21,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { Client } = require('pg');
+const { DB_RETRY_ATTEMPTS, DB_RETRY_BACKOFF_MS, isConnectionError } = require('../src/services/db-retry');
 
 const BASE = process.env.TEST_DATABASE_URL || process.env.DATABASE_URL
   || 'postgres://postgres:postgres@127.0.0.1:5432/postgres';
@@ -204,25 +205,47 @@ function harness(t) {
   return dbManager;
 }
 
-// The postgres tests run in parallel against one server, and a file that
-// boots the workflow runtime can arm the orphan staging-database sweep
-// (tests/lib/test-net.js turns it off for every test process; a file that
-// loads without that preload can still sweep). Should a sweep drop this
-// copy between its CREATE DATABASE and pg_restore's first connection,
-// pg_restore says so — `database "…" does not exist … It seems to have just
-// been dropped or renamed`, SQLSTATE 3D000. Only that is retried, once:
-// cloneDatabaseDirect starts with dropOldTarget, so a second attempt starts
-// from nothing and cannot build on a half-written copy.
+// A clone can be turned away for a reason that says nothing about the copy:
+//
+//   - The postgres tests run in parallel against one server, and a file that
+//     boots the workflow runtime can arm the orphan staging-database sweep
+//     (tests/lib/test-net.js turns it off for every test process; a file that
+//     loads without that preload can still sweep). Should a sweep drop this
+//     copy between its CREATE DATABASE and pg_restore's first connection,
+//     pg_restore says so — `database "…" does not exist … It seems to have
+//     just been dropped or renamed`, SQLSTATE 3D000.
+//
+//   - The suites share one server, so another suite's burst can fill the
+//     non-superuser connection slots. pg_restore deliberately connects as the
+//     copy's own owner, not the administrator, so it cannot use the slots
+//     Postgres keeps for superusers: it is turned away with SQLSTATE 53300,
+//     "remaining connection slots are reserved for roles with the SUPERUSER
+//     attribute". Running the restore as an administrator would hide exactly
+//     the boundary this file proves, so the copy waits and is tried again.
+//
+// Both are retried a bounded number of times with the short backoff
+// db-retry.js already uses. A copy that fails for any other reason, or
+// outlasts the retries, is thrown unchanged. A retry is safe:
+// cloneDatabaseDirect and the template paths start with dropOldTarget, so an
+// attempt starts from nothing and cannot build on a half-written copy, and
+// the tests' wipe() removes every database and role carrying the token.
 const DROPPED_UNDER_US = /does not exist[\s\S]*just been dropped/;
 
-async function cloneRetryingIfDropped(dbManager, sourceDb, targetDb) {
+const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+async function cloneRetryingOnRefusal(dbManager, sourceDb, targetDb, opts) {
   for (let attempt = 1; ; attempt += 1) {
     try {
-      return await dbManager.cloneDatabase(sourceDb, targetDb);
+      return await dbManager.cloneDatabase(sourceDb, targetDb, opts);
     } catch (err) {
       const dropped = (err && err.code === '3D000') || DROPPED_UNDER_US.test(String(err && err.message));
-      if (!dropped || attempt >= 2) throw err;
-      process.stderr.write(`clone-retry: ${targetDb} was dropped while it was being filled; retrying once\n`);
+      const refused = isConnectionError(err);
+      if ((!dropped && !refused) || attempt >= DB_RETRY_ATTEMPTS) throw err;
+      const reason = dropped
+        ? 'was dropped while it was being filled'
+        : 'was refused for the server\'s connection limit';
+      process.stderr.write(`clone-retry: ${targetDb} ${reason}; trying again (${attempt + 1}/${DB_RETRY_ATTEMPTS})\n`);
+      await sleep(DB_RETRY_BACKOFF_MS[attempt - 1]);
     }
   }
 }
@@ -283,7 +306,7 @@ test('app code on private tables runs without the admin role, on every clone pat
   await src.end();
 
   // Path 1 — direct copy (cloneDatabaseDirect, redaction over owner psql).
-  await dbManager.cloneDatabase(source, direct);
+  await cloneRetryingOnRefusal(dbManager, source, direct);
   let clone = await connect(at(BASE, direct));
   await assertRedacted(clone, direct);
   await clone.end();
@@ -295,7 +318,7 @@ test('app code on private tables runs without the admin role, on every clone pat
 
   // Path 2 + 3 — template build (buildRedactedCopy) then template copy
   // (cloneFromTemplate). One call does both.
-  const res = await dbManager.cloneDatabase(source, viaTmpl, { viaTemplate: true });
+  const res = await cloneRetryingOnRefusal(dbManager, source, viaTmpl, { viaTemplate: true });
   assert.equal(res.via, 'template');
   // The template copy's redaction ran as viaTmpl's owner.
   clone = await connect(at(BASE, viaTmpl));
@@ -549,7 +572,7 @@ test('a trusted extension is restored as the copy\'s own owner, comment and all'
   const src = await connect(at(BASE, source));
   await src.query('CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public');
   await src.end();
-  await cloneRetryingIfDropped(dbManager, source, target);
+  await cloneRetryingOnRefusal(dbManager, source, target);
   // pg_extension is per database; read it inside the copy.
   const clone = await connect(at(BASE, target));
   const there = (await clone.query(
@@ -600,8 +623,8 @@ test('an extension only a superuser can create is made by the administrator, on 
   await src.query('TRUNCATE public.redaction_probe');
   await src.end();
 
-  await dbManager.cloneDatabase(source, direct);
-  const res = await dbManager.cloneDatabase(source, viaTmpl, { viaTemplate: true });
+  await cloneRetryingOnRefusal(dbManager, source, direct);
+  const res = await cloneRetryingOnRefusal(dbManager, source, viaTmpl, { viaTemplate: true });
   assert.equal(res.via, 'template', 'the template path made the second copy');
   for (const db of [direct, viaTmpl]) {
     const clone = await connect(at(BASE, db));
