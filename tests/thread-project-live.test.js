@@ -42,7 +42,10 @@ const VIEW_METHODS = [
 // app-view.js's own refreshDevData, for the tests that need its topic-page
 // branch; page() stubs it with a recorder otherwise.
 const REFRESH_DEV_DATA = method(APP_VIEW, 'refreshDevData');
-const APP_METHODS = ['_liveRefresh', '_flushLiveRefresh'];
+const APP_METHODS = [
+  '_liveRefresh', '_flushLiveRefresh', '_threadProjectRecord', '_threadPageIsOthers', '_appNewsForThread', 'handleAppUpdate',
+  '_onAppFace', '_appIconIdOf',
+];
 
 const ALPHA = { id: 1, slug: 'alpha', name: 'Alpha' };
 const BETA = { id: 2, slug: 'beta', name: 'Beta' };
@@ -55,8 +58,11 @@ const BETA = { id: 2, slug: 'beta', name: 'Beta' };
 function page({ holds = BETA, openedIn = ALPHA, topic = { kind: 'issue', id: 7 }, readOnly = false, realDevData = false, rows = {} } = {}) {
   const calls = { resync: [], head: 0, told: [], devData: [], events: [], rowRefresh: 0, topicLive: [], fetched: [] };
   const timers = [];
+  // Each page has its own copies of the records, which app news patches.
+  const opened = openedIn && { ...openedIn };
+  const held = holds === openedIn ? opened : holds && { ...holds };
   const AppView = {
-    appData: openedIn,
+    appData: opened,
     readOnly,
     _devTopic: null,
     _devTopicInPanel: true,
@@ -82,13 +88,14 @@ function page({ holds = BETA, openedIn = ALPHA, topic = { kind: 'issue', id: 7 }
     LIVE_REFRESH_MS: 0, _liveBurst: null,
     _refreshHomeLive() {},
     _announceRefreshIntent() {},
+    _applyAppFaceUpdate() {},
   };
   const window = {
     UsernodeReact: { liveReads: { resync: (scope, p) => calls.resync.push(p) } },
     dispatchEvent: (e) => calls.events.push(e.detail),
   };
   const sandbox = {
-    AppView, App, window, document: { querySelector: () => null },
+    AppView, App, window, document: { querySelector: () => null, getElementById: () => null },
     CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init && init.detail; } },
     setTimeout: (fn) => { timers.push(fn); return timers.length; },
     Promise,
@@ -110,7 +117,7 @@ function page({ holds = BETA, openedIn = ALPHA, topic = { kind: 'issue', id: 7 }
   AppView._devTopic = topic;
   // …and AppView then holds `holds` (another project's page, or stage 4's
   // All workshop threads, which loads none).
-  AppView.appData = holds;
+  AppView.appData = held;
   App.currentApp = holds ? holds.slug : null;
   const flush = () => { while (timers.length) timers.shift()(); };
   return { AppView, App, calls, flush };
@@ -133,6 +140,7 @@ test('the open thread answers its own project while AppView holds another', () =
   assert.equal(own.name, 'Alpha');
   assert.equal(own.readOnly, true, 'as it was when it opened');
   assert.equal(own.data.id, 1);
+  assert.equal(own.data.slug, 'alpha');
   // A project AppView has not loaded at all (stage 4 records these).
   AppView._recordTopicProject('gamma', { id: 3, slug: 'gamma', name: 'Gamma' }, false);
   assert.equal(AppView._topicApp().slug, 'gamma');
@@ -278,6 +286,52 @@ test('change and decision ids are global, so their one-slot caches cannot cross 
   assert.equal(AppView._findTopicItem().id, 55);
 });
 
+test('app news for the thread\'s project reaches it while AppView holds another; news for AppView\'s does not re-read it', () => {
+  // A lock and an approval rule for alpha: the thread's record takes them and
+  // the thread re-reads; beta's board is not touched.
+  const { AppView, App, calls, flush } = page();
+  App.handleAppUpdate({ type: 'app_update', action: 'lock_changed', appSlug: 'alpha', locked: true });
+  flush();
+  assert.equal(AppView._topicApp().data.locked, true);
+  assert.equal(AppView.appData.locked, undefined, 'beta\'s record is beta\'s');
+  assert.deepEqual(calls.resync, ['/api/apps/alpha/threads/7']);
+  assert.equal(calls.rowRefresh, 1);
+  assert.deepEqual(calls.devData, []);
+  App.handleAppUpdate({ type: 'app_update', action: 'governance_changed', appSlug: 'alpha', approverPolicy: 'invited', approvalsRequired: 2 });
+  App.handleAppUpdate({ type: 'app_update', action: 'visibility_changed', appSlug: 'alpha', collabVisibility: 'invited', viewVisibility: 'public' });
+  flush();
+  assert.equal(AppView._topicApp().data.approvals_required, 2);
+  assert.equal(AppView._topicApp().data.view_visibility, 'public');
+  assert.equal(AppView.appData.approvals_required, undefined);
+  // A new name and icon for alpha: the thread's record takes them.
+  App._onAppFace({ slug: 'alpha', name: 'Alpha Two', iconEmoji: 'A' }, 'push');
+  assert.equal(AppView._topicApp().name, 'Alpha Two');
+  assert.equal(AppView._topicApp().data.icon_emoji, 'A');
+  assert.equal(AppView.appData.name, 'Beta');
+
+  // Beta's lock, with alpha's thread on its own page: beta's news does not
+  // re-read alpha's page, and alpha's record does not take it.
+  const other = page();
+  other.App.currentSubTab = 'topic';
+  other.App.handleAppUpdate({ type: 'app_update', action: 'lock_changed', appSlug: 'beta', locked: true });
+  other.flush();
+  assert.deepEqual(other.calls.devData, []);
+  assert.deepEqual(other.calls.resync, []);
+  assert.equal(other.AppView._topicApp().data.locked, undefined);
+  // On beta's board it refreshes the board, as before.
+  other.App.currentSubTab = 'forum';
+  other.App.handleAppUpdate({ type: 'app_update', action: 'lock_changed', appSlug: 'beta', locked: true });
+  assert.deepEqual(other.calls.devData, ['lock']);
+
+  // Opened in AppView's own project, as today: one record, the old path.
+  const same = page({ holds: ALPHA, openedIn: ALPHA });
+  same.App.currentSubTab = 'topic';
+  same.App.handleAppUpdate({ type: 'app_update', action: 'lock_changed', appSlug: 'alpha', locked: true });
+  same.flush();
+  assert.deepEqual(same.calls.devData, ['lock']);
+  assert.deepEqual(same.calls.resync, [], 'no second re-read through the burst');
+});
+
 test('refreshShownTopic and a release ask for the thread\'s project, not AppView\'s', () => {
   const { AppView, calls } = page();
   assert.equal(AppView.refreshShownTopic(live(['beta'], { numbers: new Set([7]) })), false);
@@ -330,7 +384,7 @@ test('opened in AppView\'s own project, the thread reads and updates exactly as 
   const boardSeven = { number: 7 };
   AppView._ghIssues = [boardSeven];
   assert.equal(AppView._topicApp().slug, 'alpha');
-  assert.equal(AppView._topicApp().data, ALPHA, 'AppView\'s own record, live');
+  assert.equal(AppView._topicApp().data, AppView.appData, 'AppView\'s own record, live');
   AppView.readOnly = true;
   assert.equal(AppView._topicApp().readOnly, true, 'a change of role shows at once');
   assert.equal(AppView._findTopicItem(), boardSeven, 'the board\'s row, as before');
