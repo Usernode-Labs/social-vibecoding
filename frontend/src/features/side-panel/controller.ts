@@ -399,10 +399,10 @@ export function canTake(route?: string | null): boolean {
     return false;
   }
   // UNDER 768px, A REQUEST, A CHANGE OR A DECISION ONLY (11 Dec 2026). The
-  // item's own page is retired, and its addresses land on the bot's page
-  // (features/ai/door.ts), so on a phone the column holds the item too,
-  // over the list, as a thread is drawn there. A conversation keeps its own
-  // screen on a phone.
+  // item's own page is retired (its addresses open its project's Workshop),
+  // so a row of All workshop threads opens its item in the column on a phone
+  // too, over the list, as a thread is drawn there. A conversation keeps its
+  // own screen on a phone.
   return !!route && isItemRoute(route);
 }
 
