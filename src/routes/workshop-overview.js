@@ -1226,9 +1226,21 @@ async function needsFeedFor(pool, { user, showSelfHosted = false, inThreads = fa
   const items = decidingFirst(shapeNeedsFeed(kept, { inThreads }));
   if (!inThreads) return items;
   // #6262: how many messages in each item's thread are new to the viewer.
-  const unread = await require('../services/thread-reads')
-    .unreadFor(pool, user.id, items.map((item) => item.threadId));
-  return items.map((item) => ({ ...item, unread: unread.get(item.threadId) || 0 }));
+  const reads = require('../services/thread-reads');
+  const unread = await reads.unreadFor(pool, user.id, items.map((item) => item.threadId));
+  // 11 Dec 2026: and when each item's thread last had a message, which the
+  // tab's Show more folds early on (frontend task-model.ts settledRow).
+  let last = new Map();
+  try {
+    last = await reads.lastActivityFor(pool, items.map((item) => item.threadId));
+  } catch (err) {
+    log.warn('workshop-overview', 'Could not read when the Needs you threads last moved', { err: err.message });
+  }
+  return items.map((item) => ({
+    ...item,
+    unread: unread.get(item.threadId) || 0,
+    ...(last.get(item.threadId) ? { lastAt: last.get(item.threadId) } : {}),
+  }));
 }
 
 /**

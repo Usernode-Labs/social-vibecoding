@@ -94,12 +94,28 @@ export interface Line {
    * button says nothing else and is disabled until it settles.
    */
   action?: { text: string; title: string; press: () => Promise<unknown> | void } | null;
+  /**
+   * 11 Dec 2026: the row opens what it is in place, under itself, rather
+   * than a page (a private request in a project's Workshop list,
+   * ../dev-board/list/private-card.tsx): whether that is open now, said as
+   * the button's aria-expanded. Left out, the row is a plain button.
+   */
+  expanded?: boolean;
   /** Mobile 04: a thread you only wrote or were named in, which In progress draws below your own. */
   tookPart?: boolean;
   /** History: a row in a private community the person left (its project's name says so). */
   left?: boolean;
   /** When it started needing the viewer, for the day its row is grouped under. */
   at?: string | null;
+  /**
+   * 11 Dec 2026: when anything last happened on it, where that is later than
+   * `at` (its thread's newest message; the board's last activity for a row of
+   * a project's Workshop). With `at`, what Show more folds early on
+   * (../dev-board/list/task-model.ts settledRow); the row still says `at`.
+   */
+  lastAt?: string | null;
+  /** 11 Dec 2026: seen and quiet for a week (task-model.ts settledRow), set by the cards: after the rest of its card. */
+  settled?: boolean;
   /*
    * The three bands' row (24 Nov 2026, ./lists.tsx).
    */
@@ -513,6 +529,7 @@ export function useAiLines({
       done: row.rootId && onDone ? { rootId: row.rootId, mark: () => onDone(row.rootId!) } : null,
       dismiss: row.named && onDismiss ? () => onDismiss(row) : null,
       at: row.at,
+      lastAt: row.lastAt ?? null,
       project: projectOf(row.app),
       // A private thread is Only you there, whatever it is about (its reason says that).
       ref: onChange && nums.for.length && !row.rootId
@@ -559,6 +576,7 @@ export function useAiLines({
       tookPart: th.tookPart === true,
       open: () => openThread(th),
       at: th.at,
+      lastAt: th.lastAt ?? null,
       project: projectOf(th.app),
       ref: refOf(th.number, changeOnGithub(th), false),
       // #6158: a thread nobody is moving stays in In progress, its state
