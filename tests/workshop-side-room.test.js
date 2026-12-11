@@ -93,7 +93,8 @@ test('the boot step\'s room for All workshop threads is sideRoomFor, case for ca
   assert.match(layout, /export const WORKSHOP_SIDE_QUERY = '\(min-width: 1180px\)';/);
   assert.match(layout, /export const DESKTOP_QUERY = '\(min-width: 768px\)';/);
   const draw = app.slice(app.indexOf('App._drawBootList = function'), app.indexOf('App._listRoomFor = function'));
-  assert.match(draw, /wide: window\.matchMedia\('\(min-width: 1180px\)'\)\.matches,\s+desktop: window\.matchMedia\('\(min-width: 768px\)'\)\.matches,/);
+  // (tests/layout-widths.test.js holds each copy to the module's.)
+  assert.match(draw, /wide: window\.matchMedia\(\(layout && layout\.WORKSHOP_SIDE_QUERY\) \|\| '\(min-width: 1180px\)'\)\.matches,\s+desktop: window\.matchMedia\(App\._desktopQuery\(\)\)\.matches,/);
   // Measured off the box the page itself measures (../features/ai/index.tsx aiRoomBox).
   assert.match(draw, /document\.querySelector\('#ai-screen > \.dev-ws-room'\)/);
   assert.match(fs.readFileSync(path.join(ROOT, 'frontend/src/features/ai/index.tsx'), 'utf8'),

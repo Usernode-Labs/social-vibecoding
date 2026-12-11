@@ -10025,9 +10025,12 @@ App._drawBootList = function _drawBootList() {
   if (!root) return;
   root.setAttribute('data-ws-view', 'list');
   const box = document.querySelector('#ai-screen > .dev-ws-room');
+  // lib/layout.ts's queries, as _desktopQuery reads them; the bundle has not
+  // published them yet at this point, so their copies are what is read.
+  const layout = window.PlatformLayout;
   const room = App._listRoomFor({
-    wide: window.matchMedia('(min-width: 1180px)').matches,
-    desktop: window.matchMedia('(min-width: 768px)').matches,
+    wide: window.matchMedia((layout && layout.WORKSHOP_SIDE_QUERY) || '(min-width: 1180px)').matches,
+    desktop: window.matchMedia(App._desktopQuery()).matches,
     page: box ? box.getBoundingClientRect().width : 0,
   });
   if (room) root.setAttribute('data-ws-list-split', '');

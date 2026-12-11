@@ -73,8 +73,10 @@ const APP_JS = fs.readFileSync(path.join(ROOT, 'public/js/app.js'), 'utf8');
 function bootFunctions() {
   const draw = APP_JS.match(/App\._drawBootList = function _drawBootList\(\) \{[\s\S]*?\n\};\n/);
   const room = APP_JS.match(/App\._listRoomFor = function _listRoomFor\(\{ wide, desktop, page \}\) \{[\s\S]*?\n\};\n/);
-  assert.ok(draw && room, 'app.js draws the List on the page its boot step reveals (App._drawBootList)');
-  return draw[0] + room[0];
+  // …and the desktop query it reads, as app.js reads it.
+  const desktop = APP_JS.match(/\n  _desktopQuery\(\) \{\n([\s\S]*?)\n  \},\n/);
+  assert.ok(draw && room && desktop, 'app.js draws the List on the page its boot step reveals (App._drawBootList)');
+  return `App._desktopQuery = function () {\n${desktop[1]}\n};\n${draw[0]}${room[0]}`;
 }
 
 function bundle() {
