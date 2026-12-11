@@ -44,6 +44,7 @@ import { MOVE_LABELS, ThreadMoves, moveChoices, type MoveKind } from './thread-m
 import { ThreadBallot } from './thread-ballot';
 import { useThreadMenu, type ThreadMenuRow } from './thread-menu';
 import { seedPrefetchedChange } from './topic-head';
+import { threadApp } from './thread-app';
 
 function openTopic(open: { kind: string; id: number }): void {
   const av = typeof window !== 'undefined' ? (window as any).AppView : null;
@@ -53,7 +54,7 @@ function openTopic(open: { kind: string; id: number }): void {
 /** The project the page is on, as AppView has it. */
 export function pageSlug(): string | null {
   const w = typeof window !== 'undefined' ? (window as any) : null;
-  return (w && w.AppView && w.AppView.appData && w.AppView.appData.slug) || (w && w.App && w.App.currentApp) || null;
+  return threadApp().slug;
 }
 
 /**

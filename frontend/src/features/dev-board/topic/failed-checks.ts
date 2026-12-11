@@ -26,6 +26,7 @@ import { shownChatScope } from '../../group-chat/composer';
 import { setSendTarget } from '../../group-chat/send-target';
 import { readFixFlag } from '../../../lib/fix-flag';
 import type { ChecksExplainView, FixChecksView } from './model';
+import { threadApp } from './thread-app';
 
 const listeners = new Set<() => void>();
 const notify = () => { for (const listener of [...listeners]) listener(); };
@@ -109,7 +110,7 @@ export function withFixMessage(existing: string, message: string): string {
 
 function appSlug(): string {
   const av = typeof window === 'undefined' ? null : (window as any).AppView;
-  return (av && av.appData && av.appData.slug) || '';
+  return threadApp().loadedSlug || '';
 }
 
 /**

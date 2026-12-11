@@ -86,6 +86,7 @@ import { canReport, requestMenuKey, useReportRow, useThreadMenu } from './thread
 import { holdTopInView, isVotesInViewAsked } from './votes-in-view';
 import { usePanelHead } from '../../side-panel/head-store';
 import { dotLine } from './topic-page';
+import { threadApp } from './thread-app';
 
 function appView(): any {
   return typeof window !== 'undefined' ? (window as any).AppView : null;
@@ -474,7 +475,7 @@ function RequestEditor({ r, onClose }: { r: RequestView; onClose: () => void }):
   const save = async (event: FormEvent) => {
     event.preventDefault();
     if (saving) return;
-    const slug = appView()?.appData?.slug;
+    const slug = threadApp().loadedSlug;
     if (!slug) { setError(t('project:topic.request.body.unavailable')); return; }
     setSaving(true);
     setError('');
@@ -806,7 +807,7 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
   const ballotNow = useMemo(() => {
     const ballot = threadRead.data ? ballotOf(threadRead.data, [r.number]) : null;
     if (!ballot || !ballot.options.length) return null;
-    const project = (typeof window !== 'undefined' && (window as any).AppView?.appData?.name) || '';
+    const project = threadApp().name || '';
     return {
       count: ballot.options.length,
       about: ballot.close ? t('project:topic.thread.ballot.aboutClose', { project }) : t('project:topic.thread.ballot.about', { project }),
@@ -902,8 +903,8 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
   const question = standing?.asks?.question?.messageId || null;
   const planWaits = planShown && planWaitsForBuild(planCtl);
   const appSlug = slug || '';
-  const appData = typeof window !== 'undefined' ? (window as any).AppView?.appData : null;
-  const appRuns = !!appSlug && !appData?.self_hosted;
+  const record = threadApp().data;
+  const appRuns = !!appSlug && !record?.self_hosted;
   const box = typeof document !== 'undefined' && !!document.getElementById('gc-thread-input');
   const stopSession = track && track.busy && track.sessionId ? track.sessionId : null;
   const watchable = trackShown;
@@ -1006,7 +1007,7 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
     };
   }
   if (!leadParts?.openApp && appRuns) {
-    const name = appData?.name || '';
+    const name = record?.name || '';
     buttons.openApp = {
       label: name ? t('project:topic.status.action.openAppNamed', { name }) : t('project:topic.status.action.openApp'),
       act: 'openLiveApp',

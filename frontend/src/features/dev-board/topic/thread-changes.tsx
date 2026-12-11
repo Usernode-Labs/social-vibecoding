@@ -103,6 +103,7 @@ import {
   type ThreadItem,
   type ThreadPayload,
 } from './thread-model';
+import { threadApp } from './thread-app';
 
 function appView(): any {
   return typeof window !== 'undefined' ? (window as any).AppView : null;
@@ -161,7 +162,7 @@ function canPropose(item: ThreadItem): boolean {
   if (item.state !== 'underway' || !(item.promotable ?? item.ready) || !item.mine) return false;
   if (typeof window === 'undefined') return false;
   const w = window as any;
-  return !!w.App?.user && !w.App.user.isSynthetic && !w.AppView?.readOnly;
+  return !!w.App?.user && !w.App.user.isSynthetic && !threadApp().readOnly;
 }
 
 /**
@@ -594,7 +595,7 @@ function AlsoCloses({ item, request }: { item: ThreadItem; request: number }): R
   if (!others.length) return null;
   const shown = open || others.length <= 3 ? others : others.slice(0, 3);
   const rest = others.length - shown.length;
-  const slug = appView()?.appData?.slug || '';
+  const slug = threadApp().loadedSlug || '';
   const merged = item.state === 'merged';
   const linkClass = 'font-semibold text-violet-700 hover:underline dark:text-violet-300';
   const parts: ReactNode[] = shown.map((n) => (
@@ -646,7 +647,7 @@ function AlreadyClosed({ item }: { item: ThreadItem }): ReactNode {
   if (!list.length) return null;
   if (item.state === 'merged' || item.status === 'merging' || item.status === 'merged') return null;
   if (!list.every((r) => r.closed === true)) return null;
-  const slug = appView()?.appData?.slug || '';
+  const slug = threadApp().loadedSlug || '';
   const numbers = list.map((r) => Number(r.number)).filter((n) => Number.isInteger(n) && n > 0).sort((a, b) => a - b);
   if (!numbers.length) return null;
   const linkClass = 'font-semibold text-violet-700 hover:underline dark:text-violet-300';
@@ -984,7 +985,7 @@ export function Elsewhere({ list, slug = null, onChanged }: {
   const t = useMessages('project');
   const [sending, setSending] = useState<number | null>(null);
   const [failed, setFailed] = useState<number | null>(null);
-  const current = slug || appView()?.appData?.slug || '';
+  const current = slug || threadApp().loadedSlug || '';
   const github = projectChangesOnGithub();
   if (!list.length) return null;
   async function answer(e: ThreadElsewhere, action: 'not-closing' | 'confirm-closing') {
@@ -1402,7 +1403,7 @@ export function Competing({ slug, data, anchor, options, close, onChanged, plans
       if (fold && typeof fold.scrollIntoView === 'function') fold.scrollIntoView({ block: 'start', behavior: 'smooth' });
     }, 50);
   };
-  const project = appView()?.appData?.name || '';
+  const project = threadApp().name || '';
   const choose = async (pick: number | 'neither' | 'close', from: HTMLElement | null = null) => {
     const av = appView();
     if (busy || !av) return;

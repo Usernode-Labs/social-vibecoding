@@ -81,6 +81,7 @@ import type {
   StepRun,
   StepsView,
 } from './model';
+import { threadApp } from './thread-app';
 
 function call(fn: string, ...args: unknown[]): void {
   const av = typeof window !== 'undefined' ? (window as any).AppView : null;
@@ -790,8 +791,8 @@ function withPendingVote(av: any, row: any) {
 /** The path a change page reads its row from, review or not. */
 export function changeDetailPath(item: any): string {
   const av = (window as any).AppView;
-  const review = ['promoted', 'merging', 'merged'].includes(item.status) && av?.appData?.slug;
-  return review ? `/api/apps/${av.appData.slug}/proposals/${item.id}` : `/api/sessions/${item.id}/details`;
+  const review = ['promoted', 'merging', 'merged'].includes(item.status) && threadApp().loadedSlug;
+  return review ? `/api/apps/${review}/proposals/${item.id}` : `/api/sessions/${item.id}/details`;
 }
 
 /**
@@ -835,7 +836,7 @@ export function prefetchChangeDetail(item: any): void {
   if (hit && Date.now() - hit.at < CHANGE_ROW_TTL_MS) return;
   const review = [
     'promoted', 'merging', 'merged',
-  ].includes(item.status) && (window as any).AppView?.appData?.slug;
+  ].includes(item.status) && !!threadApp().loadedSlug;
   try {
     prefetchedChanges.set(url, { at: Date.now(), promise: readChangeRow(item, review, null, false) });
   } catch { /* the page reads it itself */ }
@@ -871,7 +872,7 @@ function readChangeRow(item: any, review: boolean, signal: AbortSignal | null, f
 export async function readChangeDetail(item: any, owner: boolean, signal: AbortSignal, { fresh = false } = {}) {
   const id = item.id;
   const av = (window as any).AppView;
-  const review = ['promoted', 'merging', 'merged'].includes(item.status) && av?.appData?.slug;
+  const review = ['promoted', 'merging', 'merged'].includes(item.status) && !!threadApp().loadedSlug;
   const url = changeDetailPath(item);
   // The short form: passing checks are counted, and their fold reads the
   // names when opened (AppView._loadCheckNames, _readTopicRow).
@@ -1944,7 +1945,7 @@ export function ChangeDetail({ card: initialCard, body: initialBody, item, owner
   const body: TopicBody = built?.body || initialBody;
   const applyLinkedIssues = (linkedIssues: number[]) => {
     setLoaded((current: any) => ({ ...(current || session || {}), id, linked_issues: linkedIssues }));
-    if (av?.appData?.slug && typeof av._loadDevData === 'function') {
+    if (threadApp().loadedSlug && typeof av?._loadDevData === 'function') {
       Promise.resolve(av._loadDevData()).catch(() => {});
     }
     window.dispatchEvent(new CustomEvent('change-detail-refresh', { detail: Number(id) }));
@@ -2057,7 +2058,7 @@ function IssueBody(
     event.preventDefault();
     if (saving) return;
     const av = typeof window !== 'undefined' ? (window as any).AppView : null;
-    const slug = av?.appData?.slug;
+    const slug = threadApp().loadedSlug;
     if (!slug) {
       setError(t('project:topic.request.body.unavailable'));
       return;

@@ -40,6 +40,7 @@ import { TopicBack } from './topic-back';
 import { ThreadExits, ThreadShowList } from './thread-exits';
 import { governanceView, outcomeLine, type GovernanceView } from './governance-model';
 import { GovVote } from './thread-changes';
+import { threadApp } from './thread-app';
 
 function host(id: string): Element | null {
   return typeof document === 'undefined' ? null : document.getElementById(id);
@@ -168,7 +169,7 @@ function viewOf(row: any): GovernanceView {
     ? win.GroupChat._stamp(row.created_at) : null;
   return governanceView(row, {
     username: app && app.user ? app.user.username : '',
-    appName: av && av.appData ? av.appData.name : '',
+    appName: threadApp().name || '',
     menuKey,
     roster: av && av._govVoteRoster ? av._govVoteRoster[id] || null : null,
     atText: stamp ? stamp.text : '',

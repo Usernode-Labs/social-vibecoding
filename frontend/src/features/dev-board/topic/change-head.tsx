@@ -91,6 +91,7 @@ import { useWorkWithBotRow } from './work-with-bot';
 import { holdVotesInView, onVotesAsked, takeVotesInView } from './votes-in-view';
 import { IncludedIn, IssueAssociations, ProposalBody, SummaryMore } from './topic-head';
 import { dotLine } from './topic-page';
+import { threadApp } from './thread-app';
 
 function host(id: string): Element | null {
   return typeof document === 'undefined' ? null : document.getElementById(id);
@@ -253,7 +254,7 @@ function VoteCloses({ closes, id }: { closes: ClosesRequest[]; id: number | null
   const [failed, setFailed] = useState<number | null>(null);
   const shown = open || closes.length <= 5 ? closes : closes.slice(0, 5);
   const rest = closes.length - shown.length;
-  const slug = (window as any).AppView?.appData?.slug || '';
+  const slug = threadApp().loadedSlug || '';
   const linkClass = 'font-semibold text-violet-700 hover:underline dark:text-violet-300';
   const link = (n: number) => (
     <a href={slug ? `#app/${encodeURIComponent(slug)}/dev/issues/${n}` : `#${n}`} className={linkClass} />
@@ -1312,7 +1313,7 @@ function ChangeDiagram({ value }: { value: unknown }): ReactNode {
 
 /** The version this page is on, as the app view has it: its slug for the update's actions, its name for "In <version>". */
 function thisVersion(): { slug: string; name: string } {
-  const data = typeof window === 'undefined' ? null : (window as any).AppView?.appData;
+  const data = threadApp().data;
   const slug = typeof data?.slug === 'string' ? data.slug : '';
   return { slug, name: (typeof data?.name === 'string' && data.name) || slug };
 }
@@ -1439,7 +1440,7 @@ export function UpstreamDecline({ u, id }: { u: ChangeUpstreamView; id: number |
   const from = u.from && typeof u.from === 'object' ? u.from : null;
   const project = (from && (from.name || from.slug)) || '';
   const av = typeof window === 'undefined' ? null : (window as any).AppView;
-  if (!project || av?.readOnly || (state !== 'open' && state !== 'needs_fit')) return null;
+  if (!project || threadApp().readOnly || (state !== 'open' && state !== 'needs_fit')) return null;
   const fit = state === 'needs_fit';
   const conflicts = names(u.conflicts);
 
