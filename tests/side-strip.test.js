@@ -820,12 +820,14 @@ test('the drawer\'s titles have no slot to step out of when the arrow is in the 
 
 test('the strip controls are rendered from the header\'s own back slot', () => {
   const strip = read('frontend/src/features/nav/strip-back.tsx');
-  assert.match(strip, /useBackSlot\(\)/);
+  // The store's slot (`false`): the boot step draws #back-btn alone, and this
+  // prerendered copy hydrates as shipped (../frontend/src/lib/boot-chrome.ts).
+  assert.match(strip, /useBackSlot\(false\)/);
   assert.match(strip, /document\.getElementById\('back-btn'\)\?\.click\(\)/, 'a press is #back-btn\'s');
   assert.match(strip, /<DrawerBack \/>/);
   const header = read('frontend/src/features/header/platform-header.tsx');
-  assert.match(header, /export function useBackSlot\(\)/);
-  assert.match(header, /const \{ mode, href: resolvedBackHref, paneBack \} = useBackSlot\(\);/);
+  assert.match(header, /export function useBackSlot\(fromDocument = true\)/);
+  assert.match(header, /const \{ mode, href: resolvedBackHref, paneBack, bootLabel \} = useBackSlot\(\);/);
   assert.match(read('frontend/src/Shell.tsx'), /<Island name="StripBack"><StripBack \/><\/Island>/);
 });
 

@@ -79,7 +79,10 @@ function isModifiedClick(event: React.MouseEvent): boolean {
 
 export function StripBack() {
   const t = useMessages();
-  const { mode, href } = useBackSlot();
+  // The store's slot, not the boot step's: the boot step draws #back-btn
+  // alone (../../lib/boot-chrome.ts), so this copy hydrates as prerendered
+  // and takes the router's slot when it is published.
+  const { mode, href } = useBackSlot(false);
   const Glyph = mode === 'arrow' ? ChevronLeftIcon : mode === 'close' ? XIcon : HomeIcon;
   const label = mode === 'arrow' ? t('core:header.back')
     : mode === 'close' ? t('core:header.closeApp') : t('core:header.home');

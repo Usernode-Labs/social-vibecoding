@@ -61,7 +61,7 @@
  * only when it is shown again.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { SearchIcon, XIcon } from '@/components/ui/icons';
@@ -106,6 +106,7 @@ import { NewChatLine } from '../dev-board/list/list-pane';
 import { showWsChatOver } from '../dev-board/workshop/list-closed';
 import { useSideRoomOf } from '../dev-board/workshop/side-room';
 import { drawnListMarks, type ListMarks } from './list-marks';
+import { handOverBootStandin } from './boot-standin';
 import {
   applyWorkState, inProgress, isTopicHref, liveThisWeek, movedSince, needsYou, owedCount, rankProjects, standingsOf, upNext, withoutDismissed, type AiApp, type AiThread, type AiWork, type NeedItem, type WorkRow,
 } from './model';
@@ -561,6 +562,11 @@ export function AiScreen(): ReactNode {
   const [bootMarks] = useState(drawnListMarks);
   const marks: ListMarks = !mounted ? bootMarks
     : { view: visible, split: visible && sideWide, compact: visible && sideRoom === 'compact' };
+  // …AND THE CHAT'S COLUMN, which the boot step draws as a stand-in beside
+  // the List (./boot-standin.ts): kept while the page is up with room for
+  // the column, until the column is in <body>, so the place beside the List
+  // is the column's from the first paint on and never the page's ground.
+  useLayoutEffect(() => (mounted ? handOverBootStandin(visible && sideWide) : undefined), [mounted, visible, sideWide]);
   const signedIn = mounted && typeof window !== 'undefined' && !!(window as any).App?.user;
   const snap = useMessagesSnapshot();
   const blank = useNewThread(botId);
