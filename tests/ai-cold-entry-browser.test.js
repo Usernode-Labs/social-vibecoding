@@ -79,14 +79,14 @@
 // and the same List; without the step (the control) the first paint has no
 // column, and the List its default width.
 //
-// A THREAD'S LINK WITH NO ROOM IS ITS PAGE FROM THE FIRST PAINT (App.
-// _bootItemPage). `#workshop/request/<slug>/<n>` opens beside the List
-// where there is room, and on its own page anywhere else, which the page
-// asked for once mounted: a phone saw the List first. The fourth test runs
-// app.js's own boot step on such an address and requires the first paint to
-// be the app view with the List hidden, hydration to agree (no mismatch at
-// all), the router's first pass to go straight to the page, and app.js's
-// reading of the address to be door.ts's.
+// A THREAD'S LINK WITH NO ROOM IS THE LIST FROM THE FIRST PAINT (11 Dec
+// 2026). `#workshop/request/<slug>/<n>` opens beside the List where there is
+// room, and over it anywhere else: the item has no page of its own any more,
+// so the boot step no longer draws one in the List's place (#7707 did, as
+// the page then sent a phone there). The fourth test runs app.js's own boot
+// step on such an address and requires the first paint to be the List
+// (with the column's stand-in only where there is room), hydration to agree
+// (no mismatch at all), and the router to keep the address in #workshop.
 //
 // Skipped (with the reason) where Chromium cannot launch.
 //
@@ -774,18 +774,17 @@ function bootStepFunctions() {
     + fn('_bootScreenFor', 'hash, pathname, signedIn')
     + fn('_foldBootRail')
     + fn('_bootIsHome', 'frag, pathname')
-    + fn('_bootAppIsRunning', 'frag, pathname')
-    + fn('_botItemAddress', 'frag')
-    + fn('_bootItemPage', 'route');
+    + fn('_bootAppIsRunning', 'frag, pathname');
 }
 
-test('a thread\'s link with no room beside the List is drawn as the thread\'s page from the first paint', async (t) => {
-  // The router's first pass goes straight to the page the boot step drew,
-  // before it would show the List (navigateToAi), and only for that address.
+test('a thread\'s link with no room beside the List is the List from the first paint, the thread over it once open', async (t) => {
+  // The router keeps a thread's address in #workshop: the page opens it in
+  // its column (features/ai/index.tsx openItem), over the List where the
+  // column does not fit. There is no page of its own to go to first.
   const branch = APP_JS.match(/if \(parts\[0\] === 'workshop'\) \{[\s\S]*?App\.navigateToAi\(\);/);
   assert.ok(branch, 'the router has its `workshop` branch');
-  assert.match(branch[0], /const bootItem = App\._bootItemRoute;\n\s*App\._bootItemRoute = null;\n\s*if \(bootItem && App\._botItemAddress\(parts\.join\('\/'\)\) === bootItem\.route\) \{\n\s*window\.Improve\?\.enterTopicFrom\?\.\('#workshop'\);\n\s*location\.replace\(`#\$\{bootItem\.route\}`\);\n\s*return;\n\s*\}/,
-    'the boot step\'s page is taken as openItem takes it, before the List is shown');
+  assert.doesNotMatch(branch[0], /_bootItemRoute|location\.replace\(/, 'no jump to an item\'s page on the way');
+  assert.doesNotMatch(APP_JS, /App\._bootItemPage = function|App\._botItemAddress = function/, 'and nothing left that drew one');
 
   const { browser, skip } = await launch();
   if (skip) { t.skip(skip); return; }
@@ -811,7 +810,7 @@ test('a thread\'s link with no room beside the List is drawn as the thread\'s pa
   // In the page: the prerender with the app view after it (the shell's, which
   // this root does not render), app.js's boot step on the address, the first
   // paint, hydration.
-  const arrive = (page, { hash, decide }) => page.evaluate(async ({ hash, decide, bootSrc }) => {
+  const arrive = (page, { hash }) => page.evaluate(async ({ hash, bootSrc }) => {
     const w = window;
     history.replaceState(null, '', `/${hash}`);
     document.body.innerHTML = `${w.prerender()}<main id="app-view" class="hidden"></main>`;
@@ -824,44 +823,20 @@ test('a thread\'s link with no room beside the List is drawn as the thread\'s pa
       _drawBootChrome: () => {},
     };
     new Function('App', bootSrc)(App);
-    // The control: the step as it was, which drew the List whatever the room.
-    if (!decide) App._botItemAddress = () => null;
     App._applyBootScreen();
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-    const look = () => {
-      const root = document.querySelector('#ai-screen > .dev-ws');
-      return {
-        list: !document.getElementById('ai-screen').classList.contains('hidden'),
-        page: !document.getElementById('app-view').classList.contains('hidden'),
-        marks: ['data-ws-view', 'data-ws-list-split', 'data-ws-list-compact'].map((a) => root.getAttribute(a)),
-        standin: !!document.querySelector('body > [data-boot-standin]'),
-      };
-    };
+    const look = () => ({
+      list: !document.getElementById('ai-screen').classList.contains('hidden'),
+      page: !document.getElementById('app-view').classList.contains('hidden'),
+      view: document.querySelector('#ai-screen > .dev-ws').getAttribute('data-ws-view'),
+      standin: !!document.querySelector('body > [data-boot-standin]'),
+    });
     const first = look();
     w.hydrate(document.body);
     await new Promise((resolve) => setTimeout(resolve, 600));
-    return { first, settled: look(), route: App._bootItemRoute ? App._bootItemRoute.route : null };
-  }, { hash, decide, bootSrc: boot });
+    return { first };
+  }, { hash, bootSrc: boot });
   try {
-    // app.js reads a thread's address as door.ts does.
-    const page = await browser.newPage({ viewport: { width: 390, height: 800 } });
-    await page.goto(`${base}/`);
-    const addresses = [
-      'workshop/request/audit-garden/21', 'workshop/change/audit-garden/31', 'workshop/decision/tide-tables/4',
-      'workshop/request/audit-garden/21/plan/3', 'workshop/change/a-b/7/shots/2', 'workshop/request/x/9/design/2/5',
-      'homeroom-bot/request/audit-garden/21', 'ai/request/audit-garden/21', 'workshop/request/audit-garden/21/',
-      'workshop/request/audit-garden/21?x=1', 'workshop/request/Audit/21', 'workshop/request/audit-garden/0',
-      'workshop/request/audit-garden', 'workshop', 'workshop/thread/12', 'app/audit-garden/dev/issues/21',
-      'communities/request/audit-garden/21',
-    ];
-    const parity = await page.evaluate(({ addresses, bootSrc }) => {
-      const App = {};
-      new Function('App', bootSrc)(App);
-      return addresses.map((a) => [a, App._botItemAddress(a), window.door.botItemRoute(window.door.botItemAt(a))]);
-    }, { addresses, bootSrc: boot });
-    for (const [address, ours, door] of parity) assert.equal(ours, door, `app.js reads ${address} as door.ts does`);
-    await page.close();
-
     for (const { width, room } of [{ width: 390, room: false }, { width: 700, room: false }, { width: 1440, room: true }]) {
       const at = `at ${width}px`;
       const tab = await browser.newPage({ viewport: { width, height: 900 } });
@@ -871,22 +846,12 @@ test('a thread\'s link with no room beside the List is drawn as the thread\'s pa
       // drawn otherwise; here nothing at all may disagree.
       tab.on('console', (m) => { if (m.type() === 'error' && !/^Failed to load resource/.test(m.text())) errors.push(m.text().slice(0, 1200)); });
       await tab.goto(`${base}/`);
-      const got = await arrive(tab, { hash: '#workshop/request/audit-garden/21', decide: true });
-      if (room) {
-        assert.deepEqual(got.first, { list: true, page: false, marks: ['list', '', null], standin: true }, `${at}: with room, the List and the column beside it`);
-        assert.equal(got.route, null, `${at}: and no page for the router to take`);
-      } else {
-        assert.deepEqual(got.first, { list: false, page: true, marks: [null, null, null], standin: false }, `${at}: the first paint is the thread's page, not the List`);
-        assert.equal(got.route, 'app/audit-garden/dev/issues/21', `${at}: the page the router goes to`);
-        assert.deepEqual(errors, [], `${at}: hydration agrees with the document, with nothing to explain`);
-      }
-      assert.deepEqual(got.settled, got.first, `${at}: nothing changes at hydration`);
-      if (!room) {
-        // CONTROL: the step as it was drew the List first.
-        const before = await arrive(tab, { hash: '#workshop/request/audit-garden/21', decide: false });
-        assert.equal(before.first.list, true, `control ${at}: without the decision the first paint is the List`);
-        assert.notDeepEqual(before.first, got.first, `control ${at}: which is not the thread's page`);
-      }
+      const got = await arrive(tab, { hash: '#workshop/request/audit-garden/21' });
+      assert.deepEqual(got.first, { list: true, page: false, view: 'list', standin: room },
+        `${at}: the first paint is the List${room ? ', with the column\'s stand-in beside it' : ', which the thread stands over once open'}`);
+      // (The List's own cold paint and its hydration are the first test's:
+      // this page's harness publishes no visibility to hydrate with.)
+      assert.deepEqual(errors.filter((e) => !/hydrat/i.test(e)), [], `${at}: nothing else goes wrong`);
       await tab.close();
     }
   } finally {

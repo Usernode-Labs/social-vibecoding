@@ -100,7 +100,8 @@ test('the boot step\'s room for All workshop threads is sideRoomFor, case for ca
   assert.match(fs.readFileSync(path.join(ROOT, 'frontend/src/features/ai/index.tsx'), 'utf8'),
     /const aiRoomBox = \(\): Element \| null => document\.querySelector\('#ai-screen > \.dev-ws-room'\);/);
   // It draws it only on the page it revealed, and its room decides the rest
-  // of that page's first paint: the chat's column beside it, or, with no
-  // room, a thread's link drawn as the thread's own page (App._bootItemPage).
+  // of that page's first paint: the chat's column beside it where there is
+  // room, and the List alone where there is not (11 Dec 2026: a thread's link
+  // no longer draws the thread's own page, which is retired).
   assert.match(app, /if \(target === 'ai-screen'\) \{\s+let room = null;\s+try \{ room = App\._drawBootList\(\); \} catch \(err\) \{ \/\* hydration draws it, as before \*\/ \}/);
 });

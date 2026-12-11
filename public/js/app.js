@@ -5845,20 +5845,8 @@ const App = {
         // (features/ai/door.ts), handed to the page, which takes each once.
         // A request, a change or a decision opened in that column has an
         // address of its own too (`request|change|decision/<slug>/<n>`): the
-        // page opens it there, or on its own page where the column does not
-        // fit.
-        //
-        // A THREAD'S LINK THE BOOT STEP DREW AS THE THREAD'S OWN PAGE
-        // (_bootItemPage: no room beside the List) goes straight there, as
-        // the page would send it (features/ai/index.tsx openItem), so the
-        // List is never shown on the way. Once, on this load's first pass.
-        const bootItem = App._bootItemRoute;
-        App._bootItemRoute = null;
-        if (bootItem && App._botItemAddress(parts.join('/')) === bootItem.route) {
-          window.Improve?.enterTopicFrom?.('#workshop');
-          location.replace(`#${bootItem.route}`);
-          return;
-        }
+        // page opens it there, beside the list or over it where the column
+        // does not fit (11 Dec 2026: the item has no page of its own).
         App.setChromeless(false);
         App.navigateToAi();
         // 6 Nov 2026 (#6425): on a desktop the tab's own page is its lists
@@ -10107,14 +10095,11 @@ App._applyBootScreen = function _applyBootScreen() {
   if (target === 'ai-screen') {
     let room = null;
     try { room = App._drawBootList(); } catch (err) { /* hydration draws it, as before */ }
-    // A THREAD'S LINK WITH NO ROOM BESIDE THE LIST is the thread's own page,
-    // as the page opens it (features/ai/index.tsx openItem): drawn as that
-    // page from this paint (_bootItemPage), never the List first.
-    const item = room ? null : App._botItemAddress(frag);
-    if (item) {
-      try { target = App._bootItemPage(item); } catch (err) { /* the List, as before */ }
-    } else if (room) {
-      // …and with room, the chat's column and the List at the width chosen.
+    // …and with room, the chat's column and the List at the width chosen.
+    // A thread's link with no room beside the List is the List, with the
+    // thread over it once the page opens it (11 Dec 2026: the item has no
+    // page of its own to draw instead; features/ai/index.tsx pageOver).
+    if (room) {
       try { App._drawBootColumn(); } catch (err) { /* hydration draws them, as before */ }
     }
   }
@@ -10263,55 +10248,6 @@ App._bootAppIsRunning = function _bootAppIsRunning(frag, pathname) {
   if (!parts || !parts[1]) return false;
   const tab = parts[2] || 'app';
   return tab === 'app' || tab === 'full';
-};
-
-/**
- * A request, a change or a decision named by an address of All workshop
- * threads (`#workshop/request/<slug>/<n>`, or under its old heads,
- * features/ai/door.ts botItemAt), as the route of its own page (door.ts
- * botItemRoute), or null.
- * tests/ai-cold-entry-browser.test.js holds the two to door.ts's.
- */
-App._botItemAddress = function _botItemAddress(frag) {
-  const match = /^(?:workshop|homeroom-bot|ai)\/(request|change|decision)\/([a-z0-9][a-z0-9-]{0,254})\/(\d{1,10})(?:\/(?:plan|shots|design)(?:\/\d{1,10}){0,2})?\/?$/
-    .exec(String(frag || '').split('?')[0]);
-  if (!match || !(Number(match[3]) > 0)) return null;
-  const seg = match[1] === 'request' ? 'issues' : match[1] === 'change' ? 'changes' : 'governance';
-  return `app/${match[2]}/dev/${seg}/${Number(match[3])}`;
-};
-
-/**
- * A THREAD'S LINK WITH NO ROOM BESIDE THE LIST IS THE THREAD'S PAGE FROM THE
- * FIRST PAINT (11 Dec 2026).
- *
- * `#workshop/request/<slug>/<n>` (a change's or a decision's too) opens
- * its thread beside the List where the List has room for the column, and on
- * its own page anywhere else (a phone, a window to 767px wide, a narrow
- * desktop one): All workshop threads asked for that page once it was
- * mounted (features/ai/index.tsx openItem) by replacing the address with the
- * page's. So a cold load drew the List here, hydrated it, showed it again
- * from the router, and only then swapped in the thread's page.
- *
- * Drawn here instead as the page it lands on: the List's marks taken off
- * again, its screen hidden and the app view shown, empty under the header,
- * as a cold load of the page's own address is. The router's first pass goes
- * straight to that page as openItem would (`_bootItemRoute`, in its
- * `workshop` branch), so the List is never shown on the way.
- */
-App._bootItemPage = function _bootItemPage(route) {
-  const root = document.querySelector('#ai-screen > .dev-ws');
-  if (root) {
-    for (const mark of ['data-ws-view', 'data-ws-list-split', 'data-ws-list-compact']) root.removeAttribute(mark);
-  }
-  // Hidden again exactly as the prerender ships it, `hidden` first in the
-  // class (AiScreen renders it so), so the page hydrates with nothing to
-  // disagree about; _revealBootScreen would put the class back at the end.
-  const page = document.getElementById('ai-screen');
-  App.Visibility.publish('ai-screen', false);
-  if (page && !page.classList.contains('hidden')) page.className = `hidden ${page.className}`.trim();
-  App._revealBootScreen('app-view', true);
-  App._bootItemRoute = { hash: location.hash, route };
-  return 'app-view';
 };
 
 /**

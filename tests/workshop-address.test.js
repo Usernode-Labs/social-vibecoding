@@ -439,7 +439,9 @@ test('one project picked in All workshop threads is that project\'s Workshop, on
   const r = load('/?demo=1#workshop?project=garden');
   assert.equal(route(r.w), '/?demo=1#app/garden/workshop');
   assert.equal(r.w.entries.length, 1, 'in place');
-  r.context.AppView = {};
+  // The project is not opened here (a promise that never settles): this is
+  // the address, not the page.
+  r.context.AppView = { open: () => new Promise(() => {}) };
   r.w.history.pushState(null, '', '#workshop?project=games');
   r.App._routeFromHash();
   assert.equal(route(r.w), '/app/games/workshop?demo=1', 'a link too, rewritten before it is recorded, then the page\'s clean address');
