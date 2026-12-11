@@ -343,7 +343,8 @@ test('the shortcut in the head: only while something is expected and the card is
   // `contents` wrapper, which an observer never sees: with the wrapper
   // watched, the shortcut showed over a card that was on screen.
   assert.match(src, /marked\?\.classList\.contains\('contents'\)\s*\?\s*marked\.querySelector<HTMLElement>\('button, a\[href\]'\)/, 'the button inside a drawn button\'s wrapper is what is watched and focused');
-  assert.doesNotMatch(src.slice(src.indexOf('export function StatusShortcut')), /\.run\?\.|call\(/, 'it does not act');
+  const shortcut = src.slice(src.indexOf('export function StatusShortcut'), src.indexOf('// ── The vote at the foot of the description card'));
+  assert.doesNotMatch(shortcut, /\.run\?\.|call\(/, 'it does not act');
 });
 
 test('the card\'s markup: icon, words, the private thread\'s step line, then its buttons', () => {
@@ -375,11 +376,14 @@ test('the pages draw it over the reply box, pass the shortcut to their heads, an
     const src = read(`${TOPIC}/${file}`);
     assert.match(src, /const statusHost = host\('gc-thread-status'\);/, file);
     assert.match(src, /createPortal\(<StatusCard view=\{status\} buttons=\{buttons\}/, file);
-    assert.match(src, /<StatusShortcut primary=\{status\.primary\} label=\{primary \? primary\.short \|\| primary\.label : ''\} stateKey=\{status\.key\} \/>/, file);
+    // 11 Dec 2026: the head draws the vote's own place, or the shortcut in
+    // any other state (./status-card.tsx StatusHead, tests/vote-places.test.js).
+    assert.match(src, /const places = useVotePlaces\(status\);\s+const shortcut = <StatusHead view=\{status\} buttons=\{buttons\} places=\{places\} \/>;/, file);
     assert.match(src, /\{shortcut\}\s*\{menuKey \? \(/, `${file}: the shortcut comes before the ⋯`);
   }
   // The vote: the card's Approve opens the vote panel's own picker.
-  assert.match(read(`${TOPIC}/status-parts.tsx`), /<VoteButton yes=\{yes\} no=\{no\} face=\{\{ side, label, className: cls \}\} \/>/);
+  assert.match(read(`${TOPIC}/status-parts.tsx`), /\(cls: string, words\?: string\): ReactNode => <VoteButton yes=\{yes\} no=\{no\} face=\{\{ side, label: words \|\| label, className: cls \}\} \/>/);
+  assert.match(read(CARD), /export function StatusShortcut\(/, 'the shortcut is still there for every other state');
   // #7684: a group's vote reads Vote, and only a one-person approval (a Yes
   // whose act is castVote and whose spec approves) reads Approve.
   assert.match(read(`${TOPIC}/status-parts.tsx`),
@@ -524,11 +528,15 @@ test('the vote at the foot of the description card: the card\'s own vote buttons
   assert.match(row0, /for \(const part of Array\.from\(scroller\.children\)\) sizes\.observe\(part\);/);
   assert.match(row0, /new MutationObserver\(/);
   assert.doesNotMatch(row0, /addEventListener\('scroll'|onScroll|IntersectionObserver/, 'never from where the reader is');
-  assert.match(src, /\{active && fits === false \? \(/, 'drawn only once measured out of view');
+  // 11 Dec 2026: while the vote is one to cast or already cast, always
+  // (one of the page's three, tests/vote-places.test.js); otherwise only
+  // once measured out of view, as before.
+  assert.match(src, /const always = active && !!places && places\.standing !== null;/);
+  assert.match(src, /\{always \|\| \(active && fits === false\) \? \(/, 'drawn only once measured out of view, unless it is one of the three');
   assert.match(src, /<Act key=\{a\.id\} id=\{a\.id\} primary=\{a\.primary\} b=\{buttons\[a\.id\]!\} row \/>/, 'the card\'s own Act, marked as the row\'s');
   assert.match(src, /\? \{ 'data-status-vote-act': id, 'data-status-vote-primary': primary \? '' : undefined \}/, 'what finds the card\'s buttons finds only those');
   for (const file of ['request-head.tsx', 'change-head.tsx']) {
-    assert.match(read(`${TOPIC}/${file}`), /<StatusVoteRow view=\{status\} buttons=\{buttons\} \/>/, `${file}: the card's own view and buttons`);
+    assert.match(read(`${TOPIC}/${file}`), /<StatusVoteRow view=\{status\} buttons=\{buttons\} places=\{places\} \/>/, `${file}: the card's own view and buttons`);
     assert.match(read(`${TOPIC}/${file}`), /waiting: (leadParts|parts) \? (leadParts|parts)\.waiting : null,/, file);
   }
   const css = read('public/css/app.css');

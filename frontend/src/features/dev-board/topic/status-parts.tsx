@@ -235,8 +235,9 @@ function specButton(specs: readonly ActionSpec[]): StatusButtons[StatusActionId]
 /** The card's buttons for a change. `open` opens a step of its timeline over the card. */
 export function changeButtons(parts: ChangeParts, { slug, open }: { slug: string; open: (step: RailOpen) => void }): StatusButtons {
   const { yes, no } = parts;
+  // A place may draw it in words of its own (the head's "Vote"), 11 Dec 2026.
   const vote = (side: 'yes' | 'no', label: string) => (yes && no
-    ? (cls: string): ReactNode => <VoteButton yes={yes} no={no} face={{ side, label, className: cls }} />
+    ? (cls: string, words?: string): ReactNode => <VoteButton yes={yes} no={no} face={{ side, label: words || label, className: cls }} />
     : undefined);
   const out: StatusButtons = {
     seeChecks: { label: translate('project:topic.status.action.seeChecks'), run: () => open({ kind: 'checks', changeId: parts.id }) },

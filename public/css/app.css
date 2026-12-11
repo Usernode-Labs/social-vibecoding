@@ -34864,6 +34864,25 @@ html:root #dev-topic-thread#dev-topic-thread .dev-status-acts .dev-request-prima
 @media (max-width: 520px) {
   .dev-status-jump { max-width: 34%; padding: 0 10px; }
 }
+/* THE HEAD'S OWN VOTE (11 Dec 2026, topic/vote-places.ts): while the viewer
+   can vote, the head holds Vote, the shortcut's size. It is the page's
+   yellow Vote only while neither card's is on screen; otherwise it is the
+   grey pill the cards' other buttons are, and still opens the vote. Once
+   they voted, a check and "You voted yes" stand in its place, no button. */
+.dev-status-head-vote { justify-content: center; }
+.dev-status-head-vote.dev-status-head-vote-quiet { background: var(--bg-tertiary); color: var(--text-primary); box-shadow: none; }
+.dev-status-head-vote.dev-status-head-vote-quiet:hover { filter: none; background: var(--accent-tint); color: var(--accent); }
+.dev-status-head-voted {
+  flex: 0 1 auto; align-self: center; min-width: 0; max-width: 42%;
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 32px; padding: 0 4px;
+  font-size: 13px; font-weight: 650; line-height: 1; color: var(--text-muted);
+}
+.dev-status-head-voted-check { flex: none; width: 16px; height: 16px; }
+.dev-status-head-voted-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 520px) {
+  .dev-status-head-voted { max-width: 40%; }
+}
 @media (min-width: 768px) {
   html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) .dev-request-bar .dev-thread-bar-text > :is(.messages-thread-kicker, .messages-thread-sub) { font-size: 13px; line-height: 18px; }
   html:root #dev-topic-thread#dev-topic-thread .dev-request[data-thread-page="request"] .dev-request-root.dev-thread-card .dev-request-ask-text { font-size: 15px; }

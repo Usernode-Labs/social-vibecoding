@@ -151,7 +151,7 @@ test('where it stands is said once, in the status card, never again where the di
   assert.match(shell, /<div id="gc-thread-messages" \/>[\s\S]{0,400}\{change \|\| decision \? null : <div id="gc-thread-next" className="dev-request-next" \/>\}[\s\S]{0,400}\{decision \? null : <div id="gc-thread-status" className="dev-thread-status" \/>\}\s*<\/ThreadPage>/);
   const head = read(HEAD);
   assert.doesNotMatch(head, /mirror|mirrorOnly|seePlan|echo=/);
-  assert.match(head, /\{statusHost \? createPortal\(<StatusCard view=\{status\} buttons=\{buttons\} note=\{<PlanRefused ctl=\{planCtl\} \/>\} \/>, statusHost\) : null\}/);
+  assert.match(head, /\{statusHost \? createPortal\(<StatusCard view=\{status\} buttons=\{buttons\} places=\{places\} note=\{<PlanRefused ctl=\{planCtl\} \/>\} \/>, statusHost\) : null\}/);
   assert.doesNotMatch(read(`${TOPIC}/thread-changes.tsx`), /mirror=/);
   assert.doesNotMatch(read(`${TOPIC}/change-head.tsx`), /float=|mirror=/);
 

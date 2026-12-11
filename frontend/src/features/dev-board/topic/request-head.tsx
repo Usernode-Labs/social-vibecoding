@@ -65,7 +65,8 @@ import { requestShots, togglePinShot } from './request-shots';
 import { leadRow, newestPlan, requestRail, type RailOpen } from './rail-model';
 import { projectChangesOnGithub } from '../../../lib/change-ref';
 import { closeStep, openStep, useLead, useOpenStep, useParts } from './step-store';
-import { StatusCard, StatusShortcut, StatusVoteRow, joinButton, useStatusViewer, type StatusButtons } from './status-card';
+import { StatusCard, StatusHead, StatusVoteRow, joinButton, useStatusViewer, type StatusButtons } from './status-card';
+import { useVotePlaces } from './vote-places';
 import { statusView } from './status-card-model';
 import { changeButtons, changeCan, mayStop, stopButton } from './status-parts';
 import { shortDate } from '../../../lib/timestamp';
@@ -996,15 +997,19 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
       run: () => call('openLiveApp', [appSlug]),
     };
   }
-  const primary = status.primary ? buttons[status.primary] : null;
-  const shortcut = <StatusShortcut primary={status.primary} label={primary ? primary.short || primary.label : ''} stateKey={status.key} />;
+  // 11 Dec 2026: while it is up for a vote and the viewer can vote, Vote is
+  // in the head, the description card and the status card, and one of the
+  // three is yellow by where the reader is (./vote-places.ts, the one place
+  // that decides).
+  const places = useVotePlaces(status);
+  const shortcut = <StatusHead view={status} buttons={buttons} places={places} />;
   return (
     <>
       {back ? createPortal(<TopicBack />, back) : null}
       {bar ? createPortal(<RequestBar r={r} pill={pill} threadMenu={threadMenu} title={shownTitle} steps={steps} shortcut={shortcut} />, bar) : null}
       {rail ? createPortal(<ThreadRail steps={railSteps} onOpen={openRail} current={openNow} />, rail) : null}
       {planPosted && slug && next ? createPortal(<PlanPost slug={slug} number={r.number} ctl={planCtl} specs={specs} />, next) : null}
-      {statusHost ? createPortal(<StatusCard view={status} buttons={buttons} note={<PlanRefused ctl={planCtl} />} />, statusHost) : null}
+      {statusHost ? createPortal(<StatusCard view={status} buttons={buttons} places={places} note={<PlanRefused ctl={planCtl} />} />, statusHost) : null}
       {images.viewer}
       <ThreadRootPost className="dev-thread-card" attrs={{ 'data-ref-issue': r.number, 'data-request-root': r.number, 'data-thread-card': 'request' }} author={r.asker} bodyProps={images.scope}>
         <ThreadKicker kind="request" number={r.number} category={r.category} />
@@ -1119,8 +1124,9 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
         </ThreadCardContext.Provider>
         {/* 11 Dec 2026: its one change's vote again, under that change,
             where its vote panel stood, while the status card is out of
-            view at the thread's top. */}
-        <StatusVoteRow view={status} buttons={buttons} />
+            view at the thread's top; always while the viewer's vote on it
+            is owed or cast (./vote-places.ts). */}
+        <StatusVoteRow view={status} buttons={buttons} places={places} />
         {/* The foot: a request with no change yet keeps its own rows here
             (the bot's overlap question, a claim's lapse); where it stands
             is the status card's, over the reply box. */}

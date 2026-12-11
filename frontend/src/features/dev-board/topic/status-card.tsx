@@ -34,6 +34,15 @@
  * out of view with the thread at its top, the description card ends on the
  * card's own vote (`StatusVoteRow`, below): its buttons and where the vote
  * stands. When the card is in view at the top, that row is not drawn.
+ *
+ * ONE YELLOW VOTE, ALWAYS ONE TO REACH (11 Dec 2026, later). That still put
+ * two yellow Votes on screen on a page of middling length. While the change
+ * is up for a vote and the viewer can vote and has not, Vote is now in three
+ * places at once, the head
+ * (`StatusHead`), the description card and this card, and exactly one of
+ * them is the yellow primary, by where the reader is; once they voted, none
+ * is drawn and the head says how they voted. Which one is yellow is decided
+ * in one place, ./vote-places.ts, and handed to all three (`places`).
  */
 
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
@@ -48,6 +57,7 @@ import { StepLine } from '../../messages/thread-changes';
 import { useCachedCommunity } from '../workshop/community-card';
 import { showShortcut, voteRow, type StatusActionId, type StatusIcon, type StatusView } from './status-card-model';
 import { dotLine } from './topic-page';
+import { placeActions, type VotePlaces } from './vote-places';
 
 /** One of the card's buttons, as the page hands it in. */
 export interface StatusButton {
@@ -58,8 +68,12 @@ export interface StatusButton {
   run?: (from: HTMLElement) => void;
   /** The AppView method it calls, published as `data-act` (the declared checks read it). */
   act?: string;
-  /** Drawn by its owner instead (the change's vote opens its own picker); `className` is the card's. */
-  render?: (className: string) => ReactNode;
+  /**
+   * Drawn by its owner instead (the change's vote opens its own picker);
+   * `className` is the place's, and `label`, when given, the words it wears
+   * there (the head's shorter "Vote").
+   */
+  render?: (className: string, label?: string) => ReactNode;
   /** Shorter words for the head's shortcut, where the button's own are long. */
   short?: string;
 }
@@ -102,12 +116,17 @@ function Act({ id, primary, b, row = false }: {
   );
 }
 
-/** The card. `note` is a line under its buttons (a Build it refused, and why). */
-export function StatusCard({ view, buttons, note = null }: { view: StatusView; buttons: StatusButtons; note?: ReactNode }): ReactNode {
+/**
+ * The card. `note` is a line under its buttons (a Build it refused, and why).
+ * `places` says whether its Vote is the page's yellow one (./vote-places.ts).
+ */
+export function StatusCard({ view, buttons, note = null, places = null }: {
+  view: StatusView; buttons: StatusButtons; note?: ReactNode; places?: VotePlaces | null;
+}): ReactNode {
   const t = useMessages('project');
   const say = (p: Phrase | string | null) => (typeof p === 'string' ? p : p ? t(p.id, p.values) : '');
   const Glyph = GLYPHS[view.icon];
-  const shown = view.actions.filter((a) => !!buttons[a.id]);
+  const shown = placeActions(view.actions, places, 'card').filter((a) => !!buttons[a.id]);
   const settled = view.key === 'live' || view.key === 'closed';
   return (
     <section
@@ -380,32 +399,40 @@ function useCardAtTop(slot: RefObject<HTMLElement | null>, active: boolean): boo
  * THE VOTE AT THE FOOT OF THE DESCRIPTION CARD (11 Dec 2026). Since the card
  * over the reply box became the one place to vote (#7649), nothing near the
  * top of a long thread said how its vote stood or let the reader vote: they
- * had to scroll past every reply to find out. So while a vote is open and
- * the card is NOT on screen with the thread at its top, the description
- * card ends on one row: where the vote stands ("1 of 2 yes · 3 waiting ·
- * You haven't voted", or "You voted yes"), then the card's own vote buttons
- * (Vote, or Approve on a project that is just yours, with Ask for changes
- * where the card offers it; Take back my vote once voted; Join for a
- * non-member) and Try it. When the card is on screen at the top, the row is
- * not drawn, so the page still offers the vote in one place at a time.
+ * had to scroll past every reply to find out. So the description card ends
+ * on one row: where the vote stands ("1 of 2 yes · 3 waiting · You haven't
+ * voted", or "You voted yes"), then the card's own vote buttons (Vote, or
+ * Approve on a project that is just yours, with Ask for changes where the
+ * card offers it; Take back my vote once voted; Join for a non-member) and
+ * Try it.
+ *
+ * WHEN IT IS DRAWN. While the change is up for a vote and the viewer can
+ * vote, or has voted and can take it back (./vote-places.ts
+ * `voteStanding`), always: its Vote is one of the page's three and is
+ * yellow only while it is the one the rule picks (`places`). In any other
+ * case (Join for a non-member, a vote open while its tests run or after
+ * they failed) as #7686 drew it: only while the card is NOT on screen with
+ * the thread at its top, read off the layout.
  *
  * Its buttons are the card's: the same view (`voteRow` filters the card's
  * actions), the same presses and words (`buttons`, the page's own), drawn by
- * the same `Act`, marked as the row's. The head's shortcut stays as it is:
- * it helps a reader half way down.
+ * the same `Act`, marked as the row's.
  */
-export function StatusVoteRow({ view, buttons }: { view: StatusView; buttons: StatusButtons }): ReactNode {
+export function StatusVoteRow({ view, buttons, places = null }: { view: StatusView; buttons: StatusButtons; places?: VotePlaces | null }): ReactNode {
   const t = useMessages('project');
   const vote = voteRow(view);
-  const shown = vote ? vote.actions.filter((a) => !!buttons[a.id]) : [];
+  const shown = vote ? placeActions(vote.actions, places, 'description').filter((a) => !!buttons[a.id]) : [];
   const active = shown.some((a) => a.id === 'approve' || a.id === 'takeBack' || a.id === 'join');
-  const slot = useRef<HTMLDivElement>(null);
-  const fits = useCardAtTop(slot, active);
+  // One of the page's three Votes, or the vote the viewer cast: always drawn.
+  const always = active && !!places && places.standing !== null;
+  const own = useRef<HTMLDivElement>(null);
+  const slot = places ? places.anchor : own;
+  const fits = useCardAtTop(slot, active && !always);
   // Facts as the card's detail line says them: short, a dot between them.
   const line = vote ? dotLine(vote.facts.map((p) => t(p.id, p.values).replace(/[.\s]+$/, ''))) : '';
   return (
     <div ref={slot} className="contents" data-status-vote-slot="">
-      {active && fits === false ? (
+      {always || (active && fits === false) ? (
         <div className="dev-status-vote" data-status-vote={view.key} role="group" aria-label={t('project:topic.status.vote.label')}>
           {line ? <p className="dev-status-vote-line" data-status-vote-line="">{line}</p> : null}
           <div className="dev-status-acts dev-status-vote-acts">
@@ -415,4 +442,48 @@ export function StatusVoteRow({ view, buttons }: { view: StatusView; buttons: St
       ) : null}
     </div>
   );
+}
+
+// ── The head's own Vote ──────────────────────────────────────────────────
+
+/**
+ * WHAT THE PINNED HEAD DRAWS BEFORE ITS ⋯ (11 Dec 2026).
+ *
+ *   - While the change is up for a vote and the viewer can vote and has
+ *     not: Vote, one of the page's three (./vote-places.ts). It is the
+ *     yellow one while neither card's Vote is on screen, grey otherwise, and
+ *     opens the same vote as the cards' (the page's own press,
+ *     `buttons.approve`, in the head's shorter words).
+ *   - Once they voted: "You voted yes" (or no) with a check, and no button.
+ *   - Anything else: the shortcut to the card's main button, as before
+ *     (`StatusShortcut`: "Build it ↓"); a vote no longer has one, since the
+ *     head holds the vote itself.
+ */
+export function StatusHead({ view, buttons, places }: { view: StatusView; buttons: StatusButtons; places: VotePlaces }): ReactNode {
+  const t = useMessages('project');
+  const approve = buttons.approve;
+  if (places.standing === 'cast' && approve) {
+    const primary = places.place === 'head';
+    // The head's own words for the vote, as its shortcut said it: "Vote".
+    const words = approve.short || approve.label;
+    const cls = primary ? 'dev-status-jump dev-status-head-vote' : 'dev-status-jump dev-status-head-vote dev-status-head-vote-quiet';
+    const mark = { 'data-head-vote': '', 'data-head-vote-primary': primary ? '' : undefined };
+    if (approve.render) return <span className="contents" {...mark}>{approve.render(cls, words)}</span>;
+    return (
+      <button type="button" className={cls} title={approve.title} data-act={approve.act} {...mark} onClick={(event) => approve.run?.(event.currentTarget)}>
+        {words}
+      </button>
+    );
+  }
+  if (places.standing === 'voted' && view.vote?.mine) {
+    const words = t(view.vote.mine === 'yes' ? 'project:topic.status.head.votedYes' : 'project:topic.status.head.votedNo');
+    return (
+      <span className="dev-status-head-voted" data-head-voted={view.vote.mine} title={words}>
+        <CheckIcon className="dev-status-head-voted-check" aria-hidden="true" />
+        <span className="dev-status-head-voted-words">{words}</span>
+      </span>
+    );
+  }
+  const primary = view.primary ? buttons[view.primary] : null;
+  return <StatusShortcut primary={view.primary} label={primary ? primary.short || primary.label : ''} stateKey={view.key} />;
 }

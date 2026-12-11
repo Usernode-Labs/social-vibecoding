@@ -57,7 +57,8 @@ import { AppIconContent, appIconKind } from '../../apps/app-card-view';
 import { askToFit, upstreamAction } from '../../versions/upstream';
 import { useInlineImageViewer } from '../../image-viewer/image-viewer';
 import { ActionButton, ChangeTag, TitleContent, TitleEditButton, VoteButton, isVoteSpec, useSavedVote } from '../card/dev-card';
-import { StatusCard, StatusShortcut, StatusVoteRow, joinButton, useStatusViewer, type StatusButtons } from './status-card';
+import { StatusCard, StatusHead, StatusVoteRow, joinButton, useStatusViewer, type StatusButtons } from './status-card';
+import { useVotePlaces } from './vote-places';
 import { statusView } from './status-card-model';
 import { changeButtons, changeCan, changePartsOf, mayStop, stopButton } from './status-parts';
 import type { ActionSpec, DevCardModel, StatusPillState, TitleSpec } from '../card/model';
@@ -1198,8 +1199,12 @@ export function ChangeThreadHead({ id, card, body, v, linkedIssues, onIssuesSave
     ...(id ? { stop: stopButton(id) } : {}),
     join: joinButton(slug || '', translate('core:join.prompt.join')),
   };
-  const primary = status.primary ? buttons[status.primary] : null;
-  const shortcut = <StatusShortcut primary={status.primary} label={primary ? primary.short || primary.label : ''} stateKey={status.key} />;
+  // 11 Dec 2026: while it is up for a vote and the viewer can vote, Vote is
+  // in the head, the description card and the status card, and one of the
+  // three is yellow by where the reader is (./vote-places.ts, the one place
+  // that decides).
+  const places = useVotePlaces(status);
+  const shortcut = <StatusHead view={status} buttons={buttons} places={places} />;
   // 1 Nov 2026: ask about it, or sketch a revision, privately. #6392: the
   // words say so, and the bot building or fixing it leaves this out. 10 Dec
   // 2026: a row of the ⋯, now that the vote panel it rode in is gone.
@@ -1217,7 +1222,7 @@ export function ChangeThreadHead({ id, card, body, v, linkedIssues, onIssuesSave
       {back ? createPortal(<TopicBack />, back) : null}
       {bar ? createPortal(<ChangeBar v={v} menuKey={menuKey} detailsId={id && body.changeId ? id : null} titleSpec={card.title} shortcut={shortcut} />, bar) : null}
       {rail ? createPortal(<ThreadRail steps={railSteps} onOpen={openRail} current={openNow} />, rail) : null}
-      {statusHost ? createPortal(<StatusCard view={status} buttons={buttons} />, statusHost) : null}
+      {statusHost ? createPortal(<StatusCard view={status} buttons={buttons} places={places} />, statusHost) : null}
       {images.viewer}
       <ThreadCardContext.Provider value={cardContext}>
       <ThreadRootPost className="dev-change-root dev-thread-card" attrs={{ 'data-change-root': id ?? '', 'data-thread-card': 'change' }} author={v.author} bodyProps={images.scope}>
@@ -1268,8 +1273,9 @@ export function ChangeThreadHead({ id, card, body, v, linkedIssues, onIssuesSave
             said it again here is gone). */}
         {!v.shots ? <NoPicture none={!!v.shotsNone} phase={phaseOf(v)} stopped={fixStanding(v.testing) === 'stopped'} diagram={body.diagram} diagramLed={!!readDiagram(body.diagram)} /> : null}
         {/* 11 Dec 2026: the card's vote again, where the vote panel stood,
-            while the card is out of view at the thread's top. */}
-        <StatusVoteRow view={status} buttons={buttons} />
+            while the card is out of view at the thread's top; always while
+            the viewer's vote on it is owed or cast (./vote-places.ts). */}
+        <StatusVoteRow view={status} buttons={buttons} places={places} />
       </ThreadRootPost>
       </ThreadCardContext.Provider>
     </>

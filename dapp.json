@@ -2058,9 +2058,9 @@
       "expectText": "Needs a Yes from another member"
     },
     {
-      "name": "Explicit-approval proposal whose votes are all in: the Votes card asks for the viewer’s Yes and says why (#3826, #4455)",
+      "name": "Explicit-approval proposal whose votes are all in: the Votes card asks for the viewer’s Yes and says why (#3826, #4455); while that vote is owed the head holds a Vote of its own beside its ⋯, no shortcut, one of the page’s three (11 Dec 2026)",
       "path": "/?demo=1#app/usernode-2d5619/dev/proposals/9000095",
-      "expectSelector": "[data-change-gate=\"votes\"][data-tone=\"ask\"] .dev-change-gate-figure",
+      "expectSelector": "body:has(#gc-thread-bar [data-head-vote] > button[data-vote-face=\"yes\"]):not(:has([data-status-jump])) [data-change-gate=\"votes\"][data-tone=\"ask\"] .dev-change-gate-figure",
       "expectText": "Needs your yes"
     },
     {

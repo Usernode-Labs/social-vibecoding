@@ -588,7 +588,9 @@ export interface VoteRow {
  * join for, or no vote open. Ask for changes rides with the vote where the
  * card offers it, but is no vote of its own. Whether it is drawn at all is the page's
  * layout's to say (./status-card.tsx StatusVoteRow): only while the card
- * itself is out of view with the thread scrolled to its top.
+ * itself is out of view with the thread scrolled to its top. While the change
+ * is up for a vote and the viewer can vote or has voted, always instead, its
+ * Vote one of the page's three, yellow only where ./vote-places.ts says.
  */
 export function voteRow(view: StatusView): VoteRow | null {
   const vote = view.vote;
@@ -615,7 +617,9 @@ export function voteRow(view: StatusView): VoteRow | null {
  * something is expected of the viewer (the card has a primary button), and
  * the card is not on screen. Before the observer has said where the card is
  * (`cardSeen` null), none. The card is the one place to vote, so a vote has
- * no panel of its own to go to (10 Dec 2026).
+ * no panel of its own to go to (10 Dec 2026). Since 11 Dec 2026 a vote this
+ * viewer owes is never a shortcut: the head holds a Vote of its own
+ * (./status-card.tsx StatusHead, ./vote-places.ts).
  */
 export function showShortcut({ primary, cardSeen }: {
   primary: StatusActionId | null;
