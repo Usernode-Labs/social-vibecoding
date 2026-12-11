@@ -49,9 +49,11 @@
  *
  * #6153: once it is filed as a request (or posted on one as its plan), its
  * head is where that request stands, live from the request's track
- * (./bot-track.tsx): the track's word and line, its five steps, and Open
- * request #N. Until the viewer's bot work has a track for it, the line that
- * says where it went.
+ * (./bot-track.tsx): the track's word and line, and Open request #N. The
+ * five steps are no longer drawn in a private thread (11 Dec 2026, request
+ * #7677): the request's row in the task lists carries its progress bar.
+ * Until the viewer's bot work has a track for it, the line that says where
+ * it went.
  */
 
 import { useEffect, useState } from 'react';
@@ -65,7 +67,7 @@ import { Button } from '@/components/ui/button';
 
 import { MakeSheet } from './bot-make';
 import { reopenThread } from './private-thread-done';
-import { TrackBar, trackShort, trackStateWord, useTrackOf } from './bot-track';
+import { trackShort, trackStateWord, useTrackOf } from './bot-track';
 import { ThreadFoot } from '../dev-board/topic/thread-card';
 import { LIVE_DRAFT_EVENT } from './live-draft-bar';
 import { threadChangesOf, type ThreadChange } from './thread-changes';
@@ -415,9 +417,10 @@ export function filedRequestOf(where: PrivateThreadState | null): { slug: string
 /**
  * #6153: the one-line strip at the head of a thread filed as a request:
  * where the request stands, in the track's own words (its status word, then
- * where it is and why, which a narrow column cuts short), its five steps,
- * and Open request #N, to its page. Drawn from `track`, which the head reads
- * live (useTrackOf), so it moves as the request does.
+ * where it is and why, which a narrow column cuts short), and Open request
+ * #N, to its page. Drawn from `track`, which the head reads live
+ * (useTrackOf), so it moves as the request does. Its progress bar is on the
+ * request's row in the task lists, not here (request #7677).
  */
 export function RequestTrackStrip({ track, number, href }: { track: BotTrack; number: number; href: string }): ReactNode {
   const t = useMessages('messages');
@@ -429,7 +432,6 @@ export function RequestTrackStrip({ track, number, href }: { track: BotTrack; nu
     <div className="messages-bot-note items-center gap-2 px-4 py-2" data-private-thread="track" data-private-track={track.work.stage}>
       <span className="shrink-0 font-semibold text-zinc-700 dark:text-zinc-200" data-private-track-state="">{word}</span>
       <span className="min-w-0 flex-1 truncate" title={line || undefined}>{line}</span>
-      <TrackBar track={track} className="w-16 shrink-0" />
       <a className="shrink-0 font-semibold text-violet-700 dark:text-violet-300" href={href} data-private-track-open="">
         {t('messages:privateThread.openRequest', { number })}
       </a>
@@ -495,8 +497,9 @@ export function PrivateThreadNote({ where, rootId = null, onChanged }: {
  * (dev-board/topic/thread-card.tsx ThreadFoot): filed, posted, made into a
  * project or done, with the way there, or Reopen. A filed thread whose
  * request can be followed says where the request stands now, in the track's
- * own words with its steps, as the strip over the thread did
- * (RequestTrackStrip). Nothing while it is open: the head already says that
+ * own words, as the strip over the thread did (RequestTrackStrip); its
+ * progress bar is on the request's row in the task lists. Nothing while it
+ * is open: the head already says that
  * only they can see it. It replaces PrivateThreadNote on that page, which
  * stands loose between the head and the thread elsewhere.
  */
@@ -526,7 +529,6 @@ export function PrivateThreadFoot({ where, rootId = null, onChanged }: {
     const short = trackShort(track);
     return (
       <ThreadFoot what="private-track" headline={word} sub={short === word ? null : short}>
-        <TrackBar track={track} className="w-16 shrink-0" />
         <a className="gc-vote-btn inline-flex items-center" href={filed.href} data-private-track-open="">
           {t('messages:privateThread.openRequest', { number: filed.number })}
         </a>

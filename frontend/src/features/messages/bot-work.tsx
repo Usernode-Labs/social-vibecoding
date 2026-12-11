@@ -54,6 +54,8 @@ export function useBotWork(): BotWorkState {
 
 // Only the newest read may land: an older one finishing late is dropped.
 let seq = 0;
+// A read on its way, by its seq (0 for none), so a row list asks once.
+let inFlight = 0;
 
 // 18 Nov 2026: the requests a live card on screen follows (./bot-live-card.tsx),
 // as `slug:number`: every read asks for them too, so a request that is not
@@ -81,15 +83,19 @@ export function watchTrack(appSlug: string, issueNumber: number): () => void {
 /** Read the tracks again. `fresh` (every read but the first): past the worker's offline copy. */
 export function loadBotWork({ fresh = true }: { fresh?: boolean } = {}): void {
   const mine = ++seq;
+  inFlight = mine;
   api.getHomeroomBotWork({ fresh, also: [...watched.keys()] }).then((work) => {
     if (mine === seq) publish({ work, failed: false });
   }).catch(() => {
     if (mine === seq) publish({ failed: true });
+  }).finally(() => {
+    if (inFlight === mine) inFlight = 0;
   });
 }
 
 function resetBotWork(): void {
   seq += 1;
+  inFlight = 0;
   publish(INITIAL);
 }
 
@@ -151,4 +157,27 @@ export function useWorkChanged(active = true): void {
     window.addEventListener(WORK_CHANGED_EVENT, changed);
     return () => window.removeEventListener(WORK_CHANGED_EVENT, changed);
   }, [active]);
+}
+
+/**
+ * Pure (11 Dec 2026, request #7677): whether a row list should ask for the
+ * tracks: only while it is shown, nothing has been read yet, and no read is
+ * already on its way. One read serves every row.
+ */
+export function botWorkReadNeeded(active: boolean, work: HomeroomBotWork | null, reading: boolean): boolean {
+  return !!active && !work && !reading;
+}
+
+/**
+ * Keeps the tracks in the store current for a list of rows (the Homeroom bot
+ * tab and a project's Workshop): the first time it is shown with nothing
+ * read, it reads once, never the worker's offline copy; then a request's
+ * stage moving reads again. Renders nothing.
+ */
+export function useBotWorkRead(active: boolean): void {
+  useEffect(() => {
+    if (!botWorkReadNeeded(active, state.work, inFlight > 0)) return;
+    loadBotWork({ fresh: false });
+  }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
+  useWorkChanged(active);
 }

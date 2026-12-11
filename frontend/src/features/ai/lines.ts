@@ -55,6 +55,13 @@ export interface Line {
   app: AiApp | null;
   glyph: Glyph;
   number: number | null;
+  /**
+   * 11 Dec 2026 (request #7677): the request whose progress this row shows,
+   * for the five-step bar under its title. Only an open row that is the
+   * viewer's own request, or a change for one, carries it; null everywhere
+   * else so no other row grows a bar.
+   */
+  request?: number | null;
   /** The number names a change on GitHub: it reads "PR 12", never "#12". */
   pr?: boolean;
   title: string;
@@ -274,6 +281,36 @@ const PRIVATE_REASON: Readonly<Record<string, string>> = {
 
 /** The Needs you feed's kinds that are a vote, whose reason is "Up for a vote" where nothing else says one. */
 const VOTE_KINDS = new Set(['proposal', 'governance', 'ballot']);
+
+/**
+ * Pure (11 Dec 2026, request #7677): the request a private thread's row is
+ * about, for its progress bar; null for a thread about a change or with no
+ * request yet. The server sends it as the row's reason number (model.ts
+ * shapePrivate).
+ */
+const PRIVATE_REQUEST_SUBS: ReadonlySet<string> = new Set([
+  'messages:ai.row.privateAbout',
+  'messages:ai.row.privateFiled',
+  'messages:ai.row.privatePosted',
+]);
+
+export function privateRequestOf(row: Pick<WorkRow, 'rootId' | 'sub'>): number | null {
+  if (!row.rootId || !PRIVATE_REQUEST_SUBS.has(row.sub.id)) return null;
+  const number = Number(row.sub.values?.number);
+  return Number.isSafeInteger(number) && number > 0 ? number : null;
+}
+
+/**
+ * Pure (11 Dec 2026, request #7677): the request a thread's row shows the
+ * progress of. A change's own thread is numbered by its change, and a
+ * decision by its decision, so neither names a request (the server's rule,
+ * services/ai-work.js threadRequest); any other thread is its request's.
+ */
+export function threadRequestOf(th: Pick<AiThread, 'kind' | 'number'>): number | null {
+  if (th.kind === 'change' || th.kind === 'decision') return null;
+  const number = Number(th.number);
+  return Number.isSafeInteger(number) && number > 0 ? number : null;
+}
 
 /**
  * Pure: a Needs you row's reason, from what it already says (never a new
@@ -497,12 +534,19 @@ export function useAiLines({
     const onChange = !!row.change && nums.number === row.change.number;
     const number = nums.number;
     const pr = onChange ? !!row.app?.changesOnGithub : ownPr;
+    // 11 Dec 2026 (request #7677): the request whose progress its row shows.
+    const request = row.rootId
+      ? privateRequestOf(row)
+      : kind === 'request' ? number
+        : kind === 'change' ? (nums.for[0] ?? null)
+          : null;
     return {
       key: row.key,
       kind: row.key.startsWith('need:') ? 'need' : row.key.split(':')[0],
       app: row.app,
       glyph: glyphOf(task, kind),
       number,
+      request,
       pr: onChange ? pr : row.sub.id === 'messages:ai.row.privateAboutChangePr',
       title: row.title,
       // B07 (audit 2 Nov 2026): a private idea in no project sits under the
@@ -549,6 +593,8 @@ export function useAiLines({
       glyph: glyphOf(task, kind),
       // Its own number (rowNumbers): a request's, or a change's alone.
       number: rowNumbers({ kind, own: th.number, change: th.change?.number }).number,
+      // 11 Dec 2026 (request #7677): its request's progress, on this open row.
+      request: threadRequestOf(th),
       pr: changeOnGithub(th),
       title: th.title || '',
       requests: th.requests || 0,
@@ -647,6 +693,8 @@ export function useAiLines({
       ...threadLine(th),
       glyph: glyphOf({ stage: 'done' }, threadKind(th)),
       right: lacks ? t('messages:ai.short.reload') : dayOf(th.at, t),
+      // 11 Dec 2026 (request #7677): a Done row draws no progress bar.
+      request: null,
       owe: lacks,
       tooltip: t(prWord('messages:ai.live.row', changeOnGithub(th)), { project: th.app?.name || '', number: th.number || '' }),
       sub: whoWhen(makerOf(th), th.at) || t('messages:ai.done.wentLive', { day: dayWord(th.at, t, locale, false) }),
@@ -668,6 +716,8 @@ export function useAiLines({
       key: `failed:${th.threadId}`,
       glyph: glyphOf({ stage: 'done' }, threadKind(th)),
       right: failed,
+      // 11 Dec 2026 (request #7677): a Done row draws no progress bar.
+      request: null,
       end: { kind: 'state', text: failed },
       task: threadTask(th),
       past: 'change',

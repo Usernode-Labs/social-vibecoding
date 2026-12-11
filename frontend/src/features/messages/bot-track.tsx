@@ -385,9 +385,11 @@ export function stepLooks(track: Pick<BotTrack, 'work' | 'step' | 'doneBy'>): Ar
 /**
  * The five steps, Plan, Build, Checks, Vote, Live, the one it is on lit.
  * With `labels`, each step's name under it, "Build, try 2" once the work has
- * looped back to building. Named in words for a screen reader.
+ * looped back to building. Named in words for a screen reader. 11 Dec 2026
+ * (request #7677): `inline` draws the wrapper and its grid as spans, so the
+ * bar can sit inside a task row's button.
  */
-export function TrackBar({ track, labels = false, className = '' }: { track: BotTrack; labels?: boolean; className?: string }) {
+export function TrackBar({ track, labels = false, inline = false, className = '' }: { track: BotTrack; labels?: boolean; inline?: boolean; className?: string }) {
   const t = useMessages('messages');
   const looks = stepLooks(track);
   const tone = trackLook(track).tone;
@@ -398,9 +400,12 @@ export function TrackBar({ track, labels = false, className = '' }: { track: Bot
   const stepName = (step: BotTrackStep) => (step === 'build' && track.try > 1
     ? t('messages:bot.track.step.buildTry', { number: String(track.try) })
     : t(STEP_WORDS[step]));
+  const Wrap = inline ? 'span' : 'div';
+  const Grid = inline ? 'span' : 'div';
+  const Labels = inline ? 'span' : 'div';
   return (
-    <div className={`flex flex-col gap-1 ${className}`} role="img" aria-label={label} data-bot-track-bar={track.work.stage}>
-      <div className="grid grid-cols-5 gap-[3px]">
+    <Wrap className={`flex flex-col gap-1 ${className}`} role="img" aria-label={label} data-bot-track-bar={track.work.stage}>
+      <Grid className="grid grid-cols-5 gap-[3px]">
         {looks.map((look, index) => (
           <i
             key={TRACK_STEPS[index]}
@@ -409,15 +414,15 @@ export function TrackBar({ track, labels = false, className = '' }: { track: Bot
             data-state={look}
           />
         ))}
-      </div>
+      </Grid>
       {labels ? (
-        <div className="grid grid-cols-5 gap-[3px] text-[11px] leading-4 text-zinc-500 dark:text-zinc-400" aria-hidden="true">
+        <Labels className="grid grid-cols-5 gap-[3px] text-[11px] leading-4 text-zinc-500 dark:text-zinc-400" aria-hidden="true">
           {TRACK_STEPS.map((step, index) => (
             <span key={step} className={`truncate ${looks[index] === 'now' ? 'font-semibold text-zinc-900 dark:text-zinc-100' : ''}`}>{stepName(step)}</span>
           ))}
-        </div>
+        </Labels>
       ) : null}
-    </div>
+    </Wrap>
   );
 }
 

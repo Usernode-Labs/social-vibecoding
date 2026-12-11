@@ -445,6 +445,13 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
     const title = e.row.card.title.text;
     const href = openHref(slug, e.row.card);
     const end = entryEnd(item);
+    // 11 Dec 2026 (request #7677): the request whose progress its row shows:
+    // a request's own number, else the first request a change is for. A Done
+    // row (but one going live, which In progress draws) shows none.
+    const doneRow = e.col === 'done' && b.release !== 'going';
+    const request = doneRow
+      ? null
+      : b.kind === 'request' ? Number(b.n) || null : Number((b.linked || [])[0]) || null;
     return {
       key: item.key,
       kind: b.kind,
@@ -453,6 +460,7 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
       // Its number by the tab's rule too (./task-model.ts rowNumbers): a
       // change's own, said with what it is for ("PR#7315 · … · for #7329").
       number: rowNumbers({ kind: entryKind(b), own: Number(b.n) || null, change: b.noun === 'change' ? Number(b.n) || null : null, requests: b.linked }).number,
+      request,
       title,
       right: end ? end.text : '',
       tooltip: title,
@@ -713,6 +721,8 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
           plane={PLANE_FLUSH}
           // 9 Dec 2026: the project's own list wears the Workshop's look (./list-card.tsx).
           look="workshop"
+          // 11 Dec 2026 (request #7677): the rows show their requests' progress.
+          tracks={signedIn}
           noMatches={noMatches}
           found={<FoundCards lines={found} flush project onFoundRetry={found.retry} />}
           done={{

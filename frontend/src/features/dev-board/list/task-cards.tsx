@@ -30,6 +30,7 @@ import { CheckIcon, ClockIcon, UserGroupIcon, UserIcon } from '@/components/ui/i
 import { useMessages } from '../../../lib/i18n/react';
 import type { Line } from '../../ai/lines';
 import { BAND_FIRST } from '../../ai/lines';
+import { useBotWorkRead } from '../../messages/bot-work';
 import { BandRows, ListsFailed, useHeld, type BandMore } from '../../ai/lists';
 import { newCount } from '../../ai/visit';
 import { ListCard, type CardFact } from './list-card';
@@ -98,6 +99,12 @@ export interface TaskCardsProps {
   plane: string;
   /** The project's own list draws its cards in the Workshop's look (./list-card.tsx `look`). */
   look?: 'workshop';
+  /**
+   * 11 Dec 2026 (request #7677): read the viewer's request tracks, so an
+   * open row can draw its request's progress bar. False (or left out) reads
+   * nothing: a signed-out browser sees no bar.
+   */
+  tracks?: boolean;
 }
 
 type Say = (id: string, values?: Record<string, string | number>) => string;
@@ -131,10 +138,12 @@ export function withTag(line: Line, say: (w: TaskWords) => string): Line {
 
 export function TaskCards({
   rows, ready, reading, names, sheets = {}, lists, opened, onToggle, narrowed, none, since = '', extra = {}, more = {},
-  done, failed = null, onRetry, noMatches = null, top = null, found = null, plane, look,
+  done, failed = null, onRetry, noMatches = null, top = null, found = null, plane, look, tracks = false,
 }: TaskCardsProps): ReactNode {
   const tp = useMessages('project');
   useMessages('messages');
+  // 11 Dec 2026 (request #7677): one read of the viewer's tracks serves every row.
+  useBotWorkRead(tracks);
   const say = (w: TaskWords) => tp(w.id, w.values);
   const placed = placeRows(rows.map((line) => withTag(line, say)));
   // Each open card keeps the order it was drawn in while it is in use: a row

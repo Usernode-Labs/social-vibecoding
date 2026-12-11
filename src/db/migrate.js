@@ -283,6 +283,9 @@ const STAGING_SEEDS = Object.freeze([
   // #6158: a mix of Waiting rows on the Homeroom bot tab (queued, held for
   // a slot, handed back, never read, an operator task), for its shots.
   stagingSeed('seedStagingBotWaitingRows', async (pool, config) => { await seedStagingBotWaitingRows(pool); }),
+  // #7677: a request with a stored track, so a task row's progress bar has
+  // a state to show in the before & after shots.
+  stagingSeed('seedStagingTaskRowTrack', async (pool, config) => { await seedStagingTaskRowTrack(pool); }),
   // #6667: a request whose bot-built change was handed back to its asker, so
   // the Homeroom bot tab's Needs you row has a state to show.
   stagingSeed('seedStagingBotHandedBackFix', async (pool, config) => { await seedStagingBotHandedBackFix(pool); }),
@@ -3934,6 +3937,57 @@ async function seedStagingBotWaitingRows(pool) {
     }
   } catch (err) {
     log.warn('db', 'Staging Homeroom bot waiting rows seeding failed', { message: err.message });
+  }
+}
+
+// Request #7677's shots (11 Dec 2026): a task row shows its request's
+// five-step progress bar. A fresh staging copy has no track for the shots'
+// member fixture, and Homeroom bot is off there, so one obviously fake
+// request on the self-hosted project is filed by usernode-capture, with the
+// bot's own run and a stored work state that says it is being built. Its row
+// then draws the bar, and the private thread it opens says only its words.
+// Idempotent by request number, and strictly a no-op outside staging.
+async function seedStagingTaskRowTrack(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  const NUMBER = 9197;
+  try {
+    const apps = await pool.query('SELECT id FROM apps WHERE self_hosted = TRUE ORDER BY id ASC LIMIT 1');
+    const people = await pool.query("SELECT id FROM users WHERE username = 'usernode-capture' LIMIT 1");
+    if (!apps.rows.length || !people.rows.length) {
+      return seedSkipped('no self-hosted project or no user usernode-capture');
+    }
+    const appId = apps.rows[0].id;
+    const userId = people.rows[0].id;
+    const title = 'Staging demo: a request being built, its progress on its row';
+    await pool.query(
+      `INSERT INTO requests (app_id, number, title, body, created_by, created_at, updated_at)
+       SELECT $1, $2, $3, 'Staging demo: obviously fake. Its progress is on its row in the task list.', $4,
+              NOW() - INTERVAL '10 minutes', NOW() - INTERVAL '4 minutes'
+        WHERE NOT EXISTS (SELECT 1 FROM requests WHERE app_id = $1 AND number = $2)`,
+      [appId, NUMBER, title, userId],
+    );
+    // The bot has read it and is building it, which is what the track's
+    // newest run and stored state say.
+    await pool.query(
+      `INSERT INTO homeroom_bot_runs (app_id, issue_number, mode, verdict, live_build_waiting_at, created_at)
+       SELECT $1, $2, 'live', 'ready', NOW() - INTERVAL '4 minutes', NOW() - INTERVAL '6 minutes'
+        WHERE NOT EXISTS (SELECT 1 FROM homeroom_bot_runs
+                           WHERE app_id = $1 AND issue_number = $2 AND mode = 'live')`,
+      [appId, NUMBER],
+    );
+    await pool.query(
+      `INSERT INTO homeroom_bot_requesters (app_id, issue_number, user_id, issue_title)
+       VALUES ($1, $2, $3, $4) ON CONFLICT (app_id, issue_number) DO NOTHING`,
+      [appId, NUMBER, userId, title],
+    );
+    await pool.query(
+      `INSERT INTO work_states (app_id, item_kind, item_ref, issue_number, stage, since, whose_move, requester_id)
+       VALUES ($1, 'request', $2, $2, 'building', NOW() - INTERVAL '4 minutes', 'bot', $3)
+       ON CONFLICT (app_id, item_kind, item_ref) DO NOTHING`,
+      [appId, NUMBER, userId],
+    );
+  } catch (err) {
+    log.warn('db', 'Staging task row track seeding failed', { message: err.message });
   }
 }
 

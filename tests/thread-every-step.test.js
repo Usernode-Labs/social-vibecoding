@@ -130,10 +130,11 @@ test('the head draws one line a change, one of them open, and nothing with no ch
   assert.match(one, /<span class="thread-change-title" title="Night theme">Night theme<\/span><span class="thread-change-app">Sample Garden<\/span>/);
   assert.match(one, /<button type="button" aria-expanded="true" data-thread-change-toggle="" class="thread-change-head">/);
   assert.match(one, /<span data-state-tag="plain" class="one-tag[^"]* thread-change-turn" data-thread-change-turn=""><span class="one-tag-words">Waiting on maya<\/span>/);
-  assert.equal(count(one, 'data-step-key='), 5);
-  assert.match(one, /<li class="thread-change-step" data-step-key="vote" data-state="now" aria-current="step">/);
-  assert.match(one, /<li class="thread-change-step" data-step-key="build" data-state="done">/);
-  assert.match(one, /<li class="thread-change-step" data-step-key="live" data-state="next">/);
+  // 11 Dec 2026 (request #7677): the open line draws no steps: the change's
+  // row in the task lists carries its progress bar. Its step word stays.
+  assert.equal(count(one, 'data-step-key='), 0);
+  assert.doesNotMatch(one, /data-thread-change-steps/);
+  assert.match(one, /<span class="thread-change-stepword" data-thread-change-stepword="">Vote<\/span>/);
   assert.match(one, /<a class="thread-change-open" href="#app\/sample-garden\/dev\/issues\/12" data-thread-change-open="">Open public thread<\/a>/);
   assert.doesNotMatch(one, /data-thread-changes-more/, 'three lines or fewer need no summary');
 
@@ -148,7 +149,7 @@ test('the head draws one line a change, one of them open, and nothing with no ch
   const two = draw(CHANGES, 'ThreadChanges', { changes: [change({}), change({ key: 'plan:5', kind: 'plan', title: 'Bigger buttons', step: 'plan', turn: 'you', busy: false })] });
   assert.ok(two.indexOf('Bigger buttons') < two.indexOf('Night theme'));
   assert.equal(count(two, 'data-open=""'), 1);
-  assert.equal(count(two, 'data-thread-change-steps'), 1, 'one line open at a time');
+  assert.equal(count(two, 'data-thread-change-steps'), 0, 'no line draws steps');
   assert.equal(count(two, 'data-thread-change-turn'), 2, 'every line says whose turn it is');
   // A live change says Live once, by its tag: no step word beside it.
   const done = draw(CHANGES, 'ThreadChanges', { changes: [change({ key: 'z', step: 'live', turn: 'live', busy: false })] });
@@ -708,21 +709,24 @@ test('the thread page mounts every part, for the reader\'s own private thread al
   const index = read(`${DIR}/index.tsx`);
   assert.match(index, /const \{ draft: liveDraft, enabled: draftsOn \} = useLiveDraftState\(privateMine && privateRoot \? privateRoot : null\);/,
     'the draft is watched in every state of the thread, not only while it is open');
-  // 10 Dec 2026 (pinned bar, plain card): on the thread's page the lines
-  // are no longer under the opening message: each change's bar, held under
-  // the head (./thread-change-cards.tsx), says its steps once.
+  // 11 Dec 2026 (request #7677): on the thread's page the lines are not
+  // drawn under the opening message, and no bar says the steps there; the
+  // change's row in the task lists carries them.
   assert.match(index, /\{rootRow \? <div className="min-w-0">\{rootRow\}<\/div> : null\}\n\s*\{footShown \? \(/,
     'the opening card holds its message and its foot, no second copy of the steps');
   assert.equal(count(index, '<ThreadChanges '), 1, 'the lines are drawn only beside the chat');
   const exits = index.slice(index.indexOf('exits={('), index.indexOf('foot={(', index.indexOf('exits={(')));
   assert.doesNotMatch(exits, /ThreadChanges/, 'not in the head');
   assert.match(index, /\{looseChanges \? \(\n[^\n]*\n\s*<ThreadChanges changes=\{privateWhere\?\.changes\} className="thread-changes-loose" \/>/);
-  // What the cards need to know: the bar says the steps, and earlier cards fold into one.
-  assert.match(index, /const threadCards = threadCardsOf\(changeCardsOn \|\| looseChanges, privateMine\);/);
+  // What the cards need to know: no card draws a step bar in a private
+  // thread (the task row does), and earlier cards fold into one.
+  assert.match(index, /const threadCards = threadCardsOf\(privateMine, privateMine\);/);
+  // On the thread's own page the opening card says where the request went
+  // again, since no bar there says it.
+  assert.match(index, /const changesSayIt = !sheet && showChanges && !privateWhere\?\.made/);
   assert.match(index, /<ThreadCardsContext\.Provider value=\{threadCards\}>/);
-  // #7529, #7538: the opening part is never held. Each change's own row is
-  // what holds under the head (./thread-change-cards.tsx); holding the part
-  // too stood two trackers there.
+  // #7529, #7538: the opening part is never held, and since request #7677
+  // neither is anything else: no tracker stands under the head.
   assert.doesNotMatch(index, /data-thread-post-held|--thread-post-lead|pagePostRef/,
     'the opening part and its lines scroll with the discussion');
   assert.match(index, /\{privateMine \? <DraftChangesCard draft=\{liveDraft\} \/> : null\}/,

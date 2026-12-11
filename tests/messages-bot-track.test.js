@@ -195,6 +195,14 @@ test('the bar lights the step it is on; a loop back to building names its try un
   assert.equal((html.match(/data-bot-track-step=/g) || []).length, 5);
   assert.match(html, /data-bot-track-step="build" data-state="now"/);
   assert.match(html, /data-bot-track-bar="building"/, 'the bar names its stage');
+  // 11 Dec 2026 (request #7677): inline draws it inside a task row's button:
+  // spans only, the same steps, colours and spoken name.
+  const inline = renderToHtml(createElement(TrackBar, { track: track({ work: at('building') }), inline: true, className: 'mt-1' }));
+  assert.doesNotMatch(inline, /<div/, 'no block element inside a button');
+  assert.match(inline, /^<span class="flex flex-col gap-1 mt-1" role="img" aria-label="Building: step 2 of 5, Build" data-bot-track-bar="building">/);
+  assert.match(inline, /<span class="grid grid-cols-5 gap-\[3px\]">/);
+  assert.equal((inline.match(/data-bot-track-step=/g) || []).length, 5);
+  assert.match(inline, /data-bot-track-step="build" data-state="now"/);
 
   const { trackLook } = loadTsx(TRACK);
   assert.equal(trackLook({ work: at('checking', { line: { code: 'checks_failing', failing: 2 } }) }).tone, 'trouble', 'failing tests are a warning, never a spinner');

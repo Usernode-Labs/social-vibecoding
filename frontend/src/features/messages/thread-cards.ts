@@ -3,12 +3,12 @@
  * to know about the private thread it is drawn in (./index.tsx
  * ReplyThreadPanel provides it around the thread's replies):
  *
- *   steps    the thread already says where each change stands, once, in the
- *            bar held under its head (./thread-change-cards.tsx) or in the
- *            lines loose under its header (./thread-changes.tsx). Its cards
- *            then draw no step bar of their own: a second bar, with other
- *            steps (Plan, Build, Checks, Vote, Live), told the same thing
- *            twice in two vocabularies.
+ *   steps    the change's progress is said elsewhere, once: on its row in
+ *            the task lists since request #7677 (or, beside the chat, in the
+ *            lines loose under the thread's header). Its cards then draw no
+ *            step bar of their own: a second bar, with other steps (Plan,
+ *            Build, Checks, Vote, Live), told the same thing twice in two
+ *            vocabularies.
  *   oneCard  the thread folds the earlier cards about one request into the
  *            newest (./earlier-cards.tsx), so the change's ready card stands
  *            for the card that followed it there: it carries that card's

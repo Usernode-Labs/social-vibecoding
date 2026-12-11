@@ -19,9 +19,11 @@
  * only orders the lines and draws them.
  *
  *   - what waits for the reader comes first, then oldest first;
- *   - one line is open, with the five steps under it and, once the change
- *     has a public thread, the way to it; the others are folded to their
- *     step's name and the turn. Tapping a line opens it and folds the rest;
+ *   - one line is open, with the way to its public thread once the change
+ *     has one; the others are folded to their step's name and the turn.
+ *     Tapping a line opens it and folds the rest. 11 Dec 2026 (request
+ *     #7677): the open line no longer draws the five steps: the change's
+ *     row in the task lists carries its progress bar;
  *   - past three lines the card says how many there are and how many need
  *     the reader, with Show all.
  *
@@ -35,11 +37,11 @@
  * THREAD, EVERY STEP), so the lines never take the thread's room.
  *
  * 10 Dec 2026 (pinned bar, plain card): on the thread's own page these lines
- * are no longer drawn under the opening message. Each change's bar, held
- * under the head, is the one place its steps are said there
- * (./thread-change-cards.tsx); a second copy above it said them twice. The
- * lines stay where the thread is drawn beside the chat, loose under its
- * header, which is that pane's one bar.
+ * are no longer drawn under the opening message. The lines stay where the
+ * thread is drawn beside the chat, loose under its header, which is that
+ * pane's one bar. 11 Dec 2026 (request #7677): the change cards and the bar
+ * held under the thread's head are gone too, so a private thread draws no
+ * step bar of its own; the task row does.
  */
 
 import { useState } from 'react';
@@ -80,7 +82,7 @@ export interface ThreadChange {
   /** A draft's changes, and how many of them its vote does not hold yet. */
   changes?: number;
   pending?: number;
-  /** #7529: the message its part of the thread begins at (./thread-change-cards.tsx). */
+  /** #7529: the message its part of the thread begins at, as the server sends it (the client draws no card there since request #7677). */
   startId?: number;
   /** While the bot builds it: when this try began (ISO), and whether its checks are what run. */
   startedAt?: string;
@@ -261,9 +263,9 @@ export function TurnTag({ change }: { change: ThreadChange }): ReactNode {
 /**
  * The five steps as bars with their names. A request's head card draws the
  * same line (../dev-board/topic/request-head.tsx RequestBar), from the
- * request's standing. 10 Dec 2026: `inline` draws it with spans, the same
- * classes, for the bar held under a private thread's head, which is a
- * button and may hold no list (./thread-change-cards.tsx).
+ * request's standing. `inline` draws it with spans (for a host that may hold
+ * no list); the private thread's held bar that used it is gone (11 Dec 2026,
+ * request #7677).
  */
 export function StepLine({ change, inline = false }: { change: Pick<ThreadChange, 'step' | 'turn' | 'busy'>; inline?: boolean }): ReactNode {
   const t = useMessages('messages');
@@ -341,14 +343,11 @@ export function ThreadChanges({ changes, className }: { changes: readonly Thread
                 <TurnTag change={change} />
               </span>
             </Button>
-            {open ? (
+            {open && change.href ? (
               <div className="thread-change-body" data-thread-change-body="">
-                <StepLine change={change} />
-                {change.href ? (
-                  <a className="thread-change-open" href={change.href} data-thread-change-open="">
-                    {t('messages:threadChanges.openPublic')}
-                  </a>
-                ) : null}
+                <a className="thread-change-open" href={change.href} data-thread-change-open="">
+                  {t('messages:threadChanges.openPublic')}
+                </a>
               </div>
             ) : null}
           </div>

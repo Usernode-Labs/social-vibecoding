@@ -340,8 +340,9 @@ test('#6153: once filed, its head says where the request stands, live from its t
   assert.match(building, /<span class="[^"]*" data-private-track-state="">Building<\/span>/, 'the stage\'s own word');
   assert.match(building, /data-private-track-state="">Building<\/span><span class="min-w-0 flex-1 truncate"><\/span>/,
     'a stage with no second line says its word once');
-  assert.match(building, /data-bot-track-bar="building"/, 'its five steps');
-  assert.equal((building.match(/data-bot-track-step=/g) || []).length, 5);
+  // 11 Dec 2026 (request #7677): the words and Open request #N stay; the bar
+  // moves to the request's row in the task lists, so nothing here draws one.
+  assert.doesNotMatch(building, /data-bot-track-bar|data-bot-track-step/, 'no bar in the thread');
   assert.match(building, /<a class="[^"]*" href="#app\/ear-trainer\/dev\/issues\/14" data-private-track-open="">Open request #14<\/a>/);
   assert.equal(message('messages:privateThread.openRequest', { number: 14 }), 'Open request #14');
   assert.doesNotMatch(building, /Filed as request/, 'the strip, not the snapshot');
@@ -373,6 +374,12 @@ test('#6153: once filed, its head says where the request stands, live from its t
   assert.equal(filedRequestOf({ ...where, app: null }), null, 'a thread in no project');
   assert.equal(filedRequestOf({ ...where, number: null }), null);
   assert.equal(filedRequestOf(null), null);
+  // The opening card's foot says the same, in words with Open request #N.
+  work = { tracks: [track()] };
+  const foot = renderToHtml(createElement(bar.PrivateThreadFoot, { where, rootId: 7 }));
+  assert.match(foot, /data-thread-foot="private-track"/);
+  assert.match(foot, /data-private-track-open=""/);
+  assert.doesNotMatch(foot, /data-bot-track-bar|data-bot-track-step/, 'no bar in the foot either');
 });
 
 test('#6153: the Vote under a request\'s up-for-a-vote line goes once its vote is decided, as Read the plan does once it is built', () => {

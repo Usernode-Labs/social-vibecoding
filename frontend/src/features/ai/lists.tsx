@@ -64,6 +64,7 @@ import { StateTag } from '@/components/ui/state-tag';
 import { RichMessage, useMessages } from '../../lib/i18n/react';
 import { groupRows, holdOrder, openRows, type AiApp, type AiThread, type WorkRow } from './model';
 import { ThreadDoneMenu } from '../messages/private-thread-done';
+import { ENDED_STAGES, TrackBar, useTrackOf } from '../messages/bot-track';
 import { reload as reloadTab } from '../../lib/tab-build';
 import { Marked, followFound } from './found';
 import { BAND_FIRST, DONE_STEP, newestFirst, useAiLines, type AiLines, type FoundLine, type Line } from './lines';
@@ -187,6 +188,9 @@ function RowTile({ app, pic, glyph }: { app: AiApp | null; pic?: RowPicture | nu
 
 function RowButton({ line, inLitRow = false, striped = false }: { line: Line; inLitRow?: boolean; striped?: boolean }): ReactNode {
   const t = useMessages('messages');
+  // 11 Dec 2026 (request #7677): the request's five-step progress, under the
+  // title, read from the one store the bot tab and the Workshop both share.
+  const track = useTrackOf(line.request && line.app ? { appSlug: line.app.slug, appName: line.app.name, issueNumber: line.request } : null);
   // #6421: a thread that holds several requests says how many after its title.
   const many = Number(line.requests) > 1;
   const requestsWord = many ? t('messages:ai.row.requests', { count: line.requests }) : '';
@@ -242,6 +246,11 @@ function RowButton({ line, inLitRow = false, striped = false }: { line: Line; in
         ) : null}
         {where ? (
           <span className="ai-row-where truncate text-xs leading-4 text-zinc-500 dark:text-zinc-400" data-ai-line-where="">{where}</span>
+        ) : null}
+        {track && !ENDED_STAGES.has(track.work.stage) ? (
+          <span className="block" data-ai-row-track="">
+            <TrackBar track={track} inline className="mt-1 max-w-[180px]" />
+          </span>
         ) : null}
       </span>
       <RowEnd line={line} />
@@ -1570,6 +1579,9 @@ export function AiCards(props: AiBandsProps): ReactNode {
   } = props;
   const t = useMessages('messages');
   const tp = useMessages('project');
+  // 11 Dec 2026 (request #7677): the row tracks are the viewer's own, so a
+  // signed-out browser reads none.
+  const signedIn = typeof window !== 'undefined' && !!(window as unknown as { App?: { user?: unknown } }).App?.user;
   const {
     searching, needLines, progressLines, doneLines, liveBehind, onlyApp, nothingHere,
     noMatches, noneWords, weekCount, newSince,
@@ -1647,6 +1659,8 @@ export function AiCards(props: AiBandsProps): ReactNode {
       plane={plane}
       // 10 Dec 2026 (one Workshop shell): the Workshop's look (../dev-board/list/list-card.tsx).
       look="workshop"
+      // 11 Dec 2026 (request #7677): the rows show their requests' progress.
+      tracks={signedIn}
       // #6398: nothing on the page matched the search: one short note in place of the cards.
       noMatches={noMatches ? <SearchEmpty plane={plane} text={noneWords} /> : null}
       top={ready && nothingHere && !doneLines.length && onlyApp ? (
