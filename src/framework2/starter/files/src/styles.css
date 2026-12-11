@@ -1,0 +1,42 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  background: var(--un-surface, Canvas);
+  color: CanvasText;
+  color-scheme: light dark;
+}
+main {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 2rem 1rem;
+}
+h1 {
+  font-size: 1.7rem;
+}
+a {
+  color: var(--un-accent, LinkText);
+}
+.un-group-row {
+  display: block;
+  padding: 0.8rem 1rem;
+}
+ul {
+  padding: 0;
+  list-style: none;
+}
+form {
+  display: grid;
+  gap: 0.6rem;
+  margin-block: 1rem;
+}
+input,
+button {
+  padding: 0.65rem;
+  font: inherit;
+}
+button {
+  justify-self: start;
+}

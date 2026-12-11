@@ -1,3 +1,17 @@
 {
-  "tables": {}
+  "frontend": {
+    "spa": true,
+    "starter": "react-vite"
+  },
+  "tables": {
+    "entries": {
+      "preset": "members",
+      "columns": {
+        "text": {
+          "type": "text",
+          "required": true
+        }
+      }
+    }
+  }
 }

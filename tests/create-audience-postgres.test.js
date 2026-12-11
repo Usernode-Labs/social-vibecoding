@@ -213,8 +213,10 @@ test('creating a project for someone, against the full schema', { timeout: 18000
     assert.equal(emptyProject.template, null);
     assert.equal(emptyProject.framework, 2);
     const files = require('../src/services/app-creator').starterFiles(emptyProject);
-    assert.deepEqual(JSON.parse(files.find(f => f.path === 'dapp.json').content).tables, {});
-    assert.ok(files.some(f => f.path === 'public/index.html'));
+    const manifest = JSON.parse(files.find(f => f.path === 'dapp.json').content);
+    assert.equal(manifest.frontend.starter, 'react-vite');
+    assert.ok(manifest.tables.entries);
+    assert.ok(files.some(f => f.path === 'src/routes/index.tsx'));
     assert.ok(!files.some(f => f.path === 'server.js'));
     // A ready-made app (services/app-templates.js) is stored, built from, and
     // has nothing for Homeroom bot to build or sketch, even with a description.

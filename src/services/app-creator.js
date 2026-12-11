@@ -85,7 +85,7 @@ function starterFiles(row, { repoUrl = null, sketch = null, category = null } = 
     governance: governanceOf(row), description: descriptionOf(row) || appSketch.taglineOf(sketch),
     template: templateOf(row), sketch, category,
   });
-  return Number(row.framework) === 2 ? require('../framework2/starter').starterFiles(files) : files;
+  return Number(row.framework) === 2 ? require('../framework2/starter').starterFiles(files, row.name) : files;
 }
 
 const initMessage = (name) => `Initialize ${name} from Homeroom template`;

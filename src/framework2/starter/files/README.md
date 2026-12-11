@@ -1,5 +1,5 @@
-# Building this project
+# Developing this project
 
-Edit the frontend in `public/` and declare the tables your project needs in `dapp.json`. The initial table declaration is empty.
+Run `social-vibecoding app dev` to open the React preview. Edit `src/routes/index.tsx` for the first screen. TanStack Router turns `src/routes/settings.tsx` into `/settings`. Copy `src/routes/example.tsx` to read, write, and subscribe to a table through the Homeroom bridge. Shared controls and theme styles come from the native kit. Put project styles in `src/styles.css`.
 
-Run `social-vibecoding app dev` to open the project with hot reload. Run `social-vibecoding app test` to test it with a fresh database. Both commands use Homeroom's Rust tables and data services.
+Workshop prepares the pinned dependencies. On your computer use the Node version in `.node-version`, the npm version in `package.json`, and `npm ci`. Run `social-vibecoding app test` for type, lint and behavior checks, including the two-user test in `tests/project.test.js`. Declare tables in `dapp.json`. Preview and published projects use separate databases.

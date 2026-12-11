@@ -363,22 +363,52 @@ test('framework2-release against the full PostgreSQL schema', { timeout: 240000 
     assert.deepEqual([after.release_seq, after.wasm_twin, after.staging_url], [null, null, null]);
   });
 
-  await t.test('a blank Homeroom project can publish its first declared table', async () => {
+  await t.test('a React project previews an additive edit and keeps published rows on promotion', async (t) => {
     const project = await app();
+    await pool.query("UPDATE apps SET tables_starter = 'react-vite' WHERE id = $1", [project.id]);
     const files = require('../src/services/app-creator').starterFiles(project);
+    const manifest = JSON.parse(files.find(f => f.path === 'dapp.json').content);
+    manifest.tables.entries.columns.color = { type: 'text' };
+    const changed = files.map(f => f.path === 'dapp.json' ? { ...f, content: JSON.stringify(manifest) } : f);
     COMMITS.set(SHA('0'), files);
-    try {
-      await deploy(project, SHA('0'));
-      const first = (await appRow(project)).current_release;
-      assert.ok(first);
-      assert.match(await pageOf(project, first), /<h1[^>]*>Notes<\/h1>/);
-      assert.deepEqual((await releases(project))[0].declarations.tables, {});
-      await deploy(project, SHA('1'));
-      assert.ok((await appRow(project)).current_release > first);
-      assert.ok((await columns(prodDb(project), 'notes')).includes('title'));
-    } finally {
-      COMMITS.delete(SHA('0'));
-    }
+    COMMITS.set(SHA('e'), changed);
+    t.after(() => { COMMITS.delete(SHA('0')); COMMITS.delete(SHA('e')); });
+
+    // This suite owns PostgreSQL and the workflow. Its disposable-worker boundary
+    // returns the same browser assets a Vite build supplies to the frontend store.
+    const worker = require('../src/framework2/react-release');
+    t.mock.method(worker, 'buildReactAssets', async (_config, app, sha) => {
+      assert.equal(app.id, project.id);
+      assert.ok([SHA('0'), SHA('e')].includes(sha));
+      return [{ path: 'public/index.html', content: Buffer.from(page('<div id="root"></div>')) }];
+    });
+    await deploy(project, SHA('0'));
+    const first = (await appRow(project)).current_release;
+    assert.ok(first);
+    assert.match(await pageOf(project, first), /id="root"/);
+    const db = prodDb(project);
+    const values = database => inDb(database, async c => (await c.query('SELECT text FROM entries ORDER BY id')).rows.map(row => row.text));
+    await inDb(db, c => c.query("INSERT INTO entries (text, owner_id) VALUES ('keep me', 1)"));
+
+    const { rows: [session] } = await pool.query(
+      "INSERT INTO chat_sessions (app_id, user_id, status, branch_name, pr_number, reviewed_head_sha) VALUES ($1,$2,'promoted','feature',42,$3) RETURNING id",
+      [project.id, owner.id, SHA('e')]);
+    await rt.append(previews, sessionKey(session.id), { type: 'RevisionSubmitted',
+      payload: { sessionId: session.id, head: SHA('e'), source: 'test', trigger: 'commit-push' } },
+      { requestKey: `t-${++rk}`, source: { kind: 'system' }, appId: project.id });
+    await settle();
+    const { rows: [preview] } = await pool.query('SELECT wasm_twin, release_seq FROM chat_sessions WHERE id=$1', [session.id]);
+    assert.ok(preview.release_seq > first);
+    const twin = preview.wasm_twin.db;
+    appDbs.add(twin);
+    assert.ok((await columns(twin, 'entries')).includes('color'));
+    await inDb(twin, c => c.query("INSERT INTO entries (text, owner_id) VALUES ('preview only', 2)"));
+    assert.deepEqual(await values(db), ['keep me']);
+    assert.equal((await appRow(project)).current_release, first);
+    await deploy(project, SHA('e'));
+    assert.ok((await appRow(project)).current_release > first);
+    assert.ok((await columns(db, 'entries')).includes('color'));
+    assert.deepEqual(await values(db), ['keep me']);
   });
 
   await t.test('deleting the app drops its database with its roles', async () => {

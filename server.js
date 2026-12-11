@@ -514,15 +514,16 @@ app.use(require('./src/routes/languages').languageRoutes(config));
 app.get('/claude.md', (req, res) => {
   const fs = require('fs');
   const framework = req.query.framework === '2' ? 2 : 1;
+  const app = { framework, tables_starter: req.query.starter === 'react-vite' ? 'react-vite' : null };
   const fp = framework === 2
-    ? require('./src/framework2/conventions').PATH
+    ? require('./src/framework2/conventions').documentPath(app)
     : path.join(__dirname, 'src', 'prompts', 'app-conventions.md');
   try {
     // Through the loader, NOT a raw read: the document carries a
     // {{PLATFORM_ORIGIN}} token that services/prompts.js resolves to this
     // deployment's own origin. Reading the file directly here would publish
     // the token itself to the very people this URL exists for.
-    const body = require('./src/services/prompts').getAppConventions({ framework });
+    const body = require('./src/services/prompts').getAppConventions(app);
     const stat = fs.statSync(fp);
     res.set('Content-Type', 'text/markdown; charset=utf-8');
     res.set('Last-Modified', stat.mtime.toUTCString());

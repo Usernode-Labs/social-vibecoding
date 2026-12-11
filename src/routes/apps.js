@@ -1540,8 +1540,8 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
         const { rows } = await db.query(
           `WITH new_app AS (
              INSERT INTO apps (name, slug, repo_url, created_by, status,
-                               collab_visibility, view_visibility, framework)
-             VALUES ($1, $2, $3, $4, 'creating', $5, $6, $7)
+                               collab_visibility, view_visibility, framework, tables_starter)
+             VALUES ($1, $2, $3, $4, 'creating', $5, $6, $7, CASE WHEN $7::smallint = 2 THEN 'react-vite' END)
              RETURNING *
            ), membership AS (
              INSERT INTO app_collaborators (app_id, user_id, status, accepted_at)
@@ -1978,7 +1978,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
       // banner and the vote picker word themselves by it. `template` is
       // what it started from, for its `exampleChange` below.
       const { rows } = await pool.query(
-        `SELECT ${appAccess.nonSecretAppColumnList()}, template, framework,
+        `SELECT ${appAccess.nonSecretAppColumnList()}, template, framework, tables_starter, current_release,
                 ${communities.audienceSql('apps', '(SELECT COUNT(*) FROM community_members m WHERE m.community_id = apps.community_id)')}
                   AS audience
            FROM apps WHERE slug = $1`,

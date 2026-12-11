@@ -251,6 +251,7 @@ RUN install -d -m 700 /var/lib/usernode-codex-bootstrap \
 COPY worker/worker-run.sh   /usr/local/bin/worker-run.sh
 COPY worker/run-cc.sh       /usr/local/bin/run-cc.sh
 COPY worker/run-codex-agent.sh /usr/local/bin/run-codex-agent.sh
+COPY worker/start-react-preview.sh /usr/local/bin/start-react-preview.sh
 COPY worker/start-inloop-db.sh /usr/local/bin/start-inloop-db.sh
 # Sourced by worker-run.sh and both runners, from their own directory.
 COPY worker/session-branch.sh /usr/local/bin/session-branch.sh
@@ -382,6 +383,9 @@ WORKDIR /opt/homeroom
 COPY package.json package-lock.json ./
 COPY vendor/decode-uri-component ./vendor/decode-uri-component
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+COPY src/framework2/starter/files/package.json src/framework2/starter/files/package-lock.json /opt/homeroom/react-toolchain/
+RUN cd /opt/homeroom/react-toolchain && npm ci --include=dev --ignore-scripts --no-audit --no-fund && npm cache clean --force
+ENV HOMEROOM_REACT_TOOLCHAIN=/opt/homeroom/react-toolchain
 COPY src ./src
 COPY .agents/hooks ./.agents/hooks
 COPY app-templates ./app-templates
@@ -429,6 +433,9 @@ RUN set -eu; tmp=$(mktemp -d); cp -R /home/node/pgdata "$tmp/pgdata"; \
     INLOOP_PGDATA="$tmp/pgdata" start-inloop-db.sh; \
     node -e 'const fs = require("node:fs"), path = require("node:path"); for (const file of require("/opt/homeroom/src/framework2/starter").starterFiles()) { const dest = path.join(process.argv[1], file.path); fs.mkdirSync(path.dirname(dest), {recursive: true}); fs.writeFileSync(dest, file.content); }' "$tmp/project"; \
     INLOOP_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/inloop social-vibecoding app test "$tmp/project"; \
+    (cd "$tmp/project"; export INLOOP_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/inloop INLOOP_PORT=3100; \
+     . /usr/local/bin/start-react-preview.sh; \
+     curl -fsS "http://127.0.0.1:$INLOOP_PORT/" | grep -q 'name="usernode-api-version"'); \
     pg_ctl -D "$tmp/pgdata" -w stop; rm -rf "$tmp"
 
 

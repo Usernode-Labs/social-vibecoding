@@ -1,5 +1,1 @@
-# Building this project
-
-Edit the frontend in public/ and the member tables in dapp.json. The project runs on Homeroom's shared table service. Use the relative page bridge and window.homeroom for data. Keep existing tables and columns when making a change. Local development and tests use the same Rust services as the published app.
-
-Run social-vibecoding app dev to make an edit and social-vibecoding app test to check it. Run social-vibecoding app conventions for the API and release rules.
+Read the conventions for this project with `get_platform_conventions` (the hosted worker uses its assigned project, external builders pass the project slug) or `social-vibecoding app conventions`. The screen is in `src/routes/index.tsx`. Run `social-vibecoding app dev` for the preview and `social-vibecoding app test` to check a change.

@@ -1,0 +1,14 @@
+{
+  "plugins": [
+    "react"
+  ],
+  "categories": {
+    "correctness": "error"
+  },
+  "rules": {
+    "react/rules-of-hooks": "error"
+  },
+  "ignorePatterns": [
+    "src/routeTree.gen.ts"
+  ]
+}

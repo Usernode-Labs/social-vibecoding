@@ -92,6 +92,9 @@ async function startDevHost({
   const state = {
     project: null, problems: [], rejected: [], files: new Map(), spa: false,
   };
+  let vite = null;
+  let checker = null;
+  const tooling = require('../react-toolchain');
   const pg = await ensurePostgres({ databaseUrl, version: postgresVersion, log: (t) => log('info', t) });
   const dbName = db || databaseName(root);
   const runtime = await startRuntime({ serverUrl: pg.url, db: dbName, log });
@@ -102,9 +105,26 @@ async function startDevHost({
     const previous = state.problems.length ? null : state.project;
     state.rejected = [];
     let built = null;
-    if (!problems.length && (previous?.appName !== project.appName || !isDeepStrictEqual(previous.frontend, project.frontend))) {
+    if (!problems.length && (previous?.appName !== project.appName || !isDeepStrictEqual(previous.frontend, project.frontend) || previous.declHash !== project.declHash)) {
       try {
-        built = await buildFrontend(project.frontend, { appName: project.appName, apiVersion: API_VERSION });
+        if (project.manifest?.frontend?.starter === 'react-vite') {
+          if (watch) {
+            if (!vite) {
+              vite = await tooling.frontend(root, { server, appName: project.appName });
+              checker = tooling.checker(root, 'tsc', ['--noEmit', '--watch', '--pretty', 'false'], {
+                watch: true, report: line => log('info', line),
+              });
+            }
+            tooling.writeTableTypes(root);
+          } else {
+            await tooling.frontend(root, { appName: project.appName });
+            await tooling.check(root, line => log('info', line));
+            const files = await require('../release').readTree(path.join(root, '.homeroom/dist'));
+            built = await buildFrontend(files.map(f => ({...f, path: 'public/' + f.path})), {appName: project.appName, apiVersion: API_VERSION});
+          }
+        } else {
+          built = await buildFrontend(project.frontend, { appName: project.appName, apiVersion: API_VERSION });
+        }
       } catch (err) {
         problems.push(`frontend: ${err.message}`);
       }
@@ -248,6 +268,12 @@ async function startDevHost({
       }
       return;
     }
+    if (vite && state.project?.manifest?.frontend?.starter === 'react-vite') {
+      const cookie = P.cookieFromQuery(url.searchParams);
+      if (cookie) res.setHeader('set-cookie', cookie);
+      vite.middlewares(req, res, () => frontendFile(req, res, url));
+      return;
+    }
     frontendFile(req, res, url);
   }
 
@@ -261,6 +287,8 @@ async function startDevHost({
     await load();
     await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve); });
   } catch (err) {
+    checker?.kill();
+    await vite?.close();
     await runtime.close();
     if (allowReset) await dropDatabase({ serverUrl: pg.url, db: dbName }).catch(() => {});
     throw err;
@@ -279,6 +307,7 @@ async function startDevHost({
     watcher = fs.watch(root, { recursive: true }, (_event, name) => {
       const rel = String(name || '').split(path.sep).join('/');
       if (!rel || /(^|\/)(node_modules|\.git|\.homeroom)(\/|$)/.test(rel) || rel === 'public/tailwind.css') return;
+      if (vite && rel !== 'dapp.json') return;
       clearTimeout(timer);
       timer = setTimeout(reload, WATCH_DEBOUNCE_MS);
     });
@@ -297,6 +326,8 @@ async function startDevHost({
       if (watcher) watcher.close();
       clearTimeout(timer);
       await reloading;
+      checker?.kill();
+      await vite?.close();
       await new Promise((resolve) => { server.close(() => resolve()); server.closeAllConnections?.(); });
       await runtime.close();
       if (drop) await dropDatabase({ serverUrl: pg.url, db: dbName });

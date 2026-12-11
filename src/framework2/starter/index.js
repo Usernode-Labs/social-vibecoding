@@ -1,20 +1,12 @@
 'use strict';
 
-// The empty tables project used by Homeroom project creation.
-// The files are under files/, as they land in the project. The stylesheet's
-// two inputs are not copied there: they are template.js's own, so the
-// frontend build (frontend-build.js), which compiles only with the
-// starter's tailwind.config.js, never refuses a project made from here.
-//
-//   starterFiles()          [{ path, content }] in path order
+// Files installed by the existing project creator for an opted-in React tables project.
 
 const fs = require('node:fs');
 const path = require('node:path');
 
 const FILES_DIR = path.join(__dirname, 'files');
-// From template.js, byte for byte.
-const FROM_TEMPLATE = Object.freeze(['tailwind.config.js', 'styles/tailwind-input.css']);
-const GITIGNORE = 'public/tailwind.css\nnode_modules/\n.homeroom/\n';
+const GITIGNORE = 'node_modules/\n.homeroom/\n.tanstack/\nsrc/routeTree.gen.ts\nsrc/tables.gen.d.ts\n';
 
 function walk(dir, prefix = '') {
   const out = [];
@@ -27,19 +19,15 @@ function walk(dir, prefix = '') {
 }
 
 /** The starter's files, [{ path, content }] sorted by path. */
-function starterFiles(template = require('../../services/template').getTemplateFiles('App', 'app', 'postgres://unused/unused')) {
+function starterFiles(template = require('../../services/template').getTemplateFiles('App', 'app', 'postgres://unused/unused'), projectName = null) {
   const files = walk(FILES_DIR);
-  for (const p of FROM_TEMPLATE) {
-    const f = template.find((t) => t.path === p);
-    if (!f) throw new Error(`template.js has no ${p}`);
-    files.push({ path: p, content: f.content });
-  }
   const generated = JSON.parse(template.find(f => f.path === 'dapp.json').content);
   const manifest = files.find(f => f.path === 'dapp.json');
   const declarations = JSON.parse(manifest.content);
   for (const key of ['name', 'description', 'category', 'icon', 'governance']) {
     if (generated[key] != null) declarations[key] = generated[key];
   }
+  if (projectName) declarations.name = projectName;
   manifest.content = JSON.stringify(declarations, null, 2) + '\n';
   for (const file of template) {
     if (file.path.startsWith('design/') || file.path.startsWith('brand/') || file.path === '.claude/homeroom-canonical-repo') files.push(file);

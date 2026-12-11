@@ -95,7 +95,7 @@ const MARKER_MIN_MS = Number(CONFIG.markerMinMs) || 10000;
 const TICK_MS = 1000;
 const SCAN_MS = 5000;
 const MAX_SCAN_FILES = 5000;
-const SKIP_DIRS = new Set(['node_modules', '.git']);
+const SKIP_DIRS = new Set(['node_modules', '.git', '.homeroom', '.tanstack']);
 
 let written = 0;
 let stopping = false;

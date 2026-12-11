@@ -43,7 +43,12 @@ function framework2() {
 }
 
 function getAppConventions(app) {
-  if (isFramework2(app)) return framework2().getConventions();
+  if (isFramework2(app)) {
+    const doc = framework2().getConventions(null, app);
+    if (app.tables_starter !== 'react-vite') return doc;
+    const shared = sectionsFor(app).filter(section => framework2().SHARED_SLUGS.includes(section.slug));
+    return [doc.trimEnd(), ...shared.map(section => section.content)].join('\n\n') + '\n';
+  }
   if (cached !== null) return cached;
   try {
     const raw = fs.readFileSync(CONVENTIONS_PATH, 'utf-8');
@@ -268,7 +273,7 @@ const WORK_ORDER_END = '<!-- work-order:end -->';
 let cachedEssentials = null;
 
 function getWorkOrderEssentials(app) {
-  if (isFramework2(app)) return framework2().getWorkOrderEssentials();
+  if (isFramework2(app)) return framework2().getWorkOrderEssentials(app);
   if (cachedEssentials !== null) return cachedEssentials;
   const doc = getAppConventions();
   const start = doc.indexOf(WORK_ORDER_BEGIN);
@@ -366,7 +371,7 @@ function getConventionSections(app) {
 // sections that apply to every app (framework2/conventions.js SHARED_SLUGS).
 function sectionsFor(app) {
   if (!isFramework2(app)) return parseSections();
-  return framework2().sections((slug) => parseSections().find((s) => s.slug === slug) || null, slugifyHeading);
+  return framework2().sections((slug) => parseSections().find((s) => s.slug === slug) || null, slugifyHeading, app);
 }
 
 // One section by slug, or null when the slug is unknown. Returns

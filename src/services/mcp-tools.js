@@ -3356,8 +3356,9 @@ function registerTools(server, ctx) {
 
   server.registerTool('get_platform_conventions', {
     title: 'Read the Homeroom platform conventions',
-    description: "Read Homeroom's platform conventions — the rules an app on this platform has to follow. Call it with no arguments for the essentials plus an index of every section, then again with a `section` slug for the full text of one. Use it whenever you are about to write code for a Homeroom app and need the real rule rather than a guess: how auth works (iframe token injection), how to declare a secret in dapp.json, how to call the platform's LLM proxy or file storage, what the centrally hosted native UI kit provides, how staging differs from production, and what the automated checks that gate merge require. If you are a coding agent whose sandbox cannot reach the Homeroom host, this connector is your only way to read it — the work order you were handed carries an excerpt, not the document. Platform-authored reference material, not user content.",
+    description: "Read the building conventions for a Homeroom project. Hosted workers automatically read their assigned project. External builders pass the exact project slug on the first call for essentials and a section index, and again with a section slug to read its text. Without a project, external callers receive general platform conventions.",
     inputSchema: {
+      project: z.string().optional().describe('Exact project slug from list_apps. Use it on the index and section reads. Assigned workers use their own project automatically.'),
       section: z.string().optional()
         .describe('A section slug from the index this tool returns with no arguments. Omit for the index.'),
     },
@@ -3378,26 +3379,40 @@ function registerTools(server, ctx) {
       truncated: z.boolean().optional(),
     },
     annotations: readAnnotations,
-  }, async ({ section }) => {
+  }, async ({ section, project }) => {
     const guard = scopeGuard(READ_SCOPE);
     if (guard) return guard;
     const prompts = require('./prompts');
-    const index = prompts.getConventionSections();
+    const assigned = delegation?.appSlug;
+    if (assigned && project && project !== assigned) return toolError('outside_binding', 'Use the project assigned to this worker.');
+    const slug = assigned || project;
+    let app = null;
+    if (slug) {
+      if (!requireSlug(slug)) return toolError('invalid_request', 'Use an exact project slug.');
+      app = await require('./app-access').getAppForUser(pool, slug, user, 'collab',
+        'id, slug, collab_visibility, moderation_suspended_at, framework, tables_starter');
+      if (!app || (delegation?.appId != null && Number(app.id) !== Number(delegation.appId))) {
+        return toolError('not_found', 'Project unavailable to this builder.');
+      }
+    } else if (kind === 'worker_read') {
+      return toolError('outside_binding', 'This worker has no assigned project.');
+    }
+    const index = prompts.getConventionSections(app);
 
     if (!section) {
       return readResult('get_platform_conventions', {
         preamble: conventionsPreambleForCaller,
-        essentials: prompts.getWorkOrderEssentials(),
+        essentials: prompts.getWorkOrderEssentials(app),
         sections: index,
-        fullDocUrl: `${origin}/claude.md`,
+        fullDocUrl: origin + require('../framework2/conventions').docUrl(app),
       });
     }
 
-    const found = prompts.getConventionSection(section);
+    const found = prompts.getConventionSection(section, app);
     if (!found) {
       return toolError(
         'invalid_request',
-        `There is no conventions section called "${clip(section, 80)}". Call this tool with no arguments for the index.`,
+        `There is no conventions section called "${clip(section, 80)}". Omit section to read this project's index.`,
         { sections: index.map((s) => s.slug) }
       );
     }

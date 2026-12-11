@@ -40,25 +40,32 @@ const SHARED_SLUGS = Object.freeze([
   'outputting-file-edits',
 ]);
 
-let cached = null;
-let cachedSections = null;
+const REACT_PATH = path.join(__dirname, 'react-conventions.md');
+const cached = new Map();
+const cachedSections = new Map();
+const documentPath = app => app?.tables_starter === 'react-vite' ? REACT_PATH : PATH;
+function docUrl(app) {
+  if (Number(app?.framework) !== 2) return '/claude.md';
+  return app.tables_starter === 'react-vite' ? '/claude.md?framework=2&starter=react-vite' : '/claude.md?framework=2';
+}
 
 /** conventions.md with the platform's origin filled in (`origin` '' leaves the paths relative). */
-function getConventions(origin = null) {
-  if (origin == null && cached !== null) return cached;
-  const raw = fs.readFileSync(PATH, 'utf8');
+function getConventions(origin = null, app = null) {
+  const file = documentPath(app);
+  if (origin == null && cached.has(file)) return cached.get(file);
+  const raw = fs.readFileSync(file, 'utf8');
   let o = origin;
   if (o == null) {
     try { o = require('../services/app-identity-env').platformOrigin() || ''; } catch { o = ''; }
   }
   const text = raw.split(PLATFORM_ORIGIN_TOKEN).join(o);
-  if (origin == null) cached = text;
+  if (origin == null) cached.set(file, text);
   return text;
 }
 
 /** The region between the work-order markers: what a work order carries. */
-function getWorkOrderEssentials() {
-  const doc = getConventions();
+function getWorkOrderEssentials(app) {
+  const doc = getConventions(null, app);
   const start = doc.indexOf(WORK_ORDER_BEGIN);
   const end = doc.indexOf(WORK_ORDER_END);
   if (start < 0 || end < start) return '';
@@ -70,9 +77,10 @@ function getWorkOrderEssentials() {
  * document's shared ones. `general` is services/prompts.js's own section
  * lookup (injected, so the two modules do not require each other).
  */
-function sections(general, slugify) {
-  if (cachedSections !== null) return cachedSections;
-  const doc = getConventions();
+function sections(general, slugify, app) {
+  const file = documentPath(app);
+  if (cachedSections.has(file)) return cachedSections.get(file);
+  const doc = getConventions(null, app);
   const heads = [];
   const re = /^## (.+)$/gm;
   for (let m; (m = re.exec(doc)) !== null;) heads.push({ title: m[1].trim(), start: m.index });
@@ -90,7 +98,13 @@ function sections(general, slugify) {
     used.add(slug);
     out.push({ slug, title: head.title, bytes: Buffer.byteLength(content, 'utf8'), content });
   });
-  for (const slug of SHARED_SLUGS) {
+  // The React starter has its own dev server, tests and data client.
+  const shared = app?.tables_starter === 'react-vite'
+    ? ['native-feel-ui-kit-centrally-hosted-usernode-native', 'the-platforms-light-dark-theme-inside-the-app-frame',
+      'safe-area-insets-inside-the-app-frame', 'browser-capabilities-in-the-app-frame', 'user-language-preference',
+      'content-rules-what-no-app-may-show', 'data-rules-what-no-app-may-collect-or-load', 'writing-user-facing-copy-no-em-dashes']
+    : SHARED_SLUGS;
+  for (const slug of shared) {
     if (used.has(slug)) continue;
     const s = general(slug);
     if (s) {
@@ -98,12 +112,12 @@ function sections(general, slugify) {
       out.push(s);
     }
   }
-  cachedSections = out;
-  return cachedSections;
+  cachedSections.set(file, out);
+  return out;
 }
 
 module.exports = {
-  PATH,
+  PATH, docUrl, documentPath,
   SHARED_SLUGS,
   getConventions,
   getWorkOrderEssentials,

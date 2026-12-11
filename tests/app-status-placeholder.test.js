@@ -717,6 +717,9 @@ test('#15: the chat button opens the project\'s first-version thread; nothing fr
   assert.equal(AppView.showStarter, undefined);
   assert.equal(AppView.hideStarter, undefined);
   assert.equal(AppView._firstVersionPending({ ...app, first_version: null }), false);
+  assert.equal(AppView._firstVersionPending({ ...app, tables_starter: 'react-vite', current_release: null }), true);
+  assert.equal(AppView._firstVersionPending({ ...app, tables_starter: 'react-vite', current_release: 1 }), false);
+  assert.equal(AppView._firstVersionPending({ ...app, current_release: 1 }), true);
 });
 
 test('#15: the screen re-asks the server while it is up, past the service worker\'s cache', async () => {

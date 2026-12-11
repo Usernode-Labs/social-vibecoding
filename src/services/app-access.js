@@ -41,7 +41,7 @@ function frameworkOf(row) {
 // The new framework's columns (apps.framework, apps.current_release) are
 // named only in a new-framework app's answer: an older app's `RETURNING *`
 // reads as it did before they existed.
-const FRAMEWORK2_APP_COLUMNS = ['framework', 'current_release'];
+const FRAMEWORK2_APP_COLUMNS = ['framework', 'current_release', 'tables_starter'];
 
 // Shallow-copies `row` with every SECRET_APP_COLUMNS key removed (and, for an
 // older app, the new framework's columns).

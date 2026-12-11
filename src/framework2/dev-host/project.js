@@ -11,7 +11,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const D = require('../declarations');
 
-const SKIP_DIRS = new Set(['.git', 'node_modules', '.homeroom']);
+const SKIP_DIRS = new Set(['.git', 'node_modules', '.homeroom', '.tanstack']);
 const FRONTEND_FILES = new Set(['styles/tailwind-input.css', 'tailwind.config.js', 'words.json']);
 const MAX_FILES = 5000;
 

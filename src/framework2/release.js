@@ -147,7 +147,7 @@ function versionsOf(base, apiVersion, cmp) {
 
 async function appRow(pool, appId) {
   const { rows: [a] } = await pool.query(
-    'SELECT id, slug, name, repo_url, framework, current_release, status FROM apps WHERE id = $1', [appId]);
+    'SELECT id, slug, name, repo_url, framework, tables_starter, current_release, status FROM apps WHERE id = $1', [appId]);
   return a || null;
 }
 
@@ -204,6 +204,9 @@ async function insertRelease(pool, appId, r) {
  */
 async function buildRelease(config, pool, { app, source, base, isProduction, sessionId = null, signal = null, compile = undefined }) {
   const manifest = manifestOf(source.files);
+  if (app.tables_starter === 'react-vite' && manifest.frontend?.starter !== 'react-vite') {
+    throw new ReleaseRefused('frontend_starter', 'Keep frontend.starter set to react-vite for this project.');
+  }
   const declarations = declarationsOf(manifest);
   const declHash = D.declarationsHash(declarations);
   const cmp = D.compareDeclarations(base ? base.declarations : null, declarations);
@@ -214,7 +217,10 @@ async function buildRelease(config, pool, { app, source, base, isProduction, ses
     ...tablesOnly.changeProblems(base?.declarations, declarations)];
   if (problems.length) throw new ReleaseRefused('tables_only', problems.join(' '));
   // The frontend first: stored, and named by its list's hash.
-  const built = await frontendBuild.buildFrontend(source.files, { appName: app.name, apiVersion, ...(compile ? { compile } : {}) })
+  const frontendSource = manifest.frontend?.starter === 'react-vite'
+    ? await require('./react-release').buildReactAssets(config, app, source.sha, signal)
+    : source.files;
+  const built = await frontendBuild.buildFrontend(frontendSource, { appName: app.name, apiVersion, ...(compile ? { compile } : {}) })
     .catch((err) => { throw err && /^frontend_/.test(String(err.code || '')) ? new ReleaseRefused(err.code, err.message) : err; });
   const stored = await frontendBuild.storeBuild(pool, app.id, built);
   const seq = await insertRelease(pool, app.id, {

@@ -3644,6 +3644,9 @@ const AppView = {
   _firstVersionRecord: null,
 
   _firstVersionPending(appData) {
+    // A published React starter already has a working App tab while the
+    // first requested change goes through planning and review in Workshop.
+    if (appData?.tables_starter === 'react-vite' && appData.current_release) return false;
     const fv = appData && appData.first_version;
     return !!(fv && fv.building && appData.slug);
   },
