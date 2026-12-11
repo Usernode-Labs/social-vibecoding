@@ -1,10 +1,10 @@
       async resolveClientOutputFile(template, title) {
         let fileName;
-        if (template.suggestedFilename)
+        if (template.suggestedFilename && (import_path52.default.isAbsolute(template.suggestedFilename) || isSuitableOutputDirectory(this._context.options, this._clientWorkspace)))
           fileName = await this.resolveClientFilename(template.suggestedFilename);
         else
           fileName = await this._context.outputFile(template, { origin: "llm" });
-        await import_fs52.default.promises.mkdir(import_path46.default.dirname(fileName), { recursive: true });
+        await import_fs54.default.promises.mkdir(import_path52.default.dirname(fileName), { recursive: true });
         const relativeName = this._printablePath(fileName);
         const printableLink = `- [${title}](${relativeName})`;
         return { fileName, relativeName, printableLink };
@@ -16,12 +16,14 @@
         }
         const snapshotToFile = this._includeSnapshot !== "explicit" || !!this._includeSnapshotFileName;
         const ariaFormat = this._includeSnapshot === "none" ? "none" : this._json && !snapshotToFile ? "json" : "text";
+            const revision = this._json ? void 0 : tabSnapshot.revision;
+            const title = revision ? `Snapshot r${revision}` : "Snapshot";
 
 // packages/playwright-core/src/tools/backend/screenshot.ts
 function inferTypeFromFilename(filename) {
   if (!filename)
     return void 0;
-  switch (import_path48.default.extname(filename).toLowerCase()) {
+  switch (import_path54.default.extname(filename).toLowerCase()) {
     case ".png":
       return "png";
     case ".jpg":
@@ -32,11 +34,11 @@ function inferTypeFromFilename(filename) {
   }
   return void 0;
 }
-var import_path48, z23, screenshotSchema, screenshot, screenshot_default;
+var import_path54, z23, screenshotSchema, screenshot, screenshot_default;
 var init_screenshot = __esm({
   "packages/playwright-core/src/tools/backend/screenshot.ts"() {
     "use strict";
-    import_path48 = __toESM(require("path"));
+    import_path54 = __toESM(require("path"));
     init_stringUtils();
     init_tool();
     init_snapshot();
@@ -45,7 +47,8 @@ var init_screenshot = __esm({
       type: z23.enum(["png", "jpeg", "webp"]).optional().describe("Image format for the screenshot. If unset, inferred from the filename extension, otherwise png."),
       filename: z23.string().optional().describe("File name to save the screenshot to. Relative file names are resolved against the workspace root. If not specified, the screenshot is saved into the output directory as `page-{timestamp}.{png|jpeg|webp}`."),
       fullPage: z23.boolean().optional().describe("When true, takes a screenshot of the full scrollable page, instead of the currently visible viewport. Cannot be used with element screenshots."),
-      scale: z23.enum(["css", "device"]).default("css").describe('Image resolution scale. "css" produces a screenshot sized in CSS pixels (smaller, consistent across devices). "device" produces a high-resolution screenshot using device pixels (larger, accounts for the device pixel ratio). Default is css.')
+      scale: z23.enum(["css", "device"]).default("css").describe('Image resolution scale. "css" produces a screenshot sized in CSS pixels (smaller, consistent across devices). "device" produces a high-resolution screenshot using device pixels (larger, accounts for the device pixel ratio). Default is css.'),
+      omitBackground: z23.boolean().optional().describe("When true, hides the default white background, so that png and webp screenshots can be transparent. Does not remove CSS backgrounds. Not applicable to jpeg. Not supported in Firefox.")
     });
     screenshot = defineTabTool({
       capability: "core",
@@ -64,6 +67,7 @@ var init_screenshot = __esm({
           type: fileType,
           quality: fileType === "jpeg" ? 90 : void 0,
           scale: params2.scale,
+          omitBackground: params2.omitBackground,
           ...tab2.actionTimeoutOptions,
           ...params2.fullPage !== void 0 && { fullPage: params2.fullPage }
         };
@@ -86,3 +90,4 @@ var init_screenshot = __esm({
     ];
   }
 });
+
