@@ -588,7 +588,9 @@ export interface VoteRow {
  * join for, or no vote open. Ask for changes rides with the vote where the
  * card offers it, but is no vote of its own. Whether it is drawn at all is the page's
  * layout's to say (./status-card.tsx StatusVoteRow): only while the card
- * itself is out of view with the thread scrolled to its top.
+ * itself is out of view with the thread scrolled to its top. While the vote
+ * is the state's main action, or the viewer's vote is cast, always instead
+ * (`actionRow`, ./action-places.ts).
  */
 export function voteRow(view: StatusView): VoteRow | null {
   const vote = view.vote;
@@ -608,18 +610,34 @@ export function voteRow(view: StatusView): VoteRow | null {
   return { actions, facts };
 }
 
-// ── The shortcut in the pinned head ──────────────────────────────────────
+/**
+ * 11 Dec 2026, later: the buttons that belong beside a main action in the
+ * description card, as Try it sits beside Vote. Each is one of the card's
+ * own, drawn only where the card offers it; the rest of the card's buttons
+ * (Stop, Watch it work, the tests' own presses) stay in the card.
+ */
+export const ROW_COMPANIONS: Readonly<Partial<Record<StatusActionId, readonly StatusActionId[]>>> = Object.freeze({
+  next: ['readQuestion', 'readPlan'],
+  build: ['readPlan', 'changePlan'],
+  fix: ['seeFailed'],
+  tryAgain: ['seeFailed'],
+  join: ['tryIt', 'readPlan'],
+});
 
 /**
- * Pure: whether the head shows its shortcut to the card ("Build it ↓"):
- * something is expected of the viewer (the card has a primary button), and
- * the card is not on screen. Before the observer has said where the card is
- * (`cardSeen` null), none. The card is the one place to vote, so a vote has
- * no panel of its own to go to (10 Dec 2026).
+ * Pure (11 Dec 2026, later): the description card's action row. Where the
+ * vote is what the row is about (the vote is open and its own buttons hold
+ * the card's main one, or there is no main one), the vote's row
+ * (`voteRow`). Otherwise, for a state that expects something of the viewer,
+ * its main button first and the ones that belong beside it
+ * (`ROW_COMPANIONS`), in the card's order, with no facts: where the thread
+ * stands is said once, by the card. Null when there is neither.
  */
-export function showShortcut({ primary, cardSeen }: {
-  primary: StatusActionId | null;
-  cardSeen: boolean | null;
-}): boolean {
-  return !!primary && cardSeen === false;
+export function actionRow(view: StatusView): VoteRow | null {
+  const vote = voteRow(view);
+  const main = view.primary;
+  if (!main || (vote && vote.actions.some((a) => a.id === main))) return vote;
+  const beside = ROW_COMPANIONS[main] || [];
+  const actions = view.actions.filter((a) => a.id === main || beside.includes(a.id));
+  return { actions: [...actions.filter((a) => a.id === main), ...actions.filter((a) => a.id !== main)], facts: [] };
 }

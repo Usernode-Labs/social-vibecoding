@@ -7243,6 +7243,14 @@
     "text": "Go to {{action}} below",
     "description": "Accessible name and tooltip of the small button in the pinned header of a request's or a change's page, shown once the status card has scrolled out of view: it scrolls down to the card's main button. {{action}} is that button's name, for example \"Build it\"."
   },
+  "topic.status.head.votedYes": {
+    "text": "You voted yes",
+    "description": "Short note with a check mark in the pinned header of a request's or a change's page, in place of the Vote button, once the person reading has voted yes on the change up for a vote."
+  },
+  "topic.status.head.votedNo": {
+    "text": "You voted no",
+    "description": "Short note with a check mark in the pinned header of a request's or a change's page, in place of the Vote button, once the person reading has voted no on the change up for a vote."
+  },
   "topic.card.ownWords": {
     "text": "Written by {{name}}.",
     "description": "Small line under the request's text on a request's page: the text above is exactly what the person who asked wrote, not a summary. {{name}} is their username."
