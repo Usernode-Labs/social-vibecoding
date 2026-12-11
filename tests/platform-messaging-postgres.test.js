@@ -29,6 +29,13 @@ const DDL = `
     id SERIAL PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE
   );
+  -- An @mention names a retired handle's holder too (services/mentions.js).
+  CREATE TABLE username_history (
+    id BIGSERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    username VARCHAR(255) NOT NULL,
+    changed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
   CREATE TABLE conversations (
     id SERIAL PRIMARY KEY,
     kind VARCHAR(16) NOT NULL CHECK (kind IN ('direct', 'group', 'channel')),
