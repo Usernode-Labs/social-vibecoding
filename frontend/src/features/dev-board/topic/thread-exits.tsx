@@ -17,10 +17,11 @@
  *
  * It is rendered everywhere and app.css shows it only inside a panel, so the
  * bar's markup is the same on every surface. What a press does is decided at
- * the moment of the press, from where the bar is: inside the Workshop's
- * panel it asks that panel (../workshop/side-actions.ts); inside the
- * embedded column it asks the top document's panel controller, which is the
- * same origin.
+ * the moment of the press, from where the bar is: inside the page of an open
+ * thread host (the Workshop's panel today; 11 Dec 2026, stage 3 of one
+ * thread host) it asks that host (../../thread-host/host-actions.ts);
+ * inside the embedded column it asks the top document's panel controller,
+ * which is the same origin.
  */
 
 import type { MouseEvent, ReactNode } from 'react';
@@ -29,8 +30,8 @@ import { ListBulletIcon, XIcon } from '@/components/ui/icons';
 
 import { useMessages } from '../../../lib/i18n/react';
 import { isEmbeddedPanel } from '../../../lib/side-panel-mode';
+import { threadHostActions } from '../../thread-host/host-actions';
 import { restoreWsList } from '../workshop/list-closed';
-import { workshopSideActions } from '../workshop/side-actions';
 
 type TopPanel = { close?: () => void };
 
@@ -46,9 +47,12 @@ function topPanel(): TopPanel | null {
 /** What a press on the disc does, from where the bar is. Exported for tests. */
 export function act(event: Pick<MouseEvent<HTMLButtonElement>, 'currentTarget'>, which: 'close'): void {
   if (which !== 'close') return;
-  const inWorkshop = !!event.currentTarget.closest('.dev-ws-side');
-  if (inWorkshop) {
-    workshopSideActions()?.close();
+  // The page's own host (`#dev-topic-thread`) while a thread host holds it.
+  // The full page's frame renders the same host with no thread host open, so
+  // there the press is the embedded column's, as before.
+  const host = threadHostActions();
+  if (host && event.currentTarget.closest('#dev-topic-thread')) {
+    host.close();
     return;
   }
   topPanel()?.close?.();

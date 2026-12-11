@@ -204,6 +204,9 @@ test('View full plan owns its in-flight state, and the store owns the fetch', ()
 const TOPIC_FRAME = 'frontend/src/features/dev-board/topic-frame.tsx';
 const GENERAL_CHAT = 'frontend/src/features/group-chat/general-chat.tsx';
 const WORKSHOP_PANEL = 'frontend/src/features/dev-board/workshop/side-panel.tsx';
+// 11 Dec 2026: the page and its slot are the thread host's (stage 3 of one
+// thread host), which the Workshop's panel mounts with its own classes.
+const THREAD_HOST = 'frontend/src/features/thread-host/thread-host.tsx';
 
 test('the topic frame carries the detail slot, as the general chat pane does', () => {
   const topic = renderComponent(TOPIC_FRAME, 'DevTopicSubView', {});
@@ -267,9 +270,12 @@ test('the detail slot opens for a shots entry, not only a plan (#6317)', () => {
 // request page on a wide window, plan card and all, and its Read went dead the
 // same way: the panel had no slot. It carries one now, beside the page.
 test('the Workshop side panel carries the detail slot beside its page', () => {
-  const panel = read(WORKSHOP_PANEL);
+  assert.match(read(WORKSHOP_PANEL),
+    /<ThreadHost item=\{item\} surface="workshop" className="dev-ws-side-body" pageClassName="dev-ws-side-page" onClose=\{onClose\} \/>/,
+    'the Workshop\'s panel mounts the host, on its own surface, in its own classes');
+  const panel = read(THREAD_HOST);
   assert.match(panel,
-    /<div className="dev-ws-side-body">\s*<div key=\{`\$\{item\.kind\}:\$\{item\.id\}`\} id="dev-topic-thread" className="dev-ws-side-page" \/>[\s\S]*?<DetailSlot key=\{`spec:\$\{item\.kind\}:\$\{item\.id\}`\} surface="workshop"/,
+    /<div className=\{className\}>\s*<div key=\{`\$\{item\.kind\}:\$\{item\.id\}`\} id="dev-topic-thread" className=\{pageClassName\} \/>[\s\S]*?<DetailSlot key=\{`spec:\$\{item\.kind\}:\$\{item\.id\}`\} surface=\{surface\}/,
     'the slot follows the page inside one body, keyed by the item like the page');
   assert.equal(panel.split('id="gc-spec-side-panel"').length, 1, 'the slot is the component\'s now');
   // Escape closes an open detail first, the panel only after: the detail's own

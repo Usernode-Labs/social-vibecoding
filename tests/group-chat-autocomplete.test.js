@@ -64,7 +64,9 @@ test('the box\'s menus draw what a person typed as text, and drive the field by 
 // the next microtask, where React allows the flushSync, as
 // actions-row.tsx already does for the kanban filter bar.
 
-const SIDE_PANEL = read('frontend/src/features/dev-board/workshop/side-panel.tsx');
+// 11 Dec 2026: the panel's page is the thread host's (stage 3 of one
+// thread host), which the Workshop's panel mounts.
+const SIDE_PANEL = read('frontend/src/features/thread-host/thread-host.tsx');
 const PANEL_EFFECT = SIDE_PANEL.slice(
   SIDE_PANEL.indexOf('useEffect(() => {') + 'useEffect(() => {'.length,
   SIDE_PANEL.indexOf('}, [item.kind, item.id]);'),
