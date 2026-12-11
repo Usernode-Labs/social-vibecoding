@@ -945,7 +945,8 @@ test('Needs you and Waiting on someone put settled rows last and fold at the fir
 test('the shared cards, rendered: Waiting on someone folds at its first old, seen row; In progress and Done are in the tray, shut as one bar', () => {
   const noop = () => {};
   const DAY = 24 * 60 * 60 * 1000;
-  const ago = (days) => new Date(Date.now() - days * DAY).toISOString();
+  const now = Date.now();
+  const ago = (days) => new Date(now - days * DAY).toISOString();
   const line = (key, task, title, extra = {}) => ({ key, kind: 'x', app: null, glyph: 'code', number: 1, title, right: 'own words', tooltip: title, why: null, owe: false, open: noop, task, end: { kind: 'state', text: 'own words' }, pic: null, ...extra });
   const old = (i) => line(`old${i}`, { stage: 'notStarted' }, `Old and seen ${i}`, { at: ago(40), lastAt: ago(10 + i) });
   const props = (opened, since = '9:40') => ({
