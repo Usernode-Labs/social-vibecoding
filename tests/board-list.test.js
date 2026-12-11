@@ -386,7 +386,7 @@ test('the list\'s switch opens Your communities in its list mode: a pick opens t
   // Where the list is too narrow for its name on that line, the tile and ⌄ alone; the name stays its label.
   assert.match(css, /@container ws-board \(max-width: 699\.98px\) \{\s*\.dev-ws-allbar > \.dev-ws-switch \.dev-ws-switch-name \{ display: none; \}/);
   assert.match(sw, /<span className="dev-ws-switch-name min-w-0 truncate">\{name\}<\/span>/);
-  assert.match(css, /@media \(max-width: 639px\) \{\s*(?:[^\n{}]*#ai-screen[^\n{}]*,\n\s*)?html:root #dev-workshop \.dev-ws\[data-ws-tab="all"\] \.dev-ws-allbar > \.dev-ws-switch \{ order: 1; margin-inline-start: 0; \}/);
+  assert.match(css, /@media \(max-width: 639\.98px\) \{\s*(?:[^\n{}]*#ai-screen[^\n{}]*,\n\s*)?html:root #dev-workshop \.dev-ws\[data-ws-tab="all"\] \.dev-ws-allbar > \.dev-ws-switch \{ order: 1; margin-inline-start: 0; \}/);
 
   // The switcher: the same rows, sent elsewhere, and All projects for All communities.
   const switcher = read('frontend/src/features/workshop/community-switcher.tsx');

@@ -1005,7 +1005,7 @@ test('app.css drops the tab-bar rules, and the surface it draws is the menu', ()
   // and it has to work with no kit too.
   assert.ok(css.includes('#apps-switcher-sheet'), 'the menu has chrome');
   assert.ok(css.includes('#apps-switcher-sheet[data-open]'), 'and something presents it');
-  const phone = css.indexOf('@media (max-width: 639px) {\n  #apps-switcher-sheet {');
+  const phone = css.indexOf('@media (max-width: 639.98px) {\n  #apps-switcher-sheet {');
   assert.ok(phone > 0, 'below sm it must state its own geometry');
   assert.match(css.slice(phone, css.indexOf('\n}\n', phone)), /transform: translateY\(100%\)/,
     'and come up from the bottom rather than in from the side');

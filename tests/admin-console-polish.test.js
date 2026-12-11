@@ -61,7 +61,7 @@ test('the dashboard is drawn at every width: its base rules sit outside a width 
     '.admin-record-row {', '.admin-quick-actions button {', '.admin-sidebar-row {']) {
     assert.ok(before.includes(sel), `${sel} is a base rule`);
   }
-  assert.match(block, /@media \(max-width: 767px\) \{[\s\S]*\.admin-metric-grid \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/,
+  assert.match(block, /@media \(max-width: 767\.98px\) \{[\s\S]*\.admin-metric-grid \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/,
     'a phone draws the figures two to a row');
   assert.match(block, /#admin-root #admin-mobile-menu \{ margin-inline: -14px; \}/, 'the phone menu matches the page gutter');
   assert.doesNotMatch(css, /\.admin-metric-card\.sky \{ background: linear-gradient/, 'the first version\'s light-only tiles are gone');

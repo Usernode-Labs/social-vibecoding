@@ -210,8 +210,8 @@ test('Q20: form controls the audit found unnamed have names', () => {
   // Four text boxes that took focus announcing only "edit text". The message
   // box follows what is typed (`dir="auto"`), so an Arabic or English message
   // keeps its own direction.
-  assert.match(read('frontend/src/features/messages/message-row.tsx'),
-    /<textarea ref=\{editRef\} dir="auto" aria-label=\{t\('messages:row\.editLabel'\)\}/, 'the message edit box');
+  assert.match(read('frontend/src/features/message-actions/edit-box.tsx'),
+    /<textarea\s+ref=\{box\}\s+dir="auto"\s+aria-label=\{t\('messages:row\.editLabel'\)\}/, 'the message edit box');
   assert.equal(message('messages:row.editLabel'), 'Edit message');
   assert.match(read('frontend/src/features/dev-board/card/dev-card.tsx'),
     /id=\{`dev-\$\{kind\}-title-input`\}\n\s*aria-label=\{session \? msg\('project:card\.title\.proposalInput'\) : msg\('project:card\.title\.requestInput'\)\}/,

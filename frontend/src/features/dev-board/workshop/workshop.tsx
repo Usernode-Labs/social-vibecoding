@@ -133,6 +133,7 @@ import { TopicSidePanel } from './side-panel';
 import { WeekPage } from './week-pages';
 import { PrivateRequestsDoor, PrivateRequestsPage } from './private-requests';
 import { EarlierWeeks } from './week-pages';
+import { DESKTOP_QUERY, WORKSHOP_WIDE_QUERY } from '../../../lib/layout';
 
 /** ONE HOME (#6361): is this project's app pinned to Home? Home's own rule. */
 function homeAppPinned(slug: string): boolean {
@@ -1095,7 +1096,7 @@ govVoteSavedStore.subscribe(stripSavedQueue);
  * the feed's sheets are panels beside it; below it the strip is a bar stuck to
  * the floor and the sheets rise from it, stopping above the keyboard.
  */
-const WIDE_QUERY = '(min-width: 700px)';
+const WIDE_QUERY = WORKSHOP_WIDE_QUERY;
 
 /**
  * (#5164) How often the hub's own places quietly re-read what waits on you
@@ -1108,7 +1109,7 @@ export const HUB_REFRESH_MS = 30_000;
  * #4417: from here the project's places are nested in the sidebar of rows
  * (v3, ../../nav/rail-communities.tsx); under it, the tray behind the bar.
  */
-export const PLACES_COLUMN_QUERY = '(min-width: 768px)';
+export const PLACES_COLUMN_QUERY = DESKTOP_QUERY;
 
 /** `matchMedia` where there is one — the vm the tests render in has none. */
 function matchesQuery(query: string): boolean {

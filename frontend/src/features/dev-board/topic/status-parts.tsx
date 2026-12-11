@@ -3,9 +3,13 @@
  * its tally and the viewer's own vote, and the buttons the card may draw for
  * it, every one a press its page already has:
  *
- *   - Approve and Ask for changes open the change's own vote picker on that
- *     side (../card/dev-card.tsx VoteButton `face`), from the same specs the
- *     vote panel draws its Vote from; Take back my vote is AppView.retractVote.
+ *   - Vote (or Approve, for a one-person approval on a project that is just
+ *     yours) opens the change's own vote picker on the yes side
+ *     (../card/dev-card.tsx VoteButton `face`), from the same specs the vote
+ *     panel draws its Vote from; Take back my vote is AppView.retractVote.
+ *   - Ask for changes opens the viewer's private chat with Homeroom bot about
+ *     the change (AppView.askBotForChanges), the ⋯ row of that name, and
+ *     casts no vote.
  *   - Try it is the preview its Preview opens (AppView.swapToStagingForSession);
  *     while the preview is still being built, it is the disabled "Preview
  *     building…" pill instead.
@@ -62,6 +66,12 @@ export interface ChangeParts {
   no: ActionSpec | null;
   /** The viewer's own vote, as the specs say it. */
   mine: 'yes' | 'no' | null;
+  /**
+   * The private chat with Homeroom bot about this change
+   * (AppView.askBotForChanges), when the viewer may ask it one: a change the
+   * bot built, not a read-only viewer. Null when they may not.
+   */
+  askBot: { title: string | null } | null;
   /** Its preview, while it runs. */
   preview: { sessionId: number; url: string } | null;
   /**
@@ -107,6 +117,7 @@ export function changePartsOf(id: number, card: Pick<DevCardModel, 'actions'>, v
     yes: v.votes.hold ? null : yes,
     no: v.votes.hold ? null : no,
     mine: votedSide(yes) || votedSide(no) || v.work?.myVote || null,
+    askBot: v.askBot ? { title: v.askBotTitle ?? null } : null,
     preview: preview && preview.state === 'live' ? { sessionId: preview.sessionId, url: preview.url } : null,
     previewBuilding: preview ? null : all.map((a) => a.preview).find((p) => p && p.state === 'building') || null,
     openApp: all.find((a) => a.key === 'open-app') || null,
@@ -192,7 +203,7 @@ function call(fn: string, args: unknown[]): void {
 export function changeCan(parts: ChangeParts, { onRequestPage }: { onRequestPage: boolean }): Partial<Record<StatusActionId, boolean>> {
   return {
     approve: !!(parts.yes && parts.no),
-    askChanges: !!(parts.yes && parts.no),
+    askChanges: !!(parts.yes && parts.no && parts.askBot),
     takeBack: !!(parts.yes && parts.mine),
     tryIt: !!parts.preview || !!parts.previewBuilding,
     seeChecks: true,
@@ -233,8 +244,20 @@ export function changeButtons(parts: ChangeParts, { slug, open }: { slug: string
     seeMerge: { label: translate('project:topic.status.action.seeMerge'), run: () => open({ kind: 'votes', changeId: parts.id }) },
   };
   if (yes && no) {
-    out.approve = { label: translate('project:topic.status.action.approve'), short: translate('project:card.vote.face.vote'), render: vote('yes', translate('project:topic.status.action.approve')) };
-    out.askChanges = { label: translate('project:topic.status.action.askChanges'), render: vote('no', translate('project:topic.status.action.askChanges')) };
+    // #7684: a group's vote reads Vote, the same word the change card's own
+    // Vote button uses; only a project that is just yours, where this Yes is
+    // the one the change needs, reads Approve (dev-card.tsx's own rule).
+    const oneTap = !!yes.approve && yes.act?.fn === 'castVote';
+    const label = translate(oneTap ? 'project:topic.status.action.approve' : 'project:topic.status.action.vote');
+    out.approve = { label, short: translate('project:card.vote.face.vote'), render: vote('yes', label) };
+  }
+  if (yes && no && parts.askBot) {
+    const ask = parts.askBot;
+    out.askChanges = {
+      label: translate('project:topic.status.action.askChanges'),
+      act: 'askBotForChanges',
+      run: () => call('askBotForChanges', [parts.id, ask.title, parts.number]),
+    };
   }
   if (yes && parts.mine) {
     const args = yes.act?.args || [];

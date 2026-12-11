@@ -150,6 +150,7 @@ export function DevConsolePanel() {
         </span>
         <select
           id="dev-console-filter"
+          aria-label={t('devchat:console.filter.label')}
           className="text-xs bg-zinc-800 border border-zinc-700 rounded px-1 py-0.5 text-zinc-200"
           onChange={(e) => devConsole.setFilter(e.target.value)}
         >

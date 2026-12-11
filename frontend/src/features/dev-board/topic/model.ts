@@ -794,6 +794,16 @@ export type GithubFailedCheck = { name: string; url: string | null; findings: st
 export interface ChangeThreadView {
   /** 10 Dec 2026: the viewer owns the change's session (AppView._changeThreadView), for the status card's Stop. */
   mine?: boolean;
+  /**
+   * The viewer may ask Homeroom bot for changes to this one, as the change
+   * page's ⋯ row "Ask for changes" tests it: a proposal the bot built, for a
+   * viewer who may act. The status card's Ask for changes opens that same
+   * private chat (AppView.askBotForChanges). An older view without it is
+   * treated as false.
+   */
+  askBot?: boolean;
+  /** The change's title, which that chat opens with (AppView._changeTitle). */
+  askBotTitle?: string | null;
   /** The pull request's number, for "Change #N"; null before it has one. */
   number: number | null;
   /**

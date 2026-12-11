@@ -35,26 +35,26 @@ import { openReport } from '../dialogs/report';
  * `[data-gc-spec-share]` was an earlier one, and it was never filled by
  * anything — see SpecShareRow below.
  *
- * ── The inline editor is the third, and it is a different shape ───────
+ * ── The inline editor is React's now (Dec 2026) ───────────────────────
  *
- * `GroupChat._startEdit` puts a `.gc-edit` block into a row: it INSERTS a
- * sibling after `.gc-msg-content` and hides that node with an inline
- * `display:none`. It does not write any node React renders — React manages
- * this row's `className` and its body's `dangerouslySetInnerHTML`, neither of
- * which the editor touches, and an unknown sibling plus an inline style are
- * both things the reconciler leaves alone. The row's key is `m<id>`, so the
- * element itself survives every repaint the editor could overlap with.
- *
- * That is why it stays where it is. What did NOT stay is anything that wrote
- * a node React owns: the save button's icon and attributes, and the two
- * `.gc-msg-content.innerHTML` assignments the edit paths used, all of which
- * are store patches now (`_paintBookmark`, `_patchBody` in group-chat.js).
- * The `innerHTML` ones were not merely redundant — `Body` memoises on the
+ * `GroupChat._startEdit` used to put a `.gc-edit` block into a row: it
+ * INSERTED a sibling after `.gc-msg-content` and hid that node with an inline
+ * `display:none`, inside a row React draws. Editing is the row's own now: the
+ * Edit press opens the shared box (../message-actions/edit-box.tsx, the one
+ * Messages draws) in place of the body, from ./edit-store.ts, which says which
+ * message is being edited and on which list. The box keeps the group chat's
+ * look and its `.gc-edit` class, which the module's tap-to-quote reads to
+ * leave a tap inside it alone. Saving still goes over the module's socket
+ * (`sendEdit`) and paints the new words through the store (`_patchBody`),
+ * as the bookmark's save does (`_paintBookmark`). Those store patches
+ * replaced what wrote nodes React owns: the save button's icon and
+ * attributes, and the two `.gc-msg-content.innerHTML` assignments the edit
+ * paths used, which were not merely redundant — `Body` memoises on the
  * string, so React kept believing the old content and repainted the row from
  * it the next time anything else about the message changed.
  */
 
-import { createContext, memo, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, memo, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { NewMessagesDivider, groupsWithPrevious } from '@/components/ui/chat';
@@ -71,6 +71,7 @@ import { useCanSaveImage } from '../image-viewer/save-image';
 import { EventRow } from './proposal-event';
 import { VoteCard, VoteLine } from './vote-card';
 import { Body } from './long-body';
+import { chatEditStore, saveChatEdit, startChatEdit, stopChatEdit } from './edit-store';
 import { QuietCard } from './quiet-card';
 import { swatchFor } from './swatch';
 import { LinkEmbeds } from '../messages/link-cards';
@@ -84,6 +85,7 @@ import { displayName, BOT_NAME, footAskStore, OPEN_ASK_EVENT, openRequestSpec, r
 import { changeLine, changeReplyCount, changeStream, keptOnRequest, requestVotePosts } from '../dev-board/topic/change-model';
 import { toast } from '../message-actions/clipboard';
 import { useMessageControls, type MessageControls } from '../message-actions/controls';
+import { MessageEditBox } from '../message-actions/edit-box';
 import { MessageReactions } from '../message-actions/reactions';
 import { messageActions } from '../message-actions/rules';
 import { ThreadActivityCard } from '../message-actions/thread-activity';
@@ -578,7 +580,7 @@ function useChatControls(msg: TranscriptMessage, { surface, stream = false, barC
       reply: () => chat?.replyToMessage?.(id, surface),
       save: { saved: !!msg.bookmarked, toggle: () => chat?.toggleBookmark?.(id) },
       thread: { started: !!msg.thread, open: () => chat?.openReplyThread?.(id) },
-      edit: () => chat?._startEdit?.(id),
+      edit: () => { if (id != null) startChatEdit(id, surface); },
       text: msg.text,
       // #4055: its pictures onto the device, whoever posted them.
       pictures: (msg.attachments || []).filter((att) => att.kind === 'image').map((att) => ({ src: att.url, name: att.name })),
@@ -869,6 +871,12 @@ export const MessageRow = memo(function MessageRow({ msg, grouped = false, surfa
     stream,
     barClassName: `messages-message-actions ${placement === 'bubble' ? 'msgx-bar-on-bubble' : ''}`,
   });
+  // Your own message, being edited in place on this list (./edit-store.ts).
+  const editing = useSyncExternalStore(chatEditStore.subscribe, () => {
+    const now = chatEditStore.get();
+    return now.id != null && msg.id != null && String(now.id) === String(msg.id) && now.surface === surface;
+  }, () => false);
+  const editNotice = useSyncExternalStore(chatEditStore.subscribe, () => (editing ? chatEditStore.get().notice : null), () => null);
   const edited = msg.editedTitle && !msg.deleted ? (
     <span className="gc-msg-edited" title={msg.editedTitle}>{t('chat:group.row.edited')}</span>
   ) : null;
@@ -876,7 +884,16 @@ export const MessageRow = memo(function MessageRow({ msg, grouped = false, surfa
     <>
       {msg.quote ? <QuoteBlock quote={msg.quote} /> : null}
       {/* Task 2020 follow-up: Homeroom bot's reply laid out, in place of its words (./long-body.tsx). */}
-      <Body html={msg.bodyHtml} rich={msg.botHtml} />
+      {editing && msg.id != null ? (
+        <MessageEditBox
+          look="chat"
+          initial={msg.text || ''}
+          notice={editNotice}
+          maxHeight={140}
+          onSave={(content) => saveChatEdit(msg.id as number, content)}
+          onCancel={() => stopChatEdit(msg.id)}
+        />
+      ) : <Body html={msg.bodyHtml} rich={msg.botHtml} />}
       {/*
           #6268: a message posted for somebody by their own coding agent
           that Homeroom bot will not answer says so under it, quietly, so

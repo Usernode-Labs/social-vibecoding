@@ -23,7 +23,7 @@ const APP_CSS = read('public/css/app.css');
 
 test('the sign-in sheet\'s fill runs on to the foot of the screen', () => {
   const block = APP_CSS.slice(APP_CSS.indexOf('/* THE SIGN-IN SHEET RUNS TO THE FOOT OF THE SCREEN'));
-  const rule = /@media \(max-width: 767px\) \{\s+\[data-sign-in-sheet\] > \.platform-kb-sheet \{\s+box-shadow: ([^;]+);\s+\}\s+\}/.exec(block);
+  const rule = /@media \(max-width: 767\.98px\) \{\s+\[data-sign-in-sheet\] > \.platform-kb-sheet \{\s+box-shadow: ([^;]+);\s+\}\s+\}/.exec(block);
   assert.ok(rule, 'phone only, on the sign-in sheet\'s own panel');
   // The hairline along the top only, then the fill: 20px down so the rounded
   // corners stay round, spread to clear the screen below and at the sides,
@@ -39,7 +39,7 @@ test('the sign-in sheet\'s fill runs on to the foot of the screen', () => {
 
 test('the make and made screens run on under the toolbar and scroll clear of it', () => {
   const block = APP_CSS.slice(APP_CSS.indexOf('/* THE MAKE AND MADE SCREENS RUN ON UNDER SAFARI\'S TOOLBAR'));
-  const rules = block.slice(block.indexOf('@media (max-width: 767px) {'), block.indexOf('\n}\n') + 2);
+  const rules = block.slice(block.indexOf('@media (max-width: 767.98px) {'), block.indexOf('\n}\n') + 2);
   // In a phone browser on iOS, with the keys down (the keyboard surface
   // measures against the box as it was): 200px past its foot, a fixed
   // length, since on a 13 mini in Safari 26 `100lvh` came out shorter than

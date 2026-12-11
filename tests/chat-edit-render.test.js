@@ -124,7 +124,7 @@ test('own ordinary message gets an Edit affordance; others do not', () => {
   assert.ok(canEdit(baseMsg({ userId: 1 })), 'edit on own message'); // App.user.id
   assert.ok(!canEdit(baseMsg({ userId: 2 })), 'no edit on someone else’s message');
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'frontend/src/features/group-chat/transcript.tsx'), 'utf8'),
-    /edit: \(\) => chat\?\._startEdit\?\.\(id\),/, 'the menu\'s Edit opens the module\'s inline editor');
+    /edit: \(\) => \{ if \(id != null\) startChatEdit\(id, surface\); \},/, 'the menu\'s Edit opens the shared edit box (tests/chat-edit-box.test.js)');
   assert.match(row(baseMsg({ userId: 1 })), /aria-label="More actions"/, 'the ⋯ is on the row');
 });
 

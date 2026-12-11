@@ -487,5 +487,6 @@ test('New chat is a title card and then one card at every width; on a phone it i
   assert.match(thread, /\{docked \? null : \(/);
   assert.equal(message('messages:newThread.barSub'), 'Only you can see it');
   assert.match(thread, /: liveInHead \? t\('messages:newThread\.barSub'\) : t\('messages:newThread\.sub'\)\}/, 'the short line where the button shares the card');
-  assert.match(css, /html:root \[data-bot-new-thread-pane\] \.messages-composer-input::placeholder \{ color: var\(--one-ink-3\); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; \}/, 'the box\'s question keeps to one line');
+  // The one message box's placeholder rule (app.css THE MESSAGE BOX IS ONE BOX): New chat's selector heads its list.
+  assert.match(css, /html:root \[data-bot-new-thread-pane\] \.messages-composer-input::placeholder,\n[^{}]*\.messages-composer-input::placeholder \{ color: var\(--one-ink-3\); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; \}/, 'the box\'s question keeps to one line');
 });

@@ -31,7 +31,7 @@ test('Rename group is offered to whoever the server lets rename: the owner (canM
   // Merged with QA Q18 (the ⋯ is a keyboard menu): the rename row is a menuitem
   // that hands focus back to the ⋯ before the dialog opens.
   assert.equal(message('messages:header.menu.rename'), 'Rename group');
-  assert.match(HEADER, /active\.kind === 'group' && active\.canManage\s*\? <button type="button" role="menuitem" data-rename-group="" onClick=\{\(\) => \{ menuBtnRef\.current\?\.focus\(\{ preventScroll: true \}\); void renameGroup\(\); \}\}>\{t\('messages:header\.menu\.rename'\)\}<\/button>\s*: null/);
+  assert.match(HEADER, /active\.kind === 'group' && active\.canManage\s*\? <button type="button" role="menuitem" data-rename-group="" onClick=\{\(\) => \{ menu\.button\.current\?\.focus\(\{ preventScroll: true \}\); void renameGroup\(\); \}\}>\{t\('messages:header\.menu\.rename'\)\}<\/button>\s*: null/);
 });
 
 test('it is the kit’s one-field dialog, pre-filled with the current name and capped at the server’s 80', () => {

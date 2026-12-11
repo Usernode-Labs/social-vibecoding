@@ -26,7 +26,7 @@ test('the keyboard takes the bottom bar on a phone only', () => {
   const at = CSS.indexOf('html.un-kb #platform-tabs {');
   assert.ok(at > 0);
   assert.equal(CSS.indexOf('html.un-kb #platform-tabs {', at + 1), -1, 'one rule hides it');
-  assert.equal(enclosingMedia(at), '@media (max-width: 767px)');
+  assert.equal(enclosingMedia(at), '@media (max-width: 767.98px)');
   assert.match(CSS.slice(at, at + 60), /\{\s*display: none;\s*\}/);
 });
 
