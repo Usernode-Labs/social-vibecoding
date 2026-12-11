@@ -347,12 +347,11 @@ test('a row\'s picture: the pair from both lists, drawn in the page\'s mode by t
   assert.equal(r.pictureFor(null, true), null);
   assert.equal(r.pictureFor(undefined, false), null);
 
-  // The one row and the peek deck pick by the live mode; neither list picks on its own.
+  // The one row picks by the live mode; neither list picks on its own. (The
+  // sections' deck of pictures went with the old card form, 11 Dec 2026.)
   const lists = read('frontend/src/features/ai/lists.tsx');
   assert.match(lists, /function RowTile\([^)]*pic\?: RowPicture \| null[^)]*\)[^{]*\{[\s\S]{0,400}const dark = usePageDark\(\);\s*if \(pic !== undefined\) \{\s*const src = pictureFor\(pic, dark\);/);
-  const deck = read('frontend/src/features/dev-board/list/list-card.tsx');
-  assert.match(deck, /const dark = usePageDark\(\);[\s\S]{0,400}src: card\.line \? pictureFor\(card\.line\.pic, dark\) : null/);
-  assert.doesNotMatch(deck, /src=\{card\.line\.pic\}/);
+  assert.doesNotMatch(read('frontend/src/features/dev-board/list/list-card.tsx'), /pictureFor|<img/);
   assert.match(read('frontend/src/lib/page-theme.ts'), /window\.Theme\?\.onChange\?\./, 'the mode is followed live, not read once');
 
   // The Workshop's adapter hands the row the same pair: the light row picture,

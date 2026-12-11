@@ -81,7 +81,8 @@ test('a Workshop look rule for a fold and its tip draws All workshop threads\' l
     }
   });
   assert.deepEqual(missing, [], 'a fold or tip rule with no #ai-board-list twin: add it to the same rule');
-  assert.ok(found > 10, `the fold and tip rules found (${found}) are the Workshop look's`);
+  // 11 Dec 2026: the bar's label (the tip) went with the old card form; the fold's rules stay.
+  assert.ok(found >= 8, `the fold rules found (${found}) are the sections' own`);
 });
 
 test('the two pages draw one pane, one title line and one chat column', () => {

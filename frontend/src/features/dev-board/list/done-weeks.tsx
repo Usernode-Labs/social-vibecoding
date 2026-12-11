@@ -53,47 +53,10 @@ export function weekStartUtc(ms: number): number {
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day);
 }
 
-const DAY_MS = 86400000;
-
 /** Pure: 00:00 UTC of the day `ms` is in, the day "today" counts from (the week's own clock). */
 export function dayStartUtc(ms: number): number {
   const d = new Date(ms);
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
-}
-
-/** One day of Done's week on its shut card (./list-card.tsx). */
-export interface DayBar {
-  /** 00:00 UTC of the day. */
-  at: number;
-  /** How many went live that day; null where the list has not read that far back yet. */
-  n: number | null;
-  today: boolean;
-  /** Still to come. */
-  later: boolean;
-}
-
-/**
- * Pure: this week's days, Monday first, by the UTC clock the week's count
- * keeps: how many of the rows read went live on each. While the history
- * reads on (`more`: the oldest row read is still this week's), the days
- * before that row's are not known, and say so rather than zero.
- */
-export function doneDays(items: readonly DoneItem[], more: boolean, nowMs: number): DayBar[] {
-  const start = weekStartUtc(nowMs);
-  const today = Math.min(6, Math.floor((nowMs - start) / DAY_MS));
-  const counts = [0, 0, 0, 0, 0, 0, 0];
-  for (const item of items) {
-    const i = Math.floor((item.at - start) / DAY_MS);
-    if (i >= 0 && i < 7) counts[i] += 1;
-  }
-  const oldest = items.length ? items[items.length - 1].at : nowMs;
-  const known = more ? Math.max(0, Math.floor((oldest - start) / DAY_MS)) : 0;
-  return counts.map((n, i) => ({
-    at: start + i * DAY_MS,
-    n: i > today ? 0 : i < known ? null : n,
-    today: i === today,
-    later: i > today,
-  }));
 }
 
 /** One Done row and when it went live (ms; 0 where nobody said). */
