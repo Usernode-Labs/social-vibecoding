@@ -3963,6 +3963,10 @@
     "text": "What should change here?",
     "description": "Placeholder of the box for a comment pinned on the artifact."
   },
+  "design.pane.pinLabel": {
+    "text": "Your comment",
+    "description": "Accessible name of the box for a comment pinned on the artifact. Never shown."
+  },
   "design.pane.pinSend": {
     "text": "Send",
     "description": "Sends the pinned comment to Homeroom bot in the artifact thread."
@@ -6918,6 +6922,10 @@
   "previewPin.placeholder": {
     "text": "What should change here?",
     "description": "Placeholder of the box for a comment pinned on a live draft's running app, sent to Homeroom bot."
+  },
+  "previewPin.label": {
+    "text": "Your comment",
+    "description": "Accessible name of the box for a comment pinned on a live draft's running app. Never shown."
   },
   "previewPin.cancel": {
     "text": "Cancel",

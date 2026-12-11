@@ -199,6 +199,7 @@ export function PreviewPinLayer({ draft }: { draft: LiveDraft | null }): ReactNo
               value={note}
               maxLength={2000}
               placeholder={t('messages:previewPin.placeholder')}
+              aria-label={t('messages:previewPin.label')}
               onChange={(event) => setNote(event.target.value)}
               autoFocus
             />
