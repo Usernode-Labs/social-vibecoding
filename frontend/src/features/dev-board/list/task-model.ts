@@ -109,10 +109,13 @@
  *
  *   WHERE A SECTION FOLDS (foldAt, 11 Dec 2026): Needs you and Waiting on
  *   someone fold at their usual number of rows, or earlier, at their first
- *   settled row, but never before FOLD_FLOOR rows: a section of old, seen
- *   threads still shows three before its Show more. A thread that is not
- *   seen yet, or moved within the week, is above the fold however long ago
- *   it was made, and new activity brings one back up by itself.
+ *   settled row. A settled row is never above the fold: a section of only
+ *   old, seen threads is its heading and count over its Show more, which
+ *   says "Show 10 older" while every row it hides is settled (and "Show 10
+ *   more" once it hides any other). A thread that is not seen yet, or moved
+ *   within the week, is above the fold however long ago it was made, and
+ *   new activity brings one back up by itself. The floor of three rows a
+ *   section kept until then is gone: it showed three weeks-old threads first.
  *
  * Pure; no React, no catalog: a fact or a tag is a message id and its values.
  */
@@ -385,15 +388,9 @@ export interface Ordered {
   task?: TaskFacts;
   isNew?: boolean;
   at?: string | null;
-  /** Seen, and quiet for STALL_DAYS (settledRow): after the rest of its card, where Show more folds early (11 Dec 2026). */
+  /** Seen, and quiet for STALL_DAYS (settledRow): after the rest of its card, below its Show more (foldAt, 11 Dec 2026). */
   settled?: boolean;
 }
-
-/**
- * The fewest rows Needs you or Waiting on someone shows before its Show
- * more, however many of its rows are settled (foldAt, 11 Dec 2026).
- */
-export const FOLD_FLOOR = 3;
 
 /**
  * Pure: when a row last moved, as epoch ms: the later of its last activity
@@ -435,12 +432,22 @@ function settledLast<T extends Ordered>(rows: readonly T[]): T[] {
 /**
  * Pure (11 Dec 2026): how many rows a section shows before its Show more:
  * `usual`, or fewer, up to its first settled row (rows in the card's order,
- * settled last), never fewer than FOLD_FLOOR.
+ * settled last). No settled row is above the fold, so a section whose rows
+ * are all settled shows none (0), and its Show more says how many older
+ * (../../ai/lists.tsx BandRows `older`).
  */
 export function foldAt(rows: readonly { settled?: boolean }[], usual: number): number {
   const at = rows.findIndex((r) => r.settled);
-  if (at < 0 || at >= usual) return usual;
-  return Math.min(usual, Math.max(FOLD_FLOOR, at));
+  return at < 0 ? usual : Math.min(usual, at);
+}
+
+/**
+ * Pure (11 Dec 2026): whether a section's Show more says "older": every row
+ * it hides is settled. Once it hides any other row (the section passed its
+ * usual number before its settled rows), it says "more".
+ */
+export function foldsOlder(hidden: readonly { settled?: boolean }[]): boolean {
+  return hidden.length > 0 && hidden.every((r) => r.settled);
 }
 
 const atOf = (row: Ordered) => new Date(String(row.at || '')).getTime();

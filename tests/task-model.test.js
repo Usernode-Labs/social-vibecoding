@@ -892,14 +892,19 @@ test('a settled row is seen (no mark since a last visit) and quiet for a week, b
   assert.equal(r.settledRow({}, true, now), false, 'no time to read: never settled');
 });
 
-test('Needs you and Waiting on someone put settled rows last and fold at the first of them, never before three, never after the usual number', () => {
+test('Needs you and Waiting on someone put settled rows last and fold at the first of them, never after the usual number; no settled row is above the fold', () => {
   const rows = (flags) => flags.map((settled, i) => ({ key: String(i), settled }));
   assert.equal(r.foldAt(rows([false, false, false, false, false, false, false, false]), 6), 6, 'nothing settled: the usual number');
   assert.equal(r.foldAt(rows([false, false, false, false, true, true, true, true]), 6), 4, 'at the first settled row');
-  assert.equal(r.foldAt(rows([false, true, true, true, true]), 6), 3, 'never before three');
-  assert.equal(r.foldAt(rows([true, true, true, true]), 5), 3, 'all of them settled: still three');
+  assert.equal(r.foldAt(rows([false, true, true, true, true]), 6), 1, 'one row that is not settled, then the fold');
+  assert.equal(r.foldAt(rows([true, true, true, true]), 5), 0, 'all of them settled: no rows above the fold');
   assert.equal(r.foldAt(rows([false, false, false, false, false, false, false, true]), 6), 6, 'never after the usual number');
-  assert.equal(r.FOLD_FLOOR, 3);
+  assert.equal(r.foldAt([], 6), 6, 'an empty section');
+  assert.equal(r.FOLD_FLOOR, undefined, 'the floor of three rows is gone');
+  // What its Show more says: older while every row it hides is settled.
+  assert.equal(r.foldsOlder(rows([true, true, true])), true, 'all settled: older');
+  assert.equal(r.foldsOlder(rows([false, true, true])), false, 'one that is not: more');
+  assert.equal(r.foldsOlder([]), false, 'nothing hidden says nothing');
 
   const needs = [
     { key: 'old-seen', at: '2026-12-10T00:00:00Z', settled: true },
@@ -943,10 +948,13 @@ test('the shared cards, rendered: Waiting on someone folds at its first old, see
   const html = renderComponent('frontend/src/features/dev-board/list/task-cards.tsx', 'TaskCards', props({ needs: true, others: true, progress: false, done: false }));
   const others = html.slice(html.indexOf('data-board-list-group="others"'), html.indexOf('data-ai-tray='));
   const shown = others.slice(0, others.indexOf('data-ai-group-rest'));
-  assert.ok(shown.indexOf('Made long ago, talked about yesterday') >= 0 && shown.indexOf('Made long ago') < shown.indexOf('Old and seen 1'), 'recent activity first, above the fold');
-  assert.equal((shown.match(/data-ai-row=""/g) || []).length, 3, 'three rows before Show more: the one that moved and two old ones');
-  assert.ok(shown.includes('Old and seen 2') && !shown.includes('Old and seen 3'), 'the old ones in their own order');
-  assert.match(others, /Show 2 more/, 'the rest fold');
+  assert.ok(shown.includes('Made long ago, talked about yesterday'), 'recent activity first, above the fold');
+  assert.equal((shown.match(/data-ai-row=""/g) || []).length, 1, 'one row before Show more: the one that moved, and no old one');
+  assert.ok(!shown.includes('Old and seen'), 'every old, seen row is folded');
+  const rest = others.slice(others.indexOf('data-ai-group-rest'));
+  assert.ok(['1', '2', '3', '4'].every((i, k, all) => rest.includes(`Old and seen ${i}`) && (k === 0 || rest.indexOf(`Old and seen ${all[k - 1]}`) < rest.indexOf(`Old and seen ${i}`))), 'the old ones in their own order, under the fold');
+  assert.match(others, new RegExp(`aria-expanded="false" data-ai-group-more="">${message('messages:ai.work.showOlder', { count: 4 })}<`), 'its Show more says how many older');
+  assert.equal(message('messages:ai.work.showOlder', { count: 4 }), 'Show 4 older');
   // The tray: shut, one button with the numbers, the sections in the page but hidden.
   const tray = html.slice(html.indexOf('data-ai-tray='));
   assert.match(tray, /^data-ai-tray="shut"/);
@@ -965,6 +973,62 @@ test('the shared cards, rendered: Waiting on someone folds at its first old, see
   // A first visit has seen nothing: nothing folds early.
   const first = renderComponent('frontend/src/features/dev-board/list/task-cards.tsx', 'TaskCards', props({ needs: true, others: true, progress: false, done: false }, ''));
   assert.doesNotMatch(first.slice(first.indexOf('data-board-list-group="others"'), first.indexOf('data-ai-tray=')), /data-ai-group-rest/, 'five rows, under the usual five');
+});
+
+test('a Needs you of only old, seen threads is its heading and count over Show N older; past its usual number it says Show N more', () => {
+  const noop = () => {};
+  const DAY = 24 * 60 * 60 * 1000;
+  const ago = (days) => new Date(Date.now() - days * DAY).toISOString();
+  const vote = { stage: 'approval', asks: 'vote' };
+  const line = (key, title, extra = {}) => ({ key, kind: 'x', app: null, glyph: 'code', number: 1, title, right: 'Vote', tooltip: title, why: null, owe: true, open: noop, task: vote, end: { kind: 'act', text: 'Vote' }, pic: null, ...extra });
+  const old = (i, extra = {}) => line(`old${i}`, `Old and seen ${i}`, { at: ago(40), lastAt: ago(10 + i), ...extra });
+  const recent = (i) => line(`recent${i}`, `Talked about this week ${i}`, { at: ago(40 + i), lastAt: ago(1) });
+  const needsOf = (rows) => {
+    const html = renderComponent('frontend/src/features/dev-board/list/task-cards.tsx', 'TaskCards', {
+      rows,
+      ready: { needs: true, others: true, progress: true },
+      reading: () => 'Reading',
+      names: { needs: 'Needs you', others: 'Waiting on someone', progress: 'In progress', done: 'Done' },
+      lists: { needs: 'work', others: 'others', progress: 'busy', done: 'done' },
+      opened: { needs: true, others: true, progress: false, done: false },
+      onToggle: noop,
+      narrowed: false,
+      none: (key) => `none:${key}`,
+      since: '9:40',
+      plane: '',
+      done: { count: 0, line: '', badge: null, some: false, open: false, onToggle: noop, children: null },
+    });
+    const card = html.slice(html.indexOf('data-board-list-group="needs"'), html.indexOf('data-ai-tray='));
+    const rest = card.indexOf('data-ai-group-rest');
+    return { card, above: rest < 0 ? card : card.slice(0, rest) };
+  };
+  const rowsIn = (part) => (part.match(/data-ai-row=""/g) || []).length;
+  const button = (id, count) => new RegExp(`aria-expanded="false" data-ai-group-more="">${message(id, { count })}<`);
+
+  // Only old, seen threads: the heading and its count, no row, and Show 3 older.
+  const all = needsOf([old(1), old(2), old(3)]);
+  assert.match(all.card, /data-board-card-n="">3</, 'the heading keeps its count');
+  assert.equal(rowsIn(all.above), 0, 'no row above the fold');
+  assert.equal(rowsIn(all.card), 3, 'all three are in the fold');
+  assert.match(all.card, button('messages:ai.work.showOlder', 3));
+  assert.doesNotMatch(all.card, /Show 3 more/);
+
+  // The thread open beside the list is never folded away, settled or not
+  // (../../ai/model.ts groupRows lifts the lit row): it stands alone above
+  // Show 2 older, as a lit row past the fold did before.
+  const lit = needsOf([old(1), old(2, { lit: true }), old(3)]);
+  assert.equal(rowsIn(lit.above), 1);
+  assert.match(lit.above, /aria-current="true"[\s\S]*Old and seen 2/);
+  assert.match(lit.card, button('messages:ai.work.showOlder', 2));
+
+  // Past its usual six before any settled row: the fold hides one that is
+  // not settled too, and says more.
+  const many = needsOf([1, 2, 3, 4, 5, 6, 7].map(recent).concat([old(1), old(2)]));
+  assert.equal(rowsIn(many.above), 6);
+  assert.match(many.card, button('messages:ai.work.showMore', 3));
+
+  // One hidden row: the singular.
+  assert.equal(message('messages:ai.work.showOlder', { count: 1 }), 'Show 1 older');
 });
 
 test('the tray docks at the foot of what scrolls the list, clear of a phone\'s tab bar, and asks no width of its own', () => {
