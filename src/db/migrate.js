@@ -766,6 +766,10 @@ const STAGING_SEEDS = Object.freeze([
   // #7646's shots: a featured app with a change live this week, so the green
   // dot before its week has a card to show.
   stagingSeed('seedStagingFeaturedLiveChange', async (pool, config) => { await seedStagingFeaturedLiveChange(pool); }),
+  // 11 Dec 2026's shots: a project's Workshop list whose Waiting on someone
+  // holds old threads the member fixture has already seen, so its Show more
+  // folds early at them. Obviously fake, idempotent, staging only.
+  stagingSeed('seedStagingQuietList', async (pool, config) => { await seedStagingQuietList(pool); }),
   // #4803: feedback is private in clones and GitHub writes are unavailable.
   stagingSeed('seedStagingFeedback', async (pool, config) => { await require('../services/staging-feedback').seedStagingFeedback(pool, config); }),
 ]);
@@ -2745,6 +2749,93 @@ async function seedStagingCloseVote(pool) {
   } catch (err) {
     await tx.query('ROLLBACK');
     log.warn('db', 'Staging close-vote seeding failed', { message: err.message });
+  } finally { tx.release(); }
+}
+
+// 11 Dec 2026's shots (the thread list's Show more folds early at old, seen
+// threads): a fresh staging copy has no list whose threads the shots' member
+// fixture (usernode-capture) has seen and nobody has touched for a week. This
+// seeds one small project of its own, obviously fake: eight requests by a
+// fake author that nobody has started (its Workshop list's Waiting on
+// someone), six of them quiet for 12 to 25 days and two made as long ago but
+// answered yesterday, each with one message in its own thread; the member in
+// its community; and the member's last visit to that project's list, two
+// days ago, which saw all eight (services/ai-visits.js, scope
+// 'workshop:<id>', keyed as the list keys its rows: `issue:<n>`, standing
+// 'backlog'). The list then folds at the first quiet one, after the two
+// that moved, never before three. The visit is to this project's list
+// alone, so no other list of the member's changes. Nothing here is a
+// signal the code reads to decide anything. Idempotent by slug, request
+// number and visit scope; strictly a no-op outside staging.
+const QUIET_LIST_REQUESTS = Object.freeze([
+  // [number, title, days since its last message]
+  [9301, 'Staging demo: a reply that came yesterday', 1],
+  [9302, 'Staging demo: another thread somebody answered yesterday', 1],
+  [9303, 'Staging demo: an old idea for the front page', 12],
+  [9304, 'Staging demo: a quiet request about colours', 14],
+  [9305, 'Staging demo: nobody has touched this for two weeks', 16],
+  [9306, 'Staging demo: an older request about sorting', 19],
+  [9307, 'Staging demo: a request from last month', 22],
+  [9308, 'Staging demo: the oldest quiet request', 25],
+]);
+async function seedStagingQuietList(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  const tx = await pool.connect();
+  try {
+    await tx.query('BEGIN');
+    const member = (await tx.query("SELECT id FROM users WHERE username = 'usernode-capture' LIMIT 1")).rows[0];
+    if (!member) { await tx.query('ROLLBACK'); return seedSkipped('no user usernode-capture'); }
+    const author = (await tx.query(
+      `INSERT INTO users (username, password, has_platform_access)
+       VALUES ('staging-demo-quiet-author', 'staging-demo-not-a-login', TRUE)
+       ON CONFLICT (username) DO UPDATE SET username = EXCLUDED.username
+       RETURNING id`)).rows[0];
+    await tx.query(
+      `INSERT INTO apps (name, slug, status, created_by, view_visibility, collab_visibility)
+       SELECT 'Staging demo: a quiet list', 'staging-demo-quiet-list', 'running', $1, 'public', 'members'
+        WHERE NOT EXISTS (SELECT 1 FROM apps WHERE slug = 'staging-demo-quiet-list')`, [author.id]);
+    const app = (await tx.query(
+      "SELECT id, community_id FROM apps WHERE slug = 'staging-demo-quiet-list'")).rows[0];
+    if (!app) { await tx.query('ROLLBACK'); return; }
+    if (app.community_id) {
+      await tx.query(
+        `INSERT INTO community_members (community_id, user_id, source) VALUES ($1, $2, 'joined')
+         ON CONFLICT DO NOTHING`, [app.community_id, member.id]);
+    }
+    const busy = {};
+    for (const [number, title, days] of QUIET_LIST_REQUESTS) {
+      await tx.query(
+        `INSERT INTO requests (app_id, number, title, body, created_by, created_at, updated_at)
+         SELECT $1, $2, $3, 'Staging demo: obviously fake, for the thread list''s shots.', $4,
+                NOW() - INTERVAL '40 days', NOW() - make_interval(days => GREATEST($5::int, 12))
+          WHERE NOT EXISTS (SELECT 1 FROM requests WHERE app_id = $1 AND number = $2)`,
+        [app.id, number, title, author.id, days]);
+      const thread = (await tx.query(
+        `INSERT INTO threads (app_id, number, title, created_at)
+         SELECT $1, $2, $3, NOW() - INTERVAL '40 days'
+          WHERE NOT EXISTS (SELECT 1 FROM threads WHERE app_id = $1 AND number = $2)
+         RETURNING id`,
+        [app.id, number, title])).rows[0];
+      if (thread) {
+        await tx.query(
+          'UPDATE requests SET thread_id = $1 WHERE app_id = $2 AND number = $3 AND thread_id IS NULL',
+          [thread.id, app.id, number]);
+        await tx.query(
+          `INSERT INTO chat_messages (app_id, user_id, content, msg_type, created_at, thread_type, thread_ref, thread_id)
+           VALUES ($1, $2, 'Staging demo: an obviously fake reply.', 'message', NOW() - make_interval(days => $3::int), 'issue', $4, $5)`,
+          [app.id, author.id, days, number, thread.id]);
+      }
+      busy[`issue:${number}`] = 'backlog';
+    }
+    await tx.query(
+      `INSERT INTO ai_list_visits (user_id, scope, app_id, last_visit_at, last_visit_seen)
+       VALUES ($1, $2, $3, NOW() - INTERVAL '2 days', $4::jsonb)
+       ON CONFLICT (user_id, scope) DO NOTHING`,
+      [member.id, `workshop:${app.id}`, app.id, JSON.stringify({ needs: {}, busy, done: {} })]);
+    await tx.query('COMMIT');
+  } catch (err) {
+    await tx.query('ROLLBACK');
+    log.warn('db', 'Staging quiet list seed failed', { message: err.message });
   } finally { tx.release(); }
 }
 

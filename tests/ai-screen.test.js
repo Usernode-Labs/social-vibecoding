@@ -2497,7 +2497,10 @@ test('the search lists the messages that match under the threads, each a link to
     hit({ messageId: 88, rootId: 60, threadTitle: 'A calendar for the garden', mine: false, snippet: '…so we could improve it later', ranges: [[13, 20]] }),
   ]);
   const both = html({ query: 'improve', found });
-  assert.ok(both.indexOf('data-ai-list="busy"') > 0 && both.indexOf('data-ai-list="busy"') < both.indexOf('data-ai-list="found"'), 'the messages come after the matching threads');
+  // 11 Dec 2026: after the list's sections, and before the tray docked at its
+  // foot (In progress and Done), so nothing is drawn under the tray.
+  assert.ok(both.indexOf('data-ai-list="work"') > 0 && both.indexOf('data-ai-list="work"') < both.indexOf('data-ai-list="found"'), 'the messages come after the matching threads');
+  assert.ok(both.indexOf('data-ai-list="found"') < both.indexOf('data-ai-tray='), 'and before the tray at the list\'s foot');
   assert.equal(message('messages:ai.search.messages', { count: 2 }), 'In your messages · 2');
   const card = both.slice(both.indexOf('data-ai-sheet="found"'));
   assert.match(card, /<h3 [^>]*>[\s\S]*?In your messages[\s\S]*?<span class="sr-only">In your messages · 2<\/span><\/h3>/, 'a band\'s strip, as the other cards wear (24 Nov 2026)');

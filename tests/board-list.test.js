@@ -148,6 +148,25 @@ test('the groups: the tab\'s Needs you first, then the board\'s own votes, hand-
   assert.deepEqual(keys(m.groupAll({ entries, needs: [] }).needs), ['proposal:9141', 'proposal:9144']);
 });
 
+// 11 Dec 2026: Fire Race's PR 34 merged with the owner's yes, and the List
+// still asked for a Vote on it: the tab's feed had been read before the merge
+// was recorded. A vote the feed asks for on a thread this board has only in
+// Done is not asked any more; a thread with an open change still is.
+test('a vote the tab\'s feed still asks for on a change the board has in Done is not Needs you', () => {
+  const m = loadTsx(MODEL);
+  const entries = m.entriesOf(cols({
+    inreview: [change(9162, 62, { linked: [30], vote: { yes: 0, need: 2, ask: true } })],
+    done: [merged(9160, 60), merged(9161, 61, { closed: [30] })],
+  }));
+  const needs = [
+    { key: 'need:proposal:9160', thread: m.threadOfHref('#app/garden/dev/changes/60', 'garden', entries), vote: true, line: 'L-merged' },
+    { key: 'need:proposal:9162', thread: m.threadOfHref('#app/garden/dev/issues/30', 'garden', entries), vote: true, line: 'L-open' },
+  ];
+  const g = m.groupAll({ entries, needs });
+  assert.deepEqual(keys(g.needs), ['proposal:9162'], 'the merged one is Done\'s row; the open change on the same request still asks');
+  assert.deepEqual(keys(g.done), ['merged:9160', 'merged:9161']);
+});
+
 test('a page address names the thread the board keys its rows by', () => {
   const m = loadTsx(MODEL);
   const entries = m.entriesOf(cols({ inreview: [change(9141, 41, { linked: [18] }), change(9150, 50)] }));
@@ -577,7 +596,10 @@ test('the new Workshop\'s sections: each rests as its name and its number, and o
   assert.match(list, /const doneCount = filtering \? doneLines\.length : yoursOn \? yoursDone\.week : week \?\? total;/, 'Done\'s number is this week\'s merges, of yours with Yours ticked');
   // 1 Dec 2026 (one task list): the cards are drawn once (task-cards.tsx), every card held open by the one flag.
   assert.match(list, /narrowed=\{filtering\}/, 'while the filter bar narrows the list, every card with a match is open');
-  assert.equal((read('frontend/src/features/dev-board/list/task-cards.tsx').match(/held=\{narrowed\}/g) || []).length, 2, 'the three open cards and Done');
+  // 11 Dec 2026: In progress and Done are in the tray, open while it is (./list-tray.tsx).
+  const cardsSrc = read('frontend/src/features/dev-board/list/task-cards.tsx');
+  assert.equal((cardsSrc.match(/held=\{inTray \? trayOpen : narrowed\}/g) || []).length, 1, 'the list\'s cards, held open by a match; the tray\'s by the tray');
+  assert.equal((cardsSrc.match(/held=\{trayOpen\}/g) || []).length, 1, 'and Done, in the tray');
   // Picture rows.
   assert.match(list, /pic: b\.pic \|\| null,/);
   assert.match(list, /project: '',/);

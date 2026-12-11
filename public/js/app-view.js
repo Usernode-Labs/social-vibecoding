@@ -13707,6 +13707,24 @@ const AppView = {
     const m = /!\[[^\]]*\]\((?:https?:\/\/[^/\s)]+)?\/issue-images\/(\d{1,12})(?=[#?)\s])/.exec(body);
     return m ? `/issue-images/${m[1]}` : null;
   },
+  /**
+   * 11 Dec 2026: when anything last happened on a Workshop item, epoch ms (0
+   * when nothing can be read): the same reading the board's columns order by
+   * (`_kanbanView`'s issueT, prT and govT), for the List's brief.
+   */
+  _workshopActiveAt(kind, item) {
+    const it = item || {};
+    const ts = (v) => {
+      const t = Date.parse(v || '');
+      return Number.isFinite(t) ? t : 0;
+    };
+    if (kind === 'issue') return Math.max(ts(it.updatedAt || it.updated_at), ts(it.lastMessageAt || it.last_message_at), ts(it.createdAt || it.created_at));
+    if (kind === 'proposal') return Math.max(ts(it.promoted_at || it.created_at), ts(it.last_message_at), ts(it.last_activity_at));
+    if (kind === 'gov') return Math.max(ts(it.created_at), ts(it.last_message_at));
+    if (kind === 'merged') return Math.max(ts(it.merged_at || it.closed_at || it.created_at), ts(it.last_message_at));
+    return Math.max(ts(it.last_activity_at), ts(it.shared_at), ts(it.created_at));
+  },
+
   _workshopBrief(kind, item, card) {
     const it = item || {};
     const meId = App.user && App.user.id;
@@ -13797,6 +13815,11 @@ const AppView = {
       category: '',
       replies: 0, linked: [], closed: [], stage: 'worked', at: 0, ago: agoOf(it.created_at), tags, vote: null,
       pic: AppView._briefPicture(kind, it),
+      // 11 Dec 2026: when anything last happened on it (its last message, a
+      // request's own update), as the board orders its columns by: the List's
+      // Show more folds early at what is seen and quiet for a week
+      // (frontend/src/features/dev-board/list/task-model.ts settledRow).
+      active: AppView._workshopActiveAt(kind, it),
     };
     if (kind === 'issue') {
       const ws = AppView._issueWorkState(it);

@@ -103,6 +103,16 @@
  *                        what nobody has started; new since your visit first
  *     In progress        a row that moved since your visit at the top, then
  *                        the list's own order
+ *   In Needs you and Waiting on someone a SETTLED row (settledRow: seen,
+ *   and nothing has happened on it for STALL_DAYS) goes after the rest, in
+ *   the same order among its own (11 Dec 2026).
+ *
+ *   WHERE A SECTION FOLDS (foldAt, 11 Dec 2026): Needs you and Waiting on
+ *   someone fold at their usual number of rows, or earlier, at their first
+ *   settled row, but never before FOLD_FLOOR rows: a section of old, seen
+ *   threads still shows three before its Show more. A thread that is not
+ *   seen yet, or moved within the week, is above the fold however long ago
+ *   it was made, and new activity brings one back up by itself.
  *
  * Pure; no React, no catalog: a fact or a tag is a message id and its values.
  */
@@ -375,6 +385,62 @@ export interface Ordered {
   task?: TaskFacts;
   isNew?: boolean;
   at?: string | null;
+  /** Seen, and quiet for STALL_DAYS (settledRow): after the rest of its card, where Show more folds early (11 Dec 2026). */
+  settled?: boolean;
+}
+
+/**
+ * The fewest rows Needs you or Waiting on someone shows before its Show
+ * more, however many of its rows are settled (foldAt, 11 Dec 2026).
+ */
+export const FOLD_FLOOR = 3;
+
+/**
+ * Pure: when a row last moved, as epoch ms: the later of its last activity
+ * (`lastAt`, the newest message in its thread, or the board's own last
+ * activity for it) and its own time (`at`). 0 when neither can be read.
+ */
+export function lastActiveMs(row: { lastAt?: string | null; at?: string | null }): number {
+  const read = (v: string | null | undefined) => {
+    const t = Date.parse(String(v || ''));
+    return Number.isFinite(t) && t > 0 ? t : 0;
+  };
+  return Math.max(read(row.lastAt), read(row.at));
+}
+
+/**
+ * Pure (11 Dec 2026): whether a row is SETTLED: the viewer has seen it and
+ * nothing has happened on it for STALL_DAYS. Seen is the list's own mark:
+ * there is a last visit to measure from (`visitKnown`), the row is not new
+ * since it (it was in the list then, or was opened since) and it has no
+ * unread messages. A first visit knows nothing seen, and a row whose last
+ * activity cannot be read is never settled.
+ */
+export function settledRow(
+  row: { isNew?: boolean; fresh?: boolean; lastAt?: string | null; at?: string | null },
+  visitKnown: boolean,
+  now: number = Date.now(),
+): boolean {
+  if (!visitKnown || row.isNew || row.fresh) return false;
+  const at = lastActiveMs(row);
+  return at > 0 && quietSince(at, now);
+}
+
+/** Pure: settled rows after the rest, each run in the order it came. */
+function settledLast<T extends Ordered>(rows: readonly T[]): T[] {
+  if (!rows.some((r) => r.settled)) return [...rows];
+  return [...rows.filter((r) => !r.settled), ...rows.filter((r) => r.settled)];
+}
+
+/**
+ * Pure (11 Dec 2026): how many rows a section shows before its Show more:
+ * `usual`, or fewer, up to its first settled row (rows in the card's order,
+ * settled last), never fewer than FOLD_FLOOR.
+ */
+export function foldAt(rows: readonly { settled?: boolean }[], usual: number): number {
+  const at = rows.findIndex((r) => r.settled);
+  if (at < 0 || at >= usual) return usual;
+  return Math.min(usual, Math.max(FOLD_FLOOR, at));
 }
 
 const atOf = (row: Ordered) => new Date(String(row.at || '')).getTime();
@@ -398,13 +464,13 @@ const WAIT_RANK: Readonly<Partial<Record<TaskStage, number>>> = { answer: 0, sta
 
 /** Pure: a card's rows in the card's order (above). Stable: rows that tie keep the list's own order. */
 export function orderOf<T extends Ordered>(card: CardKey, rows: readonly T[]): T[] {
-  if (card === 'needs') return fresh(newest(rows));
+  if (card === 'needs') return settledLast(fresh(newest(rows)));
   if (card === 'others') {
     const ranked = rows
       .map((row, i) => ({ row, i, r: WAIT_RANK[row.task?.stage || 'notStarted'] ?? 3 }))
       .sort((a, b) => a.r - b.r || a.i - b.i)
       .map(({ row }) => row);
-    return fresh(ranked);
+    return settledLast(fresh(ranked));
   }
   if (card === 'progress') return fresh(rows);
   return [...rows];
