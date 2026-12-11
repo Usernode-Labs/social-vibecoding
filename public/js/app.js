@@ -5782,7 +5782,7 @@ const App = {
         const bootItem = App._bootItemRoute;
         App._bootItemRoute = null;
         if (bootItem && App._botItemAddress(parts.join('/')) === bootItem.route) {
-          window.Improve?.enterTopicFrom?.('#homeroom-bot');
+          window.Improve?.enterTopicFrom?.('#workshop');
           location.replace(`#${bootItem.route}`);
           return;
         }
@@ -10180,12 +10180,13 @@ App._bootAppIsRunning = function _bootAppIsRunning(frag, pathname) {
 
 /**
  * A request, a change or a decision named by an address of All workshop
- * threads (`#homeroom-bot/request/<slug>/<n>`, features/ai/door.ts
- * botItemAt), as the route of its own page (door.ts botItemRoute), or null.
+ * threads (`#workshop/request/<slug>/<n>`, or under its old heads,
+ * features/ai/door.ts botItemAt), as the route of its own page (door.ts
+ * botItemRoute), or null.
  * tests/ai-cold-entry-browser.test.js holds the two to door.ts's.
  */
 App._botItemAddress = function _botItemAddress(frag) {
-  const match = /^(?:homeroom-bot|ai)\/(request|change|decision)\/([a-z0-9][a-z0-9-]{0,254})\/(\d{1,10})(?:\/(?:plan|shots|design)(?:\/\d{1,10}){0,2})?\/?$/
+  const match = /^(?:workshop|homeroom-bot|ai)\/(request|change|decision)\/([a-z0-9][a-z0-9-]{0,254})\/(\d{1,10})(?:\/(?:plan|shots|design)(?:\/\d{1,10}){0,2})?\/?$/
     .exec(String(frag || '').split('?')[0]);
   if (!match || !(Number(match[3]) > 0)) return null;
   const seg = match[1] === 'request' ? 'issues' : match[1] === 'change' ? 'changes' : 'governance';
@@ -10196,7 +10197,7 @@ App._botItemAddress = function _botItemAddress(frag) {
  * A THREAD'S LINK WITH NO ROOM BESIDE THE LIST IS THE THREAD'S PAGE FROM THE
  * FIRST PAINT (11 Dec 2026).
  *
- * `#homeroom-bot/request/<slug>/<n>` (a change's or a decision's too) opens
+ * `#workshop/request/<slug>/<n>` (a change's or a decision's too) opens
  * its thread beside the List where the List has room for the column, and on
  * its own page anywhere else (a phone, a window to 767px wide, a narrow
  * desktop one): All workshop threads asked for that page once it was
@@ -10208,7 +10209,7 @@ App._botItemAddress = function _botItemAddress(frag) {
  * again, its screen hidden and the app view shown, empty under the header,
  * as a cold load of the page's own address is. The router's first pass goes
  * straight to that page as openItem would (`_bootItemRoute`, in its
- * `homeroom-bot` branch), so the List is never shown on the way.
+ * `workshop` branch), so the List is never shown on the way.
  */
 App._bootItemPage = function _bootItemPage(route) {
   const root = document.querySelector('#ai-screen > .dev-ws');

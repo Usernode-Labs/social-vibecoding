@@ -1149,9 +1149,11 @@ export function PlatformTabs() {
   // row of Messages. 1 Dec 2026: the bot's page (All workshop threads) is a
   // page under Communities, so Communities is lit there, on a topic opened
   // from it (App._isBotTopic publishes `ai`) and on the bot's chat.
-  const tab = !routed ? boot.tab
-    : (routedTab === 'messages' && bot) || routedTab === 'ai' ? 'workshop' : routedTab;
-  const settingsLit = routed ? screen === 'settings-screen' : boot.settings;
+  const routedLit = (routedTab === 'messages' && bot) || routedTab === 'ai' ? 'workshop' : routedTab;
+  // The boot step's answers stand only until a screen is in the store.
+  const fromBoot = !routed && !screen;
+  const tab = fromBoot && boot.tab ? boot.tab : routedLit;
+  const settingsLit = (fromBoot && boot.settings) || screen === 'settings-screen';
   // THE COMMUNITY THE FOURTH TAB IS ON (../workshop/community-scope.ts). Read
   // from storage by this effect, which is flushed with the hydration itself
   // (main.tsx hydrates in flushSync), so before the first paint; the viewer's
