@@ -569,7 +569,14 @@ test('the list is the Workshop\'s own view, the board one press away, and Yours 
 test('the new Workshop\'s sections: each rests as its name and its number, and opens in place (30 Nov 2026; the card form went 11 Dec 2026)', () => {
   const o = loadTsx('frontend/src/features/dev-board/list/open-cards.ts');
   assert.deepEqual({ ...o.DEFAULT_OPEN }, { needs: true, others: false, progress: false, done: false });
-  assert.deepEqual({ ...o.storedOpen('{"needs":false,"done":true,"x":1,"others":"yes"}') }, { needs: false, others: false, progress: false, done: true });
+  // 11 Dec 2026: In progress and Done are the tray now, and only a save made since it opens them:
+  // Done left open before the tray opens nothing (./list-tray.tsx starts shut for everyone).
+  assert.deepEqual({ ...o.storedOpen('{"needs":false,"done":true,"x":1,"others":"yes"}') }, { needs: false, others: false, progress: false, done: false });
+  assert.deepEqual({ ...o.storedOpen('{"needs":false,"progress":true,"done":true,"tray":1}') }, { needs: false, others: false, progress: true, done: true });
+  assert.deepEqual({ ...o.storedOpen('{"needs":true,"others":true,"done":true,"tray":"1"}') }, { needs: true, others: true, progress: false, done: false }, 'the mark is the number the store writes');
+  assert.deepEqual(JSON.parse(o.savedOpen({ needs: true, others: false, progress: false, done: true })), { needs: true, others: false, progress: false, done: true, tray: 1 });
+  assert.deepEqual({ ...o.storedOpen(o.savedOpen({ needs: false, others: true, progress: true, done: true })) }, { needs: false, others: true, progress: true, done: true }, 'what is saved now reads back as it was');
+  assert.match(read('frontend/src/features/dev-board/list/open-cards.ts'), /window\.localStorage\.setItem\(key, savedOpen\(open\)\)/, 'every save carries the mark');
   assert.deepEqual({ ...o.storedOpen('not json') }, { ...o.DEFAULT_OPEN });
   assert.equal(o.cardsAsked(''), null);
   assert.deepEqual({ ...o.cardsAsked('?cards=progress,done,nope') }, { needs: false, others: false, progress: true, done: true });
