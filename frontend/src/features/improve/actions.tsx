@@ -17,7 +17,7 @@
 
 import { type ReactNode } from 'react';
 
-import { ArrowPathIcon, SpinnerArcIcon } from '@/components/ui/icons';
+import { ReloadIcon, SpinnerArcIcon } from '@/components/ui/icons';
 import { useMessages } from '../../lib/i18n/react';
 import { useStoreState } from '../../lib/use-store-state';
 import { owedHomeWalk } from '../app-context/about-data';
@@ -203,7 +203,7 @@ function UpdateReadyRow({ id, onUpdate, children }: { id: string; onUpdate: () =
         + 'hover:bg-zinc-50 dark:hover:bg-zinc-800/60 un-touch-target'}
       onClick={onUpdate}
     >
-      <ArrowPathIcon className="w-5 h-5 shrink-0 text-violet-600 dark:text-violet-400" aria-hidden="true" />
+      <ReloadIcon className="w-5 h-5 shrink-0 text-violet-600 dark:text-violet-400" aria-hidden="true" />
       <span className="min-w-0 flex-1">{children}</span>
       <span className="shrink-0 rounded-full bg-violet-600 px-3 py-1 text-[13px] font-semibold text-white">
         {t('agent:menu.update.action')}
