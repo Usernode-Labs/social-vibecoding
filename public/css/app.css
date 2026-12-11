@@ -10934,6 +10934,15 @@ html:root {
   --ed-name-size-phone: 1.5rem;
   --ed-stat-size: 1.5rem;         /* a figure in the strip */
   --ed-stat-bg: rgb(255 238 111 / 0.3); /* the strip: the sun, thinned */
+  /* A profile's banner (#7367): the bands a person can pick in the sky's
+     place, each a wash of the brand palette's own colours
+     (docs/agents/brand.md). */
+  --ed-band-dawn: linear-gradient(120deg, #3090e1 0%, #fcfab3 55%, #ffee6f 100%);
+  --ed-band-meadow: linear-gradient(120deg, #a9cf97 0%, #dcecc4 55%, #fffeea 100%);
+  --ed-band-sun: linear-gradient(120deg, #ffee6f 0%, #fcfab3 55%, #fffeea 100%);
+  --ed-band-sea: linear-gradient(120deg, #3090e1 0%, #fffeea 130%);
+  --ed-band-spring: linear-gradient(120deg, #a9cf97 0%, #fcfab3 55%, #ffee6f 100%);
+  --ed-band-veil: linear-gradient(transparent, transparent); /* over a band: nothing by day */
 }
 html:root.dark {
   --ed-ground: #10100f;
@@ -10956,6 +10965,7 @@ html:root.dark {
   --ed-lit-bg: rgb(169 207 151 / 0.22);
   --ed-lit-ink: var(--dark-cream-ink);
   --ed-stat-bg: rgb(255 238 111 / 0.1);
+  --ed-band-veil: linear-gradient(rgb(13 22 40 / 0.5), rgb(13 22 40 / 0.5)); /* the night's own tint, so a band is no light source */
 }
 
 /* SETTINGS. The page runs the window's width, as the Hub and the Workshop do. */
@@ -11636,6 +11646,37 @@ html:root #settings-profile-card .settings-profile-camera svg { width: 1.125rem;
   html:root #settings-profile-card .settings-profile-camera { inset-inline-start: 2.75rem; inset-block-end: -0.25rem; width: 1.625rem; height: 1.625rem; }
   html:root #settings-profile-card .settings-profile-camera svg { width: 0.875rem; height: 0.875rem; }
 }
+/* A PROFILE'S BANNER (#7367). A person picks one of Homeroom's own bands
+   in Edit profile (features/profile/banners.ts); `data-profile-banner`
+   carries its key, and the key names the band here. On your own page it
+   takes the sky's place behind the head, under the same veil; on somebody
+   else's card it is a strip across the top; in the picker it is a swatch. */
+html:root [data-profile-banner="sky"] { --profile-band: var(--ed-sky) center / cover no-repeat; }
+html:root :is([data-profile-banner="dawn"], #profile-root:has(#profile-identity-card[data-profile-banner="dawn"])) { --profile-band: var(--ed-band-dawn); }
+html:root :is([data-profile-banner="meadow"], #profile-root:has(#profile-identity-card[data-profile-banner="meadow"])) { --profile-band: var(--ed-band-meadow); }
+html:root :is([data-profile-banner="sun"], #profile-root:has(#profile-identity-card[data-profile-banner="sun"])) { --profile-band: var(--ed-band-sun); }
+html:root :is([data-profile-banner="sea"], #profile-root:has(#profile-identity-card[data-profile-banner="sea"])) { --profile-band: var(--ed-band-sea); }
+html:root :is([data-profile-banner="spring"], #profile-root:has(#profile-identity-card[data-profile-banner="spring"])) { --profile-band: var(--ed-band-spring); }
+html:root #profile-screen #profile-root:has(#profile-identity-card[data-profile-banner]) { background-image: var(--ed-page-veil), none, var(--profile-band); }
+html:root #public-profile-card .profile-banner-band {
+  height: 5rem;
+  margin: -1.25rem -1.25rem 1.25rem;
+  border-radius: inherit;
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+  background: var(--ed-band-veil), var(--profile-band);
+  box-shadow: inset 0 0 0 1px var(--ed-line);
+}
+html:root .profile-banner-pick { min-height: 44px; padding: 0; border: 0; background: none; text-align: center; }
+html:root .profile-banner-swatch {
+  display: block;
+  height: 2.75rem;
+  border-radius: 0.625rem;
+  background: var(--ed-band-veil), var(--profile-band);
+  box-shadow: inset 0 0 0 1px var(--ed-line);
+}
+html:root .profile-banner-pick[aria-pressed="true"] .profile-banner-swatch { outline: 2px solid var(--ed-ink); outline-offset: 2px; }
+html:root .profile-banner-pick:focus-visible { outline: 2px solid var(--ed-ink); outline-offset: 4px; border-radius: 0.75rem; }
 /* END OF THE EDITORIAL PAGES. */
 /* IN THE STANDARD LOOK THE PAGE IS LAID OUT AS THE HUB, NEEDS YOU AND THE BOARD ARE (asked 20 Nov 2026): the page's
    whole width from the page's own gutter, not a column of its own in the middle of the window. The thread's card
@@ -12273,6 +12314,13 @@ html:root .wip-head-more:active > .wip-fold-pill { box-shadow: none; transform: 
 @media (max-width: 639.98px) {
   .cm-grid[data-cm-grid="join"] .cm-card-skel-body { height: 110px; }
 }
+/* The compact card's placeholder: an icon's square beside two lines, in the
+   picture's own ground. Still: nothing in a placeholder card moves. */
+.cm-card-skel[data-cm-size="compact"] { flex-direction: row; align-items: center; gap: 14px; }
+.cm-card-skel-icon { flex: none; width: 44px; height: 44px; border-radius: 11px; background-color: var(--cm-pic-ground); }
+.cm-card-skel-lines { display: flex; flex: 1 1 auto; flex-direction: column; gap: 8px; min-width: 0; }
+.cm-card-skel-lines > i { display: block; width: 46%; height: 10px; border-radius: 5px; background-color: var(--cm-pic-ground); }
+.cm-card-skel-lines > i + i { width: 30%; height: 8px; }
 /* The compact card: the icon smaller, on a dark hairline (it sits on the
    card's own white), beside the name and its week, centred, with room round
    them: 16px in, 14px from the icon to the words, 5px between the lines,
@@ -12505,6 +12553,22 @@ html:root #communities-screen .cm-grid[data-cm-grid="joined"] :is(.cm-card-membe
   html:root #communities-screen .cm-grid[data-cm-grid="joined"] :is(.cm-card-members, .cm-card-live) { display: inline; }
   html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-live::before { content: "\00B7"; content: "\00B7" / ""; margin-inline: 0.3em; }
   html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-live-tick { display: none; }
+}
+
+/* WHILE THE PAGE'S FIRST READ IS ON ITS WAY (11 Dec 2026,
+   features/communities/index.tsx) Pinned and Joined hold their place with
+   placeholders of their cards' own size, so nothing moves when the cards
+   land. A pin's words stand 62.75px under its band on a phone and 61.75px
+   from 768px (the same cover Featured's placeholder holds, above); a joined
+   community's row is 62px on a phone and 64px from 768px. The row's
+   placeholder has no chevron: nothing there opens yet. */
+html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card-skel .cm-card-skel-body { height: 62.75px; }
+html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card-skel { gap: 12px; min-height: 62px; }
+html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card-skel::after { content: none; }
+html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-skel-icon { width: 32px; height: 32px; border-radius: 9px; }
+@media (min-width: 768px) {
+  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card-skel .cm-card-skel-body { height: 61.75px; }
+  html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card-skel { min-height: 64px; }
 }
 
 /* ── END ONE LOOK · THE COMMUNITY CARD AS A COVER AND A ROW ── */
