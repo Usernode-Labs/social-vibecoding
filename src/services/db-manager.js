@@ -2477,8 +2477,8 @@ async function databaseExists(dbName, { strict = false } = {}) {
   for (const server of serversHolding(dbName)) {
     try {
       if (databaseAccess.enabled() && process.env.PROCESS_ROLE === 'web') {
-        const { rowCount } = await readDatabaseCatalog(server,
-          'SELECT 1 FROM pg_catalog.pg_database WHERE datname = $1', [dbName]);
+        const { rowCount } = await withCatalogReader(server, client => client.query(
+          'SELECT 1 FROM pg_catalog.pg_database WHERE datname = $1', [dbName]));
         if (rowCount) return true;
         continue;
       }
@@ -4117,7 +4117,7 @@ async function previewServerDatabaseHasSessions(dbName) {
   return rows.length > 0;
 }
 
-async function readDatabaseCatalog(server, sql, params) {
+async function withCatalogReader(server, read) {
   return onMainServer(server, async () => {
     const url = databaseAccess.readUrl(server);
     const client = new Client({ ...pgClientConfig(url, server),
@@ -4125,9 +4125,15 @@ async function readDatabaseCatalog(server, sql, params) {
       application_name: connectionName('dbadmin') });
     try {
       await client.connect();
-      return await client.query(sql, params);
+      return await read(client);
     } finally { await client.end().catch(() => {}); }
   });
+}
+
+async function readDatabaseNames(server) {
+  const { rows } = await withCatalogReader(server, client => client.query(
+    "SELECT datname FROM pg_catalog.pg_database WHERE datname LIKE 'app\\_%'"));
+  return rows.map(row => row.datname).join('\n');
 }
 
 // Every `app_…` database name on a server, kept for a minute: the heal pass
@@ -4139,9 +4145,8 @@ async function appDatabaseNames(server, { fresh = false } = {}) {
   const key = serverKey(server);
   const cached = _serverDbNames.get(key);
   if (!fresh && cached && (Date.now() - cached.at) < PREVIEW_NAMES_TTL_MS) return cached.ids;
-  const sql = "SELECT datname FROM pg_catalog.pg_database WHERE datname LIKE 'app\\_%'";
   const out = databaseAccess.enabled() && process.env.PROCESS_ROLE === 'web'
-    ? (await readDatabaseCatalog(key, sql)).rows.map(row => row.datname).join('\n')
+    ? await readDatabaseNames(key)
     : await adminExecutor(key)(
       "SELECT datname FROM pg_database WHERE datname LIKE 'app\\_%'", { tuplesOnly: true });
   const ids = new Set(String(out || '').split('\n').map((line) => line.trim()).filter(Boolean).map(databaseIdentity));
