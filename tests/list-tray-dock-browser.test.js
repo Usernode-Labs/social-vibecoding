@@ -1,5 +1,7 @@
 'use strict';
 
+// test:changed: when frontend/src/features/dev-board/list (the tray, its store and the list it is drawn in)
+
 // THE TRAY IS AT THE PANEL'S FOOT AT EVERY LENGTH OF LIST (11 Dec 2026;
 // frontend/src/features/dev-board/list/list-tray.tsx, app.css THE TRAY).
 //
