@@ -56,7 +56,7 @@ import { createPortal } from 'react-dom';
 import type { ReactNode } from 'react';
 
 import {
-  AppWindowIcon, ArrowPathIcon, ArrowRightIcon, BookmarkIcon, BookmarkSolidIcon, ArrowUpTrayIcon, ChevronLeftIcon, ChevronRightIcon, CogIcon, DraftEditIcon, EllipsisHorizontalIcon, EyeIcon, GitHubIcon, GlobeIcon, HashIcon, HomeIcon, KeyIcon, LightBulbIcon, LockIcon,
+  AppWindowIcon, ArrowPathIcon, ArrowRightIcon, BookmarkIcon, BookmarkSolidIcon, ArrowUpTrayIcon, ChartBarIcon, ChevronLeftIcon, ChevronRightIcon, CogIcon, DraftEditIcon, EllipsisHorizontalIcon, EyeIcon, GitHubIcon, GlobeIcon, HashIcon, HomeIcon, KeyIcon, LightBulbIcon, LockIcon,
   PencilSparklesIcon, PencilSquareIcon, UserGroupIcon,
 } from '@/components/ui/icons';
 
@@ -66,6 +66,7 @@ import { Improve } from '../improve/improve-controller.js';
 import { FeaturedIllustrationEditor } from '../apps/featured-illustration-editor';
 import { SuggestBackDialog, suggestBackTarget, versionOfApp } from './suggest-back-dialog';
 import { UpdatesSheet } from '../versions/updates-sheet';
+import { UsageSheet } from '../popularity/usage-sheet';
 import { VisitorView } from '../guest/visitor-view';
 import { isPhoneWidth } from '../../lib/layout';
 
@@ -338,6 +339,7 @@ export function DevPlusMenu({
   const [visiting, setVisiting] = useState(false);
   const [suggesting, setSuggesting] = useState(false);
   const [updating, setUpdating] = useState(false);
+  const [usageOpen, setUsageOpen] = useState(false);
   // The pencil's copy, as it is attached (a ref, so before any effect can
   // look an id up): its ids off, and its holder deciding when it shows.
   const attachPanel = (panel: HTMLDivElement | null) => {
@@ -471,6 +473,7 @@ export function DevPlusMenu({
   {editingIllustration && illustrationApp ? createPortal(<FeaturedIllustrationEditor key={illustrationApp.slug} app={illustrationApp} onClose={() => setEditingIllustration(false)} />, document.body) : null}
   {suggesting && suggestTarget && illustrationApp ? createPortal(<SuggestBackDialog key={illustrationApp.slug} slug={illustrationApp.slug} copyName={illustrationApp.name || illustrationApp.slug} original={suggestTarget} onClose={() => setSuggesting(false)} />, document.body) : null}
   {updating && versionOf && illustrationApp ? createPortal(<UpdatesSheet key={illustrationApp.slug} slug={illustrationApp.slug} original={versionOf} onClose={() => setUpdating(false)} />, document.body) : null}
+  {usageOpen && appData?.slug && !selfHosted ? createPortal(<UsageSheet key={appData.slug} slug={appData.slug} name={appName || appData.name || appData.slug} onClose={() => setUsageOpen(false)} />, document.body) : null}
   {visiting && visitorView ? createPortal(<VisitorView key={visitorView.slug} slug={visitorView.slug} onClose={() => setVisiting(false)} />, document.body) : null}
     {/*
         The wrapper is the menu's containing block (`.dev-ws-plus` is
@@ -774,6 +777,19 @@ export function DevPlusMenu({
                 ? t('project:menu.secrets.platformSub')
                 : t('project:menu.secrets.appSub')}
             />
+            {/* #5624: how much the app was used over the last 7 or 30 days,
+                read only, from what hearts and plays already count
+                (../popularity/usage-sheet.tsx). Never on the platform's own
+                project, which has no app. Its own onClick, like Topics. */}
+            {selfHosted ? null : (
+              <PlusRow
+                data-plus="usage"
+                icon={<ChartBarIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
+                title={t('project:menu.usage.title')}
+                sub={t('project:menu.usage.sub')}
+                onClick={() => { callAppView('_closePlusMenu'); setUsageOpen(true); }}
+              />
+            )}
             {/* Updates from, Suggest to and Make your own (#4045, the owner,
                 7 Oct; docs/plans/versions.md): the last rows of the Settings
                 & rules sheet, so the ⋯ itself ends at that row. The first

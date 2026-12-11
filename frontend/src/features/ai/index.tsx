@@ -1206,6 +1206,7 @@ export function AiScreen(): ReactNode {
         <BesideChat
           botId={botId!}
           slug={null}
+          project={picked.length === 1 ? picked[0] : null}
           host={AI_CHAT_HOST}
           preset={restingPreset}
           list={AI_LIST_ROOT}

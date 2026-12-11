@@ -421,6 +421,7 @@ async function remindNow(config, pool, signupId) {
 }
 
 module.exports = {
+  replyToOf,
   DAY_MS,
   FIRST_AFTER_DAYS,
   LAST_AFTER_DAYS,

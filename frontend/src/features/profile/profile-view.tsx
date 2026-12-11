@@ -44,11 +44,13 @@ import { ProfileHistoryList } from './profile-history-list';
 import { ProfileRecentActivity } from './profile-recent-activity';
 import { ProfileLiveProjects } from './profile-live-projects';
 import { ImpactCard } from './profile-impact';
+import { ProfileCompletion } from './profile-completion';
 import { InlineBioEdit, InlineNameEdit } from './identity-inline-edit';
 import { AccountPanel, AdminConsoleLink, RewardsPanel, SettingsPanel, WorkPanel } from './account-panel';
 import { AppSlotsSheet } from './app-slots-sheet';
 import { FeedbackSheet } from './feedback-sheet';
 import { FriendsSheet } from './friends-sheet';
+import { bannerKey, DEFAULT_PROFILE_BANNER } from './banners';
 import { ProfileEditSheet } from './profile-edit-sheet';
 import { PublicProfileCard } from './public-profile-card';
 import { WeekShareSheet } from './week-share-sheet';
@@ -106,6 +108,9 @@ function IdentityCard({ identity, user }: { identity: any; user?: any }): ReactN
     <div
       id="profile-identity-card"
       className={`${PLANE_CARD} p-4 mb-3`}
+      // #7367: the band you picked, which app.css draws behind the page's
+      // head in the sky's place. Absent for the sky itself.
+      data-profile-banner={bannerKey(user?.banner) === DEFAULT_PROFILE_BANNER ? undefined : bannerKey(user?.banner)}
     >
       {/*
           QA 2026-09-24 Q30e: on a phone "Edit profile" took the right half of
@@ -564,6 +569,9 @@ export function ProfileRoot(): ReactNode {
             user={state.user}
           />
           <StatCards stats={view.stats} />
+          {/* After the stat cards, never between them and the identity
+              card: a declared check selects the two as adjacent siblings. */}
+          <ProfileCompletion completion={view.completion ?? null} place="phone" />
           <ActivityCard activity={view.activity} />
         </div>
         <div id="profile-main" className="lg:col-start-2 lg:row-start-1 lg:row-span-2">
@@ -581,6 +589,7 @@ export function ProfileRoot(): ReactNode {
           ) : null}
         </div>
         <div className="lg:col-start-1 lg:row-start-2">
+          <ProfileCompletion completion={view.completion ?? null} place="wide" />
           <ProfilePreferences />
           <AccountPanel rows={view.rows} />
           <SettingsPanel />

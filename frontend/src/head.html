@@ -324,33 +324,39 @@
   </script>
   <script>
     // Display module — text size and high contrast (#3969), and reduced
-    // motion (#6510).
+    // motion and the easier-to-read font (#6510).
     // Storage contract (the same head-blocking pattern as window.Theme
     // above: a deferred React bundle is several frames too late to size the
     // page, so the stored choice lands on <html> before first paint):
     //   'homeroom:text-size'  → 'large' | 'larger' | 'xlarge' | 'xxlarge'
+    //                           | 'x162' | 'x175' | 'x187' | 'x200'
     //                         → key removed for Normal (the default)
     //                           ('large' and 'larger' are the two presets
     //                           of #3969; the slider of #6510 added the
-    //                           two steps past them)
+    //                           two steps past them, then four more, up
+    //                           to twice the normal size)
     //   'homeroom:contrast'   → 'more'
     //                         → key removed for off (the default)
     //   'homeroom:motion'     → 'reduce'
     //                         → key removed for off (the default: follow
     //                           the device's own reduced-motion setting)
+    //   'homeroom:reading-font' → 'easy'
+    //                         → key removed for off (the default: the
+    //                           shell's own typefaces)
     // Every storage access sits in try/catch: unreadable storage means the
     // defaults, and an unknown stored value reads as a default too.
     window.Display = (function () {
       const SIZE_KEY = 'homeroom:text-size';
       const CONTRAST_KEY = 'homeroom:contrast';
       const MOTION_KEY = 'homeroom:motion';
+      const FONT_KEY = 'homeroom:reading-font';
       const _listeners = [];
       // The Reduce motion pick made on this page, held in memory as well, so
       // it applies even when the browser refuses to store it (or to forget
       // it); null until a pick, and again when another tab writes the key.
       let _motionChosen = null;
       // Every stored size, smallest first; app.css has one rule for each.
-      const SIZES = ['large', 'larger', 'xlarge', 'xxlarge'];
+      const SIZES = ['large', 'larger', 'xlarge', 'xxlarge', 'x162', 'x175', 'x187', 'x200'];
 
       function getTextSize() {
         try {
@@ -382,6 +388,15 @@
         }
       }
 
+      // The easier-to-read font (#6510): true when it was turned on here.
+      function getReadingFont() {
+        try {
+          return window.localStorage.getItem(FONT_KEY) === 'easy';
+        } catch {
+          return false;
+        }
+      }
+
       // THE question every animation asks: the setting, or the device's own
       // prefers-reduced-motion. Modules ask frontend/src/lib/reduced-motion.ts,
       // which reads the same two things (the attribute apply() writes, and
@@ -395,7 +410,9 @@
         }
       }
 
-      // Sets or removes data-text-size / data-contrast / data-motion on <html>.
+      // Sets or removes data-text-size / data-contrast / data-motion /
+      // data-reading-font on <html>. data-reading-font="easy" is what one
+      // block of app.css keys off; its typeface is fetched only then.
       // data-motion="reduce" is what app.css's twins of its
       // prefers-reduced-motion rules, and Tailwind's motion-reduce: and
       // motion-safe: variants, key off. The
@@ -418,6 +435,11 @@
           root.setAttribute('data-motion', 'reduce');
         } else {
           root.removeAttribute('data-motion');
+        }
+        if (getReadingFont()) {
+          root.setAttribute('data-reading-font', 'easy');
+        } else {
+          root.removeAttribute('data-reading-font');
         }
       }
 
@@ -445,6 +467,18 @@
         _listeners.forEach(function (fn) { try { fn(); } catch {} });
       }
 
+      function setReadingFont(on) {
+        try {
+          if (on) {
+            window.localStorage.setItem(FONT_KEY, 'easy');
+          } else {
+            window.localStorage.removeItem(FONT_KEY);
+          }
+        } catch { /* unwritable storage: the choice applies for this load only */ }
+        apply();
+        _listeners.forEach(function (fn) { try { fn(); } catch {} });
+      }
+
       function setMotion(reduce) {
         _motionChosen = !!reduce;
         try {
@@ -465,7 +499,7 @@
       // Other tabs in the same browser follow (the settings pane re-reads
       // through the same listener).
       window.addEventListener('storage', function (e) {
-        if (e.key === SIZE_KEY || e.key === CONTRAST_KEY || e.key === MOTION_KEY) {
+        if (e.key === SIZE_KEY || e.key === CONTRAST_KEY || e.key === MOTION_KEY || e.key === FONT_KEY) {
           if (e.key === MOTION_KEY) _motionChosen = null;
           apply();
           _listeners.forEach(function (fn) { try { fn(); } catch {} });
@@ -478,7 +512,8 @@
 
       return {
         getTextSize, setTextSize, getContrast, setContrast,
-        getMotion, setMotion, reducedMotion, apply, onChange,
+        getMotion, setMotion, reducedMotion, getReadingFont, setReadingFont,
+        apply, onChange,
       };
     }());
   </script>

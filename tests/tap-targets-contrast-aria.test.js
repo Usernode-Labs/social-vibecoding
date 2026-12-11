@@ -322,10 +322,10 @@ test('7164: a thread\'s reaction chips are pressed at 44px, and a chip never los
   // still 32px tall.
   assert.match(read('frontend/@/components/ui/feed.tsx'), /reaction: 'h-8 px-3 /, 'drawn 32px tall, as before');
   assert.match(read('frontend/src/features/messages/message-row.tsx'), /<MessageReactions className="messages-reactions"/);
-  assert.match(PHONE_TAPS, /html:root \.messages-reactions button \{ position: relative; \}/);
-  assert.match(PHONE_TAPS, /html:root \.messages-reactions button::after \{ content: ""; position: absolute; z-index: -1; inset-inline: 0; top: 50%; height: 44px; transform: translateY\(-50%\); \}/,
+  assert.match(PHONE_TAPS, /html:root :is\(\.messages-reactions, \.gc-reactions\) button \{ position: relative; \}/);
+  assert.match(PHONE_TAPS, /html:root :is\(\.messages-reactions, \.gc-reactions\) button::after \{ content: ""; position: absolute; z-index: -1; inset-inline: 0; top: 50%; height: 44px; transform: translateY\(-50%\); \}/,
     'the box is 44px tall and sits under the chips');
-  assert.match(PHONE_TAPS, /html:root \.messages-reactions \{ isolation: isolate; \}/,
+  assert.match(PHONE_TAPS, /html:root :is\(\.messages-reactions, \.gc-reactions\) \{ isolation: isolate; \}/,
     'under the chips of its own row only, never under the message');
 });
 

@@ -68,10 +68,11 @@ WORKDIR /app
 # at the revision the worker's browsers run (worker/Dockerfile): Debian's
 # chromium package trailed upstream security fixes by weeks (156 while
 # Chrome 157 fixed a batch of High advisories on 3 Nov 2026). playwright-core
-# (package.json, pinned to a release with the worker's Chromium) installs it
-# with the system packages it needs, and stays in the image so the audit can
-# read its version (scripts/playwright-browsers-inventory.js). puppeteer-core
-# drives it, launched through PUPPETEER_EXECUTABLE_PATH; no headless shell.
+# 1.66.0 (package.json) installs Chrome for Testing 160.0.8195.19, the same
+# Chromium the worker's MCP runs, with the system packages it needs, and stays
+# in the image so the audit can read its version
+# (scripts/playwright-browsers-inventory.js). puppeteer-core drives it,
+# launched through PUPPETEER_EXECUTABLE_PATH; no headless shell.
 COPY capture/package.json ./
 # Current browser client uses patched Zod 4; retain the FTP parser fix.
 # npm is only the install tool: nothing in this image runs it once the

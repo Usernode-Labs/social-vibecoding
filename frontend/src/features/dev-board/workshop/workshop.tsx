@@ -113,7 +113,7 @@ import { useWorkshopSideRoom } from './side-room';
 import { BesideEmpty } from '../list/beside';
 import { BesideChat, WORKSHOP_CHAT_HOST, useBotChatId, type ChatAt } from '../list/beside-chat';
 import { clearWorkshopChatRoots, dropThreadArrival, followThreadAddress, noteWorkshopChatRoot, restoreThreadAddress, restoreThreadAddressSoon, takeThreadArrival, useThreadArrival, useWorkshopChatRoot } from './thread-address';
-import { closeNewThread, startNewThread } from '../../messages/new-thread';
+import { closeNewThread, newThreadIn, startNewThread } from '../../messages/new-thread';
 import { liveStartWaiting } from '../../messages/new-chat-carry';
 import { showWsChatOver } from './list-closed';
 import { liftThreadScroll } from '../../messages/thread-return';
@@ -1893,7 +1893,25 @@ export function DevWorkshop(): ReactNode {
   // A thread the address named (`/app/<slug>/workshop/thread/<id>`), kept
   // until the chat has taken it or fallen back to a new chat (../list/beside-chat.tsx).
   const [arrivedRoot, setArrivedRoot] = useState<number | null>(null);
-  useEffect(() => { setChatAt(null); setChatOver(false); clearWorkshopChatRoots(); setArrivedRoot(null); }, [v.slug, tab]);
+  // ANOTHER PROJECT'S WORKSHOP IS ANOTHER CHAT (#7651). The reset keeps what
+  // it did; when the project actually changed (not on the first mount, not on
+  // a tab change) it also closes what the column still holds for the old
+  // project in the messages store, which outlives the page state and the
+  // column itself (over the Workshop, or an item in the side panel, unmounts
+  // it). The column then starts a new chat set to this project.
+  const chatSlugWas = useRef<string | null | undefined>(undefined);
+  const botIdRef = useRef(botId);
+  botIdRef.current = botId;
+  useEffect(() => {
+    const was = chatSlugWas.current;
+    chatSlugWas.current = v.slug ?? null;
+    setChatAt(null); setChatOver(false); clearWorkshopChatRoots(); setArrivedRoot(null);
+    if (was === undefined || was === (v.slug ?? null)) return;
+    const route = messagesSnapshot().route;
+    if (route.embedded && route.host === WORKSHOP_CHAT_HOST && route.threadRootId) closeThread();
+    const fresh = newThreadIn();
+    if (fresh != null && fresh === botIdRef.current) closeNewThread();
+  }, [v.slug, tab]);
   // CLOSING AN ITEM BRINGS THE COLUMN'S THREAD BACK (7 Dec 2026): an item took
   // the column's place, unmounting the chat, so a thread started by New chat
   // (known only by its root) is asked for again at its own address.
@@ -2753,7 +2771,7 @@ export function DevWorkshop(): ReactNode {
           as the panel is, so it goes with the project page as the panel does
           (#6145): it stayed over the Homeroom bot tab's column otherwise. */}
       {chatShown && !(sideOpen && sideItem)
-        ? (botId && slug ? <BesideChat botId={botId} slug={slug} at={chatAt} over={!chatBeside} arrived={arrivedRoot} onArrivedSettled={() => setArrivedRoot(null)} /> : signedIn ? null : chatBeside ? <BesideEmpty /> : null)
+        ? (botId && slug ? <BesideChat botId={botId} slug={slug} project={slug} at={chatAt} over={!chatBeside} arrived={arrivedRoot} onArrivedSettled={() => setArrivedRoot(null)} /> : signedIn ? null : chatBeside ? <BesideEmpty /> : null)
         : null}
 
       {tab === 'needs' && slug ? (
