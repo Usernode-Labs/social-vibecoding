@@ -250,7 +250,9 @@ test('the mount points a change built for a request at that request, and only th
   assert.match(src, /\.\.\.\(closed \? \{ closed \} : \{\}\), \.\.\.\(issue \? \{ issue \} : \{\}\)/, 'the pointer rides on activeThread');
   const view = read('public/js/app-view.js');
   assert.match(view, /const linked = AppView\._sanitizeIssueNumbers\(Array\.isArray\(item && item\.linked_issues\) \? item\.linked_issues : \[\]\);/);
-  assert.match(view, /const issue = linked\.length\n\s+\? \{ n: linked\[0\], href: `#app\/\$\{AppView\.appData\?\.slug \|\| App\.currentApp\}\/dev\/issues\/\$\{linked\[0\]\}` \}\n\s+: null;/);
+  // 11 Dec 2026: the thread's project is AppView._topicApp()'s (tests/thread-project.test.js).
+  assert.match(view, /const issue = linked\.length\n\s+\? \{ n: linked\[0\], href: `#app\/\$\{project\.slug\}\/dev\/issues\/\$\{linked\[0\]\}` \}\n\s+: null;/);
+  assert.match(view, /_mountTopicThread\(\) \{[\s\S]{0,900}?const project = AppView\._topicApp\(\);/);
   assert.match(view, /\.\.\.\(issue \? \{ issue \} : \{\}\),/);
   assert.match(view, /closed: issue\n\s+\? PlatformI18n\.t\('changes:page\.thread\.onlyYouLinked'\)\n\s+: PlatformI18n\.t\('changes:page\.thread\.onlyYou'\),/);
   assert.match(view, /notice: issue\n\s+\? PlatformI18n\.t\('changes:page\.thread\.shareToDiscussLinked'\)\n\s+: PlatformI18n\.t\('changes:page\.thread\.shareToDiscuss'\),/);

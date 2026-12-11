@@ -5367,7 +5367,7 @@ const AppView = {
   _clearTopicHeadBody() {
     const t = AppView._devTopic;
     if (!t) return;
-    const slug = (AppView.appData && AppView.appData.slug) || null;
+    const slug = AppView._topicApp().loadedSlug;
     const painted = AppView._paintedTopic;
     if (painted && painted.kind === t.kind && painted.id === t.id
         && painted.slug === slug) return;
@@ -5623,7 +5623,7 @@ const AppView = {
     // The item's single fetch starts at once. A row the board already holds
     // paints immediately and the item read refreshes the head; a cold open
     // paints from the item read alone.
-    const appSlug = AppView.appData && AppView.appData.slug;
+    const appSlug = AppView._topicApp().loadedSlug;
     const attemptId = window.UITelemetry?.attempt?.('topic_load', {
       screen: 'app_detail', appSlug, timeoutMs: 12_000, abandonOnHide: true,
     });
@@ -6068,7 +6068,7 @@ const AppView = {
   // (SLOW_RETRY_MS) and then every 20 s.
   _openChangeWhenOnline(content, ref, pending) {
     // Said once per page, however many times it is asked again.
-    const key = `${App.currentApp || ''}:${ref && ref.kind}:${ref && (ref.pr || ref.id)}`;
+    const key = `${AppView._topicApp().slug || ''}:${ref && ref.kind}:${ref && (ref.pr || ref.id)}`;
     const offline = AppView._noAnswerNow();
     const first = AppView._changeWaitSaid !== key;
     if (first) {
@@ -6119,7 +6119,7 @@ const AppView = {
       ? location.hash.replace(/^#/, '').split('?')[0]
       : location.pathname.replace(/^\/+/, '');
     if (!new RegExp(`/dev/proposals/${t.id}$`).test(route)) return false;
-    const url = App._appUrl(App.currentApp, 'dev', t, 'topic');
+    const url = App._appUrl(AppView._topicApp().slug, 'dev', t, 'topic');
     try {
       history.replaceState(null, '', url);
     } catch (_) { return false; }
@@ -6219,7 +6219,7 @@ const AppView = {
   // with nothing (a field the answer omits keeps what is there).
   _applyVoteContext(ctx) {
     if (!ctx || typeof ctx !== 'object') return;
-    const slug = (AppView.appData && AppView.appData.slug) || App.currentApp;
+    const slug = AppView._topicApp().slug;
     if (ctx.slug && ctx.slug !== slug) return;
     const cur = AppView._proposalsCtx || {};
     const next = { ...cur };
@@ -6249,7 +6249,7 @@ const AppView = {
       // AND app, since issue numbers repeat across every app's repo.
       return (listsCurrent ? (AppView._ghIssues || []).find((i) => i.number === t.id) : null)
         || (AppView._topicIssue && AppView._topicIssue.number === t.id
-            && AppView._topicIssueSlug === (AppView.appData && AppView.appData.slug)
+            && AppView._topicIssueSlug === AppView._topicApp().loadedSlug
           ? AppView._topicIssue : null)
         || null;
     }
@@ -6349,8 +6349,8 @@ const AppView = {
   // error) leaves _topicProposal untouched, so the caller falls back to the
   // forum exactly as before.
   async _fetchProposalById(id, outcome) {
-    if (!AppView.appData || !id) return null;
-    const slug = AppView.appData.slug;
+    if (!AppView._topicApp().loaded || !id) return null;
+    const slug = AppView._topicApp().loadedSlug;
     // #6827: the change page's own read already carried this row.
     try {
       const carried = window.UsernodeReact?.devBoard?.peekChangeProposal?.(slug, Number(id));
@@ -6436,8 +6436,8 @@ const AppView = {
   // sequence and collide numerically with it (the same reason _loadDevData
   // and loadMoreMerged both exclude close rows from it).
   async _fetchGovProposalById(id, outcome) {
-    if (!AppView.appData || !id) return null;
-    const slug = AppView.appData.slug;
+    if (!AppView._topicApp().loaded || !id) return null;
+    const slug = AppView._topicApp().loadedSlug;
     try {
       const res = await fetch(`/api/apps/${slug}/governance/${id}${AppView._demoQS()}`);
       if (res.status >= 500) return AppView._itemUnanswered(outcome);
@@ -6451,6 +6451,44 @@ const AppView = {
     } catch {
       return AppView._itemUnanswered(outcome);
     }
+  },
+
+  /**
+   * THE THREAD'S OWN PROJECT (11 Dec 2026; stage 1 of one thread host).
+   *
+   * A request's, a change's or a decision's page belongs to one project,
+   * and so far it read AppView's one loaded project wherever it needed it
+   * (`AppView.appData`, `App.currentApp`, `AppView.readOnly`): which is why
+   * All workshop threads frames a whole second platform document for an
+   * item instead of drawing it beside its own list. Every read the page's
+   * opening and drawing make goes through this one seam instead, so a later
+   * stage can open a thread for a project AppView has not loaded by
+   * answering here.
+   *
+   * Today it answers exactly what those reads did, live (a join or a role
+   * change while the page is open shows at once):
+   *   slug        the project the page is about: the loaded record's, or the
+   *               route's while that record is not here yet
+   *   loadedSlug  the loaded record's slug, or null when it is not here
+   *   loaded      whether the project's record is loaded
+   *   name        its name, or null
+   *   readOnly    whether the viewer may only read it
+   *   data        the loaded record itself (its icon, `self_hosted`, …)
+   *
+   * tests/thread-project.test.js keeps the page's methods off the globals.
+   */
+  _topicApp() {
+    const data = AppView.appData || null;
+    const current = typeof App !== 'undefined' && App ? App.currentApp || null : null;
+    const loadedSlug = (data && data.slug) || null;
+    return {
+      slug: loadedSlug || current,
+      loadedSlug,
+      loaded: !!data,
+      name: data ? data.name || null : null,
+      readOnly: !!AppView.readOnly,
+      data,
+    };
   },
 
   // (#2365) The issue twin of _topicGov: a single-item cache for an issue
@@ -6469,8 +6507,8 @@ const AppView = {
   // `outcome`, when given, is told `unanswered` for a read that had no answer
   // at all (it threw, timed out, or the server failed), which is not a miss.
   async _fetchIssueByNumber(number, outcome) {
-    if (!AppView.appData || !number) return null;
-    const slug = AppView.appData.slug;
+    if (!AppView._topicApp().loaded || !number) return null;
+    const slug = AppView._topicApp().loadedSlug;
     // #6604: a topic open and a live burst ask for the same request at the
     // same moment; one read answers both, instead of two going out.
     const key = `${slug}:${number}`;
@@ -6485,7 +6523,7 @@ const AppView = {
         const data = await res.json();
         const row = data.issue || null;
         if (!row || row.number !== number) return { row: null };
-        if (!AppView.appData || AppView.appData.slug !== slug) return { row: null };
+        if (AppView._topicApp().loadedSlug !== slug) return { row: null };
         AppView._topicIssue = row;
         AppView._topicIssueSlug = slug;
         AppView._putCachedRow('issue', row);
@@ -6531,7 +6569,7 @@ const AppView = {
         if (res.status === 404) {
           AppView._requestGone.set(k.key, true);
           const t = AppView._devTopic;
-          if (t && (t.kind === 'proposal' || t.kind === 'session') && App.currentApp === k.slug) AppView._renderTopicHead();
+          if (t && (t.kind === 'proposal' || t.kind === 'session') && AppView._topicApp().slug === k.slug) AppView._renderTopicHead();
         } else if (res.ok) {
           AppView._requestGone.set(k.key, false);
         } else {
@@ -6638,7 +6676,7 @@ const AppView = {
       // #6608: the head names the project it was painted for and the route
       // it was published on, so a late publish from a page the panel has
       // left can never take on the new route's pill or thread list.
-      const slug = (AppView.appData && AppView.appData.slug) || null;
+      const slug = AppView._topicApp().loadedSlug;
       const route = AppView._topicRoute();
       // Request #7164: the page's own name, for the browser tab's title
       // (features/header/document-title.ts), which says the request and
@@ -6902,7 +6940,7 @@ const AppView = {
     const read = AppView._topicIssue;
     if (!issue || !read || read === issue) return null;
     if (Number(read.number) !== Number(issue.number)) return null;
-    if (AppView._topicIssueSlug !== (AppView.appData && AppView.appData.slug)) return null;
+    if (AppView._topicIssueSlug !== AppView._topicApp().loadedSlug) return null;
     return read;
   },
 
@@ -6952,7 +6990,7 @@ const AppView = {
       },
       status: AppView._requestStatusView(issue),
       // #5987: the app the "Open in Claude Code" link names.
-      slug: (AppView.appData && AppView.appData.slug) || App.currentApp || '',
+      slug: AppView._topicApp().slug || '',
       // 16 Oct 2026: where Homeroom bot's work on it is, as every surface
       // draws it (routes/issues.js track): the page's track card.
       track: issue.track || null,
@@ -8557,7 +8595,7 @@ const AppView = {
       // Homeroom bot as the ⋯ row of that name (askBotForChanges), so it
       // shows under the same test: a change the bot built, for a viewer who
       // may act. The card is handed the title that row passes.
-      askBot: kind === 'proposal' && AppView._botBuilt(item) && !AppView.readOnly,
+      askBot: kind === 'proposal' && AppView._botBuilt(item) && !AppView._topicApp().readOnly,
       askBotTitle: AppView._changeTitle(item) || null,
       // #7117 discussion: an update after the first is an event on the
       // timeline, as the Discussion line it wrote is (src/routes/votes.js).
@@ -8565,7 +8603,7 @@ const AppView = {
       // The last run's counts and its failures by name, for the layer See
       // what failed opens over the card (change-head.tsx ChecksSummary).
       checks: AppView._checksSummary(item),
-      thanks: !AppView.readOnly && AppView._kudosOffered(item) && !['active', 'paused'].includes(item.status),
+      thanks: !AppView._topicApp().readOnly && AppView._kudosOffered(item) && !['active', 'paused'].includes(item.status),
       // Its code did not come across from GitHub (_codeMissing): the page
       // says so in a notice above Votes and Testing (change-head.tsx).
       codeMissing: kind !== 'gov' && AppView._codeMissing(item),
@@ -10646,8 +10684,9 @@ const AppView = {
     // reply went to that app, or nowhere (GroupChat.mountThread). Shaped as
     // renderGroupChatTab's own: the pane's `archived` is not the thread's,
     // since a request's or a change's thread stays open on Homeroom.
-    const app = AppView.appData
-      ? { slug: AppView.appData.slug, name: AppView.appData.name, readOnly: !!AppView.readOnly }
+    const project = AppView._topicApp();
+    const app = project.loaded
+      ? { slug: project.loadedSlug, name: project.name, readOnly: project.readOnly }
       : null;
     // #4455: a change's page is a Messages reply thread too, the change its
     // root post (features/dev-board/topic/change-head.tsx), every notice a
@@ -10663,7 +10702,7 @@ const AppView = {
       // names first; the href is the same in-app one the head's chip opens.
       const linked = AppView._sanitizeIssueNumbers(Array.isArray(item && item.linked_issues) ? item.linked_issues : []);
       const issue = linked.length
-        ? { n: linked[0], href: `#app/${AppView.appData?.slug || App.currentApp}/dev/issues/${linked[0]}` }
+        ? { n: linked[0], href: `#app/${project.slug}/dev/issues/${linked[0]}` }
         : null;
       GroupChat.mountThread({
         type: 'session',
@@ -10673,7 +10712,7 @@ const AppView = {
         withHeader: true,
         language: 'change',
         placeholder: PlatformI18n.t('changes:page.thread.replyPlaceholder'),
-        readOnly: AppView.readOnly || !!closed,
+        readOnly: project.readOnly || !!closed,
         ...(app ? { app } : {}),
         ...(issue ? { issue } : {}),
         ...(closed ? {
@@ -10684,7 +10723,7 @@ const AppView = {
             ? PlatformI18n.t('changes:page.thread.shareToDiscussLinked')
             : PlatformI18n.t('changes:page.thread.shareToDiscuss'),
         } : {}),
-        ...(AppView.readOnly && !closed
+        ...(project.readOnly && !closed
           ? { notice: PlatformI18n.t('changes:discussion.readOnlyNotice') }
           : {}),
       });
@@ -10711,9 +10750,9 @@ const AppView = {
       // the topic card/body above the messages in the same scroll region.
       withHeader: true,
       // #621: non-collaborators read the thread but can't post to it.
-      readOnly: AppView.readOnly,
+      readOnly: project.readOnly,
       ...(app ? { app } : {}),
-      ...(AppView.readOnly
+      ...(project.readOnly
         ? { notice: PlatformI18n.t('changes:discussion.readOnlyNotice') }
         : {}),
     });
@@ -10827,7 +10866,7 @@ const AppView = {
     // screen is replaced, so a slow server is paid once rather than twice in
     // a row. `known` is a row already in hand (the board's lists), which the
     // panel has always painted from without a read.
-    const slugForReads = (AppView.appData && AppView.appData.slug) || App.currentApp;
+    const slugForReads = AppView._topicApp().slug;
     const known = AppView._findItem(kind, id);
     // #6827: a change's one page read starts with the panel's own, exactly
     // as a change's address starts it with the page's.
@@ -12173,7 +12212,7 @@ const AppView = {
   // platform app a proposal's row is 265 KB, 255 KB of it passing checks —
   // and the fold that lists them reads the rest (_loadCheckNames).
   async _readTopicRow(id, review, { full = false } = {}) {
-    const slug = AppView.appData && AppView.appData.slug;
+    const slug = AppView._topicApp().loadedSlug;
     if (!slug) return null;
     const url = review ? `/api/apps/${slug}/proposals/${id}` : `/api/sessions/${id}/details`;
     try {
@@ -23403,7 +23442,7 @@ const AppView = {
   // A miss is `missing`: the page reads as it does today, and is not retried
   // within the session.
   async _loadGovRequest(n) {
-    const slug = (AppView.appData && AppView.appData.slug) || null;
+    const slug = AppView._topicApp().loadedSlug;
     const num = Number(n);
     if (!slug || !Number.isInteger(num) || num <= 0) return;
     const key = `${slug}:${num}`;
@@ -23445,8 +23484,8 @@ const AppView = {
   },
   _openGovRosterPath() {
     const t = AppView._devTopic;
-    if (!t || t.kind !== 'gov' || !AppView.appData) return null;
-    return `/api/apps/${AppView.appData.slug}/governance/${t.id}/votes`;
+    if (!t || t.kind !== 'gov' || !AppView._topicApp().loaded) return null;
+    return `/api/apps/${AppView._topicApp().loadedSlug}/governance/${t.id}/votes`;
   },
   _rereadOpenTopic() {
     if (typeof App === 'undefined' || App.currentTab !== 'dev' || !AppView._openGovRosterPath()) return;
@@ -23457,7 +23496,7 @@ const AppView = {
 
   // `fresh` as in `_loadVoteRoster`.
   async _loadGovVoteRoster(issueId, { fresh = false } = {}) {
-    if (issueId == null || !AppView.appData) return;
+    if (issueId == null || !AppView._topicApp().loaded) return;
     if (AppView._govVoteRosterInFlight.has(issueId)) {
       if (fresh) AppView._govVoteRosterStale.add(Number(issueId));
       return;
@@ -23474,7 +23513,7 @@ const AppView = {
       AppView._renderTopicHead();
     };
     try {
-      const slug = AppView.appData.slug;
+      const slug = AppView._topicApp().loadedSlug;
       const res = await fetch(`/api/apps/${slug}/governance/${issueId}/votes${AppView._demoQS()}`,
         fresh ? { cache: 'no-cache' } : undefined);
       if (!res.ok) { publish({ phase: 'hidden' }); return; }

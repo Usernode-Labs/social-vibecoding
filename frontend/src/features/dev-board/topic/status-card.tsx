@@ -52,6 +52,7 @@ import { useCachedCommunity } from '../workshop/community-card';
 import { actionRow, type StatusActionId, type StatusIcon, type StatusView } from './status-card-model';
 import { dotLine } from './topic-page';
 import { placeActions, type ActionPlaces } from './action-places';
+import { threadApp } from './thread-app';
 
 /** One of the card's buttons, as the page hands it in. */
 export interface StatusButton {
@@ -229,7 +230,7 @@ export function StatusCard({ view, buttons, note = null, places = null }: {
 export function useStatusViewer(slug: string): { signedIn: boolean; member: boolean | null; canJoin: boolean } {
   const w = typeof window !== 'undefined' ? (window as any) : null;
   const signedIn = !!w?.App?.user;
-  const readOnly = !!w?.AppView?.readOnly;
+  const readOnly = threadApp().readOnly;
   // The demo's pages (`?demo=1`) draw made-up rows that no membership was
   // read for: nothing is held back there.
   const demo = !!w && new URLSearchParams(w.location?.search || '').get('demo') === '1';
@@ -244,7 +245,7 @@ export function joinButton(slug: string, label: string): StatusButton {
   return {
     label,
     run: () => {
-      const name = (typeof window !== 'undefined' && (window as any).AppView?.appData?.name) || slug;
+      const name = threadApp().name || slug;
       void offerJoin({ code: 'join_required', app: { slug, name } });
     },
   };

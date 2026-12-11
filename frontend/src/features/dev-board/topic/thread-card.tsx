@@ -32,6 +32,7 @@ import { openChannelHub } from '../../messages/channel-hub';
 import type { FootTone } from './card-model';
 import { dotLine } from './topic-page';
 import { Diagram, readDiagram } from '../../../lib/diagram/diagram';
+import { threadApp } from './thread-app';
 
 /**
  * Whether the page draws the card (a request's and a change's page do), and
@@ -63,8 +64,8 @@ export const ThreadCardContext = createContext<{
   carded?: number | null;
 }>({ card: false, page: '' });
 
-function appData(): { slug: string; name: string; icon_emoji: string | null; icon_url: string | null } | null {
-  const data = typeof window === 'undefined' ? null : (window as any).AppView?.appData;
+function projectRecord(): { slug: string; name: string; icon_emoji: string | null; icon_url: string | null } | null {
+  const data = threadApp().data;
   if (!data || typeof data.slug !== 'string') return null;
   return {
     slug: data.slug,
@@ -113,7 +114,7 @@ export function onTileClick(event: TilePress, slug: string): void {
  */
 export function ThreadBarTile(): ReactNode {
   const t = useMessages('project');
-  const app = appData();
+  const app = projectRecord();
   if (!app) return null;
   return (
     <a
@@ -131,7 +132,7 @@ export function ThreadBarTile(): ReactNode {
 
 /** The project's name for the header pill's second line, or null outside a project. */
 export function threadProjectName(): string | null {
-  return appData()?.name || null;
+  return projectRecord()?.name || null;
 }
 
 export function ThreadKicker({ kind, number, category = null }: {
@@ -140,7 +141,7 @@ export function ThreadKicker({ kind, number, category = null }: {
   category?: string | null;
 }): ReactNode {
   const t = useMessages('project');
-  const app = appData();
+  const app = projectRecord();
   const what = kind === 'request'
     ? t('project:topic.request.bar.title', { number: number ?? '' })
     : number ? t('project:topic.change.bar.titleNumbered', { number }) : t('project:topic.change.bar.title');
