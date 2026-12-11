@@ -32397,6 +32397,41 @@ html.in-side-panel.side-panel-beside-ai .dev-thread-kicker { display: none; }
 .dev-thread-opt-line [data-opt-tests="bad"] { color: var(--state-blocked); font-weight: 600; }
 .dev-thread-opt-look { flex: none; display: inline-flex; align-items: center; gap: 4px; padding-inline: 4px 6px; font-size: 14.5px; font-weight: 650; color: var(--accent); white-space: nowrap; }
 @media (max-width: 520px) { .dev-thread-opt-pic { width: 84px; height: 60px; font-size: 18px; } .dev-thread-opt { gap: 10px; } }
+/* The ballot at the foot of a request's card: one small row per option, so
+   the choice reads where it is voted on. Its picture is a small before and
+   after; a change without verified shots shows its letter instead. */
+.dev-thread-ballot { display: flex; flex-direction: column; gap: 8px; flex-basis: 100%; }
+.dev-thread-ballot-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 14px; text-align: start;
+  background: var(--thread-opt, var(--messages-surface)); box-shadow: inset 0 0 0 1px var(--app-sheet-line);
+}
+button.dev-thread-ballot-row { font: inherit; color: inherit; cursor: pointer; }
+.dev-thread-ballot-row[aria-checked="true"], .dev-thread-ballot-row[data-ballot-mine] {
+  box-shadow: inset 0 0 0 2px var(--vote-btn-bg);
+}
+.dev-thread-ballot-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dev-thread-ballot-pics { display: flex; gap: 4px; flex: none; }
+.dev-thread-ballot-pic {
+  width: 52px; height: 34px; border-radius: 6px; overflow: hidden;
+  background: var(--messages-surface-2); box-shadow: inset 0 0 0 1px var(--app-sheet-line);
+}
+.dev-thread-ballot-pic > img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.dev-thread-ballot-tile {
+  width: 108px; height: 34px; border-radius: 6px; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--messages-surface-2); box-shadow: inset 0 0 0 1px var(--app-sheet-line);
+  font-size: 15px; font-weight: 700; color: var(--text-muted);
+}
+.dev-thread-ballot-name { flex: 1 1 auto; min-width: 0; font-size: 15px; line-height: 20px; font-weight: 650; color: var(--text-primary); overflow-wrap: anywhere; }
+.dev-thread-ballot-tail { flex: none; display: flex; align-items: center; gap: 8px; }
+.dev-thread-ballot-yes { font-size: 13px; line-height: 18px; color: var(--text-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dev-thread-ballot-mine { display: inline-flex; align-items: center; gap: 3px; font-size: 12.5px; line-height: 18px; font-weight: 650; color: var(--text-primary); white-space: nowrap; }
+@media (max-width: 520px) {
+  .dev-thread-ballot-pic { width: 40px; height: 28px; }
+  .dev-thread-ballot-tile { width: 83px; height: 28px; }
+  .dev-thread-ballot-row { gap: 8px; padding: 8px; }
+  .dev-thread-ballot-tail { flex-direction: column; align-items: flex-end; gap: 1px; }
+}
 /* A change opened over the card from its row: the section its fold held. */
 .dev-step-body > [data-thread-look] { padding-bottom: 4px; }
 
