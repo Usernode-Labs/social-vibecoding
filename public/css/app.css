@@ -32815,12 +32815,15 @@ html:root:where([data-motion="reduce"]) .one-btn { transition: none; }
    and the rows give up their fill only once it is placed, so before it is measured they are lit as before. A change
    of tab or row slides it (MARKER_SLIDE, a transform-only FLIP); reduced motion lands it. The offsets it is placed at
    are the bar's own from its left, in either reading direction. Not the iPhone Duo's side strip, which keeps each
-   tab's own fill and hides the marker. */
+   tab's own fill and hides the marker.
+   THE PHONE'S TAB GIVES UP ITS FILL ONLY ONCE THE PILL IS PLACED TOO (11 Dec 2026), as the sidebar's rows do: on a
+   cold load the tab is lit before anything is measured (app.js's boot step draws `aria-current`), and its own fill
+   is the pill's colour on the pill's box, so the first paint is the lit bar the marker then lands on. */
 html:root:not([data-side-strip]) #platform-tabs .platform-tabs-marker { inset: 0 auto auto 0; background: var(--wip-nav-on-bg); box-shadow: none; }
 @media (max-width: 767.98px) {
   html:root:not([data-side-strip]) #platform-tabs { --platform-tabs-marker-fit: tab; }
   html:root:not([data-side-strip]) #platform-tabs .platform-tabs-marker { border-radius: var(--wip-nav-row-radius); }
-  html:root:not([data-side-strip]) #platform-tabs .platform-tab[aria-current="page"] { background: transparent; }
+  html:root:not([data-side-strip]) #platform-tabs:has(> .platform-tabs-marker[data-marker-at]) .platform-tab[aria-current="page"] { background: transparent; }
 }
 @media (min-width: 768px) {
   html:root:not([data-side-strip]) #platform-tabs { --platform-tabs-marker-fit: row; }

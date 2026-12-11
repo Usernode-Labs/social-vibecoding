@@ -8,7 +8,7 @@
  *   │ [▣]  Homeroom ⌄                                              │
  *   │      Public community · 265 members · ◉◉◉◉◉ 26 active …      │
  *   │ ← Back to Hub  [Board | List]  ⚙                 + New chat  │
- *   │ 🔍 Search requests, changes, comments or #   Filters  Yours   │
+ *   │ 🔍 Search requests, changes, comments or #   Yours             │
  *   └──────────────────────────────────────────────────────────────┘
  *
  * The name is the project's switch (../list/list-switch.tsx did this job as
@@ -34,7 +34,7 @@
  *       Public community · 265 members
  *   [            + New chat            ]
  *   [ 🔍 Search requests, changes…     ]
- *   Filters  Yours only        [Board | List]  ⚙
+ *   Yours only        [Board | List]  ⚙
  */
 
 import type { ReactNode } from 'react';

@@ -1806,6 +1806,15 @@ export function DevWorkshop(): ReactNode {
     setSideItem(ref);
     return true;
   };
+  // 11 Dec 2026: the List has no Filters button, so AppView publishes only
+  // the search and Yours there and leaves the Board's filters out of what it
+  // applies. It cannot know which view is showing by itself; this reports it.
+  // After the first render, so hydration is unchanged; the cleanup restores
+  // Board matching when this page goes.
+  useLayoutEffect(() => {
+    callAppView('_setKanbanListView', listView);
+    return () => callAppView('_setKanbanListView', false);
+  }, [listView]);
   // The panel goes with a change of tab (it opens from the Workshop tab's
   // lists and, #4486, from All items and the bot's slots page), the project
   // and the wide window; a week's page goes with the tab and the project.

@@ -98,14 +98,25 @@
  *     number to come, as the prerendered page draws it.
  *
  *   THE ORDER (orderOf)
- *     Needs you          new since your visit first, then newest first
+ *     Needs you          newest first, by the date the row shows
  *     Waiting on someone what waits on an answer, then what stalled, then
- *                        what nobody has started; new since your visit first
+ *                        what nobody has started; in each, your own before
+ *                        the ones you only took part in, then newest first
  *     In progress        a row that moved since your visit at the top, then
  *                        the list's own order
  *   In Needs you and Waiting on someone a SETTLED row (settledRow: seen,
  *   and nothing has happened on it for STALL_DAYS) goes after the rest, in
  *   the same order among its own (11 Dec 2026).
+ *
+ *   MARKS DO NOT REORDER (11 Dec 2026, the owner's pick). A row's new mark
+ *   (unread messages, or arrived since your last visit) is its dot, and it
+ *   keeps the row above Show more (it is never settled, and the fold lifts
+ *   it), but it no longer puts the row first. New first put two of the
+ *   owner's requests from Nov 4 and Oct 10, unread for weeks, above a change
+ *   from 12 minutes ago that they had opened (its mark gone), so Needs you
+ *   could not be read newest first. In Waiting on someone it did the same
+ *   across the stage ranks. In progress keeps what moved at the top: there
+ *   the mark is the news.
  *
  *   WHERE A SECTION FOLDS (foldAt, 11 Dec 2026): Needs you and Waiting on
  *   someone fold at their usual number of rows, or earlier, at their first
@@ -390,6 +401,8 @@ export interface Ordered {
   at?: string | null;
   /** Seen, and quiet for STALL_DAYS (settledRow): after the rest of its card, below its Show more (foldAt, 11 Dec 2026). */
   settled?: boolean;
+  /** The viewer only wrote in it or was named in it (../../ai/lines.ts ownFirst): after their own in Waiting on someone's ranks. */
+  tookPart?: boolean;
 }
 
 /**
@@ -471,13 +484,16 @@ const WAIT_RANK: Readonly<Partial<Record<TaskStage, number>>> = { answer: 0, sta
 
 /** Pure: a card's rows in the card's order (above). Stable: rows that tie keep the list's own order. */
 export function orderOf<T extends Ordered>(card: CardKey, rows: readonly T[]): T[] {
-  if (card === 'needs') return settledLast(fresh(newest(rows)));
+  // 11 Dec 2026: newest first, whatever is marked new (MARKS DO NOT REORDER).
+  if (card === 'needs') return settledLast(newest(rows));
   if (card === 'others') {
-    const ranked = rows
-      .map((row, i) => ({ row, i, r: WAIT_RANK[row.task?.stage || 'notStarted'] ?? 3 }))
-      .sort((a, b) => a.r - b.r || a.i - b.i)
+    // By stage, then your own, then newest first. Read off the rows, not
+    // the order they came in: the tab hands them over new first.
+    const ranked = newest(rows)
+      .map((row, i) => ({ row, i, r: WAIT_RANK[row.task?.stage || 'notStarted'] ?? 3, took: row.tookPart ? 1 : 0 }))
+      .sort((a, b) => a.r - b.r || a.took - b.took || a.i - b.i)
       .map(({ row }) => row);
-    return settledLast(fresh(ranked));
+    return settledLast(ranked);
   }
   if (card === 'progress') return fresh(rows);
   return [...rows];
