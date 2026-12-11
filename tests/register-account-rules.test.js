@@ -88,7 +88,7 @@ test('a valid form still reaches the activation-code preflight', async () => {
     assert.equal(r.status, 400);
     assert.equal(r.body.error, 'Invalid or already used activation code');
     assert.equal(r.body.field, undefined);
-    assert.ok(queries.some((q) => /FROM activation_codes WHERE code = \$1 AND used_by IS NULL/.test(q.sql)));
+    assert.ok(queries.some((q) => /FROM activation_codes WHERE code = \$1 AND uses < max_uses/.test(q.sql)));
   } finally { server.close(); }
 });
 

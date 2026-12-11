@@ -19,8 +19,9 @@
 // Each of those extra accounts is a real one: grantPlatformAccess and an
 // included OpenRouter key follow.
 //
-// The claim is now the UPDATE, carrying `AND used_by IS NULL`, inside a
-// transaction with the user insert. The database picks the winner; the loser
+// The claim is now the guarded UPDATE in services/access-links.js `claim`
+// (which re-checks that the code has a use left, since an admin invite link
+// can carry more than one), inside a transaction with the user insert. The database picks the winner; the loser
 // rolls back so it leaves no orphaned user behind.
 //
 // Run with: node --test tests/activation-code-atomic.test.js
@@ -31,6 +32,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'src/routes/auth.js'), 'utf8');
+const LINKS = fs.readFileSync(path.join(__dirname, '..', 'src/services/access-links.js'), 'utf8');
 
 /** The register route's body, comments stripped (they quote the old SQL). */
 function registerRoute() {
@@ -42,10 +44,14 @@ function registerRoute() {
 
 test('the code is claimed by a guarded UPDATE, not a bare one', () => {
   const body = registerRoute();
-  assert.match(body, /UPDATE activation_codes SET used_by = \$1, used_at = NOW\(\)\s*\n\s*WHERE code = \$2 AND used_by IS NULL/,
+  assert.match(body, /await accessLinks\.claim\(client, code\.trim\(\), uid\)/,
+    'the register form claims through the invite links\u2019 one guarded UPDATE');
+  const claim = LINKS.slice(LINKS.indexOf('async function claim('));
+  assert.match(claim, /UPDATE activation_codes\s+SET uses = uses \+ 1[^`]*WHERE code = \$2 AND \$\{LIVE_SQL\}\s+RETURNING id/,
     'the write must re-assert the condition the read used to rely on');
-  assert.match(body, /claim\.rowCount !== 1/,
-    'and the row count is what decides the winner');
+  assert.match(LINKS, /const LIVE_SQL = 'uses < max_uses AND turned_off_at IS NULL AND \(ends_at IS NULL OR ends_at > NOW\(\)\)';/);
+  assert.match(claim, /if \(!rows\[0\]\) return null;/,
+    'and the row it returns is what decides the winner');
 });
 
 test('the unguarded claim-by-id is gone', () => {
@@ -66,7 +72,7 @@ test('a cheap preflight still refuses a bad code BEFORE bcrypt', () => {
   const body = registerRoute();
   const pre = body.indexOf('SELECT 1 FROM activation_codes');
   const hash = body.indexOf('bcrypt.hash');
-  const claim = body.indexOf('UPDATE activation_codes');
+  const claim = body.indexOf('accessLinks.claim(');
   assert.ok(pre > -1, 'the preflight exists');
   assert.ok(pre < hash, 'and it runs before the expensive hash');
   assert.ok(hash < claim, 'while the authority is still the guarded UPDATE after it');
@@ -81,7 +87,7 @@ test('the insert and the claim are one transaction', () => {
   // the release, so this asserts the boundary rather than the keywords.
   const open = body.indexOf('withTransaction(pool');
   const insert = body.indexOf('INSERT INTO users');
-  const claim = body.indexOf('UPDATE activation_codes');
+  const claim = body.indexOf('accessLinks.claim(');
   assert.ok(open > -1, 'the shared helper opens it');
   assert.ok(open < insert && insert < claim, 'both statements are inside, in order');
   assert.doesNotMatch(body, /pool\.connect\(\)/,
@@ -92,7 +98,7 @@ test('a lost race THROWS, so the loser\u2019s user row is rolled back', () => {
   const body = registerRoute();
   // Returning normally from the callback would COMMIT the user the loser
   // had already inserted — an orphan account with no code behind it.
-  assert.match(body, /if \(claim\.rowCount !== 1\) throw CODE_TAKEN;/);
+  assert.match(body, /if \(!claimed\) throw CODE_TAKEN;/);
   assert.match(SRC, /const CODE_TAKEN = Symbol\('activation-code-taken'\);/,
     'a Symbol, so it can never collide with a real database error');
   assert.match(body, /if \(err === CODE_TAKEN\)/, 'identity-compared');

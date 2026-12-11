@@ -248,6 +248,13 @@
       "preview": "`SELECT ${appAccess.nonSecretAppColumnList()}, template, ${communities.audienceSql('apps', '(SELECT COUNT(*) FROM community_members m WHERE m.community_id = app"
     },
     {
+      "source": "src/routes/auth.js",
+      "kind": "structural-template",
+      "fingerprint": "4ed3308a09fc793d9ea9",
+      "count": 1,
+      "preview": "`SELECT 1 FROM activation_codes WHERE code = $1 AND ${accessLinks.LIVE_SQL}`"
+    },
+    {
       "source": "src/routes/chat.js",
       "kind": "structural-template",
       "fingerprint": "077933f1d8260a79280b",
