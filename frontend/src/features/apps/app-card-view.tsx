@@ -80,7 +80,9 @@ function IconImage({ src, letter, eager }: { src: string; letter: string; eager:
           inside the ring instead of being cropped. `relative` (with no
           offsets, so it moves nothing) puts the picture in the same paint
           order as the absolutely positioned placeholder, after it in the DOM:
-          the picture is always above the initial (#7129). */}
+          the picture is always above the initial (#7129). No corner utility:
+          the tile owns the corner, and app.css inherits it to the picture
+          (#7657). */}
       <img
         ref={ref}
         src={src}
@@ -88,7 +90,7 @@ function IconImage({ src, letter, eager }: { src: string; letter: string; eager:
         loading={eager ? 'eager' : 'lazy'}
         decoding={eager ? undefined : 'async'}
         draggable="false"
-        className="relative w-full h-full rounded-xl object-cover"
+        className="relative w-full h-full object-cover"
         onLoad={() => setDrawn(true)}
       />
     </>
