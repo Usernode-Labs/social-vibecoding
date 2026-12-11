@@ -11,6 +11,14 @@
     "text": "Report message",
     "description": "Heading of the report dialog when the thing being reported to the moderators is one chat message. \"Report\" is a verb."
   },
+  "report.title.request": {
+    "text": "Report request",
+    "description": "Heading of the report dialog when the thing being reported to the moderators is a request filed on a project. \"Report\" is a verb."
+  },
+  "report.title.change": {
+    "text": "Report change",
+    "description": "Heading of the report dialog when the thing being reported to the moderators is a change (a proposal) to a project. \"Report\" is a verb."
+  },
   "report.title.received": {
     "text": "Report received",
     "description": "Heading of the report dialog after the report was sent. \"Report\" is a noun here: the moderators now have it."

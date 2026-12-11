@@ -81,7 +81,7 @@ import { ThreadRootPost } from './thread-root';
 import { TopicBack } from './topic-back';
 import { saveIssueBody } from './topic-head';
 import { OwnAgentLink } from './own-agent-link';
-import { requestMenuKey, useThreadMenu } from './thread-menu';
+import { canReport, requestMenuKey, useReportRow, useThreadMenu } from './thread-menu';
 import { holdTopInView, isVotesInViewAsked } from './votes-in-view';
 import { usePanelHead } from '../../side-panel/head-store';
 import { dotLine } from './topic-page';
@@ -174,7 +174,7 @@ export function summaryWords(text: string): string {
  * as a change's status pill rides beside "Change #N" (./change-head.tsx
  * ChangeBar), once its thread is read (`pill`).
  */
-export function RequestBar({ r, pill = null, threadMenu = false, title = null, steps = null, shortcut = null }: {
+export function RequestBar({ r, pill = null, threadMenu: threadRows = false, title = null, steps = null, shortcut = null }: {
   r: RequestView;
   pill?: StatusPillState | null;
   /** 10 Dec 2026: the shortcut to the status card's main button, before ⋯ (./status-card.tsx StatusShortcut). */
@@ -187,6 +187,8 @@ export function RequestBar({ r, pill = null, threadMenu = false, title = null, s
   title?: string | null;
 }): ReactNode {
   const t = useMessages('project');
+  // #6049: Report is a row for anyone signed in but the asker, so they have a ⋯ too.
+  const threadMenu = threadRows || canReport(r.asker);
   // F18 (#5683): the bar names the request itself, under a small-caps line
   // that says its number and, once it is settled, how it ended.
   // 10 Dec 2026: a closed request's pill says Closed, so its line does not.
@@ -762,6 +764,9 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
   // 10 Dec 2026: with one change, its private suggestion is a ⋯ row
   // (./work-with-bot.tsx useWorkWithBotRow).
   const signedIn = typeof window !== 'undefined' && !!(window as any).App?.user;
+  // #6049: and Report, for anyone signed in but the asker.
+  const reportSlug = agentSlug || slug;
+  useReportRow(menuKey, 'request', reportSlug && r.number ? `${reportSlug}/${r.number}` : null, r.number, r.asker);
   const threadMenu = ownAgent || !!threadRead.data?.follow || (signedIn && layout.changes.length === 1);
   // "How it got here": the thread's big events, beside the card on a wide
   // page and under it on a narrow one (./thread-rail.tsx).

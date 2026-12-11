@@ -9,7 +9,7 @@ import { arrowStep } from '../../lib/i18n/direction';
 import { useMessages } from '../../lib/i18n/react';
 import { useDialog } from './use-dialog';
 
-export type ReportTarget = { targetType: 'app' | 'user' | 'app_message' | 'conversation_message'; target: string | number; label: string; userId?: number };
+export type ReportTarget = { targetType: 'app' | 'user' | 'app_message' | 'conversation_message' | 'request' | 'change'; target: string | number; label: string; userId?: number };
 export function openReport(target: ReportTarget) {
   (window as any).UsernodeReact?.dialogs?.report?.open(target);
 }
@@ -153,7 +153,7 @@ export function ReportDialog() {
   return <DialogRoot id="report-modal" ref={dialog.rootRef} {...dialog.backdropProps}>
     <DialogCard>
       {target ? <>
-      <h2 className="text-lg font-bold">{receipt ? t('dialogs:report.title.received') : target?.targetType === 'app' ? t('dialogs:report.title.app') : target?.targetType === 'user' ? t('dialogs:report.title.user') : t('dialogs:report.title.message')}</h2>
+      <h2 className="text-lg font-bold">{receipt ? t('dialogs:report.title.received') : target?.targetType === 'app' ? t('dialogs:report.title.app') : target?.targetType === 'user' ? t('dialogs:report.title.user') : target?.targetType === 'request' ? t('dialogs:report.title.request') : target?.targetType === 'change' ? t('dialogs:report.title.change') : t('dialogs:report.title.message')}</h2>
       <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{target?.label}</p>
       {receipt ? <div className="mt-4 space-y-4">
         <p role="status">{t('dialogs:report.received', { number: receipt })}</p>

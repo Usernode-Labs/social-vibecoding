@@ -89,7 +89,7 @@ import { openRequestSpec, type RequestSpecCard } from './request-model';
 import { holdVotesInView, onVotesAsked, takeVotesInView } from './votes-in-view';
 import { openShotsDetail } from './shots-detail';
 import { pageSlug } from './thread-items';
-import { useThreadMenu } from './thread-menu';
+import { useReportRow, useThreadMenu } from './thread-menu';
 import { WorkWithBotButton, useWorkWithBotRow } from './work-with-bot';
 import {
   alsoCloses,
@@ -339,6 +339,8 @@ function ChangeMenu({ item, view, propose }: { item: ThreadItem; view: ChangeVie
   useThreadMenu(propose.can ? key : null, 'propose', propose.can
     ? [{ label: t('project:topic.thread.page.proposeAction'), icon: 'default', act: propose.propose }]
     : []);
+  // #6049: a change on its request's page is reported from its own ⋯.
+  useReportRow(key, 'change', item.id, item.number, item.by, !!item.mine);
   if (!key) return null;
   const label = item.number
     ? t(projectChangesOnGithub() ? 'project:topic.thread.page.moreNumberedPr' : 'project:topic.thread.page.moreNumbered', { number: item.number })

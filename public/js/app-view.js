@@ -10137,6 +10137,7 @@ const AppView = {
     'notify',     // a thread's Notify me, and Unmute
     'mute',       // a thread's Mute
     'move',       // a thread's merge, split or break up
+    'report',     // a request or a change, to the moderators
     // Nothing should reach this, but a descriptor added later without an
     // icon must still line up with its neighbours rather than losing the
     // leading column and shifting its own label left.
