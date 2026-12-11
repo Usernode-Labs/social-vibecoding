@@ -111,6 +111,50 @@
     "text": "Share",
     "description": "Button beside the title of the \"This week\" card on the viewer's profile. It opens the card that shares those figures."
   },
+  "completion.title": {
+    "text": "Finish your profile",
+    "description": "The heading of the \"Finish your profile\" card on the viewer's own profile, which lists what they have not filled in yet. Only they see it, and it goes once everything is filled in."
+  },
+  "completion.progress": {
+    "text": "{{done}} of {{total}} done",
+    "description": "The line under the heading of the \"Finish your profile\" card on the viewer's own profile, and the spoken name of its ring. {{done}} is how many of the {{total}} things they have filled in, both numbers."
+  },
+  "completion.fraction": {
+    "text": "{{done}}/{{total}}",
+    "description": "The short figure written inside the ring of the \"Finish your profile\" card on the viewer's own profile, such as \"2/4\". Both are numbers."
+  },
+  "completion.photo.title": {
+    "text": "Add a picture",
+    "description": "A row in the \"Finish your profile\" card on the viewer's own profile: they still have the generated picture. Pressing it opens the profile editor."
+  },
+  "completion.photo.hint": {
+    "text": "A photo, or a picture you make, in place of the generated one.",
+    "description": "The second line of the \"Add a picture\" row in the \"Finish your profile\" card on the viewer's own profile."
+  },
+  "completion.name.title": {
+    "text": "Add a display name",
+    "description": "A row in the \"Finish your profile\" card on the viewer's own profile: they have no display name, so their @username stands in. Pressing it opens the profile editor."
+  },
+  "completion.name.hint": {
+    "text": "The name people see beside your username.",
+    "description": "The second line of the \"Add a display name\" row in the \"Finish your profile\" card on the viewer's own profile."
+  },
+  "completion.bio.title": {
+    "text": "Write a short bio",
+    "description": "A row in the \"Finish your profile\" card on the viewer's own profile: they have no bio. Pressing it opens the profile editor."
+  },
+  "completion.bio.hint": {
+    "text": "A line or two about you and what you make.",
+    "description": "The second line of the \"Write a short bio\" row in the \"Finish your profile\" card on the viewer's own profile."
+  },
+  "completion.account.title": {
+    "text": "Show a verified account",
+    "description": "A row in the \"Finish your profile\" card on the viewer's own profile: no linked GitHub or X account shows on their profile. Pressing it opens Settings, Linked accounts."
+  },
+  "completion.account.hint": {
+    "text": "Link GitHub or X and show it on your profile.",
+    "description": "The second line of the \"Show a verified account\" row in the \"Finish your profile\" card on the viewer's own profile."
+  },
   "impact.title": {
     "text": "Your impact",
     "description": "Title of the card at the top of the viewer's own profile that counts their changes, votes, requests and challenges. Sentence case."
@@ -718,6 +762,38 @@
   "edit.photo.uploadFailed": {
     "text": "Could not upload the photo.",
     "description": "Error shown in the Edit profile sheet when uploading the new profile photo failed and the server gave no reason."
+  },
+  "edit.banner.group": {
+    "text": "Banner",
+    "description": "Heading of a group in the Edit profile sheet, under the profile photo: the person picks the band of colour drawn across the head of their profile."
+  },
+  "edit.banner.note": {
+    "text": "The band across the top of your profile. Visitors see it too.",
+    "description": "Note under the banner choices in the Edit profile sheet."
+  },
+  "edit.banner.sky": {
+    "text": "Sky",
+    "description": "Name of a profile banner in the Edit profile sheet: a picture of a blue sky with clouds, the default."
+  },
+  "edit.banner.dawn": {
+    "text": "Dawn",
+    "description": "Name of a profile banner in the Edit profile sheet: a wash from sky blue to yellow, like a sunrise."
+  },
+  "edit.banner.meadow": {
+    "text": "Meadow",
+    "description": "Name of a profile banner in the Edit profile sheet: a soft green wash, like grass."
+  },
+  "edit.banner.sun": {
+    "text": "Sun",
+    "description": "Name of a profile banner in the Edit profile sheet: a bright yellow wash."
+  },
+  "edit.banner.sea": {
+    "text": "Sea",
+    "description": "Name of a profile banner in the Edit profile sheet: a blue wash, like water."
+  },
+  "edit.banner.spring": {
+    "text": "Spring",
+    "description": "Name of a profile banner in the Edit profile sheet: a wash from green to yellow, like the season."
   },
   "edit.name.group": {
     "text": "Your name",

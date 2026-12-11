@@ -758,6 +758,31 @@ test('me/ranking season scope: first place names no place ahead (#6964)', async 
   });
 });
 
+test('me/ranking season scope: rank_change is the places moved since the previous point, left out when unknown (#6964)', async () => {
+  // The mock's one-user row carries no previous_rank, as a season with a
+  // single history point does: the field is left out.
+  await withServer(async (base) => {
+    const body = await getJson(base, '/api/v4/mobile/me/ranking?season_id=10', BOB).then((r) => r.json());
+    assert.equal('rank_change' in body.data, false);
+  });
+  // tests/topochain-own-standing.test.js holds the SQL; here the row says
+  // where bob (rank 2 now) was, and the route turns it into the one number.
+  const was = (previousRank) => (pool) => ({
+    query: (sql, params) => pool.query(sql, params).then((result) => (
+      /latest_at AS/.test(sql) && result.rows[0]
+        ? { rows: [{ ...result.rows[0], previous_rank: previousRank }] }
+        : result
+    )),
+  });
+  for (const [previousRank, change] of [['5', 3], ['1', -1], ['2', 0]]) {
+    await withServer(async (base) => {
+      const body = await getJson(base, '/api/v4/mobile/me/ranking?season_id=10', BOB).then((r) => r.json());
+      assert.equal(body.data.rank, 2);
+      assert.equal(body.data.rank_change, change, `was #${previousRank}`);
+    }, was(previousRank));
+  }
+});
+
 test('me/ranking: season_id that does not exist -> 422', async () => {
   await withServer(async (base) => {
     const res = await getJson(base, '/api/v4/mobile/me/ranking?season_id=999999', ALICE);

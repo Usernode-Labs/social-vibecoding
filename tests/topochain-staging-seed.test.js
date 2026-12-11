@@ -889,6 +889,20 @@ test("the viewer's leaderboard row does not claim a contradictory rank 1", () =>
   assert.match(snapshot.slice(0, snapshot.indexOf('ON CONFLICT')), /\$1, 2, 350,/);
 });
 
+test('the viewer has a place at the earlier point to have moved up from, and each point is one instant (#6964)', () => {
+  const block = body.slice(body.indexOf('const VIEWER_USERNAMES'));
+  const snapshot = block.slice(block.indexOf('INSERT INTO leaderboard_snapshots'));
+  const rows = snapshot.slice(0, snapshot.indexOf('ON CONFLICT'));
+  assert.match(rows, /\$\{base\}, \$2, \$1, 2, 350, 0, \$\{SEED_LATER_SNAPSHOT\}/);
+  assert.match(rows, /\$\{base \+ 1\}, \$2, \$1, 7, 0, 0, \$\{SEED_EARLIER_SNAPSHOT\}/,
+    'no points at the earlier point: now on 350, past the fixture user on 300');
+  // A point is one snapshot_at shared by every block. NOW() per statement
+  // made each block its own point a few milliseconds from the next, and the
+  // previous point of the season was then the newest minus one block.
+  assert.match(body, /const EARLIER_SNAPSHOT = SEED_EARLIER_SNAPSHOT;\n\s+const LATER_SNAPSHOT = SEED_LATER_SNAPSHOT;/);
+  assert.doesNotMatch(rows, /0, NOW\(\)/, 'no snapshot_at of its own statement');
+});
+
 // ─── The staging season's First challenges (2026-10-01) ────────────────
 //
 // A season's First challenges are its first four ONBOARDING challenges, so a

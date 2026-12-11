@@ -554,6 +554,9 @@ const ADDED_IDS = {
   'staging-live-pill': 'The Live mark after the app\'s name in the shell header while a change preview stands in the side panel beside the running app.',
   // ── #6510: Reduce motion, Settings > Accessibility ─────────────────
   'settings-reduce-motion': 'The Reduce motion switch in Settings > Accessibility (features/settings/sections/accessibility.tsx): writes data-motion="reduce" on <html> through the head module (window.Display). Ships off in the prerender and reads the stored setting in an effect, like #settings-high-contrast beside it.',
+  // ── #6510: Easier-to-read font, Settings > Accessibility ───────────
+  'settings-reading-font': 'The Easier-to-read font switch in Settings > Accessibility (features/settings/sections/accessibility.tsx): writes data-reading-font="easy" on <html> through the head module (window.Display), which one block of app.css draws in Atkinson Hyperlegible Next. Ships off in the prerender and reads the stored setting in an effect, like #settings-high-contrast beside it.',
+  'settings-reading-font-note': 'The sentence under the Easier-to-read font switch, named by the switch\'s aria-describedby (#6510).',
   // ── Card preview loops: Settings > Accessibility ───────────────────
   'settings-card-previews': 'The Play previews switch in Settings > Accessibility (features/settings/sections/accessibility.tsx): whether project cards play their short, silent preview loops (lib/card-previews.ts). Ships off in the prerender and reads the device setting in an effect, like #settings-high-contrast beside it.',
   'settings-high-contrast-note': 'The sentence under the High contrast switch (features/settings/sections/accessibility.tsx), named by the switch\'s aria-describedby so a screen reader reads it with the switch (#6510).',
@@ -693,7 +696,7 @@ const ADDED_IDS = {
   // Theme (features/settings/sections/accessibility.tsx); nothing in
   // settings.js binds inside it.
   'settings-accessibility-section': '#3969: the Accessibility page root, inside its [data-settings-section="accessibility"] wrapper.',
-  'settings-text-size-track': '#3969: the text size control. Since #6510 it holds a slider of five stops (a native range input) in place of the Normal / Large / Larger segments.',
+  'settings-text-size-track': '#3969: the text size control. Since #6510 it holds a slider (a native range input, nine stops to 200%) in place of the Normal / Large / Larger segments.',
   'settings-contact-privacy-section': '#5104: the Privacy page root, inside its [data-settings-section="contact-privacy"] wrapper.',
   'settings-who-can-message': '#5104: the "Who can message or invite me" radio group (People in projects I\'m in, the default, or Anyone).',
   'settings-profile-discoverable': '#5104: the "Let people find my profile" switch, off by default.',
