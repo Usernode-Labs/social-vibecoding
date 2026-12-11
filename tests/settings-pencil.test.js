@@ -50,7 +50,7 @@ test('the pencil renders the ⋯’s own panel, without its first list and witho
 });
 
 test('wide it is a dropdown under the pencil; under 768px the + menu’s Settings & rules sheet', () => {
-  assert.match(ROW, /window\.matchMedia\('\(max-width: 767\.98px\)'\)/);
+  assert.match(ROW, /const narrow = isPhoneWidth\(\);/, 'under 768px (lib/layout.ts)');
   assert.match(ROW, /title: tChanges\('changes:board\.plusMenu\.settingsTitle'\),\s+cancelLabel: tCore\('core:common\.close'\),\s+actions: sheetRows\(rows\),/);
   // The sheet's rows come from the same mapper the ⋯'s sheets use.
   assert.match(VIEW, /_plusSheetActions\(nodes\) \{/);

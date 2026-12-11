@@ -479,6 +479,10 @@
     "text": "Menu",
     "description": "Accessible name of the app menu: the sheet opened from the app's name in the header. A noun."
   },
+  "appContext.navLabel": {
+    "text": "Menu options",
+    "description": "Accessible name of the list of rows inside the app menu (the sheet opened from the app's name in the header), so a screen reader can tell it from the other navigation lists on the page. Never shown."
+  },
   "appContext.backToMenu": {
     "text": "Back to {{app}}'s menu",
     "description": "Accessible name of the back button at the top of the About and Invite panes of the app menu: returns to the menu's first page. {{app}} is the app's name."

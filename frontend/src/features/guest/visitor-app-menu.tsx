@@ -60,9 +60,10 @@ import { anchorRectOf, useAnchoredDismiss } from '../../lib/popover-dismiss';
 import { useSheet } from '../../lib/sheet';
 import { GuestIcon } from './guest-discover';
 import { type GuestApp, MIN_MEMBERS } from './guest-data';
+import { FROM_NARROW_QUERY } from '../../lib/layout';
 
 /** Where the menu becomes a popover under the mark rather than a bottom sheet. */
-export const VISITOR_MENU_POPOVER_QUERY = '(min-width: 640px)';
+export const VISITOR_MENU_POPOVER_QUERY = FROM_NARROW_QUERY;
 
 /** The app the menu is about: its slug and name, and its directory row when the landing has it. */
 export interface VisitorMenuApp {

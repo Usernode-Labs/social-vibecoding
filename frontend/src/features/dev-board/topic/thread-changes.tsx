@@ -89,7 +89,7 @@ import { openRequestSpec, type RequestSpecCard } from './request-model';
 import { holdVotesInView, onVotesAsked, takeVotesInView } from './votes-in-view';
 import { openShotsDetail } from './shots-detail';
 import { pageSlug } from './thread-items';
-import { useThreadMenu } from './thread-menu';
+import { useReportRow, useThreadMenu } from './thread-menu';
 import { WorkWithBotButton, useWorkWithBotRow } from './work-with-bot';
 import {
   alsoCloses,
@@ -339,6 +339,8 @@ function ChangeMenu({ item, view, propose }: { item: ThreadItem; view: ChangeVie
   useThreadMenu(propose.can ? key : null, 'propose', propose.can
     ? [{ label: t('project:topic.thread.page.proposeAction'), icon: 'default', act: propose.propose }]
     : []);
+  // #6049: a change on its request's page is reported from its own ⋯.
+  useReportRow(key, 'change', item.id, item.number, item.by, !!item.mine);
   if (!key) return null;
   const label = item.number
     ? t(projectChangesOnGithub() ? 'project:topic.thread.page.moreNumberedPr' : 'project:topic.thread.page.moreNumbered', { number: item.number })
@@ -1271,6 +1273,79 @@ function Bar({ yes, need, label, done = false }: { yes: number; need: number; la
   );
 }
 
+/** One choice in a request's vote: a competing change, closing the request, or none of them. */
+interface BallotChoice {
+  key: string;
+  /** Its letter on the ballot, or the word for Close it / Neither. */
+  label: string;
+  pick: number | 'neither' | 'close';
+  kind: 'change' | 'close' | 'neither';
+  /** A change's name; absent for Close it and Neither. */
+  title?: string | null;
+  /** A verified before and after, when the change has one. */
+  thumbs?: { before: string | null; after: string | null } | null;
+  yes: number;
+  need: number;
+}
+
+/**
+ * One option of a request's vote, so the choice reads where it is voted on:
+ * its picture (or its letter until it has one), its letter and name, its
+ * count, and "Your vote" on the one picked. At rest it is a list item; while
+ * the question is open it is a full-width radio.
+ */
+function BallotRow({ c, mine, asking, busy, onPick }: {
+  c: BallotChoice; mine: boolean; asking: boolean; busy: boolean;
+  /** Only while asking: the whole row is the choice. */
+  onPick?: (e: ReactMouseEvent<HTMLButtonElement>) => void;
+}): ReactNode {
+  const t = useMessages('project');
+  const name = c.kind === 'change'
+    ? t('project:topic.card.opt.name', { letter: c.label, title: c.title || t('project:topic.thread.item.changeUnnumbered') })
+    : c.label;
+  const body = (
+    <>
+      <span className="dev-thread-ballot-pics" aria-hidden="true">
+        {c.thumbs ? (
+          (['before', 'after'] as const).map((side) => (
+            <span key={side} className="dev-thread-ballot-pic">
+              {c.thumbs?.[side] ? <img src={c.thumbs[side] as string} alt="" loading="lazy" decoding="async" /> : null}
+            </span>
+          ))
+        ) : (
+          <span className="dev-thread-ballot-tile">
+            {c.kind === 'close' ? <XIcon className="h-4 w-4" aria-hidden="true" /> : c.kind === 'change' ? c.label : null}
+          </span>
+        )}
+      </span>
+      <span className="dev-thread-ballot-name">{name}</span>
+      <span className="dev-thread-ballot-tail">
+        {mine ? (
+          <span className="dev-thread-ballot-mine"><CheckIcon className="h-3.5 w-3.5" aria-hidden="true" />{t('project:topic.card.ballot.yours')}</span>
+        ) : null}
+        {c.kind === 'neither' ? null : <span className="dev-thread-ballot-yes">{t('project:topic.card.opt.yes', { count: c.yes })}</span>}
+      </span>
+    </>
+  );
+  return asking ? (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={mine}
+      className="dev-thread-ballot-row"
+      data-ballot-option={c.key}
+      aria-disabled={busy || undefined}
+      onClick={onPick}
+    >
+      {body}
+    </button>
+  ) : (
+    <div role="listitem" className="dev-thread-ballot-row" data-ballot-mine={mine ? '' : undefined}>
+      {body}
+    </div>
+  );
+}
+
 /**
  * Changes that compete, and an open vote to close that competes with them:
  * a short row each, then ONE Votes card with a bar per choice and a button
@@ -1350,11 +1425,32 @@ export function Competing({ slug, data, anchor, options, close, onChanged, plans
       refocusAfterVote(box.current, 'ballot-option', from, wasFocused);
     }
   };
-  const choices = [
-    ...options.map((o, i) => ({ key: String(o.id), label: letterOf(i), pick: o.id as number | 'neither' | 'close', ...tally(views[i]?.row) })),
+  const choices: BallotChoice[] = [
+    ...options.map((o, i) => {
+      const shotsView = views[i]?.v.shots;
+      const shots = shotsView && shotsView.state === 'verified' ? shotsView.thumbs : null;
+      return {
+        key: String(o.id),
+        label: letterOf(i),
+        pick: o.id as number | 'neither' | 'close',
+        kind: 'change' as const,
+        title: o.title || t('project:topic.thread.item.changeUnnumbered'),
+        thumbs: shots,
+        ...tally(views[i]?.row),
+      };
+    }),
     close
-      ? { key: 'close', label: t('project:topic.thread.ballot.close'), pick: 'close' as const, yes: closeRow?.yes ?? 0, need: closeRow?.need ?? 1 }
-      : { key: 'neither', label: t('project:topic.thread.ballot.neither'), pick: 'neither' as const, yes: 0, need: 1 },
+      ? {
+        key: 'close',
+        label: t('project:topic.thread.ballot.close'),
+        pick: 'close' as const,
+        kind: 'close' as const,
+        title: null,
+        thumbs: null,
+        yes: closeRow?.yes ?? 0,
+        need: closeRow?.need ?? 1,
+      }
+      : { key: 'neither', label: t('project:topic.thread.ballot.neither'), pick: 'neither' as const, kind: 'neither' as const, title: null, thumbs: null, yes: 0, need: 1 },
   ];
   const heading = close
     ? (options.length === 1 ? t('project:topic.thread.ballot.headingClose') : t('project:topic.thread.ballot.headingCloseMany', { n: options.length }))
@@ -1393,39 +1489,29 @@ export function Competing({ slug, data, anchor, options, close, onChanged, plans
           <ThreadFoot
             what="ballot"
             headline={ballotHeadline(choices.slice(0, options.length), (id, values) => t(id, values))}
-            // The counts and the viewer's own line. The rule (the first to
-            // pass goes live, the others close) is the note under the
-            // timeline's current step (./rail-model.ts nowStep).
-            sub={dotLine([
-              ...choices.map((c) => t('project:topic.card.ballot.count', { choice: c.label, yes: c.yes })),
-              ballot.pick === null ? t('project:topic.card.ballot.notVoted') : t('project:topic.thread.ballot.picked'),
-            ])}
+            // The viewer's own line. Each option's counts are on its row below.
+            sub={ballot.pick === null ? t('project:topic.card.ballot.notVoted') : t('project:topic.thread.ballot.picked')}
             extra={asking ? (
               <div className="dev-thread-foot-ask" role="radiogroup" aria-label={t('project:topic.thread.ballot.label')}>
                 <p className="dev-thread-foot-q">{t('project:topic.card.ballot.which')}</p>
                 {choices.map((c) => {
                   const on = ballot.pick === c.pick;
                   return (
-                    <button
-                      key={c.key}
-                      type="button"
-                      role="radio"
-                      aria-checked={on}
-                      className="dev-vote-btn"
-                      data-ballot-option={c.key}
-                      aria-disabled={busy || undefined}
-                      style={on ? { minWidth: 0 } : { minWidth: 0, background: 'var(--state-neutral-bg)', color: 'var(--text-primary)', boxShadow: 'none' }}
-                      onClick={(e) => { if (on) setAsking(false); else void choose(c.pick, e.currentTarget); }}
-                    >
-                      {on ? <CheckIcon className="h-3.5 w-3.5" aria-hidden="true" /> : null}{c.label}
-                    </button>
+                    <BallotRow key={c.key} c={c} mine={on} asking busy={busy}
+                      onPick={(e) => { if (on) setAsking(false); else void choose(c.pick, e.currentTarget); }} />
                   );
                 })}
                 <button type="button" className="dev-change-gate-link" data-ballot-cancel="" onClick={() => setAsking(false)}>
                   {t('project:topic.card.ballot.cancel')}
                 </button>
               </div>
-            ) : null}
+            ) : (
+              <div className="dev-thread-ballot" role="list" aria-label={t('project:topic.thread.ballot.label')}>
+                {choices.filter((c) => c.kind !== 'neither').map((c) => (
+                  <BallotRow key={c.key} c={c} mine={ballot.pick === c.pick} asking={false} busy={busy} />
+                ))}
+              </div>
+            )}
           >
             {asking ? null : ballot.pick === null ? (
               <button type="button" className="dev-vote-btn" data-ballot-vote="" onClick={() => setAsking(true)}>

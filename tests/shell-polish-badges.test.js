@@ -37,7 +37,7 @@ test('the sidebar slides in and out on the compositor, and not at all for reduce
   const { RAIL_SLIDE } = loadTsx('frontend/src/features/nav/rail-slide.ts');
   assert.deepEqual({ ...RAIL_SLIDE }, { duration: 200, easing: 'cubic-bezier(0.2, 0, 0, 1)' });
   assert.match(src, /\|\| reducedMotion\(\)/, 'the device or the Reduce motion setting (#6510)');
-  assert.match(src, /!window\.matchMedia\?\.\('\(min-width: 768px\)'\)\.matches/, 'a phone has no fold');
+  assert.match(src, /!window\.matchMedia\?\.\(DESKTOP_QUERY\)\.matches/, 'a phone has no fold (lib/layout.ts, 768px)');
   // One layout change, then transforms: the store change is committed
   // synchronously between the two measurements.
   assert.match(src, /flushSync\(commit\);/);
@@ -149,7 +149,7 @@ test('one number on the Communities row: the votes hide the grey count of unread
 test('V02: on the phone\'s bar the Communities tab\'s one number is its votes; unread channels are a dot', () => {
   // Voting on the only change waiting turned a blue 1 into a grey 2 (the
   // channels' count in the same seat), which read as the count growing.
-  const at = CSS.indexOf('@media (max-width: 767px) {\n  #platform-tabs-badge-communities {');
+  const at = CSS.indexOf('@media (max-width: 767.98px) {\n  #platform-tabs-badge-communities {');
   assert.ok(at > 0, 'a phone-only rule for the channels\' badge');
   const body = CSS.slice(at, CSS.indexOf('}', at) + 1);
   assert.match(body, /width: 9px;/);

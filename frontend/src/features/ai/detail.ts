@@ -26,6 +26,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { BOT_FLOORS, WORKSHOP_FLOORS, previewFit, threeNeeds, useRoom, workshopRoom, type DetailLayout } from '../detail/arrangement';
+import { LARGE_QUERY, PHONE_QUERY } from '../../lib/layout';
 
 export type { DetailLayout };
 
@@ -133,9 +134,9 @@ export const THREE_COLUMNS = `(min-width: ${threeNeeds(BOT_FLOORS)}px)`;
  */
 export const WORKSHOP_THREE = `(min-width: ${threeNeeds(WORKSHOP_FLOORS)}px)`;
 /** Where a request's own page docks its detail beside the page. */
-export const TOPIC_DOCK = '(min-width: 1024px)';
+export const TOPIC_DOCK = LARGE_QUERY;
 /** A phone: the detail takes the whole screen. */
-export const DETAIL_PHONE = '(max-width: 767px)';
+export const DETAIL_PHONE = PHONE_QUERY;
 
 /** The width a surface makes its three columns from. */
 export function detailThreeQuery(surface: DetailSurface): string {

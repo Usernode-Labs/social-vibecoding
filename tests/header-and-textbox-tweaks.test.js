@@ -110,9 +110,12 @@ test('both message text boxes use it, keyed on their own value', () => {
   // #6810: the conversation's own scroller is named too, so a collapse puts
   // it back at its newest line when it was there.
   assert.match(COMPOSER, /useAutoGrow\(inputRef, value, scroller\)/);
-  assert.match(ROW, /useAutoGrow\(editRef, editValue\)/);
+  // Dec 2026: Messages' edit box is the one edit box every chat draws (message-actions/edit-box.tsx).
+  const BOX = fs.readFileSync(path.join(__dirname, '..', 'frontend/src/features/message-actions/edit-box.tsx'), 'utf8');
+  assert.match(ROW, /<MessageEditBox look="messages"/);
+  assert.match(BOX, /fitToContent\(box\.current, value, maxHeight \? \{ max: maxHeight \} : undefined\)/, 'keyed on its own value');
   assert.equal(message('messages:row.editLabel'), 'Edit message');
-  assert.match(ROW, /<textarea ref=\{editRef\} dir="auto" aria-label=\{t\('messages:row\.editLabel'\)\}/,
+  assert.match(BOX, /<textarea\s+ref=\{box\}\s+dir="auto"\s+aria-label=\{t\('messages:row\.editLabel'\)\}/,
     'the box follows the direction of what is typed into it');
 });
 

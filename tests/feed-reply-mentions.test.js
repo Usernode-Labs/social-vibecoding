@@ -64,10 +64,10 @@ test('every box sends by the rule every message box keeps', () => {
   // The old boxes' wiring is gone: nothing binds Enter to a chat field now.
   assert.doesNotMatch(GC_JS, /submitThread|setupAttachments|MentionAutocomplete|RefAutocomplete|EmojiAutocomplete/);
   assert.doesNotMatch(APP_VIEW, /submitGeneral|MentionAutocomplete|RefAutocomplete|EmojiAutocomplete/);
-  // The inline editor keeps the same rule for saving an edit.
-  assert.match(GC_JS,
-    /if \(GroupChat\._enterSends\(e\)\) \{\s*e\.preventDefault\(\);\s*GroupChat\._saveEdit/,
-    'the inline editor saves on the same keys');
+  // The edit box (one for every chat, Dec 2026) keeps the same rule for saving an edit.
+  assert.match(read('frontend/src/features/message-actions/edit-box.tsx'),
+    /if \(enterSends\(event\.nativeEvent\)\) \{ event\.preventDefault\(\); save\(\); \}/,
+    'the edit box saves on the same keys');
 });
 
 test('the comments, a channel and a thread all ask the one source', () => {

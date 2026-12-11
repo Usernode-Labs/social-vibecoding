@@ -18,8 +18,11 @@ test('the reply pane opens with a separator, named, focusable and clamped to the
   const pane = src.slice(src.indexOf('const REPLY_WIDTH_KEY'));
   assert.match(pane, /const REPLY_WIDTH_KEY = 'messages-reply-width-v1';/,
     'the width is this device\'s, under a key of its own');
-  assert.match(pane, /const REPLY_MIN_WIDTH = 320;/);
-  assert.match(pane, /const REPLY_CHAT_MIN_WIDTH = 360;/, 'the chat beside it always keeps 360px');
+  assert.match(pane, /const REPLY_MIN_WIDTH = FLOOR\.replyPane;/);
+  assert.match(pane, /const REPLY_CHAT_MIN_WIDTH = FLOOR\.replyChat;/, 'the chat beside it always keeps 360px');
+  const layout = fs.readFileSync(path.join(__dirname, '..', 'frontend/src/lib/layout.ts'), 'utf8');
+  assert.match(layout, /replyPane: 320,/);
+  assert.match(layout, /replyChat: 360,/);
   assert.match(pane, /const REPLY_WIDTH_STEP = 24;/, 'one arrow key steps the divider');
   const handle = /<div\n\s*role="separator"\n\s*aria-orientation="vertical"\n\s*aria-label=\{t\('messages:replies\.resize'\)\}([\s\S]*?)\/>/.exec(pane);
   assert.ok(handle, 'the handle is a vertical separator with a spoken name');

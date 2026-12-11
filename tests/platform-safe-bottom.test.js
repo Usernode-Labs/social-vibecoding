@@ -102,7 +102,16 @@ test('the token is defined on :root so screens OUTSIDE #app-view get it', () => 
 // replaced. With no tab bar on screen `--platform-tabs-h` is 0px and both
 // declarations compute to exactly what they were.
 
-const CLEARANCE = /max\(var\(--platform-tabs-h, 0px\), var\(--platform-safe-bottom\)\)/;
+const CLEARANCE = /var\(--platform-foot\)/;
+
+test('the one foot is the larger of the bar and the inset, on every element', () => {
+  // THE FOOT, ONE VALUE: declared on every element, because a surface that
+  // hands its children a bar of 0 (THE FOOT'S ROOM) must change their foot,
+  // which a value declared once on :root would not see.
+  assert.match(APP_CSS, /\*, ::before, ::after \{\n  --platform-foot: max\(var\(--platform-tabs-h, 0px\), var\(--platform-safe-bottom, 0px\)\);\n\}/);
+  assert.doesNotMatch(APP_CSS.replace(/\*, ::before, ::after \{\n  --platform-foot:[^}]*\}/, ''), /max\(var\(--platform-tabs-h, 0px\), var\(--platform-safe-bottom/,
+    'no rule spells the foot out again');
+});
 
 test('.platform-safe-scroll pads a scroller by the bottom inset', () => {
   const m = /\.platform-safe-scroll\s*\{([\s\S]*?)\}/.exec(APP_CSS);
@@ -308,8 +317,9 @@ test('#home-screen reads the token instead of a second env() of its own', () => 
   // anywhere else, because Home's trailing sections are BOTTOM-ANCHORED to
   // this box: under-reserving parks Create and Challenges behind the bar
   // rather than merely cropping a last card.
-  assert.match(m[1], /--platform-tabs-h/,
+  assert.match(m[1], /var\(--platform-foot\)/,
     '.home-body-fill must clear #platform-tabs too — nothing else on Home does');
+  assert.match(APP_CSS, /--platform-foot: max\(var\(--platform-tabs-h, 0px\), [^;]*\);/, 'and the one foot is the bar when it is up');
 });
 
 test('a phone closes the strip between Home\'s footer and the tab bar', () => {

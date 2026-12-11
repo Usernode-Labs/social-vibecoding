@@ -321,7 +321,12 @@ const AppView = {
   // side-by-side. Must stay in step with the two kanban media queries in
   // app.css (`max-width: 639px` for the tab strip, `min-width: 640px`
   // for the multi-column band) and with `sm:hidden` on #dev-kanban-tabs.
-  KANBAN_MULTICOL_MEDIA: '(min-width: 640px)',
+  // lib/layout.ts, published as window.PlatformLayout once the bundle runs; the
+  // copy is for a page without it (tests/layout-widths.test.js holds the two).
+  get KANBAN_MULTICOL_MEDIA() {
+    const layout = typeof window !== 'undefined' && window.PlatformLayout;
+    return (layout && layout.FROM_NARROW_QUERY) || '(min-width: 640px)';
+  },
   // The unset default is the Workshop on EVERY width — and with the Board
   // mode retired this is the only resolution left to reach. It used to be the
   // kanban above 640px and the feed below, which made the lander depend on
@@ -10135,6 +10140,7 @@ const AppView = {
     'notify',     // a thread's Notify me, and Unmute
     'mute',       // a thread's Mute
     'move',       // a thread's merge, split or break up
+    'report',     // a request or a change, to the moderators
     // Nothing should reach this, but a descriptor added later without an
     // icon must still line up with its neighbours rather than losing the
     // leading column and shifting its own label left.
@@ -14624,7 +14630,12 @@ const AppView = {
   // Where the Workshop has room for the panel beside its list: the
   // Workshop's own WORKSHOP_SIDE_QUERY (frontend/src/features/dev-board/
   // workshop/panel-target.ts), asked before the page is drawn.
-  PANEL_SIDE_QUERY: '(min-width: 1180px)',
+  // lib/layout.ts, published as window.PlatformLayout once the bundle runs; the
+  // copy is for a page without it (tests/layout-widths.test.js holds the two).
+  get PANEL_SIDE_QUERY() {
+    const layout = typeof window !== 'undefined' && window.PlatformLayout;
+    return (layout && layout.WORKSHOP_SIDE_QUERY) || '(min-width: 1180px)';
+  },
   // How long a reloaded panel's row waits for the Workshop to mount and take
   // it (_takeResumedPanel). The row is set on the document's first route and
   // taken by the first Workshop of its project that can draw it, so this

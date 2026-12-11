@@ -36,7 +36,7 @@ const rule = (sel) => {
 };
 
 /**
- * The `max-width: 639px` rule for a pane — the one nested block declaring
+ * The `max-width: 639.98px` rule for a pane — the one nested block declaring
  * `#<id>` whose body slides the panel up from the floor. Selected by content
  * rather than by counting occurrences: every one of these ids is declared in
  * three or four places (a base rule, a dropdown or rail rule, a kit-adopted

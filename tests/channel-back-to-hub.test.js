@@ -56,13 +56,14 @@ test('one disc: the Workshop\'s page head and the channels draw the same button'
   // Its pages draw it (9 Dec 2026: the Workshop itself has no way back of its own).
   assert.match(read('frontend/src/features/dev-board/workshop/week-pages.tsx'), /import \{ PageBack \} from '\.\/page-back';/);
   assert.doesNotMatch(WORKSHOP, /function PageBack\(/, 'defined once, in page-back.tsx');
-  assert.match(SCREEN, /import \{ PageBackButton \} from '\.\.\/dev-board\/workshop\/page-back';/);
+  assert.match(SCREEN, /import \{ BackChip, PageBackButton \} from '\.\.\/dev-board\/workshop\/page-back';/);
 });
 
 test('a project\'s channel leads its header with the way back to its hub', () => {
   const pane = fn(SCREEN, 'AppDiscussionThread');
   assert.match(pane,
-    /<header className="messages-thread-header">\s*<PageBackButton label=\{name\} onBack=\{\(\) => openChannelHub\(slug\)\} data-channel-back="" \/>\s*<AppIconLink/);
+    /<HeadRow\s*lead=\{<PageBackButton label=\{name\} onBack=\{\(\) => openChannelHub\(slug\)\} data-channel-back="" \/>\}\s*tile=\{\(\s*<AppIconLink/,
+    'the thread\'s header frame, led by the disc, then the project\'s tile');
 });
 
 test('#general leads with the way back to the Homeroom hub; a conversation leads with the way back to the list, where it stands over it', () => {

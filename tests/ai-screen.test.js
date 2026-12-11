@@ -1807,7 +1807,8 @@ test('the chat stands beside the list where a project\'s Workshop has room for i
   // a card of 700px from 768px, measured off this page's box beside the rail.
   assert.match(src, /const sideRoom = useSideRoomOf\(aiRoomBox\);\s*const sideWide = sideRoom === 'wide' \|\| sideRoom === 'compact';/);
   assert.match(src, /const aiRoomBox = \(\): Element \| null => document\.querySelector\('#ai-screen > \.dev-ws-room'\);/);
-  assert.match(read('frontend/src/features/dev-board/workshop/panel-target.ts'), /export const WORKSHOP_SIDE_QUERY = '\(min-width: 1180px\)';/);
+  assert.match(read('frontend/src/features/dev-board/workshop/panel-target.ts'), /export \{ WORKSHOP_SIDE_QUERY \} from '\.\.\/\.\.\/\.\.\/lib\/layout';/);
+  assert.match(read('frontend/src/lib/layout.ts'), /export const WORKSHOP_SIDE_QUERY = '\(min-width: 1180px\)';/);
   assert.doesNotMatch(src, /const WIDE = |useWidths|data-ai-docked|id="ai-main-pane"/, 'no column of the page\'s own');
   // The column is a page, else (where the chat has its place) a new chat or a thread.
   assert.match(src, /const column: Column = !mounted \|\| !botId \? null\s+: panelRoute \? \{ at: 'page', route: panelRoute \}\s+: !chatPlace \? null\s+: blank \? \{ at: 'new' \}\s+: openRoot \? \{ at: 'thread', rootId: openRoot \} : null;/);
@@ -1888,7 +1889,8 @@ test('on a phone the list is the screen, and a thread or a new chat stands over 
   const src = read('frontend/src/features/ai/index.tsx');
   assert.ok(!fs.existsSync(path.join(__dirname, '..', 'frontend/src/features/ai/phone-drawer.tsx')), 'no drawer of the page\'s own');
   assert.ok(!fs.existsSync(path.join(__dirname, '..', 'frontend/src/features/ai/new-chat-bar.ts')), 'nor the bar it borrowed');
-  assert.match(read('frontend/src/features/ai/phone.ts'), /export const PHONE_QUERY = '\(max-width: 767\.98px\)';/);
+  assert.match(read('frontend/src/features/ai/phone.ts'), /import \{ PHONE_QUERY \} from '\.\.\/\.\.\/lib\/layout';\n\nexport \{ PHONE_QUERY \};/);
+  assert.match(read('frontend/src/lib/layout.ts'), /export const PHONE_QUERY = '\(max-width: 767\.98px\)';/);
   // The chat over the list is the Workshop's: its head's list button, or Back, brings the list back.
   assert.match(src, /const overUp = chatOver && !chatBeside && visible && signedIn && !!botId;\s+useEffect\(\(\) => \{\s+if \(!overUp\) return undefined;\s+return showWsChatOver\(leaveOver\);\s+\}, \[overUp, leaveOver\]\);/);
   assert.match(src, /const leaveOver = useCallback\(\(\) => \{\s+setChatOver\(false\);\s+setAt\(null\);\s+closeNewThread\(\);\s+\}, \[\]\);/);
@@ -2819,13 +2821,16 @@ test('the way back to the list: a round head button first in a thread\'s head an
   const bar = messages.slice(messages.indexOf('<ThreadHeadCard\n              attrs={{ \'data-reply-head\': \'alone\' }}'));
   assert.match(bar.slice(0, 600), /lead=\{showListButton\}/,
     'the compact sheet the bot tab draws a private thread as leads its head with it');
-  const header = messages.slice(messages.indexOf('<header className="messages-thread-header" data-reply-head={alone ? \'alone\' : undefined}>'));
-  assert.match(header.slice(0, 400), /\{showListButton\}/,
+  // The plain header is the thread's header frame (../dev-board/topic/thread-head.tsx ThreadHeader).
+  const header = messages.slice(messages.indexOf('<HeadRow\n            attrs={{ \'data-reply-head\': alone ? \'alone\' : undefined }}'));
+  assert.ok(header.length < messages.length, 'the plain header is the shared frame');
+  assert.match(header.slice(0, 600), /\{showListButton\}/,
     'and so does the plain header, before any other head button');
   assert.ok(header.indexOf('{showListButton}') < header.indexOf('data-reply-back'),
     'first in the head');
   const fresh = read('frontend/src/features/messages/new-thread.tsx');
-  const freshHead = fresh.slice(fresh.indexOf('<header className="messages-thread-header">'));
+  const freshHead = fresh.slice(fresh.indexOf('<ThreadHeader\n        lead={('));
+  assert.ok(freshHead.length < fresh.length, 'a new chat\'s head is the shared frame');
   assert.match(freshHead.slice(0, 600),
     /\{showList \? \(\s+<button type="button" className="messages-thread-action messages-thread-back" data-reply-show-list=""[^]*?onClick=\{restoreList\}/,
     'a new chat, under its own head, has it too');

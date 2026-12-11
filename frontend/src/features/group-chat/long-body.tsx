@@ -58,13 +58,11 @@
  * opens the message, as pressing "Show more" would. Focus on a link in the
  * visible lines leaves it folded.
  *
- * ── What the legacy editor still does to this node ──────────────────────
+ * ── While the message is edited ─────────────────────────────────────────
  *
- * `GroupChat._startEdit` hides `.gc-msg-content` with an inline
- * `display: none` and puts its editor after it. The fold only adds classes
- * (React owns `className`; the editor never writes it), and a hidden body
- * measures zero, so the control goes away while the editor is open and
- * comes back when it closes.
+ * The row draws the edit box (../message-actions/edit-box.tsx) in this
+ * body's place (Dec 2026; the legacy editor hid it with an inline style), so
+ * the control goes away while the box is open and comes back when it closes.
  */
 
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';

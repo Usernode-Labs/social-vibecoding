@@ -134,8 +134,10 @@ test('outside an adopted surface both classes still reserve it', () => {
   // pads that strip, so zeroing these outright would put the last row flush
   // against the home indicator on mobile Safari.
   const scroll = CSS.slice(CSS.indexOf('\n.platform-safe-scroll {'));
-  assert.match(scroll.slice(0, scroll.indexOf('\n}')), /var\(--platform-safe-bottom\)/,
-    '.platform-safe-scroll still reserves the bare inset');
+  assert.match(scroll.slice(0, scroll.indexOf('\n}')), /var\(--platform-foot\)/,
+    '.platform-safe-scroll still reserves the bare inset (the one foot, THE FOOT, ONE VALUE)');
+  assert.match(CSS, /--platform-foot: max\(var\(--platform-tabs-h, 0px\), var\(--platform-safe-bottom, 0px\)\);/,
+    'which is the inset wherever no bar is up');
 
   const sheet = CSS.slice(CSS.indexOf('\n.platform-safe-sheet {'));
   assert.match(sheet.slice(0, sheet.indexOf('\n}')),

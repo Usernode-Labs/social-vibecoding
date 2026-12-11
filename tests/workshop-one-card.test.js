@@ -177,7 +177,7 @@ test('the List dragged away, or the chat over a narrow Workshop, makes the colum
 test('a phone draws no card, and the column\'s ground stops at the tab bar', () => {
   const [ground] = rules(`${COLUMN}::before`, 'max-width: 767.98px');
   assert.ok(ground, 'the white is a layer of its own on a phone');
-  assert.match(value(ground, 'inset') || '', /max\(var\(--platform-tabs-h, 0px\), var\(--platform-safe-bottom, 0px\)\)$/,
+  assert.match(value(ground, 'inset') || '', /var\(--platform-foot\)$/,
     'the column\'s ground does not run on under the tab bar');
   for (const r of rules(COLUMN, 'max-width: 767.98px')) {
     assert.equal(value(r, 'background-color'), null, 'a fill on the column itself covered the tab bar');
@@ -220,29 +220,36 @@ test('on a phone the chat over the Workshop stops at the Resume strip and the ta
   // (From 768px a rule of the same selector hands what is in the card its
   // clearances and moves nothing: the next test's.)
   const overRules = all.filter((r) => r.selector === OVER);
-  const column = overRules.filter((r) => !/min-width/.test(inMedia(r) || ''));
-  assert.equal(column.length, 1, 'one rule on a phone');
+  const column = overRules.filter((r) => !/min-width/.test(inMedia(r) || '') && value(r, 'bottom'));
+  assert.equal(column.length, 1, 'one rule places it on a phone');
+  // What it hands what is in it is THE FOOT'S ROOM's, the one rule for every
+  // conversation that stands clear of the foot: its room is the bar.
+  const room = overRules.filter((r) => !/min-width/.test(inMedia(r) || '') && value(r, '--foot-room'));
+  assert.equal(room.length, 1, 'one room on a phone');
+  assert.equal(inMedia(room[0]), inMedia(column[0]), 'in the same query');
   assert.match(inMedia(column[0]) || '', /max-width: 767\.98px/, 'a tablet and the desktop keep their card');
   for (const r of overRules) {
     if (r !== column[0]) assert.equal(value(r, 'bottom'), null, `the card's foot is not moved from 768px (${inMedia(r)})`);
   }
   assert.equal(value(column[0], 'bottom'), 'var(--platform-tabs-h, 0px)', 'the column ends on the strip, or the bar, or the keyboard\'s 0');
-  assert.equal(value(column[0], '--ws-over-safe'), 'max(0px, calc(var(--platform-safe-bottom, 0px) - var(--platform-tabs-h, 0px)))',
+  assert.equal(value(room[0], '--foot-room'), 'var(--platform-tabs-h, 0px)', 'the room it keeps: the bars');
+  assert.equal(value(room[0], '--foot-over-safe'), 'max(0px, calc(var(--platform-safe-bottom, 0px) - var(--foot-room)))',
     'what the home-indicator strip asks beyond the bars, read on the column');
   const [ground] = all.filter((r) => r.selector === `${OVER}::before`);
   assert.ok(ground && inMedia(ground) === inMedia(column[0]), 'its ground, in the same query');
-  assert.equal(value(ground, 'bottom'), 'var(--ws-over-safe)', 'the ground ends with the column, not a bar\'s height above it');
+  assert.equal(value(ground, 'bottom'), 'var(--foot-over-safe)', 'the ground ends with the column, not a bar\'s height above it');
   const inside = all.find((r) => r.selector === `${OVER} > *` && inMedia(r) === inMedia(column[0]));
   assert.ok(inside, 'what is in it, in the same query');
   assert.equal(value(inside, '--platform-tabs-h'), '0px', 'nothing in the column clears a bar it no longer runs under');
-  assert.equal(value(inside, '--platform-safe-bottom'), 'var(--ws-over-safe)');
+  assert.equal(value(inside, '--platform-safe-bottom'), 'var(--foot-over-safe)');
 
   // ...which the chat's clearances read: each one is max(bar, home-indicator
   // strip), so handed 0 and the rest it is exactly what the column gave up.
-  assert.equal(decl('.platform-safe-scroll', 'padding-bottom'), 'max(var(--platform-tabs-h, 0px), var(--platform-safe-bottom))');
-  assert.equal(decl('.platform-safe-bar', 'padding-bottom'), 'calc(0.5rem + max(var(--platform-tabs-h, 0px), var(--platform-safe-bottom)))');
+  assert.equal(decl('*, ::before, ::after', '--platform-foot'), 'max(var(--platform-tabs-h, 0px), var(--platform-safe-bottom, 0px))');
+  assert.equal(decl('.platform-safe-scroll', 'padding-bottom'), 'var(--platform-foot)');
+  assert.equal(decl('.platform-safe-bar', 'padding-bottom'), 'calc(0.5rem + var(--platform-foot))');
   assert.equal(decl('html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:is([data-thread-page="request"], [data-thread-page="change"], [data-thread-page="private"]):has(.dev-thread-card)', '--foot-clear'),
-    'max(var(--platform-tabs-h, 0px), var(--platform-safe-bottom, 0px))', 'a thread\'s foot, declared inside the column');
+    'var(--platform-foot)', 'a thread\'s foot, declared inside the column');
 
   // And nothing else that places the column's foot on a phone outweighs it.
   const cmp = (x, y) => { for (let i = 0; i < 3; i += 1) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
@@ -321,17 +328,19 @@ test('from 768px to 1179px the Workshop\'s column rests its reply box on its car
 
   // From the phone's query up to the width the column has always stood
   // beside the List at (WORKSHOP_SIDE_QUERY), which keeps its look.
-  const side = fs.readFileSync(path.join(ROOT, 'frontend/src/features/dev-board/workshop/panel-target.ts'), 'utf8');
+  const side = fs.readFileSync(path.join(ROOT, 'frontend/src/lib/layout.ts'), 'utf8');
   assert.match(side, /WORKSHOP_SIDE_QUERY = '\(min-width: 1180px\)'/, 'from 1180px the column is as it was');
   const mid = all.filter((r) => r.selector === COL && inMedia(r) === MID);
   assert.equal(mid.length, 1, 'one rule for the column, over the Workshop or beside a compact List');
   assert.equal(value(mid[0], 'bottom'), null, 'the card keeps its own foot');
-  assert.equal(value(mid[0], '--ws-over-safe'), 'max(0px, calc(var(--platform-safe-bottom, 0px) - var(--ws-card-gap-foot) - 24px))',
-    'what the home-indicator strip asks beyond the card\'s foot gap and the 24px the reply box keeps over it');
+  assert.equal(value(mid[0], '--foot-room'), 'calc(var(--ws-card-gap-foot) + 24px)',
+    'the card\'s foot gap and the 24px the reply box keeps over it (THE FOOT\'S ROOM)');
+  assert.equal(value(mid[0], '--foot-over-safe'), 'max(0px, calc(var(--platform-safe-bottom, 0px) - var(--foot-room)))',
+    'what the home-indicator strip asks beyond that room');
   const inside = all.filter((r) => r.selector === `${COL} > *` && inMedia(r) === MID);
   assert.equal(inside.length, 1, 'what is in it, in the same query');
   assert.equal(value(inside[0], '--platform-tabs-h'), '0px', 'no bar under the card');
-  assert.equal(value(inside[0], '--platform-safe-bottom'), 'var(--ws-over-safe)');
+  assert.equal(value(inside[0], '--platform-safe-bottom'), 'var(--foot-over-safe)');
   assert.equal(all.filter((r) => r.selector === `${COL}::before` && inMedia(r) === MID).length, 0, 'the card draws no ground of its own');
 
   // The foot, worked out from the sheet. The card stands its gap off the
@@ -341,7 +350,7 @@ test('from 768px to 1179px the Workshop\'s column rests its reply box on its car
   const gap = px(value(rules('html:root')[0], '--ws-card-gap-foot'));
   const THREAD = 'html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:is([data-thread-page="request"], [data-thread-page="change"], [data-thread-page="private"]):has(.dev-thread-card)';
   const threadVars = all.find((r) => r.selector === THREAD && !inMedia(r) && value(r, '--foot-clear'));
-  assert.equal(value(threadVars, '--foot-clear'), 'max(var(--platform-tabs-h, 0px), var(--platform-safe-bottom, 0px))');
+  assert.equal(value(threadVars, '--foot-clear'), 'var(--platform-foot)');
   const foot = all.find((r) => r.selector === `${THREAD} .dev-request-sheet > :is(.messages-composer, .platform-safe-bar)` && !inMedia(r) && value(r, 'margin-bottom'));
   assert.equal(value(foot, 'margin-bottom'), 'calc(12px + var(--foot-clear))', 'the thread card ends 12px plus its clearance inside the card');
   assert.equal(value(foot, 'padding'), '12px 16px', 'and the reply box 12px inside the thread card');
@@ -388,7 +397,8 @@ test('under 1180px a card with the room draws a compact List beside the column, 
   const room = fs.readFileSync(path.join(ROOT, 'frontend/src/features/dev-board/workshop/side-room.ts'), 'utf8');
   const [, a, b] = /const CARD_GAPS = (\d+) \+ (\d+);/.exec(room) || [];
   assert.equal(Number(a) + Number(b), gaps, 'side-room.ts measures the card as app.css draws it');
-  const [, min] = /export const WORKSHOP_SIDE_COMPACT_MIN = (\d+);/.exec(room) || [];
+  assert.match(room, /export const WORKSHOP_SIDE_COMPACT_MIN = FLOOR\.workshopSideCompact;/);
+  const [, min] = /workshopSideCompact: (\d+),/.exec(fs.readFileSync(path.join(ROOT, 'frontend/src/lib/layout.ts'), 'utf8')) || [];
   // At the least room the split is drawn in, and at the opened Duo's
   // (rail folded) and a 1179px window's, the column keeps 400px or more.
   const list = (card) => Math.min(300, Math.max(260, card * 0.36));

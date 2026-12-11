@@ -67,6 +67,8 @@ import { Shell } from './Shell';
 // any legacy module's init() can show a failure. It reads its words through
 // PlatformI18n, so it follows the runtime.
 import './lib/error-text';
+// The layout widths, published as window.PlatformLayout for the classic scripts.
+import './lib/layout';
 import './lib/overlay-scrim-bridge';
 import { bootStep } from './lib/boot-guard';
 import { initOffline } from './lib/offline';
