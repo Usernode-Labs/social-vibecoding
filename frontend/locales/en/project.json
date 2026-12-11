@@ -7133,7 +7133,11 @@
   },
   "topic.status.action.approve": {
     "text": "Approve",
-    "description": "Main button in the status card over the reply box on a request's or a change's page while the change's vote is open and the person reading has not voted: opens their vote with Yes picked. It is the one place to vote on the change."
+    "description": "Main button in the status card over the reply box on a project that is just the person's, while the change's vote is open and they have not voted. Their yes is the one the change needs: opens their vote with Yes picked. It is the one place to vote on the change."
+  },
+  "topic.status.action.vote": {
+    "text": "Vote",
+    "description": "Main button in the status card over the reply box on a request's or a change's page while a group's vote on the change is open: opens the person's vote with Yes picked. A verb."
   },
   "topic.status.action.askChanges": {
     "text": "Ask for changes",
