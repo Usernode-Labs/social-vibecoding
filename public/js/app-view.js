@@ -8029,6 +8029,8 @@ const AppView = {
       }
       if (g.key === 'checks') {
         if (item.check_state === 'pending' && item.check_phase === 'deferred') return PlatformI18n.t('changes:page.draft.line.checksAfterSync');
+        // #7683: a paused change whose latest version has not been built.
+        if (item.status === 'paused' && item.unbuilt_version) return PlatformI18n.t('changes:page.draft.line.checksNotBuilt');
         if (g.state === 'pending' && !item.check_state) return PlatformI18n.t('changes:page.draft.line.checksNotRun');
         return AppView._checksLine(g, item, false);
       }
@@ -13936,16 +13938,26 @@ const AppView = {
     // #4486: your session nobody else can see says so, with a lock, where
     // the board's "Yours · not shared" divider said it for the whole group.
     if (kind === 'my-session' && !it.shared_at) tags.push(AppView._onlyYouTag());
-    tags.push({
-      label: busy ? PlatformI18n.t('changes:workshop.row.tag.changeBeingWorkedOn') : PlatformI18n.t('changes:workshop.row.tag.changeStarted'),
-      tone: busy ? 'run' : 'plain',
-    });
+    // #7683: a version of your own change an update landed without building
+    // is the row's tag, until it is built.
+    const unbuilt = !!it.unbuilt_version && !!(App.user && Number(it.user_id) === Number(App.user.id));
+    if (unbuilt) tags.push({ label: PlatformI18n.t('project:boardList.notBuilt'), tone: 'plain' });
+    else {
+      tags.push({
+        label: busy ? PlatformI18n.t('changes:workshop.row.tag.changeBeingWorkedOn') : PlatformI18n.t('changes:workshop.row.tag.changeStarted'),
+        tone: busy ? 'run' : 'plain',
+      });
+    }
     if (it.pr_number) checkTags(it);
     if (preview) tags.push({ label: PlatformI18n.t('changes:workshop.row.tag.previewReady'), short: PlatformI18n.t('changes:workshop.row.tag.previewReadyShort'), tone: 'plain', glyph: 'eye' });
     // 1 Dec 2026 (one task list): a session nobody has touched for a week is
     // Not moving on the List (task-model.ts STALL_DAYS), not being made.
     const quiet = !busy && AppView._quietFor(it.last_activity_at || it.created_at);
-    return { ...out, stage: 'worked', ...(quiet ? { quiet: true } : {}) };
+    return {
+      ...out, stage: 'worked',
+      ...(quiet ? { quiet: true } : {}),
+      ...(unbuilt ? { unbuilt: true } : {}),
+    };
   },
 
   // #4486: the two tags that say only the viewer can see something, with a
@@ -21311,6 +21323,23 @@ const AppView = {
     };
   },
 
+  // #7683: "Build it" on a paused change whose latest version was never
+  // built. The same accent pill as "Re-run checks"; the server's resume route
+  // decides whether a slot is free and builds the version when it is.
+  _buildUnbuiltAction(pr) {
+    if (!pr || AppView.readOnly) return null;
+    const owner = !!(App.user && pr.user_id === App.user.id);
+    if (!owner && !App.user?.canAdminWrite) return null;
+    if (AppView._buildUnbuiltInFlight.has(pr.id)) {
+      return { key: 'build-unbuilt', cls: 'gc-vote-btn gc-vote-btn-accent', label: PlatformI18n.t('changes:checks.unbuilt.building'), disabled: true };
+    }
+    return {
+      key: 'build-unbuilt', cls: 'gc-vote-btn gc-vote-btn-accent',
+      label: PlatformI18n.t('changes:checks.unbuilt.build'),
+      act: { fn: 'buildUnbuiltVersion', args: [pr.id] }, passNode: true,
+    };
+  },
+
   // The checks run's NON-verdict states — starting, running, errored,
   // skipped — plus the legacy console fallback. Each is one note box; the
   // pass/fail verdict has its own shape (_checksVerdictView below), because
@@ -21812,6 +21841,17 @@ const AppView = {
       // has never started a run — every push pends its checks before the
       // build — so there is nothing starting to wait for. Say when they will
       // run instead of spinning on a draft with no changes.
+      // #7683: a paused change whose latest version was never built. Its one
+      // action, Build it, opens the change and builds that version; the
+      // server is the one that decides whether a slot is free.
+      if (pr.status === 'paused' && pr.unbuilt_version) {
+        return [{
+          key: 'checks', tone: 'neutral', spinner: false,
+          heading: PlatformI18n.t('changes:checks.unbuilt.heading'),
+          rows: [{ t: 'line', parts: [PlatformI18n.t('changes:checks.unbuilt.body')] }],
+          action: AppView._buildUnbuiltAction(pr),
+        }];
+      }
       if (['active', 'paused'].includes(pr.status)) {
         return [{
           key: 'checks', tone: 'neutral', spinner: false,
@@ -22386,6 +22426,33 @@ const AppView = {
   // server; progress arrives via the checks_ready / staging_ready broadcasts
   // that drive refreshDevData, so we just disable the button transiently.
   _recheckInFlight: new Set(),
+  _buildUnbuiltInFlight: new Set(),
+
+  // #7683: open a paused change again and build the version it keeps
+  // unbuilt. The resume route refuses when no slot is free, and its refusal
+  // is shown as it is worded.
+  async buildUnbuiltVersion(sessionId, btn) {
+    if (AppView._buildUnbuiltInFlight.has(sessionId)) return;
+    AppView._buildUnbuiltInFlight.add(sessionId);
+    if (btn) { btn.disabled = true; btn.textContent = PlatformI18n.t('changes:checks.unbuilt.building'); }
+    try {
+      const resp = await fetch(`/api/sessions/${sessionId}/resume`, { method: 'POST' });
+      if (!resp.ok) {
+        const data = await resp.json().catch(() => ({}));
+        PlatformUI.toast(PlatformI18n.errorText(data) || PlatformI18n.t('changes:checks.unbuilt.failedHttp', { status: resp.status }));
+        if (btn) { btn.disabled = false; btn.textContent = PlatformI18n.t('changes:checks.unbuilt.build'); }
+        return;
+      }
+      AppView.refreshDevData('build-unbuilt');
+      if (typeof window.dispatchEvent === 'function') window.dispatchEvent(new CustomEvent('change-detail-refresh', { detail: Number(sessionId) }));
+      return true;
+    } catch (err) {
+      PlatformUI.toast(PlatformI18n.t('changes:checks.unbuilt.failedWith', { error: _plainErrorText(err) }));
+      if (btn) { btn.disabled = false; btn.textContent = PlatformI18n.t('changes:checks.unbuilt.build'); }
+    } finally {
+      AppView._buildUnbuiltInFlight.delete(sessionId);
+    }
+  },
 
   // #6284: one press at a time of Let it try again, as a re-run is.
   _tryAgainInFlight: new Set(),

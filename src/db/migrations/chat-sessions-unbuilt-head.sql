@@ -1,0 +1,14 @@
+-- #7683: an update submitted to a paused change is built, or says why not.
+--
+-- When a submit lands on a session Homeroom paused (to free a slot), the
+-- branch moves but nothing is built. Until now the new head was kept only in
+-- the caller's answer; nothing on the row remembered that the latest version
+-- had no preview, checks or shots. This holds that head, and the derived
+-- fact "unbuilt version" is:
+--
+--   status = 'paused' AND unbuilt_head_sha IS NOT NULL
+--     AND unbuilt_head_sha IS DISTINCT FROM checks_commit_sha
+--
+-- The build of that head sets checks_commit_sha to it, so nothing has to be
+-- cleared: the fact stops being true on its own.
+ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS unbuilt_head_sha varchar;

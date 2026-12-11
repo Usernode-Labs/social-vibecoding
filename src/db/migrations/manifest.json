@@ -790,6 +790,11 @@
       "id": "activation-code-uses",
       "sha256": "2bcf97a381ce12f3dbd6a5df54b6567c3a6c48c0e1e977a4779accf973311fa3",
       "schemaSha256": "66d7a28054f6c8995c72ab827f5eee7b988122aaed28d1bfe8f27f1840d6e769"
+    },
+    {
+      "id": "chat-sessions-unbuilt-head",
+      "sha256": "6b2109ad07744628dd1b6463f698f3d9d25f91f2839f117443db4b20b29ddc87",
+      "schemaSha256": "c06559baf63512242c9cfc26d5b52a380524d2ef93576eb0d0446df54f9d6592"
     }
   ]
 }
