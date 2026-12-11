@@ -106,6 +106,7 @@ import { BesideChat, type ChatAt } from '../dev-board/list/beside-chat';
 import { NewChatLine } from '../dev-board/list/list-pane';
 import { showWsChatOver } from '../dev-board/workshop/list-closed';
 import { useSideRoomOf } from '../dev-board/workshop/side-room';
+import { drawnListMarks, type ListMarks } from './list-marks';
 import {
   applyWorkState, inProgress, isTopicHref, liveThisWeek, movedSince, needsYou, owedCount, rankProjects, standingsOf, upNext, withoutDismissed, type AiApp, type AiThread, type AiWork, type NeedItem, type WorkRow,
 } from './model';
@@ -555,6 +556,12 @@ export function AiScreen(): ReactNode {
   // prerender's.
   const [mounted, setMounted] = useState(false);
   useEffect(() => { setMounted(true); }, []);
+  // THE LIST'S MARKS (./list-marks.ts): until mounted, the ones the document
+  // carries, which app.js's boot step draws on a cold load that reveals this
+  // page, so its first paint is already the List; this page's own after.
+  const [bootMarks] = useState(drawnListMarks);
+  const marks: ListMarks = !mounted ? bootMarks
+    : { view: visible, split: visible && sideWide, compact: visible && sideRoom === 'compact' };
   const signedIn = mounted && typeof window !== 'undefined' && !!(window as any).App?.user;
   const snap = useMessagesSnapshot();
   const blank = useNewThread(botId);
@@ -1136,14 +1143,15 @@ export function AiScreen(): ReactNode {
         // Only while the page is up: app.css places the Workshop's column by
         // whether a List is on the page (`body:has(.dev-ws[data-ws-view="list"])`),
         // and this page stays mounted, hidden, behind a project's Board.
-        data-ws-view={visible ? 'list' : undefined}
+        // Drawn from the first paint on a cold load (`marks`, above).
+        data-ws-view={marks.view ? 'list' : undefined}
         data-ws-new=""
         data-ws-headcard=""
         data-ws-scope="all"
-        data-ws-list-split={visible && sideWide ? '' : undefined}
+        data-ws-list-split={marks.split ? '' : undefined}
         // Under 1180px, the split in a card of 700px, where app.css draws
         // the List compact, as a project's Workshop does.
-        data-ws-list-compact={visible && sideRoom === 'compact' ? '' : undefined}
+        data-ws-list-compact={marks.compact ? '' : undefined}
       >
         <AiLists
           newChat={<NewChatLine onOpen={openNewChat} />}
