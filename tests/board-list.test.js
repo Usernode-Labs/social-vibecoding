@@ -1054,3 +1054,22 @@ test('the chat beside the Workshop\'s list is centred on it (9 Dec 2026; the fou
   assert.match(css, /> \.messages-ws-ask::after \{\n  content: ""; flex: none; height: var\(--ws-band-bottom, 0px\);\n\}/, 'the space below is a spacer: .platform-safe-scroll holds the bottom padding');
 });
 
+
+test('Board/List and the gear finish the Workshop list\'s search line (#7712)', () => {
+  const css = read('public/css/app.css');
+  const at = css.indexOf('/* #7712: Board/List and the gear end the search\'s line');
+  assert.ok(at > 0, 'the block is in the stylesheet');
+  const block = css.slice(at, css.indexOf('/* The sections. */', at));
+  const P = 'html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar';
+  assert.match(block, /@container ws-board \(min-width: 370px\) \{/);
+  // The search flexes; the switch and the gear follow it, and the filters take the full line under it.
+  assert.ok(block.includes(`${P} .dev-ws-search { flex: 1 1 200px; }`));
+  assert.ok(block.includes(`${P} > .dev-ws-viewbar { order: 3; margin-inline-start: 4px; }`));
+  assert.ok(block.includes(`${P} > .dev-ws-plus { order: 3; }`));
+  assert.ok(block.includes(`${P} #dev-filter-chips { order: 4; flex: 0 0 100%; }`), 'the filters take a full line under it, 8px down');
+  assert.match(block, /#dev-kanban-active-chips > \* \{ order: 4; \}/);
+  // A list under 370px keeps what it has: the search on its own line, the switch and the gear under it.
+  assert.ok(css.includes(`${P} .dev-ws-search,\nhtml:root body #messages-screen#messages-screen .messages-list-pane .messages-toolbar > .dev-ws-search {\n  order: 2; flex: 0 0 100%;`));
+  assert.ok(css.includes(`${P} > .dev-ws-viewbar { order: 4; margin: 0; margin-inline-start: auto; }`));
+  assert.ok(css.includes(`${P} > .dev-ws-plus { order: 5; }`));
+});
