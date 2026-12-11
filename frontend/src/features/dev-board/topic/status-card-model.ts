@@ -387,8 +387,10 @@ export function statusSentence(key: StatusKey, input: Pick<StatusInput, 'row' | 
  *
  * 10 Dec 2026, the card as the one place to act:
  *   - A change's vote is cast here in every state its vote is open in
- *     (Approve, Ask for changes, Take back my vote), as the vote panel under
- *     its summary allowed until then, tests running or failed included.
+ *     (Approve, Take back my vote), as the vote panel under its summary
+ *     allowed until then, tests running or failed included. Ask for changes
+ *     is here too, but it opens the private chat with Homeroom bot and casts
+ *     no vote (AppView.askBotForChanges).
  *   - Its author's Submit for review (`propose`) and its Testing card's own
  *     presses (`rerun`) are here too, for the same reason.
  *   - The presses PR #7620 left out: Stop while a turn runs on it, Watch it
