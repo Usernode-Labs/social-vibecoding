@@ -250,8 +250,15 @@ test('the observer moves the pointer off the page before a screenshot that follo
   }
 });
 
-test('the pointer parker holds the screenshot until the move is answered, and not forever', async () => {
-  const parker = createPointerParker({ timeoutMs: 30 });
+test('the pointer parker holds the screenshot until the move is answered, and not forever', async (t) => {
+  // The park deadline is advanced by hand, as in the failed-park test below:
+  // on a busy runner 30 ms of real time passed before a one-tick look at
+  // what was forwarded, and the timer let the screenshot through first
+  // (PR 7716's unit suite). Which of the answer and the timeout released it
+  // is read off the park events, not off the clock.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const events = [];
+  const parker = createPointerParker({ timeoutMs: 30, emit: (event) => events.push(event) });
   const forwarded = [];
   parker.input.on('data', (chunk) => forwarded.push(...chunk.toString().trim().split('\n').map((l) => JSON.parse(l))));
   const answered = [];
@@ -270,12 +277,19 @@ test('the pointer parker holds the screenshot until the move is answered, and no
     'browser_mouse_click_xy', 'browser_mouse_move_xy', 'browser_take_screenshot', 'browser_snapshot',
   ]);
   assert.deepEqual(answered.join('').trim().split('\n').map((l) => JSON.parse(l).id), [1]);
-  // A move that is never answered lets the screenshot through after the timeout.
+  assert.deepEqual(events.map((event) => event.outcome), ['ok'], 'the answer let it through, not the timeout');
+  // A move that is never answered lets the screenshot through when the
+  // timeout runs out, and not before.
   parker.input.write(call(4, 'browser_drag') + call(5, 'browser_take_screenshot'));
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(forwarded.at(-1).params.name, 'browser_mouse_move_xy');
-  await new Promise((resolve) => setTimeout(resolve, 60));
-  assert.equal(forwarded.at(-1).params.name, 'browser_take_screenshot');
+  t.mock.timers.tick(29);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(forwarded.at(-1).params.name, 'browser_mouse_move_xy', 'still held just before the timeout');
+  t.mock.timers.tick(1);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(forwarded.at(-1).params.name, 'browser_take_screenshot', 'let through when it runs out');
+  assert.deepEqual(events.map((event) => event.outcome), ['ok', 'timeout']);
   parker.close();
   // With no move outstanding, a large answer streams through untouched.
   const fresh = createPointerParker();
@@ -639,6 +653,10 @@ test('a shots tool\'s own call reaches the browser in turn, and its answer goes 
 // change the page; the tools' own calls, and calls that leave the page as it
 // stands, go on.
 test('a held browser waits with the agent\'s page-changing calls, sends the tools\' own first, and lets go', async (t) => {
+  // The hold's clock and timer are turned by hand: a hold of 20 ms of real
+  // time could run out on a busy runner before the one-tick look that it
+  // still holds.
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const h = parkerHarness();
   assert.equal(h.parker.hold(10_000), 10_000);
   h.parker.input.write(call(1, 'browser_navigate', { url: 'http://head.internal/next' })
@@ -656,12 +674,8 @@ test('a held browser waits with the agent\'s page-changing calls, sends the tool
   assert.deepEqual(h.names(), ['browser_take_screenshot', 'browser_navigate', 'browser_snapshot'], 'released, in order');
   h.parker.close();
 
-  // A call that leaves the page as it stands is not held; a hold lets go on its
-  // own. The hold's expiry is advanced by hand: a busy runner must not let 20ms
-  // of real time run out before the waiting click has been looked at.
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  let clock = 0;
-  const free = parkerHarness({ now: () => clock });
+  // A call that leaves the page as it stands is not held; a hold lets go on its own.
+  const free = parkerHarness({ now: () => Date.now() });
   free.parker.hold(10_000);
   free.parker.input.write(call(3, 'browser_snapshot'));
   await free.tick();
@@ -670,11 +684,9 @@ test('a held browser waits with the agent\'s page-changing calls, sends the tool
   free.parker.input.write(call(4, 'browser_click', { element: 'Next', ref: 'e2' }));
   await free.tick();
   assert.deepEqual(free.names(), ['browser_snapshot']);
-  clock = 19;
   t.mock.timers.tick(19);
   await free.tick();
-  assert.deepEqual(free.names(), ['browser_snapshot'], 'the click waits until the hold runs out');
-  clock = 20;
+  assert.deepEqual(free.names(), ['browser_snapshot'], 'still held just before the hold runs out');
   t.mock.timers.tick(1);
   await free.tick();
   assert.deepEqual(free.names(), ['browser_snapshot', 'browser_click']);
