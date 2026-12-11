@@ -33,6 +33,8 @@ type StandingView = {
   rank: number | null;
   /** How many people the standings rank; 0 when the server did not say. */
   people: number;
+  /** "12 points behind #21", or null when first, unranked or unknown. */
+  behind: string | null;
   pending: string | null;
   token: TokenView;
 };
@@ -108,6 +110,9 @@ export function YourStanding(): ReactNode {
           />
         )}
       </p>
+      {view.behind ? (
+        <p id="lb-your-standing-behind" className="mt-1 text-sm text-zinc-700 dark:text-zinc-300">{view.behind}</p>
+      ) : null}
       {view.pending ? (
         <p className="mt-2 text-sm font-medium text-zinc-700 dark:text-zinc-300">{view.pending}</p>
       ) : null}
