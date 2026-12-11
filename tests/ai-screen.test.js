@@ -1312,7 +1312,7 @@ test('the first render is the prerender: hidden, the bot\'s name, no rows; lists
   // page is up for somebody signed in, beside the list or over it, and not
   // while a page the side panel holds is in its place.
   assert.match(src, /const chatUp = mounted && visible && signedIn && !!botId && chatPlace && !panelRoute;/);
-  assert.match(src, /\{chatUp \? \(\s*<BesideChat\s+botId=\{botId!\}\s+slug=\{null\}\s+host=\{AI_CHAT_HOST\}\s+preset=\{restingPreset\}\s+list=\{AI_LIST_ROOT\}\s+at=\{at\}\s+over=\{!chatBeside\}\s+\/>\s*\) : null\}/);
+  assert.match(src, /\{chatUp \? \(\s*<BesideChat\s+botId=\{botId!\}\s+slug=\{null\}\s+project=\{picked\.length === 1 \? picked\[0\] : null\}\s+host=\{AI_CHAT_HOST\}\s+preset=\{restingPreset\}\s+list=\{AI_LIST_ROOT\}\s+at=\{at\}\s+over=\{!chatBeside\}\s+\/>\s*\) : null\}/);
   assert.match(src, /const AI_CHAT_HOST = 'ai';/);
   // 14 Nov 2026: threads only. Nothing of the conversation's own stream is
   // read, drawn or marked read (messages/store.ts loadThreadsOnly).

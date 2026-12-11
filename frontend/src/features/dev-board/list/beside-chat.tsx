@@ -43,7 +43,7 @@ import { SidePanelDivider } from '../../side-panel/side-panel';
 import { MIN_PANEL_W, WS_PREVIEW_WIDTH_KEY, inlineStartOf, probeLayout } from '../../side-panel/resize';
 import { useMessages } from '../../../lib/i18n/react';
 import { WS_LIST, restoreWsList, useWsPreview } from '../workshop/list-closed';
-import { followThreadAddress, noteWorkshopChatRoot, restoreThreadAddress, restoreThreadAddressSoon } from '../workshop/thread-address';
+import { chatProjectOf, followThreadAddress, noteChatProject, noteWorkshopChatRoot, restoreThreadAddress, restoreThreadAddressSoon } from '../workshop/thread-address';
 import { SideDivider } from '../workshop/side-divider';
 
 /** This page's name for the chat it embeds (../../messages/store.ts `host`). */
@@ -90,6 +90,19 @@ export function chatPreviewHere(entry: Pick<DetailEntry, 'kind' | 'ref'> | null 
   if (entry.kind === 'preview') return true;
   if (entry.kind !== 'design' && entry.kind !== 'draft') return false;
   return entry.ref.conversationId === botId && entry.ref.rootId === rootId;
+}
+
+/**
+ * Pure (11 Dec 2026, #7651): whether the open thread belongs to another
+ * project than this column's. True only when the thread was recorded for a
+ * project (`owner`), this column is for one (`project`) and they differ —
+ * and not when the person asked for it here (a row of this list, its link),
+ * which always opens and becomes this project's thread.
+ */
+export function threadFromElsewhere(owner: string | null | undefined, project: string | null | undefined, askedHere: boolean): boolean {
+  if (askedHere) return false;
+  if (!owner || !project) return false;
+  return owner !== project;
 }
 
 /** The statuses that mean a thread will never open for this viewer: signed out, not theirs, or gone. */
@@ -274,7 +287,7 @@ function useListBand(aside: RefObject<HTMLElement | null>, on: boolean, root = W
 const WORKSHOP_LIST_ROOT = '#dev-workshop';
 
 export function BesideChat({
-  botId, slug, at, over = false, arrived = null, onArrivedSettled, host = WORKSHOP_CHAT_HOST, preset, list = WORKSHOP_LIST_ROOT,
+  botId, slug, project = slug, at, over = false, arrived = null, onArrivedSettled, host = WORKSHOP_CHAT_HOST, preset, list = WORKSHOP_LIST_ROOT,
 }: {
   botId: number;
   /**
@@ -284,6 +297,13 @@ export function BesideChat({
    * `preset` and whose addresses are its own (#homeroom-bot/thread/<n>).
    */
   slug: string | null;
+  /**
+   * The project the column is for now (11 Dec 2026, #7651), when that is not
+   * just `slug`: a thread this column opened for another project is closed
+   * and a new chat set to this one takes its place. Null where it is for no
+   * single project (All workshop threads' Any project, or several picked).
+   */
+  project?: string | null;
   /** The page that embeds the chat (../../messages/store.ts `host`): the Workshop's, or the bot page's 'ai'. */
   host?: string;
   /** What a new chat here is set to, when it is not just this project (All workshop threads: the one picked, or the item open). */
@@ -368,9 +388,29 @@ export function BesideChat({
     if (entry.kind === 'preview' || ((entry.kind === 'design' || entry.kind === 'draft') && entry.ref.conversationId === botId && entry.ref.rootId === rootId)) closeDetail();
   }, [botId, rootId]);
   // A thread a row asked for counts as open until the chat has taken it, so
-  // the resting new chat below does not close it on its way in.
+  // the resting new chat below does not close it on its way in. It is taken
+  // in the render that first sees it (not after), so #7651's check below sees
+  // the ask before the layout effect runs; the effect below clears it once
+  // the chat has it, and a page that keeps `at` (All workshop threads) does
+  // not keep it counting as asked.
   const asked = useRef<number | null>(null);
-  useEffect(() => { asked.current = at?.threadRootId ?? null; }, [at]);
+  const atActive = useRef<number | null>(null);
+  const atRoot = at?.threadRootId ?? null;
+  if (atActive.current !== atRoot) { atActive.current = atRoot; asked.current = atRoot; }
+  // THIS PROJECT'S CHAT ONLY (11 Dec 2026, #7651). The messages store outlives
+  // a project change, so a thread opened in one project's Workshop was still
+  // drawn beside another's list, and its address written under the wrong
+  // project. A thread the person asked for here (a row, its link) is always
+  // this column's; any other thread recorded for another project is closed
+  // before paint and replaced by a new chat set to this project.
+  const askedHere = threadOpen && rootId != null && (rootId === asked.current || rootId === arrived);
+  const foreign = threadOpen && threadFromElsewhere(chatProjectOf(host, rootId as number), project, askedHere);
+  const replacing = useRef(false);
+  useLayoutEffect(() => {
+    if (!foreign) return;
+    replacing.current = true;
+    closeThread();
+  }, [foreign]);
   // NEVER EMPTY: a new chat set to this project whenever nothing else is
   // open in the column, as the tab's column does (#7039).
   // Over the Workshop (`over`) a thread that is closed goes back to the
@@ -381,6 +421,16 @@ export function BesideChat({
     if (threadOpen && snap.route.threadRootId === asked.current) asked.current = null;
     const closed = hadThread.current && !threadOpen;
     hadThread.current = threadOpen;
+    // Another project's thread was closed above: this column gets a new chat
+    // set to the project it is for, even over the Workshop (that is a page
+    // move, not a person closing a thread). startNewThread takes any carry
+    // waiting, as the live start below does.
+    if (replacing.current) {
+      if (threadOpen) return;
+      replacing.current = false;
+      startNewThread(botId, newChatPreset());
+      return;
+    }
     // A LIVE START IS WAITING (Open editor, 6 Dec 2026): start the chat that
     // takes it even where a new chat is already open and resting here —
     // startNewThread hands it the carry, so the preview starts at once
@@ -407,6 +457,10 @@ export function BesideChat({
   useEffect(() => {
     // All workshop threads (no project) writes its own addresses (../../ai/index.tsx).
     if (!here || slug == null) return;
+    // Another project's thread (#7651) is never followed or noted here: its
+    // address stays that project's, and the close above gives this column a
+    // new chat instead.
+    if (foreign) return;
     if (threadOpen && rootId) {
       followThreadAddress(slug, rootId);
       noteWorkshopChatRoot(slug, rootId);
@@ -415,7 +469,15 @@ export function BesideChat({
       noteWorkshopChatRoot(slug, null);
     }
     hadOpenThread.current = threadOpen;
-  }, [here, threadOpen, rootId, slug]);
+  }, [here, threadOpen, rootId, slug, foreign]);
+  // WHICH PROJECT THE OPEN THREAD IS THIS COLUMN'S FOR (#7651). A thread the
+  // person asks for here (a row, its link) is recorded for this project even
+  // when it was first opened under another; the tab's and the Workshop's
+  // records are kept apart by `host`.
+  useEffect(() => {
+    if (!threadOpen || !rootId || foreign) return;
+    noteChatProject(host, rootId, project);
+  }, [host, rootId, project, threadOpen, foreign]);
   // Leaving the column (another place, an item in the panel, the page gone):
   // the Workshop's address comes back, unless something else has written its
   // own over it.
