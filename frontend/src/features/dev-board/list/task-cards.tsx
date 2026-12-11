@@ -26,23 +26,27 @@
  * of the panel, holds the other two, shut as one bar that says their
  * numbers. It is open while either section is open in the cards' store, so
  * the bar, and every address and door that opened one (`?cards=progress`,
- * `?cards=done`, #homeroom-bot/history, the hub's Done door), opens it. It
+ * `?cards=done`, #workshop/history, the hub's Done door), opens it. It
  * also opens, not kept, while a search or a filter finds nothing in the list
  * but something in the tray; a search keeps narrowing its rows and its
  * numbers.
  *
- * THE THREAD OPEN BESIDE THE LIST DOES NOT OPEN IT (11 Dec 2026). It did:
- * every load reopens the thread that was open, so a Done or In progress
- * thread opened the tray again on each visit and saved it open over the
- * person's own close. Now that thread stays open beside a shut tray (its row
- * lit inside it), and a tray shut by hand stays shut across visits,
- * whatever thread is open.
+ * THE THREAD OPEN BESIDE THE LIST HALF OPENS IT, AND IS NEVER KEPT (11 Dec
+ * 2026). It opened it: every load reopens the thread that was open, so a
+ * Done or In progress thread opened the tray again on each visit and saved
+ * it open over the person's own close. Now that thread's row is shown under
+ * the shut bar, alone (half open, ./list-tray.tsx trayState), worked out on
+ * every render and written nowhere: a tray shut by hand stays shut across
+ * visits, whatever thread is open, and a thread elsewhere gives the plain
+ * bar. Until the rows are read nobody knows the thread is the tray's, so the
+ * bar is plain until then.
  *
  * SHOW MORE FOLDS EARLY (11 Dec 2026, ./task-model.ts foldAt): a row the
  * viewer has seen (no mark since their last visit, no unread message) on
  * which nothing has happened for a week is settled. Needs you and Waiting
- * on someone put their settled rows last and fold at the first of them,
- * never before three rows, and at their usual number at the latest.
+ * on someone put their settled rows last and fold at the first of them, or
+ * at their usual number if that comes first: no settled row is above the
+ * fold, and while all the fold hides is settled it says "Show 4 older".
  *
  * PRIVATE REQUESTS (11 Dec 2026, ./private-card.tsx): on a project's
  * Workshop, for platform admins only, a section after Waiting on someone,
@@ -59,7 +63,7 @@ import { BAND_FIRST } from '../../ai/lines';
 import { BandRows, ListsFailed, useHeld, type BandMore } from '../../ai/lists';
 import { newCount } from '../../ai/visit';
 import { ListCard } from './list-card';
-import { ListTray } from './list-tray';
+import { ListTray, trayState } from './list-tray';
 import type { CardKey, OpenCards } from './open-cards';
 import { cardShown, factsOf, foldAt, placeRows, runningOf, settledRow, tagOf, type TaskWords } from './task-model';
 
@@ -74,6 +78,8 @@ export interface DoneCard {
   open: boolean;
   onToggle: (next: boolean) => void;
   cardRef?: Ref<HTMLDivElement>;
+  /** Its row that is open beside the list, if one is: the shut tray shows it under its bar (half open). */
+  lit?: Line | null;
   children: ReactNode;
 }
 
@@ -99,8 +105,9 @@ export interface TaskCardsProps {
    * tag ("2 new since 9:40", 10 Dec 2026) and no line is drawn under the new
    * rows: in the quiet list a rule between two rows was the strongest divider
    * on the page, stronger than the sections' own names, and the tag still
-   * says it while the section is shut. The new rows stay first, each with
-   * its dot.
+   * says it while the section is shut. Each new row has its dot; since 11
+   * Dec 2026 it keeps its place by date in Needs you and Waiting on someone
+   * (./task-model.ts orderOf), and In progress still puts what moved first.
    */
   since?: string;
   /** Drawn under a card's rows (a note the list has for it). */
@@ -190,9 +197,10 @@ export function TaskCards({
     if (!!opened.progress !== next) onToggle('progress', next);
     if (done.open !== next) done.onToggle(next);
   };
-  // Nothing else opens it: not the thread open beside the list, even when its
-  // row is one of the tray's (the page reopens that thread on every load, and
-  // a tray shut by hand stays shut).
+  // Nothing else opens it. The row open beside the list, when it is one of
+  // the tray's, half opens it: that row alone under the shut bar, never kept.
+  const peekLine = progress.held.find((line) => line.lit) || done.lit || null;
+  const tray = trayState({ chosen: asked, matched: matchOpen, peek: !!peekLine });
 
   if (noMatches) {
     return (
@@ -248,14 +256,14 @@ export function TaskCards({
       {top}
       {card('needs', needs.held, (
         <div ref={needs.ref as Ref<HTMLDivElement>} {...needs.handlers}>
-          <BandRows lines={needs.held} first={first(needsFirst)} more={more.needs || null} />
+          <BandRows lines={needs.held} first={first(needsFirst)} more={more.needs || null} older />
         </div>
       ))}
       {cardShown('others', others.held.length, !!more.others || !!extra.others, ready.others)
         ? card('others', others.held, others.held.length || more.others
           ? (
             <div ref={others.ref as Ref<HTMLDivElement>} {...others.handlers}>
-              <BandRows lines={others.held} first={first(othersFirst)} lift="moved" more={more.others || null} />
+              <BandRows lines={others.held} first={first(othersFirst)} lift="moved" more={more.others || null} older />
             </div>
           )
           : null)
@@ -263,8 +271,9 @@ export function TaskCards({
       {after}
       {found}
       <ListTray
-        open={trayOpen}
+        state={tray}
         onToggle={setTray}
+        peek={peekLine ? <BandRows lines={[peekLine]} first={Infinity} lift={false} /> : null}
         progress={{
           name: names.progress,
           count: ready.progress ? progress.held.length : null,

@@ -5847,6 +5847,18 @@ const App = {
         // address of its own too (`request|change|decision/<slug>/<n>`): the
         // page opens it there, or on its own page where the column does not
         // fit.
+        //
+        // A THREAD'S LINK THE BOOT STEP DREW AS THE THREAD'S OWN PAGE
+        // (_bootItemPage: no room beside the List) goes straight there, as
+        // the page would send it (features/ai/index.tsx openItem), so the
+        // List is never shown on the way. Once, on this load's first pass.
+        const bootItem = App._bootItemRoute;
+        App._bootItemRoute = null;
+        if (bootItem && App._botItemAddress(parts.join('/')) === bootItem.route) {
+          window.Improve?.enterTopicFrom?.('#workshop');
+          location.replace(`#${bootItem.route}`);
+          return;
+        }
         App.setChromeless(false);
         App.navigateToAi();
         // 6 Nov 2026 (#6425): on a desktop the tab's own page is its lists
@@ -10070,19 +10082,43 @@ if (typeof window !== 'undefined' && window.addEventListener) {
 // exists for (features/header/../lib/visibility-store.ts).
 App._applyBootScreen = function _applyBootScreen() {
   let target = null;
+  let signedIn = false;
   try {
-    target = App._bootScreenFor(
-      location.hash, location.pathname, !!App.readSessionSnapshot()
-    );
+    signedIn = !!App.readSessionSnapshot();
+    target = App._bootScreenFor(location.hash, location.pathname, signedIn);
   } catch (err) { return; }
-  if (!target || target === 'home-screen') return;
+  // THE SIDEBAR FIRST, on every address, Home's included: from 768px to
+  // 1023px it is its strip from this paint (_foldBootRail), not from
+  // hydration's, and the List's room below is measured beside it as it
+  // will stand. Guarded, as each step here is: a throw costs that step.
+  try { App._foldBootRail(); } catch (err) { /* hydration folds it, as before */ }
+  const frag = String(location.hash || '').replace(/^#/, '');
+  if (!target || target === 'home-screen') {
+    // Home's prerender is right; its chrome is drawn as on any other page.
+    if (signedIn && App._bootIsHome(frag, location.pathname)) {
+      try { App._drawBootChrome('home-screen', frag, location.pathname); } catch (err) { /* the router draws it */ }
+    }
+    return;
+  }
   App._revealBootScreen('home-screen', false);
   App._revealBootScreen(target, true);
   // All workshop threads is drawn as its List from this paint on, not from
   // hydration's (_drawBootList). Guarded: a throw costs this and nothing else.
   if (target === 'ai-screen') {
-    try { App._drawBootList(); } catch (err) { /* hydration draws it, as before */ }
+    let room = null;
+    try { room = App._drawBootList(); } catch (err) { /* hydration draws it, as before */ }
+    // A THREAD'S LINK WITH NO ROOM BESIDE THE LIST is the thread's own page,
+    // as the page opens it (features/ai/index.tsx openItem): drawn as that
+    // page from this paint (_bootItemPage), never the List first.
+    const item = room ? null : App._botItemAddress(frag);
+    if (item) {
+      try { target = App._bootItemPage(item); } catch (err) { /* the List, as before */ }
+    } else if (room) {
+      // …and with room, the chat's column and the List at the width chosen.
+      try { App._drawBootColumn(); } catch (err) { /* hydration draws them, as before */ }
+    }
   }
+  try { App._drawBootChrome(target, frag, location.pathname); } catch (err) { /* the router draws it */ }
   // The tab bar's cold-boot answer, published for the same reason the screen
   // roots' is: a bar that paints on a deep link into an app and is taken away
   // by the router a moment later is a flash on the route people arrive on
@@ -10090,18 +10126,23 @@ App._applyBootScreen = function _applyBootScreen() {
   // roots above this element is new markup that no prerendered document
   // carries a `hidden` on, so React's first render and the document agree by
   // construction and the island's layout effect applies the class before the
-  // first paint. Which TAB is lit is deliberately NOT set here: the bridge
-  // that carries it is installed by the bundle, which has not evaluated yet,
-  // and lighting a tab before hydration would be a first render that
-  // disagrees with the prerender.
+  // first paint. Which TAB is lit is drawn by _drawBootChrome, above, and the
+  // bar hydrates with what the document carries (frontend/src/lib/
+  // boot-chrome.ts) until the router names its own.
   //
   // …EXCEPT AN APP ON A DESKTOP, whose rail stays beside it
   // (_railBesideApp): hiding it here would only have the router bring it
   // back, sliding the app a rail's width right under the reader. A private
   // member's first app is the one desktop app without it; App.user is not
   // known yet, so theirs is taken away by the router instead.
+  //
+  // …AND ONLY A RUNNING APP (_bootAppIsRunning). A project's Workshop, its
+  // hub and a thread on it keep the bar (_syncPlatformTabs: `inApp` is the
+  // `app` tab alone), so hiding it here took a phone's bar away at
+  // hydration and the router brought it back a moment later.
   const railStays = target === 'app-view' && App._railBesideApp();
-  if ((target === 'app-view' && !railStays) || target.startsWith('auth-')) {
+  const running = target === 'app-view' && App._bootAppIsRunning(frag, location.pathname);
+  if ((running && !railStays) || target.startsWith('auth-')) {
     App.Visibility.publish('platform-tabs', false);
   }
 };
@@ -10158,6 +10199,7 @@ App._drawBootList = function _drawBootList() {
   });
   if (room) root.setAttribute('data-ws-list-split', '');
   if (room === 'compact') root.setAttribute('data-ws-list-compact', '');
+  return room;
 };
 
 /**
@@ -10170,6 +10212,231 @@ App._listRoomFor = function _listRoomFor({ wide, desktop, page }) {
   if (wide) return 'wide';
   if (!desktop) return null;
   return page - (8 + 12) >= 700 ? 'compact' : null;
+};
+
+/**
+ * FROM 768px TO 1023px THE SIDEBAR IS ITS STRIP FROM THE FIRST PAINT
+ * (11 Dec 2026; features/nav/rail-auto.ts).
+ *
+ * At those widths the menu starts folded to its strip (rail-auto.ts
+ * followDisplaySize), and the tab bar's effect is what folded it. So every
+ * cold load painted the prerender's open 244px sidebar until hydration and
+ * then folded it to 64px, moving the page 180px; at 900px All workshop
+ * threads also went from a List across the page to a compact List with the
+ * chat beside it, since its room is measured beside the sidebar. The fold is
+ * what the viewer wants and is never kept across loads (nav-store.js
+ * `railOpen`), so a fresh document at these widths always starts folded: it
+ * is drawn here, by the class app.css folds the sidebar by. The bar hydrates
+ * with the class the document carries (frontend/src/lib/boot-chrome.ts
+ * drawnRailFolded) and keeps it until followDisplaySize has spoken.
+ */
+App._foldBootRail = function _foldBootRail() {
+  const bar = document.getElementById('platform-tabs');
+  if (!bar) return false;
+  // rail-auto.ts's RAIL_MEDIUM_QUERY: a desktop's width, not yet a large one.
+  const layout = window.PlatformLayout;
+  const medium = window.matchMedia(App._desktopQuery()).matches
+    && !window.matchMedia((layout && layout.LARGE_QUERY) || '(min-width: 1024px)').matches;
+  if (medium) bar.classList.add('platform-tabs-folded');
+  return medium;
+};
+
+/** Home's own address: the bare root, or `#home`. */
+App._bootIsHome = function _bootIsHome(frag, pathname) {
+  const path = String(pathname || '/');
+  if (path !== '/') return false;
+  const head = String(frag || '').split('?')[0];
+  return head === '' || head === 'home';
+};
+
+/**
+ * Whether an app address is the RUNNING app, its `app` tab (`full`
+ * included), as the router reads it (`parts[2] || 'app'`), rather than one
+ * of the platform's pages about it: its Workshop, its hub, a thread on it.
+ * A fragment wins over the clean path, as in the router.
+ */
+App._bootAppIsRunning = function _bootAppIsRunning(frag, pathname) {
+  const route = String(frag || '').split('?')[0];
+  let parts = null;
+  if (route.split('/')[0] === 'app') parts = route.split('/');
+  else if (!route && /^\/app\/[^/]/.test(String(pathname || ''))) parts = String(pathname).replace(/^\/+/, '').split('/');
+  if (!parts || !parts[1]) return false;
+  const tab = parts[2] || 'app';
+  return tab === 'app' || tab === 'full';
+};
+
+/**
+ * A request, a change or a decision named by an address of All workshop
+ * threads (`#workshop/request/<slug>/<n>`, or under its old heads,
+ * features/ai/door.ts botItemAt), as the route of its own page (door.ts
+ * botItemRoute), or null.
+ * tests/ai-cold-entry-browser.test.js holds the two to door.ts's.
+ */
+App._botItemAddress = function _botItemAddress(frag) {
+  const match = /^(?:workshop|homeroom-bot|ai)\/(request|change|decision)\/([a-z0-9][a-z0-9-]{0,254})\/(\d{1,10})(?:\/(?:plan|shots|design)(?:\/\d{1,10}){0,2})?\/?$/
+    .exec(String(frag || '').split('?')[0]);
+  if (!match || !(Number(match[3]) > 0)) return null;
+  const seg = match[1] === 'request' ? 'issues' : match[1] === 'change' ? 'changes' : 'governance';
+  return `app/${match[2]}/dev/${seg}/${Number(match[3])}`;
+};
+
+/**
+ * A THREAD'S LINK WITH NO ROOM BESIDE THE LIST IS THE THREAD'S PAGE FROM THE
+ * FIRST PAINT (11 Dec 2026).
+ *
+ * `#workshop/request/<slug>/<n>` (a change's or a decision's too) opens
+ * its thread beside the List where the List has room for the column, and on
+ * its own page anywhere else (a phone, a window to 767px wide, a narrow
+ * desktop one): All workshop threads asked for that page once it was
+ * mounted (features/ai/index.tsx openItem) by replacing the address with the
+ * page's. So a cold load drew the List here, hydrated it, showed it again
+ * from the router, and only then swapped in the thread's page.
+ *
+ * Drawn here instead as the page it lands on: the List's marks taken off
+ * again, its screen hidden and the app view shown, empty under the header,
+ * as a cold load of the page's own address is. The router's first pass goes
+ * straight to that page as openItem would (`_bootItemRoute`, in its
+ * `workshop` branch), so the List is never shown on the way.
+ */
+App._bootItemPage = function _bootItemPage(route) {
+  const root = document.querySelector('#ai-screen > .dev-ws');
+  if (root) {
+    for (const mark of ['data-ws-view', 'data-ws-list-split', 'data-ws-list-compact']) root.removeAttribute(mark);
+  }
+  // Hidden again exactly as the prerender ships it, `hidden` first in the
+  // class (AiScreen renders it so), so the page hydrates with nothing to
+  // disagree about; _revealBootScreen would put the class back at the end.
+  const page = document.getElementById('ai-screen');
+  App.Visibility.publish('ai-screen', false);
+  if (page && !page.classList.contains('hidden')) page.className = `hidden ${page.className}`.trim();
+  App._revealBootScreen('app-view', true);
+  App._bootItemRoute = { hash: location.hash, route };
+  return 'app-view';
+};
+
+/**
+ * THE CHAT'S COLUMN, AND THE LIST AT ITS CHOSEN WIDTH, FROM THE FIRST PAINT
+ * (11 Dec 2026; features/dev-board/list/beside-chat.tsx).
+ *
+ * Where the List has room beside it, the chat stands in a column portalled
+ * into <body>, which only the bundle draws: the prerender has no window to
+ * place it by, and a portal is rendered on the client alone. So until
+ * hydration had drawn it (#7696 drew it at hydration), the place beside the
+ * List was the page's own background, and the List stood at its default
+ * width whatever width the person had dragged it to.
+ *
+ * Both are drawn here. The width is the one the divider keeps
+ * (dev-board/workshop/side-divider.tsx), written where and as it writes it
+ * (_bootListWidth). The column is a STAND-IN: an empty `.dev-ws-side` at the
+ * end of <body>, which the rules that place and paint the column draw as the
+ * column itself (its box, its fill, its corners: app.css has one set of
+ * them), and which the page takes away the moment its own column is in
+ * <body> (features/ai/boot-standin.ts). At the END of <body>, after all the
+ * shell renders, because React hydrates the body's children in order and
+ * leaves the nodes after them alone, as it leaves those an extension adds.
+ */
+App._drawBootColumn = function _drawBootColumn() {
+  App._bootListWidth();
+  if (document.querySelector('body > [data-boot-standin]')) return;
+  const standin = document.createElement('div');
+  standin.className = 'dev-ws-side';
+  standin.setAttribute('data-boot-standin', '');
+  standin.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(standin);
+};
+
+/**
+ * The List's width as the divider keeps it (side-divider.tsx LIST_W_KEY,
+ * read by readSplitWidth over its 360px floor) and writes it
+ * (listWidthValue, on <body>): tests/ai-cold-entry-browser.test.js holds
+ * them to each other.
+ */
+App.WS_LIST_W_KEY = 'homeroom:ws-side-list-w';
+App._bootListWidth = function _bootListWidth() {
+  let px = 0;
+  try { px = Number(window.localStorage.getItem(App.WS_LIST_W_KEY)); } catch (err) { return; }
+  if (!Number.isFinite(px) || px < 360) return;
+  document.body.style.setProperty('--dev-ws-side-list-w', App._listWidthValue(px));
+};
+App._listWidthValue = function _listWidthValue(px) {
+  return `clamp(360px, ${Math.round(px)}px, calc(var(--platform-usable-w) - 2 * var(--platform-gutter, 0px) - 520px))`;
+};
+
+/**
+ * THE HEADER'S BACK SLOT AND THE LIT TAB, FROM THE FIRST PAINT (11 Dec 2026).
+ *
+ * Both were the router's alone (_showOnlyScreen: setBackIcon from
+ * _BACK_SLOT, _syncPlatformTabs), and the router runs once the bundle has
+ * hydrated, so every cold load painted the prerender's: no back button, no
+ * tab lit, then the arrow and the lit tab a moment later. They are drawn
+ * here for the screen this step revealed, from the router's own answers:
+ *
+ *   - the back slot from _BACK_SLOT through _backSlotFor, by setBackIcon's
+ *     own pre-hydration writes, where the table's row is all that decides it
+ *     (a screen's bare address, and All workshop threads' any). A sub-page
+ *     that writes its own (a Settings section, a conversation, an admin
+ *     section), Challenges and an app are left to the router;
+ *   - the lit tab as features/nav/nav-store.js TAB_FOR_SCREEN lights it
+ *     (_BOOT_TAB, held to it by tests/header-back-home.test.js), the Workshop
+ *     for a project's own pages (_syncPlatformTabs), and the sidebar's
+ *     Settings row on Settings.
+ *
+ * The header and the bar hydrate with what the document carries
+ * (frontend/src/lib/boot-chrome.ts) until the router publishes its own, which
+ * is the same answer, so React takes these over and nothing here writes them
+ * again.
+ */
+App._drawBootChrome = function _drawBootChrome(screen, frag, pathname) {
+  const route = String(frag || '').split('?')[0];
+  const bare = !route.includes('/');
+  if (screen === 'ai-screen' || (bare && screen !== 'app-view' && screen !== 'leaderboard-screen'
+      && Object.prototype.hasOwnProperty.call(App._BACK_SLOT, screen))) {
+    const slot = App._backSlotFor(screen);
+    if (slot[0] !== 'none') App.setBackIcon(...slot);
+  }
+  const tab = App._bootTabFor(screen, route, pathname);
+  App._lightStill(tab && document.getElementById(`platform-tab-${tab}`));
+  if (screen === 'settings-screen') App._lightStill(document.getElementById('platform-rail-settings'));
+};
+
+/**
+ * Light a row of the bar AT ONCE. A row's tint fades in over 140ms (app.css
+ * EVERY ROW'S TINT FADES IN), and the browser may already have painted the
+ * bar unlit while the scripts before this one loaded, so lighting it plainly
+ * ran that fade on arrival. The fade is held off while the row is lit and its
+ * style taken, and the element's `style` attribute is put back as it was, so
+ * hydration finds nothing it did not render.
+ */
+App._lightStill = function _lightStill(el) {
+  if (!el) return;
+  const style = el.getAttribute('style');
+  el.style.transition = 'none';
+  el.setAttribute('aria-current', 'page');
+  void window.getComputedStyle(el).backgroundColor;
+  if (style == null) el.removeAttribute('style');
+  else el.setAttribute('style', style);
+};
+
+// features/nav/nav-store.js TAB_FOR_SCREEN, which the router does not read
+// (it publishes the screen), copied for the one moment before the bundle.
+App._BOOT_TAB = {
+  'home-screen': 'home',
+  'communities-screen': 'workshop',
+  'messages-screen': 'messages',
+  'ai-screen': 'workshop',
+  'workshop-screen': 'home',
+  'weekly-digest-screen': 'home',
+  'profile-screen': 'me',
+  'leaderboard-screen': 'me',
+  'settings-screen': 'me',
+  'admin-screen': 'me',
+};
+App._bootTabFor = function _bootTabFor(screen, route, pathname) {
+  // A conversation may be the bot's, which lights Communities (tab-bar.tsx).
+  if (screen === 'messages-screen' && route.includes('/')) return null;
+  // A project's own pages light the Workshop; the running app lights none.
+  if (screen === 'app-view') return App._bootAppIsRunning(route, pathname) ? null : 'workshop';
+  return App._BOOT_TAB[screen] || null;
 };
 
 /**

@@ -13814,6 +13814,9 @@ const AppView = {
       requested: kind === 'proposal' && it.requested_by_me === true && !mineBy,
       category: '',
       replies: 0, linked: [], closed: [], stage: 'worked', at: 0, ago: agoOf(it.created_at), tags, vote: null,
+      // 11 Dec 2026: the moment `ago` says, which the List's Needs you sorts
+      // on (frontend/src/features/dev-board/list/board-list.tsx shownAt).
+      agoAt: ts(it.created_at),
       pic: AppView._briefPicture(kind, it),
       // 11 Dec 2026: when anything last happened on it (its last message, a
       // request's own update), as the board orders its columns by: the List's
@@ -13901,6 +13904,7 @@ const AppView = {
         // standing is already worked out above for `waits`.
         ...(ws && ws.key === 'bot' && AppView._idleWork(standing) ? { idle: true } : {}),
         at: ts(it.createdAt || it.created_at), ago: agoOf(it.createdAt || it.created_at),
+        agoAt: ts(it.createdAt || it.created_at),
       };
     }
     if (kind === 'merged') {
@@ -13917,6 +13921,7 @@ const AppView = {
         closed: nums(it.linked_issues), replies: Number(it.chat_count) || 0, stage: 'live',
         at: ts(it.merged_at || it.closed_at || it.created_at),
         ago: agoOf(closeRow ? ((it.payload && it.payload.appliedAt) || it.created_at) : it.created_at),
+        agoAt: ts(closeRow ? ((it.payload && it.payload.appliedAt) || it.created_at) : it.created_at),
       };
     }
     if (kind === 'gov') {
@@ -17061,6 +17066,9 @@ const AppView = {
 
   _kanbanFiltersActive() {
     const f = AppView._kanbanFilters || {};
+    // The List applies only its search and Yours (see `_kanbanMatchFilters`),
+    // so only those count as active there.
+    if (AppView._kanbanListView) return !!((f.q && f.q.trim()) || f.yours);
     return !!((f.q && f.q.trim()) || f.priority || f.category || f.assignee || f.needsVote || f.theme
       || f.yours || AppView._kanbanStageValue(f.stage) || f.kind);
   },
@@ -17192,6 +17200,24 @@ const AppView = {
   // `?shot=quick-in-dialog` holds the flag against the strip's own answer —
   // see the fixture. Nothing else sets this.
   _quickFiltersPinned: false,
+
+  // ── THE WORKSHOP'S LIST (11 Dec 2026) ────────────────────────────────
+  //
+  // Whether the Workshop is showing its List rather than its Board. The List
+  // has no Filters button (frontend/src/features/dev-board/kanban-filters.tsx
+  // draws only the search and Yours there), so the Board's own filters are
+  // not published on it and do not narrow it: a filter nobody can see must
+  // not hide work. They stay in `_kanbanFilters` — and its saving is
+  // untouched — so the Board gets them all back, chips and count included.
+  _kanbanListView: false,
+  _setKanbanListView(on) {
+    const next = !!on;
+    if (AppView._kanbanListView === next) return;
+    AppView._kanbanListView = next;
+    // Rows and the strip both follow: the List's rows are built from the
+    // filters this changes, and the strip stops drawing the Filters chip.
+    AppView._repaintBoardSurface();
+  },
 
   /**
    * The strip reporting whether its two quick filters fitted.
@@ -17330,18 +17356,26 @@ const AppView = {
       mounted: true,
       q: f.q || '',
       seq: AppView._kanbanFilterSeq,
-      count: AppView._kanbanFilterCount(),
-      chips: AppView._kanbanActiveChips(),
+      // On the List there is no Filters button and no chip row, so neither
+      // the count nor the chips are published: what cannot be seen must not
+      // claim to narrow anything.
+      count: AppView._kanbanListView ? 0 : AppView._kanbanFilterCount(),
+      chips: AppView._kanbanListView ? [] : AppView._kanbanActiveChips(),
       // #1935: the quick toggle, Yours, only for someone who has a "you" —
       // and only while the STRIP owns it. Null once it has moved into the
       // Filters dialog for want of room; the strip measures and says so
-      // through `_setQuickFiltersInDialog`.
-      quick: (AppView._viewerUsername() && !AppView._quickFiltersInDialog)
+      // through `_setQuickFiltersInDialog`. The List has no dialog to move
+      // it into, so there it stays on the strip whenever the viewer is
+      // signed in.
+      quick: AppView._viewerUsername() && (AppView._kanbanListView || !AppView._quickFiltersInDialog)
         ? { yours: !!f.yours }
         : null,
       // Yours, wherever its toggle is drawn: the List reads it to draw the Homeroom bot tab's own bands for the
       // project (features/dev-board/list/board-list.tsx). Nobody's signed out.
       yours: !!(AppView._viewerUsername() && f.yours),
+      // The List's own flag, so the strip and the List can tell which they
+      // are drawing (frontend/src/features/dev-board/kanban-filters-store.ts).
+      listView: AppView._kanbanListView,
     };
   },
 
@@ -17353,6 +17387,8 @@ const AppView = {
     // the "+" — so filling it is all it takes to put the chips beside the
     // button. See the comment on that row in features/dev-board/board-frame.tsx
     // for why the button can never move into #dev-body instead.
+    // `_kanbanFilterView` publishes `listView` from `_kanbanListView`, which
+    // the Workshop reports (features/dev-board/workshop/workshop.tsx).
     AppView._reactDevBoard()?.mountKanbanFilters(el);
     AppView._publishKanbanFilters(AppView._kanbanFilterView());
   },
@@ -17412,6 +17448,13 @@ const AppView = {
       try { AppView._backfillMergedForSearch(); } catch { /* a paint never fails for the back-fill */ }
     }, 0);
     const f = AppView._kanbanFilters || {};
+    // On the Workshop's List only the search and Yours apply: the strip there
+    // draws no Filters button and no chips, so the Board's other filters must
+    // not hide rows the reader cannot explain. They stay in `_kanbanFilters`
+    // for the Board, which gets them back unchanged.
+    if (AppView._kanbanListView) {
+      return { q: f.q, yours: f.yours, commentHits: AppView._kanbanCommentHitsFor(f.q) };
+    }
     return { ...f, commentHits: AppView._kanbanCommentHitsFor(f.q) };
   },
 

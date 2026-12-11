@@ -139,6 +139,7 @@ if (typeof window !== 'undefined') {
       tabNamed = !!tabOverride;
       navStore.set({
         screen,
+        routed: true,
         tab: tabOverride || (screen ? tabForScreen(screen, railLayout()) : null),
         ...(changed ? { peek: false, peekOut: false } : null),
       });

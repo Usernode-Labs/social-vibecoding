@@ -94,6 +94,7 @@ import { RAIL_SCROLL_CLASS, RailScroll } from './rail-scroll';
 import { useSidebarRows } from './sidebar-rows';
 import { clearPeekTimer, clearPeekTimerByMouse, enterPeekByMouse, leavePeekByMouse } from './rail-peek';
 import { followDisplaySize } from './rail-auto';
+import { drawnLitTab, drawnRailFolded, drawnSettingsLit } from '../../lib/boot-chrome';
 import { schedulePress, type PendingPress } from './tab-press';
 
 /**
@@ -1137,12 +1138,22 @@ export function PlatformTabs() {
   // visible, and the routes that hide it (an app, chromeless, the signed-out
   // shell) publish `false` once the router has run.
   const visible = useVisibility('platform-tabs', true);
-  const { tab: routedTab, messages, communities, ai, bot, screen, peek, peekOut, railOpen, viewer } = useStoreState(navStore);
+  const { tab: routedTab, messages, communities, ai, bot, screen, routed, peek, peekOut, railOpen, viewer } = useStoreState(navStore);
+  // WHAT APP.JS'S BOOT STEP DREW (../../lib/boot-chrome.ts): the lit tab,
+  // the sidebar's Settings row and the sidebar folded to its strip, read off
+  // the document once. Hydration renders them as drawn, and the bar keeps
+  // them until the router has published a screen (`routed`), which lights
+  // the same: the first paint is the lit bar, not a bare one.
+  const [boot] = useState(() => ({ tab: drawnLitTab(), settings: drawnSettingsLit(), folded: drawnRailFolded() }));
   // #6019: the Homeroom bot's chat is on the Messages screen, and is not a
   // row of Messages. 1 Dec 2026: the bot's page (All workshop threads) is a
   // page under Communities, so Communities is lit there, on a topic opened
   // from it (App._isBotTopic publishes `ai`) and on the bot's chat.
-  const tab = (routedTab === 'messages' && bot) || routedTab === 'ai' ? 'workshop' : routedTab;
+  const routedLit = (routedTab === 'messages' && bot) || routedTab === 'ai' ? 'workshop' : routedTab;
+  // The boot step's answers stand only until a screen is in the store.
+  const fromBoot = !routed && !screen;
+  const tab = fromBoot && boot.tab ? boot.tab : routedLit;
+  const settingsLit = (fromBoot && boot.settings) || screen === 'settings-screen';
   // THE COMMUNITY THE FOURTH TAB IS ON (../workshop/community-scope.ts). Read
   // from storage by this effect, which is flushed with the hydration itself
   // (main.tsx hydrates in flushSync), so before the first paint; the viewer's
@@ -1189,9 +1200,27 @@ export function PlatformTabs() {
   // `@media (min-width: 768px)` and nowhere else, which means a desktop
   // window narrowed to a phone gets its bar back without this store having to
   // watch the viewport.
-  useClassToggle(barRef, 'platform-tabs-folded', !railOpen);
-  // On a medium display the menu starts as its strip (./rail-auto.ts).
-  useEffect(() => followDisplaySize(), []);
+  //
+  // FOLDED FROM THE FIRST PAINT (11 Dec 2026). From 768px to 1023px the boot
+  // step draws the sidebar as its strip (App._foldBootRail), and the store
+  // says open until followDisplaySize has run: the class the document
+  // carries stays until it has, so hydration never unfolds it for a frame.
+  const [followed, setFollowed] = useState(false);
+  useClassToggle(barRef, 'platform-tabs-folded', !railOpen || (boot.folded && !followed));
+  // On a medium display the menu starts as its strip (./rail-auto.ts). In a
+  // microtask, still before the frame is painted: the store flushes its
+  // updates synchronously (./mount.ts), which React refuses (and says so)
+  // from inside the effects of the hydration's own synchronous commit.
+  useEffect(() => {
+    let live = true;
+    let stop = () => {};
+    queueMicrotask(() => {
+      if (!live) return;
+      stop = followDisplaySize();
+      setFollowed(true);
+    });
+    return () => { live = false; stop(); };
+  }, []);
   const { enter, leave } = useRailPeek(peek);
   // A RUNNING APP, as this store tells it: the app view with no tab lit. Its
   // Workshop and its threads light Workshop or Messages (App._syncPlatformTabs),
@@ -1308,7 +1337,10 @@ export function PlatformTabs() {
       <nav
         ref={barRef}
         id="platform-tabs"
-        className="platform-tabs"
+        // Rendered once, as the document has it (the boot step's fold
+        // included), and never again: useClassToggle owns the classes from
+        // then on, as useHiddenClass owns `hidden`.
+        className={boot.folded ? 'platform-tabs platform-tabs-folded' : 'platform-tabs'}
         aria-label={t('core:tabs.sections')}
         onPointerEnter={enter}
         onPointerLeave={leave}
@@ -1472,7 +1504,7 @@ export function PlatformTabs() {
         href="#settings"
         aria-label={t('core:tabs.settings')}
         title={t('core:tabs.settings')}
-        aria-current={screen === 'settings-screen' ? 'page' : undefined}
+        aria-current={settingsLit ? 'page' : undefined}
       >
         <CogIcon className="platform-rail-settings-glyph" aria-hidden="true" />
       </a>

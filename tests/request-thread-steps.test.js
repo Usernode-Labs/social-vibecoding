@@ -151,7 +151,7 @@ test('where it stands is said once, in the status card, never again where the di
   assert.match(shell, /<div id="gc-thread-messages" \/>[\s\S]{0,400}\{change \|\| decision \? null : <div id="gc-thread-next" className="dev-request-next" \/>\}[\s\S]{0,400}\{decision \? null : <div id="gc-thread-status" className="dev-thread-status" \/>\}\s*<\/ThreadPage>/);
   const head = read(HEAD);
   assert.doesNotMatch(head, /mirror|mirrorOnly|seePlan|echo=/);
-  assert.match(head, /\{statusHost \? createPortal\(<StatusCard view=\{status\} buttons=\{buttons\} note=\{<PlanRefused ctl=\{planCtl\} \/>\} \/>, statusHost\) : null\}/);
+  assert.match(head, /\{statusHost \? createPortal\(<StatusCard view=\{status\} buttons=\{buttons\} places=\{places\} note=\{<PlanRefused ctl=\{planCtl\} \/>\} \/>, statusHost\) : null\}/);
   assert.doesNotMatch(read(`${TOPIC}/thread-changes.tsx`), /mirror=/);
   assert.doesNotMatch(read(`${TOPIC}/change-head.tsx`), /float=|mirror=/);
 
@@ -187,7 +187,7 @@ test('the waiting plan is Homeroom bot\'s post where the discussion ends, and it
   assert.match(head, /\{planPosted && slug && next \? createPortal\(<PlanPost slug=\{slug\} number=\{r\.number\} ctl=\{planCtl\} specs=\{specs\} \/>, next\) : null\}/);
   // The status card's Build it, Read plan and Give input on the plan are the plan's own.
   // #7617: Build with this (or these) when the plan waits only for its choices (request-plan.tsx planBuildLabel).
-  assert.match(head, /const label = planBuildLabel\(planCtl\.plan\);\s+return \{ label: t\(label\.id, label\.values\), run: \(\) => planCtl\.build\(\) \};/);
+  assert.match(head, /const label = planBuildLabel\(planCtl\.plan\);[\s\S]{0,700}?return \{ label: t\(label\.id, label\.values\), run: \(\) => planCtl\.build\(\), choose \};/);
   assert.match(head, /if \(planPosted && showPlanPost\(from, !reducedMotion\(\)\)\) return;/);
   assert.match(head, /changePlan: \{ label: t\('project:topic\.card\.foot\.changePlan'\), run: \(\) => planCtl\.change\(\) \},/);
   const plan = read(PLAN);

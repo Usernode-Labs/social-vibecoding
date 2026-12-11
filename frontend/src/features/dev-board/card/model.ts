@@ -605,6 +605,13 @@ export interface RowBrief {
   /** When it was made (epoch ms; 0 when unknown). */
   at: number;
   /**
+   * 11 Dec 2026: the moment `ago` says (epoch ms; 0 or absent when unknown).
+   * A change says when it was made while `at` is when it went up for a vote;
+   * the List's Needs you sorts on this one, so its order reads off the rows
+   * (../list/board-list.tsx shownAt).
+   */
+  agoAt?: number;
+  /**
    * 11 Dec 2026: when anything last happened on it (epoch ms; 0 or absent
    * when unknown), AppView._workshopActiveAt: the List's Show more folds
    * early at a row seen and quiet for a week (../list/task-model.ts settledRow).

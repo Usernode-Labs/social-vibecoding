@@ -193,8 +193,9 @@ test('each band is one list, newest first, with no project or day headings, and 
   assert.deepEqual(newestFirst([{ k: 'a', at: '2026-11-01T00:00:00Z' }, { k: 'b', at: null }, { k: 'c', at: '2026-11-03T00:00:00Z' }]).map((r) => r.k), ['c', 'a', 'b']);
   const lists = read('frontend/src/features/ai/lists.tsx');
   assert.doesNotMatch(lists, /byProject\(|byDay\(|data-ai-group=\{|data-ai-project-head|data-ai-day=|DayRule|GroupList/, 'no project heads and no day lines');
-  // Mobile polish 05 (24 Nov 2026): what is new since your last visit before the rest (tests/ai-new-since.test.js).
-  assert.match(lists, /const needs = useHeld\(newFirst\(newestFirst\(needLines\)\)\);/);
+  // Mobile polish 05 (24 Nov 2026) put what is new since your last visit before the rest; 11 Dec 2026: no
+  // longer, Needs you is newest first and a new mark is a dot (dev-board/list/task-model.ts orderOf).
+  assert.match(lists, /const needs = useHeld\(newestFirst\(needLines\)\);/);
   assert.match(lists, /<BandRows lines=\{needs\.held\} first=\{searching \? Infinity : BAND_FIRST\.needs\} since=\{newSince\} \/>/);
   // #7138: In progress stays at its default length: only the row you are on
   // and one that just moved are lifted past the first few.
@@ -205,8 +206,8 @@ test('each band is one list, newest first, with no project or day headings, and 
   // past the first rows, it joins them. #6245: only while the band is
   // folded (open ? -1): an opened band keeps every row's own place.
   assert.match(read(MODEL), /const litAt = open \? -1 : items\.findIndex\(\(row\) => row\.lit\);/);
-  assert.match(lists, /const \{ items, shown, hidden \} = kept \? openRows\(lines, kept\) : groupRows\(lines, first, false, lift\);/,
-    'the band draws through the pure order rules: folded, and opened with what was in sight kept');
+  assert.match(lists, /const \{ items, shown, hidden \} = kept \? openRows\(lines, kept\.top, kept\.known\) : groupRows\(lines, first, false, lift\);/,
+    'the band draws through the pure order rules: folded, and opened with what was in sight kept, an arrival at its place');
   assert.equal(message('messages:ai.short.private'), 'Only you', 'a private thread\'s project, in no project');
 });
 
@@ -259,8 +260,10 @@ test('a band\'s Show more opens under the rows in sight and shuts without a blan
 
   // The band keeps what was in sight when Show more is pressed.
   const lists = read('frontend/src/features/ai/lists.tsx');
-  assert.match(lists, /const \[kept, setKept\] = useState<string\[\] \| null>\(null\);/);
-  assert.match(lists, /onClick=\{\(\) => setKept\(open \? null : items\.slice\(0, shown\)\.map\(\(line\) => line\.key\)\)\}/);
+  // 11 Dec 2026: and every row it had then, so a row that arrives while it is open goes to its place (openRows `known`).
+  assert.match(lists, /const \[kept, setKept\] = useState<\{ top: string\[\]; known: string\[\] \} \| null>\(null\);/);
+  assert.match(lists, /onClick=\{\(\) => setKept\(open \? null : \{ top: items\.slice\(0, shown\)\.map\(\(line\) => line\.key\), known: items\.map\(\(line\) => line\.key\) \}\)\}/);
+  assert.match(lists, /kept \? openRows\(lines, kept\.top, kept\.known\) : groupRows\(lines, first, false, lift\)/);
   // A band's Show more opens and shuts on one curve for the height (24 Nov
   // 2026: the only fold left; Not moving is a row's state now). Opening fades
   // the rows in; shutting keeps them drawn while the clip closes over them,
@@ -293,15 +296,34 @@ test('#6245: a row pressed in an opened group keeps its place, and a live refres
   assert.deepEqual([open.shown, open.hidden], [5, 3]);
 
   // The drawn order holds while the person is on the list: existing rows
-  // keep their place, a new one joins below them, and one that left drops.
+  // keep their order, one that left drops, and (11 Dec 2026) one that
+  // arrived goes where the incoming order puts it: before the first drawn
+  // row that order puts after it.
   const drawn = ['a', 'b', 'c', 'd'];
-  assert.deepEqual(
-    holdOrder([{ key: 'c' }, { key: 'x' }, { key: 'a' }, { key: 'd' }, { key: 'b' }], drawn).map((r) => r.key),
-    ['a', 'b', 'c', 'd', 'x'],
-    'the drawn order, then what arrived, in its own order');
-  assert.deepEqual(holdOrder([{ key: 'a' }, { key: 'c' }], drawn).map((r) => r.key), ['a', 'c'],
-    'a row that no longer needs you goes at once');
+  const order = (rows, d = drawn) => holdOrder(rows.map((key) => ({ key })), d).map((r) => r.key);
+  assert.deepEqual(order(['c', 'x', 'a', 'd', 'b']), ['x', 'a', 'b', 'c', 'd'],
+    'the drawn order kept, what arrived before the first drawn row the incoming order puts after it');
+  assert.deepEqual(order(['a', 'c'], drawn), ['a', 'c'], 'a row that no longer needs you goes at once');
   assert.deepEqual(holdOrder([], drawn), [], 'an emptied list holds nothing');
+  // 11 Dec 2026 (the owner's Needs you: PR#7704, 7 minutes old, drawn under
+  // threads from Oct 28 and Nov 4): the newest thread is first, wherever the
+  // drawn rows are.
+  assert.deepEqual(order(['new', 'a', 'b', 'c', 'd']), ['new', 'a', 'b', 'c', 'd'], 'newest first: at the top');
+  assert.deepEqual(order(['a', 'b', 'x', 'c', 'd']), ['a', 'b', 'x', 'c', 'd'], 'between two drawn rows: between them');
+  assert.deepEqual(order(['a', 'b', 'c', 'd', 'x']), ['a', 'b', 'c', 'd', 'x'], 'last in the order: last');
+  assert.deepEqual(order(['y', 'a', 'x', 'b', 'c', 'd']), ['y', 'a', 'x', 'b', 'c', 'd'], 'two arrivals, each at its place');
+  assert.deepEqual(order(['x', 'y', 'b', 'c', 'd', 'a']), ['x', 'y', 'a', 'b', 'c', 'd'],
+    'arrivals keep their own order; a drawn row the incoming order moved (its dot gone) keeps its drawn place');
+  // A row that moved in from another section is an arrival like any other.
+  assert.deepEqual(order(['a', 'moved', 'b', 'd']), ['a', 'moved', 'b', 'd'], 'a row that moved in lands at its place');
+  // The order to keep: arrivals at their places, and the keys of rows that
+  // left where they were, so one that comes back returns to its drawn place.
+  const { mergeHeld } = loadTsx(MODEL);
+  const merged = mergeHeld([{ key: 'x' }, { key: 'a' }, { key: 'd' }], drawn);
+  assert.deepEqual(merged.rows.map((r) => r.key), ['x', 'a', 'd']);
+  assert.deepEqual(merged.drawn, ['x', 'a', 'b', 'c', 'd'], 'kept: the arrival at its place, the rows that left too');
+  assert.deepEqual(order(['c', 'x', 'a', 'd'], merged.drawn), ['x', 'a', 'c', 'd'], 'a row that came back is where it was drawn');
+  assert.deepEqual(mergeHeld([{ key: 'a' }, { key: 'b' }], ['a', 'b']).drawn, ['a', 'b'], 'nothing arrived: the same keys');
 
   // Executed, render by render (7 Dec 2026): the hook itself, under the
   // pointer, under focus, and while a row of the card is open beside the list.
@@ -316,7 +338,17 @@ test('#6245: a row pressed in an opened group keeps its place, and a live refres
   assert.deepEqual(keys(out), ['c', 'a', 'b'], 'not in use, a card follows its rows');
   out.handlers.onPointerEnter();
   out = runner.render(useHeld, rowsOf('b', 'x', 'c', 'a'));
-  assert.deepEqual(keys(out), ['c', 'a', 'b', 'x'], 'the pointer on it: the order on screen, then what arrived');
+  assert.deepEqual(keys(out), ['x', 'c', 'a', 'b'],
+    'the pointer on it: the order on screen, and what arrived before the first drawn row the incoming order puts after it');
+  // 11 Dec 2026: once drawn, an arrival is held with the rest: a later read
+  // that orders it elsewhere moves it no more than them, and the next
+  // arrival goes to its own place among them.
+  out = runner.render(useHeld, rowsOf('b', 'c', 'a', 'x'));
+  assert.deepEqual(keys(out), ['x', 'c', 'a', 'b'], 'a drawn arrival keeps its place');
+  out = runner.render(useHeld, rowsOf('y', 'b', 'c', 'a', 'x'));
+  assert.deepEqual(keys(out), ['y', 'x', 'c', 'a', 'b'], 'the next arrival, newest, goes to the top');
+  out = runner.render(useHeld, rowsOf('b', 'x', 'c', 'a'));
+  assert.deepEqual(keys(out), ['x', 'c', 'a', 'b'], 'one that leaves goes at once');
   out.handlers.onPointerLeave();
   assert.deepEqual(keys(runner.result), ['b', 'x', 'c', 'a'], 'let go, it settles into the incoming order');
   runner.result.handlers.onFocus({ relatedTarget: null });
@@ -345,8 +377,10 @@ test('#6245: a row pressed in an opened group keeps its place, and a live refres
     'in use, or with a row of it open');
   assert.match(lists, /if \(holding && !drawn\) setDrawn\(onScreen\.current \|\| lines\.map\(\(line\) => line\.key\)\);/,
     'from the order last on screen');
-  assert.match(lists, /const held = holding && drawn \? holdOrder\(lines, drawn\) : lines;/,
+  assert.match(lists, /const hold = holding && drawn \? mergeHeld\(lines, drawn\) : null;\s+const held = hold \? hold\.rows : lines;/,
     'a card holds its order, only while held');
+  assert.match(lists, /if \(hold && hold\.drawn\.length !== drawn!\.length\) setDrawn\(hold\.drawn\);/,
+    'a row that arrived is held with the rest once drawn');
   assert.match(lists, /onPointerEnter: start,\s+onPointerLeave: end,/, 'the pointer over the band holds it');
   assert.match(lists, /onFocus: \(e: React\.FocusEvent\) => \{ if \(!within\(e\.relatedTarget\)\) start\(\); \},/,
     'a row with keyboard focus holds it too');
@@ -374,6 +408,81 @@ test('#6245: a row pressed in an opened group keeps its place, and a live refres
   const shown = html.slice(0, html.indexOf('data-ai-group-rest'));
   assert.ok(shown.indexOf('Row 7') > shown.indexOf('Row 6'), 'folded, the row you are on joins the first six');
   assert.ok(!shown.includes('Row 8'), 'and the rows below it fold away');
+});
+
+// 11 Dec 2026 (the owner, production, a project's Workshop, Needs you 16,
+// Show more open, a change open beside the list): PR#7708 (open), R#6277
+// Nov 4, R#6005 and R#6004 Oct 28, … R#2470 Sep 18, and then PR#7709 12m
+// ago and PR#7707 20m ago at the very foot. The two changes arrived while
+// the list was held (PR#7708 open beside it) and its Show more was open:
+// the held order put arrivals after every drawn row (PR 7708 fixed that),
+// and the open fold put every row it had not had when it was opened under
+// the rows in sight then. And new first put rows marked new above newer
+// ones. Now: newest first by the date each row shows, settled rows last,
+// and an arrival at its place, held and open alike. This is that set of rows.
+test('the owner\'s open Needs you with two changes arriving reads newest first, at every step', () => {
+  const { mergeHeld, openRows, groupRows } = loadTsx(MODEL);
+  const tm = loadTsx('frontend/src/features/dev-board/list/task-model.ts');
+  const NOW = Date.parse('2026-12-11T17:34:00Z');
+  const vote = { stage: 'approval', asks: 'vote' };
+  const fix = { stage: 'approval', asks: 'other' };
+  const mine = { stage: 'stalled', yours: true };
+  const row = (key, at, task, extra = {}) => ({ key, at, lastAt: at, task, ...extra });
+  const before = [
+    row('PR#7708', '2026-12-11T17:19:34Z', vote, { lit: true }),
+    row('R#6277', '2026-11-04T11:55:18Z', mine, { lastAt: '2026-11-22T18:34:01Z', isNew: true, fresh: true }),
+    row('R#6005', '2026-10-28T10:00:00Z', mine),
+    row('R#6004', '2026-10-28T09:00:00Z', mine),
+    row('R#5982', '2026-10-27T12:00:00Z', mine),
+    row('R#5979', '2026-10-27T11:00:00Z', mine),
+    row('R#5978', '2026-10-27T10:00:00Z', mine),
+    row('R#5595', '2026-10-19T10:00:00Z', mine),
+    row('R#4678', '2026-10-10T13:57:45Z', mine, { lastAt: '2026-11-17T14:19:57Z', isNew: true, fresh: true }),
+    row('R#4170', '2026-10-07T10:00:00Z', mine),
+    row('R#3925', '2026-10-05T10:00:00Z', mine),
+    row('R#3633', '2026-10-01T10:00:00Z', mine),
+    row('R#3292', '2026-09-27T10:00:00Z', mine),
+    row('R#2470', '2026-09-18T10:00:00Z', mine),
+  ];
+  const arrived = [
+    row('PR#7709', '2026-12-11T17:21:42Z', fix, { isNew: true }),
+    row('PR#7707', '2026-12-11T17:13:19Z', fix, { isNew: true }),
+  ];
+  // Needs you as the cards order it (task-cards.tsx: settledRow, then placeRows).
+  const needsOf = (rows) => tm.placeRows(rows.map((x) => (tm.settledRow(x, true, NOW) ? { ...x, settled: true } : x))).needs;
+  const keys = (rows) => rows.map((x) => x.key);
+  const settledInOrder = ['R#6005', 'R#6004', 'R#5982', 'R#5979', 'R#5978', 'R#5595', 'R#4170', 'R#3925', 'R#3633', 'R#3292', 'R#2470'];
+
+  // Drawn: newest first; the marked requests keep their place by date; seen, quiet rows last.
+  const drawn = needsOf(before);
+  assert.deepEqual(keys(drawn), ['PR#7708', 'R#6277', 'R#4678', ...settledInOrder]);
+  // Folded at the first settled row, so the three in sight are the ones not settled.
+  const first = tm.foldAt(drawn, 6);
+  assert.equal(first, 3);
+  const folded = groupRows(drawn, first, false);
+  assert.deepEqual(keys(folded.items.slice(0, folded.shown)), ['PR#7708', 'R#6277', 'R#4678']);
+  // Show more pressed: what was in sight, and every row the group had (BandRows `kept`).
+  const top = keys(folded.items.slice(0, folded.shown));
+  const known = keys(folded.items);
+
+  // The two changes arrive while PR#7708 is open beside the list (useHeld holds it).
+  const incoming = needsOf([...before, ...arrived]);
+  assert.deepEqual(keys(incoming).slice(0, 5), ['PR#7709', 'PR#7708', 'PR#7707', 'R#6277', 'R#4678'], 'by the dates the rows show: 17:21, 17:19, 17:13');
+  const held = mergeHeld(incoming, keys(drawn)).rows;
+  assert.deepEqual(keys(held), keys(incoming), 'held, each arrival is at its place (PR 7708)');
+  // And the open fold draws them there too, with the rows in sight.
+  const open = openRows(held, top, known);
+  assert.deepEqual(keys(open.items), ['PR#7709', 'PR#7708', 'PR#7707', 'R#6277', 'R#4678', ...settledInOrder],
+    'expanded, Needs you reads newest first, settled rows last');
+  assert.equal(open.shown, 5, 'the arrivals are in sight with the rows that were');
+  // Before: the open fold put every row it had not had under the rows in sight then.
+  assert.deepEqual(keys(openRows(held, top).items).slice(0, 5), ['PR#7708', 'R#6277', 'R#4678', 'PR#7709', 'PR#7707'],
+    'without `known`, the arrivals went under the rows in sight');
+  // A row lifted into sight (the one open, past the fold) still stays where it was when the group opens.
+  const many = Array.from({ length: 8 }, (_, i) => ({ key: `r${i + 1}`, lit: i === 6 }));
+  const shut = groupRows(many, 5, false);
+  const opened = openRows(many, keys(shut.items.slice(0, shut.shown)), keys(shut.items));
+  assert.deepEqual(keys(opened.items), ['r1', 'r2', 'r3', 'r4', 'r5', 'r7', 'r6', 'r8'], 'no arrival: as before, the lifted row stays in sight');
 });
 
 // #6262 (4 Nov 2026, Evan): "Hard to tell which threads have unread content."
