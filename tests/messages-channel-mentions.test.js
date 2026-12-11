@@ -124,10 +124,10 @@ test('the same prefix asked twice shares one request, and a failure is not remem
 });
 
 test('every box reads one @ token: a run of anything but a space or another @', () => {
-  // A conversation's mention parser (services/conversations.js
-  // mentionsUsername) takes legacy punctuation, and the box's one grammar
-  // does too, in every place; a project chat's server reads its own names
-  // out of what is sent.
+  // The mention parser (services/mentions.js, and conversations.js
+  // mentionsMember for a legacy handle it cannot hold) takes legacy
+  // punctuation, and the box's one grammar does too, in every place; a
+  // project chat's server reads its own names out of what is sent.
   assert.match(COMPOSER, /return value\.slice\(0, cursor\)\.match\(\/\(\?:\^\|\\s\)@\(\[\^\\s@\]\*\)\$\/\)\?\.\[1\];/);
 });
 

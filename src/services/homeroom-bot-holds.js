@@ -175,6 +175,10 @@ function decide({ holds = [], mentions = [], notes = [] }) {
  * that looks for one matches it identically: @homeroom_bot and @homeroombot,
  * and not @homeroom_bot_x or the tail of an email address.
  *
+ * A hyphen or a dot after the name ends it, as it ends any name
+ * (services/mentions.js: "@homeroom_bot-" or "@homeroom_bot-thanks" is the
+ * bot, since nobody holds a longer name that starts with it).
+ *
  * #4610: and its display name, "@Homeroom bot", which is what the composer
  * writes when a person picks the bot from its list: with a zero-width
  * character after the @ (U+200B, or a joiner) so the name does not link as
@@ -183,7 +187,7 @@ function decide({ holds = [], mentions = [], notes = [] }) {
  */
 const ZERO_WIDTH = '\u200b\u200c\u200d\u2060';
 function mentionPattern() {
-  return `(^|[^a-z0-9_])@(${live.BOT_USERNAME}|homeroombot|[${ZERO_WIDTH}]?homeroom bot)([^a-z0-9_-]|$)`;
+  return `(^|[^a-z0-9_])@(${live.BOT_USERNAME}|homeroombot|[${ZERO_WIDTH}]?homeroom bot)([^a-z0-9_]|$)`;
 }
 
 /** Recent mentions of the bot by people, in the discussions of `numbers`, oldest first. */

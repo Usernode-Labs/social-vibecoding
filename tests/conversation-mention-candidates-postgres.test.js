@@ -112,7 +112,7 @@ test('mention candidates: read-gated, bounded, public fields only', { timeout: 1
   const mallory = await user('mallory');
   const b_x = await user('b_x');
   const bzz = await user('bzz');
-  // Legacy/imported handles carry punctuation; mentionsUsername matches them.
+  // Legacy/imported handles carry punctuation; a mention reads them (services/mentions.js).
   const annMarie = await user('ann-marie');
   const ann = await user('ann');
 

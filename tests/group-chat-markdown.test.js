@@ -20,6 +20,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { loadTsx } = require('./lib/render-tsx');
+
+// The browser's one grammar of an @mention, which the shell bundle publishes
+// for group-chat.js on window.UsernodeReact.mentions (frontend/src/lib/mentions.ts).
+const MENTIONS = loadTsx('frontend/src/lib/mentions.ts');
 
 // ─── Minimal DOM shim ──────────────────────────────────────────────────────
 // Just enough of the Node/Element/Fragment API for escapeHtml, the decoration
@@ -154,7 +159,7 @@ function loadGroupChat(extra = {}) {
     location: { search: '', protocol: 'http:', host: 'localhost' },
     URLSearchParams,
     document,
-    window: { matchMedia: () => ({ matches: false }) },
+    window: { matchMedia: () => ({ matches: false }), UsernodeReact: { mentions: MENTIONS } },
     navigator: {},
     localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} },
     App: { user: { id: 1, username: 'alice' } },

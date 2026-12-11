@@ -195,13 +195,20 @@ test('pending direct idempotency and block terminal state preserve consent', () 
     'both block and unblock return a realtime refresh audience');
 });
 
-test('mentions resolve exact active-member usernames including long hyphenated names', () => {
-  const long = `team-${'x'.repeat(50)}`;
-  assert.equal(conversations.mentionsUsername(`hello @${long}!`, long), true);
-  assert.equal(conversations.mentionsUsername('hello @ann-marie', 'ann'), false);
-  assert.equal(conversations.mentionsUsername('mail@host.example', 'host.example'), false);
+test('mentions name members by the one grammar, legacy handles whole, including long hyphenated names', () => {
+  // `named`: the ids services/mentions.js resolved the text to (the longest
+  // name somebody holds; tests/mention-hyphen-postgres.test.js runs it).
+  const long = { user_id: 7, username: `team-${'x'.repeat(50)}` };
+  assert.equal(conversations.mentionsMember(`hello @${long.username}!`, long, new Set([7])), true);
+  assert.equal(conversations.mentionsMember('hello @ann-marie', { user_id: 8, username: 'ann' }, new Set([9])), false,
+    'ann-marie resolved, so ann is not named');
+  // A handle the grammar cannot hold is matched whole, never by a part.
+  const legacy = { user_id: 10, username: 'qa flow-3!' };
+  assert.equal(conversations.mentionsMember('hi @qa flow-3! there', legacy, new Set()), true);
+  assert.equal(conversations.mentionsMember('mail@qa flow-3!', legacy, new Set()), false);
   // What is sent (a hello may stand in for the content, conversations.js prepare).
-  assert.match(serviceSource, /mentionsUsername\(sendContent, member\.username\)/);
+  assert.match(serviceSource, /await mentions\.resolveMentionedUsers\(db, sendContent\)/);
+  assert.match(serviceSource, /mentionsMember\(sendContent, member, named\)/);
 });
 
 test('attachment path owns raw parsing and enforces retained private access', () => {
