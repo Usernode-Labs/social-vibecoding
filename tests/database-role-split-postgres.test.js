@@ -365,6 +365,52 @@ test('database identities preserve runtime, migration and tenant-copy behavior',
     for (const kind of ['web', 'conductor']) await use(at(PRIMARY, maintenance, roles[kind], passwords[kind]), c => denied(c, 'SELECT public.homeroom_adopt_app_roles()'));
   });
 
+  await t.test('only the provisioner accepts its own tables execution roles', async () => {
+    const wall = require('../src/framework2/schema/wall');
+    for (const [server, login, db] of [
+      [PRIMARY, env.DB_ADMIN_URL, source + '_tables'],
+      [PREVIEW, env.STAGING_DB_ADMIN_URL, targets[0] + '_w'],
+    ]) {
+      dbs.add(db);
+      await use(login, async c => {
+        for (const sql of wall.roleStatements(db, 'a'.repeat(64))) await c.query(sql);
+        await access.assertLogin(c, 'provisioner'); // create retry before the database exists
+        await c.query(wall.createDatabaseStatement(db));
+        await access.assertLogin(c, 'provisioner');
+      });
+      await use(server, async admin => {
+        const fn = db + '_fn';
+        const bad = db + '_other';
+        const check = () => use(login, c => access.assertLogin(c, 'provisioner'));
+        await admin.query(`ALTER ROLE ${fn} LOGIN`);
+        await assert.rejects(check(), /required privileges/);
+        await admin.query(`ALTER ROLE ${fn} NOLOGIN`);
+        await admin.query(`CREATE ROLE ${bad}`);
+        await admin.query(`GRANT ${bad} TO ${fn}`);
+        await assert.rejects(check(), /required privileges/);
+        await admin.query(`REVOKE ${bad} FROM ${fn}`);
+        await admin.query(`GRANT ${fn} TO ${roles.web}`);
+        await use(server === PRIMARY ? at(PRIMARY, platform, roles.web, passwords.web) : env.STAGING_DB_READ_URL,
+          c => assert.rejects(access.assertLogin(c, 'web'), /required privileges/));
+        await admin.query(`REVOKE ${fn} FROM ${roles.web}`);
+        await admin.query(`DROP ROLE ${bad}`);
+        await admin.query(`ALTER DATABASE ${db} OWNER TO CURRENT_USER`);
+        await assert.rejects(check(), /required privileges/);
+        await admin.query(`DROP DATABASE ${db}`);
+        await check(); // retry after the database goes, before its roles go
+        for (const suffix of ['_wasm', '_fn', '_tbl', '_mig', '_owner']) {
+          await admin.query(`DROP ROLE ${db}${suffix}`);
+        }
+        // A similar name and an ordinary membership grant prove no provenance.
+        await admin.query(`CREATE ROLE ${db}_fn NOLOGIN BYPASSRLS`);
+        await admin.query(`CREATE ROLE ${db}_owner NOLOGIN`);
+        await admin.query(`GRANT ${db}_fn TO ${roles.provisioner}`);
+        await assert.rejects(check(), /required privileges/);
+        await admin.query(`DROP ROLE ${db}_fn, ${db}_owner`);
+      });
+    }
+  });
+
   await t.test('connection diagnostics count other logins without exposing their queries', async () => {
     await use(at(PRIMARY, platform), async admin => {
       await use(at(PRIMARY, platform, roles.web, passwords.web), async web => {

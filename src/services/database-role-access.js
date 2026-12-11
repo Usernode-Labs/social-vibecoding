@@ -74,18 +74,43 @@ async function assertLogin(pool, kind, env = process.env) {
   if (!expected) throw new Error('Invalid database connection purpose');
   const allowed = ['pg_use_reserved_connections', 'topochain_console_ro'];
   if (kind === 'migrator' || kind === 'provisioner') allowed.push('pg_database_owner');
+  // A tables database gives two NOLOGIN roles row access for functions and
+  // migrations. The provisioner already has BYPASSRLS. Recognize its own
+  // managed roles, including between role creation and CREATE DATABASE or
+  // after DROP DATABASE during a retried retirement. The owner role is made
+  // in the same statement and retired last. PostgreSQL records its creator
+  // grant under the bootstrap superuser (OID 10), independent of its name.
   const { rows: [row] } = await pool.query(`
     SELECT current_user AS name, session_user AS login_name, rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls,
            EXISTS (SELECT 1 FROM pg_catalog.pg_namespace n WHERE n.nspname IN ('public', 'credentials')
              AND has_schema_privilege(current_user, n.oid, 'CREATE')) AS schema_create,
            EXISTS (SELECT 1 FROM pg_catalog.pg_roles p WHERE p.rolname <> current_user
-             AND (p.rolsuper OR p.rolcreatedb OR p.rolcreaterole OR p.rolreplication OR p.rolbypassrls
+             AND (p.rolsuper OR p.rolcreatedb OR p.rolcreaterole OR p.rolreplication
+               OR (p.rolbypassrls AND NOT (
+                 $3::boolean AND NOT p.rolcanlogin AND p.rolname ~ '^app_[a-z0-9_]{1,53}_(fn|mig)$'
+                 AND EXISTS (
+                   SELECT 1 FROM pg_catalog.pg_roles owner_role
+                   JOIN pg_catalog.pg_auth_members creator ON creator.roleid = p.oid
+                   JOIN pg_catalog.pg_auth_members owned ON owned.roleid = owner_role.oid
+                   WHERE owned.member = login.oid AND owned.grantor = 10 AND owned.admin_option
+                     AND owner_role.rolname = regexp_replace(p.rolname, '_(fn|mig)$', '_owner')
+                     AND NOT (owner_role.rolcanlogin OR owner_role.rolsuper OR owner_role.rolbypassrls
+                              OR owner_role.rolcreatedb OR owner_role.rolcreaterole OR owner_role.rolreplication)
+                     AND creator.member = login.oid AND creator.grantor = 10
+                     AND creator.admin_option AND NOT creator.inherit_option AND NOT creator.set_option
+                     AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members m
+                                     WHERE m.member IN (p.oid, owner_role.oid))
+                     AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_database d
+                                     WHERE d.datdba = p.oid OR
+                                       ((d.datname = left(owner_role.rolname, -6)) <> (d.datdba = owner_role.oid)))
+                 )
+               ))
                OR p.rolname = ANY($1::text[])
                OR (p.rolname <> ALL($2::text[]) AND NOT ($3::boolean AND
                  (p.rolname LIKE 'app\\_%' OR p.rolname = 'usernode_debug_ro'))))
              AND pg_has_role(current_user, p.oid, 'MEMBER')) AS privileged_membership,
            current_setting('server_version_num')::int AS version
-      FROM pg_catalog.pg_roles WHERE rolname = current_user`,
+      FROM pg_catalog.pg_roles login WHERE rolname = current_user`,
   [[...Object.values(names(env)), 'pg_read_server_files', 'pg_write_server_files', 'pg_execute_server_program'], allowed, kind === 'provisioner']);
   if (!row || row.version < 160000 || row.name !== expected || row.login_name !== expected || row.rolsuper || row.rolreplication
       || row.privileged_membership
