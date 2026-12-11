@@ -9686,11 +9686,38 @@ async function seedStagingAdminConsoleData(pool) {
        VALUES ('STAGING-DEMO-UNUSED', 'Sample: a creator trying Homeroom (staging fixture)')
        ON CONFLICT (code) DO NOTHING`
     );
+    // Spent: its one use counted (a link lets in as many accounts as its
+    // max_uses) and the account it let in recorded.
     await pool.query(
-      `INSERT INTO activation_codes (code, used_by, used_at)
-       VALUES ('STAGING-DEMO-USED', $1, NOW() - INTERVAL '1 day')
+      `INSERT INTO activation_codes (code, used_by, used_at, uses)
+       VALUES ('STAGING-DEMO-USED', $1, NOW() - INTERVAL '1 day', 1)
        ON CONFLICT (code) DO NOTHING`,
       [first.id]
+    );
+    // A link for a group (a recorded user test, say): 10 uses, 2 spent by
+    // the fixture accounts, ending in two weeks; and one whose end passed,
+    // which /welcome/STAGING-DEMO-ENDED shows as ended.
+    await pool.query(
+      `INSERT INTO activation_codes (code, note, max_uses, uses, used_by, used_at, ends_at)
+       VALUES ('STAGING-DEMO-GROUP', 'Sample: user test group (staging fixture)', 10, $2::int, $1,
+               NOW() - INTERVAL '2 hours', NOW() + INTERVAL '14 days')
+       ON CONFLICT (code) DO NOTHING`,
+      [first.id, second ? 2 : 1]
+    );
+    await pool.query(
+      `INSERT INTO activation_codes (code, note, max_uses, ends_at)
+       VALUES ('STAGING-DEMO-ENDED', 'Sample: a workshop link that ended (staging fixture)', 5,
+               NOW() - INTERVAL '1 day')
+       ON CONFLICT (code) DO NOTHING`
+    );
+    await pool.query(
+      `INSERT INTO activation_code_uses (code_id, user_id)
+       SELECT ac.id, u.id FROM activation_codes ac
+         JOIN users u ON u.id = ANY($1::int[])
+        WHERE ac.code IN ('STAGING-DEMO-USED', 'STAGING-DEMO-GROUP')
+          AND (ac.code = 'STAGING-DEMO-GROUP' OR u.id = $2)
+       ON CONFLICT DO NOTHING`,
+      [[first.id, second ? second.id : first.id], first.id]
     );
 
     // ON CONFLICT DO NOTHING keeps any spend already recorded today (e.g.
