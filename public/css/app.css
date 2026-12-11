@@ -32405,9 +32405,13 @@ html.in-side-panel.side-panel-beside-ai .dev-thread-kicker { display: none; }
   display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 14px; text-align: start;
   background: var(--thread-opt, var(--messages-surface)); box-shadow: inset 0 0 0 1px var(--app-sheet-line);
 }
-button.dev-thread-ballot-row { font: inherit; color: inherit; cursor: pointer; }
+/* A choice is a full row to tap: 44px tall even when its name is one line. */
+button.dev-thread-ballot-row { min-height: 44px; font: inherit; color: inherit; cursor: pointer; }
+/* Your own choice: a ring in the Vote button's yellow over a tint of it, both
+   drawn from theme tokens so the name stays --text-primary in either look. */
 .dev-thread-ballot-row[aria-checked="true"], .dev-thread-ballot-row[data-ballot-mine] {
   box-shadow: inset 0 0 0 2px var(--vote-btn-bg);
+  background: color-mix(in srgb, var(--vote-btn-bg) 16%, var(--thread-opt, var(--messages-surface)));
 }
 .dev-thread-ballot-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .dev-thread-ballot-pics { display: flex; gap: 4px; flex: none; }
@@ -32427,9 +32431,13 @@ button.dev-thread-ballot-row { font: inherit; color: inherit; cursor: pointer; }
 .dev-thread-ballot-yes { font-size: 13px; line-height: 18px; color: var(--text-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .dev-thread-ballot-mine { display: inline-flex; align-items: center; gap: 3px; font-size: 12.5px; line-height: 18px; font-weight: 650; color: var(--text-primary); white-space: nowrap; }
 @media (max-width: 520px) {
+  /* 40×28 pictures leave room for a name and a count in a 390px card; the
+     name wraps rather than pushing the count off the row. */
+  .dev-thread-ballot-pics { gap: 3px; }
   .dev-thread-ballot-pic { width: 40px; height: 28px; }
   .dev-thread-ballot-tile { width: 83px; height: 28px; }
   .dev-thread-ballot-row { gap: 8px; padding: 8px; }
+  button.dev-thread-ballot-row { min-height: 44px; }
   .dev-thread-ballot-tail { flex-direction: column; align-items: flex-end; gap: 1px; }
 }
 /* A change opened over the card from its row: the section its fold held. */
