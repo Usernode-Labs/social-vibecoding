@@ -4,7 +4,7 @@
  *
  * ── What it is ───────────────────────────────────────────────────────
  *
- * Under a Pinned heading, above Communities: the ones you chose to keep in
+ * Under a Pinned heading, above Recents: the ones you chose to keep in
  * the sidebar, each drawn as any community is (./rail-communities.tsx
  * RailCommunityRow), its App row first, its places under it while you are in
  * it. They are not among the five under Communities, which are the most
@@ -25,6 +25,13 @@
  * element). Unpin from the same menus, or by dragging the row back out of
  * the sidebar.
  *
+ * ── The heading folds the pins away (#7543) ──────────────────────────
+ *
+ * It is a button (./rail-communities.tsx RailFold, ./rail-folds.ts): pressed,
+ * the pins are put away but for the one you are in, and its count says what
+ * waits in them. The "Pin here" slot is never put away, so a tile can be
+ * dropped on a folded Pinned.
+ *
  * ── The initial render is the prerender ──────────────────────────────
  *
  * The root ships with its heading and no rows, and `hidden`; the pins arrive
@@ -43,7 +50,9 @@ import { useStoreState } from '../../lib/use-store-state';
 import { AppIconContent, appIconKind } from '../apps/app-card-view';
 import { navStore } from './nav-store.js';
 import { pinDropStore, pinnedAppsStore, readPinnedApps, unpinApp } from './pinned-apps-store.js';
-import { RailCommunityRow, useRailHere, type PinnedRowHandlers } from './rail-communities';
+import { communityScopeStore } from '../workshop/community-scope';
+import { RailCommunityRow, RailFold, useRailHere, type PinnedRowHandlers } from './rail-communities';
+import { awayCount, useRailFold } from './rail-folds';
 
 /** A pin, as ./pinned-apps-store.js keeps it: the slug, and a name and face to draw before anything loads. */
 interface PinnedApp {
@@ -64,6 +73,9 @@ export function RailPinned() {
   const { drop } = useStoreState(pinDropStore);
   const { viewer } = useStoreState(navStore);
   const here = useRailHere();
+  const { info } = useStoreState(communityScopeStore);
+  // Its heading folds the pins away (#7543, ./rail-folds.ts).
+  const { folded, toggle } = useRailFold('pinned');
 
   // POST-MOUNT, for hydration: a viewer named before the island hydrated.
   useEffect(() => {
@@ -165,10 +177,17 @@ export function RailPinned() {
         aria-labelledby="platform-rail-pinned-label"
       >
         <div className="platform-rail-head">
-          <span id="platform-rail-pinned-label" className="platform-rail-head-label">{t('core:rail.pinned')}</span>
+          <RailFold
+            part="pinned"
+            folded={folded}
+            away={awayCount(items.map((app) => app.slug), [here.onPage, here.onApp], info)}
+            onToggle={toggle}
+          >
+            <span id="platform-rail-pinned-label" className="platform-rail-head-label">{t('core:rail.pinned')}</span>
+          </RailFold>
         </div>
         {items.map((app) => (
-          <RailCommunityRow key={app.slug} slug={app.slug} here={here} record={app} pin={handlers(app)} />
+          <RailCommunityRow key={app.slug} slug={app.slug} here={here} record={app} pin={handlers(app)} folded={folded} />
         ))}
         {drop ? (
           <div className="platform-rail-pin-drop" data-rail-pin-drop="" data-drop-state={drop}>

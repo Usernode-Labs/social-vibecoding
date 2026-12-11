@@ -30791,15 +30791,75 @@ html.dark .rf-panel-send:disabled { opacity: 1; background: var(--wip-btn-1-off-
    under 1760px instead, with no way back to the List but closing the plan. */
 
 /* ── ONE HOME (#6361): THE SIDEBAR'S RECENTS ────────────────────────────
-   One list under one heading: the communities pinned to its top
-   (#platform-rail-pinned, community_pins, four at most), then the ones you
-   opened lately, each where it first arrived (#platform-rail-communities).
-   The pinned group carries the heading when it is drawn, and the list under
-   it then draws none of its own. The search beside the heading went with
-   the Communities page: Home lists and searches every community. */
+   The communities pinned to its top (#platform-rail-pinned, community_pins),
+   then the ones you opened lately, each where it first arrived
+   (#platform-rail-communities).
+   The search beside the heading went with the Communities page: Home lists
+   and searches every community.
+
+   TWO PARTS, EACH UNDER ITS OWN HEADING, AND EACH FOLDS (request #7543,
+   11 Dec 2026). The pinned group and the list under it shared one Recents
+   heading; now the pins are under Pinned and the rest under Recents, below
+   a thin line that ends the main navigation. A heading is a button
+   (features/nav/rail-communities.tsx RailFold) with a small arrow at its
+   end, down while its part is open and sideways while it is folded. A
+   folded part's rows are marked `data-rail-away` (all but the community you
+   are in) and put away here with what is nested under them, only while the
+   menu is open or peeked: the strip of icons draws no headings, so it keeps
+   every logo. The heading of a folded part carries the count of what waits
+   in the rows put away, the rows' own pill. */
 @media (min-width: 768px) {
-  #platform-rail-pinned:not(.hidden) + #platform-rail-communities > .platform-rail-head { display: none; }
   #platform-rail-search { display: none; }
+  .platform-rail-fold {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    text-align: start;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .platform-rail-fold > .platform-rail-head-label { padding-inline-end: 0; }
+  .platform-rail-fold::after {
+    content: "";
+    flex: none;
+    box-sizing: border-box;
+    width: 7px;
+    height: 7px;
+    margin-inline: 2px 5px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    opacity: 0.7;
+    transform: translateY(-2px) rotate(45deg);
+  }
+  .platform-rail-fold[aria-expanded="false"]::after { transform: rotate(-45deg); }
+  [dir="rtl"] .platform-rail-fold[aria-expanded="false"]::after { transform: rotate(135deg); }
+  .platform-rail-fold:hover::after,
+  .platform-rail-fold:focus-visible::after { opacity: 1; }
+  .platform-rail-fold:focus-visible { outline: 2px solid var(--lit-ink); outline-offset: 1px; }
+  html:root #platform-tabs:is(:not(.platform-tabs-folded), .platform-tabs-peek) .platform-rail-row[data-rail-away],
+  html:root #platform-tabs:is(:not(.platform-tabs-folded), .platform-tabs-peek) .platform-rail-row[data-rail-away] + .platform-rail-nest {
+    display: none;
+  }
+  /* The line that ends the main navigation, over the first part drawn: the line above You. */
+  html:root #platform-tabs:is(:not(.platform-tabs-folded), .platform-tabs-peek) :is(#platform-rail-pinned:not(.hidden), #platform-rail-pinned.hidden + #platform-rail-communities)::before {
+    content: "";
+    flex: none;
+    height: 1px;
+    margin: 8px 4px -4px;
+    background: var(--wip-nav-foot-line);
+  }
 
   /* A row: the link fills it, and the count and the pin sit over its end in
      their own columns, the count first, so the pin keeps the row's end and

@@ -1404,14 +1404,14 @@ const ADDED_IDS = {
   // phone's bar. The heading and its search ship in the document; the five
   // rows arrive with the community list, so they carry no ids.
   'platform-rail-communities': 'D: the sidebar\'s Communities section (role=group), between #platform-tab-messages and #platform-tab-workshop. dapp.json pins the bar order through it.',
-  'platform-rail-communities-label': 'D: the section\'s "Communities" heading, which names the group.',
+  'platform-rail-communities-label': 'D: the section\'s "Recents" heading, which names the group and the button that folds it (#7543).',
   // 18 Oct 2026: the communities you pinned, under their own heading above
   // yours (features/nav/rail-pinned.tsx). Each community's app is a row
   // under it now, so #platform-strip-apps, the strip's Pinned and Recent
   // apps (#4417), went: a pin is a community's. It ships hidden with its
   // heading and no rows; the pins arrive from localStorage after mount.
   'platform-rail-pinned': 'The sidebar\'s Pinned section (role=group), between #platform-tab-messages and #platform-rail-communities, hidden while nothing is pinned. Home\'s drag recognizer drops a My apps tile on it; dapp.json pins the bar order through it.',
-  'platform-rail-pinned-label': 'The section\'s "Pinned" heading, which names the group.',
+  'platform-rail-pinned-label': 'The section\'s "Pinned" heading, which names the group and the button that folds it (#7543).',
   'platform-rail-search': 'D: the search beside that heading, shown on hover or focus: Home with its search box focused (features/workshop/communities-search.ts; All communities\' search until One Home, #6361). dapp.json selects on it.',
   // Request #6479: Settings › Language's Time zone list, under the language
   // (features/settings/sections/language.tsx). It ships with the Auto option

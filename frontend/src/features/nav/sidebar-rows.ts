@@ -5,8 +5,9 @@
  * On every desktop window, from 768px, the rail is one 212px sidebar for the
  * whole platform: Home, Discover, Messages and AI (#6019), then the
  * communities you
- * pinned (./rail-pinned.tsx) and your communities under a Communities heading
- * (./rail-communities.tsx), each with its app as the first row under it, and
+ * pinned under a Pinned heading (./rail-pinned.tsx) and the ones you opened
+ * lately under Recents (./rail-communities.tsx), each heading folding its
+ * part (./rail-folds.ts, #7543), each with its app as the first row under it, and
  * you at its foot. The community you are in nests its places under its row,
  * and the inbox its latest conversations under Messages (v3,
  * ./rail-nest.tsx), so there is no second column beside it. It takes the place of the 76px strip (#4417) and of the

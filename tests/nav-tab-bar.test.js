@@ -1328,7 +1328,8 @@ test('the still-open dot only on the apps kept alive, said aloud; the app on scr
   // heading, no rows, and hidden.
   const html = renderComponent(PINNED, 'RailPinned', {});
   assert.equal(html, '<div id="platform-rail-pinned" class="platform-rail-pinned hidden" role="group" aria-labelledby="platform-rail-pinned-label">'
-    + '<div class="platform-rail-head"><span id="platform-rail-pinned-label" class="platform-rail-head-label">Recents</span></div></div>');
+    + '<div class="platform-rail-head"><button type="button" class="platform-rail-fold" data-rail-fold="pinned" aria-expanded="true">'
+    + '<span id="platform-rail-pinned-label" class="platform-rail-head-label">Pinned</span></button></div></div>');
   // A closed app shrinks into its App row, and a resumed one grows out of it.
   const motion = read('frontend/src/features/nav/resume-motion.ts');
   assert.match(motion, /doc\.querySelectorAll\('#platform-tabs a\.platform-rail-app\[data-rail-app\]'\)/);

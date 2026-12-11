@@ -167,7 +167,7 @@ test('the source: the part holds App, then the places; the five leave the pins o
 
 test('the pinned section: its own heading, the pins drawn as rows, the slot while a tile is in the air', () => {
   const src = read(PINNED);
-  assert.match(src, /<RailCommunityRow key=\{app\.slug\} slug=\{app\.slug\} here=\{here\} record=\{app\} pin=\{handlers\(app\)\} \/>/);
+  assert.match(src, /<RailCommunityRow key=\{app\.slug\} slug=\{app\.slug\} here=\{here\} record=\{app\} pin=\{handlers\(app\)\} folded=\{folded\} \/>/);
   assert.match(src, /readPinnedApps\(who\)/, 'the stored pins, read after mount');
   const store = read('frontend/src/features/nav/pinned-apps-store.js');
   assert.match(store, /const KEY = 'usernode_community_pins_v1';/, 'the account\'s list as this device last read it');

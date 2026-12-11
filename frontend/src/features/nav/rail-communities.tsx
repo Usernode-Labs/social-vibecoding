@@ -84,6 +84,15 @@
  * Either way it is listed once: a pinned one stays in Pinned, never here.
  * One you leave or pin goes, and the gap is filled at the end.
  *
+ * ── The heading folds its part (#7543, 11 Dec 2026) ──────────────────
+ *
+ * Recents' heading, and Pinned's above it, is a button (`RailFold`) that
+ * folds its rows away and brings them back; ./rail-folds.ts keeps the
+ * choice in this browser. The community you are in stays, with its places,
+ * and the heading of a folded part carries the count of what waits in the
+ * rows put away. The rows stay the group's own children, marked
+ * `data-rail-away`: dapp.json's checks select them as its children.
+ *
  * ── Where it is, and when ─────────────────────────────────────────────
  *
  * Between the Messages tab and the Communities tab, in the reading order the
@@ -115,7 +124,7 @@
  * document and the first client render agree on a heading and no rows.
  */
 
-import { Fragment, useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
+import { Fragment, useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 
 import { AppWindowIcon, PushPinIcon, SearchIcon, XIcon } from '@/components/ui/icons';
 
@@ -139,6 +148,7 @@ import { pressLitTab } from '../workshop/tab-ladder';
 import { navStore } from './nav-store.js';
 import { isPinned, openPinMenu, togglePin } from './pin-actions';
 import { pinnedAppsStore } from './pinned-apps-store.js';
+import { awayCount, useRailFold, type RailPart } from './rail-folds';
 import { NestSlot } from './rail-nest';
 import { recentAppsStore } from './recent-apps-store.js';
 import { noteResumeOrigin } from './resume-motion';
@@ -402,9 +412,11 @@ export interface RailRecord {
  * runs), then its places while you are in it. The sections draw every
  * community with it: the five, a visit, a running app's, a pin.
  */
-export function RailCommunityRow({ slug, here, record = null, pin }: {
+export function RailCommunityRow({ slug, here, record = null, pin, folded = false }: {
   slug: string;
   here: RailHere;
+  /** Its part is folded (./rail-folds.ts): the row is put away unless you are in it. */
+  folded?: boolean;
   /** Its name and face when the list of yours does not have them (a pin's own record). */
   record?: RailRecord | null;
   pin?: PinnedRowHandlers;
@@ -455,7 +467,13 @@ export function RailCommunityRow({ slug, here, record = null, pin }: {
       {/* RECENTS' ROW (One Home, #6361): the link fills the row, and the count
           and the pin sit over its end in their own columns, the count first,
           so the pin keeps the row's end (app.css .platform-rail-row). */}
-      <div className="platform-rail-row" data-rail-row={slug} {...(votes > 0 ? { 'data-votes': '' } : null)}>
+      <div
+        className="platform-rail-row"
+        data-rail-row={slug}
+        {...(votes > 0 ? { 'data-votes': '' } : null)}
+        // Put away with its folded part, but for the one you are in (app.css).
+        {...(folded && !inside ? { 'data-rail-away': '' } : null)}
+      >
       <a
         className="platform-rail-community"
         href={href}
@@ -584,10 +602,46 @@ export function RailCommunityRow({ slug, here, record = null, pin }: {
   );
 }
 
+/**
+ * A part's heading, as the button that folds it (#7543). `children` is the
+ * heading's own label, which names the group and so the button. Folded, it
+ * carries the count of what waits in the rows put away: a number alone on
+ * screen, as on the rows, and the whole phrase for a screen reader.
+ */
+export function RailFold({ part, folded, away = 0, onToggle, children }: {
+  part: RailPart;
+  folded: boolean;
+  /** What waits for you in the rows put away. */
+  away?: number;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  const t = useMessages('core');
+  return (
+    <button
+      type="button"
+      className="platform-rail-fold"
+      data-rail-fold={part}
+      aria-expanded={!folded}
+      onClick={onToggle}
+    >
+      {children}
+      {folded && away > 0 ? (
+        <>
+          <span className="platform-rail-votes" aria-hidden="true">{capCount(away)}</span>
+          <span className="sr-only">{t('core:tabs.votesWaiting', { count: away })}</span>
+        </>
+      ) : null}
+    </button>
+  );
+}
+
 export function RailCommunities({ shown }: { shown: string[] }) {
   const t = useMessages('core');
   const here = useRailHere();
   const { apps: pins } = useStoreState(pinnedAppsStore);
+  const { info } = useStoreState(communityScopeStore);
+  const { folded, toggle } = useRailFold('recents');
   const pinned = pins.map((app: { slug: string }) => app.slug);
   // #6025: the rows drag onto My apps only while Home is the screen on show.
   // Anywhere else there is no grid to drop on, so nothing is attached, and
@@ -616,7 +670,9 @@ export function RailCommunities({ shown }: { shown: string[] }) {
       aria-labelledby="platform-rail-communities-label"
     >
       <div className="platform-rail-head">
-        <span id="platform-rail-communities-label" className="platform-rail-head-label">{t('core:rail.communities')}</span>
+        <RailFold part="recents" folded={folded} away={awayCount(rows, [here.onPage, here.onApp], info)} onToggle={toggle}>
+          <span id="platform-rail-communities-label" className="platform-rail-head-label">{t('core:rail.communities')}</span>
+        </RailFold>
         <a
           id="platform-rail-search"
           className="platform-rail-search"
@@ -632,7 +688,7 @@ export function RailCommunities({ shown }: { shown: string[] }) {
           <SearchIcon className="platform-rail-search-glyph" aria-hidden="true" />
         </a>
       </div>
-      {rows.map((slug) => <RailCommunityRow key={slug} slug={slug} here={here} />)}
+      {rows.map((slug) => <RailCommunityRow key={slug} slug={slug} here={here} folded={folded} />)}
     </div>
   );
 }
