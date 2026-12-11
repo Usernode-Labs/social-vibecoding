@@ -228,10 +228,14 @@ test('access matrix: every allowed preset pair, for every audience and action', 
   }
   // A new row is its author's; a later update moves updated_at.
   const inserted = await svc.as(m, async (c) => (await c.query('INSERT INTO public."t_members_members" ("v") VALUES (\'mine\') RETURNING *')).rows[0], { commit: true });
-  const updated = await svc.as(m, async (c) => (await c.query('UPDATE public."t_members_members" SET "v" = \'again\' WHERE "id" = $1 RETURNING *', [inserted.id])).rows[0]);
+  const updated = await svc.as(m, async (c) => (await c.query('UPDATE public."t_members_members" SET "v" = \'again\' WHERE "id" = $1 RETURNING *, ("updated_at" > "created_at") AS "moved"', [inserted.id])).rows[0]);
   const row = { r: inserted, u: updated };
   assert.equal(row.r.owner_id, String(m.user));
-  assert.ok(row.u.updated_at > row.r.updated_at, 'the touch trigger fires for the table role');
+  // Compared in the database: `pg` hands a timestamptz back as a Date, which
+  // keeps only milliseconds, so two writes less than a millisecond apart read
+  // equal in JavaScript. The insert set created_at and updated_at to the same
+  // now(), so the trigger's value is later only if it fired.
+  assert.equal(row.u.moved, true, 'the touch trigger fires for the table role');
   // A guest's insert carries no owner and is refused on a members table.
   assert.equal(await outcome(svc.as(PERSONAS.guest, (c) => c.query('INSERT INTO public."t_anyone_members" ("v") VALUES (\'x\')'))), '42501');
 });
