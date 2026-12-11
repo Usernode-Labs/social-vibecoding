@@ -28,6 +28,12 @@
  * Preview and Vote): two places to vote. Wherever this card speaks for a
  * change it is the only one, so the panel is gone there, and what it said
  * that the card's own words do not is the card's `detail` line.
+ *
+ * ONE PLACE ON SCREEN (11 Dec 2026). On a long thread that left nothing near
+ * the top to vote with or to say how the vote stood. So while the card is
+ * out of view with the thread at its top, the description card ends on the
+ * card's own vote (`StatusVoteRow`, below): its buttons and where the vote
+ * stands. When the card is in view at the top, that row is not drawn.
  */
 
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
@@ -40,7 +46,8 @@ import { reducedMotion } from '../../../lib/reduced-motion';
 import type { Phrase } from '../../../lib/work-state';
 import { StepLine } from '../../messages/thread-changes';
 import { useCachedCommunity } from '../workshop/community-card';
-import { showShortcut, type StatusActionId, type StatusIcon, type StatusView } from './status-card-model';
+import { showShortcut, voteRow, type StatusActionId, type StatusIcon, type StatusView } from './status-card-model';
+import { dotLine } from './topic-page';
 
 /** One of the card's buttons, as the page hands it in. */
 export interface StatusButton {
@@ -72,9 +79,18 @@ const GLYPHS: Readonly<Record<StatusIcon, (props: { className?: string; 'aria-hi
 export const PRIMARY_CLASS = 'dev-request-primary';
 export const SECONDARY_CLASS = 'gc-vote-btn';
 
-function Act({ id, primary, b }: { id: StatusActionId; primary: boolean; b: StatusButton }): ReactNode {
+function Act({ id, primary, b, row = false }: {
+  id: StatusActionId; primary: boolean; b: StatusButton;
+  /**
+   * Drawn in the description card's vote row (`StatusVoteRow`): marked as
+   * the row's, so what finds the card's own buttons finds only those.
+   */
+  row?: boolean;
+}): ReactNode {
   const cls = primary ? PRIMARY_CLASS : SECONDARY_CLASS;
-  const mark = { 'data-status-act': id, 'data-status-primary': primary ? '' : undefined };
+  const mark = row
+    ? { 'data-status-vote-act': id, 'data-status-vote-primary': primary ? '' : undefined }
+    : { 'data-status-act': id, 'data-status-primary': primary ? '' : undefined };
   if (b.render) return <span className="contents" {...mark}>{b.render(cls)}</span>;
   if (b.href) {
     return <a className={cls} href={b.href} title={b.title} {...mark}>{b.label}</a>;
@@ -282,5 +298,120 @@ export function StatusShortcut({ primary, label, stateKey }: {
         </button>
       ) : null}
     </span>
+  );
+}
+
+// ── The vote at the foot of the description card ─────────────────────────
+
+/**
+ * Whether the card's buttons would be on screen with the thread scrolled to
+ * its top: read off the layout, never off where the reader is, so a row
+ * that depends on it does not come and go while they read.
+ *
+ * The card's buttons (its `.dev-status-acts`, else the card) are measured
+ * where they stand now plus how far the thread is scrolled: where they
+ * would stand at its top. That is on screen when it is above the reply box
+ * over the scroller's foot. The head is laid over the scroller's top, and
+ * tightening it moves nothing in the scroller (./thread-head-fit.ts), so a
+ * scroll never changes the answer and is not listened for. What does change
+ * it is read again, once a frame at most: the scroller's size (the window,
+ * the reply box growing) and the size of each of its parts (a new reply,
+ * pictures landing, the card's own buttons changing).
+ *
+ * The row this decides stands above the card, so while it is drawn it is
+ * part of what is measured: drawing it can only push the card further
+ * down. The card then counts as in view only when it is in view below the
+ * row too, so the row, once drawn, goes again only when the card would be in
+ * view either way, and the answer never swaps back and forth because of the
+ * row itself.
+ *
+ * Null until measured, with no page around it, with no card, or without a
+ * ResizeObserver. While a phone's keyboard is up it is not read again (the
+ * card folds then): the answer from before it opened stands until the
+ * scroller grows back.
+ */
+function useCardAtTop(slot: RefObject<HTMLElement | null>, active: boolean): boolean | null {
+  const [fits, setFits] = useState<boolean | null>(null);
+  useEffect(() => {
+    const where = active ? pageOf(slot.current) : null;
+    if (!where || typeof ResizeObserver !== 'function') { setFits(null); return undefined; }
+    const { page, scroller } = where;
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const root = typeof document !== 'undefined' ? document.documentElement : null;
+      if (root && (root.classList.contains('un-kb') || root.classList.contains('platform-kb-open'))) return;
+      const card = page.querySelector<HTMLElement>('#gc-thread-status .dev-status-card');
+      if (!card) { setFits(null); return; }
+      const acts = card.querySelector<HTMLElement>('.dev-status-acts');
+      const target = acts && acts.getBoundingClientRect().height > 0 ? acts : card;
+      const box = scroller.getBoundingClientRect();
+      const foot = page.querySelector<HTMLElement>(':scope > .dev-request-sheet > :is(.messages-composer, .platform-safe-bar)');
+      const covered = foot ? Math.max(0, box.bottom - foot.getBoundingClientRect().top) : 0;
+      const atTop = target.getBoundingClientRect().bottom + scroller.scrollTop;
+      setFits(atTop <= box.bottom - covered + 1);
+    };
+    const later = () => {
+      if (frame) return;
+      frame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(measure) : 0;
+      if (!frame) measure();
+    };
+    const sizes = new ResizeObserver(later);
+    const watchParts = () => {
+      sizes.disconnect();
+      sizes.observe(scroller);
+      for (const part of Array.from(scroller.children)) sizes.observe(part);
+    };
+    watchParts();
+    // A part put in or taken out (a host the thread fills later).
+    const parts = typeof MutationObserver === 'function' ? new MutationObserver(() => { watchParts(); later(); }) : null;
+    parts?.observe(scroller, { childList: true });
+    later();
+    return () => {
+      if (frame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame);
+      sizes.disconnect();
+      parts?.disconnect();
+    };
+  }, [slot, active]);
+  return fits;
+}
+
+/**
+ * THE VOTE AT THE FOOT OF THE DESCRIPTION CARD (11 Dec 2026). Since the card
+ * over the reply box became the one place to vote (#7649), nothing near the
+ * top of a long thread said how its vote stood or let the reader vote: they
+ * had to scroll past every reply to find out. So while a vote is open and
+ * the card is NOT on screen with the thread at its top, the description
+ * card ends on one row: where the vote stands ("1 of 2 yes · 3 waiting ·
+ * You haven't voted", or "You voted yes"), then the card's own vote buttons
+ * (Approve and Ask for changes, or Take back my vote once voted; Join for a
+ * non-member) and Try it. When the card is on screen at the top, the row is
+ * not drawn, so the page still offers the vote in one place at a time.
+ *
+ * Its buttons are the card's: the same view (`voteRow` filters the card's
+ * actions), the same presses and words (`buttons`, the page's own), drawn by
+ * the same `Act`, marked as the row's. The head's shortcut stays as it is:
+ * it helps a reader half way down.
+ */
+export function StatusVoteRow({ view, buttons }: { view: StatusView; buttons: StatusButtons }): ReactNode {
+  const t = useMessages('project');
+  const vote = voteRow(view);
+  const shown = vote ? vote.actions.filter((a) => !!buttons[a.id]) : [];
+  const active = shown.some((a) => a.id !== 'tryIt');
+  const slot = useRef<HTMLDivElement>(null);
+  const fits = useCardAtTop(slot, active);
+  // Facts as the card's detail line says them: short, a dot between them.
+  const line = vote ? dotLine(vote.facts.map((p) => t(p.id, p.values).replace(/[.\s]+$/, ''))) : '';
+  return (
+    <div ref={slot} className="contents" data-status-vote-slot="">
+      {active && fits === false ? (
+        <div className="dev-status-vote" data-status-vote={view.key} role="group" aria-label={t('project:topic.status.vote.label')}>
+          {line ? <p className="dev-status-vote-line" data-status-vote-line="">{line}</p> : null}
+          <div className="dev-status-acts dev-status-vote-acts">
+            {shown.map((a) => <Act key={a.id} id={a.id} primary={a.primary} b={buttons[a.id]!} row />)}
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }

@@ -63,10 +63,10 @@ import {
 } from './request-model';
 import { FootAsk } from './request-ask';
 import { requestShots, togglePinShot } from './request-shots';
-import { newestPlan, requestRail, type RailOpen } from './rail-model';
+import { leadRow, newestPlan, requestRail, type RailOpen } from './rail-model';
 import { projectChangesOnGithub } from '../../../lib/change-ref';
 import { closeStep, openStep, useLead, useOpenStep, useParts } from './step-store';
-import { StatusCard, StatusShortcut, joinButton, useStatusViewer, type StatusButtons } from './status-card';
+import { StatusCard, StatusShortcut, StatusVoteRow, joinButton, useStatusViewer, type StatusButtons } from './status-card';
 import { statusView } from './status-card-model';
 import { changeButtons, changeCan, mayStop, stopButton } from './status-parts';
 import { shortDate } from '../../../lib/timestamp';
@@ -724,12 +724,33 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
   // Its word and tone are the standing's, as its requester or anyone else
   // reads them; the thread's changes only add detail.
   const standing = useMemo(() => normalizeWorkState(r.standing) || track?.work || null, [r.standing, track]);
+  // The request's one change, as its section published it (./step-store.ts):
+  // its row and its gates for the timeline, and its parts for the status card.
+  const lead = useLead(`request:${r.number}`);
+  const parts = useParts(`request:${r.number}`);
+  const lone = layout.changes.length === 1 && !(layout.close && layout.close.status === 'open');
+  const leadParts = lone && parts && parts.id === layout.changes[0].id ? parts : null;
+  // 11 Dec 2026 (the head said "Up for a vote" over a timeline that said
+  // Approved): the head's pill, its five steps and the status card read the
+  // row the timeline's last step reads (./rail-model.ts leadRow: the
+  // request's own, unless it only says its change is up for a vote and the
+  // change's row says more), and, where that row still says "Up for a vote"
+  // once the change's yes votes are in, the change's own phase
+  // (./card-model.ts pastTheVote), as the timeline does. The two rows and
+  // the change's gates reach the page by different reads: the request's
+  // row is not read again when a yes lands on its change.
+  const headRow = useMemo(
+    () => (lead && !r.status.closed ? leadRow(standing, lead.work || null, lead.id) : standing),
+    [lead, standing, r.status.closed],
+  );
+  const asked = (r.standing as { mine?: boolean } | null | undefined)?.mine !== false;
+  const headYours = headRow === standing ? asked : true;
+  const leadPhase = leadParts ? leadParts.phase : null;
   // 10 Dec 2026: and always one, once the thread is read: with no row and
   // nothing in its thread, nobody has started on it (the status card says
   // the same).
   const pill = requestPill(
-    layout, r.status.closed ? 'closed' : standing, (id, values) => translate(id, values),
-    (r.standing as { mine?: boolean } | null | undefined)?.mine !== false,
+    layout, r.status.closed ? 'closed' : headRow, (id, values) => translate(id, values), headYours, leadPhase,
   ) || (holding ? null : {
     tier: 1, yes: 0, no: 0, majority: 1, advisory: 0, lock: false, key: 'not_started', label: translate('core:work.stage.notStarted'), tone: 'neutral',
   });
@@ -737,8 +758,8 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
   // standing and the thread's changes (./request-steps.ts). Not while the
   // thread is still being read: its changes may move the line.
   const steps = useMemo(
-    () => (holding ? null : requestSteps({ standing, changes: layout.changes, closed: !!r.status.closed })),
-    [holding, standing, layout.changes, r.status.closed],
+    () => (holding ? null : requestSteps({ standing: headRow, changes: layout.changes, closed: !!r.status.closed })),
+    [holding, headRow, layout.changes, r.status.closed],
   );
   // A plan a change in the thread was built from goes with that change.
   const { plans } = useMemo(() => plansByChange(specs, layout.changes), [specs, layout.changes]);
@@ -780,9 +801,8 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
     const ballot = threadRead.data ? ballotOf(threadRead.data, [r.number]) : null;
     return ballot && ballot.options.length ? new Map(ballot.options.map((o, i) => [o.id, letterOf(i)] as const)) : null;
   }, [threadRead.data, r.number]);
-  // The request's one change, as its section published it (./step-store.ts):
-  // the timeline then ends on the phase that change's foot shows.
-  const lead = useLead(`request:${r.number}`);
+  // The request's one change (`lead`, above): the timeline then ends on the
+  // phase that change's foot shows.
   // An open ballot names itself in the timeline as it does in the foot, and
   // its rule is the last step's note.
   const ballotNow = useMemo(() => {
@@ -832,7 +852,7 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
   // 10 Dec 2026: and the ⋯'s key, where its one change puts its private
   // suggestion now that the status card is the one place to vote.
   // And which change its status card speaks for: the one change, while no
-  // vote to close it is open (`lone` below), whose section then draws no
+  // vote to close it is open (`lone` above), whose section then draws no
   // vote panel.
   const cardedId = layout.changes.length === 1 && !(layout.close && layout.close.status === 'open') ? layout.changes[0].id : null;
   const cardContext = useMemo(() => ({ card: true, page, covers, row, menu: menuKey, carded: cardedId }), [page, covers, row, menuKey, cardedId]);
@@ -878,10 +898,7 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
   // its section). The head's shortcut takes a reader who scrolled away back
   // to its main button.
   const statusHost = host('gc-thread-status');
-  const parts = useParts(page);
   const viewer = useStatusViewer(slug || '');
-  const lone = layout.changes.length === 1 && !(layout.close && layout.close.status === 'open');
-  const leadParts = lone && parts && parts.id === layout.changes[0].id ? parts : null;
   const action = r.status.action && !r.status.action.disabled ? r.status.action : null;
   const writtenPlan = r.status.closed || planCtl.plan ? null : newestPlan(specs);
   const question = standing?.asks?.question?.messageId || null;
@@ -894,13 +911,15 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
   const watchable = trackShown;
   const status = statusView({
     kind: 'request',
-    row: standing,
-    yours,
+    // The row the head and the timeline read (`headRow`, above).
+    row: headRow,
+    yours: headYours,
     closed: !!r.status.closed,
-    phase: leadParts ? leadParts.phase : null,
+    phase: leadPhase,
     fix: leadParts ? leadParts.fix : null,
     changes: layout.changes,
     tally: leadParts ? leadParts.tally : null,
+    waiting: leadParts ? leadParts.waiting : null,
     myVote: leadParts?.mine || (r.standing as { myVote?: 'yes' | 'no' | null } | null | undefined)?.myVote || null,
     // Homeroom bot's try, the fact of a working state from the second on.
     attempt: track ? track.try : null,
@@ -1103,6 +1122,10 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
               <ChangeSectionSkeleton />
             ) : null}
           </ThreadCardContext.Provider>
+          {/* 11 Dec 2026: its one change's vote again, under that change,
+              where its vote panel stood, while the status card is out of
+              view at the thread's top. */}
+          <StatusVoteRow view={status} buttons={buttons} />
           {/* The foot: a request with no change yet keeps its own rows here
               (the bot's overlap question, a claim's lapse); where it stands
               is the status card's, over the reply box. */}

@@ -723,9 +723,11 @@ export interface ChangeGateView {
   /**
    * #3800: Votes only, while a change is up for a vote: its lines under the
    * bar, worded (AppView._changeVoteFacts). `ask` is the viewer's vote still
-   * being wanted, in the accent.
+   * being wanted, in the accent. The tally also carries how many may still
+   * vote (`waiting`), when that is known (11 Dec 2026, for the vote at the
+   * foot of the description card).
    */
-  facts?: { key: 'tally' | 'ends' | 'mine'; text: string; ask?: boolean }[];
+  facts?: { key: 'tally' | 'ends' | 'mine'; text: string; ask?: boolean; waiting?: number }[];
   /** Why this status is shown, disclosed beside the note when available. */
   noteDetail?: string;
   /** Testing only: its re-run, or a retry of the preview. */

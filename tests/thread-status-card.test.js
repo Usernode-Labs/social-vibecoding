@@ -397,3 +397,118 @@ test('the pages draw it over the reply box, pass the shortcut to their heads, an
   assert.match(css, /\.dev-status-detail \{ margin: 2px 0 0; font-size: 13px; line-height: 18px; color: var\(--text-muted\);/);
   assert.match(css, /\.dev-status-jump \{\s+flex: 0 1 auto; align-self: center; min-width: 0; max-width: 42%;/, 'the shortcut takes its room from the title, never the ⋯');
 });
+
+// 11 Dec 2026: the head said "Up for a vote" while the timeline said
+// Approved. The request's stored row is read with the request and not again
+// when a yes lands on its change; the timeline already let the change's live
+// phase speak over a row that only says "Up for a vote". The head's pill and
+// the status card read the same rule now (card-model.ts pastTheVote).
+test('a stored "Up for a vote" gives way once the change\'s votes are in, in the card and in the head', () => {
+  const { pastTheVote, PAST_THE_VOTE } = loadTsx(`${TOPIC}/card-model.ts`);
+  assert.deepEqual([...PAST_THE_VOTE].sort(), ['approved', 'going', 'live', 'stuck']);
+  assert.equal(pastTheVote({ stage: 'up_for_vote' }, 'approved'), true);
+  assert.equal(pastTheVote({ stage: 'up_for_vote' }, 'vote'), false, 'the vote is still open');
+  assert.equal(pastTheVote({ stage: 'up_for_vote' }, 'testing'), false, 'tests running do not close a vote');
+  assert.equal(pastTheVote({ stage: 'checking' }, 'approved'), false, 'a row that says more keeps its words');
+  assert.equal(pastTheVote(null, 'approved'), false);
+  assert.equal(pastTheVote({ stage: 'up_for_vote' }, null), false);
+
+  const stale = row('up_for_vote', { words: { stage: { id: 'core:work.stage.upForVote' }, stageOthers: { id: 'core:work.stage.upForVote' }, line: null } });
+  const can = { approve: true, askChanges: true, tryIt: true, rerun: true, openChange: true };
+  for (const kind of ['request', 'change']) {
+    assert.equal(model.statusKey({ kind, row: stale, phase: 'approved' }), 'approved', kind);
+    const card = model.statusView({ kind, row: stale, phase: 'approved', tally: { yes: 2, needed: 2 }, viewer: member, can });
+    assert.deepEqual(card.title, { id: 'core:work.stage.approved' }, `${kind}: the phase's words, not the row's`);
+    assert.deepEqual(card.sentence, { id: 'project:topic.rail.note.approved' }, `${kind}: the timeline's own sentence`);
+    assert.ok(!card.actions.some((a) => a.id === 'approve' || a.id === 'askChanges'), `${kind}: no vote asked for`);
+    assert.equal(card.vote, null, `${kind}: no vote open`);
+  }
+  // Still open: the row speaks.
+  assert.equal(model.statusKey({ kind: 'request', row: stale, phase: 'vote' }), 'vote');
+  assert.equal(model.statusKey({ kind: 'request', row: stale, phase: 'testing' }), 'vote');
+
+  const { requestPill, threadLayout } = loadTsx(`${TOPIC}/thread-model.ts`);
+  const layout = threadLayout(null, { type: 'request', id: 1 });
+  const say = (id) => id;
+  assert.deepEqual([requestPill(layout, stale, say).key, requestPill(layout, stale, say).label], ['vote', 'core:work.stage.upForVote'], 'with no phase, the row');
+  assert.deepEqual([requestPill(layout, stale, say, true, 'vote').key], ['vote']);
+  const approved = requestPill(layout, stale, say, true, 'approved');
+  assert.deepEqual([approved.key, approved.label, approved.tone], ['approved', 'core:work.stage.approved', 'progress']);
+  assert.deepEqual([requestPill(layout, stale, say, true, 'going').key, requestPill(layout, stale, say, true, 'going').label], ['going_live', 'core:work.stage.goingLive']);
+  assert.deepEqual([requestPill(layout, stale, say, true, 'live').key, requestPill(layout, stale, say, true, 'live').label], ['live', 'core:work.stage.live']);
+  assert.equal(requestPill(layout, row('checking', { line: { code: 'shots' } }), say, true, 'approved').key, 'checking', 'a row that says more keeps its pill');
+
+  // The request's head reads the row its timeline's last step reads, and the
+  // change's phase, for its pill, its steps and its status card.
+  const head = read(`${TOPIC}/request-head.tsx`);
+  assert.match(head, /const headRow = useMemo\(\s*\(\) => \(lead && !r\.status\.closed \? leadRow\(standing, lead\.work \|\| null, lead\.id\) : standing\),/);
+  assert.match(head, /const pill = requestPill\(\s*layout, r\.status\.closed \? 'closed' : headRow, \(id, values\) => translate\(id, values\), headYours, leadPhase,\s*\)/);
+  assert.match(head, /requestSteps\(\{ standing: headRow, changes: layout\.changes, closed: !!r\.status\.closed \}\)/);
+  assert.match(head, /const status = statusView\(\{\s*kind: 'request',\s*\/\/[^\n]*\n\s*row: headRow,\s*yours: headYours,/);
+});
+
+// 11 Dec 2026: since the card over the reply box became the one place to
+// vote (#7649), nothing near the top of a long thread said how its vote
+// stood or let the reader vote. The description card ends on the card's own
+// vote while the card is out of view at the thread's top.
+test('the vote at the foot of the description card: the card\'s own vote buttons and where the vote stands', () => {
+  const { voteRow, VOTE_ROW_ACTIONS } = model;
+  assert.deepEqual([...VOTE_ROW_ACTIONS], ['join', 'approve', 'askChanges', 'takeBack', 'tryIt']);
+  const can = { approve: true, askChanges: true, tryIt: true, rerun: true, propose: true, readPlan: true };
+  const open = (extra = {}) => model.statusView({ kind: 'change', row: null, phase: 'vote', tally: { yes: 1, needed: 2 }, waiting: 3, viewer: member, can, ...extra });
+  const ids = (r) => r.actions.map((a) => `${a.primary ? '*' : ''}${a.id}`);
+
+  // Owed: Approve first and filled, Ask for changes, Try it; nothing else of the card's.
+  const owed = voteRow(open());
+  assert.deepEqual(ids(owed), ['*approve', 'askChanges', 'tryIt']);
+  assert.deepEqual(owed.facts, [
+    { id: 'project:topic.status.fact.tally', values: { yes: 1, needed: 2 } },
+    { id: 'changes:page.votes.facts.waiting', values: { count: 3 } },
+    { id: 'changes:page.votes.facts.notVoted' },
+  ]);
+  // Voted: Take back my vote, and their vote said.
+  const voted = voteRow(open({ myVote: 'yes', can: { ...can, takeBack: true } }));
+  assert.deepEqual(ids(voted), ['takeBack', 'tryIt']);
+  assert.deepEqual(voted.facts.map((f) => f.id), ['project:topic.status.fact.tally', 'changes:page.votes.facts.waiting', 'changes:page.votes.facts.youSaidYes']);
+  assert.equal(voteRow(open({ myVote: 'no', can: { ...can, takeBack: true } })).facts.at(-1).id, 'changes:page.votes.facts.youSaidNo');
+  // A non-member: Join in the vote's place, and no "you".
+  const outsider = voteRow(open({ viewer: { signedIn: true, member: false }, can: { ...can, join: true } }));
+  assert.deepEqual(ids(outsider), ['*join', 'tryIt']);
+  assert.ok(!outsider.facts.some((f) => f.id.startsWith('changes:page.votes.facts.you') || f.id.endsWith('notVoted')));
+  // Unknown counts are left out.
+  assert.deepEqual(voteRow(open({ tally: null, waiting: null })).facts.map((f) => f.id), ['changes:page.votes.facts.notVoted']);
+  // Nothing to cast, take back or join for: no row.
+  assert.equal(voteRow(open({ viewer: { signedIn: false, member: null } })), null, 'signed out');
+  assert.equal(voteRow(open({ can: { tryIt: true } })), null, 'the vote cannot be sent from here (an update on its way)');
+  assert.equal(voteRow(model.statusView({ kind: 'change', row: null, phase: 'approved', viewer: member, can })), null, 'approved');
+  assert.equal(voteRow(model.statusView({ kind: 'request', row: row('building'), viewer: member, can })), null, 'no vote in the state');
+  // Tests still running with the vote open: the vote is offered there too.
+  assert.deepEqual(ids(voteRow(model.statusView({ kind: 'change', row: null, phase: 'testing', viewer: member, can }))), ['approve', 'askChanges', 'tryIt']);
+  for (const id of ['project:topic.status.vote.label', 'changes:page.votes.facts.waiting_other', 'changes:page.votes.facts.notVoted', 'changes:page.votes.facts.youSaidYes', 'changes:page.votes.facts.youSaidNo']) {
+    assert.ok(message(id.replace(/_other$/, ''), { count: 2 }), id);
+  }
+
+  // Not drawn before the page's layout is read (and never on the server).
+  const { StatusVoteRow } = loadTsx(CARD);
+  const buttons = { approve: { label: 'Approve', run() {} }, askChanges: { label: 'Ask for changes', run() {} }, tryIt: { label: 'Try it', run() {} } };
+  assert.equal(renderToHtml(createElement(StatusVoteRow, { view: open(), buttons })), '<div class="contents" data-status-vote-slot=""></div>');
+
+  const src = read(CARD);
+  const row0 = src.slice(src.indexOf('function useCardAtTop'));
+  assert.match(row0, /const atTop = target\.getBoundingClientRect\(\)\.bottom \+ scroller\.scrollTop;/, 'where the buttons would be with the thread at its top');
+  assert.match(row0, /setFits\(atTop <= box\.bottom - covered \+ 1\);/, 'above the reply box over the scroller\'s foot');
+  assert.match(row0, /new ResizeObserver\(later\)/, 'read again when the scroller or a part of it changes size');
+  assert.match(row0, /for \(const part of Array\.from\(scroller\.children\)\) sizes\.observe\(part\);/);
+  assert.match(row0, /new MutationObserver\(/);
+  assert.doesNotMatch(row0, /addEventListener\('scroll'|onScroll|IntersectionObserver/, 'never from where the reader is');
+  assert.match(src, /\{active && fits === false \? \(/, 'drawn only once measured out of view');
+  assert.match(src, /<Act key=\{a\.id\} id=\{a\.id\} primary=\{a\.primary\} b=\{buttons\[a\.id\]!\} row \/>/, 'the card\'s own Act, marked as the row\'s');
+  assert.match(src, /\? \{ 'data-status-vote-act': id, 'data-status-vote-primary': primary \? '' : undefined \}/, 'what finds the card\'s buttons finds only those');
+  for (const file of ['request-head.tsx', 'change-head.tsx']) {
+    assert.match(read(`${TOPIC}/${file}`), /<StatusVoteRow view=\{status\} buttons=\{buttons\} \/>/, `${file}: the card's own view and buttons`);
+    assert.match(read(`${TOPIC}/${file}`), /waiting: (leadParts|parts) \? (leadParts|parts)\.waiting : null,/, file);
+  }
+  const css = read('public/css/app.css');
+  assert.match(css, /\.dev-status-vote \{\s+display: flex; flex-direction: column; gap: 10px;\s+margin-top: 14px; padding-top: 12px;\s+box-shadow: inset 0 1px 0 var\(--app-sheet-line\);/);
+  assert.match(css, /\.dev-status-vote-line \{ margin: 0; font-size: 13px; line-height: 18px; color: var\(--text-muted\);/);
+});

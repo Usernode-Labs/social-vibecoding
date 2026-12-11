@@ -365,6 +365,10 @@ const STAGING_SEEDS = Object.freeze([
   stagingSeed('seedStagingThreadAtVote', async (pool, config) => { await seedStagingThreadAtVote(pool); }),
   // Its change's shots run and pictures: media, so after copy only (seedStagingThreadAtVoteShots).
   stagingSeed('seedStagingThreadAtVoteShots', async (pool, config) => { await seedStagingThreadAtVoteShots(pool); }),
+  // 11 Dec 2026: a long and a short request thread, each with one change up
+  // for a vote, for the vote at the foot of the description card. Obviously
+  // fake, staging only (seedStagingVoteRowThreads).
+  stagingSeed('seedStagingVoteRowThreads', async (pool, config) => { await seedStagingVoteRowThreads(pool); }),
   // 10 Dec 2026: a private thread whose change went live, its news one card (seedStagingThreadLive).
   stagingSeed('seedStagingThreadLive', async (pool, config) => { await seedStagingThreadLive(pool); }),
   // 10 Dec 2026: a plan card on the project its thread is about, which the
@@ -6534,6 +6538,157 @@ async function seedStagingThreadAtVoteShots(pool) {
   } catch (err) {
     log.warn('db', 'Staging thread at the vote shots seeding failed', { message: err.message });
   }
+}
+
+// 11 Dec 2026 (the vote at the foot of the description card): a long thread
+// and a short one, each a request with one change up for a vote, on an
+// obviously fake project of their own. On the long one the status card over
+// the reply box is far below the first screen, so the description card ends
+// on the vote's row; on the short one the card is on screen at the top, so it
+// does not. The project counts two yes votes from its approvers (the shots'
+// member fixture, usernode-capture, and a fake approver), so the member's Yes
+// is one of two and leaves the vote open: the row then says "You voted yes"
+// with Take back my vote. Replies are from fake people. Nothing here is a
+// signal the code reads to decide anything, and a staging copy never merges
+// the changes. Idempotent by slug, request number, the changes' fixed ids
+// and the replies' text; strictly a no-op outside staging. Every table is
+// main's, so it reaches both copies of the shots.
+const STAGING_LONG_VOTE_SESSION_ID = 999_999_945;
+const STAGING_SHORT_VOTE_SESSION_ID = 999_999_946;
+const STAGING_LONG_VOTE_REPLIES = [
+  ['staging-demo-vote-reader-1', 'Staging demo: I tried the preview on my phone. The coloured circles read much better than the grey letter did.'],
+  ['staging-demo-vote-reader-2', 'Staging demo: could the colour come from the first tag on their recipes instead? Then it would mean something.'],
+  ['staging-demo-vote-reader-1', 'Staging demo: I like that idea, but plenty of members have no recipes yet. A fixed colour per member is simpler.'],
+  ['staging-demo-vote-reader-3', 'Staging demo: agreed with keeping it simple for now. We can always tie it to tags in a later change.'],
+  ['staging-demo-vote-reader-2', 'Staging demo: fair. One more thing: does the letter stay readable in dark mode? The yellow one looked faint to me.'],
+  ['staging-demo-vote-reader-3', 'Staging demo: it reads fine on mine in dark mode. The text colour flips with the circle.'],
+  ['staging-demo-vote-reader-1', 'Staging demo: checked the members page with forty people on it. Nothing jumps around while the pictures load.'],
+  ['staging-demo-vote-reader-2', 'Staging demo: and someone who later adds a real picture gets it instead of the letter, which is what I wanted.'],
+  ['staging-demo-vote-reader-3', 'Staging demo: the letter for names that start with an emoji is the emoji itself. A bit odd, but harmless.'],
+  ['staging-demo-vote-reader-1', 'Staging demo: we could take the first letter after the emoji. Not worth holding this one up for, though.'],
+  ['staging-demo-vote-reader-2', 'Staging demo: right, let us vote on this as it is and file the emoji case as its own request.'],
+  ['staging-demo-vote-reader-3', 'Staging demo: sounds good. I am happy with it.'],
+];
+
+async function seedStagingVoteRowThreads(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  const DERIVE_VERSION = 3;
+  const tx = await pool.connect();
+  try {
+    await tx.query('BEGIN');
+    const member = (await tx.query("SELECT id FROM users WHERE username = 'usernode-capture' LIMIT 1")).rows[0];
+    if (!member) { await tx.query('ROLLBACK'); return seedSkipped('no user usernode-capture'); }
+    const fake = async (username) => (await tx.query(
+      `INSERT INTO users (username, password, has_platform_access)
+       VALUES ($1, 'staging-demo-not-a-login', TRUE)
+       ON CONFLICT (username) DO UPDATE SET username = EXCLUDED.username
+       RETURNING id`, [username])).rows[0].id;
+    const author = await fake('staging-demo-vote-author');
+    const approver = await fake('staging-demo-vote-approver');
+    const readers = new Map();
+    for (const [name] of STAGING_LONG_VOTE_REPLIES) {
+      if (!readers.has(name)) readers.set(name, await fake(name));
+    }
+    // A repository address that is obviously fake: the single-request read
+    // finds the project by it (as seedStagingCloseVote's project does).
+    const repoUrl = 'https://github.com/staging-demo/staging-demo-vote-row';
+    await tx.query(
+      `INSERT INTO apps (name, slug, repo_url, status, created_by, view_visibility, collab_visibility,
+                         approver_policy, approvals_required)
+       SELECT 'Staging demo: a long vote', 'staging-demo-vote-row', $2, 'running', $1,
+              'public', 'members', 'invited', 2
+        WHERE NOT EXISTS (SELECT 1 FROM apps WHERE slug = 'staging-demo-vote-row')`,
+      [author, repoUrl]);
+    const app = (await tx.query(
+      "SELECT id, community_id FROM apps WHERE slug = 'staging-demo-vote-row'")).rows[0];
+    if (!app) { await tx.query('ROLLBACK'); return; }
+    // The member builds it with the others (a collaborator, which puts her
+    // in its community by trigger; the membership is written too, as
+    // seedStagingCloseVote's is) and is one of the two counted approvers, so
+    // her Yes counts and does not decide.
+    for (const who of [author, member.id, approver]) {
+      await tx.query(
+        `INSERT INTO app_collaborators (app_id, user_id, status, accepted_at)
+         VALUES ($1, $2, 'member', NOW()) ON CONFLICT (app_id, user_id) DO NOTHING`, [app.id, who]);
+      if (app.community_id) {
+        await tx.query(
+          `INSERT INTO community_members (community_id, user_id, source) VALUES ($1, $2, 'joined')
+           ON CONFLICT DO NOTHING`, [app.community_id, who]);
+      }
+    }
+    for (const who of [member.id, approver]) {
+      await tx.query(
+        `INSERT INTO app_approvers (app_id, user_id, status) VALUES ($1, $2, 'member')
+         ON CONFLICT (app_id, user_id) DO NOTHING`, [app.id, who]);
+    }
+    const threads = [
+      {
+        sessionId: STAGING_LONG_VOTE_SESSION_ID, number: 9181, prNumber: 9183,
+        title: 'Staging demo: a coloured letter for members without a picture',
+        body: [
+          'Staging demo: obviously fake.',
+          '',
+          'Members without a picture show a plain grey letter on the members page, in replies and on recipe cards. It is hard to tell people apart at a glance.',
+          '',
+          'Show their first letter in a coloured circle instead, a colour of its own for each member, and keep a real picture wherever there is one.',
+        ].join('\n'),
+        summary: 'Staging demo: members without a picture get their first letter in a coloured circle, one colour per member, everywhere their picture would be.',
+        replies: STAGING_LONG_VOTE_REPLIES,
+      },
+      {
+        sessionId: STAGING_SHORT_VOTE_SESSION_ID, number: 9182, prNumber: 9184,
+        title: 'Staging demo: sort the shopping list by aisle',
+        body: 'Staging demo: obviously fake. Sort the shopping list by aisle.',
+        summary: 'Staging demo: the shopping list is sorted by aisle.',
+        replies: [],
+      },
+    ];
+    for (const t of threads) {
+      await tx.query(
+        `INSERT INTO requests (app_id, number, title, body, created_by, created_at, updated_at)
+         SELECT $1, $2, $3, $4, $5, NOW() - INTERVAL '2 days', NOW() - INTERVAL '1 hour'
+          WHERE NOT EXISTS (SELECT 1 FROM requests WHERE app_id = $1 AND number = $2)`,
+        [app.id, t.number, t.title, t.body, member.id]);
+      // Its one change, up for a vote: checks passed, merges cleanly, no
+      // before & after shots, so nothing holds the vote.
+      await tx.query(
+        `INSERT INTO chat_sessions
+           (id, app_id, user_id, branch_name, session_title, pr_title, pr_number, status, linked_issues,
+            promoted_at, check_state, check_phase, mergeability, integration_merges_clean,
+            approval_epoch, pr_summary_md, created_at, last_activity_at, checks_checked_at)
+         VALUES ($1::int, $2::int, $3::int, $4::text, $5::text, $5::text, $6::int, 'promoted', ARRAY[$7::int]::int[],
+                 NOW() - INTERVAL '3 hours', 'passing', 'done', 'clean', TRUE,
+                 0, $8::text, NOW() - INTERVAL '1 day', NOW() - INTERVAL '3 hours', NOW() - INTERVAL '3 hours')
+         ON CONFLICT (id) DO NOTHING`,
+        [t.sessionId, app.id, author, `staging-fixture/vote-row-${t.number}`, t.title, t.prNumber, t.number, t.summary]);
+      // Where it stands, as the work-state sweep stores it: up for a vote.
+      const standing = { v: DERIVE_VERSION, change: { id: t.sessionId, number: t.prNumber, status: 'promoted', votes: { yes: 0, no: 0 } } };
+      await tx.query(
+        `INSERT INTO work_states (app_id, item_kind, item_ref, issue_number, session_id, stage, since, vote_open, whose_move, derive_version, standing)
+         VALUES ($1, 'change', $2, $3, $2, 'up_for_vote', NOW() - INTERVAL '3 hours', TRUE, 'group', $4, jsonb_build_object('v', $4::int))
+         ON CONFLICT (app_id, item_kind, item_ref) DO NOTHING`,
+        [app.id, t.sessionId, t.number, DERIVE_VERSION]);
+      await tx.query(
+        `INSERT INTO work_states (app_id, item_kind, item_ref, issue_number, session_id, stage, since,
+                                  vote_open, whose_move, requester_id, lead_change_id, derive_version, standing)
+         VALUES ($1::int, 'request', $2::int, $2::int, $3::int, 'up_for_vote', NOW() - INTERVAL '3 hours',
+                 TRUE, 'group', $4::int, $3::bigint, $5::int, $6::jsonb)
+         ON CONFLICT (app_id, item_kind, item_ref) DO NOTHING`,
+        [app.id, t.number, t.sessionId, member.id, DERIVE_VERSION, JSON.stringify(standing)]);
+      // The discussion, oldest first, an hour or so apart.
+      for (const [i, [name, content]] of t.replies.entries()) {
+        await tx.query(
+          `INSERT INTO chat_messages (app_id, user_id, content, thread_type, thread_ref, created_at)
+           SELECT $1, $2, $3, 'issue', $4, NOW() - make_interval(mins => $5::int)
+            WHERE NOT EXISTS (SELECT 1 FROM chat_messages WHERE app_id = $1 AND thread_ref = $4 AND content = $3)`,
+          [app.id, readers.get(name), content, t.number, (t.replies.length - i) * 70]);
+      }
+    }
+    await tx.query('COMMIT');
+  } catch (err) {
+    await tx.query('ROLLBACK');
+    log.warn('db', 'Staging vote row threads seed failed', { message: err.message });
+  } finally { tx.release(); }
 }
 
 // 10 Dec 2026 (it's live, as one card): a private thread of the shots'
@@ -22308,6 +22463,8 @@ module.exports = {
   seedStagingThreadChanges,
   seedStagingThreadAtVote,
   seedStagingThreadAtVoteShots,
+  // 11 Dec 2026: its own suite runs it (tests/vote-row-seed-postgres.test.js).
+  seedStagingVoteRowThreads,
   seedStagingThreadLive,
   seedStagingPlanOnThreadProject,
   migrateAppDbsToPerRole,
