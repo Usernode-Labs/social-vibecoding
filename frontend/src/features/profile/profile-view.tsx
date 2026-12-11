@@ -49,6 +49,7 @@ import { AccountPanel, AdminConsoleLink, RewardsPanel, SettingsPanel, WorkPanel 
 import { AppSlotsSheet } from './app-slots-sheet';
 import { FeedbackSheet } from './feedback-sheet';
 import { FriendsSheet } from './friends-sheet';
+import { bannerKey, DEFAULT_PROFILE_BANNER } from './banners';
 import { ProfileEditSheet } from './profile-edit-sheet';
 import { PublicProfileCard } from './public-profile-card';
 import { WeekShareSheet } from './week-share-sheet';
@@ -106,6 +107,9 @@ function IdentityCard({ identity, user }: { identity: any; user?: any }): ReactN
     <div
       id="profile-identity-card"
       className={`${PLANE_CARD} p-4 mb-3`}
+      // #7367: the band you picked, which app.css draws behind the page's
+      // head in the sky's place. Absent for the sky itself.
+      data-profile-banner={bannerKey(user?.banner) === DEFAULT_PROFILE_BANNER ? undefined : bannerKey(user?.banner)}
     >
       {/*
           QA 2026-09-24 Q30e: on a phone "Edit profile" took the right half of

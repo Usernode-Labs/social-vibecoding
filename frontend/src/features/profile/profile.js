@@ -1195,7 +1195,7 @@ const Profile = {
   // which keep the sheet open with the user's other edits intact) or
   // `{ error }`. The sheet component owns the disabled state and the messages;
   // this owns the order and the truth-refresh.
-  async _save({ displayName, bio, detailsOnly = false }) {
+  async _save({ displayName, bio, banner, detailsOnly = false }) {
     try {
       if (!detailsOnly && Profile._pendingAvatar === 'remove') {
         const res = await fetch('/api/me/avatar', {
@@ -1220,7 +1220,9 @@ const Profile = {
         method: 'PATCH',
         credentials: 'same-origin',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ displayName, bio }),
+        // #7367: `banner` is sent only by the sheet that picks one; left
+        // undefined by the other callers, JSON drops the key.
+        body: JSON.stringify({ displayName, bio, banner }),
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
