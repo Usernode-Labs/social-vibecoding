@@ -1091,9 +1091,9 @@
       "expectText": "Change #900143"
     },
     {
-      "name": "#4455: Vote is the status card’s Approve, which opens the vote picker on Yes (the one place to vote, 10 Dec 2026); Re-run checks is the blocked Checks step’s accent pill, in Details (B10b)",
+      "name": "#4455: Vote is the status card’s Approve, which opens the vote picker on Yes (the one place to vote, 10 Dec 2026), and the description card holds the place where that vote is repeated while the card is out of view at the thread’s top (11 Dec 2026); Re-run checks is the blocked Checks step’s accent pill, in Details (B10b)",
       "path": "/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000043",
-      "expectSelector": "body:has(#gc-thread-status .dev-status-acts > [data-status-act=\"approve\"] > button[data-vote-face=\"yes\"]) .dev-details-card .dev-topic-steps [data-req-gate=\"checks\"][data-req-state=\"blocked\"] .dev-ledger-ops > .gc-vote-btn-accent[data-act=\"castRecheck\"]",
+      "expectSelector": "body:has(#gc-thread-status .dev-status-acts > [data-status-act=\"approve\"] > button[data-vote-face=\"yes\"]):has([data-change-root] > .min-w-0 > [data-status-vote-slot]) .dev-details-card .dev-topic-steps [data-req-gate=\"checks\"][data-req-state=\"blocked\"] .dev-ledger-ops > .gc-vote-btn-accent[data-act=\"castRecheck\"]",
       "expectText": "Re-run checks"
     },
     {

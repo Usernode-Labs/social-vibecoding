@@ -4,9 +4,9 @@
 // seed the before & after shots open a long and a short request thread from
 // (src/db/migrate.js seedStagingVoteRowThreads). Against the full schema: a
 // fake project of its own whose two approvers are the shots' member fixture
-// and a fake person, two requests filed by the member, each with one change
-// up for a vote, and a dozen replies from fake people in the long one's
-// thread. A second boot adds nothing; outside staging it writes nothing;
+// and a fake person, three requests filed by the member, each with one change
+// up for a vote, and a dozen replies from fake people in each long one's
+// thread (one to look at, one for the shots to vote on). A second boot adds nothing; outside staging it writes nothing;
 // the stored rows stay up for a vote when derived again from their facts;
 // and the member's one Yes does not decide the vote, so the voted state can
 // be shown with the vote still open.
@@ -68,34 +68,40 @@ test('the vote row threads seed, against the full schema', { timeout: 120000 }, 
 
   const { rows: requests } = await pool.query(
     'SELECT number, title, created_by, thread_id FROM requests WHERE app_id = $1 ORDER BY number', [app.id]);
-  assert.deepEqual(requests.map((r) => r.number), [9181, 9182], 'two requests, and a second boot adds nothing');
+  assert.deepEqual(requests.map((r) => r.number), [9181, 9182, 9187], 'three requests, and a second boot adds nothing');
   assert.ok(requests.every((r) => r.title.startsWith('Staging demo:') && Number(r.created_by) === Number(member.id)));
   const { rows: changes } = await pool.query(
     'SELECT id, pr_number, status, check_state, linked_issues, thread_id FROM chat_sessions WHERE app_id = $1 ORDER BY id', [app.id]);
   assert.deepEqual(changes.map((c) => [Number(c.id), c.pr_number, c.status, c.check_state, c.linked_issues]), [
+    [999999944, 9188, 'promoted', 'passing', [9187]],
     [999999945, 9183, 'promoted', 'passing', [9181]],
     [999999946, 9184, 'promoted', 'passing', [9182]],
   ]);
-  assert.deepEqual(changes.map((c) => Number(c.thread_id)), requests.map((r) => Number(r.thread_id)), 'each change is in its request\'s thread');
+  const threadOf = new Map(requests.map((r) => [r.number, Number(r.thread_id)]));
+  assert.deepEqual(changes.map((c) => Number(c.thread_id)), changes.map((c) => threadOf.get(c.linked_issues[0])), 'each change is in its request\'s thread');
 
   const { rows: replies } = await pool.query(
     `SELECT m.thread_ref, m.thread_id, m.content, u.username FROM chat_messages m JOIN users u ON u.id = m.user_id
       WHERE m.app_id = $1 ORDER BY m.created_at, m.id`, [app.id]);
-  assert.equal(replies.length, 12, 'the long thread\'s replies, once');
-  assert.ok(replies.every((m) => m.thread_ref === 9181 && Number(m.thread_id) === Number(requests[0].thread_id)), 'all in the long thread');
+  assert.equal(replies.length, 24, 'the long threads\' replies, once');
+  for (const number of [9181, 9187]) {
+    const own = replies.filter((m) => m.thread_ref === number);
+    assert.equal(own.length, 12, `#${number}'s dozen`);
+    assert.ok(own.every((m) => Number(m.thread_id) === threadOf.get(number)), `all in #${number}'s thread`);
+  }
   assert.ok(replies.every((m) => m.content.startsWith('Staging demo:') && m.username.startsWith('staging-demo-')), 'fake people, obviously fake words');
 
   // Derived again from their facts, both still stand up for a vote.
   const workState = require('../src/services/work-state');
   await workState.touched(pool, [
-    { appId: Number(app.id), issueNumber: 9181 }, { appId: Number(app.id), issueNumber: 9182 },
-    { sessionId: 999999945 }, { sessionId: 999999946 },
+    { appId: Number(app.id), issueNumber: 9181 }, { appId: Number(app.id), issueNumber: 9182 }, { appId: Number(app.id), issueNumber: 9187 },
+    { sessionId: 999999944 }, { sessionId: 999999945 }, { sessionId: 999999946 },
   ]);
   const { rows: stages } = await pool.query(
     `SELECT item_kind, item_ref, stage FROM work_states WHERE app_id = $1 ORDER BY item_kind, item_ref`, [app.id]);
   assert.deepEqual(stages.map((r) => [r.item_kind, Number(r.item_ref), r.stage]), [
-    ['change', 999999945, 'up_for_vote'], ['change', 999999946, 'up_for_vote'],
-    ['request', 9181, 'up_for_vote'], ['request', 9182, 'up_for_vote'],
+    ['change', 999999944, 'up_for_vote'], ['change', 999999945, 'up_for_vote'], ['change', 999999946, 'up_for_vote'],
+    ['request', 9181, 'up_for_vote'], ['request', 9182, 'up_for_vote'], ['request', 9187, 'up_for_vote'],
   ]);
 
   // The member's one Yes is one of the two the project needs.

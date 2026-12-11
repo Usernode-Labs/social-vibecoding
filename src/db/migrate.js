@@ -6540,21 +6540,24 @@ async function seedStagingThreadAtVoteShots(pool) {
   }
 }
 
-// 11 Dec 2026 (the vote at the foot of the description card): a long thread
-// and a short one, each a request with one change up for a vote, on an
-// obviously fake project of their own. On the long one the status card over
+// 11 Dec 2026 (the vote at the foot of the description card): two long
+// threads and a short one, each a request with one change up for a vote, on
+// an obviously fake project of their own. On a long one the status card over
 // the reply box is far below the first screen, so the description card ends
 // on the vote's row; on the short one the card is on screen at the top, so it
-// does not. The project counts two yes votes from its approvers (the shots'
-// member fixture, usernode-capture, and a fake approver), so the member's Yes
-// is one of two and leaves the vote open: the row then says "You voted yes"
-// with Take back my vote. Replies are from fake people. Nothing here is a
+// does not. The second long thread is the one the shots vote on, so the first
+// still shows the vote before anyone cast one. The project counts two yes
+// votes from its approvers (the shots' member fixture, usernode-capture, and
+// a fake approver), so the member's Yes is one of two and leaves the vote
+// open: the row then says "You voted yes" with Take back my vote. Replies
+// are from fake people. Nothing here is a
 // signal the code reads to decide anything, and a staging copy never merges
 // the changes. Idempotent by slug, request number, the changes' fixed ids
 // and the replies' text; strictly a no-op outside staging. Every table is
 // main's, so it reaches both copies of the shots.
 const STAGING_LONG_VOTE_SESSION_ID = 999_999_945;
 const STAGING_SHORT_VOTE_SESSION_ID = 999_999_946;
+const STAGING_VOTED_SESSION_ID = 999_999_944;
 const STAGING_LONG_VOTE_REPLIES = [
   ['staging-demo-vote-reader-1', 'Staging demo: I tried the preview on my phone. The coloured circles read much better than the grey letter did.'],
   ['staging-demo-vote-reader-2', 'Staging demo: could the colour come from the first tag on their recipes instead? Then it would mean something.'],
@@ -6569,6 +6572,20 @@ const STAGING_LONG_VOTE_REPLIES = [
   ['staging-demo-vote-reader-2', 'Staging demo: right, let us vote on this as it is and file the emoji case as its own request.'],
   ['staging-demo-vote-reader-3', 'Staging demo: sounds good. I am happy with it.'],
 ];
+const STAGING_VOTED_REPLIES = [
+  'I printed the preview\'s list and it fits on one page, even with thirty items.',
+  'Could the ticked items print greyed out rather than vanish? I like to see what I already have.',
+  'Greyed out works for me. It also keeps the order the same as on the screen.',
+  'The aisles print as headings, which makes it quicker in the shop.',
+  'Small thing: the date at the top uses the long month name. Fine by me.',
+  'Checked it on a narrow receipt printer too. The headings wrap but stay readable.',
+  'Does it print the quantities? I only see the names on mine.',
+  'It does, right beside each name, once a quantity was typed in.',
+  'Ah, mine had none typed in. All good then.',
+  'One more: the share button still sends the plain text version. That is a separate thing.',
+  'Agreed, separate. This one is ready as far as I can tell.',
+  'Same here. Let us vote.',
+].map((words, i) => [`staging-demo-vote-reader-${(i % 3) + 1}`, `Staging demo: ${words}`]);
 
 async function seedStagingVoteRowThreads(pool) {
   if (process.env.USERNODE_ENV !== 'staging') return;
@@ -6641,6 +6658,19 @@ async function seedStagingVoteRowThreads(pool) {
         body: 'Staging demo: obviously fake. Sort the shopping list by aisle.',
         summary: 'Staging demo: the shopping list is sorted by aisle.',
         replies: [],
+      },
+      {
+        sessionId: STAGING_VOTED_SESSION_ID, number: 9187, prNumber: 9188,
+        title: 'Staging demo: a printable shopping list',
+        body: [
+          'Staging demo: obviously fake.',
+          '',
+          'Add a Print button to the shopping list that prints it on one page, grouped by aisle, with the quantities beside each item.',
+          '',
+          'Ticked items should still print, greyed out, so the list keeps its order.',
+        ].join('\n'),
+        summary: 'Staging demo: the shopping list has a Print button that prints it on one page, by aisle, with ticked items greyed out.',
+        replies: STAGING_VOTED_REPLIES,
       },
     ];
     for (const t of threads) {
