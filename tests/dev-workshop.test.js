@@ -4865,3 +4865,16 @@ test('T2.5: a change row whose stored row is not up for a vote draws that row\'s
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'frontend/src/features/dev-board/workshop/work-row.tsx'), 'utf8');
   assert.match(src, /<Votes card=\{card\} pill=\{b\.pill \|\| null\} \/>/);
 });
+
+// 11 Dec 2026: the List has no Filters button, so AppView publishes only the
+// search and Yours there. The Workshop tells it which view is showing, after
+// the first render so hydration is unchanged, and restores Board matching
+// when the page goes.
+test('the Workshop reports its List view to AppView and restores Board matching on leave', () => {
+  const workshop = fs.readFileSync(
+    path.join(__dirname, '..', 'frontend', 'src', 'features', 'dev-board', 'workshop', 'workshop.tsx'),
+    'utf8',
+  );
+  assert.match(workshop, /const listView = tab === 'all' && group === 'stage' && boardPrefs\.view === 'list';/);
+  assert.match(workshop, /useLayoutEffect\(\(\) => \{\s+callAppView\('_setKanbanListView', listView\);\s+return \(\) => callAppView\('_setKanbanListView', false\);\s+\}, \[listView\]\);/);
+});

@@ -1054,3 +1054,12 @@ test('the chat beside the Workshop\'s list is centred on it (9 Dec 2026; the fou
   assert.match(css, /> \.messages-ws-ask::after \{\n  content: ""; flex: none; height: var\(--ws-band-bottom, 0px\);\n\}/, 'the space below is a spacer: .platform-safe-scroll holds the bottom padding');
 });
 
+
+// 11 Dec 2026: the Workshop's List has no Filters button, so the Board's
+// filters are not applied or published there. The List never counts a hidden
+// filter, even if a late Board publish arrives.
+test('the List never counts a Board filter it cannot show', () => {
+  const list = read(LIST);
+  assert.match(list, /const filtering = !!filters\.q \|\| \(!filters\.listView && filters\.count > 0\);/);
+  assert.match(list, /useListPrivateRequests\(slug, filters\.q \|\| '', filters\.listView \? false : filters\.count > 0\)/);
+});
