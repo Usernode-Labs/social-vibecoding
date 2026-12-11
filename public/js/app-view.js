@@ -27795,23 +27795,41 @@ const AppView = {
   //                close-up. The radios hold it, checked on Whole screen so a
   //                viewer opens fitted; the caller lays the sides out.
   // `key` makes the ids unique on the page, so a spec and a card can share one.
+  // The sizes the catalog names, as the React viewer has them
+  // (review-flow/shots-viewer.tsx); `mobile` is another name for a phone.
   SHOTS_SIZE_NAME_IDS: {
     desktop: 'changes:shots.size.desktop',
+    'desktop-large': 'changes:shots.size.desktopLarge',
+    'desktop-medium': 'changes:shots.size.desktopMedium',
+    'desktop-small': 'changes:shots.size.desktopSmall',
+    laptop: 'changes:shots.size.laptop',
+    tablet: 'changes:shots.size.tablet',
     phone: 'changes:shots.size.phone',
+    mobile: 'changes:shots.size.phone',
     screen: 'changes:shots.size.screen',
   },
 
   SHOTS_SCREEN_PICK_IDS: {
     desktop: 'changes:shots.viewer.pickDesktop',
     phone: 'changes:shots.viewer.pickPhone',
+    mobile: 'changes:shots.viewer.pickPhone',
   },
 
-  _shotsSizeName(size) {
+  _shotsSizeName(size, width) {
     const value = String(size || 'screen');
-    const id = Object.prototype.hasOwnProperty.call(AppView.SHOTS_SIZE_NAME_IDS, value) ? AppView.SHOTS_SIZE_NAME_IDS[value] : '';
+    const ids = AppView.SHOTS_SIZE_NAME_IDS;
+    const id = Object.prototype.hasOwnProperty.call(ids, value) ? ids[value] : '';
     if (id) return PlatformI18n.t(id);
-    // A size this build has no name for is shown as the server named it.
-    return value.charAt(0).toUpperCase() + value.slice(1);
+    // A size the catalog does not name is called by its width when it is
+    // known, else by the size its name reads as; never by the raw name.
+    const px = Number(width);
+    if (Number.isFinite(px) && px > 0) return PlatformI18n.t('changes:shots.size.width', { width: Math.round(px) });
+    const lower = value.toLowerCase();
+    const family = /phone|mobile/.test(lower) ? 'phone'
+      : /tablet|ipad/.test(lower) ? 'tablet'
+        : /laptop/.test(lower) ? 'laptop'
+          : /desktop|wide/.test(lower) ? 'desktop' : 'screen';
+    return PlatformI18n.t(ids[family]);
   },
 
   _shotsViewerHtml({ key, screens, sideBySide = false, autoSide = false, zoom = false, className = '' } = {}) {
@@ -27883,7 +27901,7 @@ const AppView = {
     const screenPicks = list.length > 1
       ? `<span class="shots-picks">${list.map((screen, index) => `<input type="radio" class="shots-screen-pick" name="shots-${key}-screen-pick" id="${pickId(index)}" aria-label="${attr(Object.prototype.hasOwnProperty.call(AppView.SHOTS_SCREEN_PICK_IDS, String(screen.viewport))
           ? PlatformI18n.t(AppView.SHOTS_SCREEN_PICK_IDS[String(screen.viewport)], { index: index + 1, total: list.length })
-          : PlatformI18n.t('changes:shots.viewer.pickOther', { index: index + 1, total: list.length, size: screen.viewport }))}"${index === 0 ? ' checked' : ''}>`).join('')}</span>`
+          : PlatformI18n.t('changes:shots.viewer.pickOther', { index: index + 1, total: list.length, size: sizeName(screen.viewport) }))}"${index === 0 ? ' checked' : ''}>`).join('')}</span>`
       : '';
     return `<div class="shots-viewer${className ? ` ${attr(className)}` : ''}" id="${viewerId}" popover="auto">${sidePicks}${zoomPicks}${screenPicks}<div class="shots-views${list.length === 1 ? ' shots-views-one' : ''}">${views.join('')}</div></div>`;
   },
