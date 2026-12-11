@@ -638,7 +638,7 @@ test('a shots tool\'s own call reaches the browser in turn, and its answer goes 
 // they are taken, the after browser holds the agent's next call that could
 // change the page; the tools' own calls, and calls that leave the page as it
 // stands, go on.
-test('a held browser waits with the agent\'s page-changing calls, sends the tools\' own first, and lets go', async () => {
+test('a held browser waits with the agent\'s page-changing calls, sends the tools\' own first, and lets go', async (t) => {
   const h = parkerHarness();
   assert.equal(h.parker.hold(10_000), 10_000);
   h.parker.input.write(call(1, 'browser_navigate', { url: 'http://head.internal/next' })
@@ -656,8 +656,12 @@ test('a held browser waits with the agent\'s page-changing calls, sends the tool
   assert.deepEqual(h.names(), ['browser_take_screenshot', 'browser_navigate', 'browser_snapshot'], 'released, in order');
   h.parker.close();
 
-  // A call that leaves the page as it stands is not held; a hold lets go on its own.
-  const free = parkerHarness();
+  // A call that leaves the page as it stands is not held; a hold lets go on its
+  // own. The hold's expiry is advanced by hand: a busy runner must not let 20ms
+  // of real time run out before the waiting click has been looked at.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let clock = 0;
+  const free = parkerHarness({ now: () => clock });
   free.parker.hold(10_000);
   free.parker.input.write(call(3, 'browser_snapshot'));
   await free.tick();
@@ -666,7 +670,12 @@ test('a held browser waits with the agent\'s page-changing calls, sends the tool
   free.parker.input.write(call(4, 'browser_click', { element: 'Next', ref: 'e2' }));
   await free.tick();
   assert.deepEqual(free.names(), ['browser_snapshot']);
-  await new Promise((resolve) => setTimeout(resolve, 40));
+  clock = 19;
+  t.mock.timers.tick(19);
+  await free.tick();
+  assert.deepEqual(free.names(), ['browser_snapshot'], 'the click waits until the hold runs out');
+  clock = 20;
+  t.mock.timers.tick(1);
   await free.tick();
   assert.deepEqual(free.names(), ['browser_snapshot', 'browser_click']);
   assert.equal(free.parker.hold(10 * 60_000), 45_000, 'never longer than the cap');
