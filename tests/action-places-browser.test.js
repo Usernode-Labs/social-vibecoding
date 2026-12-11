@@ -121,10 +121,12 @@ function bundle() {
       ].filter(Boolean);
       // The yellow itself, on any button of the page.
       const filled = [...document.querySelectorAll('button, a')].filter((b) => b.classList.contains('dev-request-primary') || (b.classList.contains('dev-status-head-act') && !b.classList.contains('dev-status-head-act-quiet'))).length;
-      return { drawn: [head, desc, card].filter(Boolean).length, yellow, filled };
+      return { drawn: [head, desc, card].filter(Boolean).length, yellow, filled, status: !!document.querySelector('#gc-thread-head [data-status-vote-status]') };
     };
     (window as any).votes = () => (window as any).copies('approve');
-    (window as any).renderThread = ({ replies, voted = false, words = 120, mode = 'vote' }: { replies: number; voted?: boolean; words?: number; mode?: 'vote' | 'build' | 'choose' }) => {
+    (window as any).renderThread = ({ replies, voted = false, words = 120, mode = 'vote', fresh = false }: { replies: number; voted?: boolean; words?: number; mode?: 'vote' | 'build' | 'choose'; fresh?: boolean }) => {
+      // A fresh page: what opening another thread does.
+      if (fresh) flushSync(() => { root.render(<></>); });
       const messages = document.getElementById('gc-thread-messages')!;
       messages.innerHTML = Array.from({ length: replies }, (_, i) => '<div style="height:90px;margin:0">Sample reply ' + (i + 1) + '</div>').join('');
       flushSync(() => { root.render(<Thread voted={voted} words={words} mode={mode} />); });
@@ -233,6 +235,25 @@ test('one yellow Vote on a thread page: the description card\'s, else the status
     const first = await page.evaluate(() => window.renderThread({ replies: 14, voted: false }));
     one(first, 'first commit');
     assert.deepEqual(first.yellow, ['description'], `${at}: at the top of the thread the description card's Vote is on screen`);
+    // 11 Dec 2026, later: the status card is not on screen with the
+    // description card, so where it stands is in the description card from
+    // the first paint, and a scroll does not change it.
+    assert.equal(first.status, true, `${at}: a long thread: where it stands, in the description card, from the first commit`);
+    await frames();
+    const statusFlips = await page.evaluate(async () => {
+      const s0 = document.getElementById('gc-thread-scroll');
+      let changed = 0;
+      const watch = new MutationObserver((list) => { for (const m of list) if ([...m.addedNodes, ...m.removedNodes].some((n) => n.nodeType === 1 && (n.matches('[data-status-vote-status]') || n.querySelector?.('[data-status-vote-status]')))) changed += 1; });
+      watch.observe(document.getElementById('gc-thread-head'), { childList: true, subtree: true });
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      for (const top of [300, s0.scrollHeight, 0]) { s0.scrollTop = top; await frame(); await frame(); }
+      watch.disconnect();
+      return changed;
+    });
+    assert.equal(statusFlips, 0, `${at}: a scroll never draws or takes away where it stands`);
+    const short = await page.evaluate(() => window.renderThread({ replies: 0, words: 20, fresh: true }));
+    assert.equal(short.status, false, `${at}: a short thread, both cards on screen: no second status, from the first commit`);
+    one(await page.evaluate(() => window.renderThread({ replies: 14, voted: false, fresh: true })), 'back to the long thread');
     await frames();
 
     // The top: the description card's Vote shows whole.
@@ -406,7 +427,7 @@ test('one yellow Vote on a thread page: the description card\'s, else the status
     // After voting: no Vote anywhere; the head says how they voted; both
     // cards offer Take back my vote and Try it, with the count.
     const after = await page.evaluate(() => window.renderThread({ replies: 14, voted: true }));
-    assert.deepEqual(after, { drawn: 0, yellow: [], filled: 0 }, `${at}: no Vote anywhere once voted`);
+    assert.deepEqual(after, { drawn: 0, yellow: [], filled: 0, status: true }, `${at}: no Vote anywhere once voted`);
     const voted = await page.evaluate(() => ({
       head: document.querySelector('[data-head-voted]')?.textContent || '',
       check: !!document.querySelector('[data-head-voted] svg'),
@@ -423,7 +444,7 @@ test('one yellow Vote on a thread page: the description card\'s, else the status
     assert.equal(voted.yellow, 0, `${at}: nothing yellow`);
     for (const top of [0, 600, 1e6]) {
       await scrollTo(top);
-      assert.deepEqual(await votes(), { drawn: 0, yellow: [], filled: 0 }, `${at}: no Vote at ${top}`);
+      assert.deepEqual(await votes(), { drawn: 0, yellow: [], filled: 0, status: true }, `${at}: no Vote at ${top}`);
     }
 
     assert.deepEqual(errors, [], `${at}: no errors`);

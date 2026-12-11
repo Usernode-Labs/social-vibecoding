@@ -6806,6 +6806,12 @@ async function seedStagingVoteRowThreads(pool) {
         body: 'Staging demo: obviously fake. Sort the shopping list by aisle.',
         summary: 'Staging demo: the shopping list is sorted by aisle.',
         replies: [],
+        // 11 Dec 2026: one short stored comment, so the page draws its own
+        // thread rather than the staging stand-in replies an empty request
+        // gets (routes/issues.js stagingMockIssueComments): a thread short
+        // enough that the description card and the status card are on
+        // screen together, for the before & after shots.
+        comment: 'Staging demo: sorted by aisle works for me.',
       },
       {
         sessionId: STAGING_VOTED_SESSION_ID, number: 9187, prNumber: 9188,
@@ -6853,6 +6859,13 @@ async function seedStagingVoteRowThreads(pool) {
                  TRUE, 'group', $4::int, $3::bigint, $5::int, $6::jsonb)
          ON CONFLICT (app_id, item_kind, item_ref) DO NOTHING`,
         [app.id, t.number, t.sessionId, member.id, DERIVE_VERSION, JSON.stringify(standing)]);
+      if (t.comment) {
+        await tx.query(
+          `INSERT INTO request_comments (app_id, number, author_login, user_id, body, created_at)
+           SELECT $1, $2, 'staging-demo-vote-reader-1', $3, $4, NOW() - INTERVAL '2 hours'
+            WHERE NOT EXISTS (SELECT 1 FROM request_comments WHERE app_id = $1 AND number = $2 AND body = $4)`,
+          [app.id, t.number, readers.get('staging-demo-vote-reader-1'), t.comment]);
+      }
       // The discussion, oldest first, an hour or so apart.
       for (const [i, [name, content]] of t.replies.entries()) {
         await tx.query(
