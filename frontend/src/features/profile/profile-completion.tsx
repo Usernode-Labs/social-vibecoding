@@ -9,8 +9,8 @@
  * left the view is null and no card is drawn: a finished profile is a
  * settled state, which gets no fill.
  *
- * It is drawn in two places and shown in one. On a phone it comes straight
- * after who you are; from lg the page is a grid whose first column's wrapper
+ * It is drawn in two places and shown in one. On a phone it comes after
+ * who you are and your figures; from lg the page is a grid whose first column's wrapper
  * steps aside (app.css, "PROFILE", `display: contents`), so there it heads
  * the Account column instead. Each place has its own id, and the other is
  * `display: none`, out of the grid and out of a screen reader's way.

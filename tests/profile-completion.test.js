@@ -94,3 +94,16 @@ test('the own profile carries it; a visitor\'s page never does', () => {
   });
   assert.ok(!renderToHtml(createElement(mod.ProfileRoot, {})).includes('profile-completion'));
 });
+
+test('on the page the stat cards still follow the identity card directly', () => {
+  // dapp.json selects `#profile-identity-card + #profile-stats`: nothing may
+  // be drawn between the two, so the phone's card comes after the stats.
+  const fs = require('node:fs');
+  const src = fs.readFileSync(VIEW, 'utf8');
+  const stats = src.indexOf('<StatCards stats={view.stats} />');
+  const phone = src.indexOf('place="phone"');
+  const identityEnd = src.indexOf('user={state.user}\n          />');
+  assert.ok(identityEnd > 0 && stats > identityEnd && phone > stats);
+  assert.match(src.slice(identityEnd, stats), /^user=\{state\.user\}\s*\/>\s*$/);
+  assert.ok(fs.readFileSync('dapp.json', 'utf8').includes('#profile-identity-card:has(#profile-edit-btn) + #profile-stats'));
+});

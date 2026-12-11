@@ -564,8 +564,10 @@ export function ProfileRoot(): ReactNode {
             identity={view.identity}
             user={state.user}
           />
-          <ProfileCompletion completion={view.completion ?? null} place="phone" />
           <StatCards stats={view.stats} />
+          {/* After the stat cards, never between them and the identity
+              card: a declared check selects the two as adjacent siblings. */}
+          <ProfileCompletion completion={view.completion ?? null} place="phone" />
           <ActivityCard activity={view.activity} />
         </div>
         <div id="profile-main" className="lg:col-start-2 lg:row-start-1 lg:row-span-2">
