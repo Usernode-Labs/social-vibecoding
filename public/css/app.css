@@ -6045,6 +6045,13 @@ body:has(:is(#home-screen, #app-view, #leaderboard-screen, #profile-screen, #set
   border: 1px solid var(--border-light);
   color: var(--text-secondary);
 }
+/* The tile owns the corner, and the stored picture inherits it (#7657): an
+   uploaded logo fills the tile as a rounded square instead of showing as a
+   round badge on a white face. Every tile keeps its own radius (Tailwind at
+   the call site, or a later per-surface rule such as `.platform-rail-tile >
+   img`), so this only supplies the default the picture had been missing. The
+   platform's own mark already had this rule on its own selector. */
+.app-icon-tile > img { border-radius: inherit; }
 /* THE PER-APP IDENTITY TINT IS GONE. The reskin hashed each app's slug into
    one of six pastels and painted the tile with it (`--tile-lime` and friends,
    `.app-icon-tile[data-tint="…"]`). A launcher of six unrelated pastels reads
