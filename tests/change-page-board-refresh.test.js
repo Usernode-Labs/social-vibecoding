@@ -98,6 +98,8 @@ function harness({
     '_tellChangePage(detail) {',
     '_refreshOpenChangeFromBoard() {',
     'refreshOpenChangeForRelease(slug) {',
+    // The open thread's project (one thread host, stages 1 and 2).
+    '_topicApp() {',
     'refreshHubLive({ whole = false } = {}) {',
     'refreshDevData(kind, live = null) {',
   ]) {
