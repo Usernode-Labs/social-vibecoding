@@ -83,8 +83,30 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   `GET /api/ai/where` which thread, and rewrites the address in place to
   the person's "Earlier chat" (their old Main Chat messages, one private
   thread), the thread a message is in, or a new chat. A request, a change
-  or a decision opens in the column through the side panel, or on its own
-  page, never in the drawer. What the column shows is one state
+  or a decision opens in the column through the side panel, beside the list
+  where there is room and over it where there is not, a phone included
+  (`ai/index.tsx` `pageOver`), never in the drawer, at its own address there
+  (`#workshop/request|change|proposal|shared|decision/<slug>/<n>`). **Two
+  views of threads, one list (11 Dec 2026):** this page (yours, across every
+  project) and a project's own Workshop. Picking one project in this page's
+  picker goes to that project's Workshop on Yours only, and
+  `#workshop?project=<slug>` is rewritten there (`App._projectWorkshopFor`);
+  more than one project still narrows in place. **An item has no page of
+  its own:** its address (`app/<slug>/dev/issues/<n>`,
+  `dev/changes/<N>[/<id>]`, `dev/proposals/<id>`, `dev/shared/<id>`,
+  `dev/governance/<id>`, a bell row, an email) opens its project's Workshop
+  with the item in the panel beside that project's list, over the list where
+  there is no room (`workshop.tsx` ITEM OVER THE LIST), × or Back giving the
+  list back: the router leaves the row for the Workshop
+  (`App._leaveTopicForWorkshop`, `AppView._leaveRowForWorkshop`, the reload
+  path) and the panel writes the item's address back in place. Every door
+  that asked the dev tab for the item (`AppView.openTopic`, a card, a chip)
+  goes to that address (`App._openTopicInProject`). In either view a thread
+  in a panel is one column, the panel's width up to 880px, centred
+  (`app.css`, ONE COLUMN, CENTRED). Only the side panel's
+  own document (`?panel=1`) still draws the item's page by itself: it is the
+  page this page's column frames, and the declared checks of that page load
+  it. What the column shows is one state
   (`features/ai/column.ts`: a private thread, a new chat, or a page), which
   the lit row and the address (`#workshop/request/<slug>/<n>` and the
   like) read; every row opens its own place, a ▷ plan row its request's

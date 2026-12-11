@@ -597,15 +597,15 @@
   },
   "sidePanel.where.request": {
     "text": "<0>{{project}}</0> · <1>Request #{{number}}</1>",
-    "description": "Beside the AI tab's page: the line under the title of a request opened in the column. {{project}} is the project's name, a link to its page (tag 0); {{number}} is the request's number. Tag 1 is the request's own page: pressing it opens that page full width."
+    "description": "Beside the AI tab's page: the line under the title of a request opened in the column. {{project}} is the project's name, a link to its page (tag 0); {{number}} is the request's number. Tag 1 is the request's number, shown as plain text."
   },
   "sidePanel.where.change": {
     "text": "<0>{{project}}</0> · <1>Change #{{number}}</1>",
-    "description": "Beside the AI tab's page: the line under the title of a change (a proposal) opened in the column. {{project}} is the project's name, a link to its page (tag 0); {{number}} is the change's number. Tag 1 is the change's own page: pressing it opens that page full width."
+    "description": "Beside the AI tab's page: the line under the title of a change (a proposal) opened in the column. {{project}} is the project's name, a link to its page (tag 0); {{number}} is the change's number. Tag 1 is the change's number, shown as plain text."
   },
   "sidePanel.where.decision": {
     "text": "<0>{{project}}</0> · <1>Decision</1>",
-    "description": "Beside the AI tab's page: the line under the title of a group decision (a vote on a new name, a card picture, …) opened in the column. {{project}} is the project's name, a link to its page (tag 0). Tag 1 is the decision's own page: pressing it opens that page full width."
+    "description": "Beside the AI tab's page: the line under the title of a group decision (a vote on a new name, a card picture, …) opened in the column. {{project}} is the project's name, a link to its page (tag 0). Tag 1 is the word Decision, shown as plain text."
   },
   "sidePanel.where.project": {
     "text": "<0>{{project}}</0>",
@@ -617,7 +617,7 @@
   },
   "sidePanel.menu.copyLink": {
     "text": "Copy link",
-    "description": "The first row of the ⋯ menu in the heading beside the AI tab's page: copies a link to the request's, change's or decision's own page, which can be shared with anyone who can see the project."
+    "description": "The first row of the ⋯ menu in the heading beside the AI tab's page: copies a link to the request, change or decision, which opens it in its project's Workshop beside the project's list and can be shared with anyone who can see the project."
   },
   "sidePanel.menu.openInWorkshop": {
     "text": "Open in workshop",

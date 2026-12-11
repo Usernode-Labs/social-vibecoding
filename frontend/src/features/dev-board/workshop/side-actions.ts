@@ -1,9 +1,10 @@
 /**
  * What the Workshop's side panel (./side-panel.tsx) offers the page it holds
- * (18 Nov 2026): close the panel, or open the same item as a full page.
+ * (18 Nov 2026): close the panel. (11 Dec 2026: an item has no page of its
+ * own any more, so "open the same item as a full page" went with it.)
  *
  * The page in the panel draws its own header pill (../topic/thread-exits.tsx)
- * with these two controls at its end, so the panel needs no bar of its own.
+ * with × at its end, so the panel needs no bar of its own.
  * The page is mounted by AppView into a host React never looks inside, so it
  * is a separate tree: it reads the panel's actions here, at the moment of the
  * press, rather than through a context.
@@ -11,7 +12,6 @@
 
 export interface WorkshopSideActions {
   close: () => void;
-  openFull: () => void;
 }
 
 let current: WorkshopSideActions | null = null;

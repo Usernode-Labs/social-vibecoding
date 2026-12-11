@@ -7,29 +7,32 @@
  * used to draw its own chrome around the page: a bar with × and "Open as a
  * page" over the Workshop's panel, a second header over the bot's column.
  * Now the page's own header, the sheet's bar, is one pill on every surface,
- * and in a panel these two discs end it:
+ * and in a panel this disc ends it:
  *
- *   ↗  the same item as a full page
  *   ×  closes the panel
  *
- * Both are rendered everywhere and app.css shows them only inside a panel,
- * so the bar's markup is the same on every surface. What a press does is
- * decided at the moment of the press, from where the bar is: inside the
- * Workshop's panel it asks that panel (../workshop/side-actions.ts); inside
- * the embedded column it asks the top document's panel controller, which is
- * the same origin.
+ * 11 Dec 2026: the ↗ beside it, the same item as a full page, went with that
+ * page: an item's own address opens it in the Workshop's column now
+ * (../../ai/door.ts), so there is nothing wider to open it in.
+ *
+ * It is rendered everywhere and app.css shows it only inside a panel, so the
+ * bar's markup is the same on every surface. What a press does is decided at
+ * the moment of the press, from where the bar is: inside the Workshop's
+ * panel it asks that panel (../workshop/side-actions.ts); inside the
+ * embedded column it asks the top document's panel controller, which is the
+ * same origin.
  */
 
 import type { MouseEvent, ReactNode } from 'react';
 
-import { ExpandIcon, ListBulletIcon, XIcon } from '@/components/ui/icons';
+import { ListBulletIcon, XIcon } from '@/components/ui/icons';
 
 import { useMessages } from '../../../lib/i18n/react';
 import { isEmbeddedPanel } from '../../../lib/side-panel-mode';
-import { setWsListClosed } from '../workshop/list-closed';
+import { restoreWsList } from '../workshop/list-closed';
 import { workshopSideActions } from '../workshop/side-actions';
 
-type TopPanel = { close?: () => void; expand?: () => void };
+type TopPanel = { close?: () => void };
 
 function topPanel(): TopPanel | null {
   if (typeof window === 'undefined' || !isEmbeddedPanel()) return null;
@@ -40,18 +43,15 @@ function topPanel(): TopPanel | null {
   }
 }
 
-/** What a press on one of the two discs does, from where the bar is. Exported for tests. */
-export function act(event: Pick<MouseEvent<HTMLButtonElement>, 'currentTarget'>, which: 'expand' | 'close'): void {
+/** What a press on the disc does, from where the bar is. Exported for tests. */
+export function act(event: Pick<MouseEvent<HTMLButtonElement>, 'currentTarget'>, which: 'close'): void {
+  if (which !== 'close') return;
   const inWorkshop = !!event.currentTarget.closest('.dev-ws-side');
   if (inWorkshop) {
-    const ws = workshopSideActions();
-    if (which === 'expand') ws?.openFull();
-    else ws?.close();
+    workshopSideActions()?.close();
     return;
   }
-  const top = topPanel();
-  if (which === 'expand') top?.expand?.();
-  else top?.close?.();
+  topPanel()?.close?.();
 }
 
 /**
@@ -70,8 +70,9 @@ export function ThreadShowList(): ReactNode {
       data-thread-show-list=""
       aria-label={t('project:sidePanel.showList')}
       title={t('project:sidePanel.showList')}
-      // The Workshop's list (../workshop/list-closed.ts).
-      onClick={() => setWsListClosed(false)}
+      // The Workshop's list (../workshop/list-closed.ts): put away by hand,
+      // or (11 Dec 2026) under the item where there is no room beside it.
+      onClick={() => restoreWsList()}
     >
       <ListBulletIcon aria-hidden="true" />
     </button>
@@ -82,16 +83,6 @@ export function ThreadExits(): ReactNode {
   const t = useMessages('project');
   return (
     <span className="dev-thread-exits" data-thread-exits="">
-      <button
-        type="button"
-        className="messages-thread-action dev-thread-exit"
-        data-thread-exit="expand"
-        aria-label={t('project:sidePanel.openAsPage')}
-        title={t('project:sidePanel.openAsPage')}
-        onClick={(e) => act(e, 'expand')}
-      >
-        <ExpandIcon aria-hidden="true" />
-      </button>
       <button
         type="button"
         className="messages-thread-action dev-thread-exit"

@@ -260,8 +260,14 @@ test('from Home it zooms back into its tile — the one screen that has one', as
 });
 
 test('an app resumed from a card in its own Workshop closes back onto that card', async () => {
+  // 11 Dec 2026: a card's address is its project's Workshop with the card
+  // open beside the list. The router lands on the Workshop, and the panel,
+  // once open, writes the card's address over the entry again
+  // (AppView._followPanelAddress), as below.
   const r = router('/app/garden-ab12/dev/proposals/12');
   await boot(r);
+  assert.equal(r.h.route(), '/app/garden-ab12/workshop');
+  r.h.history.replaceState(null, '', '/app/garden-ab12/dev/proposals/12');
   assert.equal(r.App.currentTab, 'dev');
   // The Workshop has no ✕ of its own (#2740 review).
   assert.equal(r.lastSlot()[0], 'none');
@@ -271,9 +277,11 @@ test('an app resumed from a card in its own Workshop closes back onto that card'
   assert.deepEqual(r.lastSlot(), ['close', '/app/garden-ab12/dev/proposals/12']);
   r.clickClose();
   await r.settle();
-  assert.equal(r.h.route(), '/app/garden-ab12/dev/proposals/12');
+  // Back on the card's entry: its Workshop, with the card left for the panel
+  // again (the address is the Workshop's until the panel writes the card's).
+  assert.equal(r.h.route(), '/app/garden-ab12/workshop');
   assert.equal(r.App.currentTab, 'dev');
-  assert.equal(r.App.currentSubTab, 'topic', 'the card, not the board');
+  assert.equal(r.App.currentSubTab, 'forum', 'the Workshop, the card beside its list');
 });
 
 test('an app opened from inside another closes to the page under both', async () => {

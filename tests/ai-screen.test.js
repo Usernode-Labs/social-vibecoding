@@ -1348,7 +1348,7 @@ test('a page drawn before sign-in is confirmed asks again once it is', () => {
 test('#workshop is the page; /thread/<id> is a thread in its column; the old /main is resolved to one; #ai lands there', () => {
   const app = read('public/js/app.js');
   // 1 Nov 2026: every address is the page's, and says where in its chat.
-  assert.match(app, /if \(parts\[0\] === 'workshop'\) \{[\s\S]*?App\.setChromeless\(false\);\s+App\.navigateToAi\(\);\s+(?:\/\/[^\n]*\n\s+)*if \(parts\.length === 1\) \{\s+window\.UsernodeReact\?\.ai\?\.closeColumn\?\.\(\);\s+\}\s+if \(parts\[1\] === 'request' \|\| parts\[1\] === 'change' \|\| parts\[1\] === 'decision'\) \{\s+window\.UsernodeReact\?\.ai\?\.openItem\?\.\('#' \+ parts\.join\('\/'\)\);\s+\}\s+if \(parts\[1\] === 'main' \|\| parts\[1\] === 'old' \|\| parts\[1\] === 'thread' \|\| parts\[1\] === 'm'\) \{\s+const at = parts\[1\] === 'old' \? \{\}\s+: App\._messagesExtras\(parts\[1\] === 'main' \? parts\.slice\(2\) : parts\.slice\(1\)\);\s+if \(at\.threadRootId\) \{\s+window\.UsernodeReact\?\.ai\?\.openAt\?\.\(\{/);
+  assert.match(app, /if \(parts\[0\] === 'workshop'\) \{[\s\S]*?App\.setChromeless\(false\);\s+App\.navigateToAi\(\);\s+(?:\/\/[^\n]*\n\s+)*if \(parts\.length === 1\) \{\s+window\.UsernodeReact\?\.ai\?\.closeColumn\?\.\(\);\s+\}\s+(?:\/\/[^\n]*\n\s+)*if \(\['request', 'change', 'decision', 'proposal', 'shared'\]\.includes\(parts\[1\]\)\) \{\s+window\.UsernodeReact\?\.ai\?\.openItem\?\.\('#' \+ parts\.join\('\/'\) \+ \(fragQuery \? '\?' \+ fragQuery : ''\)\);\s+\}\s+if \(parts\[1\] === 'main' \|\| parts\[1\] === 'old' \|\| parts\[1\] === 'thread' \|\| parts\[1\] === 'm'\) \{\s+const at = parts\[1\] === 'old' \? \{\}\s+: App\._messagesExtras\(parts\[1\] === 'main' \? parts\.slice\(2\) : parts\.slice\(1\)\);\s+if \(at\.threadRootId\) \{\s+window\.UsernodeReact\?\.ai\?\.openAt\?\.\(\{/);
   // 14 Nov 2026: an address with no thread is from before (Main Chat, a
   // message named alone, or an agent chat's `old/agent/<id>`): the tab asks
   // the server which thread it is now.
@@ -1418,7 +1418,9 @@ test('the way into the bot\'s chat: each address and each door names a place in 
   const controller = read('frontend/src/features/side-panel/controller.ts');
   for (const site of ['export function take(', 'export function onClickCapture(', 'export function onNavigate(']) {
     const body = controller.slice(controller.indexOf(site), controller.indexOf(site) + 2000);
-    assert.match(body, /if \(!panelTakes\(route\) \|\| !canTake\(\)\)/, site);
+    // 11 Dec 2026: canTake is asked about the route: under 768px it takes
+    // a request's, a change's or a decision's page only (over the list).
+    assert.match(body, /if \(!panelTakes\(route\) \|\| !canTake\(route\)\)/, site);
   }
   // The page takes the router's ask once, in its column.
   const src = read('frontend/src/features/ai/index.tsx');
@@ -1426,7 +1428,7 @@ test('the way into the bot\'s chat: each address and each door names a place in 
   // thread's ask waits until the page knows the bot's chat, which the chat
   // beside or over the list opens it in (10 Dec 2026, one Workshop shell). A
   // page is taken at once.
-  assert.match(src, /if \(!ask \|\| ask\.seq === askTaken\.current \|\| !visible \|\| !mounted\) return;\s+if \(ask\.at\?\.threadRootId && !botId\) return;\s+askTaken\.current = ask\.seq;\s+if \(ask\.close\) closeColumn\(\);\s+else if \(ask\.item\) openItem\(ask\.item\);\s+else if \(ask\.at\) showAt\(ask\.at\);\s+\}, \[ask, visible, mounted, botId\]\);/);
+  assert.match(src, /if \(!ask \|\| ask\.seq === askTaken\.current \|\| !visible \|\| !mounted\) return;\s+if \(ask\.at\?\.threadRootId && !botId\) return;\s+askTaken\.current = ask\.seq;\s+if \(ask\.close\) closeColumn\(\);\s+else if \(ask\.item\) openItem\(ask\.item, ask\.query \|\| ''\);\s+else if \(ask\.at\) showAt\(ask\.at\);\s+\}, \[ask, visible, mounted, botId\]\);/);
   assert.match(src, /setAt\(\{ threadRootId: next\.threadRootId, focusMessageId: next\.focusMessageId \?\? null \}\);\s+if \(!sideWide\) setChatOver\(true\);/, 'the chat takes the thread, over the list where there is no room beside it');
   assert.match(src, /const showAt = \(next: BotAt\) => \{\s+if \(!next\.threadRootId\) return;/, 'a place with no thread is nothing to show');
   // The detail an address names (`/thread/<id>/design/<v>`) is reopened after
@@ -1826,11 +1828,15 @@ test('the chat stands beside the list where a project\'s Workshop has room for i
   // where there is no room beside the list the chat stands over it.
   assert.match(src, /const showAt = \(next: BotAt\) => \{\s+if \(!next\.threadRootId\) return;\s+sidePanel\(\)\?\.close\?\.\(\);\s+closeNewThread\(\);\s+setAt\(\{ threadRootId: next\.threadRootId, focusMessageId: next\.focusMessageId \?\? null \}\);\s+if \(!sideWide\) setChatOver\(true\);\s+\};/);
   // Mobile 04: openPage says whether the column took the page, so Reply can
-  // hand its message to the column's own document. Only where the Workshop
-  // opens an item beside its list.
+  // hand its message to the column's own document. 11 Dec 2026: at every
+  // width, beside the list or over it: the item has no page of its own.
   assert.match(src, /openPage\(href, row\.app, row\.title, aboutRow\(row\)\)/);
-  assert.match(src, /const took = openPublic\(href, app, title, sideWide\);\s+if \(took\) underPanel\(\);\s+return took;/);
-  assert.match(src, /if \(wide && sidePanel\(\)\?\.take\?\.\(href\.replace\(\/\^#\/, ''\), \{ place: app, label \}\)\) return true;/);
+  assert.match(src, /const took = openPublic\(href, app, title\);\s+if \(took\) underPanel\(\);\s+return took;/);
+  assert.match(src, /if \(sidePanel\(\)\?\.take\?\.\(href\.replace\(\/\^#\/, ''\), \{ place: app, label \}\)\) return true;/);
+  // Where there is no room beside the list, the page stands over it, as a
+  // thread does, the list put away while it is.
+  assert.match(src, /const pageOver = !!panelRoute && !sideWide && visible && signedIn;\s+useEffect\(\(\) => \{\s+if \(!pageOver\) return undefined;\s+return showWsChatOver\(\(\) => \{ sidePanel\(\)\?\.close\?\.\(\); \}\);\s+\}, \[pageOver\]\);/);
+  assert.doesNotMatch(src, /if \(!sideWide && panel\.open && visible\) sidePanel\(\)\?\.close\?\.\(\)/, 'a narrower window keeps the page, over the list');
   // Closing the page brings back the thread that was open under it.
   assert.match(src, /const underPanel = \(\) => \{\s+underRoot\.current = openRoot;\s+closeNewThread\(\);\s+\};/);
   assert.match(src, /if \(root && visible && chatBeside\) setAt\(\{ threadRootId: root, focusMessageId: null \}\);/);
@@ -1852,10 +1858,10 @@ test('the tab\'s bare address closes what is open beside the lists (#6425)', () 
   assert.match(door, /closeColumn: askBotClose/);
   const src = read('frontend/src/features/ai/index.tsx');
   assert.match(src, /if \(ask\.close\) closeColumn\(\);/);
-  assert.match(src, /if \(ask\.item\) openItem\(ask\.item\);\s+else if \(ask\.at\) showAt\(ask\.at\);/);
+  assert.match(src, /if \(ask\.item\) openItem\(ask\.item, ask\.query \|\| ''\);\s+else if \(ask\.at\) showAt\(ask\.at\);/);
 });
 
-test('a thread opens on this page: beside the list in its column, or on its page with a way back here', () => {
+test('a thread opens on this page: beside the list in its column, or over the list (11 Dec 2026: never on a page of its own)', () => {
   const src = read('frontend/src/features/ai/index.tsx');
   // 10 Dec 2026: in the Workshop's own column (dev-board/list/beside-chat.tsx).
   assert.match(src, /<BesideChat\s+botId=\{botId\}/);
@@ -1864,11 +1870,10 @@ test('a thread opens on this page: beside the list in its column, or on its page
   assert.doesNotMatch(src, /aria-labelledby|messages:ai\.main\.|messages:store\.header\.main/);
   assert.throws(() => message('messages:ai.main.sub'));
   assert.equal(message('messages:ai.thread.sub'), 'Only you can see this thread');
-  // The panel takes it from 1180px, with the row's project and title; its page otherwise.
-  assert.match(src, /if \(wide && sidePanel\(\)\?\.take\?\.\(href\.replace\(\/\^#\/, ''\), \{ place: app, label \}\)\) return true;/);
-  assert.match(src, /if \(isTopicHref\(href\)\) improve\(\)\?\.enterTopicFrom\?\.\(BOT_PAGE\);\s+go\(href\);/,
-    'a topic page opened from here goes back here');
-  assert.match(src, /const BOT_PAGE = BOT_TAB;/);
+  // The panel takes it, with the row's project and title, at every width:
+  // beside the list, or over it. Only a page it does not take is followed.
+  assert.match(src, /if \(sidePanel\(\)\?\.take\?\.\(href\.replace\(\/\^#\/, ''\), \{ place: app, label \}\)\) return true;\s+\} catch \{[^}]*\}\s+go\(href\);/);
+  assert.doesNotMatch(src, /enterTopicFrom|const BOT_PAGE/, 'no page of its own to come back here from');
   assert.equal(loadTsx('frontend/src/features/ai/door.ts').BOT_TAB, '#workshop');
   // #6153: a request filed from a private thread opens that thread first.
   assert.match(src, /const openThread = \(th: AiThread\) => \{(\s+\/\/[^\n]*)*\s+seeOpened\(openedThread\(th\)\);\s+markThreadRead\(th\.threadId, th\.app, th\.rootId\);(\s+\/\/[^\n]*)*\s+if \(th\.rootId\) \{\s+openPrivate\(th\.rootId\);\s+return;\s+\}\s+openPage\(th\.href, th\.app, th\.title, aboutRow\(th\)\);/,
@@ -2332,7 +2337,7 @@ test('#6227: a Vote row opens and lights its change\'s request page, whatever it
     { type: 'issue', appSlug: 'garden', issueNumber: 6215, title: 'Show the reason' });
 });
 
-test('an item in the bot page\'s column has an address of its own, and its own page as the fallback (#6215)', () => {
+test('an item in the bot page\'s column has an address of its own, and opens in the column at every width (#6215; 11 Dec 2026)', () => {
   const door = loadTsx('frontend/src/features/ai/door.ts');
   const plain = (v) => JSON.parse(JSON.stringify(v));
   assert.deepEqual(plain(door.botItemAt('#workshop/request/usernode-2d5619/6214')), { kind: 'request', slug: 'usernode-2d5619', number: 6214 });
@@ -2343,15 +2348,30 @@ test('an item in the bot page\'s column has an address of its own, and its own p
   // #6718: a change's address carries its own id after the number, and the
   // page link keeps it so Expand opens that change.
   assert.equal(door.pageLinkFor('app/usernode-2d5619/dev/changes/2151/4223'), '/app/usernode-2d5619/dev/changes/2151/4223');
+  // The number the column names is the one people see; 11 Dec 2026: with
+  // the change's own id after it, as its old address had it (#6718).
   assert.deepEqual(plain(door.botItemFromRoute('app/usernode-2d5619/dev/changes/2151/4223')),
-    { kind: 'change', slug: 'usernode-2d5619', number: 2151 },
-    'the number the column names is the one people see');
+    { kind: 'change', slug: 'usernode-2d5619', number: 2151, session: 4223 });
+  assert.equal(door.botItemAddress(door.botItemFromRoute('app/usernode-2d5619/dev/changes/2151/4223')),
+    '#workshop/change/usernode-2d5619/2151/4223');
+  assert.deepEqual(plain(door.botItemAt('#workshop/change/usernode-2d5619/2151/4223/shots/4223')),
+    { kind: 'change', slug: 'usernode-2d5619', number: 2151, session: 4223 });
+  assert.equal(door.botItemRoute({ kind: 'change', slug: 'g', number: 5, session: 9 }), 'app/g/dev/changes/5/9');
+  // A change by its session, before it has a number, and a shared session's page.
+  assert.deepEqual(plain(door.botItemFromRoute('app/garden/dev/proposals/4223')), { kind: 'proposal', slug: 'garden', number: 4223 });
+  assert.deepEqual(plain(door.botItemFromRoute('app/garden/dev/shared/77')), { kind: 'shared', slug: 'garden', number: 77 });
+  assert.equal(door.botItemRoute({ kind: 'proposal', slug: 'garden', number: 4223 }), 'app/garden/dev/proposals/4223');
+  assert.equal(door.botItemRoute({ kind: 'shared', slug: 'garden', number: 77 }), 'app/garden/dev/shared/77');
+  assert.equal(door.botItemAt('#workshop/request/garden/12/99'), null, 'only a change has a second number');
+  assert.equal(door.botItemQuery('#workshop/change/garden/5?fix=9'), '?fix=9');
   assert.equal(door.botTabAt('#workshop/request/usernode-2d5619/6214'), null);
   const src = read('frontend/src/features/ai/index.tsx');
-  assert.match(src, /if \(sidePanel\(\)\?\.take\?\.\(route, \{ place: appFromLists\(item\.slug\), label: null \}\)\) \{ underPanel\(\); return; \}/);
-  assert.match(src, /improve\(\)\?\.enterTopicFrom\?\.\(BOT_PAGE\);\s+window\.location\.replace\(`#\$\{route\}`\);/,
-    'a replace, not a push, so Back does not bounce to it again');
-  assert.match(read('frontend/src/features/ai/door.ts'), /openItem: \(hash: string\) => \{ const item = botItemAt\(hash\); if \(item\) askBotItem\(item\); \}/);
+  // In the column at every width, its `?fix=` carried into the column's
+  // document; never sent on to a page of its own, which is retired (its
+  // address would only come back here).
+  assert.match(src, /const fix = readFixFlag\(`#\$\{route\}\$\{query\}`\);\s+const shown = fix \? withFixFlag\(route, fix\.changeId\) : route;\s+try \{\s+if \(sidePanel\(\)\?\.take\?\.\(shown, \{ place: appFromLists\(item\.slug\), label: null \}\)\) underPanel\(\);/);
+  assert.doesNotMatch(src, /window\.location\.replace\(`#\$\{route\}`\)/);
+  assert.match(read('frontend/src/features/ai/door.ts'), /openItem: \(hash: string\) => \{ const item = botItemAt\(hash\); if \(item\) askBotItem\(item, botItemQuery\(hash\)\); \}/);
   // A request reopened from its address is what a new chat opened beside it carries.
   const { aboutRoute } = loadTsx('frontend/src/features/ai/index.tsx');
   assert.deepEqual(plain(aboutRoute('app/garden/dev/issues/12')), { type: 'issue', appSlug: 'garden', issueNumber: 12, title: null });

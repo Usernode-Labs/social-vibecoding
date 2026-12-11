@@ -1268,7 +1268,9 @@ test('the capture tiles are checked on a live proposal page, against the staging
   assert.match(html.slice(scope), /class="usn-visual-empty" aria-hidden="true"/, 'the missing side is an empty tile');
 
   const DAPP = JSON.parse(read('dapp.json'));
-  const check = DAPP.tests.find((t) => t.path === '/#app/staging-demo-app/dev/proposals/900001');
+  // 11 Dec 2026: at the column's own document (`panel=1`), the page a
+  // change's address opens in All workshop threads' column.
+  const check = DAPP.tests.find((t) => t.path === '/?panel=1#app/staging-demo-app/dev/proposals/900001');
   assert.ok(check, 'the proposal page is a declared check');
   assert.equal(check.expectSelector,
     '#dev-topic-thread [data-change-shots="legacy"] [data-visuals-scope]:has(.usn-visual-more .usn-visual-phone):has(.usn-visual-empty)'

@@ -1695,7 +1695,9 @@ test('#4457: a row opens its page beside the list on a wide window, and that pag
   // #4629: the open waits for a microtask — a flushSync inside the effect
   // body is dropped, and mountThread then wired nothing to the composer.
   assert.match(PANEL, /let live = true;\s*queueMicrotask\(\(\) => \{ if \(live\) void callAppView\('openTopicInPanel', item\.kind, item\.id\); \}\);\s*return \(\) => \{ live = false; callAppView\('closeTopicPanel', item\.kind, item\.id\); \};/);
-  assert.match(PANEL, /callAppView\('openTopic', item\.kind, item\.id\)/, 'Open as a page is the page\'s own route');
+  // 11 Dec 2026: an item's own address opens here, so there is no page of
+  // its own for "Open as a page" to give the whole tab.
+  assert.doesNotMatch(PANEL, /callAppView\('openTopic'|data-ws-side-full|openAsPage/, 'no Open as a page');
   const open = APP_VIEW_SRC.slice(APP_VIEW_SRC.indexOf('async openTopicInPanel(kind, id) {'), APP_VIEW_SRC.indexOf('closeTopicPanel(kind, id) {'));
   assert.match(open, /AppView\._devTopic = \{ kind, id \};/);
   // #4640: a request's or governance discussion mounts on the ref alone,
@@ -1721,7 +1723,10 @@ test('#4457: a row opens its page beside the list on a wide window, and that pag
   assert.match(WORKSHOP, /const sideWide = sideRoom === 'wide' \|\| \(sideRoom === 'compact' && listView\);/);
   assert.match(WORKSHOP, /const sideOpen = !!sideItem && \(tab === 'all' \|\| tab === 'bot'\);/);
   assert.doesNotMatch(WORKSHOP, /publishSide/);
-  assert.match(WORKSHOP, /if \(!sideWide\) return;\s*event\.preventDefault\(\);/);
+  // 11 Dec 2026: at every width; over the list where there is no room
+  // beside it, since an item has no page of its own any more.
+  assert.doesNotMatch(WORKSHOP, /if \(!sideWide\) return;\s*event\.preventDefault\(\);/);
+  assert.match(WORKSHOP, /event\.preventDefault\(\);\s*setSideItem\(\(cur\) =>/);
   assert.match(WORKSHOP, /\{sideOpen && sideItem \? <TopicSidePanel item=\{sideItem\} onClose=\{closeSide\} \/> : null\}/,
     'from the Workshop tab\u2019s lists, from All items (#4486) and from the bot\u2019s slots page (16 Oct 2026)');
   // The list makes room and keeps its place; the open row is lit.

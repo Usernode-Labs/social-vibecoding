@@ -1033,10 +1033,12 @@ const workshopTsx = read('frontend/src/features/dev-board/workshop/workshop.tsx'
 const kanbanTsx = read('frontend/src/features/dev-board/card/dev-kanban.tsx');
 const appCss = read('public/css/app.css');
 
-test('#4486: a row on All items opens its page beside the board on a wide window, and a tab change closes it', () => {
-  // The same panel, from the same handler: a plain click on a wide window,
-  // anything else the row's own link (a phone: the page takes the screen).
-  assert.match(workshopTsx, /if \(!sideWide\) return;\s*event\.preventDefault\(\);\s*setSideItem/);
+test('#4486: a row on All items opens its page beside the board, over it where there is no room, and a tab change closes it', () => {
+  // The same panel, from the same handler: a plain click, anything else the
+  // row's own link. 11 Dec 2026: at every width, since an item has no page
+  // of its own; where there is no room beside the list it stands over it.
+  assert.match(workshopTsx, /if \(event\.metaKey \|\| event\.ctrlKey \|\| event\.shiftKey \|\| event\.altKey \|\| event\.button !== 0\) return;\s*event\.preventDefault\(\);\s*setSideItem/);
+  assert.doesNotMatch(workshopTsx, /if \(!sideWide\) return;\s*event\.preventDefault\(\);/);
   assert.match(workshopTsx, /<DevKanban openKey=\{sideKey\} onOpen=\{openItem\} \/>/, 'the board’s rows');
   assert.match(workshopTsx, /<WorkList rows=\{rows\} slug=\{slug\} openKey=\{openKey\} onOpen=\{onOpen\} variant="board" category=\{false\} \/>/,
     'and By category’s');
@@ -1044,9 +1046,10 @@ test('#4486: a row on All items opens its page beside the board on a wide window
   assert.match(workshopTsx, /const sideOpen = !!sideItem && \(tab === 'all' \|\| tab === 'bot'\);/);
   assert.match(workshopTsx, /\{sideOpen && sideItem \? <TopicSidePanel item=\{sideItem\} onClose=\{closeSide\} \/> : null\}/);
   assert.match(workshopTsx, /data-ws-side-open=\{sideOpen \? '' : undefined\}/);
-  // It closes whenever the tab changes, and when the window narrows.
+  // It closes whenever the tab changes. A window that narrows keeps it, over the list.
   assert.match(workshopTsx, /useEffect\(\(\) => \{\s*setSideItem\(null\);\s*setOpenWeek\(null\);\s*\}, \[tab\]\);/);
-  assert.match(workshopTsx, /useEffect\(\(\) => \{\s*if \(!sideWide\) setSideItem\(null\);\s*\}, \[sideWide\]\);/);
+  assert.doesNotMatch(workshopTsx, /if \(!sideWide\) setSideItem\(null\);/);
+  assert.match(workshopTsx, /const itemOver = sideOpen && !sideWide && pageShown;\s*useEffect\(\(\) => \{\s*if \(!itemOver\) return undefined;\s*return showWsChatOver\(\(\) => setSideItem\(null\)\);\s*\}, \[itemOver\]\);/);
   // #6208: the list keeps its reading width at the 24px inset and the panel
   // takes the room it leaves (the width body defines, which the portalled
   // panel reads too). The old centring margin is gone.
@@ -1211,11 +1214,16 @@ test('#6380: the Workshop takes the item the column left for it, and sets that p
   assert.match(read('frontend/src/features/dev-board/workshop/side-room.ts'), /import \{ DESKTOP_QUERY, FLOOR, WORKSHOP_SIDE_QUERY \} from '\.\.\/\.\.\/\.\.\/lib\/layout';/);
   assert.match(workshopTsx, /const sideWide = sideRoom === 'wide' \|\| \(sideRoom === 'compact' && listView\);/);
   assert.doesNotMatch(workshopTsx, /const SIDE_QUERY = /);
-  // Taken only where the panel can be, and into the panel's item.
-  assert.match(workshopTsx, /if \(!v\.slug \|\| tab !== 'all' \|\| !sideWide \|\| !pageShown\) return;\s*const slug = v\.slug;\s*void takeWorkshopPanelItem\(slug\)\.then\(\(ref\) => \{\s*if \(live && ref && slug === v\.slug\) setSideItem\(ref\);/);
+  // Taken where the panel can be (11 Dec 2026: at every width, over the
+  // list where there is no room), and into the panel's item.
+  assert.match(workshopTsx, /if \(!v\.slug \|\| tab !== 'all' \|\| !pageShown\) return;\s*const slug = v\.slug;\s*void takeWorkshopPanelItem\(slug\)\.then\(\(ref\) => \{\s*if \(live && ref && slug === v\.slug\) setSideItem\(ref\);/);
   // And a page already up takes it too, a turn later, from the event.
   assert.match(workshopTsx, /window\.addEventListener\('usernode:workshop-panel-target', onTarget\);/);
-  assert.match(workshopTsx, /\}, \[v\.slug, tab, sideWide, pageShown\]\);/);
+  assert.match(workshopTsx, /\}, \[v\.slug, tab, pageShown\]\);/);
+  // 11 Dec 2026: an item's address leaves its row the way a reload does
+  // (AppView._leaveRowForWorkshop), a change by its number until it resolves.
+  assert.match(workshopTsx, /const ref = callAppView\('_takeResumedPanel', slug\) as \(TopicRef & \{ pr\?: number \}\) \| null \| undefined;/);
+  assert.match(workshopTsx, /Promise\.resolve\(callAppView\('_sessionIdForChange', Number\(ref\.pr\)\)\)\.then\(Number\)/);
   // It runs AFTER the resets that would wipe it: a page mounting straight
   // onto the stash keeps it.
   const at = workshopTsx.indexOf('takeWorkshopPanelItem(slug)');

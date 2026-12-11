@@ -22180,6 +22180,26 @@ html.in-side-panel.side-panel-beside-ai .dev-request-bar { display: none; }
 :is(html.in-side-panel.side-panel-beside-ai, .dev-ws-side) #dev-topic-thread {
   padding-top: 0;
 }
+/* ONE COLUMN, CENTRED, HOWEVER WIDE THE PANEL (11 Dec 2026). Beside a
+   project's list or All workshop threads' list, on a window about 1900px
+   wide, the panel is some 1250px: the thread page went two-column (its
+   888px container query, below), capped at 1132px against the panel's
+   start, so the cards were a ~750px column, "How it got here" a 332px card
+   beside them, a blank strip after that and nothing under the short
+   timeline, and the replies and the reply box read as stopping short. A
+   thread in a panel is now the one column a narrower panel draws (the
+   timeline between the post and the replies), as wide as the panel up to a
+   reading measure under the two-column width, and centred in it. The page
+   loaded on its own (a `?panel=1` address in a tab of its own) keeps its
+   layout; so does the panel split with a plan in its other half. */
+:is(
+  html.in-side-panel body .gc-tab-body:not(:has(> .gc-spec-side-panel-open)),
+  .dev-ws-side-body:not(:has(> #gc-spec-side-panel.gc-spec-side-panel-open))
+) > #dev-topic-thread {
+  width: 100%;
+  max-width: 880px;
+  margin-inline: auto;
+}
 /* AND THE COLUMN IS NO BOX ROUND IT (20 Nov 2026). A request opened in the
    column is the side panel in its place, which paints nothing: its cards
    lie on the page's own ground, the brand look's grain and splotches
@@ -29737,11 +29757,10 @@ html.un-kb body:has(#ai-screen:not(.hidden)) .side-panel { bottom: var(--un-kb-i
     display: none;
   }
 }
-@media (max-width: 767.98px) {
-  #platform-side-panel {
-    display: none;
-  }
-}
+/* 11 Dec 2026: a phone draws it too, beside nothing but the Homeroom bot
+   tab's page, where a request, a change or a decision stands over the list
+   (the rule above hides it everywhere else under 1024px; A PAGE OVER THE
+   LIST, below). */
 
 /* ── THE SIDE PANEL'S OWN DOCUMENT (`?panel=1`) ──────────────────────────
    The platform, framed beside the Homeroom bot tab's list, showing one
@@ -30118,7 +30137,6 @@ html:root body:has(> .dev-ws-side) > #connection-status { z-index: 41; }
 .dev-ws-side-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .dev-ws-side-btn svg { width: 15px; height: 15px; }
 .dev-ws-side-close { width: 30px; padding: 0; justify-content: center; }
-.dev-ws-side-full { margin-inline-start: auto; }
 .dev-ws-side-page { flex: 1 1 auto; min-height: 0; overflow: auto; }
 /* #4875, #6230: the page and, beside it, the detail column. The page and
    the plan share the panel in halves (app.css's detail-column section at the
@@ -39426,11 +39444,11 @@ html:root body #messages-screen#messages-screen .messages-new-pane > .messages-c
    what is left of the strip are worked out on the surface and read by its
    children, whose own `--platform-tabs-h` cannot also be the surface's. */
 @media (max-width: 767.98px) {
-  html:root[data-ws-chat-over] body > #dev-ws-chat.dev-ws-side {
+  html:root[data-ws-chat-over] body > :is(#dev-ws-chat, [data-ws-side]).dev-ws-side {
     --foot-room: var(--platform-tabs-h, 0px);
     --foot-over-safe: max(0px, calc(var(--platform-safe-bottom, 0px) - var(--foot-room)));
   }
-  html:root[data-ws-chat-over] body > #dev-ws-chat.dev-ws-side > * {
+  html:root[data-ws-chat-over] body > :is(#dev-ws-chat, [data-ws-side]).dev-ws-side > * {
     --platform-tabs-h: 0px;
     --platform-safe-bottom: var(--foot-over-safe);
   }
@@ -39693,11 +39711,14 @@ html.dark:root {
    below it (what is in that card clears the foot as THE CHAT OVER THE
    WORKSHOP RESTS ON ITS CARD'S FOOT, below, says). What the column hands
    its children is THE FOOT'S ROOM, before THE WORKSHOP IS ONE CARD. */
+/* 11 Dec 2026: an item's page over the Workshop on a phone stops there too
+   (workshop.tsx ITEM OVER THE LIST): it is the same layer, and an item has
+   no page of its own to stand on instead. */
 @media (max-width: 767.98px) {
-  html:root[data-ws-chat-over] body > #dev-ws-chat.dev-ws-side {
+  html:root[data-ws-chat-over] body > :is(#dev-ws-chat, [data-ws-side]).dev-ws-side {
     bottom: var(--platform-tabs-h, 0px);
   }
-  html:root[data-ws-chat-over] body > #dev-ws-chat.dev-ws-side::before { bottom: var(--foot-over-safe); }
+  html:root[data-ws-chat-over] body > :is(#dev-ws-chat, [data-ws-side]).dev-ws-side::before { bottom: var(--foot-over-safe); }
 }
 
 /* THE WORKSHOP'S COLUMN RESTS ON ITS CARD'S FOOT (iPhone Duo held
@@ -40592,4 +40613,31 @@ html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="lis
      around the pane, so the two lists stand at one inset. */
   html:root body > #ai-screen > .dev-ws[data-ws-tab="all"][data-ws-view="list"] { padding: 8px 16px 0; }
   html[data-ws-chat-over] body > #ai-screen:has(> .dev-ws[data-ws-tab="all"][data-ws-view="list"]) { visibility: hidden; }
+}
+/* A PAGE OVER THE LIST (11 Dec 2026). A request, a change or a decision has
+   no page of its own any more: its address opens it in this page's column
+   (features/ai/door.ts). Where the list has no room beside it, the column
+   stands over the list as a thread does (features/ai/index.tsx `pageOver`,
+   which puts the list away by `data-ws-chat-over`): on a phone the whole
+   screen under the header, down to the tab bar; from 768px the whole card. */
+@media (max-width: 767.98px) {
+  html:root body:has(> #ai-screen:not(.hidden) > .dev-ws[data-ws-tab="all"][data-ws-view="list"]) .side-panel {
+    top: calc(var(--browser-banner-h, 0px) + var(--platform-header-h, 3.25rem) + var(--platform-safe-top, 0px));
+    inset-inline: 0;
+    bottom: var(--platform-tabs-h, 0px);
+    width: auto;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  body:has(> #ai-screen:not(.hidden) > .dev-ws[data-ws-tab="all"][data-ws-view="list"]) #side-panel-divider { display: none; }
+}
+@media (min-width: 768px) {
+  html:root[data-ws-chat-over] body:has(> #ai-screen:not(.hidden) > .dev-ws[data-ws-tab="all"][data-ws-view="list"]) .side-panel {
+    inset-inline-start: calc(var(--dev-ws-side-start) + var(--ws-card-gap-start));
+  }
+  html:root[data-ws-chat-over] body:has(> #ai-screen:not(.hidden) > .dev-ws[data-ws-tab="all"][data-ws-view="list"]) .side-panel:not([data-thread-pill]) {
+    border-inline-start: 1px solid var(--one-hair);
+    border-radius: var(--ws-card-r);
+  }
 }

@@ -3,9 +3,10 @@
  *
  * A row opens its item's page here, so the list stays where it was and the
  * next row is one tap away: go down your work, or a week's changes, one
- * after another. The row you are on is highlighted in the list, ✕ closes
- * the panel, and "Open as a page" gives the page the whole tab (its own
- * route, with its "‹ Workshop" chip).
+ * after another. The row you are on is highlighted in the list, and ✕
+ * closes the panel. (11 Dec 2026: this is where an item's own address opens
+ * too, so it has no page of its own to give the whole tab: "Open as a page"
+ * is gone.)
  *
  * ── The SAME page, not a copy ─────────────────────────────────────────
  *
@@ -39,7 +40,7 @@
 import { useEffect, useLayoutEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
-import { ArrowRightIcon, XIcon } from '@/components/ui/icons';
+import { XIcon } from '@/components/ui/icons';
 
 import { useMessages } from '../../../lib/i18n/react';
 import { callAppView } from '../card/fold';
@@ -98,14 +99,10 @@ export function TopicSidePanel({ item, onClose }: { item: TopicRef; onClose: () 
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [onClose]);
-  const openFull = () => {
-    onClose();
-    callAppView('openTopic', item.kind, item.id);
-  };
-  // 18 Nov 2026: the page's own header pill ends with ↗ and × here
-  // (../topic/thread-exits.tsx), which do what this panel's bar did.
+  // 18 Nov 2026: the page's own header pill ends with × here
+  // (../topic/thread-exits.tsx), which does what this panel's bar did.
   useEffect(() => {
-    setWorkshopSideActions({ close: onClose, openFull });
+    setWorkshopSideActions({ close: onClose });
     return () => setWorkshopSideActions(null);
   });
   if (typeof document === 'undefined') return null;
@@ -121,10 +118,6 @@ export function TopicSidePanel({ item, onClose }: { item: TopicRef; onClose: () 
         <ShowListButton />
         <button type="button" className="dev-ws-side-btn dev-ws-side-close" aria-label={t('core:common.close')} data-ws-side-close="" onClick={onClose}>
           <XIcon aria-hidden="true" />
-        </button>
-        <button type="button" className="dev-ws-side-btn dev-ws-side-full" data-ws-side-full="" onClick={openFull}>
-          {t('project:sidePanel.openAsPage')}
-          <ArrowRightIcon aria-hidden="true" />
         </button>
       </div>
       <div className="dev-ws-side-body">

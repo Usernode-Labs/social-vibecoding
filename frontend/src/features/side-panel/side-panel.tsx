@@ -38,7 +38,8 @@
  * running app too, with a row of its own there (Back, the page's title,
  * Expand, Close); a link from a running app now opens the page itself, so
  * that row is gone. A request's or a change's page draws its own header
- * pill with ↗ and × (../dev-board/topic/thread-exits.tsx), and the row
+ * pill with × (../dev-board/topic/thread-exits.tsx; 11 Dec 2026: its ↗
+ * went with the item's own page), and the row
  * steps aside for it (`data-thread-pill`, app.css).
  *
  * ── The divider (#2886) ────────────────────────────────────────────────
@@ -132,7 +133,7 @@ export function SidePanel(): ReactNode {
   }, []);
 
   // 18 Nov 2026: a request's or a change's page draws its own header pill,
-  // with ↗ and × at its end (../dev-board/topic/thread-exits.tsx), so beside
+  // with × at its end (../dev-board/topic/thread-exits.tsx), so beside
   // the bot's list app.css puts this header row away for those two. Undefined
   // at hydration (no route yet), so the prerender's markup is unchanged.
   // A decision's page keeps this row: its bar is not a pill yet.
@@ -279,21 +280,10 @@ function PanelHeading({ route, place, reported, label, head }: {
                       try { (window as any).AppView?._landOnHub?.(slug); } catch { /* the page as it opens */ }
                     }}
                   />,
-                  // The item's own page, the one Expand opens (3 Nov 2026): a
-                  // plain left press goes there inside the shell, as Expand does;
-                  // a middle press or a modified one gives the real address.
-                  link ? (
-                    <a
-                      className="side-panel-place-link"
-                      href={link}
-                      onClick={(e) => {
-                        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-                        e.preventDefault();
-                        try { (window as any).Improve?.enterTopicFrom?.(window.location.hash); } catch { /* the page as it opens */ }
-                        controller.expand();
-                      }}
-                    />
-                  ) : <span />,
+                  // The item's number. It linked to the item's own page (3 Nov
+                  // 2026), which is retired (11 Dec 2026): this column is where
+                  // that page's address opens, so it is plain words now.
+                  <span />,
                 ]}
               />
             </span>
@@ -379,10 +369,10 @@ function PanelMore({ route }: { route: string | null }): ReactNode {
           >
             {t('agent:sidePanel.menu.copyLink')}
           </button>
-          {/* #6380: the same request, change or decision, open in the panel
-              beside its project's Workshop. Only a project's own work has a
-              place there; a private thread or a page in no project keeps the
-              menu as it was. */}
+          {/* #6380: the project's Workshop, for a request, change or
+              decision of a project (11 Dec 2026: its place, with its list;
+              a row there opens the item back in this column). A private
+              thread or a page in no project keeps the menu as it was. */}
           {route && workshopItemOf(route) ? (
             <button
               type="button"

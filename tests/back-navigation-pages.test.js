@@ -657,7 +657,7 @@ function sized(win, wide) {
   return win;
 }
 
-test('7 Dec 2026: a reload of the panel\'s entry is the Workshop with the row beside its list; a narrow window keeps the item\'s page', () => {
+test('7 Dec 2026: a reload of the panel\'s entry is the Workshop with the row beside its list, or over it on a narrow window', () => {
   // What a reload of Evan's tab stood on: PR#7467's row open beside the
   // list, drawn as request #7496's page, over the record the panel pushed.
   const stamped = () => ({
@@ -694,11 +694,20 @@ test('7 Dec 2026: a reload of the panel\'s entry is the Workshop with the row be
   });
   assert.ok(AppView.PANEL_RESUME_TTL_MS >= 60_000, 'long enough for a slow cold boot to mount the Workshop');
 
-  // No room beside the list, a stamp from before rows were named, a stamp
-  // that is not its entry's, or a panel this document wrote: the entry is
-  // left as it is, and the router draws the item's page.
+  // 11 Dec 2026: no room beside the list is no longer a reason to keep the
+  // item's page, which is retired: the Workshop opens the row over its list.
+  const narrow = sized(fakeWindow('/app/garden/dev/issues/7496'), false);
+  narrow.entries[0].state = stamped();
+  withPanel(narrow, () => {
+    assert.equal(AppView._resumePanelAddress(), true, 'a narrow window resumes too');
+    assert.equal(narrow.entries[0].url.href, `${ORIGIN}/app/garden/workshop`);
+    assert.deepEqual(AppView._takeResumedPanel('garden'), { kind: 'proposal', id: 51 });
+  });
+
+  // A stamp from before rows were named, a stamp that is not its entry's,
+  // or a panel this document wrote: the entry is left as it is, and the
+  // router reads the item's address (App._leaveTopicForWorkshop).
   const cases = [
-    ['narrow', false, stamped(), null],
     ['no row', true, { ...stamped(), [PANEL_KEY]: { slug: 'garden', from: '/app/garden/workshop' } }, null],
     ['a row that is not one', true, { ...stamped(), [PANEL_KEY]: { slug: 'garden', from: '/app/garden/workshop', ref: { kind: 'session', id: 51 } } }, null],
     ['another project\'s page', true, { ...stamped(), [PANEL_KEY]: { slug: 'other', from: '/app/other/workshop', ref: { kind: 'issue', id: 1 } } }, null],
@@ -776,12 +785,14 @@ test('7 Dec 2026: the stamp names the row the panel was opened on, and the Works
 
   // The Workshop asks once its project and room are known, after the resets
   // that clear the panel, and only on a place that draws the panel.
-  const at = WORKSHOP.indexOf("callAppView('_takeResumedPanel', v.slug)");
+  const at = WORKSHOP.indexOf("callAppView('_takeResumedPanel', slug)");
+  assert.ok(at > 0, 'the Workshop takes the waiting row');
   assert.ok(at > WORKSHOP.indexOf('void takeWorkshopPanelItem(slug)'), 'after the column\'s item, so after every reset');
-  const effect = WORKSHOP.slice(WORKSHOP.lastIndexOf('useEffect(() => {', at), at + 400);
-  assert.match(effect, /if \(!v\.slug \|\| !sideWide \|\| !pageShown\) return;\s*if \(tab !== 'all' && tab !== 'bot'\) return;/);
-  assert.match(effect, /setSideItem\(\{ kind: ref\.kind, id: Number\(ref\.id\) \}\);/);
-  assert.match(effect, /\}, \[v\.slug, tab, sideWide, pageShown\]\);/);
+  const effect = WORKSHOP.slice(WORKSHOP.lastIndexOf('useEffect(() => {', at), at + 900);
+  assert.match(effect, /if \(!v\.slug \|\| !pageShown\) return;\s*if \(tab !== 'all' && tab !== 'bot'\) return;/,
+    'at any width (11 Dec 2026): where there is no room beside the list, the row stands over it');
+  assert.match(effect, /if \(live && slug === v\.slug && Number\.isSafeInteger\(id\) && id > 0\) setSideItem\(\{ kind, id \}\);/);
+  assert.match(WORKSHOP.slice(at, at + 1800), /\}, \[v\.slug, tab, pageShown\]\);/);
   assert.match(WORKSHOP, /const sideOpen = !!sideItem && \(tab === 'all' \|\| tab === 'bot'\);/, 'the places the panel is drawn on');
 
   // The row is the one the panel was opened with, carried through the two

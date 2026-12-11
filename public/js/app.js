@@ -4621,14 +4621,35 @@ const App = {
   // beside it wins, as it does beside an app path. Returns the fragment the
   // address should say instead, or null when it says it already. `#workshop`
   // named the Communities page before; that page is `#communities` only now.
+  //
+  // ONE PROJECT PICKED IS THAT PROJECT'S WORKSHOP (11 Dec 2026). All workshop
+  // threads narrowed to one project (`#workshop?project=<slug>`) is the
+  // project's own Workshop now, the same list with its Yours only on
+  // (`_projectWorkshopFor`), so that address says the project's page.
   _workshopAddressFor(hash, pathname) {
     const raw = String(hash || '').replace(/^#/, '');
     const old = /^(?:homeroom-bot|ai)(?=$|[/?])/.exec(raw);
-    if (old) return `#workshop${raw.slice(old[0].length)}`;
+    const said = old ? `workshop${raw.slice(old[0].length)}` : raw;
+    const project = App._projectWorkshopFor(said);
+    if (project) return project;
+    if (old) return `#${said}`;
     const onPath = /^\/workshop(\/.*)?$/.exec(String(pathname || ''));
     if (!onPath) return null;
     if (raw) return `#${raw}`;
     return `#workshop${String(onPath[1] || '').replace(/\/+$/, '')}`;
+  },
+
+  // `#app/<slug>/workshop` for All workshop threads' bare page narrowed to
+  // exactly one project, else null. A page under it (History, Waiting on
+  // you, a week) or more than one project keeps its filter.
+  _projectWorkshopFor(route) {
+    const m = /^workshop\?(.*)$/.exec(String(route || ''));
+    if (!m) return null;
+    let params;
+    try { params = new URLSearchParams(m[1]); } catch (_) { return null; }
+    const projects = params.getAll('project').join(',').split(',').map((p) => p.trim()).filter(Boolean);
+    if (projects.length !== 1 || !/^[a-z0-9][a-z0-9-]{0,254}$/.test(projects[0])) return null;
+    return `#app/${projects[0]}/workshop`;
   },
 
   // Swap an old address of All workshop threads for its `#workshop` twin, in
@@ -4643,6 +4664,58 @@ const App = {
     try { next = App._workshopAddressFor(location.hash, location.pathname); } catch (_) { return false; }
     if (!next) return false;
     try { history.replaceState(history.state ?? null, '', App._rootUrl(next)); } catch (_) { return false; }
+    // One project picked: its Workshop lands on Yours only, the threads that
+    // address listed (AppView._loadKanbanFilters takes the seed once).
+    if (next.startsWith('#app/') && typeof AppView !== 'undefined') AppView._kanbanYoursUrlSeed = true;
+    return true;
+  },
+
+  // Is this document the side panel's own, the page the column beside All
+  // workshop threads' list frames? Its address carries `panel=1`
+  // (features/side-panel/routes.ts frameUrl), and a framed one is marked
+  // before anything paints (App.embeddedPanel). It still draws an item's
+  // page at the item's own address; every other document opens that address
+  // on the project's Workshop, the item beside its list (below).
+  _isColumnDocument() {
+    if (App.embeddedPanel) return true;
+    try { return new URLSearchParams(location.search).get('panel') === '1'; } catch (_) { return false; }
+  },
+
+  // AN ITEM'S PAGE IS ITS PROJECT'S WORKSHOP, WITH IT OPEN (11 Dec 2026). A
+  // request's, a change's or a decision's own page, the one with no list
+  // beside it, is retired. Its address (`dev/issues/<n>`, `dev/changes/<N>`,
+  // `dev/proposals/<id>`, `dev/shared/<id>`, `dev/governance/<id>`) opens
+  // the project's Workshop place with the item open in the panel beside its
+  // list, or over the list where there is no room, a phone included. The
+  // row is left for the Workshop as a reload's is (AppView._leaveRowForWorkshop),
+  // the router lands on the Workshop, and the panel writes the item's own
+  // address back in place once it opens (AppView._followPanelAddress), so
+  // the address is the item's and a fresh load of it draws the same.
+  _leaveTopicForWorkshop(slug, ref) {
+    if (typeof AppView === 'undefined' || !ref) return false;
+    const kind = ref.kind === 'session' ? 'proposal' : ref.kind;
+    if (kind !== 'issue' && kind !== 'proposal' && kind !== 'gov') return false;
+    AppView._leaveRowForWorkshop?.(slug, { kind, id: Number(ref.id) || null, pr: App._changeNumber(ref.pr) });
+    AppView._landOnTab?.(slug, 'workshop');
+    return true;
+  },
+
+  // EVERY DOOR TO AN ITEM'S PAGE GOES TO ITS ADDRESS (11 Dec 2026): a card,
+  // a chip, a notification, AppView.openTopic. Anything that asks the dev
+  // tab for the topic sub-view goes to the item's own address instead, a
+  // step Back undoes (or in place of the entry, `replaceRoute`), and the
+  // router opens it on the project's Workshop (_leaveTopicForWorkshop). The
+  // side panel's own document keeps the sub-view. Returns whether it went.
+  _openTopicInProject(slug, tab, ref, subTab, options) {
+    if (!slug || App._isColumnDocument()) return false;
+    const norm = App._normalizeTab(tab, ref, subTab);
+    if (norm.tab !== 'dev' || norm.subTab !== 'topic' || !norm.ref) return false;
+    const url = App._appUrl(slug, 'dev', norm.ref, 'topic');
+    try {
+      if (options && options.replaceRoute) history.replaceState(null, '', url);
+      else history.pushState(null, '', url);
+    } catch (_) { return false; }
+    App._routeFromHash();
     return true;
   },
 
@@ -5783,8 +5856,12 @@ const App = {
         if (parts.length === 1) {
           window.UsernodeReact?.ai?.closeColumn?.();
         }
-        if (parts[1] === 'request' || parts[1] === 'change' || parts[1] === 'decision') {
-          window.UsernodeReact?.ai?.openItem?.('#' + parts.join('/'));
+        // 11 Dec 2026: and a change by its session (`proposal`) or a shared
+        // session's page (`shared`), whose own addresses the column writes
+        // now. The address's own query (`?fix=<id>`) goes with it, for the
+        // page in the column.
+        if (['request', 'change', 'decision', 'proposal', 'shared'].includes(parts[1])) {
+          window.UsernodeReact?.ai?.openItem?.('#' + parts.join('/') + (fragQuery ? '?' + fragQuery : ''));
         }
         if (parts[1] === 'main' || parts[1] === 'old' || parts[1] === 'thread' || parts[1] === 'm') {
           const at = parts[1] === 'old' ? {}
@@ -5982,6 +6059,12 @@ const App = {
           tab = 'dev'; subTab = 'chat';
         } else {
           tab = 'app';
+        }
+        // An item's address is its project's Workshop with it open beside
+        // the list (_leaveTopicForWorkshop): never a page of its own here.
+        if (tab === 'dev' && subTab === 'topic' && ref && !App._isColumnDocument()
+            && App._leaveTopicForWorkshop(slug, ref)) {
+          subTab = 'forum'; ref = null; boardView = 'workshop';
         }
         if (App._inLeaderboard) App._exitLeaderboard();
         if (App._inProfile) App._exitProfile();
@@ -8897,6 +8980,8 @@ const App = {
     // The side panel never runs an app — not even to warm its frame. An App
     // tab asked for in there is the running app's job, beside it.
     if (App.embeddedPanel && App._forwardAppTab(slug, tab, ref, subTab)) return false;
+    // An item's page is its project's Workshop, with it open (_openTopicInProject).
+    if (App._openTopicInProject(slug, tab, ref, subTab)) return false;
     if (App.user?.usernameProvisional && !opts?.usernameChecked) {
       return App._navigateAfterUsername(slug, tab, ref, subTab);
     }
@@ -9677,6 +9762,8 @@ const App = {
   // `ref` is the view's deep-link target: { kind: 'issue'|'proposal', id }
   // for a forum card to expand. Ignored on the App tab.
   async switchTab(tab, ref, subTab, options) {
+    // An item's page is its project's Workshop, with it open (_openTopicInProject).
+    if (App._openTopicInProject(App.currentApp, tab, ref, subTab, options)) return false;
     const norm = App._normalizeTab(tab, ref, subTab);
     tab = norm.tab;
     subTab = norm.subTab;

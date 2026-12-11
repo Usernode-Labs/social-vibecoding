@@ -617,13 +617,14 @@ test('every check #5280 and #5317 marked still gets what its mark gave it', () =
   const groups = groupTests(tests, {});
   const groupOf = (t) => groups.find((g) => g.includes(t));
   // #5280's 22 (16 since #5289): a one-time boot link, each now a load of its own.
+  // (11 Dec 2026: a change's page at the column's own document, `panel=1`.)
   const boot = [
-    '/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000022',
-    '/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000026',
-    '/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000028',
-    '/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000033',
-    '/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000034',
-    '/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000093',
+    '/?demo=1&details=1&panel=1#app/usernode-2d5619/dev/proposals/9000022',
+    '/?demo=1&details=1&panel=1#app/usernode-2d5619/dev/proposals/9000026',
+    '/?demo=1&details=1&panel=1#app/usernode-2d5619/dev/proposals/9000028',
+    '/?demo=1&details=1&panel=1#app/usernode-2d5619/dev/proposals/9000033',
+    '/?demo=1&details=1&panel=1#app/usernode-2d5619/dev/proposals/9000034',
+    '/?demo=1&details=1&panel=1#app/usernode-2d5619/dev/proposals/9000093',
     '/?shot=app-context&demo=1#app/usernode-2d5619/dev',
   ];
   // #5289: the six checks on `?shot=notifications-messages#app/…/dev` moved
@@ -661,7 +662,7 @@ test('the Homeroom bot page never hands its page to the next check: the side pan
   assert.equal(R.isPanelRoute('app/staging-demo-forkable'), false, 'the App tab: the app itself');
   assert.equal(R.isPanelRoute('messages/910003'), true, 'a conversation opens in the bot page\'s column');
   const controller = require('node:fs').readFileSync(require.resolve('../frontend/src/features/side-panel/controller.ts'), 'utf8');
-  assert.match(controller, /export function onNavigate\(e: NavigateEventLike\): void \{[\s\S]*?if \(!panelTakes\(route\) \|\| !canTake\(\)\) return;\s+e\.preventDefault\(\);\s+open\(route, null\);/);
+  assert.match(controller, /export function onNavigate\(e: NavigateEventLike\): void \{[\s\S]*?if \(!panelTakes\(route\) \|\| !canTake\(route\)\) return;\s+e\.preventDefault\(\);\s+open\(route, null\);/);
   // 1 Nov 2026: a panel page, but never the chat with Homeroom bot, which only its tab draws.
   assert.match(controller, /function panelTakes\(route: string\): boolean \{\s+return isPanelRoute\(route\) && !isBotChatRoute\(route\);\s+\}/);
   // Only beside the AI tab's page, where the panel takes the docked chat's place.

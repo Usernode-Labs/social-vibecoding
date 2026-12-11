@@ -356,7 +356,9 @@ test('an old address opened cold says #workshop before the first paint, and the 
   const RESTING = (link) => !/\/history(?:[?/]|$)/.test(link);
   const OLD = [
     ['/?side=app/demo-app/dev/issues/3#homeroom-bot/request/demo-app/3', '/', '?side=app/demo-app/dev/issues/3', '#workshop/request/demo-app/3'],
-    ['/#homeroom-bot?project=demo-app', '/', '', '#workshop?project=demo-app'],
+    // 11 Dec 2026: one project is that project's Workshop (tests/
+    // workshop-address.test.js); two still narrow this page in place.
+    ['/#homeroom-bot?project=demo-app,games', '/', '', '#workshop?project=demo-app,games'],
     ['/#homeroom-bot/history?kind=vote', '/', '', '#workshop/history?kind=vote'],
     ['/#ai/thread/12', '/', '', '#workshop/thread/12'],
     ['/workshop', '/', '', '#workshop'],

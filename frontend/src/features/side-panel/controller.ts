@@ -46,7 +46,8 @@
  *     HERE rather than in the browser's session history, because an iframe's
  *     entries are the top window's entries too — and Chromium keeps them after
  *     the frame is gone, as Back presses that do nothing.
- *   - Expand (the page, full width: the pill's ↗) and Close (the column only).
+ *   - Close (the column only). Expand, the page full width (the pill's ↗),
+ *     went with the item's own page (11 Dec 2026): its address opens here.
  *   - Dropping the frame when the bot's page leaves the screen by any route:
  *     App._syncPlatformTabs, the one place that decides which screen is up,
  *     calls `appPresence`.
@@ -58,14 +59,13 @@
 import { isEmbeddedPanel } from '../../lib/side-panel-mode';
 import { CORNER_ATTR, panelEdge, STRIP_ATTR } from '../../lib/side-strip';
 import { isBotChatRoute } from '../ai/door';
-import { stashWorkshopPanelItem, WORKSHOP_SIDE_QUERY } from '../dev-board/workshop/panel-target';
-import { backsToBot } from '../improve/improve-store.js';
 import {
   embeddedAllows,
   frameUrl,
   isPanelRoute,
   isPointer,
   isShellAddress,
+  panelPage,
   parentRoute,
   routeFromUrl,
   samePage,
@@ -340,7 +340,7 @@ function restoreFromAddress(): void {
     if (!restoring) return;
     if (sidePanelStore.get().frameSrc) { restoring = false; return; }
     if (sideRouteFrom(window.location.search) !== route) { restoring = false; return; }
-    if (canTake()) {
+    if (canTake(route)) {
       restoring = false;
       open(route, null);
       return;
@@ -388,16 +388,28 @@ function go(route: string): void {
  * is off there already (header/native-back-navigation.ts), and the column's
  * own × is the way back.
  */
-export function canTake(): boolean {
+export function canTake(route?: string | null): boolean {
   if (typeof window === 'undefined' || isEmbeddedPanel()) return false;
   const A = app();
   if (!A || !A.user || A.chromeless) return false;
   if (typeof A._isScreenVisible !== 'function' || !A._isScreenVisible('ai-screen')) return false;
   try {
-    return window.matchMedia(BESIDE_AI_QUERY).matches;
+    if (window.matchMedia(BESIDE_AI_QUERY).matches) return true;
   } catch {
     return false;
   }
+  // UNDER 768px, A REQUEST, A CHANGE OR A DECISION ONLY (11 Dec 2026). The
+  // item's own page is retired, and its addresses land on the bot's page
+  // (features/ai/door.ts), so on a phone the column holds the item too,
+  // over the list, as a thread is drawn there. A conversation keeps its own
+  // screen on a phone.
+  return !!route && isItemRoute(route);
+}
+
+/** Is `route` a request's, a change's or a decision's page? */
+function isItemRoute(route: string): boolean {
+  const kind = panelPage(route)?.kind;
+  return kind === 'issue' || kind === 'proposal' || kind === 'change';
 }
 
 /**
@@ -406,7 +418,7 @@ export function canTake(): boolean {
  * navigation when it did not.
  */
 export function take(route: string, hint?: PanelHint | null): boolean {
-  if (!panelTakes(route) || !canTake()) return false;
+  if (!panelTakes(route) || !canTake(route)) return false;
   open(route, hint || null);
   return true;
 }
@@ -549,54 +561,20 @@ function navigateTop(route: string, options?: { replace?: boolean }): void {
 }
 
 /**
- * Expand: the page, full width. That leaves the app — which parks it in the
- * recent-app strip, so Resume brings it back (App._syncParkedApp) — and the
- * router's own leave drops the panel in the same transition
- * (App._syncPlatformTabs → appPresence). The drop below covers a route that,
- * for whatever reason, did not take the app off screen.
- */
-export function expand(): void {
-  const route = sidePanelStore.get().route;
-  if (route) {
-    // #7079: a page expanded from the Homeroom bot column goes back there, not
-    // to a Workshop the reader never visited. Record the bot page's address as
-    // the topic's origin first, as the column's title link already does
-    // (./side-panel.tsx), so `topicBackHref` answers the bot's thread and
-    // `topicWorkshopHref` puts the Workshop chip beside it. Any other address
-    // records nothing and keeps its ordinary back chip.
-    const hash = window.location.hash;
-    if (backsToBot(hash)) {
-      try { (window as any).Improve?.enterTopicFrom?.(hash); } catch { /* the page as it opens */ }
-    }
-    navigateTop(route);
-  }
-  if (sidePanelStore.get().open || sidePanelStore.get().frameSrc) drop();
-}
-
-/**
  * Open in workshop (#6380): the project's Workshop, with this request, change
- * or decision in the panel beside its list, the way its own row opens it
- * there (frontend/src/features/dev-board/workshop/). The item is left for the
- * Workshop tab (../dev-board/workshop/panel-target.ts), which takes it as
- * it shows.
+ * or decision open in the panel beside its list, the way its own row opens it
+ * there (frontend/src/features/dev-board/workshop/).
  *
- * A window too narrow for that panel would land on a Workshop with nothing
- * open, so it opens the item's own page instead — what Expand does, with its
- * "‹ Workshop" chip to get back. Either way the column goes with the page it
- * was showing, as it does on Expand.
+ * 11 Dec 2026: by the item's own address, which is that (App.
+ * _leaveTopicForWorkshop): the item has no page of its own any more, so a
+ * window too narrow for the panel beside the list draws it over the list
+ * instead of sending it to one. The column goes with the page it was showing.
  */
 export function openInWorkshop(): void {
   const route = sidePanelStore.get().route;
   const item = route ? workshopItemOf(route) : null;
-  if (!item) return;
-  const narrow = typeof window.matchMedia === 'function' && !window.matchMedia(WORKSHOP_SIDE_QUERY).matches;
-  if (narrow) {
-    expand();
-    return;
-  }
-  stashWorkshopPanelItem(item.slug, { ref: item.ref, pr: item.pr });
-  try { (window as any).AppView?._landOnTab?.(item.slug, 'workshop'); } catch { /* the page's own tab */ }
-  navigateTop(`app/${encodeURIComponent(item.slug)}/workshop`);
+  if (!item || !route) return;
+  navigateTop(route.split('?')[0]);
   if (sidePanelStore.get().open || sidePanelStore.get().frameSrc) drop();
 }
 
@@ -859,7 +837,7 @@ export function onClickCapture(e: MouseEvent): void {
   if (a.hasAttribute('download')) return;
   if (!isShellAddress(a.href, origin)) return;
   const route = routeFromUrl(a.href);
-  if (!panelTakes(route) || !canTake()) return;
+  if (!panelTakes(route) || !canTake(route)) return;
   e.preventDefault();
   open(route, null);
 }
@@ -887,7 +865,7 @@ export function onNavigate(e: NavigateEventLike): void {
   const url = e.destination && e.destination.url;
   if (!url) return;
   const route = routeFromUrl(url);
-  if (!panelTakes(route) || !canTake()) return;
+  if (!panelTakes(route) || !canTake(route)) return;
   e.preventDefault();
   open(route, null);
 }
@@ -913,7 +891,6 @@ export const SidePanel = {
   revealMessage,
   drop,
   back,
-  expand,
   openInWorkshop,
   appPresence,
   isOpen,
