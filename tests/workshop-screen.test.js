@@ -779,7 +779,7 @@ test('the app\'s own Workshop keeps the rail, and lights the tab it came through
   // know about it.)
   const css = read('public/css/app.css');
   assert.match(css,
-    /--ws-area: calc\([\s\S]*?max\(var\(--platform-tabs-h, 0px\), var\(--platform-safe-bottom, 0px\)\)\s*\);/);
+    /--ws-area: calc\([\s\S]*?var\(--platform-foot\)\s*\);/);
 });
 
 test('the app\'s own Workshop switches communities through Your communities, the same switcher the tab opens (#852)', () => {
@@ -1085,7 +1085,7 @@ test('#4486: the one-row head and the pipeline pin together under the project’
   // space beside the switch — they size to their icons and `margin-left:
   // auto` pushes them to the right edge, so the grouping stays left and the
   // filters read as the other group.
-  assert.match(appCss, /@media \(max-width: 639px\) \{[\s\S]*?\.dev-ws-allbar #dev-kanban-search \{ flex-basis: 100%; max-width: none; min-width: 0; \}[\s\S]*?\.dev-ws-allbar #dev-filter-chips \{ flex: 0 1 auto; margin-inline-start: auto; min-width: 0; /);
+  assert.match(appCss, /@media \(max-width: 639\.98px\) \{[\s\S]*?\.dev-ws-allbar #dev-kanban-search \{ flex-basis: 100%; max-width: none; min-width: 0; \}[\s\S]*?\.dev-ws-allbar #dev-filter-chips \{ flex: 0 1 auto; margin-inline-start: auto; min-width: 0; /);
 });
 
 // ── 4. #5463: a vote saved elsewhere marks the kept feed and the counts ─
@@ -1207,7 +1207,7 @@ test('#6380: the Workshop takes the item the column left for it, and sets that p
   // The breakpoint is the one place's now, asked by the column too; the
   // Workshop asks it through the room its card has (./side-room.ts, 10 Dec 2026).
   assert.match(workshopTsx, /import \{ useWorkshopSideRoom \} from '\.\/side-room';/);
-  assert.match(read('frontend/src/features/dev-board/workshop/side-room.ts'), /import \{ WORKSHOP_SIDE_QUERY \} from '\.\/panel-target';/);
+  assert.match(read('frontend/src/features/dev-board/workshop/side-room.ts'), /import \{ DESKTOP_QUERY, FLOOR, WORKSHOP_SIDE_QUERY \} from '\.\.\/\.\.\/\.\.\/lib\/layout';/);
   assert.match(workshopTsx, /const sideWide = sideRoom === 'wide' \|\| \(sideRoom === 'compact' && listView\);/);
   assert.doesNotMatch(workshopTsx, /const SIDE_QUERY = /);
   // Taken only where the panel can be, and into the panel's item.

@@ -171,7 +171,7 @@ test('the phone is untouched — it is a sheet over the page there', () => {
   // Below `sm` these are bottom sheets and the kit draws its own backdrop
   // over everything on touch. Neither the previous change nor this one
   // touches the phone.
-  const small = mediaBlocks('max-width: 639px');
+  const small = mediaBlocks('max-width: 639.98px');
   // #improve-panel was read here too, and retired (#2718 review). The app
   // menu is the one that now states its own phone geometry rather than
   // inheriting the desktop rule.

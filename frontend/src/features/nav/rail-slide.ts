@@ -19,6 +19,7 @@ import { reducedMotion } from '../../lib/reduced-motion';
 
 import { navStore } from './nav-store.js';
 import { dirSign } from '../../lib/i18n/direction';
+import { DESKTOP_QUERY } from '../../lib/layout';
 
 /** The slide's clock: short, and decelerating into place. */
 export const RAIL_SLIDE: KeyframeAnimationOptions = { duration: 200, easing: 'cubic-bezier(0.2, 0, 0, 1)' };
@@ -60,7 +61,7 @@ export function slideRail(commit: () => void): void {
   const bar = document.getElementById('platform-tabs');
   const still = !bar
     || typeof bar.animate !== 'function'
-    || !window.matchMedia?.('(min-width: 768px)').matches
+    || !window.matchMedia?.(DESKTOP_QUERY).matches
     || reducedMotion()
     || bar.classList.contains('hidden');
   if (still) {

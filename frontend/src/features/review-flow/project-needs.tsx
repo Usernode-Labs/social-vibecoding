@@ -17,6 +17,7 @@ import {
 import { useMessages } from '../../lib/i18n/react';
 import { BOT_TAB } from '../ai/door';
 import { openCommunitiesPage } from '../workshop/community-scope';
+import { WIDE_QUERY } from '../../lib/layout';
 
 /** Whether this is a project's page, which draws these. */
 function useDrawn(slug?: string, project?: string): boolean {
@@ -24,7 +25,7 @@ function useDrawn(slug?: string, project?: string): boolean {
 }
 
 /** From this width a project's Needs you shows what a change does beside it (app.css `[data-rf-beside]`). */
-const DESC_BESIDE = '(min-width: 1280px)';
+const DESC_BESIDE = WIDE_QUERY;
 
 /**
  * Whether what a change does is shown beside it, not under the arrow in its

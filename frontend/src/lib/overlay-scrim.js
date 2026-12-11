@@ -181,7 +181,10 @@ export function attachOverlayScrim(surface, backdrop, paint) {
       // the mark (#2784) — the kit's own desktop menu idiom, which has no
       // backdrop (.un-popover in native.css). Below `sm` it is a bottom sheet
       // and dims like every other one.
-      if (surface.id === 'apps-switcher-sheet' && matchMedia('(min-width: 640px)').matches) return null;
+      // The width: lib/layout.ts, published as window.PlatformLayout once the bundle runs; the
+      // copy is for a page without it (tests/layout-widths.test.js holds the two).
+      const layout = typeof window !== 'undefined' && window.PlatformLayout;
+      if (surface.id === 'apps-switcher-sheet' && matchMedia((layout && layout.FROM_NARROW_QUERY) || '(min-width: 640px)').matches) return null;
       const rect = surface.getBoundingClientRect();
       const width = surface.offsetWidth || 1;
       const height = surface.offsetHeight || 1;

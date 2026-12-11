@@ -34,6 +34,7 @@ import { readDesign, readVersion } from '../design-card';
 import { paneWordIds, requestable } from '../artifact-kind';
 import { ProposeCard } from '../design-pane';
 import { decideCard, sayAsMe, type BotCardProps } from './index';
+import { WIDTH } from '../../../lib/layout';
 
 export type CompareKey = 'now' | number;
 export interface CompareItem { key: CompareKey; version: number; label: string | null }
@@ -71,7 +72,7 @@ export function compareItems(card: Record<string, unknown>): CompareItem[] {
 
 /** Pure: the size a design is drawn at first: its own. */
 export function sizeOf(design: { width: number } | null): CompareSize {
-  return design && design.width >= 768 ? 'desktop' : 'phone';
+  return design && design.width >= WIDTH.desktop ? 'desktop' : 'phone';
 }
 
 /** Pure: the frame a screen is drawn in at `size`, and the box and scale it is shown at. */

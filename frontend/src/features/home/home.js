@@ -34,6 +34,7 @@ import { chromeStore } from './chrome-store';
 import { detectInstallHost } from '../mobile-install/environment';
 import { buildLineTileClass, buildLineTileOf, buildLineTileWordsOf, tileStageOf } from '../first-session/build-line-words.js';
 import { installHomeSearchShortcut } from './search-shortcut';
+import { DESKTOP_QUERY } from '../../lib/layout';
 
 
 const Home = {
@@ -737,7 +738,7 @@ const Home = {
     // New project is a button on the search row from 768px. A phone keeps
     // the tile (phone review, 23 Nov 2026): there the collapsed grid ends
     // with it, and the row is the field alone, the whole width (app.css).
-    try { return !!window.matchMedia('(min-width: 768px)').matches; } catch { return false; }
+    try { return !!window.matchMedia(DESKTOP_QUERY).matches; } catch { return false; }
   },
 
   _wireRowBudget() {

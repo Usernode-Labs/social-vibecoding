@@ -46,8 +46,9 @@ import { readKept } from '../nav/rail-communities';
 import { communityScopeStore, loadCommunities, type CommunityInfo } from '../workshop/community-scope';
 import { SWITCHER_ROW, SwitcherTick, switcherRecent, switcherSub } from '../workshop/community-switcher';
 import { matchRows } from '../workshop/sections';
+import { DESKTOP_QUERY } from '../../lib/layout';
 
-const WIDE = '(min-width: 768px)';
+const WIDE = DESKTOP_QUERY;
 
 export function useWide(): boolean {
   const [wide, setWide] = useState(() => {

@@ -585,7 +585,10 @@
         motion, which is what ran before this existed. */
     isPhoneLayout() {
       try {
-        return !!(window.matchMedia && !window.matchMedia('(min-width: 768px)').matches);
+        // The width: lib/layout.ts, published as window.PlatformLayout once the bundle runs; the
+        // copy is for a page without it (tests/layout-widths.test.js holds the two).
+        const layout = typeof window !== 'undefined' && window.PlatformLayout;
+        return !!(window.matchMedia && !window.matchMedia((layout && layout.DESKTOP_QUERY) || '(min-width: 768px)').matches);
       } catch (_) {
         return false;
       }

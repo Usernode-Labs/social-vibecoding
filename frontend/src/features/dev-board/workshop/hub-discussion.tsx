@@ -81,10 +81,7 @@ import {
 
 import { Button } from '@/components/ui/button';
 import { ReactionPill } from '@/components/ui/feed';
-import {
-  ArrowUpIcon, BoldIcon, ChatsIcon, CheckIcon, ChevronRightIcon, FaceSmileIcon, FormatTextIcon, HeadingIcon, ItalicIcon, LinkIcon, ListBulletIcon,
-  PaperClipIcon, PlusIcon, QuoteIcon, ReplyArrowIcon, StrikethroughIcon, ThreadIcon, UnderlineIcon,
-} from '@/components/ui/icons';
+import { ArrowUpIcon, ChatsIcon, CheckIcon, ChevronRightIcon, FaceSmileIcon, FormatTextIcon, PaperClipIcon, PlusIcon, ThreadIcon } from '@/components/ui/icons';
 import { EmojiPicker } from '../../message-actions/emoji-picker';
 
 import { InlineError } from '../../apps/load-error';
@@ -112,6 +109,9 @@ import { attachmentBadge } from '../../messages/attachment-views';
 import { openAppTarget } from '../../messages/bot-shared';
 import { CardHomeContext, MessageMarkdown, ObjectCard, UserAvatar, fileSize } from '../../messages/format';
 import { applyFormat, type FormatKind } from '../../messages/composer-format';
+// The formatting row a post's box opens from its + menu, as a channel's
+// composer does: the chat's own buttons and rules, one table.
+import { FORMAT_BUTTONS } from '../../messages/format-buttons';
 import { LinkEmbeds } from '../../messages/link-cards';
 import { channelHandles, setUserBlocked } from '../../messages/store';
 import { TranslateNote, observeAutoTranslate, useTranslate, worthAsking, type TranslateView } from '../../messages/translate';
@@ -1695,18 +1695,6 @@ function Message({ said, feed, me, className, marked = false, onReply, children 
  * through (../../../lib/join-required.ts), and any other refusal is said under
  * the box with what was typed kept.
  */
-/** The formatting row a post's box opens from its + menu, as a channel's
- *  composer does (#6035, #7429): the chat's own buttons and rules. */
-const FORMAT_BUTTONS: Array<{ kind: FormatKind; label: string; Icon: typeof BoldIcon }> = [
-  { kind: 'bold', label: 'messages:composer.format.bold', Icon: BoldIcon },
-  { kind: 'italic', label: 'messages:composer.format.italic', Icon: ItalicIcon },
-  { kind: 'underline', label: 'messages:composer.format.underline', Icon: UnderlineIcon },
-  { kind: 'strike', label: 'messages:composer.format.strike', Icon: StrikethroughIcon },
-  { kind: 'heading', label: 'messages:composer.format.heading', Icon: HeadingIcon },
-  { kind: 'quote', label: 'messages:composer.format.quote', Icon: QuoteIcon },
-  { kind: 'bullet', label: 'messages:composer.format.bullets', Icon: ListBulletIcon },
-  { kind: 'link', label: 'messages:composer.format.link', Icon: LinkIcon },
-];
 
 /** A file picked for the next post or reply, before it is sent. */
 interface Staged { key: string; file: File; thumb: string | null }

@@ -30,11 +30,12 @@ import { createPortal } from 'react-dom';
 
 import { RichMessage, useMessages } from '../../../lib/i18n/react';
 import { t as translate } from '../../../lib/i18n/runtime';
-import { PersonAvatar } from '@/components/ui/feed';
-import { EllipsisHorizontalIcon } from '@/components/ui/icons';
 import { ChangeTag, IllustrationPreviewRow } from '../card/dev-card';
 import type { StatusPillState } from '../card/model';
 import { Roster } from './topic-head';
+import { CardMenuButton } from './thread-menu-host';
+import { ThreadHeader } from './thread-head';
+import { ThreadRootPost } from './thread-root';
 import { TopicBack } from './topic-back';
 import { ThreadExits, ThreadShowList } from './thread-exits';
 import { governanceView, outcomeLine, type GovernanceView } from './governance-model';
@@ -60,34 +61,29 @@ export function GovernanceBar({ g }: { g: GovernanceView }): ReactNode {
   const t = useMessages('project');
   const pill = g.votes.open ? (g.pill as StatusPillState | null) : endedPill(g, translate);
   return (
-    <header className="messages-thread-header">
-      {/* 1 Dec 2026: in the Workshop's panel the bar ends in ↗ and × as a
-          request's and a change's pill does (./thread-exits.tsx), where the
-          Homeroom bot tab's column has its ⋯ and ×, instead of the panel's
-          own bar over the page. app.css shows them only in a panel, and the
-          column draws its own head over a decision, so it shows neither. */}
-      <ThreadShowList />
-      <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-center gap-2">
-          <div className="messages-thread-kicker min-w-0" data-gov-kicker="">{t(g.kicker.id, g.kicker.values)}</div>
-          {pill ? <span className="shrink-0" data-gov-status={pill.key}><ChangeTag s={pill} /></span> : null}
-        </div>
-        <div className="messages-thread-name line-clamp-2 dev-request-bar-title" data-gov-bar-title={g.id}>{g.title}</div>
-      </div>
-      {g.menuKey ? (
-        <button
-          type="button"
-          className="messages-thread-action dev-card-menu-btn"
-          data-card-menu={g.menuKey}
-          aria-haspopup="true"
-          aria-label={t('project:topic.decision.bar.more')}
-          title={t('project:topic.decision.bar.more')}
-        >
-          <EllipsisHorizontalIcon aria-hidden="true" />
-        </button>
-      ) : null}
-      <ThreadExits />
-    </header>
+    <ThreadHeader
+      lead={<ThreadShowList />}
+      text={(
+        <>
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="messages-thread-kicker min-w-0" data-gov-kicker="">{t(g.kicker.id, g.kicker.values)}</div>
+            {pill ? <span className="shrink-0" data-gov-status={pill.key}><ChangeTag s={pill} /></span> : null}
+          </div>
+          <div className="messages-thread-name line-clamp-2 dev-request-bar-title" data-gov-bar-title={g.id}>{g.title}</div>
+        </>
+      )}
+      // 1 Dec 2026: in the Workshop's panel the bar ends in ↗ and × as a
+      // request's and a change's pill does (./thread-exits.tsx), where the
+      // Homeroom bot tab's column has its ⋯ and ×, instead of the panel's own
+      // bar over the page. app.css shows them only in a panel, and the column
+      // draws its own head over a decision, so it shows neither.
+      actions={(
+        <>
+          {g.menuKey ? <CardMenuButton menuKey={g.menuKey} label={t('project:topic.decision.bar.more')} /> : null}
+          <ThreadExits />
+        </>
+      )}
+    />
   );
 }
 
@@ -196,19 +192,16 @@ export function GovernanceHead({ row, view = null }: { row: any; view?: Governan
     <>
       {back ? createPortal(<TopicBack />, back) : null}
       {bar ? createPortal(<GovernanceBar g={g} />, bar) : null}
-      <article className="messages-message dev-request-root" data-gov-root={g.id}>
-        <PersonAvatar name={who} size={36} aria-hidden="true" />
-        <div className="min-w-0 flex-1">
-          <div className="messages-message-head">
-            <span className="messages-message-author">{who}</span>
-            {g.atText ? <time dateTime={g.at || undefined}>{g.atText}</time> : null}
-          </div>
-          <h1 className="dev-request-title" data-gov-title={g.id}>{g.title}</h1>
-          <GovernanceWhat g={g} />
-          <GovVote g={g} />
-          {g.roster ? <div className="dev-topic-roster"><Roster r={g.roster} /></div> : null}
+      <ThreadRootPost attrs={{ 'data-gov-root': g.id }} author={who}>
+        <div className="messages-message-head">
+          <span className="messages-message-author">{who}</span>
+          {g.atText ? <time dateTime={g.at || undefined}>{g.atText}</time> : null}
         </div>
-      </article>
+        <h1 className="dev-request-title" data-gov-title={g.id}>{g.title}</h1>
+        <GovernanceWhat g={g} />
+        <GovVote g={g} />
+        {g.roster ? <div className="dev-topic-roster"><Roster r={g.roster} /></div> : null}
+      </ThreadRootPost>
     </>
   );
 }

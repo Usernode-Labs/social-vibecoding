@@ -60,11 +60,11 @@
 
 import type { MouseEvent, ReactNode } from 'react';
 
-import { ChevronLeftIcon } from '@/components/ui/icons';
 
 import { useMessages } from '../../../lib/i18n/react';
 import { useStoreState } from '../../../lib/use-store-state';
 import { backsToBot, improveStore, topicBackHref, topicWorkshopHref } from '../../improve/improve-store.js';
+import { BackChip } from '../workshop/page-back';
 import { placeHandle } from '../workshop/places';
 
 function onBackClick(event: MouseEvent<HTMLAnchorElement>): void {
@@ -152,17 +152,7 @@ function stepsBackTo(href: string): boolean {
 function TopicChip({ href, to, handle }: { href: string; to: ChipKey; handle?: string }): ReactNode {
   const t = useMessages('project');
   const values = handle ? { handle } : undefined;
-  return (
-    <a
-      className="dev-topic-back un-touch-target"
-      href={href}
-      aria-label={t(CHIP_TEXT[to].name, values)}
-      onClick={onBackClick}
-    >
-      <ChevronLeftIcon className="dev-topic-back-icon" aria-hidden="true" />
-      <span>{t(CHIP_TEXT[to].label, values)}</span>
-    </a>
-  );
+  return <BackChip href={href} name={t(CHIP_TEXT[to].name, values)} label={t(CHIP_TEXT[to].label, values)} onBack={onBackClick} />;
 }
 
 /**

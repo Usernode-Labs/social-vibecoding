@@ -39,8 +39,7 @@ import { t as translate } from '../../../lib/i18n/runtime';
 import { useStoreState } from '../../../lib/use-store-state';
 import { ISSUE_BODY_MAX } from '../../../lib/issue-body-limit';
 import { Button } from '@/components/ui/button';
-import { PersonAvatar } from '@/components/ui/feed';
-import { ChevronDownIcon, EllipsisHorizontalIcon } from '@/components/ui/icons';
+import { ChevronDownIcon } from '@/components/ui/icons';
 import { Textarea } from '@/components/ui/textarea';
 import { useInlineImageViewer } from '../../image-viewer/image-viewer';
 import { ChangeTag, TitleContent } from '../card/dev-card';
@@ -77,6 +76,8 @@ import { ThreadChanges, ChangeSectionSkeleton, letterOf } from './thread-changes
 import { ballotOf, requestPill, threadLayout, type ThreadHere } from './thread-model';
 import { ThreadRail } from './thread-rail';
 import { rereadOnChangeNews } from './change-detail-refresh';
+import { CardMenuButton } from './thread-menu-host';
+import { ThreadRootPost } from './thread-root';
 import { TopicBack } from './topic-back';
 import { saveIssueBody } from './topic-head';
 import { OwnAgentLink } from './own-agent-link';
@@ -229,16 +230,7 @@ export function RequestBar({ r, pill = null, threadMenu = false, title = null, s
         <>
           {shortcut}
           {menuKey ? (
-            <button
-              type="button"
-              className="messages-thread-action dev-card-menu-btn"
-              data-card-menu={menuKey}
-              aria-haspopup="true"
-              aria-label={t('project:topic.request.bar.more')}
-              title={t('project:topic.request.bar.more')}
-            >
-              <EllipsisHorizontalIcon aria-hidden="true" />
-            </button>
+            <CardMenuButton menuKey={menuKey} label={t('project:topic.request.bar.more')} />
           ) : null}
         </>
       )}
@@ -990,133 +982,130 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
       {planPosted && slug && next ? createPortal(<PlanPost slug={slug} number={r.number} ctl={planCtl} specs={specs} />, next) : null}
       {statusHost ? createPortal(<StatusCard view={status} buttons={buttons} note={<PlanRefused ctl={planCtl} />} />, statusHost) : null}
       {images.viewer}
-      <article className="messages-message dev-request-root dev-thread-card" data-ref-issue={r.number} data-request-root={r.number} data-thread-card="request">
-        <PersonAvatar name={r.asker} size={36} aria-hidden="true" />
-        <div className="min-w-0 flex-1" {...images.scope}>
-          <ThreadKicker kind="request" number={r.number} category={r.category} />
-          <div className="messages-message-head">
-            <span className="messages-message-author">{r.asker}</span>
-            {r.askedTime ? <time dateTime={r.askedAt || undefined} title={r.askedTitle}>{r.askedTime}</time> : null}
-          </div>
-          <h1 className="dev-request-title" data-issue-title={r.number}>
-            <TitleContent t={{ text: shownTitle, title: r.title, editing: r.titleEditing || undefined }} />
-          </h1>
-          {/* #6421: a request in a merged thread says which thread it is one of
-              and opens its lead's page. */}
-          {(() => {
-            const held = threadRead.data?.thread;
-            if (!slug || !held || Number(held.requests) <= 1 || held.number == null || held.number === r.number) return null;
-            return (
-              <p className="mt-1 text-[13px] text-zinc-500 dark:text-zinc-400" data-thread-part-of={held.number}>
-                <RichMessage
-                  id="project:topic.thread.page.partOf"
-                  values={{ count: Number(held.requests), name: held.name || `#${held.number}` }}
-                  components={[(
-                    <a
-                      key="lead"
-                      href={`#app/${encodeURIComponent(slug)}/dev/issues/${held.number}`}
-                      className="font-semibold text-violet-700 hover:underline dark:text-violet-300"
-                      data-thread-part-of-link={held.number}
-                    />
-                  )]}
-                />
-              </p>
-            );
-          })()}
-          {r.similar && slug ? (
-            <p className="mt-1 text-[13px] text-zinc-500 dark:text-zinc-400" data-request-twin={r.similar.number}>
-              <RichMessage id="project:topic.request.twin" values={{ number: r.similar.number, title: r.similar.title }} components={[
-                <a key="twin" className="font-semibold text-violet-700 hover:underline dark:text-violet-300" href={`#app/${encodeURIComponent(slug)}/dev/issues/${r.similar.number}`} />,
-              ]} />
-            </p>
-          ) : null}
-          {editing ? <RequestEditor r={r} onClose={() => setEditing(false)} /> : (
-            // Homeroom bot's summary stands in for the asker's words, which
-            // the timeline's first step opens whole.
-            summary ? <RequestWords html={summaryHtml} /> : (
-            <RequestWords
-              html={bodyHtml}
-              translate={!canTranslate || editing || (translation.state !== 'idle' && translation.state !== 'pending') ? null : (
-                <button
-                  type="button"
-                  className="dev-ws-reveal dev-ws-reveal-start touch-target-32 dev-request-more"
-                  onClick={translation.ask}
-                  disabled={translation.state === 'pending'}
-                >
-                  {translation.state === 'pending' ? translate('messages:translate.pending') : t('project:topic.request.words.translate')}
-                </button>
-              )}
-              note={!canTranslate || translation.state === 'idle' ? undefined : <TranslateNote view={translation} className="mt-1" />}
-            />
-            )
-          )}
-          {!editing && summary ? <WordsBy who="bot" basis={summary.basis} />
-            : !editing && (r.bodyMarkdown?.trim() || r.bodyHtml) ? <WordsBy who="asker" name={r.asker || null} /> : null}
-          {/* #6680: the viewer's own design thread, linked under the request's
-              words (right after "Filed from a design thread…"), which opens it
-              in the Homeroom bot column. Nobody else's read carries it, so no
-              one else sees a hint that the thread exists. */}
-          {!editing && r.fromThread ? (
-            <p className="mt-1 text-[13px] text-zinc-500 dark:text-zinc-400" data-request-from-thread={r.fromThread.rootId}>
-              <a
-                className="font-semibold text-violet-700 hover:underline dark:text-violet-300"
-                href={`#homeroom-bot/thread/${r.fromThread.rootId}`}
-              >
-                {t('project:topic.request.fromThread')}
-              </a>
-              {/* Artifacts, stage 4: the design the plan was made from, running,
-                  at the version the plan shows: for its author alone, as the
-                  link above is. Everyone else sees the plan's own screens. */}
-              {r.fromThread.designVersion ? (
-                <>
-                  <span aria-hidden="true"> · </span>
-                  <a
-                    className="font-semibold text-violet-700 hover:underline dark:text-violet-300"
-                    href={`#homeroom-bot/thread/${r.fromThread.rootId}/design/${r.fromThread.designVersion}${r.fromThread.artifactId && r.fromThread.artifactId > 1 ? `?artifact=${r.fromThread.artifactId}` : ''}`}
-                    data-request-design-door={r.fromThread.designVersion}
-                  >
-                    {t('project:topic.request.openDesign', { version: r.fromThread.designVersion })}
-                  </a>
-                </>
-              ) : null}
-            </p>
-          ) : null}
-          {/* #6207/#6210: Homeroom bot's plan, public, with Build it for any member. */}
-          {planShown && slug && !planPosted ? <RequestPlan slug={slug} number={r.number} ctl={planCtl} specs={specs} /> : null}
-          {ownAgent && agentOpen ? <OwnAgentLink slug={agentSlug} number={r.number} startOpen onClose={() => setAgentOpen(false)} /> : null}
-          {track && trackShown ? (
-            // Homeroom bot's progress card (16 Oct 2026, C4, V3) is the
-            // content of the timeline's last step: kept in the page, opened
-            // over the card. The foot below says the stage and its try.
-            <StepLayer keep open={openNow?.kind === 'track'} name="track" title={trackEyebrow(track)} sub={t('project:topic.card.layer.trackSub')} onClose={closeStep}>
-              <div className="dev-request-track" data-request-track={r.trackPending ? 'pending' : track.work.stage} inert={!!r.trackPending}>
-                <TrackCard track={track} title={r.title} links={trackLinks(track, { request: false })} pictures />
-              </div>
-            </StepLayer>
-          ) : null}
-          {/* #6019: the changes and the vote to close in this request's
-              thread, under a rule; then the rest of it as a list. */}
-          <ThreadCardContext.Provider value={cardContext}>
-            {threadRead.data ? (
-              <ThreadChanges slug={slug} data={threadRead.data} number={r.number} changes={layout.changes} close={layout.close} plans={plans} onChanged={threadRead.reread} />
-            ) : holding ? (
-              <ChangeSectionSkeleton />
-            ) : null}
-          </ThreadCardContext.Provider>
-          {/* The foot: a request with no change yet keeps its own rows here
-              (the bot's overlap question, a claim's lapse); where it stands
-              is the status card's, over the reply box. */}
-          {!working || r.status.closed ? (
-            <RequestFoot s={r.status} standing={r.status.closed ? null : standing} ask={ask} />
-          ) : null}
-          {openNow?.kind === 'request' ? (
-            <StepLayer open name="request" title={t('project:topic.rail.asked')} sub={r.asker ? t('project:topic.card.layer.requestSub', { name: r.asker }) : null} when={r.askedTime || null} onClose={closeStep}>
-              <div className="dev-step-doc" data-step-request="" dangerouslySetInnerHTML={{ __html: r.bodyHtml || '' }} />
-            </StepLayer>
-          ) : null}
-          <ThreadItems slug={slug} number={r.number} here={here} payload={threadRead.data} items={layout.listed} onChanged={threadRead.reread} menuKey={menuKey} />
+      <ThreadRootPost className="dev-thread-card" attrs={{ 'data-ref-issue': r.number, 'data-request-root': r.number, 'data-thread-card': 'request' }} author={r.asker} bodyProps={images.scope}>
+        <ThreadKicker kind="request" number={r.number} category={r.category} />
+        <div className="messages-message-head">
+          <span className="messages-message-author">{r.asker}</span>
+          {r.askedTime ? <time dateTime={r.askedAt || undefined} title={r.askedTitle}>{r.askedTime}</time> : null}
         </div>
-      </article>
+        <h1 className="dev-request-title" data-issue-title={r.number}>
+          <TitleContent t={{ text: shownTitle, title: r.title, editing: r.titleEditing || undefined }} />
+        </h1>
+        {/* #6421: a request in a merged thread says which thread it is one of
+            and opens its lead's page. */}
+        {(() => {
+          const held = threadRead.data?.thread;
+          if (!slug || !held || Number(held.requests) <= 1 || held.number == null || held.number === r.number) return null;
+          return (
+            <p className="mt-1 text-[13px] text-zinc-500 dark:text-zinc-400" data-thread-part-of={held.number}>
+              <RichMessage
+                id="project:topic.thread.page.partOf"
+                values={{ count: Number(held.requests), name: held.name || `#${held.number}` }}
+                components={[(
+                  <a
+                    key="lead"
+                    href={`#app/${encodeURIComponent(slug)}/dev/issues/${held.number}`}
+                    className="font-semibold text-violet-700 hover:underline dark:text-violet-300"
+                    data-thread-part-of-link={held.number}
+                  />
+                )]}
+              />
+            </p>
+          );
+        })()}
+        {r.similar && slug ? (
+          <p className="mt-1 text-[13px] text-zinc-500 dark:text-zinc-400" data-request-twin={r.similar.number}>
+            <RichMessage id="project:topic.request.twin" values={{ number: r.similar.number, title: r.similar.title }} components={[
+              <a key="twin" className="font-semibold text-violet-700 hover:underline dark:text-violet-300" href={`#app/${encodeURIComponent(slug)}/dev/issues/${r.similar.number}`} />,
+            ]} />
+          </p>
+        ) : null}
+        {editing ? <RequestEditor r={r} onClose={() => setEditing(false)} /> : (
+          // Homeroom bot's summary stands in for the asker's words, which
+          // the timeline's first step opens whole.
+          summary ? <RequestWords html={summaryHtml} /> : (
+          <RequestWords
+            html={bodyHtml}
+            translate={!canTranslate || editing || (translation.state !== 'idle' && translation.state !== 'pending') ? null : (
+              <button
+                type="button"
+                className="dev-ws-reveal dev-ws-reveal-start touch-target-32 dev-request-more"
+                onClick={translation.ask}
+                disabled={translation.state === 'pending'}
+              >
+                {translation.state === 'pending' ? translate('messages:translate.pending') : t('project:topic.request.words.translate')}
+              </button>
+            )}
+            note={!canTranslate || translation.state === 'idle' ? undefined : <TranslateNote view={translation} className="mt-1" />}
+          />
+          )
+        )}
+        {!editing && summary ? <WordsBy who="bot" basis={summary.basis} />
+          : !editing && (r.bodyMarkdown?.trim() || r.bodyHtml) ? <WordsBy who="asker" name={r.asker || null} /> : null}
+        {/* #6680: the viewer's own design thread, linked under the request's
+            words (right after "Filed from a design thread…"), which opens it
+            in the Homeroom bot column. Nobody else's read carries it, so no
+            one else sees a hint that the thread exists. */}
+        {!editing && r.fromThread ? (
+          <p className="mt-1 text-[13px] text-zinc-500 dark:text-zinc-400" data-request-from-thread={r.fromThread.rootId}>
+            <a
+              className="font-semibold text-violet-700 hover:underline dark:text-violet-300"
+              href={`#homeroom-bot/thread/${r.fromThread.rootId}`}
+            >
+              {t('project:topic.request.fromThread')}
+            </a>
+            {/* Artifacts, stage 4: the design the plan was made from, running,
+                at the version the plan shows: for its author alone, as the
+                link above is. Everyone else sees the plan's own screens. */}
+            {r.fromThread.designVersion ? (
+              <>
+                <span aria-hidden="true"> · </span>
+                <a
+                  className="font-semibold text-violet-700 hover:underline dark:text-violet-300"
+                  href={`#homeroom-bot/thread/${r.fromThread.rootId}/design/${r.fromThread.designVersion}${r.fromThread.artifactId && r.fromThread.artifactId > 1 ? `?artifact=${r.fromThread.artifactId}` : ''}`}
+                  data-request-design-door={r.fromThread.designVersion}
+                >
+                  {t('project:topic.request.openDesign', { version: r.fromThread.designVersion })}
+                </a>
+              </>
+            ) : null}
+          </p>
+        ) : null}
+        {/* #6207/#6210: Homeroom bot's plan, public, with Build it for any member. */}
+        {planShown && slug && !planPosted ? <RequestPlan slug={slug} number={r.number} ctl={planCtl} specs={specs} /> : null}
+        {ownAgent && agentOpen ? <OwnAgentLink slug={agentSlug} number={r.number} startOpen onClose={() => setAgentOpen(false)} /> : null}
+        {track && trackShown ? (
+          // Homeroom bot's progress card (16 Oct 2026, C4, V3) is the
+          // content of the timeline's last step: kept in the page, opened
+          // over the card. The foot below says the stage and its try.
+          <StepLayer keep open={openNow?.kind === 'track'} name="track" title={trackEyebrow(track)} sub={t('project:topic.card.layer.trackSub')} onClose={closeStep}>
+            <div className="dev-request-track" data-request-track={r.trackPending ? 'pending' : track.work.stage} inert={!!r.trackPending}>
+              <TrackCard track={track} title={r.title} links={trackLinks(track, { request: false })} pictures />
+            </div>
+          </StepLayer>
+        ) : null}
+        {/* #6019: the changes and the vote to close in this request's
+            thread, under a rule; then the rest of it as a list. */}
+        <ThreadCardContext.Provider value={cardContext}>
+          {threadRead.data ? (
+            <ThreadChanges slug={slug} data={threadRead.data} number={r.number} changes={layout.changes} close={layout.close} plans={plans} onChanged={threadRead.reread} />
+          ) : holding ? (
+            <ChangeSectionSkeleton />
+          ) : null}
+        </ThreadCardContext.Provider>
+        {/* The foot: a request with no change yet keeps its own rows here
+            (the bot's overlap question, a claim's lapse); where it stands
+            is the status card's, over the reply box. */}
+        {!working || r.status.closed ? (
+          <RequestFoot s={r.status} standing={r.status.closed ? null : standing} ask={ask} />
+        ) : null}
+        {openNow?.kind === 'request' ? (
+          <StepLayer open name="request" title={t('project:topic.rail.asked')} sub={r.asker ? t('project:topic.card.layer.requestSub', { name: r.asker }) : null} when={r.askedTime || null} onClose={closeStep}>
+            <div className="dev-step-doc" data-step-request="" dangerouslySetInnerHTML={{ __html: r.bodyHtml || '' }} />
+          </StepLayer>
+        ) : null}
+        <ThreadItems slug={slug} number={r.number} here={here} payload={threadRead.data} items={layout.listed} onChanged={threadRead.reread} menuKey={menuKey} />
+      </ThreadRootPost>
     </>
   );
 }

@@ -34,6 +34,7 @@ import { openPreview } from '../ai/preview';
 import * as api from './api';
 import type { DesignThread } from './api';
 import { paneWordIds } from './artifact-kind';
+import { WIDTH } from '../../lib/layout';
 
 // The card's picture: a phone screen 180px wide, a desktop one 320px, at
 // most 260px tall (the top of the screen, where its point usually is).
@@ -44,7 +45,7 @@ const MAX_H = 260;
 /** Pure: the box a version is drawn small in, and the scale that fits it. */
 export function cardBox(design: { width: number; height: number } | null): { width: number; height: number; scale: number } {
   if (!design || !(design.width > 0) || !(design.height > 0)) return { width: PHONE_W, height: 160, scale: 1 };
-  const width = design.width < 768 ? PHONE_W : DESKTOP_W;
+  const width = design.width < WIDTH.desktop ? PHONE_W : DESKTOP_W;
   const scale = Math.min(1, width / design.width);
   return { width, height: Math.min(MAX_H, Math.round(design.height * scale)), scale };
 }

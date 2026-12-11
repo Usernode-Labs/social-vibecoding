@@ -66,6 +66,7 @@ import { ChatComposerBar } from '@/components/ui/chat';
 import { AppWindowIcon, ArrowTopRightOnSquareIcon, ArrowUpIcon, ChatIcon, FlagIcon, ListBulletIcon, PaperClipIcon, PencilSquareIcon, PlayIcon, PlusIcon, SparklesIcon, XIcon } from '@/components/ui/icons';
 import { useListButton } from '../ai/list-closed';
 import { useMenu } from '../../lib/menu';
+import { ThreadHeader } from '../dev-board/topic/thread-head';
 import { wantsKeyboardFocus } from '../message-actions/focus';
 import { useComposerKeyboard } from '../../lib/composer-keyboard';
 import { RichMessage, useMessages } from '../../lib/i18n/react';
@@ -854,43 +855,53 @@ export function NewThreadPanel({ conversationId }: { conversationId: number }): 
   return (
     <aside className="messages-reply-pane platform-kb-column dc-lift dc-lift-session" aria-label={t('messages:newThread.title')} data-bot-new-thread-pane="" data-bot-new-thread-docked={docked ? '' : undefined} data-bot-new-thread-own={own || undefined} data-bot-new-thread-setup={setup ? builder : undefined} data-bot-new-thread-look={workshop ? 'workshop' : undefined}>
       {workshop && !showList ? null : (
-      <header className="messages-thread-header">
-        {showList ? (
-          <button type="button" className="messages-thread-action messages-thread-back" data-reply-show-list=""
-            aria-label={t('messages:ai.list.show')} title={t('messages:ai.list.show')}
-            onClick={restoreList}>
-            <ListBulletIcon aria-hidden="true" />
-          </button>
-        ) : null}
-        <div className="min-w-0 flex-1">
-          <div className="messages-thread-name">{setup ? t('messages:newThread.builder.setup.title', { builder: ownName }) : t('messages:newThread.title')}</div>
-          <div className="messages-thread-sub">
-            {setup
-              ? t('messages:newThread.builder.setup.sub')
-              : own ? t('messages:newThread.builder.sub', { builder: ownName, product: BUILDER_PRODUCT[own] })
-              // The button shares the head's one line with these words, so they are the short ones:
-              // in a narrow column the long line was cut to "With Homeroom bo…" beside it.
-              : liveInHead ? t('messages:newThread.barSub') : t('messages:newThread.sub')}
-          </div>
-        </div>
-        {liveInHead ? (
-          <Button type="button" variant="unstyled" size="none" ink="none" className="messages-live-start" data-bot-new-thread-live="" disabled={holding}
-            aria-label={liveLabel}
-            title={liveLabel}
-            // The field keeps the keyboard if it had it.
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={startLiveNow}>
-            <PlayIcon aria-hidden="true" />
-            <span>{t('messages:newThread.live.button')}</span>
-          </Button>
-        ) : null}
-        {/* Docked (the Workshop's column, on either page), Back and the list are the way out. */}
-        {docked ? null : (
-          <button type="button" className="messages-thread-action" aria-label={t('messages:newThread.close')} title={t('messages:newThread.close')} onClick={() => closeNewThread()}>
-            <XIcon aria-hidden="true" />
-          </button>
+      <ThreadHeader
+        lead={(
+          <>
+            {showList ? (
+              <button type="button" className="messages-thread-action messages-thread-back" data-reply-show-list=""
+                aria-label={t('messages:ai.list.show')} title={t('messages:ai.list.show')}
+                onClick={restoreList}>
+                <ListBulletIcon aria-hidden="true" />
+              </button>
+            ) : null}
+          </>
         )}
-      </header>
+        text={(
+          <>
+            <div className="messages-thread-name">{setup ? t('messages:newThread.builder.setup.title', { builder: ownName }) : t('messages:newThread.title')}</div>
+            <div className="messages-thread-sub">
+              {setup
+                ? t('messages:newThread.builder.setup.sub')
+                : own ? t('messages:newThread.builder.sub', { builder: ownName, product: BUILDER_PRODUCT[own] })
+                // The button shares the head's one line with these words, so they are the short ones:
+                // in a narrow column the long line was cut to "With Homeroom bo…" beside it.
+                : liveInHead ? t('messages:newThread.barSub') : t('messages:newThread.sub')}
+            </div>
+          </>
+        )}
+        actions={(
+          <>
+            {liveInHead ? (
+              <Button type="button" variant="unstyled" size="none" ink="none" className="messages-live-start" data-bot-new-thread-live="" disabled={holding}
+                aria-label={liveLabel}
+                title={liveLabel}
+                // The field keeps the keyboard if it had it.
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={startLiveNow}>
+                <PlayIcon aria-hidden="true" />
+                <span>{t('messages:newThread.live.button')}</span>
+              </Button>
+            ) : null}
+            {/* Docked (the Workshop's column, on either page), Back and the list are the way out. */}
+            {docked ? null : (
+              <button type="button" className="messages-thread-action" aria-label={t('messages:newThread.close')} title={t('messages:newThread.close')} onClick={() => closeNewThread()}>
+                <XIcon aria-hidden="true" />
+              </button>
+            )}
+          </>
+        )}
+      />
       )}
       {/* Claude Code or ChatGPT picked, and Homeroom's connector is not in it
           yet: the steps to add it, where the starts and the box go. Those two
