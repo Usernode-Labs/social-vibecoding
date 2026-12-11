@@ -518,9 +518,17 @@ test('the vote at the foot of the description card: the card\'s own vote buttons
 
   const src = read(CARD);
   const row0 = src.slice(src.indexOf('function useCardAtTop'));
-  assert.match(row0, /const atTop = target\.getBoundingClientRect\(\)\.bottom \+ scroller\.scrollTop;/, 'where the buttons would be with the thread at its top');
-  assert.match(row0, /setFits\(atTop <= box\.bottom - covered \+ 1\);/, 'above the reply box over the scroller\'s foot');
-  assert.match(row0, /new ResizeObserver\(later\)/, 'read again when the scroller or a part of it changes size');
+  assert.match(row0, /const atTop = node\.getBoundingClientRect\(\)\.bottom \+ scroller\.scrollTop;/, 'where the buttons (and the words) would be with the thread at its top');
+  assert.match(row0, /acts: onScreen\(acts && acts\.getBoundingClientRect\(\)\.height > 0 \? acts : card\),\s+words: onScreen\(words && words\.getBoundingClientRect\(\)\.height > 0 \? words : card\),/);
+  assert.match(row0, /return atTop <= box\.bottom - covered \+ 1;/, 'above the reply box over the scroller\'s foot');
+  // 11 Dec 2026, later: read before the first paint and again on a new
+  // state; on the window's size; and, until the reader first moves the
+  // thread, as its parts grow. Never on scroll.
+  assert.match(row0, /useLayoutEffect\(\(\) => \{\s+settled\.current = false;/);
+  assert.match(row0, /\}, \[slot, stateKey, active\]\);/);
+  assert.match(row0, /window\.addEventListener\('resize', update\);/);
+  assert.match(row0, /const moves = \['wheel', 'touchstart', 'pointerdown', 'keydown'\] as const;/);
+  assert.match(row0, /new ResizeObserver\(settling\)/, 'read again when the scroller or a part of it changes size, while the page settles');
   assert.match(row0, /for \(const part of Array\.from\(scroller\.children\)\) sizes\.observe\(part\);/);
   assert.match(row0, /new MutationObserver\(/);
   assert.doesNotMatch(row0, /addEventListener\('scroll'|onScroll|IntersectionObserver/, 'never from where the reader is');
@@ -528,7 +536,16 @@ test('the vote at the foot of the description card: the card\'s own vote buttons
   // vote is cast, always (one of the page's three copies,
   // tests/action-places.test.js); otherwise only once measured out of view.
   assert.match(src, /const always = !!standing && shown\.some\(\(a\) => \(standing\.kind === 'act' \? a\.id === standing\.id : a\.id === 'takeBack'\)\);/);
-  assert.match(src, /\{always \|\| \(active && fits === false\) \? \(/, 'drawn only once measured out of view, unless it is one of the three');
+  assert.match(src, /const rowShown = always \|\| \(active && !!fits && !fits\.acts\);/, 'drawn only once measured out of view, unless it is one of the three');
+  assert.match(src, /const away = !!fits && !fits\.words;/, 'where it stands, while the card\'s own words are not on screen with it');
+  // Where it stands is drawn by the card's own pieces, from the same view:
+  // its words are written once.
+  const card0 = src.slice(src.indexOf('export function StatusCard('), src.indexOf('export function useStatusViewer'));
+  assert.match(card0, /<StatusTitle view=\{view\} \/>/);
+  assert.match(card0, /<StatusSteps view=\{view\} \/>/);
+  const row1 = src.slice(src.indexOf('export function StatusVoteRow('));
+  assert.match(row1, /<div className="dev-status-vote-status" data-status-vote-status="">\s+<StatusTitle view=\{view\} fact=\{!line\} \/>\s+\{view\.sentence \? <p className="dev-status-sentence">\{say\(view\.sentence\)\}<\/p> : null\}\s+<StatusSteps view=\{view\} \/>/);
+  assert.match(src, /\{away \|\| rowShown \? \(/);
   assert.match(src, /<Act key=\{a\.id\} id=\{a\.id\} primary=\{a\.primary\} b=\{buttons\[a\.id\]!\} place="row" \/>/, 'the card\'s own Act, marked as the row\'s');
   assert.match(src, /\? \{ 'data-status-vote-act': id, 'data-status-vote-primary': primary \? '' : undefined \}/, 'what finds the card\'s buttons finds only those');
   for (const file of ['request-head.tsx', 'change-head.tsx']) {

@@ -34861,6 +34861,11 @@ html:root #dev-topic-thread#dev-topic-thread .dev-status-acts .dev-request-prima
   flex: 1 1 100%; min-width: 0;
 }
 .dev-status-vote-line { margin: 0; font-size: 13px; line-height: 18px; color: var(--text-muted); overflow-wrap: anywhere; }
+/* AND WHERE IT STANDS (11 Dec 2026, later): while the status card is not on
+   screen with the description card, the row opens on the card's own title,
+   its sentence and its five steps, in the card's own type. */
+.dev-status-vote-status { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.dev-status-vote-status > .dev-status-sentence { margin: -6px 0 0; }
 /* THE HEAD'S BUTTON BEFORE ITS ⋯ (the shortcut of 10 Dec 2026, which only
    brought the card back; since 11 Dec 2026 the head's copy of the card's
    main action, below). A small filled pill. It takes its room from the
