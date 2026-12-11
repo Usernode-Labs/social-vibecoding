@@ -6516,6 +6516,13 @@ body:has(:is(#home-screen, #app-view, #leaderboard-screen, #profile-screen, #set
   position: relative;
   grid-auto-rows: var(--home-cell-h);
 }
+/* A FULL-WIDTH ANSWER IS NOT A TILE. The "Couldn't load your apps" card is
+   the grid's only child on a failed load, and the launcher's fixed cell
+   height clipped it to one row, taking its Try again with it (#7699). Its
+   row sizes to the card's own content instead. */
+#app-list:has(> .apps-load-error) {
+  grid-auto-rows: auto;
+}
 /* HOLD THE LAUNCHER'S SPACE UNTIL THE GRID HAS RENDERED ONCE.
    The document the service worker serves is the PRERENDER, and the prerender's
    #app-list is empty — so a cached load paints the header, five area labels
