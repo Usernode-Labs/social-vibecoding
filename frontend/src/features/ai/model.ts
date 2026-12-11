@@ -518,16 +518,55 @@ export function byDay<T extends { at?: string | null }>(rows: readonly T[]): T[]
 
 /**
  * Pure (#6245): the order a list was drawn in, kept while the person is
- * using it. Rows still present keep their drawn place; rows that arrived
- * since follow in their incoming order; rows that left drop out at once.
- * So a live refresh never slides a row out from under the pointer or the
- * keyboard, and the list settles into its new order when they move away.
+ * using it. Rows still present keep their drawn order among themselves;
+ * rows that left drop out at once. So a live refresh never reorders the
+ * rows under the pointer or the keyboard, and the list settles into its new
+ * order when they move away.
+ *
+ * 11 Dec 2026: a row that ARRIVED since (new to this list, or moved into it
+ * from another section) goes where the list's own order puts it: just before
+ * the first drawn row that order puts after it, so a new thread in Needs you
+ * (newest first) is at the top. Drawn rows below it shift down by it. It
+ * used to follow every drawn row, and groupRows then lifted it (new, or
+ * moved) to just above Show more: a thread from 7 minutes ago sat under
+ * threads from weeks ago. Arrivals keep their own order among themselves.
+ *
+ * `drawn` is the merged order by key, for the hold to keep: the arrivals at
+ * their places, and the keys of rows that left where they were, so a row
+ * that comes back while the list is held returns to its drawn place.
  */
+export function mergeHeld<T extends { key: string }>(rows: readonly T[], drawn: readonly string[]): { rows: T[]; drawn: string[] } {
+  const at = new Map<string, number>();
+  rows.forEach((row, i) => { if (!at.has(row.key)) at.set(row.key, i); });
+  const kept = new Set(drawn.filter((key) => at.has(key)));
+  const arrived = rows.map((row, i) => ({ row, i })).filter(({ row, i }) => !kept.has(row.key) && at.get(row.key) === i);
+  const out: T[] = [];
+  const keys: string[] = [];
+  const done = new Set<string>();
+  let next = 0;
+  for (const key of drawn) {
+    if (done.has(key)) continue;
+    done.add(key);
+    const i = at.get(key);
+    if (i === undefined) { keys.push(key); continue; }
+    // Every arrival the list's order puts before this drawn row goes above it.
+    for (; next < arrived.length && arrived[next].i < i; next += 1) {
+      out.push(arrived[next].row);
+      keys.push(arrived[next].row.key);
+    }
+    out.push(rows[i]);
+    keys.push(key);
+  }
+  for (; next < arrived.length; next += 1) {
+    out.push(arrived[next].row);
+    keys.push(arrived[next].row.key);
+  }
+  return { rows: out, drawn: keys };
+}
+
+/** Pure (#6245): the rows in their held order (mergeHeld). */
 export function holdOrder<T extends { key: string }>(rows: T[], drawn: readonly string[]): T[] {
-  const seen = new Set(drawn);
-  const byKey = new Map(rows.map((row) => [row.key, row]));
-  const kept = drawn.map((key) => byKey.get(key)).filter((row) => row !== undefined) as T[];
-  return [...kept, ...rows.filter((row) => !seen.has(row.key))];
+  return mergeHeld(rows, drawn).rows;
 }
 
 /**
