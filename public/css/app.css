@@ -32173,6 +32173,10 @@ html.in-side-panel.side-panel-beside-ai .dev-thread-kicker { display: none; }
    30px span; inherit makes it the tile's font size. A picture still fills the
    tile, and .app-icon-wait is positioned, so it is not a grid item. */
 .app-icon-tile:is(.dev-thread-bar-tile, .dev-thread-kicker-tile) > span:not(.app-icon-wait) { font-size: inherit; line-height: 1; }
+/* #7685: the tile is a link to the project's hub. It keeps the tile's own
+   size and look; the ring is the one the head's other links use. */
+a.dev-thread-tile-link { text-decoration: none; cursor: pointer; }
+a.dev-thread-tile-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* The sheet's header keeps the category and ⋯; the card says the rest. */
 .dev-request:has(.dev-thread-card) #gc-thread-bar :is(.messages-thread-kicker, .messages-thread-name, [data-request-status], [data-change-status]) { display: none; }
 .dev-thread-card .dev-request-title { font-size: 22px; line-height: 28px; letter-spacing: -0.01em; text-wrap: balance; }

@@ -33,6 +33,7 @@ const CSS = read('public/css/app.css');
 // Loaded before any test fakes a window: the bundles run their module code once.
 const { ChangeBar } = loadTsx(CHANGE);
 const { RequestBar } = loadTsx(REQUEST);
+const { ThreadKicker, onTileClick, threadHubHref } = loadTsx('frontend/src/features/dev-board/topic/thread-card.tsx');
 const EXITS = loadTsx('tests/fixtures/thread-exits-api.ts');
 
 function withProject(fn) {
@@ -53,8 +54,8 @@ test('a change\'s bar is the head: the project\'s tile first, "Change #N", its t
   const html = withProject(() => renderToHtml(createElement(ChangeBar, { v: changeView(), menuKey: 'change:17' })));
   // #6973: the way back to the bot's list comes first (shown only beside the
   // hidden list), then the project's tile.
-  assert.match(html, /^<header class="messages-thread-header"><button type="button" class="messages-thread-action messages-thread-back dev-thread-show-list" data-thread-show-list=""[^]*?<\/button><span class="app-icon-tile dev-thread-bar-tile"[^>]*aria-hidden="true">/,
-    'the list button, then the tile');
+  assert.match(html, /^<header class="messages-thread-header"><button type="button" class="messages-thread-action messages-thread-back dev-thread-show-list" data-thread-show-list=""[^]*?<\/button><a href="#app\/homeroom-x\/dev\/hub" class="app-icon-tile dev-thread-bar-tile dev-thread-tile-link" data-icon="emoji" data-thread-hub-link=""/,
+    'the list button, then the tile, which links to the project\'s hub (#7685)');
   // 19 Nov 2026: "Change #N" is the small line's; the title is the change's
   // own, its number until it has one.
   assert.match(html, /<div class="min-w-0 flex-1 dev-thread-bar-text"><div class="flex min-w-0 items-center gap-2"><div class="messages-thread-kicker min-w-0" data-change-kicker="">Change #9200<\/div><\/div>/);
@@ -78,7 +79,7 @@ test('a request\'s bar is the same head, its name kept beside its category for t
     status: { closed: false, stage: 'asked' },
   };
   const html = withProject(() => renderToHtml(createElement(RequestBar, { r, pill: null, threadMenu: true })));
-  assert.match(html, /^<header class="messages-thread-header"><button type="button" class="messages-thread-action messages-thread-back dev-thread-show-list" data-thread-show-list=""[^]*?<\/button><span class="app-icon-tile dev-thread-bar-tile"/);
+  assert.match(html, /^<header class="messages-thread-header"><button type="button" class="messages-thread-action messages-thread-back dev-thread-show-list" data-thread-show-list=""[^]*?<\/button><a href="#app\/homeroom-x\/dev\/hub" class="app-icon-tile dev-thread-bar-tile dev-thread-tile-link"/);
   assert.match(html, /<div class="min-w-0 flex-1 dev-thread-bar-text"><div class="messages-thread-kicker" data-request-kicker="">/);
   // #6081: the title the page shows, translated when the reader asked.
   const shown = withProject(() => renderToHtml(createElement(RequestBar, { r, pill: null, title: 'Demo de staging : une demande' })));
@@ -86,6 +87,64 @@ test('a request\'s bar is the same head, its name kept beside its category for t
   assert.match(html, /<div class="messages-thread-kicker" data-request-kicker="">Request #9107<\/div>/);
   assert.match(html, /<div class="messages-thread-name line-clamp-2 dev-request-bar-title">Staging demo: a request<\/div><div class="messages-thread-sub" data-request-category="">Homeroom · Project workflows<\/div>/);
   assert.match(html, /<span class="dev-thread-exits" data-thread-exits="">/);
+});
+
+// #7685: the project's tile at the head of a request or a change is a link to
+// the project's hub, so a thread opened from All projects leads back to the
+// project it belongs to. The tile keeps its classes (app.css sizes it by
+// them), and the press is the project row's own door (openChannelHub).
+test('the project\'s tile at a thread\'s head links to the project\'s hub (#7685)', () => {
+  const label = message('project:topic.tile.openHub', { project: 'Homeroom' });
+  assert.equal(label, "Open Homeroom's hub");
+  // React escapes the apostrophe in the attribute, as it must in markup.
+  const inMarkup = label.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
+  const r = { number: 9107, title: 'Staging demo: a request', category: null, menuKey: null, status: { closed: false, stage: 'asked' } };
+  const html = withProject(() => [
+    renderToHtml(createElement(ChangeBar, { v: changeView(), menuKey: '' })),
+    renderToHtml(createElement(RequestBar, { r, pill: null })),
+    renderToHtml(createElement(ThreadKicker, { kind: 'request', number: 33 })),
+  ].join('\n'));
+  for (const cls of ['dev-thread-bar-tile', 'dev-thread-kicker-tile']) {
+    const tile = html.match(new RegExp(`<a href="#app/homeroom-x/dev/hub" class="app-icon-tile ${cls} dev-thread-tile-link"[^>]*>`));
+    assert.ok(tile, `${cls} is an anchor to the project's hub`);
+    assert.match(tile[0], /data-thread-hub-link=""/);
+    assert.ok(tile[0].includes(`aria-label="${inMarkup}"`), `${cls} says where it goes`);
+    assert.doesNotMatch(tile[0], /aria-hidden/, `${cls} is spoken, not hidden`);
+  }
+  // The hub's address is App._hubHref's spelling, the slug encoded.
+  assert.equal(threadHubHref('homeroom-x'), '#app/homeroom-x/dev/hub');
+  assert.equal(threadHubHref('a b'), '#app/a%20b/dev/hub');
+  // The ring is the head's other links' own.
+  assert.match(CSS, /a\.dev-thread-tile-link \{ text-decoration: none; cursor: pointer; \}/);
+  assert.match(CSS, /a\.dev-thread-tile-link:focus-visible \{ outline: 2px solid var\(--accent\); outline-offset: 2px; \}/);
+});
+
+test('#7685: a plain press lands on the hub in this tab; a middle or Ctrl/Cmd press is the browser\'s', () => {
+  const opened = [];
+  let hash = null;
+  const had = Object.prototype.hasOwnProperty.call(globalThis, 'window');
+  const prev = globalThis.window;
+  globalThis.window = {
+    AppView: { _landOnHub: (slug) => opened.push(slug) },
+    location: { set hash(value) { hash = value; }, get hash() { return hash; } },
+  };
+  try {
+    let prevented = 0;
+    onTileClick({ button: 0, preventDefault: () => { prevented += 1; } }, 'homeroom-x');
+    assert.deepEqual(opened, ['homeroom-x'], 'the project row\'s own door');
+    assert.equal(prevented, 1, 'the href does not also fire');
+    assert.equal(hash, '#app/homeroom-x/dev/hub');
+    for (const press of [{ button: 1 }, { button: 0, ctrlKey: true }, { button: 0, metaKey: true }, { button: 0, shiftKey: true }, { button: 0, altKey: true }]) {
+      let p = 0;
+      onTileClick({ ...press, preventDefault: () => { p += 1; } }, 'homeroom-x');
+      assert.equal(p, 0, `${JSON.stringify(press)} is left to the browser`);
+    }
+    assert.deepEqual(opened, ['homeroom-x'], 'a new-tab press opens nothing here');
+    assert.equal(hash, '#app/homeroom-x/dev/hub');
+  } finally {
+    if (had) globalThis.window = prev; else delete globalThis.window;
+    if (prev === undefined) delete globalThis.window;
+  }
 });
 
 test('while a vote to close is open the bar reads "Close: " before the title (#7120)', () => {
