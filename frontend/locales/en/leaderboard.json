@@ -735,6 +735,14 @@
     "text": "<0>#{{rank}}</0>",
     "description": "The \"Your standing\" card's place when the number of people ranked is not known, e.g. \"#22\". <0> wraps it, drawn large. {{rank}} is the place."
   },
+  "standing.behind_one": {
+    "text": "{{points}} point behind #{{rank}}",
+    "description": "On the \"Your standing\" card at the top of the Challenges tab, under the viewer's place: how many points separate them from the nearest place ahead, e.g. \"12 points behind #21\". {{points}} is a number, already formatted (\"1,500\"); {{count}} is the same number, for the plural; {{rank}} is the place ahead. Not shown to whoever is first."
+  },
+  "standing.behind_other": {
+    "text": "{{points}} points behind #{{rank}}",
+    "description": "On the \"Your standing\" card at the top of the Challenges tab, under the viewer's place: how many points separate them from the nearest place ahead, e.g. \"12 points behind #21\". {{points}} is a number, already formatted (\"1,500\"); {{count}} is the same number, for the plural; {{rank}} is the place ahead. Not shown to whoever is first."
+  },
   "standing.yourStanding": {
     "text": "Your standing",
     "description": "On the \"Your standing\" card, in place of the rank, when the viewer has points the ranking does not show yet."

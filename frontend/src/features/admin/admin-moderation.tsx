@@ -25,8 +25,8 @@ const EFFECTS: Record<string,string> = {
   restore_profile: 'Restore this user’s public profile if they have published it.',
   restrict_user: 'Prevent messaging, posting, invitations, voting, coding work and app creation/publishing. Account settings and existing data remain available.',
   restore_user: 'Allow this user to participate again.',
-  resolve: 'Close this case and notify its reporters that review is complete. Existing restrictions remain.',
-  dismiss: 'Close this case without taking moderation action and notify its reporters that it was dismissed.',
+  resolve: 'Close this case and notify its reporters that action was taken. They are shown your reason and how to ask for a second look. Existing restrictions remain.',
+  dismiss: 'Close this case without taking moderation action and notify its reporters that no action was taken. They are shown your reason and how to ask for a second look.',
   reopen: 'Return this case to the review queue. Existing restrictions remain.',
   release_evidence: 'Let the normal retention period apply again: this case’s evidence is cleared 180 days after it closes, and its reports and history after a year. This is recorded in the action history.',
 };
