@@ -62,7 +62,7 @@ import { StateTag } from '@/components/ui/state-tag';
 
 import { RichMessage, useMessages } from '../../../lib/i18n/react';
 import { t as translate } from '../../../lib/i18n/runtime';
-import { CategoryChip, ChangeTag, ChatCount, ChecksBar, MenuTrigger, VoteButton } from '../card/dev-card';
+import { CategoryChip, ChangeTag, ChatCount, ChecksBar, MenuTrigger, openCardPreview, VoteButton } from '../card/dev-card';
 import { itemHooks, LiveTally, openHref, RowBand, voteSpecs } from '../card/fold';
 import type { DevCardModel, ListRow, RowBrief, RowTag, StatusPillState } from '../card/model';
 
@@ -230,6 +230,16 @@ function Tag({ t }: { t: RowTag }): ReactNode {
       ) : null}
     </>
   );
+  const preview = t.preview;
+  if (preview) {
+    return (
+      <StateTag button state={state} className="dev-ws-tag" title={preview.title}
+        onClick={(event) => { event.stopPropagation(); openCardPreview(preview); }}
+      >
+        {body}
+      </StateTag>
+    );
+  }
   if (t.checks) {
     const sessionId = t.checks.sessionId;
     return (

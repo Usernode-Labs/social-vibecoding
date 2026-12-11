@@ -13903,8 +13903,7 @@ const AppView = {
       }
       if (p.check_state === 'passing') tags.push({ label: PlatformI18n.t('changes:workshop.row.tag.checksPassed'), tone: 'ok' });
     };
-    const preview = !!(card && ((card.rail && card.rail.preview && card.rail.preview.state === 'live')
-      || (card.actionPreview && card.actionPreview.state === 'live')));
+    const preview = [card?.rail?.preview, card?.actionPreview].find((spec) => spec?.state === 'live');
     const settled = (pill) => {
       if (!pill) return;
       // #6233: the _reload keys are the same settled state, in an older tab.
@@ -14067,7 +14066,7 @@ const AppView = {
     }
     if (it.status === 'promoted') {
       checkTags(it);
-      if (preview) tags.push({ label: PlatformI18n.t('changes:workshop.row.tag.previewReadyVote'), short: PlatformI18n.t('changes:workshop.row.tag.previewReadyVoteShort'), tone: 'plain', glyph: 'eye' });
+      if (preview) tags.push({ label: PlatformI18n.t('changes:workshop.row.tag.previewReadyVote'), short: PlatformI18n.t('changes:workshop.row.tag.previewReadyVoteShort'), tone: 'plain', glyph: 'eye', preview });
       const pill = AppView.statusPillState(it);
       // T2.5: its pill is its stored row's words while that row is not up
       // for a vote (_workPill, the change page's header pill).
@@ -14115,7 +14114,7 @@ const AppView = {
       });
     }
     if (it.pr_number) checkTags(it);
-    if (preview) tags.push({ label: PlatformI18n.t('changes:workshop.row.tag.previewReady'), short: PlatformI18n.t('changes:workshop.row.tag.previewReadyShort'), tone: 'plain', glyph: 'eye' });
+    if (preview) tags.push({ label: PlatformI18n.t('changes:workshop.row.tag.previewReady'), short: PlatformI18n.t('changes:workshop.row.tag.previewReadyShort'), tone: 'plain', glyph: 'eye', preview });
     // 1 Dec 2026 (one task list): a session nobody has touched for a week is
     // Not moving on the List (task-model.ts STALL_DAYS), not being made.
     const quiet = !busy && AppView._quietFor(it.last_activity_at || it.created_at);

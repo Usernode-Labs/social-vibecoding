@@ -510,6 +510,7 @@ export interface RowTag {
    * dialog the ⋯ menu's View checks opens. The session id is the change's own.
    */
   checks?: { sessionId: number };
+  preview?: Extract<PreviewSpec, { state: 'live' }>;
 }
 
 /**
