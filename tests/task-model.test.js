@@ -968,7 +968,9 @@ test('the shared cards, rendered: Waiting on someone folds at its first old, see
   const open = renderComponent('frontend/src/features/dev-board/list/task-cards.tsx', 'TaskCards', props({ needs: true, others: true, progress: true, done: false }));
   const openTray = open.slice(open.indexOf('data-ai-tray='));
   assert.match(openTray, /^data-ai-tray="open"/);
-  assert.match(openTray, new RegExp(`aria-expanded="true" aria-controls="[^"]+" aria-label="${message('project:boardList.tray.hide')}"`));
+  // 11 Dec 2026 (THE BAR IS THE OPEN TRAY'S HEAD): open, the bar is still the one button, named by its own words.
+  assert.match(openTray, new RegExp(`<button type="button" class="ai-tray-toggle" aria-expanded="true" aria-controls="[^"]+" title="${message('project:boardList.tray.hide')}" data-ai-tray-toggle=""><span class="ai-tray-parts">`));
+  assert.doesNotMatch(openTray, /aria-label="Hide/, 'no label over its words');
   assert.match(openTray, /data-ai-sheet="progress" data-board-card="open"[\s\S]*data-ai-sheet="done" data-board-card="open"/);
   // A first visit has seen nothing: nothing folds early.
   const first = renderComponent('frontend/src/features/dev-board/list/task-cards.tsx', 'TaskCards', props({ needs: true, others: true, progress: false, done: false }, ''));
