@@ -7375,9 +7375,9 @@
     "text": "The leading changes are level",
     "description": "Headline at the foot of a request's card when two or more changes built for it compete for the group's vote when three or more changes share the most yes votes."
   },
-  "topic.card.ballot.count": {
-    "text": "{{choice}} {{yes}}",
-    "description": "One choice's yes votes in the line under the headline at the foot of a request's card when two or more changes built for it compete for the group's vote, for example \"A 2\". {{choice}} is a change's letter, or the word for neither or for closing the request; {{yes}} its yes votes."
+  "topic.card.ballot.yours": {
+    "text": "Your vote",
+    "description": "Beside the option you voted for, in a request's vote list."
   },
   "topic.card.ballot.vote": {
     "text": "Vote",
