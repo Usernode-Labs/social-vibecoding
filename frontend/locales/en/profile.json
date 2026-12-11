@@ -719,6 +719,38 @@
     "text": "Could not upload the photo.",
     "description": "Error shown in the Edit profile sheet when uploading the new profile photo failed and the server gave no reason."
   },
+  "edit.banner.group": {
+    "text": "Banner",
+    "description": "Heading of a group in the Edit profile sheet, under the profile photo: the person picks the band of colour drawn across the head of their profile."
+  },
+  "edit.banner.note": {
+    "text": "The band across the top of your profile. Visitors see it too.",
+    "description": "Note under the banner choices in the Edit profile sheet."
+  },
+  "edit.banner.sky": {
+    "text": "Sky",
+    "description": "Name of a profile banner in the Edit profile sheet: a picture of a blue sky with clouds, the default."
+  },
+  "edit.banner.dawn": {
+    "text": "Dawn",
+    "description": "Name of a profile banner in the Edit profile sheet: a wash from sky blue to yellow, like a sunrise."
+  },
+  "edit.banner.meadow": {
+    "text": "Meadow",
+    "description": "Name of a profile banner in the Edit profile sheet: a soft green wash, like grass."
+  },
+  "edit.banner.sun": {
+    "text": "Sun",
+    "description": "Name of a profile banner in the Edit profile sheet: a bright yellow wash."
+  },
+  "edit.banner.sea": {
+    "text": "Sea",
+    "description": "Name of a profile banner in the Edit profile sheet: a blue wash, like water."
+  },
+  "edit.banner.spring": {
+    "text": "Spring",
+    "description": "Name of a profile banner in the Edit profile sheet: a wash from green to yellow, like the season."
+  },
   "edit.name.group": {
     "text": "Your name",
     "description": "Heading of the name section of the Edit profile sheet."

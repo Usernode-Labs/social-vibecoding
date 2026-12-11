@@ -1049,7 +1049,7 @@ function authRoutes(config) {
     try {
       const { rows } = await pool.query(
         `SELECT u.usernode_pubkey,
-                u.display_name, u.bio,
+                u.display_name, u.bio, u.profile_banner,
                 u.needs_username_choice,
                 u.needs_communities_choice,
                 u.password_set,
@@ -1226,6 +1226,9 @@ function authRoutes(config) {
         // what a staged removal previews.
         displayName: profile.displayName,
         bio: profile.bio,
+        // #7367: the band picked for the head of the profile, one key of
+        // services/profile-banners.js; absent reads as the default sky.
+        banner: profile.banner,
         avatarUrl: profile.avatarUrl,
         hasPhoto: profile.hasPhoto,
         generatedAvatarUrl: profile.generatedAvatarUrl,
