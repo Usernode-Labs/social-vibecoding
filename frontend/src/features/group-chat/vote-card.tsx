@@ -48,6 +48,7 @@ import type { ActionSpec } from '../dev-board/card/model';
 import { ThreadFoot } from '../dev-board/topic/thread-card';
 import { askVotesInView } from '../dev-board/topic/votes-in-view';
 import type { TranscriptMessage, VoteView } from './transcript-store';
+import { threadApp } from '../dev-board/topic/thread-app';
 
 type T = (id: string, values?: Record<string, string | number>) => string;
 
@@ -92,7 +93,7 @@ export function voteFacts(t: T, vote: VoteView | null | undefined): string[] {
 function chatSlug(): string | null {
   if (typeof window === 'undefined') return null;
   const w = window as any;
-  return w.GroupChat?.appSlug || w.AppView?.appData?.slug || null;
+  return w.GroupChat?.appSlug || threadApp().loadedSlug || null;
 }
 
 /** The door to a change's Votes card: its page opened at the card (AppView.openChangeAtVotes), or, with only a pull request number, its address. */
@@ -144,7 +145,7 @@ export function changeVoteSpecs(sessionId: number | null): { yes: ActionSpec; no
   if (typeof window === 'undefined' || !sessionId) return null;
   const w = window as any;
   const av = w.AppView;
-  if (!w.App?.user || !av || av.readOnly || typeof av._cardVoteButtonSpecs !== 'function') return null;
+  if (!w.App?.user || !av || threadApp().readOnly || typeof av._cardVoteButtonSpecs !== 'function') return null;
   const row = av.voteState?.bySession?.[String(sessionId)] || null;
   const pair: ActionSpec[] = row ? av._cardVoteButtonSpecs(row) || [] : [];
   const yes = pair.find((a) => a.key === 'yes');

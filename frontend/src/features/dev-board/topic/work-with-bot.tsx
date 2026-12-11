@@ -27,12 +27,13 @@ import { useMessages } from '../../../lib/i18n/react';
 import { openThreadAbout } from '../../../lib/thread-about';
 import { Button } from '@/components/ui/button';
 import { useThreadMenu, type ThreadMenuRow } from './thread-menu';
+import { threadApp } from './thread-app';
 
 /** Whether this viewer may open a thread with the bot here: signed in, on a board they can act on. */
 function canWork(): boolean {
   if (typeof window === 'undefined') return false;
   const w = window as any;
-  return !!w.App?.user && !w.App.user.isSynthetic && !w.AppView?.readOnly;
+  return !!w.App?.user && !w.App.user.isSynthetic && !threadApp().readOnly;
 }
 
 interface WorkWithBotProps {

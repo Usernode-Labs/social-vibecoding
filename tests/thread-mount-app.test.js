@@ -200,7 +200,11 @@ function mountTopicThread({ devTopic, item, readOnly = false }) {
     _findTopicItem: () => item,
     _sanitizeIssueNumbers: (list) => list.filter((n) => Number.isInteger(n) && n > 0),
   };
-  vm.runInNewContext(`({ ${method} })._mountTopicThread.call(AppView)`, {
+  // The thread's project is AppView's own seam, read from the module itself
+  // (11 Dec 2026, tests/thread-project.test.js).
+  const seamAt = appViewJs.indexOf('  _topicApp() {');
+  const seam = appViewJs.slice(seamAt, appViewJs.indexOf('\n  },\n', seamAt) + 4).trim().replace(/,$/, '');
+  vm.runInNewContext(`AppView._topicApp = ({ ${seam} })._topicApp; ({ ${method} })._mountTopicThread.call(AppView)`, {
     AppView,
     App: { currentApp: 'tic-tac' },
     document: { getElementById: () => ({}) },

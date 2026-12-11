@@ -55,6 +55,7 @@ import type { ChangeThreadView, FixChecksView } from './model';
 import type { RailOpen } from './rail-model';
 import type { StatusButtons } from './status-card';
 import type { StatusActionId } from './status-card-model';
+import { threadApp } from './thread-app';
 
 export interface ChangeParts {
   id: number;
@@ -143,8 +144,9 @@ export function mayStop(own: boolean): boolean {
   if (typeof window === 'undefined') return false;
   const w = window as any;
   const user = w.App?.user;
-  if (!user || user.isSynthetic || w.AppView?.readOnly) return false;
-  return own || user.canAdminWrite === true || w.AppView?.appData?.can_manage === true;
+  const project = threadApp();
+  if (!user || user.isSynthetic || project.readOnly) return false;
+  return own || user.canAdminWrite === true || project.data?.can_manage === true;
 }
 
 /**
@@ -294,7 +296,7 @@ export function changeButtons(parts: ChangeParts, { slug, open }: { slug: string
   if (slug) out.openChange = { label: translate('project:topic.status.action.openChange'), href: changeHref(slug, parts.id, parts.number) };
   if (parts.openApp?.act) {
     const act = parts.openApp.act;
-    const name = (typeof window !== 'undefined' && (window as any).AppView?.appData?.name) || '';
+    const name = threadApp().name || '';
     out.openApp = {
       label: name ? translate('project:topic.status.action.openAppNamed', { name }) : parts.openApp.label,
       act: act.fn,
