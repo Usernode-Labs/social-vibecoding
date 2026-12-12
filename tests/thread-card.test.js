@@ -229,7 +229,7 @@ test('approved, going live, live and closed each say so, and one phase decides i
   assert.match(read('public/js/app-view.js'), /liveAt: item\.status === 'merged' \? \(item\.live_at \|\| item\.merged_at \|\| null\) : null,/);
 });
 
-test('the card keeps to itself: the menu on its first line, a reason where a picture is missing, layers under the title, the reply box after the replies', () => {
+test('the card keeps to itself: the menu on its first line, a reason where a picture is missing, layers under the title, the reply box at the foot', () => {
   const css = read('public/css/app.css');
   const card = read(CARD);
   // The sheet's header row takes no height; its ⋯ sits on the kicker's line
@@ -264,8 +264,14 @@ test('the card keeps to itself: the menu on its first line, a reason where a pic
   assert.match(read('public/js/app-view.js'), /const blocking = failures\.filter\(\(row\) => !row\.advisory\);/);
   assert.equal(message('project:topic.card.checks.failed', { count: 2 }), '2 failed');
   assert.equal(message('project:topic.card.checks.passed', { count: 736 }), '736 passed');
-  // The reply box follows a short thread, and a phone's foot buttons share the row.
-  assert.match(css, /\.dev-request:has\(\.dev-thread-card\) \.dev-request-scroll \{ flex-grow: 0; \}/);
+  // 12 Dec 2026: the reply box is at the foot however short the thread, the
+  // discussion card running down to it (it followed a short thread from
+  // 17 Nov; tests/thread-panel-width-browser.test.js reads the boxes), and a
+  // phone's foot buttons share the row.
+  assert.doesNotMatch(css, /\.dev-request:has\(\.dev-thread-card\) \.dev-request-scroll \{ flex-grow: 0; \}/);
+  const page = 'html:root #dev-topic-thread .dev-request:is\\(\\[data-thread-page="request"\\], \\[data-thread-page="change"\\]\\):has\\(\\.dev-thread-card\\) ';
+  assert.match(css, new RegExp(`${page}\\.dev-request-scroll \\{\\n  flex-grow: 1;\\n  display: flex;\\n  flex-direction: column;\\n\\}`));
+  assert.match(css, new RegExp(`${page}\\.dev-request-scroll > #gc-thread-messages:not\\(:empty\\) \\{ flex-grow: 1; \\}`));
   assert.match(css, /\.dev-thread-foot-acts > :is\(button, a\), \.dev-thread-foot-acts > \[data-thread-foot-next\] > :is\(button, a\) \{ flex: 1 1 auto; justify-content: center; \}/);
   // 10 Dec 2026: a request's foot holds only its rows; where it stands is the
   // status card's, which never shows a button that only says the bot is busy.

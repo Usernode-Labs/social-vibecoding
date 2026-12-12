@@ -32237,14 +32237,34 @@ html:root :is(.dev-ws-side, .in-side-panel body, .side-panel-thread, .gc-tab-bod
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
 .dev-request:has(.dev-request-bar [data-card-menu]) .dev-thread-kicker { padding-inline-end: 44px; }
-/* THE REPLY BOX FOLLOWS THE REPLIES (17 Nov 2026). The scroller filled the
-   sheet, so the box was pinned to the bottom of the window however short
-   the thread: far under a card with two replies. The scroller is now only
-   as tall as what it holds, so the box sits right under the replies, and
-   it is pinned again (the scroller shrinks and scrolls) once the thread is
-   taller than the window. */
-.dev-request:has(.dev-thread-card) .dev-request-scroll { flex-grow: 0; }
-/* …BUT A PRIVATE THREAD KEEPS ITS BOX AT THE FOOT (24 Nov 2026). A private
+/* THE DISCUSSION RUNS TO THE FOOT, THE REPLY BOX AT IT (12 Dec 2026, asked
+   by the owner; it replaces THE REPLY BOX FOLLOWS THE REPLIES of 17 Nov).
+   From 17 Nov a request's or a change's scroller was only as tall as what
+   it held, so on a short thread the reply box sat under the replies part
+   way up the page, and the panel was bare under it: in the Workshop's panel
+   with the timeline beside the card (#7735), about 260px of it on a window
+   1000px tall, and some 100px in one column. On 11 Dec (#7714) the one
+   centred column had hidden it, the timeline under the card taking up the
+   room. Now, as a private thread already did (below), the scroller fills
+   the sheet, so the box is at the foot of the page, and the discussion card
+   takes all the height left under the description card: its lines stay at
+   its top, and the status card over the box stays over the box, at the
+   foot. In one column the scroller is a column of the cards and the replies
+   take what is left; on a wide page its grid's replies row is `1fr` already
+   ("On a wide page the card runs down beside the timeline to the foot"),
+   and the timeline beside it keeps its own height. Nothing in the column
+   shrinks: a thread taller than the page scrolls as it did, the box pinned
+   at the foot. The page is the same in every host: the Workshop's panel,
+   All workshop threads' column, beside a plan, and on a phone. */
+html:root #dev-topic-thread .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(.dev-thread-card) .dev-request-scroll {
+  flex-grow: 1;
+  display: flex;
+  flex-direction: column;
+}
+html:root #dev-topic-thread .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(.dev-thread-card) .dev-request-scroll > *,
+html:root #dev-topic-thread .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(.dev-thread-card) .dev-request-scroll::after { flex-shrink: 0; }
+html:root #dev-topic-thread .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(.dev-thread-card) .dev-request-scroll > #gc-thread-messages:not(:empty) { flex-grow: 1; }
+/* A PRIVATE THREAD KEEPS ITS BOX AT THE FOOT (24 Nov 2026). A private
    thread with Homeroom bot is a chat, and a chat keeps its reply box at the
    bottom of the column: with a message or two the box stood in the middle
    of the screen under a short card, the rest of the column bare. There the
@@ -32256,8 +32276,8 @@ html:root :is(.dev-ws-side, .in-side-panel body, .side-panel-thread, .gc-tab-bod
    column shrinks: a thread taller than the column scrolls as it did, and
    the spacer, an empty item, would otherwise be the first thing a column
    squeezed. Wherever the page is drawn: beside the lists, beside a
-   preview, and in a phone's drawer. Request and change pages keep the box
-   under their replies (the rule above). */
+   preview, and in a phone's drawer. Request and change pages do the same
+   since 12 Dec (the rule above). */
 :is(#ai-screen, #dev-ws-chat) .dev-private-thread .dev-request-scroll {
   flex-grow: 1;
   display: flex;
