@@ -75,7 +75,7 @@ test('the Workshop\'s panel is its chrome around the host, and nothing else draw
 
 test('the host opens the page through AppView, claims the one host, and closes both on its way out', () => {
   const src = read(HOST);
-  assert.match(src, /queueMicrotask\(\(\) => \{ if \(live\) void callAppView\('openTopicInPanel', item\.kind, item\.id\); \}\);\s*return \(\) => \{ live = false; callAppView\('closeTopicPanel', item\.kind, item\.id\); \};\s*\}, \[item\.kind, item\.id\]\);/);
+  assert.match(src, /queueMicrotask\(\(\) => \{ if \(live\) void callAppView\('openTopicInPanel', item\.kind, item\.id, project \|\| null\); \}\);\s*return \(\) => \{ live = false; callAppView\('closeTopicPanel', item\.kind, item\.id\); \};\s*\}, \[item\.kind, item\.id\]\);/);
   assert.match(src, /useEffect\(\(\) => claimThreadHost\(\{ close: \(\) => closeRef\.current\(\) \}\), \[\]\);/,
     'claimed once while mounted, so another item in the same host keeps the claim');
   const actions = read('frontend/src/features/thread-host/host-actions.ts');

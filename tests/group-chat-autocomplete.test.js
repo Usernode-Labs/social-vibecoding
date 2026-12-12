@@ -74,7 +74,7 @@ const PANEL_EFFECT = SIDE_PANEL.slice(
 
 test('the panel reaches openTopicInPanel only through queueMicrotask (#4629)', () => {
   assert.match(PANEL_EFFECT,
-    /queueMicrotask\(\(\) => \{ if \(live\) void callAppView\('openTopicInPanel', item\.kind, item\.id\); \}\);/,
+    /queueMicrotask\(\(\) => \{ if \(live\) void callAppView\('openTopicInPanel', item\.kind, item\.id, project \|\| null\); \}\);/,
     'the open waits for the microtask, where the flushSync is allowed');
   assert.doesNotMatch(
     PANEL_EFFECT.replace(/queueMicrotask\(\(\) => \{[^}]*\}\);/, ''),
@@ -88,7 +88,9 @@ test('the panel effect defers the open, and a cleanup before it skips it (#4629)
   // it calls. The composer wiring depends on the open NOT running
   // synchronously — that is the flushSync-in-a-commit the module comment
   // describes — and on a panel gone before the microtask never opening.
-  const runEffect = new Function('item', 'callAppView', 'queueMicrotask', PANEL_EFFECT);
+  // 12 Dec 2026: the open names the thread's project too (stage 4a of one
+  // thread host); the Workshop's panel names none (null: AppView's own).
+  const runEffect = new Function('item', 'callAppView', 'queueMicrotask', 'project', PANEL_EFFECT);
   const calls = [];
   const queued = [];
   const cleanup = runEffect(

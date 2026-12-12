@@ -39,6 +39,9 @@ const THREAD_METHODS = [
   // Stage 2: the thread's own data and live updates.
   'refreshShownTopic', 'refreshOpenChangeForRelease', '_refreshOpenRequestRow', '_findTopicItem',
   '_putCachedRow', '_recordTopicProject', '_topicViewFor',
+  // Stage 4a: a request's GitHub comments, read back under the thread's
+  // project (the column beside All workshop threads draws it natively).
+  '_requestThreadRows',
 ];
 
 /** A method of the AppView object literal, from its line to the next one's, comments dropped. */

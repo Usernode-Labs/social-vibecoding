@@ -25,89 +25,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const http = require('node:http');
-const path = require('node:path');
 
-const ROOT = path.join(__dirname, '..');
-const PUBLIC = path.join(ROOT, 'public');
-const FIXTURE = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/thread-project-browser.json'), 'utf8'));
-
-const TYPES = {
-  '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css',
-  '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp',
-  '.woff2': 'font/woff2', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json',
-};
-
-async function launch() {
-  let chromium;
-  try { ({ chromium } = require('playwright')); } catch { return { skip: 'Playwright is not installed' }; }
-  try { return { browser: await chromium.launch({ headless: true, args: ['--no-sandbox'] }) }; } catch (err) {
-    return { skip: `Chromium will not launch here: ${String(err.message || err).slice(0, 300)}` };
-  }
-}
-
-/** The recorded answer for an API path, served as `slug`; `overrides` win. */
-function answer(url, overrides) {
-  const u = new URL(url, 'http://x');
-  u.searchParams.delete('demo');
-  const asked = u.pathname + (u.search || '');
-  if (overrides.has(asked)) return overrides.get(asked);
-  const m = /^\/api\/apps\/([a-z0-9-]+)(.*)$/.exec(u.pathname);
-  const slug = m ? m[1] : null;
-  const key = slug ? `/api/apps/SLUG${m[2]}${u.search || ''}` : asked;
-  if (slug === 'beta' && m[2] === '') {
-    const app = JSON.parse(JSON.stringify(FIXTURE['/api/apps/SLUG?manifest=summary']));
-    Object.assign(app.app, { slug: 'beta', name: 'Beta', id: Number(app.app.id) + 1000 });
-    return app;
-  }
-  // The same path asked with another query (or none): its recorded answer.
-  const body = FIXTURE[key] !== undefined ? FIXTURE[key]
-    : FIXTURE[Object.keys(FIXTURE).find((k) => k.split('?')[0] === key.split('?')[0])];
-  if (body === undefined) return null;
-  return slug ? JSON.parse(JSON.stringify(body).replaceAll('SLUG', slug)) : body;
-}
-
-function server(overrides, sockets, log) {
-  const { WebSocketServer } = require('ws');
-  const wss = new WebSocketServer({ noServer: true });
-  const srv = http.createServer((req, res) => {
-    const url = req.url;
-    if (url.startsWith('/api/')) {
-      res.setHeader('Content-Type', 'application/json');
-      if (req.method !== 'GET') { res.end('{}'); return; }
-      log.push(url.replace(/[?&]demo=1/, '').replace(/^([^?]*)&/, '$1?'));
-      const body = answer(url, overrides);
-      res.end(JSON.stringify(body === null ? {} : body));
-      return;
-    }
-    let file = decodeURIComponent(url.split('?')[0]);
-    if (file === '/' || !path.extname(file)) file = '/index.html';
-    const full = path.join(PUBLIC, path.normalize(file));
-    if (!full.startsWith(PUBLIC) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) {
-      res.statusCode = 404; res.end(''); return;
-    }
-    res.setHeader('Content-Type', TYPES[path.extname(full)] || 'application/octet-stream');
-    fs.createReadStream(full).pipe(res);
-  });
-  srv.on('upgrade', (req, socket, head) => {
-    wss.handleUpgrade(req, socket, head, (ws) => {
-      const name = req.url.split('?')[0];
-      sockets.push({ name, ws });
-      ws.on('message', () => {});
-    });
-  });
-  return { srv, wss };
-}
-
-/** Push `frame` on every open socket named `name` (`/ws/events`, `/ws/chat/<slug>`). */
-function push(sockets, name, frame) {
-  let sent = 0;
-  for (const s of sockets) {
-    if (s.name === name && s.ws.readyState === 1) { s.ws.send(JSON.stringify(frame)); sent += 1; }
-  }
-  return sent;
-}
+const { answer, launch, push, server, shellBuilt, until } = require('./lib/fixture-shell');
 
 // The item's own page document (`?panel=1`, the page All workshop threads
 // frames today): the thread drawn outside any Workshop, so nothing closes it
@@ -123,13 +42,6 @@ async function holdBeta(page) {
   });
 }
 
-async function until(ok, what, ms = 15_000) {
-  const end = Date.now() + ms;
-  while (!ok()) {
-    if (Date.now() > end) throw new Error(`timed out: ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-}
 
 async function pageText(page) {
   return page.evaluate((sel) => document.querySelector(sel)?.innerText || '', PAGE);
@@ -144,7 +56,7 @@ async function shows(page, re, what) {
 }
 
 test('a thread of project alpha stays current on screen while AppView holds project beta', { timeout: 150_000 }, async (t) => {
-  if (!fs.existsSync(path.join(PUBLIC, 'index.html'))) { t.skip('the shell is not built (npm run ensure:shell)'); return; }
+  if (!shellBuilt()) { t.skip('the shell is not built (npm run ensure:shell)'); return; }
   const { browser, skip } = await launch();
   if (skip) { t.skip(skip); return; }
   const overrides = new Map();
@@ -198,7 +110,9 @@ test('a thread of project alpha stays current on screen while AppView holds proj
     await page.goto(`${base}/?panel=1&demo=1#app/alpha/dev/proposals/9000043`);
     await page.reload();
     await shows(page, /Imported-preview test/, 'alpha\'s change opens');
-    await shows(page, /DEMO_API_KEY/, 'its checks failed to start');
+    // #7725 (12 Dec 2026): a change whose preview did not start says so in
+    // the page's own words, not the error's.
+    await shows(page, /Preview didn.t start/, 'its checks failed to start');
     await until(() => sockets.some((s) => s.name === '/ws/events' && s.ws.readyState === 1), 'the events socket opens');
     await holdBeta(page);
     const changeKey = '/api/apps/alpha/proposals/9000043';
@@ -212,10 +126,10 @@ test('a thread of project alpha stays current on screen while AppView holds proj
     // A vote on alpha's change: its page reads the change again and shows the tally.
     const rowKey = `${changeKey}?results=failing`;
     const change = answer(rowKey, new Map());
-    assert.match(await pageText(page), /1 of 3 yes/);
+    assert.match(await pageText(page), /Vote · 1\/3/);
     overrides.set(rowKey, { ...change, proposal: { ...change.proposal, yes_count: 2 } });
     push(sockets, '/ws/events', { type: 'vote_update', appSlug: 'alpha', sessionId: 9000043 });
-    await shows(page, /2 of 3 yes/, 'the vote on alpha\'s change');
+    await shows(page, /Vote · 2\/3/, 'the vote on alpha\'s change');
     assert.ok(readsOf(changeKey).length >= 1, 'its row is read again');
 
     // One of beta's changes finishes its checks: nothing of alpha's is read.
@@ -236,7 +150,7 @@ test('a thread of project alpha stays current on screen while AppView holds proj
     });
     push(sockets, '/ws/events', { type: 'session_event', event: 'checks_ready', sessionId: 9000043, checkState: 'passing' });
     await shows(page, /All checks passed/, 'the checks on alpha\'s change');
-    assert.doesNotMatch(await pageText(page), /DEMO_API_KEY/, 'the failed start is gone');
+    assert.doesNotMatch(await pageText(page), /Preview didn.t start/, 'the failed start is gone');
     assert.ok(readsOf(changeKey).length >= 1, 'its row is read again');
     assert.deepEqual(readsOf('/api/apps/beta/'), [], 'nothing of beta\'s is read for it');
 

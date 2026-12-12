@@ -72,6 +72,7 @@ import {
   titleFor,
   workshopItemOf,
 } from './routes';
+import { nativeThreadOf, sameThread, type NativeThread } from './native-thread';
 import { INITIAL, sidePanelRefs, sidePanelStore } from './store.js';
 import { DESKTOP_QUERY } from '../../lib/layout';
 
@@ -331,14 +332,14 @@ function writeAddress(route: string | null): void {
  */
 function restoreFromAddress(): void {
   if (restoring || typeof window === 'undefined' || isEmbeddedPanel()) return;
-  if (sidePanelStore.get().frameSrc) return;
+  if (sidePanelStore.get().frameSrc || sidePanelStore.get().native) return;
   const route = sideRouteFrom(window.location.search);
   if (!route) return;
   restoring = true;
   let tries = 0;
   const attempt = () => {
     if (!restoring) return;
-    if (sidePanelStore.get().frameSrc) { restoring = false; return; }
+    if (sidePanelStore.get().frameSrc || sidePanelStore.get().native) { restoring = false; return; }
     if (sideRouteFrom(window.location.search) !== route) { restoring = false; return; }
     if (canTake(route)) {
       restoring = false;
@@ -423,19 +424,72 @@ export function take(route: string, hint?: PanelHint | null): boolean {
   return true;
 }
 
+/**
+ * Stage 4a of one thread host (./native-thread.ts): draw `native` in the
+ * column itself. A frame the column had goes (the next framed page boots a
+ * new one); the page it showed stays somewhere Back comes back to.
+ */
+function openNative(route: string, native: NativeThread, hint: { place: PanelHint['place']; label: string | null }): void {
+  const s = sidePanelStore.get();
+  if (!s.open) stack = [];
+  else if (s.route && !samePage(s.route, route)) remember(s.route);
+  if (!samePage(s.route, route)) { reported = ''; head = null; }
+  desired = route;
+  ready = false;
+  sidePanelStore.set({
+    open: true,
+    native: sameThread(s.native, native) ? s.native : native,
+    frameSrc: null,
+    loading: !sameThread(s.native, native),
+  });
+  publish(route, { place: hint.place, label: hint.label ? { route, text: hint.label } : null });
+}
+
+/** Boot a panel document at `route`, the column drawing it framed. */
+function bootFrame(route: string): void {
+  const s = sidePanelStore.get();
+  ready = false;
+  desired = route;
+  sidePanelStore.set({
+    open: true,
+    native: null,
+    frameSrc: frameUrl(route, window.location.search),
+    frameKey: s.frameKey + 1,
+    loading: true,
+  });
+}
+
+/**
+ * The column could not draw its thread itself (its project or its change
+ * would not read): it frames the page instead, as it does without the flag.
+ */
+export function frameInstead(): void {
+  const s = sidePanelStore.get();
+  if (!s.native || !s.route) return;
+  bootFrame(s.route);
+}
+
 /** Put `route` in the panel, starting its document if there is none yet. */
 export function open(route: string, given?: PanelHint | null): void {
   watchEdge();
   const s = sidePanelStore.get();
   const { place = null, label = null } = given || {};
+  const native = nativeThreadOf(route);
+  if (native) {
+    openNative(route, native, { place, label });
+    return;
+  }
   if (!s.frameSrc) {
-    stack = [];
+    // From a page the column drew itself, that page is somewhere to come back to.
+    if (s.native && s.open && s.route && !samePage(s.route, route)) remember(s.route);
+    else stack = [];
     reported = '';
     head = null;
     ready = false;
     desired = route;
     sidePanelStore.set({
       open: true,
+      native: null,
       frameSrc: frameUrl(route, window.location.search),
       frameKey: s.frameKey + 1,
       loading: true,
@@ -485,10 +539,14 @@ function passReveal(): void {
   }
 }
 
-/** Close: the panel only. The frame stays, so reopening is a navigation. */
+/**
+ * Close: the panel only. The frame stays, so reopening is a navigation; a
+ * thread the column drew itself goes with it (its host lets the thread go).
+ */
 export function close(): void {
   stack = [];
-  if (sidePanelStore.get().open) sidePanelStore.set({ open: false });
+  const s = sidePanelStore.get();
+  if (s.open || s.native) sidePanelStore.set({ open: false, native: null });
   writeAddress(null);
 }
 
@@ -506,7 +564,7 @@ export function drop(): void {
   const pending = restoring;
   restoring = false;
   const s = sidePanelStore.get();
-  if (!s.frameSrc && !s.open && !s.route) {
+  if (!s.frameSrc && !s.native && !s.open && !s.route) {
     if (pending) writeAddress(null);
     return;
   }
@@ -531,6 +589,14 @@ export function back(): void {
   reported = '';
   head = null;
   desired = target;
+  // Stage 4a: a page the column draws itself, or a framed page after one.
+  const native = nativeThreadOf(target);
+  if (native) {
+    sidePanelStore.set({ native: sameThread(s.native, native) ? s.native : native, frameSrc: null, loading: !sameThread(s.native, native) });
+    ready = false;
+  } else if (!s.frameSrc) {
+    bootFrame(target);
+  }
   publish(target);
   if (ready) go(target);
 }
@@ -596,7 +662,7 @@ export function appPresence(onBotPage: boolean): void {
 /** Is the panel on screen (the viewer has it open)? */
 export function isOpen(): boolean {
   const s = sidePanelStore.get();
-  return !!(s.open && s.frameSrc);
+  return !!(s.open && (s.frameSrc || s.native));
 }
 
 // ── What the panel's document tells this one (./embedded.ts) ───────────
@@ -894,6 +960,7 @@ export const SidePanel = {
   openInWorkshop,
   appPresence,
   isOpen,
+  frameInstead,
   panelMenuRows,
   runPanelMenuRow,
   embedded: embeddedApi,

@@ -76,6 +76,7 @@ import { ChangeTag } from '../dev-board/card/dev-card';
 import type { StatusPillState } from '../dev-board/card/model';
 import { copyToClipboard } from '../message-actions/clipboard';
 import { SidePanel as controller, type PanelMenuRow } from './controller';
+import { ColumnThread } from './column-thread';
 import { panelPage, samePage, titleFor, workshopItemOf } from './routes';
 import {
   KEY_STEP,
@@ -123,7 +124,10 @@ export function SidePanel(): ReactNode {
   const rootRef = useRef<HTMLElement | null>(null);
   const loadingRef = useRef<HTMLDivElement | null>(null);
 
-  useHiddenClass(rootRef, !(s.open && !!s.frameSrc));
+  // A page the column draws itself (stage 4a, ./column-thread.tsx) is on
+  // screen as a framed one is.
+  const shown = s.open && (!!s.frameSrc || !!s.native);
+  useHiddenClass(rootRef, !shown);
   useHiddenClass(loadingRef, !s.loading);
 
   // React detaches the old frame's ref before it attaches a new one, so this
@@ -148,7 +152,7 @@ export function SidePanel(): ReactNode {
     >
       <SidePanelDivider
         panelRef={rootRef}
-        shown={s.open && !!s.frameSrc}
+        shown={shown}
         widthKey={edge?.widthKey}
         probe={edge?.probe}
         watch={edge?.watch}
@@ -181,7 +185,9 @@ export function SidePanel(): ReactNode {
         {/* data-un-keyboard-relay: a tap in the panel that closes the
             keyboard is reported here, so the app beside it puts its field
             away too (the kit, native.js; request #4314). */}
-        {s.frameSrc ? (
+        {s.native ? (
+          <ColumnThread thread={s.native} />
+        ) : s.frameSrc ? (
           <iframe
             key={s.frameKey}
             ref={frameRef}
