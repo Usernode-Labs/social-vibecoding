@@ -276,16 +276,20 @@ test('the island is wrapped and placed beside the app view; its seams mount at t
 // The top window as the controller sees it. By default the Homeroom bot
 // tab's page is up, the one place the panel stands since 18 Nov 2026 (it no
 // longer opens beside a running app); `app`, `tab` and `visible` say what the
-// app view holds, which no longer decides anything.
+// app view holds, which no longer decides anything. Since stage 4b of one
+// thread host the column draws a request, a change or a decision itself
+// (tests/side-panel-native-thread.test.js pins it); a test of the frame's own
+// workings with one of those asks for the framed column (`framed`, which
+// puts `?thread-host=framed` on the address).
 function topWindow({ width = 1280, app = 'notes-ab12', tab = 'app', chromeless = false,
-  visible = true, user = { id: 1 }, native = false, embedded = false, screen = 'ai-screen' } = {}) {
+  visible = true, user = { id: 1 }, native = false, embedded = false, screen = 'ai-screen', framed = false } = {}) {
   const pushed = [];
   const routed = [];
   const opened = [];
   const timers = [];
   const classes = new Set([native ? 'in-native-webview' : null, embedded ? 'in-side-panel' : null].filter(Boolean));
   const win = {
-    location: new URL(`https://homeroom.test/app/${app || 'none'}?demo=1`),
+    location: new URL(`https://homeroom.test/app/${app || 'none'}?demo=1${framed ? '&thread-host=framed' : ''}`),
     history: {
       state: null,
       pushState: (s, t, url) => pushed.push(url),
@@ -365,11 +369,11 @@ test('the panel takes a navigation only beside the AI tab\'s page, from 768px, i
 });
 
 test('opening starts ONE document, and later pages are navigations inside it', () => {
-  topWindow();
+  topWindow({ framed: true });
   assert.equal(api.take('app/notes-ab12/dev/issues/7'), true);
   let s = api.sidePanelStore.get();
   assert.equal(s.open, true);
-  assert.equal(s.frameSrc, '/?demo=1&panel=1#app/notes-ab12/dev/issues/7');
+  assert.equal(s.frameSrc, '/?demo=1&thread-host=framed&panel=1#app/notes-ab12/dev/issues/7');
   assert.equal(s.frameKey, 1);
   assert.equal(s.loading, true);
   assert.equal(s.title, 'Request', 'titled from the route until the document says');
@@ -395,7 +399,7 @@ test('opening starts ONE document, and later pages are navigations inside it', (
 });
 
 test('Back walks the pages opened in the panel, and a piece of work climbs no further', () => {
-  topWindow();
+  topWindow({ framed: true });
   api.take('app/notes-ab12/dev/sessions/41');
   const gone = fakeFrame();
   api.embeddedApi.ready('app/notes-ab12/dev/sessions/41', 'Notes');
@@ -479,7 +483,7 @@ test('the edge is on the frame before its page is shown, and follows the top roo
     observe() {}
     disconnect() {}
   };
-  topWindow();
+  topWindow({ framed: true });
   const props = fakeEdgeFrame();
   api.take('app/notes-ab12/dev/issues/7');
   assert.equal(callbacks.length, 1, 'a frame opening starts the one observer');
@@ -511,7 +515,7 @@ test('the edge is on the frame before its page is shown, and follows the top roo
 });
 
 test('Back never lands on a `#name` channel reference, which would only send it on again', () => {
-  topWindow();
+  topWindow({ framed: true });
   api.take('app/notes-ab12/dev/proposals/12');
   const gone = fakeFrame();
   api.embeddedApi.ready('app/notes-ab12/dev/proposals/12', 'Notes');
@@ -541,7 +545,7 @@ test('Back never lands on a `#name` channel reference, which would only send it 
 });
 
 test('Close keeps the frame and forgets the history; reopening navigates it', () => {
-  topWindow();
+  topWindow({ framed: true });
   api.take('messages/4242');
   const gone = fakeFrame();
   api.embeddedApi.ready('messages/4242', 'Design review');
@@ -560,7 +564,7 @@ test('Close keeps the frame and forgets the history; reopening navigates it', ()
 });
 
 test('the app leaving the screen drops the panel and its frame; staying keeps it', () => {
-  topWindow();
+  topWindow({ framed: true });
   api.take('app/notes-ab12/dev/proposals/12');
   fakeFrame();
   api.appPresence(true);
@@ -1913,6 +1917,7 @@ test('the column\'s ⋯ menu is a solid sheet above the page, in both looks (#64
 });
 
 test('a new page, a new frame and leaving drop the head with the title (#6431)', () => {
+  topWindow({ framed: true });
   besideBot('app/x/dev/issues/6431', { kind: 'request', pill: PILL_BUILDING, menuKey: 'request:6431' });
   assert.equal(api.sidePanelStore.get().head.pill.key, 'building');
 
@@ -1926,7 +1931,7 @@ test('a new page, a new frame and leaving drop the head with the title (#6431)',
   api.drop();
   assert.equal(api.sidePanelStore.get().head, null, 'and leaving drops it with the frame');
   assert.equal(api.INITIAL.head, null, 'the prerender has none');
-  api._resetForTests();
+  cleanup();
 });
 
 // ── #6380: Open in workshop, from the column to the project's Workshop ──

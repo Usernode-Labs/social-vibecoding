@@ -382,9 +382,9 @@ test('one declared check reads the mock agent row on the demo issue\u2019s discu
   const dapp = JSON.parse(read('dapp.json'));
   const checks = dapp.tests.filter((t) => /#2236/.test(t.name));
   assert.equal(checks.length, 1);
-  // 11 Dec 2026: the column's own document (`panel=1`), the page an item's
-  // address opens in All workshop threads' column.
-  assert.match(checks[0].path, /^\/\?demo=1&panel=1#app\/usernode-2d5619\/dev\/issues\/\d+$/);
+  // 12 Dec 2026 (stage 4b of one thread host): the item's own address, which
+  // opens it in its project's Workshop, drawn in this document.
+  assert.match(checks[0].path, /^\/\?demo=1#app\/usernode-2d5619\/dev\/issues\/\d+$/);
   assert.match(checks[0].expectSelector, /#gc-thread-messages \.gc-msg\[data-posted-via="agent"\]\[data-username="staging-demo-agent"\] \.gc-posted-via/);
   assert.equal(checks[0].expectText, 'via agent');
 });

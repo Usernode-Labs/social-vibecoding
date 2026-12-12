@@ -199,7 +199,7 @@ test('a thread in a panel takes the panel\'s width and stands the timeline besid
   assert.ok(wide.some((b) => /:is\(\.gc-tab-body, \.dev-ws-side-body\):not\(\.thread-page-any\) > #dev-topic-thread:not\(\.thread-page-any\) \.dev-request:has\(\.dev-request-rail:not\(:empty\)\) \{[^}]*max-width: 1132px;/.test(b.body)));
   assert.ok(wide.some((b) => /:is\(\.gc-tab-body, \.dev-ws-side-body\)[^{]*\.dev-request-rail-divider \{/.test(b.body)), 'and its divider');
   // The panel's own rule gives the page the panel's whole width, its own padding only.
-  assert.match(CSS, /:is\(html\.in-side-panel\.side-panel-beside-ai, \.dev-ws-side\) \.dev-request,[^{]*\{[^}]*max-width: none;[^}]*margin-inline: 0;/);
+  assert.match(CSS, /:is\(html\.in-side-panel\.side-panel-beside-ai, \.side-panel-thread, \.dev-ws-side\) \.dev-request,[^{]*\{[^}]*max-width: none;[^}]*margin-inline: 0;/);
   // The thread host is the page's container: its width is the panel's.
   assert.match(CSS, /html:root :has\(> \.dev-request\[data-thread-page\]\) \{ container: thread-page \/ inline-size; \}/);
 });
