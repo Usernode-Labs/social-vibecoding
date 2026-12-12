@@ -1500,7 +1500,11 @@ export function DevWorkshop(): ReactNode {
   const weekFromEarlier = useRef(false);
   // #4457: the item whose page is open in the panel beside the list (wide
   // windows only; ./side-panel.tsx), as the kind and id AppView opens.
-  const [sideItem, setSideItem] = useState<TopicRef | null>(null);
+  // `door`: it was opened by its address (a link followed, Back or Forward
+  // onto its entry), not by a row here (12 Dec 2026; AppView.
+  // _leaveRowForWorkshop): the entry it arrived on is its own, so it claims
+  // no Back of its own (below).
+  const [sideItem, setSideItem] = useState<(TopicRef & { door?: boolean }) | null>(null);
   // 10 Dec 2026: the room for a column beside the list (./side-room.ts):
   // 'wide' from 1180px, 'compact' where the card is wide enough for a
   // compact List and a chat, null for one at a time. `sideWide`, below,
@@ -1856,7 +1860,14 @@ export function DevWorkshop(): ReactNode {
   // (All items, the Workshop) for the place before. While a panel is up it
   // owns the next Back, which closes it and leaves the list where it was.
   // One item to another keeps the one claim.
-  const panelUp = !!sideItem;
+  // 12 Dec 2026: AN ITEM OPENED BY ITS ADDRESS WAS NAVIGATED TO (`door`): a
+  // link to a thread, from anywhere, is a history entry of its own, the one
+  // the item is open on. It claims nothing, so Back from it goes back to
+  // where the link was followed (All workshop threads with its conversation,
+  // another project's thread) in one press, and Forward comes back to it
+  // (AppView._leavePanelAddress). Back onto this Workshop's own list closes
+  // it (`usernode:workshop-panel-close`, below).
+  const panelUp = !!sideItem && !sideItem.door;
   useEffect(() => {
     if (!panelUp) return undefined;
     let backed = false;
@@ -1874,6 +1885,22 @@ export function DevWorkshop(): ReactNode {
   useEffect(() => {
     if (!pageShown) setSideItem(null);
   }, [pageShown]);
+  // 12 Dec 2026: AppView stamps the item's entry as one it arrived on
+  // (_followPanelAddress), so a reload of it claims no Back either.
+  useEffect(() => {
+    callAppView('_notePanelDoor', sideItem?.door ? v.slug : null);
+  }, [sideItem, v.slug]);
+  // Back or Forward onto this Workshop's own list, with an item open that
+  // the address opened (AppView._leavePanelAddress): the list it was.
+  useEffect(() => {
+    const onClose = (event: Event) => {
+      const detail = (event as CustomEvent<{ slug?: string } | null>).detail;
+      if (!detail || detail.slug !== v.slug) return;
+      setSideItem((cur) => (cur && cur.door ? null : cur));
+    };
+    window.addEventListener('usernode:workshop-panel-close', onClose);
+    return () => window.removeEventListener('usernode:workshop-panel-close', onClose);
+  }, [v.slug]);
   // 1 Dec 2026: the List is on screen while the shell shows the project's
   // page (the nav store's screen); it is mounted only on the Workshop's list
   // view, so its visit (../list/board-list.tsx) ends when the person goes to
@@ -2145,18 +2172,19 @@ export function DevWorkshop(): ReactNode {
       if (!v.slug || !pageShown) return;
       if (tab !== 'all' && tab !== 'bot') return;
       const slug = v.slug;
-      const ref = callAppView('_takeResumedPanel', slug) as (TopicRef & { pr?: number }) | null | undefined;
+      const ref = callAppView('_takeResumedPanel', slug) as (TopicRef & { pr?: number; door?: boolean }) | null | undefined;
       // Nothing waiting to open: the boot step's cover over this page (an
       // item's link, public/js/app.js _bootItemOver) comes off.
       if (!ref || (ref.kind !== 'issue' && ref.kind !== 'proposal' && ref.kind !== 'gov')) { dropBootItemOver(); return; }
       const kind = ref.kind;
+      const door = !!ref.door;
       const known = Number(ref.id);
       const asked = Number.isSafeInteger(known) && known > 0 ? Promise.resolve(known)
         : kind === 'proposal' && Number(ref.pr) > 0
           ? Promise.resolve(callAppView('_sessionIdForChange', Number(ref.pr))).then(Number)
           : Promise.resolve(0);
       void asked.then((id) => {
-        if (live && slug === v.slug && Number.isSafeInteger(id) && id > 0) setSideItem({ kind, id });
+        if (live && slug === v.slug && Number.isSafeInteger(id) && id > 0) setSideItem(door ? { kind, id, door } : { kind, id });
         else dropBootItemOver();
       }, () => { dropBootItemOver(); });
     };

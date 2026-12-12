@@ -174,7 +174,18 @@ function showAddress(href: string): void {
   const bare = (hash: string) => /^#workshop(\?|$)/.test(hash);
   const url = `${window.location.pathname}${window.location.search}${href}`;
   try {
-    if (bare(window.location.hash) && !bare(href)) { history.pushState(history.state, '', url); return; }
+    if (bare(window.location.hash) && !bare(href)) {
+      // 12 Dec 2026: the tab's own entry stays the tab. The page the column
+      // opened wrote itself onto it a moment ago (the side panel's `side=`),
+      // before this entry of its own; left there, Back or Forward onto the
+      // tab would open that page again (side-panel/controller.ts returnTo)
+      // instead of closing the column (#6425).
+      const kept = String(window.location.search || '').replace(/^\?/, '').split('&')
+        .filter((part) => part && part.split('=', 1)[0] !== 'side').join('&');
+      history.replaceState(history.state, '', `${window.location.pathname}${kept ? `?${kept}` : ''}${window.location.hash}`);
+      history.pushState(history.state, '', url);
+      return;
+    }
     if (!bare(window.location.hash) && bare(href)) {
       const app = (window as { App?: { _stepBackTo?: (to: string) => boolean } }).App;
       if (app?._stepBackTo?.(href)) {
@@ -1042,14 +1053,28 @@ export function AiScreen(): ReactNode {
   // THE ADDRESS IS THE COLUMN'S (#6215): a thread, or the item in it, so a
   // reload reopens it; a new chat and nothing are the tab itself. Not on the
   // column's first showing, which the address itself asked for.
+  // 12 Dec 2026: nor on its first showing after the page comes back (Back
+  // from a thread a link opened in its project's Workshop): the column was
+  // let go while the page was away, and writing that as the tab's address
+  // before the router's ask reopened the thread pushed a new entry over
+  // the one Forward goes to.
   const addressed = useRef<string | null | undefined>(undefined);
   useEffect(() => {
+    if (!visible) addressed.current = undefined;
     if (!mounted || !visible || !botId) return;
     const before = addressed.current;
     const now = `${shown}|${detailSlot ? JSON.stringify(detailSlot) : ''}|${waitingOpen ? 'waiting' : ''}|${progressOpen ? 'progress' : ''}|${weekOpen ?? ''}|${weeksOpen ? 'weeks' : ''}`;
     addressed.current = now;
     if (before === undefined) return;
     if (before === now) return;
+    // A thread asked for (the router's ask, `at`) is on its way: the column
+    // is empty until the chat has it, and the address names it already.
+    // Writing the tab's own address in between, then the thread's again,
+    // pushed an entry over the one Forward goes to.
+    if (!columnShown && at?.threadRootId && botTabAt(window.location.hash)?.threadRootId === at.threadRootId) {
+      addressed.current = before;
+      return;
+    }
     // #7103: while Waiting on you is the list, the column's own resting
     // state (a new chat) keeps the waiting address rather than the bare
     // tab's, so closing an item opened from it, or a window that changes

@@ -1224,7 +1224,7 @@ test('#6380: the Workshop takes the item the column left for it, and sets that p
   assert.match(workshopTsx, /\}, \[v\.slug, tab, pageShown\]\);/);
   // 11 Dec 2026: an item's address leaves its row the way a reload does
   // (AppView._leaveRowForWorkshop), a change by its number until it resolves.
-  assert.match(workshopTsx, /const ref = callAppView\('_takeResumedPanel', slug\) as \(TopicRef & \{ pr\?: number \}\) \| null \| undefined;/);
+  assert.match(workshopTsx, /const ref = callAppView\('_takeResumedPanel', slug\) as \(TopicRef & \{ pr\?: number; door\?: boolean \}\) \| null \| undefined;/);
   assert.match(workshopTsx, /Promise\.resolve\(callAppView\('_sessionIdForChange', Number\(ref\.pr\)\)\)\.then\(Number\)/);
   // It runs AFTER the resets that would wipe it: a page mounting straight
   // onto the stash keeps it.

@@ -14904,9 +14904,13 @@ const AppView = {
     if (!carried && !AppView._onProjectPage(slug)) return false;
     const from = carried ? prev.from : here;
     const ref = AppView._panelStampRef(AppView._panelRow) || AppView._panelStampRef({ kind, id });
+    // 12 Dec 2026: an item its address opened (a link) is the entry it
+    // arrived on; the stamp says so, so a reload of it claims no Back either
+    // (_resumePanelAddress).
+    const door = AppView._panelDoor === slug;
     try {
       const state = window.history.state && typeof window.history.state === 'object' ? window.history.state : {};
-      const stamp = ref ? { slug, from, ref } : { slug, from };
+      const stamp = ref ? { slug, from, ref, ...(door ? { door: true } : {}) } : { slug, from };
       // Written again for another row whose page is at the same address (a
       // change on its request, after the request's own row): the row is new.
       if (here !== to || carried) window.history.replaceState({ ...state, [AppView.PANEL_ADDRESS_STATE_KEY]: stamp }, '', to);
@@ -14956,6 +14960,12 @@ const AppView = {
   // reads the page's address, with the place the entry names
   // (_historyWorkshopTab). A reload is not a traversal and never comes here:
   // _resumePanelAddress reads it, on the document's first route.
+  // 12 Dec 2026: AND THE ITEM IT NAMES OPENS AGAIN beside the list, as its
+  // address would open it (_leaveRowForWorkshop): Back to where a link to
+  // another thread was followed from is that thread, and Forward after Back
+  // is the thread again. It claims no Back of its own (the entry is its
+  // own). An entry with none, the Workshop's own list, closes an item that
+  // was opened that way (_closeArrivedPanel).
   _leavePanelAddress() {
     if (typeof window === 'undefined' || !window.history) return false;
     let stamp = null;
@@ -14963,7 +14973,10 @@ const AppView = {
       const state = window.history.state;
       stamp = state && typeof state === 'object' ? state[AppView.PANEL_ADDRESS_STATE_KEY] : null;
     } catch { return false; }
-    if (!stamp || typeof stamp !== 'object' || typeof stamp.slug !== 'string' || typeof stamp.from !== 'string') return false;
+    if (!stamp || typeof stamp !== 'object' || typeof stamp.slug !== 'string' || typeof stamp.from !== 'string') {
+      AppView._closeArrivedPanel();
+      return false;
+    }
     const here = AppView._hereAddress();
     // The panel is up for this very entry (a sheet pushed over it, closed
     // with Back): the address stays the item's.
@@ -14977,6 +14990,31 @@ const AppView = {
       const state = { ...window.history.state };
       delete state[AppView.PANEL_ADDRESS_STATE_KEY];
       window.history.replaceState(state, '', stamp.from);
+    } catch { return false; }
+    const ref = AppView._panelStampRef(stamp.ref);
+    if (ref) AppView._leaveRowForWorkshop(stamp.slug, ref);
+    return true;
+  },
+  // The project whose Workshop has an item open that its address opened
+  // (workshop.tsx `door`), or null. Told by the Workshop as it opens one.
+  _panelDoor: null,
+  _notePanelDoor(slug) {
+    AppView._panelDoor = typeof slug === 'string' && slug ? slug : null;
+  },
+  // Back or Forward onto a project's own Workshop entry, the list with
+  // nothing open (no stamp): an item its address opened there closes, as
+  // the entry was. An item a row opened has its own Back claim for that.
+  _closeArrivedPanel() {
+    const slug = AppView._panelDoor;
+    if (!slug || typeof window === 'undefined' || !window.location) return false;
+    const enc = encodeURIComponent(slug);
+    const hash = String(window.location.hash || '').replace(/^#/, '');
+    const onList = hash
+      ? new RegExp(`^app/${enc}/(?:workshop|board)(?:[?]|$)`).test(hash)
+      : new RegExp(`^/app/${enc}/(?:workshop|board|dev)/?$`).test(String(window.location.pathname || ''));
+    if (!onList) return false;
+    try {
+      window.dispatchEvent(new CustomEvent('usernode:workshop-panel-close', { detail: { slug } }));
     } catch { return false; }
     return true;
   },
@@ -15022,7 +15060,7 @@ const AppView = {
       delete next[AppView.PANEL_ADDRESS_STATE_KEY];
       window.history.replaceState(next, '', stamp.from);
     } catch { return false; }
-    AppView._resumedPanel = { slug: stamp.slug, ref, at: Date.now() };
+    AppView._resumedPanel = { slug: stamp.slug, ref, at: Date.now(), ...(stamp.door === true ? { door: true } : {}) };
     return true;
   },
   /**
@@ -15042,7 +15080,9 @@ const AppView = {
     const okId = Number.isSafeInteger(id) && id > 0;
     const okPr = Number.isSafeInteger(pr) && pr > 0;
     if (!kind || (!okId && !okPr)) return false;
-    AppView._resumedPanel = { slug, ref: { kind, id: okId ? id : null, ...(okPr ? { pr } : {}) }, at: Date.now() };
+    // 12 Dec 2026: opened by its address, so on the entry it arrived on,
+    // with no Back claim of its own (workshop.tsx `door`).
+    AppView._resumedPanel = { slug, ref: { kind, id: okId ? id : null, ...(okPr ? { pr } : {}) }, at: Date.now(), door: true };
     try {
       window.dispatchEvent(new CustomEvent('usernode:workshop-panel-target', { detail: { slug } }));
     } catch { /* taken as the Workshop shows */ }
@@ -15057,7 +15097,8 @@ const AppView = {
     AppView._resumedPanel = null;
     if (Date.now() - waiting.at > AppView.PANEL_RESUME_TTL_MS) return null;
     const pr = Number(waiting.ref.pr);
-    return { kind: waiting.ref.kind, id: waiting.ref.id, ...(pr > 0 ? { pr } : {}) };
+    if (waiting.door) AppView._panelDoor = slug;
+    return { kind: waiting.ref.kind, id: waiting.ref.id, ...(pr > 0 ? { pr } : {}), ...(waiting.door ? { door: true } : {}) };
   },
   // An item's page opened on the panel's address (a reload of it) keeps the
   // entry, so the stamp comes off: a later traversal onto it is the page's.

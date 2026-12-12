@@ -5911,10 +5911,14 @@ const App = {
         // one too and took `side=` away before the column could read it: a
         // request, a change or a conversation open beside the list was gone
         // after a reload. The tab, Back and Forward close as they did.
+        // 12 Dec 2026: except Back or Forward onto the entry a link to a
+        // thread was followed from with a conversation open beside the list
+        // (`side=` naming it, the panel shut): it opens there again, as the
+        // person left it (controller.ts returnTo).
         if (parts.length === 1) {
           const side = App._firstRoute ? new URLSearchParams(location.search).get('side') : null;
           if (side) window.UsernodeReact?.sidePanel?.take?.(side);
-          else window.UsernodeReact?.ai?.closeColumn?.();
+          else if (!window.UsernodeReact?.sidePanel?.returnTo?.()) window.UsernodeReact?.ai?.closeColumn?.();
         }
         // 11 Dec 2026: and a change by its session (`proposal`) or a shared
         // session's page (`shared`), whose own addresses the column writes
@@ -9982,15 +9986,14 @@ const App = {
   // THE SIDE PANEL, asked by openAppTab before it navigates
   // (frontend/src/features/side-panel/). Undefined lets openAppTab go on
   // exactly as before; anything else is what openAppTab returns.
-  //   - In the TOP document, while the Homeroom bot tab's page is up, a
-  //     piece of an app's work — a proposal, an issue, a change — that a
-  //     notification or any other caller opens goes to that page's column
-  //     (true). `take` says no whenever that is not the moment: a phone-width
-  //     window, any other screen (a running app included), chromeless — and
-  //     to a community's page at any moment (side-panel/routes.ts).
-  //   - In the panel's OWN document a piece of work opens right here, a
-  //     community's page goes to the top window (full screen, leaving the
-  //     app), and an App tab is the running app's, beside the panel (false).
+  //   - In the TOP document: nothing (12 Dec 2026). A piece of an app's work
+  //     a notification, a card or any other caller opens goes to its own
+  //     address, its project's Workshop with it open, even while the
+  //     Homeroom bot tab's page is up: only that page's rows open one in its
+  //     column (side-panel/controller.ts, "A link to a thread is followed").
+  //   - In the panel's OWN document a piece of work goes up to the top
+  //     window, which follows it the same way, a community's page goes to
+  //     the top window (full screen), and an App tab is the top window's.
   _openAppTabInPanel(slug, tab, opts) {
     const ref = opts && opts.sessionId != null ? opts.sessionId
       : (opts && opts.ref != null ? opts.ref : null);
@@ -10004,8 +10007,6 @@ const App = {
       App._forwardAppTab(slug, 'app');
       return false;
     }
-    const panelRoute = App._panelRouteFor(slug, tab, ref, subTab);
-    if (panelRoute && window.UsernodeReact?.sidePanel?.take?.(panelRoute)) return true;
     return undefined;
   },
 

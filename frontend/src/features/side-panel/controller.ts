@@ -12,6 +12,17 @@
  * page is never one of them: it is a place of its own, and a link to it
  * leaves the page, full screen (./routes.ts).
  *
+ * A LINK TO A THREAD IS FOLLOWED (12 Dec 2026). A link to a request, a
+ * change or a decision, wherever it is on this page (a message in the
+ * chat, a reply in the thread open in the column, a framed conversation, a
+ * bot card, the bell), lands on the thread's own address: its project's
+ * Workshop with the thread open beside that project's list, the default
+ * way to view a thread. Only this page's own rows open one in the column
+ * (features/ai/ `openPublic`), and the page's own address for it
+ * (`#workshop/request/…`). Back comes back here as it was: the page keeps
+ * its place in the address (`#workshop/thread/<id>`, or `?side=` for a
+ * conversation, `returnTo`).
+ *
  * NO LONGER BESIDE A RUNNING APP (18 Nov 2026). The same panel used to open
  * those pages beside an app on its App tab, at a third of the window under
  * a header of its own (Back, the page's title, Expand, Close). That was a
@@ -35,12 +46,15 @@
  *   - WHEN a navigation goes to the panel (`canTake`): the bot's page on
  *     screen, a window from 768px wide, not chromeless, not inside the panel
  *     itself.
- *   - The two chokepoints that catch a navigation BEFORE it lands: a
- *     capture-phase click on a link, and (where the browser has the
- *     Navigation API) a script's `location.hash = …`. Both refuse the
+ *   - The two chokepoints that catch a navigation to a conversation BEFORE
+ *     it lands: a capture-phase click on a link, and (where the browser has
+ *     the Navigation API) a script's `location.hash = …`. Both refuse the
  *     navigation, so the top window's history is untouched — reverting a hash
- *     after the fact leaves a dead Back entry. The JavaScript entry points
- *     (App.openAppTab, the Messages store) call `take` directly.
+ *     after the fact leaves a dead Back entry. The Messages store calls
+ *     `take` directly. A request, a change or a decision never goes to the
+ *     panel: its link is followed (above), and a click on one that names
+ *     this site's whole address is followed here, in this document, rather
+ *     than loading the shell afresh.
  *   - The panel's own history: a stack of the pages opened in it, then the
  *     climb to the list a page belongs to (./routes.ts parentRoute). It is kept
  *     HERE rather than in the browser's session history, because an iframe's
@@ -92,6 +106,15 @@ export const BESIDE_AI_QUERY = DESKTOP_QUERY;
  */
 function panelTakes(route: string): boolean {
   return isPanelRoute(route) && !isBotChatRoute(route);
+}
+
+/**
+ * Whether a LINK to `route` opens in the panel (the two chokepoints below):
+ * a conversation. A request, a change or a decision is followed to its own
+ * address instead, its project's Workshop with it open (12 Dec 2026).
+ */
+function linkTakes(route: string): boolean {
+  return panelTakes(route) && !isItemRoute(route);
 }
 
 /**
@@ -364,6 +387,28 @@ function restoreFromAddress(): void {
     window.setTimeout(attempt, 100);
   };
   window.setTimeout(attempt, 0);
+}
+
+/**
+ * Back or Forward onto All workshop threads' own address, `#workshop`, whose
+ * `?side=` names a page (12 Dec 2026): a conversation, or an item the page
+ * gave no address of its own, was open beside the list when the person
+ * left (a link to a thread followed from it, a tab), so it opens there again
+ * rather than the column closing. Only while the panel is shut: the tab's
+ * address followed with something open beside the list still closes it
+ * (#6425). The tab's entry an item's own `#workshop/<kind>/…` address was
+ * pushed over is left without `side=` (features/ai/ showAddress), so Back
+ * to it still closes the column. Returns whether the panel has the page or
+ * is waiting to take it (`restoreFromAddress`); the router closes the
+ * column when it says no.
+ */
+export function returnTo(): boolean {
+  if (typeof window === 'undefined' || isEmbeddedPanel()) return false;
+  const route = sideRouteFrom(window.location.search);
+  if (!route || !panelTakes(route) || isOpen()) return false;
+  if (take(route)) return true;
+  restoreFromAddress();
+  return true;
 }
 
 function go(route: string): void {
@@ -738,13 +783,16 @@ function embeddedBack(): void {
 
 /**
  * A link inside a framed conversation to a request, a change or a decision
- * (stage 5 of one thread host): the panel's document no longer draws one, it
- * hands it up here and the column draws it itself, the conversation kept as
- * somewhere Back comes back to (openNative). On the top window's own turn,
- * never inside the call from the frame that is about to go.
+ * (stage 5 of one thread host): the panel's document never draws one, and
+ * hands it up here. It is followed like any link to a thread (12 Dec 2026):
+ * the top window goes to its address, its project's Workshop with it open,
+ * as a new history entry, and leaving this page drops the panel. The entry
+ * it leaves keeps the conversation in its `?side=`, so Back opens it here
+ * again (`returnTo`). On the top window's own turn, never inside the call
+ * from the frame that is about to go.
  */
 function embeddedOpen(route: string): void {
-  window.setTimeout(() => { if (route) open(route, null); }, 0);
+  window.setTimeout(() => { if (route) navigateTop(route); }, 0);
 }
 
 /**
@@ -884,7 +932,8 @@ export const embeddedApi = {
 // ── The two chokepoints ──────────────────────────────────────────────────
 
 /**
- * A plain click on a link to a panel page, in the top document. Capture phase
+ * A plain click on a link to a conversation, in the top document, or to a
+ * request, a change or a decision, followed to its own address. Capture phase
  * on `window`, so it runs before any handler below it and before the browser
  * follows the link: `preventDefault` here is what keeps the top window's
  * history untouched. Propagation is NOT stopped — the mark menu's rows still
@@ -917,6 +966,11 @@ export function onClickCapture(e: MouseEvent): void {
   const route = routeFromUrl(a.href);
   if (!panelTakes(route) || !canTake(route)) return;
   e.preventDefault();
+  // A request, a change or a decision: followed to its own address, in this
+  // document and as one history entry, whether the link says `#app/…` or
+  // this site's whole address (a bot's message does), which the browser
+  // would load afresh.
+  if (!linkTakes(route)) { navigateTop(route); return; }
   open(route, null);
 }
 
@@ -931,7 +985,7 @@ interface NavigateEventLike {
 }
 
 /**
- * A script's `location.hash = '#…'` to a panel page, where the browser has
+ * A script's `location.hash = '#…'` to a conversation, where the browser has
  * the Navigation API: refused before it lands, and opened in the panel. Only
  * PUSHES, never a traversal — the browser's Back to a page the viewer was on
  * before opening the app is not "following a link", it is leaving the app.
@@ -943,7 +997,7 @@ export function onNavigate(e: NavigateEventLike): void {
   const url = e.destination && e.destination.url;
   if (!url) return;
   const route = routeFromUrl(url);
-  if (!panelTakes(route) || !canTake(route)) return;
+  if (!linkTakes(route) || !canTake(route)) return;
   e.preventDefault();
   open(route, null);
 }
@@ -964,6 +1018,7 @@ export function installIntercepts(win: Window): void {
 export const SidePanel = {
   canTake,
   take,
+  returnTo,
   open,
   close,
   revealMessage,

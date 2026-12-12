@@ -78,9 +78,11 @@ test('the bot\'s own private threads, a person\'s message and a message about no
   assert.equal(requestPageOf(null), null);
 });
 
-test('it opens beside the bot page, in its column, when the panel takes it, else the page, which goes back', () => {
+test('it opens at the request\'s own address, its project\'s Workshop, wherever the chat is (12 Dec 2026)', () => {
   const source = read(PAGE);
-  assert.match(source, /if \(w\.UsernodeReact\?\.sidePanel\?\.take\?\.\(page\.route, \{ place: page\.place, label: page\.label \}\)\) return;/);
+  // A card in a conversation is a link to a thread: followed to its address,
+  // never handed to All workshop threads' column (tests/thread-links-browser.test.js).
+  assert.doesNotMatch(source, /sidePanel\?\.take/);
   // 14 Nov 2026: Main Chat's composer carried the request; there is no Main
   // Chat, so opening a request's page attaches it to nothing.
   assert.doesNotMatch(source, /messages-object-selected|conversationId/);
