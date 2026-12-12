@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { loadTsx } = require('./lib/render-tsx');
 const { createBrowserScroll, allowsPageScroll, pageScroller, strandedPan, textFocused, panOffset, MOBILE_PAGE_QUERY } =
   loadTsx('frontend/src/lib/browser-scroll.ts');
+const { PHONE_QUERY } = loadTsx('frontend/src/lib/layout.ts');
 
 function fixture() {
   const elements = {};
@@ -18,9 +19,9 @@ function fixture() {
     // list it was handed and reads it again on every sync.
     matchMedia(q) {
       win.lists += 1;
-      return { get matches() { return q === MOBILE_PAGE_QUERY ? win.mobile : win.standalone; } };
+      return { get matches() { return q === MOBILE_PAGE_QUERY ? win.mobile : q === PHONE_QUERY ? win.phone : win.standalone; } };
     },
-    lists: 0 };
+    lists: 0, phone: false };
   win.self = win.top = win;
   const controller = createBrowserScroll(doc, win);
   const scroll = (top) => { html.scrollTop = top; controller.onScroll({ target: doc }); };
@@ -98,6 +99,52 @@ test('the router wins over a still-visible outgoing app during zoom-out', () => 
   add('app-view').dataset.appSurface = 'app';
   assert.equal(pageScroller(doc), null);
   assert.equal(pageScroller(doc, 'home-screen').id, 'home-screen');
+});
+
+// THE ROWS SCROLL, NOT THE PAGE (11 Dec 2026; app.css THE TRAY): under 768px
+// a project's page showing the Workshop's List is bound to the viewport, its
+// rows scrolling in their own box, so a phone browser does not page it; its
+// Board, its other tabs and every wider window still are. A controller asking
+// for that page's scroller is answered with the rows' box while that is what
+// scrolls.
+test('a phone does not page a project\'s Workshop List; its rows are the page\'s scroller', () => {
+  const { add, doc, win, html, controller } = fixture();
+  const app = add('app-view');
+  add('app-content');
+  const feed = add('dev-forum-scroll');
+  app.dataset.appSurface = 'platform';
+  const rows = { id: '', scrollTop: 0, overflowY: 'auto' };
+  let shows = null;
+  feed.querySelector = (sel) => {
+    if (sel.startsWith(':scope > #dev-body > #dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"]')) return shows === 'list' ? {} : null;
+    if (/\.dev-ws\[data-ws-tab="all"\]\[data-ws-view="list"\] :is\(#ai-board-list, #dev-board-list\) > \.ai-lists$/.test(sel)) return shows === 'list' ? rows : null;
+    return null;
+  };
+  win.getComputedStyle = (el) => ({ overflowY: el.overflowY || 'visible' });
+  let phone = true;
+  const onPhone = () => phone;
+  // The Board, or any other tab: the page is paged, phone or not.
+  assert.equal(pageScroller(doc, null, onPhone), feed);
+  // The List on a phone: not paged. From 768px it is.
+  shows = 'list';
+  assert.equal(pageScroller(doc, null, onPhone), null);
+  phone = false;
+  assert.equal(pageScroller(doc, null, onPhone), feed);
+  assert.equal(pageScroller(doc), feed, 'asked without a width, the page is paged as before');
+  // In the controller, the width's own query decides.
+  win.phone = false;
+  controller.sync();
+  assert.equal(html.dataset.browserScroller, 'dev-forum-scroll', 'a tablet\'s browser pages the List');
+  win.phone = true;
+  controller.sync();
+  assert.equal(html.dataset.browserScroller, undefined, 'a phone does not');
+  // Its scroller is the rows' box while that scrolls, and the page when not.
+  assert.equal(controller.scrollElement(feed), rows);
+  rows.overflowY = 'visible';
+  assert.equal(controller.scrollElement(feed), feed);
+  shows = null;
+  controller.sync();
+  assert.equal(html.dataset.browserScroller, 'dev-forum-scroll', 'the Board is paged again');
 });
 
 test('Dev feeds scroll the page; parked feeds inside an app or chat do not', () => {

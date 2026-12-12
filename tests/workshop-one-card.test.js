@@ -379,7 +379,9 @@ test('from 768px to 1179px the Workshop\'s column rests its reply box on its car
 // 10 Dec 2026, features/dev-board/workshop/side-room.ts). Under 1180px the
 // List view stands a compact List beside the column when the card has 700px
 // for them: the List 36% of the card, 260 to 300px, whatever width was
-// dragged on a wider window, and no line to drag.
+// dragged on a wider window. ITS LINE IS A HANDLE TOO (11 Dec 2026, the
+// opened Duo): a touch screen had no grip to take there. A drag moves it
+// within the card's own range, as its own width.
 test('under 1180px a card with the room draws a compact List beside the column, the column 400px or more', () => {
   const sheet = postcss.parse(css.replace('#f87171; } }', '#f87171; }'));
   const all = [];
@@ -388,10 +390,14 @@ test('under 1180px a card with the room draws a compact List beside the column, 
   const width = all.find((r) => r.selector === `html:root body:has(#dev-workshop > ${COMPACT})`);
   assert.ok(width && /min-width: 768px/.test(inMedia(width) || ''), 'the List\'s width, from 768px');
   const decl = width.nodes.find((n) => n.type === 'decl' && n.prop === '--dev-ws-side-list-w');
-  assert.equal(decl.value, 'clamp(260px, calc((var(--platform-usable-w) - var(--ws-card-gap-start) - var(--ws-card-gap-end)) * 0.36), 300px)');
+  assert.equal(decl.value, 'var(--dev-ws-compact-list-w, clamp(260px, calc((var(--platform-usable-w) - var(--ws-card-gap-start) - var(--ws-card-gap-end)) * 0.36), 300px))');
   assert.equal(decl.important, true, 'over a width dragged on a wider window (side-divider.tsx writes it on <body>\'s style)');
-  const grip = all.find((r) => r.selector === `html:root body:has(.dev-ws[data-ws-view="list"][data-ws-list-compact]) > .dev-ws-side.dev-ws-side > .dev-ws-side-divider`);
-  assert.equal(value(grip, 'display'), 'none', 'no line to drag: its floor is wider than this List');
+  // Its line is drawn, and what a drag writes here is the compact card's own.
+  assert.ok(!all.some((r) => /\[data-ws-list-compact\]\) > \.dev-ws-side\.dev-ws-side > \.dev-ws-side-divider/.test(r.selector) && value(r, 'display') === 'none'), 'the grip is not hidden in a compact card');
+  const divider = require('./lib/render-tsx').loadTsx('frontend/src/features/dev-board/workshop/side-divider.tsx');
+  assert.equal(divider.COMPACT_MIN, 260);
+  assert.equal(divider.COMPACT_COLUMN_MIN, 400);
+  assert.equal(divider.compactWidthValue(321.6), 'clamp(260px, 322px, calc(var(--platform-usable-w) - var(--ws-card-gap-start) - var(--ws-card-gap-end) - 400px))', 'from its floor to what leaves the column its 400px');
 
   // The card's own gaps, which ./side-room.ts takes off the page's box too.
   const tokens = rules('html:root')[0];

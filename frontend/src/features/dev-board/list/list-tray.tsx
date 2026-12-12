@@ -22,11 +22,15 @@
  *            the bar. Pressing anywhere on the bar shuts it, as Escape does
  *            (THE BAR IS THE OPEN TRAY'S HEAD, below)
  *
- * Docked: at the foot of the list's panel at every length of list, clear of
- * the phone's tab bar and the Resume strip (`--platform-foot`, app.css THE
- * TRAY). The list's panel is a column as tall as the panel, whose last thing
- * is the tray, so a short list or an empty one leaves its space above the
- * bar, never under it; a long one scrolls behind it. Whether it is open
+ * Docked: at the foot of the list's panel at every length of list, on the
+ * phone's tab bar and the Resume strip, and down to the panel's foot where
+ * that foot is over the home-indicator strip, its words clear of the strip
+ * (app.css THE TRAY). From 768px the panel scrolls and the tray is sticky at
+ * its foot, the panel a column as tall as itself, so a short list or an
+ * empty one leaves its space above the bar, never under it. Under 768px
+ * only the rows scroll, in their own box between the head and the tray, and
+ * the tray's sheet stands on the list's foot outside that box. A long list
+ * scrolls behind it either way. Whether it is open
  * is the cards' own store (./open-cards.ts): open while In progress or Done
  * is, so `?cards=progress`, `?cards=done`, #workshop/history and a
  * door that opens Done open it, and it stays as it was left. A save from
@@ -142,18 +146,37 @@ function scrollerOf(el: Element): Element | null {
   return null;
 }
 
-/** The top of the panel as it is on screen: its scroller's, or, where the page scrolls, the foot of the fixed header. */
-function panelTopOf(tray: Element): number {
-  const scroller = scrollerOf(tray);
+/**
+ * The top of the panel as it is on screen: the scroller the list's pane is
+ * in, or, where nothing around the pane scrolls (the page scrolls, or, under
+ * 768px, only the rows do and the panel holds still: app.css THE TRAY), the
+ * foot of the fixed header. Asked from the pane, so the rows' own scroller
+ * under it is not taken for the panel.
+ */
+function panelTopOf(from: Element): number {
+  const scroller = scrollerOf(from);
   if (scroller) return scroller.getBoundingClientRect().top;
   const header = document.getElementById('platform-header');
   return header ? Math.max(0, header.getBoundingClientRect().bottom) : 0;
 }
 
-/** How tall the open tray may be where it is now (`trayCap`), read off the page. */
+/**
+ * How tall the open tray may be where it is now (`trayCap`), read off the
+ * page. Its foot is the sheet's, which stands on the panel's foot: under
+ * 768px the slot it is laid on ends the rows, which scroll, and the sheet is
+ * placed on the list instead (app.css THE TRAY).
+ */
 function measureCap(tray: HTMLElement): number | null {
-  const head = tray.closest('.dev-ws-pane')?.querySelector('.dev-ws-pane-head') || null;
-  return trayCap(tray.getBoundingClientRect().bottom, panelTopOf(tray), head ? head.getBoundingClientRect().bottom : null);
+  const pane = tray.closest('.dev-ws-pane');
+  const head = pane?.querySelector('.dev-ws-pane-head') || null;
+  const sheet = tray.querySelector('.ai-tray-sheet') || tray;
+  return trayCap(sheet.getBoundingClientRect().bottom, panelTopOf(pane || tray), head ? head.getBoundingClientRect().bottom : null);
+}
+
+/** What the sheet keeps under its bar for the home-indicator strip it stands over (app.css `--ai-tray-under`). */
+function underOf(sheet: Element): number {
+  const px = parseFloat(getComputedStyle(sheet).paddingBottom);
+  return Number.isFinite(px) && px > 0 ? px : 0;
 }
 
 /** One half of the closed bar: a section's name, its number and what moved in it. */
@@ -334,7 +357,9 @@ export function ListTray({ state, onToggle, progress, done, peek = null, childre
         const box = lit ? (lit.closest('[data-ai-row]') || lit) : null;
         row = box ? box.getBoundingClientRect().height + 8 : PEEK_GUESS;
       }
-      const to = state === 'shut' ? TRAY_BAR : TRAY_BAR + row;
+      // The bar, and under it the strip the sheet stands over, which it keeps whatever it shows.
+      const bar = TRAY_BAR + underOf(sheet);
+      const to = state === 'shut' ? bar : bar + row;
       if (fromH == null) { setDrawn(state); return; }
       move(fromH, to, () => setDrawn(state));
       return;

@@ -481,8 +481,9 @@ test('on the App tab and the other screens the document does not scroll, the bar
   assert.match(css, /html\[data-community-tint\] body:has\(#app-view:not\(\.hidden\)\) #platform-header \{[^}]*background-color: var\(--community-tint\);/);
   assert.match(css, /html\[data-browser-scroller\] :is\(#platform-header, #landing-header\) \{\s+position: sticky;/);
   // The App tab is a scroller-less platform page: pageScroller answers only
-  // the project's own pages there.
-  assert.match(read('frontend/src/lib/browser-scroll.ts'), /return appView\.dataset\.appSurface === 'platform' && visible\('app-content'\)\s+\? visible\('dev-forum-scroll'\) : null;/);
+  // the project's own pages there (and, on a phone, not the Workshop's List,
+  // whose rows scroll in their own box: THE ROWS SCROLL, NOT THE PAGE).
+  assert.match(read('frontend/src/lib/browser-scroll.ts'), /if \(appView\.dataset\.appSurface !== 'platform' \|\| !visible\('app-content'\)\) return null;\s+const feed = visible\('dev-forum-scroll'\);/);
 });
 
 // ── 5. Back from the background ─────────────────────────────────────────
