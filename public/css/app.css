@@ -23907,6 +23907,10 @@ html[data-community-tint] body:has(#app-view:not(.hidden)) #platform-header {
   html:root body #dev-forum-scroll#dev-forum-scroll:has(> #dev-body > #dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"]) > * {
     --dev-ptr-pull: initial;
   }
+  /* All workshop threads has no pull (its lists keep themselves current),
+     so nothing sets the property there and its twin moves nothing; it is
+     here because one rule draws both lists. */
+  html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list > .ai-lists > :not(.ai-tray),
   html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list > .ai-lists > :not(.ai-tray) {
     transform: translateY(var(--ws-rows-pull));
   }
