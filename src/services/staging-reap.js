@@ -974,7 +974,7 @@ async function sweepOrphanDbs(config, { limit = null } = {}) {
     ];
     summary.orphaned = work.length;
     if (!work.length) return summary;
-    // A new-framework app's preview database (framework2/release.js, named
+    // A new-framework app's preview database (framework2-platform/release.js, named
     // as a twin's) goes with its four roles besides its owner: the sessions
     // of such apps among the twins found, read once.
     const twins = work.filter((w) => STAGING_DB_NAME_RE.exec(w.dbName)?.[2]?.endsWith('_w'));

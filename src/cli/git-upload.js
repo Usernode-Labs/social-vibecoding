@@ -10,7 +10,7 @@ const {
   MAX_COMMIT_MESSAGE_BYTES,
   ALLOWED_FILE_MODES,
   validateUploadPath,
-} = require('../services/proposal-commit-upload');
+} = require('../shared/proposal-commit-upload');
 const SHA_RE = /^[0-9a-f]{40}$/;
 
 function runGit(repo, args, maxBuffer = 1024 * 1024) {

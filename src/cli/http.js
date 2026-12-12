@@ -1,7 +1,7 @@
 'use strict';
 
 const MAX_RESPONSE_BYTES = 64 * 1024;
-const { parseStrictJson } = require('../services/cli-auth');
+const { parseStrictJson } = require('../shared/cli-validation');
 
 class CliHttpError extends Error {
   constructor(message, { code = 'network_error', status = null, retryAfter = null } = {}) {

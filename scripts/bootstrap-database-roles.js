@@ -279,14 +279,14 @@ async function bootstrap(env = process.env, onStage = () => {}) {
     onStage(`${side} tenant ownership preflight`);
     await connected(url, client => assertTenantOwners(client, roles, database));
   }
-  // The frontend server's read-only login (framework2/frontend-reader-role.js),
+  // The frontend server's read-only login (framework2-platform/frontend-reader-role.js),
   // only when one is configured.
-  const frontend = require('../src/framework2/frontend-reader-role').roleName(env);
+  const frontend = require('../src/framework2-platform/frontend-reader-role').roleName(env);
   onStage('primary roles');
   await connected(primary, async client => {
     for (const [kind, name] of Object.entries(roles)) await ensureRole(client, name,
       env[`DATABASE_${kind.toUpperCase()}_PASSWORD`], kind === 'provisioner');
-    if (frontend) await require('../src/framework2/frontend-reader-role').ensureReaderLogin(client, frontend,
+    if (frontend) await require('../src/framework2-platform/frontend-reader-role').ensureReaderLogin(client, frontend,
       verifier(env.DATABASE_FRONTEND_PASSWORD));
     await installAdoption(client, roles, database);
     const { rows } = await client.query('SELECT 1 FROM pg_catalog.pg_database WHERE datname=$1', [database]);

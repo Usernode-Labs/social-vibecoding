@@ -110,7 +110,7 @@ spec:
     {{- if eq (.Values.config.wasmProduction | default "off") "on" }}
     # Wasm in production: the platform asks production's own runners to build
     # a switched app's module and run its setup (src/services/wasm-production.js),
-    # and the data pods to migrate or erase app data (src/framework2/data-client.js).
+    # and the data pods to migrate or erase app data (src/framework2-platform/data-client.js).
     - to:
         - namespaceSelector:
             matchLabels:

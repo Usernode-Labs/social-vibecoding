@@ -58,7 +58,7 @@ function projectDir(dir) {
 async function appConventions(args, io) {
   const { options, positional } = parse(args, new Set(['--list']));
   if (positional.length > 1 || (options.list && positional.length)) throw new Error('app conventions takes one section, or --list');
-  const prompts = require('../services/prompts');
+  const prompts = require('../shared/conventions').createConventions(console);
   const manifestPath = path.resolve('dapp.json');
   const manifest = fs.existsSync(manifestPath) ? JSON.parse(fs.readFileSync(manifestPath, 'utf8')) : {};
   const app = { framework: 2, tables_starter: manifest.frontend?.starter };

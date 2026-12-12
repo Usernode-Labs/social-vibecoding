@@ -17,7 +17,7 @@
 //
 // Every other request is refused before anything is read:
 //   - no pass, or one that is malformed, badly signed, for another audience,
-//     expired or too long-lived: 403 (framework2/frontend-pass.js);
+//     expired or too long-lived: 403 (framework2-platform/frontend-pass.js);
 //   - a release the pass's own app does not have, which is also what a pass
 //     for one app naming another app's release gets: 404, the same as a path
 //     the release does not have. A list is only ever read as the pass's
@@ -28,7 +28,7 @@
 //
 // Who can reach it is the chart's NetworkPolicy (the gate's pods only, no
 // Ingress); what it can read is its own read-only database login, limited to
-// the frontend tables (framework2/frontend-reader-role.js).
+// the frontend tables (framework2-platform/frontend-reader-role.js).
 //
 // Deliberately small: Node's own http, pg through frontend-store.js, no
 // Express, no config.load(), no platform boot. Lists and files are named by
@@ -36,7 +36,7 @@
 
 const http = require('node:http');
 const store = require('../src/framework2/frontend-store');
-const frontendPass = require('../src/framework2/frontend-pass');
+const frontendPass = require('../src/framework2-platform/frontend-pass');
 
 const PASS_HEADER = 'x-usernode-frontend-pass';
 const FILES_PREFIX = '/v1/files/';

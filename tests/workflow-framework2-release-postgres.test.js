@@ -29,7 +29,7 @@ const { appDelivery, appKey: deliveryKey, MACHINE: DELIVERY } = require('../src/
 const { governanceProposal, issueKey, MACHINE: GOVERNANCE } = require('../src/workflow/governance-proposal/machine.ts');
 const { preview, sessionKey, WORK: PREVIEW_WORK, MACHINE: PREVIEW } = require('../src/workflow/preview/machine.ts');
 const { previewServices } = require('../src/workflow/preview/services.ts');
-const release = require('../src/framework2/release');
+const release = require('../src/framework2-platform/release');
 const store = require('../src/framework2/frontend-store');
 const dbManager = require('../src/services/db-manager');
 const S = require('../src/framework2/schema');
@@ -376,7 +376,7 @@ test('framework2-release against the full PostgreSQL schema', { timeout: 240000 
 
     // This suite owns PostgreSQL and the workflow. Its disposable-worker boundary
     // returns the same browser assets a Vite build supplies to the frontend store.
-    const worker = require('../src/framework2/react-release');
+    const worker = require('../src/framework2-platform/react-release');
     t.mock.method(worker, 'buildReactAssets', async (_config, app, sha) => {
       assert.equal(app.id, project.id);
       assert.ok([SHA('0'), SHA('e')].includes(sha));

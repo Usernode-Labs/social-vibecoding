@@ -1,8 +1,8 @@
 'use strict';
 const crypto = require('node:crypto');
 const { gunzipSync } = require('node:zlib');
-const { checkPath } = require('./frontend-store');
-const { MAX_TOTAL_BYTES, MAX_FILE_BYTES, MAX_FILES } = require('./frontend-build');
+const { checkPath } = require('../framework2/frontend-store');
+const { MAX_TOTAL_BYTES, MAX_FILE_BYTES, MAX_FILES } = require('../framework2/frontend-build');
 const { redactString } = require('../services/log-redaction');
 
 function buildFailureDetail(error, url, token) {

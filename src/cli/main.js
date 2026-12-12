@@ -17,13 +17,13 @@ const {
   REQUIRED_SCOPES,
   REQUIRED_SCOPE_TEXT,
   ACCESS_TTL_SECONDS,
-} = require('../services/cli-auth-constants');
+} = require('../shared/cli-auth-constants');
 const {
   isCanonicalSecret,
   isExactObject,
   parseStrictJson,
-} = require('../services/cli-auth');
-const { canonicalApiTarget } = require('../services/cli-api-policy');
+} = require('../shared/cli-validation');
+const { canonicalApiTarget } = require('../shared/cli-target');
 const state = require('./state');
 const { requestJson, CliHttpError } = require('./http');
 const { collectCommitUpload } = require('./git-upload');

@@ -27,6 +27,20 @@ A push to `main` or a manual dispatch on `main` checks the current Claude
 Code version. A new version changes the worker's reuse key. During quiet
 periods, dispatch the workflow to pick up a release without a source push.
 
+The worker takes whole source directories from `worker/Dockerfile.dockerignore`.
+The release resolver fingerprints those same paths. Put CLI code in `src/cli`,
+the local app runtime and React build entry point in `src/framework2`, and
+helpers used by both the worker and platform in `src/shared`. The CLI reads
+the conventions in `src/prompts`. Any file change in those directories
+invalidates reuse. Hosted releases, routing decisions and maintenance belong
+in `src/framework2-platform`. Keep platform services out of worker imports.
+
+Run `node --test tests/kubernetes-image-reuse.test.js` after moving modules.
+It checks relative imports against a copy of the packaged source and runs
+the CLI and React release checkout. A new command launched directly by the
+platform also needs an entry point test. An import check cannot see a shell
+command or a path assembled at runtime.
+
 Pull request checks run in `kubernetes-pr-checks.yml`. The required Security
 merge gate covers its security and database jobs. The image jobs build and
 scan when a change can reach an image's packages, and otherwise report success

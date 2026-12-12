@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const BUILD_ACTION = '.github/actions/build-kubernetes-image';
 const RESOLVER = 'scripts/resolve-kubernetes-image.js';
 
-// Wasm previews' images and their Dockerfiles, both built in runtime/wasm.
+// Wasm previews' images and their Dockerfiles, all built in runtime/wasm.
 const WASM_COMPONENTS = new Map([
   ['wasm-runner', 'runtime/wasm/Dockerfile.runner'],
   ['wasm-data', 'runtime/wasm/Dockerfile.data'],
@@ -70,16 +70,32 @@ function imageTree(component, revision, cwd, run) {
   return { rules, files };
 }
 
+// Only omit Markdown when all three Docker builds actually exclude it.
+// A Dockerfile-specific ignore file replaces the context's rules entirely.
+function excludesWasmDocs(revision, cwd, run = command) {
+  const ignore = 'runtime/wasm/.dockerignore';
+  const rules = run('git', ['ls-tree', revision, '--', ignore,
+    ...Array.from(WASM_COMPONENTS.values(), file => file + '.dockerignore')], cwd);
+  return /^100(644|755) blob [a-f0-9]+\truntime\/wasm\/\.dockerignore$/.test(rules)
+    && run('git', ['show', `${revision}:${ignore}`], cwd).trimEnd().split('\n').pop() === '**/*.md';
+}
+
+function wasmTree(revision, cwd, run) {
+  if (!excludesWasmDocs(revision, cwd, run)) return run('git', ['rev-parse', `${revision}:runtime/wasm`], cwd);
+  // Preserve the path, mode and blob identity of every other input,
+  // including the ignore rules. NUL separates even multiline filenames.
+  return run('git', ['ls-tree', '-rz', revision, '--', 'runtime/wasm'], cwd)
+    .split('\0').filter(entry => !entry.endsWith('.md'));
+}
+
 function inputKey({ component, revision, ref, claudeCodeVersion }, { cwd, run = command } = {}) {
   // The action configures BuildKit, and this script selects the Dockerfile
   // and fingerprints its context. The release workflow only calls the recipe.
   const recipe = [BUILD_ACTION, RESOLVER].map(file =>
     run('git', ['rev-parse', `${revision}:${file}`], cwd));
-  // The Wasm runner and data service build from runtime/wasm alone
-  // (runtime/wasm/README.md, "Images"), so that tree is their whole input.
   const context = (component === 'capture' || component === 'worker')
     ? imageTree(component, revision, cwd, run)
-    : run('git', ['rev-parse', `${revision}:runtime/wasm`], cwd);
+    : wasmTree(revision, cwd, run);
   const inputs = { component, ref, recipe, context };
   if (component === 'worker') inputs.claudeCodeVersion = claudeCodeVersion;
   return createHash('sha256').update(JSON.stringify(inputs)).digest('hex');
@@ -165,4 +181,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { inputKey, resolveImage, isTransientRegistryError };
+module.exports = { excludesWasmDocs, inputKey, resolveImage, isTransientRegistryError };
