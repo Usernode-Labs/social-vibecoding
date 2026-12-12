@@ -174,26 +174,32 @@ test('the column\'s Open in Workshop is taken on the new Workshop\'s List', () =
   assert.match(WORKSHOP, /return tab === 'workshop' \? 'all' : tab;/);
 });
 
-// 11 Dec 2026, the owner at about 1900px: "the reply box / discussion area
-// not extending fully over the screen". Beside a list the panel was ~1250px,
-// so the page went two-column, capped at 1132px against the panel's start,
-// with a blank strip after the timeline and nothing under it. In a panel the
-// thread is now one column, as wide as the panel up to a reading measure
-// under the two-column width, and centred; in both views alike.
-test('a thread in a panel is one column, centred, up to a measure under the two-column width', () => {
-  const at = CSS.indexOf('/* ONE COLUMN, CENTRED, HOWEVER WIDE THE PANEL (11 Dec 2026).');
+// 12 Dec 2026, the owner, on a project's Workshop panel and with its list
+// put away: "issue with timeline not being on the side, when it could be?",
+// "even making the screen super wide doesn't fix it". The panel's thread was
+// one column capped at 880px and centred (11 Dec), under the page's 888px,
+// so "How it got here" never stood beside the card. A thread in a panel now
+// runs the panel's width, as the page of its own does, and goes two-column at
+// the same 888px of page, with no maximum width; in both views alike.
+test('a thread in a panel takes the panel\'s width and stands the timeline beside the card from 888px', () => {
+  assert.equal(CSS.indexOf('/* ONE COLUMN, CENTRED, HOWEVER WIDE THE PANEL'), -1, 'the centred column is gone');
+  assert.doesNotMatch(CSS, /\) > #dev-topic-thread \{\s*width: 100%;\s*max-width: \d+px;\s*margin-inline: auto;\s*\}/,
+    'no cap on the panel\'s page host');
+  const at = CSS.indexOf("/* A THREAD IN A PANEL TAKES THE PANEL'S WIDTH (12 Dec 2026");
   assert.ok(at > 0, 'the rule is said where it is written');
-  const rule = CSS.slice(CSS.indexOf('*/', at) + 2, CSS.indexOf('}', CSS.indexOf('*/', at)) + 1);
-  assert.match(rule, /html\.in-side-panel body \.gc-tab-body:not\(:has\(> \.gc-spec-side-panel-open\)\)/,
-    'All workshop threads\' column: the page in its frame, not a ?panel=1 tab of its own');
-  assert.match(rule, /\.dev-ws-side-body:not\(:has\(> #gc-spec-side-panel\.gc-spec-side-panel-open\)\)/,
-    'the project Workshop\'s panel, unless a plan is open in its other half');
-  assert.match(rule, /\) > #dev-topic-thread \{\s*width: 100%;\s*max-width: (\d+)px;\s*margin-inline: auto;\s*\}/);
-  const measure = Number(rule.match(/max-width: (\d+)px;/)[1]);
+  const after = CSS.slice(CSS.indexOf('*/', at) + 2);
+  const rule = after.slice(0, after.indexOf('}\n}') + 3);
+  assert.match(rule, /^\s*@container thread-page \(min-width: 888px\) \{/, 'one threshold for the page and the panel');
+  assert.match(rule, /:is\(html\.in-side-panel body \.gc-tab-body, \.dev-ws-side-body\)/,
+    'All workshop threads\' column (the page in its frame) and the project Workshop\'s panel (and the column\'s own host, which wears its classes)');
+  assert.match(rule, /> #dev-topic-thread:not\(\.thread-page-any\) \.dev-request:has\(\.dev-request-rail:not\(:empty\)\) \{\s*max-width: none;\s*\}/,
+    'the wide block\'s 1132px lifted, as the page of its own lifts it');
+  // The wide block it lifts, and the panel's body among the places it lays out.
   const wide = blocks(CSS, '@container thread-page (min-width: 888px)');
-  assert.ok(wide.length > 0);
-  assert.ok(measure < 888, 'under the width the page goes two-column at, so the timeline sits between the post and the replies');
-  assert.ok(measure >= 760, 'and wide enough that a panel at a 1440px window (about 800px) still fills, as it did');
-  // The thread host is the page's container: capping it is what keeps it one column.
+  assert.ok(wide.some((b) => /:is\(\.gc-tab-body, \.dev-ws-side-body\):not\(\.thread-page-any\) > #dev-topic-thread:not\(\.thread-page-any\) \.dev-request:has\(\.dev-request-rail:not\(:empty\)\) \{[^}]*max-width: 1132px;/.test(b.body)));
+  assert.ok(wide.some((b) => /:is\(\.gc-tab-body, \.dev-ws-side-body\)[^{]*\.dev-request-rail-divider \{/.test(b.body)), 'and its divider');
+  // The panel's own rule gives the page the panel's whole width, its own padding only.
+  assert.match(CSS, /:is\(html\.in-side-panel\.side-panel-beside-ai, \.dev-ws-side\) \.dev-request,[^{]*\{[^}]*max-width: none;[^}]*margin-inline: 0;/);
+  // The thread host is the page's container: its width is the panel's.
   assert.match(CSS, /html:root :has\(> \.dev-request\[data-thread-page\]\) \{ container: thread-page \/ inline-size; \}/);
 });
