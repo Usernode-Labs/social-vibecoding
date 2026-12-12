@@ -469,16 +469,6 @@ function bootFrame(route: string): void {
   });
 }
 
-/**
- * The column could not draw its thread itself (its project or its change
- * would not read): it frames the page instead, as `?thread-host=framed` does.
- */
-export function frameInstead(): void {
-  const s = sidePanelStore.get();
-  if (!s.native || !s.route) return;
-  bootFrame(s.route);
-}
-
 /** Put `route` in the panel, starting its document if there is none yet. */
 export function open(route: string, given?: PanelHint | null): void {
   watchEdge();
@@ -747,6 +737,17 @@ function embeddedBack(): void {
 }
 
 /**
+ * A link inside a framed conversation to a request, a change or a decision
+ * (stage 5 of one thread host): the panel's document no longer draws one, it
+ * hands it up here and the column draws it itself, the conversation kept as
+ * somewhere Back comes back to (openNative). On the top window's own turn,
+ * never inside the call from the frame that is about to go.
+ */
+function embeddedOpen(route: string): void {
+  window.setTimeout(() => { if (route) open(route, null); }, 0);
+}
+
+/**
  * #7140: a page the panel's document must not draw — the Homeroom bot tab,
  * whose list belongs to the top window — is handed up by the frame. The top
  * REPLACES its own entry with it, so the thread takes the place of the
@@ -875,6 +876,7 @@ export const embeddedApi = {
   head: embeddedHead,
   openApp: embeddedOpenApp,
   leave: embeddedLeave,
+  open: embeddedOpen,
   back: embeddedBack,
   swap: embeddedSwap,
 };
@@ -970,7 +972,6 @@ export const SidePanel = {
   openInWorkshop,
   appPresence,
   isOpen,
-  frameInstead,
   panelMenuRows,
   runPanelMenuRow,
   embedded: embeddedApi,

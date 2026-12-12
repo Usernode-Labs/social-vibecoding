@@ -5430,9 +5430,12 @@ function voteRoutes(config) {
       [gatedApp.id, req.user?.id || null, number]
     );
     let sessionId = rows[0] ? rows[0].id : null;
-    // Staging demo mode: the by-id read's mock rows, by their PR number.
+    // Staging demo mode: the by-id read's mock rows, by their PR number. A
+    // shared session's mock with a number (990002) is one too: its old
+    // address (`dev/sessions/<id>`) opens it at `dev/changes/<N>/<id>`.
     if (!sessionId && IS_STAGING && req.query.demo === '1') {
-      const mock = stagingMockMerged(req.user).concat(stagingMockProposals())
+      const shared = require('./sessions').stagingMockSharedSessions();
+      const mock = stagingMockMerged(req.user).concat(stagingMockProposals(), shared)
         .find((m) => Number(m.pr_number) === number);
       sessionId = mock ? mock.id : null;
     }

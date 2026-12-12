@@ -98,7 +98,7 @@ test('failed tests lead even over a vote the viewer can cast, and so do tests st
 
 test('in a side panel the thread is the same three cards, and the picture is one picture with one switch', () => {
   const css = read('public/css/app.css');
-  const panel = 'html:root :is(.dev-ws-side, .in-side-panel body, .side-panel-thread, .gc-tab-body:has(> .gc-spec-side-panel-open)) #dev-topic-thread .dev-request:has(.dev-request-rail:not(:empty))';
+  const panel = 'html:root :is(.dev-ws-side, .side-panel-thread, .gc-tab-body:has(> .gc-spec-side-panel-open)) #dev-topic-thread .dev-request:has(.dev-request-rail:not(:empty))';
   const esc = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   // 20 Nov 2026: a private thread in the bot tab's column is the same page, and its two cards the same cards.
   const priv = 'html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread';
@@ -113,7 +113,7 @@ test('in a side panel the thread is the same three cards, and the picture is one
   assert.doesNotMatch(css, new RegExp(`${esc(priv)} > \\.dev-request-sheet \\{ background: var\\(--thread-ground-look`));
   assert.match(css, /:is\(#ai-screen, #dev-ws-chat\) \.dev-private-thread > \.dev-request-sheet \{\n  background: transparent;/);
   assert.match(css, /#dev-ws-chat\[data-ws-side-chat\] \.ai-main-pane:has\(\.dev-private-thread\) \{\n  background: none;\n  border: 0;\n  border-radius: 0;\n\}/);
-  assert.match(css, /:is\(html\.in-side-panel\.side-panel-beside-ai, \.side-panel-thread\) \.dev-thread-kicker \{ display: none; \}/, 'the panel\'s head already names the project and the number');
+  assert.match(css, /html:root \.side-panel-thread \.dev-thread-kicker \{ display: none; \}/, 'the panel\'s head already names the project and the number');
   // The picture: one picture with one switch (the slider), and under it each
   // change is one quiet line; the expanded viewer says more.
   assert.match(css, /\.dev-thread-tiles-legend \.shots-change strong \{[^}]*font-weight: 400;/);

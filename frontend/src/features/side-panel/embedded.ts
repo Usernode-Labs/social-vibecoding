@@ -27,13 +27,17 @@
  * 3. FORWARD what the panel does not show (App.restoreFromHash asks):
  *    an app's App tab goes to the running app beside the panel, and any
  *    other address outside the panel's pages (a tab, a profile, Settings)
- *    goes to the top window, which leaves the app for it.
+ *    goes to the top window, which leaves the app for it. Since stage 5 of
+ *    one thread host a request, a change or a decision is one of those too:
+ *    the column draws it itself (../thread-host/), so a link to one in a
+ *    conversation here is handed up for the column to open, the
+ *    conversation kept for Back.
  */
 
 import { isEmbeddedPanel } from '../../lib/side-panel-mode';
 import { headerTitleStore } from '../header/header-title-store.js';
 import { panelHeadStore, type PanelHead } from './head-store';
-import { appTabSlug, embeddedAllows, isShellAddress, routeFromUrl, samePage } from './routes';
+import { appTabSlug, embeddedAllows, isShellAddress, routeFromUrl, samePage, workshopItemOf } from './routes';
 
 interface TopPanel {
   ready?: (route: string, title: string) => void;
@@ -46,6 +50,8 @@ interface TopPanel {
   head?: (route: string, head: PanelHead | null) => void;
   openApp?: (slug: string) => void;
   leave?: (route: string) => void;
+  /** Stage 5: a request, a change or a decision, for the column to draw itself. */
+  open?: (route: string) => void;
   back?: () => void;
   /** #7140: a route this document must not draw, to the top in place. */
   swap?: (route: string) => void;
@@ -330,12 +336,17 @@ export function installEmbeddedRuntime(win: Win): EmbeddedRuntime | null {
       else win.setTimeout(land, 0);
     },
     forward(next: string): boolean {
-      if (!booted || embeddedAllows(next)) return false;
+      if (!booted) return false;
+      // A request, a change or a decision is never drawn in here (stage 5 of
+      // one thread host): the column draws it itself.
+      const item = !!workshopItemOf(next);
+      if (!item && embeddedAllows(next)) return false;
       const panel = top();
       if (!panel) return false;
       restore();
       const slug = appTabSlug(next);
-      if (slug) panel.openApp?.(slug);
+      if (item && typeof panel.open === 'function') panel.open(next);
+      else if (slug) panel.openApp?.(slug);
       else panel.leave?.(next);
       return true;
     },

@@ -278,18 +278,17 @@ test('the island is wrapped and placed beside the app view; its seams mount at t
 // longer opens beside a running app); `app`, `tab` and `visible` say what the
 // app view holds, which no longer decides anything. Since stage 4b of one
 // thread host the column draws a request, a change or a decision itself
-// (tests/side-panel-native-thread.test.js pins it); a test of the frame's own
-// workings with one of those asks for the framed column (`framed`, which
-// puts `?thread-host=framed` on the address).
+// (tests/side-panel-native-thread.test.js pins it), and since stage 5 no
+// switch frames one.
 function topWindow({ width = 1280, app = 'notes-ab12', tab = 'app', chromeless = false,
-  visible = true, user = { id: 1 }, native = false, embedded = false, screen = 'ai-screen', framed = false } = {}) {
+  visible = true, user = { id: 1 }, native = false, embedded = false, screen = 'ai-screen' } = {}) {
   const pushed = [];
   const routed = [];
   const opened = [];
   const timers = [];
   const classes = new Set([native ? 'in-native-webview' : null, embedded ? 'in-side-panel' : null].filter(Boolean));
   const win = {
-    location: new URL(`https://homeroom.test/app/${app || 'none'}?demo=1${framed ? '&thread-host=framed' : ''}`),
+    location: new URL(`https://homeroom.test/app/${app || 'none'}?demo=1`),
     history: {
       state: null,
       pushState: (s, t, url) => pushed.push(url),
@@ -368,51 +367,54 @@ test('the panel takes a navigation only beside the AI tab\'s page, from 768px, i
   cleanup();
 });
 
+// Since stage 5 of one thread host the column frames conversations only (a
+// request, a change or a decision it draws itself:
+// tests/side-panel-native-thread.test.js), so the frame's own workings are
+// pinned with conversations.
 test('opening starts ONE document, and later pages are navigations inside it', () => {
-  topWindow({ framed: true });
-  assert.equal(api.take('app/notes-ab12/dev/issues/7'), true);
+  topWindow();
+  assert.equal(api.take('messages/4241'), true);
   let s = api.sidePanelStore.get();
   assert.equal(s.open, true);
-  assert.equal(s.frameSrc, '/?demo=1&thread-host=framed&panel=1#app/notes-ab12/dev/issues/7');
+  assert.equal(s.frameSrc, '/?demo=1&panel=1#messages/4241');
   assert.equal(s.frameKey, 1);
   assert.equal(s.loading, true);
-  assert.equal(s.title, 'Request', 'titled from the route until the document says');
-  assert.equal(s.canBack, false);
+  assert.equal(s.title, 'Messages', 'titled from the route until the document says');
+  assert.equal(s.canBack, true, 'above a conversation, Messages');
   const gone = fakeFrame();
   // A second page asked for while it boots is where it goes once it can.
   api.take('messages/4242');
   assert.deepEqual(gone, [], 'nothing to tell a document that has not booted');
-  api.embeddedApi.ready('app/notes-ab12/dev/issues/7', 'Notes');
+  api.embeddedApi.ready('messages/4241', 'Standup');
   assert.deepEqual(gone, ['messages/4242']);
   s = api.sidePanelStore.get();
   assert.equal(s.loading, false);
   assert.equal(s.route, 'messages/4242');
-  assert.equal(s.canBack, true, 'the request it was opened on is behind it');
+  assert.equal(s.canBack, true, 'the conversation it was opened on is behind it');
   api.embeddedApi.navigated('messages/4242', 'Design review', false);
   assert.equal(api.sidePanelStore.get().title, 'Design review');
   // Another page: the same frame, navigated.
-  api.take('app/notes-ab12/dev/proposals/12');
-  assert.deepEqual(gone.at(-1), 'app/notes-ab12/dev/proposals/12');
+  api.take('messages/4243');
+  assert.deepEqual(gone.at(-1), 'messages/4243');
   assert.equal(api.sidePanelStore.get().frameKey, 1, 'never a second frame');
-  assert.equal(api.sidePanelStore.get().title, 'Proposal');
   cleanup();
 });
 
-test('Back walks the pages opened in the panel, and a piece of work climbs no further', () => {
-  topWindow({ framed: true });
-  api.take('app/notes-ab12/dev/sessions/41');
+test('Back walks the pages opened in the panel, then climbs to Messages and no further', () => {
+  topWindow();
+  api.take('messages/4241');
   const gone = fakeFrame();
-  api.embeddedApi.ready('app/notes-ab12/dev/sessions/41', 'Notes');
+  api.embeddedApi.ready('messages/4241', 'Standup');
   // The viewer goes somewhere inside the panel: a push.
-  api.embeddedApi.navigated('app/notes-ab12/dev/proposals/12', 'Notes', true);
+  api.embeddedApi.navigated('messages/4242', 'Design review', true);
   // A canonical rewrite of the same page is not.
-  api.embeddedApi.navigated('app/notes-ab12/dev/proposals/12', 'Notes', true);
+  api.embeddedApi.navigated('messages/4242', 'Design review', true);
   assert.equal(api.sidePanelStore.get().canBack, true);
   api.back();
-  assert.deepEqual(gone.at(-1), 'app/notes-ab12/dev/sessions/41', 'back to the change');
-  assert.equal(api.sidePanelStore.get().title, 'Proposal', 'its old address is its page');
-  assert.equal(api.sidePanelStore.get().canBack, false,
-    'nothing above a change here: its community is never the panel\'s');
+  assert.deepEqual(gone.at(-1), 'messages/4241', 'back to the first conversation');
+  assert.equal(api.sidePanelStore.get().canBack, true, 'a conversation climbs to Messages');
+  api.back();
+  assert.deepEqual(gone.at(-1), 'messages');
   const count = gone.length;
   api.back();
   assert.equal(gone.length, count, 'Back with nowhere to go goes nowhere');
@@ -454,10 +456,10 @@ function topDocument({ side = null, corner = null, width = 0, dir = '' } = {}) {
 
 test('the panel document is handed the edge it must keep clear of (#6970)', () => {
   topWindow();
-  api.take('app/notes-ab12/dev/issues/7');
+  api.take('messages/4242');
   const props = fakeEdgeFrame();
   topDocument();
-  api.embeddedApi.ready('app/notes-ab12/dev/issues/7', 'Notes');
+  api.embeddedApi.ready('messages/4242', 'Design review');
   assert.equal(props.has(api.EDGE_PROP), false, 'a browser tab has no system column: nothing written');
 
   topDocument({ side: 'right', width: 84 });
@@ -483,9 +485,9 @@ test('the edge is on the frame before its page is shown, and follows the top roo
     observe() {}
     disconnect() {}
   };
-  topWindow({ framed: true });
+  topWindow();
   const props = fakeEdgeFrame();
-  api.take('app/notes-ab12/dev/issues/7');
+  api.take('messages/4242');
   assert.equal(callbacks.length, 1, 'a frame opening starts the one observer');
   topDocument({ side: 'right', width: 84 });
   // A page that arrives while the phone is already folded: the edge is
@@ -496,7 +498,7 @@ test('the edge is on the frame before its page is shown, and follows the top roo
       atReady = props.get(api.EDGE_PROP) || null;
     }
   });
-  api.embeddedApi.ready('app/notes-ab12/dev/issues/7', 'Notes');
+  api.embeddedApi.ready('messages/4242', 'Design review');
   unsubscribe();
   assert.equal(atReady, '84px', 'shown with the edge already on it');
 
@@ -515,11 +517,11 @@ test('the edge is on the frame before its page is shown, and follows the top roo
 });
 
 test('Back never lands on a `#name` channel reference, which would only send it on again', () => {
-  topWindow({ framed: true });
-  api.take('app/notes-ab12/dev/proposals/12');
+  topWindow();
+  api.take('messages/4241');
   const gone = fakeFrame();
-  api.embeddedApi.ready('app/notes-ab12/dev/proposals/12', 'Notes');
-  // A `#general` in the proposal's thread, followed inside the panel…
+  api.embeddedApi.ready('messages/4241', 'Standup');
+  // A `#general` in the conversation, followed inside the panel…
   api.embeddedApi.navigated('messages/channel/general', 'Messages', true);
   // …and the store's rewrite to the channel itself, reported late, as a push.
   api.embeddedApi.navigated('messages/88', '#general', true);
@@ -527,8 +529,8 @@ test('Back never lands on a `#name` channel reference, which would only send it 
   assert.equal(s.route, 'messages/88');
   assert.equal(s.title, '#general');
   api.back();
-  assert.deepEqual(gone.at(-1), 'app/notes-ab12/dev/proposals/12',
-    'back to the proposal the reference was followed from');
+  assert.deepEqual(gone.at(-1), 'messages/4241',
+    'back to the conversation the reference was followed from');
   // Opened from the top document too: the pointer is the panel's page until
   // the channel replaces it, and is never kept behind it.
   api.take('messages/channel/design');
@@ -537,15 +539,15 @@ test('Back never lands on a `#name` channel reference, which would only send it 
   api.back();
   assert.deepEqual(gone.at(-1), 'messages/89');
   api.back();
-  assert.deepEqual(gone.at(-1), 'app/notes-ab12/dev/proposals/12',
+  assert.deepEqual(gone.at(-1), 'messages/4241',
     'the pointer between them was skipped');
   s = api.sidePanelStore.get();
-  assert.equal(s.canBack, false, 'and nothing is above the proposal here');
+  assert.equal(s.canBack, true, 'and above the first conversation, Messages');
   cleanup();
 });
 
 test('Close keeps the frame and forgets the history; reopening navigates it', () => {
-  topWindow({ framed: true });
+  topWindow();
   api.take('messages/4242');
   const gone = fakeFrame();
   api.embeddedApi.ready('messages/4242', 'Design review');
@@ -554,18 +556,18 @@ test('Close keeps the frame and forgets the history; reopening navigates it', ()
   let s = api.sidePanelStore.get();
   assert.equal(s.open, false);
   assert.ok(s.frameSrc, 'the frame stays for a reopen');
-  api.take('app/notes-ab12/dev/proposals/12');
+  api.take('messages/4244');
   s = api.sidePanelStore.get();
   assert.equal(s.open, true);
   assert.equal(s.frameKey, 1, 'the same frame');
-  assert.deepEqual(gone.at(-1), 'app/notes-ab12/dev/proposals/12');
-  assert.equal(s.canBack, false, 'a closed panel reopens with no history');
+  assert.deepEqual(gone.at(-1), 'messages/4244');
+  assert.equal(s.canBack, true, 'a closed panel reopens with no history: above it, only Messages');
   cleanup();
 });
 
 test('the app leaving the screen drops the panel and its frame; staying keeps it', () => {
-  topWindow({ framed: true });
-  api.take('app/notes-ab12/dev/proposals/12');
+  topWindow();
+  api.take('messages/4242');
   fakeFrame();
   api.appPresence(true);
   assert.ok(api.sidePanelStore.get().frameSrc, 'another app replacing this one keeps the panel');
@@ -804,6 +806,7 @@ function panelWindow({ href = 'https://homeroom.test/app/notes-ab12/workshop?pan
             navigated: (route, title, push) => reports.push(['navigated', route, title, push]),
             openApp: (slug) => reports.push(['openApp', slug]),
             leave: (route) => reports.push(['leave', route]),
+            open: (route) => reports.push(['open', route]),
             back: () => reports.push(['back']),
             swap: (route) => reports.push(['swap', route]),
             // #6608: only when a test reads the head reports, so the existing
@@ -976,6 +979,14 @@ test('what the panel does not show goes to the top window, and the address stays
   assert.equal(p.url(), 'https://homeroom.test/?panel=1#messages/4242', 'put back on the page on screen');
   assert.equal(p.runtime.forward('app/other-app'), true);
   assert.deepEqual(p.reports.at(-1), ['openApp', 'other-app'], 'an App tab goes to the running app');
+  // Stage 5 of one thread host: a request, a change or a decision linked from
+  // the conversation is the column's to draw, never this document's.
+  for (const item of ['app/notes-ab12/dev/issues/7', 'app/notes-ab12/dev/changes/12', 'app/notes-ab12/dev/governance/9']) {
+    p.win.history.replaceState(null, '', `/?panel=1#${item}`);
+    assert.equal(p.runtime.forward(item), true, item);
+    assert.deepEqual(p.reports.at(-1), ['open', item]);
+    assert.equal(p.url(), 'https://homeroom.test/?panel=1#messages/4242', 'the conversation stays on screen, for Back');
+  }
   p.runtime.openApp('notes-ab12');
   assert.deepEqual(p.reports.at(-1), ['openApp', 'notes-ab12']);
   delete globalThis.document;
@@ -1168,9 +1179,13 @@ test('when the panel declines, openAppTab goes to the item\'s address, its proje
   assert.deepEqual(pushed, ['/app/notes-ab12/dev/proposals/12']);
   assert.deepEqual(calls.at(-1), ['routed'], 'and routed at once');
   assert.equal(App.currentTab, 'app', 'the dev tab never draws the item\'s own page');
-  // The panel's own document still draws it: it is the page the column frames.
+  // Since stage 5 of one thread host the panel's own document goes to the
+  // address too, and its router hands an item up to the column, which draws
+  // it itself (frontend/src/features/side-panel/embedded.ts forward).
   const embedded = router({ embedded: true });
-  assert.equal(embedded.App._openTopicInProject('notes-ab12', 'dev', { kind: 'issue', id: 7 }, 'topic'), false);
+  embedded.context.history.pushState = () => {};
+  embedded.App._routeFromHash = () => {};
+  assert.equal(embedded.App._openTopicInProject('notes-ab12', 'dev', { kind: 'issue', id: 7 }, 'topic'), true);
 });
 
 test('the bot page\'s presence reaches the panel from the one place that decides it, and an app never keeps it', async () => {
@@ -1917,15 +1932,17 @@ test('the column\'s ⋯ menu is a solid sheet above the page, in both looks (#64
 });
 
 test('a new page, a new frame and leaving drop the head with the title (#6431)', () => {
-  topWindow({ framed: true });
-  besideBot('app/x/dev/issues/6431', { kind: 'request', pill: PILL_BUILDING, menuKey: 'request:6431' });
+  // The frame's head bookkeeping, with conversations: since stage 5 of one
+  // thread host no request or change is framed, so none reports a head.
+  topWindow();
+  besideBot('messages/6431', { kind: 'request', pill: PILL_BUILDING, menuKey: 'request:6431' });
   assert.equal(api.sidePanelStore.get().head.pill.key, 'building');
 
-  api.open('app/x/dev/issues/6432', null);
+  api.open('messages/6432', null);
   assert.equal(api.sidePanelStore.get().head, null, 'a new page is a new heading');
 
-  api.embeddedApi.head('app/x/dev/issues/6432', { kind: 'request', pill: PILL_BUILDING, menuKey: 'request:6432' });
-  api.open('app/x/dev/issues/6432', null);
+  api.embeddedApi.head('messages/6432', { kind: 'request', pill: PILL_BUILDING, menuKey: 'request:6432' });
+  api.open('messages/6432', null);
   assert.equal(api.sidePanelStore.get().head.pill.key, 'building', "the same page settling keeps it");
 
   api.drop();

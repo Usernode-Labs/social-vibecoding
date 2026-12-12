@@ -1281,7 +1281,12 @@ const AppView = {
           // thread sheet's header (`#gc-thread-bar`), not in the head.
           const head = document.querySelector(`#gc-thread-bar ${want.split(', ').join(', #gc-thread-bar ')}`)
             ? document.getElementById('gc-thread-bar') : document.getElementById('gc-thread-head');
-          (scope || head)?.querySelector(want)?.click();
+          // 12 Dec 2026 (one thread host, stage 5): an item's address opens
+          // its page in the Workshop's panel, with the list (`#dev-body`)
+          // beside it. A NAMED card that page is showing is that page's ⋯,
+          // in its own header, as on the item's page before.
+          const onPage = kind && head ? head.querySelector(want) : null;
+          (onPage || (scope || head)?.querySelector(want))?.click();
         }, 300);
       }
       // Every theme starts shut, so a THEME's contents — the stage lanes and
