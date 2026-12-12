@@ -22180,25 +22180,25 @@ html.in-side-panel.side-panel-beside-ai .dev-request-bar { display: none; }
 :is(html.in-side-panel.side-panel-beside-ai, .dev-ws-side) #dev-topic-thread {
   padding-top: 0;
 }
-/* ONE COLUMN, CENTRED, HOWEVER WIDE THE PANEL (11 Dec 2026). Beside a
-   project's list or All workshop threads' list, on a window about 1900px
-   wide, the panel is some 1250px: the thread page went two-column (its
-   888px container query, below), capped at 1132px against the panel's
-   start, so the cards were a ~750px column, "How it got here" a 332px card
-   beside them, a blank strip after that and nothing under the short
-   timeline, and the replies and the reply box read as stopping short. A
-   thread in a panel is now the one column a narrower panel draws (the
-   timeline between the post and the replies), as wide as the panel up to a
-   reading measure under the two-column width, and centred in it. The page
-   loaded on its own (a `?panel=1` address in a tab of its own) keeps its
-   layout; so does the panel split with a plan in its other half. */
-:is(
-  html.in-side-panel body .gc-tab-body:not(:has(> .gc-spec-side-panel-open)),
-  .dev-ws-side-body:not(:has(> #gc-spec-side-panel.gc-spec-side-panel-open))
-) > #dev-topic-thread {
-  width: 100%;
-  max-width: 880px;
-  margin-inline: auto;
+/* A THREAD IN A PANEL TAKES THE PANEL'S WIDTH (12 Dec 2026, asked by the
+   owner; it replaces the one centred column of 11 Dec). In the Workshop's
+   panel beside a project's list and in the column beside All workshop
+   threads' list (framed, or drawn there itself), a request's, a change's or
+   a decision's page runs the panel's whole width, as the page of its own
+   does: no cap and no centring, only the panel's own padding. Capped at
+   880px it never reached the page's 888px, so "How it got here" stayed
+   under the card however wide the panel was. Now from 888px of page it
+   stands beside the card (the wide block further down, one threshold for
+   the page and the panel) with its divider, and below that it is under the
+   card, the card filling the panel. No maximum width either: the wide
+   block's 1132px is lifted here as the page of its own lifts it (the post's
+   words stop at 70ch). With a plan open in the panel's other half the page
+   is laid out by the same rules: the cap there would be the same strip of
+   bare panel, though the page beside a plan is narrower than it anyway. */
+@container thread-page (min-width: 888px) {
+  html:root:not(.thread-page-any) :is(html.in-side-panel body .gc-tab-body, .dev-ws-side-body):not(.thread-page-any) > #dev-topic-thread:not(.thread-page-any) .dev-request:has(.dev-request-rail:not(:empty)) {
+    max-width: none;
+  }
 }
 /* AND THE COLUMN IS NO BOX ROUND IT (20 Nov 2026). A request opened in the
    column is the side panel in its place, which paints nothing: its cards
@@ -40664,6 +40664,14 @@ html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="lis
 html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-request:not(.dev-private-thread) :is(#gc-thread-head, #gc-thread-rail) { box-shadow: var(--ws-kard-edge); }
 html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-request:not(.dev-private-thread) #gc-thread-rail:not(:empty) { margin-top: var(--ws-kard-gap); }
 html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-request:not(.dev-private-thread) #gc-thread-messages { margin-top: var(--ws-kard-gap); border-radius: var(--ws-kard-r) var(--ws-kard-r) 0 0; }
+/* 12 Dec 2026: from 888px of page "How it got here" stands beside the
+   thread's card in the panel too (A THREAD IN A PANEL TAKES THE PANEL'S
+   WIDTH), and there it rises to the head's top line, as on the page of its
+   own (the wide block's `--rail-rise`), rather than keeping the gap it has
+   under the card. */
+@container thread-page (min-width: 888px) {
+  html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-request:not(.dev-private-thread):has(.dev-thread-card) #gc-thread-rail:not(:empty) { margin-top: var(--rail-rise); }
+}
 
 /* A PREVIEW (an artifact, a change's running copy) is a window: its bar and
    what it shows are one small card beside the thread's. */
