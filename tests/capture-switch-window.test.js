@@ -605,8 +605,19 @@ test('Homeroom declares its boot parameters and its routing boundary, and no che
   // no longer stands beside an app).
   // 11 Dec 2026: the page is at `#workshop`; its old addresses stay
   // boundaries while checks still visit them (the shell rewrites them).
+  // 12 Dec 2026 (stage 5 of one thread host): `#workshop`'s reason had grown
+  // past the reader's 300 characters, so the page's own address was dropped
+  // and no boundary at all; and Profile's old Your work addresses, which the
+  // shell rewrites to the page's History, were never declared. A change
+  // reached by a switch after `#profile/your-requests` was opened in the
+  // page's column, not its project's Workshop (#4455's check, which fell
+  // back to a load of its own). Each place of the page is one entry now
+  // (`#workshop/*`, `#homeroom-bot/*`), so the eight fit the reader's cap,
+  // and every entry is one the reader keeps.
   assert.deepEqual(dapp.routingBoundaries.map((b) => b.route),
-    ['#workshop', '#workshop/main', '#workshop/thread/*', '#homeroom-bot', '#homeroom-bot/main', '#homeroom-bot/thread/*', '#messages/910005']);
+    ['#workshop', '#workshop/*', '#workshop/thread/*', '#homeroom-bot', '#homeroom-bot/*', '#messages/910005', '#profile/your-changes', '#profile/your-requests']);
+  assert.deepEqual(manifest.readLoadRules(dapp).routingBoundaries.map((b) => b.route), dapp.routingBoundaries.map((b) => b.route),
+    'the reader keeps every declared boundary: none too long, none past the cap');
   const marked = dapp.tests.filter((t) => Object.prototype.hasOwnProperty.call(t, 'coldLoad'));
   assert.deepEqual(marked.map((t) => t.name), [],
     'per-check "coldLoad" is retired and ignored: declare the app\'s "bootParams" or "routingBoundaries" (src/prompts/app-conventions.md)');

@@ -251,3 +251,93 @@ test('a change the column cannot open says so in the column, and its way back le
     await new Promise((resolve) => srv.close(resolve));
   }
 });
+
+// THE COLUMN'S STAND-IN GIVES WAY TO THE SIDE PANEL (12 Dec 2026). A
+// returning browser's cold load paints All workshop threads before it
+// hydrates, the chat's column held by a stand-in (App._drawBootColumn,
+// features/ai/boot-standin.ts), which went only when the chat's own column
+// came. With a request, a change or a decision in the column that never
+// happens (the side panel holds its place), so the stand-in stayed drawn
+// over it: a blank column over the page, its loading, and the message that
+// it could not be opened (Homeroom's shots of this proposal, blank on both
+// sides). Each case here is that cold load, and reads what is on top at the
+// thing's own centre.
+test('a returning browser\'s cold load shows the column\'s message, its loading and its page, not the boot stand-in', { timeout: 300_000 }, async (t) => {
+  if (!shellBuilt()) { t.skip('the shell is not built (npm run ensure:shell)'); return; }
+  const { browser, skip } = await launch();
+  if (skip) { t.skip(skip); return; }
+  const sockets = [];
+  const { srv, wss } = server(new Map(), sockets, []);
+  await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  /** A browser that has been here: its session saved against the scope cookie (App.saveSessionSnapshot). */
+  const returning = async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+    await ctx.addCookies([{ name: 'usernode_api_scope', value: 'ab'.repeat(32), url: base }]);
+    await ctx.addInitScript(() => {
+      window.__standinSeen = false;
+      const look = () => { if (document.querySelector('body > [data-boot-standin]')) window.__standinSeen = true; else if (!window.__standinSeen) setTimeout(look, 5); };
+      look();
+    });
+    const page = await ctx.newPage();
+    await page.goto(`${base}/?demo=1#workshop`);
+    await page.waitForFunction(() => { try { return !!localStorage.getItem('usernode.session.v1'); } catch { return false; } }, null, { timeout: 30_000 });
+    await page.goto('about:blank');
+    return { ctx, page };
+  };
+  /** Whether `sel` is on screen and on top at its own centre, or what covers it. */
+  const onTop = (page, sel) => page.evaluate((s) => {
+    const el = document.querySelector(s);
+    if (!el) return 'missing';
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1 || r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) return 'off screen';
+    const at = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 120));
+    if (at && el.contains(at)) return 'on top';
+    return `covered by ${at ? `${at.tagName.toLowerCase()}.${[...at.classList].join('.')}${at.closest('[data-boot-standin]') ? ' (the boot stand-in)' : ''}` : 'nothing'}`;
+  }, sel);
+  const CASES = [
+    { name: 'a change nobody has', address: '#workshop/change/alpha/424242', sel: '#platform-side-panel .side-panel-thread-failed[data-thread-failed="gone"] [role="alert"]' },
+    {
+      name: 'no connection to its project',
+      address: '#workshop/change/alpha/900143',
+      route: [(url) => url.pathname === '/api/apps/alpha' && url.searchParams.get('manifest') === 'summary', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{}' })],
+      sel: '#platform-side-panel .side-panel-thread-failed[data-thread-failed="offline"] [role="alert"]',
+    },
+    {
+      name: 'a change that reads slowly',
+      address: '#workshop/change/alpha/900143',
+      route: [(url) => url.pathname === '/api/apps/alpha/changes/900143/page', async (r) => { await new Promise((ok) => setTimeout(ok, 3000)); await r.continue(); }],
+      waiting: '#platform-side-panel',
+      sel: '#platform-side-panel #dev-topic-thread .dev-thread-card',
+    },
+    { name: 'a change that reads', address: '#workshop/change/alpha/900143', sel: '#platform-side-panel #dev-topic-thread .dev-thread-card' },
+  ];
+  try {
+    for (const c of CASES) {
+      const { ctx, page } = await returning();
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      if (c.route) await page.route(...c.route);
+      await page.goto(`${base}/?demo=1${c.address}`);
+      if (c.waiting) {
+        // While it reads: the column's own loading, not the stand-in over it.
+        await page.waitForFunction(() => !!document.querySelector('#platform-side-panel:not(.hidden)'), null, { timeout: 30_000 });
+        await page.waitForTimeout(300);
+        assert.equal(await page.evaluate(() => !!document.querySelector('#platform-side-panel .dev-thread-card')), false, `${c.name}: still reading`);
+        assert.equal(await onTop(page, c.waiting), 'on top', `${c.name}: the column, while it reads`);
+      }
+      await page.waitForSelector(c.sel, { timeout: 30_000 });
+      await page.waitForTimeout(300);
+      assert.equal(await page.evaluate(() => window.__standinSeen), true, `${c.name}: the cold load drew the stand-in (the case is real)`);
+      assert.equal(await onTop(page, c.sel), 'on top', `${c.name}: on screen, on top`);
+      assert.equal(await page.evaluate(() => document.querySelectorAll('body > [data-boot-standin]').length), 0, `${c.name}: the stand-in went`);
+      assert.deepEqual(errors, [], `${c.name}: nothing throws`);
+      await ctx.close();
+    }
+  } finally {
+    await browser.close();
+    for (const s of sockets) s.ws.terminate();
+    wss.close();
+    await new Promise((resolve) => srv.close(resolve));
+  }
+});

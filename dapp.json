@@ -794,11 +794,11 @@
   "routingBoundaries": [
     {
       "route": "#workshop",
-      "reason": "All workshop threads, the Homeroom bot tab's page (11 Dec 2026; #homeroom-bot and #ai, its old addresses, are rewritten here): on a desktop the side panel opens a request, a change or a conversation beside it, in the place of the docked chat (frontend/src/features/side-panel/controller.ts canTake), so the next address change is not drawn in the page."
+      "reason": "All workshop threads (11 Dec 2026; #homeroom-bot and #ai, its old addresses, are rewritten here): its side panel opens a request, a change or a conversation beside the list (features/side-panel/controller.ts canTake, onNavigate), so the next address change is not drawn in the page."
     },
     {
-      "route": "#workshop/main",
-      "reason": "The same page with Main Chat in its column (frontend/src/features/ai/door.ts): the side panel takes the next address change the same way."
+      "route": "#workshop/*",
+      "reason": "The same page at a place of its own (main, history, waiting, progress, new, weeks; features/ai/door.ts): the side panel takes the next address change the same way."
     },
     {
       "route": "#workshop/thread/*",
@@ -809,16 +809,20 @@
       "reason": "The same page by its old address, which checks still visit and the shell rewrites to #workshop in place (public/js/app.js _workshopAddressFor): the side panel takes the next address change the same way."
     },
     {
-      "route": "#homeroom-bot/main",
-      "reason": "Main Chat's old address on the same page, rewritten to #workshop/main in place: the side panel takes the next address change the same way."
-    },
-    {
-      "route": "#homeroom-bot/thread/*",
-      "reason": "A thread's old address on the same page, rewritten to #workshop/thread/<id> in place: the side panel takes the next address change the same way."
+      "route": "#homeroom-bot/*",
+      "reason": "A place on the same page by its old address (main, history, new, waiting), rewritten to #workshop/<place> in place: the side panel takes the next address change the same way."
     },
     {
       "route": "#messages/910005",
       "reason": "The staging demo's chat with Homeroom bot by its Messages address, which lands on the Homeroom bot tab's page with Main Chat in its column (frontend/src/features/ai/door.ts): the side panel takes the next address change the same way."
+    },
+    {
+      "route": "#profile/your-changes",
+      "reason": "Profile's old Your changes address, rewritten in place to All workshop threads' History (public/js/app.js PROFILE_WORK, profileWorkAddress): the side panel takes the next address change the same way."
+    },
+    {
+      "route": "#profile/your-requests",
+      "reason": "Profile's old Your requests address, rewritten in place to All workshop threads' History (public/js/app.js PROFILE_WORK, profileWorkAddress): the side panel takes the next address change the same way."
     }
   ],
   "tests": [
