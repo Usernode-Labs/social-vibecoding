@@ -17,6 +17,10 @@
  * a fresh host, its thread opened again. Its classes are the Workshop
  * panel's (`dev-ws-side-body`, `dev-ws-side-page`), so the page lays out as
  * it does in a panel beside a list; app.css fills the column's body with it.
+ * `side-panel-thread` gives it the framed page's look (stage 4b): app.css
+ * names it wherever it names the framed document beside All workshop
+ * threads (`html.in-side-panel.side-panel-beside-ai`), at the same
+ * specificity, so the two cascade alike.
  */
 
 import { useEffect, useState, type ReactNode } from 'react';

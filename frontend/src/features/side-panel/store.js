@@ -53,7 +53,8 @@ import { createStore } from '../../lib/plain-store.js';
  * @property {{ slug: string, kind: 'issue'|'proposal'|'gov', id: number|null, pr: number|null }|null} native
  *   Stage 4a of one thread host (./native-thread.ts): the request, change
  *   or decision the column draws itself, in this document, instead of in a
- *   frame; null whenever it frames its page (always, without the flag).
+ *   frame (the default since stage 4b); null whenever it frames its page
+ *   (a conversation, `?thread-host=framed`, or a thread that would not read).
  *   There is no frame while it is set.
  */
 

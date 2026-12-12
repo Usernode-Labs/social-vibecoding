@@ -10,13 +10,16 @@
  * `_recordTopicProject`), keyed its reads and live updates by it, and moved
  * the host it is drawn in into ../thread-host/, which either view mounts.
  *
- * So the column can draw those three itself: the shared host, in this
- * document, with the item's project recorded for its thread. Behind a flag
- * until it has been compared page for page with the framed one (stage 4b
- * makes it the default): `?thread-host=native` on the top window's address.
- * Without it nothing here answers, and the column frames every page as it
- * always has. A conversation is always framed (Messages threads are out of
- * this work's scope).
+ * So the column draws those three itself: the shared host, in this
+ * document, with the item's project recorded for its thread. Since stage 4b
+ * (12 Dec 2026) that is the default, the page wearing the framed page's look
+ * (app.css names `.side-panel-thread` wherever it names the framed document,
+ * `html.in-side-panel.side-panel-beside-ai`), compared with it style for
+ * style. `?thread-host=framed` on the top window's address frames them as
+ * before, to compare the two, until stage 5 retires the framed page. A
+ * conversation is always framed (Messages threads are out of this work's
+ * scope), and so is a thread whose project or change will not read
+ * (./controller.ts frameInstead).
  *
  * Pure, and no React: the controller reads it to decide, ./column-thread.tsx
  * draws what it decided.
@@ -24,19 +27,19 @@
 
 import { workshopItemOf } from './routes';
 
-/** The top window's query parameter that turns it on, and its value. */
+/** The top window's query parameter that turns it off, and its value. */
 export const NATIVE_PARAM = 'thread-host';
-export const NATIVE_VALUE = 'native';
+export const FRAMED_VALUE = 'framed';
 
-/** Is the native column on for this address (`?thread-host=native`)? Off by default. */
+/** Is the native column on for this address? On unless `?thread-host=framed`. */
 export function nativeThreadsOn(search?: string | null): boolean {
   const raw = search != null
     ? search
     : (typeof window !== 'undefined' && window.location ? window.location.search : '');
   try {
-    return new URLSearchParams(String(raw || '').replace(/^\?/, '')).get(NATIVE_PARAM) === NATIVE_VALUE;
+    return new URLSearchParams(String(raw || '').replace(/^\?/, '')).get(NATIVE_PARAM) !== FRAMED_VALUE;
   } catch {
-    return false;
+    return true;
   }
 }
 
@@ -56,7 +59,7 @@ export interface NativeThread {
   pr: number | null;
 }
 
-/** The thread the column draws natively for `route`, or null: framed (the flag is off, or not an item). */
+/** The thread the column draws natively for `route`, or null: framed (`?thread-host=framed`, or not an item). */
 export function nativeThreadOf(route: string | null | undefined, search?: string | null): NativeThread | null {
   if (!nativeThreadsOn(search)) return null;
   const item = workshopItemOf(route);

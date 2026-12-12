@@ -248,17 +248,26 @@ export const EDGE_PROP = '--side-panel-edge';
 let edgeObserver: MutationObserver | null = null;
 
 function markEdge(): void {
+  const px = typeof document === 'undefined' ? 0 : Math.round(panelEdge(document));
+  const value = px > 0 ? `${px}px` : '';
+  // A page the column draws itself (stage 4b of one thread host) is in this
+  // document, under the same edge: the top root carries it for that page's
+  // head card, as the frame's root does for a framed one. <html> is not
+  // React's (main.tsx hydrates <body>).
+  if (typeof document !== 'undefined') writeEdge(document.documentElement, value);
   try {
     const root = sidePanelRefs.frame?.contentDocument?.documentElement;
-    if (!root) return;
-    const px = typeof document === 'undefined' ? 0 : Math.round(panelEdge(document));
-    const value = px > 0 ? `${px}px` : '';
-    if ((root.style.getPropertyValue(EDGE_PROP) || '') === value) return;
-    if (value) root.style.setProperty(EDGE_PROP, value);
-    else root.style.removeProperty(EDGE_PROP);
+    if (root) writeEdge(root, value);
   } catch {
     /* a frame that is going away: the next one is marked when it reports */
   }
+}
+
+function writeEdge(root: HTMLElement | null | undefined, value: string): void {
+  if (!root || !root.style) return;
+  if ((root.style.getPropertyValue(EDGE_PROP) || '') === value) return;
+  if (value) root.style.setProperty(EDGE_PROP, value);
+  else root.style.removeProperty(EDGE_PROP);
 }
 
 /**
@@ -443,6 +452,7 @@ function openNative(route: string, native: NativeThread, hint: { place: PanelHin
     loading: !sameThread(s.native, native),
   });
   publish(route, { place: hint.place, label: hint.label ? { route, text: hint.label } : null });
+  markEdge();
 }
 
 /** Boot a panel document at `route`, the column drawing it framed. */
@@ -461,7 +471,7 @@ function bootFrame(route: string): void {
 
 /**
  * The column could not draw its thread itself (its project or its change
- * would not read): it frames the page instead, as it does without the flag.
+ * would not read): it frames the page instead, as `?thread-host=framed` does.
  */
 export function frameInstead(): void {
   const s = sidePanelStore.get();
