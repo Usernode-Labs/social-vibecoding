@@ -28,8 +28,8 @@
 //      four states:
 //        populated  the app's own staging seed (boot-time seeding in
 //                   staging mode, plus ?demo=1 for request-time demo data);
-//        error      every same-origin GET under /api/ answered 500;
-//        loading    every same-origin GET under /api/ held about 2 s, the
+//        error      each same-origin API read (table GET for v2) answered 500;
+//        loading    each same-origin API read (table GET for v2) held about 2 s, the
 //                   screen taken about 300 ms after the document loads;
 //        empty      the same database with every row removed (the tables
 //                   the app made at boot stay), no ?demo=1.
@@ -165,13 +165,13 @@ function shotUrl(baseUrl, { look, state }, token) {
   return `${String(baseUrl).replace(/\/+$/, '')}/?${params.toString()}`;
 }
 
-/** Whether a request is one the error and loading states intercept: a same-origin GET under /api/. Pure. */
-function interceptsApi(baseUrl, method, url) {
+/** Whether a request is one the error and loading states intercept: only same-origin data reads, never the live stream or identity. */
+function interceptsApi(baseUrl, method, url, tables = false) {
   if (String(method || '').toUpperCase() !== 'GET') return false;
   try {
     const target = new URL(url);
     const base = new URL(baseUrl);
-    return target.origin === base.origin && target.pathname.startsWith('/api/');
+    return target.origin === base.origin && target.pathname.startsWith(tables ? '/_homeroom/v1/t/' : '/api/');
   } catch { return false; }
 }
 
@@ -1013,7 +1013,40 @@ function pngSize(buf) {
   return buf.length >= 24 ? { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) } : { width: null, height: null };
 }
 
-async function takeShot(browser, baseUrl, token, shot) {
+// A live subscription can stay open for the entire visit. Wait for load
+// and a quiet window on finite table reads only, including React effects.
+async function navigateTables(page, url, timeout, settleMs) {
+  const pending = new Set();
+  let lastChange = Date.now();
+  const started = (req) => {
+    if (interceptsApi(url, req.method(), req.url(), true)) {
+      pending.add(req);
+      lastChange = Date.now();
+    }
+  };
+  const finished = (req) => {
+    if (pending.delete(req)) lastChange = Date.now();
+  };
+  page.on('request', started);
+  page.on('requestfinished', finished);
+  page.on('requestfailed', finished);
+  const deadline = Date.now() + timeout;
+  try {
+    const response = await page.goto(url, { waitUntil: 'load', timeout });
+    lastChange = Date.now();
+    while (pending.size || Date.now() - lastChange < settleMs) {
+      if (Date.now() >= deadline) throw new Error('Table reads did not settle before capture');
+      await sleep(50);
+    }
+    return response;
+  } finally {
+    page.off('request', started);
+    page.off('requestfinished', finished);
+    page.off('requestfailed', finished);
+  }
+}
+
+async function takeShot(browser, baseUrl, token, shot, tables = false) {
   const context = await browser.newContext({
     viewport: { width: shot.width, height: shot.height }, deviceScaleFactor: 1,
     isMobile: shot.mobile, hasTouch: shot.mobile, colorScheme: shot.look,
@@ -1025,9 +1058,12 @@ async function takeShot(browser, baseUrl, token, shot) {
     const page = await context.newPage();
     page.on('console', (msg) => { if (msg.type() === 'error') errors.push(clip(msg.text())); });
     page.on('pageerror', (err) => errors.push(clip(err && err.message ? err.message : err)));
-    if (shot.state === 'error' || shot.state === 'loading') {
-      await page.route((url) => interceptsApi(baseUrl, 'GET', url.toString()), async (route) => {
+    const simulate = shot.state === 'error' || shot.state === 'loading';
+    let intercepted = false;
+    if (simulate) {
+      await page.route((url) => interceptsApi(baseUrl, 'GET', url.toString(), tables), async (route) => {
         if (route.request().method() !== 'GET') return route.continue();
+        intercepted = true;
         if (shot.state === 'error') {
           return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Internal Server Error' }) });
         }
@@ -1039,12 +1075,23 @@ async function takeShot(browser, baseUrl, token, shot) {
     if (shot.state === 'loading') {
       const resp = await page.goto(shotUrl(baseUrl, shot, token), { waitUntil: 'domcontentloaded', timeout: NAV_TIMEOUT_MS });
       status = resp ? resp.status() : null;
+      // Start the loading interval at the read, not before React mounts.
+      if (tables) {
+        const deadline = Date.now() + LOADING_DELAY_MS;
+        while (!intercepted && Date.now() < deadline) await sleep(25);
+      }
       await sleep(LOADING_SHOT_MS);
+    } else if (tables) {
+      const resp = await navigateTables(page, shotUrl(baseUrl, shot, token), NAV_TIMEOUT_MS, SETTLE_MS);
+      status = resp ? resp.status() : null;
     } else {
       const resp = await page.goto(shotUrl(baseUrl, shot, token), { waitUntil: 'networkidle', timeout: NAV_TIMEOUT_MS })
         .catch(async () => page.waitForLoadState('load').then(() => null).catch(() => null));
       status = resp ? resp.status() : status;
       await sleep(SETTLE_MS);
+    }
+    if (tables && simulate && !intercepted) {
+      return { ...shot, status, skipped: 'No table read to intercept', ms: Date.now() - started };
     }
     if (shot.state === 'result') {
       // The populated screen, then its primary action tapped once. No tap,
@@ -1076,13 +1123,17 @@ async function takeShot(browser, baseUrl, token, shot) {
   }
 }
 
-async function overflowAt360(browser, baseUrl, token, look) {
+async function overflowAt360(browser, baseUrl, token, look, tables = false) {
   const context = await browser.newContext({ viewport: { width: OVERFLOW_WIDTH, height: 780 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, colorScheme: look });
   try {
     const page = await context.newPage();
-    await page.goto(shotUrl(baseUrl, { look, state: 'populated' }, token), { waitUntil: 'networkidle', timeout: NAV_TIMEOUT_MS })
-      .catch(() => page.waitForLoadState('load').catch(() => {}));
-    await sleep(SETTLE_MS);
+    const url = shotUrl(baseUrl, { look, state: 'populated' }, token);
+    if (tables) await navigateTables(page, url, NAV_TIMEOUT_MS, SETTLE_MS);
+    else {
+      await page.goto(url, { waitUntil: 'networkidle', timeout: NAV_TIMEOUT_MS })
+        .catch(() => page.waitForLoadState('load').catch(() => {}));
+      await sleep(SETTLE_MS);
+    }
     const overflowPx = await page.evaluate(() => {
       const d = document.documentElement;
       return Math.max(0, Math.max(d.scrollWidth, document.body ? document.body.scrollWidth : 0) - window.innerWidth);
@@ -1177,7 +1228,7 @@ function checkUrl(baseUrl, route, token) {
 
 /** One route's checks, on one navigation. Resolves [{ name, path, pass, reason }]. */
 async function runCheckGroup(browser, url, tests, secrets, {
-  settleMs = CHECK_SETTLE_MS, assertMs = CHECK_ASSERT_MS, pollMs = CHECK_POLL_MS,
+  tables = false, settleMs = CHECK_SETTLE_MS, assertMs = CHECK_ASSERT_MS, pollMs = CHECK_POLL_MS,
 } = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const errors = [];
@@ -1188,7 +1239,8 @@ async function runCheckGroup(browser, url, tests, secrets, {
     page.on('pageerror', (err) => { if (errors.length < 20) errors.push(clip(err && err.message ? err.message : err, 300)); });
     let status = 0;
     try {
-      const resp = await page.goto(url, { waitUntil: 'networkidle', timeout: CHECK_NAV_TIMEOUT_MS })
+      const resp = tables ? await navigateTables(page, url, CHECK_NAV_TIMEOUT_MS, settleMs)
+        : await page.goto(url, { waitUntil: 'networkidle', timeout: CHECK_NAV_TIMEOUT_MS })
         .catch(async (err) => {
           // A page that never goes quiet is checked once it has loaded.
           if (/Timeout/i.test(String(err && err.message))) { await page.waitForLoadState('load').catch(() => {}); return null; }
@@ -1199,7 +1251,7 @@ async function runCheckGroup(browser, url, tests, secrets, {
       const why = redact(`the page failed to load: ${clip(err.message, MAX_CHECK_REASON)}`, secrets);
       return tests.map((t) => ({ name: t.name, path: t.path, pass: false, reason: why }));
     }
-    await sleep(settleMs);
+    if (!tables) await sleep(settleMs);
     const loadFailure = status >= 400 ? `the page answered HTTP ${status}` : '';
     const errorCount = errors.length;
     const deadline = Date.now() + assertMs;
@@ -1247,10 +1299,10 @@ async function runCheckGroup(browser, url, tests, secrets, {
  * budget). Never throws.
  */
 async function runDeclaredChecks(browser, baseUrl, token, tests, {
-  budgetMs = DECLARED_CHECKS_BUDGET_MS, secrets = [], settleMs, assertMs, pollMs,
+  tables = false, budgetMs = DECLARED_CHECKS_BUDGET_MS, secrets = [], settleMs, assertMs, pollMs,
 } = {}) {
   const timing = {
-    ...(settleMs != null ? { settleMs } : {}), ...(assertMs != null ? { assertMs } : {}), ...(pollMs != null ? { pollMs } : {}),
+    tables, ...(settleMs != null ? { settleMs } : {}), ...(assertMs != null ? { assertMs } : {}), ...(pollMs != null ? { pollMs } : {}),
   };
   const started = Date.now();
   const list = tests.slice(0, MAX_DECLARED_CHECKS);
@@ -1396,7 +1448,7 @@ async function main() {
     // checks see it: before a tap or the empty state changes the data.
     const declared = readDeclaredChecks(dir);
     result.declaredChecks = declared.length
-      ? await runDeclaredChecks(browser, baseUrl, identity.token, declared, { secrets: [identity.token, identity.publicKeyPem] })
+      ? await runDeclaredChecks(browser, baseUrl, identity.token, declared, { tables, secrets: [identity.token, identity.publicKeyPem] })
       : { total: 0, ran: 0, passed: 0, failed: [], cut: 0, ms: 0 };
     if (checksOnly) return emit();
     const plan = capturePlan();
@@ -1412,7 +1464,7 @@ async function main() {
         // pass on the seeded data.
         for (const look of LOOKS) {
           // eslint-disable-next-line no-await-in-loop
-          overflow.push(await overflowAt360(browser, baseUrl, identity.token, look));
+          overflow.push(await overflowAt360(browser, baseUrl, identity.token, look, tables));
         }
       }
       if (shot.state === 'empty' && !result.steps.emptied) {
@@ -1432,14 +1484,14 @@ async function main() {
         }
         const t0 = Date.now();
         // eslint-disable-next-line no-await-in-loop
-        const taken = await takeShot(browser, baseUrl, identity.token, shot);
+        const taken = await takeShot(browser, baseUrl, identity.token, shot, tables);
         resultMs += Date.now() - t0;
         if (taken.action && taken.action.skipped) skippedAt.set(shot.viewport, { id: shot.id, skipped: taken.action.skipped });
         result.shots.push(taken);
         continue;
       }
       // eslint-disable-next-line no-await-in-loop
-      result.shots.push(await takeShot(browser, baseUrl, identity.token, shot));
+      result.shots.push(await takeShot(browser, baseUrl, identity.token, shot, tables));
     }
     result.primaryAction = primaryActionRecord(result.shots);
     result.checks = summarizeChecks(result.shots, overflow);

@@ -173,7 +173,10 @@ function acceptShots(shots) {
     const planned = plan.get(String(s?.id || ''));
     if (!planned || seen.has(planned.id)) continue;
     seen.add(planned.id);
-    if (!s.png && planned.state === 'result' && s.skipped && !s.failed) continue;
+    // With no relevant read, an ordinary empty screen proves nothing
+    // about a simulated loading or error state.
+    const noRead = ['loading', 'error'].includes(planned.state) && s.skipped === 'No table read to intercept';
+    if (!s.png && s.skipped && !s.failed && (planned.state === 'result' || noRead)) continue;
     if (!s.png) { dropped.push({ id: planned.id, reason: s.failed ? String(s.failed).slice(0, 200) : 'no image' }); continue; }
     const data = Buffer.from(String(s.png), 'base64');
     const size = pngSize(data);

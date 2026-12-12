@@ -419,3 +419,58 @@ test('the result state taps the screen\'s primary action once and shows what it 
   assert.equal(await skipped('/disabled/'), 'the primary action "Calculate" is disabled');
   assert.match(await skipped('/none/'), /^no clear primary action: no marked control/);
 });
+
+test('tables capture reaches loading, failure and success while the live stream stays open', async t => {
+  const pw = playwrightPath();
+  if (!pw) return t.skip('Playwright is unavailable');
+  const step = require('../worker/usernode-bench-capture');
+  const browser = await require(pw).chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  let streams = 0;
+  const server = http.createServer((req, res) => {
+    if (req.url === '/_homeroom/v1/live') {
+      streams++;
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.write(': listening\n\n');
+      return;
+    }
+    if (req.url === '/_homeroom/v1/t/loans') {
+      setTimeout(() => res.end('{}'), 750);
+      return;
+    }
+    res.setHeader('Content-Type', 'text/html');
+    res.end(`<body>Loading<script>
+      fetch('/_homeroom/v1/live');
+      fetch('/_homeroom/v1/t/loans').then(r => document.body.textContent = r.ok ? 'Ready' : 'Retry');
+    </script></body>`);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const seen = [];
+  const observingBrowser = {
+    async newContext(options) {
+      const context = await browser.newContext(options);
+      context.on('page', page => {
+        const screenshot = page.screenshot.bind(page);
+        page.screenshot = async opts => {
+          seen.push(await page.locator('body').innerText());
+          return screenshot(opts);
+        };
+      });
+      return context;
+    },
+  };
+  for (const state of ['loading', 'error', 'empty']) {
+    const shot = step.capturePlan().find(s => s.state === state);
+    const result = await step.takeShot(observingBrowser, base, null, shot, true);
+    assert.ok(result.png, result.failed || result.skipped);
+    assert.ok(result.ms < 10000, 'must not wait for the network-idle timeout');
+  }
+  assert.deepEqual(seen, ['Loading', 'Retry', 'Ready']);
+  const checks = await step.runDeclaredChecks(browser, base, null,
+    [{ name: 'table loaded', path: '/', expectText: 'Ready' }], { tables: true, settleMs: 100 });
+  assert.equal(checks.passed, 1, JSON.stringify(checks));
+  assert.ok(checks.ms < 10000);
+  assert.equal(streams, 4);
+});
