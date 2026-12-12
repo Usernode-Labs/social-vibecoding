@@ -266,11 +266,18 @@ test('creating a project for someone, against the full schema', { timeout: 18000
     assert.equal(await variant(ordinary.data.app.id), null);
     assert.equal((await made(ordinary.data.app.id)).framework, 1);
     assert.equal((await choose('Ready made', { template: 'grocery-list' })).status, 400);
-    const selected = await choose('Selected', { brief });
+    const submittedAt = new Date().toISOString();
+    const selected = await choose('Selected', { brief, submittedAt });
     assert.equal(selected.status, 201, JSON.stringify(selected.data));
     const { VARIANT, resolve } = require('../src/framework2-creation/eligibility');
     const project = await made(selected.data.app.id);
     assert.equal(await variant(project.id), VARIANT, 'the pilot grant and selection are sufficient');
+    const report = require('../src/services/run-report');
+    assert.equal((await report.build(pool, { appId: ordinary.data.app.id })).journey, undefined);
+    const { journey } = await report.build(pool, { appId: project.id });
+    assert.equal(journey.events.find(e => e.kind === 'request_received').clientAt, submittedAt);
+    assert.equal(journey.issueNumber, null);
+    assert.ok(!JSON.stringify(journey).includes(brief));
     await pool.query('UPDATE users SET can_create_tables_projects = FALSE WHERE id = $1', [user.id]);
     assert.equal((await choose('Revoked grant')).status, 403);
     assert.equal((await resolve(pool, project)).variant, VARIANT, 'revocation preserves in-flight assignment');
@@ -287,6 +294,27 @@ test('creating a project for someone, against the full schema', { timeout: 18000
     assert.equal(refused.rowCount, 0);
   });
 
+  await t.test('v2 timing is automatic for pilot creators and a privacy objection leaves the access plan unchanged', async () => {
+    const { rows: [user] } = await pool.query(
+      `INSERT INTO users (username, password, has_platform_access, can_create_tables_projects, app_quota)
+       VALUES ('excludedpilot', 'x', TRUE, TRUE, 2) RETURNING id, username`);
+    viewer = { ...user, hasPlatformAccess: true, isAdmin: false, canAdminWrite: false };
+    const control = await create({ name: 'Control', audience: 'solo', framework: 2, brief: 'Track loans' });
+    assert.equal(control.status, 201, JSON.stringify(control.data));
+    const { resolve, VARIANT } = require('../src/framework2-creation/eligibility');
+    const report = require('../src/services/run-report');
+    assert.equal((await resolve(pool, await made(control.data.app.id))).variant, VARIANT);
+    const { journey } = await report.build(pool, { appId: control.data.app.id });
+    assert.equal(journey.events.find(e => e.kind === 'request_received').clientAt, null, 'server timing needs no client timestamp');
+    await require('../src/services/journey-left-out').add(pool, { userId: user.id, reason: 'objected' });
+    const reply = await create({ name: 'Opted out', audience: 'solo', framework: 2, brief: 'Track loans' });
+    assert.equal(reply.status, 201, JSON.stringify(reply.data));
+    const project = await made(reply.data.app.id);
+    assert.equal((await report.build(pool, { appId: control.data.app.id })).journey, undefined, 'objection also erases earlier timing');
+    assert.equal((await resolve(pool, project)).variant, VARIANT);
+    assert.equal((await report.build(pool, { appId: project.id })).journey, undefined);
+  });
+
   await t.test('a pilot project still gets the access plan when the transaction could not record its brief', async (t) => {
     const { rows: [user] } = await pool.query(
       `INSERT INTO users (username, password, has_platform_access, can_create_tables_projects, app_quota)
@@ -300,6 +328,7 @@ test('creating a project for someone, against the full schema', { timeout: 18000
     const project = await made(reply.data.app.id);
     const { resolve, VARIANT } = require('../src/framework2-creation/eligibility');
     assert.equal((await resolve(pool, project)).variant, VARIANT);
+    assert.ok((await require('../src/services/run-report').build(pool, { appId: project.id })).journey);
   });
 
   await t.test('an older client\'s body still works, and a bad choice is a 400 before anything exists', async () => {

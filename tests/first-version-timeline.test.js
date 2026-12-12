@@ -144,3 +144,71 @@ test('the pipeline writes each stage where it happens', () => {
   // And at Make it, before there is a run.
   assert.match(read('src/services/first-version-plan.js'), /appId: app\.id, stage: 'plan_written', detail: \{ source: 'make_it', questions: made\.plan\.questions\.length \},/);
 });
+
+test('tables journey replays two clocks without borrowing a retry, preview or follow-up', () => {
+  const { project } = require('../src/framework2-creation/journey-report');
+  const id = '10596161-5005-4000-a000-b7db31d56e31';
+  const at = time => new Date('2026-12-12T15:' + time + 'Z');
+  const request = { metadata: { key: 'request', journeyId: id, clientAt: at('34:46') }, created_at: at('34:48.148') };
+  const fact = (kind, session_id, time) => ({ session_id, created_at: at(time), metadata: { kind, runId: 4, turnId: id } });
+  const moment = (kind, time) => ({ user_id: 3, created_at: at('35:13'), metadata: { kind, clientAt: at(time) } });
+  const shown = moment('questions_shown', '34:51');
+  const input = {
+    app: { id: 1, created_by: 3, issue_number: 1 },
+    runs: [4, 5].map(n => ({ id: n, mode: 'live', issue_number: 1, build_session_id: n,
+      go_ahead_at: n === 4 ? at('35:12.499') : at('40:00') })),
+    stages: [{ metadata: { stage: 'go_ahead', runId: 4 }, created_at: at('35:13') }],
+    facts: [fact('build_dispatched', 4, '37:00'), fact('starter_ready', 3, '36:54'), request, fact('allocated', 3, '36:52.512'),
+      fact('starter_ready', 3, '36:53'), fact('first_source_edit', 4, '37:03')],
+    moments: [moment('submit_tapped', '35:12'), shown, shown],
+    sessions: [{ id: 5, merged_at: at('46:49'), live_at: at('47:01'), merged_head_sha: 'b'.repeat(40) }],
+    checks: [{ id, head: 'a'.repeat(40), session_id: 4, created_at: at('42:31'), verdict: 'passing' }],
+    turns: ['homeroom_bot_build', 'homeroom_bot_followup'].map(component => ({
+      id, component, session_id: 4, metrics: { first_file_change_ms: 100, raw: 'private' },
+    })),
+  };
+  input.turns.push({ ...input.turns[0], id: '10596161-5005-4000-a000-b7db31d56e32' }); // review fix
+  const report = project(input);
+  assert.deepEqual(project({ ...input, facts: [...input.facts].reverse() }), report);
+  assert.equal(report.creatorWaitMs, 21000);
+  const starters = report.events.filter(e => e.kind === 'starter_ready');
+  assert.equal(starters.length, 1);
+  assert.equal(starters[0].sessionId, 3);
+  assert.equal(starters[0].fromConfirmationMs, 100501);
+  assert.equal(starters[0].fromRequestMs, 124852);
+  assert.equal(starters[0].revision, null);
+  assert.equal(report.events.at(-1).fromConfirmationMs, 708501);
+  assert.equal(report.events.at(-1).revision, 'b'.repeat(40));
+  assert.equal(report.events.filter(e => e.kind === 'confirmed').length, 1);
+  assert.equal(report.clocks.length, 1);
+  assert.equal(report.clocks[0].firstBrowserCallMs, null);
+  assert.ok(!JSON.stringify(report).includes('private'));
+  assert.equal(project({ ...input, stages: [] }).confirmedAt, null);
+  assert.equal(project({ ...input, facts: [] }), null);
+  assert.equal(project({ ...input, moments: [shown, moment('submit_tapped', '34:49')] }).creatorWaitMs, null);
+});
+
+test('only successful file changes signal source and feature edits, never a delete or failed edit', () => {
+  const worker = require('../src/services/worker');
+  const state = worker.newWatchState();
+  const seen = [];
+  state.agentBackend = 'codex_openrouter';
+  state.observeCreation = k => seen.push(k);
+  const parse = value => worker.parseLine(typeof value === 'string' ? value : JSON.stringify(value), () => {}, state);
+  const edit = (status, kind, path) => parse({ type: 'item.completed', item: { type: 'file_change', status, changes: [{ kind, path }] } });
+  edit('failed', 'add', 'src/routes/loans.tsx');
+  edit('completed', 'delete', 'src/routes/example.tsx');
+  edit('completed', 'add', 'src/routeTree.gen.ts');
+  assert.deepEqual(seen, []);
+  parse('__USERNODE_PHASE__ react-preview-ready');
+  parse('__USERNODE_PHASE__ starter-data-ready');
+  edit('completed', 'update', 'src/main.tsx');
+  assert.deepEqual(seen, ['preview_serving', 'starter_ready', 'first_source_edit']);
+  state.agentHarness = 'claude';
+  for (const is_error of [true, false]) {
+    parse({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Write', id: 'x',
+      input: { file_path: '/home/node/workspace/src/routes/loans.tsx' } }] } });
+    parse({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'x', is_error }] } });
+  }
+  assert.deepEqual(seen.slice(3), ['first_source_edit', 'first_feature_edit']);
+});

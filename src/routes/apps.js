@@ -1325,6 +1325,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
   });
 
   router.post('/api/apps', drainGuard, rememberMakeRefusal(pool), appCreateLimiter, async (req, res) => {
+    const receivedAt = new Date();
     const { name, repoUrl } = req.body;
 
     if (!name?.trim()) {
@@ -1513,6 +1514,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
       }
       const db = await pool.connect();
       let appRow;
+      let firstRecorded = false;
       // A part of the create that is never a reason it fails: under a
       // savepoint, so its failure leaves the rest of the transaction whole.
       const optional = async (name, said, fn) => {
@@ -1668,7 +1670,12 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
             // #6784: an idea thread's link, both ways, in the same savepoint
             // and only once the first-version row is written.
             if (recorded && fromThread) await homeroomBotDm.recordIdeaThread(db, { app: appRow, user: req.user, thread: fromThread });
+            firstRecorded = !!recorded;
           });
+          if (framework === 2 && firstRecorded) {
+            await optional('creation_timing', 'Creation timing unavailable', () =>
+              require('../framework2-creation/journey').begin(db, appRow, req.user, receivedAt, req.body.submittedAt));
+          }
         }
         await db.query('COMMIT');
       } catch (err) {
@@ -1761,6 +1768,10 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
           });
         } catch (err) {
           log.warn('apps', 'Homeroom bot first version not started', { appId: appRow.id, err: err.message });
+        }
+        // startFirstVersion also repairs a failed first-version savepoint.
+        if (framework === 2 && !firstRecorded) {
+          await require('../framework2-creation/journey').beginFallback(pool, appRow, req.user, receivedAt, req.body.submittedAt);
         }
         // The design's card gives way to what it made.
         if (fromDesign) {

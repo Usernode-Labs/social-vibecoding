@@ -4817,7 +4817,7 @@ async function waitOutShotsRun(sessionId, deps = {}) {
 
 function buildTurnRunner({
   pool, config, bot, session, model, branchName, containerName, deps, framework = 1, tablesStarter = null,
-  harness = 'auto', telemetry = null, onProgress = null,
+  harness = 'auto', telemetry = null, onProgress = null, measure = null,
   // A configuration's effort for the build's turns (and a review's fixes),
   // or null for the session's own.
   reasoningEffort = null,
@@ -4931,6 +4931,7 @@ function buildTurnRunner({
         dispatchOnce: (ctx) => worker.execInWorker(session.id, {
           mode: 'build',
           reactPreview: Number(framework) === 2 && tablesStarter === 'react-vite',
+          ...(measure && key === 'build' ? { observeCreation: kind => measure(session.id, kind, null, ctx?.turnUuid) } : {}),
           // The whole prompt when the runtime starts this attempt afresh, and
           // as Claude Code's own fresh retry when its --resume fails.
           prompt: freshPrompt && !ctx?.resumeSessionId ? freshPrompt : turnPrompt,
@@ -5141,7 +5142,7 @@ async function promoteOwnBuild({ pool, steps, waits = PROPOSE_RETRY_MS, settleMs
 }
 
 async function buildAndPropose({
-  memberAccess = false, pool, config, bot, app, repo, issueNumber, issue, seed, buildNote,
+  memberAccess = false, measure = null, pool, config, bot, app, repo, issueNumber, issue, seed, buildNote,
   turnBudgetMs, model, deps, propose = true, onSpec = null, specBudgetMs = SPEC_TURN_MAX_MS,
   onSession = null, presetSpec = null, proposalCeiling = null, platformRepo = false,
   // #3654: the spec turn's own model, when it differs from the build's;
@@ -5390,6 +5391,7 @@ async function buildAndPropose({
   const fail = async (error) => {
     // Not this process's to fail any more: the build's next owner goes on.
     steps.fence();
+    if (measure) await measure(session.id, 'failed');
     // The bot's own failed attempt. Closed so it never reads as work under
     // way, the way every close goes (its worker, preview and pull request
     // go: bug 15); its branch stays on GitHub for a person to look at.
@@ -5445,6 +5447,11 @@ async function buildAndPropose({
   // it passed does not tell it again.
   const step = async (name, data = {}) => {
     await steps.once(`reached:${name}`, async () => {
+      if (measure) {
+        if (name === 'landed') await measure(session.id, 'revision_pushed', data.landed?.sha);
+        if (name === 'reviewed') await measure(session.id, 'review_phase_ended', data.reviewed?.finalSha);
+        if (name === 'proposed') await measure(session.id, 'proposed', data.sha);
+      }
       if (!onStep) return true;
       try { await onStep(name, { ...data, sessionId: session.id }); } catch (err) {
         durableSteps.rethrowStop(err, `step ${name}`);
@@ -5501,6 +5508,8 @@ async function buildAndPropose({
     durableSteps.rethrowStop(err, 'worker');
     return fail(`the worker would not start: ${err.message}`);
   }
+
+  if (measure) await steps.once('worker_ready', async () => { await measure(session.id, 'worker_ready'); return true; });
 
   // The early first look its people have seen, for a first version's spec
   // to draw its main screen from: read once the worker is up, and waited
@@ -5685,7 +5694,7 @@ async function buildAndPropose({
   const runBuildTurn = buildTurnRunner({
     pool, config, bot, session, model, branchName, containerName, deps,
     framework: app.framework, tablesStarter: app.tables_starter, harness: buildHarness, telemetry, onProgress, checksGate: appChecksOn(platformRepo),
-    firstVersion, tweaks: buildTweaks, reasoningEffort: (efforts && efforts.build) || null,
+    measure, firstVersion, tweaks: buildTweaks, reasoningEffort: (efforts && efforts.build) || null,
   });
   await step('build_turn', { budgetMs: turnBudgetMs });
   // The build's clock, from about when its turn starts (runBuildTurn's
@@ -6061,7 +6070,7 @@ async function buildAndPropose({
       ...noChangeOut(), ...partialOut, notProposed: true,
     };
   }
-  await step('proposed', { prNumber: promoted.body.prNumber || null });
+  await step('proposed', { prNumber: promoted.body.prNumber || null, ...(measure ? { sha: landedSha } : {}) });
   return {
     ok: true, sessionId: session.id, prNumber: promoted.body.prNumber || null, ...pushed, costUsd, ...specOut(), ...reviewOut,
     ...costsOut(), ...noChangeOut(), ...partialOut, docOnly,

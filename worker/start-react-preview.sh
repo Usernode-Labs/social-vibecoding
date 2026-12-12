@@ -18,6 +18,12 @@ while kill -0 "$react_preview_pid" 2>/dev/null && ! react_preview_ready; do
 done
 if react_preview_ready; then
   echo "__USERNODE_PHASE__ react-preview-ready"
+  # Use the existing local starter and discard the count. Never probe a deployed app.
+  if [ "${HOMEROOM_MEASURE_STARTER:-}" = 1 ] && [ -w src/main.tsx ] &&
+    curl -fsS --max-time 1 "http://127.0.0.1:$INLOOP_PORT/_homeroom/v1/t/entries/count" 2>/dev/null |
+      node -e 'try { const {count} = JSON.parse(require("fs").readFileSync(0, "utf8")); process.exit(Number.isInteger(count) && count >= 0 ? 0 : 1) } catch { process.exit(1) }'; then
+    echo "__USERNODE_PHASE__ starter-data-ready"
+  fi
 else
   echo "__USERNODE_WARN__ Open .homeroom/preview.log to diagnose the React preview"
 fi

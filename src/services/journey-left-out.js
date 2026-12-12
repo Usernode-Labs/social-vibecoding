@@ -42,6 +42,7 @@ const SCREEN_USAGE_EVENT_TYPES = Object.freeze([
   'ui_experience',
   'ui_telemetry_delivery',
   'first_session_moment',
+  'tables_creation',
   'dapp_opened',
   'live_build_opened',
   'live_build_watched',
@@ -162,12 +163,16 @@ function parseInput(body) {
 
 // The locked read-modify-write itself, on a client already inside a
 // transaction. The caller commits.
-async function lockedEntries(client, fn) {
+async function ensureSetting(client) {
   await client.query(
     `INSERT INTO platform_settings (key, value, description) VALUES ($1, '[]', $2)
      ON CONFLICT (key) DO NOTHING`,
     [SETTING_KEY, SETTING_DESCRIPTION]
   );
+}
+
+async function lockedEntries(client, fn) {
+  await ensureSetting(client);
   const { rows } = await client.query(
     'SELECT value FROM platform_settings WHERE key = $1 FOR UPDATE',
     [SETTING_KEY]
@@ -214,6 +219,11 @@ async function add(pool, body, { actorId = null } = {}) {
     await save(client, next, actorId);
     let erased = 0;
     if (reason === 'objected') {
+      // Wait for any writer holding a shared receipt lock. The subsequent
+      // DELETE gets a new snapshot including that writer's committed events.
+      await client.query(
+        `SELECT id FROM events WHERE user_id = $1 AND event_type = 'tables_creation'
+          AND metadata->>'key' = 'request' FOR UPDATE`, [userId]);
       const res = await client.query(
         'DELETE FROM events WHERE user_id = $1 AND event_type = ANY($2::text[])',
         [userId, SCREEN_USAGE_EVENT_TYPES]
@@ -261,6 +271,7 @@ module.exports = {
   NOTE_MAX,
   REASONS,
   SETTING_KEY,
+  ensureSetting,
   SCREEN_USAGE_EVENT_TYPES,
   LeftOutError,
   add,

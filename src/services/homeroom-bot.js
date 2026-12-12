@@ -10650,9 +10650,12 @@ async function buildLive({
     const requester = await (deps.dm || require('./homeroom-bot-dm'))
       .requesterOf(pool, app.id, issueNumber).catch(() => null);
     const context = await creation.resolve(pool, app, issueNumber);
+    const measure = context && firstVersion
+      ? await require('../framework2-creation/journey').forRun(pool, app.id, runId) : null;
     const buildArgs = {
       pool, config, bot, app, repo, issueNumber, issue, seed, buildNote,
       ...(context ? { memberAccess: true } : {}),
+      ...(measure ? { measure } : {}),
       ...recipeBudgets(app, config, turnBudgetMs, { firstVersion, recipe }), model, specModel, deps, onSpec, proposalCeiling,
       platformRepo: isPlatformRepo(app, config), presetSpec,
       // #7484: a live build reports its running cost so the payer's Settings
@@ -10703,6 +10706,7 @@ async function buildLive({
         const claim = await claimLiveBuild(pool, { runId, sessionId: session.id });
         if (!claim.claimed) return LOST_CLAIM;
         claims += 1;
+        if (measure) await measure(session.id, 'allocated');
         if (builtFrom) await noteBuiltFrom(pool, { sessionId: session.id, from: builtFrom });
         // #6389: the ask is taken once its build has a session, so a second
         // look of the same request starts nothing of its own.

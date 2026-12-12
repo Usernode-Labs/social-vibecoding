@@ -242,4 +242,71 @@ test('a first version\'s timings are recorded where a run report reads them', { 
       assert.equal(r.user_id, maker.id);
     }
   });
+  await t.test('measured first builds retain separate retries and revisions until objection', async () => {
+    const journey = require('../src/framework2-creation/journey');
+    const { VARIANT } = require('../src/framework2-creation/eligibility');
+    const report = require('../src/services/run-report');
+    const leftOut = require('../src/services/journey-left-out');
+    const creator = await user('measured_maker');
+    const { id } = await app('measured', creator);
+    const project = (await pool.query("UPDATE apps SET framework=2, tables_starter='react-vite' WHERE id=$1 RETURNING *", [id])).rows[0];
+    const count = async () => (await pool.query("SELECT id FROM events WHERE app_id=$1 AND event_type='tables_creation'", [id])).rowCount;
+    const begin = () => journey.begin(pool, project, creator, new Date(), 'bogus');
+    await begin();
+    assert.equal(await count(), 0);
+    await pool.query(`INSERT INTO homeroom_bot_first_versions (app_id,user_id,brief,bot_builds,status,issue_number,creation_variant)
+      VALUES ($1,$2,'sensitive',TRUE,'filed',1,$3)`, [id, creator.id, VARIANT]);
+    await Promise.all([begin(), begin()]);
+    assert.equal(await count(), 1);
+    const runId = await run(id, 1);
+    const observe = await journey.forRun(pool, id, runId);
+    const retry = await journey.forRun(pool, id, runId);
+    const sessions = (await pool.query(`INSERT INTO chat_sessions (app_id,user_id,branch_name,status,session_title)
+      VALUES ($1,$2,'build1','active','x'),($1,$2,'build2','active','y') RETURNING id`, [id, creator.id])).rows;
+    const [first, second] = sessions.map(s => s.id);
+    await Promise.all([observe(first, 'allocated'), retry(first, 'allocated'), observe(second, 'allocated')]);
+    assert.equal(await count(), 3);
+    await observe(first, 'failed');
+    const sha = 'a'.repeat(40);
+    const turn = crypto.randomUUID();
+    await observe(second, 'starter_ready', null, turn);
+    await observe(second, 'starter_ready', null, crypto.randomUUID());
+    await observe(second, 'revision_pushed', sha);
+    await pool.query(`INSERT INTO wf_work(machine,key,kind,work_key,input,status,result,settled_at)
+      VALUES ('preview','session:'||$1::text,'checks.run','run-1-2',$2,'settled',$3,NOW())`,
+    [second, { head: sha, payload: 'sensitive' }, { value: { state: 'passing' } }]);
+    const { journey: result } = await report.build(pool, { appId: id });
+    assert.equal(result.events.find(e => e.kind === 'failed').sessionId, first);
+    assert.equal(result.events.filter(e => e.kind === 'starter_ready').length, 2);
+    const checks = result.events.find(e => e.kind === 'checks_settled');
+    assert.equal(checks.revision, sha);
+    assert.equal(checks.sessionId, second);
+    assert.equal(checks.result, 'passing');
+    assert.ok(!JSON.stringify(result).includes('sensitive'));
+    // An in-flight writer holds its receipt until commit. Erasure must
+    // include it and prevent a previously constructed callback writing later.
+    const writer = await pool.connect();
+    try {
+      await writer.query('BEGIN');
+      const pending = await journey.forRun(writer, id, runId);
+      await pending(second, 'worker_ready');
+      const objection = leftOut.add(pool, { userId: creator.id, reason: 'objected' });
+      await writer.query('COMMIT');
+      await objection;
+      await observe(second, 'proposed', sha);
+    } finally { writer.release(); }
+    assert.equal(await count(), 0);
+    await leftOut.remove(pool, creator.id);
+    await begin();
+    await Promise.all([retry(first, 'worker_ready'), retry(second, 'worker_ready')]);
+    const again = await journey.forRun(pool, id, runId);
+    await Promise.all([again(first, 'allocated'), again(second, 'allocated')]);
+    assert.equal(await count(), 3);
+    await pool.query('DELETE FROM chat_sessions WHERE app_id = $1', [id]);
+    await leftOut.add(pool, { userId: creator.id, reason: 'objected' });
+    await begin();
+    assert.equal(await count(), 0);
+    assert.equal(await journey.forRun(pool, id, runId), null);
+    assert.equal((await report.build(pool, { appId: id })).journey, undefined);
+  });
 });

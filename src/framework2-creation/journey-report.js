@@ -1,0 +1,139 @@
+'use strict';
+
+// Keep the report a projection of narrow facts. In particular, never spread
+// events, workflow inputs, review issues, raw metrics or request bodies here.
+const { KINDS, SHA, UUID } = require('./journey');
+const { VARIANT } = require('./eligibility');
+const iso = value => value && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
+const sha = value => typeof value === 'string' && SHA.test(value) ? value.toLowerCase() : null;
+const ms = (end, start) => end && start && Date.parse(end) >= Date.parse(start) ? Date.parse(end) - Date.parse(start) : null;
+const STAGES = new Set(['plan_written', 'go_ahead', 'picked_up', 'spec_started', 'build_started',
+  'build_done', 'review_round', 'testing_started', 'first_look_saved']);
+
+function project({ app, runs, stages, sessions, turns, moments, facts, checks }) {
+  const receipt = facts.find(e => e.metadata.key === 'request');
+  if (!receipt || !UUID.test(receipt.metadata.journeyId)) return null;
+  const receivedAt = iso(receipt.created_at);
+  const runsById = new Map(runs.filter(r => r.mode === 'live' && r.issue_number != null
+    && Number(r.issue_number) === Number(app.issue_number)).map(r => [Number(r.id), r]));
+  // An automatic restart can set go_ahead_at to its queue time. Only
+  // explicit go-aheads and recorded answers to the A3 plan start this clock.
+  const confirmations = stages.filter(e => e.metadata.stage === 'go_ahead' && runsById.has(Number(e.metadata.runId)))
+    .map(e => iso(runsById.get(Number(e.metadata.runId)).go_ahead_at) || iso(e.created_at));
+  if (app.plan_questions > 0 && app.answers?.length) confirmations.push(iso(app.answered_at));
+  const confirmedAt = confirmations.filter(Boolean).sort()[0] || null;
+  const rows = new Map();
+  const add = (kind, time, run = null, session = null, extra = {}) => {
+    const at = iso(time);
+    if (!at) return;
+    const row = { kind, at, runId: run ? Number(run.id) : null, sessionId: session,
+      fromRequestMs: ms(at, receivedAt), fromConfirmationMs: ms(at, confirmedAt), ...extra };
+    const key = [kind, row.runId, session, extra.revision, extra.round, extra.checkId, extra.turnId, extra.clientAt].join(':');
+    if (!rows.has(key) || rows.get(key).at > at) rows.set(key, row);
+  };
+  add('request_received', receivedAt, null, null, { clientAt: iso(receipt.metadata.clientAt) });
+  add('project_created', app.created_at);
+  add('answers_recorded', app.answered_at);
+  const observed = moments.filter(m => Number(m.user_id) === Number(app.created_by)
+    && ['questions_shown', 'submit_tapped'].includes(m.metadata.kind));
+  for (const m of observed) add(m.metadata.kind, m.created_at, null, null, { clientAt: iso(m.metadata.clientAt) });
+  const shown = [...rows.values()].filter(m => m.kind === 'questions_shown');
+  const taps = [...rows.values()].filter(m => m.kind === 'submit_tapped');
+  const creatorWaitMs = shown.length === 1 && taps.length === 1
+    ? ms(taps[0].clientAt, shown[0].clientAt) : null;
+
+  // The claim counter is process-local. A successful claim links a distinct
+  // build session to the run even after an automatic retry replaced its FK.
+  const attempts = new Map();
+  add('confirmed', confirmedAt);
+  for (const run of runsById.values()) {
+    if (run.build_session_id) attempts.set(Number(run.build_session_id), run);
+  }
+  for (const fact of facts) {
+    const run = runsById.get(Number(fact.metadata.runId));
+    if (run && fact.session_id && fact.metadata.kind === 'allocated') attempts.set(Number(fact.session_id), run);
+  }
+  for (const stage of stages) {
+    const m = stage.metadata;
+    if (!STAGES.has(m.stage) || m.stage === 'go_ahead') continue;
+    const run = runsById.get(Number(m.runId));
+    if (!run && (m.runId != null || !['plan_written', 'first_look_saved'].includes(m.stage))) continue;
+    const session = stage.session_id ? Number(stage.session_id) : null;
+    if (session && attempts.get(session) !== run) continue;
+    const round = Number.isSafeInteger(m.round) ? m.round : null;
+    const review = run && session && Number(run.build_session_id) === session && Array.isArray(run.review_rounds_json)
+      ? run.review_rounds_json.find(r => r?.round === round) : null;
+    add(m.stage, stage.created_at, run, session, round ? { round, revision: sha(review?.sha) } : {});
+  }
+  for (const fact of facts) {
+    const m = fact.metadata;
+    const session = Number(fact.session_id);
+    const run = attempts.get(session);
+    if (run && Number(m.runId) === Number(run.id) && KINDS.has(m.kind)) {
+      add(m.kind, fact.created_at, run, session, { revision: sha(m.sha), turnId: UUID.test(m.turnId) ? m.turnId : null });
+    }
+  }
+  for (const item of checks) {
+    const session = Number(item.session_id);
+    const run = attempts.get(session);
+    if (!run || !sha(item.head) || !UUID.test(item.id)) continue;
+    const ref = { revision: sha(item.head), checkId: item.id };
+    add('checks_requested', item.created_at, run, session, ref);
+    add('checks_settled', item.settled_at, run, session, { ...ref,
+      result: ['passing', 'failing', 'error', 'skipped'].includes(item.verdict) ? item.verdict : null });
+  }
+  for (const s of sessions) {
+    const session = Number(s.id);
+    const run = attempts.get(session);
+    if (!run) continue;
+    // These are independent workflow timestamps. The bot announces both
+    // together, and a rollback can clear live_at.
+    const refs = { revision: sha(s.merged_head_sha), mergeCommit: sha(s.merge_commit_sha) };
+    add('merged', s.merged_at, run, session, refs);
+    add('live', s.live_at, run, session, refs);
+  }
+  // Review fixes use the same telemetry component. Only the initial build
+  // dispatch records a physical turn id, including each provider retry.
+  const dispatched = new Set([...rows.values()].filter(e => e.kind === 'build_dispatched' && e.turnId)
+    .map(e => e.sessionId + ':' + e.turnId));
+  const clocks = [];
+  for (const turn of turns) {
+    const session = Number(turn.session_id);
+    const run = attempts.get(session);
+    if (!run || !UUID.test(turn.id) || turn.component !== 'homeroom_bot_build'
+      || !dispatched.has(session + ':' + turn.id)) continue;
+    // Relative to the worker's clock, not the database turn start.
+    const offset = key => Number.isFinite(turn.metrics?.[key]) && turn.metrics[key] >= 0 ? turn.metrics[key] : null;
+    clocks.push({ runId: Number(run.id), sessionId: session, turnId: turn.id, attempt: turn.attempt_number ?? null, turnStartedAt: iso(turn.started_at),
+      firstEditToolMs: offset('first_file_change_ms'), firstBrowserCallMs: offset('first_browser_call_ms') });
+  }
+  const events = [...rows.values()].sort((a, b) => a.at.localeCompare(b.at) || JSON.stringify(a).localeCompare(JSON.stringify(b)));
+  return { id: receipt.metadata.journeyId, appId: Number(app.id), issueNumber: app.issue_number ?? null,
+    confirmedAt, creatorWaitMs, events, clocks };
+}
+
+async function read(db, rows) {
+  const { app } = rows;
+  if (app.creation_variant !== VARIANT || !app.bot_builds || Number(app.framework) !== 2 || app.tables_starter !== 'react-vite') return null;
+  const { rows: facts } = await db.query(
+    `SELECT session_id, created_at, metadata FROM events
+       WHERE app_id = $1 AND user_id = $2 AND event_type = 'tables_creation'
+       ORDER BY created_at, id LIMIT 201`, [app.id, app.created_by]);
+  if (!facts.some(e => e.metadata.key === 'request')) return null;
+  const ids = [...new Set([
+    ...facts.filter(f => f.metadata.kind === 'allocated').map(f => f.session_id),
+    ...rows.runs.map(r => r.build_session_id),
+  ].filter(Boolean).map(Number))];
+  const { rows: checks } = await db.query(
+    `SELECT w.id, s.id AS session_id, w.created_at, w.settled_at, w.input->>'head' AS head,
+            w.result #>> '{value,state}' AS verdict
+       FROM chat_sessions s JOIN wf_work w ON w.key = 'session:' || s.id::text
+      WHERE s.app_id = $1 AND s.id = ANY($2::int[]) AND w.machine = 'preview' AND w.kind = 'checks.run'
+      ORDER BY w.created_at, w.id LIMIT 101`, [app.id, ids]);
+  const journey = project({ ...rows, facts: facts.slice(0, 200), checks: checks.slice(0, 100) });
+  if (journey && (facts.length > 200 || checks.length > 100
+    || [rows.turns, rows.runs, rows.sessions, rows.stages, rows.moments].some(group => group[0]?.total > group.length))) journey.truncated = true;
+  return journey;
+}
+
+module.exports = { project, read };

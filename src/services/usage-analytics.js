@@ -14,6 +14,7 @@
 //       lost" visits from these rows.
 //   first_session_moment   the made screen's moments
 //       (services/first-session-moments.js).
+//   tables_creation       measured tables first-version milestones
 //   dapp_opened            an app opened from the App tab
 //       (services/app-openings.js).
 //   live_build_opened / live_build_watched   watching a first version's
