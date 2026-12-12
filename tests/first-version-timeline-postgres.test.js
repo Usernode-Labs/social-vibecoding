@@ -242,7 +242,7 @@ test('a first version\'s timings are recorded where a run report reads them', { 
       assert.equal(r.user_id, maker.id);
     }
   });
-  await t.test('measured first builds retain separate retries and revisions until objection', async () => {
+  await t.test('measured first builds retain separate retries and revisions until objection', async (t) => {
     const journey = require('../src/framework2-creation/journey');
     const { VARIANT } = require('../src/framework2-creation/eligibility');
     const report = require('../src/services/run-report');
@@ -283,6 +283,71 @@ test('a first version\'s timings are recorded where a run report reads them', { 
     assert.equal(checks.sessionId, second);
     assert.equal(checks.result, 'passing');
     assert.ok(!JSON.stringify(result).includes('sensitive'));
+    await t.test('preview observations bind creator, release, visit and authenticated table outcome', async (t) => {
+      const preview = require('../src/framework2-creation/preview-journey');
+      const old = process.env.EDGE_JWT_SECRET;
+      process.env.EDGE_JWT_SECRET = crypto.randomUUID();
+      t.after(() => { if (old) process.env.EDGE_JWT_SECRET = old; else delete process.env.EDGE_JWT_SECRET; });
+      const url = 'https://example.invalid';
+      const hash = 'a'.repeat(64);
+      await pool.query("INSERT INTO frontend_lists (app_id, sha256, files) VALUES ($1, $2, '{}')", [id, hash]);
+      await pool.query(`INSERT INTO releases (app_id, seq, commit_sha, frontend_hash, declarations_hash, api_version, oldest_api_version)
+        VALUES ($1, 9, $2, $3, $3, 1, 1)`, [id, sha, hash]);
+      const twin = { release: 9, framework: 2, commit: sha, url };
+      await pool.query('UPDATE homeroom_bot_runs SET build_session_id=$2 WHERE id=$1', [runId, second]);
+      const s = (await pool.query(`UPDATE chat_sessions SET staging_commit_sha=$2, checks_commit_sha=$2,
+        staging_url=$3, staging_runtime_kind='wasm', release_seq=9, wasm_twin=$4, shared_at='2026-12-12T10:00:00.123456Z'
+        WHERE id=$1 RETURNING *`, [second, sha, url, twin])).rows[0];
+      const req = { user: creator, headers: { 'sec-fetch-site': 'same-origin' } };
+      const ready = async () => ({ status: 'ready' });
+      for (const excluded of [{ user: other }, { query: { demo: '1' } }, { headers: {} },
+        { headers: { ...req.headers, authorization: 'Bearer worker' } }]) {
+        const result = await ready();
+        await preview.prepare(pool, { ...req, ...excluded }, s, result);
+        assert.equal(result.observation, undefined);
+      }
+      const send = (kind, extra = {}, allowed = true) => preview.observe(pool, {
+        ...req, body: { kind, sha, at: new Date().toISOString(), ...extra },
+      }, s, allowed, ready);
+      await send('workshop_visible');
+      await preview.prepare(pool, req, s, { status: 'missing' });
+      const answer = await ready();
+      await preview.prepare(pool, req, s, answer);
+      const obs = answer.observation;
+      assert.equal(obs.sha, sha);
+      await send('preview_opened', obs);
+      await send('preview_painted', { ...obs, sha: 'c'.repeat(40) });
+      await send('preview_painted', { ...obs, release: 10 });
+      const [ok, denied] = preview.writeReceipts(obs.visit, creator.id, second, 9).split('.');
+      assert.equal(preview.writeReceipts(obs.visit, creator.id, second, 8), null);
+      assert.equal(preview.writeReceipts(obs.visit, other.id, second, 9), null);
+      await send('table_write_ok', { ...obs, proof: denied });
+      await send('table_write_failed', { ...obs, proof: denied });
+      const visits = async () => (await report.build(pool, { appId: id })).journey.previewVisits;
+      const [before] = await visits();
+      assert.ok(before.openedAt && before.workshopVisibleAt && before.writeFailedAt);
+      assert.equal(before.paintedAt, null);
+      assert.equal(before.writeConfirmedAt, null);
+      await send('preview_painted', obs);
+      await send('table_write_ok', { ...obs, proof: ok, contents: 'sensitive' });
+      await send('table_write_ok', { ...obs, proof: ok });
+      const next = await ready();
+      await preview.prepare(pool, req, s, next);
+      assert.equal((await visits()).length, 1, 'another readiness check is not a visit');
+      await send('preview_opened', next.observation);
+      await send('preview_failed', next.observation);
+      await send('table_write_ok', { ...next.observation, proof: ok }, false);
+      const { journey: measured } = await report.build(pool, { appId: id });
+      const [success, failed] = measured.previewVisits;
+      assert.ok(success.paintedAt && success.writeConfirmedAt);
+      assert.equal(success.creatorFlowCompletedAt, null);
+      assert.ok(failed.failedAt && failed.revokedAt);
+      assert.equal(failed.visibleToOpenMs, null, 'do not reuse the first visibility for a later visit');
+      assert.equal(failed.writeConfirmedAt, null);
+      assert.ok(measured.events.some(e => e.kind === 'preview_unavailable'));
+      assert.equal(measured.events.filter(e => e.kind === 'table_write_ok').length, 1);
+      for (const secret of [ok, obs.visit, 'sensitive', url]) assert.ok(!JSON.stringify(measured).includes(secret));
+    });
     // An in-flight writer holds its receipt until commit. Erasure must
     // include it and prevent a previously constructed callback writing later.
     const writer = await pool.connect();

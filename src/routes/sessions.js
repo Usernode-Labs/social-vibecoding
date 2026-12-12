@@ -3133,7 +3133,7 @@ function sessionRoutes(config) {
 
   async function loadPreviewSession(sessionId) {
     const { rows } = await pool.query(
-      `SELECT cs.*, a.slug as app_slug, a.name as app_name, a.repo_url
+      `SELECT cs.*, a.slug as app_slug, a.name as app_name, a.repo_url, a.framework AS preview_framework
          FROM chat_sessions cs JOIN apps a ON cs.app_id = a.id
         WHERE cs.id = $1`,
       [sessionId]
@@ -3295,6 +3295,24 @@ function sessionRoutes(config) {
   // last stored URL directly. It never repairs or rebuilds. It does wake a
   // sleeping preview (#6157): that is what its direct link does for anyone
   // who opens it, and nothing is rebuilt.
+  router.post('/api/sessions/:id/preview-moment', sameOriginBrowserOnly, async (req, res) => {
+    try {
+      const session = await loadPreviewSession(Number(req.params.id));
+      if (session?.wasm_twin?.framework === 2 && !stagingDemoPreview.isDemoEnv(req)) {
+        await require('../framework2-creation/preview-journey').observe(
+          pool, req, session, mayOpenPreview(session, req.user.id), inspectPreview);
+      }
+    } catch { /* Optional observations never disclose access or block a preview. */ }
+    res.sendStatus(204);
+  });
+
+  async function previewTiming(req, session, result) {
+    if (session.preview_framework !== 2 || stagingDemoPreview.isDemoEnv(req)) return;
+    try {
+      await require('../framework2-creation/preview-journey').prepare(pool, req, session, result);
+    } catch { /* A timing failure must leave the normal preview answer intact. */ }
+  }
+
   router.get('/api/sessions/:id/preview-status', async (req, res) => {
     try {
       const sessionId = parseInt(req.params.id, 10);
@@ -3323,6 +3341,7 @@ function sessionRoutes(config) {
       }
       // The admin Journey's creation path: a preview answered as ready is
       // a preview opened, once per viewer per change. Never awaited.
+      await previewTiming(req, session, result);
       if (result.status === 'ready') journeyEvents.notePreviewOpened(pool, { sessionId: session.id, viewerId: req.user.id });
       return res.json(result.status === 'missing'
         ? { status: 'unavailable', reason: 'missing' }
@@ -3383,6 +3402,7 @@ function sessionRoutes(config) {
       const inspected = await inspectPreview(session, { repairDockerAlias: true });
       // As in preview-status: a ready answer is a preview opened. A rebuild
       // is not, until the client asks again once it is up.
+      await previewTiming(req, session, inspected);
       if (inspected.status === 'ready') journeyEvents.notePreviewOpened(pool, { sessionId: session.id, viewerId: req.user.id });
       // Asleep: scaled back up, no rebuild and no checks run again (#6157).
       if (inspected.status === 'asleep') {

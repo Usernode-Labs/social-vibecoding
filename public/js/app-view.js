@@ -1504,6 +1504,8 @@ const AppView = {
     // Take a load id so the Back button's teardown (and any later real
     // preview) supersedes this exactly as it would a genuine open.
     AppView._stagingLoadId += 1;
+    AppView._stopPreviewObservation?.();
+    AppView._stopPreviewObservation = null;
     staging.clearSrc();
     staging.open();
     // The header as a real open draws it before the server answers: the
@@ -29118,6 +29120,9 @@ const AppView = {
     if (live) {
       return {
         state: 'live', sessionId, url, iconOnly,
+        ...(it.first_version === true && AppView.appData?.framework === 2 && url
+          && AppView.appData.first_version?.observePreview && AppView.appData.created_by === window.App?.user?.id && it.checks_commit_sha
+          ? { observationSha: it.checks_commit_sha } : {}),
         title: url ? PlatformI18n.t(labelIds.live) : PlatformI18n.t(labelIds.rebuild),
       };
     }
@@ -30622,6 +30627,7 @@ const AppView = {
       }
       return AppView.swapToStaging(readyUrl, testing, {
         verified: !!data.verified,
+        ...(data.observation ? { observation: data.observation } : {}),
         checksRunning: !!data.checksRunning,
         telemetryAttempt,
         ...(reopen ? { reopen } : {}),
@@ -30985,6 +30991,7 @@ const AppView = {
       // namespaced parameters (`token`, and `un-theme` below). The URL API
       // preserves an existing path/hash/query.
       if (selfHosted) url.searchParams.set('demo', '1');
+      if (opts?.observation) url.searchParams.set('un-observe', '1');
       url.searchParams.set('token', token);
       // #3257: namespaced, like `token`, so it cannot collide with a query
       // parameter the app gives meaning to (the platform's own shell pins its
@@ -31043,6 +31050,13 @@ const AppView = {
           : '',
       });
       AppView._watchStagingIframeLoad(staging.frame(), loadId, opts && opts.telemetryAttempt, retryLoad);
+      if (opts.observation && staging.frame()) {
+        try {
+          AppView._stopPreviewObservation?.();
+          AppView._stopPreviewObservation = window.UsernodeReact?.observePreview?.(
+            staging.frame(), pending.src, opts.observation, current);
+        } catch { /* Observation failure must never prevent navigation. */ }
+      }
       staging.setSrc(pending.src);
       return;
     }
@@ -31896,6 +31910,8 @@ const AppView = {
     if (typeof staging.unplace === 'function') staging.unplace();
     // Invalidate any in-flight readiness poll and hide the loader.
     AppView._stagingLoadId += 1;
+    AppView._stopPreviewObservation?.();
+    AppView._stopPreviewObservation = null;
     // #439: drop any pending on-demand rebuild marker + its give-up timer so
     // a late staging_ready can't reopen the overlay after the user left.
     if (AppView._pendingStagingPreview?.telemetryAttempt) {

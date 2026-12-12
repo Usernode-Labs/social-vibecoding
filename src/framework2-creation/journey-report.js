@@ -3,6 +3,7 @@
 // Keep the report a projection of narrow facts. In particular, never spread
 // events, workflow inputs, review issues, raw metrics or request bodies here.
 const { KINDS, SHA, UUID } = require('./journey');
+const { KINDS: PREVIEW } = require('./preview-journey');
 const { VARIANT } = require('./eligibility');
 const iso = value => value && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
 const sha = value => typeof value === 'string' && SHA.test(value) ? value.toLowerCase() : null;
@@ -28,7 +29,7 @@ function project({ app, runs, stages, sessions, turns, moments, facts, checks })
     if (!at) return;
     const row = { kind, at, runId: run ? Number(run.id) : null, sessionId: session,
       fromRequestMs: ms(at, receivedAt), fromConfirmationMs: ms(at, confirmedAt), ...extra };
-    const key = [kind, row.runId, session, extra.revision, extra.round, extra.checkId, extra.turnId, extra.clientAt].join(':');
+    const key = [kind, row.runId, session, extra.revision, extra.round, extra.checkId, extra.turnId, extra.release, extra.visitId, extra.clientAt].join(':');
     if (!rows.has(key) || rows.get(key).at > at) rows.set(key, row);
   };
   add('request_received', receivedAt, null, null, { clientAt: iso(receipt.metadata.clientAt) });
@@ -69,7 +70,11 @@ function project({ app, runs, stages, sessions, turns, moments, facts, checks })
     const m = fact.metadata;
     const session = Number(fact.session_id);
     const run = attempts.get(session);
-    if (run && Number(m.runId) === Number(run.id) && KINDS.has(m.kind)) {
+    if (!run || Number(m.runId) !== Number(run.id)) continue;
+    if (PREVIEW.has(m.kind) && sha(m.sha) && (Number.isSafeInteger(m.release) || (m.release === null && m.kind === 'preview_unavailable'))) {
+      add(m.kind, fact.created_at, run, session, { revision: sha(m.sha), release: m.release,
+        visitId: UUID.test(m.visitId) ? m.visitId : null, clientAt: iso(m.clientAt) });
+    } else if (KINDS.has(m.kind)) {
       add(m.kind, fact.created_at, run, session, { revision: sha(m.sha), turnId: UUID.test(m.turnId) ? m.turnId : null });
     }
   }
@@ -109,7 +114,34 @@ function project({ app, runs, stages, sessions, turns, moments, facts, checks })
   }
   const events = [...rows.values()].sort((a, b) => a.at.localeCompare(b.at) || JSON.stringify(a).localeCompare(JSON.stringify(b)));
   return { id: receipt.metadata.journeyId, appId: Number(app.id), issueNumber: app.issue_number ?? null,
-    confirmedAt, creatorWaitMs, events, clocks };
+    confirmedAt, creatorWaitMs, events, clocks, previewVisits: visits(events) };
+}
+
+// Server times never subtract a browser clock. Only compare two browser
+// observations of this revision. A generic write can come from app code.
+function visits(events) {
+  return events.filter(e => e.kind === 'preview_opened' && e.visitId).map(start => {
+    const revision = events.filter(e => e.runId === start.runId && e.sessionId === start.sessionId
+      && e.revision === start.revision && e.release === start.release);
+    const find = kind => revision.find(e => e.visitId === start.visitId && e.kind === kind);
+    const opened = start;
+    // Only the first open can be paired with the one visibility fact.
+    const visible = revision.find(e => e.kind === 'preview_opened') === opened
+      ? revision.find(e => e.kind === 'workshop_visible' && e.clientAt <= opened.clientAt) : null;
+    const painted = find('preview_painted');
+    const write = find('table_write_ok');
+    return {
+      runId: start.runId, sessionId: start.sessionId, revision: start.revision, release: start.release, visitId: start.visitId,
+      readyObservedAt: revision.find(e => e.kind === 'preview_ready')?.at ?? null,
+      workshopVisibleAt: visible?.at ?? null, openedAt: opened?.at ?? null, paintedAt: painted?.at ?? null,
+      visibleToOpenMs: ms(opened?.clientAt, visible?.clientAt), openToPaintMs: ms(painted?.clientAt, opened?.clientAt),
+      failedAt: find('preview_failed')?.at ?? null, revokedAt: find('preview_revoked')?.at ?? null,
+      unavailableAt: find('preview_unavailable')?.at ?? null, writeFailedAt: find('table_write_failed')?.at ?? null,
+      writeConfirmedAt: write?.at ?? null, requestToWriteMs: write?.fromRequestMs ?? null,
+      confirmationToWriteMs: write?.fromConfirmationMs ?? null,
+      creatorFlowCompletedAt: null,
+    };
+  });
 }
 
 async function read(db, rows) {

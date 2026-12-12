@@ -1,3 +1,4 @@
+import { useWorkshopPreview } from '../../staging/preview-observation';
 /**
  * The Dev board card — every band of it — rendered from a `DevCardModel`.
  *
@@ -368,12 +369,14 @@ export function openCardPreview(spec: Extract<PreviewSpec, { state: 'live' }>): 
  * is about to arrive.)
  */
 export function Preview({ spec }: { spec: PreviewSpec }): ReactNode {
+  const observed = useWorkshopPreview(spec.state === 'live' ? spec : null);
   const t = useMessages('project');
   if (spec.state === 'live') {
     return (
       <button
         type="button"
         className={`gc-vote-btn gc-vote-btn-preview${spec.iconOnly ? ' gc-vote-btn-icon' : ''}`}
+        ref={observed}
         aria-label={t('project:card.preview.open')}
         title={spec.title}
         onClick={() => openCardPreview(spec)}

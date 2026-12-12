@@ -7726,6 +7726,37 @@
       return Math.min(s * 1000, RETRY_AFTER_MAX_MS);
     }
 
+    // Only an observed preview receives a port from its embedding shell.
+    // Match the release stamped by the gate on this document, including
+    // when a session URL has moved to a newer revision during navigation.
+    var observation = null;
+    if (window.parent !== window && /[?&]un-observe=1(?:&|$)/.test(window.location.search)) {
+      window.addEventListener("message", function (event) {
+        if (event.source !== window.parent || !event.data || !event.data.__homeroomVisit || !event.ports[0]) return;
+        try {
+          var nav = performance.getEntriesByType("navigation")[0];
+          if (!nav || !nav.serverTiming.some(function (entry) {
+            return entry.name === "hr-release" && entry.description === String(event.data.release);
+          })) return;
+          var visit = event.data.__homeroomVisit;
+          if (typeof visit !== "string" || !/^[a-f0-9-]{36}\.\d{13}\.[\w-]{43}$/.test(visit)) return;
+          observation = { port: event.ports[0], visit: visit };
+          function painted() {
+            var paint = performance.getEntriesByName("first-contentful-paint", "paint")[0];
+            if (document.visibilityState !== "visible" || !paint) return;
+            observation.port.postMessage({ kind: "preview_painted", at: performance.timeOrigin + paint.startTime });
+            document.removeEventListener("visibilitychange", painted);
+            if (paints) paints.disconnect();
+          }
+          var paints = new PerformanceObserver(painted);
+          paints.observe({ type: "paint", buffered: true });
+          document.addEventListener("visibilitychange", painted);
+          painted();
+        } catch (_) { /* Missing browser evidence stays unknown. */ }
+      });
+      window.parent.postMessage({ __homeroomVisitReady: true }, "*");
+    }
+
     // One call of the API: `path` under /_homeroom/v1, a body for a write.
     function request(method, path, body) {
       var op = method !== "GET" ? newOp() : null;
@@ -7735,18 +7766,26 @@
         var headers = { accept: "application/json" };
         if (token) headers["x-usernode-token"] = token;
         if (op) headers["x-homeroom-op"] = op;
+        var observed = op && observation;
+        if (observed) headers["x-homeroom-visit"] = observed.visit;
         var init = { method: method, headers: headers, credentials: "same-origin", cache: "no-store" };
         if (payload !== undefined) {
           headers["content-type"] = "application/json";
           init.body = payload;
         }
         return window.fetch(V1 + path, init).then(function (res) {
-          if (res.ok) return res.status === 204 ? null : res.json();
           var after = res.status === 503 ? retryAfterMs(res) : null;
           if (after != null && tries < RETRY_WAITS_MS.length) {
             tries++;
             return wait(after).then(once);
           }
+          if (observed) {
+            try {
+              var proof = res.headers.get("x-homeroom-write-proof");
+              if (proof) observed.port.postMessage({ kind: res.ok ? "table_write_ok" : "table_write_failed", proof: proof });
+            } catch (_) { /* The application always receives its original result. */ }
+          }
+          if (res.ok) return res.status === 204 ? null : res.json();
           return Promise.resolve().then(function () { return res.json(); }).catch(function () { return null; }).then(function (parsed) {
             var err = errorOf(res.status, parsed);
             if (err.code === "join_required") announceJoin(err);

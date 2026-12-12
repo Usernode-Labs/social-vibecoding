@@ -122,7 +122,7 @@ const HOP_BY_HOP = new Set([
 ]);
 // Headers only the platform may set on what the app receives. A client that
 // sends one has it discarded before anything else happens.
-const GATE_HEADERS = ['x-usernode-identity', 'x-usernode-upstream', 'x-usernode-gate', 'x-usernode-applink', 'x-usernode-cache', 'x-usernode-runtime-sleep', 'x-usernode-asset-version',
+const GATE_HEADERS = ['x-usernode-write-proofs', 'x-usernode-identity', 'x-usernode-upstream', 'x-usernode-gate', 'x-usernode-applink', 'x-usernode-cache', 'x-usernode-runtime-sleep', 'x-usernode-asset-version',
   // A Wasm twin's pass, its runtime and each write's operation ID
   // (runtime/wasm/README.md): only the platform and this gate set them.
   'x-usernode-pass', 'x-usernode-runtime', 'x-usernode-op', 'x-usernode-resend'];
@@ -1010,6 +1010,10 @@ function createGate({
           delete out.pragma;
         }
       }
+      // Let the preview bridge match a paint to the document actually served.
+      if (upRes.statusCode === 200 && entry.path === 'index.html' && /[?&]un-observe=1(?:&|$)/.test(req.url)) {
+        out['server-timing'] = 'hr-release;desc="' + decision.headers['x-usernode-release'] + '"';
+      }
       res.writeHead(upRes.statusCode || 502, withRobots(req, out, false));
       upRes.pipe(res);
     });
@@ -1032,6 +1036,7 @@ function createGate({
     for (const name of NEW_APP_HEADERS) delete headers[name];
     delete headers.cookie;
     delete headers['x-usernode-token'];
+    delete headers['x-homeroom-visit'];
     delete headers.authorization;
     headers['x-forwarded-for'] = forwardedFor(req);
     headers['x-forwarded-proto'] = String(req.headers['x-forwarded-proto'] || 'https');
@@ -1085,7 +1090,13 @@ function createGate({
           clearTimeout(connectTimer);
           clearTimeout(answerTimer);
           if (upRes.statusCode === 503) forgetDecision(req);
-          res.writeHead(upRes.statusCode || 502, withRobots(req, cleanHeaders(upRes.headers), true));
+          const out = cleanHeaders(upRes.headers);
+          const proofs = decision.headers['x-usernode-write-proofs'];
+          if (kind === 'tables' && proofs && headers['x-usernode-op']) {
+            const ok = upRes.statusCode >= 200 && upRes.statusCode < 300;
+            out['x-homeroom-write-proof'] = proofs.split('.')[ok ? 0 : 1];
+          }
+          res.writeHead(upRes.statusCode || 502, withRobots(req, out, true));
           upRes.pipe(res);
         });
         let connected = false;

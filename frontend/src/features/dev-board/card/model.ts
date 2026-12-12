@@ -191,7 +191,7 @@ export interface VoteOptions {
 
 /** The icon Preview affordance, in its three states. */
 export type PreviewSpec =
-  | { state: 'live'; sessionId: number; url: string; title: string; iconOnly: boolean }
+  | { state: 'live'; sessionId: number; observationSha?: string; url: string; title: string; iconOnly: boolean }
   | { state: 'building'; title: string; iconOnly: boolean }
   | { state: 'error'; title: string; iconOnly: boolean };
 
