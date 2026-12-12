@@ -1457,7 +1457,7 @@ test('a page drawn before sign-in is confirmed asks again once it is', () => {
 test('#workshop is the page; /thread/<id> is a thread in its column; the old /main is resolved to one; #ai lands there', () => {
   const app = read('public/js/app.js');
   // 1 Nov 2026: every address is the page's, and says where in its chat.
-  assert.match(app, /if \(parts\[0\] === 'workshop'\) \{[\s\S]*?App\.setChromeless\(false\);\s+App\.navigateToAi\(\);\s+(?:\/\/[^\n]*\n\s+)*if \(parts\.length === 1\) \{\s+window\.UsernodeReact\?\.ai\?\.closeColumn\?\.\(\);\s+\}\s+(?:\/\/[^\n]*\n\s+)*if \(\['request', 'change', 'decision', 'proposal', 'shared'\]\.includes\(parts\[1\]\)\) \{\s+window\.UsernodeReact\?\.ai\?\.openItem\?\.\('#' \+ parts\.join\('\/'\) \+ \(fragQuery \? '\?' \+ fragQuery : ''\)\);\s+\}\s+if \(parts\[1\] === 'main' \|\| parts\[1\] === 'old' \|\| parts\[1\] === 'thread' \|\| parts\[1\] === 'm'\) \{\s+const at = parts\[1\] === 'old' \? \{\}\s+: App\._messagesExtras\(parts\[1\] === 'main' \? parts\.slice\(2\) : parts\.slice\(1\)\);\s+if \(at\.threadRootId\) \{\s+window\.UsernodeReact\?\.ai\?\.openAt\?\.\(\{/);
+  assert.match(app, /if \(parts\[0\] === 'workshop'\) \{[\s\S]*?App\.setChromeless\(false\);\s+App\.navigateToAi\(\);\s+(?:\/\/[^\n]*\n\s+)*if \(parts\.length === 1\) \{\s+const side = App\._firstRoute \? new URLSearchParams\(location\.search\)\.get\('side'\) : null;\s+if \(side\) window\.UsernodeReact\?\.sidePanel\?\.take\?\.\(side\);\s+else window\.UsernodeReact\?\.ai\?\.closeColumn\?\.\(\);\s+\}\s+(?:\/\/[^\n]*\n\s+)*if \(\['request', 'change', 'decision', 'proposal', 'shared'\]\.includes\(parts\[1\]\)\) \{\s+window\.UsernodeReact\?\.ai\?\.openItem\?\.\('#' \+ parts\.join\('\/'\) \+ \(fragQuery \? '\?' \+ fragQuery : ''\)\);\s+\}\s+if \(parts\[1\] === 'main' \|\| parts\[1\] === 'old' \|\| parts\[1\] === 'thread' \|\| parts\[1\] === 'm'\) \{\s+const at = parts\[1\] === 'old' \? \{\}\s+: App\._messagesExtras\(parts\[1\] === 'main' \? parts\.slice\(2\) : parts\.slice\(1\)\);\s+if \(at\.threadRootId\) \{\s+window\.UsernodeReact\?\.ai\?\.openAt\?\.\(\{/);
   // 14 Nov 2026: an address with no thread is from before (Main Chat, a
   // message named alone, or an agent chat's `old/agent/<id>`): the tab asks
   // the server which thread it is now.
@@ -1468,7 +1468,7 @@ test('#workshop is the page; /thread/<id> is a thread in its column; the old /ma
   // aliases: rewritten in place before the pass reads the address (driven
   // for real in tests/workshop-address.test.js), and routed as the new one
   // where the browser refused that.
-  assert.match(app, /restoreFromHash\(\) \{\s+App\._isRestoring = true;\s+try \{[\s\S]{0,900}?App\._healWorkshopAddress\?\.\(\);\s+const rawHash = location\.hash/);
+  assert.match(app, /restoreFromHash\(\) \{\s+App\._isRestoring = true;[\s\S]{0,400}?\s+try \{[\s\S]{0,900}?App\._healWorkshopAddress\?\.\(\);\s+const rawHash = location\.hash/);
   assert.match(app, /if \(parts\[0\] === 'homeroom-bot' \|\| parts\[0\] === 'ai'\) \{[\s\S]*?parts\[0\] = 'workshop';\s+\}\s+if \(parts\[0\] === 'workshop'\) \{/);
   // A Messages address of the bot's chat is swapped in place for the tab's.
   assert.match(app, /const botTab = validConversation \? window\.UsernodeReact\?\.ai\?\.botTabFromMessages\?\.\(`#\$\{hash\}`\) : null;\s+if \(botTab\) \{\s+try \{ history\.replaceState\(null, '', App\._rootUrl\(botTab\)\); \} catch \(_\) \{ return; \}\s+App\.restoreFromHash\(\);\s+return;\s+\}/);
@@ -1959,7 +1959,12 @@ test('the tab\'s bare address closes what is open beside the lists (#6425)', () 
   // Pressing the tab, or Back to `#workshop`, asks the page to close the
   // column; a link to a thread or an item still opens it.
   const app = read('public/js/app.js');
-  assert.match(app, /if \(parts\.length === 1\) \{\s+window\.UsernodeReact\?\.ai\?\.closeColumn\?\.\(\);\s+\}/);
+  // 12 Dec 2026: except on the document's first route when the address names
+  // a page beside the lists (`side=`): a reload or a new tab opens it there
+  // again (tests/side-panel-native-browser.test.js reloads it in Chromium).
+  assert.match(app, /if \(parts\.length === 1\) \{\s+const side = App\._firstRoute \? new URLSearchParams\(location\.search\)\.get\('side'\) : null;\s+if \(side\) window\.UsernodeReact\?\.sidePanel\?\.take\?\.\(side\);\s+else window\.UsernodeReact\?\.ai\?\.closeColumn\?\.\(\);\s+\}/);
+  assert.match(app, /restoreFromHash\(\) \{\n\s*App\._isRestoring = true;\n(?:\s*\/\/.*\n)*\s*App\._firstRoute = !App\._routedOnce;\n\s*App\._routedOnce = true;/);
+  assert.match(app, /\} finally \{\n\s*App\._isRestoring = false;\n\s*App\._firstRoute = false;/);
   const door = read('frontend/src/features/ai/door.ts');
   // Except the second pass of a link to a new chat, whose own address the
   // page has since replaced with the bare tab's (tests/ai-where.test.js).
