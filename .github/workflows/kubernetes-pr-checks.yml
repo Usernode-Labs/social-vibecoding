@@ -177,7 +177,7 @@ jobs:
             sh scripts/create-image-sbom.sh "security-$COMPONENT" "$out/sbom.spdx.json"
             sh scripts/check-image-security.sh "security-$COMPONENT" "$out" "$out/sbom.spdx.json" "$COMPONENT"
           fi
-      # Wasm previews' two images (runtime/wasm) are released beside these and
+      # Wasm previews' three images (runtime/wasm) are released beside these and
       # get the release's own check here, in the platform image's job, so a
       # change that would fail it is caught before it merges: #7278 put them
       # in the release unchecked and every release failed until #7279. Only
@@ -186,12 +186,12 @@ jobs:
         if: matrix.component == 'platform' && steps.inputs.outputs.scan != 'false'
         shell: bash
         env:
+          WASM_SCAN: ${{ steps.inputs.outputs.wasm_scan }}
           SECURITY_BASELINE_REVISION: ${{ github.event.pull_request.base.sha }}
           SECURITY_SCAN_PLATFORM: linux/amd64
         run: |
           set -euo pipefail
-          if git diff --quiet HEAD^1 HEAD -- runtime/wasm scripts/check-image-security.sh scripts/check-published-image.sh \
-              scripts/security-findings.js scripts/image-spdx.js scripts/create-image-sbom.sh scripts/security-image-baseline.js; then
+          if [ "$WASM_SCAN" = false ]; then
             echo "Wasm previews images: unchanged by this change, not built." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi

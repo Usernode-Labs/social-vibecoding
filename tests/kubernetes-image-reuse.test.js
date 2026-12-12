@@ -99,6 +99,30 @@ test('all component inputs invalidate reuse, including modes, removals and Docke
   }
 });
 
+test('Wasm image keys ignore only documentation excluded by Docker', t => {
+  const repo = repository(t);
+  const ignore = 'runtime/wasm/.dockerignore';
+  repo.write(ignore, fs.readFileSync(path.join(__dirname, '..', ignore)));
+  const keys = () => ['wasm-runner', 'wasm-data', 'wasm-tables'].map(component => resolve(repo, { component }).reuse_tag);
+  const initial = keys();
+  repo.write('runtime/wasm/README.md', 'new documentation');
+  repo.write('runtime/wasm/tables/README.md', 'table documentation');
+  assert.deepEqual(keys(), initial);
+  let previous = initial;
+  for (const file of ['Cargo.lock', 'runner/src/main.rs', 'intl/locales.txt', 'Dockerfile.tables',
+    '.dockerignore', 'README.md']) {
+    repo.write('runtime/wasm/' + file, 'changed input');
+    const next = keys();
+    next.forEach((key, i) => assert.notEqual(key, previous[i], file));
+    previous = next;
+  }
+  repo.write(ignore, fs.readFileSync(path.join(__dirname, '..', ignore)));
+  repo.write('runtime/wasm/Dockerfile.runner.dockerignore', 'target/');
+  const overridden = keys();
+  repo.write('runtime/wasm/tables/README.md', 'included by the override');
+  assert.notDeepEqual(keys(), overridden);
+});
+
 test('worker and capture inputs are independent', t => {
   const repo = repository(t);
   const worker = resolve(repo).reuse_tag;
@@ -174,11 +198,33 @@ function checkWorkerImports(cwd, files) {
     const full = path.join(src, file);
     const local = createRequire(full);
     const tree = ts.createSourceFile(full, fs.readFileSync(full, 'utf8'), ts.ScriptTarget.Latest);
+    // The dev host uses both createRequire(url)(name) and a named loader.
+    // Collect declarations first so a lazy function above one is checked too.
+    const factories = new Set(['createRequire']);
+    const loaders = new Set(['require']);
+    function collect(node) {
+      if ((ts.isImportSpecifier(node) || ts.isBindingElement(node)) && node.propertyName?.text === 'createRequire') {
+        factories.add(node.name.text);
+      }
+      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer
+          && isFactoryCall(node.initializer)) loaders.add(node.name.text);
+      ts.forEachChild(node, collect);
+    }
+    function isFactoryCall(node) {
+      return ts.isCallExpression(node) && (factories.has(node.expression.getText(tree))
+        || (ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'createRequire'));
+    }
+    collect(tree);
     function visit(node) {
       let spec;
       if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) spec = node.moduleSpecifier;
-      if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword
-          || ['require', 'require.resolve'].includes(node.expression.getText(tree)))) spec = node.arguments[0];
+      if (ts.isCallExpression(node)) {
+        const callee = node.expression;
+        const loader = ts.isPropertyAccessExpression(callee) && callee.name.text === 'resolve'
+          ? callee.expression : callee;
+        if (callee.kind === ts.SyntaxKind.ImportKeyword || loaders.has(loader.getText(tree))
+            || isFactoryCall(loader)) spec = node.arguments[0];
+      }
       if (spec && ts.isStringLiteralLike(spec) && spec.text.startsWith('.')) {
         assert.doesNotThrow(() => local.resolve(spec.text),
           file + ' imports ' + spec.text + ' outside the worker package or missing from it');
@@ -198,6 +244,10 @@ test('worker source cannot import platform services, even from an unused module'
     "import { value } from '../framework2-platform/release.js';",
     "export * from '../services/logger.js';",
     "const path = require.resolve('../services/logger.js');",
+    "createRequire(import.meta.url)('../services/logger');",
+    "const read = createRequire(import.meta.url); read('../services/logger');",
+    "import { createRequire as make } from 'node:module'; const read = make(import.meta.url); read.resolve('../services/logger');",
+    "const { createRequire: make } = require('node:module'); make(__filename)('../services/logger');",
     "const load = () => import('../services/logger.js');",
   ]) {
     fs.writeFileSync(path.join(cwd, 'src', helper), code);

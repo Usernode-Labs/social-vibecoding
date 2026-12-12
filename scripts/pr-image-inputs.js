@@ -25,6 +25,7 @@
 // $GITHUB_OUTPUT and the reason to the job summary.
 
 const fs = require('node:fs');
+const { excludesWasmDocs } = require('./resolve-kubernetes-image');
 const { execFileSync } = require('node:child_process');
 
 // Directories of application source, with the file types each holds. A type
@@ -98,12 +99,31 @@ function changedEntries(git = (args) => execFileSync('git', args, { encoding: 'u
   return parseRaw(git(['diff', '--raw', '-z', '--no-renames', '--abbrev=40', parents[0], 'HEAD']));
 }
 
+// Keep the Wasm security checks on changes to their scanner or build
+// context, even when the same PR also edits documentation.
+const WASM_CHECKS = new Set([
+  'scripts/check-image-security.sh', 'scripts/check-published-image.sh',
+  'scripts/security-findings.js', 'scripts/image-spdx.js', 'scripts/create-image-sbom.sh',
+  'scripts/security-image-baseline.js', 'scripts/resolve-kubernetes-image.js', 'scripts/pr-image-inputs.js',
+]);
+
+function imageScans(entries) {
+  if (!entries.length) return { ...decide(entries), wasm: true };
+  const wasmDoc = ({ file, modes }) => file.startsWith('runtime/wasm/') && file.endsWith('.md')
+    && modes.every(mode => PLAIN_MODES.has(mode));
+  const inputs = entries.some(wasmDoc) && excludesWasmDocs('HEAD')
+    ? entries.filter(entry => !wasmDoc(entry)) : entries;
+  if (!inputs.length) return { scan: false, wasm: false, reason: 'Only excluded Wasm documentation changed.' };
+  const wasm = inputs.some(({ file }) => file.startsWith('runtime/wasm/') || WASM_CHECKS.has(file));
+  return { ...decide(inputs), wasm };
+}
+
 function main() {
   let decision;
-  try { decision = decide(changedEntries()); }
-  catch (error) { decision = { scan: true, reason: `The change could not be read (${error.message}).` }; }
+  try { decision = imageScans(changedEntries()); }
+  catch (error) { decision = { scan: true, wasm: true, reason: `The change could not be read (${error.message}).` }; }
   console.log(`scan=${decision.scan}: ${decision.reason}`);
-  if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `scan=${decision.scan}\n`);
+  if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `wasm_scan=${decision.wasm}\nscan=${decision.scan}\n`);
   if (process.env.GITHUB_STEP_SUMMARY) {
     fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${decision.scan ? 'Building and scanning' : 'Not built'}: ${decision.reason}\n`);
   }
