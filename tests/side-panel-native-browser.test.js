@@ -218,9 +218,10 @@ test('a request drawn in the column stays current, with no project loaded in App
 // the router's bare `#workshop` closed the column on that first route too,
 // taking `side=` away before the column read it: the request, the change or
 // the conversation was gone after a reload, on a laptop and on a phone
-// (public/js/app.js, the `workshop` route). This opens each in the column,
-// reloads, and opens the same address in a fresh tab; then presses the
-// router's own way to the bare tab, which still closes it.
+// (public/js/app.js, the `workshop` route). This opens each in the column
+// (a phone's takes no conversation), reloads, and opens the same address in
+// a fresh tab; then takes the router's own way to the bare tab, which still
+// closes it.
 test('a reload, or the address in a new tab, keeps the request, the change or the conversation beside the list', { timeout: 300_000 }, async (t) => {
   if (!shellBuilt()) { t.skip('the shell is not built (npm run ensure:shell)'); return; }
   const { browser, skip } = await launch();
@@ -252,6 +253,8 @@ test('a reload, or the address in a new tab, keeps the request, the change or th
   try {
     for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844, phone: true }]) {
       for (const p of PAGES) {
+        // A phone's column takes no conversation: it opens in Messages.
+        if (p.framed && viewport.phone) continue;
         const at = `${p.name} at ${viewport.width}px`;
         const options = { viewport: { width: viewport.width, height: viewport.height }, serviceWorkers: 'block', ...(viewport.phone ? { isMobile: true, hasTouch: true } : {}) };
         const ctx = await browser.newContext(options);
@@ -259,7 +262,7 @@ test('a reload, or the address in a new tab, keeps the request, the change or th
         const errors = [];
         page.on('pageerror', (e) => errors.push(e.message));
         await page.goto(`${base}/?demo=1#workshop`);
-        await page.waitForFunction((r) => window.UsernodeReact?.sidePanel?.canTake?.(r), p.route, { timeout: 30_000 });
+        await page.waitForFunction(() => window.UsernodeReact?.sidePanel?.canTake?.('app/alpha/dev/issues/1'), null, { timeout: 30_000 });
         assert.equal(await page.evaluate((r) => window.UsernodeReact.sidePanel.take(r), p.route), true, `${at}: the column takes it`);
         await waitShown(page, p);
         const address = page.url();

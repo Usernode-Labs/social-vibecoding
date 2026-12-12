@@ -5912,14 +5912,18 @@ const App = {
         // 12 Dec 2026: except on the document's first route when the address
         // names a page beside the lists (`side=`, the column's own address,
         // features/side-panel/controller.ts writeAddress): a reload, or the
-        // link opened in a new tab, keeps it, and the column reopens it
-        // (controller.ts restoreFromAddress). From #7624 (10 Dec), which
-        // made this close run on every route, it ran on that one too and
-        // took `side=` away before the column could read it: a request, a
-        // change or a conversation open beside the list was gone after a
-        // reload. The tab, Back and Forward close as they did.
-        if (parts.length === 1 && !(App._firstRoute && new URLSearchParams(location.search).get('side'))) {
-          window.UsernodeReact?.ai?.closeColumn?.();
+        // link opened in a new tab, opens it there again, in this pass, as an
+        // item's own `#workshop/request/…` does, so the column shows its
+        // loading state from the first frame (and if it cannot take it yet,
+        // controller.ts restoreFromAddress keeps trying). From #7624
+        // (10 Dec), which made this close run on every route, it ran on that
+        // one too and took `side=` away before the column could read it: a
+        // request, a change or a conversation open beside the list was gone
+        // after a reload. The tab, Back and Forward close as they did.
+        if (parts.length === 1) {
+          const side = App._firstRoute ? new URLSearchParams(location.search).get('side') : null;
+          if (side) window.UsernodeReact?.sidePanel?.take?.(side);
+          else window.UsernodeReact?.ai?.closeColumn?.();
         }
         // 11 Dec 2026: and a change by its session (`proposal`) or a shared
         // session's page (`shared`), whose own addresses the column writes
