@@ -389,8 +389,6 @@ RUN cd /opt/homeroom/react-toolchain && npm ci --include=dev --ignore-scripts --
 ENV HOMEROOM_REACT_TOOLCHAIN=/opt/homeroom/react-toolchain
 COPY src ./src
 COPY .agents/hooks ./.agents/hooks
-COPY app-templates ./app-templates
-COPY app-runtime ./app-runtime
 COPY public/usernode-bridge ./public/usernode-bridge
 COPY public/usernode-native ./public/usernode-native
 COPY public/usernode-tailwind ./public/usernode-tailwind

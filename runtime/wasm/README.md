@@ -403,7 +403,7 @@ as a server's, without `x-wasm-stylesheet` (a functions module has none),
 and with `x-wasm-warning` when the reading below finds something (one
 line, at most 1,000 characters, warnings joined by ` | `); a warning never
 refuses the build. The platform records it with the release, as the
-release's event (`src/framework2/release.js`, `framework2_functions_warning`). The engine with Intl is taken only when the code names
+release's event (`src/framework2-platform/release.js`, `framework2_functions_warning`). The engine with Intl is taken only when the code names
 it, as for a server. Its meta carries `framework: 2`, which a module made
 again for another runtime keeps: a functions module carries no project
 files, only the inputs its bundle read (`usernode.inputs`), and the

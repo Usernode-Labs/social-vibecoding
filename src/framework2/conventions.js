@@ -56,7 +56,7 @@ function getConventions(origin = null, app = null) {
   const raw = fs.readFileSync(file, 'utf8');
   let o = origin;
   if (o == null) {
-    try { o = require('../services/app-identity-env').platformOrigin() || ''; } catch { o = ''; }
+    try { o = require('../shared/platform-origin').platformOrigin() || ''; } catch { o = ''; }
   }
   const text = raw.split(PLATFORM_ORIGIN_TOKEN).join(o);
   if (origin == null) cached.set(file, text);

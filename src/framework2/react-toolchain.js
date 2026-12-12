@@ -115,7 +115,7 @@ async function frontend(root, { server = null, appName = null } = {}) {
             const manifest = JSON.parse(fs.readFileSync(path.join(root, 'dapp.json'), 'utf8'));
             html = require('./frontend-build').stampApiVersion(
               html,
-              require('./release').apiVersionOf(manifest),
+              require('./project').apiVersionOf(manifest),
               'index.html',
             );
           }

@@ -21,9 +21,11 @@ function walk(dir, prefix = '') {
 }
 
 /** The starter's files, [{ path, content }] sorted by path. */
-function starterFiles(template = require('../../services/template').getTemplateFiles('App', 'app', 'postgres://unused/unused'), projectName = null) {
+function starterFiles(template = [], projectName = null) {
   const files = walk(FILES_DIR);
-  const generated = JSON.parse(template.find(f => f.path === 'dapp.json').content);
+  // Only the standalone smoke fixture omits the platform template. Its
+  // default manifest matches the empty project created by app-creator.
+  const generated = template.length ? JSON.parse(template.find(f => f.path === 'dapp.json').content) : { category: 'other' };
   const manifest = files.find(f => f.path === 'dapp.json');
   const declarations = JSON.parse(manifest.content);
   for (const key of ['name', 'description', 'category', 'icon', 'governance']) {

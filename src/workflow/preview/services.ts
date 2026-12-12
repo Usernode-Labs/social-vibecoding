@@ -112,8 +112,8 @@ export function previewServices({ config, pool }: Deps): Record<string, WorkHand
   };
   // A new-framework app's preview (`framework: 2` in the machine's input)
   // has no runtime of its own and only copies of production's database:
-  // framework2/release.js retires it.
-  const framework2 = (input: any, whole: boolean): Promise<Json> => legacy('framework2/release').retirePreview(config, pool, {
+  // framework2-platform/release.js retires it.
+  const framework2 = (input: any, whole: boolean): Promise<Json> => legacy('framework2-platform/release').retirePreview(config, pool, {
     appId: Number(input.appId), sessionId: Number(input.sessionId), whole,
     dbs: whole ? (input.attempts || []).flatMap((a: { db: string; dbs?: string[] }) => a.dbs ?? [a.db])
       : (Array.isArray(input.dbs) ? input.dbs : [input.db]),

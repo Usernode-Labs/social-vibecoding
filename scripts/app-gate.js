@@ -49,7 +49,7 @@
 //   PORT                  this server's port (default 3000)
 //
 // AN APP MADE ON THE NEW FRAMEWORK (framework v2, step 2; the platform's
-// answer says `X-Usernode-Framework: 2`, framework2/decision.js) is
+// answer says `X-Usernode-Framework: 2`, framework2-platform/decision.js) is
 // not one Service: each request goes where its kind of path goes
 // (src/framework2/routes.js), with the one pass the platform
 // signed for that kind:

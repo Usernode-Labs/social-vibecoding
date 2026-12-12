@@ -5,13 +5,15 @@
 // `drop`, a type changed) is refused here first, as compareDeclarations
 // words it; what would need a second person's Yes is said.
 
-import { legacy } from '../../workflow/legacy.ts';
+import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { Client } from './postgres.ts';
 import type { Project } from './project.ts';
-const S = legacy('framework2/schema');
-const D = legacy('framework2/declarations');
+
+const require = createRequire(import.meta.url);
+const S = require('../schema');
+const D = require('../declarations');
 
 const DB_RE = /^[a-z_][a-z0-9_]{0,56}$/;
 
@@ -71,7 +73,7 @@ async function applyProject({ serverUrl, db, project, password }: Database & { p
     const cur = await S.catalog.read(client);
     const last = S.catalog.lastSwitch(cur.records);
     const cmp: { refusals: SchemaMessage[]; secondYes: SchemaMessage[]; breaking: SchemaMessage[] } = D.compareDeclarations(last?.declarations, project.declarations);
-    for (const message of legacy('framework2/tables-only').changeProblems(last?.declarations, project.declarations)) {
+    for (const message of require('../tables-only').changeProblems(last?.declarations, project.declarations)) {
       cmp.refusals.push({ message });
     }
     if (cmp.refusals.length) throw new ReleaseRefused(cmp.refusals);

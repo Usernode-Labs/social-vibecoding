@@ -1,5 +1,5 @@
 // framework2-release's I/O: a release, production's or a preview's, run by
-// src/framework2/release.js. Durable work, reported back as an event. Each
+// src/framework2-platform/release.js. Durable work, reported back as an event. Each
 // step is recorded where it lands (the release row, the app database's own
 // records, the pointer) or kept in the item's checkpoint, so a retry, or a
 // process that takes the item over, carries on from where it stopped.
@@ -30,7 +30,7 @@ export function framework2ReleaseServices({ config, pool }: Deps, opts: Options 
       newestOnly: true,
       async run(ctx): Promise<Json> {
         const steps = ctx.steps({ owner: `${WORK.release}:${ctx.key}` });
-        return legacy('framework2/release').releaseProduction(config, pool,
+        return legacy('framework2-platform/release').releaseProduction(config, pool,
           { appId: Number(ctx.input.appId), source: ctx.input.source === 'current' ? 'current' : 'main' },
           { signal: ctx.signal, steps });
       },
@@ -47,7 +47,7 @@ export function framework2ReleaseServices({ config, pool }: Deps, opts: Options 
       async run(ctx): Promise<Json> {
         const steps = ctx.steps({ owner: `${WORK.preview}:${ctx.key}` });
         const i = ctx.input;
-        return legacy('framework2/release').releasePreview(config, pool,
+        return legacy('framework2-platform/release').releasePreview(config, pool,
           { sessionId: Number(i.sessionId), appId: Number(i.appId), n: Number(i.n), head: String(i.head), db: String(i.db) },
           { signal: ctx.signal, steps });
       },

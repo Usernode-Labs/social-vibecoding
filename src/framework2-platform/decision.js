@@ -221,7 +221,7 @@ function apiPass({ kind, appId, sessionId, release, who }) {
  * `person` is the user id the decision verified for this request, or null.
  */
 async function answer(pool, res, { vis, slug, label, isProduction, uri, ws = false, person = null, cacheApp = true }) {
-  const routes = require('./routes');
+  const routes = require('../framework2/routes');
   // A new app has no WebSocket: it has /live (B7).
   if (ws) return res.status(404).send('Not found');
   const kind = routes.kindOf(uri);

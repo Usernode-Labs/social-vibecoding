@@ -11,9 +11,9 @@
 
 import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
-import type { Queryable } from '../../workflow/kernel/types.ts';
 
-interface PgClient extends Queryable {
+interface PgClient {
+  query(text: string): Promise<unknown>;
   connect(): Promise<void>;
   end(): Promise<void>;
   on(event: 'error', listener: (err: Error) => void): void;

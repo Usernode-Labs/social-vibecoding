@@ -2,7 +2,7 @@
 // the new framework (framework v2, step 2; app-reviews/STEP2-BUILD-CONTRACT.md
 // section 7, STEP2-FRONTEND-DESIGN.md A2 and A4, STEP2-BACKEND-DESIGN.md B5
 // and B7), over real sockets: a fake platform that answers decisions the way
-// framework2/decision.js does, a fake frontend server that checks
+// framework2-platform/decision.js does, a fake frontend server that checks
 // the frontend pass as scripts/serve-frontend.js does, a fake table service
 // and runner, and an old app.
 //
@@ -31,7 +31,7 @@ const crypto = require('node:crypto');
 
 const frontendKey = crypto.generateKeyPairSync('ed25519');
 process.env.FRONTEND_PASS_KEY = Buffer.from(frontendKey.privateKey.export({ format: 'pem', type: 'pkcs8' })).toString('base64');
-const frontendPass = require('../src/framework2/frontend-pass');
+const frontendPass = require('../src/framework2-platform/frontend-pass');
 const offlineCache = require('../src/services/offline-cache');
 const routes = require('../src/framework2/routes');
 const { createGate } = require('../scripts/app-gate');

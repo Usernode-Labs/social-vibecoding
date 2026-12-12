@@ -12,7 +12,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const http = require('node:http');
 const store = require('../src/framework2/frontend-store');
-const frontendPass = require('../src/framework2/frontend-pass');
+const frontendPass = require('../src/framework2-platform/frontend-pass');
 const server = require('../scripts/serve-frontend');
 
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');

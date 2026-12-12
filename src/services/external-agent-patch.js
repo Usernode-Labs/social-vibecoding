@@ -56,7 +56,7 @@ const MAX_PATCH_BYTES = 256 * 1024;
 // patch can. The file-count and growth caps below apply to both alike.
 const MAX_UPLOADED_PATCH_BYTES = 1024 * 1024;
 
-// Matching services/proposal-commit-upload.js, the other route by which
+// Matching shared/proposal-commit-upload.js, the other route by which
 // caller-supplied content becomes a bot-authored commit.
 const MAX_PATCH_FILES = 200;
 const MAX_PATCH_GROWTH_BYTES = 8 * 1024 * 1024;
@@ -114,7 +114,7 @@ function parseNumstat(stdout) {
 // `rev-list --objects HEAD ^base` walks exactly those, through every commit
 // `git am` wrote rather than only the last, so a file added in one commit and
 // deleted in the next still counts: both commits are pushed. Sizes are
-// UNCOMPRESSED, like the changed-file total services/proposal-commit-upload.js
+// UNCOMPRESSED, like the changed-file total shared/proposal-commit-upload.js
 // caps. A binary patch carries its content deflated, so a few KB of patch
 // text can inflate to a file of any size, and an on-disk measure (a pack or a
 // loose object) would see only the few KB. Only blobs count: the trees and
