@@ -113,13 +113,26 @@
  * TRAY_OPEN_MIN and the room each time it opens and on every resize. With
  * the bar focused and the tray open, Arrow Up and Arrow Down make it
  * TRAY_KEY_STEP taller or shorter, kept the same way; Enter, Space and
- * Escape do what they did. Shut and half open the bar is not a handle: a
- * press opens it, as before. A drag up from the shut bar does not open it,
- * on purpose: the sections are not drawn until it is open, so the sheet
- * would have nothing to follow the finger with.
+ * Escape do what they did.
+ *
+ * A DRAG UP FROM THE SHUT BAR OPENS IT (12 Dec 2026, the owner: the one
+ * thing left out first). Shut or half open, a press still opens the tray
+ * at its kept height, as it did; a drag up past TRAY_PRESS_SLOP opens it
+ * under the pointer, in the same gesture: the tray is opened and drawn open
+ * at once, before the sheet grows (`flushSync`), so its sections are there
+ * from the first frame and no frame shows an empty sheet; the sheet's top
+ * then follows the pointer from where the bar rests, and from there it is
+ * the open bar's drag, the same clamps, the same let-go (under the bar and
+ * TRAY_SHUT_SLACK it settles back shut, or half), the height kept. A drag
+ * down on the shut bar does nothing, not even the press it began as. The
+ * gesture lock is claimed as the drag starts, whichever way it goes. While
+ * a drag has the sheet the tray's own motion stands aside; under reduced
+ * motion the sheet still follows the pointer, and only the settle is
+ * instant.
  */
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 
 import { ChevronUpIcon } from '@/components/ui/icons';
 
@@ -296,7 +309,12 @@ function gestureLock(): GestureLock | null {
   }
 }
 
-/** A pointer on the open bar: where it went down, the sheet's height then, the room, and the height it has dragged the sheet to (null while it is still a press). */
+/**
+ * A pointer on the bar: where it went down, the sheet's height then, the
+ * room, whether it went down on a shut (or half-open) bar, the height it
+ * has dragged the sheet to (null while it is still a press), and whether it
+ * is a drag that does nothing (down from the shut bar).
+ */
 interface BarDrag {
   id: number;
   seq: string | number;
@@ -304,7 +322,9 @@ interface BarDrag {
   y: number;
   from: number;
   room: number;
+  opens: boolean;
   height: number | null;
+  idle: boolean;
 }
 
 /** One half of the closed bar: a section's name, its number and what moved in it. */
@@ -481,6 +501,12 @@ export function ListTray({ state, onToggle, progress, done, peek = null, childre
   useIsomorphicLayoutEffect(() => {
     const sheet = sheetRef.current;
     if (!sheet) return;
+    // A drag has the sheet (DRAG THE BAR): no motion of its own, and the
+    // tray a drag up opened is drawn open.
+    if (barDrag.current?.height != null) {
+      if (state === 'open' && drawn !== 'open') setDrawn('open');
+      return;
+    }
     const running = motion.current;
     const fromH = running ? sheet.getBoundingClientRect().height : (carry.current ?? restH.current);
     carry.current = null;
@@ -547,7 +573,7 @@ export function ListTray({ state, onToggle, progress, done, peek = null, childre
   const onBarDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
     swallowUntil.current = 0;
     barDrag.current = null;
-    if (!handle || !e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
     const tray = trayRef.current;
     const sheet = sheetRef.current;
     if (!tray || !sheet) return;
@@ -561,7 +587,10 @@ export function ListTray({ state, onToggle, progress, done, peek = null, childre
       y: e.clientY,
       from: sheet.getBoundingClientRect().height,
       room,
+      // Shut or half open: a drag up opens it (A DRAG UP FROM THE SHUT BAR OPENS IT).
+      opens: !handle,
       height: null,
+      idle: false,
     };
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the moves still come while the pointer is over the bar */ }
   };
@@ -569,14 +598,25 @@ export function ListTray({ state, onToggle, progress, done, peek = null, childre
   const onBarMove = (e: ReactPointerEvent<HTMLButtonElement>) => {
     const drag = barDrag.current;
     const sheet = sheetRef.current;
-    if (!drag || e.pointerId !== drag.id || !sheet) return;
+    if (!drag || e.pointerId !== drag.id || !sheet || drag.idle) return;
     const dy = e.clientY - drag.y;
     if (drag.height == null) {
       if (!pastPress(e.clientX - drag.x, dy)) return;
       // The finger is the bar's now: the page's pull and a row's swipe back off it.
       const lock = gestureLock();
       if (lock && !lock.claim(drag.seq, TRAY_GESTURE)) { barDrag.current = null; return; }
+      // Down, or across, from the shut bar: nothing, not even the press it began as.
+      if (drag.opens && dy >= 0) { drag.idle = true; return; }
       if (motion.current) { motion.current.cancel(); motion.current = null; }
+      drag.height = dragHeight(drag.from, dy, drag.room);
+      if (drag.opens) {
+        // Opened and drawn open before the sheet grows: its sections are
+        // there from the first frame the sheet is taller than the bar.
+        flushSync(() => {
+          onToggle(true);
+          setDrawn('open');
+        });
+      }
       setDragging(true);
     }
     e.preventDefault();
@@ -589,13 +629,16 @@ export function ListTray({ state, onToggle, progress, done, peek = null, childre
     const drag = barDrag.current;
     if (!drag || e.pointerId !== drag.id) return;
     barDrag.current = null;
-    // Not moved: a press, whose click shuts the tray as it always did.
+    // A drag down the shut bar: nothing, and no press either.
+    if (drag.idle) { swallowUntil.current = Date.now() + CLICK_AFTER_DRAG_MS; return; }
+    // Not moved: a press, whose click opens or shuts the tray as it always did.
     if (drag.height == null) return;
     swallowUntil.current = Date.now() + CLICK_AFTER_DRAG_MS;
     setDragging(false);
     const sheet = sheetRef.current;
     if (!sheet) return;
-    if (!cancelled && dragRelease(drag.height) === 'shut') {
+    // Let go low, or a drag that opened it taken away by the system: shut.
+    if (cancelled ? drag.opens : dragRelease(drag.height) === 'shut') {
       // Down from where it was let go, as a press shuts it (to half when its thread is beside the list).
       sheet.style.removeProperty('height');
       sheet.style.removeProperty('max-height');

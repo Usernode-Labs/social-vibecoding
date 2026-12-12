@@ -1267,12 +1267,20 @@ test('the open tray\'s bar drags it taller or shorter, between the bar and the r
   assert.match(src, /e\.currentTarget\.setPointerCapture\(e\.pointerId\)/, 'the bar takes the pointer');
   assert.match(src, /if \(lock && !lock\.claim\(drag\.seq, TRAY_GESTURE\)\)/, 'and the kit\'s gesture lock, so the page\'s pull and a row\'s swipe back off the finger');
   assert.match(src, /if \(Date\.now\(\) < swallowUntil\.current\) \{ swallowUntil\.current = 0; return; \}/, 'a drag never presses as well');
-  assert.match(src, /if \(!cancelled && dragRelease\(drag\.height\) === 'shut'\) \{[\s\S]*?carry\.current = drag\.height;\s*onToggle\(false\);/, 'let go low, it shuts as a press does, down from where it was let go');
+  assert.match(src, /if \(cancelled \? drag\.opens : dragRelease\(drag\.height\) === 'shut'\) \{[\s\S]*?carry\.current = drag\.height;\s*onToggle\(false\);/, 'let go low, it shuts as a press does, down from where it was let go');
   assert.match(src, /if \(e\.key !== 'ArrowUp' && e\.key !== 'ArrowDown'\) return;/);
-  assert.match(src, /const handle = asked && open;/, 'a handle only while it is open');
+  assert.match(src, /const handle = asked && open;/, 'resized only while it is open');
+  // A DRAG UP FROM THE SHUT BAR OPENS IT: opened and drawn open before the sheet grows, so no frame shows an empty sheet.
+  assert.match(src, /A DRAG UP FROM THE SHUT BAR OPENS IT \(12 Dec 2026/);
+  assert.match(src, /opens: !handle,/, 'shut or half open, a drag may open it');
+  assert.match(src, /if \(drag\.opens && dy >= 0\) \{ drag\.idle = true; return; \}/, 'down the shut bar: nothing');
+  assert.match(src, /if \(drag\.opens\) \{[\s\S]*?flushSync\(\(\) => \{\s*onToggle\(true\);\s*setDrawn\('open'\);\s*\}\);/, 'opened and drawn open in one synchronous render');
+  assert.match(src, /if \(drag\.idle\) \{ swallowUntil\.current = Date\.now\(\) \+ CLICK_AFTER_DRAG_MS; return; \}/, 'and not the press it began as');
+  assert.match(src, /if \(barDrag\.current\?\.height != null\) \{\s*if \(state === 'open' && drawn !== 'open'\) setDrawn\('open'\);\s*return;\s*\}/, 'a drag has the sheet: the tray\'s own motion stands aside');
+  assert.match(src, /if \(cancelled \? drag\.opens : dragRelease\(drag\.height\) === 'shut'\) \{/, 'a drag that opened it and is taken away puts it back shut');
   const css = read('public/css/app.css');
   const block = css.slice(css.indexOf('/* ── THE TRAY (11 Dec 2026)'), css.indexOf('/* ── THE CHAT\'S SIDE: SMALL CARDS ON WHITE'));
-  assert.match(block, /\.ai-tray\[data-ai-tray="open"\] \.ai-tray-toggle \{ touch-action: none; \}/, 'a finger on the open bar pans nothing');
+  assert.match(block, /\.ai-tray-toggle \{ -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; \}/, 'a finger on the bar pans nothing, open or shut');
   assert.match(block, /\.ai-tray\[data-ai-tray="open"\] \.ai-tray-toggle::before \{\s*content: ''; position: absolute; top: 5px; inset-inline: 0; width: 36px; height: 4px; margin-inline: auto;/, 'a grip on its top edge, open only');
   assert.equal((block.match(/\.ai-tray-toggle::before/g) || []).length, 1, 'not drawn shut: the open bar\'s is the only one');
   assert.match(block, /\.ai-tray\[data-ai-tray-drag\] \.ai-tray-toggle:active \{ transform: none; \}/, 'a dragged bar does not shrink as if pressed');

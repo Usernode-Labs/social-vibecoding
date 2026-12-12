@@ -40333,7 +40333,8 @@ html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][d
    the viewport arithmetic is only its first frame's guess. Its bar is a
    handle too: dragged, the sheet follows the pointer up to the room under
    the head, and the height let go at is kept for the next time it opens
-   (list-tray.tsx DRAG THE BAR); while it is dragged nothing moves it but
+   (list-tray.tsx DRAG THE BAR); dragged up from shut, it opens under the
+   pointer in the same gesture; while it is dragged nothing moves it but
    the pointer (`data-ai-tray-drag`). */
 @media (min-width: 768px) {
   html:root body > #ai-screen:not(.hidden):has(> .dev-ws[data-ws-tab="all"][data-ws-view="list"] .ai-tray) { display: flex; flex-direction: column; }
@@ -40493,15 +40494,16 @@ html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][d
 .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray="open"] .ai-tray-toggle:hover { background: var(--ws-panel-hover); }
 .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray="open"] .ai-tray-toggle:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
 .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray="open"] .ai-tray-chev { transform: rotate(180deg); }
-/* DRAG THE BAR (12 Dec 2026, list-tray.tsx). Open, the bar is a handle too:
-   a short rounded grip, muted, on the middle of its top edge, as a sheet's
-   handle is drawn; not drawn shut, where a press is all it takes. A finger
-   on the open bar pans nothing (`touch-action: none`), so the drag is the
-   bar's from the first move, and its words are never selected by one.
-   While it is dragged the sheet follows the pointer alone: nothing under
-   it is selected, and the pointer says what it is doing. */
-.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray-toggle { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray="open"] .ai-tray-toggle { touch-action: none; }
+/* DRAG THE BAR (12 Dec 2026, list-tray.tsx). The bar is a handle too:
+   open, a drag makes the tray taller or shorter; shut or half open, a drag
+   up opens it under the finger. Open, a short rounded grip, muted, on the
+   middle of its top edge, as a sheet's handle is drawn; not drawn shut,
+   where a press opens it. A finger on the bar pans nothing
+   (`touch-action: none`, open or shut), so the drag is the bar's from the
+   first move, and its words are never selected by one. While it is dragged
+   the sheet follows the pointer alone: nothing under it is selected, and
+   the pointer says what it is doing. */
+.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray-toggle { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
 .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray="open"] .ai-tray-toggle::before {
   content: ''; position: absolute; top: 5px; inset-inline: 0; width: 36px; height: 4px; margin-inline: auto;
   border-radius: 2px; background: var(--one-ink-2); opacity: 0.4;

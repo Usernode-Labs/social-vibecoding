@@ -90,6 +90,14 @@
 //      mouse and with a finger: a drag resizes it the same way, and a
 //      finger dragging the open bar down does not pull the page under it,
 //      whose pull is still armed at that width.
+//      And from the shut bar (12 Dec 2026, the owner's second ask): a drag
+//      down does nothing, not even the press it began as; a drag up opens
+//      the tray under the finger in the same gesture, its sections drawn
+//      from the first frame the sheet is taller than the bar (no frame of
+//      an empty sheet), `aria-expanded` true, and lets go like the open
+//      bar's drag, its height kept; a press still opens it at the height
+//      kept. By a finger on a phone, and by a finger and a mouse on the
+//      opened Duo.
 //
 // Skipped (with the reason) where Chromium cannot launch or the shell has
 // not been built (npm run ensure:shell; npm test builds it).
@@ -235,6 +243,10 @@ const READ = ({ list, panel }) => {
     kept: (() => { try { return Number(localStorage.getItem('workshopTrayShare')) || null; } catch { return null; } })(),
     pull: (document.getElementById('dev-forum-scroll') && document.getElementById('dev-forum-scroll').style.getPropertyValue('--dev-ptr-pull')) || '',
     dragging: tray.dataset.aiTrayDrag != null,
+    expanded: tray.querySelector('[data-ai-tray-toggle]').getAttribute('aria-expanded'),
+    drawn: !tray.querySelector('[data-ai-tray-body]').hidden,
+    // Frames in which the sheet was taller than the bar with nothing drawn in it (an empty sheet), counted by `watchEmpty`.
+    empty: window.__trayEmptyFrames || 0,
     hit: (() => {
       const b = tray.querySelector('[data-ai-tray-toggle]').getBoundingClientRect();
       const at = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
@@ -399,6 +411,60 @@ async function resize(page, cdp, read, route, at, mouse = false, open = false) {
   assert.equal(shut.state, 'shut', `${at}: let go under the bar and a little, it shuts`);
   assert.ok(Math.abs(shut.kept - 1) <= 0.01, `${at}: and the height kept is as it was (${shut.kept})`);
   near(height(shut), 48, `${at}: down to the one bar`);
+
+  // From the shut bar: a drag down does nothing; a drag up opens it under the pointer.
+  await page.evaluate((list) => {
+    const tray = document.querySelector(`${list} .ai-tray`);
+    const sheet = tray.querySelector('.ai-tray-sheet');
+    const body = tray.querySelector('[data-ai-tray-body]');
+    window.__trayEmptyFrames = 0;
+    new ResizeObserver(() => {
+      if (sheet.getBoundingClientRect().height > 50 && body.hidden && !tray.querySelector('[data-ai-tray-peek]')) window.__trayEmptyFrames += 1;
+    }).observe(sheet);
+  }, route.list);
+  const [bx, by] = centre(shut);
+  const down = await finger(page, cdp, bx, by, 80, read);
+  await page.waitForTimeout(600);
+  for (const [when, seen] of [['during it', down], ['after it', await read()]]) {
+    assert.equal(seen.state, 'shut', `${at}: a finger drawn down the shut bar does nothing ${when}`);
+    near(height(seen), 48, `${at}: the shut bar stays one bar ${when}`);
+    assert.equal(seen.pull, '', `${at}: and the page is not pulled ${when}`);
+    near(seen.head.top, o.head.top, `${at}: the head holds ${when}`);
+  }
+  const kept = (await read()).kept;
+  for (const way of mouse ? ['finger', 'mouse'] : ['finger']) {
+    const what = `${at}: a ${way} drawn up from the shut bar`;
+    const from = await read();
+    assert.equal(from.state, 'shut', `${what}: starts shut`);
+    const [ux, uy] = centre(from);
+    const up = way === 'mouse' ? await mouseDrag(ux, uy, -150) : await finger(page, cdp, ux, uy, -150, read);
+    assert.equal(up.state, 'open', `${what}: opens it in the same gesture`);
+    assert.equal(up.expanded, 'true', `${what}: and says so`);
+    assert.ok(up.drawn, `${what}: its sections are drawn`);
+    assert.ok(up.dragging, `${what}: and it is still being dragged`);
+    near(height(up), 48 + 150, `${what}: the sheet's top follows the pointer from the bar`);
+    near(up.sheet.bottom, o.sheet.bottom, `${what}: its foot stays the panel's`);
+    near(up.head.top, o.head.top, `${what}: the head holds`);
+    assert.equal(up.pull, '', `${what}: the page is not pulled`);
+    await page.waitForTimeout(600);
+    const after = await read();
+    assert.equal(after.state, 'open', `${what}: let go, it stays open`);
+    near(after.room, 198, `${what}: at the height let go at`);
+    assert.ok(Math.abs(after.kept - 198 / room) <= 0.01 && after.kept !== kept, `${what}: kept (${after.kept})`);
+    assert.equal(after.empty, 0, `${what}: no frame showed an empty sheet`);
+    // Back to shut for the next, by a press.
+    const [cx, cy] = centre(after);
+    if (way === 'mouse') await page.mouse.click(cx, cy);
+    else await page.touchscreen.tap(cx, cy);
+    await page.waitForTimeout(700);
+    assert.equal((await read()).state, 'shut', `${what}: a press shuts it again`);
+  }
+  // A press on the shut bar still opens it, at the height kept.
+  await page.click(bar);
+  await page.waitForTimeout(700);
+  const pressed = await read();
+  assert.equal(pressed.state, 'open', `${at}: a press on the shut bar opens it`);
+  near(pressed.room, 198, `${at}: at the height kept`);
 }
 
 test('the Workshop\'s list: the tray runs to the panel\'s foot, and under 768px only the rows scroll', { timeout: 240_000 }, async (t) => {
@@ -469,14 +535,16 @@ test('the Workshop\'s list: the tray runs to the panel\'s foot, and under 768px 
 
         if (shape.short) {
           // D.1, the owner's case: rows with nothing to scroll. A finger drawn
-          // down and up on the head, the shut bar and the rows moves nothing:
+          // down and up on the head and the rows, and down the shut bar (up
+          // it opens the tray, D.3), moves nothing:
           // not the document, not the head, not the bar, and the page's pull
           // does not start, during the drag or after it.
           assert.ok(rest.rows.height <= rest.rows.client + 1, `${at}: the rows have nothing to scroll (${rest.rows.height} in ${rest.rows.client})`);
           const mid = (box) => [(box.left + box.right) / 2, (box.top + box.bottom) / 2];
           const places = [['the head', mid(rest.head)], ['the shut bar', mid(rest.bar)], ['the rows', [(rest.rows.box.left + rest.rows.box.right) / 2, rest.rows.box.top + 30]]];
           for (const [where, [x, y]] of places) {
-            for (const dy of [90, -90]) {
+            // Up from the shut bar opens the tray now (D.3); down from it does nothing.
+            for (const dy of where === 'the shut bar' ? [90] : [90, -90]) {
               const what = `${at}: a finger drawn ${dy > 0 ? 'down' : 'up'} ${where}`;
               const during = await finger(page, cdp, x, y, dy, read);
               await page.waitForTimeout(500);
