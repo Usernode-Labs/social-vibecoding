@@ -263,7 +263,9 @@ test('the island is wrapped and placed beside the app view; its seams mount at t
   assert.match(MOUNT, /document\.documentElement\.toggleAttribute\('data-side-panel', on\);/,
     '<html> is not React-owned: the layout\'s attribute is written directly, from the store');
   const SRC = read('frontend/src/features/side-panel/side-panel.tsx');
-  assert.match(SRC, /useHiddenClass\(rootRef, !\(s\.open && !!s\.frameSrc\)\)/);
+  // 12 Dec 2026 (stage 4a of one thread host): a page the column draws
+  // itself is on screen as a framed one is.
+  assert.match(SRC, /const shown = s\.open && \(!!s\.frameSrc \|\| !!s\.native\);\s+useHiddenClass\(rootRef, !shown\);/);
   assert.doesNotMatch(SRC, /backRef|side-panel-back/, 'no Back of its own: the bot page\'s column has a ×');
   assert.match(SRC, /key=\{s\.frameKey\}/, 'one element per frame, keyed by its generation alone');
   assert.doesNotMatch(SRC, /gray-|indigo-/);

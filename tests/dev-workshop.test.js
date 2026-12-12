@@ -1698,11 +1698,11 @@ test('#4457: a row opens its page beside the list on a wide window, and that pag
   assert.match(PANEL, /<div key=\{`\$\{item\.kind\}:\$\{item\.id\}`\} id="dev-topic-thread" className=\{pageClassName\} \/>/);
   // #4629: the open waits for a microtask — a flushSync inside the effect
   // body is dropped, and mountThread then wired nothing to the composer.
-  assert.match(PANEL, /let live = true;\s*queueMicrotask\(\(\) => \{ if \(live\) void callAppView\('openTopicInPanel', item\.kind, item\.id\); \}\);\s*return \(\) => \{ live = false; callAppView\('closeTopicPanel', item\.kind, item\.id\); \};/);
+  assert.match(PANEL, /let live = true;\s*queueMicrotask\(\(\) => \{ if \(live\) void callAppView\('openTopicInPanel', item\.kind, item\.id, project \|\| null\); \}\);\s*return \(\) => \{ live = false; callAppView\('closeTopicPanel', item\.kind, item\.id\); \};/);
   // 11 Dec 2026: an item's own address opens here, so there is no page of
   // its own for "Open as a page" to give the whole tab.
   assert.doesNotMatch(PANEL, /callAppView\('openTopic'|data-ws-side-full|openAsPage/, 'no Open as a page');
-  const open = APP_VIEW_SRC.slice(APP_VIEW_SRC.indexOf('async openTopicInPanel(kind, id) {'), APP_VIEW_SRC.indexOf('closeTopicPanel(kind, id) {'));
+  const open = APP_VIEW_SRC.slice(APP_VIEW_SRC.indexOf('async openTopicInPanel(kind, id, project) {'), APP_VIEW_SRC.indexOf('closeTopicPanel(kind, id) {'));
   assert.match(open, /AppView\._devTopic = \{ kind, id \};/);
   // #4640: a request's or governance discussion mounts on the ref alone,
   // before the item fetch (as the full page's _renderTopicSubView mounts

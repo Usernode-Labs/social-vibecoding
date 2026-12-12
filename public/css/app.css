@@ -29742,6 +29742,13 @@ html.un-kb body:has(#ai-screen:not(.hidden)) .side-panel { bottom: var(--un-kb-i
 .side-panel-frame-ready {
   opacity: 1;
 }
+/* Stage 4a of one thread host: a request's, a change's or a decision's page
+   the column draws itself (features/side-panel/column-thread.tsx), in the
+   shared host's Workshop-panel classes, filling the body as the frame does. */
+.side-panel-body > .side-panel-thread {
+  position: absolute;
+  inset: 0;
+}
 .side-panel-loading {
   position: absolute;
   inset: 0;
@@ -31251,7 +31258,9 @@ html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev
    2026: All workshop threads' own hidden list, #6973, went with its shell.) */
 .dev-thread-show-list { display: none; }
 .dev-thread-exit svg { width: 18px; height: 18px; }
-:is(.dev-ws-side, html.in-side-panel.side-panel-beside-ai) .dev-thread-exits,
+/* 12 Dec 2026 (stage 4a of one thread host): and in the column beside All
+   workshop threads when it draws the page itself (.side-panel-thread). */
+:is(.dev-ws-side, html.in-side-panel.side-panel-beside-ai, #platform-side-panel .side-panel-thread) .dev-thread-exits,
 :is(#ai-screen, #dev-ws-chat) .dev-private-thread .dev-thread-exits { display: inline-flex; }
 /* 10 Dec 2026: OVER THE WORKSHOP A PRIVATE THREAD'S HEAD HAS NO ✕. Where the
    Workshop's chat is drawn over the Workshop (a phone, a window under

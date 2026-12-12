@@ -398,7 +398,11 @@ test('opened in AppView\'s own project, the thread reads and updates exactly as 
 
 test('a thread records the project it opens in, and the head\'s card asks the thread whether its viewer may only read', () => {
   const open = method(APP_VIEW, 'openTopicInPanel');
-  assert.match(open, /if \(!kind \|\| !id\) return;\s*\/\/ Stage 2 of one thread host: the thread keeps the project it opened in\.\s*AppView\._recordTopicProject\(\);/);
+  assert.match(open, /if \(!kind \|\| !id\) return;[\s\S]*?\/\/ Stage 2 of one thread host: the thread keeps the project it opened in\.\s*const hosted = AppView\._hostProject;\s*if \(hosted\) AppView\._recordTopicProject\(hosted\.slug, hosted\.data \|\| null, !!hosted\.readOnly\);\s*else AppView\._recordTopicProject\(\);/);
+  // Stage 4a: a host's own open names the project (null: AppView's), and an
+  // open on the way to the page keeps it; the close lets it go.
+  assert.match(open, /if \(project !== undefined\) AppView\._hostProject = project && project\.slug \? project : null;/);
+  assert.match(method(APP_VIEW, 'closeTopicPanel'), /AppView\._hostProject = null;/);
   assert.match(method(APP_VIEW, '_renderTopicSubView'), /AppView\._recordTopicProject\(\);/);
   assert.match(method(APP_VIEW, 'closeTopicPanel'), /AppView\._devTopic = null; AppView\._paintedTopic = null; AppView\._topicProject = null;/);
   assert.match(method(APP_VIEW, '_topicViewFor'), /AppView\._issueCardModel\(item, \{ noNav: true, readOnly: AppView\._topicApp\(\)\.readOnly \}\)/);

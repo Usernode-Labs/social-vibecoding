@@ -6537,7 +6537,10 @@ const AppView = {
     const data = AppView.appData || null;
     const current = typeof App !== 'undefined' && App ? App.currentApp || null : null;
     const loadedSlug = (data && data.slug) || null;
-    const own = AppView._devTopic ? AppView._topicProject : null;
+    // A host that named its thread's project (stage 4, `_hostProject`) is
+    // answered from the moment it opens: the item's read starts before
+    // `_devTopic` is set (#6604), and AppView may hold no project at all.
+    const own = (AppView._devTopic || AppView._hostProject) ? AppView._topicProject : null;
     if (own && own.slug && own.slug !== loadedSlug) {
       const record = own.data || null;
       return {
@@ -10915,10 +10918,20 @@ const AppView = {
   // two calls carry the row they started from (`_panelRowCarried`).
   _panelRow: null,
   _panelRowCarried: null,
-  async openTopicInPanel(kind, id) {
+  // Stage 4 of one thread host: the project a host named for its thread
+  // (thread-host.tsx ThreadProject), held while that thread is open, so the
+  // pages it opens on its way (a change's request, a close vote's request)
+  // keep it. Null: AppView's own project, as the Workshop's panel opens it.
+  _hostProject: null,
+  async openTopicInPanel(kind, id, project) {
     if (!kind || !id) return;
+    // A host's own open says which project (null for AppView's); an open from
+    // here on the way to the page (no argument) keeps what the host said.
+    if (project !== undefined) AppView._hostProject = project && project.slug ? project : null;
     // Stage 2 of one thread host: the thread keeps the project it opened in.
-    AppView._recordTopicProject();
+    const hosted = AppView._hostProject;
+    if (hosted) AppView._recordTopicProject(hosted.slug, hosted.data || null, !!hosted.readOnly);
+    else AppView._recordTopicProject();
     const row = AppView._panelRowCarried || { kind, id };
     AppView._panelRowCarried = null;
     AppView._panelRow = row;
@@ -11105,6 +11118,7 @@ const AppView = {
     AppView._devTopicPanelRow = null;
     if (typeof GroupChat !== 'undefined' && GroupChat.unmountThread) GroupChat.unmountThread();
     if (typeof App === 'undefined' || App.currentSubTab !== 'topic') { AppView._devTopic = null; AppView._paintedTopic = null; AppView._topicProject = null; }
+    AppView._hostProject = null;
   },
 
   // ── Full-screen general chat sub-view ───────────────────────────────
@@ -19188,7 +19202,9 @@ const AppView = {
   // renders one, and the page draws it as a spec card rather than a reply,
   // or leaves it out when the thread has the posting it mirrors.
   _requestThreadRows(number) {
-    const slug = AppView.appData && AppView.appData.slug;
+    // The thread's own project (one thread host), under the key
+    // `_takeIssueComments` stores them by.
+    const slug = AppView._topicApp().loadedSlug;
     if (!slug) return null;
     const entry = AppView._ghComments.get(AppView._ghCommentsKey(slug, Number(number)));
     if (!entry) return null;

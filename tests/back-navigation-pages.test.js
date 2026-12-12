@@ -797,14 +797,14 @@ test('7 Dec 2026: the stamp names the row the panel was opened on, and the Works
 
   // The row is the one the panel was opened with, carried through the two
   // pages that draw another item's page in its place.
-  const open = APP_VIEW.slice(APP_VIEW.indexOf('  async openTopicInPanel(kind, id) {'), APP_VIEW.indexOf('  closeTopicPanel(kind, id) {'));
+  const open = APP_VIEW.slice(APP_VIEW.indexOf('  async openTopicInPanel(kind, id, project) {'), APP_VIEW.indexOf('  closeTopicPanel(kind, id) {'));
   assert.match(open, /const row = AppView\._panelRowCarried \|\| \{ kind, id \};\s*AppView\._panelRowCarried = null;\s*AppView\._panelRow = row;/);
   assert.match(open, /if \(home\) AppView\._panelRowCarried = row;\s*if \(home\) return AppView\._openChangeOnRequest\(home, id, \{ panel: true \}\);/);
   assert.match(open, /AppView\._panelRowCarried = row;\s*return AppView\.openTopicInPanel\('issue', home\);/);
 });
 
 test('#6110: the panel\'s address is where the side panel opens and closes, and a page opened from it steps on top of the Workshop', () => {
-  const open = APP_VIEW.slice(APP_VIEW.indexOf('  async openTopicInPanel(kind, id) {'), APP_VIEW.indexOf('  closeTopicPanel(kind, id) {'));
+  const open = APP_VIEW.slice(APP_VIEW.indexOf('  async openTopicInPanel(kind, id, project) {'), APP_VIEW.indexOf('  closeTopicPanel(kind, id) {'));
   assert.match(open, /AppView\._devTopicInPanel = true;\s*AppView\._followPanelAddress\(kind, id\);/, 'once the panel holds the item');
   assert.match(APP_VIEW, /closeTopicPanel\(kind, id\) \{\s*AppView\._restorePanelAddress\(\);/, 'the page\'s address comes back whatever else the close does');
   const full = APP_VIEW.slice(APP_VIEW.indexOf('  openTopic(kind, id, options) {'), APP_VIEW.indexOf('  _devTopicInPanel: false,'));

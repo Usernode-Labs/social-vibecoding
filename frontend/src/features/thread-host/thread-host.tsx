@@ -54,6 +54,21 @@ export interface ThreadRef {
   id: number;
 }
 
+/**
+ * The project the item belongs to, when the view knows it and AppView may
+ * hold another (stage 4: All workshop threads' column): its slug, its record
+ * as `GET /api/apps/<slug>?manifest=summary` answers it, and whether the
+ * viewer may only read there. AppView records it for the thread
+ * (`_recordTopicProject`), which stage 2 keyed the thread's reads and live
+ * updates by. Absent, the thread is AppView's own project's, as the Workshop's
+ * panel always opens it.
+ */
+export interface ThreadProject {
+  slug: string;
+  data: Record<string, unknown> | null;
+  readOnly: boolean;
+}
+
 export interface ThreadHostProps {
   item: ThreadRef;
   /** Which view's layout rule the detail column follows. */
@@ -64,9 +79,11 @@ export interface ThreadHostProps {
   pageClassName: string;
   /** The view lets the thread go: ×, Escape, or another view taking the host. */
   onClose: () => void;
+  /** The item's own project, when AppView may hold another (`ThreadProject`). */
+  project?: ThreadProject | null;
 }
 
-export function ThreadHost({ item, surface, className, pageClassName, onClose }: ThreadHostProps): ReactNode {
+export function ThreadHost({ item, surface, className, pageClassName, onClose, project }: ThreadHostProps): ReactNode {
   const t = useMessages('project');
   // Mount the page once the host is in the document, and take it down with
   // the host (or before the next item's).
@@ -78,9 +95,14 @@ export function ThreadHost({ item, surface, className, pageClassName, onClose }:
   // read its container before the shell was in the DOM, and the panel's
   // Reply box was never wired (#4629). From the microtask the flushSync
   // runs and the page, its box included, is drawn at once.
+  //
+  // The project goes with the open, every time (null: AppView's own), so a
+  // thread never keeps the project the previous host's thread was opened in.
+  // A view whose project can change for the same item (another project's #7)
+  // keys the host by it, so this effect runs again.
   useEffect(() => {
     let live = true;
-    queueMicrotask(() => { if (live) void callAppView('openTopicInPanel', item.kind, item.id); });
+    queueMicrotask(() => { if (live) void callAppView('openTopicInPanel', item.kind, item.id, project || null); });
     return () => { live = false; callAppView('closeTopicPanel', item.kind, item.id); };
   }, [item.kind, item.id]);
   // A plan open in this host's reader closes with the host (or before the

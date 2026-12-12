@@ -615,7 +615,8 @@ test('D2: a change built for a request lands on the request\'s page, at it; one 
   assert.ok(sub.indexOf('_draftHomeOf') > -1 && sub.indexOf('_draftHomeOf') < sub.indexOf('_requestHomeOf'),
     'the draft home is read first');
   assert.match(view, /history\.replaceState\(null, '', `#workshop\/thread\/\$\{root\}`\)/);
-  const panel = view.slice(view.indexOf('  async openTopicInPanel(kind, id) {'), view.indexOf('  async openTopicInPanel(kind, id) {') + 1400);
+  // 12 Dec 2026: the window grew with the host's project (stage 4a of one thread host).
+  const panel = view.slice(view.indexOf('  async openTopicInPanel(kind, id, project) {'), view.indexOf('  async openTopicInPanel(kind, id, project) {') + 2200);
   // 24 Nov 2026: an unproposed live draft's address opens its thread instead.
   assert.match(panel, /const draftHome = await AppView\._draftHomeOf\(id\);/);
   assert.match(panel, /if \(draftHome\) \{[\s\S]{0,120}?AppView\._openDraftThread\(draftHome\);/);

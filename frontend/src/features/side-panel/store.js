@@ -50,6 +50,11 @@ import { createStore } from '../../lib/plain-store.js';
  *   pill and the key of its own ⋯ rows, with the route it published them on.
  *   Null for a page that has neither, and wherever a new page or a new frame
  *   starts, so one page's pill never shows on the next.
+ * @property {{ slug: string, kind: 'issue'|'proposal'|'gov', id: number|null, pr: number|null }|null} native
+ *   Stage 4a of one thread host (./native-thread.ts): the request, change
+ *   or decision the column draws itself, in this document, instead of in a
+ *   frame; null whenever it frames its page (always, without the flag).
+ *   There is no frame while it is set.
  */
 
 /** @type {SidePanelState} */
@@ -65,6 +70,7 @@ export const INITIAL = {
   place: null,
   label: null,
   head: null,
+  native: null,
 };
 
 export const sidePanelStore = createStore(INITIAL);
