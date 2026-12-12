@@ -1097,9 +1097,9 @@
       "expectSelector": "#home-challenges-section [data-wip-challenges]:not(:has(h3)):not(:has(.wip-poster[data-state=done])) > .wip-posters > .wip-poster"
     },
     {
-      "name": "#4455: a change’s page is a Messages thread: the Workshop chip and one header pill (18 Nov 2026: the project's tile first, \"Change #N\", the project and its category, the ⋯ disc, then the panel-only open-as-page and close discs; the header draws no arrow), the change as the root post (who, when, the title, its summary as a quote), the Votes card above the Testing card in the layer its steps open, no vote panel of its own under the summary, and the status card over the reply box as the one place to vote (10 Dec 2026); the steps are in Details",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/proposals/9000043",
-      "expectSelector": "body:has(#back-btn.hidden) .dev-change:has(#gc-thread-status > .dev-status-card .dev-status-title):has(#gc-thread-back .dev-topic-back):has(#gc-thread-bar .dev-thread-bar-tile + * .messages-thread-sub):has(#gc-thread-bar [data-card-menu] + [data-thread-exits] [data-thread-exit=\"close\"]) [data-change-root=\"9000043\"][data-thread-card=\"change\"]:has(.dev-thread-kicker[data-thread-kicker=\"change\"]):not(:has(.dev-thread-foot)) [data-step-layer=\"gates\"] [data-change-gate=\"votes\"] + [data-change-gate=\"testing\"]",
+      "name": "#4455: a change’s page is a Messages thread, in its project’s Workshop panel: no “‹ Workshop” chip (the panel’s × is the way back) and one header pill (the project’s tile first, \"Change #N\", the project and its category, the ⋯ disc, then close; the header draws no arrow), the change as the root post (who, when, the title, its summary as a quote), the Votes card above the Testing card in the layer its steps open, no vote panel of its own under the summary, and the status card over the reply box as the one place to vote (10 Dec 2026) (one thread host, stage 5: at the item’s address, in its project’s Workshop)",
+      "path": "/?demo=1#app/usernode-2d5619/dev/proposals/9000043",
+      "expectSelector": ".dev-ws-side .dev-change:has(#gc-thread-status > .dev-status-card .dev-status-title):not(:has(#gc-thread-back .dev-topic-back)):has(#gc-thread-bar .dev-thread-bar-tile + * .messages-thread-sub):has(#gc-thread-bar [data-card-menu] + [data-thread-exits] [data-thread-exit=\"close\"]) [data-change-root=\"9000043\"][data-thread-card=\"change\"]:has(.dev-thread-kicker[data-thread-kicker=\"change\"]):not(:has(.dev-thread-foot)) [data-step-layer=\"gates\"] [data-change-gate=\"votes\"] + [data-change-gate=\"testing\"]",
       "expectText": "Change #900143"
     },
     {
@@ -1109,10 +1109,10 @@
       "expectText": "Re-run checks"
     },
     {
-      "name": "#6593: an approved change held on GitHub's required checks says GitHub is building and scanning the release images, not that a try failed",
-      "path": "/?panel=1#app/usernode-2d5619/dev/changes/900099",
-      "expectSelector": "[data-change-gate=\"merge\"] .dev-change-gate-note",
-      "expectText": "building and scanning the release images"
+      "name": "#6593: an approved change held on GitHub's required checks says it is waiting on GitHub's checks, not that a try failed, and its Merging step carries the note on what GitHub is doing (one thread host, stage 5: at the item’s address, in its project’s Workshop)",
+      "path": "/#app/usernode-2d5619/dev/changes/900099",
+      "expectSelector": ".dev-change:has([data-change-gate=\"merge\"] .dev-change-gate-note) #gc-thread-status > .dev-status-card",
+      "expectText": "Waiting on GitHub's checks"
     },
     {
       "name": "#4455: one row under the summary: \"Built for\", then the request as a chip with its number bold and its title after it",
@@ -1223,8 +1223,8 @@
       "expectText": "Explore in a coding agent"
     },
     {
-      "name": "A proposal opened by DIRECT URL has a working ⋯ menu, with Details as a row of its own (#1324, B10b)",
-      "path": "/?demo=1&shot=card-menu&card=proposal:9000043&panel=1#app/usernode-2d5619/dev/proposals/9000043",
+      "name": "A proposal opened by DIRECT URL has a working ⋯ menu, with Details as a row of its own (#1324, B10b) (one thread host, stage 5: at the item’s address, in its project’s Workshop)",
+      "path": "/?demo=1&shot=card-menu&card=proposal:9000043#app/usernode-2d5619/dev/proposals/9000043",
       "expectSelector": ".dev-card-menu [data-menu-idx][title^=\"The pull request, its steps and checks\"]",
       "expectText": "Details"
     },
@@ -1235,8 +1235,8 @@
       "expectText": "Share to…"
     },
     {
-      "name": "A directly-opened proposal opens its assignee picker (#1324, #1330)",
-      "path": "/?demo=1&shot=card-menu&card=proposal:9000043&row=assignee&panel=1#app/usernode-2d5619/dev/proposals/9000043",
+      "name": "A directly-opened proposal opens its assignee picker (#1324, #1330) (one thread host, stage 5: at the item’s address, in its project’s Workshop)",
+      "path": "/?demo=1&shot=card-menu&card=proposal:9000043&row=assignee#app/usernode-2d5619/dev/proposals/9000043",
       "expectSelector": "#attr-popover #attr-assignee-input"
     },
     {
@@ -1547,9 +1547,9 @@
       "expectText": "View PR on GitHub"
     },
     {
-      "name": "A dev chat's old address, dev/sessions/<id>, opens that change's page (dev chats retired, 15 Nov 2026)",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/sessions/990002",
-      "expectSelector": "body:has(#messages-screen.hidden) #app-view:not(.hidden) #dev-topic-thread [data-change-root=\"990002\"] [data-change-title=\"990002\"]",
+      "name": "A dev chat's old address, dev/sessions/<id>, opens that change's page (dev chats retired, 15 Nov 2026) (one thread host, stage 5: at the item’s address, in its project’s Workshop)",
+      "path": "/?demo=1#app/usernode-2d5619/dev/sessions/990002",
+      "expectSelector": "body:has(#messages-screen.hidden):has(#app-view:not(.hidden)) #dev-topic-thread [data-change-root=\"990002\"] [data-change-title=\"990002\"]",
       "expectText": "[Mock] Paused shared session with a preview"
     },
     {
@@ -2046,15 +2046,15 @@
       "expectText": "Workshop"
     },
     {
-      "name": "Foreign proposal: Explore in a coding agent is a row of the sheet’s ⋯ (#827, #4455); the Votes step names who voted, with How voting works as the ? at the line’s end",
-      "path": "/?demo=1&shot=card-menu&card=proposal:9000001&panel=1#app/usernode-2d5619/dev/proposals/9000001",
+      "name": "Foreign proposal: Explore in a coding agent is a row of the sheet’s ⋯ (#827, #4455); the Votes step names who voted, with How voting works as the ? at the line’s end (one thread host, stage 5: at the item’s address, in its project’s Workshop)",
+      "path": "/?demo=1&shot=card-menu&card=proposal:9000001#app/usernode-2d5619/dev/proposals/9000001",
       "expectSelector": "body:has([data-note=\"votes\"] .dev-ledger-review-line > .dev-ledger-roster + .dev-ledger-help > .voting-help-btn) .dev-card-menu [data-menu-idx]",
       "expectText": "Explore in a coding agent"
     },
     {
-      "name": "At-least-approvals proposal: the Votes card counts the yes it still needs, and says the advisory ones count for nothing (#646, #4455)",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/proposals/9000023",
-      "expectText": "Needs 1 more yes",
+      "name": "At-least-approvals proposal: its Votes step counts the yes it still needs, and its status says the advisory one counts for nothing (#646, #4455) (one thread host, stage 5: at the item’s address, in its project’s Workshop)",
+      "path": "/?demo=1#app/usernode-2d5619/dev/proposals/9000023",
+      "expectText": "is from someone who isn’t an approver, so it doesn’t count",
       "expectSelector": "[data-change-gate=\"votes\"][data-tone=\"ask\"] .dev-change-gate-figure"
     },
     {
@@ -2512,10 +2512,10 @@
       "expectText": "Checks starting"
     },
     {
-      "name": "#4452: the Testing card says where a building run is, and how long testing usually takes here",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/proposals/9000022",
-      "expectText": "Building the preview, step 1 of 5",
-      "expectSelector": "[data-change-gate=\"testing\"] .dev-change-gate-note"
+      "name": "#4452: a building run's status says how long testing usually takes here, and its Testing step carries the note on where the run is (one thread host, stage 5: at the item’s address, in its project’s Workshop)",
+      "path": "/?demo=1#app/usernode-2d5619/dev/proposals/9000022",
+      "expectText": "about 12 min left",
+      "expectSelector": ".dev-change:has([data-change-gate=\"testing\"] .dev-change-gate-note) #gc-thread-status > .dev-status-card"
     },
     {
       "name": "#4452: a testing run is one bar, the build and the checks split by how long each usually takes, with the time left",
@@ -2530,8 +2530,8 @@
       "expectText": "prepare checks (waiting for an earlier run)"
     },
     {
-      "name": "Checks card says a built preview's run is waiting for a checks slot, and where it is in line",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/proposals/9000054",
+      "name": "Checks card says a built preview's run is waiting for a checks slot, and where it is in line, in its Details (one thread host, stage 5: at the item’s address, in its project’s Workshop)",
+      "path": "/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000054",
       "expectText": "Waiting for a checks slot (2 ahead)"
     },
     {
@@ -3948,14 +3948,15 @@
       "expectText": "@example.invalid"
     },
     {
-      "name": "#2916: back from a request is the chip above its sheet, named for where its press goes: on a cold load its link, which opens the Workshop (audit N03 follow-up), and the header draws no arrow beside it (#4453)",
-      "path": "/?demo=1&view=workshop&panel=1#app/usernode-2d5619/dev/issues/900014",
-      "expectSelector": "body:has(#platform-header a#back-btn.hidden) #dev-topic-thread #gc-thread-back > a.dev-topic-back:first-child[aria-label=\"Back to Workshop\"][href=\"#app/usernode-2d5619/workshop\"]"
+      "name": "#2916, one thread host: a request opened at its address stands in its project’s Workshop panel beside the list, its row current there; its way back is the panel’s ×, and it draws no “‹ Workshop” chip (the chip went with the request’s page of its own)",
+      "path": "/?demo=1&view=workshop#app/usernode-2d5619/dev/issues/900014",
+      "expectSelector": "body:has(.dev-ws-side[data-ws-side] #dev-topic-thread:not(:has(.dev-topic-back)) #gc-thread-bar [data-thread-exits] > [data-thread-exit=\"close\"]:only-child) #dev-workshop #dev-board-list [data-ai-line=\"request\"][data-ai-lit][aria-current=\"true\"]",
+      "expectText": "Request #900014"
     },
     {
-      "name": "…and from a request opened on it, the same chip to the same screen (#2916)",
-      "path": "/?demo=1&view=kanban&panel=1#app/usernode-2d5619/dev/issues/900014",
-      "expectSelector": "body:has(#platform-header a#back-btn.hidden) #gc-thread-back:has(> a.dev-topic-back:first-child[href=\"#app/usernode-2d5619/workshop\"]) + .dev-request-sheet"
+      "name": "…and by the retired ?view=kanban link, on the stage pane, its row there current (#2916)",
+      "path": "/?demo=1&view=kanban#app/usernode-2d5619/dev/issues/900014",
+      "expectSelector": "body:has(.dev-ws-side[data-ws-side] #dev-topic-thread:not(:has(.dev-topic-back)) #gc-thread-bar [data-thread-exits] > [data-thread-exit=\"close\"]:only-child) #dev-workshop [data-ws-stage] #dev-kanban .dev-ws-wrow[data-on] > .dev-ws-wrow-main > a.dev-ws-wrow-link[aria-current=\"true\"][href*=\"/dev/issues/900014\"]"
     },
     {
       "name": "The bar's two edges: nothing to leave by on Home, and the bell left of the mark",
@@ -4234,8 +4235,8 @@
       "expectText": "Your in-progress session"
     },
     {
-      "name": "#2327: an author can also edit a proposal title in review; a full change page has its ⋯ and no build surface of its own (#4455)",
-      "path": "/?panel=1#app/usernode-2d5619/dev/proposals/900801",
+      "name": "#2327: an author can also edit a proposal title in review; a full change page has its ⋯ and no build surface of its own (#4455) (one thread host, stage 5: at the item’s address, in its project’s Workshop)",
+      "path": "/#app/usernode-2d5619/dev/proposals/900801",
       "expectSelector": "body:has(#gc-thread-bar [data-card-menu]) #dev-topic-thread:not(:has([data-change-build])) .dev-change-root button[aria-label=\"Edit title\"]",
       "expectText": "Staging demo: sort the leaderboard by score"
     },
@@ -4773,8 +4774,8 @@
       ]
     },
     {
-      "name": "The decision sits at the foot: Homeroom bot's overlap question is a row at the foot of the request's card with Choose, and its note in the replies points there",
-      "path": "/app/usernode-2d5619/dev/issues/9128?panel=1",
+      "name": "The decision sits at the foot: Homeroom bot's overlap question is a row at the foot of the request's card with Choose, and its note in the replies points there (one thread host, stage 5: at the item’s address, in its project’s Workshop)",
+      "path": "/app/usernode-2d5619/dev/issues/9128",
       "expectSelector": "body:has(#gc-thread-messages [data-gc-bot-offer-foot]) #gc-thread-head .dev-thread-foot .dev-thread-foot-extra [data-thread-foot-ask] > .dev-thread-foot-q + [data-thread-foot-ask-choose]",
       "expectText": "This looks like part of request #9126. Should it be built with it?",
       "id": "request-overlap-foot",
