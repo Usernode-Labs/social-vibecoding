@@ -4883,3 +4883,38 @@ test('the Workshop reports its List view to AppView and restores Board matching 
   assert.match(workshop, /const listView = tab === 'all' && group === 'stage' && boardPrefs\.view === 'list';/);
   assert.match(workshop, /useLayoutEffect\(\(\) => \{\s+callAppView\('_setKanbanListView', listView\);\s+return \(\) => callAppView\('_setKanbanListView', false\);\s+\}, \[listView\]\);/);
 });
+
+test('the ready tag on a Workshop board card opens that session preview independently of the title', () => {
+  const view = makeAppView();
+  seed(view);
+  const jsx = require('../frontend/node_modules/react/jsx-runtime');
+  let click;
+  function capture(type, props, key) {
+    if (type === 'button' && props.className?.includes('dev-ws-tag')) click = props.onClick;
+    return jsx.jsx(type, props, key);
+  }
+  const { WorkRow } = loadTsx('frontend/src/features/dev-board/workshop/work-row.tsx', {
+    stubs: { 'react/jsx-runtime': { ...jsx, jsx: capture } },
+  });
+  const session = { id: 51, session_title: 'Preview this draft', status: 'active', pr_number: 3,
+    linked_issues: [], staging_url: 'https://preview.example.test', created_at: at(1) };
+  const card = view._mySessionCardModel(session);
+  const brief = view._workshopBrief('my-session', session, card);
+  const html = renderToHtml(createElement(WorkRow, {
+    row: { t: 'card', key: card.key, card, brief }, slug: 'demo-app', variant: 'board',
+  }));
+  assert.match(html, /<button[^>]*class="[^"]*dev-ws-tag[^"]*" title="Preview ready">[^]*?Preview ready<\/span><\/button>/);
+  assert.match(html, /<a[^>]+class="dev-ws-wrow-link"/);
+  const open = test.mock.fn();
+  const stop = test.mock.fn();
+  const previous = global.window;
+  try {
+    global.window = { AppView: { swapToStagingForSession: open } };
+    click({ stopPropagation: stop });
+    assert.equal(stop.mock.callCount(), 1);
+    assert.deepEqual(open.mock.calls.map((call) => call.arguments), [[51, session.staging_url]]);
+  } finally {
+    if (previous === undefined) delete global.window;
+    else global.window = previous;
+  }
+});

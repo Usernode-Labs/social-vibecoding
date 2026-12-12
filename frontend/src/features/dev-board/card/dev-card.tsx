@@ -349,6 +349,10 @@ export function StatusPill({ s, inline }: { s: StatusPillState; inline?: boolean
   );
 }
 
+export function openCardPreview(spec: Extract<PreviewSpec, { state: 'live' }>): void {
+  call({ fn: 'swapToStagingForSession', args: [spec.sessionId, spec.url] });
+}
+
 /**
  * The Preview affordance in its three states (`cardPreviewHtml`'s markup).
  *
@@ -372,7 +376,7 @@ export function Preview({ spec }: { spec: PreviewSpec }): ReactNode {
         className={`gc-vote-btn gc-vote-btn-preview${spec.iconOnly ? ' gc-vote-btn-icon' : ''}`}
         aria-label={t('project:card.preview.open')}
         title={spec.title}
-        onClick={() => call({ fn: 'swapToStagingForSession', args: [spec.sessionId, spec.url] })}
+        onClick={() => openCardPreview(spec)}
       >
         {spec.iconOnly ? <EyeIcon aria-hidden="true" /> : <><EyeIcon aria-hidden="true" className="h-4 w-4 shrink-0" />{t('project:card.preview.label')}</>}
       </button>
