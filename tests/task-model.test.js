@@ -991,8 +991,10 @@ test('the shared cards, rendered: Waiting on someone folds at its first old, see
   const openTray = open.slice(open.indexOf('data-ai-tray='));
   assert.match(openTray, /^data-ai-tray="open"/);
   // 11 Dec 2026 (THE BAR IS THE OPEN TRAY'S HEAD): open, the bar is still the one button, named by its own words.
-  assert.match(openTray, new RegExp(`<button type="button" class="ai-tray-toggle" aria-expanded="true" aria-controls="[^"]+" title="${message('project:boardList.tray.hide')}" data-ai-tray-toggle=""><span class="ai-tray-parts">`));
-  assert.doesNotMatch(openTray, /aria-label="Hide/, 'no label over its words');
+  // 12 Dec 2026 (DRAG THE BAR): a handle too, which changes neither its name nor its role; the keys that resize it are said beside it.
+  assert.match(openTray, new RegExp(`<button type="button" class="ai-tray-toggle" aria-expanded="true" aria-controls="[^"]+" title="${message('project:boardList.tray.hide')}" aria-keyshortcuts="ArrowUp ArrowDown" data-ai-tray-toggle=""><span class="ai-tray-parts">`));
+  assert.doesNotMatch(openTray, /aria-label="Hide|role="(slider|separator)"/, 'no label over its words, and no role but a button\'s');
+  assert.doesNotMatch(tray.slice(0, tray.indexOf('</button>')), /aria-keyshortcuts/, 'shut, it is not a handle');
   assert.match(openTray, /data-ai-sheet="progress" data-board-card="open"[\s\S]*data-ai-sheet="done" data-board-card="open"/);
   // A first visit has seen nothing: nothing folds early.
   const first = renderComponent('frontend/src/features/dev-board/list/task-cards.tsx', 'TaskCards', props({ needs: true, others: true, progress: false, done: false }, ''));
@@ -1065,13 +1067,14 @@ test('the tray docks at the foot of what scrolls the list, clear of a phone\'s t
   assert.match(block, /html\[data-browser-scroller="dev-forum-scroll"\] \.dev-ws\[data-ws-view="list"\] #dev-board-list \.ai-tray \{\s*bottom: min\(var\(--platform-foot, 0px\), var\(--ws-card-gap-foot\)\);\s*\}/);
   assert.equal((block.match(/@media/g) || []).length, 4, 'only the card from 768px (its column, and its corner), a phone (where only the rows scroll) and reduced motion ask the window anything');
   assert.match(block, /@media \(min-width: 768px\) \{[\s\S]*border-end-start-radius: 8px;/, 'the card\'s corner under the tray');
-  // AT THE PANEL'S FOOT, DOWN TO THE FOOT (11 Dec 2026, the opened Duo): the
-  // card keeps nothing under the tray, whose sheet runs to its foot and
-  // keeps what is left of the home-indicator strip as its own padding.
+  // FLUSH AT THE FOOT, AT EVERY SIZE (12 Dec 2026, the owner's iPhone Duo):
+  // the card keeps nothing under the tray, and the shut sheet is the 48px
+  // bar alone, its bottom edge the panel's foot: nothing kept under it for
+  // the home-indicator strip at any width (it kept that strip, 11 Dec).
   const wide = block.slice(block.indexOf('@media (min-width: 768px) {'), block.indexOf('\n}\n', block.indexOf('@media (min-width: 768px) {')));
   assert.match(wide, /#ai-screen#ai-screen:has\(> \.dev-ws\[data-ws-tab="all"\]\[data-ws-view="list"\] \.ai-tray\),\s*html:root body #dev-forum-scroll#dev-forum-scroll:has\(> #dev-body > #dev-workshop > \.dev-ws\[data-ws-tab="all"\]\[data-ws-view="list"\] \.ai-tray\) \{\s*padding-bottom: 0 !important;\s*\}/);
-  assert.match(wide, /--ai-tray-under: max\(0px, calc\(var\(--platform-foot\) - var\(--ws-card-gap-foot\)\)\);/);
-  assert.match(block, /\.ai-tray-sheet \{[^}]*height: calc\(48px \+ var\(--ai-tray-under, 0px\)\); max-height: calc\(48px \+ var\(--ai-tray-under, 0px\)\);\s*padding-block-end: var\(--ai-tray-under, 0px\);/, 'the sheet runs on under its bar by the strip it stands over');
+  assert.match(block, /\.ai-tray-sheet \{[^}]*box-sizing: border-box; height: 48px; max-height: 48px;\s*border: 1px solid/, 'shut, the sheet is the bar alone');
+  assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, ''), /--ai-tray-under/, 'nothing is kept under the bar anywhere');
   // UNDER 768px ONLY THE ROWS SCROLL (11 Dec 2026): the panel held still, the
   // list's own box of rows the one scroller, the tray's slot in the flow at
   // the rows' end and its sheet placed on the list, outside that box.
@@ -1080,7 +1083,7 @@ test('the tray docks at the foot of what scrolls the list, clear of a phone\'s t
   assert.match(phone, /#dev-board-list > \.ai-lists \{\s*flex: 1 1 0%; min-height: 0;\s*margin-inline: -8px; padding: 6px 8px 0;\s*overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;/, 'the rows scroll, their overscroll contained');
   assert.match(phone, /#dev-board-list \{\s*position: relative; padding-block: 0;/, 'the list is what the sheet stands on');
   assert.match(phone, /#dev-board-list \.ai-tray \{\s*position: static; margin: auto 0 0;\s*\}/, 'the slot is in the rows\' flow, not sticky');
-  assert.match(phone, /html\[data-side-strip\]:not\(\.un-kb\):not\(\.platform-kb-open\) body #dev-body #dev-workshop#dev-workshop \.dev-ws\[data-ws-tab="all"\]\[data-ws-view="list"\] #dev-board-list \{\s*--ai-tray-under: var\(--platform-safe-bottom, 0px\);/, 'on the folded Duo the tray runs to the screen\'s foot');
+  assert.match(phone, /html\[data-side-strip\]:not\(\.un-kb\):not\(\.platform-kb-open\) body #dev-forum-scroll#dev-forum-scroll:not\(\.hidden\):has\(> #dev-body > #dev-workshop > \.dev-ws\[data-ws-tab="all"\]\[data-ws-view="list"\]\) \{\s*padding-bottom: 0 !important;\s*\}/, 'on the folded Duo the panel, and the bar, run to the screen\'s foot');
   assert.doesNotMatch(block, /data-browser-scroller="dev-forum-scroll"\][^{]*\{ margin-block-end: calc\(-16px - var\(--ws-gap/, 'a phone browser no longer pages the List (lib/browser-scroll.ts)');
   assert.doesNotMatch(block, /violet|--accent-tint|--lit-/, 'no accent on the tray');
   // 11 Dec 2026: at the panel's foot at every length of list. Every box from the
@@ -1091,7 +1094,7 @@ test('the tray docks at the foot of what scrolls the list, clear of a phone\'s t
   assert.match(block, /\.dev-ws-pane:has\(\.ai-tray\) > \.dev-ws-pane-body \{\s*flex: 1 0 auto;\s*\}/);
   assert.match(block, /\.dev-ws-pane-body > \.dev-ws-board:has\(\.ai-tray\) \{\s*display: flex; flex-direction: column; flex: 1 0 auto;\s*\}/);
   assert.match(block, /> \.ai-lists:has\(> \.ai-tray\) \{\s*display: flex; flex-direction: column; flex: 1 0 auto;\s*\}/, 'the list is a column of its own, not one a utility class makes');
-  assert.match(block, /\.ai-tray \{\s*position: sticky; bottom: 0; z-index: 25;\s*flex: none; box-sizing: border-box; height: calc\(60px \+ var\(--ai-tray-under, 0px\)\); padding-block-start: 12px;\s*margin: auto -8px -16px;\s*pointer-events: none;\s*\}/, 'pushed to the foot, with its own air over the bar, which a press passes through');
+  assert.match(block, /\.ai-tray \{\s*position: sticky; bottom: 0; z-index: 25;\s*flex: none; box-sizing: border-box; height: 60px; padding-block-start: 12px;\s*margin: auto -8px -16px;\s*pointer-events: none;\s*\}/, 'pushed to the foot, with its own air over the bar, which a press passes through');
   assert.doesNotMatch(block.replace(/\/\*[\s\S]*?\*\//g, ''), /(min-)?height: \d+%/, 'no percentage heights in this chain');
   assert.match(block, /max-height: var\(--ai-tray-room, calc\(/, 'open, as tall as the tray measured it may be');
 });
@@ -1193,7 +1196,7 @@ test('the tray moves both ways, on one curve, never on a load, never under reduc
   assert.match(src, /hidden=\{!open\}/, 'the sections stay drawn while the sheet goes down, and are hidden once it is');
   const css = read('public/css/app.css');
   const block = css.slice(css.indexOf('/* ── THE TRAY (11 Dec 2026)'), css.indexOf('/* ── THE CHAT\'S SIDE: SMALL CARDS ON WHITE'));
-  assert.match(block, /\.ai-tray\[data-ai-tray="half"\] \{ height: calc\(60px \+ var\(--ai-tray-peek, 52px\) \+ var\(--ai-tray-under, 0px\)\); \}/, 'half: the slot grows by its row, which covers nothing of the list');
+  assert.match(block, /\.ai-tray\[data-ai-tray="half"\] \{ height: calc\(60px \+ var\(--ai-tray-peek, 52px\)\); \}/, 'half: the slot grows by its row, which covers nothing of the list');
   assert.match(block, /\.ai-tray\[data-ai-tray="half"\] \.ai-tray-sheet \{ height: auto; max-height: none; \}/);
   assert.match(block, /\.ai-tray-body :is\(\.board-card-fold, \.board-card-fold-in\) \{ transition: none; \}/, 'the sheet is what moves; its sections do not unfold as well');
 });
@@ -1210,7 +1213,110 @@ test('an open tray is at most half the panel and never above the list\'s head (l
   assert.equal(m.trayCap(300, 55, 290), m.TRAY_BAR);
   assert.equal(m.trayCap(NaN, 0, 0), null);
   assert.equal(m.trayCap(10, 20, null), null);
+  // A kept share of the room (DRAG THE BAR): that share of the room under the head, held between the smallest open tray and the room.
+  const room = 888 - 251 - m.TRAY_AIR;
+  assert.equal(m.trayRoom(888, 55, 251), room);
+  assert.equal(m.trayCap(888, 55, 251, 1), room, 'all of it: up to just under the head');
+  assert.equal(m.trayCap(888, 55, 251, 0.5), Math.round(room / 2));
+  assert.equal(m.trayCap(888, 55, 251, 0.01), m.TRAY_OPEN_MIN, 'never so short that it would have shut');
+  assert.equal(m.trayCap(888, 55, 251, null), 416, 'nothing kept: about half the panel, as before');
+  assert.equal(m.trayCap(377, 55, 251, 0.9), Math.round((377 - 251 - m.TRAY_AIR) * 0.9), 'a share of a short room is short');
   const src = read('frontend/src/features/dev-board/list/list-tray.tsx');
   assert.match(src, /useIsomorphicLayoutEffect\(\(\) => \{\s*const tray = trayRef\.current;\s*if \(!open \|\| !tray\) return undefined;/, 'measured while open, before it is painted');
   assert.match(src, /tray\.style\.setProperty\('--ai-tray-room', `\$\{cap\}px`\)/);
+  assert.match(src, /cap: trayCap\(foot, top, headFoot, readTrayShare\(\)\)/, 'measured with the kept share, on open and on every resize');
+});
+
+// ── 12 Dec 2026: the open bar is a handle (list-tray.tsx DRAG THE BAR) ──
+
+test('the open tray\'s bar drags it taller or shorter, between the bar and the room under the head (list-tray.tsx DRAG THE BAR)', () => {
+  const m = loadTsx('frontend/src/features/dev-board/list/list-tray.tsx');
+  assert.equal(m.TRAY_PRESS_SLOP, 6);
+  assert.equal(m.TRAY_OPEN_MIN, m.TRAY_BAR + m.TRAY_SHUT_SLACK);
+  // Under the slop it is a press (it shuts the tray); past it, a drag.
+  assert.equal(m.pastPress(0, 0), false);
+  assert.equal(m.pastPress(3, 4), false);
+  assert.equal(m.pastPress(0, -6), true);
+  assert.equal(m.pastPress(5, 5), true);
+  // The sheet follows the pointer: up grows it, down shrinks it, between the bar and the room.
+  assert.equal(m.dragHeight(300, -100, 500), 400);
+  assert.equal(m.dragHeight(300, 100, 500), 200);
+  assert.equal(m.dragHeight(300, -400, 500), 500, 'no higher than the room under the head');
+  assert.equal(m.dragHeight(300, 400, 500), m.TRAY_BAR, 'no lower than the bar');
+  assert.equal(m.dragHeight(300, 0, 20), m.TRAY_BAR, 'a room shorter than the bar is the bar');
+  // Let go under the bar and the slack, it shuts; else it keeps that height.
+  assert.equal(m.dragRelease(m.TRAY_BAR), 'shut');
+  assert.equal(m.dragRelease(m.TRAY_OPEN_MIN - 1), 'shut');
+  assert.equal(m.dragRelease(m.TRAY_OPEN_MIN), 'keep');
+  assert.equal(m.dragRelease(400), 'keep');
+  // Kept as a share of the room, and a share back to a height, held between the smallest open tray and the room.
+  assert.equal(m.trayShareOf(250, 500), 0.5);
+  assert.equal(m.trayShareOf(900, 500), 1);
+  assert.equal(m.trayShareOf(250, 0), null);
+  assert.equal(m.shareHeight(0.5, 500), 250);
+  assert.equal(m.shareHeight(0.5, 1000), 500, 'a taller window keeps the share, not the height');
+  assert.equal(m.shareHeight(0.05, 500), m.TRAY_OPEN_MIN);
+  assert.equal(m.shareHeight(1, 60), 60, 'never taller than the room');
+  // Arrow Up and Arrow Down: TRAY_KEY_STEP a step, between the smallest open tray and the room.
+  assert.equal(m.stepHeight(200, 1, 500), 200 + m.TRAY_KEY_STEP);
+  assert.equal(m.stepHeight(200, -1, 500), 200 - m.TRAY_KEY_STEP);
+  assert.equal(m.stepHeight(480, 1, 500), 500);
+  assert.equal(m.stepHeight(90, -1, 500), m.TRAY_OPEN_MIN, 'a key never shuts it');
+  const src = read('frontend/src/features/dev-board/list/list-tray.tsx');
+  assert.match(src, /DRAG THE BAR \(12 Dec 2026/, 'written down where it is made');
+  assert.match(src, /e\.currentTarget\.setPointerCapture\(e\.pointerId\)/, 'the bar takes the pointer');
+  assert.match(src, /if \(lock && !lock\.claim\(drag\.seq, TRAY_GESTURE\)\)/, 'and the kit\'s gesture lock, so the page\'s pull and a row\'s swipe back off the finger');
+  assert.match(src, /if \(Date\.now\(\) < swallowUntil\.current\) \{ swallowUntil\.current = 0; return; \}/, 'a drag never presses as well');
+  assert.match(src, /if \(cancelled \? drag\.opens : dragRelease\(drag\.height\) === 'shut'\) \{[\s\S]*?carry\.current = drag\.height;\s*onToggle\(false\);/, 'let go low, it shuts as a press does, down from where it was let go');
+  assert.match(src, /if \(e\.key !== 'ArrowUp' && e\.key !== 'ArrowDown'\) return;/);
+  assert.match(src, /const handle = asked && open;/, 'resized only while it is open');
+  // A DRAG UP FROM THE SHUT BAR OPENS IT: opened and drawn open before the sheet grows, so no frame shows an empty sheet.
+  assert.match(src, /A DRAG UP FROM THE SHUT BAR OPENS IT \(12 Dec 2026/);
+  assert.match(src, /opens: !handle,/, 'shut or half open, a drag may open it');
+  assert.match(src, /if \(drag\.opens && dy >= 0\) \{ drag\.idle = true; return; \}/, 'down the shut bar: nothing');
+  assert.match(src, /if \(drag\.opens\) \{[\s\S]*?flushSync\(\(\) => \{\s*onToggle\(true\);\s*setDrawn\('open'\);\s*\}\);/, 'opened and drawn open in one synchronous render');
+  assert.match(src, /if \(drag\.idle\) \{ swallowUntil\.current = Date\.now\(\) \+ CLICK_AFTER_DRAG_MS; return; \}/, 'and not the press it began as');
+  assert.match(src, /if \(barDrag\.current\?\.height != null\) \{\s*if \(state === 'open' && drawn !== 'open'\) setDrawn\('open'\);\s*return;\s*\}/, 'a drag has the sheet: the tray\'s own motion stands aside');
+  assert.match(src, /if \(cancelled \? drag\.opens : dragRelease\(drag\.height\) === 'shut'\) \{/, 'a drag that opened it and is taken away puts it back shut');
+  const css = read('public/css/app.css');
+  const block = css.slice(css.indexOf('/* ── THE TRAY (11 Dec 2026)'), css.indexOf('/* ── THE CHAT\'S SIDE: SMALL CARDS ON WHITE'));
+  assert.match(block, /\.ai-tray-toggle \{ -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; \}/, 'a finger on the bar pans nothing, open or shut');
+  assert.match(block, /\.ai-tray\[data-ai-tray="open"\] \.ai-tray-toggle::before \{\s*content: ''; position: absolute; top: 5px; inset-inline: 0; width: 36px; height: 4px; margin-inline: auto;/, 'a grip on its top edge, open only');
+  assert.equal((block.match(/\.ai-tray-toggle::before/g) || []).length, 1, 'not drawn shut: the open bar\'s is the only one');
+  assert.match(block, /\.ai-tray\[data-ai-tray-drag\] \.ai-tray-toggle:active \{ transform: none; \}/, 'a dragged bar does not shrink as if pressed');
+});
+
+test('the open tray\'s height is kept in this browser as a share of its room (open-cards.ts keepTrayShare)', () => {
+  const m = loadTsx('frontend/src/features/dev-board/list/open-cards.ts');
+  assert.equal(m.storedTrayShare(null), null, 'nothing kept: the default');
+  assert.equal(m.storedTrayShare(''), null);
+  assert.equal(m.storedTrayShare('0.5'), 0.5);
+  assert.equal(m.storedTrayShare('1'), 1);
+  assert.equal(m.storedTrayShare('0'), null);
+  assert.equal(m.storedTrayShare('1.5'), null, 'more than the room is nothing readable');
+  assert.equal(m.storedTrayShare('tall'), null);
+  assert.equal(m.savedTrayShare(0.123456), '0.123');
+  assert.equal(m.savedTrayShare(2), '1');
+  assert.equal(m.storedTrayShare(m.savedTrayShare(0.4)), 0.4, 'a share read back is the share kept');
+  const src = read('frontend/src/features/dev-board/list/open-cards.ts');
+  assert.match(src, /const TRAY_KEY = 'workshopTrayShare';/);
+  assert.match(src, /HOW TALL THE OPEN TRAY IS, KEPT \(12 Dec 2026/);
+});
+
+test('?scrolldiag=1 is a developer\'s readout, off unless asked, and never in a first render (scroll-diag.tsx)', () => {
+  const m = loadTsx('frontend/src/features/dev-board/list/scroll-diag.tsx');
+  assert.equal(m.diagAsked('', ''), null, 'nothing asked');
+  assert.equal(m.diagAsked('?scrolldiag=1', '#workshop'), true);
+  assert.equal(m.diagAsked('', '#app/alpha/workshop?scrolldiag=1'), true, 'in the fragment\'s own query too');
+  assert.equal(m.diagAsked('?scrolldiag=0', ''), false, 'and switched off the same way');
+  assert.equal(m.diagAsked('?demo=1', '#workshop'), null);
+  assert.equal(m.diagAsked('?scrolldiag=yes', ''), null);
+  const html = renderComponent('frontend/src/features/dev-board/list/list-tray.tsx', 'ListTray', {
+    state: 'open', onToggle: () => {}, progress: { name: 'In progress', count: 1 }, done: { name: 'Done', count: 2 }, children: null,
+  });
+  assert.doesNotMatch(html, /data-scroll-diag/, 'the tray draws nothing of it in its first render');
+  const src = read('frontend/src/features/dev-board/list/scroll-diag.tsx');
+  assert.match(src, /useEffect\(\(\) => \{\s*if \(!diagOn\(\)\) return undefined;/, 'asked once, after it mounts; nothing runs while it is off');
+  assert.match(src, /createPortal\(<Readout \/>, document\.body\)/, 'drawn outside the list');
+  assert.match(src, /pointerEvents: 'none'/, 'and it takes no pointer');
 });

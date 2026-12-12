@@ -23885,6 +23885,39 @@ html[data-community-tint] body:has(#app-view:not(.hidden)) #platform-header {
 #dev-forum-scroll:not(.dev-ws-has-band) > * {
   transform: translateY(var(--dev-ptr-pull));
 }
+/* A PHONE'S LIST PULLS ITS ROWS ALONE (12 Dec 2026, the owner: "Why can't
+   there be pull to refresh also inside the thread list area? Just not for
+   the full column?"). Under 768px the List holds its page still and only
+   its rows scroll (THE TRAY, UNDER 768px ONLY THE ROWS SCROLL), so the pull
+   moves only them: platform-ui.js starts it only from a finger on the rows
+   (never the head or the tray), app-view.js hangs the spinner from the
+   list's pinned head, and here the pull reaches the rows and nothing else.
+   The page takes it as `--ws-rows-pull` and hands its children none of
+   `--dev-ptr-pull`, so the rule above moves nothing (unset, as at rest);
+   the rows, every child of their box but the tray's slot, slide by it. The
+   kit's spinner layer stands beneath the page by design, revealed by what
+   slides away; here what slides is inside a page that paints the panel's
+   tint, so the layer is lifted over it (`z-index: 1`). It is transparent,
+   takes no pointer and clips its spinner to under the head, and the tray's
+   sheet (z-index 25) stays over it. */
+@media (max-width: 767.98px) {
+  html:root body #dev-forum-scroll#dev-forum-scroll:has(> #dev-body > #dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"]) {
+    --ws-rows-pull: var(--dev-ptr-pull);
+  }
+  html:root body #dev-forum-scroll#dev-forum-scroll:has(> #dev-body > #dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"]) > * {
+    --dev-ptr-pull: initial;
+  }
+  /* All workshop threads has no pull (its lists keep themselves current),
+     so nothing sets the property there and its twin moves nothing; it is
+     here because one rule draws both lists. */
+  html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list > .ai-lists > :not(.ai-tray),
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list > .ai-lists > :not(.ai-tray) {
+    transform: translateY(var(--ws-rows-pull));
+  }
+  html:root body .un-ptr-layer:has(~ #dev-forum-scroll > #dev-body > #dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"]) {
+    z-index: 1;
+  }
+}
 
 /* ON A WIDE WINDOW THE BAR IS THE PANEL'S FIRST ROW (#852 review: the tabs
    sat in the coloured header's row for a round). Not a band: the header
@@ -40320,23 +40353,39 @@ html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][d
    them and is always whole on screen; its slot still ends the rows. Nothing
    in the markup moves for this: an absolute box whose containing block is
    outside a scroller is neither clipped nor scrolled by it.
+   NOTHING ELSE MOVES (12 Dec 2026, the owner's iPhone Duo): "it shouldn't
+   move the whole column, or the tray". The bounded shell already holds the
+   document still in the app (`html, body`: `overflow: hidden`,
+   `overscroll-behavior-y: none`), as it does under a chat; what moved them
+   was the kit's pull-to-refresh on a project's page, which slid everything
+   under the band whenever the rows were at their top or had nothing to
+   scroll. On a page that holds still it pulls the rows alone now, from a
+   finger on them (lib/browser-scroll.ts `holdsStill`, `pullsRows`,
+   platform-ui.js pullToRefresh, A PHONE'S LIST PULLS ITS ROWS ALONE). All
+   workshop threads, whose lists keep themselves current, has no pull.
 
-   AT THE PANEL'S FOOT, DOWN TO THE FOOT (11 Dec 2026, the opened iPhone
-   Duo). Where the panel's foot stands over the home-indicator strip, its
-   scroller kept the strip clear under the tray (`--platform-foot`,
-   .platform-safe-scroll), so the bar ended that high and left a band of
-   bare card under it: about 35px on the opened Duo, whose card already
-   stands 12px off the foot. There the panel keeps nothing under the tray,
-   the sheet runs on down to the panel's foot, and the part of the strip it
-   stands over (`--ai-tray-under`) is its own padding, under the bar: its
-   words and its press stay clear of the home indicator, its ground does
-   not. From 768px that part is the strip less the card's foot gap; under
-   768px it is the whole strip on the folded Duo, which has no bar at its
-   foot, and nothing where the tab bar is the foot.
+   FLUSH AT THE FOOT, AT EVERY SIZE (12 Dec 2026, the owner's iPhone Duo:
+   "look how it sits on desktop"). The shut bar is one 48px block whose
+   bottom edge is the panel's foot, its words in the middle of it, with
+   nothing under it: the card's foot from 768px; under 768px the top of the
+   tab bar or the Resume strip, or the screen's foot where the folded Duo's
+   tabs stand in its column. The panel keeps nothing under the tray from
+   768px (the card's own padding is taken off) and on the folded Duo. It
+   used to keep the home-indicator strip under its bar as its own padding
+   (`--ai-tray-under`, 11 Dec): about 35px of sheet under the words on the
+   opened Duo and 12px on the folded one (its strip is read as the capsule's
+   foot less 12px, THE FOOT OF A SCREEN IS THE CAPSULE'S FOOT), where the
+   sheet's sides ran on under the bar. Open and half open, it ends at the
+   same foot.
 
    Open, it is at most half the panel and never taller than the room under
    the head, measured by the tray (`--ai-tray-room`, list-tray.tsx trayCap);
-   the viewport arithmetic is only its first frame's guess. */
+   the viewport arithmetic is only its first frame's guess. Its bar is a
+   handle too: dragged, the sheet follows the pointer up to the room under
+   the head, and the height let go at is kept for the next time it opens
+   (list-tray.tsx DRAG THE BAR); dragged up from shut, it opens under the
+   pointer in the same gesture; while it is dragged nothing moves it but
+   the pointer (`data-ai-tray-drag`). */
 @media (min-width: 768px) {
   html:root body > #ai-screen:not(.hidden):has(> .dev-ws[data-ws-tab="all"][data-ws-view="list"] .ai-tray) { display: flex; flex-direction: column; }
   html:root body > #ai-screen:not(.hidden) > .dev-ws[data-ws-tab="all"][data-ws-view="list"]:has(.ai-tray) { flex: 1 0 auto; }
@@ -40351,26 +40400,22 @@ html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][d
   :is(#ai-screen, #dev-workshop) .dev-ws[data-ws-tab="all"][data-ws-view="list"] :is(#ai-board-list, #dev-board-list) > .ai-lists:has(> .ai-tray) {
     display: flex; flex-direction: column; flex: 1 0 auto;
   }
-  /* The card keeps nothing under the tray (AT THE PANEL'S FOOT, DOWN TO THE
-     FOOT): the tray's own padding clears the strip. */
+  /* The card keeps nothing under the tray (FLUSH AT THE FOOT): its bar's
+     bottom edge is the card's. */
   html:root body > #ai-screen#ai-screen:has(> .dev-ws[data-ws-tab="all"][data-ws-view="list"] .ai-tray),
   html:root body #dev-forum-scroll#dev-forum-scroll:has(> #dev-body > #dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"] .ai-tray) {
     padding-bottom: 0 !important;
   }
-  .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) {
-    --ai-tray-under: max(0px, calc(var(--platform-foot) - var(--ws-card-gap-foot)));
-  }
   /* Where the document scrolls, the bar sticks over the viewport's foot by
-     the strip, or by the card's foot gap where the strip is deeper, the
-     rest of the strip its padding; at the page's end it rests on the card's
-     foot. */
+     the strip, or by the card's foot gap where the strip is deeper; at the
+     page's end it rests on the card's foot. */
   html[data-browser-scroller="dev-forum-scroll"] .dev-ws[data-ws-view="list"] #dev-board-list .ai-tray {
     bottom: min(var(--platform-foot, 0px), var(--ws-card-gap-foot));
   }
 }
 .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray {
   position: sticky; bottom: 0; z-index: 25;
-  flex: none; box-sizing: border-box; height: calc(60px + var(--ai-tray-under, 0px)); padding-block-start: 12px;
+  flex: none; box-sizing: border-box; height: 60px; padding-block-start: 12px;
   margin: auto -8px -16px;
   pointer-events: none;
 }
@@ -40406,7 +40451,6 @@ html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][d
   html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list,
   html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list {
     position: relative; padding-block: 0;
-    --ai-tray-under: 0px;
   }
   html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list > .ai-lists,
   html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list > .ai-lists {
@@ -40425,22 +40469,18 @@ html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][d
   html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .ai-tray-sheet { z-index: 25; }
   /* THE FOLDED DUO: no bar at the foot, which is the screen's (the tabs
      stand in its column, app.css THE SIDE STRIP), so the panel keeps
-     nothing under the tray and the tray clears the strip itself. With the
-     keyboard up there is no strip to clear. */
+     nothing under the tray and the bar's bottom edge is the screen's foot
+     (FLUSH AT THE FOOT). With the keyboard up the panel keeps what it
+     keeps over the keyboard. */
   html[data-side-strip]:not(.un-kb):not(.platform-kb-open) body > #ai-screen#ai-screen:not(.hidden):has(> .dev-ws[data-ws-tab="all"][data-ws-view="list"]),
   html[data-side-strip]:not(.un-kb):not(.platform-kb-open) body #dev-forum-scroll#dev-forum-scroll:not(.hidden):has(> #dev-body > #dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"]) {
     padding-bottom: 0 !important;
-  }
-  html[data-side-strip]:not(.un-kb):not(.platform-kb-open) body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list,
-  html[data-side-strip]:not(.un-kb):not(.platform-kb-open) body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list {
-    --ai-tray-under: var(--platform-safe-bottom, 0px);
   }
 }
 .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray-sheet {
   position: absolute; inset-inline: 0; bottom: 0;
   display: flex; flex-direction: column;
-  box-sizing: border-box; height: calc(48px + var(--ai-tray-under, 0px)); max-height: calc(48px + var(--ai-tray-under, 0px));
-  padding-block-end: var(--ai-tray-under, 0px);
+  box-sizing: border-box; height: 48px; max-height: 48px;
   border: 1px solid var(--ws-tray-rest-line); border-block-end: 0;
   border-start-start-radius: var(--ws-tray-r); border-start-end-radius: var(--ws-tray-r);
   background: var(--ws-tray-rest);
@@ -40458,7 +40498,7 @@ html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][d
    one row of the tray open beside the list, on the bar's own sheet. The slot
    grows by the row (`--ai-tray-peek`, measured), so the row covers nothing
    of the list. Its height is the script's to move (IT MOVES BOTH WAYS). */
-.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray="half"] { height: calc(60px + var(--ai-tray-peek, 52px) + var(--ai-tray-under, 0px)); }
+.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray="half"] { height: calc(60px + var(--ai-tray-peek, 52px)); }
 .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray="half"] .ai-tray-sheet { height: auto; max-height: none; }
 .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray-peek { flex: none; padding: 0 8px 8px; }
 /* The bar: the whole of it is the button. */
@@ -40504,6 +40544,28 @@ html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][d
 .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray="open"] .ai-tray-toggle:hover { background: var(--ws-panel-hover); }
 .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray="open"] .ai-tray-toggle:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
 .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray="open"] .ai-tray-chev { transform: rotate(180deg); }
+/* DRAG THE BAR (12 Dec 2026, list-tray.tsx). The bar is a handle too:
+   open, a drag makes the tray taller or shorter; shut or half open, a drag
+   up opens it under the finger. Open, a short rounded grip, muted, on the
+   middle of its top edge, as a sheet's handle is drawn; not drawn shut,
+   where a press opens it. A finger on the bar pans nothing
+   (`touch-action: none`, open or shut), so the drag is the bar's from the
+   first move, and its words are never selected by one. While it is dragged
+   the sheet follows the pointer alone: nothing under it is selected, and
+   the pointer says what it is doing. */
+.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray-toggle { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
+.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray="open"] .ai-tray-toggle::before {
+  content: ''; position: absolute; top: 5px; inset-inline: 0; width: 36px; height: 4px; margin-inline: auto;
+  border-radius: 2px; background: var(--one-ink-2); opacity: 0.4;
+  pointer-events: none;
+}
+.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray-drag],
+.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray-drag] * { -webkit-user-select: none; user-select: none; }
+.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray-drag] .ai-tray-toggle { cursor: row-resize; }
+/* The kit's press shrinks a button while it is held (native.css
+   `button:active`); a bar being dragged is not being pressed, and shrank
+   under the finger as the sheet followed it. */
+.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray-drag] .ai-tray-toggle:active { transform: none; }
 @media (prefers-reduced-motion: reduce) {
   .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray-chev { transition: none; }
 }

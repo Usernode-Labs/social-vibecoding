@@ -161,8 +161,54 @@ export const openCard = workshop.openCard;
 /** The Workshop cards' state: the defaults in the first render, the viewer's once mounted. */
 export const useOpenCards = workshop.useOpenCards;
 
+/**
+ * HOW TALL THE OPEN TRAY IS, KEPT (12 Dec 2026, ./list-tray.tsx DRAG THE
+ * BAR). Its bar is a handle: the height it is let go at is kept in this
+ * browser, beside the cards, and used the next time the tray opens, in
+ * either list (one tray, one height). It is kept as a share of the room the
+ * tray may take, from the panel's foot up to just under the pinned head, so
+ * a window made shorter or taller, or a phone turned, keeps the same share
+ * rather than a height that no longer fits. Nothing kept is the default:
+ * about half the panel. Read only once the tray is open and measured, never
+ * in a first render.
+ */
+const TRAY_KEY = 'workshopTrayShare';
+
+/** Pure: a kept share, or null for nothing (or nothing readable) kept. */
+export function storedTrayShare(raw: string | null): number | null {
+  if (raw == null || raw === '') return null;
+  const share = Number(raw);
+  return Number.isFinite(share) && share > 0 && share <= 1 ? share : null;
+}
+
+/** Pure: a share as it is kept, to three places. */
+export function savedTrayShare(share: number): string {
+  return String(Math.round(Math.min(1, Math.max(0.001, share)) * 1000) / 1000);
+}
+
+/** Undefined until read. */
+let trayShare: number | null | undefined;
+
+/** The kept share of the room, or null for the default. */
+export function readTrayShare(): number | null {
+  if (trayShare === undefined) {
+    let raw: string | null = null;
+    try { raw = typeof window === 'undefined' ? null : window.localStorage.getItem(TRAY_KEY); } catch { raw = null; }
+    trayShare = storedTrayShare(raw);
+  }
+  return trayShare;
+}
+
+/** Keep a share of the room as the open tray's height. */
+export function keepTrayShare(share: number | null): void {
+  if (share == null || !Number.isFinite(share) || share <= 0) return;
+  trayShare = storedTrayShare(savedTrayShare(share));
+  try { window.localStorage.setItem(TRAY_KEY, savedTrayShare(share)); } catch { /* a private window keeps it for this visit only */ }
+}
+
 /** For a test: forget what was read. */
 export function resetOpenCardsForTest(): void {
   workshop.reset();
   botTabCards.reset();
+  trayShare = undefined;
 }

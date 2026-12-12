@@ -5180,6 +5180,13 @@ const AppView = {
         topEl: () => {
           const band = devScroll.querySelector('.dev-ws > .dev-ws-band');
           devScroll.classList.toggle('dev-ws-has-band', !!band);
+          // A PHONE'S LIST PULLS ITS ROWS ALONE (12 Dec 2026, platform-ui.js):
+          // the spinner hangs from the list's pinned head, where its rows start.
+          if (window.UsernodeBrowserScroll?.holdsStill?.(devScroll)) {
+            const rows = devScroll.querySelector('#dev-board-list > .ai-lists');
+            const head = rows?.closest('.dev-ws-pane')?.querySelector('.dev-ws-pane-head');
+            if (head) return head;
+          }
           return band;
         },
       });
