@@ -498,10 +498,11 @@ test('assigned React tables creation keeps product choices but never suggests sh
   const planning = require('../src/framework2-creation/planning');
   const { conflicts } = require('../src/framework2-creation/access');
   const app = { framework: 2, tables_starter: 'react-vite' };
-  assert.equal(assignment(app, 7, '7,8'), VARIANT);
-  assert.equal(assignment(app, 7, ''), null);
-  assert.equal(assignment({ ...app, framework: 1 }, 7, '7'), null);
-  assert.equal(assignment({ framework: 2 }, 7, '7'), null);
+  assert.equal(assignment(app), VARIANT);
+  assert.equal(assignment({ ...app, framework: 1 }), null);
+  assert.equal(assignment({ framework: 2 }), null);
+  assert.equal(assignment({ framework: 2, tables_starter: 'other' }), null);
+  assert.equal(assignment(null), null);
   const original = {
     bullets: ['Add a loan', 'Private shelves for each member'],
     assumptions: ['Only the owner can return a book'],
