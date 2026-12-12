@@ -660,9 +660,11 @@ test('app-conventions documents the forwarded insets for generated apps', () => 
 test('the panel\'s head card pads the edge the top window publishes', () => {
   // The panel's own document reads no insets (side-strip.ts NO_INSETS), so
   // the top window publishes the column's width onto the frame's root and
-  // this rule spends it on the head card alone.
+  // this rule spends it on the head card alone. A page the column draws
+  // itself (stage 4b of one thread host, .side-panel-thread) reads the same
+  // property off the top root, where the controller writes it too.
   const rule = APP_CSS.match(
-    /html:root\.in-side-panel\.side-panel-beside-ai \.dev-request:has\(\.dev-thread-card\) \.dev-request-bar \{([^}]*)\}/
+    /:is\(html:root\.in-side-panel\.side-panel-beside-ai, \.side-panel-thread\) \.dev-request:has\(\.dev-thread-card\) \.dev-request-bar \{([^}]*)\}/
   );
   assert.ok(rule, 'one rule, scoped to the column that draws the head card there');
   assert.match(rule[1], /padding-inline-end: calc\(var\(--thread-gutter, 12px\) \+ var\(--side-panel-edge, 0px\)\);/,

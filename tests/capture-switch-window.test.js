@@ -617,14 +617,15 @@ test('every check #5280 and #5317 marked still gets what its mark gave it', () =
   const groups = groupTests(tests, {});
   const groupOf = (t) => groups.find((g) => g.includes(t));
   // #5280's 22 (16 since #5289): a one-time boot link, each now a load of its own.
-  // (11 Dec 2026: a change's page at the column's own document, `panel=1`.)
+  // (12 Dec 2026, stage 4b of one thread host: a change's page at its own
+  // address again, which opens it in its project's Workshop.)
   const boot = [
-    '/?demo=1&details=1&panel=1#app/usernode-2d5619/dev/proposals/9000022',
-    '/?demo=1&details=1&panel=1#app/usernode-2d5619/dev/proposals/9000026',
-    '/?demo=1&details=1&panel=1#app/usernode-2d5619/dev/proposals/9000028',
-    '/?demo=1&details=1&panel=1#app/usernode-2d5619/dev/proposals/9000033',
-    '/?demo=1&details=1&panel=1#app/usernode-2d5619/dev/proposals/9000034',
-    '/?demo=1&details=1&panel=1#app/usernode-2d5619/dev/proposals/9000093',
+    '/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000022',
+    '/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000026',
+    '/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000028',
+    '/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000033',
+    '/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000034',
+    '/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000093',
     '/?shot=app-context&demo=1#app/usernode-2d5619/dev',
   ];
   // #5289: the six checks on `?shot=notifications-messages#app/…/dev` moved

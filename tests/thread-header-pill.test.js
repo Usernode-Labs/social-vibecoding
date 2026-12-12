@@ -258,7 +258,7 @@ test('app.css: the head floats over the scroller, the panels draw no sheet, the 
   assert.doesNotMatch(block.slice(0, block.indexOf('THE VOTE FOLDS INTO THE HEADER')), /border-radius: 999px;\s+background: var\(--thread-card-solid/, 'no capsule');
   // The scroller starts under the head's measured height (thread-head-fit.ts).
   assert.match(block, /--pill-h: var\(--thread-head-h, 104px\);/);
-  assert.match(block, /:is\(\.dev-ws-side, \.in-side-panel body\) \.dev-request:has\(\.dev-thread-card\),\n[^{]*:is\(#ai-screen, #dev-ws-chat\) \.dev-private-thread:has\(\.dev-thread-card\) \{ --pill-top: 0px; \}/,
+  assert.match(block, /:is\(\.dev-ws-side, \.in-side-panel body, \.side-panel-thread\) \.dev-request:has\(\.dev-thread-card\),\n[^{]*:is\(#ai-screen, #dev-ws-chat\) \.dev-private-thread:has\(\.dev-thread-card\) \{ --pill-top: 0px; \}/,
     'in a panel the head starts on the column\'s top line');
   // The title in two lines, the small line over it, a request's and a change's alike.
   assert.match(block, /:is\(#gc-thread-bar, \.dev-request-bar\) :is\(\.messages-thread-name\.dev-request-bar-title, \.dev-thread-bar-title\) \{\s+display: -webkit-box;\s+-webkit-box-orient: vertical;\s+-webkit-line-clamp: 2;/);
@@ -359,7 +359,7 @@ test("app.css: the reply box is the discussion card's foot, in all four places t
   // A wide page's card runs down beside the timeline to its foot, a change's too.
   assert.match(block, /@container thread-page \(min-width: 888px\) \{\n  html:root #dev-topic-thread#dev-topic-thread \.dev-request:is\(\[data-thread-page="request"\], \[data-thread-page="change"\]\):has\(\.dev-thread-card\) :is\(#gc-thread-scroll, \.dev-request-scroll\) \{ grid-template-rows: auto 1fr; \}/);
   // The gutter's two places still set it, and a private thread's column.
-  assert.match(CSS, /:is\(html\.in-side-panel\.side-panel-beside-ai, \.dev-ws-side\) \.dev-request,\n:is\(#ai-screen, #dev-ws-chat\) \.dev-private-thread \{[^}]*--thread-gutter: 12px;/);
+  assert.match(CSS, /:is\(html\.in-side-panel\.side-panel-beside-ai, \.side-panel-thread, \.dev-ws-side\) \.dev-request,\n:is\(#ai-screen, #dev-ws-chat\) \.dev-private-thread \{[^}]*--thread-gutter: 12px;/);
 });
 
 test('app.css: the reply box is a card of its own while the replies are scrolled away under it (7 Dec 2026)', () => {
@@ -633,7 +633,7 @@ test('a private thread with the bot is drawn on the public thread\'s page, from 
   assert.doesNotMatch(CSS, /\.messages-reply-pane\[data-bot-sheet\] > \.messages-thread-header/, 'no copy of the head');
   assert.doesNotMatch(CSS, /max-width: 446px/, 'no strip in the middle of the column');
   assert.match(CSS, /:is\(#dev-topic-thread, #ai-screen, #dev-ws-chat\) \.dev-request:has\(\.dev-thread-card\) \.dev-request-bar \{\s+display: block !important;/);
-  assert.match(CSS, /:is\(html\.in-side-panel\.side-panel-beside-ai, \.dev-ws-side\) \.dev-request,\n:is\(#ai-screen, #dev-ws-chat\) \.dev-private-thread \{\n  \/\* The page's gutter[^*]*\*\/\n  --thread-gutter: 12px;/);
+  assert.match(CSS, /:is\(html\.in-side-panel\.side-panel-beside-ai, \.side-panel-thread, \.dev-ws-side\) \.dev-request,\n:is\(#ai-screen, #dev-ws-chat\) \.dev-private-thread \{\n  \/\* The page's gutter[^*]*\*\/\n  --thread-gutter: 12px;/);
   assert.match(CSS, /:is\(#ai-screen, #dev-ws-chat\) \.dev-private-thread :is\(\[data-thread-page-post\], \[data-thread-page-replies\]\) \{\n  min-width: 0;\n  border-radius: var\(--thread-card-r\);/, 'its two cards are painted as a panel\'s');
   assert.match(CSS, /:is\(#ai-screen, #dev-ws-chat\) \.dev-private-thread:has\(\.dev-thread-card\) \.dev-request-bar \.dev-thread-bar-tile\.dev-thread-bar-face \{ border-radius: 999px; \}/, 'its tile is the round face');
   // The head's word button is sized to its word, never the 36px disc.

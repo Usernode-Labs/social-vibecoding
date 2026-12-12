@@ -844,7 +844,7 @@
     },
     {
       "name": "A closed request says so in its head's pill, and its status card over the reply box offers Propose reopening (#6000; one status card, 10 Dec 2026)",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/issues/900032",
+      "path": "/?demo=1#app/usernode-2d5619/dev/issues/900032",
       "expectText": "Propose reopening",
       "expectSelector": "#dev-topic-thread .dev-request:has(#gc-thread-bar [data-request-status=\"closed\"]) #gc-thread-status > .dev-status-card[data-status-card=\"closed\"] .dev-status-acts > button[data-status-act=\"next\"][data-act=\"promptReopenIssue\"]"
     },
@@ -1104,7 +1104,7 @@
     },
     {
       "name": "#4455: Vote is the status card’s Approve, which opens the vote picker on Yes (the one place to vote, 10 Dec 2026), and the description card holds the place where that vote is repeated while the card is out of view at the thread’s top (11 Dec 2026); Re-run checks is the blocked Checks step’s accent pill, in Details (B10b)",
-      "path": "/?demo=1&details=1&panel=1#app/usernode-2d5619/dev/proposals/9000043",
+      "path": "/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000043",
       "expectSelector": "body:has(#gc-thread-status .dev-status-acts > [data-status-act=\"approve\"] > button[data-vote-face=\"yes\"]):has([data-change-root] > .min-w-0 > [data-status-vote-slot]) .dev-details-card .dev-topic-steps [data-req-gate=\"checks\"][data-req-state=\"blocked\"] .dev-ledger-ops > .gc-vote-btn-accent[data-act=\"castRecheck\"]",
       "expectText": "Re-run checks"
     },
@@ -1116,13 +1116,13 @@
     },
     {
       "name": "#4455: one row under the summary: \"Built for\", then the request as a chip with its number bold and its title after it",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/proposals/9000013",
+      "path": "/?demo=1#app/usernode-2d5619/dev/proposals/9000013",
       "expectSelector": "#gc-thread-head .dev-change-root .dev-request-ask ~ .dev-change-addresses > .dev-change-chips > .dev-change-chips-lead + .dev-change-chips-first > a.dev-ws-chip.dev-topic-issue[href*=\"/dev/issues/900017\"] > b + span",
       "expectText": "Built for"
     },
     {
       "name": "#4453: a request's page is one sheet, Messages' reply thread: the header names the request and its category, the request is the root post (its title, its words as a quote, where it stands, its spec), then \"N replies\" and the stream",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/issues/900003",
+      "path": "/?demo=1#app/usernode-2d5619/dev/issues/900003",
       "expectSelector": ".dev-request > .dev-request-sheet.dc-lift-session:has(> #gc-thread-bar .messages-thread-name + [data-request-category]) > #gc-thread-scroll.messages-thread-scroll > #gc-thread-head + #gc-thread-rail + [data-language=\"request\"] > .messages-reply-count",
       "expectText": "Request #900003"
     },
@@ -1168,7 +1168,7 @@
     },
     {
       "name": "A request's card: the project and its number over the title, whose words it is under them, and a foot with the date the claim lapses and no bold line of where it stands, which the status card over the reply box says once, with its sentence (#1112, #4453; 10 Dec 2026)",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/issues/900014",
+      "path": "/?demo=1#app/usernode-2d5619/dev/issues/900014",
       "expectSelector": "body:has(#gc-thread-status > .dev-status-card .dev-status-words > .dev-status-sentence) #gc-thread-head .dev-request-root.dev-thread-card[data-thread-card=\"request\"] > .min-w-0:has(> .dev-thread-kicker[data-thread-kicker=\"request\"]):has(> .dev-request-ask + [data-thread-by=\"asker\"]) > .dev-thread-foot[data-thread-foot]:not(:has(.dev-thread-foot-head)) > .dev-thread-foot-extra [data-thread-foot-fine]",
       "expectText": "opens up for someone else"
     },
@@ -1213,7 +1213,7 @@
     },
     {
       "name": "#4453: everything that is not the next step is behind the request sheet's ⋯ disc (priority, category and assignee, the author's edits, the claim), and the card's chips are gone (B10c, #2427)",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/issues/900008",
+      "path": "/?demo=1#app/usernode-2d5619/dev/issues/900008",
       "expectSelector": "body:not(:has(#gc-thread-head button.attr-chip)) #gc-thread-bar .messages-thread-header > button.messages-thread-action[data-card-menu=\"request:900008\"][aria-label=\"More actions\"]"
     },
     {
@@ -2059,25 +2059,25 @@
     },
     {
       "name": "Invited-approver proposal: the Votes card says how many yeses are advisory (#695, #4455)",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/proposals/9000025",
+      "path": "/?demo=1#app/usernode-2d5619/dev/proposals/9000025",
       "expectSelector": "[data-change-gate=\"votes\"] .dev-change-gate-note",
       "expectText": "2 yeses so far are from people who aren’t approvers, so they don’t count"
     },
     {
       "name": "Explicit-approval proposal: the Votes card says it needs another member’s Yes, and shows no merge countdown (#788, #3826, #4455)",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/proposals/9000030",
+      "path": "/?demo=1#app/usernode-2d5619/dev/proposals/9000030",
       "expectSelector": "[data-change-gate=\"votes\"]:not(:has(.gc-merge-countdown)) .dev-change-gate-note",
       "expectText": "Needs a Yes from another member"
     },
     {
       "name": "Explicit-approval proposal whose votes are all in: the Votes card asks for the viewer’s Yes and says why (#3826, #4455); while that vote is owed the head holds a Vote of its own beside its ⋯ that opens the same picker, one of the page’s three copies (11 Dec 2026)",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/proposals/9000095",
+      "path": "/?demo=1#app/usernode-2d5619/dev/proposals/9000095",
       "expectSelector": "body:has(#gc-thread-bar [data-head-act=\"approve\"] > button[data-vote-face=\"yes\"]) [data-change-gate=\"votes\"][data-tone=\"ask\"] .dev-change-gate-figure",
       "expectText": "Needs your yes"
     },
     {
       "name": "Explicit-approval proposal still shows the rejection countdown, as the Votes card’s figure (#788, #4455)",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/proposals/9000032",
+      "path": "/?demo=1#app/usernode-2d5619/dev/proposals/9000032",
       "expectSelector": "[data-change-gate=\"votes\"][data-tone=\"bad\"] .dev-change-gate-figure",
       "expectText": "Set aside in"
     },
@@ -2088,31 +2088,31 @@
     },
     {
       "name": "A vote to close opens the request's page, not the old governance view (#6439)",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/governance/9100074",
+      "path": "/?demo=1#app/usernode-2d5619/dev/governance/9100074",
       "expectSelector": "#gc-thread-head .dev-request-root",
       "expectText": "Request #900011"
     },
     {
       "name": "An illustration proposal's page previews the proposed image beside the current one (#2086)",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/governance/9100077",
+      "path": "/?demo=1#app/usernode-2d5619/dev/governance/9100077",
       "expectSelector": "#gc-thread-head [data-gov-root='9100077'] [data-illustration-preview] [data-illustration-side='proposed'] img[alt]",
       "expectText": "Proposed"
     },
     {
       "name": "An illustration proposal's discussion page carries the same preview (#2086)",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/governance/9100077",
+      "path": "/?demo=1#app/usernode-2d5619/dev/governance/9100077",
       "expectSelector": "#gc-thread-head [data-gov-root='9100077'] [data-illustration-preview] [data-illustration-side='current'] img[alt]",
       "expectText": "Change the featured illustration"
     },
     {
       "name": "An applied close vote's address opens the request it closed (#1115)",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/governance/9100060",
+      "path": "/?demo=1#app/usernode-2d5619/dev/governance/9100060",
       "expectSelector": "#gc-thread-head .dev-request-root",
       "expectText": "Request #900003"
     },
     {
       "name": "An applied close vote reachable only by id still opens the request (#1115)",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/governance/9100062",
+      "path": "/?demo=1#app/usernode-2d5619/dev/governance/9100062",
       "expectSelector": "#gc-thread-head .dev-request-root",
       "expectText": "Request #900003"
     },
@@ -2124,7 +2124,7 @@
     },
     {
       "name": "#2603: a close vote opens the request's page, where it is discussed",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/governance/9100072",
+      "path": "/?demo=1#app/usernode-2d5619/dev/governance/9100072",
       "expectSelector": "#gc-thread-head .dev-request-root",
       "expectText": "Request #900001"
     },
@@ -2496,13 +2496,13 @@
     },
     {
       "name": "#4453: the root post names who asked and when, then the title in bold; the leading Source line is not drawn on Homeroom",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/issues/900003",
+      "path": "/?demo=1#app/usernode-2d5619/dev/issues/900003",
       "expectSelector": ".dev-request-root[data-ref-issue='900003'] .messages-message-head:has(time[title]) + h1.dev-request-title + .dev-request-ask .dev-issue-body > p:first-child:not(:has(strong))",
       "expectText": "Topic cards overflow on narrow phones"
     },
     {
       "name": "Request page screenshots link to the full-size file and open in the in-app viewer, in the request's words and in the replies (#2349, #3908, #4453)",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/issues/900010",
+      "path": "/?demo=1#app/usernode-2d5619/dev/issues/900010",
       "expectSelector": "body:has(#gc-thread-messages .dev-request-stream[data-image-viewer-scope] .dc-inline-img-link > [alt=\"Screenshot from a phone\"]) #gc-thread-head .dev-request-root [data-image-viewer-scope] .dc-inline-img-link[href][target=\"_blank\"] > .dc-inline-img",
       "expectText": "[Mock] issue with an attached screenshot"
     },
@@ -2519,13 +2519,13 @@
     },
     {
       "name": "#4452: a testing run is one bar, the build and the checks split by how long each usually takes, with the time left",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/proposals/9000026",
+      "path": "/?demo=1#app/usernode-2d5619/dev/proposals/9000026",
       "expectText": "min left",
       "expectSelector": "[data-change-gate=\"testing\"] .dev-change-bar > .dev-change-bar-seg > [data-state=\"done\"][style*=\"100%\"]"
     },
     {
       "name": "Checks card names the fifth build step while the run waits behind an earlier one",
-      "path": "/?demo=1&details=1&panel=1#app/usernode-2d5619/dev/proposals/9000028",
+      "path": "/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000028",
       "expectSelector": ".dev-step[data-note=\"checks\"] .dev-ledger-progress-build[data-build-step=\"prepare_checks\"] .dev-ledger-build-bar[data-build-progress=\"4/5\"] > .dev-ledger-build-seg.is-now[data-step=\"prepare_checks\"]",
       "expectText": "prepare checks (waiting for an earlier run)"
     },
@@ -2536,24 +2536,24 @@
     },
     {
       "name": "A change merged into Homeroom itself says when the next release carries it, on its page where anyone reads it, not a bare Going live (#4309 follow-up)",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/proposals/9100035",
+      "path": "/?demo=1#app/usernode-2d5619/dev/proposals/9100035",
       "expectSelector": "[data-change-gate=\"votes\"] .dev-change-gate-note[data-change-release]",
       "expectText": "Merged; goes live in the next release (about"
     },
     {
       "name": "A merge stuck behind a red release says what blocked it, the release step and its error, not a looping Going live (29 Oct 2026)",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/proposals/9100038",
+      "path": "/?demo=1#app/usernode-2d5619/dev/proposals/9100038",
       "expectSelector": "[data-change-gate=\"votes\"] .dev-change-gate-note",
       "expectText": "is blocked at “Audit all three lockfiles”: example-package@1.0.0"
     },
     {
       "name": "Checks card says an author's commit started the run (#1144), in Details (B10b)",
-      "path": "/?demo=1&details=1&panel=1#app/usernode-2d5619/dev/proposals/9000022",
+      "path": "/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000022",
       "expectText": "Triggered by a new commit on this proposal."
     },
     {
       "name": "Checks card owns up to a platform-restarted run (#1144), in Details (B10b)",
-      "path": "/?demo=1&details=1&panel=1#app/usernode-2d5619/dev/proposals/9000026",
+      "path": "/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000026",
       "expectText": "Restarted automatically by the platform."
     },
     {
@@ -3471,77 +3471,77 @@
     },
     {
       "name": "Imported proposal mid-build shows the Preview building pill (#866, #2585)",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/proposals/9000042",
+      "path": "/?demo=1#app/usernode-2d5619/dev/proposals/9000042",
       "expectSelector": "button.gc-vote-btn.gc-vote-btn-building[disabled]",
       "expectText": "Preview building"
     },
     {
       "name": "Imported proposal whose preview failed: the status card over the reply box says what happened in its own words (\"Preview didn't start\", 11 Dec 2026: the server's error is left to See what failed), with See what failed and the preview's retry (#866, #4455; one place to vote, 10 Dec 2026)",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/proposals/9000043",
+      "path": "/?demo=1#app/usernode-2d5619/dev/proposals/9000043",
       "expectText": "Preview didn't start",
       "expectSelector": ".dev-change:has(.dev-change-root [data-change-gate=\"testing\"][data-tone=\"bad\"] .dev-change-gate-figure):not(:has(.dev-change-root .dev-thread-foot)) #gc-thread-status > .dev-status-card[data-status-failed] .dev-status-acts:has(> [data-status-act=\"seeFailed\"]) > [data-status-act=\"rerun\"] [data-act=\"swapToStagingForSession\"]"
     },
     {
       "name": "Freshness (#1442): a conflicted proposal says so in one short line on its merge step, in Details (B10b)",
-      "path": "/?demo=1&details=1&panel=1#app/usernode-2d5619/dev/proposals/9000034",
+      "path": "/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000034",
       "expectSelector": ".dev-details-card [data-note=\"mergeability\"]",
       "expectText": "Conflict in 7 files"
     },
     {
       "name": "A cleared step wears the filled tick in the ok tone, whatever the sheet around it is waiting on",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/proposals/9000034",
+      "path": "/?demo=1#app/usernode-2d5619/dev/proposals/9000034",
       "expectSelector": ".dev-topic-steps .dev-step[data-req-gate=\"checks\"][data-req-state=\"done\"] > .dev-step-mark-done"
     },
     {
       "name": "A blocked proposal reads as the strip's ordered steps: the votes, then no conflicts with main, then the checks",
-      "path": "/?demo=1&details=1&panel=1#app/usernode-2d5619/dev/proposals/9000034",
+      "path": "/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000034",
       "expectSelector": ".dev-topic-steps .dev-step[data-note=\"votes\"][data-req-gate=\"approvals\"] ~ .dev-step[data-note=\"mergeability\"][data-req-gate=\"integration\"] ~ .dev-step[data-note=\"checks\"][data-req-gate=\"checks\"]",
       "expectText": "No conflicts with main"
     },
     {
       "name": "The steps sheet leads with the strip's own headline and count; the merge step says its conflict in one short line",
-      "path": "/?demo=1&details=1&panel=1#app/usernode-2d5619/dev/proposals/9000034",
+      "path": "/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000034",
       "expectSelector": ".dev-topic-steps > .dev-steps > .dev-steps-head:has(> .dev-steps-headline ~ .dev-steps-count) + .dev-steps-list > [data-note=\"mergeability\"] > .dev-step-main > .dev-step-line",
       "expectText": "Conflict in 7 files"
     },
     {
       "name": "A failing check is one line with a Why it failed door, inside a blocked Checks step that opens onto its run",
-      "path": "/?demo=1&details=1&panel=1#app/usernode-2d5619/dev/proposals/9000093",
+      "path": "/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000093",
       "expectSelector": ".dev-step-blocked[data-note=\"checks\"] .dev-step-run .dev-ledger-fails > .dev-ledger-check-why > .dev-ledger-why:not([open]) > .dev-ledger-check-line > .dev-ledger-check-name + .dev-ledger-check-open",
       "expectText": "Why it failed"
     },
     {
       "name": "A failing unit-suite row says which test failed and what it failed with, then its error excerpt once, under Show the test output (#3978)",
-      "path": "/?demo=1&details=1&panel=1#app/usernode-2d5619/dev/proposals/9000093",
+      "path": "/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000093",
       "expectSelector": ".dev-step-blocked[data-note=\"checks\"] .dev-step-run .dev-ledger-fails > [data-check-unit]:has(.dev-ledger-unit-said) > .dev-ledger-why > .dev-ledger-why-body > .dev-ledger-why-details > li .dev-ledger-why-excerpt"
     },
     {
       "name": "A change whose checks failed: the status card over the reply box offers Fix it, with See what failed, and Fix it is the page’s one yellow main action in one of its three places, the head, the description card or the card (11 Dec 2026); the timeline says Tests failed; the plain-words account is read for the layer (one place to vote, 10 Dec 2026)",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/proposals/9000494",
+      "path": "/?demo=1#app/usernode-2d5619/dev/proposals/9000494",
       "expectSelector": ".dev-change:has(.dev-change-root .dev-change-gate-why[data-change-gate-why=\"explained\"]):has(#gc-thread-rail [data-rail-step]):has(:is([data-head-act=\"fix\"][data-head-act-primary], [data-status-vote-act=\"fix\"][data-status-vote-primary], [data-status-act=\"fix\"][data-status-primary])) #gc-thread-status > .dev-status-card[data-status-failed] .dev-status-acts:has(> [data-status-act=\"seeFailed\"]) > [data-status-act=\"fix\"]",
       "expectText": "Tests failed"
     },
     {
       "name": "Freshness (#1442): a conflicting proposal says so on its merge step, with its votes still open above it",
-      "path": "/?demo=1&details=1&panel=1#app/usernode-2d5619/dev/proposals/9000034",
+      "path": "/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000034",
       "expectSelector": ".dev-topic-steps .dev-step[data-note=\"votes\"] ~ .dev-step[data-note=\"mergeability\"][data-req-gate=\"integration\"]",
       "expectText": "Conflict in 7 files"
     },
     {
       "name": "Freshness (#1442): checks that passed on a superseded base say so on their line, not contradicted",
-      "path": "/?demo=1&details=1&panel=1#app/usernode-2d5619/dev/proposals/9000035",
+      "path": "/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000035",
       "expectSelector": ".dev-step[data-req-gate=\"checks\"][data-checks-base=\"superseded\"] .dev-step-line",
       "expectText": "on an older main"
     },
     {
       "name": "Freshness (#1442): an unmeasured proposal makes no conflict claim: its merge step says it is not measured yet",
-      "path": "/?demo=1&details=1&panel=1#app/usernode-2d5619/dev/proposals/9000036",
+      "path": "/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000036",
       "expectSelector": ".dev-topic-steps .dev-step[data-req-gate=\"integration\"][data-req-state=\"pending\"] > .dev-step-main > .dev-step-line",
       "expectText": "Not measured yet"
     },
     {
       "name": "Freshness (#1442): behind-but-clean needs no sync: the merge step is done, and the Votes card counts down to merge",
-      "path": "/?demo=1&details=1&panel=1#app/usernode-2d5619/dev/proposals/9000033",
+      "path": "/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000033",
       "expectSelector": "body:has([data-change-gate=\"votes\"] .dev-change-gate-figure) .dev-step[data-req-gate=\"integration\"][data-req-state=\"done\"]",
       "expectText": "No conflicts with main"
     },
@@ -4042,7 +4042,7 @@
     },
     {
       "name": "#4453: a request's replies are one stream in the order they were written: a GitHub comment between two Homeroom messages, in the same row, with \"on GitHub\" after its time",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/issues/900003",
+      "path": "/?demo=1#app/usernode-2d5619/dev/issues/900003",
       "expectSelector": "#gc-thread-messages .dev-request-stream > .gc-msg[data-msg-id=\"9902011\"]:first-child + .gc-msg-github[data-username=\"staging-tester\"] .gc-msg-time[title] + .gc-msg-via",
       "expectText": "on GitHub"
     },
@@ -4063,7 +4063,7 @@
     },
     {
       "name": "A request's reply box is Messages' thread composer at the foot of the sheet: the + disc, the field, the round Send (#4453)",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/issues/900008",
+      "path": "/?demo=1#app/usernode-2d5619/dev/issues/900008",
       "expectSelector": ".dev-request-sheet > .messages-composer.messages-composer-thread.platform-safe-bar > #gc-thread-form.messages-composer-card .messages-composer-add > #gc-thread-attach-btn"
     },
     {
@@ -4132,19 +4132,19 @@
     },
     {
       "name": "#1808: a request's GitHub replies carry a day and a time, and the year once it is not this one; Homeroom bot's spec comment is a line saying it was posted, not a reply, and the plan is the status card's Read plan and the timeline's Planned step (#3490, #4453; 10 Dec 2026)",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/issues/900003",
+      "path": "/?demo=1#app/usernode-2d5619/dev/issues/900003",
       "expectSelector": "body:has(#gc-thread-status .dev-status-acts > [data-status-act=\"readPlan\"]):has(#gc-thread-rail [data-rail-press=\"plan\"] [data-rail-open=\"plan\"]):has(#gc-thread-messages .dev-request-event[data-request-event=\"spec\"]) #gc-thread-messages .gc-msg-github .gc-msg-time[title]",
       "expectText": "2024"
     },
     {
       "name": "#1926: repeated conflict notices collapse in card discussions",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/issues/900008",
+      "path": "/?demo=1#app/usernode-2d5619/dev/issues/900008",
       "expectSelector": "#gc-thread-messages .gc-msg-system[data-msg-id='9902017'] .gc-msg-system-repeat",
       "expectText": "×3"
     },
     {
       "name": "#1808: the Discussion thread under the same issue stamps every row, and hovers the unelided instant",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/issues/900008",
+      "path": "/?demo=1#app/usernode-2d5619/dev/issues/900008",
       "expectSelector": "#dev-topic-thread .gc-msg-time[title]"
     },
     {
@@ -4155,7 +4155,7 @@
     {
       "id": "group-chat.proposal-event",
       "name": "#4455: a change’s stream keeps the line that put it up for a vote, as one quiet line naming who asked, with its stamp",
-      "path": "/?demo=1&panel=1#app/staging-demo-quiet/dev/proposals/900110",
+      "path": "/?demo=1#app/staging-demo-quiet/dev/proposals/900110",
       "expectSelector": "#gc-thread-messages[data-language=\"change\"] .dev-request-event[data-change-event=\"submitted\"][data-msg-id=\"900118\"] > .dev-request-event-text > b + .dev-request-event-time[title]",
       "expectText": "staging-demo-quiet-builder asked for approval",
       "visual": true,
@@ -4205,31 +4205,31 @@
     },
     {
       "name": "#1771: a starved preview's checks card says it was not this change",
-      "path": "/?demo=1&details=1&panel=1#app/usernode-2d5619/dev/proposals/9000045",
+      "path": "/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000045",
       "expectSelector": ".dev-step[data-note=\"checks\"]",
       "expectText": "Infrastructure problem, not this change"
     },
     {
       "name": "#1771: an error with no recorded reason still explains itself",
-      "path": "/?demo=1&details=1&panel=1#app/usernode-2d5619/dev/proposals/9000009",
+      "path": "/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000009",
       "expectSelector": ".dev-step[data-note=\"checks\"]",
       "expectText": "The staging build or the test run itself broke"
     },
     {
       "name": "#4269: a proposal's before/after shows its first screen and keeps the rest behind All 5 screens, with a phone capture in a device outline and an empty tile for a route with no production version",
-      "path": "/?panel=1#app/staging-demo-app/dev/proposals/900001",
+      "path": "/#app/staging-demo-app/dev/proposals/900001",
       "expectSelector": "#dev-topic-thread [data-change-shots=\"legacy\"] [data-visuals-scope]:has(.usn-visual-more .usn-visual-phone):has(.usn-visual-empty) .usn-visual-more > .usn-visual-more-summary",
       "expectText": "All 5 screens"
     },
     {
       "name": "One before & after viewer: a change's verified shots are the Needs you slider, with a tile per screen, the change numbered under it, and what the screenshot agent also noticed",
-      "path": "/?panel=1#app/staging-demo-gallery-app/dev/proposals/900108",
+      "path": "/#app/staging-demo-gallery-app/dev/proposals/900108",
       "expectSelector": "#dev-topic-thread section.shots-one[data-change-shots=\"verified\"]:has(.dev-thread-compare .rf-compare[data-rf-compare]):has(.dev-thread-tiles[data-thread-tiles=\"2\"] .shots-change[data-shots-n=\"1\"]) .shots-noticed[data-shots-noticed=\"2\"]",
       "expectText": "Also noticed"
     },
     {
       "name": "#2327: an author can edit an underway proposal title; the draft's steps are the path it will take, its own Submitted for review step first",
-      "path": "/?demo=1&conversation=discussion&panel=1#app/usernode-2d5619/dev/proposals/990101",
+      "path": "/?demo=1&conversation=discussion#app/usernode-2d5619/dev/proposals/990101",
       "expectSelector": "body:has(.dev-step[data-note=\"review\"][data-req-state=\"waiting\"] ~ [data-note=\"votes\"] ~ [data-note=\"mergeability\"] ~ [data-note=\"checks\"] ~ [data-note=\"github\"]) #gc-thread-head .dev-change-root button[aria-label=\"Edit title\"]",
       "expectText": "Your in-progress session"
     },
@@ -4241,7 +4241,7 @@
     },
     {
       "name": "#4455: a change’s replies are Messages rows and its notices single lines, in one stream under \"N replies\", with the reply box at the foot of the sheet",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/proposals/9000043",
+      "path": "/?demo=1#app/usernode-2d5619/dev/proposals/9000043",
       "expectSelector": ".dev-change:has(.dev-change-stream > .gc-msg:not(.gc-msg-self) .gc-msg-content):has(.dev-change-stream > [data-change-event=\"notice\"]) .messages-composer-card #gc-thread-input",
       "expectText": "replies"
     },
@@ -4265,25 +4265,25 @@
     },
     {
       "name": "#2061: a locked app's admin-approval requirement heads the change's steps",
-      "path": "/?demo=1&details=1&panel=1#app/usernode-2d5619/dev/proposals/9000092",
+      "path": "/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000092",
       "expectSelector": ".dev-details-card .dev-topic-steps .dev-steps-headline",
       "expectText": "Waiting on an admin"
     },
     {
       "name": "#6643: a change held for an admin says so in its steps, with the reason",
-      "path": "/?demo=1&details=1&panel=1#app/usernode-2d5619/dev/proposals/9000097",
+      "path": "/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000097",
       "expectSelector": ".dev-details-card .dev-topic-steps .dev-step-waiting[data-req-gate] .dev-step-line",
       "expectText": "It lets the app send tokens."
     },
     {
       "name": "#2061: an automatic step says nobody has to act",
-      "path": "/?demo=1&details=1&panel=1#app/usernode-2d5619/dev/proposals/9000091",
+      "path": "/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000091",
       "expectSelector": ".dev-details-card .dev-topic-steps .dev-steps-headline",
       "expectText": "Nothing needs you"
     },
     {
       "name": "#2061: the steps list the ones after the step a change is stuck on",
-      "path": "/?demo=1&details=1&panel=1#app/usernode-2d5619/dev/proposals/9000093",
+      "path": "/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000093",
       "expectSelector": ".dev-details-card .dev-topic-steps [data-req-gate=\"checks\"][data-req-state=\"blocked\"] ~ [data-req-gate][data-req-state=\"pending\"]"
     },
     {
@@ -4312,7 +4312,7 @@
     },
     {
       "name": "#2236: a note a coding agent posted through the connector wears a via agent chip beside the author on the topic's discussion",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/issues/900008",
+      "path": "/?demo=1#app/usernode-2d5619/dev/issues/900008",
       "expectSelector": "#gc-thread-messages .gc-msg[data-posted-via=\"agent\"][data-username=\"staging-demo-agent\"] .gc-posted-via",
       "expectText": "via agent"
     },
@@ -4419,7 +4419,7 @@
     },
     {
       "name": "Side panel: a panel=1 address opened in a window of its own is the ordinary platform, with its header, its sidebar and the screen it names",
-      "path": "/?demo=1&panel=1#messages",
+      "path": "/?demo=1#messages",
       "expectSelector": "html:not(.in-side-panel) body:has(#platform-side-panel.hidden):has(#platform-header:not(.hidden)):has(#platform-tabs:not(.hidden)) #messages-screen:not(.hidden)"
     },
     {
@@ -4577,7 +4577,7 @@
     },
     {
       "name": "A request Homeroom bot is building says where it is on its own page, as its thread in the chat does: its status word and try, where it is and why, and the five steps with the one it is on lit (16 Oct 2026); and How it got here lists Asked, then Building as where it stands (15 Nov 2026)",
-      "path": "/?demo=1&panel=1#app/usernode-2d5619/dev/issues/900018",
+      "path": "/?demo=1#app/usernode-2d5619/dev/issues/900018",
       "expectSelector": "#gc-thread-scroll:has(> #gc-thread-rail [data-thread-rail] [data-rail-step=asked] + [data-rail-step=\"now:building\"][data-rail-now]) #gc-thread-head .dev-request-root .dev-request-track[data-request-track=building] [data-bot-track=building]:has([data-bot-track-bar=building] [data-bot-track-step=build][data-state=now]) [data-bot-activity-eyebrow]",
       "expectText": "Try 2"
     },
@@ -4655,7 +4655,7 @@
     },
     {
       "name": "#6503 (#6019): a request links its similar open request and its changes follow it under a rule, each with its own line; a change built for a request has no page of its own now, so its title names it and is no door (one page per thread, 1 Nov 2026; staging fixture: the changes built for #900001)",
-      "path": "/?panel=1#app/usernode-2d5619/dev/issues/900001",
+      "path": "/#app/usernode-2d5619/dev/issues/900001",
       "expectSelector": "#gc-thread-head .dev-request-root:has([data-request-twin=\"9006503\"] a) > .min-w-0 > [data-thread-changes] [data-thread-change-line] > h3[data-thread-change-title]",
       "expectText": "Also closes"
     },
@@ -4744,7 +4744,7 @@
     },
     {
       "name": "#6988: a bot close offer that has gone still offers Propose to close on the request",
-      "path": "/app/usernode-2d5619/dev/issues/9110?panel=1",
+      "path": "/app/usernode-2d5619/dev/issues/9110",
       "expectSelector": "[data-gc-bot-offer-close]",
       "expectText": "This offer is no longer available. You can still propose closing this request.",
       "id": "bot-gone-close-offer",
@@ -4757,7 +4757,7 @@
     },
     {
       "name": "A request's page reads like a private thread: its head card draws its pill (waiting for the plan's OK) and the five steps with Plan the current one, the plan that waits is Homeroom bot's post where the discussion ends with no buttons of its own, and under it the status card over the reply box asks for the OK and offers Read plan, while the request's card draws neither the plan nor a bold line of where it stands (one status card, 10 Dec 2026)",
-      "path": "/app/staging-demo-plan-waiting/dev/issues/9122?panel=1",
+      "path": "/app/staging-demo-plan-waiting/dev/issues/9122",
       "expectSelector": ".dev-request:has(#gc-thread-bar [data-request-status=\"waiting_for_you\"]):has(#gc-thread-bar [data-request-steps=\"plan\"] [data-step-key=\"plan\"][data-state=\"now\"]):has(#gc-thread-next > [data-request-plan-post] [data-request-plan=\"open\"]):not(:has([data-request-plan-acts], [data-bot-plan-build], #gc-thread-head .dev-request-plan, #gc-thread-head .dev-thread-foot-head)) #gc-thread-status > [data-status-card=\"plan\"][data-status-icon=\"asks\"] .dev-status-acts > [data-status-act=\"readPlan\"]",
       "expectText": "Read plan",
       "id": "request-plan-foot",
