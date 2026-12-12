@@ -808,7 +808,27 @@ export function changeDetailPath(item: any): string {
  */
 export const CHANGE_ROW_TTL_MS = 10_000;
 
-const changeReads = new Map<string, Promise<any>>();
+type ChangeRead = { controller: AbortController; promise: Promise<any>; readers: number };
+const changeReads = new Map<string, ChangeRead>();
+
+// A page and a thread may share the same fetch. Each effect cancels only
+// its own wait. Evict the last reader's request synchronously so a replacement
+// effect in the same render cannot pick up a promise that is about to reject.
+function joinChangeRead(key: string, read: ChangeRead, signal: AbortSignal) {
+  read.readers++;
+  return new Promise<any>((resolve, reject) => {
+    const leave = () => {
+      if (--read.readers === 0 && changeReads.get(key) === read) {
+        changeReads.delete(key);
+        read.controller.abort();
+      }
+      reject(signal.reason);
+    };
+    signal.addEventListener('abort', leave, { once: true });
+    read.promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', leave));
+  });
+}
+
 const prefetchedChanges = new Map<string, { at: number; promise: Promise<any> }>();
 
 /**
@@ -852,7 +872,7 @@ function takePrefetchedChange(url: string): Promise<any> | null {
 
 /**
  * One read of a change's row. `signal` is null for a prefetch (nothing to
- * abort); it is the caller's own for a page. Not cached: several surfaces may
+ * abort); otherwise the shared request owns it. Several surfaces may
  * join it while it is in flight, but once it settles the next ask is a new
  * read unless a prefetched answer is waiting.
  */
@@ -881,12 +901,20 @@ export async function readChangeDetail(item: any, owner: boolean, signal: AbortS
   const key = `${fetchUrl}|${fresh ? 'fresh' : 'cached'}`;
   // #6604: an answer another surface already started — the thread's prefetch
   // — is this page's read, and one read in flight answers every caller.
-  let read = !fresh ? takePrefetchedChange(url) : null;
-  if (!read) read = changeReads.get(key) || null;
+  if (signal.aborted) throw signal.reason;
+  const prefetched = !fresh && takePrefetchedChange(url);
+  if (prefetched) {
+    const session = await prefetched;
+    if (signal.aborted) throw signal.reason;
+    return session;
+  }
+  let read = changeReads.get(key);
   if (!read) {
-    read = readChangeRow(item, review, signal, fresh);
+    const controller = new AbortController();
+    read = { controller, promise: readChangeRow(item, review, controller.signal, fresh), readers: 0 };
     changeReads.set(key, read);
-    read.catch(() => {}).then(() => { if (changeReads.get(key) === read) changeReads.delete(key); });
+    const clear = () => { if (changeReads.get(key) === read) changeReads.delete(key); };
+    read.promise.then(clear, clear);
     if (review) {
       // The roster is read ALONGSIDE the row, not after it: it is a second
       // endpoint the Votes card waits on.
@@ -894,9 +922,7 @@ export async function readChangeDetail(item: any, owner: boolean, signal: AbortS
       Promise.resolve(av._loadVoteRoster(id, { fresh })).catch(() => {});
     }
   }
-  const session = await read;
-  if (signal.aborted) throw new Error(translate('project:topic.change.refreshFailed'));
-  return session;
+  return joinChangeRead(key, read, signal);
 }
 
 const MAX_LINKED_ISSUES = 50;

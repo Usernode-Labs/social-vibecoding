@@ -410,7 +410,7 @@ test('detail refresh uses the lifecycle endpoint and preserves demo context', as
       const review = ['promoted', 'merging', 'merged'].includes(status);
       global.fetch = async (url, options) => {
         requests.push(url);
-        assert.equal(options.signal, signal);
+        assert.notEqual(options.signal, signal, 'the shared request owns cancellation');
         return { ok: true, json: async () => review ? { proposal: session } : { session } };
       };
       assert.deepEqual(await readChangeDetail(session, true, signal), session);
@@ -675,4 +675,53 @@ test('the fork instruction appears only when the fork actually needs updating', 
   assert.doesNotMatch(footOf(current), /must update this branch/, 'an up-to-date fork is not told to update');
   const behind = av._topicViewFor('proposal', { ...fork, freshness_behind_by: 3, freshness_checked_at: failing.created_at });
   assert.match(footOf(behind), /must update this branch in their fork/, 'a fork that is behind still is');
+});
+
+test('overlapping change refreshes isolate cancellation and retire abandoned reads before retry', async (t) => {
+  const { readChangeDetail } = loadTsx('frontend/src/features/dev-board/topic/topic-head.tsx');
+  const previousWindow = global.window;
+  const previousFetch = global.fetch;
+  t.after(() => {
+    global.fetch = previousFetch;
+    if (previousWindow === undefined) delete global.window;
+    else global.window = previousWindow;
+  });
+  let rosters = 0;
+  global.window = { AppView: { appData: { slug: 'example' }, _invalidateVoteRoster() {}, _loadVoteRoster() { rosters++; } } };
+  const requests = [];
+  global.fetch = (url, { signal }) => new Promise((resolve, reject) => {
+    requests.push({ signal, send: (proposal) => resolve({ ok: true, json: async () => ({ proposal }) }), reject });
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+  });
+  const item = { id: 42, status: 'promoted' };
+  const read = (controller, fresh = false) => readChangeDetail(item, false, controller.signal, { fresh });
+  const first = new AbortController();
+  const next = new AbortController();
+  const stale = assert.rejects(read(first), { name: 'AbortError' });
+  first.abort();
+  // The next effect starts synchronously, before promise cleanup runs.
+  const cancelled = assert.rejects(read(next), { name: 'AbortError' });
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].signal.aborted, true);
+  await stale;
+  const surviving = new AbortController();
+  const same = read(surviving);
+  assert.equal(requests.length, 2, 'late cleanup cannot evict the replacement');
+  next.abort();
+  assert.equal(requests[1].signal.aborted, false, 'the other reader still needs this request');
+  const fresh = read(surviving, true);
+  assert.equal(requests.length, 3, 'fresh reads stay independent');
+  assert.equal(rosters, 3, 'one roster load per shared request');
+  requests[1].send(item);
+  requests[2].send({ ...item, status: 'merged' });
+  await cancelled;
+  assert.deepEqual(await same, item);
+  assert.equal((await fresh).status, 'merged');
+
+  const failure = assert.rejects(read(surviving), /offline/);
+  requests[3].reject(new TypeError('offline'));
+  await failure;
+  const retry = read(surviving);
+  requests[4].send(item);
+  assert.deepEqual(await retry, item);
 });
