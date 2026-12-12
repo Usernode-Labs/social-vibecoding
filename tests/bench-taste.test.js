@@ -1117,3 +1117,15 @@ test('a first-version task can start from a game starter: its own task, tagged, 
   for (const p of ['game/room.js', 'game/rules.js', 'public/vendor/three.module.min.js']) assert.ok(files.some((f) => f.path === p), p);
   assert.ok(files.find((f) => f.path === 'CLAUDE.md').content.includes('## Starter template: 3D blocks starter'));
 });
+
+test('tables review isolates same-origin table reads from identity, streams, writes and legacy APIs', () => {
+  const base = 'http://127.0.0.1:3100';
+  const read = base + '/_homeroom/v1/t/loans?limit=5';
+  assert.equal(step.interceptsApi(base, 'GET', read, true), true);
+  assert.equal(step.interceptsApi(base, 'GET', read), false);
+  assert.equal(step.interceptsApi(base, 'POST', read, true), false);
+  assert.equal(step.interceptsApi(base, 'GET', read.replace('3100', '3101'), true), false);
+  for (const path of ['/_homeroom/v1/live', '/_homeroom/v1/me', '/api/books']) {
+    assert.equal(step.interceptsApi(base, 'GET', base + path, true), false);
+  }
+});
