@@ -596,8 +596,9 @@ test('the main workflow warms an isolated offline target and only platform relea
   const { steps, if: guard } = workflow.jobs.warm;
   assert.match(guard, /head_repository.id == github.event.repository.id/);
   assert.match(guard, /github.ref == 'refs\/heads\/main'/);
-  assert.equal(steps[0].with.ref, '${{ github.sha }}');
-  assert.equal(steps[0].with['persist-credentials'], false);
+  assert.equal(steps[0].id, 'candidate');
+  assert.ok(steps[0].run.includes('git checkout --detach --no-recurse-submodules "$GITHUB_SHA"'));
+  assert.doesNotMatch(steps[0].run, /gh auth setup-git|git config --global/);
   const build = steps.at(-1);
   assert.equal(build.if, "steps.candidate.outputs.warm == 'true'");
   assert.match(build.with.script, /'--target', 'shell-assets'/);
@@ -615,4 +616,49 @@ test('the main workflow warms an isolated offline target and only platform relea
   const options = action.runs.steps.find((s) => s.id === 'build').with;
   assert.match(options['cache-from'], /inputs.component == 'platform' && steps.reuse.outputs.refresh != 'true' && 'type=gha,scope=platform-frontend-v1,version=2'/);
   assert.doesNotMatch(options['cache-to'], /platform-frontend-v1/);
+});
+
+test('warm checkout tolerates unmapped gitlinks and runs only the pinned main selector', (t) => {
+  if (require('node:child_process').spawnSync('jq', ['--version']).status !== 0) return t.skip('runner supplies jq');
+  const { cwd, git, write, revision } = repository(t);
+  git('config', 'user.name', 'Fixture');
+  git('config', 'user.email', 'fixture@example.invalid');
+  const selector = 'scripts/prepare-frontend-cache.sh';
+  write(selector, fs.readFileSync(path.join(__dirname, '..', selector)));
+  for (const dir of ['frontend/src', 'frontend/@', 'frontend/locales', 'public', 'styles']) write(dir + '/file', 'base');
+  const link = git('commit-tree', revision(), '-m', 'unmapped project');
+  const tree = () => {
+    git('update-index', '--add', '--cacheinfo', '160000', link, 'unmapped');
+    return git('write-tree');
+  };
+  const main = git('commit-tree', tree(), '-m', 'trusted');
+  git('update-ref', 'HEAD', main);
+  write('frontend/src/file', 'candidate');
+  write(selector, 'exit 99\n');
+  git('add', selector, 'frontend/src/file');
+  const head = git('commit-tree', tree(), '-p', main, '-m', 'head');
+  const merge = git('commit-tree', tree(), '-p', main, '-p', head, '-m', 'merge');
+  git('update-ref', 'refs/pull/17/merge', merge);
+
+  const run = require('yaml').parse(fs.readFileSync('.github/workflows/warm-platform-frontend.yml', 'utf8')).jobs.warm.steps[0].run;
+  const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'warm-checkout-'));
+  t.after(() => fs.rmSync(workspace, { recursive: true, force: true }));
+  // Mirror GitHub's owner/repo.git URL with a local bare remote.
+  const repo = { full_name: 'owner/project' };
+  const server = path.join(cwd, 'server');
+  fs.mkdirSync(path.join(server, 'owner'), { recursive: true });
+  fs.symlinkSync(path.join(cwd, '.git'), path.join(server, 'owner/project.git'), 'dir');
+  const output = path.join(cwd, 'output');
+  const pulls = [{ number: 17, state: 'open', base: { repo, ref: 'main' }, head: { repo, sha: head } }];
+  execFileSync('bash', ['-eo', 'pipefail', '-c', 'gh() { echo "$PULLS"; }\n' + run], {
+    cwd: workspace, stdio: 'pipe', env: { ...process.env, GITHUB_SHA: main, HEAD_SHA: head,
+      GITHUB_SERVER_URL: 'file://' + server, GITHUB_REPOSITORY: repo.full_name,
+      GITHUB_OUTPUT: output, GH_TOKEN: 'fixture-token', PULLS: JSON.stringify(pulls) },
+  });
+  const read = (file) => fs.readFileSync(path.join(workspace, file), 'utf8');
+  assert.equal(fs.readFileSync(output, 'utf8'), 'warm=true\n');
+  assert.equal(read('frontend/src/file'), 'candidate');
+  assert.equal(read('.git/HEAD').trim(), main);
+  assert.doesNotMatch(read('.git/config'), /fixture-token|credential|extraheader/i);
+  assert.match(execFileSync('git', ['ls-files', '-s', 'unmapped'], { cwd: workspace, encoding: 'utf8' }), /^160000 /);
 });
