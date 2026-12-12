@@ -561,3 +561,11 @@ test('the preview SDK binds paint and final write outcomes to the served release
     { kind: 'table_write_failed', proof: '403' },
   ]);
 });
+
+// The worker image runs starter tests against the same SDK with a minimal
+// window and a separate location argument. There is no embedding page.
+test('the worker can start the tables SDK without a browser parent or window.location', async () => {
+  const { homeroomFor } = await import('../src/framework2/dev-host/node-sdk.ts');
+  const sdk = homeroomFor('http://localhost');
+  assert.equal(typeof sdk.table('entries').create, 'function');
+});

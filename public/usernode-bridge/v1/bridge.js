@@ -7730,7 +7730,7 @@
     // Match the release stamped by the gate on this document, including
     // when a session URL has moved to a newer revision during navigation.
     var observation = null;
-    if (window.parent !== window && /[?&]un-observe=1(?:&|$)/.test(window.location.search)) {
+    if (window.parent && window.parent !== window && /[?&]un-observe=1(?:&|$)/.test(location.search)) {
       window.addEventListener("message", function (event) {
         if (event.source !== window.parent || !event.data || !event.data.__homeroomVisit || !event.ports[0]) return;
         try {
