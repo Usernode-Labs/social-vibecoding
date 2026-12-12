@@ -4,10 +4,12 @@
 // problem here too, worded as the build words it, so an agent sees it
 // before it pushes.
 
-import { legacy } from '../../workflow/legacy.ts';
+import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
-const D = legacy('framework2/declarations');
+
+const require = createRequire(import.meta.url);
+const D = require('../declarations');
 
 interface ProjectManifest {
   name?: string;
@@ -60,7 +62,7 @@ function readProject(dir: string, { appName = null }: { appName?: string | null 
     else for (const e of got.errors) problems.push(`dapp.json ${e.path}: ${e.message}`);
   }
 
-  if (declarations) problems.push(...legacy('framework2/tables-only').sourceProblems(files, declarations));
+  if (declarations) problems.push(...require('../tables-only').sourceProblems(files, declarations));
 
   const frontend: ProjectFile[] = files.filter((p) => p.startsWith('public/') || FRONTEND_FILES.has(p)).map((p) => ({ path: p, content: read(p) }));
 

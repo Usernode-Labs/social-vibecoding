@@ -181,7 +181,7 @@ const { readSessionCookie } = require('./browser-session-cookies');
 //
 // An app with `apps.framework = 2` has no code of its own to check a token,
 // so for it this decision settles who is asking on every path, and the
-// person rides only in the pass (framework2/decision.js):
+// person rides only in the pass (framework2-platform/decision.js):
 //
 //   * a token the request carries (the frame's `?token=`, or the
 //     `x-usernode-token` header the SDK sends on every call) is verified
@@ -193,7 +193,7 @@ const { readSessionCookie } = require('./browser-session-cookies');
 //   * the cookie names the person where it would give an old app the
 //     identity (identityAllowed), and a preview's frame token names them on
 //     the preview, since what reaches the preview is a pass, never a token;
-//   * every allowed request is answered by framework2/decision.js `answer`:
+//   * every allowed request is answered by framework2-platform/decision.js `answer`:
 //     the release, the oldest API version it serves, and only the pass for
 //     the kind of path asked. No identity token is ever minted for it.
 //
@@ -209,7 +209,7 @@ const appAgent = require('./app-agent-oauth');
 const log = require('./logger');
 const { USERNODE_DOMAIN } = require('./caddy');
 const { appHostIsIsolated } = require('./browser-site-isolation');
-const framework2 = require('../framework2/decision');
+const framework2 = require('../framework2-platform/decision');
 
 const CALLBACK_PATH = '/__usernode_access';
 // Where a client may look for the document naming who gives out tokens for

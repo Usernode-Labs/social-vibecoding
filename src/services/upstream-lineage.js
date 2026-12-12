@@ -21,7 +21,7 @@
 const SHA_RE = /^[0-9a-f]{40}$/i;
 
 const MANIFEST_PATH = 'dapp.json';
-const WORDS_PATH = 'words.json';
+const { WORDS_PATH } = require('../shared/starter-page');
 const EXCLUDED_PATHS = Object.freeze([
   WORDS_PATH,
   '.claude/homeroom-canonical-repo',

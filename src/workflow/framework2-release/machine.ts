@@ -2,7 +2,7 @@
 // (apps.framework = 2; app framework v2, step 2, build step 6). Such an app
 // has no image and no container: a release is its frontend, its declared
 // backend and its functions module, made from one commit and applied to a
-// database (src/framework2/release.js, which the work runs).
+// database (src/framework2-platform/release.js, which the work runs).
 //
 // Two kinds of instance:
 //

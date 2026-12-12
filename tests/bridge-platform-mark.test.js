@@ -498,7 +498,7 @@ test('the copy carries no em dash', () => {
 // The document it reads, and the asset itself.
 
 test('both servers answer platform.json from deployment settings', () => {
-  const cfg = require('../src/services/app-host-config');
+  const cfg = require('../src/shared/app-host-config');
   assert.equal(cfg.CONFIG_PATH, '/usernode-bridge/v1/platform.json');
   assert.deepEqual(cfg.appHostConfig({
     platformDomain: 'app.onhomeroom.com', appsDomain: 'onhomeroom.com', marketingBaseUrl: 'https://onhomeroom.com/',

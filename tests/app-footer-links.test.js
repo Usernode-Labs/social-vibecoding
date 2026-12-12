@@ -150,8 +150,8 @@ test('the app menu’s foot, close and rows are readable and reachable (#5927)',
 });
 
 test('platform.json names Homeroom’s privacy notice', () => {
-  const { appHostConfig } = require('../src/services/app-host-config');
-  const { privacyNoticeUrl } = require('../src/services/marketing-links');
+  const { appHostConfig } = require('../src/shared/app-host-config');
+  const { privacyNoticeUrl } = require('../src/shared/marketing-links');
   const doc = appHostConfig({ platformDomain: 'app.onhomeroom.com', appsDomain: 'onhomeroom.com' });
   assert.equal(doc.privacy_url, privacyNoticeUrl({}));
   assert.equal(doc.privacy_url, 'https://onhomeroom.com/legal/privacy-notice');

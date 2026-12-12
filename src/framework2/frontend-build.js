@@ -102,14 +102,8 @@ const bytesOf = (content) => (Buffer.isBuffer(content) ? content : Buffer.from(S
 
 // The starter's own Tailwind config, as template.js writes it: the one config
 // the build compiles with.
-let starterConfig = null;
-function starterTailwindConfig() {
-  if (starterConfig == null) {
-    const files = require('../services/template').getTemplateFiles('App', 'app', 'postgres://unused/unused');
-    starterConfig = files.find((f) => f.path === STYLESHEET_CONFIG).content;
-  }
-  return starterConfig;
-}
+const { tailwindConfig, fillPage } = require('../shared/starter-page');
+function starterTailwindConfig() { return tailwindConfig; }
 
 // CSS with its comments taken out, for the at-rule check.
 function withoutCssComments(css) {
@@ -138,7 +132,7 @@ async function compileStylesheet({ input, content }, { timeoutMs = STYLESHEET_TI
       fs.mkdirSync(path.dirname(at), { recursive: true });
       fs.writeFileSync(at, bytes, { flag: 'wx' });
     };
-    write(STYLESHEET_CONFIG, starterTailwindConfig());
+    write(STYLESHEET_CONFIG, tailwindConfig);
     write(STYLESHEET_INPUT, input);
     // The config's content globs: ./public/**/*.html and ./public/**/*.js.
     for (const f of content) write(`${FRONTEND_DIR}${f.path}`, f.bytes);
@@ -259,7 +253,7 @@ async function buildFrontend(tree, { appName, apiVersion, compile = compileStyle
   if (!source.some((f) => f.path === 'index.html')) throw refuse('frontend_no_page', 'The frontend has no public/index.html');
 
   // 2. The project's name and words, as a starter's server.js fills them.
-  const filled = require('../services/template').fillPage([
+  const filled = fillPage([
     { path: 'public/index.html', content: source.find((f) => f.path === 'index.html').bytes.toString('utf8') },
     ...(byPath.has(WORDS_PATH) ? [{ path: WORDS_PATH, content: bytesOf(byPath.get(WORDS_PATH)).toString('utf8') }] : []),
   ], { appName }).find((f) => f.path === 'public/index.html').content;
@@ -272,7 +266,7 @@ async function buildFrontend(tree, { appName, apiVersion, compile = compileStyle
   let stylesheet = { made: false, ms: null };
   if (byPath.has(STYLESHEET_INPUT)) {
     const own = byPath.get(STYLESHEET_CONFIG);
-    if (own != null && bytesOf(own).toString('utf8') !== starterTailwindConfig()) {
+    if (own != null && bytesOf(own).toString('utf8') !== tailwindConfig) {
       throw refuse('frontend_tailwind_config', 'tailwind.config.js differs from the starter\'s: the frontend build compiles with the starter\'s config only');
     }
     const input = bytesOf(byPath.get(STYLESHEET_INPUT)).toString('utf8');

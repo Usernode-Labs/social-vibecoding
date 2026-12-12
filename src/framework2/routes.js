@@ -2,7 +2,7 @@
 
 // The paths of an app made on the new framework (framework v2, step 2:
 // app-reviews/STEP2-BUILD-CONTRACT.md section 7, STEP2-BACKEND-DESIGN.md B2
-// and B5), as the platform's decision (framework2/decision.js) and
+// and B5), as the platform's decision (framework2-platform/decision.js) and
 // the app gate (scripts/app-gate.js) both read them. One module, so the two
 // never disagree about which kind a path is: the decision signs the pass for
 // the kind it computed, and the gate checks the decision is for the kind it

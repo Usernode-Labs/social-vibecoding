@@ -516,7 +516,7 @@ async function getHostVisibility(pool, slug) {
     // Read again, not trusted: the snapshot is what a build stored.
     agentPaths: require('./app-access-tokens').cleanAgentPaths(rows[0].agent_paths),
     // Which framework the app is made on (apps.framework: 2 for the new
-    // one, framework v2 step 2; framework2/decision.js).
+    // one, framework v2 step 2; framework2-platform/decision.js).
     framework: Number(rows[0].framework) === 2 ? 2 : 1,
   };
   hostVisBySlug.set(slug, entry);

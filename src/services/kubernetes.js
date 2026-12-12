@@ -1075,7 +1075,7 @@ async function ensurePlatformAssetBackend(config, { readyTimeoutMs = 45000, retr
               // The CNB launcher belongs to kpack-built child-app images.
               command: ['node', 'scripts/serve-platform-assets.js'],
               // The three public facts behind /usernode-bridge/v1/platform.json
-              // (src/services/app-host-config.js): where the platform is, the
+              // (src/shared/app-host-config.js): where the platform is, the
               // apps domain, and the site's front door. Nothing secret.
               env: platformAssetEnv(config),
               ports: [{ name: 'http', containerPort: 3000 }],
@@ -2157,7 +2157,7 @@ function wasmServiceManifests(namespace, { production = false, tables = false } 
     spec: { selector: { 'social.usernode.io/runtime-name': selected }, ports: [{ name: 'http', port: 3000, targetPort: 3000 }], ...spec },
   });
   const { RUNNER_NAME: prodRunner, DATA_NAME: prodData } = require('./wasm-production');
-  const TABLES = require('../framework2/decision').TABLES_UPSTREAM;
+  const TABLES = require('../framework2-platform/decision').TABLES_UPSTREAM;
   return [
     service(previews.RUNNER_NAME, previews.RUNNER_NAME, { type: 'ClusterIP' }),
     service(previews.DATA_NAME, previews.DATA_NAME, { type: 'ClusterIP' }),
@@ -2170,7 +2170,7 @@ function wasmServiceManifests(namespace, { production = false, tables = false } 
       service(`${prodData}-pods`, prodData, { clusterIP: 'None' }),
     ] : []),
     // The table services, where their image is set: the gate sends a table
-    // call to the Service's address (framework2/decision.js TABLES_UPSTREAM).
+    // call to the Service's address (framework2-platform/decision.js TABLES_UPSTREAM).
     ...(tables ? [
       service(TABLES.preview, TABLES.preview, { type: 'ClusterIP' }),
       ...(production ? [service(TABLES.production, TABLES.production, { type: 'ClusterIP' })] : []),
@@ -2305,7 +2305,7 @@ async function ensureWasmBackends(config, { readyTimeoutMs = 240000, retryAfterM
     // here is logged and tried again at the next start, never one that holds
     // up the runners and data services every Wasm app uses.
     if (tablesOn) {
-      const TABLES = require('../framework2/decision').TABLES_UPSTREAM;
+      const TABLES = require('../framework2-platform/decision').TABLES_UPSTREAM;
       try {
         await upsert(apps, 'readNamespacedDeployment', 'createNamespacedDeployment', 'replaceNamespacedDeployment', namespace,
           wasmTablesManifest({ namespace, cfg, name: TABLES.preview, platformUrl }));

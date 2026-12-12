@@ -3,8 +3,8 @@
 const dbManager = require('../services/db-manager');
 const production = require('../services/wasm-production');
 const previews = require('../services/wasm-previews');
-const S = require('./schema');
-const { run } = require('./schema/run');
+const S = require('../framework2/schema');
+const { run } = require('../framework2/schema/run');
 const data = require('./data-client');
 
 // Work from the registered app and serving previews. Names are derived or

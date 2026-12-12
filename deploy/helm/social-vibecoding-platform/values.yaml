@@ -196,7 +196,7 @@ databaseRoles:
   existingConductorSecret: ""
   existingMigrationSecret: ""
   existingBootstrapSecret: ""
-  # The frontend server's read-only login (src/framework2/frontend-reader-role.js):
+  # The frontend server's read-only login (src/framework2-platform/frontend-reader-role.js):
   # empty, the default, makes none. The bootstrap Job makes it with
   # DATABASE_FRONTEND_PASSWORD from its Secret (secrets.frontendDatabasePassword
   # when the chart makes the Secrets), and the migration Job grants it SELECT on

@@ -1,3 +1,4 @@
+// test:changed: when src/cli/ src/framework2/ src/shared/ src/prompts/ (worker source boundary)
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
@@ -124,14 +125,16 @@ test('worker and capture inputs are independent', t => {
 test('worker reuse tracks the local app runtime and excludes platform code', t => {
   const repo = repository(t);
   let key = resolve(repo).reuse_tag;
-  for (const file of ['src/routes/apps.js', 'src/services/db-manager.js', 'src/framework2/react-release.js', 'src/db/migrations/example.sql']) {
+  for (const file of ['src/routes/apps.js', 'src/services/db-manager.js', 'src/services/template.js',
+    'src/workflow/legacy.ts', 'src/framework2-platform/react-release.js', 'src/db/migrations/example.sql']) {
     repo.write(file, 'platform change');
     assert.equal(resolve(repo).reuse_tag, key, file);
   }
   for (const file of ['src/framework2/dev-host/index.ts', 'src/framework2/schema/apply.js',
-    'src/framework2/starter/files/package-lock.json', 'src/services/template.js',
+    'src/framework2/starter/files/package-lock.json', 'src/shared/starter-page.js',
     'src/framework2/react-release-worker.js', 'src/framework2/react-conventions.md',
-    'src/workflow/legacy.ts', 'public/usernode-bridge/v1/bridge.js']) {
+    'src/shared/new/nested.js', 'src/framework2/new-helper.js', 'src/prompts/app-conventions.md',
+    'public/usernode-bridge/v1/bridge.js']) {
     repo.write(file, 'worker change');
     const next = resolve(repo).reuse_tag;
     assert.notEqual(next, key, file);
@@ -139,7 +142,7 @@ test('worker reuse tracks the local app runtime and excludes platform code', t =
   }
 });
 
-test('the packaged worker supports the app CLI and React release checkout', t => {
+function workerPackage(t) {
   const root = path.resolve(__dirname, '..');
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'worker-cli-'));
   t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
@@ -147,24 +150,81 @@ test('the packaged worker supports the app CLI and React release checkout', t =>
   // full checkout. The Dockerfile runs the live database and preview tests.
   const rules = fs.readFileSync(path.join(root, 'worker/Dockerfile.dockerignore'), 'utf8');
   for (const line of rules.split(/\r?\n/)) {
-    if (!/^!(src|app-templates|app-runtime|public|tools|\.agents|package\.json)(\/|$)/.test(line)) continue;
+    if (!/^!(src|public|tools|\.agents|package\.json)(\/|$)/.test(line)) continue;
     const file = line.slice(1);
+    if (file.startsWith('src/')) {
+      assert.ok(fs.statSync(path.join(root, file)).isDirectory(), 'Package a source directory, not ' + file);
+    }
     fs.cpSync(path.join(root, file), path.join(cwd, file), { recursive: true });
   }
   fs.symlinkSync(path.join(root, 'node_modules'), path.join(cwd, 'node_modules'), 'junction');
+  return cwd;
+}
+
+// Parse imports even in lazy branches and entry points the CLI never loads.
+// Resolve relative paths inside the isolated copy, never against the checkout.
+function checkWorkerImports(cwd, files) {
+  const ts = require('typescript');
+  const { createRequire } = require('node:module');
+  const src = path.join(cwd, 'src');
+  for (const file of files || fs.readdirSync(src, { recursive: true })) {
+    // Starter files are project input compiled by Vite, not worker modules.
+    if (file.startsWith(path.join('framework2', 'starter', 'files') + path.sep)
+        || !/\.[cm]?[jt]sx?$/.test(file)) continue;
+    const full = path.join(src, file);
+    const local = createRequire(full);
+    const tree = ts.createSourceFile(full, fs.readFileSync(full, 'utf8'), ts.ScriptTarget.Latest);
+    function visit(node) {
+      let spec;
+      if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) spec = node.moduleSpecifier;
+      if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword
+          || ['require', 'require.resolve'].includes(node.expression.getText(tree)))) spec = node.arguments[0];
+      if (spec && ts.isStringLiteralLike(spec) && spec.text.startsWith('.')) {
+        assert.doesNotThrow(() => local.resolve(spec.text),
+          file + ' imports ' + spec.text + ' outside the worker package or missing from it');
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(tree);
+  }
+}
+
+test('worker source cannot import platform services, even from an unused module', t => {
+  const cwd = workerPackage(t);
+  checkWorkerImports(cwd);
+  const helper = 'shared/new-helper.ts';
+  for (const code of [
+    "export function lazy() { return require('../services/db-manager'); }",
+    "import { value } from '../framework2-platform/release.js';",
+    "export * from '../services/logger.js';",
+    "const path = require.resolve('../services/logger.js');",
+    "const load = () => import('../services/logger.js');",
+  ]) {
+    fs.writeFileSync(path.join(cwd, 'src', helper), code);
+    assert.throws(() => checkWorkerImports(cwd, [helper]), /new-helper.ts imports/);
+  }
+});
+
+test('the standalone React starter matches an empty platform project', () => {
+  const { starterFiles } = require('../src/framework2/starter');
+  const { getTemplateFiles } = require('../src/services/template');
+  assert.deepEqual(starterFiles(), starterFiles(getTemplateFiles('App', 'app', 'postgres://unused/unused')));
+});
+
+test('the packaged worker supports the app CLI and React release checkout', t => {
+  const cwd = workerPackage(t);
   const run = (...args) => execFileSync(process.execPath, args, { cwd, encoding: 'utf8' });
   assert.match(run('tools/social-vibecoding', 'app', 'conventions', '--list'), /shared-tables/);
   run('-e', `
     const assert = require('node:assert/strict');
-    assert.equal(require('./src/workflow/package.json').type, 'module');
     const files = require('./src/framework2/starter').starterFiles();
     require('node:fs').writeFileSync('dapp.json', files.find(f => f.path === 'dapp.json').content);
     assert.deepEqual(require('./src/framework2/dev-host/project.ts').readProject('.').problems, []);
     require('./src/framework2/dev-host/index.ts');
     require('./src/framework2/dev-host/run-tests.ts');
     require('./src/framework2/react-toolchain');
-    require('./src/framework2/release');
-    require('./src/services/app-host-config');
+    require('./src/framework2/project');
+    require('./src/shared/app-host-config');
   `);
   assert.match(run('tools/social-vibecoding', 'app', 'conventions', '--list'), /typed-data-and-live-reads/);
 

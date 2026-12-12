@@ -108,6 +108,55 @@
       "preview": "text"
     },
     {
+      "source": "src/framework2-platform/frontend-reader-role.js",
+      "kind": "runtime-expression",
+      "fingerprint": "96c1fb05c4f66e1d6284",
+      "count": 1,
+      "preview": "statements.join(';\\n')"
+    },
+    {
+      "source": "src/framework2-platform/frontend-reader-role.js",
+      "kind": "structural-template",
+      "fingerprint": "24a07bc19da1125bb9f3",
+      "count": 1,
+      "preview": "`ALTER ROLE ${ident} SET statement_timeout = '${STATEMENT_TIMEOUT}'`"
+    },
+    {
+      "source": "src/framework2-platform/frontend-reader-role.js",
+      "kind": "structural-template",
+      "fingerprint": "9095e224ba2256e62d06",
+      "count": 1,
+      "preview": "`REVOKE ${access.identifier(rolname)} FROM ${ident}`"
+    },
+    {
+      "source": "src/framework2-platform/frontend-reader-role.js",
+      "kind": "structural-template",
+      "fingerprint": "e80f445ef26163e0271a",
+      "count": 1,
+      "preview": "`ALTER ROLE ${ident} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT CONNECTION LIMIT ${CONNECTION_LIMIT} PASSWORD '${passwordVeri"
+    },
+    {
+      "source": "src/framework2-platform/frontend-reader-role.js",
+      "kind": "structural-template",
+      "fingerprint": "f07d5b4eabecc92f3dfd",
+      "count": 1,
+      "preview": "`ALTER ROLE ${ident} SET default_transaction_read_only = on`"
+    },
+    {
+      "source": "src/framework2-platform/frontend-reader-role.js",
+      "kind": "structural-template",
+      "fingerprint": "f7f53904f1b6b2f15014",
+      "count": 1,
+      "preview": "`CREATE ROLE ${ident}`"
+    },
+    {
+      "source": "src/framework2-platform/release.js",
+      "kind": "structural-template",
+      "fingerprint": "b7620c669f4c52df505c",
+      "count": 1,
+      "preview": "`SELECT \"decl\" FROM ${records} WHERE \"kind\" = 'switch' ORDER BY \"id\" DESC LIMIT 1`"
+    },
+    {
       "source": "src/framework2/dev-host/database.ts",
       "kind": "structural-template",
       "fingerprint": "0379fac8ba19d61bcce5",
@@ -127,55 +176,6 @@
       "fingerprint": "d8b4637b1e7e0fd9778c",
       "count": 1,
       "preview": "`TRUNCATE ${names.map((n) => S.names.table(n)).join(', ')} RESTART IDENTITY CASCADE`"
-    },
-    {
-      "source": "src/framework2/frontend-reader-role.js",
-      "kind": "runtime-expression",
-      "fingerprint": "96c1fb05c4f66e1d6284",
-      "count": 1,
-      "preview": "statements.join(';\\n')"
-    },
-    {
-      "source": "src/framework2/frontend-reader-role.js",
-      "kind": "structural-template",
-      "fingerprint": "24a07bc19da1125bb9f3",
-      "count": 1,
-      "preview": "`ALTER ROLE ${ident} SET statement_timeout = '${STATEMENT_TIMEOUT}'`"
-    },
-    {
-      "source": "src/framework2/frontend-reader-role.js",
-      "kind": "structural-template",
-      "fingerprint": "9095e224ba2256e62d06",
-      "count": 1,
-      "preview": "`REVOKE ${access.identifier(rolname)} FROM ${ident}`"
-    },
-    {
-      "source": "src/framework2/frontend-reader-role.js",
-      "kind": "structural-template",
-      "fingerprint": "e80f445ef26163e0271a",
-      "count": 1,
-      "preview": "`ALTER ROLE ${ident} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT CONNECTION LIMIT ${CONNECTION_LIMIT} PASSWORD '${passwordVeri"
-    },
-    {
-      "source": "src/framework2/frontend-reader-role.js",
-      "kind": "structural-template",
-      "fingerprint": "f07d5b4eabecc92f3dfd",
-      "count": 1,
-      "preview": "`ALTER ROLE ${ident} SET default_transaction_read_only = on`"
-    },
-    {
-      "source": "src/framework2/frontend-reader-role.js",
-      "kind": "structural-template",
-      "fingerprint": "f7f53904f1b6b2f15014",
-      "count": 1,
-      "preview": "`CREATE ROLE ${ident}`"
-    },
-    {
-      "source": "src/framework2/release.js",
-      "kind": "structural-template",
-      "fingerprint": "b7620c669f4c52df505c",
-      "count": 1,
-      "preview": "`SELECT \"decl\" FROM ${records} WHERE \"kind\" = 'switch' ORDER BY \"id\" DESC LIMIT 1`"
     },
     {
       "source": "src/framework2/schema/run.js",

@@ -121,7 +121,7 @@ async function requestDeletion(pool, config, task, { fetchImpl = globalThis.fetc
   // A deleted app's database was dropped with it (services/app-teardown.js).
   if (!apps.length || apps[0].self_hosted) return { outcome: 'gone' };
   if (Number(apps[0].framework) === 2) {
-    await require('../framework2/maintenance').erasePerson(pool, config, appId, userId);
+    await require('../framework2-platform/maintenance').erasePerson(pool, config, appId, userId);
     return { outcome: 'erased' };
   }
   let target;
