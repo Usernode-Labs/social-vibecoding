@@ -34842,7 +34842,8 @@ html:root #dev-topic-thread .dev-request:is([data-thread-page="request"], [data-
 /* A spinner while the bot or the checks are at it; a hand on amber while it
    waits on a person; a check once a step is done, green once live; a cross
    when something failed; a clock while it is queued or idle. */
-.dev-status-icon[data-icon="working"] { color: var(--lit-ink); }
+.dev-status-icon[data-icon="working"],
+.dev-status-icon[data-icon="goingLive"] { color: var(--lit-ink); }
 .dev-status-icon[data-icon="asks"] { background: #fef3c7; color: #b45309; }
 .dark .dev-status-icon[data-icon="asks"] { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
 .dev-status-icon[data-icon="done"] { background: var(--accent-tint); color: var(--accent); }

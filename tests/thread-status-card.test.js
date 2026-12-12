@@ -86,7 +86,10 @@ test('each state the row can be in, read off its stage, its why and its line', (
 
 test('the icon: a spinner while at work, a hand while it waits on a person, a check, a cross, a clock', () => {
   const { statusIcon } = model;
-  for (const key of ['reading', 'planning', 'building', 'checking', 'shots', 'fixing', 'syncing', 'goingLive']) assert.equal(statusIcon(key), 'working', key);
+  for (const key of ['reading', 'planning', 'building', 'checking', 'shots', 'fixing', 'syncing']) assert.equal(statusIcon(key), 'working', key);
+  // Going live is publishing, not still at work: its own mark.
+  assert.equal(statusIcon('goingLive'), 'goingLive');
+  assert.equal(statusIcon('goingLive', { waits: true }), 'idle', 'a going-live row whose line waits keeps the clock');
   for (const key of ['question', 'plan', 'alreadyWorks', 'waiting']) assert.equal(statusIcon(key), 'asks', key);
   assert.equal(statusIcon('vote', { owed: true }), 'asks', 'a vote the viewer still has to cast');
   assert.equal(statusIcon('vote'), 'idle', 'once they voted, or may not');

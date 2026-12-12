@@ -41,7 +41,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 
-import { ArrowUpIcon, CheckIcon, ClockIcon, HandRaisedIcon, SpinnerArcIcon, XIcon } from '@/components/ui/icons';
+import { ArrowUpIcon, ArrowUpTrayIcon, CheckIcon, ClockIcon, HandRaisedIcon, SpinnerArcIcon, XIcon } from '@/components/ui/icons';
 
 import { useMessages } from '../../../lib/i18n/react';
 import { offerJoin } from '../../../lib/join-required';
@@ -85,6 +85,7 @@ export type StatusButtons = Partial<Record<StatusActionId, StatusButton>>;
 
 const GLYPHS: Readonly<Record<StatusIcon, (props: { className?: string; 'aria-hidden'?: 'true' }) => ReactNode>> = {
   working: SpinnerArcIcon,
+  goingLive: ArrowUpTrayIcon,
   asks: HandRaisedIcon,
   done: CheckIcon,
   live: CheckIcon,
@@ -202,7 +203,7 @@ export function StatusCard({ view, buttons, note = null, places = null }: {
     >
       <div className="dev-status-top">
         <span className="dev-status-icon" data-icon={view.icon} aria-hidden="true">
-          <Glyph className={view.icon === 'working' ? 'motion-safe:animate-spin [animation-duration:2.4s]' : undefined} aria-hidden="true" />
+          <Glyph className={view.icon === 'working' || view.icon === 'goingLive' ? 'motion-safe:animate-spin [animation-duration:2.4s]' : undefined} aria-hidden="true" />
         </span>
         <div className="dev-status-words" role="status">
           <StatusTitle view={view} />
