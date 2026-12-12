@@ -14,6 +14,7 @@
 !src/framework2/dev-host
 !src/framework2/frontend-build.js
 !src/framework2/frontend-store.js
+!src/framework2/react-release-worker.js
 !src/framework2/react-toolchain.js
 !src/framework2/release.js
 !src/framework2/routes.js

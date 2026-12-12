@@ -130,7 +130,8 @@ test('worker reuse tracks the local app runtime and excludes platform code', t =
   }
   for (const file of ['src/framework2/dev-host/index.ts', 'src/framework2/schema/apply.js',
     'src/framework2/starter/files/package-lock.json', 'src/services/template.js',
-    'src/framework2/react-conventions.md', 'src/workflow/legacy.ts', 'public/usernode-bridge/v1/bridge.js']) {
+    'src/framework2/react-release-worker.js', 'src/framework2/react-conventions.md',
+    'src/workflow/legacy.ts', 'public/usernode-bridge/v1/bridge.js']) {
     repo.write(file, 'worker change');
     const next = resolve(repo).reuse_tag;
     assert.notEqual(next, key, file);
@@ -138,7 +139,7 @@ test('worker reuse tracks the local app runtime and excludes platform code', t =
   }
 });
 
-test('the CLI can load the starter, conventions and local host with only packaged source', t => {
+test('the packaged worker supports the app CLI and React release checkout', t => {
   const root = path.resolve(__dirname, '..');
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'worker-cli-'));
   t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
@@ -166,6 +167,18 @@ test('the CLI can load the starter, conventions and local host with only package
     require('./src/services/app-host-config');
   `);
   assert.match(run('tools/social-vibecoding', 'app', 'conventions', '--list'), /typed-data-and-live-reads/);
+
+  // The platform launches this script directly, outside the app CLI import
+  // graph. Exercise its checkout against a local repository without credentials.
+  const repo = repository(t);
+  repo.write('dapp.json', fs.readFileSync(path.join(cwd, 'dapp.json')));
+  const sha = repo.git('-c', 'user.name=Test', '-c', 'user.email=test@example.org',
+    '-c', 'commit.gpgSign=false', 'commit-tree', repo.revision(), '-m', 'Project');
+  const checkout = fs.mkdtempSync(path.join(cwd, 'checkout-'));
+  execFileSync(process.execPath, ['src/framework2/react-release-worker.js', 'checkout', checkout], {
+    cwd, env: { ...process.env, REPO_URL: repo.cwd, GIT_REF: sha, PROJECT_SOURCE_TOKEN: '' },
+  });
+  assert.deepEqual(fs.readFileSync(path.join(checkout, 'dapp.json')), fs.readFileSync(path.join(cwd, 'dapp.json')));
 });
 
 test('the resolved Claude Code version invalidates only the worker image', t => {
