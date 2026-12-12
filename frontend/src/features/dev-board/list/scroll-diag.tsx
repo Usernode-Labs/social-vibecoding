@@ -260,7 +260,7 @@ function Readout(): ReactNode {
       data-scroll-diag=""
       aria-hidden="true"
       style={{
-        position: 'fixed', top: 4, left: 4, zIndex: 2147483000, maxWidth: 'calc(100vw - 8px)',
+        position: 'fixed', top: 4, left: 4, right: 4, zIndex: 2147483000,
         padding: '4px 6px', borderRadius: 6, background: 'rgba(0, 0, 0, 0.8)', color: '#fff',
         font: '10px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace', whiteSpace: 'pre-wrap', wordBreak: 'break-all',
         pointerEvents: 'none',
