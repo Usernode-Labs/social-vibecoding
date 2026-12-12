@@ -70,9 +70,14 @@
 //      Chromium makes the pointer events) on the head, the shut bar and the
 //      rows, short rows on the folded Duo, the owner's own case: the
 //      document, the head and the bar do not move, during the drag or
-//      after it, and nothing is pulled (`--dev-ptr-pull`). Before the fix a
-//      65px drag down the folded Duo's rows moved the head and the tray
-//      65px.
+//      after it. Before the fix a 65px drag down the folded Duo's rows
+//      moved the head and the tray 65px. And "Why can't there be pull to
+//      refresh also inside the thread list area? Just not for the full
+//      column?": a finger pulled down the rows pulls them alone, their
+//      content sliding down under the spinner, which is drawn under the
+//      head and over the page; let go past the kit's threshold it refreshes
+//      (the project's requests are read again) and the rows settle back. A
+//      finger on the head or the shut bar pulls nothing.
 //   2. "The tray still doesn't sit at the bottom" / "look how it sits on
 //      desktop". At every size the shut bar is one 48px block whose bottom
 //      edge is the panel's foot, its words in its middle, with nothing under
@@ -247,6 +252,14 @@ const READ = ({ list, panel }) => {
     drawn: !tray.querySelector('[data-ai-tray-body]').hidden,
     // Frames in which the sheet was taller than the bar with nothing drawn in it (an empty sheet), counted by `watchEmpty`.
     empty: window.__trayEmptyFrames || 0,
+    firstRow: box(rows.firstElementChild),
+    // The project page's pull-to-refresh spinner (the kit's layer, beside #dev-forum-scroll), and whether it is drawn over the page.
+    puck: (() => {
+      const page = document.getElementById('dev-forum-scroll');
+      const layer = page && page.parentNode.querySelector(':scope > .un-ptr-layer');
+      const puck = layer && layer.querySelector('.un-ptr-puck');
+      return puck ? { ...box(puck), opacity: Number(getComputedStyle(puck).opacity), over: Number(getComputedStyle(layer).zIndex) > 0 } : null;
+    })(),
     hit: (() => {
       const b = tray.querySelector('[data-ai-tray-toggle]').getBoundingClientRect();
       const at = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
@@ -541,10 +554,11 @@ test('the Workshop\'s list: the tray runs to the panel\'s foot, and under 768px 
           // does not start, during the drag or after it.
           assert.ok(rest.rows.height <= rest.rows.client + 1, `${at}: the rows have nothing to scroll (${rest.rows.height} in ${rest.rows.client})`);
           const mid = (box) => [(box.left + box.right) / 2, (box.top + box.bottom) / 2];
-          const places = [['the head', mid(rest.head)], ['the shut bar', mid(rest.bar)], ['the rows', [(rest.rows.box.left + rest.rows.box.right) / 2, rest.rows.box.top + 30]]];
+          const onRows = [(rest.rows.box.left + rest.rows.box.right) / 2, rest.rows.box.top + 30];
+          const places = [['the head', mid(rest.head)], ['the shut bar', mid(rest.bar)], ['the rows', onRows]];
           for (const [where, [x, y]] of places) {
-            // Up from the shut bar opens the tray now (D.3); down from it does nothing.
-            for (const dy of where === 'the shut bar' ? [90] : [90, -90]) {
+            // Up from the shut bar opens the tray (D.3), and down the rows pulls them (below).
+            for (const dy of where === 'the shut bar' ? [90] : where === 'the rows' ? [-90] : [90, -90]) {
               const what = `${at}: a finger drawn ${dy > 0 ? 'down' : 'up'} ${where}`;
               const during = await finger(page, cdp, x, y, dy, read);
               await page.waitForTimeout(500);
@@ -559,6 +573,27 @@ test('the Workshop\'s list: the tray runs to the panel\'s foot, and under 768px 
               assert.equal(after.state, 'shut', `${what}: is not a press`);
             }
           }
+          // The rows pulled down: they alone slide, under the spinner, and refresh.
+          let reads = 0;
+          page.on('request', (req) => { if (/\/api\/apps\/alpha\/github-issues(\?|$)/.test(req.url())) reads += 1; });
+          const pulled = await finger(page, cdp, onRows[0], onRows[1], 160, read);
+          const what = `${at}: the rows pulled down`;
+          assert.ok(parseFloat(pulled.pull) > 60, `${what}: are pulled past the kit's threshold (${pulled.pull})`);
+          assert.ok(pulled.firstRow.top >= rest.firstRow.top + 50, `${what}: their content slides down (${Math.round(rest.firstRow.top)} to ${Math.round(pulled.firstRow.top)})`);
+          near(pulled.head.top, rest.head.top, `${what}: the head holds`);
+          near(pulled.head.bottom, rest.head.bottom, `${what}: and its foot`);
+          near(pulled.bar.top, rest.bar.top, `${what}: the tray's bar holds`);
+          near(pulled.sheet.bottom, rest.sheet.bottom, `${what}: and the tray's foot`);
+          near(pulled.rows.box.top, rest.rows.box.top, `${what}: the rows' box itself stays`);
+          assert.equal(pulled.doc, 0, `${what}: the document does not move`);
+          assert.ok(pulled.puck && pulled.puck.opacity > 0.5 && pulled.puck.over, `${what}: the spinner is drawn, over the page`);
+          assert.ok(pulled.puck.top >= rest.head.bottom - 1 && pulled.puck.bottom <= pulled.firstRow.top + 1, `${what}: under the head, in the gap over the rows (${Math.round(pulled.puck.top)} to ${Math.round(pulled.puck.bottom)})`);
+          await page.waitForTimeout(2500);
+          const settled = await read();
+          assert.ok(reads >= 1, `${what}: let go, the project's requests are read again`);
+          assert.equal(settled.pull, '', `${what}: and the pull settles`);
+          near(settled.firstRow.top, rest.firstRow.top, `${what}: the rows back where they were`);
+          near(settled.head.top, rest.head.top, `${what}: the head never moved`);
           continue;
         }
         assert.ok(rest.rows.height > rest.rows.client + 200, `${at}: the rows run past their box (${rest.rows.height} in ${rest.rows.client})`);

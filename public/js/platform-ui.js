@@ -406,12 +406,16 @@
         only the content under it slides: the project page's tab band
         (app-view.js; pull-to-refresh under the tabs, evan, 2026-10-01).
 
-        A PAGE THAT HOLDS STILL IS NEVER PULLED (12 Dec 2026, the owner's
-        iPhone Duo): a project page showing its List on a phone keeps its
-        head and tray where they are and scrolls only its rows, so the pull
-        that slid all of them reads as never at its top there
-        (lib/browser-scroll.ts `holdsStill`). The kit then binds no blocking
-        listener and claims no drag, and the rows have their own. */
+        A PAGE THAT HOLDS STILL PULLS ITS ROWS ALONE (12 Dec 2026, the
+        owner's iPhone Duo): a project page showing its List on a phone
+        keeps its head and tray where they are and scrolls only its rows
+        (lib/browser-scroll.ts `holdsStill`). There a finger on the rows
+        (`pullsRows`: in the rows' box, not in the tray) pulls when they are
+        at their top, as a nested scroller's finger always did; a finger on
+        the head or the tray reads as never at its top, so the kit claims no
+        drag and the tray's bar keeps its own. What slides is the rows alone
+        (app.css THE TRAY), under a spinner hung from the list's head
+        (app-view.js `topEl`). */
     pullToRefresh(scrollEl, onRefresh, opts) {
       const un = kit();
       if (!un || typeof un.attachPullToRefresh !== 'function' || !scrollEl) {
@@ -429,9 +433,13 @@
       }
       const handle = un.attachPullToRefresh(scrollEl, onRefresh, {
         ...opts,
-        getScrollTop: () => (window.UsernodeBrowserScroll?.holdsStill?.(scrollEl)
-          ? Infinity
-          : PlatformUI.scrollElement(scrollEl).scrollTop + nestedOffset(from, scrollEl)),
+        getScrollTop: () => {
+          const pages = window.UsernodeBrowserScroll;
+          if (!pages?.holdsStill?.(scrollEl)) return PlatformUI.scrollElement(scrollEl).scrollTop + nestedOffset(from, scrollEl);
+          // Between touches, the rows' own offset; during one, the rows' only from a finger on them.
+          if (!from) return PlatformUI.scrollElement(scrollEl).scrollTop;
+          return pages.pullsRows?.(scrollEl, from) ? nestedOffset(from, scrollEl) : Infinity;
+        },
       }) || { detach() {} };
       return {
         ...handle,

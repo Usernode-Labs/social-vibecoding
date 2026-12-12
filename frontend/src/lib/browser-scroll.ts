@@ -69,6 +69,20 @@ export function rowsScroller(page: Element | null, win: Window): HTMLElement | n
   return /(auto|scroll)/.test(win.getComputedStyle(rows).overflowY) ? rows : null;
 }
 
+/**
+ * Pure: does a finger that landed on `target` pull the rows of a page that
+ * holds still (A PAGE THAT HOLDS STILL PULLS ITS ROWS ALONE, below)? Only
+ * when it is in the rows' own box and not in the tray docked at their foot
+ * (its bar is a handle of its own, and an open tray's rows are the tray's):
+ * a finger on the head, the tray or anything else pulls nothing.
+ */
+export function pullsRows(page: Element | null, target: unknown, win: Window): boolean {
+  const rows = rowsScroller(page, win);
+  const el = target as Element | null;
+  if (!rows || !el || typeof el.closest !== 'function' || !rows.contains(el)) return false;
+  return !el.closest('.ai-tray');
+}
+
 export function pageScroller(doc: Document, preferred?: string | null, phone: () => boolean = () => false): HTMLElement | null {
   const visible = (id: string) => {
     const el = doc.getElementById(id);
@@ -264,18 +278,21 @@ export function createBrowserScroll(doc: Document, win: Window) {
       return rowsScroller(el, win) || el;
     },
     /**
-     * NOTHING PULLS A PAGE THAT HOLDS STILL (12 Dec 2026, the owner's iPhone
-     * Duo). A page whose rows scroll inside it, the List on a phone, holds
-     * its head, its column and its tray where they are, so a drag there
-     * scrolls the rows or does nothing (app.css THE TRAY). The kit's
-     * pull-to-refresh on a project's page slid everything under the band
-     * instead, head, rows and tray, whenever the rows were at their top or
-     * had nothing to scroll: that was the whole column moving. PlatformUI's
-     * pull asks this and leaves such a page alone, as nothing pulls a chat
-     * or All workshop threads.
+     * A PAGE THAT HOLDS STILL PULLS ITS ROWS ALONE (12 Dec 2026, the owner's
+     * iPhone Duo). A page whose rows scroll inside it, the List on a phone,
+     * holds its head, its column and its tray where they are, so a drag
+     * there scrolls the rows or does nothing (app.css THE TRAY). The kit's
+     * pull-to-refresh on a project's page slid everything under the band,
+     * head, rows and tray, whenever the rows were at their top or had
+     * nothing to scroll: that was the whole column moving. PlatformUI's pull
+     * asks these two: on such a page only a finger on the rows starts a
+     * pull, and only the rows slide (app.css), the spinner under the head.
      */
     holdsStill(el: Element | null): boolean {
       return !!rowsScroller(el, win);
+    },
+    pullsRows(el: Element | null, target: unknown): boolean {
+      return pullsRows(el, target, win);
     },
     onScroll(event: Event) {
       const page = () => pageScroller(doc, preferred(), onPhone);

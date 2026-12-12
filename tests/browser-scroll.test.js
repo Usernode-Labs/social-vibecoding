@@ -142,10 +142,19 @@ test('a phone does not page a project\'s Workshop List; its rows are the page\'s
   assert.equal(controller.scrollElement(feed), rows);
   // 12 Dec 2026: and while its rows scroll inside it, it holds still, so nothing pulls it (platform-ui.js pullToRefresh).
   assert.equal(controller.holdsStill(feed), true);
+  // Only a finger on the rows pulls them, and not one on the tray at their foot.
+  const tray = { closest: (sel) => (sel === '.ai-tray' ? tray : null) };
+  const row = { closest: () => null };
+  rows.contains = (el) => el === row || el === tray;
+  assert.equal(controller.pullsRows(feed, row), true);
+  assert.equal(controller.pullsRows(feed, tray), false, 'the tray is not the rows');
+  assert.equal(controller.pullsRows(feed, { closest: () => null }), false, 'nor is the head, or anything outside them');
+  assert.equal(controller.pullsRows(feed, null), false);
   rows.overflowY = 'visible';
   assert.equal(controller.scrollElement(feed), feed);
   assert.equal(controller.holdsStill(feed), false, 'a page whose rows do not scroll inside it is pulled as before');
   assert.equal(controller.holdsStill(null), false);
+  assert.equal(controller.pullsRows(feed, row), false, 'nor are rows that do not scroll inside it');
   shows = null;
   controller.sync();
   assert.equal(html.dataset.browserScroller, 'dev-forum-scroll', 'the Board is paged again');

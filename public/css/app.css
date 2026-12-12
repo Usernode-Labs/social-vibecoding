@@ -23885,6 +23885,35 @@ html[data-community-tint] body:has(#app-view:not(.hidden)) #platform-header {
 #dev-forum-scroll:not(.dev-ws-has-band) > * {
   transform: translateY(var(--dev-ptr-pull));
 }
+/* A PHONE'S LIST PULLS ITS ROWS ALONE (12 Dec 2026, the owner: "Why can't
+   there be pull to refresh also inside the thread list area? Just not for
+   the full column?"). Under 768px the List holds its page still and only
+   its rows scroll (THE TRAY, UNDER 768px ONLY THE ROWS SCROLL), so the pull
+   moves only them: platform-ui.js starts it only from a finger on the rows
+   (never the head or the tray), app-view.js hangs the spinner from the
+   list's pinned head, and here the pull reaches the rows and nothing else.
+   The page takes it as `--ws-rows-pull` and hands its children none of
+   `--dev-ptr-pull`, so the rule above moves nothing (unset, as at rest);
+   the rows, every child of their box but the tray's slot, slide by it. The
+   kit's spinner layer stands beneath the page by design, revealed by what
+   slides away; here what slides is inside a page that paints the panel's
+   tint, so the layer is lifted over it (`z-index: 1`). It is transparent,
+   takes no pointer and clips its spinner to under the head, and the tray's
+   sheet (z-index 25) stays over it. */
+@media (max-width: 767.98px) {
+  html:root body #dev-forum-scroll#dev-forum-scroll:has(> #dev-body > #dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"]) {
+    --ws-rows-pull: var(--dev-ptr-pull);
+  }
+  html:root body #dev-forum-scroll#dev-forum-scroll:has(> #dev-body > #dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"]) > * {
+    --dev-ptr-pull: initial;
+  }
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list > .ai-lists > :not(.ai-tray) {
+    transform: translateY(var(--ws-rows-pull));
+  }
+  html:root body .un-ptr-layer:has(~ #dev-forum-scroll > #dev-body > #dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"]) {
+    z-index: 1;
+  }
+}
 
 /* ON A WIDE WINDOW THE BAR IS THE PANEL'S FIRST ROW (#852 review: the tabs
    sat in the coloured header's row for a round). Not a band: the header
@@ -40310,9 +40339,10 @@ html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][d
    `overscroll-behavior-y: none`), as it does under a chat; what moved them
    was the kit's pull-to-refresh on a project's page, which slid everything
    under the band whenever the rows were at their top or had nothing to
-   scroll. That pull leaves a page that holds still alone now
-   (lib/browser-scroll.ts `holdsStill`, platform-ui.js pullToRefresh), as
-   no pull was ever bound to All workshop threads.
+   scroll. On a page that holds still it pulls the rows alone now, from a
+   finger on them (lib/browser-scroll.ts `holdsStill`, `pullsRows`,
+   platform-ui.js pullToRefresh, A PHONE'S LIST PULLS ITS ROWS ALONE). All
+   workshop threads, whose lists keep themselves current, has no pull.
 
    FLUSH AT THE FOOT, AT EVERY SIZE (12 Dec 2026, the owner's iPhone Duo:
    "look how it sits on desktop"). The shut bar is one 48px block whose
