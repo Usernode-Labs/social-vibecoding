@@ -22134,24 +22134,20 @@ html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread [data-thread-page-re
 html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread [data-thread-page-replies] .messages-message-self .messages-message-head { justify-content: flex-start; }
 html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread [data-thread-page-replies] .messages-message-image { max-width: min(240px, 100%); }
 /* #6970: the head card at the top of a request or a change opened in the
-   column beside Homeroom bot's list keeps its ⋯, open as page and close out
-   of Duo's column (or the folded corner) too. The panel's own document reads
-   no insets (side-strip.ts NO_INSETS), so the top window publishes the edge
-   onto the frame's root (features/side-panel/controller.ts,
-   --side-panel-edge) and the card narrows by it, as the heads above pad
-   themselves by `--ai-edge` in the window that owns the edge. Only the card
-   moves: the cards, replies and composer below it still run under the
-   column (THE PINNED COLUMNS RUN UNDER IT, above). */
-:is(html:root.in-side-panel.side-panel-beside-ai, .side-panel-thread) .dev-request:has(.dev-thread-card) .dev-request-bar {
+   column beside Homeroom bot's list keeps its ⋯ and close out of Duo's
+   column (or the folded corner) too. The column draws the page itself
+   (.side-panel-thread, one thread host), and the controller publishes the
+   edge on the top root (features/side-panel/controller.ts,
+   --side-panel-edge), so the card narrows by it, as the heads above pad
+   themselves by `--ai-edge`. Only the card moves: the cards, replies and
+   composer below it still run under the column (THE PINNED COLUMNS RUN
+   UNDER IT, above). (Until stage 5 the framed page's document took it on
+   its own root.) */
+html:root:not(.in-side-panel) .side-panel-thread .dev-request:has(.dev-thread-card) .dev-request-bar {
   padding-inline-end: calc(var(--thread-gutter, 12px) + var(--side-panel-edge, 0px));
 }
 .side-panel-head > :is(.side-panel-ai-close, .side-panel-place, .side-panel-more) { display: none; }
 body:has(#ai-screen:not(.hidden)) .side-panel :is(.side-panel-ai-close, .side-panel-place, .side-panel-more) { display: inline-flex; }
-/* And the page in it leaves out its own way back, "‹ Workshop": the column's
-   × is the way back, and its project is beside it. The class is on the
-   panel document's <html> while it stands beside this page (side-panel
-   controller BESIDE_AI_CLASS). */
-:is(html.in-side-panel.side-panel-beside-ai, .side-panel-thread) :is(.dev-topic-backs, .dev-topic-back) { display: none; }
 /* AND THE COLUMN IS ONE SHEET (30 Oct 2026), as Main is: the page lies flat
    under the column's heading rather than lifting its own sheets off it.
    AND, SINCE #6431, ONE HEADER: the column's heading names what is open, its
@@ -22162,8 +22158,8 @@ body:has(#ai-screen:not(.hidden)) .side-panel :is(.side-panel-ai-close, .side-pa
    itself, everywhere else (the full page, the Workshop's side panel), keeps
    its bar exactly as it was. */
 :is(html.in-side-panel.side-panel-beside-ai, .side-panel-thread) .dc-lift { border-radius: 0; border-top: 0; box-shadow: none; }
-:is(html.in-side-panel.side-panel-beside-ai, .side-panel-thread) .dev-request-bar :is([data-request-kicker], .dev-request-bar-title, [data-request-category], [data-change-category]) { display: none; }
-:is(html.in-side-panel.side-panel-beside-ai, .side-panel-thread) .dev-request-bar { display: none; }
+html:root .side-panel-thread .dev-request-bar :is([data-request-kicker], .dev-request-bar-title, [data-request-category], [data-change-category]) { display: none; }
+html:root .side-panel-thread .dev-request-bar { display: none; }
 /* AND THE PAGE ITSELF REACHES THE COLUMN'S EDGES (3 Nov 2026). The 30 Oct
    rule above took the sheet's radius, top edge and shadow, but three things
    still drew a second box inside the column: #dev-topic-thread's 12px
@@ -22177,7 +22173,7 @@ body:has(#ai-screen:not(.hidden)) .side-panel :is(.side-panel-ai-close, .side-pa
    shaded box (#dev-topic-thread.dev-ws-side-page inside .dev-ws-side), so
    one rule set serves both. The page's cards, and the full page outside
    these two panels, are untouched. */
-:is(html.in-side-panel.side-panel-beside-ai, .side-panel-thread, .dev-ws-side) #dev-topic-thread {
+:is(html:root .side-panel-thread, .dev-ws-side) #dev-topic-thread {
   padding-top: 0;
 }
 /* A THREAD IN A PANEL TAKES THE PANEL'S WIDTH (12 Dec 2026, asked by the
@@ -22196,7 +22192,7 @@ body:has(#ai-screen:not(.hidden)) .side-panel :is(.side-panel-ai-close, .side-pa
    is laid out by the same rules: the cap there would be the same strip of
    bare panel, though the page beside a plan is narrower than it anyway. */
 @container thread-page (min-width: 888px) {
-  html:root:not(.thread-page-any) :is(html.in-side-panel body .gc-tab-body, .dev-ws-side-body):not(.thread-page-any) > #dev-topic-thread:not(.thread-page-any) .dev-request:has(.dev-request-rail:not(:empty)) {
+  html:root:not(.thread-page-any) :is(html:root body .dev-ws-side-body):not(.thread-page-any) > #dev-topic-thread:not(.thread-page-any) .dev-request:has(.dev-request-rail:not(:empty)) {
     max-width: none;
   }
 }
@@ -22302,7 +22298,7 @@ html:root :is(#ai-screen, #dev-ws-chat) .ai-main-pane .messages-layout > [data-b
    `--messages-disc-shadow`), the brand look drew them with a drop shadow
    alone and they vanished, so here they take the look's edge for a raised
    thing. The box has the look's field edge already. */
-:is(html.in-side-panel.side-panel-beside-ai, .side-panel-thread, .dev-ws-side) .dev-request,
+:is(html:root .side-panel-thread, .dev-ws-side) .dev-request,
 :is(#ai-screen, #dev-ws-chat) .dev-private-thread {
   /* The page's gutter, which its head, its cards and its reply box keep. */
   --thread-gutter: 12px;
@@ -22310,7 +22306,7 @@ html:root :is(#ai-screen, #dev-ws-chat) .ai-main-pane .messages-layout > [data-b
   margin-inline: 0;
   padding-inline: 0;
 }
-:is(html.in-side-panel.side-panel-beside-ai, .side-panel-thread, .dev-ws-side) .dev-request-sheet,
+:is(html:root .side-panel-thread, .dev-ws-side) .dev-request-sheet,
 :is(#ai-screen, #dev-ws-chat) .dev-private-thread > .dev-request-sheet {
   background: transparent;
   border: 0;
@@ -22320,7 +22316,7 @@ html:root :is(#ai-screen, #dev-ws-chat) .ai-main-pane .messages-layout > [data-b
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
-:is(html.in-side-panel.side-panel-beside-ai, .side-panel-thread, .dev-ws-side) :is(.dev-request-bar, .dev-request-scroll),
+:is(html:root .side-panel-thread, .dev-ws-side) :is(.dev-request-bar, .dev-request-scroll),
 :is(#ai-screen, #dev-ws-chat) .dev-private-thread > .dev-request-sheet > :is(.dev-request-bar, .dev-request-scroll) {
   padding-inline: var(--thread-gutter);
 }
@@ -31059,7 +31055,7 @@ html:root .dev-request[data-thread-head-tight]:has(.dev-thread-card) { --head-mi
 /* In a panel the head starts on the column's own top line, level with the
    first card of the list beside it (Homeroom bot's own head card, the
    Workshop's list). */
-html:root :is(.dev-ws-side, .in-side-panel body, .side-panel-thread) .dev-request:has(.dev-thread-card),
+html:root :is(.dev-ws-side, body .side-panel-thread) .dev-request:has(.dev-thread-card),
 html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread:has(.dev-thread-card) { --pill-top: 0px; }
 html:root .dev-request:has(.dev-thread-card) > .dev-request-sheet { position: relative; }
 html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card) .dev-request-bar {
@@ -31260,7 +31256,7 @@ html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev
 .dev-thread-exit svg { width: 18px; height: 18px; }
 /* 12 Dec 2026 (stage 4a of one thread host): and in the column beside All
    workshop threads when it draws the page itself (.side-panel-thread). */
-:is(.dev-ws-side, html.in-side-panel.side-panel-beside-ai, #platform-side-panel .side-panel-thread) .dev-thread-exits,
+:is(.dev-ws-side, #platform-side-panel .side-panel-thread) .dev-thread-exits,
 :is(#ai-screen, #dev-ws-chat) .dev-private-thread .dev-thread-exits { display: inline-flex; }
 /* 10 Dec 2026: OVER THE WORKSHOP A PRIVATE THREAD'S HEAD HAS NO ✕. Where the
    Workshop's chat is drawn over the Workshop (a phone, a window under
@@ -31497,12 +31493,6 @@ html:root body:has(#ai-screen:not(.hidden)) .side-panel[data-thread-pill] > .sid
     top: calc(var(--browser-banner-h, 0px) + var(--platform-header-h) + var(--platform-safe-top, 0px) + .5rem);
   }
 }
-/* …and the page in it paints no ground of its own, so the bot page's own
-   shows through the frame: one surface under the list and the column, not
-   a second cream a shade off it with an edge where they meet. (The ID in
-   :has outranks the brand look's own body rule.) */
-html.in-side-panel.side-panel-beside-ai:has(#dev-topic-thread .dev-thread-card),
-html.in-side-panel.side-panel-beside-ai body:has(#dev-topic-thread .dev-thread-card) { background: transparent !important; }
 /* The column's grip in the middle of the gap the reader sees: the list
    card keeps 16px from the line, the page's cards 12px, so the grip sits
    2px towards the list. */
@@ -32080,39 +32070,39 @@ html:root:not(.in-side-panel) .gc-tab-body:not(:has(> .gc-spec-side-panel-open))
    behind the panel as a private thread's do: the sheet paints no ground
    of its own and no look names one. `#dev-topic-thread`
    is in the scope so the replies' card outranks the thread's own rules. */
-html:root :is(.dev-ws-side, .in-side-panel body, .side-panel-thread, .gc-tab-body:has(> .gc-spec-side-panel-open)) #dev-topic-thread .dev-request:has(.dev-request-rail:not(:empty)),
+html:root :is(.dev-ws-side, .side-panel-thread, .gc-tab-body:has(> .gc-spec-side-panel-open)) #dev-topic-thread .dev-request:has(.dev-request-rail:not(:empty)),
 html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread {
   --thread-card: var(--thread-card-look, var(--dc-sheet-fill));
   --thread-card-solid: var(--thread-card-solid-look, var(--dc-sheet-solid));
   --thread-card-edge: var(--thread-card-edge-look, inset 0 0 0 1px var(--app-sheet-line), 0 1px 2px rgba(0, 0, 0, 0.05));
   --thread-card-r: 20px;
 }
-html:root :is(.dev-ws-side, .in-side-panel body, .side-panel-thread, .gc-tab-body:has(> .gc-spec-side-panel-open)) #dev-topic-thread .dev-request:has(.dev-request-rail:not(:empty)) .dev-request-sheet { background: transparent; }
+html:root :is(.dev-ws-side, .side-panel-thread, .gc-tab-body:has(> .gc-spec-side-panel-open)) #dev-topic-thread .dev-request:has(.dev-request-rail:not(:empty)) .dev-request-sheet { background: transparent; }
 html:root .gc-tab-body:has(> .gc-spec-side-panel-open) .dev-request:has(.dev-request-rail:not(:empty)) .dev-request-sheet { border-top-color: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
-html:root :is(.dev-ws-side, .in-side-panel body, .side-panel-thread, .gc-tab-body:has(> .gc-spec-side-panel-open)) #dev-topic-thread .dev-request:has(.dev-request-rail:not(:empty)) :is(#gc-thread-head, #gc-thread-messages, .dev-request-rail),
+html:root :is(.dev-ws-side, .side-panel-thread, .gc-tab-body:has(> .gc-spec-side-panel-open)) #dev-topic-thread .dev-request:has(.dev-request-rail:not(:empty)) :is(#gc-thread-head, #gc-thread-messages, .dev-request-rail),
 html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread :is([data-thread-page-post], [data-thread-page-replies]) {
   min-width: 0;
   border-radius: var(--thread-card-r);
   background: var(--thread-card);
   box-shadow: var(--thread-card-edge);
 }
-html:root :is(.dev-ws-side, .in-side-panel body, .side-panel-thread, .gc-tab-body:has(> .gc-spec-side-panel-open)) #dev-topic-thread .dev-request:has(.dev-request-rail:not(:empty)) #gc-thread-head,
+html:root :is(.dev-ws-side, .side-panel-thread, .gc-tab-body:has(> .gc-spec-side-panel-open)) #dev-topic-thread .dev-request:has(.dev-request-rail:not(:empty)) #gc-thread-head,
 html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread [data-thread-page-post] { padding: 8px 0 0; }
-html:root :is(.dev-ws-side, .in-side-panel body, .side-panel-thread, .gc-tab-body:has(> .gc-spec-side-panel-open)) #dev-topic-thread .dev-request:has(.dev-request-rail:not(:empty)) #gc-thread-messages,
+html:root :is(.dev-ws-side, .side-panel-thread, .gc-tab-body:has(> .gc-spec-side-panel-open)) #dev-topic-thread .dev-request:has(.dev-request-rail:not(:empty)) #gc-thread-messages,
 html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread [data-thread-page-replies] { margin-top: 14px; padding: 6px 4px 8px; }
-html:root :is(.dev-ws-side, .in-side-panel body, .side-panel-thread, .gc-tab-body:has(> .gc-spec-side-panel-open)) #dev-topic-thread .dev-request:has(.dev-request-rail:not(:empty)) #gc-thread-messages:empty { display: none; }
-html:root :is(.dev-ws-side, .in-side-panel body, .side-panel-thread, .gc-tab-body:has(> .gc-spec-side-panel-open)) #dev-topic-thread .dev-request:has(.dev-request-rail:not(:empty)) .dev-request-rail { margin-top: 14px; }
-html:root :is(.dev-ws-side, .in-side-panel body, .side-panel-thread, .gc-tab-body:has(> .gc-spec-side-panel-open)) #dev-topic-thread .dev-request:has(.dev-request-rail:not(:empty)) .dev-request-scroll { padding-top: 12px; padding-bottom: 12px; }
-html:root :is(.dev-ws-side, .in-side-panel body, .side-panel-thread, .gc-tab-body:has(> .gc-spec-side-panel-open)) #dev-topic-thread .dev-request:has(.dev-request-rail:not(:empty)) .dev-rail {
+html:root :is(.dev-ws-side, .side-panel-thread, .gc-tab-body:has(> .gc-spec-side-panel-open)) #dev-topic-thread .dev-request:has(.dev-request-rail:not(:empty)) #gc-thread-messages:empty { display: none; }
+html:root :is(.dev-ws-side, .side-panel-thread, .gc-tab-body:has(> .gc-spec-side-panel-open)) #dev-topic-thread .dev-request:has(.dev-request-rail:not(:empty)) .dev-request-rail { margin-top: 14px; }
+html:root :is(.dev-ws-side, .side-panel-thread, .gc-tab-body:has(> .gc-spec-side-panel-open)) #dev-topic-thread .dev-request:has(.dev-request-rail:not(:empty)) .dev-request-scroll { padding-top: 12px; padding-bottom: 12px; }
+html:root :is(.dev-ws-side, .side-panel-thread, .gc-tab-body:has(> .gc-spec-side-panel-open)) #dev-topic-thread .dev-request:has(.dev-request-rail:not(:empty)) .dev-rail {
   --rail-well: transparent;
   margin: 0;
   padding: 14px 10px 8px;
   border-radius: 0;
 }
-html:root :is(.dev-ws-side, .in-side-panel body, .side-panel-thread, .gc-tab-body:has(> .gc-spec-side-panel-open)) #dev-topic-thread .dev-request:has(.dev-request-rail:not(:empty)) .dev-rail-pile-mark { background: var(--thread-card-solid); box-shadow: 0 0 0 2px var(--thread-card-solid); }
+html:root :is(.dev-ws-side, .side-panel-thread, .gc-tab-body:has(> .gc-spec-side-panel-open)) #dev-topic-thread .dev-request:has(.dev-request-rail:not(:empty)) .dev-rail-pile-mark { background: var(--thread-card-solid); box-shadow: 0 0 0 2px var(--thread-card-solid); }
 /* The panel's own head names the project and the number, so the card's
    kicker would say it twice. */
-:is(html.in-side-panel.side-panel-beside-ai, .side-panel-thread) .dev-thread-kicker { display: none; }
+html:root .side-panel-thread .dev-thread-kicker { display: none; }
 
 /* WIDE: two columns. The page's header row runs across both; under it the
    root post and the replies are cards in the first column, and the rail is
