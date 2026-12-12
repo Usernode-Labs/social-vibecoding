@@ -889,7 +889,7 @@ test('a fresh change-page read skips the saved copy and re-reads the roster for 
     assert.deepEqual(invalidated, [], 'and leaves a reader\'s roster cached');
     await readChangeDetail({ id: 7, status: 'promoted' }, false, signal, { fresh: true });
     assert.equal(inits[1].cache, 'no-cache');
-    assert.equal(inits[1].signal, signal);
+    assert.notEqual(inits[1].signal, signal, 'a fresh read owns its request signal');
     assert.deepEqual(invalidated, [7]);
     assert.equal(loads[1].fresh, true);
   } finally {
