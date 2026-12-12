@@ -10,7 +10,8 @@
 //     said them before) and ends with ↗ and × (thread-exits.tsx), which
 //     app.css shows only inside a panel;
 //   - the Workshop's panel hands those two discs its own close and
-//     open-as-page (workshop/side-actions.ts) and draws no sheet or bar;
+//     open-as-page and draws no sheet or bar (11 Dec 2026: the close is the
+//     thread host's, thread-host/host-actions.ts, which the panel mounts);
 //   - the bot column puts its own header row away for those pages
 //     (`data-thread-pill`) and the page in it paints no ground;
 //   - the line between two columns is a grip that drags (lib/split-drag.ts),
@@ -172,16 +173,23 @@ test('while a vote to close is open the bar reads "Close: " before the title (#7
   }
 });
 
-test('the disc does what the panel it is in offers: the Workshop\'s own close, or the top window\'s panel', () => {
+test('the disc does what the panel it is in offers: the thread host\'s own close, or the top window\'s panel', () => {
   const { act } = EXITS;
-  const ws = EXITS;
+  const host = EXITS;
   const calls = [];
-  ws.setWorkshopSideActions({ close: () => calls.push('ws-close') });
-  const inWorkshop = { currentTarget: { closest: (sel) => (sel === '.dev-ws-side' ? {} : null) } };
-  act(inWorkshop, 'expand');
-  act(inWorkshop, 'close');
+  const release = host.claimThreadHost({ close: () => calls.push('ws-close') });
+  const inHost = { currentTarget: { closest: (sel) => (sel === '#dev-topic-thread' ? {} : null) } };
+  act(inHost, 'expand');
+  act(inHost, 'close');
   assert.deepEqual(calls, ['ws-close'], '11 Dec 2026: there is no Expand any more');
-  ws.setWorkshopSideActions(null);
+  // Outside the host's page (another surface's pill), the host is not asked.
+  act({ currentTarget: { closest: () => null } }, 'close');
+  assert.deepEqual(calls, ['ws-close']);
+  release();
+  assert.equal(host.threadHostActions(), null, 'the host gives its actions back as it goes');
+  // No host open (the full page's frame renders the same id): nothing to ask here.
+  act(inHost, 'close');
+  assert.deepEqual(calls, ['ws-close']);
 
   // In the column beside the bot's list: the panel's own document, same
   // origin, asking the top window's controller.
@@ -202,9 +210,26 @@ test('the disc does what the panel it is in offers: the Workshop\'s own close, o
   assert.deepEqual(calls.slice(1), ['top-close']);
 });
 
+test('one thread host at a time: a host claimed while another holds it closes the other', () => {
+  const host = EXITS;
+  const calls = [];
+  const releaseA = host.claimThreadHost({ close: () => calls.push('a-close') });
+  const b = { close: () => calls.push('b-close') };
+  const releaseB = host.claimThreadHost(b);
+  assert.deepEqual(calls, ['a-close'], 'the view that held it lets its thread go');
+  assert.equal(host.threadHostActions(), b);
+  releaseA();
+  assert.equal(host.threadHostActions(), b, 'the closed one\'s release leaves the new holder alone');
+  releaseB();
+  assert.equal(host.threadHostActions(), null);
+});
+
 test('the Workshop\'s panel offers the pill its actions while open, and draws a handle on its edge', () => {
   const src = read('frontend/src/features/dev-board/workshop/side-panel.tsx');
-  assert.match(src, /setWorkshopSideActions\(\{ close: onClose \}\);\s+return \(\) => setWorkshopSideActions\(null\);/);
+  assert.match(src, /<ThreadHost item=\{item\} surface="workshop" className="dev-ws-side-body" pageClassName="dev-ws-side-page" onClose=\{onClose\} \/>/,
+    'the panel mounts the thread host, which offers the pill its close');
+  const hostSrc = read('frontend/src/features/thread-host/thread-host.tsx');
+  assert.match(hostSrc, /const closeRef = useRef\(onClose\);\s+closeRef\.current = onClose;\s+useEffect\(\(\) => claimThreadHost\(\{ close: \(\) => closeRef\.current\(\) \}\), \[\]\);/);
   assert.match(src, /<SideDivider \/>\s+<div className="dev-ws-side-bar">/, 'the handle is the panel\'s first child');
   const divider = read('frontend/src/features/dev-board/workshop/side-divider.tsx');
   assert.match(divider, /role="separator"[\s\S]{0,80}aria-orientation="vertical"/);

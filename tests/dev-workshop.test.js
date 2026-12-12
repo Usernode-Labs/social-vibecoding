@@ -1688,10 +1688,14 @@ test('#4457, #4486, #4718: a change up for a vote keeps its vote on its own line
 });
 
 test('#4457: a row opens its page beside the list on a wide window, and that page is the topic page itself', () => {
-  const PANEL = read('frontend/src/features/dev-board/workshop/side-panel.tsx');
+  // 11 Dec 2026: the panel mounts the thread host (stage 3 of one thread
+  // host), which holds the page; the panel names its classes.
+  const PANEL = read('frontend/src/features/thread-host/thread-host.tsx');
+  assert.match(read('frontend/src/features/dev-board/workshop/side-panel.tsx'),
+    /<ThreadHost item=\{item\} surface="workshop" className="dev-ws-side-body" pageClassName="dev-ws-side-page" onClose=\{onClose\} \/>/);
   // The panel hosts the SAME page: the host the full page's frame renders,
   // keyed by the item, filled by AppView exactly as the full page is.
-  assert.match(PANEL, /<div key=\{`\$\{item\.kind\}:\$\{item\.id\}`\} id="dev-topic-thread" className="dev-ws-side-page" \/>/);
+  assert.match(PANEL, /<div key=\{`\$\{item\.kind\}:\$\{item\.id\}`\} id="dev-topic-thread" className=\{pageClassName\} \/>/);
   // #4629: the open waits for a microtask — a flushSync inside the effect
   // body is dropped, and mountThread then wired nothing to the composer.
   assert.match(PANEL, /let live = true;\s*queueMicrotask\(\(\) => \{ if \(live\) void callAppView\('openTopicInPanel', item\.kind, item\.id\); \}\);\s*return \(\) => \{ live = false; callAppView\('closeTopicPanel', item\.kind, item\.id\); \};/);

@@ -8,47 +8,28 @@
  * too, so it has no page of its own to give the whole tab: "Open as a page"
  * is gone.)
  *
- * ── The SAME page, not a copy ─────────────────────────────────────────
- *
- * The page in here is the request's or the change's page itself: the panel
- * renders `#dev-topic-thread`, the host the full page's frame renders
- * (../topic-frame.tsx), and `AppView.openTopicInPanel` mounts into it
- * exactly what `_renderTopicSubView` mounts there — the request's Messages
- * thread (GroupChat.mountThread, RequestShell) or the change page
- * (mountChangePage). The topic sub-view is never up while the Workshop is,
- * so the id stays unique.
+ * The page itself, its detail slot, Escape and the page's own × are the
+ * thread host's (../../thread-host/thread-host.tsx; 11 Dec 2026, stage 3 of
+ * one thread host): the one host either view mounts. This panel is the
+ * Workshop's chrome around it: the divider that sizes it against the list,
+ * the bar with the list's way back and ✕, and the list stepping aside for a
+ * preview beside the page (./list-closed.ts).
  *
  * The panel is portalled into <body>, out of the page's frosted layers,
  * whose transforms would pin a `position: fixed` box to them.
- *
- * The host is an empty leaf React never looks inside, like the full page's.
- * It is KEYED by the item, so another row gets a fresh host rather than a
- * second page mounted over the first one's portal (the NotFoundError
- * `_renderTopicHead`'s header describes).
- *
- * ── The detail column has a slot here too (#4875, #6230) ──────────────
- *
- * A request's page shows its plan card, and its Read opens the one detail
- * column beside the page (../../detail/detail-slot.tsx). In the panel's
- * width the page and the plan share it in halves, instead of the plan
- * covering the page. The topic frame is never up while this panel is, so
- * the id stays unique. Escape closes the detail before the panel, and the
- * panel closes the detail on its way out, so a plan read here is not left
- * open for the next screen to restore.
  */
 
-import { useEffect, useLayoutEffect, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 import { XIcon } from '@/components/ui/icons';
 
 import { useMessages } from '../../../lib/i18n/react';
-import { callAppView } from '../card/fold';
-import { DetailSlot, slotOpens } from '../../detail/detail-slot';
+import { slotOpens } from '../../detail/detail-slot';
 import { useDetailLayout, useDetailState } from '../../ai/detail';
+import { ThreadHost } from '../../thread-host/thread-host';
 import { ShowListButton, SideDivider } from './side-divider';
 import { useWsPreview } from './list-closed';
-import { setWorkshopSideActions } from './side-actions';
 import type { TopicRef } from './work-row';
 
 
@@ -63,48 +44,6 @@ export function TopicSidePanel({ item, onClose }: { item: TopicRef; onClose: () 
   const detailLayout = useDetailLayout('workshop');
   const detailOpen = slotOpens(useDetailState().entry);
   useWsPreview(detailOpen ? detailLayout : null);
-  // Mount the page once the host is in the document, and take it down with
-  // the panel (or before the next item's).
-  //
-  // IN A MICROTASK, the defer actions-row.tsx already gives the kanban
-  // filter bar: the mount publishes through a `flushSync`
-  // (lib/legacy-portals.tsx), which React drops while it is still
-  // committing — and an effect body is inside the commit. mountThread then
-  // read its container before the shell was in the DOM, and the panel's
-  // Reply box was never wired (#4629). From the microtask the flushSync
-  // runs and the page, its box included, is drawn at once.
-  useEffect(() => {
-    let live = true;
-    queueMicrotask(() => { if (live) void callAppView('openTopicInPanel', item.kind, item.id); });
-    return () => { live = false; callAppView('closeTopicPanel', item.kind, item.id); };
-  }, [item.kind, item.id]);
-  // A plan open in this panel's reader closes with the panel (or before the
-  // next item's page). A LAYOUT cleanup, so it runs while the slot is still
-  // in the document: `_closeSpecPanel` finds the host by id, and a passive
-  // cleanup runs after the panel has already left.
-  useLayoutEffect(() => () => {
-    (window as any).UsernodeReact?.detail?.close?.();
-  }, [item.kind, item.id]);
-  // Escape closes it, as it closes a sheet: but a detail open beside the
-  // page goes first. The detail column's own capture listener (#6230,
-  // ../../ai/detail.ts) closes it and calls preventDefault, so this one
-  // sees that and stays.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
-      const target = e.target as HTMLElement | null;
-      if (target && target.closest('input, textarea, [contenteditable="true"]')) return;
-      onClose();
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [onClose]);
-  // 18 Nov 2026: the page's own header pill ends with × here
-  // (../topic/thread-exits.tsx), which does what this panel's bar did.
-  useEffect(() => {
-    setWorkshopSideActions({ close: onClose });
-    return () => setWorkshopSideActions(null);
-  });
   if (typeof document === 'undefined') return null;
   // Into <body>: the Workshop sits inside the page's frosted layers, whose
   // transforms would make `position: fixed` relative to them.
@@ -120,14 +59,10 @@ export function TopicSidePanel({ item, onClose }: { item: TopicRef; onClose: () 
           <XIcon aria-hidden="true" />
         </button>
       </div>
-      <div className="dev-ws-side-body">
-        <div key={`${item.kind}:${item.id}`} id="dev-topic-thread" className="dev-ws-side-page" />
-        {/* #4875, #6230: the detail column's slot. In halves the page and
-            the plan share the panel, the List stepped aside; where the
-            Workshop's room holds all three they stand side by side. React
-            owns it (../../detail/detail-slot.tsx). */}
-        <DetailSlot key={`spec:${item.kind}:${item.id}`} surface="workshop" resizerLabel={t('project:topic.frame.resizeSpecPanel')} />
-      </div>
+      {/* The page and its detail slot: the thread host. In halves the page
+          and the plan share the panel, the List stepped aside; where the
+          Workshop's room holds all three they stand side by side. */}
+      <ThreadHost item={item} surface="workshop" className="dev-ws-side-body" pageClassName="dev-ws-side-page" onClose={onClose} />
     </aside>
   ), document.body);
 }
