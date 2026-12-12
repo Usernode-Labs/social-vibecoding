@@ -69,12 +69,12 @@ test('screen usage data is recorded for everyone but who objected', async () => 
 
 test('an objection erases every kind of screen usage data in the same transaction', async () => {
   assert.deepEqual(usageAnalytics.SCREEN_USAGE_EVENT_TYPES, [
-    'ui_experience', 'ui_telemetry_delivery', 'first_session_moment',
+    'ui_experience', 'ui_telemetry_delivery', 'first_session_moment', 'tables_creation',
     'dapp_opened', 'live_build_opened', 'live_build_watched',
   ]);
   assert.equal(usageAnalytics.SCREEN_USAGE_EVENT_TYPES, leftOut.SCREEN_USAGE_EVENT_TYPES, 'one list');
   const src = read('src/services/journey-left-out.js');
-  assert.match(src, /if \(reason === 'objected'\) \{\s*const res = await client\.query\(\s*'DELETE FROM events WHERE user_id = \$1 AND event_type = ANY\(\$2::text\[\]\)',\s*\[userId, SCREEN_USAGE_EVENT_TYPES\]/);
+  assert.match(src, /if \(reason === 'objected'\) \{[^}]*FOR UPDATE[^}]*const res = await client\.query\(\s*'DELETE FROM events WHERE user_id = \$1 AND event_type = ANY\(\$2::text\[\]\)',\s*\[userId, SCREEN_USAGE_EVENT_TYPES\]/);
 });
 
 test('UI telemetry is recordable for everyone but who objected, and the collector drops theirs', async () => {

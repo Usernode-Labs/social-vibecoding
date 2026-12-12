@@ -1,4 +1,5 @@
 import { SpeakButton } from '../dictation/speak-button';
+import { sharesUsageAnalytics } from '../../lib/usage-analytics';
 import { reducedMotion } from '../../lib/reduced-motion';
 /**
  * "What do you want to make?": the first thing an account made from the
@@ -909,7 +910,7 @@ export function MakeScreen({
     try {
       const reply = await postCreateApp({
         name: name.trim(),
-        ...(offerTables && useTables ? { framework: 2 } : {}),
+        ...(offerTables && useTables ? { framework: 2, ...(sharesUsageAnalytics() ? { submittedAt: new Date().toISOString() } : {}) } : {}),
         audience,
         ...(ready ? { template: ready.template } : { brief: text.trim(), ...(starter ? { template: starter.template } : {}) }),
         // #6784: the thread the plan was agreed in, never with a ready-made

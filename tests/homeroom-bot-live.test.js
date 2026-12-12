@@ -1565,3 +1565,16 @@ test('an assigned tables build retains the contract without a spec and stops bef
   assert.match(review.reviewerSystemPrompt(null, true), /misleading access claims as blockers/);
   assert.doesNotMatch(review.reviewerSystemPrompt(), /misleading access claims as blockers/);
 });
+
+test('a measured tables build binds worker readiness and proposal evidence to the build session', async () => {
+  const h = buildHarness();
+  const seen = [];
+  const out = await live.buildAndPropose({ pool: h.pool, deps: h.deps, ...BUILD_ARGS,
+    app: { ...APP, framework: 2, tables_starter: 'react-vite' }, firstVersion: true,
+    measure: async (...args) => seen.push(args),
+  });
+  assert.equal(out.ok, true);
+  assert.equal(h.calls.exec.opts.reactPreview, true);
+  assert.equal(typeof h.calls.exec.opts.observeCreation, 'function');
+  assert.deepEqual(seen, [[5001, 'worker_ready'], [5001, 'revision_pushed', out.sha], [5001, 'proposed', out.sha]]);
+});

@@ -441,7 +441,7 @@ function adminRoutes(config) {
       // global leaderboard ranks on, so the Points column here matches it.
       // One query for every user, read off by id below.
       const [standings, { rows }] = await Promise.all([computeStandings(pool, { seasonId: null }), pool.query(
-        `SELECT u.id, u.username, u.is_admin, u.admin_readonly, u.app_quota, u.app_quota_requested_at, u.can_create_tables_projects, u.created_at,
+        `SELECT u.id, u.username, u.is_admin, u.admin_readonly, u.app_quota, u.app_quota_requested_at, u.can_create_tables_projects, u.measure_tables_creation, u.created_at,
                 u.daily_limit_cents, u.weekly_limit_cents, u.usernode_pubkey,
                 -- #3938: the podium flag the list's inline switch reads and
                 -- flips; the same column the v4 toggle-exclude-podium route
@@ -586,6 +586,23 @@ function adminRoutes(config) {
       res.json({ ok: true, quota: n });
     } catch (err) {
       log.error('admin', 'Bulk app-quota update failed', { message: err.message });
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
+  router.put('/api/admin/users/:id/tables-measurement', requireAdminWrite, async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0 || id > 2147483647 || typeof req.body?.enabled !== 'boolean') {
+      return res.status(400).json({ error: 'Expected a user ID and a boolean enabled value.' });
+    }
+    try {
+      const { enabled } = req.body;
+      const { rowCount } = await pool.query('UPDATE users SET measure_tables_creation = $2 WHERE id = $1', [id, enabled]);
+      if (!rowCount) return res.status(404).json({ error: 'User not found' });
+      log.info('admin', 'Tables creation measurement updated', { userId: id, enabled, by: req.user.username });
+      res.json({ enabled });
+    } catch (err) {
+      log.error('admin', 'Tables measurement update failed', { message: err.message });
       res.status(500).json({ error: 'Internal server error' });
     }
   });

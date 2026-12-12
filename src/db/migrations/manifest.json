@@ -825,6 +825,11 @@
       "id": "first-version-creation-variant",
       "sha256": "009b87c1147ef96448f41b149ca6eef3e8de91cdcc0ca680a6c366aeb6819715",
       "schemaSha256": "2bdd7adf1ac7020a3ec98eba2c4892c0b0a3b51c911a3fb5de91d9be310bd343"
+    },
+    {
+      "id": "measure-tables-creation",
+      "sha256": "f1befc4a971184cb7adbbfb5354148990d8973d235e0590d6430ecf163e839c2",
+      "schemaSha256": "276e7c791bb0c483b2c51042028d5c4616c7c8b33a816c3e4786faf2a20f96bb"
     }
   ]
 }

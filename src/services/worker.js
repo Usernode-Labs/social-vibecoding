@@ -1647,6 +1647,8 @@ function parseLine(line, onProgress, state) {
   if (line.startsWith('__USERNODE_PHASE__')) {
     state.phase = line.replace('__USERNODE_PHASE__', '').trim();
     const phase = state.phase.split(/[\s(]/, 1)[0];
+    if (state.observeCreation && phase === 'react-preview-ready') void state.observeCreation('preview_serving');
+    if (state.observeCreation && phase === 'starter-data-ready') void state.observeCreation('starter_ready');
     if (SHOTS_DIAGNOSTIC_PHASES.has(phase)) {
       emitShotsDiagnostic(state, { kind: 'runner_phase', phase });
     }
@@ -1745,6 +1747,7 @@ function parseLine(line, onProgress, state) {
   }
   try {
     const event = JSON.parse(line);
+    if (state.observeCreation) require('../framework2-creation/journey').observeEdits(state, event);
     // Backend-aware event routing (plan.md review F3): Codex turns emit
     // JSONL with a different event schema than Claude's stream-json. The
     // Codex adapter (src/agents/codex-openrouter.js) normalizes them to
@@ -3737,7 +3740,7 @@ async function execInWorker(sessionId, {
   // (claude-openrouter-request.js pruneStaleToolOutput). LEAN_TURNS=1, for
   // a first version's build that Claude Code runs, and nothing else.
   leanTurns = false,
-  reactPreview = false,
+  reactPreview = false, observeCreation = null,
   // A first version's build under its configuration's `roomy_context`
   // tweak: Claude Code compacts its conversation at a larger window
   // (claude-openrouter-request.js ROOMY_AUTO_COMPACT_TOKEN_LIMIT): 200k
@@ -4212,6 +4215,7 @@ async function execInWorker(sessionId, {
     }
   }
   if (mode === 'build' && (reactPreview || homeroomGrant?.reactPreview)) safeEnv.HOMEROOM_REACT_PREVIEW = '1';
+  if (mode === 'build' && reactPreview && observeCreation) safeEnv.HOMEROOM_MEASURE_STARTER = '1';
   if (buildProfile === 'first_version' && mode === 'build') safeEnv.BUILD_PROFILE = 'first_version';
   if (leanTurns === true && buildProfile === 'first_version' && mode === 'build' && runsClaude) safeEnv.LEAN_TURNS = '1';
   if (roomyContext === true && buildProfile === 'first_version' && mode === 'build' && runsClaude) safeEnv.ROOMY_CONTEXT = '1';
@@ -4457,6 +4461,10 @@ async function execInWorker(sessionId, {
 
     const state = newWatchState();
     state.turnId = durableTurnId;
+    if (typeof observeCreation === 'function') {
+      state.observeCreation = observeCreation;
+      void observeCreation('build_dispatched');
+    }
     // #2737: forwarded to applyClaudeResultUsage, which calls it on every
     // usage event the provider reports. Undefined for every caller but the
     // Homeroom bot's budget guard.

@@ -476,7 +476,13 @@ function fitReport(report, max = MAX_REPORT_BYTES) {
       const s = size(report[key]);
       if (s > worstSize) { worst = key; worstSize = s; }
     }
-    if (!worst) break;
+    if (!worst) {
+      if (report.journey) {
+        report.truncated.journey = { shown: 0, total: report.journey.events.length };
+        delete report.journey;
+      }
+      break;
+    }
     const rows = report[worst];
     const kept = Math.floor(rows.length / 2);
     const before = report.truncated[worst];
@@ -526,6 +532,7 @@ function shapeReport(rows, { now = new Date() } = {}) {
     screens: capped('screens', rows.screens || [], LIMITS.screens).map(screenOut),
     moments: capped('moments', rows.moments || [], LIMITS.moments).map(momentOut),
     incidents: capped('incidents', rows.incidents || [], LIMITS.incidents).map(incidentOut),
+    ...(rows.journey ? { journey: rows.journey } : {}),
     truncated,
   };
   return fitReport(report);
@@ -537,6 +544,7 @@ function shapeReport(rows, { now = new Date() } = {}) {
 // the brief, which is what its maker typed.
 const APP_SQL = `
   SELECT a.id, a.slug, a.name, a.status, a.created_at, a.created_by, u.username AS created_by_username,
+         a.framework, a.tables_starter, fv.creation_variant,
          fv.app_id IS NOT NULL AS has_first_version,
          fv.created_at AS fv_created_at, fv.status AS fv_status, fv.filed_at, fv.issue_number,
          fv.bot_builds, fv.attempts AS fv_attempts, fv.error AS fv_error, length(fv.brief) AS brief_chars,
@@ -578,9 +586,11 @@ const RUNS_SQL = `
 
 const SESSIONS_SQL = `
   SELECT cs.id, cs.status, cs.branch_name, cs.pr_number, cs.created_at, cs.promoted_at, cs.merged_at,
-         cs.live_at, cs.archived_at, cs.check_state, cs.checks_commit_sha,
+         cs.live_at, cs.archived_at, cs.check_state, cs.checks_commit_sha, np.merged_head_sha, cs.merge_commit_sha,
          COUNT(*) OVER () AS total
     FROM chat_sessions cs
+    LEFT JOIN native_pulls np ON np.app_id = cs.app_id AND np.number = cs.pr_number
+      AND np.merged AND np.merge_commit_sha = cs.merge_commit_sha
    WHERE cs.app_id = $1
    ORDER BY cs.id
    LIMIT $2`;
@@ -673,7 +683,9 @@ async function build(db, { appId = null, slug = null } = {}) {
   const { rows: incidents } = await db.query(INCIDENTS_SQL, [app.id, LIMITS.incidents]);
   const { rows: stages } = await db.query(STAGES_SQL, [app.id, LIMITS.stages]);
   const { rows: moments } = await db.query(MOMENTS_SQL, [app.id, LIMITS.moments]);
-  return shapeReport({ app, runs, sessions, turns, invocations, screens, stages, moments, incidents });
+  const rows = { app, runs, sessions, turns, invocations, screens, stages, moments, incidents };
+  const journey = await require('../framework2-creation/journey-report').read(db, rows);
+  return shapeReport({ ...rows, journey });
 }
 
 // ── Keeping it ──────────────────────────────────────────────────────────
