@@ -552,3 +552,67 @@ test('workflow CLI writes a reused digest to GitHub outputs without building', t
   assert.equal(values.reason, 'matching-build-inputs');
   assert.match(values.reuse_tag, /^ghcr\.io\/usernode-labs\/social-vibecoding-worker:inputs-[a-f0-9]{64}$/);
 });
+
+test('frontend warming only restores regular inputs from a two-parent candidate on current main', (t) => {
+  const { cwd, git, write, revision } = repository(t);
+  git('config', 'user.name', 'Fixture');
+  git('config', 'user.email', 'fixture@example.invalid');
+  const inputs = ['frontend/src/page.tsx', 'frontend/@/kit.ts', 'frontend/locales/en.json', 'public/js/app.js', 'styles/app.css'];
+  for (const file of [...inputs, 'Dockerfile.kubernetes', 'frontend/package-lock.json', 'scripts/other.js']) write(file, 'original');
+  const base = git('commit-tree', revision(), '-m', 'base');
+  git('update-ref', 'HEAD', base);
+  const head = git('commit-tree', revision(), '-p', base, '-m', 'proposal');
+  const output = path.join(cwd, '.git', 'output');
+  const run = (change, parents = [base, head]) => {
+    change();
+    const candidate = git('commit-tree', revision(), ...parents.flatMap((p) => ['-p', p]), '-m', 'candidate');
+    git('restore', '--source=HEAD', '--staged', '--worktree', '--', '.');
+    write('.git/FETCH_HEAD', candidate + '\n');
+    write('.git/output', '');
+    execFileSync('bash', [path.join(__dirname, '../scripts/prepare-frontend-cache.sh'), head],
+      { cwd, env: { ...process.env, GITHUB_OUTPUT: output } });
+    return fs.readFileSync(output, 'utf8');
+  };
+  const edit = () => write(inputs[0], 'new');
+  assert.equal(run(edit, [head, base]), '', 'stale main or head');
+  assert.equal(run(edit, [base]), '', 'not a merge');
+  assert.equal(run(() => write('scripts/other.js', 'server only')), '');
+  for (const file of ['Dockerfile.kubernetes', 'frontend/package-lock.json', '.dockerignore', 'scripts/build-tailwind.js']) {
+    assert.equal(run(() => { edit(); write(file, 'new recipe'); }), '', file);
+  }
+  assert.equal(run(() => fs.symlinkSync('../../scripts', path.join(cwd, 'frontend/src/link'))), '');
+  assert.equal(run(() => write('public/.gitattributes', 'unexpected')), '');
+  assert.equal(run(() => { edit(); write('scripts/other.js', 'untrusted'); }), 'warm=true\n');
+  assert.equal(fs.readFileSync(path.join(cwd, inputs[0]), 'utf8'), 'new');
+  assert.equal(fs.readFileSync(path.join(cwd, 'scripts/other.js'), 'utf8'), 'original');
+});
+
+test('the main workflow warms an isolated offline target and only platform releases import its layers', () => {
+  const YAML = require('yaml');
+  const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+  const workflow = YAML.parse(read('.github/workflows/warm-platform-frontend.yml'));
+  assert.deepEqual(workflow.permissions, { contents: 'read', 'pull-requests': 'read' });
+  assert.deepEqual(workflow.on.workflow_run.types, ['requested']);
+  const { steps, if: guard } = workflow.jobs.warm;
+  assert.match(guard, /head_repository.id == github.event.repository.id/);
+  assert.match(guard, /github.ref == 'refs\/heads\/main'/);
+  assert.equal(steps[0].with.ref, '${{ github.sha }}');
+  assert.equal(steps[0].with['persist-credentials'], false);
+  const build = steps.at(-1);
+  assert.equal(build.if, "steps.candidate.outputs.warm == 'true'");
+  assert.match(build.with.script, /'--target', 'shell-assets'/);
+  assert.match(build.with.script, /'--output', 'type=cacheonly'/);
+  assert.match(build.with.script, /'--cache-to', 'type=gha,scope=platform-frontend-v1,mode=max,version=2'/);
+  assert.doesNotMatch(build.with.script, /--push|--secret|--ssh|--allow/);
+  const recipe = read('Dockerfile.kubernetes');
+  const [before, after] = recipe.split('FROM shell-assets AS shell\n');
+  const offline = before.slice(before.indexOf('COPY frontend ./frontend'));
+  assert.doesNotMatch(offline, /^RUN (?!--network=none )/m);
+  assert.match(offline, /--keep-prerender[\s\S]*build-tailwind\.js/);
+  assert.doesNotMatch(before, /^ARG GIT_SHA/m);
+  assert.match(after, /ARG GIT_SHA=dev[\s\S]*--document[\s\S]*build-shell-release\.js/);
+  const action = YAML.parse(read('.github/actions/build-kubernetes-image/action.yml'));
+  const options = action.runs.steps.find((s) => s.id === 'build').with;
+  assert.match(options['cache-from'], /inputs.component == 'platform' && steps.reuse.outputs.refresh != 'true' && 'type=gha,scope=platform-frontend-v1,version=2'/);
+  assert.doesNotMatch(options['cache-to'], /platform-frontend-v1/);
+});
