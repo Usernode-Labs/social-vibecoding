@@ -210,3 +210,97 @@ test('a request drawn in the column stays current, with no project loaded in App
     await new Promise((resolve) => srv.close(resolve));
   }
 });
+
+// A RELOAD KEEPS WHAT STANDS BESIDE THE LIST (12 Dec 2026). The column's
+// address is `side=<route>` on All workshop threads' own (`#workshop`,
+// features/side-panel/controller.ts writeAddress), and a reload or the link
+// opened in a new tab reopens it (restoreFromAddress). From #7624 (10 Dec)
+// the router's bare `#workshop` closed the column on that first route too,
+// taking `side=` away before the column read it: the request, the change or
+// the conversation was gone after a reload, on a laptop and on a phone
+// (public/js/app.js, the `workshop` route). This opens each in the column,
+// reloads, and opens the same address in a fresh tab; then presses the
+// router's own way to the bare tab, which still closes it.
+test('a reload, or the address in a new tab, keeps the request, the change or the conversation beside the list', { timeout: 300_000 }, async (t) => {
+  if (!shellBuilt()) { t.skip('the shell is not built (npm run ensure:shell)'); return; }
+  const { browser, skip } = await launch();
+  if (skip) { t.skip(skip); return; }
+  const sockets = [];
+  const { srv, wss } = server(new Map(), sockets, []);
+  await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const PAGES = [
+    { name: 'a request', route: 'app/alpha/dev/issues/900003', shows: 'Topic cards overflow' },
+    { name: 'a change', route: 'app/alpha/dev/proposals/9000043', shows: 'Imported-preview test' },
+    { name: 'a conversation', route: 'messages/4242', framed: true },
+  ];
+  /** What the column shows: the page it draws, or the conversation it frames. */
+  const shown = (page) => page.evaluate(() => {
+    const host = document.querySelector('#platform-side-panel #dev-topic-thread');
+    const frame = document.querySelector('#side-panel-frame');
+    return {
+      open: !!window.UsernodeReact?.sidePanel?.isOpen?.(),
+      text: host ? host.innerText || '' : '',
+      frame: frame ? frame.getAttribute('src') || '' : '',
+      side: new URLSearchParams(location.search).get('side'),
+      hash: location.hash,
+    };
+  });
+  const waitShown = (page, p) => (p.framed
+    ? page.waitForFunction(() => /[?&]panel=1#messages\//.test(document.querySelector('#side-panel-frame')?.getAttribute('src') || '') && window.UsernodeReact?.sidePanel?.isOpen?.(), null, { timeout: 30_000 })
+    : page.waitForFunction((text) => (document.querySelector('#platform-side-panel #dev-topic-thread')?.innerText || '').includes(text), p.shows, { timeout: 30_000 }));
+  try {
+    for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844, phone: true }]) {
+      for (const p of PAGES) {
+        const at = `${p.name} at ${viewport.width}px`;
+        const options = { viewport: { width: viewport.width, height: viewport.height }, serviceWorkers: 'block', ...(viewport.phone ? { isMobile: true, hasTouch: true } : {}) };
+        const ctx = await browser.newContext(options);
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', (e) => errors.push(e.message));
+        await page.goto(`${base}/?demo=1#workshop`);
+        await page.waitForFunction((r) => window.UsernodeReact?.sidePanel?.canTake?.(r), p.route, { timeout: 30_000 });
+        assert.equal(await page.evaluate((r) => window.UsernodeReact.sidePanel.take(r), p.route), true, `${at}: the column takes it`);
+        await waitShown(page, p);
+        const address = page.url();
+        assert.match(address, /[?&]side=/, `${at}: the address names it`);
+        // On a laptop the address is the tab's own, `side=` alone naming the
+        // page; on a phone a request or a change also has its `#workshop/…`.
+        if (!viewport.phone) assert.equal(new URL(address).hash, '#workshop', `${at}: on the tab's own address`);
+
+        // A reload: the same thing beside the list, the address kept.
+        await page.reload();
+        await waitShown(page, p);
+        let s = await shown(page);
+        assert.equal(s.open, true, `${at}: open after a reload`);
+        assert.equal(s.side, new URL(address).searchParams.get('side'), `${at}: the address kept after a reload`);
+
+        // The router's own way to the bare tab (the tab pressed): it closes, as before.
+        await page.evaluate(() => { location.hash = '#workshop/progress'; });
+        await page.waitForFunction(() => location.hash === '#workshop/progress', null, { timeout: 10_000 });
+        await page.evaluate(() => { location.hash = '#workshop'; });
+        await page.waitForFunction(() => !window.UsernodeReact.sidePanel.isOpen() && !new URLSearchParams(location.search).get('side'), null, { timeout: 15_000 });
+        assert.deepEqual(errors, [], `${at}: nothing throws`);
+        await ctx.close();
+
+        // The address opened in a new tab.
+        const fresh = await browser.newContext(options);
+        const tab = await fresh.newPage();
+        const tabErrors = [];
+        tab.on('pageerror', (e) => tabErrors.push(e.message));
+        await tab.goto(address);
+        await waitShown(tab, p);
+        s = await shown(tab);
+        assert.equal(s.open, true, `${at}: open in a new tab`);
+        if (!p.framed) assert.ok(s.text.includes(p.shows), `${at}: the same page in a new tab`);
+        assert.deepEqual(tabErrors, [], `${at}: nothing throws in the new tab`);
+        await fresh.close();
+      }
+    }
+  } finally {
+    await browser.close();
+    for (const s of sockets) s.ws.terminate();
+    wss.close();
+    await new Promise((resolve) => srv.close(resolve));
+  }
+});
