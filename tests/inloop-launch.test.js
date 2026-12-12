@@ -134,6 +134,20 @@ function request(port, { method = 'GET', path: p = '/', headers = {}, body = nul
 function refused(port) {
   return assert.rejects(request(port), /ECONNREFUSED|ECONNRESET|EPIPE/);
 }
+// A fixture writes its details file from its listen callback. Reading it the
+// moment it appears can catch a partial write, so the fixtures rename a
+// finished temp file into place and the tests wait until the file parses.
+async function readJsonWhenReady(file, { tries = 100, delayMs = 50 } = {}) {
+  for (let i = 0; i < tries; i += 1) {
+    try {
+      return JSON.parse(fs.readFileSync(file, 'utf8'));
+    } catch {
+      if (i < tries - 1) await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+  // Past the last try, let the real missing-file or parse error surface.
+  return JSON.parse(fs.readFileSync(file, 'utf8'));
+}
 
 // The kernel can hand the app's ephemeral probe the front port the test just
 // freed (the proxy has not bound it yet), which crashed the launch with
@@ -562,7 +576,10 @@ test('failed commands and wrapper exits leave no app listener behind', { timeout
     const fs = require('fs');
     const server = require('http').createServer((_q, r) => r.end('ok'));
     process.on('SIGTERM', () => {});
-    server.listen(0, '127.0.0.1', () => fs.writeFileSync('grandchild.json', JSON.stringify({pid: process.pid, port: server.address().port})));
+    server.listen(0, '127.0.0.1', () => {
+      fs.writeFileSync('grandchild.json.tmp', JSON.stringify({pid: process.pid, port: server.address().port}));
+      fs.renameSync('grandchild.json.tmp', 'grandchild.json');
+    });
   `);
   fs.writeFileSync(path.join(dir, 'wrapper.js'), `
     require('child_process').spawn(process.execPath, ['grandchild.js'], { stdio: 'ignore' }).unref();
@@ -581,7 +598,7 @@ test('failed commands and wrapper exits leave no app listener behind', { timeout
     child.stderr.on('data', (c) => { stderr += c; });
     const code = await new Promise((r) => child.once('exit', r));
     assert.equal(code, 1, stderr);
-    const grandchild = JSON.parse(fs.readFileSync(path.join(dir, 'grandchild.json'), 'utf8'));
+    const grandchild = await readJsonWhenReady(path.join(dir, 'grandchild.json'));
     const state = readProcess(grandchild.pid)?.state;
     assert.ok(!state || /^[ZX]/.test(state), `grandchild ${grandchild.pid} is still alive: ${state}`);
     await refused(grandchild.port);
@@ -592,9 +609,13 @@ test('failed commands and wrapper exits leave no app listener behind', { timeout
     // If an assertion fails, still clean only the exact fixture process.
     const file = path.join(dir, 'grandchild.json');
     if (fs.existsSync(file)) {
-      const grandchild = JSON.parse(fs.readFileSync(file, 'utf8'));
-      const p = readProcess(grandchild.pid);
-      if (p?.cmd.includes('grandchild.js')) await stopOwned([p], { waitMs: 0 });
+      try {
+        const grandchild = JSON.parse(fs.readFileSync(file, 'utf8'));
+        const p = readProcess(grandchild.pid);
+        if (p?.cmd.includes('grandchild.js')) await stopOwned([p], { waitMs: 0 });
+      } catch {
+        // A cleanup read must never cover the real assertion failure.
+      }
     }
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -615,18 +636,18 @@ test('the live supervisor cleans its app group if the launcher is killed', { tim
     const fs = require('fs');
     const server = require('http').createServer((_q, r) => r.end('ok'));
     process.on('SIGTERM', () => {});
-    server.listen(Number(process.env.PORT), '127.0.0.1', () => fs.writeFileSync('app.json', JSON.stringify({
-      pid: process.pid, port: server.address().port, ipc: typeof process.send, ipcFd: process.env.NODE_CHANNEL_FD || null
-    })));
+    server.listen(Number(process.env.PORT), '127.0.0.1', () => {
+      fs.writeFileSync('app.json.tmp', JSON.stringify({
+        pid: process.pid, port: server.address().port, ipc: typeof process.send, ipcFd: process.env.NODE_CHANNEL_FD || null
+      }));
+      fs.renameSync('app.json.tmp', 'app.json');
+    });
   `);
   const child = spawn(process.execPath, [launcher, process.execPath, 'server.js'], { cwd: dir, env, stdio: 'ignore' });
   const exited = new Promise((resolve) => child.once('exit', resolve));
   let appIdentity;
   try {
-    for (let i = 0; i < 100 && !fs.existsSync(path.join(dir, 'app.json')); i += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-    const app = JSON.parse(fs.readFileSync(path.join(dir, 'app.json'), 'utf8'));
+    const app = await readJsonWhenReady(path.join(dir, 'app.json'));
     appIdentity = readProcess(app.pid);
     assert.equal(app.ipc, 'undefined', 'the app does not inherit the supervisor IPC channel');
     assert.equal(app.ipcFd, null);
