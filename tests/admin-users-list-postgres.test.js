@@ -94,26 +94,6 @@ test('the admin users list carries each account, and the inline podium switch fl
     assert.equal(await access(), false);
   });
 
-  await t.test('tables measurement defaults off, is independent of access and requires a full admin', async () => {
-    const user = async () => (await request('GET', '/api/admin/users')).data.find(u => u.id === 1);
-    const set = enabled => request('PUT', '/api/admin/users/1/tables-measurement', { enabled });
-    assert.equal((await user()).measure_tables_creation, false);
-    assert.equal((await set('on')).status, 400);
-    const full = viewer;
-    viewer = { ...full, canAdminWrite: false, adminReadonly: true };
-    try {
-      const denied = await fetch(base + '/api/admin/users/1/tables-measurement', {
-        method: 'PUT', redirect: 'manual', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enabled: true }),
-      });
-      assert.ok([302, 403].includes(denied.status));
-    } finally { viewer = full; }
-    assert.equal((await set(true)).status, 200);
-    assert.equal((await user()).measure_tables_creation, true);
-    assert.equal((await user()).can_create_tables_projects, false);
-    assert.equal((await set(false)).status, 200);
-  });
-
   const listPodium = async () => {
     const response = await request('GET', '/api/admin/users');
     assert.equal(response.status, 200);

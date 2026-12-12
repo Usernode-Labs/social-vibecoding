@@ -1514,7 +1514,6 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
       }
       const db = await pool.connect();
       let appRow;
-      let measure = false;
       let firstRecorded = false;
       // A part of the create that is never a reason it fails: under a
       // savepoint, so its failure leaves the rest of the transaction whole.
@@ -1533,8 +1532,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
         if (framework === 2) {
           // Serialize the decision with an admin granting or revoking access.
           const { rows } = await db.query(
-            'SELECT can_create_tables_projects, measure_tables_creation FROM users WHERE id = $1 FOR SHARE', [req.user.id]);
-          measure = rows[0]?.measure_tables_creation === true;
+            'SELECT can_create_tables_projects FROM users WHERE id = $1 FOR SHARE', [req.user.id]);
           if (!rows[0]?.can_create_tables_projects) {
             await db.query('ROLLBACK');
             return res.status(403).json({ error: 'Your account does not have access to create tables-framework projects.' });
@@ -1674,7 +1672,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
             if (recorded && fromThread) await homeroomBotDm.recordIdeaThread(db, { app: appRow, user: req.user, thread: fromThread });
             firstRecorded = !!recorded;
           });
-          if (measure && firstRecorded) {
+          if (framework === 2 && firstRecorded) {
             await optional('creation_timing', 'Creation timing unavailable', () =>
               require('../framework2-creation/journey').begin(db, appRow, req.user, receivedAt, req.body.submittedAt));
           }
@@ -1772,7 +1770,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
           log.warn('apps', 'Homeroom bot first version not started', { appId: appRow.id, err: err.message });
         }
         // startFirstVersion also repairs a failed first-version savepoint.
-        if (measure && !firstRecorded) {
+        if (framework === 2 && !firstRecorded) {
           await require('../framework2-creation/journey').beginFallback(pool, appRow, req.user, receivedAt, req.body.submittedAt);
         }
         // The design's card gives way to what it made.

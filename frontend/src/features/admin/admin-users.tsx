@@ -78,7 +78,6 @@ interface User {
   cost_week_cents?: number | string;
   app_quota?: number | null;
   can_create_tables_projects?: boolean;
-  measure_tables_creation?: boolean;
   app_quota_requested_at?: string | null;
   apps_created?: number | null;
   // All-time programme points, the same total the global leaderboard shows.
@@ -787,21 +786,6 @@ function UserDetails({ user, allUsers, fullAdminCount, canWrite, notice, onBack,
       setPendingTablesAccess(null);
     }
   }
-  const [pendingMeasurement, setPendingMeasurement] = useState<boolean | null>(null);
-  async function setMeasurement(enabled: boolean) {
-    setPendingMeasurement(enabled);
-    try {
-      const response = await fetch(`/api/admin/users/${user.id}/tables-measurement`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled }),
-      });
-      if (!response.ok) throw new Error('Could not save creation measurement');
-      await onReload();
-    } catch {
-      console_()._alert('Could not save creation measurement');
-    } finally {
-      setPendingMeasurement(null);
-    }
-  }
   // "Deduplicate user" (admin-user-merge.tsx): full admins only.
   const [merging, setMerging] = useState(false);
   const role = roleOf(user);
@@ -1063,12 +1047,6 @@ function UserDetails({ user, allUsers, fullAdminCount, canWrite, notice, onBack,
               checked={pendingTablesAccess ?? !!user.can_create_tables_projects} disabled={pendingTablesAccess !== null}
               onChange={(event) => setTablesAccess(event.target.checked)} />
               : <span>{user.can_create_tables_projects ? 'On' : 'Off'}</span>}
-          </Row>
-          <Row label="Measure tables project creation" help="Record timing for new React tables first versions. Respects telemetry opt-out. Does not grant pilot access.">
-            {canWrite ? <input type="checkbox" aria-label="Measure tables project creation"
-              checked={pendingMeasurement ?? !!user.measure_tables_creation} disabled={pendingMeasurement !== null}
-              onChange={(event) => setMeasurement(event.target.checked)} />
-              : <span>{user.measure_tables_creation ? 'On' : 'Off'}</span>}
           </Row>
           <Row label="App quota" help="Max apps this user may create. 0 means they cannot create any. Admins bypass this.">
             {canWrite ? (
