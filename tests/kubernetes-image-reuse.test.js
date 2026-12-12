@@ -109,13 +109,63 @@ test('worker and capture inputs are independent', t => {
     assert.notEqual(next, capture);
     capture = next;
   }
-  // The worker now ships the platform CLI source. Capture still excludes it.
+  // Platform-only services are outside both contexts.
   repo.write('src/services/visible-changes.js', 'new declaration schema\n');
+  assert.equal(resolve(repo, { component: 'capture' }).reuse_tag, capture);
+  assert.equal(resolve(repo).reuse_tag, worker);
+  repo.write('src/cli/app.js', 'new app command\n');
   assert.equal(resolve(repo, { component: 'capture' }).reuse_tag, capture);
   assert.notEqual(resolve(repo).reuse_tag, worker);
   const previous = resolve(repo).reuse_tag;
   repo.write('runtime/wasm/tables/src/http.rs', 'new table behavior');
   assert.notEqual(resolve(repo).reuse_tag, previous);
+});
+
+test('worker reuse tracks the local app runtime and excludes platform code', t => {
+  const repo = repository(t);
+  let key = resolve(repo).reuse_tag;
+  for (const file of ['src/routes/apps.js', 'src/services/db-manager.js', 'src/framework2/react-release.js', 'src/db/migrations/example.sql']) {
+    repo.write(file, 'platform change');
+    assert.equal(resolve(repo).reuse_tag, key, file);
+  }
+  for (const file of ['src/framework2/dev-host/index.ts', 'src/framework2/schema/apply.js',
+    'src/framework2/starter/files/package-lock.json', 'src/services/template.js',
+    'src/framework2/react-conventions.md', 'src/workflow/legacy.ts', 'public/usernode-bridge/v1/bridge.js']) {
+    repo.write(file, 'worker change');
+    const next = resolve(repo).reuse_tag;
+    assert.notEqual(next, key, file);
+    key = next;
+  }
+});
+
+test('the CLI can load the starter, conventions and local host with only packaged source', t => {
+  const root = path.resolve(__dirname, '..');
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'worker-cli-'));
+  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  // Copy rather than link source so relative imports cannot escape into the
+  // full checkout. The Dockerfile runs the live database and preview tests.
+  const rules = fs.readFileSync(path.join(root, 'worker/Dockerfile.dockerignore'), 'utf8');
+  for (const line of rules.split(/\r?\n/)) {
+    if (!/^!(src|app-templates|app-runtime|public|tools|\.agents|package\.json)(\/|$)/.test(line)) continue;
+    const file = line.slice(1);
+    fs.cpSync(path.join(root, file), path.join(cwd, file), { recursive: true });
+  }
+  fs.symlinkSync(path.join(root, 'node_modules'), path.join(cwd, 'node_modules'), 'junction');
+  const run = (...args) => execFileSync(process.execPath, args, { cwd, encoding: 'utf8' });
+  assert.match(run('tools/social-vibecoding', 'app', 'conventions', '--list'), /shared-tables/);
+  run('-e', `
+    const assert = require('node:assert/strict');
+    assert.equal(require('./src/workflow/package.json').type, 'module');
+    const files = require('./src/framework2/starter').starterFiles();
+    require('node:fs').writeFileSync('dapp.json', files.find(f => f.path === 'dapp.json').content);
+    assert.deepEqual(require('./src/framework2/dev-host/project.ts').readProject('.').problems, []);
+    require('./src/framework2/dev-host/index.ts');
+    require('./src/framework2/dev-host/run-tests.ts');
+    require('./src/framework2/react-toolchain');
+    require('./src/framework2/release');
+    require('./src/services/app-host-config');
+  `);
+  assert.match(run('tools/social-vibecoding', 'app', 'conventions', '--list'), /typed-data-and-live-reads/);
 });
 
 test('the resolved Claude Code version invalidates only the worker image', t => {
