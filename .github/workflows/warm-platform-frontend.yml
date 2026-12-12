@@ -1,0 +1,73 @@
+name: Warm platform frontend
+
+# Run the default branch's recipe. Never consume an artifact or cache supplied
+# by a PR workflow. A miss, cancelled run or failure cannot hold publication.
+on:
+  workflow_run:
+    workflows: [Kubernetes pull request checks]
+    types: [requested]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  warm:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.path == '.github/workflows/kubernetes-pr-checks.yml' &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    concurrency:
+      group: warm-frontend-${{ github.event.workflow_run.head_branch }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Select frontend inputs from the current merge candidate
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          [[ "$HEAD_SHA" =~ ^[a-f0-9]{40}$ ]]
+          # workflow_run.pull_requests can be empty. Resolve the open PR
+          # independently, then verify both parents of GitHub's merge ref.
+          number="$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/pulls" |
+            jq -r --arg repo "$GITHUB_REPOSITORY" --arg sha "$HEAD_SHA" '
+              [.[] | select(.state == "open" and .head.sha == $sha and
+                .head.repo.full_name == $repo and .base.repo.full_name == $repo and
+                .base.ref == "main")] | if length == 1 then .[0].number else empty end')"
+          [[ "$number" =~ ^[1-9][0-9]*$ ]] || exit 0
+          gh auth setup-git --hostname github.com
+          git fetch --no-tags --depth=1 origin "refs/pull/$number/merge"
+          bash scripts/prepare-frontend-cache.sh "$HEAD_SHA"
+
+      - uses: docker/setup-buildx-action@v4
+        if: steps.candidate.outputs.warm == 'true'
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
+
+      # A JavaScript action has the runner's cache service environment.
+      # Do not forward build output from candidate code as workflow commands.
+      - name: Cache only the offline frontend target
+        if: steps.candidate.outputs.warm == 'true'
+        uses: actions/github-script@v8
+        with:
+          script: |
+            await exec.exec('docker', [
+              'buildx', 'build', '--platform', 'linux/amd64', '--pull',
+              '--file', 'Dockerfile.kubernetes', '--target', 'shell-assets',
+              '--output', 'type=cacheonly',
+              '--cache-from', 'type=gha,scope=social-vibecoding-platform,version=2',
+              '--cache-to', 'type=gha,scope=platform-frontend-v1,mode=max,version=2',
+              '.'
+            ], { silent: true })
