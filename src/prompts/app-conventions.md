@@ -3037,9 +3037,12 @@ Two consequences worth designing for, either way:
   is absent. An app that keys its cache on "the current user" and falls back
   to an anonymous namespace will delete the real user's saved data on the
   first offline boot.
-- **The frame reloads when the connection returns.** The shell mints a
-  token and re-points the frame, so anything unsent must be persisted, not
-  held in memory. Queue mutations durably and replay them on reconnect.
+- **A frame that loaded with NO token reloads when the connection
+  returns.** The shell mints a token and re-points it, so anything unsent
+  must be persisted, not held in memory. Queue mutations durably and replay
+  them on reconnect. A frame that loaded ONLINE with a token is kept through
+  a connection blip instead: it is already signed in, and your app's own
+  reconnect handles the rest.
 
 Be honest in the UI about which of the two worlds the app is in. A device
 that refuses durable storage cannot promise "3 changes will sync", and
@@ -3275,6 +3278,24 @@ that animate, polling), listen for:
 
 An app that is not reopened soon is dropped and loads fresh next time, so
 keep durable state server-side (or in `localStorage`) as you already should.
+
+### A new version of the app does not reload it
+
+When a change to the app merges and its new version goes live, the document
+on screen keeps running exactly as it is: no reload, no restart. The person
+sees "⟨app⟩ has an update" with a Reload in the app's menu, and the new
+version loads the next time they open the app, or at once when they tap
+Reload. Nothing is asked of you for that to work.
+
+If your app can choose a better moment itself — the end of a game round, the
+end of a save — listen for:
+
+- **`usernode:update-ready`** — a `CustomEvent` on `window` whose `detail`
+  is `{ build }`, the commit now live. Call `location.reload()` when it
+  suits you; the app opens at its own root with the new version.
+
+The event fires at most once per new version, and only for the app on
+screen. An app that never listens loses nothing: it behaves as above.
 
 ## Opening in one step — `usernode.ready()`
 

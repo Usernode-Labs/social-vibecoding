@@ -95,9 +95,11 @@ test('every #app-content mount point declares its surface', () => {
   // early-exit, its iframe path, _resumeAppFrame (#2902) — a kept app
   // brought back is an app frame on screen again — and the launch-failed
   // screenshot (#4813), which mounts the frame with its "Couldn't open this
-  // app" card up.
-  assert.equal(appCalls.length, 9,
-    `expected 9 app-surface call sites, found ${appCalls.length}`);
+  // app" card up; and since #7733 the offline branch's held frame, which is
+  // kept on screen through a connection blip instead of being replaced by
+  // the "needs connection" placeholder.
+  assert.equal(appCalls.length, 10,
+    `expected 10 app-surface call sites, found ${appCalls.length}`);
   // platform: renderAppTab's status, offline and unsafe-origin branches, plus
   // renderDevView; and since #15, renderAppTab's first-version branch (the
   // shell's own screen while the Homeroom bot builds a first version) and

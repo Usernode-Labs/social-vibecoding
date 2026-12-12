@@ -3218,6 +3218,9 @@ const App = {
         const showing = !data.failed && !evicted
           && typeof AppView !== 'undefined' && !!AppView.frameShowing?.(slug);
         window.Improve.update({ deploying: false, appUpdateReady: showing });
+        // #7733: the document on screen is kept, so the app itself is told a
+        // new build is ready and may load it at a moment that suits it.
+        if (showing) AppView.tellFrameUpdateReady?.(slug);
       }
     }
   },
@@ -3923,6 +3926,13 @@ const App = {
         // place of the `classList.remove('hidden')` on #drawer-row-share
         // that used to sit here.
         if (window.Improve) Improve.update({ canShare: true });
+        // #7733: the frame on screen IS this running app. Re-minting its
+        // token and re-rendering would replace a live document mid-use (a
+        // game restarts at its title screen), and there is nothing new for
+        // it: a `running` status is not a new build. A merge is handled by
+        // handleAppRedeployStatus, which keeps the document and offers the
+        // reload instead.
+        if (typeof AppView !== 'undefined' && AppView.frameShowing?.(data.slug)) return;
         AppView.refreshToken().then(() => {
           // Re-check the tab — the user may have switched to group/dev
           // chat while refreshToken() was in flight. Without this guard

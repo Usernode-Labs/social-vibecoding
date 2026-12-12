@@ -170,3 +170,64 @@ export function sameFrameSrc(a, b) {
   };
   return strip(a) === strip(b);
 }
+
+/**
+ * #7733: is `next` the SAME DOCUMENT as the frame already holds at `held`, when
+ * the only difference is its token? A render that re-mints the app's token must
+ * not reload an app someone is using: the game, the half-written form or the
+ * match keeps running, and the new version loads on the next open instead.
+ *
+ * True only when `held` carries a token (`token` in the query, or `un-token`
+ * after an `#un-` hash — an offline app's address) and the two are the same url
+ * once both token parameters are removed. So a frame that opened with no token
+ * is never held: it still needs a reload to sign in, which is
+ * `_armTokenlessReconnect`'s job. `next` may carry a newer token, or none.
+ *
+ * `sameFrameSrc` stays exactly as it was; its pinned tables are unchanged.
+ */
+export const FRAME_TOKEN_PARAM = 'token';
+const OFFLINE_TOKEN_PARAM = 'un-token';
+
+export function sameFrameDocument(held, next) {
+  if (!held || !next) return false;
+  const ownHash = (url) => {
+    if (!url.hash.startsWith('#un-')) return null;
+    try {
+      return new URLSearchParams(url.hash.slice(1));
+    } catch {
+      return null;
+    }
+  };
+  let heldToken = '';
+  let heldOffline = false;
+  let nextOffline = false;
+  try {
+    const url = new URL(held);
+    heldOffline = !!ownHash(url);
+    heldToken = url.searchParams.get(FRAME_TOKEN_PARAM)
+      || (ownHash(url)?.get(OFFLINE_TOKEN_PARAM) || '');
+    nextOffline = !!ownHash(new URL(next));
+  } catch {
+    return false;
+  }
+  if (!heldToken) return false;
+  // An offline app's `#un-` address and the plain query address are two
+  // different pages: falling back from one to the other (the browser had no
+  // copy of the offline page) IS a navigation, and a new document.
+  if (heldOffline !== nextOffline) return false;
+  const strip = (src) => {
+    try {
+      const url = new URL(src);
+      url.searchParams.delete(FRAME_TOKEN_PARAM);
+      const own = ownHash(url);
+      if (own) {
+        own.delete(OFFLINE_TOKEN_PARAM);
+        url.hash = own.toString();
+      }
+      return url.toString();
+    } catch {
+      return src;
+    }
+  };
+  return sameFrameSrc(strip(held), strip(next));
+}
