@@ -4682,7 +4682,7 @@ const AppView = {
     // deep link is the exception: then the app is being sent somewhere.
     const live = !AppView.pendingInnerPath
       && !!frame.keepsLive?.({ slug: appData.slug, src: iframeSrc });
-    if (adopts || resumed || live || frame.keeps({ slug: appData.slug, src: iframeSrc })) {
+    if (adopts || resumed || frame.keeps({ slug: appData.slug, src: iframeSrc }) || live) {
       // The surface flag still has to be asserted (#970): beginLaunch set it,
       // but a render that keeps the frame must not depend on that, or it could
       // carry a stale flag over from the Dev surface it just left.
