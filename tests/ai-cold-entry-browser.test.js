@@ -930,7 +930,9 @@ test('an item\'s link with no room beside its project\'s list draws nothing of t
       [767, '/?demo=1#app/audit-garden/dev/proposals/12', true],
       // From 768px the page may have room beside the list: only it knows.
       [900, '/#app/audit-garden/dev/issues/21', false],
-      [390, '/?panel=1#app/audit-garden/dev/issues/21', false],
+      // Since stage 5 of one thread host no `?panel=1` document draws an
+      // item's own page: it opens the item on its project's Workshop too.
+      [390, '/?panel=1#app/audit-garden/dev/issues/21', true],
       [390, '/#app/audit-garden/workshop', false],
       [390, '/#app/audit-garden/app', false],
       [1440, '/#app/audit-garden/dev/issues/21', false],

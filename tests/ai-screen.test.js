@@ -2091,8 +2091,11 @@ test('beside this page the panel is the page\'s own column: its × and the proje
   assert.match(read('frontend/src/features/side-panel/side-panel.tsx'), /<SidePanelDivider/);
   assert.match(css, /body:has\(#ai-screen:not\(\.hidden\)\) \.side-panel :is\(\.side-panel-ai-close, \.side-panel-place, \.side-panel-more\) \{ display: inline-flex; \}/);
   assert.match(css, /\.side-panel-head > :is\(\.side-panel-ai-close, \.side-panel-place, \.side-panel-more\) \{ display: none; \}/, 'and nowhere else');
-  assert.match(css, /:is\(html\.in-side-panel\.side-panel-beside-ai, \.side-panel-thread\) :is\(\.dev-topic-backs, \.dev-topic-back\) \{ display: none; \}/,
-    'and the page in it leaves out its own "‹ Workshop"');
+  // And the page in it draws no "‹ Workshop" of its own: since stage 5 of
+  // one thread host the column draws the page itself, and a thread host
+  // draws no such chip, so the rule that hid the framed page's is gone.
+  assert.doesNotMatch(css, /side-panel-beside-ai[^{}]*\.dev-topic-back/,
+    'no rule hides a framed page\'s "‹ Workshop": no item is framed');
 });
 
 test('a request opened beside the bot list fills the column, not a box inside it (3 Nov 2026)', () => {
@@ -2100,7 +2103,7 @@ test('a request opened beside the bot list fills the column, not a box inside it
   // One rule set, both panels: the AI column's document (or, since stage 4b
   // of one thread host, the page the column draws itself) and the Workshop's
   // own side panel draw the same request page.
-  const scope = ':is\\(html\\.in-side-panel\\.side-panel-beside-ai, \\.side-panel-thread, \\.dev-ws-side\\)';
+  const scope = ':is\\(html:root \\.side-panel-thread, \\.dev-ws-side\\)';
   assert.match(css, new RegExp(`${scope} #dev-topic-thread \\{\\s*padding-top: 0;\\s*\\}`),
     'the host drops its 12px top shoulder');
   assert.match(css, new RegExp(`${scope} \\.dev-request,\\n:is\\(#ai-screen, #dev-ws-chat\\) \\.dev-private-thread \\{\\s*/\\*[^*]*\\*/\\s*--thread-gutter: 12px;\\s*max-width: none;\\s*margin-inline: 0;\\s*padding-inline: 0;\\s*\\}`),
@@ -2142,9 +2145,9 @@ test('beside the bot page a request or a change has one header, so its own bar i
   // The column's heading carries the page's status pill and everything its ⋯
   // holds (side-panel.tsx), so the page's own bar — which repeated the number,
   // the pill, a category and a second ⋯ — is hidden outright.
-  assert.match(css, /:is\(html\.in-side-panel\.side-panel-beside-ai, \.side-panel-thread\) \.dev-request-bar \{ display: none; \}/,
+  assert.match(css, /html:root \.side-panel-thread \.dev-request-bar \{ display: none; \}/,
     'the bar goes, for a request and a change alike');
-  assert.match(css, /:is\(html\.in-side-panel\.side-panel-beside-ai, \.side-panel-thread\) \.dev-request-bar :is\(\[data-request-kicker\], \.dev-request-bar-title, \[data-request-category\], \[data-change-category\]\) \{ display: none; \}/,
+  assert.match(css, /html:root \.side-panel-thread \.dev-request-bar :is\(\[data-request-kicker\], \.dev-request-bar-title, \[data-request-category\], \[data-change-category\]\) \{ display: none; \}/,
     'nothing of it is drawn through, both categories and a change\'s number included');
   assert.doesNotMatch(css, /\.side-panel-beside-ai \.dev-request-bar:not\(:has\(/,
     'the "only when it has nothing left" rule it replaces is gone');

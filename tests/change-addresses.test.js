@@ -76,6 +76,10 @@ function loadApp(initial = {}) {
     navigator: {}, console, setTimeout, clearTimeout, fetch: async () => ({ ok: false }),
   });
   legacyFile('public/js/app.js').runInContext(context);
+  // The item's own page (the dev tab's topic sub-view), which no document
+  // reaches since stage 5 of one thread host and stage 6 deletes: its
+  // routing is pinned by declining the Workshop's hand-off.
+  if (initial.keepTopic) window.App._leaveTopicForWorkshop = () => false;
   return { App: window.App, AppView, calls, location };
 }
 
@@ -109,15 +113,17 @@ test('the PR number is digits only, never a guess', () => {
 });
 
 // 11 Dec 2026: an item's own page is retired from the top document: its
-// addresses open the item in All workshop threads' column (tests/
-// workshop-address.test.js). Its routing lives on in the column's own
-// document, the page the column frames (`?panel=1`), which these pin.
-const COLUMN = '?panel=1';
+// addresses open the item on its project's Workshop (tests/
+// workshop-address.test.js). Until stage 5 of one thread host its routing
+// lived on in the column's own document (`?panel=1`); no document reaches
+// it now, and these pin it, until stage 6 deletes it, by declining the
+// Workshop's hand-off (loadApp keepTopic).
+const TOPIC = { keepTopic: true };
 
 test('restoreFromHash reads dev/changes/<N> as a change by its PR number, and a 6th segment as its own id', () => {
   for (const initial of [
-    { pathname: '/app/notes/dev/changes/4509', search: COLUMN },
-    { hash: '#app/notes/dev/changes/4509', search: COLUMN },
+    { pathname: '/app/notes/dev/changes/4509', ...TOPIC },
+    { hash: '#app/notes/dev/changes/4509', ...TOPIC },
   ]) {
     const { App, location } = loadApp(initial);
     const seen = [];
@@ -135,8 +141,8 @@ test('restoreFromHash reads dev/changes/<N> as a change by its PR number, and a 
   // #6718: two changes can share one pull request number, so the address
   // carries the change's own session id after it.
   for (const initial of [
-    { pathname: '/app/notes/dev/changes/4509/7296', search: COLUMN },
-    { hash: '#app/notes/dev/changes/4509/7296', search: COLUMN },
+    { pathname: '/app/notes/dev/changes/4509/7296', ...TOPIC },
+    { hash: '#app/notes/dev/changes/4509/7296', ...TOPIC },
   ]) {
     const { App, location } = loadApp(initial);
     const seen = [];
@@ -149,7 +155,7 @@ test('restoreFromHash reads dev/changes/<N> as a change by its PR number, and a 
     assert.equal(location.pathname, '/app/notes/dev/changes/4509/7296', 'the id survives the canonical write');
   }
   // A 6th segment that is not a number is no id: the number alone still opens.
-  const bad = loadApp({ pathname: '/app/notes/dev/changes/4509/x', search: COLUMN });
+  const bad = loadApp({ pathname: '/app/notes/dev/changes/4509/x', ...TOPIC });
   const seen = [];
   bad.App.currentApp = 'notes';
   bad.App.currentTab = 'dev';
@@ -160,7 +166,7 @@ test('restoreFromHash reads dev/changes/<N> as a change by its PR number, and a 
 });
 
 test('dev/proposals/<id> still reads as a session id', () => {
-  const { App } = loadApp({ pathname: '/app/notes/dev/proposals/7296', search: COLUMN });
+  const { App } = loadApp({ pathname: '/app/notes/dev/proposals/7296', ...TOPIC });
   const seen = [];
   App.currentApp = 'notes';
   App.currentTab = 'dev';
@@ -171,30 +177,30 @@ test('dev/proposals/<id> still reads as a session id', () => {
 });
 
 test('moving between the two spellings of a change page replaces, never pushes', () => {
-  const { App, calls } = loadApp({ pathname: '/app/notes/dev/proposals/7296', search: COLUMN });
+  const { App, calls } = loadApp({ pathname: '/app/notes/dev/proposals/7296', ...TOPIC });
   App.currentApp = 'notes';
   App.currentTab = 'dev';
   App.currentSubTab = 'topic';
   App.updateHash({ ref: { kind: 'proposal', id: 7296, pr: 4509 } });
-  assert.deepEqual(calls, [['replace', '/app/notes/dev/changes/4509/7296?panel=1']]);
+  assert.deepEqual(calls, [['replace', '/app/notes/dev/changes/4509/7296']]);
 });
 
 test('a later address write keeps the PR number and the id the page found (switchTab writes after render)', () => {
   // The redirect lands while the page renders; switchTab then writes the
   // address from the ref it was given, which has no number. It must not put
   // dev/proposals/<id> back.
-  const { App, AppView, calls } = loadApp({ pathname: '/app/notes/dev/changes/4509', search: COLUMN });
+  const { App, AppView, calls } = loadApp({ pathname: '/app/notes/dev/changes/4509', ...TOPIC });
   App.currentApp = 'notes';
   App.currentTab = 'dev';
   App.currentSubTab = 'topic';
   AppView._devTopic = { kind: 'proposal', id: 7296, pr: 4509 };
   App.updateHash({ replace: false, ref: { kind: 'proposal', id: 7296 } });
-  assert.deepEqual(calls, [['replace', '/app/notes/dev/changes/4509/7296?panel=1']],
+  assert.deepEqual(calls, [['replace', '/app/notes/dev/changes/4509/7296']],
     'the number-only address gains the change id');
   App.updateHash({ replace: false, ref: { kind: 'proposal', id: 7296 } });
   assert.equal(calls.length, 1, 'the address already names the change');
   App.updateHash({ ref: { kind: 'proposal', id: 7300 } });
-  assert.deepEqual(calls[1], ['replace', '/app/notes/dev/proposals/7300?panel=1'], 'another change is its own');
+  assert.deepEqual(calls[1], ['replace', '/app/notes/dev/proposals/7300'], 'another change is its own');
 });
 
 // ── The topic page (public/js/app-view.js) ──────────────────────────────
@@ -238,7 +244,7 @@ function loadAppView({ pathname = '/app/notes/dev/proposals/7296', fetchAnswer =
 }
 
 test('two changes share a pull request number: the address’s id names the change, so no number lookup runs', () => {
-  const { App } = loadApp({ pathname: '/app/notes/dev/changes/4509/7300', search: COLUMN });
+  const { App } = loadApp({ pathname: '/app/notes/dev/changes/4509/7300', ...TOPIC });
   App.currentApp = 'notes';
   App.currentTab = 'dev';
   App.currentSubTab = 'forum';

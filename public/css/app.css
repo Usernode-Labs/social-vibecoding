@@ -22179,7 +22179,7 @@ html:root .side-panel-thread .dev-request-bar { display: none; }
 /* A THREAD IN A PANEL TAKES THE PANEL'S WIDTH (12 Dec 2026, asked by the
    owner; it replaces the one centred column of 11 Dec). In the Workshop's
    panel beside a project's list and in the column beside All workshop
-   threads' list (framed, or drawn there itself), a request's, a change's or
+   threads' list (drawn there itself, in the panel's classes), a request's, a change's or
    a decision's page runs the panel's whole width, as the page of its own
    does: no cap and no centring, only the panel's own padding. Capped at
    880px it never reached the page's 888px, so "How it got here" stayed
@@ -34383,7 +34383,7 @@ html:root #platform-header .platform-header-left:has(> [data-nav-drawer-back]) >
 html:root body:has(#platform-header [data-nav-drawer-back]) .dev-ws-planhead > [data-ws-page-back] { display: none; }
 html:root body:has(#platform-header [data-nav-drawer-back]) .dev-ws-planhead:not(:has(> :not([data-ws-page-back]))) { display: none; }
 /* The page the column beside All workshop threads draws itself (stage 4b of one thread host) draws no chip there either
-   (a host draws none): its card starts at its tile as a framed page's does, whose document holds the disc. */
+   (a host draws none): its card starts at its tile, as the framed page's did until stage 5. */
 html:root body:has(#platform-header [data-nav-drawer-back]) #dev-topic-thread .dev-request:has(.dev-thread-card) .dev-request-bar .messages-thread-header,
 html:root .side-panel-thread > #dev-topic-thread .dev-request:has(.dev-thread-card) .dev-request-bar .messages-thread-header { padding-inline-start: calc(16px + var(--platform-tray-start, 0px)); }
 html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) > .dev-request-back .dev-topic-back {
@@ -39534,9 +39534,8 @@ html:root body #messages-screen#messages-screen .messages-new-pane > .messages-c
   }
   /* The column beside All workshop threads stands over the list down to the
      tab bar too (A PAGE OVER THE LIST), and hands a page it draws itself
-     (stage 4b of one thread host, .side-panel-thread) the same room. A
-     framed page's document has no bar to clear (`html.in-side-panel body`),
-     so its reply box sat on the column's foot; this one does the same. */
+     (one thread host, .side-panel-thread) the same room: its reply box
+     sits on the column's foot, as the framed page's did until stage 5. */
   html:root body:has(> #ai-screen:not(.hidden) > .dev-ws[data-ws-tab="all"][data-ws-view="list"]) .side-panel {
     --foot-room: var(--platform-tabs-h, 0px);
     --foot-over-safe: max(0px, calc(var(--platform-safe-bottom, 0px) - var(--foot-room)));

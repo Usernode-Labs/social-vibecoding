@@ -21,7 +21,7 @@ test('staging proposal mocks have unique ids', () => {
 test('testing-phase and approvals demos deep-link to separate fixtures', () => {
   const byName = new Map(dapp.tests.map((entry) => [entry.name, entry]));
   assert.match(byName.get('#4452: a testing run is one bar, the build and the checks split by how long each usually takes, with the time left').path, /9000026$/);
-  assert.match(byName.get('At-least-approvals proposal: the Votes card counts the yes it still needs, and says the advisory ones count for nothing (#646, #4455)').path, /9000023$/);
+  assert.match(byName.get('At-least-approvals proposal: its Votes step counts the yes it still needs, and its status says the advisory one counts for nothing (#646, #4455) (one thread host, stage 5: at the item’s address, in its project’s Workshop)').path, /9000023$/);
 });
 
 test('declared checks do not require removed All Apps UI or write access from the view-only identity', () => {

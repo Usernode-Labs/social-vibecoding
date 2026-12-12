@@ -3950,13 +3950,13 @@
     {
       "name": "#2916, one thread host: a request opened at its address stands in its project’s Workshop panel beside the list, its row current there; its way back is the panel’s ×, and it draws no “‹ Workshop” chip (the chip went with the request’s page of its own)",
       "path": "/?demo=1&view=workshop#app/usernode-2d5619/dev/issues/900014",
-      "expectSelector": "body:has(.dev-ws-side[data-ws-side] #dev-topic-thread:not(:has(.dev-topic-back)) #gc-thread-bar [data-thread-exits] > [data-thread-exit=\"close\"]:only-child) #dev-workshop #dev-board-list [data-ai-line=\"request\"][data-ai-lit][aria-current=\"true\"]",
+      "expectSelector": "body:has(.dev-ws-side[data-ws-side] #dev-topic-thread #gc-thread-bar [data-thread-exits] > [data-thread-exit=\"close\"]:only-child):not(:has(.dev-ws-side .dev-topic-back)) #dev-workshop #dev-board-list [data-ai-line=\"request\"][data-ai-lit][aria-current=\"true\"]",
       "expectText": "Request #900014"
     },
     {
       "name": "…and by the retired ?view=kanban link, on the stage pane, its row there current (#2916)",
       "path": "/?demo=1&view=kanban#app/usernode-2d5619/dev/issues/900014",
-      "expectSelector": "body:has(.dev-ws-side[data-ws-side] #dev-topic-thread:not(:has(.dev-topic-back)) #gc-thread-bar [data-thread-exits] > [data-thread-exit=\"close\"]:only-child) #dev-workshop [data-ws-stage] #dev-kanban .dev-ws-wrow[data-on] > .dev-ws-wrow-main > a.dev-ws-wrow-link[aria-current=\"true\"][href*=\"/dev/issues/900014\"]"
+      "expectSelector": "body:has(.dev-ws-side[data-ws-side] #dev-topic-thread #gc-thread-bar [data-thread-exits] > [data-thread-exit=\"close\"]:only-child):not(:has(.dev-ws-side .dev-topic-back)) #dev-workshop [data-ws-stage] #dev-kanban .dev-ws-wrow[data-on] > .dev-ws-wrow-main > a.dev-ws-wrow-link[aria-current=\"true\"][href*=\"/dev/issues/900014\"]"
     },
     {
       "name": "The bar's two edges: nothing to leave by on Home, and the bell left of the mark",

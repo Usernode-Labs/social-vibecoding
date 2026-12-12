@@ -387,16 +387,17 @@ test('an item\'s address opens its project\'s Workshop, the item left for the pa
   }
 });
 
-test('the side panel\'s own document still draws the item\'s page at its address', async () => {
+test('a `?panel=1` document opens an item\'s address on its project\'s Workshop too (stage 5 of one thread host)', async () => {
+  // Until stage 5 the side panel's own document drew the item's page there;
+  // the column draws it itself now, so no document does.
   const r = load('/?panel=1#app/garden/dev/issues/12');
   const { left } = withRows(r);
   const opened = [];
   r.App.navigateToApp = (slug, tab, ref, subTab) => { opened.push([slug, tab, JSON.parse(JSON.stringify(ref)), subTab]); return Promise.resolve(true); };
   r.App.restoreFromHash();
-  assert.deepEqual(left, []);
-  assert.deepEqual(opened, [['garden', 'dev', { kind: 'issue', id: 12 }, 'topic']]);
-  assert.equal(r.App._isColumnDocument(), true);
-  assert.equal(load('/?demo=1').App._isColumnDocument(), false);
+  assert.deepEqual(left, [['garden', { kind: 'issue', id: 12, pr: null }]]);
+  assert.deepEqual(opened, [['garden', 'dev', null, 'forum']], 'the project\'s page, never the item\'s own');
+  assert.equal(r.App._isColumnDocument, undefined, 'no document is set apart for it');
 });
 
 test('every door that asked for an item\'s page goes to its address, a step Back undoes', () => {
@@ -424,7 +425,9 @@ test('every door that asked for an item\'s page goes to its address, a step Back
   // Anything that is not an item's page goes on as before.
   assert.equal(r.App._openTopicInProject('garden', 'dev', null, 'forum'), false);
   assert.equal(r.App._openTopicInProject('garden', 'app', null, null), false);
-  assert.equal(load('/?panel=1').App._openTopicInProject('garden', 'dev', { kind: 'issue', id: 1 }, 'topic'), false);
+  // A `?panel=1` document goes to the address too (stage 5): a framed
+  // conversation's router then hands the item up to the column.
+  assert.equal(load('/?panel=1').App._openTopicInProject('garden', 'dev', { kind: 'issue', id: 1 }, 'topic'), true);
 });
 
 test('one project picked in All workshop threads is that project\'s Workshop, on Yours only', () => {

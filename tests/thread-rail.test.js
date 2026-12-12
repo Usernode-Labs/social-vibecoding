@@ -369,10 +369,10 @@ test('the stylesheet: beside the card on a wide page, a folded pile on a narrow 
   // column beside Homeroom bot's list, framed or, since stage 4b of one
   // thread host, drawn there itself: .side-panel-thread) and beside the open
   // reader, which have a scope of their own.
-  const panel = 'html:root :is(.dev-ws-side, .in-side-panel body, .side-panel-thread, .gc-tab-body:has(> .gc-spec-side-panel-open)) #dev-topic-thread .dev-request:has(.dev-request-rail:not(:empty))';
+  const panel = 'html:root :is(.dev-ws-side, .side-panel-thread, .gc-tab-body:has(> .gc-spec-side-panel-open)) #dev-topic-thread .dev-request:has(.dev-request-rail:not(:empty))';
   for (const line of cards.split('\n').filter((l) => /^html/.test(l))) {
     const reader = 'html:root .gc-tab-body:has(> .gc-spec-side-panel-open) .dev-request:has(.dev-request-rail:not(:empty)) .dev-request-sheet';
-    assert.ok(line.startsWith(scope) || line.startsWith(panel) || line.startsWith(reader) || line.startsWith(':is(html.in-side-panel.side-panel-beside-ai, .side-panel-thread) .dev-thread-kicker')
+    assert.ok(line.startsWith(scope) || line.startsWith(panel) || line.startsWith(reader) || line.startsWith('html:root .side-panel-thread .dev-thread-kicker')
       || line.startsWith('html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread'),
       `scoped as the wide layout is, or to a side panel: ${line.slice(0, 80)}`);
   }
