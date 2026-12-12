@@ -1,4 +1,12 @@
 {
+  "firstSession.made.questions.access": {
+    "text": "This version can't keep entries private between members or limit editing to the owner.",
+    "description": "First version data access confirmation for a project with shared tables."
+  },
+  "firstSession.made.questions.change": {
+    "text": "Change my request",
+    "description": "First version data access confirmation for a project with shared tables."
+  },
   "username.title": {
     "text": "Choose your username",
     "description": "Heading of the sheet a new member must answer right after signing in: they pick the username their account will have."

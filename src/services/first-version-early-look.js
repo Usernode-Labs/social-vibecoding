@@ -192,7 +192,8 @@ function lookSystem() {
  */
 function lookUserPrompt({ name, brief, plan, starter = null, locale = null }) {
   const s = starter ? require('./app-templates').botStarter(starter) : null;
-  const questions = Array.isArray(plan?.questions) ? plan.questions : [];
+  const access = plan?.questions?.[0]?.accessId;
+  const questions = Array.isArray(plan?.questions) ? plan.questions.filter(q => !q.accessId) : [];
   const named = oneLine(name, 120);
   return [
     `THE APP'S NAME:\n${named}\nWherever the screen names the app, its group or its place, write "${named}": never the `
@@ -209,6 +210,7 @@ function lookUserPrompt({ name, brief, plan, starter = null, locale = null }) {
         + `${q.answers.length > 1 ? ` The others: ${q.answers.slice(1).map((a) => oneLine(a, 120)).join('; ')}.` : ''}`),
     ].join('\n') : null,
     `THE BUILD NOTE (for the spec writer: the screen's job, its primary action, colours, signature element and layout):\n${String(plan?.buildNote || '').slice(0, 4000)}`,
+    access ? 'Draw only the product features above. Omit data access, privacy and permissions.' :
     `WHAT IT SHOULD DO (the creator's words):\n${String(brief || '').slice(0, BRIEF_MAX)}`,
   ].filter(Boolean).join('\n\n');
 }
@@ -475,6 +477,7 @@ async function runEarlyLook(pool, { appId, config = null, steps = null }, deps =
   );
   const plan = row && row.early_plan_status === 'ready' ? fvPlan.planOf(row) : null;
   if (!plan) return { skipped: 'no_plan' };
+  if (plan.questions[0]?.accessId) return { skipped: 'await_validated_spec' };
   const bot = deps.botUser || await require('./homeroom-bot').ensureBotUser(pool, config || {});
   if (!bot?.id) return { skipped: 'no_bot' };
   const claimOnce = () => claim(pool, row.id);

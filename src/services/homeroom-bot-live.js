@@ -62,6 +62,7 @@
 
 const { firstPerson, plainWords } = require('./homeroom-bot-words');
 const { FIX_COMMIT_MESSAGES, buildCommitMessage } = require('./homeroom-commits');
+const access = require('../framework2-creation/access');
 const log = require('./logger');
 const { stripSpecWrapperFence } = require('./spec-format');
 const { agentApiFailure, finalAnswerText } = require('./agent-result-text');
@@ -4389,7 +4390,7 @@ async function noteSavedScreens(pool, { screens, session, startedAt, model, ok, 
 }
 
 async function draftSpec({
-  framework = 1, tablesStarter = null,
+  memberAccess = false, framework = 1, tablesStarter = null,
   pool, config, bot, session, containerName, seed, buildNote, turnBudgetMs, model, deps,
   specBudgetMs = SPEC_TURN_MAX_MS, telemetryComponent = 'homeroom_bot_spec', firstVersion = false,
   // The studio's pack guidance and a trial's watch (services/bench/studio.js).
@@ -4423,7 +4424,8 @@ async function draftSpec({
   const fvScreens = firstVersion ? require('./first-version-screens') : null;
   const savedScreens = fvScreens ? fvScreens.screenWatcher({
     read: (n) => fvScreens.readSavedScreen(worker, containerName, n),
-    onScreen: onScreen ? ({ n, markup }) => onScreen({ n, markup, containerName }) : null,
+    // Assigned plans use onFirstLook only after the complete spec passes validation.
+    onScreen: onScreen && !memberAccess ? ({ n, markup }) => onScreen({ n, markup, containerName }) : null,
   }) : null;
   const watching = savedScreens
     ? (line) => { savedScreens(line); if (typeof onProgress === 'function') onProgress(line); }
@@ -4570,6 +4572,9 @@ async function draftSpec({
         metadata: { kinds: before.kinds, repaired, kindsAfter: after.kinds, used, model: model || null },
       });
     }
+  }
+  if (memberAccess && access.conflicts(specMd, specHtmlText)) {
+    return { ok: false, blocked: access.BLOCKED, error: access.BLOCKED, costUsd, ...turn };
   }
   const version = await publishSpec({ pool, sessions, session, specMd, specHtml: specHtmlText, model });
   // How much its drawn screens hold (spec-html.js screenStats): measured,
@@ -5136,7 +5141,7 @@ async function promoteOwnBuild({ pool, steps, waits = PROPOSE_RETRY_MS, settleMs
 }
 
 async function buildAndPropose({
-  pool, config, bot, app, repo, issueNumber, issue, seed, buildNote,
+  memberAccess = false, pool, config, bot, app, repo, issueNumber, issue, seed, buildNote,
   turnBudgetMs, model, deps, propose = true, onSpec = null, specBudgetMs = SPEC_TURN_MAX_MS,
   onSession = null, presetSpec = null, proposalCeiling = null, platformRepo = false,
   // #3654: the spec turn's own model, when it differs from the build's;
@@ -5501,7 +5506,13 @@ async function buildAndPropose({
   // to draw its main screen from: read once the worker is up, and waited
   // for a little (forSpec) when it is still being drawn. Not once the plan
   // is kept, and a stop does not wait for it.
-  const startingLook = !presetSpec && firstVersion && typeof earlyLook === 'function' && !steps.has('spec')
+  // Keep the contract ahead of the original request on every path, including
+  // a missing spec, fresh fix threads, review resumes and the final look.
+  if (memberAccess) {
+    seed = access.guidance('build') + '\n\n' + seed;
+    if (review) review = { ...review, memberAccess };
+  }
+  const startingLook = !memberAccess && !presetSpec && firstVersion && typeof earlyLook === 'function' && !steps.has('spec')
     ? await steps.race(Promise.resolve().then(() => earlyLook()).catch((err) => {
       log.warn('homeroom-bot', 'Could not read the early first look for the spec', { sessionId: session.id, err: err.message });
       return null;
@@ -5534,7 +5545,7 @@ async function buildAndPropose({
       }) : null,
     }
     : draftSpec({
-      framework: app.framework, tablesStarter: app.tables_starter,
+      memberAccess, framework: app.framework, tablesStarter: app.tables_starter,
       pool, config, bot, session, containerName, seed, buildNote, turnBudgetMs,
       model: specModel || model, deps, specBudgetMs, firstVersion, starter, guidance: specGuidance, onProgress,
       locale, onScreen, tweaks: buildTweaks, earlyLook: typeof startingLook === 'string' ? startingLook : null,
@@ -6006,7 +6017,8 @@ async function buildAndPropose({
   await steps.once('prepared', async () => {
     await prepareProposal({
       pool, bot, sessionId: session.id, spec: spec.ok ? spec.specMd : null,
-      buildText: result.lastResultText, model, checkedFirst, fromPlan,
+      // Prefer the validated spec over a contradictory builder description.
+      buildText: memberAccess && access.conflicts(result.lastResultText) ? '' : result.lastResultText, model, checkedFirst, fromPlan,
       reviewNote: require('./bot-review').unreviewedLine(reviewed),
     });
     return true;
@@ -6144,7 +6156,7 @@ function finalLookBeside({ pool, config, bot, app, session, seed, spec, locale, 
     durableSteps.of(deps).beside('final_look', () => require('./bot-review').startFinalLook({
       pool, runId, state,
       review: ({ round, capture: shot, previousIssues, timeoutMs }) => require('./bot-review').reviewCapture({
-        pool, config, userId: bot.id, model, seed, spec, capture: shot, previousIssues,
+        pool, config, userId: bot.id, model, seed, spec, capture: shot, previousIssues, memberAccess: review.memberAccess,
         round, maxRounds: round, appId: app.id, sessionId: session.id, timeoutMs, locale,
         deps: deps.reviewDeps || {},
       }),
@@ -6264,7 +6276,7 @@ async function reviewLanded({
           });
         }
         return botReview.reviewCapture({
-          pool, config, userId: bot.id, model: reviewer.model, seed, spec, capture: shot, previousIssues,
+          pool, config, userId: bot.id, model: reviewer.model, seed, spec, capture: shot, previousIssues, memberAccess: review.memberAccess,
           round, maxRounds: reviewer.maxRounds, appId: app.id, sessionId: session.id, timeoutMs, locale,
           deps: deps.reviewDeps || {},
         });

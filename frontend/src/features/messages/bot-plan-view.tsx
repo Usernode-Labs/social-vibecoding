@@ -240,9 +240,21 @@ export function PlanChoices({ questions, picked, onPick, idBase, top = 'divided'
   idBase: string;
   top?: keyof typeof QUESTION_TOP;
 }) {
+  const t = useMessages('messages');
   return (
     <>
-      {questions.map((q, index) => (
+      {questions.map((q, index) => q.accessId ? (
+        <div key={q.accessId} className={QUESTION_TOP[top]}>
+          <p id={`${idBase}-access`} className="text-[0.9375rem] leading-5">
+            {q.solo ? t('messages:bot.plan.soloAccess') : t('messages:bot.plan.sharedAccess')}
+          </p>
+          <label className="flex min-h-11 items-center gap-2 text-[0.9375rem] font-semibold">
+            <input type="checkbox" className="h-5 w-5 accent-[color:var(--accent)]" aria-describedby={`${idBase}-access`} checked={picked[index] === q.accessId}
+              onChange={event => onPick(index, event.target.checked ? q.accessId! : '')} />
+            {t('messages:bot.plan.acceptAccess')}
+          </label>
+        </div>
+      ) : (
         <div key={q.question} className={index === 0 ? QUESTION_TOP[top] : 'mt-3'}>
           <p id={`${idBase}-q${index}`} className="text-[0.9375rem] font-[650] leading-5 text-zinc-900 dark:text-zinc-100">{q.question}</p>
           <div role="radiogroup" aria-labelledby={`${idBase}-q${index}`} className="mt-1 flex flex-col">
@@ -292,7 +304,14 @@ export function PlanCardView({
   const went = choices.length ? choices
     : builtHere || busy ? plan.questions.map((q, i) => picked[i] || q.answers[0] || '') : [];
   const answered: AnsweredChoice[] = shown === 'built'
-    ? plan.questions.flatMap((q, i) => (went[i] ? [{ question: q.question, answer: went[i] }] : []))
+    ? plan.questions.flatMap((q, i) => {
+      if (!went[i]) return [];
+      if (q.accessId) return [{
+        question: q.solo ? t('messages:bot.plan.soloAccess') : t('messages:bot.plan.sharedAccess'),
+        answer: t('messages:bot.plan.acceptAccess'),
+      }];
+      return [{ question: q.question, answer: went[i] }];
+    })
     : [];
   // The App tab's card keeps its words until it goes (#4053).
   // An empty `appName` is a project whose name is not known: its own messages.
@@ -375,8 +394,9 @@ export function PlanCardView({
         <>
           <button
             type="button"
-            className="mt-3 h-[50px] w-full rounded-full bg-[color:var(--accent)] text-[1.0625rem] font-semibold text-[color:var(--accent-ink)] hover:bg-[color:var(--accent-light)]"
+            className="mt-3 h-[50px] w-full rounded-full bg-[color:var(--accent)] text-[1.0625rem] font-semibold text-[color:var(--accent-ink)] hover:bg-[color:var(--accent-light)] disabled:opacity-60"
             data-bot-plan-build=""
+            disabled={!!plan.questions[0]?.accessId && picked[0] !== plan.questions[0].accessId}
             onClick={() => { setBuiltHere(true); onBuild?.(picked); }}
           >{plan.choicesOnly && plan.questions.length
             ? t('messages:bot.plan.buildWithChoices', { count: plan.questions.length })

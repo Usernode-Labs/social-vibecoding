@@ -46,6 +46,9 @@
 // excluded from the global session cap (routes/sessions.js), so a bot turn
 // never costs a person a slot.
 
+const creation = require('../framework2-creation/eligibility');
+const planning = require('../framework2-creation/planning');
+const access = require('../framework2-creation/access');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -3047,7 +3050,7 @@ ${VERDICT_FORMAT}`;
  * one every triage ran before it existed.
  */
 function triagePromptFor({
-  seed, issueNumber, firstVersion = false, readsImages = false, decider = null, planChange = null, members = null,
+  seed, issueNumber, creationContext = null, firstVersion = false, readsImages = false, decider = null, planChange = null, members = null,
   // #6252: the person the last note named said to go ahead in their chat with
   // the bot ({ by: username }), so what that note left for them is decided.
   goAhead = null,
@@ -3098,6 +3101,7 @@ function triagePromptFor({
     firstVersion ? firstVersionNote(starter) : null,
     firstVersion ? membersNote(members) : null,
     firstVersion ? planChangeNote(planChange) : null,
+    creationContext ? planning.guidance('plan') : null,
     deciderNote(decider),
     goAheadNote(goAhead),
     replanNote(replan),
@@ -4558,7 +4562,7 @@ async function planFromEarly(pool, config, {
     }
     if (!row || Number(row.issue_number) !== issueNumber || fvPlan.planStatus(row) !== 'ready') return null;
     const p = fvPlan.planOf(row);
-    if (!p) return null;
+    if (!p || (row.creation_variant === creation.VARIANT && !p.questions[0]?.accessId)) return null;
     const personAt = await personActivityAt(pool, app.id, issueNumber).catch(() => null);
     const fingerprint = readFingerprintOf({
       issue, comments, threadMessages: thread?.messages || [], botLogins: [botLogin, bot.username],
@@ -5172,7 +5176,9 @@ async function runTriage(pool, config, {
       app, issueNumber, title: issue?.title || null,
     })
     : [];
+  const creationContext = liveMode && requester?.firstVersion ? await creation.resolve(pool, app, issueNumber) : null;
   const promptInput = {
+    creationContext,
     seed, issueNumber, firstVersion: !!requester?.firstVersion, decider,
     ...(members ? { members } : {}),
     ...(starter ? { starter } : {}),
@@ -5631,7 +5637,7 @@ async function runTriage(pool, config, {
   // look's attempts: the caps read the bot's own rows, which this look's run
   // and build add to, so a resumed attempt reads them back as decided.
   const decided = await look.once('verdict', async () => {
-    let v = parsed;
+    let v = planning.verdict(creationContext, parsed);
     if (v.complicated && requester?.firstVersion) v = { ...v, complicated: false };
     // #6209 (4 Nov 2026, evan): a request that asks for a plan before
     // building is still built straight away when the change is
@@ -6610,8 +6616,9 @@ async function runFollowUp(pool, config, {
   const requester = await (deps.dm || require('./homeroom-bot-dm'))
     .requesterOf(pool, app.id, issueNumber).catch(() => null);
   const locale = requester?.locale || null;
+  const revisionContext = await creation.resolve(pool, app, issueNumber);
   const prompt = followup.followUpPrompt({
-    seed, proposalBlock, spec, prNumber: session.pr_number, replies, canRevise, design, checks: failingNow,
+    seed: revisionContext ? access.guidance('followup') + '\n' + seed : seed, proposalBlock, spec, prNumber: session.pr_number, replies, canRevise, design, checks: failingNow,
     // #4612: how an updated plan is written, when the revision changes
     // what the change does for people.
     planFormat: canRevise ? live.followUpPlanFormat({ config, app, locale }) : undefined,
@@ -6688,7 +6695,7 @@ async function runFollowUp(pool, config, {
     });
   }
 
-  const parsed = followup.parseFollowUp(result.lastResultText);
+  const parsed = planning.followup(revisionContext, followup.parseFollowUp(result.lastResultText));
   if (parsed?.stopMentioning?.length || parsed?.resumeMentioning?.length) {
     await live.applyMentionAsks({
       pool, github, app, repo, issueNumber, stop: parsed.stopMentioning, resume: parsed.resumeMentioning,
@@ -6827,6 +6834,7 @@ async function runFollowUp(pool, config, {
   let planRead = null;
   if (moved && parsed?.planChanged) {
     planRead = live.readSpec(followup.planOutOf(result.lastResultText));
+    if (revisionContext && access.conflicts(planRead.specMd, planRead.specHtml)) planRead = { ok: false, error: access.BLOCKED };
     if (planRead.ok) {
       planVersion = await look.once('spec', () => live.publishSpec({
         pool, sessions, session, specMd: planRead.specMd, specHtml: planRead.specHtml, model, revised: true,
@@ -6869,6 +6877,7 @@ async function runFollowUp(pool, config, {
               });
             }
           }
+          if (revisionContext && (planRead?.ok === false || access.conflicts(text))) text = null;
           if (text) {
             const askedBy = await live.askerOf(pool, session.id);
             const credited = live.creditedDescription(String(text).trim(), askedBy);
@@ -7577,8 +7586,9 @@ async function runChecksFix(pool, config, {
   // turn.
   const overlap = await fixOverlapContext(pool, { app, session, head, failing, deps })
     .catch(() => ({ mainChanges: [], openOverlaps: [], firstTry: false }));
+  const fixContext = await creation.resolve(pool, app, issueNumber);
   const prompt = followup.checksFixPrompt({
-    seed, proposalBlock, prNumber, failing, total, broken, skipped, noPicture, locale: requester?.locale || null,
+    seed: fixContext ? access.guidance('build') + '\n' + seed : seed, proposalBlock, prNumber, failing, total, broken, skipped, noPicture, locale: requester?.locale || null,
     mainChanges: overlap.mainChanges, openOverlaps: overlap.openOverlaps, firstTry: overlap.firstTry,
   });
   snapshot = {
@@ -10258,7 +10268,13 @@ async function goAhead(pool, { runId, answers = [], planShown = true }) {
     [runId],
   );
   if (!run) return { ok: false, why: 'gone' };
-  const chosen = choicesFrom(run.plan?.questions, answers);
+  const questions = run.plan?.questions;
+  const decision = questions?.[0]?.accessId;
+  if (decision && (!planning.accepts(questions, answers)
+      || !await creation.currentRun(pool, runId, questions[0]))) {
+    return { ok: false, why: 'confirm_member_access' };
+  }
+  const chosen = choicesFrom(questions, decision ? [questions[0].answers[1], ...answers.slice(1)] : answers);
   const requester = run.plan?.complicated === true;
   // A complicated change's plan is only ever gone ahead with by its
   // requester's own Build it, under the plan they were shown.
@@ -10272,8 +10288,9 @@ async function goAhead(pool, { runId, answers = [], planShown = true }) {
             build_note = CONCAT(build_note, $2::text),
             plan = COALESCE(plan, '{}'::jsonb) || jsonb_build_object('chosen', $3::jsonb) || $4::jsonb
       WHERE id = $1 AND awaiting_go_at IS NOT NULL AND build_ok IS NULL AND build_session_id IS NULL
+        AND (plan->'questions'->0->>'accessId') IS NOT DISTINCT FROM ($4::jsonb->>'accessDecision')
       RETURNING app_id, issue_number`,
-    [runId, note, JSON.stringify(chosen), JSON.stringify(shown ? {} : { planShown: false })],
+    [runId, note, JSON.stringify(chosen), JSON.stringify({ ...(!shown ? { planShown: false } : {}), ...(decision ? { accessDecision: decision } : {}) })],
   );
   if (!went) return { ok: false, why: 'gone' };
   void timeline.record(pool, { runId, stage: 'go_ahead', detail: { answers: chosen.length } });
@@ -10294,7 +10311,7 @@ async function goAhead(pool, { runId, answers = [], planShown = true }) {
   log.info('homeroom-bot', 'Build it: a first version\'s plan goes ahead', {
     appId: Number(went.app_id), issueNumber: Number(went.issue_number), runId, choices: chosen.length, planShown: shown,
   });
-  return { ok: true, appId: Number(went.app_id), issueNumber: Number(went.issue_number), chosen };
+  return { ok: true, appId: Number(went.app_id), issueNumber: Number(went.issue_number), chosen, ...(decision ? { accessDecision: decision } : {}) };
 }
 
 /**
@@ -10632,8 +10649,10 @@ async function buildLive({
     // rule (localeRule); unset, everything the group reads stays English.
     const requester = await (deps.dm || require('./homeroom-bot-dm'))
       .requesterOf(pool, app.id, issueNumber).catch(() => null);
+    const context = await creation.resolve(pool, app, issueNumber);
     const buildArgs = {
       pool, config, bot, app, repo, issueNumber, issue, seed, buildNote,
+      ...(context ? { memberAccess: true } : {}),
       ...recipeBudgets(app, config, turnBudgetMs, { firstVersion, recipe }), model, specModel, deps, onSpec, proposalCeiling,
       platformRepo: isPlatformRepo(app, config), presetSpec,
       // #7484: a live build reports its running cost so the payer's Settings
@@ -10790,6 +10809,11 @@ async function buildLive({
         // Its first look was drawn by the first try.
         onFirstLook: null, onScreen: null,
       } : buildArgs;
+      if ((context || plan?.questions?.[0]?.accessId) && (!context || !firstVersion
+          || !planning.approved(plan) || access.conflicts(tryArgs.presetSpec, tryArgs.presetSpecHtml))) {
+        built = { ok: false, blocked: access.BLOCKED, error: access.BLOCKED };
+        break;
+      }
       built = await steps.once(tryKey, () => live.buildAndPropose({
         ...tryArgs, deps: { ...tryArgs.deps, durable: steps.scope(tryKey) },
       }));

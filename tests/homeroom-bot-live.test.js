@@ -1530,3 +1530,38 @@ test('#6407: withPlanLine names the plan once, and leaves one that already does 
   assert.equal(live.withPlanLine('', fromPlan), '');
   assert.equal(live.withPlanLine('Some words.', null), 'Some words.');
 });
+
+test('an assigned tables build retains the contract without a spec and stops before publishing a contradictory spec', async (t) => {
+  const screens = require('../src/services/first-version-screens');
+  const watch = screens.screenWatcher;
+  let watched = false;
+  t.mock.method(screens, 'screenWatcher', opts => {
+    watched = true;
+    opts.onScreen?.({ n: 1, markup: '<p>Only the owner can read these rows</p>' });
+    return watch(opts);
+  });
+  const args = { ...BUILD_ARGS, firstVersion: true, memberAccess: true,
+    earlyLook: () => assert.fail('unvalidated early preview was used'),
+    app: { ...APP, framework: 2, tables_starter: 'react-vite' } };
+  const bad = buildHarness({ spec: SPEC + '\nOnly the owner can read these rows. Use mine: true.' });
+  const blocked = await live.buildAndPropose({ pool: bad.pool, deps: bad.deps, ...args,
+    onScreen: () => assert.fail('unchecked first screen was shown'),
+    onFirstLook: () => assert.fail('rejected preview was shown'),
+    onSpec: () => assert.fail('conflicting specification was shown') });
+  assert.ok(watched);
+  assert.match(blocked.blocked, /shared member access/);
+  assert.deepEqual(bad.calls.modes, ['scout']);
+  assert.deepEqual(bad.calls.promoted, []);
+  const good = buildHarness({ spec: SPEC.replace('\nx\n', '\nTrack loans\n'),
+    result: { pushOk: true, ahead: 1, sha: 'a'.repeat(40), lastResultText: 'Only the owner can see loans.' } });
+  await live.buildAndPropose({ pool: good.pool, deps: good.deps, ...args });
+  const summary = good.calls.queries.find(q => q.params?.[1] === 'Homeroom bot finished building');
+  assert.match(summary.params[2], /Track loans/);
+  assert.doesNotMatch(summary.params[2], /Only the owner/);
+  const fallback = buildHarness();
+  await live.buildAndPropose({ pool: fallback.pool, deps: fallback.deps, ...args });
+  assert.match(fallback.calls.exec.opts.prompt, /All current and future community members/);
+  const review = require('../src/services/bot-review');
+  assert.match(review.reviewerSystemPrompt(null, true), /misleading access claims as blockers/);
+  assert.doesNotMatch(review.reviewerSystemPrompt(), /misleading access claims as blockers/);
+});

@@ -2,6 +2,8 @@
 
 const { isDeepStrictEqual } = require('node:util');
 
+const TABLE_POLICY = Object.freeze({ read: 'members', write: 'members' });
+
 function sourceProblems(files, declarations) {
   const problems = [];
   if (Object.keys(declarations.functions).length || files.some(p => p.startsWith('functions/') || p === 'server.js')) {
@@ -11,7 +13,7 @@ function sourceProblems(files, declarations) {
     problems.push('Use additive table declarations. App migrations and drops are unsupported.');
   }
   for (const [name, table] of Object.entries(declarations.tables)) {
-    if (table.read !== 'members' || table.write !== 'members') problems.push('Use the members preset for ' + name + '.');
+    if (table.read !== TABLE_POLICY.read || table.write !== TABLE_POLICY.write) problems.push('Use the members preset for ' + name + '.');
     if (table.was || Object.values(table.columns).some(c => c.was)) problems.push('Renaming tables and columns is unsupported.');
   }
   return problems;
@@ -35,4 +37,4 @@ function changeProblems(base, next) {
   return problems;
 }
 
-module.exports = { sourceProblems, changeProblems };
+module.exports = { TABLE_POLICY, sourceProblems, changeProblems };

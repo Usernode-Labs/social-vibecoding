@@ -377,7 +377,7 @@ test('the spec receives the early first look: read for its plan, waited for whil
   assert.match(body, /\.\.\.\(firstVersion \? \{\s*earlyLook: \(\) => firstVersionEarlyLook\(\)\.forSpec\(pool, \{ appId: app\.id, buildNote: parsed\.buildNote \}\),\s*\} : \{\}\),/);
   const src = read('src/services/homeroom-bot-live.js');
   const bap = src.slice(src.indexOf('async function buildAndPropose('));
-  const wait = bap.indexOf('const startingLook = !presetSpec && firstVersion && typeof earlyLook === \'function\'');
+  const wait = bap.indexOf('const startingLook = !memberAccess && !presetSpec && firstVersion && typeof earlyLook === \'function\'');
   assert.ok(wait > 0 && wait < bap.indexOf('await step(\'spec_turn\')'), 'read before the spec turn starts');
   // A durable build resumed after its plan was kept does not wait for it
   // again, and a stop does not wait for it at all.

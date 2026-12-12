@@ -188,7 +188,10 @@ function normalizePlanQuestions(input: unknown): HomeroomBotPlanQuestion[] {
     const row = record(entry);
     const question = text(pick(row, 'question')).slice(0, 300);
     const answers = array(pick(row, 'answers')).filter((a): a is string => typeof a === 'string' && !!a.trim()).slice(0, 4);
-    if (question && answers.length >= 2) out.push({ question, answers });
+    const accessId = text(pick(row, 'accessId'));
+    if (question && answers.length >= 2) out.push({ question, answers,
+      ...(/^members:[a-f0-9-]{36}$/.test(accessId) ? { accessId, solo: pick(row, 'solo') === true } : {}),
+    });
   }
   return out;
 }

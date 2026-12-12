@@ -45,6 +45,8 @@
 // Never a reason anything else fails: every entry point here is called
 // best-effort, after the request, the post or the merge it follows.
 
+const creation = require('../framework2-creation/eligibility');
+const planning = require('../framework2-creation/planning');
 const log = require('./logger');
 const conversations = require('./conversations');
 const repoRef = require('./repo-ref');
@@ -3090,7 +3092,7 @@ function isPlanGoWord(text) {
 /** Pure (B6): a plan card's words, for the inbox, the push and anything that does not draw the card. */
 function planCardText({ appName, plan, issueNumber = null }) {
   const bullets = (plan?.bullets || []).map((b) => `- ${b}`).join('\n');
-  const asks = (plan?.questions || []).length
+  const asks = plan?.questions?.[0]?.accessId ? '\n\nConfirm shared data access before building, or change the request.' : (plan?.questions || []).length
     ? `\n\n${plan.questions.length === 1 ? 'One choice' : 'Two choices'} for you, or I'll go with what I suggest.`
     : '';
   // #4488: a complicated change on a project that already exists: its plan,
@@ -3335,6 +3337,10 @@ async function decidePlanTap(pool, { user, action, choice, answers = [], deps = 
       [Number(card.run_id)]);
     if (run) went = { ok: true, appId: Number(run.app_id), issueNumber: Number(run.issue_number), chosen: Array.isArray(run.chosen) ? run.chosen : [] };
   }
+  if (went.why === 'confirm_member_access') {
+    await pool.query("UPDATE bot_cards SET status = 'open', decided_at = NULL, decided_key = NULL WHERE id = $1 AND status = 'done'", [action.id]);
+    return { ok: false, status: 409, error: went.why };
+  }
   if (!went.ok) {
     await pool.query('UPDATE bot_cards SET status = \'failed\', error = $2 WHERE id = $1', [action.id, 'plan_gone']);
     return { ok: false, status: 409, error: 'plan_gone' };
@@ -3345,7 +3351,7 @@ async function decidePlanTap(pool, { user, action, choice, answers = [], deps = 
   // A first version's plan is decided now, wherever it was: when, for the
   // steps its App tab lists (first-version-plan.js noteDecided).
   await require('./first-version-plan').noteDecided(pool, {
-    appId: went.appId, issueNumber: went.issueNumber, answers: went.chosen.map((c) => c.answer),
+    appId: went.appId, issueNumber: went.issueNumber, answers: went.chosen.map((c) => c.answer), accessDecision: went.accessDecision,
   });
   // The build's progress shows under the plan, where they tapped: the
   // request's card moves here (homeroom-bot-activity.js cardUnderPlan), as
@@ -3404,7 +3410,7 @@ async function buildFromAnswers(pool, { appId, issueNumber, runId = null, userId
   const went = await (deps.botSvc || settingsModule()).goAhead(pool, { runId: Number(run.id), answers: picks, planShown: false });
   if (went.ok) {
     await require('./first-version-plan').noteDecided(pool, {
-      appId: went.appId, issueNumber: went.issueNumber, answers: went.chosen.map((c) => c.answer),
+      appId: went.appId, issueNumber: went.issueNumber, answers: went.chosen.map((c) => c.answer), accessDecision: went.accessDecision,
     });
   }
   return went;
@@ -3433,7 +3439,18 @@ async function answerFirstVersion(pool, { user, appId, answers = [], deps = {} }
   const early = fvPlan.planOf(row);
   const questions = waiting ? waiting.questions : early ? early.questions : null;
   if (!questions) return { ok: false, status: 409, error: 'no_plan' };
-  const kept = await fvPlan.recordAnswers(pool, { appId, userId: user.id, questions, answers });
+  if (row.creation_variant === creation.VARIANT && (!planning.accepts(questions, answers)
+      || !await creation.current(pool, appId, row.issue_number, questions[0]))) {
+    return { ok: false, status: 409, error: 'confirm_member_access' };
+  }
+  // A replacement card has its own decision. Its predecessor's saved
+  // answers must neither authorize nor prevent confirming the new plan.
+  const kept = waiting && questions[0]?.accessId && early?.questions[0]?.accessId !== questions[0].accessId
+    ? { recorded: false, answers }
+    : await fvPlan.recordAnswers(pool, { appId, userId: user.id, questions, answers });
+  if (questions[0]?.accessId && !planning.accepts(questions, kept.answers)) {
+    return { ok: false, status: 409, error: 'confirm_member_access' };
+  }
   let building = false;
   if (row.issue_number) {
     const went = await buildFromAnswers(pool, {
@@ -3442,6 +3459,7 @@ async function answerFirstVersion(pool, { user, appId, answers = [], deps = {} }
       log.warn('homeroom-bot-dm', 'Could not go ahead with a first version\'s answers', { appId, err: err.message });
       return null;
     });
+    if (questions[0]?.accessId && went && !went.ok) return { ok: false, status: 409, error: 'confirm_member_access' };
     building = !!went?.ok;
   }
   log.info('homeroom-bot-dm', 'A first version\'s questions were answered on the made screen', {
@@ -7412,12 +7430,13 @@ async function recordFirstVersion(db, pool, config, { app, user, brief, design =
   // while it holds one (a full pool would wait on itself).
   const settings = await settingsModule().readSettings(db);
   const botBuilds = await botWorksFor(db, settings, user);
+  const variant = botBuilds ? creation.assignment(app, user.id) : null;
   const { rows } = await db.query(
-    `INSERT INTO homeroom_bot_first_versions (app_id, user_id, brief, bot_builds)
-     VALUES ($1, $2, $3, $4)
+    `INSERT INTO homeroom_bot_first_versions (app_id, user_id, brief, bot_builds, creation_variant)
+     VALUES ($1, $2, $3, $4, $5)
      ON CONFLICT (app_id) DO NOTHING
      RETURNING app_id`,
-    [app.id, user.id, text, botBuilds],
+    [app.id, user.id, text, botBuilds, variant],
   );
   if (rows.length && design?.design) await recordDesignFirstVersion(db, { app, design, botBuilds });
   return rows.length > 0;
@@ -7483,7 +7502,8 @@ async function designForProject(pool, { user, design: ref, brief = null, deps = 
 // In the create's transaction (`db`): the first version is the design's,
 // its plan is ready, and the design's thread is the new project's.
 async function recordDesignFirstVersion(db, { app, design, botBuilds }) {
-  const plan = botBuilds ? require('./first-version-plan').designPlan(design.design, design.version) : null;
+  const context = botBuilds ? await creation.resolve(db, app) : null;
+  const plan = botBuilds ? planning.prepare(context, require('./first-version-plan').designPlan(design.design, design.version)) : null;
   // K (20 Nov 2026): which artifact of the thread, null for its first.
   const artifactId = Number(design.design.artifactId) > 1 ? Number(design.design.artifactId) : null;
   await db.query(
@@ -7709,10 +7729,10 @@ async function startFirstVersion(pool, config, { app, user, brief, earlyPlan = f
   const settings = await settingsModule().readSettings(pool);
   const bot = (await botWorksFor(pool, settings, user)) ? await settingsModule().ensureBotUser(pool, config) : null;
   await pool.query(
-    `INSERT INTO homeroom_bot_first_versions (app_id, user_id, brief, bot_builds)
-     VALUES ($1, $2, $3, $4)
+    `INSERT INTO homeroom_bot_first_versions (app_id, user_id, brief, bot_builds, creation_variant)
+     VALUES ($1, $2, $3, $4, $5)
      ON CONFLICT (app_id) DO NOTHING`,
-    [app.id, user.id, text, !!bot],
+    [app.id, user.id, text, !!bot, bot ? creation.assignment(app, user.id) : null],
   );
   if (bot && earlyPlan) await require('./first-version-plan').startEarlyPlan(pool, { app, user, brief: text, config, bot });
   if (!bot) {

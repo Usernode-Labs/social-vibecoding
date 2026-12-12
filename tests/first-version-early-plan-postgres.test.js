@@ -353,4 +353,45 @@ test('a first version planned at Make it: answered on the made screen, built wit
     assert.equal(turns.length, 1, 'one triage turn');
     assert.equal(result.acted, 'awaiting_go', 'its plan waits for Build it');
   });
+
+  for (const early of [true, false]) {
+    await t.test(`assigned tables first version requires affirmative consent (${early ? 'early' : 'fallback'})`, async () => {
+      const app = await project(early ? 'shelf-early' : 'shelf-fallback', early ? 5 : 6);
+      await pool.query("UPDATE apps SET framework = 2, tables_starter = 'react-vite' WHERE id = $1", [app.id]);
+      Object.assign(app, { framework: 2, tables_starter: 'react-vite' });
+      await firstVersion(app, { plan: null, status: early ? 'pending' : 'failed' });
+      const creation = require('../src/framework2-creation/eligibility');
+      assert.equal(await creation.resolve(pool, app, 1), null);
+      await pool.query('UPDATE homeroom_bot_first_versions SET creation_variant = $2 WHERE app_id = $1', [app.id, creation.VARIANT]);
+      assert.equal(await creation.resolve(pool, app, 2), null);
+      assert.equal((await creation.resolve(pool, app, 1)).audience, 'invited');
+      if (early) {
+        const reply = { plan: ['Track loans', 'Mark a book returned', 'Private shelves'],
+          choices: [{ question: 'Who can change a loan?', answers: ['Only me, the owner', 'Everyone'] }],
+          assumptions: [], build_note: 'Use a simple form with title and borrower. Show books still out.' };
+        const made = await require('../src/services/first-version-plan').runEarlyPlan(pool, { appId: app.id }, {
+          llm: { generateFirstVersionPlan: async ({ system }) => {
+            assert.match(system, /Homeroom asks about data access/);
+            return { text: JSON.stringify(reply) };
+          } },
+        });
+        assert.equal(made.planned, true);
+      }
+      const result = await triage(app);
+      assert.equal(result.acted, 'awaiting_go');
+      const questions = askedQuestions(await read(app.slug));
+      assert.equal(questions.length, 1);
+      assert.match(questions[0].accessId, /^members:/);
+      assert.equal((await submit(app.slug, ['Only me, the owner'])).status, 409);
+      assert.equal((await bot.goAhead(pool, { runId: result.runId })).ok, false);
+      assert.equal((await runOf(result.runId)).go_ahead_at, null);
+      const accepted = await submit(app.slug, [questions[0].accessId]);
+      assert.equal(accepted.status, 200);
+      const run = await runOf(result.runId);
+      assert.ok(run.go_ahead_at);
+      assert.equal(run.plan.accessDecision, questions[0].accessId);
+      assert.match(run.build_note, /Use shared data/);
+      assert.doesNotMatch(run.build_note, /Only me, the owner|Private shelves/);
+    });
+  }
 });

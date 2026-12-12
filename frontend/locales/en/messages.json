@@ -1,4 +1,16 @@
 {
+  "bot.plan.soloAccess": {
+    "text": "While you're the only member, you have sole access. All current and future members can see, add, change and delete entries, including ones you already added. Filtering changes what you see. Other members retain access.",
+    "description": "First version data access confirmation for a project with shared tables."
+  },
+  "bot.plan.sharedAccess": {
+    "text": "Everyone who joins can see, add, change and delete all entries, including older ones. Filtering changes what you see. Other members retain access.",
+    "description": "First version data access confirmation for a project with shared tables."
+  },
+  "bot.plan.acceptAccess": {
+    "text": "Use shared data",
+    "description": "First version data access confirmation for a project with shared tables."
+  },
   "attachments.dropToAttach": {
     "text": "Drop files to attach",
     "description": "Overlay shown across a message box while the person drags files over it: releasing them there attaches them to the message being written."
