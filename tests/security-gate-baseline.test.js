@@ -305,6 +305,10 @@ test('PR findings block against the exact base; post-merge findings are advisory
   // Releases retain the immutable released-image comparison.
   const names = workflow.jobs.build.steps.map((s) => s.name || s.uses);
   assert.ok(names.indexOf('Read the live release') > names.indexOf('azure/setup-helm@v4'));
+  for (const name of ['azure/setup-helm@v4', 'Read the live release']) {
+    assert.equal(workflow.jobs.build.steps[names.indexOf(name)].if, "matrix.component == 'worker' || matrix.component == 'capture'");
+  }
+  assert.equal(releaseScan.if, undefined, 'platform and Wasm must still run the scan with an empty live digest');
   // The image check passes the baseline SBOM to the findings, and only when read.
   const check = fs.readFileSync(path.join(ROOT, 'scripts/check-image-security.sh'), 'utf8');
   assert.match(check, /docker buildx imagetools inspect "\$BASELINE_IMAGE" --format '\{\{json \.SBOM\}\}'/);
@@ -541,7 +545,12 @@ test('a release scan waits for the advisory database its job started fetching, a
   assert.ok(start < steps.findIndex((s) => s.id === 'image'), 'it overlaps the build');
   const scan = steps.find((s) => s.name === 'Verify runtime and scan the exact image SBOM');
   assert.equal(scan.env.SECURITY_TRIVY_DB_CONTAINER, '${{ steps.trivy.outputs.container }}');
-  const trivy = /aquasec\/trivy:[\d.]+/.exec(steps[start].run)[0];
+  const prefetch = steps.findIndex((s) => s.id === 'scanner');
+  assert.ok(prefetch >= 0 && prefetch < steps.findIndex((s) => s.uses?.startsWith('actions/checkout')));
+  assert.equal(steps[prefetch].if, steps[start].if);
+  assert.match(steps[prefetch].run, /docker pull "\$image".*&$/m);
+  assert.ok(steps[start].run.includes('"${{ steps.scanner.outputs.image }}" image --download-db-only'));
+  const trivy = /aquasec\/trivy:[\d.]+/.exec(steps[prefetch].run)[0];
   assert.ok(fs.readFileSync(path.join(ROOT, 'scripts/check-image-security.sh'), 'utf8').includes(`${trivy} image --download-db-only`),
     'the same scanner version as the scan');
 });

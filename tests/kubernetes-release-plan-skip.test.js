@@ -290,3 +290,42 @@ test('a missing, skipped, or failed PostgreSQL step requires fresh release check
     assert.equal(f.calls.length, 4);
   }
 });
+
+test('only Wasm builds narrow checkout, keeping the action, full context and scanner inputs', () => {
+  const checkouts = workflow.jobs.build.steps.filter((s) => s.uses === 'actions/checkout@v6');
+  assert.equal(checkouts.length, 2);
+  const [wasm, other] = checkouts;
+  assert.equal(wasm.if, "startsWith(matrix.component, 'wasm-')");
+  assert.equal(other.if, '!' + wasm.if);
+  assert.equal(other.with?.['sparse-checkout'], undefined);
+  assert.deepEqual(wasm.with['sparse-checkout'].trim().split(/\s+/),
+    ['.github/actions/build-kubernetes-image', 'runtime/wasm', 'scripts', 'security']);
+});
+
+test('the plan resolves the public Claude Code version without installing npm and rejects bad replies', (t) => {
+  assert.ok(!plan.some((s) => /\bnpm (install|view)\b/.test(s.run)));
+  if (spawnSync('jq', ['--version']).status !== 0) return t.skip('the release runner supplies jq');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'release-registry-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, 'curl'), `#!/bin/sh
+case "$*" in
+  *https://registry.npmjs.org/@anthropic-ai%2fclaude-code/latest) ;;
+  *) exit 2 ;;
+esac
+printf '%s' "$REPLY_BODY"
+exit "$CURL_STATUS"
+`, { mode: 0o755 });
+  const resolve = (body, status = 0) => spawnSync('bash', ['scripts/resolve-claude-code-version.sh'], {
+    cwd: ROOT, encoding: 'utf8',
+    env: { ...process.env, PATH: dir + ':' + process.env.PATH, REPLY_BODY: body, CURL_STATUS: String(status) },
+  });
+  const valid = '{"name":"@anthropic-ai/claude-code","version":"2.1.42"}';
+  const result = resolve(valid);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, '2.1.42\n');
+  for (const failed of [resolve(valid, 22), resolve('offline'), resolve('{}'),
+    resolve(valid.replace('claude-code', 'other')), resolve(valid.replace('2.1.42', 'latest'))]) {
+    assert.notEqual(failed.status, 0);
+    assert.equal(failed.stdout, '');
+  }
+});
