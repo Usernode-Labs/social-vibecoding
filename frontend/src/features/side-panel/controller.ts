@@ -965,13 +965,31 @@ export function onClickCapture(e: MouseEvent): void {
   if (!isShellAddress(a.href, origin)) return;
   const route = routeFromUrl(a.href);
   if (!panelTakes(route) || !canTake(route)) return;
+  // A request, a change or a decision: followed to its own address. A link
+  // within this document (`#app/…`) is left to the browser and to the
+  // page's own handlers (group-chat.js's reference chips follow theirs
+  // themselves), exactly as on any other page: one history entry. One that
+  // names this site's whole address (a bot's message writes them so) would
+  // load the shell afresh, so it is followed here, in this document.
+  if (!linkTakes(route)) {
+    if (sameDocument(a.href)) return;
+    e.preventDefault();
+    navigateTop(route);
+    return;
+  }
   e.preventDefault();
-  // A request, a change or a decision: followed to its own address, in this
-  // document and as one history entry, whether the link says `#app/…` or
-  // this site's whole address (a bot's message does), which the browser
-  // would load afresh.
-  if (!linkTakes(route)) { navigateTop(route); return; }
   open(route, null);
+}
+
+/** Does `href` differ from this document's address only in its fragment? */
+function sameDocument(href: string): boolean {
+  try {
+    const here = window.location;
+    const url = new URL(href, here.href);
+    return url.origin === here.origin && url.pathname === here.pathname && url.search === here.search && !!url.hash;
+  } catch {
+    return false;
+  }
 }
 
 interface NavigateEventLike {

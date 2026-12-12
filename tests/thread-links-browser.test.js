@@ -229,6 +229,27 @@ test('a link in a thread\'s replies to another project\'s thread opens that proj
       await page.goBack();
       await inColumn();
       assert.equal(await page.evaluate(() => location.search + location.hash), left, `${at}: Back is where it was followed`);
+
+      // A reference chip in the replies (`.gc-ref`, as a note Homeroom bot
+      // writes has), which group-chat.js follows itself: still one entry, and
+      // Back to the request (the column followed it too, once, and Back
+      // landed on a bare Workshop: the before & after shots of this change).
+      await page.evaluate(([sel, href]) => {
+        const host = document.querySelector(`${sel} #gc-thread-messages .gc-msg`) || document.querySelector(`${sel} #gc-thread-messages`);
+        const a = document.createElement('a');
+        a.className = 'gc-ref';
+        a.href = href;
+        a.dataset.refType = 'pr';
+        a.dataset.refNumber = '900143';
+        a.textContent = '#900143';
+        host.appendChild(a);
+        a.click();
+      }, ['#platform-side-panel', OTHER.href]);
+      await onWorkshop(page, OTHER.slug, OTHER.shows, viewport.beside, `${at}, a reference chip`);
+      assert.deepEqual(await entries(page), { count: before.at + 2, at: before.at + 1 }, `${at}: a chip is one history entry`);
+      await page.goBack();
+      await inColumn();
+      assert.equal(await page.evaluate(() => location.search + location.hash), left, `${at}: Back from a chip's thread is where it was followed`);
       assert.deepEqual(errors, [], `${at}: nothing throws`);
       await ctx.close();
     }

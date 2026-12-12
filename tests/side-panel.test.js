@@ -675,14 +675,18 @@ test('a panel link in the top document is refused before the browser follows it'
   assert.equal(click('#app/notes-ab12/dev/proposals/12', { target: '_blank' }), false);
   assert.equal(api.sidePanelStore.get().frameSrc, null);
   // 12 Dec 2026: a link to a request, a change or a decision lands on its own
-  // address, its project's Workshop (tests/thread-links-browser.test.js): the
-  // click is taken only to follow it in this document, as one entry, and the
-  // column is left alone. Its whole address (a bot's message writes one) too.
-  assert.equal(click('#app/notes-ab12/dev/proposals/12'), true, 'a proposal is followed here');
-  assert.deepEqual(top.pushed, ['/?demo=1#app/notes-ab12/dev/proposals/12'], 'to its own address, one entry');
+  // address, its project's Workshop (tests/thread-links-browser.test.js), and
+  // the column is left alone. Within this document the browser and the
+  // page's own handlers follow it, as on any other page (group-chat.js's
+  // reference chips set the address themselves: taking it here too made
+  // two entries); an address the browser would load afresh (this site's
+  // whole address, a bot's message writes them so) is followed here.
+  const here = `${top.win.location.pathname}${top.win.location.search}`;
+  assert.equal(click(`${here}#app/notes-ab12/dev/proposals/12`), false, 'within this document: the browser\'s');
+  assert.deepEqual(top.pushed, [], 'nothing pushed here');
+  assert.equal(click('https://homeroom.test/#app/notes-ab12/dev/issues/7'), true, 'its whole address: followed here');
+  assert.deepEqual(top.pushed, ['/?demo=1#app/notes-ab12/dev/issues/7'], 'to its own address, one entry');
   assert.equal(top.routed.length, 1, 'and routed at once');
-  assert.equal(click('https://homeroom.test/#app/notes-ab12/dev/issues/7'), true, 'its whole address, in this document');
-  assert.equal(top.pushed[1], '/?demo=1#app/notes-ab12/dev/issues/7');
   assert.equal(api.sidePanelStore.get().open, false, 'the column takes none of them');
   assert.equal(click('#messages/4242'), true, 'a conversation is caught');
   assert.equal(api.sidePanelStore.get().route, 'messages/4242');
@@ -692,7 +696,7 @@ test('a panel link in the top document is refused before the browser follows it'
   // 11 Dec 2026: below the breakpoint a conversation is the phone's own
   // screen, followed; a piece of work is followed to its address, as above.
   assert.equal(click('#messages/4242'), false, 'below the breakpoint a conversation is followed');
-  assert.equal(click('#app/notes-ab12/dev/proposals/12'), true, 'and a proposal is followed here, to its address');
+  assert.equal(click('https://homeroom.test/#app/notes-ab12/dev/proposals/12'), true, 'and a proposal is followed to its address');
   assert.equal(api.sidePanelStore.get().open, false);
   assert.deepEqual(top.pushed, ['/?demo=1#app/notes-ab12/dev/proposals/12']);
   cleanup();

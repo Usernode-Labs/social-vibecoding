@@ -1538,7 +1538,7 @@ test('the way into the bot\'s chat: each address and each door names a place in 
   const onNav = controller.slice(controller.indexOf('export function onNavigate('), controller.indexOf('export function onNavigate(') + 2000);
   assert.match(onNav, /if \(!linkTakes\(route\) \|\| !canTake\(route\)\)/);
   assert.match(controller, /function linkTakes\(route: string\): boolean \{\s+return panelTakes\(route\) && !isItemRoute\(route\);\s+\}/);
-  assert.match(controller, /if \(!linkTakes\(route\)\) \{ navigateTop\(route\); return; \}\s+open\(route, null\);/);
+  assert.match(controller, /if \(!linkTakes\(route\)\) \{\s+if \(sameDocument\(a\.href\)\) return;\s+e\.preventDefault\(\);\s+navigateTop\(route\);\s+return;\s+\}\s+e\.preventDefault\(\);\s+open\(route, null\);/);
   // The page takes the router's ask once, in its column.
   const src = read('frontend/src/features/ai/index.tsx');
   // A refresh on `#workshop/thread/<id>` (or that link in a new tab): a
