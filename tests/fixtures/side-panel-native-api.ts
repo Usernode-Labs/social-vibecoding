@@ -8,7 +8,6 @@ export {
   back,
   drop,
   isOpen,
-  openInWorkshop,
   embeddedApi,
   _resetForTests,
 } from '../../frontend/src/features/side-panel/controller';

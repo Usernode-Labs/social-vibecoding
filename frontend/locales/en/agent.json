@@ -623,6 +623,22 @@
     "text": "Open in workshop",
     "description": "The second row of the ⋯ menu in the heading beside the AI tab's page: leaves the AI tab and opens the project's Workshop, with this request, change or decision open in the panel beside its list. 'Workshop' is the name the project's own page gives that place; keep the word sentence-cased as here."
   },
+  "sidePanel.thread.failed.title": {
+    "text": "Couldn't open this thread",
+    "description": "Title of the message the column beside All workshop threads' list shows in place of a request's, a change's or a decision's page when that page could not be opened. A line under it says why, and a button leads back to the list."
+  },
+  "sidePanel.thread.failed.gone": {
+    "text": "It may have been removed, or it's in a project you can't see.",
+    "description": "Line under \"Couldn't open this thread\" in the column beside All workshop threads' list, when the request, change or decision, or its project, was not found or is not visible to the viewer."
+  },
+  "sidePanel.thread.failed.offline": {
+    "text": "It didn't load. Check your connection and try again.",
+    "description": "Line under \"Couldn't open this thread\" in the column beside All workshop threads' list, when the page could not be read (no connection, or the server did not answer). A \"Try again\" button follows, then the way back to the list."
+  },
+  "sidePanel.thread.failed.back": {
+    "text": "Back to All workshop threads",
+    "description": "Button under \"Couldn't open this thread\" in the column beside the list: closes the column and leaves the viewer on All workshop threads' list. 'All workshop threads' is the name of that page; keep it as written."
+  },
   "sidePanel.linkCopied": {
     "text": "Link copied",
     "description": "Confirmation toast after Copy link beside the AI tab's page: the item's own page address is on the clipboard."

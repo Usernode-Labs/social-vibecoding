@@ -20,7 +20,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { loadTsx } = require('./lib/render-tsx');
+const { loadTsx, renderComponent } = require('./lib/render-tsx');
+const { message } = require('./lib/platform-i18n');
+const html = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
+const esc = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const ROOT = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
@@ -130,20 +133,34 @@ test('by default, a request, a change and a decision are drawn in the column its
   cleanup();
 });
 
-test('a thread the column cannot draw itself opens at its own address instead (stage 5)', () => {
-  const win = topWindow('?demo=1');
-  const pushed = [];
-  win.history.pushState = (st, t, url) => pushed.push(String(url));
-  win.App._routeFromHash = () => {};
+test('a thread the column cannot open says so in its place, with the way back to the list (stage 5)', () => {
+  // What ./column-thread.tsx draws when the project or the change will not
+  // read: not an empty Workshop elsewhere, but the column itself saying it.
+  const gone = renderComponent('frontend/src/features/side-panel/column-thread.tsx', 'ColumnThreadFailed', { failure: 'gone', onRetry() {} });
+  assert.match(gone, /class="dev-ws-side-body side-panel-thread side-panel-thread-failed" data-thread-failed="gone"/);
+  assert.match(gone, /role="alert"/);
+  assert.ok(gone.includes(html(message('agent:sidePanel.thread.failed.title'))));
+  assert.ok(gone.includes(html(message('agent:sidePanel.thread.failed.gone'))));
+  assert.match(gone, new RegExp(`<button[^>]*data-thread-failed-back=""[^>]*>${esc(html(message('agent:sidePanel.thread.failed.back')))}</button>`));
+  assert.doesNotMatch(gone, /data-thread-failed-retry/, 'nothing to try again when it is not there');
+  // Not read at all: Try again first, the way back under it.
+  const offline = renderComponent('frontend/src/features/side-panel/column-thread.tsx', 'ColumnThreadFailed', { failure: 'offline', onRetry() {} });
+  assert.ok(offline.includes(html(message('agent:sidePanel.thread.failed.offline'))));
+  assert.ok(offline.indexOf('data-thread-failed-retry') < offline.indexOf('data-thread-failed-back'));
+  const column = read('frontend/src/features/side-panel/column-thread.tsx');
+  assert.match(column, /if \(!res\.ok\) return res\.status >= 500 \? 'offline' : 'gone';/, 'a project not there or not to be seen is gone; a server not answering is offline');
+  assert.match(column, /if \(typeof project === 'string'\) setReady\(project\);\s*else if \(!item\) setReady\('gone'\);/, 'a number no change has is gone');
+  assert.match(column, /onRetry=\{failure === 'gone' \? close : onRetry\}/, 'the way back closes the column, leaving the list');
+  assert.doesNotMatch(column, /openInWorkshop/, 'it no longer sends the item to its project\'s Workshop');
+  // The way back is the column's own close: the list, with nothing open beside it.
+  topWindow('?demo=1');
   api.take(CHANGE_BY_NUMBER);
   assert.ok(api.sidePanelStore.get().native);
-  // What ./column-thread.tsx does when the project or the change will not read.
-  api.openInWorkshop();
+  api.close();
   const s = api.sidePanelStore.get();
-  assert.equal(s.native, null, 'the column lets it go');
-  assert.equal(s.frameSrc, null, 'nothing is framed');
+  assert.equal(s.native, null);
   assert.equal(s.open, false);
-  assert.deepEqual(pushed, ['/#app/notes-ab12/dev/changes/12'], 'its own address: its project\'s Workshop, which says what went wrong');
+  assert.equal(s.frameSrc, null);
   cleanup();
 });
 
@@ -173,7 +190,6 @@ test('the column draws the thread in the shared host, with its own project, keye
     'another project\'s #7 is a fresh host');
   assert.match(column, /readOnly: app\.can_collaborate === false/, 'read-only as AppView.readOnly decides it');
   assert.match(column, /const answer = await prefetchChangePage\(thread\.slug, thread\.pr\);/, 'a change by its number: the page\'s own read');
-  assert.match(column, /if \(!project \|\| !item\) \{\s*openInWorkshop\(\);/);
   // AppView answers the host's project from the moment it opens.
   const view = read('public/js/app-view.js');
   assert.match(view, /const own = \(AppView\._devTopic \|\| AppView\._hostProject\) \? AppView\._topicProject : null;/);

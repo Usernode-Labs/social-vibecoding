@@ -22133,6 +22133,16 @@ html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread [data-thread-page-po
 html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread [data-thread-page-replies] .messages-message { padding: 8px 16px; gap: 12px; }
 html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread [data-thread-page-replies] .messages-message-self .messages-message-head { justify-content: flex-start; }
 html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread [data-thread-page-replies] .messages-message-image { max-width: min(240px, 100%); }
+/* A THREAD THE COLUMN COULD NOT OPEN (12 Dec 2026, stage 5 of one thread
+   host): the message stands in the middle of the column, in the page's
+   place, with the way back to the list under it (features/side-panel/
+   column-thread.tsx ColumnThreadFailed). */
+html:root .side-panel-thread.side-panel-thread-failed {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
 /* #6970: the head card at the top of a request or a change opened in the
    column beside Homeroom bot's list keeps its ⋯ and close out of Duo's
    column (or the folded corner) too. The column draws the page itself

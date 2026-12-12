@@ -15,8 +15,9 @@
  * look the framed page wore (stage 4b, compared style for style). Since
  * stage 5 (12 Dec 2026) that is the only way: no switch frames an item, a
  * framed conversation hands a link to one up to the column
- * (./embedded.ts forward), and an item whose project or change will not
- * read opens at its own address instead (./column-thread.tsx). A
+ * (./embedded.ts forward), and when an item's project or change will not
+ * read, the column says so in its place, with the way back to the list
+ * (./column-thread.tsx ColumnThreadFailed). A
  * conversation is still framed (Messages threads are out of this work's
  * scope).
  *

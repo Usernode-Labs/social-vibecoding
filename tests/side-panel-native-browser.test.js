@@ -132,3 +132,122 @@ test('a request drawn in the column stays current, with no project loaded in App
     await new Promise((resolve) => srv.close(resolve));
   }
 });
+
+// A FRAMED CONVERSATION'S LINK TO AN ITEM, AND BACK (stage 5). A conversation
+// is still framed in the column; an item is not, so a link to one inside it
+// is handed up (frontend/src/features/side-panel/embedded.ts `forward`), and
+// the column draws the item itself, the conversation kept behind it. The
+// column's Back (the controller's `back`) brings the conversation back,
+// framed again. Beside All workshop threads the column draws no Back of its
+// own (only the hub link, ⋯ and ×, which closes it and forgets what was
+// behind): there a person's Back is the browser's, which leaves the column
+// as it did before stage 5.
+test('a link to an item in a framed conversation opens the item in the column itself, and Back returns to the conversation', { timeout: 120_000 }, async (t) => {
+  if (!shellBuilt()) { t.skip('the shell is not built (npm run ensure:shell)'); return; }
+  const { browser, skip } = await launch();
+  if (skip) { t.skip(skip); return; }
+  const sockets = [];
+  const { srv, wss } = server(new Map(), sockets, []);
+  await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 }, serviceWorkers: 'block' });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`${base}/?demo=1#workshop`);
+    await page.waitForFunction(() => window.UsernodeReact?.sidePanel?.canTake?.('messages/4242'), null, { timeout: 30_000 });
+    assert.equal(await page.evaluate(() => window.UsernodeReact.sidePanel.take('messages/4242')), true, 'the column takes a conversation');
+    const conversation = async () => {
+      await page.waitForFunction(() => {
+        // Ready: the frame has routed its first page and told the column so.
+        const f = document.querySelector('#side-panel-frame.side-panel-frame-ready');
+        try { return !!f && /[?&]panel=1/.test(f.getAttribute('src') || '') && /^#messages\b/.test(f.contentWindow.location.hash); } catch { return false; }
+      }, null, { timeout: 30_000 });
+      return page.frames().find((f) => /[?&]panel=1/.test(f.url()));
+    };
+    let frame = await conversation();
+    assert.equal(await page.evaluate(() => !!document.querySelector('#platform-side-panel #dev-topic-thread')), false, 'a conversation is framed, nothing drawn beside it');
+
+    // A link to a request inside the conversation, followed with a plain click.
+    await frame.evaluate(() => {
+      const a = document.createElement('a');
+      a.href = '#app/alpha/dev/issues/900003';
+      a.textContent = 'Request #900003';
+      document.body.appendChild(a);
+      a.click();
+    });
+    const SEL = '#platform-side-panel .side-panel-thread > #dev-topic-thread';
+    await page.waitForFunction((sel) => /Topic cards overflow/.test(document.querySelector(sel)?.innerText || ''), SEL, { timeout: 30_000 });
+    let s = await page.evaluate(() => ({ frame: !!document.querySelector('#side-panel-frame'), route: window.UsernodeReact.sidePanel.isOpen() }));
+    assert.deepEqual(s, { frame: false, route: true }, 'the request is drawn in the column itself, the frame gone');
+    assert.match(await page.evaluate(() => location.search), /[?&]side=app\/alpha\/dev\/issues\/900003\b/, 'the address names the request');
+
+    // Back: the conversation, framed again, and the request gone.
+    await page.evaluate(() => window.UsernodeReact.sidePanel.back());
+    frame = await conversation();
+    s = await page.evaluate(() => ({ thread: !!document.querySelector('#platform-side-panel #dev-topic-thread'), side: new URLSearchParams(location.search).get('side') }));
+    assert.equal(s.thread, false, 'the request goes with Back');
+    assert.match(s.side || '', /^messages\//, 'the address names the conversation again');
+
+    // And the same link again: the request again, each time.
+    await frame.evaluate(() => { const a = document.createElement('a'); a.href = '#app/alpha/dev/issues/900003'; document.body.appendChild(a); a.click(); });
+    await page.waitForFunction((sel) => /Topic cards overflow/.test(document.querySelector(sel)?.innerText || ''), SEL, { timeout: 30_000 });
+    assert.deepEqual(errors, [], 'nothing on the page throws');
+    await ctx.close();
+  } finally {
+    await browser.close();
+    for (const s of sockets) s.ws.terminate();
+    wss.close();
+    await new Promise((resolve) => srv.close(resolve));
+  }
+});
+
+// AN ITEM THE COLUMN CANNOT OPEN (stage 5): a change by a number no change
+// has. The column says so in the page's place, with the way back to the
+// list, and nothing is left empty elsewhere.
+test('a change the column cannot open says so in the column, and its way back leaves the list', { timeout: 120_000 }, async (t) => {
+  if (!shellBuilt()) { t.skip('the shell is not built (npm run ensure:shell)'); return; }
+  const { browser, skip } = await launch();
+  if (skip) { t.skip(skip); return; }
+  const sockets = [];
+  const { srv, wss } = server(new Map(), sockets, []);
+  await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 }, serviceWorkers: 'block' });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`${base}/?demo=1#workshop`);
+    await page.waitForFunction(() => window.UsernodeReact?.sidePanel?.canTake?.('app/alpha/dev/changes/1'), null, { timeout: 30_000 });
+    const before = await page.evaluate(() => location.pathname + location.hash);
+    // The recorded answers know no change #424242: its page answers {}.
+    assert.equal(await page.evaluate(() => window.UsernodeReact.sidePanel.take('app/alpha/dev/changes/424242')), true);
+    const FAILED = '#platform-side-panel .side-panel-thread-failed[data-thread-failed="gone"]';
+    await page.waitForSelector(FAILED, { timeout: 30_000 });
+    const shown = await page.evaluate((sel) => {
+      const el = document.querySelector(sel);
+      const r = el.getBoundingClientRect();
+      const panel = document.querySelector('#platform-side-panel').getBoundingClientRect();
+      return { text: el.innerText, inside: r.left >= panel.left - 1 && r.right <= panel.right + 1, frame: !!document.querySelector('#side-panel-frame'), where: location.pathname + location.hash };
+    }, FAILED);
+    assert.match(shown.text, /Couldn.t open this thread/);
+    assert.match(shown.text, /may have been removed, or it.s in a project you can.t see/);
+    assert.match(shown.text, /Back to All workshop threads/);
+    assert.equal(shown.inside, true, 'in the column');
+    assert.equal(shown.frame, false, 'nothing framed');
+    assert.equal(shown.where, before, 'still on All workshop threads: not sent to an empty Workshop');
+    await page.click(`${FAILED} [data-thread-failed-back]`);
+    await page.waitForFunction(() => !window.UsernodeReact.sidePanel.isOpen() && !document.querySelector('.side-panel-thread-failed'), null, { timeout: 10_000 });
+    assert.equal(await page.evaluate(() => location.pathname + location.hash), before, 'the list, with nothing beside it');
+    assert.doesNotMatch(await page.evaluate(() => location.search), /[?&]side=/);
+    assert.deepEqual(errors, [], 'nothing on the page throws');
+    await ctx.close();
+  } finally {
+    await browser.close();
+    for (const s of sockets) s.ws.terminate();
+    wss.close();
+    await new Promise((resolve) => srv.close(resolve));
+  }
+});
