@@ -4903,7 +4903,7 @@ test('the ready tag on a Workshop board card opens that session preview independ
   const html = renderToHtml(createElement(WorkRow, {
     row: { t: 'card', key: card.key, card, brief }, slug: 'demo-app', variant: 'board',
   }));
-  assert.match(html, /<button[^>]*class="[^"]*dev-ws-tag[^"]*"[^>]*>[^]*?Preview ready<\/span><\/button>/);
+  assert.match(html, /<button[^>]*class="[^"]*dev-ws-tag[^"]*" title="Preview ready">[^]*?Preview ready<\/span><\/button>/);
   assert.match(html, /<a[^>]+class="dev-ws-wrow-link"/);
   const open = test.mock.fn();
   const stop = test.mock.fn();

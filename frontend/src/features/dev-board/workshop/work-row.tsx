@@ -233,7 +233,11 @@ function Tag({ t }: { t: RowTag }): ReactNode {
   const preview = t.preview;
   if (preview) {
     return (
-      <StateTag button state={state} className="dev-ws-tag" title={preview.title}
+      <StateTag
+        button
+        state={state}
+        className="dev-ws-tag"
+        title={t.label}
         onClick={(event) => { event.stopPropagation(); openCardPreview(preview); }}
       >
         {body}
