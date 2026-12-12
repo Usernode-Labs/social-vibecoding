@@ -592,6 +592,45 @@ test('a token refresh re-points the SAME element — parked or not', async () =>
   assert.equal(AppView.tokenForSlug(SLUG), null, 'a foreign-audience token is not reused');
 });
 
+test('#7733: a re-minted token keeps the frame someone is using', async () => {
+  const h = await makeHarness();
+  const { AppView, bridge } = h;
+  const el = openApp(h, 'app-a');
+  const win = el.contentWindow;
+  const loads = el.loads;
+
+  // The token is re-minted under the live document: a reconnect, a `running`
+  // status, the 45-minute tick. The src differs; the document does not.
+  AppView.iframeToken = 'tok-again';
+  AppView.renderAppTab();
+  assert.equal(bridge.frame(), el, 'the same element');
+  assert.equal(el.contentWindow, win, 'and the same document');
+  assert.equal(el.loads, loads, 'nothing navigated');
+  assert.equal(h.mounts(), 1, 'and nothing was mounted again');
+
+  // A mint that failed while the network was flaky leaves no token at all.
+  AppView.iframeToken = null;
+  AppView.renderAppTab();
+  assert.equal(el.contentWindow, win, 'still the same document');
+  assert.equal(el.loads, loads);
+  AppView.iframeToken = 'tok-2';
+
+  // Offline, an app that loaded online keeps its document too: a connection
+  // blip is not a reason to show "needs a connection" over a signed-in app.
+  h.setOffline(true);
+  AppView.renderAppTab();
+  assert.equal(bridge.frame(), el, 'offline: same element');
+  assert.equal(el.contentWindow, win, 'same document');
+  assert.equal(el.loads, loads, 'and no reload');
+  assert.equal(h.status(), null, 'no placeholder over the running app');
+  h.setOffline(false);
+
+  // A deep link is a navigation, and a render that has one pending navigates.
+  AppView.pendingInnerPath = '/play';
+  AppView.renderAppTab();
+  assert.equal(el.loads, loads + 1, 'the app is sent to the page it was asked for');
+});
+
 test('the #931 eager launch is adopted, not rebuilt, and its cover fades off the live frame', async () => {
   const h = await makeHarness();
   const { AppView, bridge, renderer } = h;

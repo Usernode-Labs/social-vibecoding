@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 const { message } = require('./lib/platform-i18n');
 
 const root = path.join(__dirname, '..');
@@ -14,6 +15,45 @@ function readBridge(filePath) {
 
 test('hosted bridge copies stay identical', () => {
   assert.equal(readBridge(unversionedBridgePath), readBridge(versionedBridgePath));
+});
+
+test('#7733: the shell tells the app a new build is ready, as an event', () => {
+  const bridge = readBridge(versionedBridgePath);
+  const lines = bridge.split('\n');
+  const start = lines.findIndex((l) => l.includes('__USERNODE_UPDATE_READY_BEGIN__'));
+  const end = lines.findIndex((l) => l.includes('__USERNODE_UPDATE_READY_END__'));
+  assert.ok(start > 0 && end > start, 'the update-ready block is in the bridge');
+  assert.equal(readBridge(unversionedBridgePath), bridge, 'both bridge copies agree');
+  const source = lines.slice(start + 1, end).join('\n');
+  assert.match(source, /if \(e\.source !== window\.parent\) return;/, 'only the shell may say so');
+
+  const listeners = [];
+  const events = [];
+  const parent = { name: 'parent' };
+  const win = {
+    parent,
+    addEventListener(type, fn) { if (type === 'message') listeners.push(fn); },
+    dispatchEvent(ev) { events.push(ev); return true; },
+  };
+  const context = {
+    window: win,
+    CustomEvent: class {
+      constructor(type, init) { this.type = type; this.detail = init && init.detail; }
+    },
+  };
+  vm.createContext(context);
+  vm.runInContext(source, context);
+  assert.equal(listeners.length, 1, 'one message listener');
+
+  listeners[0]({ source: parent, data: { __usernode_update_ready: true, build: 'sha-2' } });
+  assert.equal(events.length, 1, 'the app hears about the update');
+  assert.equal(events[0].type, 'usernode:update-ready');
+  assert.deepEqual({ ...events[0].detail }, { build: 'sha-2' }, 'with the build now live');
+
+  // Another window's message is not the shell speaking about this app.
+  listeners[0]({ source: { name: 'someone-else' }, data: { __usernode_update_ready: true } });
+  listeners[0]({ source: parent, data: { __usernode_visibility: 'hidden' } });
+  assert.equal(events.length, 1, 'and nothing else is one');
 });
 
 test('hosted bridge keeps server-cache inclusion support', () => {

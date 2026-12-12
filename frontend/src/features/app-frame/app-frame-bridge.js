@@ -26,7 +26,9 @@
 import {
   appFrameRefs, appFrameStore, COVER_DEFAULTS, keepAliveLimit, liveAppSlugs,
 } from './app-frame-store.js';
-import { allowAttribute, BASE_ALLOW, isSafeAppFrameSrc, sameFrameSrc } from './app-frame-policy.js';
+import {
+  allowAttribute, BASE_ALLOW, isSafeAppFrameSrc, sameFrameDocument, sameFrameSrc,
+} from './app-frame-policy.js';
 import { appActivity } from './app-activity.js';
 
 /** Frames created. A tab switch must NEVER move this. */
@@ -305,6 +307,47 @@ export const appFrameBridge = {
     if (returning(current)) return false;
     // #3257: a theme toggle since the frame loaded is not a new url.
     return current.slug === slug && sameFrameSrc(srcOf(el), src);
+  },
+
+  /**
+   * #7733: would mounting `src` throw away the document the viewer is USING?
+   *
+   * `keeps` answers "nothing to do"; this answers "nothing must change". A
+   * re-minted token, a dropped connection, or a source address built without
+   * one are all a different src and the same document, and reloading that
+   * restarts whatever is running inside another developer's app: a game round,
+   * a half-filled form, a live match. It is true only for a frame that is
+   * mounted, on screen and loaded with a token (see sameFrameDocument).
+   *
+   * A stale frame parked behind another screen is NOT held: coming back to it
+   * is the next open, and loads the new build (`returning`).
+   */
+  keepsLive({ slug, src } = {}) {
+    if (!slug || !src) return false;
+    const el = appFrameRefs.iframe;
+    if (!el) return false;
+    const current = appFrameStore.get();
+    if (current.slug !== slug) return false;
+    if (!current.sandboxReady || !(current.navigatedAt > 0)) return false;
+    if (returning(current)) return false;
+    return sameFrameDocument(srcOf(el), src);
+  },
+
+  /**
+   * #7733: tell the app on screen that a new version of it is live, so it can
+   * pick its own safe moment to load it (the end of a round, the end of a
+   * save). Best-effort, like `announce()`: an app that ignores the message
+   * simply sees the new version the next time it is opened. The shared bridge
+   * turns this into a `usernode:update-ready` event on the app's window.
+   */
+  announceUpdateReady(slug, build = '') {
+    if (!slug || appFrameStore.get().slug !== slug) return false;
+    const el = appFrameRefs.iframe;
+    if (!el) return false;
+    try {
+      el.contentWindow?.postMessage({ __usernode_update_ready: true, build: String(build || '') }, '*');
+      return true;
+    } catch { return false; }
   },
 
   /** Reveal the (already mounted) frame host — the App tab is on screen again. */

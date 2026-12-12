@@ -61,6 +61,9 @@ function liftAppMethod(name) {
 function redeployHarness({ currentApp = 'demo', homeVisible = false, evicts, showing } = {}) {
   const methods = ['handleAppRedeployStatus', 'handleAppVersionChanged'].map(liftAppMethod);
   const calls = [];
+  // #7733: the app on screen is told a new build is ready, so it can load it
+  // at a moment that suits it. Recorded apart, so the offers stay comparable.
+  const announced = [];
   const sandbox = {
     console,
     Home: { updateAppCardPill: (...a) => calls.push(['pill', ...a]), load: () => calls.push(['home-load']) },
@@ -73,12 +76,13 @@ function redeployHarness({ currentApp = 'demo', homeVisible = false, evicts, sho
       ...(evicts !== undefined ? { evictKeptApp: (slug) => { calls.push(['evict', slug]); return evicts; } } : {}),
       noteBuild: (slug, sha) => { calls.push(['note-build', slug, sha]); return true; },
       frameShowing: (slug) => slug === currentApp && !!showing,
+      tellFrameUpdateReady: (slug) => { announced.push(slug); return true; },
     };
   }
   sandbox.window = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(`App = { currentApp: ${JSON.stringify(currentApp)}, _isScreenVisible: () => ${homeVisible},\n${methods.join(',\n')} };`, sandbox);
-  return { calls, App: sandbox.App };
+  return { calls, announced, App: sandbox.App };
 }
 
 test('a build starting for the app in view spins the button and withdraws any older offer', () => {
@@ -132,6 +136,27 @@ test('a build landing under the app on screen keeps the offer (the frame is not 
     ['evict', 'demo'],
     ['improve', { deploying: false, appUpdateReady: true }],
   ]);
+});
+
+test('#7733: a build landing under the app on screen tells the app an update is ready', () => {
+  // The document is kept, so the app itself is the one that decides when to
+  // load the new build: the menu's Reload is for someone, the event is for
+  // the app (the end of a game round, say).
+  const held = redeployHarness({ currentApp: 'demo', evicts: false, showing: true });
+  held.App.handleAppRedeployStatus({ appSlug: 'demo', deploying: false, toSha: 'abc' });
+  assert.deepEqual(held.announced, ['demo']);
+  // A failed build has nothing new to load, and an app with no frame on
+  // screen is not told anything it is not running.
+  held.App.handleAppRedeployStatus({ appSlug: 'demo', deploying: false, failed: true });
+  assert.deepEqual(held.announced, ['demo']);
+  const none = redeployHarness({ currentApp: 'demo', evicts: false, showing: false });
+  none.App.handleAppRedeployStatus({ appSlug: 'demo', deploying: false });
+  assert.deepEqual(none.announced, []);
+  // A frame that was let go loads the new build on its next open: nobody is
+  // on screen to be told.
+  const evicted = redeployHarness({ currentApp: 'demo', evicts: true });
+  evicted.App.handleAppRedeployStatus({ appSlug: 'demo', deploying: false });
+  assert.deepEqual(evicted.announced, []);
 });
 
 test('no build on screen, no reload offered: the first version going live is the one they are about to see', () => {
@@ -225,6 +250,61 @@ test('the home tile still gets its pill, on its own visibility', () => {
 
 // Two microtask turns: the close, then the navigation the reload waits on.
 const settle = () => new Promise((r) => setTimeout(r, 0));
+
+// ── #7733: a status event is not a reason to restart the app ──────────
+
+/**
+ * App.handleAppStatusUpdate, lifted out of app.js and run against fakes.
+ * `showing` is AppView.frameShowing's answer: the running app's document is
+ * on screen. No card is found (document.querySelector is null), so the
+ * home-list branch is not taken.
+ */
+function statusHarness({ showing = false } = {}) {
+  const calls = [];
+  const sandbox = {
+    console,
+    document: { querySelector: () => null },
+    Home: { load: () => calls.push(['home-load']) },
+    Improve: { update: (patch) => calls.push(['improve', JSON.parse(JSON.stringify(patch))]) },
+    DevConsole: { setButtonVisible: (v) => calls.push(['devconsole', v]) },
+  };
+  sandbox.AppView = {
+    appData: { slug: 'demo', url: 'https://demo.example', status: 'creating' },
+    _rememberPendingAppStatus: () => {},
+    evictKeptApp: (slug) => { calls.push(['evict', slug]); return false; },
+    frameShowing: (slug) => { calls.push(['showing', slug]); return showing; },
+    refreshToken: () => { calls.push(['refresh']); return Promise.resolve(); },
+    renderAppTab: () => calls.push(['render']),
+  };
+  sandbox.App = {
+    currentApp: 'demo',
+    currentTab: 'app',
+    _isScreenVisible: () => false,
+    _listNewlyCreatedApp: () => {},
+  };
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(`Object.assign(App, {\n${liftAppMethod('handleAppStatusUpdate')}\n});`, sandbox);
+  return { calls, AppView: sandbox.AppView, App: sandbox.App };
+}
+
+test('#7733: a running status does not reload the document already on screen', async () => {
+  const held = statusHarness({ showing: true });
+  held.App.handleAppStatusUpdate({ slug: 'demo', status: 'running', url: 'https://demo.example' });
+  await settle();
+  assert.deepEqual(held.calls, [['improve', { canShare: true }], ['showing', 'demo']],
+    'the app keeps running: no re-mint, no re-render');
+  assert.equal(held.AppView.appData.status, 'running', 'and the record is still updated');
+  assert.equal(held.AppView.appData.url, 'https://demo.example');
+
+  // With nothing on screen yet — the first open, an app being created — the
+  // render still happens, and it is what mounts the running app.
+  const fresh = statusHarness({ showing: false });
+  fresh.App.handleAppStatusUpdate({ slug: 'demo', status: 'running', url: 'https://demo.example' });
+  await settle();
+  assert.deepEqual(fresh.calls.map(([kind]) => kind),
+    ['improve', 'showing', 'refresh', 'render', 'devconsole']);
+});
 
 // ── 2. The offer's lifetime, in the controller ────────────────────────
 

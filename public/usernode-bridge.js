@@ -8019,6 +8019,27 @@
   })();
   /* __USERNODE_VISIBILITY_END__ */
 
+  // #7733: the shell does not reload an app someone is using when a new
+  // version of it goes live. It tells the document instead, so an app that
+  // can choose a safe moment (the end of a game round, the end of a save)
+  // may load the new version with `location.reload()`. Additive within v1:
+  // an app that ignores this simply sees the new version on its next open.
+  /* __USERNODE_UPDATE_READY_BEGIN__ */
+  (function () {
+    if (window === window.parent) return;
+    window.addEventListener("message", function (e) {
+      if (e.source !== window.parent) return;
+      var data = e.data;
+      if (!data || data.__usernode_update_ready !== true) return;
+      try {
+        window.dispatchEvent(new CustomEvent("usernode:update-ready", {
+          detail: { build: data.build || "" },
+        }));
+      } catch (_) {}
+    });
+  })();
+  /* __USERNODE_UPDATE_READY_END__ */
+
   // Rendering invariants (issue #360) — additive within v1.
   //
   // Opt-in, no-op-by-default self-checks an app registers to catch

@@ -2630,6 +2630,11 @@ const AppView = {
       return !!dom._el('app-iframe');
     },
     keeps() { return false; },
+    // #7733: nothing survives an #app-content write here either, so a render
+    // that would only change the token cannot keep this frame, and there is no
+    // live document to tell about an update.
+    keepsLive() { return false; },
+    announceUpdateReady() { return false; },
     slug() { return AppView._appFrameDom._slug || ''; },
     activate() { return !!AppView._appFrameDom._el('app-iframe'); },
     // No-ops: in a DOM-only shell the next #app-content write is what removes
@@ -2836,6 +2841,18 @@ const AppView = {
     if (appData && appData.slug === slug && AppView._firstVersionPending(appData)) return false;
     const frame = AppView._appFrame();
     return !!(frame.showing && frame.showing(slug));
+  },
+
+  // #7733: a new build landed for the app on screen, whose document is being
+  // kept (it is not reloaded from under the viewer). Tell the app itself, so
+  // one that can pick a safe moment — the end of a game round, the end of a
+  // save — reloads itself then. The shared bridge turns this into a
+  // `usernode:update-ready` event; an app that ignores it sees the new build
+  // on its next open, or when the Improve row's Reload is tapped.
+  tellFrameUpdateReady(slug) {
+    const frame = AppView._appFrame();
+    return !!(slug && frame && typeof frame.announceUpdateReady === 'function'
+      && frame.announceUpdateReady(slug, AppView.buildFor(slug)));
   },
 
   // The build each app is on, as the last app_version_changed announced it,
@@ -4569,6 +4586,20 @@ const AppView = {
     // from the browser's cache.
     if (window.Offline && Offline.isOffline() && !AppView.offlineReadyFor(appData.slug)
         && !AppView.offlineCacheOpenable(appData)) {
+      // #7733: a frame that loaded ONLINE with a valid token keeps its
+      // document through a connection blip. It is already signed in, and the
+      // app handles its own reconnect; replacing it with the "needs
+      // connection" placeholder and reloading it after is what restarted a
+      // game whenever a phone lost signal for a moment. A frame that opened
+      // with NO token is not held (sameFrameDocument): it still reloads once
+      // the connection is back, so it can sign in.
+      const held = AppView._appFrame();
+      if (!AppView.pendingInnerPath
+          && held.keepsLive?.({ slug: appData.slug, src: AppView.buildAppIframeSrc() })) {
+        held.activate();
+        AppView._setSurface('app');
+        return;
+      }
       AppView._teardownLaunch();
       // Same as the status branch above: offline, the frame would render a
       // broken cross-origin document, so it goes rather than parks.
@@ -4645,7 +4676,13 @@ const AppView = {
       return;
     }
     const resumed = !AppView.pendingInnerPath && frame.resumed(appData.slug);
-    if (adopts || resumed || frame.keeps({ slug: appData.slug, src: iframeSrc })) {
+    // #7733: …and a frame whose src differs only by its token is that same
+    // document. A re-mint (a reconnect, a "running" status, the 45-minute
+    // tick) must not restart what the viewer is doing inside it. A pending
+    // deep link is the exception: then the app is being sent somewhere.
+    const live = !AppView.pendingInnerPath
+      && !!frame.keepsLive?.({ slug: appData.slug, src: iframeSrc });
+    if (adopts || resumed || frame.keeps({ slug: appData.slug, src: iframeSrc }) || live) {
       // The surface flag still has to be asserted (#970): beginLaunch set it,
       // but a render that keeps the frame must not depend on that, or it could
       // carry a stale flag over from the Dev surface it just left.
