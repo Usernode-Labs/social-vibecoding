@@ -23,6 +23,7 @@
  * pass evaluates this whole module graph in Node.
  */
 
+import { observePreview } from './preview-observation';
 import { flushSync } from 'react-dom';
 
 import { stagingBridge, visualCompareBridge } from './staging-bridge.js';
@@ -65,5 +66,6 @@ if (typeof window !== 'undefined') {
   const host = window as unknown as { UsernodeReact?: Record<string, unknown> };
   const bridge = (host.UsernodeReact ||= {});
   bridge.staging = stagingBridge;
+  bridge.observePreview = observePreview;
   bridge.visualCompare = visualCompareBridge;
 }

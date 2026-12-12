@@ -2107,8 +2107,11 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
             const estimate = state.line === 'building' || state.line === 'testing'
               ? await require('../services/first-version-eta').estimateFor(pool, appRow.id, state.steps)
               : null;
+            const observePreview = mine && appAccess.frameworkOf(appRow) === 2 && !req.query.demo
+              && await require('../framework2-creation/preview-journey').measured(pool, appRow.id, req.user.id).catch(() => false);
             firstVersion = {
               building: true,
+              ...(observePreview ? { observePreview: true } : {}),
               mine,
               step: state.step,
               of: state.of,

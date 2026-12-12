@@ -882,6 +882,8 @@ async function handleAccess(pool, req, res) {
       if (!viaKubernetesGate) return res.status(404).send('Not found');
       return framework2.answer(pool, res, {
         vis, slug, label: parsed.label, isProduction, uri, ws, cacheApp, person: person ?? identityFor,
+        ...(!agent && !isProduction && WRITE_METHODS.has(method) && req.headers['x-homeroom-visit']
+          ? { visit: req.headers['x-homeroom-visit'] } : {}),
       });
     }
     if (identityFor != null) {

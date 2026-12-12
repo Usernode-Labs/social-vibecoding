@@ -220,7 +220,7 @@ function apiPass({ kind, appId, sessionId, release, who }) {
  * Answers an allowed request of a new-framework app (edge-gate.js `allow`).
  * `person` is the user id the decision verified for this request, or null.
  */
-async function answer(pool, res, { vis, slug, label, isProduction, uri, ws = false, person = null, cacheApp = true }) {
+async function answer(pool, res, { vis, slug, label, isProduction, uri, ws = false, person = null, cacheApp = true, visit = null }) {
   const routes = require('../framework2/routes');
   // A new app has no WebSocket: it has /live (B7).
   if (ws) return res.status(404).send('Not found');
@@ -246,6 +246,10 @@ async function answer(pool, res, { vis, slug, label, isProduction, uri, ws = fal
     return kind === 'file' ? res.status(404).send('Not found') : sendJson(res, 404, NOT_FOUND);
   }
 
+  if (visit && sessionId && kind === 'tables' && who.user) {
+    const proofs = require('../framework2-creation/preview-journey').writeReceipts(visit, who.user, sessionId, release.seq);
+    if (proofs) res.set('X-Usernode-Write-Proofs', proofs);
+  }
   res.set('X-Usernode-Framework', '2');
   res.set('X-Usernode-Kind', kind);
   res.set('X-Usernode-Release', String(release.seq));

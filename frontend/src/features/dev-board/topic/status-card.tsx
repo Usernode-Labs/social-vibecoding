@@ -1,3 +1,4 @@
+import { useWorkshopPreview } from '../../staging/preview-observation';
 /**
  * THE STATUS CARD OVER THE REPLY BOX, AND THE MAIN ACTION IN THE HEAD
  * (10 Dec 2026). What it says, and which of its buttons is the main one, is
@@ -56,6 +57,7 @@ import { threadApp } from './thread-app';
 
 /** One of the card's buttons, as the page hands it in. */
 export interface StatusButton {
+  observation?: { sessionId: number; observationSha?: string };
   label: string;
   title?: string;
   /** A link rather than a press. */
@@ -114,6 +116,7 @@ function Act({ id, primary, b, place = 'card' }: {
   place?: 'card' | 'row' | 'head';
 }): ReactNode {
   const t = useMessages('project');
+  const observed = useWorkshopPreview(b.observation);
   const cls = place === 'head'
     ? (primary ? HEAD_CLASS : `${HEAD_CLASS} ${HEAD_QUIET_CLASS}`)
     : (primary ? PRIMARY_CLASS : SECONDARY_CLASS);
@@ -140,7 +143,7 @@ function Act({ id, primary, b, place = 'card' }: {
     return <a className={cls} href={b.href} title={b.title} {...mark}>{inner}</a>;
   }
   return (
-    <button type="button" className={cls} title={b.title} data-act={b.act} {...mark} onClick={(event) => b.run?.(event.currentTarget)}>
+    <button type="button" className={cls} ref={observed} title={b.title} data-act={b.act} {...mark} onClick={(event) => b.run?.(event.currentTarget)}>
       {inner}
     </button>
   );

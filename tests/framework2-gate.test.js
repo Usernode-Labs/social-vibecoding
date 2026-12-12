@@ -89,6 +89,7 @@ test.before(async () => {
       'x-usernode-framework': '2', 'x-usernode-kind': kind,
       'x-usernode-release': String(release.seq), 'x-usernode-api-oldest': String(state.oldest),
     };
+    if (req.headers['x-homeroom-visit'] === 'observed') headers['x-usernode-write-proofs'] = 'passed.denied';
     if (host === SPA) headers['x-usernode-spa'] = '1';
     if (kind === 'file') {
       headers['x-usernode-upstream'] = 'usernode-frontend';
@@ -500,4 +501,71 @@ test('an old app is proxied as before: its identity as its token, no pass, no op
   await go({ host: OLD_PLAIN, path: '/_homeroom/v1/live' });
   assert.equal(state.asks.filter((a) => a.host === OLD_PLAIN).length, 1);
   assert.equal(state.app.filter((a) => a.url.startsWith('/_homeroom/')).length, 2, 'its own paths, served by it');
+});
+
+test('a preview exposes only the receipt matching the table service result', async () => {
+  const headers = { 'x-homeroom-visit': 'observed' };
+  const page = await send({ path: '/?un-observe=1' });
+  assert.match(page.headers['server-timing'], /^hr-release;desc="\d+"$/);
+  for (const [table, proof] of [['items', 'passed'], ['moved', 'denied']]) {
+    const res = await send({ path: '/_homeroom/v1/t/' + table, method: 'POST', body: '{}', headers });
+    assert.equal(res.headers['x-homeroom-write-proof'], proof);
+    assert.equal(res.headers['x-usernode-write-proofs'], undefined);
+    assert.equal(state.tables.at(-1).headers['x-homeroom-visit'], undefined);
+  }
+  const ordinary = await send({ path: '/_homeroom/v1/t/items', method: 'POST', body: '{}' });
+  assert.equal(ordinary.headers['x-homeroom-write-proof'], undefined);
+});
+
+test('the preview SDK binds paint and final write outcomes to the served release', async () => {
+  const source = require('node:fs').readFileSync(require.resolve('../public/usernode-bridge/v1/bridge.js'), 'utf8')
+    .split('/* __USERNODE_HOMEROOM_SDK_BEGIN__ */')[1].split('/* __USERNODE_HOMEROOM_SDK_END__ */')[0];
+  const visit = crypto.randomUUID() + '.' + Date.now() + '.' + 'a'.repeat(43);
+  const location = new URL('https://preview.example/?un-observe=1');
+  const posts = [], attempts = [], statuses = [201, 503, 201, 403];
+  let connect;
+  const window = {
+    location, crypto, parent: { postMessage(message) { assert.equal(message.__homeroomVisitReady, true); } },
+    addEventListener(type, fn) { if (type === 'message') connect = fn; },
+    async fetch(url, init) {
+      attempts.push(init.headers['x-homeroom-visit']);
+      const status = statuses.shift();
+      return new Response('{}', { status, headers: { 'retry-after': '0', 'x-homeroom-write-proof': String(status) } });
+    },
+  };
+  require('node:vm').runInNewContext(source, {
+    window, location, URL, URLSearchParams, setTimeout,
+    document: {
+      querySelector: () => ({ getAttribute: () => '1' }), visibilityState: 'visible',
+      addEventListener() {}, removeEventListener() {},
+    },
+    performance: {
+      timeOrigin: 1000, getEntriesByName: () => [{ startTime: 20 }],
+      getEntriesByType: () => [{ serverTiming: [{ name: 'hr-release', description: '9' }] }],
+    },
+    PerformanceObserver: class { observe() {} disconnect() {} },
+  });
+  const receive = release => connect({ source: window.parent, data: { __homeroomVisit: visit, release },
+    ports: [{ postMessage(message) { posts.push({ ...message }); } }] });
+  const table = window.homeroom.table('entries');
+  receive(8);
+  await table.create({ text: 'private' });
+  assert.deepEqual(posts, []);
+  receive(9);
+  await table.create({ text: 'private' });
+  await assert.rejects(table.create({ text: 'private' }));
+  assert.deepEqual(attempts, [undefined, visit, visit, visit]);
+  assert.deepEqual(posts, [
+    { kind: 'preview_painted', at: 1020 },
+    { kind: 'table_write_ok', proof: '201' },
+    { kind: 'table_write_failed', proof: '403' },
+  ]);
+});
+
+// The worker image runs starter tests against the same SDK with a minimal
+// window and a separate location argument. There is no embedding page.
+test('the worker can start the tables SDK without a browser parent or window.location', async () => {
+  const { homeroomFor } = await import('../src/framework2/dev-host/node-sdk.ts');
+  const sdk = homeroomFor('http://localhost');
+  assert.equal(typeof sdk.table('entries').create, 'function');
 });

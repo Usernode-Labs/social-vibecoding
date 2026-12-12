@@ -76,7 +76,7 @@ export interface ChangeParts {
    */
   askBot: { title: string | null } | null;
   /** Its preview, while it runs. */
-  preview: { sessionId: number; url: string } | null;
+  preview: { sessionId: number; url: string; observationSha?: string } | null;
   /**
    * Its preview while it is still being built: the card's Try it is then the
    * disabled "Preview building…" pill the vote panel drew (10 Dec 2026).
@@ -122,7 +122,7 @@ export function changePartsOf(id: number, card: Pick<DevCardModel, 'actions'>, v
     no: v.votes.hold ? null : no,
     mine: votedSide(yes) || votedSide(no) || v.work?.myVote || null,
     askBot: v.askBot ? { title: v.askBotTitle ?? null } : null,
-    preview: preview && preview.state === 'live' ? { sessionId: preview.sessionId, url: preview.url } : null,
+    preview: preview && preview.state === 'live' ? { sessionId: preview.sessionId, url: preview.url, observationSha: preview.observationSha } : null,
     previewBuilding: preview ? null : all.map((a) => a.preview).find((p) => p && p.state === 'building') || null,
     openApp: all.find((a) => a.key === 'open-app') || null,
     propose: all.find((a) => a.key === 'propose-change') || null,
@@ -271,7 +271,7 @@ export function changeButtons(parts: ChangeParts, { slug, open }: { slug: string
   }
   if (parts.preview) {
     const p = parts.preview;
-    out.tryIt = { label: translate('project:topic.status.action.tryIt'), act: 'swapToStagingForSession', run: () => call('swapToStagingForSession', [p.sessionId, p.url]) };
+    out.tryIt = { observation: p, label: translate('project:topic.status.action.tryIt'), act: 'swapToStagingForSession', run: () => call('swapToStagingForSession', [p.sessionId, p.url]) };
   }
   if (!parts.preview && parts.previewBuilding) {
     const building = parts.previewBuilding;
