@@ -1,5 +1,9 @@
 'use strict';
 
+const creation = require('../framework2-creation/eligibility');
+const planning = require('../framework2-creation/planning');
+
+
 /**
  * A first version's plan, written at "Make it" (newcomer run four, 12-13
  * October 2026).
@@ -324,7 +328,7 @@ async function makerOf(pool, user) {
  * within PLAN_WAIT_MS, else none. What it cost is recorded against `user`.
  * Saves nothing. Resolves { plan, model, error }, `plan` null on failure.
  */
-async function makePlan(pool, { app, user, brief, fromThread = false, deps = {} }) {
+async function makePlan(pool, { app, user, brief, fromThread = false, context = null, deps = {} }) {
   const llm = deps.llm || require('./llm');
   const limits = deps.limits || require('./limits');
   const bot = deps.bot || require('./homeroom-bot');
@@ -345,7 +349,7 @@ async function makePlan(pool, { app, user, brief, fromThread = false, deps = {} 
       bot.starterOfApp(pool, app.id).catch(() => null),
     ]);
     const call = llm.generateFirstVersionPlan({
-      system: PLAN_SYSTEM,
+      system: context ? PLAN_SYSTEM + '\n' + planning.guidance('plan') : PLAN_SYSTEM,
       user: planUserPrompt({ name: app.name || app.slug, brief, starter, maker, members, locale: maker.locale, fromThread }),
       model,
       schema: PLAN_SCHEMA,
@@ -361,7 +365,7 @@ async function makePlan(pool, { app, user, brief, fromThread = false, deps = {} 
     }
     await recordSpend(reply);
     model = reply.model || model;
-    const plan = parsePlanReply(reply.text);
+    const plan = planning.prepare(context, parsePlanReply(reply.text));
     // A reply it cannot use keeps its shape (never its words) for the row.
     return plan ? { plan, model, error: null }
       : { plan: null, model, error: 'unusable_reply', shape: replyShape(reply.text, reply.reply) };
@@ -441,7 +445,7 @@ async function startEarlyPlan(pool, { app, user, brief }, deps = {}) {
  */
 async function runEarlyPlan(pool, { appId, steps = null }, deps = {}) {
   const { rows: [row] } = await pool.query(
-    `SELECT f.user_id, f.brief, f.early_plan_status, f.idea_thread_id, a.id, a.name, a.slug,
+    `SELECT f.user_id, f.brief, f.early_plan_status, f.idea_thread_id, a.id, a.name, a.slug, a.framework, a.tables_starter,
             f.created_at > NOW() - make_interval(secs => $2::int) AS fresh
        FROM homeroom_bot_first_versions f JOIN apps a ON a.id = f.app_id
       WHERE f.app_id = $1`,
@@ -457,7 +461,9 @@ async function runEarlyPlan(pool, { appId, steps = null }, deps = {}) {
   // asked: what read it went on without it (an ask re-sent after a rollout).
   if (!row.fresh && !(steps && steps.has('plan'))) return { planned: false, skipped: 'too_late' };
   const app = { id: row.id, name: row.name, slug: row.slug };
+  const context = await creation.resolve(pool, row);
   const ask = () => makePlan(pool, {
+    context,
     app, user: { id: row.user_id }, brief: row.brief, fromThread: !!row.idea_thread_id, deps,
   });
   const made = steps ? await steps.once('plan', ask) : await ask();
@@ -507,7 +513,7 @@ function designPlan(design, version) {
 /** A first version's row, with its plan and answers, or null. */
 async function readEarlyPlan(pool, appId) {
   const { rows } = await pool.query(
-    `SELECT app_id, user_id, issue_number, status, created_at, bot_builds,
+    `SELECT app_id, user_id, issue_number, status, created_at, bot_builds, creation_variant,
             early_plan, early_plan_status, early_plan_at, early_plan_error, answers, answered_at
        FROM homeroom_bot_first_versions WHERE app_id = $1`,
     [appId],
@@ -535,7 +541,7 @@ function planOf(row) {
     questions: (Array.isArray(p.questions) ? p.questions : [])
       .filter((q) => q && typeof q.question === 'string' && Array.isArray(q.answers) && q.answers.length >= 2)
       .slice(0, 2)
-      .map((q) => ({ question: q.question, answers: q.answers.filter((a) => typeof a === 'string' && a).slice(0, 4) })),
+      .map((q) => ({ ...(q.accessId ? { accessId: q.accessId, solo: q.solo } : {}), question: q.question, answers: q.answers.filter((a) => typeof a === 'string' && a).slice(0, 4) })),
     buildNote: p.buildNote,
     model: typeof p.model === 'string' ? p.model : null,
   };
@@ -554,6 +560,9 @@ function answersOf(row) {
  */
 function decided(row) {
   const plan = planOf(row);
+  if (row?.creation_variant === creation.VARIANT || plan?.questions[0]?.accessId) {
+    return !!row.answered_at && planning.accepts(plan?.questions, answersOf(row));
+  }
   return !!plan && (!plan.questions.length || !!row.answered_at);
 }
 
@@ -601,6 +610,10 @@ async function whenReady(pool, appId, { pollMs = 1000, now = Date.now } = {}) {
  */
 async function recordAnswers(pool, { appId, userId, questions, answers }) {
   const clean = cleanAnswers(questions, answers);
+  if (questions[0]?.accessId) {
+    if (!planning.accepts(questions, answers)) return { recorded: false, answers: null };
+    clean[0] = answers[0];
+  }
   const { rows } = await pool.query(
     `UPDATE homeroom_bot_first_versions SET answers = $3::jsonb, answered_at = NOW()
       WHERE app_id = $1 AND user_id = $2 AND bot_builds = TRUE AND answered_at IS NULL
@@ -617,7 +630,8 @@ async function recordAnswers(pool, { appId, userId, questions, answers }) {
  * that asked nothing): when, for the build's steps, and the answers it
  * went with. Once. Never throws.
  */
-async function noteDecided(pool, { appId, issueNumber, answers = [] }) {
+async function noteDecided(pool, { appId, issueNumber, answers = [], accessDecision = null }) {
+  if (accessDecision) answers = [accessDecision, ...answers.slice(1)];
   await pool.query(
     `UPDATE homeroom_bot_first_versions SET answers = COALESCE(answers, $3::jsonb), answered_at = COALESCE(answered_at, NOW())
       WHERE app_id = $1 AND issue_number = $2 AND bot_builds = TRUE`,

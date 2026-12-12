@@ -317,9 +317,10 @@ export function questionsTitle(count: number): string {
  * question on the plane's card (the plan card's own choices,
  * ../messages/bot-plan-view.tsx PlanChoices), its suggested answer chosen.
  */
-export function QuickQuestions({ name, questions, busy = false, error = null, onSubmit }: {
+export function QuickQuestions({ name, questions, onChange, busy = false, error = null, onSubmit }: {
   name: string;
   questions: HomeroomBotPlanQuestion[];
+  onChange?: () => void;
   busy?: boolean;
   error?: string | null;
   /** Submit, with the answer picked for each question (null for one left alone). */
@@ -333,7 +334,7 @@ export function QuickQuestions({ name, questions, busy = false, error = null, on
     <section data-first-session-questions={questions.length} aria-labelledby={`${uid}-title`} className="flex flex-col">
       <p data-first-session-questions-label="" className="px-1 pb-1.5 text-center text-[12px] font-bold uppercase tracking-[0.06em] text-zinc-500 dark:text-zinc-400">{t(PLAN_LABEL)}</p>
       <h2 id={`${uid}-title`} className="text-center text-[17px] font-semibold leading-snug text-violet-600 dark:text-violet-400">{questionsTitle(questions.length)}</h2>
-      <p className="mt-1 text-center text-[15px] leading-5 text-zinc-500 dark:text-zinc-400">{t('onboarding:firstSession.made.questions.line', { project: name })}</p>
+      <p className="mt-1 text-center text-[15px] leading-5 text-zinc-500 dark:text-zinc-400">{questions[0]?.accessId ? t('onboarding:firstSession.made.questions.access') : t('onboarding:firstSession.made.questions.line', { project: name })}</p>
       <div className="mt-3 rounded-[20px] bg-white px-4 pb-1.5 text-start shadow-[inset_0_0_0_1px_var(--app-sheet-line)] dark:bg-zinc-900">
         <PlanChoices questions={questions} picked={picked} onPick={pick} idBase={uid} top="plain" />
       </div>
@@ -342,7 +343,7 @@ export function QuickQuestions({ name, questions, busy = false, error = null, on
         type="button"
         data-first-session-questions-submit=""
         onClick={() => onSubmit(questions.map((_, i) => picked[i] ?? null))}
-        disabled={busy}
+        disabled={busy || (!!questions[0]?.accessId && picked[0] !== questions[0].accessId)}
         layout="full"
         variant="pillAccent"
         size="pillLg"
@@ -351,6 +352,11 @@ export function QuickQuestions({ name, questions, busy = false, error = null, on
       >
         {t('onboarding:firstSession.made.questions.submit')}
       </Button>
+      {questions[0]?.accessId && onChange ? (
+        <button type="button" className="min-h-11 text-[15px] font-medium text-violet-700 dark:text-violet-300" onClick={onChange}>
+          {t('onboarding:firstSession.made.questions.change')}
+        </button>
+      ) : null}
     </section>
   );
 }
@@ -2100,7 +2106,7 @@ export function MadeScreen({ made, me, onContinue, onOpenChat, entry = 'first-se
             until they are answered, right under the project while the body
             stands at the top (madeBodyClass), where the checking line was. */}
         {asked && !stalled ? (
-          <QuickQuestions key={asked.map((q) => q.question).join('|')} name={made.name} questions={asked} busy={answering} error={answerError} onSubmit={(answers) => { void submitAnswers(answers); }} />
+          <QuickQuestions key={asked.map((q) => q.accessId || q.question).join('|')} onChange={() => onOpenChat(made.conversationId)} name={made.name} questions={asked} busy={answering} error={answerError} onSubmit={(answers) => { void submitAnswers(answers); }} />
         ) : checking ? (
           // Run five: in place of the invite line and its buttons while the
           // plan may still have questions, so a tap cannot skip them.

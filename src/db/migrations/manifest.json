@@ -820,6 +820,11 @@
       "id": "apps-tables-starter",
       "sha256": "59208627955effec728ae9dc2aa723309a3df279a5cc167a75fd96815a4369a1",
       "schemaSha256": "c6d54290ee06faecba9ea2d12a6070b7d73a2eed0adb9d97a11c75a39d829f16"
+    },
+    {
+      "id": "first-version-creation-variant",
+      "sha256": "009b87c1147ef96448f41b149ca6eef3e8de91cdcc0ca680a6c366aeb6819715",
+      "schemaSha256": "2bdd7adf1ac7020a3ec98eba2c4892c0b0a3b51c911a3fb5de91d9be310bd343"
     }
   ]
 }

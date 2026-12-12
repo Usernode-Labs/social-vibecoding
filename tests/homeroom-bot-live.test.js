@@ -1530,3 +1530,20 @@ test('#6407: withPlanLine names the plan once, and leaves one that already does 
   assert.equal(live.withPlanLine('', fromPlan), '');
   assert.equal(live.withPlanLine('Some words.', null), 'Some words.');
 });
+
+test('an assigned tables build retains the contract without a spec and stops before publishing a contradictory spec', async () => {
+  const args = { ...BUILD_ARGS, firstVersion: true, memberAccess: true,
+    app: { ...APP, framework: 2, tables_starter: 'react-vite' } };
+  const bad = buildHarness({ spec: SPEC + '\nOnly the owner can read these rows. Use mine: true.' });
+  const blocked = await live.buildAndPropose({ pool: bad.pool, deps: bad.deps, ...args,
+    onSpec: () => assert.fail('conflicting specification was shown') });
+  assert.match(blocked.blocked, /shared member access/);
+  assert.deepEqual(bad.calls.modes, ['scout']);
+  assert.deepEqual(bad.calls.promoted, []);
+  const fallback = buildHarness();
+  await live.buildAndPropose({ pool: fallback.pool, deps: fallback.deps, ...args });
+  assert.match(fallback.calls.exec.opts.prompt, /All current and future community members/);
+  const review = require('../src/services/bot-review');
+  assert.match(review.reviewerSystemPrompt(null, true), /misleading access claims as blockers/);
+  assert.doesNotMatch(review.reviewerSystemPrompt(), /misleading access claims as blockers/);
+});

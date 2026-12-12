@@ -492,3 +492,47 @@ test('the server says the bot builds it once its plan is decided, not that it pl
   assert.equal(asksNothing.phase.key, 'starting');
   assert.equal(asking.phase, undefined, 'not while its questions wait');
 });
+
+test('assigned React tables creation keeps product choices but never suggests shared-data consent', () => {
+  const { assignment, VARIANT } = require('../src/framework2-creation/eligibility');
+  const planning = require('../src/framework2-creation/planning');
+  const { conflicts } = require('../src/framework2-creation/access');
+  const app = { framework: 2, tables_starter: 'react-vite' };
+  assert.equal(assignment(app, 7, '7,8'), VARIANT);
+  assert.equal(assignment(app, 7, ''), null);
+  assert.equal(assignment({ ...app, framework: 1 }, 7, '7'), null);
+  assert.equal(assignment({ framework: 2 }, 7, '7'), null);
+  const original = {
+    bullets: ['Add a loan', 'Private shelves for each member'],
+    assumptions: ['Only the owner can return a book'],
+    buildNote: 'Track loans.\nPrivate shelves using mine: true.',
+    questions: [
+      { question: 'Who can manage the shelf?', answers: ['Only me, the owner', 'Everyone'] },
+      { question: 'Which books first?', answers: ['Books still out', 'All books'] },
+    ],
+  };
+  assert.equal(planning.prepare(null, original), original);
+  const plan = planning.prepare({ audience: 'solo' }, original);
+  const [access, books] = plan.questions;
+  assert.match(access.question, /only member today.*future community members/);
+  assert.deepEqual(books, original.questions[1]);
+  assert.doesNotMatch(JSON.stringify(plan), /only me,|private shelves|only the owner/i);
+  assert.ok(conflicts('Owner-only editing'));
+  assert.ok(conflicts('Each member can only see their own entries'));
+  assert.ok(!conflicts('Show my entries first. All members can edit them.'));
+  const fallback = planning.verdict({ audience: 'invited' }, { verdict: 'ready', plan: original });
+  assert.doesNotMatch(fallback.plan.questions[0].question, /only member today/);
+  for (const answer of [null, 'Only me, the owner', 'Use shared data', fallback.plan.questions[0].accessId]) {
+    assert.equal(planning.accepts(plan.questions, [answer]), false);
+  }
+  assert.equal(planning.accepts(plan.questions, [access.accessId, 'stale']), false);
+  assert.equal(planning.accepts(plan.questions, [access.accessId, 'Books still out']), true);
+  assert.equal(planning.approved(plan), false);
+  assert.equal(planning.approved({ ...plan, accessDecision: access.accessId }), true);
+  const { QuickQuestions } = loadTsx(MADE);
+  const html = renderToHtml(createElement(QuickQuestions, { name: 'Lending Shelf', questions: plan.questions, onSubmit() {} }));
+  assert.match(html, /Use shared data/);
+  assert.match(html, /including ones you already added/);
+  assert.match(html, /data-first-session-questions-submit=""[^>]*disabled/);
+  assert.doesNotMatch(html, /type="checkbox"[^>]*checked/);
+});
