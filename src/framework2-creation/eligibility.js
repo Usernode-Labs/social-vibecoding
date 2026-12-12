@@ -30,11 +30,11 @@ async function resolveStored(pool, appId, issueNumber) {
   return { variant: VARIANT, audience: membership?.is_member ? membership.audience : 'invited' };
 }
 
-// A solo explanation is stale once somebody else joins. Ask again using
-// the new context instead of accepting the old card's suggested answer.
+// Recheck assignment at the tap. A change in membership cannot change the
+// policy. Only a card explicitly covering current and future members is valid.
 async function current(pool, appId, issueNumber, question) {
   const context = await resolveStored(pool, appId, issueNumber);
-  return !!context && (!question.solo || context.audience === 'solo');
+  return !!context && question?.question === require('./access').statement(question?.solo);
 }
 
 async function currentRun(pool, runId, question) {

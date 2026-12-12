@@ -4424,7 +4424,8 @@ async function draftSpec({
   const fvScreens = firstVersion ? require('./first-version-screens') : null;
   const savedScreens = fvScreens ? fvScreens.screenWatcher({
     read: (n) => fvScreens.readSavedScreen(worker, containerName, n),
-    onScreen: onScreen ? ({ n, markup }) => onScreen({ n, markup, containerName }) : null,
+    // Assigned plans use onFirstLook only after the complete spec passes validation.
+    onScreen: onScreen && !memberAccess ? ({ n, markup }) => onScreen({ n, markup, containerName }) : null,
   }) : null;
   const watching = savedScreens
     ? (line) => { savedScreens(line); if (typeof onProgress === 'function') onProgress(line); }
@@ -5511,7 +5512,7 @@ async function buildAndPropose({
     seed = access.guidance('build') + '\n\n' + seed;
     if (review) review = { ...review, memberAccess };
   }
-  const startingLook = !presetSpec && firstVersion && typeof earlyLook === 'function' && !steps.has('spec')
+  const startingLook = !memberAccess && !presetSpec && firstVersion && typeof earlyLook === 'function' && !steps.has('spec')
     ? await steps.race(Promise.resolve().then(() => earlyLook()).catch((err) => {
       log.warn('homeroom-bot', 'Could not read the early first look for the spec', { sessionId: session.id, err: err.message });
       return null;
@@ -6016,7 +6017,8 @@ async function buildAndPropose({
   await steps.once('prepared', async () => {
     await prepareProposal({
       pool, bot, sessionId: session.id, spec: spec.ok ? spec.specMd : null,
-      buildText: result.lastResultText, model, checkedFirst, fromPlan,
+      // Prefer the validated spec over a contradictory builder description.
+      buildText: memberAccess && access.conflicts(result.lastResultText) ? '' : result.lastResultText, model, checkedFirst, fromPlan,
       reviewNote: require('./bot-review').unreviewedLine(reviewed),
     });
     return true;

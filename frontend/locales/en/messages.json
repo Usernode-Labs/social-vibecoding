@@ -1,10 +1,10 @@
 {
   "bot.plan.soloAccess": {
-    "text": "You're the only member today. Anyone who joins later can see, add, change and delete entries, including ones you already added. A personal view only filters what you see.",
+    "text": "While you're the only member, you have sole access. All current and future members can see, add, change and delete entries, including ones you already added. Filtering changes what you see. Other members retain access.",
     "description": "First version data access confirmation for a project with shared tables."
   },
   "bot.plan.sharedAccess": {
-    "text": "Everyone who joins can see, add, change and delete all entries, including older ones. A personal view only filters what you see.",
+    "text": "Everyone who joins can see, add, change and delete all entries, including older ones. Filtering changes what you see. Other members retain access.",
     "description": "First version data access confirmation for a project with shared tables."
   },
   "bot.plan.acceptAccess": {

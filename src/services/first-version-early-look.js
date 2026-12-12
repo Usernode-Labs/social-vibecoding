@@ -477,6 +477,7 @@ async function runEarlyLook(pool, { appId, config = null, steps = null }, deps =
   );
   const plan = row && row.early_plan_status === 'ready' ? fvPlan.planOf(row) : null;
   if (!plan) return { skipped: 'no_plan' };
+  if (plan.questions[0]?.accessId) return { skipped: 'await_validated_spec' };
   const bot = deps.botUser || await require('./homeroom-bot').ensureBotUser(pool, config || {});
   if (!bot?.id) return { skipped: 'no_bot' };
   const claimOnce = () => claim(pool, row.id);

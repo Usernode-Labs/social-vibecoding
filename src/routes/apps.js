@@ -352,7 +352,10 @@ function sharedPlan(plan) {
   if (!plan || !Array.isArray(plan.bullets)) return null;
   const bullets = plan.bullets.filter((b) => typeof b === 'string' && b.trim()).slice(0, 5);
   if (!bullets.length) return null;
+  // The decision belongs to the maker. Its first answer is a way to
+  // change the request, and the original solo wording may now be stale.
   const questions = (Array.isArray(plan.questions) ? plan.questions : []).slice(0, 2)
+    .filter(q => !q?.accessId)
     .map((q) => ({
       question: q && typeof q.question === 'string' ? q.question : '',
       suggested: q && Array.isArray(q.answers) && typeof q.answers[0] === 'string' ? q.answers[0] : null,

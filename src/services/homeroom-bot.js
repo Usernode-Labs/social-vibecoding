@@ -6618,7 +6618,7 @@ async function runFollowUp(pool, config, {
   const locale = requester?.locale || null;
   const revisionContext = await creation.resolve(pool, app, issueNumber);
   const prompt = followup.followUpPrompt({
-    seed: revisionContext ? access.guidance('build') + '\n' + seed : seed, proposalBlock, spec, prNumber: session.pr_number, replies, canRevise, design, checks: failingNow,
+    seed: revisionContext ? access.guidance('followup') + '\n' + seed : seed, proposalBlock, spec, prNumber: session.pr_number, replies, canRevise, design, checks: failingNow,
     // #4612: how an updated plan is written, when the revision changes
     // what the change does for people.
     planFormat: canRevise ? live.followUpPlanFormat({ config, app, locale }) : undefined,
@@ -6695,7 +6695,7 @@ async function runFollowUp(pool, config, {
     });
   }
 
-  const parsed = followup.parseFollowUp(result.lastResultText);
+  const parsed = planning.followup(revisionContext, followup.parseFollowUp(result.lastResultText));
   if (parsed?.stopMentioning?.length || parsed?.resumeMentioning?.length) {
     await live.applyMentionAsks({
       pool, github, app, repo, issueNumber, stop: parsed.stopMentioning, resume: parsed.resumeMentioning,
@@ -6877,6 +6877,7 @@ async function runFollowUp(pool, config, {
               });
             }
           }
+          if (revisionContext && (planRead?.ok === false || access.conflicts(text))) text = null;
           if (text) {
             const askedBy = await live.askerOf(pool, session.id);
             const credited = live.creditedDescription(String(text).trim(), askedBy);

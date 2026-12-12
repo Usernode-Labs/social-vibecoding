@@ -737,7 +737,7 @@ async function ensureBotDmFixture(pool, user) {
         'A Today view of the plants that need watering now',
         'Tap a plant to mark it watered; its next date moves on by itself',
       ],
-      questions: [{ question: 'How should it remind you?', answers: ['In the app', 'Phone alert'] }],
+      questions: [{ question: 'How should entries be displayed?', answers: ['List', 'Grid'] }],
     });
     await conversations.sendMessage(pool, { id: bot.id }, opened.conversationId, {
       content: require('./homeroom-bot-dm').planCardText({ appName: 'Staging demo plants', plan }),

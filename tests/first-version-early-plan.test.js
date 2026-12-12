@@ -508,25 +508,33 @@ test('assigned React tables creation keeps product choices but never suggests sh
     buildNote: 'Track loans.\nPrivate shelves using mine: true.',
     questions: [
       { question: 'Who can manage the shelf?', answers: ['Only me, the owner', 'Everyone'] },
-      { question: 'Which books first?', answers: ['Books still out', 'All books'] },
+      { question: 'Which entries should be shown initially?', answers: ['Open entries', 'All entries'] },
     ],
   };
   assert.equal(planning.prepare(null, original), original);
   const plan = planning.prepare({ audience: 'solo' }, original);
   const [access, books] = plan.questions;
-  assert.match(access.question, /only member today.*future community members/);
+  assert.match(access.question, /While you're the only member.*future community members/);
   assert.deepEqual(books, original.questions[1]);
   assert.doesNotMatch(JSON.stringify(plan), /only me,|private shelves|only the owner/i);
+  for (const approved of [access.question, require('../src/framework2-creation/access').statement(false),
+    message('messages:bot.plan.soloAccess'), message('messages:bot.plan.sharedAccess')]) {
+    assert.equal(conflicts(approved), false, approved);
+    assert.ok(conflicts(approved + ' Owner-only editing.'));
+  }
   assert.ok(conflicts('Owner-only editing'));
+  assert.ok(conflicts('Members can only update loans they created.'));
+  assert.ok(conflicts('Borrowers never see other people’s loans.'));
+  assert.equal(planning.accepts([{ ...access, question: "You're the only member today." }], [access.accessId]), false);
   assert.ok(conflicts('Each member can only see their own entries'));
   assert.ok(!conflicts('Show my entries first. All members can edit them.'));
   const fallback = planning.verdict({ audience: 'invited' }, { verdict: 'ready', plan: original });
-  assert.doesNotMatch(fallback.plan.questions[0].question, /only member today/);
+  assert.doesNotMatch(fallback.plan.questions[0].question, /While you're the only member/);
   for (const answer of [null, 'Only me, the owner', 'Use shared data', fallback.plan.questions[0].accessId]) {
     assert.equal(planning.accepts(plan.questions, [answer]), false);
   }
   assert.equal(planning.accepts(plan.questions, [access.accessId, 'stale']), false);
-  assert.equal(planning.accepts(plan.questions, [access.accessId, 'Books still out']), true);
+  assert.equal(planning.accepts(plan.questions, [access.accessId, 'Open entries']), true);
   assert.equal(planning.approved(plan), false);
   assert.equal(planning.approved({ ...plan, accessDecision: access.accessId }), true);
   const { QuickQuestions } = loadTsx(MADE);
@@ -535,4 +543,56 @@ test('assigned React tables creation keeps product choices but never suggests sh
   assert.match(html, /including ones you already added/);
   assert.match(html, /data-first-session-questions-submit=""[^>]*disabled/);
   assert.doesNotMatch(html, /type="checkbox"[^>]*checked/);
+});
+
+test('assigned clarifications rebuild the thread and DM from a single product choice', () => {
+  const planning = require('../src/framework2-creation/planning');
+  const bot = require('../src/services/homeroom-bot');
+  const live = require('../src/services/homeroom-bot-live');
+  const context = { audience: 'invited' };
+  const product = { question: 'How should entries be displayed?', answers: ['List', 'Grid'] };
+  const owner = { question: 'Who can change a loan?', answers: ['Only me, the owner', 'Everyone'] };
+  for (const [first, second] of [[owner, product], [product, owner], [owner, owner]]) {
+    const original = bot.parseVerdict(JSON.stringify({ verdict: 'question', ...first, second_question: second }));
+    assert.equal(planning.verdict(null, original), original);
+    const safe = planning.verdict(context, original);
+    assert.equal(safe.plan, null);
+    assert.equal(safe.questionDefault, null);
+    assert.doesNotMatch(live.questionText(safe), /who can|owner/i);
+    assert.deepEqual(safe.questionAnswers, first === second ? [] : product.answers);
+  }
+  const books = planning.verdict(context, { verdict: 'question', question: 'Which books?', questionAnswers: owner.answers });
+  assert.equal(books.question, 'Which books?');
+  assert.deepEqual(books.questionAnswers, []);
+  for (const bad of [owner, { question: 'Who gets to update a loan?', answers: ['Just the lender', 'Everyone'] },
+    { question: '¿Quién puede editar?', answers: ['Solo yo', 'Todos'] }]) {
+    const original = { action: 'ask', reply: bad.question, answers: bad.answers };
+    assert.equal(planning.followup(null, original), original);
+    const safe = planning.followup(context, original);
+    assert.deepEqual(safe.answers, []);
+    assert.notEqual(safe.reply, bad.question);
+    const prepared = planning.prepare(context, {
+      bullets: ['Each person sees their own loans and nothing else'], questions: [bad, { ...product, answers: bad.answers }],
+    });
+    assert.deepEqual(prepared.questions[1], product);
+    assert.doesNotMatch(prepared.bullets.join(' '), /their own/);
+    const access = prepared.questions[0];
+    assert.equal(planning.accepts([access, bad], [access.accessId, bad.answers[0]]), false);
+    assert.equal(planning.accepts([access, { ...product, answers: bad.answers }], [access.accessId]), false);
+    assert.equal(planning.accepts(prepared.questions, [access.accessId, bad.answers[0]]), false);
+  }
+});
+
+test('assigned plans keep creator-only controls out of the member view and defer early drawing', async () => {
+  const { hubFirstVersion } = require('../src/routes/apps');
+  const planning = require('../src/framework2-creation/planning');
+  const early = require('../src/services/first-version-early-look');
+  const plan = planning.prepare({ audience: 'solo' }, { bullets: ['Track loans'], buildNote: 'Track loans.',
+    questions: [{ question: 'How should entries be displayed?', answers: ['List', 'Grid'] }] });
+  for (const key of ['plan', 'chosenPlan']) {
+    const state = hubFirstVersion({ userId: 7, line: 'building', [key]: plan }, 9, { member: true });
+    assert.deepEqual(state.plan.questions, [{ question: 'How should entries be displayed?', suggested: 'List' }]);
+  }
+  const pool = { query: async () => ({ rows: [{ early_plan_status: 'ready', early_plan: plan }] }) };
+  assert.deepEqual(await early.runEarlyLook(pool, { appId: 3 }, { env: {}, llm: {} }), { skipped: 'await_validated_spec' });
 });
