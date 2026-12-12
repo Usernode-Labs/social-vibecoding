@@ -412,7 +412,7 @@ function issueLine(it, i) {
  * for six issues took twelve minutes, told to re-read the repository and to
  * make the build's whole visual sweep again. Pure.
  */
-function fixBrowserLines({ framework = 1, readsImages = false, issues = [], lean = false } = {}) {
+function fixBrowserLines({ framework = 1, tablesStarter = null, readsImages = false, issues = [], lean = false } = {}) {
   const live = require('./homeroom-bot-live');
   const look = readsImages
     ? 'take a screenshot (`browser_take_screenshot`)'
@@ -423,8 +423,10 @@ function fixBrowserLines({ framework = 1, readsImages = false, issues = [], lean
     '',
     'The in-loop browser, as the platform\'s dev chat describes it. For you, "commit" in it means finishing your turn,',
     'since your working tree is committed for you:',
-    live.inLoopGuidance({ lean, framework }),
-    '- For you, in this fix turn, check ONLY what the issues name. Once your fixes are in, boot the app once and, for',
+    live.inLoopGuidance({ lean, framework, tablesStarter }),
+    live.isReactTables(framework, tablesStarter)
+      ? '- Check ONLY what the issues name. In the running preview, for'
+      : '- For you, in this fix turn, check ONLY what the issues name. Once your fixes are in, boot the app once and, for',
     `  each issue, open its screen at the size, look and state it names and ${look}. Fix what is still wrong there.`,
     '  Do not check other widths, looks or states, and do not run rounds of looking and polishing: the reviewer',
     '  captures every screen again once your turn is over, and you fix what it finds then.',
@@ -464,7 +466,7 @@ function fixClockLines(clock) {
  * text.
  */
 function fixPrompt({
-  seed = '', spec = '', issues = [], round = 1, maxRounds = 1, readsImages = false, platformRepo = false, framework = 1, locale = null,
+  seed = '', spec = '', issues = [], round = 1, maxRounds = 1, readsImages = false, platformRepo = false, framework = 1, tablesStarter = null, locale = null,
   clock = null,
   // L2: the runner holds the turn to the app's own declared checks
   // (homeroom-bot-live.js appChecksLines).
@@ -491,7 +493,9 @@ function fixPrompt({
     '',
     'Fix exactly these, within the spec\'s scope: add no feature, screen or setting the spec does not describe, do not rewrite what',
     'already works, and keep the app\'s look as its CLAUDE.md "## Design" section records it (use its colour tokens and the design kit).',
-    'After your fixes, boot the app and look at the screen each issue was on in the in-loop browser, at the size, look and state the',
+    live.isReactTables(framework, tablesStarter)
+      ? 'After your fixes, use the running preview at the size, look and state the'
+      : 'After your fixes, boot the app and look at the screen each issue was on in the in-loop browser, at the size, look and state the',
     'issue names, and nowhere else.',
     'An issue on an "after tapping ..." screen is about what the main action does: do it yourself in the in-loop browser and check the result.',
     ...fixClockLines(clock),
@@ -503,8 +507,8 @@ function fixPrompt({
     buildContract.buildContractBlock({ heading: 'Make exactly these fixes, and nothing else:', commits: 'harness' }),
     ...live.requestRulesLines(),
     ...(platformRepo ? live.PLATFORM_TEST_NOTE : []),
-    ...fixBrowserLines({ framework, readsImages, issues, lean }),
-    ...live.appRuntimeLines(framework, platformRepo),
+    ...fixBrowserLines({ framework, tablesStarter, readsImages, issues, lean }),
+    ...live.appRuntimeLines(framework, platformRepo, tablesStarter),
     ...(appChecks ? live.appChecksLines({ lean, firstVersion: true }) : []),
     '',
     `End with two or three sentences saying what you changed. ${live.localeRule(locale)} Do not write a DESCRIPTION block: the proposal's description`,

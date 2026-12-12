@@ -260,7 +260,10 @@ test('get_connector_guidance and the conventions preamble follow the kind', asyn
   assert.equal(conventions.structuredContent.preamble, charter.DELEGATED_CONVENTIONS_PREAMBLES.worker_read);
   assert.match(conventions.structuredContent.preamble, /ALL of it applies to you/);
   assert.match(conventions.structuredContent.essentials, /src\/routes\/index\.tsx/);
+  assert.match(conventions.structuredContent.essentials, /Schema changes are additive/);
   const lookup = worker.handlers.get('get_platform_conventions');
+  const schema = await lookup({ section: 'changing-the-starter-safely' });
+  assert.match(schema.structuredContent.content, /Restore the previous declarations/);
   assert.ok((await lookup({project: 'another-project'})).isError);
   const external = register('external', {pool});
   const externalRead = external.handlers.get('get_platform_conventions');

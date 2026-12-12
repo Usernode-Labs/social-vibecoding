@@ -92,7 +92,7 @@ let cachedDesignGuidance = null;
 // #6777: the file's part markers are budgets, not text. Kept out of what a
 // build work order, a triage or an agent's guidance reads, so all of them
 // still get exactly the guidance they got before the budgets existed.
-function designGuidanceSource({ readsImages = true } = {}) {
+function designGuidanceSource({ readsImages = true, reviewedPreview = false } = {}) {
   if (cachedDesignGuidance === null) {
     try {
       cachedDesignGuidance = fs.readFileSync(DESIGN_GUIDANCE_PATH, 'utf-8').trim();
@@ -104,7 +104,9 @@ function designGuidanceSource({ readsImages = true } = {}) {
   if (!cachedDesignGuidance) return '';
   return cachedDesignGuidance
     .split(DESIGN_SELF_CHECK_TOKEN)
-    .join(readsImages ? DESIGN_SELF_CHECK.images : DESIGN_SELF_CHECK.text);
+    .join(reviewedPreview
+      ? 'Follow the main-flow check in the running preview. The reviewer checks both sizes, themes and additional states.'
+      : (readsImages ? DESIGN_SELF_CHECK.images : DESIGN_SELF_CHECK.text));
 }
 
 function getDesignGuidance(opts) {

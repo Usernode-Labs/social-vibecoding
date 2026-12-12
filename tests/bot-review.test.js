@@ -1103,3 +1103,24 @@ test('24 Nov 2026: a reviewer call takes a short answer and a component of its o
   await review.callReviewer({ pool: {}, userId: 5, model: OPUS, system: 'S', content: [], maxTokens: 10 ** 9, deps });
   assert.deepEqual(seen, [[8192, 'homeroom_bot_review'], [400, 'draft_look_vision'], [8192, 'homeroom_bot_review']]);
 });
+
+test('React tables context survives planning, implementation and a fresh review fix', async () => {
+  const h = buildHarness();
+  const app = { ...ARGS.app, framework: 2, tables_starter: 'react-vite' };
+  const out = await live.buildAndPropose({
+    ...ARGS, app, tweaks: ['lean_plan'], pool: h.pool, deps: h.deps,
+    review: { reviewer: REVIEWER, owner: { botRunId: 900 } },
+  });
+  assert.equal(out.ok, true, out.error);
+  const turns = h.calls.turns.filter(t => t.mode);
+  assert.deepEqual(turns.map(t => t.mode), ['scout', 'build', 'build']);
+  const html = live.specPrompt({ ...ARGS, html: true, tweaks: ['lean_plan'], framework: 2, tablesStarter: 'react-vite' });
+  for (const { prompt } of [...turns, { prompt: html }]) {
+    assert.match(prompt, /src\/routes\/index\.tsx/);
+    assert.match(prompt, /Keep existing tables \(including entries\)/);
+    assert.doesNotMatch(prompt, /shutdown handler|staging:private|styles\/tailwind-input|Keep frontend files in public|app dev --port|boot the app/i);
+  }
+  for (const { prompt } of turns.slice(1)) assert.match(prompt, /Open the running React preview/);
+  assert.match(review.fixPrompt({ framework: 2 }), /Keep frontend files in public/);
+  assert.match(live.specPrompt({ ...ARGS, tweaks: ['lean_plan'] }), /shutdown handler/);
+});

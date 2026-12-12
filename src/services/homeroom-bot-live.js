@@ -1168,46 +1168,59 @@ const FIRST_VERSION_SIZE_LINES = Object.freeze([
 // buttons on the empty screen (the header's and the empty state's). And three
 // builds wrote their checks under `checks`, which the platform never reads,
 // so the key is named here.
-const LEAN_PLAN_SCOPE_LINES = Object.freeze([
-  '- A focused first version: what the request asks for, done well, and nothing it does not name. Done well means',
-  '  its own flow works end to end, with honest loading, empty and error states (never a blank loading screen, a',
-  '  made-up zero or a raw server error), the phone layout (nothing covering or cutting off content), the populated',
-  '  demo and the signature element. It never means more features: the group asks for more once they have used it.',
-  '- What the request names includes what its own words and examples need. Where it says people choose or decide',
-  '  something, they have the choices to pick from and a way to settle on one; where its result promises a list (the',
-  '  steps, the items, the amounts), every entry is there. And a person can remove what they added: that is part of',
-  '  adding it, not an extra.',
-  '- The platform\'s own minimums are in scope whether the request names them or not: the populated `?demo=1`, the',
-  '  shutdown handler, two or three checks in dapp.json\'s `tests` array (the platform reads no other key), a way to',
-  '  report a post wherever people post (a Report that records the report, with no thresholds or automatic hiding of',
-  '  its own), `staging:private` on tables of personal data, and a guard on any server fetch of an address a person',
-  '  typed.',
-  '- No product policy or lifecycle that the request\'s words and what its creator approved do not need: no moderation',
-  '  thresholds or automatic hiding, no archiving or expiry, no bulk actions, no caps, quotas or retention windows, no',
-  '  polling or live refresh, no saved preferences or local storage, no discovery or import, no sharing or',
-  '  notifications. Where one seems needed, leave it out and name it under "Not in this version".',
-  '- Yours to design. The plan\'s look, layout and scope are the triage\'s first sketch: keep it unless it has a',
-  '  defect you can name, and say under Assumptions what you replaced and why. A plan that cannot do one of the',
-  '  request\'s own examples has such a defect: widen it to fit. What binds you is the request itself and what its',
-  '  creator approved, above.',
-  '- Short, so the build starts sooner and builds only this: about 15,000 characters in all, the drawn screens',
-  '  included. The technical half is about 4,000 characters: the files, each table\'s columns, one line per route.',
-  '  Leave the implementation to the build: no SQL, no catalogue of error messages, no unit-test suite (a first',
-  '  version\'s checks are its dapp.json `tests`), and no server route for the demo of an app that stores nothing.',
-  '  At most five assumptions.',
-  '- Within the platform\'s checks: one clear primary action on each screen, a filled button (small on a screen for',
-  '  reading). On an empty screen that action is the empty state\'s own button, and nothing else there is filled, the',
-  '  header\'s add button and a pinned or floating one included; on an error screen nothing but Retry is filled. Tap',
-  '  targets at least 44px tall, and icons as inline SVG, never emoji, the favicon included.',
-  '- Ranked. End the technical half with a "Build order" subsection of two short lists. "Must-haves", in order: the',
-  '  main action working end to end, the loading, empty and error states, the phone layout, the populated demo and',
-  '  the signature element. Then "Not in this version": each idea you left out, one line each, and never what the',
-  '  request\'s own words or examples need. The build does not implement them, and the user-facing half does not',
-  '  describe them.',
-]);
+const LEAN_PLAN_SCOPE_LINES = Object.freeze(leanPlanScope(false));
+const REACT_PLAN_SCOPE_LINES = Object.freeze(leanPlanScope(true));
+
+function leanPlanScope(react) {
+  return [
+    '- A focused first version: what the request asks for, done well, and nothing it does not name. Done well means',
+    '  its own flow works end to end, with honest loading, empty and error states (never a blank loading screen, a',
+    '  made-up zero or a raw server error), the phone layout (nothing covering or cutting off content), the populated',
+    '  demo and the signature element. It never means more features: the group asks for more once they have used it.',
+    '- What the request names includes what its own words and examples need. Where it says people choose or decide',
+    '  something, they have the choices to pick from and a way to settle on one; where its result promises a list (the',
+    '  steps, the items, the amounts), every entry is there. And a person can remove what they added: that is part of',
+    '  adding it, not an extra.',
+    '- The platform\'s own minimums are in scope whether the request names them or not: the populated `?demo=1`, the',
+    ...(react ? [
+      "  two or three browser checks in the tests array of dapp.json and a way to report posts wherever people post.",
+    ] : [
+      '  shutdown handler, two or three checks in dapp.json\'s `tests` array (the platform reads no other key), a way to',
+      '  report a post wherever people post (a Report that records the report, with no thresholds or automatic hiding of',
+      '  its own), `staging:private` on tables of personal data, and a guard on any server fetch of an address a person',
+      '  typed.',
+    ]),
+    '- No product policy or lifecycle that the request\'s words and what its creator approved do not need: no moderation',
+    '  thresholds or automatic hiding, no archiving or expiry, no bulk actions, no caps, quotas or retention windows, no',
+    (react ? '  polling,' : '  polling or live refresh,') + ' no saved preferences or local storage, no discovery or import, no sharing or',
+    '  notifications. Where one seems needed, leave it out and name it under "Not in this version".',
+    '- Yours to design. The plan\'s look, layout and scope are the triage\'s first sketch: keep it unless it has a',
+    '  defect you can name, and say under Assumptions what you replaced and why. A plan that cannot do one of the',
+    '  request\'s own examples has such a defect: widen it to fit. What binds you is the request itself and what its',
+    '  creator approved, above.',
+    '- Short, so the build starts sooner and builds only this: about 15,000 characters in all, the drawn screens',
+    '  included. The technical half is about 4,000 characters: the files, each table\'s columns, one line per route.',
+    ...(react ? [
+      '  Plan the two-member behavior test in tests/project.test.js. Use local React state for the interactive sample.',
+    ] : [
+      '  Leave the implementation to the build: no SQL, no catalogue of error messages, no unit-test suite (a first',
+      '  version\'s checks are its dapp.json `tests`), and no server route for the demo of an app that stores nothing.',
+    ]),
+    '  At most five assumptions.',
+    '- Within the platform\'s checks: one clear primary action on each screen, a filled button (small on a screen for',
+    '  reading). On an empty screen that action is the empty state\'s own button, and nothing else there is filled, the',
+    '  header\'s add button and a pinned or floating one included; on an error screen nothing but Retry is filled. Tap',
+    '  targets at least 44px tall, and icons as inline SVG, never emoji, the favicon included.',
+    '- Ranked. End the technical half with a "Build order" subsection of two short lists. "Must-haves", in order: the',
+    '  main action working end to end, the loading, empty and error states, the phone layout, the populated demo and',
+    '  the signature element. Then "Not in this version": each idea you left out, one line each, and never what the',
+    '  request\'s own words or examples need. The build does not implement them, and the user-facing half does not',
+    '  describe them.',
+  ];
+}
 
 /** What the spec's scope is: a later change's, as small as the request; a first version's, complete (or, under `lean_plan`, focused), and its design the spec's own. Pure. */
-function specScopeLines(firstVersion = false, starter = null, { leanPlan = false } = {}) {
+function specScopeLines(firstVersion = false, starter = null, { leanPlan = false, react = false } = {}) {
   if (!firstVersion) return ['- As small as the request: the plan above, no refactoring or extra features.'];
   const s = starterOf(starter);
   return [
@@ -1216,7 +1229,7 @@ function specScopeLines(firstVersion = false, starter = null, { leanPlan = false
       `  ${s.bot.build} Its CLAUDE.md "Starter template" section says where everything is. In "Technical`,
       '  implementation", name which of its files change and what is kept; never plan to start over.',
     ] : []),
-    ...(leanPlan ? LEAN_PLAN_SCOPE_LINES : [
+    ...(leanPlan ? (react ? REACT_PLAN_SCOPE_LINES : LEAN_PLAN_SCOPE_LINES) : [
       '- A complete first version of what the request asks for, done fully and well, including the small touches that',
       '  make it feel finished. Not a new feature, screen or setting the request does not imply.',
       '- Yours to design. The plan\'s look, layout and scope are the triage\'s first sketch: keep what is good in it,',
@@ -1252,8 +1265,12 @@ function firstVersionScreensBrief({ leanPlan = false } = {}) {
 }
 
 /** The spec's design brief: a first version's, worded for a game starter when it has one. Pure. */
-function specDesignBrief(firstVersion = false, starter = null) {
+function specDesignBrief(firstVersion = false, starter = null, react = false) {
   if (!firstVersion) return SPEC_DESIGN_BRIEF;
+  if (react) return swapWording(FIRST_VERSION_SPEC_DESIGN_BRIEF, [[
+    'either added to those responses or written once for the viewing account on its first ?demo=1 request (the platform conventions\' "Staging mock data" has the rules, including keeping it out of anything the app\'s own logic reads)',
+    'using local React state isolated from actual table reads and writes',
+  ]]);
   if (!starterOf(starter)) return FIRST_VERSION_SPEC_DESIGN_BRIEF;
   return swapWording(FIRST_VERSION_SPEC_DESIGN_BRIEF, [[
     'the app has no screen of its own yet (the starter template\'s is placeholder), so there is no existing screen for it to look like, and the triage only sketched one.',
@@ -1333,6 +1350,7 @@ function earlyLookLines(screen) {
 }
 
 function specPrompt({
+  framework = 1, tablesStarter = null,
   seed, buildNote, firstVersion = false, html = false, platformStyles = false, guidance = null, starter = null,
   // #4645: the requester's locale, for the language rule below.
   locale = null,
@@ -1343,13 +1361,15 @@ function specPrompt({
   // HTML spec starts its main screen from (earlyLookLines), or null.
   earlyLook = null,
 }) {
-  if (html) return specHtmlPrompt({ seed, buildNote, firstVersion, platformStyles, guidance, starter, locale, tweaks, earlyLook });
+  if (html) return specHtmlPrompt({ framework, tablesStarter, seed, buildNote, firstVersion, platformStyles, guidance, starter, locale, tweaks, earlyLook });
+  const react = isReactTables(framework, tablesStarter);
   const leanPlan = firstVersion && Array.isArray(tweaks) && tweaks.includes('lean_plan');
   return [
     seed,
     '',
     ...screenshotNote(seed),
     ...specPlanLines(buildNote, firstVersion),
+    ...(Number(framework) === 2 ? appRuntimeLines(framework, false, tablesStarter) : []),
     '',
     'Before it is built, write the SPEC for it: a markdown document the app\'s group can read, and that the build',
     'that follows will work from. You are running in PLAN MODE: read and search the repository with read-only',
@@ -1366,11 +1386,11 @@ function specPrompt({
     '- Titled with what the change DOES, because the proposal is named after it: the way a pull request title',
     '  reads ("Show the reason beside each challenge credit", not "Credits have no reason" or "Spec for issue',
     '  #12"), at most 72 characters, and no issue number: the proposal links the issue on its own.',
-    ...specScopeLines(firstVersion, starter, { leanPlan }),
+    ...specScopeLines(firstVersion, starter, { leanPlan, react }),
     '- Written without em dashes: use a comma, a colon or a full stop. The group reads it, and its "User-facing',
     '  changes" half can become the change\'s description.',
     `- ${localeRule(locale)}`,
-    `- ${specDesignBrief(firstVersion, starter)}`,
+    `- ${specDesignBrief(firstVersion, starter, react)}`,
     ...stageGuidanceLines('spec', { firstVersion, guidance }),
     ...PICTURE_PLAN_LINES,
     ...requestRulesLines(),
@@ -1399,13 +1419,15 @@ function specPrompt({
   ].join('\n');
 }
 
-function specHtmlPrompt({ seed, buildNote, firstVersion, platformStyles, guidance = null, starter = null, locale = null, tweaks = [], earlyLook = null }) {
+function specHtmlPrompt({ framework, tablesStarter, seed, buildNote, firstVersion, platformStyles, guidance = null, starter = null, locale = null, tweaks = [], earlyLook = null }) {
+  const react = isReactTables(framework, tablesStarter);
   const leanPlan = firstVersion && Array.isArray(tweaks) && tweaks.includes('lean_plan');
   return [
     seed,
     '',
     ...screenshotNote(seed),
     ...specPlanLines(buildNote, firstVersion),
+    ...(Number(framework) === 2 ? appRuntimeLines(framework, false, tablesStarter) : []),
     '',
     'Before it is built, write the SPEC for it: an HTML document, in the format described below, that the app\'s',
     'group can read and that the build that follows will work from. You are running in PLAN MODE: read and search',
@@ -1428,11 +1450,11 @@ function specHtmlPrompt({ seed, buildNote, firstVersion, platformStyles, guidanc
     '- Titled with what the change DOES, because the proposal is named after it: the way a pull request title',
     '  reads ("Show the reason beside each challenge credit", not "Credits have no reason" or "Spec for issue',
     '  #12"), at most 72 characters, and no issue number: the proposal links the issue on its own.',
-    ...specScopeLines(firstVersion, starter, { leanPlan }),
+    ...specScopeLines(firstVersion, starter, { leanPlan, react }),
     '- Written without em dashes: use a comma, a colon or a full stop. The group reads it, and its "User-facing',
     '  changes" half can become the change\'s description.',
     `- ${localeRule(locale)}`,
-    `- ${specDesignBrief(firstVersion, starter)}`,
+    `- ${specDesignBrief(firstVersion, starter, react)}`,
     ...(leanPlan ? [`- ${LEAN_PLAN_DESIGN_LINE}`] : []),
     ...stageGuidanceLines('spec', { firstVersion, guidance }),
     ...PICTURE_PLAN_LINES,
@@ -3183,15 +3205,17 @@ function browserLines({ framework = 1, tablesStarter = null, readsImages = false
     'since your working tree is committed for you, and its TESTING block\'s `path:` lines are the routes your change',
     'shows on:',
     inLoopGuidance({ lean, framework, tablesStarter }),
-    ...(reviewed && oneLook ? oneLookLines({ readsImages }) : reviewed ? [
-      '- For you, the Homeroom bot, one check is EXPECTED, not optional: boot the app and, at 390x844 only, do its main',
+    ...(reviewed && oneLook ? oneLookLines({ readsImages, react: isReactTables(framework, tablesStarter) }) : reviewed ? [
+      isReactTables(framework, tablesStarter)
+        ? '- In the running preview, at 390x844 only, do its main'
+        : '- For you, the Homeroom bot, one check is EXPECTED, not optional: boot the app and, at 390x844 only, do its main',
       '  thing once (below), enough to know it runs and its main flow works, and fix what that shows is broken. Do not',
       '  check other widths, both looks, or the empty and error states: a reviewer captures and checks every screen at',
       '  both widths and in both looks once your turn is over, and you fix what it finds.',
       '  Skip it only when the app cannot boot promptly, and then say why in your summary. ' + withinTime,
     ] : [
     '- For you, the Homeroom bot, that visual check is EXPECTED, not optional, when the change is one a person will',
-    '  see. Boot the app, then',
+    isReactTables(framework, tablesStarter) ? '  see. In the running preview,' : '  see. Boot the app, then',
     `  ${look}`,
     '  at 390x844 and at a desktop width, in both looks (`?un-theme=light` and `?un-theme=dark`, unless the app keeps',
     '  one fixed look), and in its empty and error states. Fix what is wrong, and only then finish. Skip it only when',
@@ -3223,7 +3247,7 @@ const LEAN_IN_LOOP_CHECKS = [
  * Pure.
  */
 function inLoopGuidance({ lean = false, framework = 1, tablesStarter = null } = {}) {
-  if (Number(framework) === 2 && tablesStarter === 'react-vite') return [
+  if (isReactTables(framework, tablesStarter)) return [
     'Open the running React preview at http://127.0.0.1:$INLOOP_PORT. Saving a screen refreshes the open tab.',
     'Read TypeScript diagnostics in .homeroom/preview.log. Run `social-vibecoding app test` for type, lint and behavior checks.',
   ].join('\n');
@@ -3244,13 +3268,13 @@ function inLoopGuidance({ lean = false, framework = 1, tablesStarter = null } = 
  * Polish is the reviewer's, which captures every screen at both widths, in
  * both looks and every state once the turn is over. Pure.
  */
-function oneLookLines({ readsImages = false } = {}) {
+function oneLookLines({ readsImages = false, react = false } = {}) {
   const look = readsImages
     ? 'take one screenshot (`browser_take_screenshot`) of each main screen the spec names'
     : 'walk each main screen the spec names once through its accessibility snapshot (`browser_snapshot`; you read text, not images)';
   return [
     '- For you, the Homeroom bot, the check is ONE LOOK, and it is EXPECTED: once everything the spec asks for is built,',
-    '  boot the app once and, at 390x844 in the light look only,',
+    react ? '  use the running preview at 390x844 in the light look only,' : '  boot the app once and, at 390x844 in the light look only,',
     `  ${look},`,
     '  then do the main thing once (below). That is the whole check, and it takes the place of the design guidance\'s',
     '  "Checking your work" further down.',
@@ -3297,7 +3321,7 @@ function utcClock(ms) {
  * The TIME section of a build prompt, or [] without a clock. `startedAt` is
  * when the turn starts (ms), `budgetMs` the clock it is stopped on. Pure.
  */
-function clockLines({ startedAt, budgetMs, softMs = BUILD_SOFT_BUDGET_MS, reviewed = false, oneLook = false } = {}) {
+function clockLines({ startedAt, budgetMs, softMs = BUILD_SOFT_BUDGET_MS, reviewed = false, oneLook = false, react = false } = {}) {
   if (!Number.isFinite(startedAt) || !(Number(budgetMs) > 0)) return [];
   const minutes = (ms) => Math.round(ms / 60000);
   const stopAt = utcClock(startedAt + budgetMs);
@@ -3314,7 +3338,7 @@ function clockLines({ startedAt, budgetMs, softMs = BUILD_SOFT_BUDGET_MS, review
       'Read the time only with a command you are running anyway: put `date -u +%H:%M;` in front of it.',
       'Spend the time in this order, and finish as soon as step 3 is done:',
       '1. Build everything the spec and the plan ask for. This is never what gets cut.',
-      '2. Boot the app once and take the one look the in-loop browser section below describes.',
+      react ? '2. Take the one look below in the running preview.' : '2. Boot the app once and take the one look the in-loop browser section below describes.',
       '3. Fix only what that look shows is broken, check the app still boots, and finish your turn.',
       'There is no step 4: do not spend time left over on more testing, other screens, sizes or looks, or polish. A',
       'reviewer captures every screen once your turn is over, and you fix what it finds then.',
@@ -3332,10 +3356,10 @@ function clockLines({ startedAt, budgetMs, softMs = BUILD_SOFT_BUDGET_MS, review
     // Run four (13 Oct 2026): every step is a model call, about 12 s each
     // on that build, and a `date` on its own is one more of them.
     'Read the time whenever you are about to start another round of testing or polish, but never as a step of its own:',
-    'put `date -u +%H:%M;` in front of a command you are running anyway, for example `date -u +%H:%M; npm run build`.',
+    react ? 'Check the time alongside social-vibecoding app test.' : 'put `date -u +%H:%M;` in front of a command you are running anyway, for example `date -u +%H:%M; npm run build`.',
     'Spend the time in this order:',
     '1. Build everything the spec and the plan ask for. This is never what gets cut.',
-    '2. Boot the app and do its main thing once, as a person would.',
+    react ? '2. Do the main action in the running preview.' : '2. Boot the app and do its main thing once, as a person would.',
     '3. Fix what that shows is broken.',
     soft ? `4. Only then, while it is before ${softAt} UTC: ${rest}` : `4. Only then, with time to spare: ${rest}`,
     soft
@@ -3516,6 +3540,10 @@ const APP_SERVER_LINES = Object.freeze([
   'command it names, the stop hook) are tools to run, not code to read: run them and act on what they print.',
 ]);
 
+function isReactTables(framework, tablesStarter) {
+  return Number(framework) === 2 && tablesStarter === 'react-vite';
+}
+
 function appRuntimeLines(framework, platformRepo, tablesStarter) {
   if (Number(framework) === 2) return ['', require('../framework2/conventions').getWorkOrderEssentials({tables_starter: tablesStarter})];
   return [...APP_SERVER_LINES, ...(platformRepo ? [] : serverStateLines())];
@@ -3620,11 +3648,18 @@ const FIRST_VERSION_PICTURES_LINES = Object.freeze([
   'the card picture and say so in your summary; the logo is drawn from the template and does not depend on it.',
 ]);
 
-function firstVersionDesignLines(starter = null, { oneLook = false } = {}) {
+function firstVersionDesignLines(starter = null, { oneLook = false, react = false, reviewed = false } = {}) {
   const s = starterOf(starter);
-  const base = oneLook
+  const base = oneLook || (react && reviewed)
     ? swapWording(FIRST_VERSION_DESIGN_LINES.join('\n'), ONE_LOOK_DESIGN_SWAP).split('\n')
     : FIRST_VERSION_DESIGN_LINES;
+  if (react) {
+    return swapWording(base.join('\n'), [
+      ['styles/tailwind-input.css', 'src/styles.css'],
+      ['and rows the app seeds on boot carry no label of their own either; every', 'and every'],
+      ['On staging and with `?demo=1` only, and idempotent, as the platform conventions\'\n"Staging mock data" says.', 'On staging with `?demo=1` only, use local React state isolated from real table data.'],
+    ]).split('\n');
+  }
   if (!s) return base;
   const lines = swapWording(base.filter((l) => !FIRST_VERSION_COLUMN_LINES.includes(l)).join('\n'), [[
     'the starter\'s screen and default colours are placeholder, not a look to copy.',
@@ -3867,11 +3902,15 @@ function buildPrompt({
   // version of its after screen the triage named, or null.
   fromPlan = null,
 }) {
+  const react = isReactTables(framework, tablesStarter);
   const on = (t) => firstVersion && Array.isArray(tweaks) && tweaks.includes(t);
   const oneLook = reviewed && on('one_look');
   // Only a turn the checks gate holds can leave the checks to it.
   const lean = appChecks && on('lean_turns');
-  const time = clock ? clockLines({ ...clock, reviewed, oneLook }) : [];
+  const planOrder = react
+    ? ['Build the must-haves in order. Omit everything under "Not in this version". Keep project tests aligned with the new tables.']
+    : LEAN_PLAN_ORDER_LINES;
+  const time = clock ? clockLines({ ...clock, reviewed, oneLook, react }) : [];
   const specBlock = spec
     ? [
       '',
@@ -3907,12 +3946,12 @@ function buildPrompt({
     ...specBlock,
     ...fromPlanLines(fromPlan),
     ...((on('starter_inline') || on('one_go')) && starterSnapshot ? starterLines(starterSnapshot, { claudeMdLoaded }) : []),
-    ...(firstVersion ? firstVersionDesignLines(starter, { oneLook }) : []),
+    ...(firstVersion ? firstVersionDesignLines(starter, { oneLook, react, reviewed }) : []),
     ...(firstVersion ? FIRST_VERSION_PICTURES_LINES : []),
     ...(firstVersion ? startingScreensLines(startingScreens) : []),
     ...(firstVersion ? FIRST_VERSION_PROGRESS_LINES : []),
-    ...(firstVersion ? (on('lean_plan') ? LEAN_PLAN_ORDER_LINES : FIRST_VERSION_ORDER_LINES) : []),
-    ...(on('one_go') ? ONE_GO_LINES : []),
+    ...(firstVersion ? (on('lean_plan') ? planOrder : FIRST_VERSION_ORDER_LINES) : []),
+    ...(on('one_go') && !react ? ONE_GO_LINES : []),
     ...BATCH_STEPS_LINES,
     ...appRuntimeLines(framework, platformRepo, tablesStarter),
     // The picture line reaches the platform's own builds too: the spec prompt
@@ -3933,7 +3972,7 @@ function buildPrompt({
     ...(appChecks ? appChecksLines({ lean, firstVersion }) : []),
     '',
     // #3737: the platform's design guidance (#2817).
-    getDesignGuidance({ readsImages }),
+    getDesignGuidance({ readsImages, reviewedPreview: react && reviewed }),
     ...(firstVersion ? [] : buildVisibleChangesLines(locale)),
     ...buildDescriptionLines(locale, fromPlan),
   ].join('\n');
@@ -4350,6 +4389,7 @@ async function noteSavedScreens(pool, { screens, session, startedAt, model, ok, 
 }
 
 async function draftSpec({
+  framework = 1, tablesStarter = null,
   pool, config, bot, session, containerName, seed, buildNote, turnBudgetMs, model, deps,
   specBudgetMs = SPEC_TURN_MAX_MS, telemetryComponent = 'homeroom_bot_spec', firstVersion = false,
   // The studio's pack guidance and a trial's watch (services/bench/studio.js).
@@ -4391,6 +4431,7 @@ async function draftSpec({
   let stopped = false;
   const startedAt = Date.now();
   const prompt = specPrompt({
+    framework, tablesStarter,
     seed, buildNote, firstVersion, guidance, starter, locale, tweaks, earlyLook: firstVersion ? earlyLook : null,
     html: specHtml.htmlSpecsEnabledFor(config, session.app_slug),
     platformStyles: specHtml.specStylesFor({ slug: session.app_slug, self_hosted: session.app_self_hosted }) === 'platform',
@@ -5493,6 +5534,7 @@ async function buildAndPropose({
       }) : null,
     }
     : draftSpec({
+      framework: app.framework, tablesStarter: app.tables_starter,
       pool, config, bot, session, containerName, seed, buildNote, turnBudgetMs,
       model: specModel || model, deps, specBudgetMs, firstVersion, starter, guidance: specGuidance, onProgress,
       locale, onScreen, tweaks: buildTweaks, earlyLook: typeof startingLook === 'string' ? startingLook : null,
@@ -5607,7 +5649,7 @@ async function buildAndPropose({
   // (services/spec-screens-start.js), before the build's clock starts. Null
   // when they are not carried over: the build then draws them, as before.
   // Once: it pushes the screens as the branch's first commit.
-  const startingScreens = firstVersion && spec.ok && !platformRepo
+  const startingScreens = firstVersion && spec.ok && !platformRepo && Number(app.framework) !== 2
     ? await steps.once('starting_screens', () => require('./spec-screens-start').startFromScreens({
       worker, containerName, sessionId: session.id, branchName, specHtml: spec.specHtml || null,
     }))
@@ -6178,7 +6220,7 @@ async function reviewLanded({
     const turn = await runBuildTurn({
       key: `fix:${round}`,
       prompt: botReview.fixPrompt({
-        seed, spec, issues, round, maxRounds: reviewer.maxRounds, readsImages, platformRepo, framework: app.framework, locale,
+        seed, spec, issues, round, maxRounds: reviewer.maxRounds, readsImages, platformRepo, framework: app.framework, tablesStarter: app.tables_starter, locale,
         clock: { startedAt: Date.now(), budgetMs: fixBudgetMs }, appChecks: appChecksOn(platformRepo), tweaks,
       }),
       budgetMs: fixBudgetMs,
@@ -6500,6 +6542,7 @@ module.exports = {
   FIRST_VERSION_ORDER_LINES,
   APP_SERVER_LINES,
   appRuntimeLines,
+  isReactTables,
   SERVER_STATE_SLUG,
   serverStateLines,
   LEAN_PLAN_SCOPE_LINES,
