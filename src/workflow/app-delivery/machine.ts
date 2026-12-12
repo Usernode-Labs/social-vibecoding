@@ -176,7 +176,7 @@ const BY_HAND: ReadonlySet<string> = new Set(['redeploy', 'check_updates', 'demo
 const RETRIED: ReadonlySet<string> = new Set(['drift']);
 // Failures no retry of the same commit changes: the next commit, or the
 // keys' change, asks again.
-// A new-framework release the change itself got wrong (framework2/release.js).
+// A new-framework release the change itself got wrong (framework2-platform/release.js).
 const FINAL: ReadonlySet<string> = new Set(['root_image', 'missing_secrets', 'release_refused']);
 
 // What one deploy may skip: the running revision (after a crash that had

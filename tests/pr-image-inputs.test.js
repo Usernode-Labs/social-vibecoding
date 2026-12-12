@@ -74,6 +74,7 @@ function mergeRepo(t, change) {
     { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   const write = (file, text) => { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), text); };
   git('init', '-q', '-b', 'main');
+  write('runtime/wasm/.dockerignore', fs.readFileSync(path.join(ROOT, 'runtime/wasm/.dockerignore')));
   write('src/a.js', '1'); write('package.json', '{}'); git('add', '-A'); git('commit', '-qm', 'base');
   git('checkout', '-qb', 'pr');
   change(write, git, dir);
@@ -94,28 +95,46 @@ const run = (dir) => {
 test('it reads the change the merge commit makes to the base, not what main did meanwhile', (t) => {
   const code = mergeRepo(t, (write) => write('src/a.js', '2'));
   code.git('merge', '-q', '--no-ff', '-m', 'merge', 'pr');
-  assert.deepEqual(run(code.dir), { status: 0, output: 'scan=false', summary: 'Not built: All 1 changed file is application code; the images keep the packages of the base.\n' });
+  assert.deepEqual(run(code.dir), { status: 0, output: 'wasm_scan=false\nscan=false', summary: 'Not built: All 1 changed file is application code; the images keep the packages of the base.\n' });
   const lock = mergeRepo(t, (write) => { write('src/a.js', '2'); write('package.json', '{"dependencies":{}}'); });
   lock.git('merge', '-q', '--no-ff', '-m', 'merge', 'pr');
   const locked = run(lock.dir);
-  assert.equal(locked.output, 'scan=true');
+  assert.equal(locked.output, 'wasm_scan=false\nscan=true');
   assert.match(locked.summary, /^Building and scanning: package\.json may change/);
   // A rename out of a scanned directory is a delete there and an add here.
   const renamed = mergeRepo(t, (write, git) => git('mv', 'package.json', 'src/renamed.js'));
   renamed.git('merge', '-q', '--no-ff', '-m', 'merge', 'pr');
-  assert.equal(run(renamed.dir).output, 'scan=true');
+  assert.equal(run(renamed.dir).output, 'wasm_scan=false\nscan=true');
+});
+
+test('Wasm checks skip excluded Markdown but still scan runtime and security changes', t => {
+  for (const [file, expected] of [
+    [null, 'wasm_scan=false\nscan=false'],
+    ['worker/worker-run.sh', 'wasm_scan=false\nscan=true'],
+    ['runtime/wasm/tables/src/http.rs', 'wasm_scan=true\nscan=true'],
+    ['runtime/wasm/Dockerfile.data.dockerignore', 'wasm_scan=true\nscan=true'],
+    ['scripts/check-image-security.sh', 'wasm_scan=true\nscan=true'],
+  ]) {
+    const repo = mergeRepo(t, write => {
+      write('runtime/wasm/README.md', 'overview');
+      write('runtime/wasm/tables/README.md', 'details');
+      if (file) write(file, 'changed');
+    });
+    repo.git('merge', '-q', '--no-ff', '-m', 'merge', 'pr');
+    assert.equal(run(repo.dir).output, expected, file || 'docs alone');
+  }
 });
 
 test('a checkout it cannot compare scans, and does not fail the job', (t) => {
   const { dir, git } = mergeRepo(t, (write) => write('src/a.js', '2'));
   const notMerged = run(dir);
-  assert.deepEqual([notMerged.status, notMerged.output], [0, 'scan=true'], 'HEAD is not a merge commit');
+  assert.deepEqual([notMerged.status, notMerged.output], [0, 'wasm_scan=true\nscan=true'], 'HEAD is not a merge commit');
   fs.rmSync(path.join(dir, '.github-output'));
   git('merge', '-q', '--no-ff', '-m', 'merge', 'pr');
   fs.rmSync(path.join(dir, '.git'), { recursive: true });
   // The directory is under the system temp directory, outside any repository.
   const noRepo = run(dir);
-  assert.deepEqual([noRepo.status, noRepo.output], [0, 'scan=true']);
+  assert.deepEqual([noRepo.status, noRepo.output], [0, 'wasm_scan=true\nscan=true']);
   assert.throws(() => changedEntries(() => `${'a'.repeat(40)} ${'b'.repeat(40)}\n`), /not a pull request's merge commit/);
 });
 
@@ -157,6 +176,9 @@ test('the workflow asks the rule in every image job but the starter, and only an
     assert.match(String(step.if), /(^|&& )steps\.inputs\.outputs\.scan != 'false'$/, name);
     assert.doesNotMatch(String(step.if), /\|\|/, name);
   }
+  const wasm = steps.find(step => step.name === 'Build and scan the Wasm previews images');
+  assert.equal(wasm.env.WASM_SCAN, '${{ steps.inputs.outputs.wasm_scan }}');
+  assert.ok(wasm.run.includes('if [ "$WASM_SCAN" = false ]; then'));
   // The daily audit builds and scans every image, and asks nothing.
   const audit = fs.readFileSync(path.join(ROOT, '.github/workflows/security-audit.yml'), 'utf8');
   assert.doesNotMatch(audit, /pr-image-inputs/);

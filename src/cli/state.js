@@ -12,12 +12,12 @@ const {
   REQUIRED_SCOPES,
   PRODUCTION_ORIGIN,
   LOCAL_ORIGIN,
-} = require('../services/cli-auth-constants');
+} = require('../shared/cli-auth-constants');
 const {
   isCanonicalSecret,
   isExactObject,
   parseStrictJson,
-} = require('../services/cli-auth');
+} = require('../shared/cli-validation');
 
 const PROFILE_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 const CONFIG_KEYS = ['version', 'default_profile', 'profiles', 'credential_backends'];

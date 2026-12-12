@@ -1,4 +1,4 @@
-import { legacy } from '../../workflow/legacy.ts';
+import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -17,8 +17,9 @@ type Children = Map<ChildProcess, Promise<void>>;
 interface ServiceEvent { msg: string; lvl?: string; addr?: string; port?: number; watch_port?: number }
 interface DeclarationEntry { body: string; expires: number }
 
-const { canonicalJson } = legacy('framework2/declarations');
-const { passClaims, PASS_TTL_S } = legacy('services/wasm-previews');
+const require = createRequire(import.meta.url);
+const { canonicalJson } = require('../declarations');
+const { passClaims, PASS_TTL_S } = require('../../shared/pass-claims');
 
 const LOOPBACK = '127.0.0.1';
 const WORKSPACE = path.resolve(import.meta.dirname, '../../../runtime/wasm');

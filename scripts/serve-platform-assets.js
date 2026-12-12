@@ -32,7 +32,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 // Pure, and themselves dependency-free: the platform modules this server reads.
-const appHostConfig = require('../src/services/app-host-config');
+const appHostConfig = require('../src/shared/app-host-config');
 const offlineCache = require('../src/services/offline-cache');
 const wakingPage = require('../src/services/preview-waking-page');
 const searchRobots = require('../src/services/search-robots');
@@ -142,7 +142,7 @@ const server = http.createServer((req, res) => {
   }
   // Where the platform is, for the bridge's Homeroom button (#3657). Built
   // from the env this Deployment is given (services/kubernetes.js), the same
-  // document the platform serves itself (src/services/app-host-config.js).
+  // document the platform serves itself (src/shared/app-host-config.js).
   if (pathname === appHostConfig.CONFIG_PATH) {
     const doc = appHostConfig.appHostConfigFromEnv(process.env);
     if (!doc) return send(res, 404, { 'Content-Type': 'text/plain; charset=utf-8' }, 'Not Found', method);

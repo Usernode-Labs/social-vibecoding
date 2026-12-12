@@ -131,7 +131,7 @@ test('a long request fits: runner limit < gate wait < ingress, and the pass outl
   assert.ok(call <= request, 'an outside call ends by the end of its request');
   assert.ok(request < gateWait, 'the runner answers (if only with its 504) before the gate gives up and sends the request again');
   assert.ok(gateWait < INGRESS_IDLE_MS, "the gate answers before the ingress closes the visitor's connection");
-  for (const rel of ['src/services/wasm-production.js', 'src/services/wasm-previews.js']) {
+  for (const rel of ['src/services/wasm-production.js', 'src/shared/pass-claims.js']) {
     const life = Number(read(rel).match(/\['req', (\d+)\]/)[1]) * 1000;
     assert.ok(life >= request + GATE_DECISION_CACHE_MS, `${rel}: a request's pass holds for its last query (${life} ms)`);
   }

@@ -4,10 +4,13 @@
 !package.json
 !package-lock.json
 !vendor/decode-uri-component
-!src
+# Worker source is packaged and fingerprinted by directory. Hosted services
+# live outside these roots. tests/kubernetes-image-reuse.test.js checks imports.
+!src/cli
+!src/framework2
+!src/shared
+!src/prompts
 !.agents/hooks
-!app-templates
-!app-runtime
 !public/usernode-bridge
 !public/usernode-native
 !public/usernode-tailwind

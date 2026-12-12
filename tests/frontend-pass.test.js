@@ -1,13 +1,13 @@
 'use strict';
 
-// The frontend server's pass (framework2/frontend-pass.js): the Wasm pass's
+// The frontend server's pass (framework2-platform/frontend-pass.js): the Wasm pass's
 // scheme (base64url claims, a dot, an Ed25519 signature) with its own key and
 // audience, naming one app and one frontend release, living 60 seconds.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
-const pass = require('../src/framework2/frontend-pass');
+const pass = require('../src/framework2-platform/frontend-pass');
 
 const REL = 'ab'.repeat(32);
 const keys = () => crypto.generateKeyPairSync('ed25519');

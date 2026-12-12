@@ -6,61 +6,26 @@
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const D = require('./declarations');
-const frontendBuild = require('./frontend-build');
-const tablesOnly = require('./tables-only');
+const D = require('../framework2/declarations');
+const frontendBuild = require('../framework2/frontend-build');
+const tablesOnly = require('../framework2/tables-only');
+
+const { ReleaseRefused, readTree, apiVersionOf } = require('../framework2/project');
 
 const MANIFEST = 'dapp.json';
 const SHA_RE = /^[0-9a-f]{40}$/;
 const DB_RE = /^[a-z_][a-z0-9_]{0,62}$/;
-const MAX_TREE_FILES = 5000;
-const MAX_TREE_BYTES = 64 * 1024 * 1024;
-const SKIP_DIRS = new Set(['.git', 'node_modules']);
 // The schema step's refusals that no retry changes (framework2/schema/model.js).
 const SCHEMA_REFUSALS = new Set([
   'undeclared_removal', 'type_change', 'name_reused', 'validation_failed', 'migration_changed', 'migration_order',
   'bad_migration', 'no_migration_runner', 'not_utf8', 'no_icu',
 ]);
 
-class ReleaseRefused extends Error {
-  constructor(code, message) {
-    super(message);
-    this.name = 'ReleaseRefused';
-    this.code = code;
-    this.refused = true;
-  }
-}
-
 const dbManager = () => require('../services/db-manager');
 const production = () => require('../services/wasm-production');
 const previews = () => require('../services/wasm-previews');
 
 // ── Reading a commit ────────────────────────────────────────────────────
-
-async function readTree(dir) {
-  const files = [];
-  let total = 0;
-  const walk = async (rel) => {
-    const entries = await fs.readdir(path.join(dir, rel), { withFileTypes: true });
-    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    for (const e of entries) {
-      const p = rel ? `${rel}/${e.name}` : e.name;
-      if (e.isDirectory()) {
-        if (!SKIP_DIRS.has(e.name)) await walk(p);
-        continue;
-      }
-      if (!e.isFile()) continue;
-      const content = await fs.readFile(path.join(dir, p));
-      total += content.length;
-      if (files.length >= MAX_TREE_FILES || total > MAX_TREE_BYTES) {
-        throw new ReleaseRefused('tree_too_large', `The project is larger than a new-framework release takes (${MAX_TREE_FILES} files, 64 MB)`);
-      }
-      files.push({ path: p, content });
-    }
-  };
-  await walk('');
-  return files;
-}
 
 /**
  * One commit of the project's repository: `sha`, or the tip of `branch`.
@@ -100,14 +65,6 @@ function manifestOf(files) {
   } catch (err) {
     throw new ReleaseRefused('bad_manifest', `dapp.json cannot be read: ${err.message}`);
   }
-}
-
-/** dapp.json's `apiVersion`: an integer from 1, 1 when absent (A4). */
-function apiVersionOf(manifest) {
-  const v = manifest.apiVersion;
-  if (v === undefined || v === null) return 1;
-  if (!Number.isInteger(v) || v < 1 || v > 2147483647) throw new ReleaseRefused('bad_api_version', 'dapp.json\'s "apiVersion" is an integer from 1 to 2147483647');
-  return v;
 }
 
 function declarationsOf(manifest) {
@@ -238,7 +195,7 @@ async function buildRelease(config, pool, { app, source, base, isProduction, ses
  */
 async function backendUnchanged(db, { server }, release, base) {
   if (!base || base.declHash !== release.declHash) return false;
-  const N = require('./schema').names;
+  const N = require('../framework2/schema').names;
   // The app database's own records (framework2/schema), not a platform table.
   const records = N.table(N.SCHEMA);
   try {

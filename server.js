@@ -167,7 +167,7 @@ const { getActiveWorkerCount } = require('./src/routes/sessions');
 const appAccess = require('./src/services/app-access');
 const platformJwt = require('./src/services/platform-jwt');
 const usernames = require('./src/services/usernames');
-const appHostConfig = require('./src/services/app-host-config');
+const appHostConfig = require('./src/shared/app-host-config');
 const { getPool } = require('./src/db/pool');
 const { withMigrationLock } = require('./src/services/db-locks');
 const { publicApiCors } = require('./src/middleware/public-cors');
@@ -1158,7 +1158,7 @@ app.use('/usernode-bridge', (_req, res, next) => {
 // Where the platform is, for the bridge's Homeroom button on an app opened
 // at its own address (#3657): the platform origin, the apps domain and the
 // site's front door, from this deployment's settings. Same document the
-// Kubernetes asset server answers on app hosts (src/services/app-host-config.js).
+// Kubernetes asset server answers on app hosts (src/shared/app-host-config.js).
 app.get('/usernode-bridge/v1/platform.json', (_req, res) => {
   const { USERNODE_DOMAIN, USERNODE_APPS_DOMAIN } = require('./src/services/caddy');
   const doc = appHostConfig.appHostConfig({

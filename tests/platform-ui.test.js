@@ -67,6 +67,53 @@ test('pull-to-refresh reads the active page offset after its scroller changes', 
   assert.equal(options.getScrollTop(), 0, 'refresh arms only once the page reaches the top');
 });
 
+// 12 Dec 2026 (the owner's iPhone Duo): a project's List on a phone holds its
+// head and tray still and scrolls only its rows, and the pull slid all of
+// them. On a page that holds still (lib/browser-scroll.ts holdsStill) only a
+// finger on the rows (pullsRows) starts a pull, when they are at their top;
+// a finger on the head or the tray reads as never at its top. Any other
+// page as before.
+test('pull-to-refresh on a page that holds still is the rows\' alone', () => {
+  let options;
+  const { kit } = stubKit();
+  kit.attachPullToRefresh = (el, refresh, opts) => { options = opts; return { detach() {} }; };
+  const { PlatformUI, sandbox } = makeSandbox({ kit });
+  const listeners = {};
+  const feed = {
+    scrollTop: 0, parentElement: null,
+    contains(n) { for (let el = n; el; el = el.parentElement) if (el === feed) return true; return false; },
+    addEventListener(type, fn) { listeners[type] = fn; },
+    removeEventListener() {},
+  };
+  const rows = { scrollTop: 0, parentElement: feed };
+  const row = { scrollTop: 0, parentElement: rows };
+  const head = { scrollTop: 0, parentElement: feed };
+  const bar = { scrollTop: 0, parentElement: rows };
+  let still = true;
+  sandbox.UsernodeBrowserScroll = {
+    scrollElement: () => rows,
+    holdsStill: (el) => el === feed && still,
+    pullsRows: (el, target) => el === feed && (target === row || target === rows),
+  };
+  PlatformUI.pullToRefresh(feed, async () => {});
+  assert.equal(options.getScrollTop(), 0, 'between touches, the rows\' own offset: the kit is ready at their top');
+  listeners.touchstart({ touches: [{}], target: row });
+  assert.equal(options.getScrollTop(), 0, 'a finger on the rows at their top pulls');
+  rows.scrollTop = 120;
+  assert.equal(options.getScrollTop(), 120, 'a finger on rows scrolled down scrolls them');
+  rows.scrollTop = 0;
+  listeners.touchstart({ touches: [{}], target: head });
+  assert.equal(options.getScrollTop(), Infinity, 'a finger on the head never pulls');
+  listeners.touchstart({ touches: [{}], target: bar });
+  assert.equal(options.getScrollTop(), Infinity, 'nor one on the tray');
+  listeners.touchend({ touches: [] });
+  still = false;
+  listeners.touchstart({ touches: [{}], target: head });
+  assert.equal(options.getScrollTop(), 0, 'a page that does not hold still is pulled at its top, as before');
+  delete sandbox.UsernodeBrowserScroll.holdsStill;
+  assert.equal(options.getScrollTop(), 0, 'an older bridge without the answer: as before');
+});
+
 // pull-to-refresh under the tabs (evan, 2026-10-01): a project page opts into
 // the kit's `pullProperty` and a `topEl` function so its tabs hold still while
 // the page under them moves. The seam hands both to the kit untouched, beside

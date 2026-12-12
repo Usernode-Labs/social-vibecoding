@@ -48,7 +48,7 @@ const {
   MAX_COMMIT_MESSAGE_BYTES,
   ALLOWED_FILE_MODES,
   validateUploadPath,
-} = require('../services/proposal-commit-upload');
+} = require('../shared/proposal-commit-upload');
 
 const SOURCE = 'cli_handoff';
 const SHA_RE = /^[0-9a-f]{40}$/i;

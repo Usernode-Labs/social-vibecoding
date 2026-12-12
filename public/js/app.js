@@ -5292,6 +5292,11 @@ const App = {
 
   restoreFromHash() {
     App._isRestoring = true;
+    // 12 Dec 2026: the document's first route (a reload, a link opened in a
+    // new tab), for All workshop threads' bare address below: it keeps what
+    // the address names beside the lists (`side=`) on that route alone.
+    App._firstRoute = !App._routedOnce;
+    App._routedOnce = true;
     try {
       // 7 Dec 2026: the document's first route is the one a reload makes.
       // An entry the Workshop's side panel wrote its item's address on is
@@ -5895,8 +5900,21 @@ const App = {
         // alone. The bare address closes whatever was open beside them — the
         // tab pressed, or Back to `#workshop` — and the page takes it
         // once, as it takes every ask.
+        // 12 Dec 2026: except on the document's first route when the address
+        // names a page beside the lists (`side=`, the column's own address,
+        // features/side-panel/controller.ts writeAddress): a reload, or the
+        // link opened in a new tab, opens it there again, in this pass, as an
+        // item's own `#workshop/request/…` does, so the column shows its
+        // loading state from the first frame (and if it cannot take it yet,
+        // controller.ts restoreFromAddress keeps trying). From #7624
+        // (10 Dec), which made this close run on every route, it ran on that
+        // one too and took `side=` away before the column could read it: a
+        // request, a change or a conversation open beside the list was gone
+        // after a reload. The tab, Back and Forward close as they did.
         if (parts.length === 1) {
-          window.UsernodeReact?.ai?.closeColumn?.();
+          const side = App._firstRoute ? new URLSearchParams(location.search).get('side') : null;
+          if (side) window.UsernodeReact?.sidePanel?.take?.(side);
+          else window.UsernodeReact?.ai?.closeColumn?.();
         }
         // 11 Dec 2026: and a change by its session (`proposal`) or a shared
         // session's page (`shared`), whose own addresses the column writes
@@ -6182,6 +6200,7 @@ const App = {
       }
     } finally {
       App._isRestoring = false;
+      App._firstRoute = false;
       // A preview the address names (`?preview=<slug>/<id>`) reopens over the
       // page it was opened on: a reload, a pasted link, Back onto its entry.
       // After the route, so the page is the one it stands over.

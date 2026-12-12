@@ -444,8 +444,10 @@ test('a pull to refresh moves only the page under the tabs (pull-to-refresh unde
   const CSS = read('public/css/app.css');
   const APP_VIEW = read('public/js/app-view.js');
   // The project page opts into the kit's two options, and no other pull does.
-  assert.match(APP_VIEW, /PlatformUI\.pullToRefresh\(devScroll, \(\) => AppView\._loadDevFeed\(\), \{\s*pullProperty: '--dev-ptr-pull',\s*topEl: \(\) => \{\s*const band = devScroll\.querySelector\('\.dev-ws > \.dev-ws-band'\);\s*devScroll\.classList\.toggle\('dev-ws-has-band', !!band\);\s*return band;\s*\},\s*\}\);/,
+  assert.match(APP_VIEW, /PlatformUI\.pullToRefresh\(devScroll, \(\) => AppView\._loadDevFeed\(\), \{\s*pullProperty: '--dev-ptr-pull',\s*topEl: \(\) => \{\s*const band = devScroll\.querySelector\('\.dev-ws > \.dev-ws-band'\);\s*devScroll\.classList\.toggle\('dev-ws-has-band', !!band\);[\s\S]*?return band;\s*\},\s*\}\);/,
     'the scroller carries the pull as a property, and the spinner hangs from the band');
+  // 12 Dec 2026: a phone's List pulls its rows alone, the spinner hung from the list's pinned head (app.css A PHONE'S LIST PULLS ITS ROWS ALONE).
+  assert.match(APP_VIEW, /if \(window\.UsernodeBrowserScroll\?\.holdsStill\?\.\(devScroll\)\) \{\s*const rows = devScroll\.querySelector\('#dev-board-list > \.ai-lists'\);\s*const head = rows\?\.closest\('\.dev-ws-pane'\)\?\.querySelector\('\.dev-ws-pane-head'\);\s*if \(head\) return head;\s*\}/);
   assert.equal((APP_VIEW.match(/pullProperty:/g) || []).length, 1);
   assert.doesNotMatch(read('public/js/app.js'), /pullProperty/, 'Home, Discover and Standings keep the kit\'s own pull');
   // What slides: everything after the band, and with no band (the Workshop

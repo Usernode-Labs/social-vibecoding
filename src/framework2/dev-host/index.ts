@@ -14,13 +14,11 @@
 // tests' headers (persona.ts). Editing a file reloads what it touches:
 // additive declaration edits use the release schema step.
 
-import { legacy } from '../../workflow/legacy.ts';
+import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-const routes = legacy('framework2/routes');
-const { buildFrontend } = legacy('framework2/frontend-build');
 import { readProject, type Project, type ProjectFile } from './project.ts';
 import type { AddressInfo } from 'node:net';
 import type { ChildProcess } from 'node:child_process';
@@ -28,6 +26,10 @@ import { ensurePostgres } from './postgres.ts';
 import { applyProject, databaseName, emptyTables, dropDatabase, ReleaseRefused } from './database.ts';
 import { startRuntime, type Log } from './runtime.ts';
 import * as P from './persona.ts';
+
+const require = createRequire(import.meta.url);
+const routes = require('../routes');
+const { buildFrontend } = require('../frontend-build');
 
 const PLATFORM_PUBLIC = path.join(import.meta.dirname, '..', '..', '..', 'public');
 const PLATFORM_ASSETS = Object.freeze(['/usernode-bridge/', '/usernode-native/', '/usernode-tailwind/']);
@@ -124,7 +126,7 @@ async function startDevHost({
   const state: HostState = {
     project: null, problems: [], rejected: [], files: new Map(), spa: false,
   };
-  const tooling = legacy('framework2/react-toolchain');
+  const tooling = require('../react-toolchain');
   const pg = await ensurePostgres({ databaseUrl, version: postgresVersion, log: (t) => log('info', t) });
   const dbName = db || databaseName(root);
   const runtime = await startRuntime({ serverUrl: pg.url, db: dbName, log });
@@ -149,7 +151,7 @@ async function startDevHost({
           } else {
             await tooling.frontend(root, { appName: project.appName });
             await tooling.check(root, (line: string) => log('info', line));
-            const files: ProjectFile[] = await legacy('framework2/release').readTree(path.join(root, '.homeroom/dist'));
+            const files: ProjectFile[] = await require('../project').readTree(path.join(root, '.homeroom/dist'));
             built = await buildFrontend(files.map(f => ({...f, path: 'public/' + f.path})), {appName: project.appName, apiVersion: API_VERSION});
           }
         } else {
@@ -226,10 +228,10 @@ async function startDevHost({
 
   function platformAsset(res: http.ServerResponse, pathname: string) {
     // Where the platform is, as the platform answers it on an app's host
-    // (services/app-host-config.js): the bridge asks for it on every load.
+    // (shared/app-host-config.js): the bridge asks for it on every load.
     // Locally a placeholder that reaches no host, unless USERNODE_DOMAIN says.
     if (pathname === PLATFORM_JSON) {
-      const hostConfig = legacy('services/app-host-config');
+      const hostConfig = require('../../shared/app-host-config');
       const doc = hostConfig.appHostConfigFromEnv() || hostConfig.appHostConfig({ platformDomain: 'homeroom.invalid' });
       res.writeHead(200, hostConfig.CONFIG_HEADERS);
       res.end(JSON.stringify(doc));

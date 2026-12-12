@@ -11,7 +11,7 @@
 //   3. What the keys hold: a release names its own app's list, an app's
 //      current release is its own, the current release cannot be deleted, a
 //      session's release goes NULL when it is, an app takes its own with it.
-//   4. The frontend server's login (framework2/frontend-reader-role.js): it
+//   4. The frontend server's login (framework2-platform/frontend-reader-role.js): it
 //      reads the two frontend tables and nothing else, writes nothing, and
 //      the server serves through it.
 //
@@ -27,8 +27,8 @@ const path = require('node:path');
 const { Pool } = require('pg');
 const { applySchemaWithLockRetry } = require('../src/db/schema-migrations');
 const store = require('../src/framework2/frontend-store');
-const reader = require('../src/framework2/frontend-reader-role');
-const frontendPass = require('../src/framework2/frontend-pass');
+const reader = require('../src/framework2-platform/frontend-reader-role');
+const frontendPass = require('../src/framework2-platform/frontend-pass');
 const { verifier } = require('../scripts/bootstrap-database-roles');
 
 const DSN = process.env.TEST_DATABASE_URL || process.env.DATABASE_URL || 'postgres://postgres:postgres@127.0.0.1:5432/postgres';

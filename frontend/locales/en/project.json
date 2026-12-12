@@ -7924,8 +7924,8 @@
     "description": "The name a screen reader gives the tray docked at the bottom of a thread list (All workshop threads, and a project's Workshop in its list view) once it is opened: it holds the In progress and Done sections, out of the way of the list above it."
   },
   "boardList.tray.hide": {
-    "text": "Hide In progress and Done",
-    "description": "The name and tooltip of the chevron button at the top right of the opened tray at the bottom of a thread list (All workshop threads, a project's Workshop list): pressing it lowers the tray back to its one-line bar."
+    "text": "Hide In progress and Done, or drag to resize",
+    "description": "Tooltip of the bar at the top of the opened tray at the bottom of a thread list (All workshop threads, a project's Workshop list): pressing the bar lowers the tray back to its one-line bar, and dragging it up or down makes the open tray taller or shorter."
   },
   "topic.rail.closedByVote": {
     "text": "Closed by vote",

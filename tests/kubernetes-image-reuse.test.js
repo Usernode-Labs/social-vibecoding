@@ -1,3 +1,4 @@
+// test:changed: when src/cli/ src/framework2/ src/shared/ src/prompts/ (worker source boundary)
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
@@ -98,6 +99,30 @@ test('all component inputs invalidate reuse, including modes, removals and Docke
   }
 });
 
+test('Wasm image keys ignore only documentation excluded by Docker', t => {
+  const repo = repository(t);
+  const ignore = 'runtime/wasm/.dockerignore';
+  repo.write(ignore, fs.readFileSync(path.join(__dirname, '..', ignore)));
+  const keys = () => ['wasm-runner', 'wasm-data', 'wasm-tables'].map(component => resolve(repo, { component }).reuse_tag);
+  const initial = keys();
+  repo.write('runtime/wasm/README.md', 'new documentation');
+  repo.write('runtime/wasm/tables/README.md', 'table documentation');
+  assert.deepEqual(keys(), initial);
+  let previous = initial;
+  for (const file of ['Cargo.lock', 'runner/src/main.rs', 'intl/locales.txt', 'Dockerfile.tables',
+    '.dockerignore', 'README.md']) {
+    repo.write('runtime/wasm/' + file, 'changed input');
+    const next = keys();
+    next.forEach((key, i) => assert.notEqual(key, previous[i], file));
+    previous = next;
+  }
+  repo.write(ignore, fs.readFileSync(path.join(__dirname, '..', ignore)));
+  repo.write('runtime/wasm/Dockerfile.runner.dockerignore', 'target/');
+  const overridden = keys();
+  repo.write('runtime/wasm/tables/README.md', 'included by the override');
+  assert.notDeepEqual(keys(), overridden);
+});
+
 test('worker and capture inputs are independent', t => {
   const repo = repository(t);
   const worker = resolve(repo).reuse_tag;
@@ -109,13 +134,161 @@ test('worker and capture inputs are independent', t => {
     assert.notEqual(next, capture);
     capture = next;
   }
-  // The worker now ships the platform CLI source. Capture still excludes it.
+  // Platform-only services are outside both contexts.
   repo.write('src/services/visible-changes.js', 'new declaration schema\n');
+  assert.equal(resolve(repo, { component: 'capture' }).reuse_tag, capture);
+  assert.equal(resolve(repo).reuse_tag, worker);
+  repo.write('src/cli/app.js', 'new app command\n');
   assert.equal(resolve(repo, { component: 'capture' }).reuse_tag, capture);
   assert.notEqual(resolve(repo).reuse_tag, worker);
   const previous = resolve(repo).reuse_tag;
   repo.write('runtime/wasm/tables/src/http.rs', 'new table behavior');
   assert.notEqual(resolve(repo).reuse_tag, previous);
+});
+
+test('worker reuse tracks the local app runtime and excludes platform code', t => {
+  const repo = repository(t);
+  let key = resolve(repo).reuse_tag;
+  for (const file of ['src/routes/apps.js', 'src/services/db-manager.js', 'src/services/template.js',
+    'src/workflow/legacy.ts', 'src/framework2-platform/react-release.js', 'src/db/migrations/example.sql']) {
+    repo.write(file, 'platform change');
+    assert.equal(resolve(repo).reuse_tag, key, file);
+  }
+  for (const file of ['src/framework2/dev-host/index.ts', 'src/framework2/schema/apply.js',
+    'src/framework2/starter/files/package-lock.json', 'src/shared/starter-page.js',
+    'src/framework2/react-release-worker.js', 'src/framework2/react-conventions.md',
+    'src/shared/new/nested.js', 'src/framework2/new-helper.js', 'src/prompts/app-conventions.md',
+    'public/usernode-bridge/v1/bridge.js']) {
+    repo.write(file, 'worker change');
+    const next = resolve(repo).reuse_tag;
+    assert.notEqual(next, key, file);
+    key = next;
+  }
+});
+
+function workerPackage(t) {
+  const root = path.resolve(__dirname, '..');
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'worker-cli-'));
+  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  // Copy rather than link source so relative imports cannot escape into the
+  // full checkout. The Dockerfile runs the live database and preview tests.
+  const rules = fs.readFileSync(path.join(root, 'worker/Dockerfile.dockerignore'), 'utf8');
+  for (const line of rules.split(/\r?\n/)) {
+    if (!/^!(src|public|tools|\.agents|package\.json)(\/|$)/.test(line)) continue;
+    const file = line.slice(1);
+    if (file.startsWith('src/')) {
+      assert.ok(fs.statSync(path.join(root, file)).isDirectory(), 'Package a source directory, not ' + file);
+    }
+    fs.cpSync(path.join(root, file), path.join(cwd, file), { recursive: true });
+  }
+  fs.symlinkSync(path.join(root, 'node_modules'), path.join(cwd, 'node_modules'), 'junction');
+  return cwd;
+}
+
+// Parse imports even in lazy branches and entry points the CLI never loads.
+// Resolve relative paths inside the isolated copy, never against the checkout.
+function checkWorkerImports(cwd, files) {
+  const ts = require('typescript');
+  const { createRequire } = require('node:module');
+  const src = path.join(cwd, 'src');
+  for (const file of files || fs.readdirSync(src, { recursive: true })) {
+    // Starter files are project input compiled by Vite, not worker modules.
+    if (file.startsWith(path.join('framework2', 'starter', 'files') + path.sep)
+        || !/\.[cm]?[jt]sx?$/.test(file)) continue;
+    const full = path.join(src, file);
+    const local = createRequire(full);
+    const tree = ts.createSourceFile(full, fs.readFileSync(full, 'utf8'), ts.ScriptTarget.Latest);
+    // The dev host uses both createRequire(url)(name) and a named loader.
+    // Collect declarations first so a lazy function above one is checked too.
+    const factories = new Set(['createRequire']);
+    const loaders = new Set(['require']);
+    function collect(node) {
+      if ((ts.isImportSpecifier(node) || ts.isBindingElement(node)) && node.propertyName?.text === 'createRequire') {
+        factories.add(node.name.text);
+      }
+      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer
+          && isFactoryCall(node.initializer)) loaders.add(node.name.text);
+      ts.forEachChild(node, collect);
+    }
+    function isFactoryCall(node) {
+      return ts.isCallExpression(node) && (factories.has(node.expression.getText(tree))
+        || (ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'createRequire'));
+    }
+    collect(tree);
+    function visit(node) {
+      let spec;
+      if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) spec = node.moduleSpecifier;
+      if (ts.isCallExpression(node)) {
+        const callee = node.expression;
+        const loader = ts.isPropertyAccessExpression(callee) && callee.name.text === 'resolve'
+          ? callee.expression : callee;
+        if (callee.kind === ts.SyntaxKind.ImportKeyword || loaders.has(loader.getText(tree))
+            || isFactoryCall(loader)) spec = node.arguments[0];
+      }
+      if (spec && ts.isStringLiteralLike(spec) && spec.text.startsWith('.')) {
+        assert.doesNotThrow(() => local.resolve(spec.text),
+          file + ' imports ' + spec.text + ' outside the worker package or missing from it');
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(tree);
+  }
+}
+
+test('worker source cannot import platform services, even from an unused module', t => {
+  const cwd = workerPackage(t);
+  checkWorkerImports(cwd);
+  const helper = 'shared/new-helper.ts';
+  for (const code of [
+    "export function lazy() { return require('../services/db-manager'); }",
+    "import { value } from '../framework2-platform/release.js';",
+    "export * from '../services/logger.js';",
+    "const path = require.resolve('../services/logger.js');",
+    "createRequire(import.meta.url)('../services/logger');",
+    "const read = createRequire(import.meta.url); read('../services/logger');",
+    "import { createRequire as make } from 'node:module'; const read = make(import.meta.url); read.resolve('../services/logger');",
+    "const { createRequire: make } = require('node:module'); make(__filename)('../services/logger');",
+    "const load = () => import('../services/logger.js');",
+  ]) {
+    fs.writeFileSync(path.join(cwd, 'src', helper), code);
+    assert.throws(() => checkWorkerImports(cwd, [helper]), /new-helper.ts imports/);
+  }
+});
+
+test('the standalone React starter matches an empty platform project', () => {
+  const { starterFiles } = require('../src/framework2/starter');
+  const { getTemplateFiles } = require('../src/services/template');
+  assert.deepEqual(starterFiles(), starterFiles(getTemplateFiles('App', 'app', 'postgres://unused/unused')));
+});
+
+test('the packaged worker supports the app CLI and React release checkout', t => {
+  const cwd = workerPackage(t);
+  const run = (...args) => execFileSync(process.execPath, args, { cwd, encoding: 'utf8' });
+  assert.match(run('tools/social-vibecoding', 'app', 'conventions', '--list'), /shared-tables/);
+  run('-e', `
+    const assert = require('node:assert/strict');
+    const files = require('./src/framework2/starter').starterFiles();
+    require('node:fs').writeFileSync('dapp.json', files.find(f => f.path === 'dapp.json').content);
+    assert.deepEqual(require('./src/framework2/dev-host/project.ts').readProject('.').problems, []);
+    require('./src/framework2/dev-host/index.ts');
+    require('./src/framework2/dev-host/run-tests.ts');
+    require('./src/framework2/react-toolchain');
+    require('./src/framework2/project');
+    require('./src/shared/app-host-config');
+  `);
+  assert.match(run('tools/social-vibecoding', 'app', 'conventions', '--list'), /typed-data-and-live-reads/);
+
+  // The platform launches this script directly, outside the app CLI import
+  // graph. Exercise its checkout against a local repository without credentials.
+  const repo = repository(t);
+  repo.write('dapp.json', fs.readFileSync(path.join(cwd, 'dapp.json')));
+  const sha = repo.git('-c', 'user.name=Test', '-c', 'user.email=test@example.org',
+    '-c', 'commit.gpgSign=false', 'commit-tree', repo.revision(), '-m', 'Project');
+  const checkout = fs.mkdtempSync(path.join(cwd, 'checkout-'));
+  execFileSync(process.execPath, ['src/framework2/react-release-worker.js', 'checkout', checkout], {
+    cwd, env: { ...process.env, REPO_URL: repo.cwd, GIT_REF: sha, PROJECT_SOURCE_TOKEN: '' },
+  });
+  assert.deepEqual(fs.readFileSync(path.join(checkout, 'dapp.json')), fs.readFileSync(path.join(cwd, 'dapp.json')));
 });
 
 test('the resolved Claude Code version invalidates only the worker image', t => {
