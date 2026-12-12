@@ -1,15 +1,15 @@
 'use strict';
 
 // THE COLUMN DRAWS A THREAD ITSELF (12 Dec 2026; stage 4a of one thread
-// host, the default since stage 4b).
+// host, the default since stage 4b, the only way since stage 5).
 //
 // The column beside All workshop threads' list framed a second copy of the
 // platform for every page (`/?panel=1#<route>`). Now a request's, a change's
 // or a decision's page is drawn in the column itself, in the shared thread
 // host (frontend/src/features/side-panel/native-thread.ts,
-// column-thread.tsx). `?thread-host=framed` on the top window's address
-// frames them as before, to compare the two; a conversation is always
-// framed, and the first test here pins both.
+// column-thread.tsx). No switch frames one, a framed conversation hands a
+// link to one up to the column, and one that will not read opens at its own
+// address; a conversation is still framed.
 //
 // tests/side-panel-native-browser.test.js compares the two in Chromium.
 //
@@ -38,6 +38,7 @@ function topWindow(search = '?demo=1') {
     },
     matchMedia: (q) => ({ matches: /min-width/.test(q) }),
     setTimeout: (fn) => { timers.push(fn); return timers.length; },
+    __timers: timers,
     App: {
       user: { id: 1 }, chromeless: false, currentApp: null, currentTab: 'ai',
       _isScreenVisible: (id) => id === 'ai-screen',
@@ -60,21 +61,21 @@ const CHANGE_BY_NUMBER = 'app/notes-ab12/dev/changes/12';
 const DECISION = 'app/notes-ab12/dev/governance/9';
 const CONVERSATION = 'messages/4242';
 
-test('with `?thread-host=framed`, the column frames every page as it did before stage 4b', () => {
+test('no switch frames an item any more (stage 5): `?thread-host=framed` changes nothing', () => {
   topWindow('?demo=1&thread-host=framed');
+  assert.equal(api.native.nativeThreadsOn, undefined, 'the switch is gone');
+  assert.equal(api.native.FRAMED_VALUE, undefined);
   for (const route of [REQUEST, CHANGE, CHANGE_BY_NUMBER, DECISION]) {
-    assert.equal(api.native.nativeThreadOf(route), null, route);
+    assert.ok(api.native.nativeThreadOf(route), route);
   }
   assert.equal(api.take(REQUEST), true);
   const s = api.sidePanelStore.get();
-  assert.equal(s.native, null);
-  assert.equal(s.frameSrc, '/?demo=1&thread-host=framed&panel=1#app/notes-ab12/dev/issues/7');
+  assert.ok(s.native, 'drawn in the column itself');
+  assert.equal(s.frameSrc, null);
   assert.equal(api.INITIAL.native, null, 'the prerender has no native thread');
   cleanup();
-  assert.equal(api.native.nativeThreadsOn('?thread-host=framed'), false, 'only `framed` turns it off');
-  assert.equal(api.native.nativeThreadsOn('?demo=1&thread-host=native'), true, 'the 4a flag is harmless');
-  assert.equal(api.native.nativeThreadsOn('?demo=1'), true, 'on by default');
-  assert.equal(api.native.nativeThreadsOn(''), true);
+  const controller = read('frontend/src/features/side-panel/controller.ts');
+  assert.doesNotMatch(controller, /frameInstead/, 'nothing frames a thread the column could not draw');
 });
 
 test('by default, a request, a change and a decision are drawn in the column itself; a conversation is still framed', () => {
@@ -129,15 +130,38 @@ test('by default, a request, a change and a decision are drawn in the column its
   cleanup();
 });
 
-test('a thread the column cannot draw itself is framed instead', () => {
-  topWindow('?demo=1');
+test('a thread the column cannot draw itself opens at its own address instead (stage 5)', () => {
+  const win = topWindow('?demo=1');
+  const pushed = [];
+  win.history.pushState = (st, t, url) => pushed.push(String(url));
+  win.App._routeFromHash = () => {};
   api.take(CHANGE_BY_NUMBER);
   assert.ok(api.sidePanelStore.get().native);
-  api.frameInstead();
+  // What ./column-thread.tsx does when the project or the change will not read.
+  api.openInWorkshop();
   const s = api.sidePanelStore.get();
+  assert.equal(s.native, null, 'the column lets it go');
+  assert.equal(s.frameSrc, null, 'nothing is framed');
+  assert.equal(s.open, false);
+  assert.deepEqual(pushed, ['/#app/notes-ab12/dev/changes/12'], 'its own address: its project\'s Workshop, which says what went wrong');
+  cleanup();
+});
+
+test('a framed conversation hands a link to an item up, and the column draws it with the conversation behind it (stage 5)', () => {
+  const win = topWindow('?demo=1');
+  assert.equal(api.take(CONVERSATION), true);
+  assert.equal(api.sidePanelStore.get().frameSrc, '/?demo=1&panel=1#messages/4242');
+  api.embeddedApi.open(REQUEST);
+  for (const fn of win.__timers.splice(0)) fn();
+  let s = api.sidePanelStore.get();
+  assert.deepEqual({ ...s.native }, { slug: 'notes-ab12', kind: 'issue', id: 7, pr: null });
+  assert.equal(s.frameSrc, null);
+  assert.equal(s.canBack, true, 'the conversation is behind it');
+  api.back();
+  s = api.sidePanelStore.get();
+  assert.equal(s.route, CONVERSATION);
   assert.equal(s.native, null);
-  assert.equal(s.frameSrc, '/?demo=1&panel=1#app/notes-ab12/dev/changes/12');
-  assert.equal(s.loading, true);
+  assert.equal(s.frameSrc, '/?demo=1&panel=1#messages/4242', 'back to the conversation, framed again');
   cleanup();
 });
 
@@ -149,7 +173,7 @@ test('the column draws the thread in the shared host, with its own project, keye
     'another project\'s #7 is a fresh host');
   assert.match(column, /readOnly: app\.can_collaborate === false/, 'read-only as AppView.readOnly decides it');
   assert.match(column, /const answer = await prefetchChangePage\(thread\.slug, thread\.pr\);/, 'a change by its number: the page\'s own read');
-  assert.match(column, /if \(!project \|\| !item\) \{\s*frameInstead\(\);/);
+  assert.match(column, /if \(!project \|\| !item\) \{\s*openInWorkshop\(\);/);
   // AppView answers the host's project from the moment it opens.
   const view = read('public/js/app-view.js');
   assert.match(view, /const own = \(AppView\._devTopic \|\| AppView\._hostProject\) \? AppView\._topicProject : null;/);
@@ -157,18 +181,18 @@ test('the column draws the thread in the shared host, with its own project, keye
   assert.match(css, /\.side-panel-body > \.side-panel-thread \{\s*position: absolute;\s*inset: 0;\s*\}/);
 });
 
-// STAGE 4B: THE PAGE THE COLUMN DRAWS ITSELF WEARS THE FRAMED PAGE'S LOOK.
-// The framed page is styled by rules on its document's root
-// (`html.in-side-panel.side-panel-beside-ai`, or `.in-side-panel body`
-// beside the Workshop's panel); the page drawn in the column is in the top
-// document, under `.side-panel-thread`. Every rule that styles the framed
-// page's parts names the native host too, in the same `:is()`, so the two
-// cascade alike (tests/side-panel-native-browser.test.js compares them style
-// for style in Chromium). Rules for the framed document itself (its body's
-// fill, the platform chrome it hides, its bars of 0) have no counterpart:
-// the top document has its own.
-test('every rule that styles the framed page beside the list names the page the column draws itself', () => {
-  const css = read('public/css/app.css').replace(/\/\*[\s\S]*?\*\//g, '');
+// STAGE 5: NO RULE STYLES A FRAMED REQUEST, CHANGE OR DECISION ANY MORE.
+// Stage 4b named the page the column draws (`.side-panel-thread`) in every
+// rule that styled the framed page (`html.in-side-panel.side-panel-beside-ai`,
+// `.in-side-panel body`), inside the same `:is()`. No item is framed now, so
+// those alternatives are gone, each rule written for the native page at the
+// specificity the :is() gave it, so its cascade did not move (compared style
+// for style in Chromium before and after). What the framed document keeps is
+// its own: its body's fill, the chrome it hides, its bars of 0, and the one
+// sheet a framed conversation lies on (`.dc-lift`).
+test('no rule styles a framed item page; the native host carries those rules at their old specificity', () => {
+  const raw = read('public/css/app.css');
+  const css = raw.replace(/\/\*[\s\S]*?\*\//g, '');
   const preludes = [];
   const re = /([^{}]+)\{/g;
   let m;
@@ -177,24 +201,21 @@ test('every rule that styles the framed page beside the list names the page the 
     if (!prelude || prelude.startsWith('@')) continue;
     preludes.push(prelude.replace(/\s+/g, ' '));
   }
-  const framed = (sel) => {
-    const bare = sel.replace(/:not\([^()]*(?:\([^()]*\)[^()]*)*\)/g, '');
-    return /side-panel-beside-ai|\.in-side-panel body/.test(bare);
-  };
-  // The framed document's own: its body (fill, wallpaper, bars of 0) and the chrome it hides.
-  const documentOnly = (sel) => sel.split(',').every((one) => {
-    const s = one.trim();
-    return /^html(:root)?\.in-side-panel(\.side-panel-beside-ai)?(:has\([^)]*\)+)? body(::before|:has\([^)]*\)+)?$/.test(s)
-      || /^html(:root)?\.in-side-panel\.side-panel-beside-ai(:has\([^)]*\)+)?$/.test(s)
-      || /^html\.in-side-panel :is\(#platform-header/.test(s);
-  });
-  const missing = preludes.filter((p) => framed(p) && !documentOnly(p) && !/\.side-panel-thread|\.dev-ws-side-body/.test(p));
-  assert.deepEqual(missing, [], 'a rule for the framed page that the native page does not share');
+  const bare = (sel) => sel.replace(/:not\([^()]*(?:\([^()]*\)[^()]*)*\)/g, '');
+  const framed = preludes.filter((p) => /side-panel-beside-ai|\.in-side-panel body/.test(bare(p)));
+  const itemParts = /\.dev-request|#dev-topic-thread|\.dev-thread-card|\.dev-thread-kicker|\.dev-topic-back|\.gc-tab-body/;
+  assert.deepEqual(framed.filter((p) => itemParts.test(p)), [], 'a framed-document rule for an item page\'s parts');
+  // What is left for the framed document is a conversation's: one sheet, its ground, its chrome.
+  for (const p of framed) {
+    assert.match(p, /\.dc-lift$|body(::before)?$|^html\.in-side-panel body$/, `kept for a framed conversation: ${p}`);
+  }
   const named = preludes.filter((p) => /\.side-panel-thread/.test(p));
-  assert.ok(named.length >= 20, `the native host is named across the framed page's rules (${named.length})`);
-  // Same specificity: added inside the framed page's own :is(), never as a second id.
-  assert.ok(named.filter((p) => /#platform-side-panel \.side-panel-thread/.test(p)).length <= 1,
-    'only the exits rule of stage 4a reaches it through the column\'s id');
-  // On a phone the column ends at the tab bar: the page in it has none to clear, as the framed document has none.
-  assert.match(read('public/css/app.css'), /\.side-panel \.side-panel-thread \{\s*--platform-tabs-h: 0px;\s*--platform-safe-bottom: var\(--foot-over-safe\);\s*\}/);
+  assert.ok(named.length >= 20, `the native host carries the page's rules (${named.length})`);
+  // The specificity each :is() gave: (0,3,1), (0,2,1), (0,1,1).
+  assert.match(raw, /html:root:not\(\.in-side-panel\) \.side-panel-thread \.dev-request:has\(\.dev-thread-card\) \.dev-request-bar \{\s*padding-inline-end: calc\(var\(--thread-gutter, 12px\) \+ var\(--side-panel-edge, 0px\)\);/);
+  assert.equal((raw.match(/:is\(html:root \.side-panel-thread, \.dev-ws-side\) /g) || []).length, 4);
+  assert.match(raw, /html:root :is\(\.dev-ws-side, body \.side-panel-thread\) \.dev-request:has\(\.dev-thread-card\),/);
+  assert.match(raw, /:is\(html:root body \.dev-ws-side-body\):not\(\.thread-page-any\)/, 'the panel\'s width rule, at (0,2,2)');
+  // On a phone the column ends at the tab bar: the page in it has none to clear.
+  assert.match(raw, /\.side-panel \.side-panel-thread \{\s*--platform-tabs-h: 0px;\s*--platform-safe-bottom: var\(--foot-over-safe\);\s*\}/);
 });

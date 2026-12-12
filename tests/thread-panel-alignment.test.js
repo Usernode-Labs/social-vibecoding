@@ -190,8 +190,8 @@ test('a thread in a panel takes the panel\'s width and stands the timeline besid
   const after = CSS.slice(CSS.indexOf('*/', at) + 2);
   const rule = after.slice(0, after.indexOf('}\n}') + 3);
   assert.match(rule, /^\s*@container thread-page \(min-width: 888px\) \{/, 'one threshold for the page and the panel');
-  assert.match(rule, /:is\(html\.in-side-panel body \.gc-tab-body, \.dev-ws-side-body\)/,
-    'All workshop threads\' column (the page in its frame) and the project Workshop\'s panel (and the column\'s own host, which wears its classes)');
+  assert.match(rule, /:is\(html:root body \.dev-ws-side-body\)/,
+    'the project Workshop\'s panel, and All workshop threads\' column, whose host wears its classes (no item is framed since stage 5)');
   assert.match(rule, /> #dev-topic-thread:not\(\.thread-page-any\) \.dev-request:has\(\.dev-request-rail:not\(:empty\)\) \{\s*max-width: none;\s*\}/,
     'the wide block\'s 1132px lifted, as the page of its own lifts it');
   // The wide block it lifts, and the panel's body among the places it lays out.
@@ -199,7 +199,7 @@ test('a thread in a panel takes the panel\'s width and stands the timeline besid
   assert.ok(wide.some((b) => /:is\(\.gc-tab-body, \.dev-ws-side-body\):not\(\.thread-page-any\) > #dev-topic-thread:not\(\.thread-page-any\) \.dev-request:has\(\.dev-request-rail:not\(:empty\)\) \{[^}]*max-width: 1132px;/.test(b.body)));
   assert.ok(wide.some((b) => /:is\(\.gc-tab-body, \.dev-ws-side-body\)[^{]*\.dev-request-rail-divider \{/.test(b.body)), 'and its divider');
   // The panel's own rule gives the page the panel's whole width, its own padding only.
-  assert.match(CSS, /:is\(html\.in-side-panel\.side-panel-beside-ai, \.side-panel-thread, \.dev-ws-side\) \.dev-request,[^{]*\{[^}]*max-width: none;[^}]*margin-inline: 0;/);
+  assert.match(CSS, /:is\(html:root \.side-panel-thread, \.dev-ws-side\) \.dev-request,[^{]*\{[^}]*max-width: none;[^}]*margin-inline: 0;/);
   // The thread host is the page's container: its width is the panel's.
   assert.match(CSS, /html:root :has\(> \.dev-request\[data-thread-page\]\) \{ container: thread-page \/ inline-size; \}/);
 });

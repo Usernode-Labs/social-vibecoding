@@ -11,7 +11,11 @@
  * change's session when the route named it by its pull request number (the
  * change page's own read, ../dev-board/topic/thread-items.tsx
  * prefetchChangePage, whose answer the page then draws from). Either read
- * failing, the column frames the page instead (./controller.ts frameInstead).
+ * failing (a project the viewer cannot see, a number no change has, no
+ * connection), the item opens at its own address instead, its project's
+ * Workshop, whose page already says each of those (./controller.ts
+ * openInWorkshop, the column's "Open in workshop"). Until stage 5 the column
+ * framed the page then.
  *
  * The host is keyed by the project and the item, so another project's #7 is
  * a fresh host, its thread opened again. Its classes are the Workshop
@@ -27,7 +31,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 
 import { prefetchChangePage } from '../dev-board/topic/thread-items';
 import { ThreadHost, type ThreadProject, type ThreadRef } from '../thread-host/thread-host';
-import { close, frameInstead } from './controller';
+import { close, openInWorkshop } from './controller';
 import type { NativeThread } from './native-thread';
 import { sidePanelStore } from './store.js';
 
@@ -70,7 +74,7 @@ export function ColumnThread({ thread }: { thread: NativeThread }): ReactNode {
     void Promise.all([projectRecord(thread.slug), threadItem(thread)]).then(([project, item]) => {
       if (!live) return;
       if (!project || !item) {
-        frameInstead();
+        openInWorkshop();
         return;
       }
       setReady({ item, project });

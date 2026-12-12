@@ -4721,17 +4721,6 @@ const App = {
     return true;
   },
 
-  // Is this document the side panel's own, the page the column beside All
-  // workshop threads' list frames? Its address carries `panel=1`
-  // (features/side-panel/routes.ts frameUrl), and a framed one is marked
-  // before anything paints (App.embeddedPanel). It still draws an item's
-  // page at the item's own address; every other document opens that address
-  // on the project's Workshop, the item beside its list (below).
-  _isColumnDocument() {
-    if (App.embeddedPanel) return true;
-    try { return new URLSearchParams(location.search).get('panel') === '1'; } catch (_) { return false; }
-  },
-
   // AN ITEM'S PAGE IS ITS PROJECT'S WORKSHOP, WITH IT OPEN (11 Dec 2026). A
   // request's, a change's or a decision's own page, the one with no list
   // beside it, is retired. Its address (`dev/issues/<n>`, `dev/changes/<N>`,
@@ -4755,10 +4744,12 @@ const App = {
   // a chip, a notification, AppView.openTopic. Anything that asks the dev
   // tab for the topic sub-view goes to the item's own address instead, a
   // step Back undoes (or in place of the entry, `replaceRoute`), and the
-  // router opens it on the project's Workshop (_leaveTopicForWorkshop). The
-  // side panel's own document keeps the sub-view. Returns whether it went.
+  // router opens it on the project's Workshop (_leaveTopicForWorkshop), in
+  // every document: since stage 5 of one thread host the side panel's own
+  // no longer draws an item (it hands one up to its column, which draws it
+  // itself). Returns whether it went.
   _openTopicInProject(slug, tab, ref, subTab, options) {
-    if (!slug || App._isColumnDocument()) return false;
+    if (!slug) return false;
     const norm = App._normalizeTab(tab, ref, subTab);
     if (norm.tab !== 'dev' || norm.subTab !== 'topic' || !norm.ref) return false;
     const url = App._appUrl(slug, 'dev', norm.ref, 'topic');
@@ -6113,7 +6104,7 @@ const App = {
         }
         // An item's address is its project's Workshop with it open beside
         // the list (_leaveTopicForWorkshop): never a page of its own here.
-        if (tab === 'dev' && subTab === 'topic' && ref && !App._isColumnDocument()
+        if (tab === 'dev' && subTab === 'topic' && ref
             && App._leaveTopicForWorkshop(slug, ref)) {
           subTab = 'forum'; ref = null; boardView = 'workshop';
         }
@@ -10338,8 +10329,10 @@ App._bootAppIsRunning = function _bootAppIsRunning(frag, pathname) {
  * project's (_routeFromHash), and in any case after BOOT_ITEM_OVER_MS.
  */
 App.BOOT_ITEM_OVER_MS = 10000;
-App._bootItemOverAt = function _bootItemOverAt(frag, pathname, search) {
-  if (/(?:^|[?&])panel=1(?:&|$)/.test(String(search || ''))) return false;
+App._bootItemOverAt = function _bootItemOverAt(frag, pathname, search) { // eslint-disable-line no-unused-vars
+  // Every document, a `?panel=1` one included since stage 5 of one thread
+  // host: none draws an item's own page any more, so `search` decides
+  // nothing here now.
   let route = String(frag || '').split('?')[0];
   if (!/^app\//.test(route)) route = /^\/app\/[^/]/.test(String(pathname || '')) && !route ? String(pathname).replace(/^\/+/, '') : '';
   if (!/^app\/[a-z0-9][a-z0-9-]{0,254}\/dev\/(?:issues|changes|proposals|shared|governance)\/\d{1,10}(?:\/|$)/.test(route)) return false;
