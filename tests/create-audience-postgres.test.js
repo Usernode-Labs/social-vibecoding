@@ -259,16 +259,47 @@ test('creating a project for someone, against the full schema', { timeout: 18000
     const choose = (name, extra) => create({ name, audience: 'solo', framework: 2, ...extra });
     assert.equal((await choose('No grant')).status, 403);
     await pool.query('UPDATE users SET can_create_tables_projects = TRUE WHERE id = $1', [user.id]);
-    const ordinary = await create({ name: 'Ordinary', audience: 'solo' });
+    const brief = 'Track loans and returns';
+    const variant = async id => (await pool.query(
+      'SELECT creation_variant FROM homeroom_bot_first_versions WHERE app_id = $1', [id])).rows[0]?.creation_variant;
+    const ordinary = await create({ name: 'Ordinary', audience: 'solo', brief });
+    assert.equal(await variant(ordinary.data.app.id), null);
     assert.equal((await made(ordinary.data.app.id)).framework, 1);
     assert.equal((await choose('Ready made', { template: 'grocery-list' })).status, 400);
-    const selected = await choose('Selected');
+    const selected = await choose('Selected', { brief });
     assert.equal(selected.status, 201, JSON.stringify(selected.data));
+    const { VARIANT, resolve } = require('../src/framework2-creation/eligibility');
+    const project = await made(selected.data.app.id);
+    assert.equal(await variant(project.id), VARIANT, 'the pilot grant and selection are sufficient');
     await pool.query('UPDATE users SET can_create_tables_projects = FALSE WHERE id = $1', [user.id]);
     assert.equal((await choose('Revoked grant')).status, 403);
+    assert.equal((await resolve(pool, project)).variant, VARIANT, 'revocation preserves in-flight assignment');
+    const dm = require('../src/services/homeroom-bot-dm');
+    const args = { app: project, user: viewer, brief };
+    // An older project can already have an unassigned first version.
+    await pool.query('UPDATE homeroom_bot_first_versions SET creation_variant = NULL WHERE app_id = $1', [project.id]);
+    assert.equal(await dm.recordFirstVersion(pool, pool, config, args), false);
+    await dm.startFirstVersion(pool, config, args);
+    assert.equal(await variant(project.id), null, 'neither creation path backfills an older project');
+    assert.equal(await resolve(pool, project), null);
     assert.equal((await made(selected.data.app.id)).framework, 2);
     const refused = await pool.query("SELECT 1 FROM apps WHERE name IN ('No grant', 'Ready made', 'Revoked grant')");
     assert.equal(refused.rowCount, 0);
+  });
+
+  await t.test('a pilot project still gets the access plan when the transaction could not record its brief', async (t) => {
+    const { rows: [user] } = await pool.query(
+      `INSERT INTO users (username, password, has_platform_access, can_create_tables_projects, app_quota)
+       VALUES ('pilotfallback', 'x', TRUE, TRUE, 2) RETURNING id, username`);
+    viewer = { ...user, hasPlatformAccess: true, isAdmin: false, canAdminWrite: false };
+    const dm = require('../src/services/homeroom-bot-dm');
+    const record = t.mock.method(dm, 'recordFirstVersion', async () => { throw new Error('simulate savepoint failure'); });
+    const reply = await create({ name: 'Fallback shelf', audience: 'solo', framework: 2, brief: 'Track book loans' });
+    assert.equal(reply.status, 201, JSON.stringify(reply.data));
+    assert.equal(record.mock.callCount(), 1);
+    const project = await made(reply.data.app.id);
+    const { resolve, VARIANT } = require('../src/framework2-creation/eligibility');
+    assert.equal((await resolve(pool, project)).variant, VARIANT);
   });
 
   await t.test('an older client\'s body still works, and a bad choice is a 400 before anything exists', async () => {

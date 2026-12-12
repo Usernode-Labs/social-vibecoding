@@ -7430,7 +7430,7 @@ async function recordFirstVersion(db, pool, config, { app, user, brief, design =
   // while it holds one (a full pool would wait on itself).
   const settings = await settingsModule().readSettings(db);
   const botBuilds = await botWorksFor(db, settings, user);
-  const variant = botBuilds ? creation.assignment(app, user.id) : null;
+  const variant = botBuilds ? creation.assignment(app) : null;
   const { rows } = await db.query(
     `INSERT INTO homeroom_bot_first_versions (app_id, user_id, brief, bot_builds, creation_variant)
      VALUES ($1, $2, $3, $4, $5)
@@ -7732,7 +7732,7 @@ async function startFirstVersion(pool, config, { app, user, brief, earlyPlan = f
     `INSERT INTO homeroom_bot_first_versions (app_id, user_id, brief, bot_builds, creation_variant)
      VALUES ($1, $2, $3, $4, $5)
      ON CONFLICT (app_id) DO NOTHING`,
-    [app.id, user.id, text, !!bot, bot ? creation.assignment(app, user.id) : null],
+    [app.id, user.id, text, !!bot, bot ? creation.assignment(app) : null],
   );
   if (bot && earlyPlan) await require('./first-version-plan').startEarlyPlan(pool, { app, user, brief: text, config, bot });
   if (!bot) {

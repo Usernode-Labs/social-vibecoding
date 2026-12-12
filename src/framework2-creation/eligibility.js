@@ -6,11 +6,11 @@ function reactTables(app) {
   return Number(app?.framework) === 2 && app.tables_starter === 'react-vite';
 }
 
-// Only the creation transaction reads this allowlist. The existing admin pilot
-// gate and the creator's explicit selection have already been checked there.
-function assignment(app, userId, ids = process.env.HOMEROOM_V2_ACCESS_USER_IDS || '') {
-  return reactTables(app) && Number(userId) > 0 && ids.split(',').some(id => id.trim() === String(userId))
-    ? VARIANT : null;
+// The create route checks the Admin grant under lock before inserting this
+// project. Persist its selection once, including on the post-commit fallback.
+// Retries resolve the stored variant without consulting the current grant.
+function assignment(app) {
+  return reactTables(app) ? VARIANT : null;
 }
 
 async function resolve(pool, app, issueNumber = null) {
