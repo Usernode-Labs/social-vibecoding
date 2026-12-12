@@ -404,7 +404,14 @@
         chrome sits INSIDE its scroller passes the kit's additive
         `pullProperty` and a `topEl` function, so that chrome holds still and
         only the content under it slides: the project page's tab band
-        (app-view.js; pull-to-refresh under the tabs, evan, 2026-10-01). */
+        (app-view.js; pull-to-refresh under the tabs, evan, 2026-10-01).
+
+        A PAGE THAT HOLDS STILL IS NEVER PULLED (12 Dec 2026, the owner's
+        iPhone Duo): a project page showing its List on a phone keeps its
+        head and tray where they are and scrolls only its rows, so the pull
+        that slid all of them reads as never at its top there
+        (lib/browser-scroll.ts `holdsStill`). The kit then binds no blocking
+        listener and claims no drag, and the rows have their own. */
     pullToRefresh(scrollEl, onRefresh, opts) {
       const un = kit();
       if (!un || typeof un.attachPullToRefresh !== 'function' || !scrollEl) {
@@ -422,7 +429,9 @@
       }
       const handle = un.attachPullToRefresh(scrollEl, onRefresh, {
         ...opts,
-        getScrollTop: () => PlatformUI.scrollElement(scrollEl).scrollTop + nestedOffset(from, scrollEl),
+        getScrollTop: () => (window.UsernodeBrowserScroll?.holdsStill?.(scrollEl)
+          ? Infinity
+          : PlatformUI.scrollElement(scrollEl).scrollTop + nestedOffset(from, scrollEl)),
       }) || { detach() {} };
       return {
         ...handle,

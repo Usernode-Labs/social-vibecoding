@@ -67,6 +67,27 @@ test('pull-to-refresh reads the active page offset after its scroller changes', 
   assert.equal(options.getScrollTop(), 0, 'refresh arms only once the page reaches the top');
 });
 
+// 12 Dec 2026 (the owner's iPhone Duo): a project's List on a phone holds its
+// head and tray still and scrolls only its rows, and the pull slid all of
+// them. A page that holds still (lib/browser-scroll.ts holdsStill) reads as
+// never at its top, so the kit never pulls it; any other page as before.
+test('pull-to-refresh leaves a page that holds still alone', () => {
+  let options;
+  const { kit } = stubKit();
+  kit.attachPullToRefresh = (el, refresh, opts) => { options = opts; return { detach() {} }; };
+  const { PlatformUI, sandbox } = makeSandbox({ kit });
+  const feed = { scrollTop: 0 };
+  const rows = { scrollTop: 0 };
+  let still = true;
+  sandbox.UsernodeBrowserScroll = { scrollElement: () => rows, holdsStill: (el) => el === feed && still };
+  PlatformUI.pullToRefresh(feed, async () => {});
+  assert.equal(options.getScrollTop(), Infinity, 'its rows at their top, or with nothing to scroll, still no pull');
+  still = false;
+  assert.equal(options.getScrollTop(), 0, 'a page that does not hold still is pulled at its top');
+  delete sandbox.UsernodeBrowserScroll.holdsStill;
+  assert.equal(options.getScrollTop(), 0, 'an older bridge without the answer: as before');
+});
+
 // pull-to-refresh under the tabs (evan, 2026-10-01): a project page opts into
 // the kit's `pullProperty` and a `topEl` function so its tabs hold still while
 // the page under them moves. The seam hands both to the kit untouched, beside

@@ -263,6 +263,20 @@ export function createBrowserScroll(doc: Document, win: Window) {
       // to, or the lit tab's way to the top, moves them.
       return rowsScroller(el, win) || el;
     },
+    /**
+     * NOTHING PULLS A PAGE THAT HOLDS STILL (12 Dec 2026, the owner's iPhone
+     * Duo). A page whose rows scroll inside it, the List on a phone, holds
+     * its head, its column and its tray where they are, so a drag there
+     * scrolls the rows or does nothing (app.css THE TRAY). The kit's
+     * pull-to-refresh on a project's page slid everything under the band
+     * instead, head, rows and tray, whenever the rows were at their top or
+     * had nothing to scroll: that was the whole column moving. PlatformUI's
+     * pull asks this and leaves such a page alone, as nothing pulls a chat
+     * or All workshop threads.
+     */
+    holdsStill(el: Element | null): boolean {
+      return !!rowsScroller(el, win);
+    },
     onScroll(event: Event) {
       const page = () => pageScroller(doc, preferred(), onPhone);
       if (event.target === doc && !active) settle();

@@ -140,8 +140,12 @@ test('a phone does not page a project\'s Workshop List; its rows are the page\'s
   assert.equal(html.dataset.browserScroller, undefined, 'a phone does not');
   // Its scroller is the rows' box while that scrolls, and the page when not.
   assert.equal(controller.scrollElement(feed), rows);
+  // 12 Dec 2026: and while its rows scroll inside it, it holds still, so nothing pulls it (platform-ui.js pullToRefresh).
+  assert.equal(controller.holdsStill(feed), true);
   rows.overflowY = 'visible';
   assert.equal(controller.scrollElement(feed), feed);
+  assert.equal(controller.holdsStill(feed), false, 'a page whose rows do not scroll inside it is pulled as before');
+  assert.equal(controller.holdsStill(null), false);
   shows = null;
   controller.sync();
   assert.equal(html.dataset.browserScroller, 'dev-forum-scroll', 'the Board is paged again');
