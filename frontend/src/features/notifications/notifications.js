@@ -380,8 +380,18 @@ const Notifications = {
         return false;
       }
     }
+    // An item's page (a request, a change, a decision) opens through its
+    // address, and the navigation then answers `false` although the page
+    // opened (App._openTopicInProject). Reading that as a failure left a
+    // phone's tapped push unacknowledged, so the app reopened the same
+    // page on every start and again seconds after it was left. A followed
+    // address is an opened notification; any other `false` is not.
+    const followed = () => (typeof App !== 'undefined'
+      && App._topicAddressesFollowed) || 0;
+    const followedBefore = followed();
     try {
-      return await Notifications._onItemClick(id) !== false;
+      const result = await Notifications._onItemClick(id);
+      return result !== false || followed() > followedBefore;
     } catch (err) {
       console.warn('[notifications] destination failed', err);
       return false;
