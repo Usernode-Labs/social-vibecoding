@@ -38,11 +38,8 @@ import { Wordmark } from '@/components/ui/wordmark';
 import { useMessages } from '../../lib/i18n/react';
 import { useIsomorphicLayoutEffect } from '../../lib/legacy-dom';
 import { useStoreState } from '../../lib/use-store-state';
-import { topicBack } from '../dev-board/topic/topic-page';
-import { useTopicBackName } from '../dev-board/topic/topic-back';
 import { openPlace } from '../dev-board/workshop/place-store';
 import { litPlace, placeName, placeTitleHandle, type PlaceKey } from '../dev-board/workshop/places';
-import { improveStore } from '../improve/improve-store.js';
 import { headerFrame, titleSlot, type HeaderFrame } from './drawer-math';
 import { communitiesDepth, drawerStore, reducedMotion, type DepthChannel } from './drawer-store';
 import { messagesBack, messagesDepth, messagesDrawerStore } from './messages-drawer';
@@ -151,20 +148,10 @@ export function DrawerBack(): ReactNode {
   const t = useMessages('core');
   const mode = useDrawerMode();
   const { shown } = useStoreState(drawerStore);
-  const { subTab } = useStoreState(improveStore) as { subTab: string | null };
-  const topicName = useTopicBackName();
   // One look: the drawer can be the Homeroom bot tab's, whose arrow names its own list.
   const { back } = useStoreState(messagesDrawerStore);
   if (mode === 'messages') return <BackDisc mode={mode} label={back || t('core:header.drawer.toMessages')} onBack={messagesBack} />;
   if (mode !== 'communities') return null;
-  // A request's or a change's page has ONE back, to the place its chip names
-  // (../dev-board/topic/topic-back.tsx; two arrows to two places was audit
-  // N05, 1 Nov 2026). ONE LOOK (25 Nov 2026): on a phone that back is the
-  // bar's white disc, as on every other page of the community, and the chip
-  // in the title card is put away (app.css, ONE LOOK · A PROJECT'S HUB AND
-  // ITS REQUESTS). The disc presses the chip, so where it goes, and whether
-  // it steps Back or follows the link, stay the chip's one answer.
-  if (subTab === 'topic') return topicName ? <BackDisc mode={mode} label={topicName} onBack={topicBack} /> : null;
   if (shown.place === 'status') {
     return <BackDisc mode={mode} label={t('core:header.drawer.toHome')} onBack={toHome} />;
   }

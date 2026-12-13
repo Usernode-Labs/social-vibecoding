@@ -3,8 +3,9 @@
 // 1 Dec 2026: a change can name a request this project no longer has (its
 // row was removed or never carried over). Its page drew that request's chip
 // as "#3138 Issue #3138", a link that only bounced to the Workshop. Now the
-// chip says "#N not found" as plain text, and the request's own address says
-// "This request no longer exists" instead of redirecting.
+// chip says "#N not found" as plain text. The request's own full page said
+// "This request no longer exists" too, until that page went in stage 6 of one
+// thread host (13 Dec 2026).
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -17,7 +18,8 @@ const head = read('frontend/src/features/dev-board/topic/topic-head.tsx');
 const changes = JSON.parse(read('frontend/locales/en/changes.json'));
 
 test('a linked request is asked about once, and only a 404 makes it gone', () => {
-  const probe = appView.slice(appView.indexOf('  _probeLinkedRequest(n) {'), appView.indexOf('  _renderRequestGone(host, number) {'));
+  const probe = appView.slice(appView.indexOf('  _probeLinkedRequest(n) {'), appView.indexOf('  _titleEditBlocksRepaint('));
+  assert.ok(probe.length > 0 && probe.length < 2000, 'the probe is found');
   assert.match(probe, /\/github-issues\/\$\{k\.num\}/);
   assert.match(probe, /res\.status === 404\) \{\s*AppView\._requestGone\.set\(k\.key, true\)/);
   assert.match(probe, /else \{\s*AppView\._requestGone\.delete\(k\.key\)/, 'any other failure is asked again later');
@@ -36,17 +38,13 @@ test('a missing chip is plain text, not a link', () => {
   assert.doesNotMatch(missing, /<a\b|href=|onClick/);
 });
 
-test('a request address with no request says so instead of bouncing', () => {
-  const miss = appView.slice(appView.indexOf('const onMiss = () => {'), appView.indexOf('const settle = () => {'));
-  assert.match(miss, /ref\.kind === 'issue' && live\(\) \? document\.getElementById\('dev-topic-thread'\)/);
-  assert.ok(miss.indexOf('_renderRequestGone(slot, ref.id)') < miss.lastIndexOf("App.switchTab('dev')"));
-  assert.ok(miss.indexOf('_abandonWorkshopResume') < miss.indexOf('_renderRequestGone'),
-    'the Workshop returning to the card you left still goes quietly back');
+test('the full page\'s "no longer exists" is gone with it (stage 6)', () => {
+  assert.doesNotMatch(appView, /_renderRequestGone/);
+  for (const id of ['requestGone.title', 'requestGone.note', 'requestGone.back']) assert.equal(changes[id], undefined, id);
 });
 
 test('the words are in the catalog, with descriptions', () => {
-  for (const id of ['request.notFound', 'requestGone.title', 'requestGone.note', 'requestGone.back']) {
+  for (const id of ['request.notFound']) {
     assert.ok(changes[id] && changes[id].text && changes[id].description, id);
   }
-  assert.equal(changes['requestGone.title'].text, 'This request no longer exists');
 });

@@ -108,15 +108,16 @@ test('Communities says it is not saved yet, never that you joined nothing, after
   assert.equal(message('communities:page.notSaved'), 'Not saved on this phone yet. Your communities will load when you’re back online.');
 });
 
-test('a change link with no answer stays put and opens once Homeroom answers', () => {
+test('a change number with no answer is told apart from no such change', () => {
   const view = read('public/js/app-view.js');
   assert.match(view, /CHANGE_UNREACHABLE: 'unreachable'/);
-  assert.match(view, /if \(id === AppView\.CHANGE_UNREACHABLE\) \{\s*AppView\._openChangeWhenOnline\(content, ref, pending\);\s*return;/,
-    'no answer is not "no such change": the Workshop fallback is not taken');
   assert.match(view, /if \(res\.status >= 500\) return saved\(\);/, 'a server error is no answer either');
   assert.match(view, /kept\?\.keep\?\.\(keptName, id\)/, 'the session a number names is saved, so it opens offline next time');
-  assert.match(view, /addEventListener\('usernode:offline-change', onChange\)/, 'it opens itself when the connection is back');
-  assert.match(message('changes:page.notSavedYet'), /isn’t saved on this phone yet/);
+  // The full page waited on the line ("isn't saved on this phone yet") and
+  // opened itself when Homeroom answered; it went in stage 6 of one thread
+  // host (13 Dec 2026), and its words with it.
+  assert.doesNotMatch(view, /_openChangeWhenOnline|_noAnswerNow/);
+  assert.throws(() => message('changes:page.notSavedYet'));
 });
 
 test('Messages draws no offline strip of its own, and says "not saved yet" in the ordinary colour', () => {
@@ -150,16 +151,6 @@ test('read-timeout tells the probe the network answered, never for the worker\'s
   assert.ok(noteAnswer.indexOf('return;') < noteAnswer.indexOf('Offline.answered()'), 'a saved copy returns before it is counted');
   assert.match(noteAnswer, /res\.status > 0 && res\.status < 500/, 'a server that is down is no answer');
   assert.match(read('frontend/src/lib/offline.ts'), /outcome === 'timeout' && !offline && !noNetwork\s*&& answeredAt > 0 && Date\.now\(\) - answeredAt < ANSWERED_RECENTLY_MS/);
-});
-
-test('offline, an item whose own read had no answer keeps its page instead of dropping to the Workshop', () => {
-  const view = read('public/js/app-view.js');
-  const miss = view.slice(view.indexOf('const onMiss = () => {'), view.indexOf('const settle = () => {'));
-  assert.ok(miss.indexOf('AppView._noAnswerNow()') > -1 && miss.indexOf('AppView._noAnswerNow()') < miss.indexOf("App.switchTab('dev')"),
-    'the offline branch comes before the Workshop fallback');
-  assert.match(miss, /AppView\._openChangeWhenOnline\(content, ref, AppView\._devTopic\);/);
-  assert.match(view, /_noAnswerNow\(\) \{[\s\S]*?Offline\.isOffline\(\)[\s\S]*?online === false/);
-  assert.match(message('changes:page.notSavedYetThread'), /isn’t saved on this phone yet/);
 });
 
 // The second follow-up (19 Nov 2026 retest): on the slow link the worker gave

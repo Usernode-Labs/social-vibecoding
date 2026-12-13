@@ -316,7 +316,7 @@ function loadImprove(initial) {
       '../../lib/plain-store.js': { createStore: () => store },
       '../../lib/i18n/runtime': englishPlatformI18n(),
     },
-    tail: 'window.__improveStore = { improveStore, boardHref, topicBackHref, topicBackLabel, topicWorkshopHref };',
+    tail: 'window.__improveStore = { improveStore, boardHref, topicBackHref };',
   });
   // The one surface still listing these sessions. Flip `sheet.open` in a
   // test that needs the reload gate open; it is the notifications sheet's
@@ -345,8 +345,6 @@ function loadImprove(initial) {
     Improve: sandbox.__improve, store, sandbox,
     boardHref: sandbox.__improveStore.boardHref,
     topicBackHref: sandbox.__improveStore.topicBackHref,
-    topicBackLabel: sandbox.__improveStore.topicBackLabel,
-    topicWorkshopHref: sandbox.__improveStore.topicWorkshopHref,
   };
 }
 
@@ -426,14 +424,13 @@ test('a card opened from a Messages conversation goes back to it (#3103)', () =>
   // route the Workshop does. Its back chip went to the Workshop — a screen the
   // reader had not been on — because the only origin a topic knew was its
   // board. The card now names the conversation before it navigates.
-  const { Improve, store, topicBackHref, topicBackLabel } = loadImprove({ slug: 'demo-app' });
+  const { Improve, store, topicBackHref } = loadImprove({ slug: 'demo-app' });
   const chip = () => topicBackHref(store.state);
   Improve.setTab('dev', 'forum');
   Improve.enterTopicFrom('#messages/42');
   Improve.setTab('dev', 'topic');
   assert.equal(store.state.topicOrigin, '#messages/42', 'the conversation is recorded');
   assert.equal(chip(), '#messages/42', 'and the chip goes back to it');
-  assert.equal(topicBackLabel(chip()), 'Messages', 'and says where it goes');
   Improve.setTab('dev', 'topic');
   assert.equal(chip(), '#messages/42',
     'kept when the topic route re-publishes (navigateToApp, once the record loads)');
@@ -442,7 +439,6 @@ test('a card opened from a Messages conversation goes back to it (#3103)', () =>
   Improve.setTab('dev', 'topic');
   assert.equal(chip(), '#app/demo-app/workshop',
     'so a topic opened from the Workshop still goes back to the Workshop');
-  assert.equal(topicBackLabel(chip()), 'Workshop');
 
   Improve.enterTopicFrom('#messages/app/demo-app');
   Improve.setTab('dev', 'forum');
@@ -456,81 +452,25 @@ test('a card opened from a Messages conversation goes back to it (#3103)', () =>
   assert.equal(Improve._nextTopicOrigin, null, 'only a hash is accepted');
 });
 
-test('a card opened from Messages also offers its Workshop (#3691)', () => {
-  // #3103 sent the card's one chip back to the conversation, and left the
-  // project the card belongs to with no way in from its page. The second
-  // chip is the board the first would have named from the Workshop.
-  const { Improve, store, topicBackHref, topicWorkshopHref } = loadImprove({ slug: 'demo-app' });
-  const workshop = () => topicWorkshopHref(store.state);
-  Improve.setTab('dev', 'forum');
-  Improve.enterTopicFrom('#messages/42');
-  Improve.setTab('dev', 'topic');
-  assert.equal(topicBackHref(store.state), '#messages/42', 'back is still the conversation');
-  assert.equal(workshop(), '#app/demo-app/workshop', 'and the Workshop is offered beside it');
-  store.set({ boardView: 'kanban' });
-  assert.equal(workshop(), '#app/demo-app/board', 'in the layout the board was last in');
-  store.set({ boardView: 'workshop' });
-
-  Improve.setTab('dev', 'forum');
-  Improve.setTab('dev', 'topic');
-  assert.equal(workshop(), null,
-    'opened from the Workshop, the one chip already goes there: no second one');
-  Improve.enterTopicFrom('#messages/app/demo-app');
-  Improve.setTab('dev', 'topic');
-  assert.equal(workshop(), '#app/demo-app/workshop', "from the app's own channel too");
-  Improve.setTab('dev', 'sessions');
-  assert.equal(workshop(), null, 'never off a topic');
-  Improve.setTab('app');
-  assert.equal(workshop(), null, 'nor on the running app');
-});
-
-test('a thread opened from the Homeroom bot tab\'s page goes back there, with its Workshop beside it (29 Oct 2026)', () => {
-  const { Improve, store, topicBackHref, topicBackLabel, topicWorkshopHref } = loadImprove({ slug: 'demo-app' });
+test('a thread opened from the Homeroom bot tab\'s page goes back there (29 Oct 2026)', () => {
+  const { Improve, store, topicBackHref } = loadImprove({ slug: 'demo-app' });
   Improve.setTab('dev', 'forum');
   Improve.enterTopicFrom('#homeroom-bot');
   Improve.setTab('dev', 'topic');
   assert.equal(topicBackHref(store.state), '#homeroom-bot', 'back is the bot\'s page');
   assert.equal(Improve.topicOrigin(), '#homeroom-bot', 'and the router can read it (App._isBotTopic)');
-  assert.equal(topicBackLabel('#homeroom-bot'), 'Homeroom bot');
-  assert.equal(topicWorkshopHref(store.state), '#app/demo-app/workshop', 'and the project is offered beside it');
   Improve.setTab('dev', 'forum');
   assert.equal(Improve.topicOrigin(), null, 'gone with the topic');
-  assert.equal(topicBackLabel('#homeroom-botanics'), 'Workshop', 'only the bot\'s own address');
 });
 
-test('the topic page draws both chips, Messages first, styled alike (#3691)', () => {
-  const { loadTsx } = require('./lib/render-tsx');
-  const { renderToStaticMarkup } = require(require.resolve('react-dom/server',
-    { paths: [path.join(__dirname, '..', 'frontend')] }));
-  const React = require(require.resolve('react', { paths: [path.join(__dirname, '..', 'frontend')] }));
-  let route;
-  const { TopicBack } = loadTsx('frontend/src/features/dev-board/topic/topic-back.tsx', {
-    stubs: { '../../../lib/use-store-state': { useStoreState: () => route } },
-  });
-  const draw = (state) => {
-    route = { slug: 'demo-app', tab: 'dev', subTab: 'topic', boardView: 'workshop', topicOrigin: null, ...state };
-    return renderToStaticMarkup(React.createElement(TopicBack));
-  };
-  const chip = (href, label) => `<a class="dev-topic-back un-touch-target" href="${href}" aria-label="Back to ${label}">`;
-
-  const fromMessages = draw({ topicOrigin: '#messages/42' });
-  assert.ok(fromMessages.startsWith(`<div class="dev-topic-backs">${chip('#messages/42', 'Messages')}`),
-    'the way back comes first, as the one chip did');
-  assert.ok(fromMessages.includes(`</a>${chip('#app/demo-app/workshop', 'Workshop')}`),
-    "and the Workshop follows it in the same pill, the chip a Workshop-opened card wears");
-  assert.equal(fromMessages.match(/class="dev-topic-back /g).length, 2);
-
-  // 29 Oct 2026: from the Homeroom bot tab's page, the same pair, named for it.
-  const fromBot = draw({ topicOrigin: '#homeroom-bot' });
-  assert.ok(fromBot.startsWith(`<div class="dev-topic-backs">${chip('#homeroom-bot', 'Homeroom bot')}`),
-    'the way back to the bot\'s page first');
-  assert.ok(fromBot.includes(`</a>${chip('#app/demo-app/workshop', 'Workshop')}`), 'then the project');
-
-  const fromWorkshop = draw({});
-  assert.ok(fromWorkshop.startsWith(chip('#app/demo-app/workshop', 'Workshop')),
-    'opened from the Workshop, the page is unchanged: one chip, first in .dev-topic');
-  assert.ok(!fromWorkshop.includes('dev-topic-backs'), 'with no row around it');
-  assert.equal(draw({ subTab: 'sessions' }), '', 'and off a topic, nothing');
+test('the topic page\'s chips are gone with the page (stage 6 of one thread host)', () => {
+  // "‹ Messages" and "‹ Workshop" (#3103, #3691) were the full page's; an
+  // item opens beside its list now, and its words went with them.
+  assert.ok(!fs.existsSync(path.join(__dirname, '..', 'frontend/src/features/dev-board/topic/topic-back.tsx')));
+  const store = read('frontend/src/features/improve/improve-store.js');
+  assert.doesNotMatch(store, /topicBackLabel|topicWorkshopHref/);
+  assert.throws(() => message('agent:topicBack.workshop'));
+  assert.doesNotMatch(read('public/css/app.css'), /dev-topic-backs/);
 });
 
 test('the shared card and the router wire the Messages origin (#3103)', () => {
@@ -610,14 +550,12 @@ test('a card records where it was pressed: a conversation, the bot tab, a Worksh
   assert.deepEqual(press({ hash: '', pathname: '/app/garden/workshop/thread/12' }, { event: { button: 0, defaultPrevented: true } }), [],
     'a click something else took (the side panel) records nothing');
 
-  // And the page reads it: one chip, named Workshop, to the thread.
-  const { Improve, store, topicBackHref, topicBackLabel, topicWorkshopHref } = loadImprove({ slug: 'garden' });
+  // And the route reads it: back is the thread.
+  const { Improve, store, topicBackHref } = loadImprove({ slug: 'garden' });
   Improve.setTab('dev', 'forum');
   Improve.enterTopicFrom('#app/garden/workshop/thread/12');
   Improve.setTab('dev', 'topic');
   assert.equal(topicBackHref(store.state), '#app/garden/workshop/thread/12', 'back is the thread');
-  assert.equal(topicBackLabel(topicBackHref(store.state)), 'Workshop', 'and says Workshop');
-  assert.equal(topicWorkshopHref(store.state), null, 'with no second chip: it already goes to the Workshop');
   assert.equal(Improve.topicOrigin(), '#app/garden/workshop/thread/12', 'which App._isBotTopic does not take for the bot\'s');
 });
 

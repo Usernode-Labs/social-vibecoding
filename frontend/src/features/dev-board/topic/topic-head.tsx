@@ -51,7 +51,6 @@ import { ActionButton, ChangeTag, DevCard } from '../card/dev-card';
 import { useInlineImageViewer } from '../../image-viewer/image-viewer';
 import { topicHeadStore, TopicPageContext } from './topic-store';
 import { askFix, useChecksExplanation } from './failed-checks';
-import { TopicBack } from './topic-back';
 import { RequestHead, RequestWords } from './request-head';
 import { ChangeThreadHead } from './change-head';
 import { GovernanceHead } from './governance-head';
@@ -769,7 +768,7 @@ export function TopicHead(): ReactNode {
       // `back`: this IS the topic page, whose one back control is the chip at the
       // top of the pane (#2916, ./topic-back.tsx). Every kind of topic comes
       // through here, a change page and an issue/governance thread head alike.
-      page = <ChangeDetail key={item?.id || 'topic'} card={card} body={body} item={item} back />;
+      page = <ChangeDetail key={item?.id || 'topic'} card={card} body={body} item={item} />;
     }
   }
   // #6608: the page's own thread list and its panel pill read the project and
@@ -1879,8 +1878,8 @@ export function ChangeSheets({ id, row, body }: { id: number; row: any; body: To
  * `.dev-topic`, above the hero or the card (#2916). Only `TopicHead` passes
  * it: the chip is the page's back control, not part of the card.
  */
-export function ChangeDetail({ card: initialCard, body: initialBody, item, owner = false, active = true, back = false }: {
-  card: any; body: TopicBody; item?: any; owner?: boolean; active?: boolean; back?: boolean;
+export function ChangeDetail({ card: initialCard, body: initialBody, item, owner = false, active = true }: {
+  card: any; body: TopicBody; item?: any; owner?: boolean; active?: boolean;
 }): ReactNode {
   const t = useMessages('project');
   const root = useRef<HTMLDivElement>(null);
@@ -1981,7 +1980,6 @@ export function ChangeDetail({ card: initialCard, body: initialBody, item, owner
   return (
     <div ref={root} className={changePage ? 'dev-change-head' : 'dev-topic'}>
       {/* A change's back chip is portalled above its sheet (change-head.tsx). */}
-      {back && !changePage ? <TopicBack /> : null}
       {error ? <p role="alert" className="dev-topic-note">{error} <button className="gc-vote-btn" onClick={() => setRevision((n) => n + 1)}>{t('core:common.retry')}</button></p> : null}
       {changePage ? (
         <>

@@ -491,8 +491,8 @@ export function DevBoardFrame({
       {/*
           THE BOARD IS THE STRIP. The dev area is drawn on the lift ladder
           (`.dc-lift` in app.css): this column is
-          the frosted strip on the wallpaper, and a topic or the Discussion
-          opens as the sheet rising on it (./topic-frame.tsx, ./chat-frame.tsx).
+          the frosted strip on the wallpaper, and the Discussion opens as
+          the sheet rising on it (./chat-frame.tsx).
           Nothing inside the column changes.
       */}
       {/*

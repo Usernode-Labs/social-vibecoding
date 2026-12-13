@@ -56,8 +56,8 @@ test('the Workshop\'s panel is its chrome around the host, and nothing else draw
   assert.equal(fs.existsSync(path.join(ROOT, 'frontend/src/features/dev-board/workshop/side-actions.ts')), false,
     'the panel\'s own actions module is the host\'s now');
 
-  // Where `#dev-topic-thread` is drawn: the host, and the full page's frame
-  // (the topic sub-view, never up while a host is).
+  // Where `#dev-topic-thread` is drawn: the host alone. The full page's frame
+  // drew it too until stage 6 of one thread host (13 Dec 2026) retired it.
   const drawers = [];
   const walk = (dir) => {
     for (const entry of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
@@ -67,10 +67,7 @@ test('the Workshop\'s panel is its chrome around the host, and nothing else draw
     }
   };
   walk('frontend/src');
-  assert.deepEqual(drawers.sort(), [
-    'frontend/src/features/dev-board/topic-frame.tsx',
-    HOST,
-  ]);
+  assert.deepEqual(drawers.sort(), [HOST]);
 });
 
 test('the host opens the page through AppView, claims the one host, and closes both on its way out', () => {

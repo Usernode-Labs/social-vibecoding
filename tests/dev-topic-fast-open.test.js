@@ -1,18 +1,17 @@
 // Fast open for topic pages (#4524, #6604): a request, proposal or
 // governance page opened from a notification, a message card or any other
 // link draws as soon as ITS OWN item has loaded, instead of waiting for the
-// project's whole board — and it does not load the board at all.
-// Covers the app-view.js changes:
-//   1. _renderTopicSubView mounts an issue's / governance thread for the ref
-//      alone, before any item is known, and starts the thread's own read in
-//      the same tick as the item read. No _loadDevData runs.
-//   2. The page paints from the same-app lists (already loaded), an on-demand
-//      cache, or the item's own single fetch; the item read then refreshes the
-//      head, rather than a board load.
-//   3. The lists answer only for the app _devDataSlug names, so another
-//      app's row #30 is never painted under this app's name.
-//   4. A missing item still falls back to the board, after its read settles.
-//   5. `topic_load` records success, failure (not_found) and cancel.
+// project's whole board.
+//
+// The full page that did this went in stage 6 of one thread host (13 Dec
+// 2026): an item's address opens its project's Workshop with the item
+// beside the list, and the panel starts the item read and the thread read
+// together (openTopicInPanel; tests/topic-open-reads.test.js). What stays
+// here is the head's side of it, which the panel paints through:
+//   1. A repaint while the item is still loading keeps the thread mounted
+//      on its ref alone (#6604).
+//   2. A repaint for another project's unloaded change clears the old body
+//      first, and a change that leaves the lists keeps its render (#6608).
 //
 // app-view.js is a plain browser script; we load its source into a vm
 // context with the external globals stubbed (same approach as
@@ -46,40 +45,8 @@ function makeEl(id) {
   };
 }
 
-const deferred = () => {
-  let resolve; let reject;
-  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
-  return { promise, resolve, reject };
-};
-
-// A telemetry stub with the three calls app-view.js makes. `terminal` keeps
-// the one outcome per attempt the real module allows (outcome() deletes the
-// attempt, so a second call is a no-op there).
-function makeTelemetry() {
-  const attempts = [];
-  const outcomes = [];
-  let n = 0;
-  return {
-    attempts,
-    outcomes,
-    attempt(action, ctx) {
-      const id = `attempt-${++n}`;
-      attempts.push({ id, action, ...ctx });
-      return id;
-    },
-    outcome(id, code, detail) {
-      outcomes.push({ id, code, ...(detail || {}) });
-    },
-    cancel(id) {
-      outcomes.push({ id, code: 'cancelled' });
-    },
-  };
-}
-
-// `board` is what the stubbed _loadDevData returns (a deferred keeps the
-// board pending); `fetchItem` scripts the single-item fetch. `threadPresent`
-// is mutable so a test can walk away mid-load.
-function makeAppView({ board = null, fetchImpl } = {}) {
+// `fetchImpl` scripts the single-item fetch.
+function makeAppView({ fetchImpl } = {}) {
   const els = {};
   const getEl = (id) => {
     if (id in els) return els[id];
@@ -93,7 +60,6 @@ function makeAppView({ board = null, fetchImpl } = {}) {
   const unmountThreads = [];
   const heads = [];
   const fetchLog = [];
-  const telemetry = makeTelemetry();
   const sandbox = {
     console,
     relTime: () => 'just now',
@@ -109,7 +75,6 @@ function makeAppView({ board = null, fetchImpl } = {}) {
       mountThread(opts) { mountThreads.push(opts); },
       refreshVoteControls() {},
     },
-    UITelemetry: telemetry,
     document: {
       getElementById: (id) => (
         id === 'dev-topic-thread' ? (state.threadPresent ? thread : null) : getEl(id)
@@ -135,56 +100,15 @@ function makeAppView({ board = null, fetchImpl } = {}) {
   legacyScript(SRC, '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   const AppView = sandbox.__AppView;
   AppView.appData = { slug: 'demo' };
-  if (board) AppView._loadDevData = () => board.promise;
   AppView._renderTopicHead = () => { heads.push(AppView._findTopicItem()); };
   return {
     AppView, sandbox, thread, state, switchTabCalls, mountThreads, unmountThreads, heads,
-    fetchLog, telemetry,
+    fetchLog,
   };
 }
 
-const ISSUE = { kind: 'issue', id: 30 };
-
-async function tick(n = 6) {
-  for (let i = 0; i < n; i += 1) await new Promise((resolve) => setImmediate(resolve));
-}
-
-test('an issue head paints once its single fetch answers, board still pending', async () => {
-  const board = deferred();
-  const item = deferred();
-  const h = makeAppView({
-    board,
-    fetchImpl: (url) => (
-      /\/github-issues\/30$/.test(url)
-        ? item.promise.then(() => ({ ok: true, json: async () => ({ issue: { number: 30, title: 'Issue 30', state: 'open' } }) }))
-        : Promise.resolve({ ok: false, status: 404, json: async () => ({}) })
-    ),
-  });
-
-  const running = h.AppView._renderTopicSubView(makeEl('content'), ISSUE);
-  // The thread mounts for the ref alone, before any item fetch resolves.
-  assert.equal(h.mountThreads.length, 1, 'thread mounted for an issue before the item resolves');
-  assert.equal(h.heads.length, 0, 'nothing painted yet — the board is pending and no item is in hand');
-  assert.deepEqual(h.switchTabCalls, [], 'no fallback while a source is still in flight');
-
-  item.resolve();
-  await running;
-  assert.equal(h.heads.length, 1, 'the head paints from the single fetch alone');
-  assert.equal(h.heads[0].number, 30);
-  assert.deepEqual(h.switchTabCalls, [], 'painted — no fallback');
-  assert.deepEqual(
-    h.telemetry.outcomes.map((o) => o.code), ['success'],
-    'topic_load records success at the first paint',
-  );
-
-  // The board's arrival no longer repaints the head: a thread page does not
-  // load the board at all (#6604). The item read is what paints it.
-  h.AppView._ghIssues = [{ number: 30, title: 'Issue 30 of demo', state: 'open' }];
-  h.AppView._devDataSlug = 'demo';
-  board.resolve(true);
-  await tick();
-  assert.equal(h.heads.length, 1, 'the board landing repaints nothing');
-  assert.equal(h.heads[0].title, 'Issue 30', 'the page keeps the row its own read painted');
+test('the full page\'s own open is gone (stage 6)', () => {
+  assert.doesNotMatch(SRC, /_renderTopicSubView|_fetchTopicItem/);
 });
 
 test('#6604: a repaint while a page is still loading keeps the thread it mounted', () => {
@@ -207,147 +131,6 @@ test('#6604: a repaint while a page is still loading keeps the thread it mounted
   h.sandbox.GroupChat.activeThread = { type: 'issue', ref: 29, language: 'request' };
   h.AppView._clearTopicHeadBody();
   assert.equal(h.unmountThreads.length, 1, 'another topic\'s stream is unmounted');
-});
-
-test('another app\'s row #30 is never painted under this app\'s name', async () => {
-  const board = deferred();
-  const h = makeAppView({
-    board,
-    fetchImpl: (url) => (
-      /\/github-issues\/30$/.test(url)
-        ? Promise.resolve({ ok: true, json: async () => ({ issue: { number: 30, title: 'Issue 30 of demo' } }) })
-        : Promise.resolve({ ok: true, json: async () => ({}) })
-    ),
-  });
-  // The lists still hold the PREVIOUS app's board: issue numbers repeat
-  // across every app's repo, so its #30 must not answer this page.
-  h.AppView._ghIssues = [{ number: 30, title: 'Issue 30 of other', state: 'open' }];
-  h.AppView._devDataSlug = 'other';
-
-  const running = h.AppView._renderTopicSubView(makeEl('content'), ISSUE);
-  assert.equal(h.heads.length, 0, 'the other app\'s row does not paint');
-  await running;
-  assert.equal(h.heads.length, 1, 'the page waits for this app\'s own fetch');
-  assert.equal(h.heads[0].title, 'Issue 30 of demo');
-  assert.deepEqual(h.switchTabCalls, []);
-});
-
-test('a board that already holds the item paints at once, then refreshes from its own read', async () => {
-  const board = deferred();
-  const item = deferred();
-  const h = makeAppView({
-    board,
-    fetchImpl: (url) => (
-      /\/github-issues\/30$/.test(url)
-        ? item.promise.then(() => ({ ok: true, json: async () => ({ issue: { number: 30, title: 'Issue 30 (read now)', state: 'open' } }) }))
-        : Promise.resolve({ ok: false, status: 404, json: async () => ({}) })
-    ),
-  });
-  h.AppView._ghIssues = [{ number: 30, title: 'Issue 30 of demo', state: 'open' }];
-  h.AppView._devDataSlug = 'demo';
-
-  const running = h.AppView._renderTopicSubView(makeEl('content'), ISSUE);
-  assert.equal(h.heads.length, 1, 'painted straight from the loaded lists');
-  assert.equal(h.heads[0].title, 'Issue 30 of demo');
-  assert.deepEqual(h.switchTabCalls, []);
-
-  item.resolve();
-  await running;
-  await tick();
-  assert.equal(h.heads.length, 2, 'the item read refreshes the head in place');
-  assert.equal(h.heads[1].title, 'Issue 30 (read now)', 'from the page\'s own read, not the list copy');
-
-  board.resolve(true);
-  await tick();
-  assert.equal(h.heads.length, 2, 'the board landing repaints nothing');
-});
-
-test('a missing item falls back without waiting for a board load', async () => {
-  const board = deferred();
-  const h = makeAppView({
-    board,
-    fetchImpl: (url) => (
-      /\/github-issues\/30$/.test(url)
-        ? Promise.resolve({ ok: false, status: 404, json: async () => ({}) })
-        : Promise.resolve({ ok: true, json: async () => ({}) })
-    ),
-  });
-
-  await h.AppView._renderTopicSubView(makeEl('content'), ISSUE);
-  // 1 Dec 2026: a request this project does not have says so on its page,
-  // once the item read settled, rather than bouncing to the Workshop.
-  assert.deepEqual(h.switchTabCalls, [], 'stays on the page');
-  assert.match(h.thread.innerHTML, /id="dev-topic-request-gone"/, 'says the request no longer exists');
-  assert.deepEqual(
-    h.telemetry.outcomes.map((o) => o.code), ['failure'],
-    'topic_load records the failure',
-  );
-  assert.equal(h.telemetry.outcomes[0].errorCode, 'not_found');
-  // Board deliberately unresolved: the fallback never waited on it.
-  assert.equal(board.promise instanceof Promise, true);
-});
-
-test('the board failing does not sink a page the item can paint', async () => {
-  const h = makeAppView({
-    board: deferred(),
-    fetchImpl: (url) => (
-      /\/github-issues\/30$/.test(url)
-        ? Promise.resolve({ ok: true, json: async () => ({ issue: { number: 30, title: 'Issue 30 of demo' } }) })
-        : Promise.resolve({ ok: true, json: async () => ({}) })
-    ),
-  });
-  h.AppView._loadDevData = () => Promise.reject(new Error('board down'));
-
-  await h.AppView._renderTopicSubView(makeEl('content'), ISSUE);
-  assert.equal(h.heads.length, 1, 'painted from the item fetch');
-  assert.deepEqual(h.switchTabCalls, [], 'no fallback — the page the link asked for opened');
-});
-
-test('leaving mid-load cancels the attempt and paints nothing', async () => {
-  const board = deferred();
-  const item = deferred();
-  const h = makeAppView({
-    board,
-    fetchImpl: (url) => (
-      /\/github-issues\/30$/.test(url)
-        ? item.promise.then(() => ({ ok: true, json: async () => ({ issue: { number: 30 } }) }))
-        : Promise.resolve({ ok: true, json: async () => ({}) })
-    ),
-  });
-
-  const running = h.AppView._renderTopicSubView(makeEl('content'), ISSUE);
-  // The viewer navigates away while both sources are in flight.
-  h.state.threadPresent = false;
-  h.AppView._devTopic = null;
-  item.resolve();
-  await running;
-  assert.equal(h.heads.length, 0, 'nothing painted after leaving');
-  assert.deepEqual(h.switchTabCalls, [], 'and no fallback fires either');
-  assert.deepEqual(
-    h.telemetry.outcomes.map((o) => o.code), ['cancelled'],
-    'topic_load is cancelled, not left to time out',
-  );
-});
-
-test('a proposal page paints from its single fetch and mounts after it', async () => {
-  const board = deferred();
-  const item = deferred();
-  const h = makeAppView({
-    board,
-    fetchImpl: (url) => (
-      /\/proposals\/501$/.test(url)
-        ? item.promise.then(() => ({ ok: true, json: async () => ({ proposal: { id: 501, status: 'promoted', pr_title: 'P' } }) }))
-        : Promise.resolve({ ok: true, json: async () => ({}) })
-    ),
-  });
-
-  const running = h.AppView._renderTopicSubView(makeEl('content'), { kind: 'proposal', id: 501 });
-  assert.equal(h.mountThreads.length, 0, 'a change\'s thread waits for the item (its notice reads the status)');
-  item.resolve();
-  await running;
-  assert.equal(h.mountThreads.length, 1, 'mounted once the item is in hand');
-  assert.equal(h.heads.length, 1, 'and painted');
-  assert.deepEqual(h.switchTabCalls, []);
 });
 
 // ── #6608: a switch to another project's change never shows the old page ──
@@ -490,7 +273,7 @@ test('a change that leaves the lists mid-view keeps its last render (#6608)', ()
 // ── A request's own stream survives a repaint before its row lands ──
 //
 // A request's (and a decision's) thread is mounted on its ref alone, before
-// its row is in hand (_renderTopicSubView). A repaint in that gap
+// its row is in hand (openTopicInPanel). A repaint in that gap
 // (_repaintCards → _renderTopicHead, the row still missing) dropped that
 // thread as if it were the previous page's, and the paint that follows the
 // row does not mount it again: the page drew its head and no replies. The

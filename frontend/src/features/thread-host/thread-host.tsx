@@ -13,14 +13,13 @@
  * ── The SAME page, not a copy ─────────────────────────────────────────
  *
  * The page in here is the request's or the change's page itself: the host
- * renders `#dev-topic-thread`, the host the full page's frame renders
- * (../dev-board/topic-frame.tsx), and `AppView.openTopicInPanel` mounts into
- * it exactly what `_renderTopicSubView` mounts there (the request's Messages
- * thread through GroupChat.mountThread and RequestShell, or the change page
- * through mountChangePage), and writes the item's own address back in place.
- * The topic sub-view is never up while a host is, so the id stays unique.
+ * renders `#dev-topic-thread`, the host the full page's frame rendered until
+ * stage 6 retired that page, and `AppView.openTopicInPanel` mounts into it
+ * the request's Messages thread (GroupChat.mountThread and RequestShell) or
+ * the change page (mountChangePage), and writes the item's own address back
+ * in place. One host is up at a time, so the id stays unique.
  *
- * The host is an empty leaf React never looks inside, like the full page's.
+ * The host is an empty leaf React never looks inside.
  * It is KEYED by the item, so another item gets a fresh host rather than a
  * second page mounted over the first one's portal (the NotFoundError
  * `_renderTopicHead`'s header describes).

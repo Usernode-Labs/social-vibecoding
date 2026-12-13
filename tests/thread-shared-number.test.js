@@ -59,12 +59,11 @@ test('a change address that carries its own id skips the lookup by the shared nu
     'the router reads the id after the number');
   assert.match(app, /`\/dev\/changes\/\$\{norm\.ref\.pr\}\/\$\{id\}`/,
     'and serializes it back, so a reload keeps it');
-  const view = read('public/js/app-view.js');
-  const start = view.indexOf('async _renderTopicSubView(content, ref) {');
-  const lookup = view.slice(start, view.indexOf('AppView._devTopic = ref.pr', start));
-  assert.match(lookup, /ref\.kind === 'proposal' && !ref\.id && ref\.pr/,
+  // The Workshop opens it beside its list (stage 6 retired the full page that
+  // did the same).
+  const workshop = read('frontend/src/features/dev-board/workshop/workshop.tsx');
+  assert.match(workshop, /const asked = Number\.isSafeInteger\(known\) && known > 0 \? Promise\.resolve\(known\)\s+: kind === 'proposal' && Number\(ref\.pr\) > 0\s+\? Promise\.resolve\(callAppView\('_sessionIdForChange', Number\(ref\.pr\)\)\)/,
     'the number lookup runs only for an address with no id of its own');
-  assert.match(lookup, /_sessionIdForChange\(ref\.pr\)/);
 });
 
 // 18 Nov 2026: PR 6792 (change 13917) was shared through the connector,

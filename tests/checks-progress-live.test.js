@@ -1006,7 +1006,9 @@ test('a roster already on screen is never replaced by a loading line', async () 
   // for a live vote burst.
   assert.match(src, /if \(kind === 'vote'\) AppView\._invalidateVoteRoster\(shown\.id\);/);
   assert.match(src, /if \(voted && review\) AppView\._invalidateVoteRoster\(id\);/);
-  assert.match(src, /AppView\._invalidateVoteRoster\(ref\.id\);/, 'arriving at a topic re-reads rather than blanking');
+  // Arriving at a topic re-reads rather than blanking: the panel's open
+  // (openTopicInPanel) does it since the full-page view went (stage 6).
+  assert.match(src, /AppView\._followPanelAddress\(kind, id\);[\s\S]{0,200}AppView\._invalidateVoteRoster\(id\);/, 'arriving at a topic re-reads rather than blanking');
   // The only remaining delete is inside the helper, for an entry that was
   // never loaded and so has nothing worth keeping.
   assert.equal((src.match(/delete AppView\._voteRoster\[/g) || []).length, 1);

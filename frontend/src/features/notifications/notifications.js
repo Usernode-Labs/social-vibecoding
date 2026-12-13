@@ -635,9 +635,7 @@ const Notifications = {
   },
 
   // The same change as an address (lib/change-href.ts; spelled out here,
-  // as this module keeps its one bundle import). Once the page has drawn,
-  // AppView._canonicalizeChangeAddress replaces a session-id address with the
-  // change's `dev/changes/<N>` one.
+  // as this module keeps its one bundle import).
   _changeHash(slug, sessionId, prNumber) {
     const ref = Notifications._changeRef(sessionId, prNumber);
     return ref.id ? `#app/${slug}/dev/proposals/${ref.id}` : `#app/${slug}/dev/changes/${ref.pr}`;

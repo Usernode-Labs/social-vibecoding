@@ -1705,8 +1705,8 @@ test('#4457: a row opens its page beside the list on a wide window, and that pag
   const open = APP_VIEW_SRC.slice(APP_VIEW_SRC.indexOf('async openTopicInPanel(kind, id, project) {'), APP_VIEW_SRC.indexOf('closeTopicPanel(kind, id) {'));
   assert.match(open, /AppView\._devTopic = \{ kind, id \};/);
   // #4640: a request's or governance discussion mounts on the ref alone,
-  // before the item fetch (as the full page's _renderTopicSubView mounts
-  // them); the after-fetch mount is guarded by "not mounted yet", still
+  // before the item fetch (as the full page did until stage 6 retired it);
+  // the after-fetch mount is guarded by "not mounted yet", still
   // followed by _renderTopicHead.
   assert.match(open, /let threadMounted = false;\s*if \(\(kind === 'issue' \|\| kind === 'gov'\) && current\(\)\) \{\s*threadMounted = true;\s*AppView\._mountTopicThread\(\);\s*\}/,
     'the discussion mounts on the ref alone, before the item fetch');
@@ -1810,7 +1810,8 @@ test('#4480: a page opened from the side panel keeps its thread when the panel g
   AppView._devTopic = { kind: 'proposal', id: 51 };
   AppView._devTopicInPanel = true;
 
-  // What renderDevView('topic') and _renderTopicSubView do on the way in.
+  // What renderDevView('topic') does on the way in (the full page's own open
+  // went in stage 6; this guard is stage 7's to retire).
   App.currentSubTab = 'topic';
   const view = APP_VIEW_SRC.slice(APP_VIEW_SRC.indexOf('async renderDevView(subTab, ref) {'));
   assert.match(view, /if \(subTab !== 'topic'\) \{ AppView\._devTopic = null; AppView\._devTopicInPanel = false; \}\n(?:\s*\/\/[^\n]*\n)*\s*else AppView\._devTopicInPanel = false;/,

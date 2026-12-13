@@ -6,10 +6,10 @@
  *
  * This is the head, rendered by `ChangeDetail` (./topic-head.tsx, which keeps
  * the page's own read of its row) into `#gc-thread-head`, the top of the
- * thread shell's scroller. Two pieces portal into the shell's other hosts
- * (../../group-chat/thread-shell.tsx `RequestShell`, in its change layout):
+ * thread shell's scroller. One piece portals into the shell's other hosts
+ * (../../group-chat/thread-shell.tsx `RequestShell`, in its change layout;
+ * its `#gc-thread-back` held the full page's "‹ Workshop" chip until stage 6):
  *
- *   - `#gc-thread-back`: the "‹ Workshop" chip, above the sheet;
  *   - `#gc-thread-bar`: the sheet's header, "Change #N" and its status pill
  *     (the board card's, #5178), the category in plain words, and the ⋯
  *     disc, which holds everything that is not on the page
@@ -85,7 +85,6 @@ import { ShotsViewer } from '../../review-flow/shots-viewer';
 import { openShotsDetail } from './shots-detail';
 import { CardMenuButton } from './thread-menu-host';
 import { ThreadRootPost } from './thread-root';
-import { TopicBack } from './topic-back';
 import { useWorkWithBotRow } from './work-with-bot';
 import { holdVotesInView, onVotesAsked, takeVotesInView } from './votes-in-view';
 import { IncludedIn, IssueAssociations, ProposalBody, SummaryMore } from './topic-head';
@@ -1128,7 +1127,6 @@ export function ChangeThreadHead({ id, card, body, v, linkedIssues, onIssuesSave
   const images = useInlineImageViewer();
   const thanks = v.thanks && id ? <span className="contents" data-kudos-host={id} data-kudos-face="thread"></span> : null;
   const issues = body.issues || [];
-  const back = host('gc-thread-back');
   const bar = host('gc-thread-bar');
   // 31 Oct 2026: the ⋯ lists the thread's Notify me / Mute and moves
   // (./thread-items.tsx), so a signed-in viewer always has one.
@@ -1249,7 +1247,6 @@ export function ChangeThreadHead({ id, card, body, v, linkedIssues, onIssuesSave
   });
   return (
     <>
-      {back ? createPortal(<TopicBack />, back) : null}
       {bar ? createPortal(<ChangeBar v={v} menuKey={menuKey} detailsId={id && body.changeId ? id : null} titleSpec={card.title} shortcut={shortcut} />, bar) : null}
       {rail ? createPortal(<ThreadRail steps={railSteps} onOpen={openRail} current={openNow} />, rail) : null}
       {statusHost ? createPortal(<StatusCard view={status} buttons={buttons} places={places} />, statusHost) : null}

@@ -35,18 +35,6 @@
     "text": "An update to this app is on its way.",
     "description": "The same note as menu.update.appBuilding, when the app's name is not known yet: a new version of the app on screen is being deployed."
   },
-  "topicBack.messages": {
-    "text": "Messages",
-    "description": "Text of the back chip at the top of a request's or proposal's page when it was opened from a conversation: it returns to the Messages screen. The name of that screen."
-  },
-  "topicBack.workshop": {
-    "text": "Workshop",
-    "description": "Text of the back chip at the top of a request's or proposal's page: it returns to the project's Workshop, the board of its changes and requests. The name of that tab, a noun."
-  },
-  "topicBack.bot": {
-    "text": "Homeroom bot",
-    "description": "Text of the back chip at the top of a request's or proposal's page when it was opened from the Homeroom bot tab's page: it returns to that page. Homeroom bot is the platform's builder bot (a name), and the tab is named for it."
-  },
   "appContext.about.members_one": {
     "text": "{{formatted}} member",
     "description": "Pill beside the builders' avatars in the About pane of the app menu (the sheet opened from the app's name in the header): how many people are in the app's community. {{formatted}} is that number written with digit grouping, for example 1,284; {{count}} is the same number and only selects the plural form."
@@ -926,9 +914,5 @@
   "appContext.invite.noLinks": {
     "text": "No live links.",
     "description": "Shown under the heading of the invite links list in the Invite pane of the app menu when no invite link was made or ended in the last 30 days, so the list has nothing to show."
-  },
-  "topicBack.allItems": {
-    "text": "All items",
-    "description": "Text of the back chip at the top of a request's or proposal's page when it was opened from the project's All items page: it returns there. The name of that page."
   }
 }

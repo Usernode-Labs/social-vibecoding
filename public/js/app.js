@@ -6100,8 +6100,8 @@ const App = {
             };
           } else if (sec === 'governance' && parts[4]) {
             // #6439: a vote to close a request forwards to the request's
-            // page (`AppView._renderTopicSubView` and `openTopicInPanel`);
-            // every other decision keeps this page.
+            // page (`AppView.openTopicInPanel`); every other decision keeps
+            // its own.
             subTab = 'topic';
             ref = { kind: 'gov', id: parseInt(parts[4]) || null };
           } else if (sec === 'shared' && parts[4]) {
@@ -6878,11 +6878,6 @@ const App = {
     // localStorage, which the panel's same-origin frame shares — writing it
     // from in there would send the Workshop tab to the panel's last page.
     if (App.embeddedPanel) return;
-    // Somewhere else now, so a resume that was in flight has landed or been
-    // left: a later miss on that card is an ordinary one.
-    if (App._resumingWorkshop && App._workshopViewPath(url) !== App._resumingWorkshop) {
-      App._resumingWorkshop = null;
-    }
     if (!App.currentApp || App.currentTab !== 'dev' || App.chromeless) return;
     const path = App._workshopViewPath(url);
     if (!path || !path.startsWith(`/app/${encodeURIComponent(App.currentApp)}/`)) return;
@@ -6951,7 +6946,6 @@ const App = {
   },
 
   _forgetWorkshopView() {
-    App._resumingWorkshop = null;
     try { localStorage.removeItem(App._WORKSHOP_VIEW_KEY); } catch (_) { /* nothing stored */ }
     App._publishCommunityScope(null);
   },
@@ -6964,8 +6958,9 @@ const App = {
   // loaded and no longer lists the app (deleted, or no longer visible to this
   // account — the catalog and GET /api/apps/:slug share one visibility rule),
   // the view is forgotten and the tab goes to the selector, with no request
-  // that could 404 into the console. A remembered card that has since gone is
-  // caught where the topic view resolves it (_abandonWorkshopResume).
+  // that could 404 into the console. A remembered card that has since gone
+  // leaves its Workshop on screen: the card opens in the panel beside the
+  // list, and a card that does not resolve opens nothing there.
   resumeWorkshopView() {
     if (App._revealedScreen === 'app-view' && App.currentApp
         && App.currentTab === 'dev') return false;
@@ -6978,14 +6973,12 @@ const App = {
         return false;
       }
     } catch (_) { /* no catalog to ask; the route answers for itself */ }
-    App._resumingWorkshop = view.path;
     // Reopening the page you left keeps the place you left it on: not a link
     // to /workshop (_linkOpensWorkshop).
     try { AppView?._notePlaceDecided?.(view.slug); } catch (_) { /* the page opens on the Workshop */ }
     try {
       history.pushState(null, '', `${view.path}${App._routeSearch(null)}`);
     } catch (_) {
-      App._resumingWorkshop = null;
       return false;
     }
     // A PRESS ON THE WORKSHOP TAB, and it swaps like one (#2880, #2881).
@@ -6995,19 +6988,6 @@ const App = {
     try { App.restoreFromHash(); } finally { App._tabPress = false; }
     return true;
   },
-
-  // The topic view found no such card. When it is the card this tab was
-  // resuming, the fallback is the selector rather than the app's board, and
-  // silent. True when it has taken over.
-  _abandonWorkshopResume() {
-    if (!App._resumingWorkshop || App._resumingWorkshop !== location.pathname) return false;
-    App._forgetWorkshopView();
-    try { history.replaceState(null, '', App._rootUrl('')); } catch (_) { return false; }
-    App.restoreFromHash();
-    return true;
-  },
-
-  _resumingWorkshop: null,
 
   // ── The fifth tab says who you are (#2760) ──────────────────────────
   //
@@ -8866,20 +8846,11 @@ const App = {
     const workshopTarget = /^\/app\/([^/?#]+)\/workshop(?:[?#]|$)/.exec(newUrl);
     if (threadHere && workshopTarget && threadHere[1] === workshopTarget[1]) return;
     const sameScreen = screenIdOf(currentFull) === screenIdOf(newUrl);
-    // #7045: a change's address the page has just forwarded to its request's
-    // (AppView._renderTopicSubView) is not somewhere to go back to: the
-    // router's second pass for the same link writes it in place too.
-    const fwd = typeof AppView !== 'undefined' ? AppView._forwardedChange : null;
-    // Compared as the change they name: the two passes may spell its address
-    // differently (with or without its session after the number).
-    const changeOf = (value) => {
-      const m = /^\/app\/[^/?#]+\/dev\/(?:changes|proposals|shared)\/\d+/.exec(String(value || ''));
-      return m ? m[0] : null;
-    };
-    const forwarded = !!fwd && Date.now() - fwd.at < 5000
-      && !!changeOf(fwd.from) && changeOf(fwd.from) === changeOf(newUrl);
+    // #7045's forward (a change's address the full page had just turned into
+    // its request's, written in place) went with that page in stage 6: an
+    // item's address opens its Workshop, and the panel follows it there.
 
-    if (opts.replace || sameScreen || forwarded) {
+    if (opts.replace || sameScreen) {
       history.replaceState(null, '', newUrl);
     } else {
       history.pushState(null, '', newUrl);

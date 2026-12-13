@@ -146,16 +146,12 @@ test('the request, change and decision pages draw it', () => {
   assert.match(topic, /threadId=\{Number\(item\.thread_id\)\}/);
 });
 
-test('an address with the other kind\'s number opens what the number is', () => {
+test('the full page\'s "the other kind\'s number" turn is gone with it (stage 6)', () => {
+  // A request's or a change's full page, asked for a number that names the
+  // other kind, opened what the number is (AppView._openByThread). The page
+  // and the turn went in stage 6 of one thread host (13 Dec 2026).
   const view = read('public/js/app-view.js');
-  const helper = view.slice(view.indexOf('async _openByThread(asked, number, still)'));
-  assert.ok(helper.length > 100, 'AppView._openByThread exists');
-  assert.match(helper, /if \(asked === 'issue' && change\) \{\s+await AppView\.openTopic\('proposal', Number\(change\.id\)\);/);
-  assert.match(helper, /if \(asked === 'proposal' && request\) \{\s+await AppView\.openTopic\('issue', n\);/);
-  assert.match(view, /if \(await AppView\._openByThread\('proposal', ref\.pr, \(\) => AppView\._devTopic === pending\)\) return;/);
-  const fetchItem = view.slice(view.indexOf('async _fetchTopicItem(ref) {'), view.indexOf('async _fetchTopicItem(ref) {') + 1000);
-  assert.match(fetchItem, /const row = await AppView\._fetchIssueByNumber\(ref\.id, outcome\);\s+if \(row\) return row;[\s\S]*await AppView\._openByThread\('issue', ref\.id, \(\) => AppView\._devTopic === here\);\s+return null;/,
-    'asked inside the item fetch, so the board fallback keeps its moment');
+  assert.doesNotMatch(view, /_openByThread|_fetchTopicItem/);
 });
 
 test('the vote sheet\'s Discussion opens the thread the change talks in', () => {

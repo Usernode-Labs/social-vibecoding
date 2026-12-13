@@ -19,6 +19,12 @@
 // to anyone who visited the board first — which is how you arrive when you
 // are working on the board, and why it survived so long.
 //
+// Stage 6 of one thread host (13 Dec 2026): a topic page is no Dev sub-view
+// any more. Its address opens its project's Workshop with the item beside
+// the list (App._leaveTopicForWorkshop), which is the card list's own path,
+// so the topic cases below went with the page. The hoist stays: the chat
+// sub-view still returns early.
+//
 // The fix hoists both calls above the branches. These tests drive each
 // early-returning branch on a FRESH sandbox — so nothing else could have
 // installed anything — and assert a synthetic click actually reaches the
@@ -118,92 +124,15 @@ function clickMatching(listeners, selector, node) {
   (listeners.click || []).forEach((fn) => fn(evt));
 }
 
-test('deep link to a proposal wires the ⋯ "More actions" menu (regression)', async () => {
-  const { AppView, listeners } = makeSandbox();
-  const calls = stubBranches(AppView);
-
-  let toggled = null;
-  AppView._toggleCardMenu = (trigger) => { toggled = trigger; };
-
-  // Exactly what a pasted #app/<slug>/dev/proposals/3431 produces: the topic
-  // branch, on a page where the card list has never rendered.
-  await AppView.renderDevView('topic', { kind: 'proposal', id: 3431 });
-
-  assert.equal(calls.topic, 1, 'the topic branch still renders');
-  assert.equal(AppView._cardMenuInited, true,
-    '_cardMenuInit must run before renderDevView branches into the topic view');
-
-  const trigger = fakeEl({ dataset: { cardMenu: 'proposal:3431' } });
-  clickMatching(listeners, '[data-card-menu]', trigger);
-  assert.equal(toggled, trigger, 'tapping ⋯ on a deep-linked proposal must open its menu');
-});
-
-test('deep link to a proposal wires the attribute chip dropdowns', async () => {
-  const { AppView, listeners } = makeSandbox();
-  stubBranches(AppView);
-
-  let opened = null;
-  AppView._openAttrPopover = (chip) => { opened = chip; };
-
-  await AppView.renderDevView('topic', { kind: 'proposal', id: 3431 });
-
-  assert.equal(AppView._attrInited, true,
-    '_attrInit must run before renderDevView branches into the topic view');
-
-  const chip = fakeEl({ dataset: { attrField: 'priority' } });
-  clickMatching(listeners, '[data-attr-chip]', chip);
-  assert.equal(opened, chip,
-    'clicking a priority/category/assignee chip must open its dropdown');
-});
-
-test('deep link to a proposal wires the "How voting works" popover', async () => {
-  const { AppView, listeners } = makeSandbox();
-  stubBranches(AppView);
-
-  let helpAnchor = null;
-  AppView._openVotingHelpPopover = (anchor) => { helpAnchor = anchor; };
-  AppView._findTopicItem = () => ({ id: 3431 });
-
-  await AppView.renderDevView('topic', { kind: 'proposal', id: 3431 });
-
-  const btn = fakeEl({});
-  clickMatching(listeners, '[data-voting-help]', btn);
-  assert.equal(helpAnchor, btn, 'the "?" / "How voting works" affordance must open the popover');
-});
-
-test('every direct topic link replaces another app\'s remembered header title', async () => {
-  // #2487: localStorage is shared between tabs, so a cold document may start
-  // with the last app's display-only shell snapshot. Every topic kind takes
-  // the same early-returning branch and must publish the app metadata that
-  // has just loaded before painting its content.
-  for (const ref of [
-    { kind: 'issue', id: 42 },
-    { kind: 'proposal', id: 3431 },
-    { kind: 'gov', id: 9 },
-    { kind: 'session', id: 7 },
-  ]) {
-    const { AppView, sandbox, titles } = makeSandbox();
-    stubBranches(AppView);
-    // The loaded record is the open app's: a record naming another app is
-    // not this one's name, and the topic view asks for the right one first
-    // (tests/dev-topic-missing-app-record.test.js).
-    sandbox.App.currentApp = 'usernode-2d5619';
-    AppView.appData = { slug: 'usernode-2d5619', name: 'Homeroom' };
-
-    await AppView.renderDevView('topic', ref);
-
-    assert.equal(titles.length, 1, `${ref.kind} publishes one definitive title`);
-    assert.equal(titles[0][0], 'Homeroom', `${ref.kind} replaces the stale app name`);
-    assert.equal(titles[0][1], undefined, `${ref.kind} keeps the topic name in the body`);
-  }
+test('no topic sub-view is left to deep-link to (stage 6)', () => {
+  assert.doesNotMatch(SRC, /_renderTopicSubView/, 'renderDevView has no topic branch');
+  assert.doesNotMatch(SRC, /mountTopicSubView/);
 });
 
 test('every early-returning Dev sub-view installs both handler sets', async () => {
-  // The proposal topic is not special: an issue topic renders the same
-  // chips and the same ⋯ menu, and chat returns from the same function just
-  // as early.
+  // Chat returns from the same function early; the topic sub-view did too
+  // until stage 6.
   for (const [subTab, ref] of [
-    ['topic', { kind: 'issue', id: 42 }],
     ['chat', null],
   ]) {
     const { AppView } = makeSandbox();

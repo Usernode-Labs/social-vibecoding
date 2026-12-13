@@ -5,10 +5,10 @@
  *
  * This is the head: everything the ISSUE ROW says. It renders into
  * `#gc-thread-head`, which the thread shell's request layout puts at the top
- * of its scroller, and portals two more pieces into that layout's other
- * empty hosts (../../group-chat/thread-shell.tsx `RequestShell`):
+ * of its scroller, and portals one more piece into that layout's other
+ * empty hosts (../../group-chat/thread-shell.tsx `RequestShell`; its
+ * `#gc-thread-back` held the full page's "‹ Workshop" chip until stage 6):
  *
- *   - `#gc-thread-back`: the "‹ Workshop" chip, above the sheet;
  *   - `#gc-thread-bar`: the sheet's header, "Request #N", the category in
  *     plain words, and the ⋯ disc. Its rows are the card menu's
  *     (`AppView._registerCardMenu`), so the disc carries `data-card-menu` and
@@ -80,7 +80,6 @@ import { ThreadRail } from './thread-rail';
 import { rereadOnChangeNews } from './change-detail-refresh';
 import { CardMenuButton } from './thread-menu-host';
 import { ThreadRootPost } from './thread-root';
-import { TopicBack } from './topic-back';
 import { saveIssueBody } from './topic-head';
 import { OwnAgentLink } from './own-agent-link';
 import { canReport, requestMenuKey, useReportRow, useThreadMenu } from './thread-menu';
@@ -651,7 +650,6 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
     window.addEventListener('request-body-edit', open);
     return () => window.removeEventListener('request-body-edit', open);
   }, [r.number, r.editor.canEdit]);
-  const back = host('gc-thread-back');
   const bar = host('gc-thread-bar');
   const track = useMemo(() => (r.track ? normalizeBotTrack(r.track) : null), [r.track]);
   // #6019: the request's thread, read once for the page: its changes and a
@@ -1023,7 +1021,6 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
   const shortcut = <StatusHead buttons={buttons} places={places} />;
   return (
     <>
-      {back ? createPortal(<TopicBack />, back) : null}
       {bar ? createPortal(<RequestBar r={r} pill={pill} threadMenu={threadMenu} title={shownTitle} steps={steps} shortcut={shortcut} />, bar) : null}
       {rail ? createPortal(<ThreadRail steps={railSteps} onOpen={openRail} current={openNow} />, rail) : null}
       {planPosted && slug && next ? createPortal(<PlanPost slug={slug} number={r.number} ctl={planCtl} specs={specs} />, next) : null}
@@ -1126,7 +1123,7 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
           // content of the timeline's last step: kept in the page, opened
           // over the card. The foot below says the stage and its try.
           <StepLayer keep open={openNow?.kind === 'track'} name="track" title={trackEyebrow(track)} sub={t('project:topic.card.layer.trackSub')} onClose={closeStep}>
-            <div className="dev-request-track" data-request-track={r.trackPending ? 'pending' : track.work.stage} inert={!!r.trackPending}>
+            <div className="dev-request-track" data-request-track={track.work.stage}>
               <TrackCard track={track} title={r.title} links={trackLinks(track, { request: false })} pictures />
             </div>
           </StepLayer>

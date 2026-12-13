@@ -13,8 +13,11 @@
 //     REPLACED (not pushed) by the changes/ form;
 //   * a draft or plan with no pull request keeps its session-id link.
 //
-// This pins the router's parse and serialize (public/js/app.js), the topic
-// page's lookup and redirect (public/js/app-view.js), and the link builders.
+// This pins the router's parse and serialize (public/js/app.js), the
+// Workshop's lookup of a number for the item it opens beside its list
+// (workshop.tsx, through AppView._sessionIdForChange), and the link builders.
+// The full-page view's lookup and its proposals/<id> redirect went with that
+// page in stage 6 of one thread host (13 Dec 2026).
 //
 // Run with: node --test tests/change-addresses.test.js
 
@@ -254,36 +257,18 @@ test('two changes share a pull request number: the address’s id names the chan
   assert.deepEqual(JSON.parse(JSON.stringify(seen[0].ref)),
     { kind: 'proposal', id: 7300, pr: 4509 },
     'the id comes from the address, not from looking the shared number up');
-  // The page looks a number up only for a ref with no id of its own.
-  assert.match(read('public/js/app-view.js'), /ref\.kind === 'proposal' && !ref\.id && ref\.pr/);
+  // The Workshop looks a number up only for a ref with no id of its own.
+  assert.match(read('frontend/src/features/dev-board/workshop/workshop.tsx'),
+    /const asked = Number\.isSafeInteger\(known\) && known > 0 \? Promise\.resolve\(known\)\s+: kind === 'proposal' && Number\(ref\.pr\) > 0\s+\? Promise\.resolve\(callAppView\('_sessionIdForChange', Number\(ref\.pr\)\)\)\.then\(Number\)/);
 });
 
-test('an old proposals/<id> address of a change with a PR becomes changes/<N>/<id>, replaced', () => {
-  const { av, calls, location } = loadAppView();
-  av._devTopic = { kind: 'proposal', id: 7296 };
-  assert.equal(av._canonicalizeChangeAddress({ id: 7296, pr_number: 4509 }), true);
-  assert.deepEqual(calls[0], ['replace', '/app/notes/dev/changes/4509/7296']);
-  assert.ok(!calls.some(([kind]) => kind === 'push'), 'no Back entry');
-  assert.equal(location.pathname, '/app/notes/dev/changes/4509/7296');
-  assert.equal(av._devTopic.pr, 4509, 'later address writes keep the number');
-});
-
-test('a draft with no pull request keeps its session-id address', () => {
-  const { av, calls } = loadAppView();
-  av._devTopic = { kind: 'proposal', id: 7296 };
-  assert.equal(av._canonicalizeChangeAddress({ id: 7296, pr_number: null }), false);
-  assert.deepEqual(calls, []);
-});
-
-test('the redirect touches only this topic’s own proposals/<id> address', () => {
-  const other = loadAppView({ pathname: '/app/notes/dev/proposals/17296' });
-  other.av._devTopic = { kind: 'proposal', id: 7296 };
-  assert.equal(other.av._canonicalizeChangeAddress({ id: 7296, pr_number: 4509 }), false);
-  assert.deepEqual(other.calls, []);
-  const stale = loadAppView();
-  stale.av._devTopic = { kind: 'proposal', id: 7296 };
-  assert.equal(stale.av._canonicalizeChangeAddress({ id: 7297, pr_number: 4509 }), false,
-    'a row for another session is not this page');
+test('the full-page view\'s proposals/<id> redirect is gone with its page (stage 6)', () => {
+  // A change's address opens its project's Workshop with it beside the list
+  // (App._leaveTopicForWorkshop); the page that rewrote an old proposals/<id>
+  // address once its change resolved was unreachable, and went in stage 6.
+  const { av } = loadAppView();
+  assert.equal(av._canonicalizeChangeAddress, undefined);
+  assert.equal(av._renderTopicSubView, undefined);
 });
 
 test('the topic page looks a PR number up on the server, and a miss is no session', async () => {
@@ -294,16 +279,11 @@ test('the topic page looks a PR number up on the server, and a miss is no sessio
   assert.equal(await miss.av._sessionIdForChange(4509), null);
 });
 
-test('a changes/<N> link with no change on this app falls back like any missing topic', () => {
-  const src = read('public/js/app-view.js');
-  const body = src.slice(src.indexOf('  async _renderTopicSubView(content, ref) {'));
-  const lookup = body.slice(0, body.indexOf('AppView._devTopic = ref.pr'));
-  assert.match(lookup, /ref\.kind === 'proposal' && !ref\.id && ref\.pr/);
-  assert.match(lookup, /_sessionIdForChange\(ref\.pr\)/);
-  assert.match(lookup, /if \(!id\) \{[\s\S]*App\.switchTab\('dev'\)/,
-    'no session for the number: the same card-list fallback as a bad id');
-  assert.match(body, /AppView\._canonicalizeChangeAddress\(AppView\._findTopicItem\(\)\)/,
-    'the old address is rewritten once the change has resolved');
+test('a changes/<N> link with no change on this app opens nothing beside the list', () => {
+  const src = read('frontend/src/features/dev-board/workshop/workshop.tsx');
+  const take = src.slice(src.indexOf("const ref = callAppView('_takeResumedPanel', slug)"));
+  assert.match(take, /if \(live && slug === v\.slug && Number\.isSafeInteger\(id\) && id > 0\) setSideItem\(door \? \{ kind, id, door \} : \{ kind, id \}\);\s+else dropBootItemOver\(\);/,
+    'no session for the number: the list stays, with nothing opened over it');
 });
 
 test('opening a change from a card goes straight to its PR-number address', () => {

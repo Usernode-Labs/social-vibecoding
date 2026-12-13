@@ -345,12 +345,12 @@ test('the home grid draws placeholders from the FIRST paint, prerender included'
 
 // ── the topic view ─────────────────────────────────────────────────────
 
-test('the topic thread host ships a placeholder from a stable constant', () => {
-  const TOPIC = read('frontend/src/features/dev-board/topic-frame.tsx');
-  assert.match(TOPIC, /^const THREAD_INITIAL = \{ __html: threadSkeletonHtml\(\) \};$/m,
-    'module-level, so React 19 does not rewrite the host on every re-render');
-  assert.match(TOPIC, /id="dev-topic-thread"[\s\S]{0,120}dangerouslySetInnerHTML=\{THREAD_INITIAL\}/,
-    'the host is filled from that constant');
+test('the topic view and its page outline are gone (stage 6 of one thread host)', () => {
+  // An item opens beside its list now (features/thread-host/), and the full
+  // page that shipped THREAD_INITIAL went, with the outline only it drew.
+  assert.ok(!fs.existsSync(path.join(root, 'frontend/src/features/dev-board/topic-frame.tsx')));
+  assert.doesNotMatch(read('frontend/src/features/dev-board/card/skeleton.tsx'), /threadSkeletonHtml/);
+  assert.doesNotMatch(read('public/css/app.css'), /\.thread-skel[\s{-]/);
 });
 
 // ── the shared builder ─────────────────────────────────────────────────

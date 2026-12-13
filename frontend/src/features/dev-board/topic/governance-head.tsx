@@ -5,10 +5,10 @@
  * (../../group-chat/thread-shell.tsx `RequestShell`, its decision layout).
  *
  * This is the head: everything the governance row says. It renders into
- * `#gc-thread-head` and portals the two pieces every such page has into the
- * shell's other hosts:
+ * `#gc-thread-head` and portals the piece every such page has into the
+ * shell's other hosts (its `#gc-thread-back` held the full page's
+ * "‹ Workshop" chip until stage 6):
  *
- *   - `#gc-thread-back`: the "‹ Workshop" chip, above the sheet;
  *   - `#gc-thread-bar`: the sheet's header, "Rename #N" (the kind in words
  *     and its number), its status pill, and the ⋯ disc. Its rows are the
  *     card menu's (`AppView._registerCardMenu`: Copy link, and Withdraw for
@@ -36,7 +36,6 @@ import { Roster } from './topic-head';
 import { CardMenuButton } from './thread-menu-host';
 import { ThreadHeader } from './thread-head';
 import { ThreadRootPost } from './thread-root';
-import { TopicBack } from './topic-back';
 import { ThreadExits, ThreadShowList } from './thread-exits';
 import { governanceView, outcomeLine, type GovernanceView } from './governance-model';
 import { GovVote } from './thread-changes';
@@ -186,12 +185,10 @@ function viewOf(row: any): GovernanceView {
 export function GovernanceHead({ row, view = null }: { row: any; view?: GovernanceView | null }): ReactNode {
   const g = view || viewOf(row);
   const t = useMessages('project');
-  const back = host('gc-thread-back');
   const bar = host('gc-thread-bar');
   const who = g.by || t('project:topic.thread.page.someone');
   return (
     <>
-      {back ? createPortal(<TopicBack />, back) : null}
       {bar ? createPortal(<GovernanceBar g={g} />, bar) : null}
       <ThreadRootPost attrs={{ 'data-gov-root': g.id }} author={who}>
         <div className="messages-message-head">

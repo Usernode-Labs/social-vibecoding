@@ -189,10 +189,10 @@ test('markProposalSeen sends nothing when no notification is unread or the id is
 // ── 3. AppView wiring ───────────────────────────────────────────────────
 
 test('opening a proposal or session topic marks its nudge seen', () => {
-  const m = APP_VIEW_SRC.match(/async _renderTopicSubView\(content, ref\) \{([\s\S]*?)AppView\._invalidateVoteRoster/);
-  assert.ok(m, '_renderTopicSubView found');
-  assert.match(m[1], /ref\.kind === 'proposal' \|\| ref\.kind === 'session'/);
-  assert.match(m[1], /window\.Notifications\?\.markProposalSeen\?\.\(ref\.id\)/);
+  // The panel's open (openTopicInPanel); the full page did the same until
+  // stage 6 of one thread host retired it.
+  assert.match(APP_VIEW_SRC, /AppView\._followPanelAddress\(kind, id\);\s*if \(kind === 'proposal' \|\| kind === 'session'\) window\.Notifications\?\.markProposalSeen\?\.\(id\);/);
+  assert.doesNotMatch(APP_VIEW_SRC, /_renderTopicSubView/);
 });
 
 test('any click on a proposal card in #dev-body marks it seen, in the capture phase', () => {

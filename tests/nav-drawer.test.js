@@ -356,11 +356,12 @@ test('the Messages screen: the panes are the levels, the list is alone, the arro
   assert.doesNotMatch(css, /\.messages-thread-peek|\.messages-peek-open/, 'nothing peeks');
 });
 
-// One look (25 Nov 2026): on a phone the page's one back is the bar's white disc, which presses the chip, and the
-// chip is put away while the bar has the disc. Still one back, to the place the chip names (audit N05).
-test('a request\'s page has one back: on a phone the bar\'s disc, which presses its chip (audit N05)', () => {
+// One look (25 Nov 2026): on a phone the page's one back is the bar's white disc, and the page's own chip is put
+// away while the bar has the disc (audit N05). The full page's disc, which pressed its "‹ Workshop", went with that
+// page in stage 6 of one thread host (13 Dec 2026); the bar's disc is the place's own up arrow.
+test('a request\'s page has one back: on a phone the bar\'s disc (audit N05)', () => {
   const drawer = read(`${DIR}/header-drawer.tsx`);
-  assert.match(drawer, /if \(mode !== 'communities'\) return null;[\s\S]{0,900}if \(subTab === 'topic'\) return topicName \? <BackDisc mode=\{mode\} label=\{topicName\} onBack=\{topicBack\} \/> : null;/);
+  assert.doesNotMatch(drawer, /subTab === 'topic'|topicBack|useTopicBackName/, 'no full page to draw a disc for');
   assert.ok(read('public/css/app.css').includes('html:root body:has(#platform-header [data-nav-drawer-back]) #dev-topic-thread .dev-request > .dev-request-back { display: none; }'),
     'the chip is put away while the bar draws the way back');
 });

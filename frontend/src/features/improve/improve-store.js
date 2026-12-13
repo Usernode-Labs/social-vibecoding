@@ -39,9 +39,8 @@ import { t } from '../../lib/i18n/runtime';
  * Workshop and Board are one screen in two layouts and the layout IS the
  * route — `/workshop` and `/board`, mapped back to a layout by the alias
  * block in app.js's `restoreFromHash`, which also applies it. So "go to the
- * board" is not a fixed address: `topicBackHref` and `topicWorkshopHref`
- * below (where a topic's back control and its Workshop chip point) both
- * answer it with this one expression.
+ * board" is not a fixed address: `topicBackHref` below (where a topic's
+ * back control points) answers it with this one expression.
  *
  * Anything that is not 'kanban' is the Workshop, matching
  * `AppView._getViewMode()`'s own terminal fallback.
@@ -85,69 +84,9 @@ export function topicBackHref({ slug, tab, subTab, boardView, topicOrigin = null
   return topicOrigin || boardHref(slug, boardView);
 }
 
-/**
- * The name the topic's back chip carries for `href`: the screen it returns
- * to. A card opened from a Messages conversation (#3103) goes back to that
- * conversation, and a chip reading "Workshop" there would promise the wrong
- * screen.
- *
- * #4486: and an item opened from All items (a row's tap on a phone, or "Open
- * as a page" from the panel beside the board) goes back to All items, which
- * is the page the project's Workshop route reopens on (`workshopTab`, the
- * tab AppView._workshopTab remembers), so the chip says so.
- *
- * 29 Oct 2026: and one opened from the Homeroom bot tab's page goes back to
- * that page, named for the bot (`#workshop`, `#homeroom-bot` until 11 Dec
- * 2026, features/ai/).
- *
- * @param {string|null} href
- * @param {string|null} [workshopTab]
- * @returns {string} "Messages", "Homeroom bot", "Workshop" or "All items", in the language on screen
- */
-export function topicBackLabel(href, workshopTab = null) {
-  if (backsToMessages(href)) return t('agent:topicBack.messages');
-  if (backsToBot(href)) return t('agent:topicBack.bot');
-  return workshopTab === 'all' && typeof href === 'string' && /\/workshop$/.test(href)
-    ? t('agent:topicBack.allItems')
-    : t('agent:topicBack.workshop');
-}
-
-/** Whether `href` goes back to a Messages conversation rather than a board. */
-function backsToMessages(href) {
-  return typeof href === 'string' && href.startsWith('#messages');
-}
-
 /** Whether `href` goes back to the Homeroom bot tab's page rather than a board. */
 export function backsToBot(href) {
   return typeof href === 'string' && /^#(?:workshop|homeroom-bot)(\/|$)/.test(href);
-}
-
-/**
- * The Workshop chip a topic opened from Messages carries BESIDE its back
- * chip (#3691), or null where there is none.
- *
- * #3103 sent such a card's one chip back to the conversation, which is
- * right, and left the project the card belongs to with no way in from its
- * page. So the page offers both: "‹ Messages", the way back, and
- * "‹ Workshop", the board the chip would have gone to had the card been
- * opened there. A topic opened from the Workshop has one chip, and it is
- * already this one.
- *
- * The header and the native back-swipe keep reading `topicBackHref`: back
- * from the card is still the conversation.
- *
- * A topic opened from the Homeroom bot tab's page carries the same pair,
- * "‹ Homeroom bot" and "‹ Workshop": the way back to the page, and the way
- * into the project the thread is in (29 Oct 2026).
- *
- * @param {{ slug: string|null, tab: string|null, subTab: string|null, boardView: string, topicOrigin?: string|null }} route
- * @returns {string|null}
- */
-export function topicWorkshopHref(route) {
-  const back = topicBackHref(route);
-  // #7045: and one opened from Needs you (`#needs`) carries the pair too.
-  if (!back || !(backsToMessages(back) || backsToBot(back) || back === '#needs')) return null;
-  return boardHref(route.slug, route.boardView);
 }
 
 /**

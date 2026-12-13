@@ -252,21 +252,11 @@ test('a card that is gone leaves its Workshop on screen, quietly (11 Dec 2026)',
   // for on screen, its list as it is: nothing to fall back from.
   assert.equal(r.App.currentApp, WHITEBOARD.slug);
   assert.equal(r.App.currentSubTab, 'forum');
-  assert.equal(r.App._abandonWorkshopResume(), false, 'the resume landed on the Workshop');
   assert.deepEqual(r.errors, []);
-  // The column's own document still draws the topic view, and gives up there
-  // the same quiet way (One Home, #6361).
-  const view = read('public/js/app-view.js');
-  const miss = view.slice(view.indexOf('if (!ok || !AppView._findTopicItem()) {'));
-  assert.match(miss.slice(0, miss.indexOf('App.switchTab(\'dev\');')),
-    /if \(App\._abandonWorkshopResume\?\.\(\)\) return;\s*if \(ref\.kind === 'gov'/,
-    'before the governance toast, so the fallback says nothing');
-});
-
-test('a card missing on an ordinary visit still falls back to the board', async () => {
-  const r = router();
-  await onCard(r);
-  assert.equal(r.App._abandonWorkshopResume(), false, 'only a resume is diverted');
+  // The topic view that gave up on a missing card went in stage 6 of one
+  // thread host (13 Dec 2026), and the resume's own fallback with it.
+  assert.equal(r.App._abandonWorkshopResume, undefined);
+  assert.equal(r.App._resumingWorkshop, undefined);
 });
 
 test('the session sweep forgets the Workshop view', async () => {

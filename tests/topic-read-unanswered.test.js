@@ -9,6 +9,10 @@
 // threw, timed out, or the server failed) is now told apart from "no such
 // item", and the page waits and asks again instead.
 //
+// The full page's wait went with that page in stage 6 of one thread host
+// (13 Dec 2026), with its words; the reads below still tell no answer apart
+// from a miss, for a caller that asks (the panel does not yet).
+//
 // Same vm harness as closed-issue-topic.test.js.
 
 const test = require('node:test');
@@ -112,58 +116,7 @@ test('a change\'s and a group decision\'s reads tell no answer apart from a miss
   }
 });
 
-test('the topic page\'s item read answers ITEM_UNANSWERED for no answer, null for no such item', async () => {
-  const { AppView } = makeAppView({ fetchImpl: fails });
-  let threadAsked = 0;
-  AppView._openByThread = async () => { threadAsked += 1; return false; };
-  assert.equal(AppView.ITEM_UNANSWERED, 'unanswered');
-  assert.equal(await AppView._fetchTopicItem({ kind: 'issue', id: 6809 }), AppView.ITEM_UNANSWERED);
-  assert.equal(threadAsked, 0, 'a request with no answer does not wait on its thread as well');
-  assert.equal(await AppView._fetchTopicItem({ kind: 'proposal', id: 14047 }), AppView.ITEM_UNANSWERED);
-  assert.equal(await AppView._fetchTopicItem({ kind: 'gov', id: 12 }), AppView.ITEM_UNANSWERED);
-
-  const missing = makeAppView({ fetchImpl: answer(404) });
-  let asked = 0;
-  missing.AppView._openByThread = async () => { asked += 1; return false; };
-  assert.equal(await missing.AppView._fetchTopicItem({ kind: 'issue', id: 6809 }), null);
-  assert.equal(asked, 1, 'a request number that is no request still asks its thread (#6019)');
-  assert.equal(await missing.AppView._fetchTopicItem({ kind: 'proposal', id: 14047 }), null);
-});
-
-test('online, a page with no answer says Homeroom is slow and asks again in 3 s, then every 20 s', () => {
-  const { AppView, toasts, timers } = makeAppView({ fetchImpl: fails });
-  const pending = { kind: 'issue', id: 6809 };
-  AppView._devTopic = pending;
-  let opened = 0;
-  AppView._renderTopicSubView = async () => { opened += 1; };
-  AppView._openChangeWhenOnline({}, pending, pending);
-  assert.deepEqual(toasts, [message('changes:page.slowToAnswer')]);
-  assert.equal(message('changes:page.slowToAnswer'), 'Homeroom is taking a while to answer. This page will open when it does.');
-  assert.equal(timers.at(-1).ms, AppView.SLOW_RETRY_MS);
-  assert.equal(AppView.SLOW_RETRY_MS, 3000);
-  timers.at(-1).fn();
-  assert.equal(opened, 1, 'it tries the page again');
-
-  // Still no answer: said once, and the next try waits the ordinary 20 s.
-  AppView._openChangeWhenOnline({}, pending, pending);
-  assert.equal(toasts.length, 1);
-  assert.equal(timers.at(-1).ms, 20000);
-});
-
-test('offline, it still says the page is not saved on this phone and waits 20 s', () => {
-  const { AppView, toasts, timers } = makeAppView({ fetchImpl: fails, offline: true });
-  const pending = { kind: 'issue', id: 6809 };
-  AppView._devTopic = pending;
-  AppView._openChangeWhenOnline({}, pending, pending);
-  assert.deepEqual(toasts, [message('changes:page.notSavedYetThread')]);
-  assert.equal(timers.at(-1).ms, 20000);
-});
-
-test('the topic page waits on an unanswered item read before its Workshop fallback', () => {
-  const miss = SRC.slice(SRC.indexOf('const onMiss = () => {'), SRC.indexOf('const settle = () => {'));
-  assert.match(miss, /const offlineNow = AppView\._noAnswerNow\(\);\s*if \(unanswered \|\| offlineNow\) \{/);
-  assert.ok(miss.indexOf('if (unanswered || offlineNow)') < miss.indexOf("App.switchTab('dev')"),
-    'the wait comes before the fallback');
-  assert.match(miss, /errorCode: offlineNow \? 'offline' : 'network'/);
-  assert.match(SRC, /unanswered = row === AppView\.ITEM_UNANSWERED;\s*ok = !!row && !unanswered;/);
+test('the full page\'s wait on an unanswered read is gone with it (stage 6)', () => {
+  assert.doesNotMatch(SRC, /ITEM_UNANSWERED|_noAnswerNow|_fetchTopicItem/);
+  assert.throws(() => message('changes:page.slowToAnswer'));
 });
