@@ -1131,6 +1131,40 @@ test('native exact opens await the real item router and preserve failed navigati
   assert.equal(await notifications.openById(42), false);
 });
 
+// An item's page opens through its address (App._openTopicInProject), and
+// navigateToApp / switchTab then answer false although it opened. Read as a
+// failure, the tap was never acknowledged: the phone reopened the same change
+// on every start, and again seconds after the person left it.
+test('a native open whose item address was followed is opened, though the navigation answers false', async () => {
+  const loaded = loadCoordinator();
+  loaded.sandbox.location = { search: '', hash: '' };
+  loaded.sandbox.URLSearchParams = URLSearchParams;
+  runNotifications(loaded.sandbox);
+  const notifications = loaded.sandbox.Notifications;
+  notifications._markOneRead = () => {};
+  notifications._dismissSheetForNav = () => {};
+  notifications.items = [
+    { id: 42, kind: 'pr_merged', appSlug: 'notes', sessionId: 3952 },
+  ];
+  const { App } = loaded.sandbox;
+  App.openAppTab = async () => {
+    App._topicAddressesFollowed = (App._topicAddressesFollowed || 0) + 1;
+    return false;
+  };
+  assert.equal(await notifications.openById(42), true);
+  // A count left by an earlier open does not vouch for this one.
+  App.openAppTab = async () => false;
+  assert.equal(await notifications.openById(42), false);
+
+  const appSource = fs.readFileSync(
+    path.join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8');
+  const door = appSource.slice(
+    appSource.indexOf('  _openTopicInProject(slug, tab, ref, subTab, options) {'));
+  assert.match(door.slice(0, door.indexOf('\n  },')),
+    /App\._topicAddressesFollowed = \(App\._topicAddressesFollowed \|\| 0\) \+ 1;\s+App\._routeFromHash\(\);\s+return true;/,
+    'the door counts an address it followed');
+});
+
 test('settings consumes live native push state', () => {
   assert.match(
     settingsSource,

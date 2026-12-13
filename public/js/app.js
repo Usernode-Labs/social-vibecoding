@@ -4757,6 +4757,10 @@ const App = {
       if (options && options.replaceRoute) history.replaceState(null, '', url);
       else history.pushState(null, '', url);
     } catch (_) { return false; }
+    // Counted so a caller that must know the item's address was followed
+    // can tell it from a navigation that did not happen: both come back as
+    // `false` from navigateToApp and switchTab (Notifications.openById).
+    App._topicAddressesFollowed = (App._topicAddressesFollowed || 0) + 1;
     App._routeFromHash();
     return true;
   },
