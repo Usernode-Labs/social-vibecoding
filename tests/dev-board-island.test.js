@@ -187,12 +187,13 @@ test('no portal outlives its surface', () => {
   // and with it the one Dev navigation that threw the board frame's state
   // away.
   assert.doesNotMatch(APP_VIEW, /subTab === 'topic' && ref && ref\.kind && ref\.id\) AppView\._teardownDevRoots/);
-  // `mountTopicSubView(content)` — no options object any more: the back bar
-  // the two props fed retired in favour of the platform header's chevron, and
-  // that in turn became the "‹ Workshop" chip at the top of the topic head
-  // (#2916), which TopicHead renders. Neither is the frame's, so the mount
-  // still takes nothing but its host.
-  assert.match(APP_VIEW, /mountTopicSubView\(content\);/, 'the topic sub-view is mounted');
+  // And the topic sub-view itself went in stage 6 of one thread host (13 Dec
+  // 2026): an item's address opens its project's Workshop with the item
+  // beside the list, so nothing mounted the frame any more.
+  assert.doesNotMatch(APP_VIEW, /mountTopicSubView/, 'no topic sub-view is mounted');
+  assert.doesNotMatch(MOUNT, /mountTopicSubView|DevTopicSubView/, 'and the bridge offers none');
+  assert.ok(!fs.existsSync(path.join(root, 'frontend/src/features/dev-board/topic-frame.tsx')),
+    'its frame is gone');
 
   // What replaces it for every host a caller is NOT in a position to know
   // about: a sub-view swap re-renders `#app-content`'s portal, and React

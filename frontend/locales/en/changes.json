@@ -295,10 +295,6 @@
     "text": "Communities",
     "description": "Title in the header bar while a project's page is open: the name of the Communities section of Homeroom, which the page belongs to."
   },
-  "discussion.openFailed": {
-    "text": "Couldn’t open that proposal’s discussion.",
-    "description": "Brief notice shown when the link to the discussion of a proposal (here a proposed change to a project's settings or rules) could not be followed; the person is taken to the project's board instead."
-  },
   "discussion.readOnlyNotice": {
     "text": "You're viewing this app's dev space read-only. Only collaborators can post.",
     "description": "Notice in place of the message box of a project's discussion, and of the replies on a change's page, for a person who may read and may not write. \"Dev space\" is the project's build area; \"post\" is a verb, to send a message."
@@ -719,18 +715,6 @@
     "text": "not found",
     "description": "On a change's page, beside a request's number (for example \"#3138 not found\") in the row of requests the change is for, when this project no longer has that request: it was removed or never carried over. Shown as plain text, not a link. Lowercase: it follows the number."
   },
-  "requestGone.title": {
-    "text": "This request no longer exists",
-    "description": "Heading on a request's page (a request is something people asked for in a project) when its address names a request this project does not have: it was removed or never carried over."
-  },
-  "requestGone.note": {
-    "text": "There is no request #{{number}} in this project.",
-    "description": "Line under \"This request no longer exists\" on a request's page whose request this project does not have. {{number}} is the number in the address."
-  },
-  "requestGone.back": {
-    "text": "Back to the Workshop",
-    "description": "Button under \"This request no longer exists\" on a request's page whose request is gone: it opens the project's Workshop, where its requests and changes are listed."
-  },
   "request.ref.closedBy": {
     "text": "Closed by",
     "description": "Small heading on a request's page (a request is a filed issue) over the link to the change that deals with it. Used when that change was merged and the request is closed; the change's reference follows."
@@ -842,18 +826,6 @@
   "page.about.request": {
     "text": "About this request",
     "description": "Heading over the description on a request's page (a request is a filed issue)."
-  },
-  "page.notSavedYet": {
-    "text": "This change isn’t saved on this phone yet. It will open when you’re back online.",
-    "description": "A short notice (toast) when someone opens a change's page while Homeroom cannot be reached and the page was never saved on this device. The page opens by itself once the connection is back."
-  },
-  "page.notSavedYetThread": {
-    "text": "This page isn’t saved on this phone yet. It will open when you’re back online.",
-    "description": "A short notice (toast) when someone opens a request's or a group decision's page while Homeroom cannot be reached and the page was never saved on this device. The page opens by itself once the connection is back."
-  },
-  "page.slowToAnswer": {
-    "text": "Homeroom is taking a while to answer. This page will open when it does.",
-    "description": "A short notice (toast) when someone opens a change's, a request's or a group decision's page while the phone is online but Homeroom did not answer in time (a slow connection, or a server error). The page keeps waiting and opens by itself once Homeroom answers."
   },
   "page.about.change": {
     "text": "About this change",

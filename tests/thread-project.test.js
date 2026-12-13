@@ -30,11 +30,13 @@ const GLOBALS = /\bAppView\s*\??\.\s*appData\b|\bApp\s*\??\.\s*currentApp\b|\bAp
 // updates (stage 2). The work-state pushes (_applyWorkStatePush,
 // _applyChangeWorkState) read AppView's project for the board's rows beside
 // the thread's own, and tests/thread-project-live.test.js holds them.
+// The full page's own (`_renderTopicSubView`, `_canonicalizeChangeAddress`,
+// `_openChangeWhenOnline`, `_openGovRosterPath`) went with it in stage 6.
 const THREAD_METHODS = [
-  '_clearTopicHeadBody', '_renderTopicSubView', '_canonicalizeChangeAddress', '_openChangeWhenOnline',
+  '_clearTopicHeadBody',
   '_applyVoteContext', '_fetchProposalById', '_fetchGovProposalById', '_fetchIssueByNumber',
   '_probeLinkedRequest', '_renderTopicHead', '_requestOwnRead', '_requestView', '_changeThreadView',
-  '_readTopicRow', '_mountTopicThread', 'openTopicInPanel', '_openGovRosterPath', '_loadGovRequest',
+  '_readTopicRow', '_mountTopicThread', 'openTopicInPanel', '_loadGovRequest',
   '_loadGovVoteRoster',
   // Stage 2: the thread's own data and live updates.
   'refreshShownTopic', 'refreshOpenChangeForRelease', '_refreshOpenRequestRow', '_findTopicItem',

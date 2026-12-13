@@ -1,8 +1,9 @@
 // #6604: opening a thread in the side panel reads only what that thread
 // needs, together, and never reloads the Workshop board.
 //
-//   1. _renderTopicSubView starts the item read and the thread prefetch in
-//      the same tick, and requests no board path at all.
+//   1. openTopicInPanel starts the item read and the thread prefetch in
+//      the same tick, and requests no board path at all (the full page,
+//      _renderTopicSubView, did the same until stage 6 retired it).
 //   2. prefetchDevData is a no-op in the side panel's document and on a
 //      topic's own address, and still loads the board elsewhere.
 //   3. A live burst on an open request re-reads its own row once, not the
@@ -96,7 +97,6 @@ function makeHarness({ embeddedPanel = false, hash = '#app/demo/dev/issues/7', t
   sandbox.UsernodeReact = {
     devBoard: {
       prefetchThread(slug, n) { prefetched.push(`${slug}:${n}`); return Promise.resolve(null); },
-      mountTopicSubView() {},
     },
     liveReads: { resync },
   };
@@ -106,7 +106,6 @@ function makeHarness({ embeddedPanel = false, hash = '#app/demo/dev/issues/7', t
   AppView.appData = { slug: 'demo' };
   AppView._renderTopicHead = () => {};
   AppView._mountTopicThread = () => {};
-  AppView._releaseTopicSwap = () => {};
   AppView._loadDevData = async () => { state.devLoads += 1; return true; };
   return { AppView, sandbox, fetchLog: fetches, prefetched, resyncs, state, thread };
 }
@@ -119,7 +118,7 @@ const BOARD_PATHS = [
 test('opening a request starts its item read and its thread read together, with no board paths', async () => {
   const h = makeHarness();
   // A row the board already holds is not there: this is a cold open.
-  await h.AppView._renderTopicSubView(makeEl('content'), { kind: 'issue', id: 7 });
+  await h.AppView.openTopicInPanel('issue', 7);
 
   assert.deepEqual(h.prefetched, ['demo:7'], 'the thread read starts in the same tick');
   assert.deepEqual(h.fetchLog, ['/api/apps/demo/github-issues/7'], 'one read, and it is the item');

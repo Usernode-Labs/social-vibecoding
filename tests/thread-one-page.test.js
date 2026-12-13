@@ -600,27 +600,23 @@ test('#6224: a change closing only this request shows no "Also closes" line', ()
 
 test('D2: a change built for a request lands on the request\'s page, at it; one with no request keeps its page', () => {
   const view = read('public/js/app-view.js');
-  const sub = view.slice(view.indexOf('  async _renderTopicSubView(content, ref) {'), view.indexOf('    AppView._devTopic = ref.pr\n'));
-  assert.match(sub, /if \(\(ref\.kind === 'proposal' \|\| ref\.kind === 'session'\) && ref\.id\) \{/, 'changes, proposals and shared addresses alike');
-  assert.match(sub, /const home = await AppView\._requestHomeOf\(ref\.id\);\s+if \(AppView\._devTopic !== asked\) return;\s+if \(home\) \{[\s\S]{0,900}?AppView\._openChangeOnRequest\(home, ref\.id, \{ replaceRoute: true \}\);\s+return;/);
+  // The full page that did this for a change's address went in stage 6 of
+  // one thread host (13 Dec 2026): the address opens the Workshop's panel,
+  // which does the same.
+  assert.doesNotMatch(view, /_renderTopicSubView/);
   assert.match(view, /fetch\(`\/api\/apps\/\$\{encodeURIComponent\(slug\)\}\/threads\/change\/\$\{n\}\$\{AppView\._demoQS\(\)\}`\)/);
-  const open = view.slice(view.indexOf('  _openChangeOnRequest(number, sessionId, options = {}) {'));
+  const open = view.slice(view.indexOf('  _openChangeOnRequest(number, sessionId) {'));
   assert.match(open, /window\.UsernodeReact\?\.devBoard\?\.showVotes\?\.\(sessionId\);/, 'with its Votes card in view');
-  assert.match(open, /return AppView\.openTopic\('issue', Number\(number\), options\.replaceRoute \? \{ replaceRoute: true \} : undefined\);/);
-  assert.match(view, /if \(options && options\.replaceRoute\) return App\.switchTab\('dev', ref, 'topic', \{ replaceRoute: true \}\);/,
-    'in place of the change\'s address, so Back does not bounce');
-  // 24 Nov 2026: an unproposed live draft is no change. Its old address is
-  // replaced in place with its thread, and read BEFORE the request home.
-  assert.match(sub, /const draftHome = await AppView\._draftHomeOf\(ref\.id\);[\s\S]{0,200}?AppView\._openDraftThread\(draftHome\);/);
-  assert.ok(sub.indexOf('_draftHomeOf') > -1 && sub.indexOf('_draftHomeOf') < sub.indexOf('_requestHomeOf'),
-    'the draft home is read first');
+  assert.match(open, /return AppView\.openTopicInPanel\('issue', Number\(number\)\);/);
   assert.match(view, /history\.replaceState\(null, '', `#workshop\/thread\/\$\{root\}`\)/);
   // 12 Dec 2026: the window grew with the host's project (stage 4a of one thread host).
   const panel = view.slice(view.indexOf('  async openTopicInPanel(kind, id, project) {'), view.indexOf('  async openTopicInPanel(kind, id, project) {') + 2200);
-  // 24 Nov 2026: an unproposed live draft's address opens its thread instead.
+  // 24 Nov 2026: an unproposed live draft's address opens its thread instead,
+  // read BEFORE the request home.
   assert.match(panel, /const draftHome = await AppView\._draftHomeOf\(id\);/);
   assert.match(panel, /if \(draftHome\) \{[\s\S]{0,120}?AppView\._openDraftThread\(draftHome\);/);
-  assert.match(panel, /if \(home\) return AppView\._openChangeOnRequest\(home, id, \{ panel: true \}\);/, 'the Workshop\'s side panel too');
+  assert.ok(panel.indexOf('_draftHomeOf') < panel.indexOf('_requestHomeOf'), 'the draft home is read first');
+  assert.match(panel, /if \(home\) return AppView\._openChangeOnRequest\(home, id\);/, 'the Workshop\'s side panel');
   const changes = read(`${TOPIC}/thread-changes.tsx`);
   assert.match(changes, /if \(!card \|\| !takeVotesInView\(id\)\) return;/, 'the change\'s section takes the ask');
 });

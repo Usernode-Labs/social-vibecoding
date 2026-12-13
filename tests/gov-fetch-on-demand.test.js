@@ -3,18 +3,18 @@
 // keyset-paginated Completed stream (_merged, which _loadDevData resets to
 // page 1 on every call) and NOT in _govProposals (open rows only) — so every
 // settled close card outside the newest page was a dead click: _findTopicItem
-// came up empty and _renderTopicSubView bounced to the board with no message.
+// came up empty and the full page bounced to the board with no message.
 //
 // This is the governance twin of proposal-fetch-on-demand.test.js and covers:
 //   1. _fetchGovProposalById() loads one proposal and caches it in _topicGov.
 //   2. _findTopicItem() consults _topicGov last, keyed by id (a stale one
 //      from another topic never resolves).
-//   3. _renderTopicSubView({kind:'gov'}) tries the on-demand fetch before
-//      falling back to the board, and mounts the thread when it succeeds.
-//   4. A genuinely missing proposal (fetch 404) falls back to the board AND
-//      toasts, so the click never looks like it did nothing.
-//   5. The gov fetch leaves voteState alone (governance ids collide
+//   3. The gov fetch leaves voteState alone (governance ids collide
 //      numerically with chat_sessions ids).
+//   4. _refreshTopicOnDemandRow re-reads a row the lists cannot supply.
+// The full page's own open, its fallback and its forward of a vote about a
+// request went with that page in stage 6 of one thread host (13 Dec 2026);
+// the panel forwards a vote to close through _closeVoteHomeOf.
 //
 // app-view.js is a plain browser script; we load its source into a vm
 // context with the external globals stubbed (same approach as
@@ -48,7 +48,7 @@ function makeEl(id) {
 }
 
 // `fetchImpl` lets each test script the network. `thread` is the element
-// returned for #dev-topic-thread (truthy keeps _renderTopicSubView alive).
+// returned for #dev-topic-thread.
 function makeAppView({ fetchImpl, thread = null } = {}) {
   const els = {};
   const getEl = (id) => {
@@ -125,18 +125,9 @@ const closeRow = (over) => ({
   ...over,
 });
 
-// A governance row that is NOT a vote to close a request. Since #6439 a
-// close vote's address opens the request's page instead of this one, so the
-// fetch-on-demand path below is covered with a decision that keeps its own
-// page: a rename (the same shape, a different kind).
-const renameRow = (over) => closeRow({
-  row_type: 'rename',
-  kind: 'rename',
-  status: 'open',
-  title: 'Rename "demo" to "Demo"',
-  description: 'The app is called Demo now.',
-  payload: { newName: 'Demo' },
-  ...over,
+test('the full page\'s gov open and its forward are gone (stage 6)', () => {
+  assert.doesNotMatch(SRC, /_renderTopicSubView|_govHomeOf|_openGovRosterPath|_govHomes/);
+  assert.match(SRC, /const home = await AppView\._closeVoteHomeOf\(id\);/, 'the panel still forwards a vote to close');
 });
 
 test('_fetchGovProposalById caches the row and makes it resolvable', async () => {
@@ -220,183 +211,6 @@ test('_fetchGovProposalById returns null and leaves the cache untouched on a 404
   assert.equal(AppView._topicGov, null, 'cache untouched');
 });
 
-test('_renderTopicSubView fetches a gov row on demand and mounts the thread', async () => {
-  const thread = makeEl('dev-topic-thread');
-  const row = renameRow();
-  const { AppView, switchTabCalls, toasts } = makeAppView({
-    thread,
-    fetchImpl: async (url) => {
-      if (/\/governance\/9100062/.test(url)) return { ok: true, json: async () => ({ proposal: row }) };
-      return { ok: true, json: async () => ({}) };
-    },
-  });
-  // Caches start empty — exactly what _loadDevData leaves behind for a
-  // proposal that isn't in the lists it loads.
-  AppView._loadDevData = async () => {
-    AppView._govProposals = []; AppView._merged = []; return true;
-  };
-  let mounted = 0; let headed = 0;
-  AppView._mountTopicThread = () => { mounted++; };
-  AppView._renderTopicHead = () => { headed++; };
-
-  const content = makeEl('content');
-  await AppView._renderTopicSubView(content, { kind: 'gov', id: 9100062 });
-
-  assert.equal(AppView._topicGov.id, 9100062, 'fetched on demand');
-  assert.equal(mounted, 1, 'thread mounted');
-  assert.equal(headed, 1, 'head painted');
-  assert.deepEqual(switchTabCalls, [], 'did NOT bounce back to the board');
-  assert.deepEqual(toasts, [], 'nothing to explain — it worked');
-});
-
-// #6439: the same row, when it IS a vote to close a request, no longer has a
-// page of its own. The on-demand read is what tells the two apart: it opens
-// the request's page at its close card, in place (no Back step), instead of
-// drawing the governance view.
-test('_renderTopicSubView forwards a vote to close to its request page', async () => {
-  const thread = makeEl('dev-topic-thread');
-  const row = closeRow();
-  const { AppView, sandbox, switchTabCalls, toasts } = makeAppView({
-    thread,
-    fetchImpl: async (url) => {
-      if (/\/governance\/9100062/.test(url)) return { ok: true, json: async () => ({ proposal: row }) };
-      return { ok: true, json: async () => ({}) };
-    },
-  });
-  const shown = [];
-  sandbox.UsernodeReact = {
-    devBoard: { mountTopicSubView() {}, showClose(id) { shown.push(id); } },
-  };
-  AppView._loadDevData = async () => {
-    AppView._govProposals = []; AppView._merged = []; return true;
-  };
-  AppView._mountTopicThread = () => {};
-  AppView._renderTopicHead = () => {};
-  const opened = [];
-  AppView.openTopic = (kind, id, opts) => {
-    opened.push({ kind, id, replaceRoute: !!(opts && opts.replaceRoute) });
-  };
-
-  const content = makeEl('content');
-  await AppView._renderTopicSubView(content, { kind: 'gov', id: 9100062 });
-
-  assert.deepEqual(opened, [{ kind: 'issue', id: 900003, replaceRoute: true }],
-    "the request's page, in place of the old one");
-  assert.deepEqual(shown, [9100062], 'its close card is the one in view');
-  assert.deepEqual(switchTabCalls, [], 'not bounced to the board');
-  assert.deepEqual(toasts, [], 'nothing to explain');
-});
-
-test('_renderTopicSubView still works when the gov row IS cached (no regression)', async () => {
-  const thread = makeEl('dev-topic-thread');
-  const row = renameRow({ id: 9100060 });
-  let fetched = 0;
-  const { AppView, switchTabCalls } = makeAppView({
-    thread,
-    fetchImpl: async (url) => {
-      if (/\/governance\//.test(url)) fetched++;
-      return { ok: true, json: async () => ({}) };
-    },
-  });
-  // The row IS cached: preloaded the way a settled board load leaves it
-  // (#4524 — the page paints from these at once).
-  AppView._devDataSlug = 'demo';
-  AppView._govProposals = [row];
-  AppView._loadDevData = async () => true;
-  let mounted = 0;
-  AppView._mountTopicThread = () => { mounted++; };
-  AppView._renderTopicHead = () => {};
-
-  const content = makeEl('content');
-  await AppView._renderTopicSubView(content, { kind: 'gov', id: 9100060 });
-
-  assert.equal(mounted, 1, 'thread mounted from the cached row');
-  // #6604: the page paints from the cached row at once and then refreshes its
-  // head from ONE by-id read, instead of reloading the board.
-  assert.equal(fetched, 1, 'one by-id read refreshes the head');
-  assert.deepEqual(switchTabCalls, [], 'no bounce');
-});
-
-test('_renderTopicSubView toasts and falls back when the gov row is truly missing', async () => {
-  const thread = makeEl('dev-topic-thread');
-  const { AppView, switchTabCalls, toasts } = makeAppView({
-    thread,
-    fetchImpl: async (url) => {
-      if (/\/governance\//.test(url)) return { ok: false, status: 404, json: async () => ({}) };
-      return { ok: true, json: async () => ({}) };
-    },
-  });
-  AppView._loadDevData = async () => {
-    AppView._govProposals = []; AppView._merged = []; return true;
-  };
-  let mounted = 0;
-  AppView._mountTopicThread = () => { mounted++; };
-  AppView._renderTopicHead = () => {};
-
-  const content = makeEl('content');
-  await AppView._renderTopicSubView(content, { kind: 'gov', id: 424242 });
-
-  // (#4524) A governance thread mounts for the ref alone, before the item
-  // is known — the miss repaints the board over it, as before.
-  assert.equal(mounted, 1, 'thread mounted for the ref, then fallen back over');
-  assert.deepEqual(switchTabCalls, [['dev']], 'fell back to the dev board');
-  assert.equal(toasts.length, 1, 'the dead end is explained');
-  assert.match(toasts[0], /discussion/i);
-});
-
-test('a missing ISSUE topic says the request no longer exists, with no toast', async () => {
-  const thread = makeEl('dev-topic-thread');
-  const fetched = [];
-  const { AppView, switchTabCalls, toasts } = makeAppView({
-    thread,
-    fetchImpl: async (url) => {
-      fetched.push(url);
-      if (/\/github-issues\/1069/.test(url)) return { ok: false, status: 404, json: async () => ({ error: 'Issue not found' }) };
-      return { ok: true, json: async () => ({}) };
-    },
-  });
-  AppView._loadDevData = async () => { AppView._ghIssues = []; return true; };
-  AppView._mountTopicThread = () => {};
-  AppView._renderTopicHead = () => {};
-
-  const content = makeEl('content');
-  await AppView._renderTopicSubView(content, { kind: 'issue', id: 1069 });
-
-  // #2365: the single-issue fetch is tried first — a closed issue resolves
-  // through it (closed-issue-topic.test.js) — and only its miss falls back.
-  assert.ok(fetched.some((u) => /\/api\/apps\/demo\/github-issues\/1069/.test(u)), 'asked for the one issue');
-  // 1 Dec 2026: no bounce to the Workshop; the page says so where its
-  // discussion would be.
-  assert.deepEqual(switchTabCalls, [], 'stays on the request\'s address');
-  assert.match(thread.innerHTML, /This request no longer exists/);
-  assert.deepEqual(toasts, [], 'an issue GitHub does not serve misses silently — no toast');
-});
-
-test('an ISSUE the open list lacks renders from the single-issue fetch (#2365)', async () => {
-  const thread = makeEl('dev-topic-thread');
-  const { AppView, switchTabCalls } = makeAppView({
-    thread,
-    fetchImpl: async (url) => {
-      if (/\/github-issues\/1069/.test(url)) {
-        return { ok: true, json: async () => ({ issue: { number: 1069, title: 'Closed one', state: 'closed' } }) };
-      }
-      return { ok: true, json: async () => ({}) };
-    },
-  });
-  AppView._loadDevData = async () => { AppView._ghIssues = []; return true; };
-  let mounted = 0; let headed = 0;
-  AppView._mountTopicThread = () => { mounted++; };
-  AppView._renderTopicHead = () => { headed++; };
-
-  const content = makeEl('content');
-  await AppView._renderTopicSubView(content, { kind: 'issue', id: 1069 });
-
-  assert.equal(AppView._topicIssue.number, 1069, 'fetched on demand');
-  assert.equal(mounted, 1, 'thread mounted');
-  assert.equal(headed, 1, 'head painted');
-  assert.deepEqual(switchTabCalls, [], 'did NOT bounce back to the board');
-});
-
 // ── The governance cache went stale for the same reason ───────────────
 //
 // _topicGov is _topicProposal's twin and had the identical defect: written
@@ -441,96 +255,4 @@ test('the governance refresh no-ops when a list holds the row', async () => {
   AppView._merged = [closeRow({ row_type: 'close_issue' })];
   await AppView._refreshTopicOnDemandRow();
   assert.equal(fetches, 0, 'the completed page holds it');
-});
-
-// #6440: a vote about one request or thread is not drawn on a page of its
-// own. The address stays; `_renderTopicSubView` asks the row where it belongs
-// (`home`, from routes/issues.js governance/:id) and opens that page in place
-// of this one, with no Back entry — as a change's address lands on its
-// request's page.
-test('an ENDED vote about a request forwards to that request’s page, and mounts no decision thread', async () => {
-  const row = closeRow({
-    id: 9100081, kind: 'reopen_issue', status: 'closed', row_type: undefined,
-    payload: { issueNumber: 12, issueTitle: 'Dark mode toggle resets', appliedAt: '2026-11-01T00:00:00Z', appliedBy: 'group-vote' },
-    home: { kind: 'request', number: 12 },
-  });
-  const opened = [];
-  const { AppView } = makeAppView({
-    thread: makeEl('dev-topic-thread'),
-    fetchImpl: async (url) => {
-      if (/\/governance\/9100081/.test(url)) return { ok: true, json: async () => ({ proposal: row }) };
-      return { ok: true, json: async () => ({}) };
-    },
-  });
-  AppView._devDataSlug = 'demo';
-  AppView._govProposals = [row];
-  AppView._merged = [];
-  AppView._loadDevData = async () => true;
-  let mounted = 0;
-  AppView._mountTopicThread = () => { mounted++; };
-  AppView._renderTopicHead = () => {};
-  AppView.openTopic = async (kind, id, options) => { opened.push({ kind, id, options }); };
-
-  await AppView._renderTopicSubView(makeEl('content'), { kind: 'gov', id: 9100081 });
-
-  assert.equal(opened.length, 1, 'one page opened');
-  assert.equal(opened[0].kind, 'issue', 'the request’s page');
-  assert.equal(opened[0].id, 12);
-  assert.equal(opened[0].options.replaceRoute, true, 'in place of this address, with no Back entry');
-  assert.equal(mounted, 0, 'no decision page is drawn');
-});
-
-test('a vote about the project draws its own page and forwards nowhere', async () => {
-  const row = closeRow({ id: 9100070, kind: 'rename', status: 'open', row_type: undefined,
-    title: '[Mock] Rename app', payload: { newName: 'Staging Demo App' } });
-  const opened = [];
-  const { AppView } = makeAppView({
-    thread: makeEl('dev-topic-thread'),
-    fetchImpl: async (url) => {
-      if (/\/governance\/9100070/.test(url)) return { ok: true, json: async () => ({ proposal: { ...row, home: null } }) };
-      return { ok: true, json: async () => ({}) };
-    },
-  });
-  AppView._devDataSlug = 'demo';
-  AppView._govProposals = [row];
-  AppView._merged = [];
-  AppView._loadDevData = async () => true;
-  let mounted = 0;
-  AppView._mountTopicThread = () => { mounted++; };
-  AppView._renderTopicHead = () => {};
-  AppView.openTopic = async (...args) => { opened.push(args); };
-
-  await AppView._renderTopicSubView(makeEl('content'), { kind: 'gov', id: 9100070 });
-
-  assert.deepEqual(opened, [], 'it stays on its own page');
-  assert.equal(mounted, 1, 'the thread is mounted');
-});
-
-test('an OPEN vote about a request is drawn here, with its Votes card, until it ends', async () => {
-  const row = closeRow({
-    id: 9100082, kind: 'reopen_issue', status: 'open', row_type: undefined,
-    payload: { issueNumber: 12, issueTitle: 'Dark mode toggle resets' },
-    home: { kind: 'request', number: 12 },
-  });
-  const opened = [];
-  const { AppView } = makeAppView({
-    thread: makeEl('dev-topic-thread'),
-    fetchImpl: async (url) => {
-      if (/\/governance\/9100082/.test(url)) return { ok: true, json: async () => ({ proposal: row }) };
-      return { ok: true, json: async () => ({}) };
-    },
-  });
-  AppView._devDataSlug = 'demo';
-  AppView._govProposals = [row];
-  AppView._merged = [];
-  AppView._loadDevData = async () => true;
-  let mounted = 0;
-  AppView._mountTopicThread = () => { mounted++; };
-  AppView._renderTopicHead = () => {};
-  AppView.openTopic = async (...args) => { opened.push(args); };
-
-  await AppView._renderTopicSubView(makeEl('content'), { kind: 'gov', id: 9100082 });
-
-  assert.deepEqual(opened, [], 'no forward while it counts');
-  assert.equal(mounted, 1, 'the decision page is drawn, with the vote on it');
 });

@@ -403,7 +403,7 @@ test('a thread records the project it opens in, and the head\'s card asks the th
   // open on the way to the page keeps it; the close lets it go.
   assert.match(open, /if \(project !== undefined\) AppView\._hostProject = project && project\.slug \? project : null;/);
   assert.match(method(APP_VIEW, 'closeTopicPanel'), /AppView\._hostProject = null;/);
-  assert.match(method(APP_VIEW, '_renderTopicSubView'), /AppView\._recordTopicProject\(\);/);
+  assert.doesNotMatch(APP_VIEW, /_renderTopicSubView/, 'the full page that recorded it too went in stage 6');
   assert.match(method(APP_VIEW, 'closeTopicPanel'), /AppView\._devTopic = null; AppView\._paintedTopic = null; AppView\._topicProject = null;/);
   assert.match(method(APP_VIEW, '_topicViewFor'), /AppView\._issueCardModel\(item, \{ noNav: true, readOnly: AppView\._topicApp\(\)\.readOnly \}\)/);
   const card = method(APP_VIEW, '_issueCardModel');

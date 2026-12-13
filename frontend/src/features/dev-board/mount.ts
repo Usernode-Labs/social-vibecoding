@@ -47,7 +47,6 @@ import { codePauseStore, type CodePauseState } from './code-pause-store';
 import { discussionStore, type DiscussionState } from './discussion-store';
 import { kanbanFiltersStore, type KanbanFiltersState } from './kanban-filters-store';
 import { VotingHelp, type VotingHelpProps } from './voting-help';
-import { DevTopicSubView } from './topic-frame';
 import { publishViewMode } from './view-mode-store';
 import { publishDevActions } from './actions-store';
 import { publishInviteOffer, type InviteOffer } from './workshop/invite-offer';
@@ -87,10 +86,6 @@ export interface MountBoardOptions extends DevBoardFrameProps {
 export interface DevBoardBridge {
   mountBoard(host: Element | null, options: MountBoardOptions): void;
   mountChatSubView(host: Element | null): void;
-  mountTopicSubView(
-    host: Element | null,
-    options: { backHref: string; onBackClick: (event: MouseEvent) => void },
-  ): void;
   mountAttrPopover(host: Element | null): void;
   publishAttrPopover(patch: Partial<AttrPopoverState>): void;
   mountCardMenu(host: Element | null): void;
@@ -235,13 +230,6 @@ export const devBoardBridge: DevBoardBridge = {
   // (Streamlined Concept), so the mount takes no back-bar props.
   mountChatSubView(host) {
     mountLegacyPortal(host, createElement(DevChatSubView));
-  },
-
-  // Like the chat sub-view above: the frame takes no back-bar props. The
-  // topic page's back control is the "‹ Workshop" chip at the top of its
-  // head (#2916, topic/topic-back.tsx), rendered by TopicHead, not this frame.
-  mountTopicSubView(host) {
-    mountLegacyPortal(host, createElement(DevTopicSubView));
   },
 
   // The metadata picker a card's chip opens. Its host is created and removed

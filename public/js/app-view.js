@@ -4985,10 +4985,9 @@ const AppView = {
 
     // The topic sub-view used to be an `innerHTML` template, so it had to
     // retire whatever interim root the previous surface had left on
-    // #app-content before overwriting it by hand. It is
-    // features/dev-board/topic-frame.tsx now and re-renders that root like the
-    // other three branches, so the teardown — and the one Dev navigation that
-    // threw the board frame's state away — is gone with the template.
+    // #app-content before overwriting it by hand. It became a React frame
+    // that re-rendered that root like the other branches, and went with the
+    // full-page view in stage 6 of one thread host (13 Dec 2026).
 
     // The Dev sub-views own the header's back slot: the chat sub-view leads
     // with a real ← to its hub, every other sub-view hides it. Down here
@@ -5034,24 +5033,10 @@ const AppView = {
       return;
     }
 
-    // Full-screen topic (issue / proposal / governance) discussion. A change
-    // addressed by its pull request's number (#4367) has no id yet: the topic
-    // view looks it up.
-    if (subTab === 'topic' && ref && ref.kind && (ref.id || (ref.kind === 'proposal' && ref.pr))) {
-      // #2487: a cold topic deep link starts with the display-only header
-      // snapshot from whichever app this browser visited last. Unlike the
-      // forum and chat branches, this branch never replaced
-      // that snapshot after the current app's metadata loaded, so the whole
-      // topic could keep naming another app indefinitely. The topic card
-      // names the inner destination; the chip names the app, with no subtitle.
-      // A record for ANOTHER app is not this one's name either: the topic
-      // view asks for the right record, and re-renders through here with it.
-      if (AppView._hasCurrentAppRecord() && AppView.appData?.name) {
-        App.setHeaderTitle?.(AppView.appData.name);
-      }
-      await AppView._renderTopicSubView(content, ref);
-      return;
-    }
+    // A request's, a change's or a decision's own page is retired (11 Dec
+    // 2026): its address opens its project's Workshop with it open beside the
+    // list (App._leaveTopicForWorkshop), and the panel and the column draw it
+    // (openTopicInPanel, ../thread-host/). Its full-page view went in stage 6.
 
     // The card list.
     // #482: kanban filters are NOT reset here — they persist per app across
@@ -5358,35 +5343,6 @@ const AppView = {
   // change line over a skeleton, then its cards — three heights, so the page
   // scrolled by itself.
   TOPIC_SWAP_CAP_MS: 1500,
-  _topicSwap: null,
-  _holdTopicSwap(content, ref, previous) {
-    AppView._topicSwap = null;
-    if (!previous || !previous.id) return;
-    if (previous.kind === ref.kind && Number(previous.id) === Number(ref.id)) return;
-    let slot = null;
-    try { slot = document.getElementById('dev-topic-thread'); } catch (_) { slot = null; }
-    // Nothing of the previous thread is on screen: no hold needed.
-    if (!slot || !slot.firstElementChild) return;
-    const hold = { content, slot, timer: null };
-    hold.timer = setTimeout(() => AppView._releaseTopicSwap(hold.content), AppView.TOPIC_SWAP_CAP_MS);
-    AppView._topicSwap = hold;
-    try { slot.setAttribute('aria-busy', 'true'); } catch (_) { /* detached */ }
-  },
-  // Let go of the held thread. The sub-view is mounted BEFORE this (its hosts
-  // must exist for the thread); what the hold delays is the head being
-  // published, which happens at the first paint.
-  _releaseTopicSwap() {
-    const hold = AppView._topicSwap;
-    if (!hold) return;
-    AppView._topicSwap = null;
-    clearTimeout(hold.timer);
-    try { hold.slot.removeAttribute('aria-busy'); } catch (_) { /* detached */ }
-  },
-  // Let go of a held thread without painting it: the page it was for missed,
-  // or the viewer left before it had content.
-  _dropTopicSwap() {
-    AppView._releaseTopicSwap();
-  },
 
   // #6608: what the topic head was last really painted for — the kind, the
   // id and the project's slug. It is how a repaint tells "this topic closed
@@ -5435,7 +5391,7 @@ const AppView = {
     // `mountThread` runs before a remount (GroupChat.renderThread). A thread
     // that is already this topic's own is not the previous one, and stays: a
     // request's or a decision's is mounted on its ref alone, before its row
-    // is in hand (_renderTopicSubView), and the paint that follows the row
+    // is in hand (openTopicInPanel), and the paint that follows the row
     // does not mount it again. Dropped here by a repaint in that gap, the
     // page drew its head and no replies at all.
     if (typeof GroupChat !== 'undefined' && GroupChat.unmountThread
@@ -5474,444 +5430,6 @@ const AppView = {
   _devPageHref() {
     const slug = (AppView.appData && AppView.appData.slug) || App.currentApp;
     return slug ? App._appUrl(slug, 'dev', null, 'forum') : '';
-  },
-
-  async _renderTopicSubView(content, ref) {
-    // #6604: what was on screen before this page, so a thread the reader was
-    // already on can stay up until the next one has content.
-    const previousTopic = AppView._devTopic;
-    // Stage 2 of one thread host: the thread keeps the project it opened in.
-    AppView._recordTopicProject();
-    // #4367: `dev/changes/<N>` names a change by its pull request's number.
-    // Look up the session it is, with the page's skeleton up; a number this
-    // app has no change for is the same miss as a bad session id.
-    if (ref.kind === 'proposal' && !ref.id && ref.pr) {
-      const pending = { kind: 'proposal', id: null, pr: ref.pr };
-      AppView._devTopic = pending;
-      AppView._reactDevBoard()?.mountTopicSubView(content);
-      AppView._clearTopicHeadBody();
-      const id = await AppView._sessionIdForChange(ref.pr);
-      if (AppView._devTopic !== pending || !document.getElementById('dev-topic-thread')) return;
-      // The native-offline proposal (18 Nov 2026): no answer is not "no such
-      // change". The page stays where it is, says so once, and opens when
-      // Homeroom answers again, instead of dropping the reader on the
-      // Workshop.
-      if (id === AppView.CHANGE_UNREACHABLE) {
-        AppView._openChangeWhenOnline(content, ref, pending);
-        return;
-      }
-      if (!id) {
-        // #6019: numbers are one sequence per app, so a change address
-        // with a request's number is that request's thread.
-        if (await AppView._openByThread('proposal', ref.pr, () => AppView._devTopic === pending)) return;
-        if (AppView._devTopic !== pending) return;
-        if (App._abandonWorkshopResume?.()) return;
-        App.switchTab('dev');
-        return;
-      }
-      ref = { kind: 'proposal', id, pr: ref.pr };
-    }
-    // 1 Nov 2026 (one page per thread): a change built for a request has no
-    // page of its own. Its addresses (`dev/changes/<N>`, `dev/proposals/<id>`,
-    // `dev/shared/<id>`) open the request's page at it, in place of this one
-    // (no Back entry), with its Votes card in view. Every producer of a
-    // change's address stays as it is: this is where they all land.
-    if ((ref.kind === 'proposal' || ref.kind === 'session') && ref.id) {
-      const asked = ref.pr ? { kind: ref.kind, id: ref.id, pr: ref.pr } : { kind: ref.kind, id: ref.id };
-      AppView._devTopic = asked;
-      AppView._reactDevBoard()?.mountTopicSubView(content);
-      AppView._clearTopicHeadBody();
-      // 24 Nov 2026: a live draft that has not been proposed is no change.
-      // Its old change address opens the thread its draft bar is in, in
-      // place (no Back entry), and no change page is drawn.
-      const draftHome = await AppView._draftHomeOf(ref.id);
-      if (AppView._devTopic !== asked) return;
-      if (draftHome) {
-        AppView._devTopic = null;
-        AppView._openDraftThread(draftHome);
-        return;
-      }
-      const home = await AppView._requestHomeOf(ref.id);
-      if (AppView._devTopic !== asked) return;
-      if (home) {
-        // #7045: the router runs twice for one followed link (popstate, then
-        // hashchange), and the second pass wrote this change's address again
-        // over the request's it had just been swapped for: a second entry,
-        // and a Back that did nothing. App.updateHash reads this and swaps
-        // that write in place as well.
-        try {
-          // The second pass finds the request's address here already: the
-          // change's, noted by the first, is the one kept.
-          if (/\/dev\/(?:changes|proposals|shared)\/\d+/.test(location.pathname)) {
-            AppView._forwardedChange = { from: location.pathname, at: Date.now() };
-          }
-        } catch (_) { AppView._forwardedChange = null; }
-        AppView._openChangeOnRequest(home, ref.id, { replaceRoute: true });
-        return;
-      }
-    }
-    // 6 Nov 2026 (#6439): a vote to close a request has its home on the
-    // request's page. An old `dev/governance/<id>` address (or a
-    // notification that still carries one) forwards there in place of this
-    // page (no Back entry), with its close card in view. Every other
-    // decision draws the governance view below.
-    // #6440: a vote about ONE request or thread (a reopen, a merge or split
-    // somebody objected to) is drawn on that page, not on one of its own.
-    // Every producer of `dev/governance/<id>` keeps its address; this is
-    // where it lands, in place of this page (no Back entry).
-    if (ref.kind === 'gov' && ref.id) {
-      const asked = { kind: 'gov', id: ref.id };
-      AppView._devTopic = asked;
-      AppView._reactDevBoard()?.mountTopicSubView(content);
-      AppView._clearTopicHeadBody();
-      const closeHome = await AppView._closeVoteHomeOf(ref.id);
-      if (AppView._devTopic !== asked) return;
-      if (closeHome) {
-        window.UsernodeReact?.devBoard?.showClose?.(ref.id);
-        AppView.openTopic('issue', closeHome, { replaceRoute: true });
-        return;
-      }
-      // Only a reopen or a merge/split vote can belong to a page of its own.
-      // A row the lists already hold says which it is (its `kind`), so the
-      // others are drawn straight from it with no by-id read.
-      const known = AppView._findTopicItem();
-      let home = known ? known.home : undefined;
-      if (home === undefined && (!known || ['reopen_issue', 'thread_move'].includes(known.kind))) {
-        home = await AppView._govHomeOf(ref.id);
-      }
-      if (AppView._devTopic !== asked || !document.getElementById('dev-topic-thread')) return;
-      // While it counts, the vote is drawn HERE — the thread layout with its
-      // Votes card — because the request's page does not carry one yet
-      // (#6439 builds that for close votes, and the reopen path follows it).
-      // An ENDED vote is only a fact about the request or thread, so it lands
-      // on that page.
-      const open = known ? known.status === 'open' : !!(home && home.open);
-      if (home && home.number && !open) {
-        await AppView.openTopic(home.kind === 'request' ? 'issue' : 'proposal', home.number, { replaceRoute: true });
-        return;
-      }
-    }
-    AppView._devTopic = ref.pr
-      ? { kind: ref.kind, id: ref.id, pr: ref.pr }
-      : { kind: ref.kind, id: ref.id };
-    // #2847: arriving at a proposal's page (card tap, deep link, notification
-    // row) is the viewer seeing it — clear its "New proposal" nudge.
-    if (ref.kind === 'proposal' || ref.kind === 'session') {
-      window.Notifications?.markProposalSeen?.(ref.id);
-    }
-    // The roster is cached per proposal (see `_loadVoteRoster`, and why it
-    // has to be). Arriving here is a fresh read, so mark the entry stale and
-    // let the paint below re-read it once — returning to a topic shows the
-    // roster it had while the new one loads, rather than a loading line.
-    AppView._invalidateVoteRoster(ref.id);
-    // The governance roster follows the same rule (#4177): it used to be read
-    // once per page load, so reopening a topic showed the roster from the
-    // first visit.
-    if (ref.kind === 'gov') AppView._invalidateGovVoteRoster(ref.id);
-    // ...and both re-read after a gap while the topic is open.
-    AppView._watchTopicLiveReads();
-    // #363: NOTHING is pinned here now. The topic card/body does not sit in
-    // its own capped, separately scrolling box — it's painted into the mounted
-    // thread's in-scroll header slot (#gc-thread-head) so the header and the
-    // discussion scroll as ONE area (matching the general chat, where only the
-    // composer is pinned). The topic's icon, title and number live on that
-    // header card, so repeating them up here would be pure duplication.
-    //
-    // The back bar that used to be pinned is gone with its props: it sat one
-    // row under the header's chevron to the same Board, two back controls one
-    // row apart. The one control left is the "‹ Workshop" chip at the top of
-    // the topic head (#2916, features/dev-board/topic/topic-back.tsx), which
-    // scrolls with the page and carries the NavLink-guarded click; the header
-    // draws no arrow on this route. See features/dev-board/topic-frame.tsx.
-    // #6604: the thread already on screen stays up until this one has its
-    // item and its own read (or 1.5 s), so the panel is not emptied and
-    // refilled in stages. The sub-view mounts first — its hosts have to exist
-    // for the thread — and the first paint publishes the new head.
-    AppView._reactDevBoard()?.mountTopicSubView(content);
-    AppView._holdTopicSwap(content, ref, previousTopic);
-    // #6608: a different topic that is not loaded yet drops the previous
-    // page now, rather than after this project's reads land.
-    AppView._clearTopicHeadBody();
-
-    // THE APP'S RECORD MAY NOT BE HERE — the #2879 case, on a topic page. A
-    // failed or superseded GET /api/apps/<slug> leaves AppView.appData empty
-    // (or describing another app). Empty, _loadDevData returned null and the
-    // miss branch below bounced to the board (or dropped the remembered
-    // Workshop view), so a transient failure lost the page the link asked
-    // for. Another app's, it loaded THAT app's lists and searched them — and
-    // issue numbers repeat across every app's repo, so its issue #n was
-    // painted under this app's name. So ask once more with the skeleton up;
-    // a record that arrives re-renders the topic against it, and one that
-    // still will not come is said in #dev-topic-thread — the host this module
-    // already fills (GroupChat.mountThread / the change page) — with a way to
-    // try again.
-    if (!AppView._hasCurrentAppRecord()) {
-      const record = await AppView._recoverCurrentAppRecord();
-      if (record === 'moved') return;
-      // The viewer left this topic while that was in flight.
-      const slot = document.getElementById('dev-topic-thread');
-      const cur = AppView._devTopic;
-      if (!slot || App.currentTab !== 'dev' || !cur
-          || cur.kind !== ref.kind || cur.id !== ref.id) return;
-      if (record === 'ok') {
-        await AppView.renderDevView('topic', ref);
-        return;
-      }
-      AppView._renderAppUnavailable(slot, 'dev-topic-app-unavailable',
-        () => { AppView.renderDevView('topic', ref); });
-      return;
-    }
-
-    // ── Fast open (#4524, #6604): the page draws when ITS OWN item is in
-    // hand, and the board is NOT loaded behind it ──
-    //
-    // The board load used to gate everything here, then (#4524) ran on
-    // UNAWAITED beside the item read. Unawaited was still a whole board —
-    // nine reads, about 1 MB — competing with the two reads the page needs,
-    // and in the side panel it is what made an open take seconds on a busy
-    // server (#6604). A thread page now asks for its item, its own row and
-    // its thread, and nothing else; the board loads when the Workshop itself
-    // is shown (AppView._loadDevFeed).
-    //
-    // The item's single fetch starts at once. A row the board already holds
-    // paints immediately and the item read refreshes the head; a cold open
-    // paints from the item read alone.
-    const appSlug = AppView._topicApp().loadedSlug;
-    const attemptId = window.UITelemetry?.attempt?.('topic_load', {
-      screen: 'app_detail', appSlug, timeoutMs: 12_000, abandonOnHide: true,
-    });
-    // The view may have been replaced (or retargeted) while a fetch is in
-    // flight; every continuation checks this before it writes anything.
-    const live = () => {
-      const t = AppView._devTopic;
-      return !!document.getElementById('dev-topic-thread') && !!t
-        && t.kind === ref.kind && t.id === ref.id;
-    };
-    const note = (outcomeCode, detail) => {
-      if (attemptId) window.UITelemetry?.outcome?.(attemptId, outcomeCode, detail);
-    };
-    const cancelAttempt = () => {
-      if (attemptId) window.UITelemetry?.cancel?.(attemptId);
-    };
-    let painted = false;
-    let concluded = false;
-    let itemDone = false;
-    let ok = false;
-    // The item's own read had no answer at all (_fetchTopicItem's
-    // ITEM_UNANSWERED), which the miss branch does not read as "no such item".
-    let unanswered = false;
-    let finish;
-    const settled = new Promise((resolve) => { finish = resolve; });
-    // Their threads need no item to mount — the request's and the
-    // governance discussion are reply threads on the ref alone. A change's
-    // (proposal/session) thread still waits for the item, because its
-    // "Only you can see this change" notice reads the row's status.
-    let threadMounted = ref.kind === 'issue' || ref.kind === 'gov';
-    if (threadMounted) AppView._mountTopicThread();
-    // #6604: an issue's thread read starts in the same tick as the item
-    // read, so the two go out together instead of one after the other.
-    if (ref.kind === 'issue' && appSlug) {
-      try {
-        window.UsernodeReact?.devBoard?.prefetchThread?.(appSlug, ref.id);
-      } catch (_) { /* the mounted thread reads it itself */ }
-    }
-    // Paint at most once: from the same-app lists or an on-demand cache if
-    // they already resolve the item, otherwise from the single fetch.
-    // `fresh` says the row was read for this page rather than left over
-    // from the board.
-    const paint = (fresh) => {
-      if (painted || concluded) return true;
-      if (!live()) {
-        concluded = true;
-        cancelAttempt();
-        AppView._dropTopicSwap();
-        finish();
-        return true;
-      }
-      const item = AppView._findTopicItem();
-      if (!item) return false;
-      painted = true;
-      AppView._releaseTopicSwap(content);
-      const shown = AppView._devTopic;
-      if (shown) shown.rowFresh = !!fresh;
-      // #4367: an old `dev/proposals/<id>` address of a change that has a
-      // pull request becomes `dev/changes/<N>`, in place (no Back entry).
-      if (ref.kind === 'proposal') {
-        AppView._canonicalizeChangeAddress(AppView._findTopicItem());
-      }
-      // #363: mount the thread FIRST so its header slot (#gc-thread-head)
-      // exists, then paint the topic card/body into it.
-      if (!threadMounted) {
-        threadMounted = true;
-        AppView._mountTopicThread();
-      }
-      AppView._renderTopicHead();
-      // #6604: the thread shell creates #gc-thread-head as it mounts, and on
-      // a fast item read that can be a frame after this paint. Publish the
-      // head once the slot is there rather than waiting for a live event.
-      if (!document.getElementById('gc-thread-head')) {
-        const again = () => { if (live()) AppView._renderTopicHead(); };
-        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(again);
-        else setTimeout(again, 0);
-      }
-      note('success');
-      finish();
-      return true;
-    };
-    // Both sources settled and nothing painted, still on this topic: today's
-    // miss branch, unchanged. `settled` is released by the caller below, so
-    // the awaited openTopic callers are not held by the fallback itself.
-    const onMiss = () => {
-      concluded = true;
-      // The native-offline follow-up (19 Nov 2026): with the shell offline,
-      // a read that found nothing had no answer, which is not "no such
-      // item". The page keeps its skeleton, says once that it is not saved
-      // on this phone yet, and opens when Homeroom answers again, rather
-      // than dropping the reader on the Workshop. So too online, when the
-      // item's own read had no answer (a slow link that ran out its time, a
-      // server error): it says Homeroom is slow and tries again.
-      const offlineNow = AppView._noAnswerNow();
-      if (unanswered || offlineNow) {
-        note('failure', { errorCode: offlineNow ? 'offline' : 'network' });
-        AppView._dropTopicSwap();
-        AppView._openChangeWhenOnline(content, ref, AppView._devTopic);
-        finish();
-        return;
-      }
-      note('failure', { errorCode: 'not_found' });
-      AppView._dropTopicSwap();
-      // Missing ref (an issue GitHub no longer serves, archived session, bad
-      // link, or a proposal that genuinely doesn't exist / is inaccessible)
-      // — fall back to the card list.
-      //
-      // (#1115) Say so for a GOVERNANCE topic: a click on a real, visible
-      // card that lands back on the board with no explanation reads as "the
-      // click did nothing". The other kinds stay silent on purpose; an issue
-      // that misses even its single-issue fetch (#2365) is a bad number or
-      // a pull request, not a card anyone could see.
-      //
-      // (#2776) Unless this was the Workshop tab returning to the card you
-      // left: that one goes quietly back to the app selector instead.
-      if (!ok || !AppView._findTopicItem()) {
-        if (App._abandonWorkshopResume?.()) return;
-        if (ref.kind === 'gov' && window.PlatformUI && PlatformUI.toast) {
-          PlatformUI.toast(PlatformI18n.t('changes:discussion.openFailed'));
-        }
-        // 1 Dec 2026: a request this project has no request for (the read
-        // answered, with nothing) says so on its own page, rather than
-        // bouncing to the Workshop as if the tap did nothing.
-        const slot = ref.kind === 'issue' && live() ? document.getElementById('dev-topic-thread') : null;
-        if (slot) {
-          AppView._renderRequestGone(slot, ref.id);
-          return;
-        }
-        App.switchTab('dev');
-        return;
-      }
-    };
-    const settle = () => {
-      if (painted || concluded) return;
-      if (!itemDone) return;
-      if (!live()) {
-        concluded = true;
-        cancelAttempt();
-        AppView._dropTopicSwap();
-        finish();
-        return;
-      }
-      onMiss();
-      finish();
-    };
-    // The Completed list is keyset-paginated, so a merged proposal beyond
-    // the first page (deep link, shared URL, or one paged-in then lost when
-    // a board load reset _merged) won't be in any cached list, and a CLOSED
-    // issue is not in _ghIssues's open list. The single fetch answers both,
-    // and is what paints a cold open.
-    //
-    // A page painted from a list row the board read BEFORE is drawn from an
-    // old copy (polish board #12): the item read then refreshes the head, so
-    // what moves in it — where Homeroom bot's work stands, the request's
-    // track card — arrives a moment later rather than never.
-    // `rowFresh` is false only for that first paint.
-    if (AppView._boardListsHold(AppView._topicApp().loadedSlug) && AppView._findTopicItem()) paint(false);
-    // One read for this item, always: it refreshes a row the lists answered
-    // with and is what paints a cold open.
-    Promise.resolve(AppView._fetchTopicItem(ref)).then((row) => {
-      unanswered = row === AppView.ITEM_UNANSWERED;
-      ok = !!row && !unanswered;
-      itemDone = true;
-      if (!painted) {
-        paint(true);
-      } else if (ok && live()) {
-        const shown = AppView._devTopic;
-        if (shown) shown.rowFresh = true;
-        AppView._renderTopicHead();
-      }
-      settle();
-    }, () => {
-      itemDone = true;
-      settle();
-    });
-    // Resolves after the first paint or the fallback, so openTopic's
-    // awaiting callers (submitImportPr and friends) keep their contract.
-    await settled;
-  },
-
-  // #6019: a request's address and a change's share one number sequence
-  // (services/app-numbers.js), so a number the page asked for as the other
-  // kind still names one thing. Ask its thread (routes/threads.js) what the
-  // number is and open that instead: `asked` is the kind the address said
-  // ('issue' or 'proposal'). Resolves whether it moved; `still()` says
-  // whether the page that asked is still the one on screen.
-  async _openByThread(asked, number, still) {
-    const slug = App.currentApp || AppView.appData?.slug;
-    const n = Number(number);
-    if (!slug || !Number.isInteger(n) || n <= 0) return false;
-    let data = null;
-    try {
-      const res = await fetch(`/api/apps/${encodeURIComponent(slug)}/threads/${n}${AppView._demoQS()}`);
-      if (res.ok) data = await res.json();
-    } catch {
-      data = null;
-    }
-    if (!data || !Array.isArray(data.items) || (still && !still())) return false;
-    const change = data.items.find((i) => i.type === 'change' && Number(i.number) === n);
-    const request = data.items.find((i) => i.type === 'request' && Number(i.number) === n);
-    if (asked === 'issue' && change) {
-      await AppView.openTopic('proposal', Number(change.id));
-      return true;
-    }
-    if (asked === 'proposal' && request) {
-      await AppView.openTopic('issue', n);
-      return true;
-    }
-    return false;
-  },
-
-  // #6440: where a governance vote belongs, when it is about one request or
-  // thread: `{ kind: 'request'|'change', number }` from the vote's own row
-  // (routes/issues.js governance/:id `home`), or null when it has a page of
-  // its own. Asked once per vote and app; a failed read is "its own page".
-  _govHomes: new Map(),
-  async _govHomeOf(id) {
-    const slug = App.currentApp || AppView.appData?.slug;
-    const n = Number(id);
-    if (!slug || !Number.isInteger(n) || n <= 0) return null;
-    const key = `${slug}:${n}`;
-    if (!AppView._govHomes.has(key)) {
-      const read = fetch(`/api/apps/${encodeURIComponent(slug)}/governance/${n}${AppView._demoQS()}`)
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
-          const home = data && data.proposal && data.proposal.home;
-          const number = Number(home && home.number);
-          if (!home || !Number.isInteger(number) || number <= 0) return null;
-          return { kind: home.kind === 'request' ? 'request' : 'change', number, open: !!(data && data.proposal && data.proposal.status === 'open') };
-        })
-        .catch(() => null);
-      AppView._govHomes.set(key, read);
-      read.then((home) => { if (home == null) AppView._govHomes.delete(key); });
-    }
-    return AppView._govHomes.get(key);
   },
 
   // 1 Nov 2026 (one page per thread): the request whose page change `id`
@@ -6044,21 +5562,16 @@ const AppView = {
   // its Votes card held in view (features/dev-board/topic/votes-in-view.ts,
   // taken by the change's block in thread-changes.tsx). A change that went
   // in has nothing to vote on: its block takes the ask and the request opens
-  // at its top (7 Dec 2026, bug 03).
-  _openChangeOnRequest(number, sessionId, options = {}) {
+  // at its top (7 Dec 2026, bug 03). In the panel, since the full page
+  // that opened it in place of the change's address went (stage 6).
+  _openChangeOnRequest(number, sessionId) {
     window.UsernodeReact?.devBoard?.showVotes?.(sessionId);
-    if (options.panel) return AppView.openTopicInPanel('issue', Number(number));
-    return AppView.openTopic('issue', Number(number), options.replaceRoute ? { replaceRoute: true } : undefined);
+    return AppView.openTopicInPanel('issue', Number(number));
   },
 
   // What _sessionIdForChange answers when Homeroom gave no answer at all and
   // this phone saved none: not "no such change" (the native-offline proposal).
   CHANGE_UNREACHABLE: 'unreachable',
-  // What _fetchTopicItem answers when the item's own read had no answer at
-  // all, online or not: not "no such item" (the 19 Nov retest of #6862: on a
-  // slow link a request's read ran out its 15 s and the page fell back to the
-  // Workshop).
-  ITEM_UNANSWERED: 'unanswered',
 
   // #4367: the session a change's pull request number names on this app, or
   // null — from the server, which applies the proposal page's own visibility.
@@ -6100,114 +5613,13 @@ const AppView = {
     }
   },
 
-  // Whether a read with no result had no answer at all: the shell is
-  // offline, or the phone says it has no network.
-  _noAnswerNow() {
-    try {
-      if (window.Offline && Offline.isOffline && Offline.isOffline()) return true;
-      const word = window.__usernodeNativeConnectivity;
-      return !!(word && word.online === false);
-    } catch (_) {
-      return false;
-    }
-  },
-
-  // A page that could not be read — a change address whose lookup had no
-  // answer (CHANGE_UNREACHABLE), or an item whose own read had none
-  // (_renderTopicSubView's miss): the page keeps its skeleton, says once
-  // why, and opens itself when Homeroom answers again — or when the reader
-  // has gone somewhere else, does nothing. Offline, the page was never saved
-  // on this phone; online, Homeroom is slow to answer, so it asks again soon
-  // (SLOW_RETRY_MS) and then every 20 s.
-  _openChangeWhenOnline(content, ref, pending) {
-    // Said once per page, however many times it is asked again.
-    const key = `${AppView._topicApp().slug || ''}:${ref && ref.kind}:${ref && (ref.pr || ref.id)}`;
-    const offline = AppView._noAnswerNow();
-    const first = AppView._changeWaitSaid !== key;
-    if (first) {
-      AppView._changeWaitSaid = key;
-      const words = !offline ? 'changes:page.slowToAnswer'
-        : ref && (ref.kind === 'issue' || ref.kind === 'gov')
-          ? 'changes:page.notSavedYetThread' : 'changes:page.notSavedYet';
-      try {
-        if (window.PlatformUI && PlatformUI.toast) PlatformUI.toast(PlatformI18n.t(words));
-      } catch (_) { /* the header's status still says why */ }
-    }
-    let timer = null;
-    const stop = () => {
-      window.removeEventListener('usernode:offline-change', onChange);
-      if (timer) clearTimeout(timer);
-    };
-    const retry = () => {
-      stop();
-      if (AppView._devTopic !== pending || !document.getElementById('dev-topic-thread')) return;
-      void AppView._renderTopicSubView(content, ref);
-    };
-    const onChange = (e) => { if (e && e.detail && e.detail.offline === false) retry(); };
-    // A server error the probe never calls offline: ask again in a while.
-    const tick = () => {
-      if (AppView._devTopic !== pending) { stop(); return; }
-      if (window.Offline && Offline.isOffline && Offline.isOffline()) { timer = setTimeout(tick, 20000); return; }
-      retry();
-    };
-    window.addEventListener('usernode:offline-change', onChange);
-    timer = setTimeout(tick, !offline && first ? AppView.SLOW_RETRY_MS : 20000);
-  },
   // How soon a page whose read had no answer, online, asks again the first
   // time: its read already waited up to 15 s (lib/read-timeout.ts).
   SLOW_RETRY_MS: 3000,
 
-  // #4367: once the open change is known to have a pull request, its address
-  // is `dev/changes/<N>`. Replaces the history entry — an old link is the
-  // same page, not somewhere to go Back to. Only an address that is this
-  // topic's `dev/proposals/<id>` is rewritten.
-  _canonicalizeChangeAddress(item) {
-    const t = AppView._devTopic;
-    const pr = Number(item && item.pr_number);
-    if (!t || t.kind !== 'proposal' || !item || item.id !== t.id
-        || !Number.isInteger(pr) || pr <= 0) return false;
-    t.pr = pr;
-    if (App.embeddedPanel || App.currentTab !== 'dev' || App.currentSubTab !== 'topic') return false;
-    const route = location.hash
-      ? location.hash.replace(/^#/, '').split('?')[0]
-      : location.pathname.replace(/^\/+/, '');
-    if (!new RegExp(`/dev/proposals/${t.id}$`).test(route)) return false;
-    const url = App._appUrl(AppView._topicApp().slug, 'dev', t, 'topic');
-    try {
-      history.replaceState(null, '', url);
-    } catch (_) { return false; }
-    App._noteWorkshopView?.(url);
-    return true;
-  },
-
   _findTopicItem() {
     const t = AppView._devTopic;
     return t ? AppView._findItem(t.kind, t.id, AppView._topicApp().loadedSlug) : null;
-  },
-
-  // The single-item fetch behind the topic page's fast open (#4524):
-  // dispatches to the by-id fetchers the recovery path has always used —
-  // a session resolves through the proposal one, since a session IS a
-  // chat_session row the proposal endpoints serve. Returns the row, null for
-  // no such item, or ITEM_UNANSWERED when the read had no answer at all;
-  // each fetcher is best-effort and swallows its own errors.
-  async _fetchTopicItem(ref) {
-    const outcome = {};
-    const noAnswer = (row) => (!row && outcome.unanswered ? AppView.ITEM_UNANSWERED : row);
-    if (ref.kind === 'gov') return noAnswer(await AppView._fetchGovProposalById(ref.id, outcome));
-    if (ref.kind === 'issue') {
-      const row = await AppView._fetchIssueByNumber(ref.id, outcome);
-      if (row) return row;
-      // No answer is not "no such request", and its thread would wait as long.
-      if (outcome.unanswered) return AppView.ITEM_UNANSWERED;
-      // #6019: a request address with a change's number is that change.
-      // Asked before the page settles as missing, so a number that is
-      // neither still falls back to the board at the moment it always did.
-      const here = AppView._devTopic;
-      await AppView._openByThread('issue', ref.id, () => AppView._devTopic === here);
-      return null;
-    }
-    return noAnswer(await AppView._fetchProposalById(ref.id, outcome));
   },
 
   /**
@@ -6465,7 +5877,8 @@ const AppView = {
 
   // An item read with no answer at all (it threw, timed out, or the server
   // failed): still null to every caller, and `outcome.unanswered` says why,
-  // for the topic page that would otherwise read it as "no such item".
+  // for a caller that would otherwise read it as "no such item". The full
+  // page asked until stage 6 retired it; the panel does not ask yet.
   _itemUnanswered(outcome) {
     if (outcome) outcome.unanswered = true;
     return null;
@@ -6539,8 +5952,8 @@ const AppView = {
    * tests/thread-project.test.js keeps the page's methods off the globals.
    *
    * …AND ITS OWN PROJECT, ONCE OPEN (stage 2). The thread records the
-   * project it opened in (`_recordTopicProject`, from openTopicInPanel and
-   * _renderTopicSubView) and keeps it while it is open: while AppView holds
+   * project it opened in (`_recordTopicProject`, from openTopicInPanel)
+   * and keeps it while it is open: while AppView holds
    * that project the answer is AppView's, live, as above; should AppView
    * hold another one while the thread is still open, the answer is the
    * recorded one, so its reads and live updates stay its own project's
@@ -6681,20 +6094,6 @@ const AppView = {
         }
       })
       .catch(() => { AppView._requestGone.delete(k.key); });
-  },
-  // A request's address for a request this project does not have: the page
-  // says so where its discussion would be, with a way back to the Workshop,
-  // rather than dropping the reader on the Workshop with no word.
-  _renderRequestGone(host, number) {
-    if (typeof GroupChat !== 'undefined' && GroupChat.unmountThread) GroupChat.unmountThread();
-    host.innerHTML = `
-      <div id="dev-topic-request-gone" data-request-gone="${Number(number) || ''}" class="flex h-full min-h-0 flex-col items-center justify-center gap-3 px-6 py-10 text-center">
-        <p class="text-[15px] font-semibold text-zinc-900 dark:text-zinc-100">${PlatformI18n.htmlText('changes:requestGone.title')}</p>
-        <p class="text-[13px] text-zinc-600 dark:text-zinc-400">${PlatformI18n.htmlText('changes:requestGone.note', { number: Number(number) || '' })}</p>
-        <button type="button" id="dev-topic-request-gone-back" class="inline-flex h-9 items-center rounded-full bg-zinc-100 px-4 text-sm font-semibold text-zinc-800 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700 un-touch-target">${PlatformI18n.htmlText('changes:requestGone.back')}</button>
-      </div>`;
-    const back = host.querySelector('#dev-topic-request-gone-back');
-    if (back) back.addEventListener('click', () => App.switchTab('dev'));
   },
 
   // #665/#2327: pure predicate behind _renderTopicHead's repaint guard.
@@ -7098,10 +6497,6 @@ const AppView = {
       // 16 Oct 2026: where Homeroom bot's work on it is, as every surface
       // draws it (routes/issues.js track): the page's track card.
       track: issue.track || null,
-      // Polish board #12: the card keeps its place but says nothing while the
-      // page is drawn from the board's older row (openTopic `rowFresh`).
-      trackPending: !!issue.track && AppView._devTopic?.kind === 'issue'
-        && Number(AppView._devTopic.id) === Number(n) && AppView._devTopic.rowFresh === false,
       // 11 Nov 2026 (one model): where it stands, as the server stored and
       // worded it: the bar's pill draws it (request-head.tsx).
       standing: AppView._issueStanding(issue),
@@ -10875,9 +10270,7 @@ const AppView = {
   // Returns switchTab's promise so callers that must not act until the
   // destination has painted (e.g. submitImportPr, which closes its dialog
   // afterwards) can await it. Fire-and-forget callers are unaffected.
-  // `options.replaceRoute`: the page takes the place of the one on screen
-  // (1 Nov 2026: a change's address landing on its request's page).
-  openTopic(kind, id, options) {
+  openTopic(kind, id) {
     if (!kind || !id) return;
     // #6230: the detail column belongs to the page that is on screen; another
     // page (or another request) opens with nothing beside it.
@@ -10900,7 +10293,6 @@ const AppView = {
       // #4367: a change with a pull request opens at `dev/changes/<N>`.
       const pr = kind === 'proposal' ? Number(AppView._findItem('proposal', id)?.pr_number) : 0;
       const ref = Number.isInteger(pr) && pr > 0 ? { kind, id, pr } : { kind, id };
-      if (options && options.replaceRoute) return App.switchTab('dev', ref, 'topic', { replaceRoute: true });
       return App.switchTab('dev', ref, 'topic');
     }
   },
@@ -10909,9 +10301,10 @@ const AppView = {
   //
   // On a wide window a row of the Workshop tab opens its item's page in a
   // panel beside the list, so the list keeps its place. The panel is NOT a
-  // second copy of the page: it is the topic page itself, mounted the way
-  // `_renderTopicSubView` mounts it, into a `#dev-topic-thread` host the
-  // panel renders (workshop/side-panel.tsx), while the Workshop's own
+  // second copy of the page: it is the topic page itself, mounted into a
+  // `#dev-topic-thread` host the panel renders (workshop/side-panel.tsx;
+  // the full page that mounted it the same way went in stage 6), while the
+  // Workshop's own
   // sub-view stays up. `_devTopic` names the item, so every live refresh
   // that repaints an open topic (`_renderTopicHead`, the vote and roster
   // reloads) reaches the panel the same way. `renderDevView` clears it on
@@ -10952,12 +10345,12 @@ const AppView = {
     // #6230: the detail opened beside the previous item's page closes with it.
     window.UsernodeReact?.detail?.close?.();
     // 1 Nov 2026 (one page per thread): a change built for a request opens
-    // as its request's page, at it, as its address does (_renderTopicSubView).
+    // as its request's page, at it, as its address does.
     if (kind === 'proposal' || kind === 'session') {
       const asked = { kind, id };
       AppView._devTopicAsked = asked;
       // 24 Nov 2026: an unproposed live draft has no change page: its
-      // address opens its thread, as `_renderTopicSubView` does.
+      // address opens its thread too.
       const draftHome = await AppView._draftHomeOf(id);
       if (AppView._devTopicAsked !== asked) return;
       if (draftHome) {
@@ -10969,7 +10362,7 @@ const AppView = {
       if (AppView._devTopicAsked !== asked) return;
       AppView._devTopicAsked = null;
       if (home) AppView._panelRowCarried = row;
-      if (home) return AppView._openChangeOnRequest(home, id, { panel: true });
+      if (home) return AppView._openChangeOnRequest(home, id);
     } else if (kind === 'gov') {
       // #6439: a vote to close a request opens as the request's page, at it,
       // with its close card in view; every other decision keeps this panel.
@@ -11077,10 +10470,8 @@ const AppView = {
         && !!t && t.kind === kind && t.id === id;
     };
     // #4640: a request's and a governance discussion are reply threads on the
-    // ref alone, as _renderTopicSubView mounts them (`threadMounted =
-    // ref.kind === 'issue' || ref.kind === 'gov'`): mount the thread as soon
-    // as this panel holds, so its discussion starts loading straight away —
-    // as it does on the item's full page — instead of waiting behind the
+    // ref alone: mount the thread as soon as this panel holds, so its
+    // discussion starts loading straight away instead of waiting behind the
     // item fetch. A change's thread still waits for its item: its "Only you
     // can see this change" notice reads the row's status.
     let threadMounted = false;
@@ -23651,37 +23042,6 @@ const AppView = {
     else delete AppView._govVoteRoster[issueId];
   },
 
-  // ── Live re-reads for the open topic (#4177) ─────────────────────────
-  //
-  // A governance roster was invalidated only by the viewer's OWN vote, so
-  // anyone else's never appeared on an open page. It now re-reads after a gap
-  // (lib/live-reads.ts: the socket reconnecting, the tab coming back, the
-  // service worker correcting this roster's read). A change page's roster
-  // re-reads with the page itself (topic-head.tsx's ChangeDetail), and every
-  // topic's discussion with the chat (GroupChat.resyncLoaded). Registered
-  // once, the first time a topic opens; the watcher reads whichever topic is
-  // open when a re-read comes.
-  _topicLiveWatch: null,
-  _watchTopicLiveReads() {
-    if (AppView._topicLiveWatch) return;
-    const live = window.UsernodeReact && window.UsernodeReact.liveReads;
-    if (!live || typeof live.watch !== 'function') return;
-    AppView._topicLiveWatch = live.watch(() => AppView._rereadOpenTopic(), {
-      reads: (url) => url.pathname === AppView._openGovRosterPath(),
-    });
-  },
-  _openGovRosterPath() {
-    const t = AppView._devTopic;
-    if (!t || t.kind !== 'gov' || !AppView._topicApp().loaded) return null;
-    return `/api/apps/${AppView._topicApp().loadedSlug}/governance/${t.id}/votes`;
-  },
-  _rereadOpenTopic() {
-    if (typeof App === 'undefined' || App.currentTab !== 'dev' || !AppView._openGovRosterPath()) return;
-    const id = AppView._devTopic.id;
-    AppView._invalidateGovVoteRoster(id);
-    return AppView._loadGovVoteRoster(id, { fresh: true });
-  },
-
   // `fresh` as in `_loadVoteRoster`.
   async _loadGovVoteRoster(issueId, { fresh = false } = {}) {
     if (issueId == null || !AppView._topicApp().loaded) return;
@@ -25505,14 +24865,12 @@ const AppView = {
     const selector = toPlan ? '[data-request-plan]' : '.dev-request-track';
     const at = () => {
       const el = document.querySelector(selector);
-      // Drawn from the board's older row, the card holds its place unseen
-      // (`data-request-track="pending"`): wait for the fresh row.
-      if (!el || el.getAttribute('data-request-track') === 'pending') return false;
+      if (!el) return false;
       AppView._scrollToLandedCard(el);
       return true;
     };
-    // The route the way the side panel's own document names it
-    // (`_canonicalizeChangeAddress`): the hash, or the path when it is empty.
+    // The route the way the side panel's own document names it: the hash,
+    // or the path when it is empty.
     const page = `app/${slug}/dev/issues/${n}`;
     const route = location.hash
       ? location.hash.replace(/^#/, '').split('?')[0]

@@ -28,8 +28,6 @@ const swJs = read('public/js/../sw.js');
 const appJs = read('public/js/app.js');
 const appViewJs = read('public/js/app-view.js');
 const chatFrameTsx = read('frontend/src/features/dev-board/chat-frame.tsx');
-const topicFrameTsx = read('frontend/src/features/dev-board/topic-frame.tsx');
-const topicBackTsx = read('frontend/src/features/dev-board/topic/topic-back.tsx');
 const topicHeadTsx = read('frontend/src/features/dev-board/topic/topic-head.tsx');
 const headerTsx = read('frontend/src/features/header/platform-header.tsx');
 const improveStoreJs = read('frontend/src/features/improve/improve-store.js');
@@ -287,10 +285,8 @@ const ANCHORS = [
   // two files, and every entry here has a single source. It gets the same two
   // assertions by hand below.
   // 'back out of an issue / proposal / governance topic' is NOT in this list
-  // any more, for the same reason as the dev general-chat link above: #1191
-  // converted the topic sub-view's frame to React
-  // (frontend/src/features/dev-board/topic-frame.tsx), which splits the
-  // control across two files. It gets the same two assertions by hand below.
+  // any more: #1191 converted the topic sub-view's frame to React, and stage
+  // 6 of one thread host retired the page with its chip (below).
   // 'back to the top-users leaderboard' is NOT in this list either, and for
   // the same reason as the dev general-chat link above: #1191 slice 6
   // conversion 6 made the Kudos pane a component, so the anchor is JSX in
@@ -329,68 +325,24 @@ test('the app-wide dev chat carries no back control any more', () => {
     'chat-frame.tsx: the back anchor is retired');
 });
 
-// The topic page's back bar is retired, and it stays retired. It was a
-// full-width bar with a hairline whose entire content was `← Back`, sitting
-// directly under a platform header that carried a chevron to the same Board on
-// this very route. Two back controls one row apart, and the page opened with a
-// strip of chrome instead of the proposal you came to read.
-//
-// #2916 MOVED THE ONE THAT WAS LEFT. The header's chevron was asked to sit
-// "inside" the Workshop pane, and it does: the "‹ Workshop" chip at the top of
-// the topic head, with the header drawing NO back control on these routes. The
-// rule this block has always enforced is unchanged: one back control per page,
-// and a pinned bar above the thread is not coming back to be the second.
-test('"back out of an issue / proposal / governance topic" is the in-pane Workshop chip (#2916)', () => {
-  assert.ok(!/dev-topic-back/.test(topicFrameTsx),
-    'topic-frame.tsx: the pinned back bar is retired, and the chip is not the '
-    + "frame's either: it scrolls with the card, so it lives in the topic head");
-  // Code only: the file's header explains what was removed and names both
-  // props while doing it, which is prose worth keeping.
-  const topicCode = topicFrameTsx.replace(/\/\*[\s\S]*?\*\//g, '');
-  assert.ok(!/backHref|onBackClick/.test(topicCode),
-    'and the two props that existed only for it went with it — a prop left '
-    + 'behind is the bar growing back with nothing to stop it');
-  assert.match(appViewJs, /mountTopicSubView\(content\);/,
-    'app-view.js hands the host over and nothing else, exactly as the general '
-    + 'chat mount already did');
-
-  // THE CHIP: a real anchor with a real target, guarded before it
-  // preventDefaults, exactly what #1036 bought the header's chevron.
-  // Dec 2026: the chip is the one way back (../workshop/page-back.tsx BackChip), a link wherever it has an href.
-  assert.match(topicBackTsx, /return <BackChip href=\{href\} name=\{[^}]*\} label=\{[^}]*\} onBack=\{onBackClick\} \/>;/,
-    'topic-back.tsx: the control is an <a> with an href');
-  assert.match(read('frontend/src/features/dev-board/workshop/page-back.tsx'), /<a className="dev-topic-back un-touch-target" href=\{href\}/,
-    'BackChip draws an <a> with its href');
-  assert.ok(!/target=/.test(topicBackTsx.replace(/\/\*[\s\S]*?\*\//g, '')),
-    'and no target=_blank, which the native WebView would push out to the system browser');
-  const click = topicBackTsx.slice(topicBackTsx.indexOf('function onBackClick('));
-  const guard = click.indexOf('isNativeClick?.(event)');
-  const prevent = click.indexOf('event.preventDefault()');
-  assert.ok(guard !== -1 && prevent !== -1, 'the modified-click guard and the plain-click claim');
-  assert.ok(guard < prevent, 'the guard must come FIRST, or cmd-click is swallowed');
-  assert.match(click, /window\.location\.hash = href;/,
-    'a plain click follows the href, as the header listener did on this route');
-  // Its destination is the one the header's chevron carried: `boardHref`,
-  // never a literal `/board`, because Workshop and Board are one screen in
-  // two layouts and back has to name the one the reader came from.
-  assert.match(improveStoreJs,
-    /export function topicBackHref\(\{ slug, tab, subTab, boardView, topicOrigin = null \}\) \{\n\s+if \(!\(slug && tab === 'dev' && subTab === 'topic'\)\) return null;\n\s+return topicOrigin \|\| boardHref\(slug, boardView\);/,
-    'the chip resolves a topic route to its board through boardHref, unless a '
-    + 'Messages card recorded the conversation it was opened from (#3103)');
-  assert.match(topicBackTsx, /const href = topicBackHref\(\{ slug, tab, subTab, boardView, topicOrigin \}\);\n\s+if \(!href\) return null;/,
-    'and renders only when that answer exists');
-  // First in `.dev-topic`, so it sits above the hero or the card and scrolls
-  // with them, on every kind of topic (TopicHead is the head of all of them).
-  assert.match(topicHeadTsx, /<div ref=\{root\} className=\{changePage \? 'dev-change-head' : 'dev-topic'\}>\n[^\n]*\n\s+\{back && !changePage \? <TopicBack \/> : null\}/,
-    'topic-head.tsx: the chip is the first child of .dev-topic');
-  assert.match(topicHeadTsx, /item=\{item\} back \/>;/,
-    'and TopicHead, the topic page, is what asks for it');
-  // #4453/#4455: a request's and a change's page are threads, and their chip
-  // sits above the sheet, in the shell's own host.
-  for (const rel of ['request-head.tsx', 'change-head.tsx']) {
-    const src = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'src', 'features', 'dev-board', 'topic', rel), 'utf8');
-    assert.match(src, /\{back \? createPortal\(<TopicBack \/>, back\) : null\}/, `${rel} portals the chip above its sheet`);
+// The topic page's back bar was retired, then the page itself. #2916 moved
+// its one back control into the pane as the "‹ Workshop" chip at the top of
+// the topic head; stage 6 of one thread host (13 Dec 2026) retired the full
+// page, its frame and that chip, since an item's address opens its Workshop
+// with the item beside the list. The anchor the chip drew stays a real one
+// wherever it still draws (Messages' thread page, ../workshop/page-back.tsx).
+test('"back out of an issue / proposal / governance topic" is gone with the page (stage 6)', () => {
+  for (const rel of ['frontend/src/features/dev-board/topic-frame.tsx', 'frontend/src/features/dev-board/topic/topic-back.tsx']) {
+    assert.ok(!fs.existsSync(path.join(root, rel)), `${rel} is gone`);
   }
+  assert.doesNotMatch(appViewJs, /mountTopicSubView/);
+  assert.doesNotMatch(topicHeadTsx, /TopicBack/, 'the topic head draws no chip');
+  for (const rel of ['request-head.tsx', 'change-head.tsx', 'governance-head.tsx']) {
+    const src = read(`frontend/src/features/dev-board/topic/${rel}`);
+    assert.doesNotMatch(src, /TopicBack|host\('gc-thread-back'\)/, `${rel} portals no chip`);
+  }
+  assert.match(read('frontend/src/features/dev-board/workshop/page-back.tsx'), /<a className="dev-topic-back un-touch-target" href=\{href\}/,
+    'BackChip still draws an <a> with its href');
 });
 
 test('a topic page has exactly one back control: the chip, and no header arrow (#2916)', () => {
@@ -410,11 +362,9 @@ test('a topic page has exactly one back control: the chip, and no header arrow (
 test('no other in-page back control is left anywhere in the Dev area', () => {
   // The three retired one at a time and each left the others in place, so the
   // count is the assertion: a surface growing its own is the shape of this
-  // regression, not any single id coming back. The topic chip (#2916) is the
-  // one in-page back the Dev area has, it lives in topic/topic-back.tsx, and
-  // it replaced the header's arrow on those routes rather than joining it.
-  for (const [name, src] of [['chat-frame.tsx', chatFrameTsx],
-    ['topic-frame.tsx', topicFrameTsx]]) {
+  // regression, not any single id coming back. The topic chip (#2916) was the
+  // one in-page back the Dev area had, and it went with the topic page.
+  for (const [name, src] of [['chat-frame.tsx', chatFrameTsx]]) {
     assert.ok(!/id="d(c|ev)-[a-z-]*back"/.test(src),
       `${name} must carry no in-page back control — the header, or on a topic the chip, has it`);
     assert.ok(!/dev-topic-back/.test(src.replace(/\/\*[\s\S]*?\*\//g, '')),

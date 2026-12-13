@@ -1641,243 +1641,29 @@ test('beside the bot page the column\'s heading names the item, and ⋯ copies i
   api._resetForTests();
 });
 
-// ── #6431: one header beside the bot page — the page's pill and its rows ──
+// ── #6431's framed head, retired (stage 6 of one thread host) ──────────
+//
+// A request's or a change's page framed in the column used to publish its
+// status pill, a "Close: …" title and its own ⋯ rows for the column's
+// heading (head-store.ts, embedded.ts `head`, controller `embeddedHead`,
+// `panelMenuRows`, `runPanelMenuRow`). Since stage 5 nothing frames one: the
+// column draws it itself, with its own head card, pill and ⋯. The pipeline
+// is gone; the heading keeps its tile, title, project and number, and its ⋯
+// its own two rows.
 
-const PILL_BUILDING = {
-  tier: 2, key: 'building', label: 'Being built', tone: 'progress',
-  yes: 0, no: 0, majority: 1, advisory: 0, lock: false,
-};
-
-/** A panel open on `route`, booted, publishing `head`. */
-function besideBot(route, head) {
-  api._resetForTests();
-  api.sidePanelStore.set({ open: true, frameSrc: `/?panel=1#${route}`, frameKey: 1, loading: false });
-  api.embeddedApi.ready(route, 'Notes');
-  if (head) api.embeddedApi.head(route, head);
-}
-
-test('the head store starts empty and takes, and clears, a page\'s head (#6431)', () => {
-  // The panel document's head store starts null, and the first thing that
-  // ever happens to it is the page publishing an object. createStore's
-  // change detection read the key off that null state and threw, so the
-  // pill and the page's rows never reached the column: running the app with
-  // a request in the panel logged "Cannot read properties of null (reading
-  // 'kind')" at the store's set, and the page's bar had already gone.
-  api.panelHeadStore.set(null);
-  assert.equal(api.panelHeadStore.get(), null);
-  api.panelHeadStore.set({ kind: 'request', pill: PILL_BUILDING, menuKey: 'request:6431' });
-  assert.equal(api.panelHeadStore.get().kind, 'request');
-  assert.equal(api.panelHeadStore.get().pill.key, 'building');
-  assert.equal(api.panelHeadStore.get().menuKey, 'request:6431');
-  // And it is cleared the same way: null REPLACES the state rather than
-  // merging into a no-op copy of it, or the page's pill would outlive it.
-  api.panelHeadStore.set(null);
-  assert.equal(api.panelHeadStore.get(), null);
-  // A store with an object state keeps the merge contract every other
-  // plain-store user relies on.
-  api.panelHeadStore.set({ kind: 'change', pill: null, menuKey: 'detail:proposal:9' });
-  assert.equal(api.panelHeadStore.get().kind, 'change');
-  api.panelHeadStore.set(null);
-});
-
-test('beside the bot page the column\'s heading carries the page\'s own status pill (#6431)', () => {
-  const SRC = read('frontend/src/features/side-panel/side-panel.tsx');
-  const HEAD = read('frontend/src/features/side-panel/head-store.ts');
-  // The page publishes it from its bar, and only inside a panel's own
-  // document: the full page and the Workshop's side panel are the top
-  // document, where the page keeps its own bar and publishes nothing.
-  assert.match(HEAD, /if \(!isEmbeddedPanel\(\)\) return undefined;/);
-  assert.match(HEAD, /panelHeadStore\.set\(\{ kind: head\.kind, pill, menuKey: head\.menuKey, title, route: route \|\| null \}\);/);
-  assert.match(HEAD, /return \(\) => \{ panelHeadStore\.set\(null\); \};/, 'and takes it back when the page goes');
-  // The heading draws the page's own pill, only while it is THAT page's.
-  assert.match(SRC, /const pill = head && head\.pill && samePage\(head\.route, route\) \? head\.pill : null;/);
-  assert.match(SRC, /data-side-panel-status=\{pill\.key\}/);
-  assert.match(SRC, /<ChangeTag s=\{pill\} \/>/, 'the page\'s own pill, the one tag it wears there');
-
-  // A request open beside it: its pill follows "Request #6431".
-  besideBot('app/x/dev/issues/6431', { kind: 'request', pill: PILL_BUILDING, menuKey: 'request:6431' });
-  let html = renderToHtml(createElement(api.SidePanelIsland, {}));
-  assert.match(html, /data-side-panel-status="building"/);
-  assert.match(html, />Being built</);
-  assert.ok(html.indexOf('Request #6431') < html.indexOf('data-side-panel-status="building"'),
-    'after the number, on the heading\'s second line');
-
-  // The work moves on: the page publishes the new pill and the heading draws it.
-  api.embeddedApi.head('app/x/dev/issues/6431', {
-    kind: 'request', pill: { ...PILL_BUILDING, key: 'checks', label: 'Checking' }, menuKey: 'request:6431',
-  });
-  html = renderToHtml(createElement(api.SidePanelIsland, {}));
-  assert.match(html, /data-side-panel-status="checks"/);
-  assert.match(html, />Checking</);
-  assert.doesNotMatch(html, /data-side-panel-status="building"/, 'the old one is gone, not added to');
-
-  // A change's page the same way.
-  api.embeddedApi.head('app/x/dev/issues/6431', {
-    kind: 'change', pill: { ...PILL_BUILDING, key: 'voting', label: 'Vote · 1/2' }, menuKey: 'detail:proposal:9',
-  });
-  assert.match(renderToHtml(createElement(api.SidePanelIsland, {})), /data-side-panel-status="voting"/);
-
-  // A page with no status, and a head that is not this page's, draw no pill.
-  api.embeddedApi.head('app/x/dev/issues/6431', { kind: 'change', pill: null, menuKey: 'detail:proposal:9' });
-  assert.doesNotMatch(renderToHtml(createElement(api.SidePanelIsland, {})), /data-side-panel-status/);
-  api.embeddedApi.head('app/x/dev/changes/6430', { kind: 'request', pill: PILL_BUILDING, menuKey: 'request:6430' });
-  assert.doesNotMatch(renderToHtml(createElement(api.SidePanelIsland, {})), /data-side-panel-status/,
-    'one page\'s pill never shows on the next');
-  api._resetForTests();
-});
-
-test('beside the bot page the heading draws the title the page published, and only while it is that page\'s (#7120)', () => {
-  const SRC = read('frontend/src/features/side-panel/side-panel.tsx');
-  // The page's head carries the title its own bar draws; the heading takes it
-  // only for a request's head on THIS page, and falls back to what it drew
-  // before otherwise.
-  assert.match(SRC, /const title = \(head && head\.kind === 'request' && head\.title && samePage\(head\.route, route\) \? head\.title : null\)/);
-
-  besideBot('app/x/dev/issues/6431', {
-    kind: 'request', pill: PILL_BUILDING, menuKey: 'request:6431', title: 'Close: Fix the panel',
-  });
-  let html = renderToHtml(createElement(api.SidePanelIsland, {}));
-  assert.match(html, /side-panel-place-title truncate">Close: Fix the panel</);
-
-  // A page that draws its plain title publishes none, and the column reads
-  // the title it always did.
-  api.embeddedApi.head('app/x/dev/issues/6431', { kind: 'request', pill: PILL_BUILDING, menuKey: 'request:6431' });
-  html = renderToHtml(createElement(api.SidePanelIsland, {}));
-  assert.match(html, /side-panel-place-title truncate">Request</);
-
-  // A head from another page never titles this one.
-  api.embeddedApi.head('app/x/dev/changes/6430', {
-    kind: 'request', pill: PILL_BUILDING, menuKey: 'request:6430', title: 'Close: Some other page',
-  });
-  html = renderToHtml(createElement(api.SidePanelIsland, {}));
-  assert.match(html, /side-panel-place-title truncate">Request</);
-  api._resetForTests();
-});
-
-test('a page\'s status pill is reported only for the route it was published on (#6608)', async () => {
-  api.panelHeadStore.set(null);
-  const p = panelWindow({ href: 'https://homeroom.test/app/a/dev/changes/12?panel=1', captureHead: true });
-  try {
-    p.boot();
-    await tick();
-    const own = { kind: 'change', pill: PILL_BUILDING, menuKey: 'detail:proposal:12', route: 'app/a/dev/changes/12' };
-    api.panelHeadStore.set(own);
-    await tick();
-    assert.deepEqual(p.reports.at(-1), ['head', 'app/a/dev/changes/12', own], 'the page\'s own head is reported');
-
-    // The viewer switches the panel to another project's change. No head for
-    // the new route yet: the top document gets none, not the old page's.
-    p.win.history.replaceState(null, '', '/app/b/dev/changes/44?panel=1');
-    await tick();
-    assert.deepEqual(p.reports.at(-1), ['head', 'app/b/dev/changes/44', null]);
-
-    // A bar still mounted from the page the viewer left publishes again after
-    // the route changed. It carries the route it was DRAWN for, so `flush`
-    // still reports none for the new route instead of adopting its pill.
-    api.panelHeadStore.set({ ...own, pill: { ...PILL_BUILDING, key: 'going', label: 'Going live' } });
-    await tick();
-    assert.deepEqual(p.reports.at(-1), ['head', 'app/b/dev/changes/44', null],
-      'a late publish for the old page never becomes the new page\'s pill');
-
-    // The new page publishes its own head: that is the one reported.
-    const next = { kind: 'change', pill: PILL_BUILDING, menuKey: 'detail:proposal:44', route: 'app/b/dev/changes/44' };
-    api.panelHeadStore.set(next);
-    await tick();
-    assert.deepEqual(p.reports.at(-1), ['head', 'app/b/dev/changes/44', next]);
-  } finally {
-    api.panelHeadStore.set(null);
-    delete globalThis.document;
+test('the framed head pipeline is gone: no head store, no head report, no page rows in the column\'s ⋯ (stage 6)', () => {
+  assert.equal(fs.existsSync(path.join(__dirname, '..', 'frontend/src/features/side-panel/head-store.ts')), false);
+  const controller = read('frontend/src/features/side-panel/controller.ts');
+  assert.doesNotMatch(controller, /embeddedHead|PanelHeadReport|panelMenuRows|runPanelMenuRow|frameAppView/);
+  assert.equal('head' in api.embeddedApi, false, 'the panel\'s document reports no head');
+  assert.equal('head' in api.INITIAL, false, 'the store holds none');
+  const embedded = read('frontend/src/features/side-panel/embedded.ts');
+  assert.doesNotMatch(embedded, /head-store|panelHeadStore|\.head\?\.\(/);
+  for (const bar of ['frontend/src/features/dev-board/topic/request-head.tsx', 'frontend/src/features/dev-board/topic/change-head.tsx']) {
+    assert.doesNotMatch(read(bar), /usePanelHead|head-store/, `${bar} publishes nothing for a column`);
   }
-});
-
-test('the column\'s ⋯ lists the page\'s rows after its own, and runs them in the page (#6431)', async () => {
-  const SRC = read('frontend/src/features/side-panel/side-panel.tsx');
-  // Copy link, Open in workshop, a divider, then the page's rows — read when
-  // the menu opens, and run in the panel's document.
-  const menu = SRC.slice(SRC.indexOf('data-side-panel-copy-link=""'), SRC.indexOf('\n      ) : null}\n    </div>'));
-  assert.ok(menu.indexOf('data-side-panel-copy-link') < menu.indexOf('side-panel-menu-sep'),
-    'the divider comes after Copy link');
-  assert.ok(menu.indexOf('data-side-panel-open-workshop') < menu.indexOf('side-panel-menu-sep'),
-    'and after Open in workshop');
-  assert.match(menu, /data-side-panel-page-row=\{row\.index\}/);
-  assert.match(menu, /controller\.runPanelMenuRow\(row\.index, row\.label, e\.nativeEvent\)/);
-  assert.match(SRC, /setRows\(controller\.panelMenuRows\(\)\);/, 'read from the page as the menu opens');
-
-  // The page's own ⋯ list, read off its AppView: a row that changed since the
-  // menu opened (Notify me become Mute) says so the next time it opens.
-  let following = false;
-  const list = () => [
-    { label: 'Build it with your own Claude Code', icon: 'generate', act: () => {} },
-    { label: following ? 'Mute' : 'Notify me', title: 'Follow this thread', act: () => { following = true; } },
-    { label: 'Details', act: null },
-  ];
-  const av = {
-    _cardMenuItems: () => list(),
-    _cardMenuRowItem: (all, idx, label) => {
-      const at = all[idx];
-      if (label == null || (at && at.label === label)) return at;
-      return all.find((x) => x.label === label) || at;
-    },
-  };
-  besideBot('app/x/dev/issues/6431', { kind: 'request', pill: PILL_BUILDING, menuKey: 'request:6431' });
-  api.sidePanelRefs.frame = { contentWindow: { AppView: av } };
-  assert.deepEqual(api.SidePanel.panelMenuRows().map((r) => r.label),
-    ['Build it with your own Claude Code', 'Notify me', 'Details'], 'the rows the page\'s ⋯ would show');
-  assert.equal(api.SidePanel.panelMenuRows()[2].disabled, true, 'a row with no action is unavailable here too');
-  assert.equal(api.SidePanel.panelMenuRows()[1].title, 'Follow this thread', 'its tooltip comes with it');
-  api.SidePanel.runPanelMenuRow(1, 'Notify me');
-  // #6988: the row runs on the next frame, after the column's menu has
-  // closed, so a row that opens a dialog in the page is not swallowed by the
-  // menu's own click dispatch.
-  assert.equal(following, false, 'not inside the menu row\'s click');
-  await new Promise((r) => setTimeout(r, 0));
-  assert.equal(following, true, 'the row ran in the page');
-  assert.equal(api.SidePanel.panelMenuRows()[1].label, 'Mute', 'and the next opening says Mute');
-  // #7000: the page's ⋯ now opens with a Copy link row. The column keeps its
-  // own Copy link above the divider, so it drops the page's and each row that
-  // stays keeps its position in the page's full list, where it is run.
-  av._cardMenuItems = () => [
-    { label: 'Copy link', copyLink: true, act: () => {} },
-    { label: 'Build it with your own Claude Code', act: () => {} },
-    { label: 'Notify me', act: () => {} },
-  ];
-  assert.deepEqual(api.SidePanel.panelMenuRows().map((r) => r.label),
-    ['Build it with your own Claude Code', 'Notify me'], 'the page\'s copy row is left out');
-  assert.deepEqual(api.SidePanel.panelMenuRows().map((r) => r.index), [1, 2],
-    'each row still names its place in the page\'s list');
-  // A page with no ⋯ key of its own, and one whose head is another page's,
-  // list nothing.
-  api.embeddedApi.head('app/x/dev/issues/6431', { kind: 'change', pill: null, menuKey: null });
-  assert.deepEqual(api.SidePanel.panelMenuRows(), []);
-  api.embeddedApi.head('app/x/dev/changes/6430', { kind: 'request', pill: PILL_BUILDING, menuKey: 'request:6430' });
-  assert.deepEqual(api.SidePanel.panelMenuRows(), [], 'a head for another page lists nothing here');
-  api.sidePanelRefs.frame = null;
-  api._resetForTests();
-});
-
-test('#6988: the column\'s ⋯ runs Propose to close from the frame, opening its dialog', async () => {
-  const opened = [];
-  const list = () => [
-    { label: 'Reply to Homeroom bot', act: () => opened.push('reply') },
-    { label: 'Propose to close', act: () => opened.push('close') },
-  ];
-  const av = {
-    _cardMenuItems: () => list(),
-    _cardMenuRowItem: (all, idx, label) => all.find((x) => x.label === label) || all[idx],
-    promptCloseIssue: (n) => opened.push(`close:${n}`),
-  };
-  besideBot('app/x/dev/issues/37', { kind: 'request', pill: PILL_BUILDING, menuKey: 'request:37' });
-  api.sidePanelRefs.frame = { contentWindow: { AppView: av } };
-  // The menu's index is stale (a filtered row shifted), but the label names
-  // the row that was pressed.
-  api.SidePanel.runPanelMenuRow(1, 'Reply to Homeroom bot');
-  await new Promise((r) => setTimeout(r, 0));
-  assert.deepEqual(opened, ['reply'], 'the row the label named, not its neighbour');
-  api.SidePanel.runPanelMenuRow(1, 'Propose to close');
-  await new Promise((r) => setTimeout(r, 0));
-  assert.deepEqual(opened, ['reply', 'close'], 'Propose to close ran in the page');
-  api.sidePanelRefs.frame = null;
-  api._resetForTests();
+  assert.doesNotMatch(read('frontend/src/features/side-panel/side-panel.tsx'), /data-side-panel-status|side-panel-menu-sep|data-side-panel-page-row|panelMenuRows/);
+  assert.doesNotMatch(CSS, /\.side-panel-place-status|\.side-panel-menu-sep/);
 });
 
 test('the column\'s ⋯ menu is a solid sheet above the page, in both looks (#6431)', () => {
@@ -1931,26 +1717,6 @@ test('the column\'s ⋯ menu is a solid sheet above the page, in both looks (#64
   assert.match(rule('.dark .messages-thread-menu button:hover'),
     /background: var\(--messages-surface-2, #3a3a3c\);/,
     'and its hover step a dark fallback');
-});
-
-test('a new page, a new frame and leaving drop the head with the title (#6431)', () => {
-  // The frame's head bookkeeping, with conversations: since stage 5 of one
-  // thread host no request or change is framed, so none reports a head.
-  topWindow();
-  besideBot('messages/6431', { kind: 'request', pill: PILL_BUILDING, menuKey: 'request:6431' });
-  assert.equal(api.sidePanelStore.get().head.pill.key, 'building');
-
-  api.open('messages/6432', null);
-  assert.equal(api.sidePanelStore.get().head, null, 'a new page is a new heading');
-
-  api.embeddedApi.head('messages/6432', { kind: 'request', pill: PILL_BUILDING, menuKey: 'request:6432' });
-  api.open('messages/6432', null);
-  assert.equal(api.sidePanelStore.get().head.pill.key, 'building', "the same page settling keeps it");
-
-  api.drop();
-  assert.equal(api.sidePanelStore.get().head, null, 'and leaving drops it with the frame');
-  assert.equal(api.INITIAL.head, null, 'the prerender has none');
-  cleanup();
 });
 
 // ── #6380: Open in workshop, from the column to the project's Workshop ──

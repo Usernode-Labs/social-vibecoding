@@ -105,22 +105,12 @@ test('#12: the track card\'s pictures hold their frames while they are read', ()
   assert.equal(none, '', 'nothing to read, nothing held');
 });
 
-test('#12: a request page drawn from the board\'s older row holds its track card unseen', () => {
+test('#12: the full page\'s unseen track card is gone with that page (stage 6)', () => {
+  // A request page drawn from the board's older row held its track card
+  // unseen until its own read landed (`rowFresh`, `trackPending`). Only the
+  // full page set `rowFresh`, and it went in stage 6 of one thread host.
   const view = read('public/js/app-view.js');
-  assert.match(view, /trackPending: !!issue\.track && AppView\._devTopic\?\.kind === 'issue'/);
-  // #6604: the page no longer reloads the board behind a thread. A paint
-  // from the older list row marks itself (`paint(false)`), and the page's
-  // own single-item read frees it when that read lands.
-  const open = view.slice(view.indexOf('    const paint = (fresh) => {'));
-  assert.ok(open.length > 0, 'openTopic marks a paint from the lists');
-  // 11 Dec 2026: when the board's lists are the thread's own project's
-  // (one thread host, stage 2; tests/thread-project-live.test.js).
-  assert.match(open, /if \(AppView\._boardListsHold\(AppView\._topicApp\(\)\.loadedSlug\) && AppView\._findTopicItem\(\)\) paint\(false\);/,
-    'a row the board read before paints without its own read');
-  assert.match(open.slice(0, 1600), /if \(shown\) shown\.rowFresh = !!fresh;/,
-    'the paint says whether its row was read for this page');
-  assert.match(open, /Promise\.resolve\(AppView\._fetchTopicItem\(ref\)\)\.then\(\(row\) => \{[\s\S]*?if \(shown\) shown\.rowFresh = true;\s*AppView\._renderTopicHead\(\);/,
-    'a page drawn from its own read is fresh');
+  assert.doesNotMatch(view, /rowFresh|trackPending/);
 });
 
 // ── #13: the Workshop overview ──────────────────────────────────────────

@@ -595,9 +595,6 @@ export interface RequestView {
    * ../../messages/api.ts normalizeBotTrack. Null when the bot has none.
    */
   track?: unknown;
-  /** The page is drawn from the board's older row: the track card keeps its
-      place, hidden, until the board's reload lands (polish board #12). */
-  trackPending?: boolean;
   /**
    * 11 Nov 2026 (one model): where the request stands, as the server stored
    * and worded it (services/work-state.js, `issue.standing`), read by

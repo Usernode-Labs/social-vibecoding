@@ -12,9 +12,9 @@
 //      Back skipped the hub. A press now pushes an entry at the same address
 //      naming its tab (AppView._pushWorkshopTab), and the router shows the tab
 //      an entry names when Back or Forward lands on it.
-//   2. An up arrow (the header's, a topic's "‹ Workshop"; Discover's detail
-//      had one until One Home, #6361) is a STEP BACK when the entry below is
-//      where it points (App._stepBackTo). Following its href pushed the parent on top
+//   2. An up arrow (the header's; a topic's "‹ Workshop" until stage 6 of
+//      one thread host, and Discover's detail until One Home, #6361) is a
+//      STEP BACK when the entry below is where it points (App._stepBackTo). Following its href pushed the parent on top
 //      of the page, so the next Back reopened the page just left.
 //   3. The Leaderboard's tabs push when pressed; a router pass still replaces.
 //   4. A Discover row bound one more click listener on every list render, so
@@ -42,7 +42,6 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const APP_JS = read('public/js/app.js');
 const APP_VIEW = read('public/js/app-view.js');
 const WORKSHOP = read('frontend/src/features/dev-board/workshop/workshop.tsx');
-const TOPIC_BACK = read('frontend/src/features/dev-board/topic/topic-back.tsx');
 const LEADERBOARD = read('frontend/src/features/leaderboard/leaderboard.js');
 const DAPP = JSON.parse(read('dapp.json'));
 
@@ -378,8 +377,10 @@ test('every up arrow that followed its href asks to step back first', () => {
   const chain = backBtn.slice(0, backBtn.indexOf('App.navigateHome();'));
   assert.match(chain, /if \(App\._stepBackTo\(href\)\) return;[^\n]*\n\s*window\.location\.hash = href;/,
     'the header\'s arrow');
-  assert.match(TOPIC_BACK, /if \(app\?\._stepBackTo\?\.\(href\)\) return;\s*\n\s*window\.location\.hash = href;/,
-    'a topic\'s "‹ Workshop"');
+  // A topic's "‹ Workshop" asked the same until its full page went (stage 6
+  // of one thread host, 13 Dec 2026): an item opens beside its list now.
+  assert.ok(!fs.existsSync(path.join(ROOT, 'frontend/src/features/dev-board/topic/topic-back.tsx')),
+    'no topic chip is left to ask');
 });
 
 // ── 3. The Leaderboard's tabs ──────────────────────────────────────────
@@ -432,31 +433,10 @@ test('a Leaderboard tab pressed on the open screen pushes; the router\'s own pas
   assert.deepEqual(same.writes, [], 'the address already says it');
 });
 
-test('a topic\'s chip names where its press goes: a step Back to the place left, else the Workshop its link opens (audit N05, N03 follow-up)', () => {
-  const { chipFor, placeChip } = loadTsx('frontend/src/features/dev-board/topic/topic-back.tsx');
-  const board = '#app/garden/workshop';
-  // A step Back shows the place the page was left on.
-  assert.deepEqual({ ...chipFor(board, 'status', true) }, { to: 'hub' });
-  assert.deepEqual({ ...chipFor(board, 'workshop', true) }, { to: 'workshop' });
-  assert.deepEqual({ ...chipFor(board, 'all', true) }, { to: 'workshop' }, 'All items is the Workshop (9 Dec 2026)');
-  assert.deepEqual({ ...chipFor(board, 'needs', true) }, { to: 'needs' });
-  // #general is the Discussion, which is the Hub's (6 Dec 2026): the chip
-  // says Hub, where its card is.
-  assert.deepEqual({ ...chipFor(board, 'discussion', true) }, { to: 'hub' });
-  assert.deepEqual({ ...placeChip('posts') }, { to: 'hub' });
-  assert.deepEqual({ ...placeChip('discussion') }, { to: 'hub' });
-  assert.deepEqual({ ...chipFor(board, 'c:onboarding', true) }, { to: 'channel', handle: 'onboarding' });
-  assert.deepEqual({ ...placeChip('bot') }, { to: 'workshop' }, 'the bot\'s slots are under the Workshop');
-  // 7 Dec 2026: back to a private thread in the Workshop's chat column says Workshop.
-  assert.deepEqual({ ...chipFor('#app/garden/workshop/thread/12', 'all', true) }, { to: 'workshop' });
-  // Otherwise the press follows the link, and a link to /workshop opens the Workshop.
-  assert.deepEqual({ ...chipFor(board, 'status') }, { to: 'workshop' }, 'a cold load: "‹ Workshop"');
-  assert.deepEqual({ ...chipFor(board, 'needs', false) }, { to: 'workshop' });
-  assert.deepEqual({ ...chipFor('#messages/12', 'status', true) }, { to: 'messages' });
-  assert.equal(message('project:topic.back.hub'), 'Hub');
-  assert.equal(message('project:topic.back.toWorkshop'), 'Back to Workshop');
-  // The press and the words read the same test.
-  assert.match(TOPIC_BACK, /chipFor\(href, workshopTab, stepsBackTo\(href\)\)/);
+test('a request\'s page names the place it returns to in the sidebar and the phone header (audit N05, N03 follow-up)', () => {
+  // The page's own chip (chipFor, placeChip) went with its full page in
+  // stage 6 of one thread host, and its words with it.
+  assert.throws(() => message('project:topic.back.toWorkshop'));
   assert.match(read('public/js/app.js'), /_stepBackTo\(href\) \{\s*if \(!App\._canStepBackTo\(href\)\) return false;/);
   // The sidebar and the phone header read the same answer on a request's page.
   const rail = read('frontend/src/features/nav/rail-communities.tsx');
@@ -868,7 +848,7 @@ test('7 Dec 2026: the stamp names the row the panel was opened on, and the Works
   // pages that draw another item's page in its place.
   const open = APP_VIEW.slice(APP_VIEW.indexOf('  async openTopicInPanel(kind, id, project) {'), APP_VIEW.indexOf('  closeTopicPanel(kind, id) {'));
   assert.match(open, /const row = AppView\._panelRowCarried \|\| \{ kind, id \};\s*AppView\._panelRowCarried = null;\s*AppView\._panelRow = row;/);
-  assert.match(open, /if \(home\) AppView\._panelRowCarried = row;\s*if \(home\) return AppView\._openChangeOnRequest\(home, id, \{ panel: true \}\);/);
+  assert.match(open, /if \(home\) AppView\._panelRowCarried = row;\s*if \(home\) return AppView\._openChangeOnRequest\(home, id\);/);
   assert.match(open, /AppView\._panelRowCarried = row;\s*return AppView\.openTopicInPanel\('issue', home\);/);
 });
 
@@ -876,7 +856,7 @@ test('#6110: the panel\'s address is where the side panel opens and closes, and 
   const open = APP_VIEW.slice(APP_VIEW.indexOf('  async openTopicInPanel(kind, id, project) {'), APP_VIEW.indexOf('  closeTopicPanel(kind, id) {'));
   assert.match(open, /AppView\._devTopicInPanel = true;\s*AppView\._followPanelAddress\(kind, id\);/, 'once the panel holds the item');
   assert.match(APP_VIEW, /closeTopicPanel\(kind, id\) \{\s*AppView\._restorePanelAddress\(\);/, 'the page\'s address comes back whatever else the close does');
-  const full = APP_VIEW.slice(APP_VIEW.indexOf('  openTopic(kind, id, options) {'), APP_VIEW.indexOf('  _devTopicInPanel: false,'));
+  const full = APP_VIEW.slice(APP_VIEW.indexOf('  openTopic(kind, id) {'), APP_VIEW.indexOf('  _devTopicInPanel: false,'));
   assert.match(full, /AppView\._restorePanelAddress\(\);\s*if \(typeof App !== 'undefined' && App\.switchTab\) \{/,
     '"Open as a page" (and a link inside the panel) writes the page\'s route over the Workshop\'s address, so Back returns to the Workshop');
   // The same address openTopic writes: App._appUrl with the topic ref.

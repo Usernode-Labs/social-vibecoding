@@ -749,7 +749,6 @@
 "tests/dev-status-pill.test.js":[1,0.8],
 "tests/dev-topic-deep-link-menus.test.js":[0.3,0.8],
 "tests/dev-topic-fast-open.test.js":[0.3,0.9],
-"tests/dev-topic-missing-app-record.test.js":[0.2,0.9],
 "tests/dev-workshop-saved-vote.test.js":[2.6,0.3],
 "tests/dev-workshop.test.js":[7.2,0.9],
 "tests/devchat-alerts.test.js":[1,0.9],

@@ -932,30 +932,13 @@ function loadAppView({ fetch, liveReads, currentTab = 'dev' } = {}) {
   return AppView;
 }
 
-test('an open governance topic re-reads its roster, freshly, after a gap', async () => {
-  const requests = [];
-  let reads = null;
-  const AppView = loadAppView({
-    fetch: async (url, init) => {
-      requests.push({ url, init });
-      return { ok: true, json: async () => ({ yes: ['bob'], no: [], reasons: [] }) };
-    },
-    liveReads: { watch: (fn, opts) => { reads = opts.reads; AppView.__reread = fn; return () => {}; } },
-  });
-  AppView._govVoteRoster[7] = { phase: 'ready', yes: { label: 'Yes (0)', names: '' } };
-  AppView._devTopic = { kind: 'gov', id: 7 };
-  AppView._watchTopicLiveReads();
-  assert.equal(reads(new URL('http://localhost/api/apps/demo/governance/7/votes')), true);
-  assert.equal(reads(new URL('http://localhost/api/apps/demo/governance/8/votes')), false);
-  await AppView.__reread({ reason: 'reconnect', urls: null });
-  assert.equal(requests.length, 1);
-  assert.equal(requests[0].url, '/api/apps/demo/governance/7/votes');
-  assert.equal(requests[0].init.cache, 'no-cache');
-  assert.match(AppView._govVoteRoster[7].yes.names, /@bob/, 'another person\'s vote now shows');
-
-  AppView._devTopic = { kind: 'proposal', id: 7 };
-  await AppView.__reread({ reason: 'reconnect', urls: null });
-  assert.equal(requests.length, 1, 'only a governance topic has this roster to re-read');
+// The full page registered a watcher that re-read an open decision's roster
+// after a gap (_watchTopicLiveReads, #4177). It went with that page in stage 6
+// of one thread host (13 Dec 2026); the panel never registered it, so nothing
+// on screen changed. The roster's own fresh read is pinned below.
+test('the full page\'s roster watcher is gone with the page (stage 6)', () => {
+  const src = read('public/js/app-view.js');
+  assert.doesNotMatch(src, /_watchTopicLiveReads|_rereadOpenTopic|_topicLiveWatch/);
 });
 
 // ── The review finding on 287ad91b ────────────────────────────────────
@@ -1007,7 +990,7 @@ test('review 4: a fresh roster read asked for during the first load follows it (
   const AppView = loadAppView({ fetch: f.fetch });
   AppView._devTopic = { kind: 'gov', id: 9 };
   const first = AppView._loadGovVoteRoster(9);
-  await AppView._rereadOpenTopic(); // the live-reads watcher, mid-load
+  await AppView._loadGovVoteRoster(9, { fresh: true }); // a gap while the first is on the wire
   assert.equal(f.requests.length, 1);
   f.releases[0]();
   await first;
@@ -1018,15 +1001,6 @@ test('review 4: a fresh roster read asked for during the first load follows it (
   await f.settle();
   await f.settle();
   assert.match(AppView._govVoteRoster[9].yes.names, /@voter2/);
-});
-
-test('opening a governance topic marks its cached roster for a re-read', () => {
-  const src = read('public/js/app-view.js');
-  const open = src.slice(src.indexOf('  async _renderTopicSubView(content, ref) {'));
-  // Before the page paints (1 Nov 2026: past the look for a change's request).
-  const head = open.slice(0, open.indexOf('// ── Fast open (#4524)'));
-  assert.match(head, /if \(ref\.kind === 'gov'\) AppView\._invalidateGovVoteRoster\(ref\.id\);/);
-  assert.match(head, /AppView\._watchTopicLiveReads\(\);/);
 });
 
 // ── The adversarial review of f7523842, and the one-rule rewrite ──────

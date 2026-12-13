@@ -6,10 +6,10 @@
  *
  * This is the head, rendered by `ChangeDetail` (./topic-head.tsx, which keeps
  * the page's own read of its row) into `#gc-thread-head`, the top of the
- * thread shell's scroller. Two pieces portal into the shell's other hosts
- * (../../group-chat/thread-shell.tsx `RequestShell`, in its change layout):
+ * thread shell's scroller. One piece portals into the shell's other hosts
+ * (../../group-chat/thread-shell.tsx `RequestShell`, in its change layout;
+ * its `#gc-thread-back` held the full page's "‹ Workshop" chip until stage 6):
  *
- *   - `#gc-thread-back`: the "‹ Workshop" chip, above the sheet;
  *   - `#gc-thread-bar`: the sheet's header, "Change #N" and its status pill
  *     (the board card's, #5178), the category in plain words, and the ⋯
  *     disc, which holds everything that is not on the page
@@ -83,10 +83,8 @@ import { changeMenuKey, useReportRow } from './thread-menu';
 import { ThreadRail } from './thread-rail';
 import { ShotsViewer } from '../../review-flow/shots-viewer';
 import { openShotsDetail } from './shots-detail';
-import { usePanelHead } from '../../side-panel/head-store';
 import { CardMenuButton } from './thread-menu-host';
 import { ThreadRootPost } from './thread-root';
-import { TopicBack } from './topic-back';
 import { useWorkWithBotRow } from './work-with-bot';
 import { holdVotesInView, onVotesAsked, takeVotesInView } from './votes-in-view';
 import { IncludedIn, IssueAssociations, ProposalBody, SummaryMore } from './topic-head';
@@ -143,10 +141,6 @@ export function ChangeBar({ v, menuKey, detailsId = null, titleSpec = null, shor
   // T2.3: the header's pill is the stored row's words while that row is not
   // up for a vote (AppView._workPill), else the vote's own pill.
   const pill = headPill(v);
-  // #6431: beside the Homeroom bot page this bar is not drawn at all (app.css),
-  // and the column's heading carries its pill and its rows instead. Publishing
-  // them is all this does there; nowhere else does it publish anything.
-  usePanelHead({ kind: 'change', pill, menuKey: menuKey || null });
   // 18 Nov 2026: the bar is the thread's head (app.css), on its own page and
   // in either panel alike. Its project and topic are what the card's kicker
   // said before.
@@ -1133,7 +1127,6 @@ export function ChangeThreadHead({ id, card, body, v, linkedIssues, onIssuesSave
   const images = useInlineImageViewer();
   const thanks = v.thanks && id ? <span className="contents" data-kudos-host={id} data-kudos-face="thread"></span> : null;
   const issues = body.issues || [];
-  const back = host('gc-thread-back');
   const bar = host('gc-thread-bar');
   // 31 Oct 2026: the ⋯ lists the thread's Notify me / Mute and moves
   // (./thread-items.tsx), so a signed-in viewer always has one.
@@ -1254,7 +1247,6 @@ export function ChangeThreadHead({ id, card, body, v, linkedIssues, onIssuesSave
   });
   return (
     <>
-      {back ? createPortal(<TopicBack />, back) : null}
       {bar ? createPortal(<ChangeBar v={v} menuKey={menuKey} detailsId={id && body.changeId ? id : null} titleSpec={card.title} shortcut={shortcut} />, bar) : null}
       {rail ? createPortal(<ThreadRail steps={railSteps} onOpen={openRail} current={openNow} />, rail) : null}
       {statusHost ? createPortal(<StatusCard view={status} buttons={buttons} places={places} />, statusHost) : null}

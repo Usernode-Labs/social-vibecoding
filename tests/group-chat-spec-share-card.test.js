@@ -197,32 +197,31 @@ test('View full plan owns its in-flight state, and the store owns the fetch', ()
 //
 // The Homeroom bot posts its spec as this card into a request's thread and
 // into its proposal's, and a person's share can land there too. Both
-// Discussions are threads in the Dev topic frame. Since #6230 the slot is the
+// Discussions are threads in the thread host (the Dev topic frame's until
+// stage 6 of one thread host retired that page). Since #6230 the slot is the
 // one detail column (frontend/src/features/detail/detail-slot.tsx), rendered
 // by React in the same row it has always been.
 
-const TOPIC_FRAME = 'frontend/src/features/dev-board/topic-frame.tsx';
 const GENERAL_CHAT = 'frontend/src/features/group-chat/general-chat.tsx';
 const WORKSHOP_PANEL = 'frontend/src/features/dev-board/workshop/side-panel.tsx';
 // 11 Dec 2026: the page and its slot are the thread host's (stage 3 of one
 // thread host), which the Workshop's panel mounts with its own classes.
 const THREAD_HOST = 'frontend/src/features/thread-host/thread-host.tsx';
 
-test('the topic frame carries the detail slot, as the general chat pane does', () => {
-  const topic = renderComponent(TOPIC_FRAME, 'DevTopicSubView', {});
+test('the general chat pane carries the detail slot (the topic frame did too until stage 6)', () => {
   const chat = renderComponent(GENERAL_CHAT, 'GeneralChat',
     { introAppName: null, readOnly: true, notice: null, maxLength: 4000 });
 
   // The same ids app.css has always laid out, now drawn by React.
-  for (const html of [chat, topic]) {
-    assert.match(html, /id="gc-spec-resizer"/, 'the divider is still there');
-    assert.match(html, /id="gc-spec-side-panel"/, 'and the reader slot');
-    assert.equal(html.split('id="gc-spec-side-panel"').length, 2, 'one slot per frame');
-    assert.equal(html.split('id="gc-spec-resizer"').length, 2, 'one divider per frame');
-    assert.match(html, /data-detail-surface="(?:chat|topic)"/, 'with its surface for the layout rule');
-  }
-  assert.match(topic, /^<div class="flex flex-col h-full min-h-0 dc-lift dc-lift-strip"><h2 class="dev-thread-place-title">Workshop<\/h2><div class="gc-tab-body flex-1 flex min-h-0"><div id="dev-topic-thread" class="flex-1 min-w-0 min-h-0">/);
+  assert.match(chat, /id="gc-spec-resizer"/, 'the divider is still there');
+  assert.match(chat, /id="gc-spec-side-panel"/, 'and the reader slot');
+  assert.equal(chat.split('id="gc-spec-side-panel"').length, 2, 'one slot per frame');
+  assert.equal(chat.split('id="gc-spec-resizer"').length, 2, 'one divider per frame');
+  assert.match(chat, /data-detail-surface="chat"/, 'with its surface for the layout rule');
   assert.match(chat, /<div class="gc-tab-body flex-1 flex min-h-0">/);
+  // A request's and a change's page carries its slot in the thread host
+  // (below); the full page's frame is gone.
+  assert.ok(!fs.existsSync(path.join(__dirname, '..', 'frontend/src/features/dev-board/topic-frame.tsx')));
 });
 
 // #6317: the slot opened only for a plan (`kind === 'plan'`), so a change's

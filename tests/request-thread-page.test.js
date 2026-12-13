@@ -546,19 +546,12 @@ test('#6401 See progress and See the plan land on the card their label names, wi
   assert.equal(board.hash, '#app/example/dev/issues/4417');
 });
 
-// #6401: the progress card drawn from the board's older row (`pending`) is
-// not landed on: the loop waits for the fresh row.
-test('#6401 a pending progress card is waited for, not scrolled to', () => {
-  const calls = [];
-  const pending = {
-    getAttribute: () => 'pending',
-    scrollIntoView: () => calls.push('scroll'),
-    animate: () => calls.push('animate'),
-  };
-  const av = sandboxAppView({ hash: '#app/example/dev/issues/4417', pathname: '/' },
-    { '.dev-request-track': pending, '[data-request-plan]': null });
-  av.openBotChatFromRequest(4417, 'progress');
-  assert.deepEqual(calls, [], 'the hidden card holds its place unseen');
+// #6401: the progress card drawn from the board's older row (`pending`) was
+// not landed on. Only the full page drew a card pending (`rowFresh`), and it
+// went in stage 6 of one thread host (13 Dec 2026), so the wait went too.
+test('#6401 no progress card is drawn pending any more, so none is waited for', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'public/js/app-view.js'), 'utf8');
+  assert.doesNotMatch(src, /data-request-track'\) === 'pending'|trackPending|rowFresh/);
 });
 
 // #6387: a change whose checks failed cannot go live, however many yes votes
@@ -911,16 +904,14 @@ test('the bar shows the request\'s own title under a kicker that says its number
   assert.match(page, /<h1 class="dev-request-title" data-issue-title="4417">Add topics as discussion containers<\/h1>/);
 });
 
-test('the request bar publishes the page\'s pill and its ⋯ key for the column beside the bot page (#6431)', () => {
+test('the request bar keeps its ⋯ key and its closing title, and publishes nothing for a column (stage 6)', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', HEAD), 'utf8');
-  // The bar itself does not change: the column's heading draws the pill and
-  // the rows beside the bot page, and this is what tells it which.
   assert.match(src, /const menuKey = r\.menuKey \|\| threadMenu \? requestMenuKey\(r\.menuKey, r\.number\) : null;/);
-  assert.match(src, /usePanelHead\(\{ kind: 'request', pill, menuKey, title: closing \? shown : null \}\);/);
-  assert.match(src, /<CardMenuButton menuKey=\{menuKey\} label=\{t\('project:topic\.request\.bar\.more'\)\} \/>/, 'the page\'s ⋯ carries the same key it publishes');
-  const store = fs.readFileSync(path.join(__dirname, '..', 'frontend/src/features/side-panel/head-store.ts'), 'utf8');
-  assert.match(store, /if \(!isEmbeddedPanel\(\)\) return undefined;/,
-    'and nothing is published where the page keeps its own bar');
+  assert.match(src, /<CardMenuButton menuKey=\{menuKey\} label=\{t\('project:topic\.request\.bar\.more'\)\} \/>/);
+  // #7120: while a vote to close it is open, the bar's own title says so.
+  assert.match(src, /const shown = closing \? t\('project:topic\.request\.bar\.closeTitle', \{ title: base \}\) : base;/);
+  // #6431's framed head is gone with the framed page (tests/side-panel.test.js).
+  assert.doesNotMatch(src, /usePanelHead|head-store/);
 });
 
 test('the plan card\'s title and byline wrap in full rather than being cut off', () => {

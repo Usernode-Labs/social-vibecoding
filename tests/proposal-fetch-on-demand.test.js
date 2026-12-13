@@ -6,10 +6,9 @@
 //      and seeds the inline vote snapshot — so _findTopicItem() resolves it.
 //   2. _findTopicItem() consults _topicProposal last, keyed by id (a stale
 //      one from another topic never resolves).
-//   3. _renderTopicSubView() tries the on-demand fetch before falling back
-//      to the forum, and mounts the thread when it succeeds.
-//   4. A genuinely missing proposal (fetch 404) still falls back to the
-//      forum via App.switchTab('dev').
+//   3. _refreshTopicOnDemandRow re-reads a row the lists cannot supply.
+// The full page's open, which tried the fetch before falling back to the
+// forum, went with that page in stage 6 of one thread host (13 Dec 2026).
 //
 // app-view.js is a plain browser script; we load its source into a vm
 // context with the external globals stubbed (same approach as
@@ -43,7 +42,7 @@ function makeEl(id) {
 }
 
 // `fetchImpl` lets each test script the network. `thread` is the element
-// returned for #dev-topic-thread (truthy keeps _renderTopicSubView alive).
+// returned for #dev-topic-thread.
 function makeAppView({ fetchImpl, thread = null } = {}) {
   const els = {};
   const getEl = (id) => {
@@ -145,53 +144,6 @@ test('_fetchProposalById returns null and leaves cache untouched on a 404', asyn
   const out = await AppView._fetchProposalById(123);
   assert.equal(out, null);
   assert.equal(AppView._topicProposal, null, 'cache untouched');
-});
-
-test('_renderTopicSubView fetches on demand and mounts the thread (no forum fallback)', async () => {
-  const thread = makeEl('dev-topic-thread');
-  const row = mergedRow();
-  const { AppView, sandbox, switchTabCalls } = makeAppView({
-    thread,
-    fetchImpl: async (url) => {
-      if (/\/proposals\/9100024/.test(url)) return { ok: true, json: async () => ({ proposal: row }) };
-      return { ok: true, json: async () => ({}) };
-    },
-  });
-  // Caches start empty; _loadDevData succeeds but finds nothing.
-  AppView._loadDevData = async () => { AppView._proposals = []; AppView._merged = []; return true; };
-  let mounted = 0; let headed = 0;
-  AppView._mountTopicThread = () => { mounted++; };
-  AppView._renderTopicHead = () => { headed++; };
-
-  const content = makeEl('content');
-  await AppView._renderTopicSubView(content, { kind: 'proposal', id: 9100024 });
-
-  assert.equal(AppView._topicProposal.id, 9100024, 'fetched on demand');
-  assert.equal(mounted, 1, 'thread mounted');
-  assert.equal(headed, 1, 'head painted');
-  assert.deepEqual(switchTabCalls, [], 'did NOT fall back to the forum');
-  assert.ok(sandbox); // touch to satisfy lints
-});
-
-test('_renderTopicSubView falls back to the forum when the proposal is truly missing', async () => {
-  const thread = makeEl('dev-topic-thread');
-  const { AppView, switchTabCalls } = makeAppView({
-    thread,
-    fetchImpl: async (url) => {
-      if (/\/proposals\//.test(url)) return { ok: false, status: 404, json: async () => ({}) };
-      return { ok: true, json: async () => ({}) };
-    },
-  });
-  AppView._loadDevData = async () => { AppView._proposals = []; AppView._merged = []; return true; };
-  let mounted = 0;
-  AppView._mountTopicThread = () => { mounted++; };
-  AppView._renderTopicHead = () => {};
-
-  const content = makeEl('content');
-  await AppView._renderTopicSubView(content, { kind: 'proposal', id: 424242 });
-
-  assert.equal(mounted, 0, 'thread never mounted');
-  assert.deepEqual(switchTabCalls, [['dev']], 'fell back to the dev forum');
 });
 
 // ── The cache goes stale, and nothing refreshed it ─────────────────────

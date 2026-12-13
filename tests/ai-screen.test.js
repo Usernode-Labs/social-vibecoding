@@ -2069,8 +2069,9 @@ test('what a row opened in the column rides along into a new chat\'s box, and no
 
 test('beside this page the panel is the page\'s own column: its × and the project, no Expand, Close or Back', () => {
   const panel = read('frontend/src/features/side-panel/side-panel.tsx');
-  // #6431: the heading takes the page's own head too — its status pill.
-  // 6 Nov 2026 (#6425): the × closes the page, in the place the "‹ Main Chat"
+  // Stage 6 of one thread host (13 Dec 2026): the heading takes no framed
+  // page's head any more (#6431's pill went with it); the column draws its
+  // own pages. 6 Nov 2026 (#6425): the × closes the page, in the place the "‹ Main Chat"
   // chip held: the round disc the panel's own Close draws, after the heading
   // and its ⋯.
   assert.match(panel, /className=\{`side-panel-ai-close \$\{DISC\}`\}/);
@@ -2079,7 +2080,7 @@ test('beside this page the panel is the page\'s own column: its × and the proje
     'the ‹ Main Chat / ‹ Thread chip is gone');
   assert.ok(panel.indexOf('<PanelMore route={s.route} />') < panel.indexOf('side-panel-ai-close'),
     'at the row\'s end, after ⋯');
-  assert.match(panel, /<PanelHeading route=\{s\.route\} place=\{s\.place\} reported=\{s\.reported\} label=\{s\.label\} head=\{s\.head\} \/>/);
+  assert.match(panel, /<PanelHeading route=\{s\.route\} place=\{s\.place\} reported=\{s\.reported\} label=\{s\.label\} \/>/);
   assert.match(panel, /href=\{`#app\/\$\{encodeURIComponent\(slug\)\}\/workshop`\}/, 'the project, as a door to its page');
   assert.match(panel, /\(window as any\)\.AppView\?\._landOnHub\?\.\(slug\)/, 'which opens on its Hub');
   assert.equal(message('agent:sidePanel.close'), 'Close panel');

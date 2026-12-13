@@ -59,8 +59,8 @@ test('the box\'s menus draw what a person typed as text, and drive the field by 
 // wiring: submit, the draft, Enter, attachments, and the
 // MentionAutocomplete / RefAutocomplete / EmojiAutocomplete attaches whose
 // retargets the #4571 tests above pin. Typing @, # or : in the panel's
-// Reply box opened nothing, while the full change page was fine (its
-// `_renderTopicSubView` mounts outside any effect). The open now waits for
+// Reply box opened nothing, while the full change page was fine (it
+// mounted outside any effect; it went in stage 6). The open now waits for
 // the next microtask, where React allows the flushSync, as
 // actions-row.tsx already does for the kanban filter bar.
 

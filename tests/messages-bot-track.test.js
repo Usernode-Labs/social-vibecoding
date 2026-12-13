@@ -288,12 +288,13 @@ test('a thread\'s card is the track once the viewer\'s tracks have one for the r
   assert.match(screen, /useTrackOf\(/, 'the thread reads the request\'s track for its try dividers');
   assert.match(screen, /bot\.track\.tryDivider/);
   const head = read('frontend/src/features/dev-board/topic/request-head.tsx');
-  assert.match(head, /<div className="dev-request-track" data-request-track=\{r\.trackPending \? 'pending' : track\.work\.stage\} inert=\{!!r\.trackPending\}>\s*<TrackCard track=\{track\} title=\{r\.title\} links=\{trackLinks\(track, \{ request: false \}\)\} pictures \/>/, 'the request\'s page draws the same card');
+  assert.match(head, /<div className="dev-request-track" data-request-track=\{track\.work\.stage\}>\s*<TrackCard track=\{track\} title=\{r\.title\} links=\{trackLinks\(track, \{ request: false \}\)\} pictures \/>/, 'the request\'s page draws the same card');
   // Polish board #12: one row of steps on the page, the track card's (the
-  // card's foot says where it stands, so no status box of steps is drawn),
-  // and the card unseen while the page is drawn from the board's older row.
-  assert.doesNotMatch(head, /<RequestStatus\b|dev-request-steps/);
-  assert.match(read('public/css/app.css'), /\.dev-request-track\[data-request-track="pending"\] \{ visibility: hidden; \}/);
+  // card's foot says where it stands, so no status box of steps is drawn).
+  // The card held unseen while the full page was drawn from the board's
+  // older row went with that page in stage 6 of one thread host.
+  assert.doesNotMatch(head, /<RequestStatus\b|dev-request-steps|trackPending/);
+  assert.doesNotMatch(read('public/css/app.css'), /data-request-track="pending"/);
 });
 
 // ── 3. The groups, from the tracks ───────────────────────────────────────

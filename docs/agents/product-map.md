@@ -343,7 +343,7 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   (`threads.lead = 'request'`), the change has no page of its own: its
   addresses (`dev/changes/<N>`, `dev/proposals/<id>`, `dev/shared/<id>`)
   land on the request's page, scrolled to its section with its Votes card in
-  view (`AppView._renderTopicSubView` and `openTopicInPanel` ask
+  view (`AppView.openTopicInPanel` asks
   `GET /api/apps/:slug/threads/change/:id`, `services/threads.js`
   `requestHome`). The change's section carries what its page
   had: its status pill and ⋯ on its line, its summary, a small before and

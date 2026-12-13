@@ -35,7 +35,7 @@
  *
  * 1 Nov 2026 (one page per thread): a change built for a request has no
  * page of its own any more; its address lands here, at it (AppView
- * _renderTopicSubView, ./votes-in-view.ts). So its section carries what
+ * openTopicInPanel, ./votes-in-view.ts). So its section carries what
  * only its page had: its status pill and its own ⋯ on its line (the rows
  * its view registers, `detail:proposal:<id>`), its summary, a small before
  * and after with Expand into its page's viewer, and the sheets its ⋯ and
