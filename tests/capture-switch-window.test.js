@@ -674,7 +674,11 @@ test('the Homeroom bot page never hands its page to the next check: the side pan
   assert.equal(R.isPanelRoute('app/staging-demo-forkable'), false, 'the App tab: the app itself');
   assert.equal(R.isPanelRoute('messages/910003'), true, 'a conversation opens in the bot page\'s column');
   const controller = require('node:fs').readFileSync(require.resolve('../frontend/src/features/side-panel/controller.ts'), 'utf8');
-  assert.match(controller, /export function onNavigate\(e: NavigateEventLike\): void \{[\s\S]*?if \(!panelTakes\(route\) \|\| !canTake\(route\)\) return;\s+e\.preventDefault\(\);\s+open\(route, null\);/);
+  // 12 Dec 2026: a conversation's (`linkTakes`); a request's, a change's or a
+  // decision's address leaves the page for its project's Workshop, so the
+  // page hands the next check less than before, never more.
+  assert.match(controller, /export function onNavigate\(e: NavigateEventLike\): void \{[\s\S]*?if \(!linkTakes\(route\) \|\| !canTake\(route\)\) return;\s+e\.preventDefault\(\);\s+open\(route, null\);/);
+  assert.match(controller, /function linkTakes\(route: string\): boolean \{\s+return panelTakes\(route\) && !isItemRoute\(route\);\s+\}/);
   // 1 Nov 2026: a panel page, but never the chat with Homeroom bot, which only its tab draws.
   assert.match(controller, /function panelTakes\(route: string\): boolean \{\s+return isPanelRoute\(route\) && !isBotChatRoute\(route\);\s+\}/);
   // Only beside the AI tab's page, where the panel takes the docked chat's place.

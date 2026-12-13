@@ -164,21 +164,47 @@ test('a thread the column cannot open says so in its place, with the way back to
   cleanup();
 });
 
-test('a framed conversation hands a link to an item up, and the column draws it with the conversation behind it (stage 5)', () => {
+// 12 Dec 2026: A LINK TO A THREAD LANDS ON ITS OWN ADDRESS. The panel's
+// document hands a framed conversation's link to an item up (stage 5), and
+// the top window follows it there, as one entry, instead of the column
+// drawing it. The entry it leaves keeps the conversation in its `?side=`,
+// and Back onto it, the panel gone with the page, opens it again
+// (`returnTo`; in Chromium, tests/thread-links-browser.test.js).
+test('a framed conversation hands a link to an item up, and the top window follows it to the item\'s own address', () => {
   const win = topWindow('?demo=1');
+  const pushed = [];
+  const routed = [];
+  win.history.pushState = (_s, _t, url) => pushed.push(url);
+  win.App._rootUrl = (hash) => `/${win.location.search}${hash || ''}`;
+  win.App._routeFromHash = () => routed.push(pushed.at(-1));
   assert.equal(api.take(CONVERSATION), true);
   assert.equal(api.sidePanelStore.get().frameSrc, '/?demo=1&panel=1#messages/4242');
+  assert.equal(`${win.location.search}`, '?demo=1&side=messages/4242', 'the entry names the conversation');
   api.embeddedApi.open(REQUEST);
   for (const fn of win.__timers.splice(0)) fn();
+  assert.deepEqual(pushed, [`/?demo=1&side=messages/4242#${REQUEST}`], 'one entry, the request\'s own address');
+  assert.deepEqual(routed, pushed, 'routed at once');
   let s = api.sidePanelStore.get();
-  assert.deepEqual({ ...s.native }, { slug: 'notes-ab12', kind: 'issue', id: 7, pr: null });
-  assert.equal(s.frameSrc, null);
-  assert.equal(s.canBack, true, 'the conversation is behind it');
-  api.back();
-  s = api.sidePanelStore.get();
+  assert.equal(s.native, null, 'the column does not draw it');
   assert.equal(s.route, CONVERSATION);
-  assert.equal(s.native, null);
-  assert.equal(s.frameSrc, '/?demo=1&panel=1#messages/4242', 'back to the conversation, framed again');
+
+  // Leaving the page drops the panel; Back onto the entry it left opens the
+  // conversation again, once.
+  api.drop();
+  win.location = new URL(`https://homeroom.test/?demo=1&side=messages/4242#workshop`);
+  assert.equal(api.returnTo(), true);
+  s = api.sidePanelStore.get();
+  assert.equal(api.isOpen(), true);
+  assert.equal(s.route, CONVERSATION);
+  assert.equal(api.returnTo(), false, 'with it open, the tab\'s address closes it (#6425)');
+  // An item an entry names comes back the same way; an entry naming none closes.
+  api.drop();
+  win.location = new URL(`https://homeroom.test/?demo=1&side=${REQUEST}#workshop`);
+  assert.equal(api.returnTo(), true);
+  assert.deepEqual({ ...api.sidePanelStore.get().native }, { slug: 'notes-ab12', kind: 'issue', id: 7, pr: null });
+  api.drop();
+  win.location = new URL('https://homeroom.test/?demo=1#workshop');
+  assert.equal(api.returnTo(), false);
   cleanup();
 });
 

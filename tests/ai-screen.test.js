@@ -1457,7 +1457,7 @@ test('a page drawn before sign-in is confirmed asks again once it is', () => {
 test('#workshop is the page; /thread/<id> is a thread in its column; the old /main is resolved to one; #ai lands there', () => {
   const app = read('public/js/app.js');
   // 1 Nov 2026: every address is the page's, and says where in its chat.
-  assert.match(app, /if \(parts\[0\] === 'workshop'\) \{[\s\S]*?App\.setChromeless\(false\);\s+App\.navigateToAi\(\);\s+(?:\/\/[^\n]*\n\s+)*if \(parts\.length === 1\) \{\s+const side = App\._firstRoute \? new URLSearchParams\(location\.search\)\.get\('side'\) : null;\s+if \(side\) window\.UsernodeReact\?\.sidePanel\?\.take\?\.\(side\);\s+else window\.UsernodeReact\?\.ai\?\.closeColumn\?\.\(\);\s+\}\s+(?:\/\/[^\n]*\n\s+)*if \(\['request', 'change', 'decision', 'proposal', 'shared'\]\.includes\(parts\[1\]\)\) \{\s+window\.UsernodeReact\?\.ai\?\.openItem\?\.\('#' \+ parts\.join\('\/'\) \+ \(fragQuery \? '\?' \+ fragQuery : ''\)\);\s+\}\s+if \(parts\[1\] === 'main' \|\| parts\[1\] === 'old' \|\| parts\[1\] === 'thread' \|\| parts\[1\] === 'm'\) \{\s+const at = parts\[1\] === 'old' \? \{\}\s+: App\._messagesExtras\(parts\[1\] === 'main' \? parts\.slice\(2\) : parts\.slice\(1\)\);\s+if \(at\.threadRootId\) \{\s+window\.UsernodeReact\?\.ai\?\.openAt\?\.\(\{/);
+  assert.match(app, /if \(parts\[0\] === 'workshop'\) \{[\s\S]*?App\.setChromeless\(false\);\s+App\.navigateToAi\(\);\s+(?:\/\/[^\n]*\n\s+)*if \(parts\.length === 1\) \{\s+const side = App\._firstRoute \? new URLSearchParams\(location\.search\)\.get\('side'\) : null;\s+if \(side\) window\.UsernodeReact\?\.sidePanel\?\.take\?\.\(side\);\s+else if \(!window\.UsernodeReact\?\.sidePanel\?\.returnTo\?\.\(\)\) window\.UsernodeReact\?\.ai\?\.closeColumn\?\.\(\);\s+\}\s+(?:\/\/[^\n]*\n\s+)*if \(\['request', 'change', 'decision', 'proposal', 'shared'\]\.includes\(parts\[1\]\)\) \{\s+window\.UsernodeReact\?\.ai\?\.openItem\?\.\('#' \+ parts\.join\('\/'\) \+ \(fragQuery \? '\?' \+ fragQuery : ''\)\);\s+\}\s+if \(parts\[1\] === 'main' \|\| parts\[1\] === 'old' \|\| parts\[1\] === 'thread' \|\| parts\[1\] === 'm'\) \{\s+const at = parts\[1\] === 'old' \? \{\}\s+: App\._messagesExtras\(parts\[1\] === 'main' \? parts\.slice\(2\) : parts\.slice\(1\)\);\s+if \(at\.threadRootId\) \{\s+window\.UsernodeReact\?\.ai\?\.openAt\?\.\(\{/);
   // 14 Nov 2026: an address with no thread is from before (Main Chat, a
   // message named alone, or an agent chat's `old/agent/<id>`): the tab asks
   // the server which thread it is now.
@@ -1525,12 +1525,20 @@ test('the way into the bot\'s chat: each address and each door names a place in 
   assert.equal(door.isBotChatRoute('messages/20', 2), false);
   assert.equal(door.isBotChatRoute('app/garden/dev/issues/4', 2), false);
   const controller = read('frontend/src/features/side-panel/controller.ts');
-  for (const site of ['export function take(', 'export function onClickCapture(', 'export function onNavigate(']) {
+  for (const site of ['export function take(', 'export function onClickCapture(']) {
     const body = controller.slice(controller.indexOf(site), controller.indexOf(site) + 2000);
     // 11 Dec 2026: canTake is asked about the route: under 768px it takes
     // a request's, a change's or a decision's page only (over the list).
     assert.match(body, /if \(!panelTakes\(route\) \|\| !canTake\(route\)\)/, site);
   }
+  // 12 Dec 2026: a link to a request, a change or a decision is followed to
+  // its own address (tests/thread-links-browser.test.js), so a script's
+  // hash push goes to the panel for a conversation only, and a click on one
+  // is followed in this document.
+  const onNav = controller.slice(controller.indexOf('export function onNavigate('), controller.indexOf('export function onNavigate(') + 2000);
+  assert.match(onNav, /if \(!linkTakes\(route\) \|\| !canTake\(route\)\)/);
+  assert.match(controller, /function linkTakes\(route: string\): boolean \{\s+return panelTakes\(route\) && !isItemRoute\(route\);\s+\}/);
+  assert.match(controller, /if \(!linkTakes\(route\)\) \{\s+if \(sameDocument\(a\.href\)\) return;\s+e\.preventDefault\(\);\s+navigateTop\(route\);\s+return;\s+\}\s+e\.preventDefault\(\);\s+open\(route, null\);/);
   // The page takes the router's ask once, in its column.
   const src = read('frontend/src/features/ai/index.tsx');
   // A refresh on `#workshop/thread/<id>` (or that link in a new tab): a
@@ -1962,7 +1970,10 @@ test('the tab\'s bare address closes what is open beside the lists (#6425)', () 
   // 12 Dec 2026: except on the document's first route when the address names
   // a page beside the lists (`side=`): a reload or a new tab opens it there
   // again (tests/side-panel-native-browser.test.js reloads it in Chromium).
-  assert.match(app, /if \(parts\.length === 1\) \{\s+const side = App\._firstRoute \? new URLSearchParams\(location\.search\)\.get\('side'\) : null;\s+if \(side\) window\.UsernodeReact\?\.sidePanel\?\.take\?\.\(side\);\s+else window\.UsernodeReact\?\.ai\?\.closeColumn\?\.\(\);\s+\}/);
+  // And Back or Forward onto the entry a link to a thread was followed from,
+  // its page still named in `side=` and the panel shut, which opens it again
+  // (controller.ts returnTo; tests/thread-links-browser.test.js).
+  assert.match(app, /if \(parts\.length === 1\) \{\s+const side = App\._firstRoute \? new URLSearchParams\(location\.search\)\.get\('side'\) : null;\s+if \(side\) window\.UsernodeReact\?\.sidePanel\?\.take\?\.\(side\);\s+else if \(!window\.UsernodeReact\?\.sidePanel\?\.returnTo\?\.\(\)\) window\.UsernodeReact\?\.ai\?\.closeColumn\?\.\(\);\s+\}/);
   assert.match(app, /restoreFromHash\(\) \{\n\s*App\._isRestoring = true;\n(?:\s*\/\/.*\n)*\s*App\._firstRoute = !App\._routedOnce;\n\s*App\._routedOnce = true;/);
   assert.match(app, /\} finally \{\n\s*App\._isRestoring = false;\n\s*App\._firstRoute = false;/);
   const door = read('frontend/src/features/ai/door.ts');

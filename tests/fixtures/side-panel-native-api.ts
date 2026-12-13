@@ -8,6 +8,7 @@ export {
   back,
   drop,
   isOpen,
+  returnTo,
   embeddedApi,
   _resetForTests,
 } from '../../frontend/src/features/side-panel/controller';

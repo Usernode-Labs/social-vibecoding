@@ -653,7 +653,7 @@ test('a panel that cannot open where the address asks gives up and cleans the ad
 });
 
 test('a panel link in the top document is refused before the browser follows it', () => {
-  topWindow();
+  let top = topWindow();
   const click = (href, extra = {}) => {
     const anchor = {
       href: new URL(href, 'https://homeroom.test/app/notes-ab12').href,
@@ -674,16 +674,31 @@ test('a panel link in the top document is refused before the browser follows it'
   assert.equal(click('#app/notes-ab12/dev/proposals/12', { meta: true }), false, 'a new-tab click is the browser\'s');
   assert.equal(click('#app/notes-ab12/dev/proposals/12', { target: '_blank' }), false);
   assert.equal(api.sidePanelStore.get().frameSrc, null);
-  assert.equal(click('#app/notes-ab12/dev/proposals/12'), true, 'a proposal is caught');
-  assert.equal(api.sidePanelStore.get().route, 'app/notes-ab12/dev/proposals/12');
+  // 12 Dec 2026: a link to a request, a change or a decision lands on its own
+  // address, its project's Workshop (tests/thread-links-browser.test.js), and
+  // the column is left alone. Within this document the browser and the
+  // page's own handlers follow it, as on any other page (group-chat.js's
+  // reference chips set the address themselves: taking it here too made
+  // two entries); an address the browser would load afresh (this site's
+  // whole address, a bot's message writes them so) is followed here.
+  const here = `${top.win.location.pathname}${top.win.location.search}`;
+  assert.equal(click(`${here}#app/notes-ab12/dev/proposals/12`), false, 'within this document: the browser\'s');
+  assert.deepEqual(top.pushed, [], 'nothing pushed here');
+  assert.equal(click('https://homeroom.test/#app/notes-ab12/dev/issues/7'), true, 'its whole address: followed here');
+  assert.deepEqual(top.pushed, ['/?demo=1#app/notes-ab12/dev/issues/7'], 'to its own address, one entry');
+  assert.equal(top.routed.length, 1, 'and routed at once');
+  assert.equal(api.sidePanelStore.get().open, false, 'the column takes none of them');
+  assert.equal(click('#messages/4242'), true, 'a conversation is caught');
+  assert.equal(api.sidePanelStore.get().route, 'messages/4242');
   assert.equal(click('https://github.com/x/y'), false, 'another site is not ours');
   cleanup();
-  topWindow({ width: 700 });
-  // 11 Dec 2026: below the breakpoint a piece of work is caught too, and
-  // stands over the list (its own page is retired); a conversation is the
-  // phone's own screen, followed.
+  top = topWindow({ width: 700 });
+  // 11 Dec 2026: below the breakpoint a conversation is the phone's own
+  // screen, followed; a piece of work is followed to its address, as above.
   assert.equal(click('#messages/4242'), false, 'below the breakpoint a conversation is followed');
-  assert.equal(click('#app/notes-ab12/dev/proposals/12'), true, 'and a proposal is caught, over the list');
+  assert.equal(click('https://homeroom.test/#app/notes-ab12/dev/proposals/12'), true, 'and a proposal is followed to its address');
+  assert.equal(api.sidePanelStore.get().open, false);
+  assert.deepEqual(top.pushed, ['/?demo=1#app/notes-ab12/dev/proposals/12']);
   cleanup();
   topWindow({ screen: null });
   assert.equal(click('#app/notes-ab12/dev/proposals/12'), false, 'from a running app the link is followed: it opens the page');
@@ -1147,33 +1162,19 @@ function router({ embedded = false, takes = true } = {}) {
   return { App: context.App, calls, stored, context };
 }
 
-test('the router asks the panel first for a Workshop page, and only for a Workshop page', async () => {
-  const { App, calls } = router();
+test('openAppTab goes to the item\'s address, its project\'s Workshop with it open, and never asks the panel (11, 12 Dec 2026)', async () => {
+  // 12 Dec 2026: a notification, a card or any other caller opening a piece
+  // of an app's work is a link to a thread: it lands on the thread's own
+  // address even while All workshop threads' column would take it
+  // (tests/thread-links-browser.test.js). Only that page's rows open one there.
+  const { App, calls, context } = router();
   assert.equal(App.embeddedPanel, false);
-  await App.navigateToApp('notes-ab12', 'app');
-  const openApp = calls.length;
-  const took = App.openAppTab('notes-ab12', 'dev', { subTab: 'topic', ref: { kind: 'proposal', id: 12 } });
-  assert.equal(took, true);
-  assert.deepEqual(calls.slice(openApp), [['take', 'app/notes-ab12/dev/proposals/12']],
-    'a notification\'s proposal went to the panel, and nothing else happened');
-  assert.equal(App.currentTab, 'app', 'the app is still the screen');
-  App.openAppTab('notes-ab12', 'dev', { subTab: 'chat' });
-  assert.deepEqual(calls.at(-1), ['take', 'app/notes-ab12/dev/chat']);
-  App.openAppTab('notes-ab12', 'dev', { subTab: 'issues', ref: null });
-  assert.deepEqual(calls.at(-1), ['take', 'app/notes-ab12/workshop']);
-  const before = calls.filter((c) => c[0] === 'take').length;
-  App.openAppTab('notes-ab12', 'app');
-  assert.equal(calls.filter((c) => c[0] === 'take').length, before, 'the App tab never asks');
-});
-
-test('when the panel declines, openAppTab goes to the item\'s address, its project\'s Workshop with it open (11 Dec 2026)', async () => {
-  const { App, calls, context } = router({ takes: false });
   await App.navigateToApp('notes-ab12', 'app');
   const pushed = [];
   context.history.pushState = (_s, _t, url) => pushed.push(url);
   App._routeFromHash = () => calls.push(['routed']);
   await App.openAppTab('notes-ab12', 'dev', { subTab: 'topic', ref: { kind: 'proposal', id: 12 } });
-  assert.deepEqual(calls.filter((c) => c[0] === 'take'), [['take', 'app/notes-ab12/dev/proposals/12']]);
+  assert.deepEqual(calls.filter((c) => c[0] === 'take'), [], 'the panel is never asked');
   // The item's own address, a step Back undoes; the router opens it on the
   // project's Workshop, the item beside its list (tests/workshop-address.test.js).
   assert.deepEqual(pushed, ['/app/notes-ab12/dev/proposals/12']);
@@ -1410,9 +1411,10 @@ test('the JS entry points ask the panel before they navigate', () => {
   assert.ok(open.indexOf('const inPanel = App._openAppTabInPanel(slug, tab, opts);') > 0
     && open.indexOf('App._openAppTabInPanel(') < open.indexOf('App.setChromeless(false);'),
     'openAppTab asks before it clears chromeless (the panel never opens beside a chromeless app)');
+  // 12 Dec 2026: in the top document it hands nothing to the panel: a piece
+  // of work goes to its own address (above).
   const helper = APP_JS.slice(APP_JS.indexOf('  _openAppTabInPanel(slug, tab, opts) {'));
-  assert.match(helper.slice(0, helper.indexOf('\n  },')),
-    /if \(panelRoute && window\.UsernodeReact\?\.sidePanel\?\.take\?\.\(panelRoute\)\) return true;/);
+  assert.doesNotMatch(helper.slice(0, helper.indexOf('\n  },')), /sidePanel\?\.take/);
 });
 
 // ── 8. The divider (#2886) ───────────────────────────────────────────────

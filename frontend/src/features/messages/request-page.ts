@@ -7,9 +7,8 @@
  * page, and it was reachable from nowhere else: not the bot page's list of
  * threads. So a thread in this chat is only one the person started (or one
  * the bot opened for them, which the list shows with a lock), and
- * everything about a request opens the request's page: beside the bot page
- * on a desktop, in its column (the side panel, as the list's rows do), else
- * the page itself.
+ * everything about a request opens the request's page: its own address, its
+ * project's Workshop with it open (12 Dec 2026).
  *
  * A project's first version is not a request's story (15 Nov 2026). Its
  * news used to stand for the project's hub here, which was right while that
@@ -88,19 +87,14 @@ export function requestPageOf(message: ConversationMessage | null | undefined): 
 }
 
 /**
- * Open a request's page from the chat with the bot. Beside the bot page on a
- * desktop the side panel takes it, in the page's column (as the list's rows
- * do: features/ai/); anywhere else the page itself, which goes back to where
- * it was opened from.
+ * Open a request's page from the chat with the bot: its own address, its
+ * project's Workshop with the request open beside the list (12 Dec 2026:
+ * a card in a conversation is a link to a thread, followed as every one is,
+ * side-panel/controller.ts). Back comes back to the chat as it was.
  */
 export function openRequestPage(page: RequestPage): void {
   if (typeof window === 'undefined') return;
   const w = window as any;
-  try {
-    if (w.UsernodeReact?.sidePanel?.take?.(page.route, { place: page.place, label: page.label })) return;
-  } catch {
-    /* the page instead */
-  }
   try {
     w.Improve?.enterTopicFrom?.(window.location.hash || '#workshop');
   } catch {

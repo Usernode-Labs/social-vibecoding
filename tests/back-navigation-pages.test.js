@@ -607,7 +607,14 @@ test('#6110: Back onto the entry shows the page it was; a reload is read on the 
     assert.equal(win.entries.length, 2, 'nothing pushed');
     assert.equal(PANEL_KEY in win.entries[0].state, false);
     assert.deepEqual(AppView._historyWorkshopTab(), { slug: 'garden', tab: 'needs' }, 'at the place the entry names');
+    // 12 Dec 2026: and the item it named opens again there, as its address
+    // opens it, with no Back claim of its own (tests/thread-links-browser.test.js).
+    const { at: _at, ...waiting } = AppView._resumedPanel;
+    assert.deepEqual(waiting, { slug: 'garden', ref: { kind: 'issue', id: 12 }, door: true });
+    assert.equal(win.events.at(-1).type, 'usernode:workshop-panel-target');
+    AppView._resumedPanel = null;
     assert.equal(AppView._leavePanelAddress(), false, 'the second of the popstate + hashchange pair finds nothing');
+    assert.equal(AppView._resumedPanel, null);
   });
   // An entry with no stamp is left alone: a pasted or followed link.
   const plain = fakeWindow('/app/garden/dev/issues/12');
@@ -644,6 +651,68 @@ test('#6110: Back onto the entry shows the page it was; a reload is read on the 
     'a topic page on the panel\'s address (a reload of it on a narrow window) takes the stamp off');
   assert.match(route, /\} else if \(sec === 'issues' && parts\[4\]\) \{\s*subTab = 'topic';/, 'a link to dev/issues/<n> is the request\'s page');
   assert.match(route, /\} else if \(sec === 'changes' && App\._changeNumber\(parts\[4\]\)\) \{\s*subTab = 'topic';/, 'and dev/changes/<N> the change\'s');
+});
+
+// 12 Dec 2026: A LINK TO A THREAD IS AN ENTRY OF ITS OWN. An item its
+// address opened (a link, Back or Forward onto its entry) opens on the entry
+// it arrived on, claiming no Back of its own (workshop.tsx `door`), so Back
+// leaves for where the link was followed in one press and Forward comes
+// back to it; Back onto the Workshop's own list closes it.
+test('12 Dec 2026: an item its address opened is the entry it arrived on, and Back onto the list closes it', () => {
+  const win = fakeWindow('/app/garden/workshop');
+  withPanel(win, () => {
+    const wasDoor = AppView._panelDoor;
+    try {
+      assert.equal(AppView._leaveRowForWorkshop('garden', { kind: 'issue', id: 12 }), true);
+      const ref = AppView._takeResumedPanel('garden');
+      assert.deepEqual(ref, { kind: 'issue', id: 12, door: true }, 'the Workshop is told it came by its address');
+      assert.equal(AppView._panelDoor, 'garden');
+      AppView._panelRow = { kind: 'issue', id: 12 };
+      assert.equal(AppView._followPanelAddress('issue', 12), true);
+      assert.equal(win.entries.length, 1, 'no entry of its own pushed: the one it arrived on is its');
+      assert.deepEqual(win.entries[0].state[PANEL_KEY], { slug: 'garden', from: '/app/garden/workshop', ref: { kind: 'issue', id: 12 }, door: true });
+      // A reload of that entry claims no Back either.
+      AppView._panelAddress = null;
+      assert.equal(AppView._resumePanelAddress(), true);
+      assert.equal(AppView._resumedPanel.door, true);
+      AppView._resumedPanel = null;
+      // A row's item is not one.
+      AppView._notePanelDoor(null);
+      AppView._panelRow = { kind: 'issue', id: 13 };
+      win.history.replaceState(null, '', '/app/garden/workshop');
+      AppView._panelAddress = null;
+      assert.equal(AppView._followPanelAddress('issue', 13), true);
+      assert.equal('door' in win.entries[0].state[PANEL_KEY], false);
+    } finally {
+      AppView._panelDoor = wasDoor;
+    }
+  });
+
+  // Back onto the Workshop's own list (no stamp) with such an item open:
+  // it closes. Another page, or no such item, is left alone.
+  for (const [start, door, closes] of [['/app/garden/workshop', 'garden', true], ['/app/garden/board', 'garden', true], ['/#app/garden/workshop', 'garden', true],
+    ['/app/garden/workshop', null, false], ['/app/other/workshop', 'garden', false], ['/#workshop', 'garden', false], ['/app/garden/dev/issues/12', 'garden', false]]) {
+    const list = fakeWindow(start);
+    withPanel(list, () => {
+      const wasDoor = AppView._panelDoor;
+      AppView._panelDoor = door;
+      try {
+        assert.equal(AppView._leavePanelAddress(), false, start);
+        const closed = list.events.filter((e) => e.type === 'usernode:workshop-panel-close');
+        assert.equal(closed.length, closes ? 1 : 0, `${start} with ${door || 'no'} item its address opened`);
+        if (closes) assert.deepEqual(closed[0].detail, { slug: 'garden' });
+      } finally {
+        AppView._panelDoor = wasDoor;
+      }
+    });
+  }
+
+  // The Workshop: such an item claims no Back, says so to AppView, and
+  // closes when told; a row's item keeps its claim (#7045).
+  assert.match(WORKSHOP, /const panelUp = !!sideItem && !sideItem\.door;\s+useEffect\(\(\) => \{\s+if \(!panelUp\) return undefined;\s+let backed = false;\s+const release = pushDismissible\(/);
+  assert.match(WORKSHOP, /callAppView\('_notePanelDoor', sideItem\?\.door \? v\.slug : null\);/);
+  assert.match(WORKSHOP, /window\.addEventListener\('usernode:workshop-panel-close', onClose\);/);
+  assert.match(WORKSHOP, /setSideItem\(\(cur\) => \(cur && cur\.door \? null : cur\)\);/);
 });
 
 // 7 Dec 2026: "states in workshop are not properly being resaved across
@@ -791,7 +860,7 @@ test('7 Dec 2026: the stamp names the row the panel was opened on, and the Works
   const effect = WORKSHOP.slice(WORKSHOP.lastIndexOf('useEffect(() => {', at), at + 900);
   assert.match(effect, /if \(!v\.slug \|\| !pageShown\) return;\s*if \(tab !== 'all' && tab !== 'bot'\) return;/,
     'at any width (11 Dec 2026): where there is no room beside the list, the row stands over it');
-  assert.match(effect, /if \(live && slug === v\.slug && Number\.isSafeInteger\(id\) && id > 0\) setSideItem\(\{ kind, id \}\);/);
+  assert.match(effect, /if \(live && slug === v\.slug && Number\.isSafeInteger\(id\) && id > 0\) setSideItem\(door \? \{ kind, id, door \} : \{ kind, id \}\);/);
   assert.match(WORKSHOP.slice(at, at + 1800), /\}, \[v\.slug, tab, pageShown\]\);/);
   assert.match(WORKSHOP, /const sideOpen = !!sideItem && \(tab === 'all' \|\| tab === 'bot'\);/, 'the places the panel is drawn on');
 
