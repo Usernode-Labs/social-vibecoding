@@ -661,3 +661,34 @@ test('app.css: a pull past a thread\'s end shows more card, not the page', () =>
   assert.match(block, new RegExp(`${sheet} \\{\\n      overflow-y: clip;\\n    \\}`));
   assert.doesNotMatch(block, /overscroll-behavior/, 'the end of a thread still bounces');
 });
+
+// A PHONE'S HEAD PUTS ITS MAIN BUTTON ON ITS OWN ROW (13 Dec 2026, #7756).
+// At 390px the head's main button (Open Homeroom, Vote, Build it, …), or the
+// "You voted yes" in its place, took the room the title needed: two or three
+// letters a line, cut mid-word. Where the head has such a button, the header
+// wraps and the button sits on a row of its own under the title, above the
+// five steps; the title gets the rest of the top row.
+test("app.css: on a phone the head's main button wraps onto its own row under the title", () => {
+  const at = CSS.indexOf("/* A PHONE'S HEAD PUTS ITS MAIN BUTTON ON ITS OWN ROW");
+  assert.ok(at > 0, 'the phone rule is in app.css');
+  const block = CSS.slice(at, CSS.indexOf('\n}\n', CSS.indexOf('@media (max-width: 767.98px)', at)) + 2);
+  assert.match(block, /^\/\*[^*]*\*\/\n@media \(max-width: 767\.98px\) \{/, 'it applies to the phone layout only');
+  const HEAD = 'html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card) .dev-request-bar .messages-thread-header:has(> :is(.dev-status-head-act, [data-head-act], .dev-status-head-voted))';
+  const ACT = '> :is(.dev-status-head-act, [data-head-act] > .dev-status-head-act, .dev-status-head-voted)';
+  // The head wraps, and a zero-height full-width line breaks it before the
+  // button, after ⋯ and ✕ and before the five steps (order 99).
+  assert.ok(block.includes(`${HEAD} { flex-wrap: wrap; row-gap: 8px; }`), 'the head with a main button wraps');
+  assert.ok(block.includes(`${HEAD}::after {\n    content: "";\n    order: 97;\n    flex: 0 0 100%;\n    height: 0;\n  }`), 'a zero-height line forces the break');
+  // The button (or the wrapper span that holds it) follows it, at the head's
+  // start and its whole width, the extra row gap taken back.
+  assert.ok(block.includes(`${HEAD} ${ACT} {\n    order: 98;\n    flex: 0 0 auto;\n    max-width: 100%;\n    align-self: flex-start;\n    margin-top: -8px;\n  }`), 'the main button takes its own row at full width');
+  // Tightened on scroll the head's row gap is 7px, so the compensation is too.
+  assert.ok(block.includes(`html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request[data-thread-head-tight]:has(.dev-thread-card) .dev-request-bar ${HEAD.slice(HEAD.indexOf('.messages-thread-header'))} ${ACT} { margin-top: -7px; }`), 'the tight head keeps the same 7px gap');
+  // A word too long for its line wraps inside the title's two lines.
+  assert.ok(block.includes('html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card) :is(#gc-thread-bar, .dev-request-bar) :is(.messages-thread-name.dev-request-bar-title, .dev-thread-bar-title) { overflow-wrap: anywhere; }'), 'the title wraps a long word');
+  // The button's own rules stay: nothing here sets its size where a computer
+  // reads it, and its narrow-desktop cap is untouched.
+  assert.match(CSS, /@media \(max-width: 520px\) \{\n  \.dev-status-jump \{ max-width: 34%; padding: 0 10px; \}\n\}/);
+  assert.match(CSS, /@media \(max-width: 520px\) \{\n  \.dev-status-head-voted \{ max-width: 40%; \}\n\}/);
+  assert.doesNotMatch(block.replace(/^[\s\S]*?@media \(max-width: 767\.98px\) \{/, ''), /@media \(min-width: 768px\)/, 'no desktop rule in the phone block');
+});
