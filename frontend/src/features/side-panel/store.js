@@ -45,17 +45,11 @@ import { createStore } from '../../lib/plain-store.js';
  *   The door's name for the page it opened (the AI tab's row's title), with
  *   the route it named: the header's title beside the AI tab's page while the
  *   panel is still on that route.
- * @property {{ route: string, kind: 'request'|'change', pill: object|null, menuKey: string|null }|null} head
- *   What the page on screen publishes for its column (#6431): its status
- *   pill and the key of its own ⋯ rows, with the route it published them on.
- *   Null for a page that has neither, and wherever a new page or a new frame
- *   starts, so one page's pill never shows on the next.
  * @property {{ slug: string, kind: 'issue'|'proposal'|'gov', id: number|null, pr: number|null }|null} native
- *   Stage 4a of one thread host (./native-thread.ts): the request, change
- *   or decision the column draws itself, in this document, instead of in a
- *   frame (the default since stage 4b); null whenever it frames its page
- *   (a conversation, `?thread-host=framed`, or a thread that would not read).
- *   There is no frame while it is set.
+ *   The request, change or decision the column draws itself, in this
+ *   document (./native-thread.ts; one thread host). Null whenever it frames
+ *   its page, which is a conversation alone since stage 5. There is no
+ *   frame while it is set.
  */
 
 /** @type {SidePanelState} */
@@ -70,7 +64,6 @@ export const INITIAL = {
   reported: '',
   place: null,
   label: null,
-  head: null,
   native: null,
 };
 

@@ -27,30 +27,23 @@
  * 3. FORWARD what the panel does not show (App.restoreFromHash asks):
  *    an app's App tab goes to the running app beside the panel, and any
  *    other address outside the panel's pages (a tab, a profile, Settings)
- *    goes to the top window, which leaves the app for it. Since stage 5 of
- *    one thread host a request, a change or a decision is one of those too:
- *    the column draws it itself (../thread-host/), so a link to one in a
- *    conversation here is handed up for the column to open, the
- *    conversation kept for Back.
+ *    goes to the top window, which leaves the app for it. A request, a
+ *    change or a decision is one of those too (stage 5 of one thread host):
+ *    a link to one in a conversation here is handed up, and the top window
+ *    follows it to its own address, its project's Workshop (12 Dec 2026),
+ *    the conversation kept in the entry it leaves for Back.
  */
 
 import { isEmbeddedPanel } from '../../lib/side-panel-mode';
 import { headerTitleStore } from '../header/header-title-store.js';
-import { panelHeadStore, type PanelHead } from './head-store';
-import { appTabSlug, embeddedAllows, isShellAddress, routeFromUrl, samePage, workshopItemOf } from './routes';
+import { appTabSlug, embeddedAllows, isShellAddress, routeFromUrl, workshopItemOf } from './routes';
 
 interface TopPanel {
   ready?: (route: string, title: string) => void;
   navigated?: (route: string, title: string, push: boolean) => void;
-  /**
-   * What the page on screen publishes for its column (#6431): its status pill
-   * and its own ⋯ key. Sent after every report, and with the same route the
-   * report names, so the top document can ignore one that is not its page's.
-   */
-  head?: (route: string, head: PanelHead | null) => void;
   openApp?: (slug: string) => void;
   leave?: (route: string) => void;
-  /** Stage 5: a request, a change or a decision, for the column to draw itself. */
+  /** Stage 5: a request, a change or a decision, for the top window to follow. */
   open?: (route: string) => void;
   back?: () => void;
   /** #7140: a route this document must not draw, to the top in place. */
@@ -127,8 +120,6 @@ export function installEmbeddedRuntime(win: Win): EmbeddedRuntime | null {
   let timer = 0;
   // The address of the page on screen, for a forward to put back.
   let lastUrl = loc.href;
-  // The route the head store's value was published on (see `flush`).
-  let headRoute = '';
 
   const route = () => routeFromUrl(loc.href);
   // Has a page titled the header yet? Until one has, the store holds the
@@ -152,14 +143,6 @@ export function installEmbeddedRuntime(win: Win): EmbeddedRuntime | null {
     lastUrl = loc.href;
     const now = route();
     top()?.navigated?.(now, title(), push);
-    // A page that has just been navigated to has not published its head yet:
-    // the store still holds the one we left. Reporting it under the NEW
-    // route would put last page's pill on this one until its own page
-    // publishes — so a route the store was not set on reports none, and the
-    // page's own publish schedules this again. The same page under another
-    // of its addresses (`change 7` landing on the request it belongs to) is
-    // still that page, and keeps what it published.
-    top()?.head?.(now, samePage(now, headRoute) ? panelHeadStore.get() : null);
   }
   // One report per turn of the event loop, after the router's own
   // synchronous rewrites (a canonical app path, a healed mixed address) have
@@ -271,18 +254,6 @@ export function installEmbeddedRuntime(win: Win): EmbeddedRuntime | null {
     titled = true;
     schedule();
   });
-  // A page that publishes a head (a request's or a change's bar, #6431) is
-  // reported on the same turn as a title: the two are the same page's.
-  // #6608: the route comes from the head ITSELF — the page it was drawn for —
-  // never from wherever this document is when the publish arrives. A bar
-  // still mounted from the page the viewer left republishes after the route
-  // has moved, and taking `route()` there would let the old pill adopt the
-  // new heading; it carries the old route, so `flush` reports none.
-  panelHeadStore.subscribe(() => {
-    const v = panelHeadStore.get();
-    headRoute = (v && v.route) || route();
-    schedule();
-  });
 
   // ── 2. Boot ────────────────────────────────────────────────────────────
   // The first page is the frame's own address. `sv:authed` fires once, from
@@ -295,8 +266,6 @@ export function installEmbeddedRuntime(win: Win): EmbeddedRuntime | null {
       fromTop = false;
       lastUrl = loc.href;
       top()?.ready?.(route(), title());
-      headRoute = route();
-      top()?.head?.(route(), panelHeadStore.get());
     }, 0);
   }, { once: true });
 

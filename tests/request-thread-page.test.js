@@ -911,16 +911,14 @@ test('the bar shows the request\'s own title under a kicker that says its number
   assert.match(page, /<h1 class="dev-request-title" data-issue-title="4417">Add topics as discussion containers<\/h1>/);
 });
 
-test('the request bar publishes the page\'s pill and its ⋯ key for the column beside the bot page (#6431)', () => {
+test('the request bar keeps its ⋯ key and its closing title, and publishes nothing for a column (stage 6)', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', HEAD), 'utf8');
-  // The bar itself does not change: the column's heading draws the pill and
-  // the rows beside the bot page, and this is what tells it which.
   assert.match(src, /const menuKey = r\.menuKey \|\| threadMenu \? requestMenuKey\(r\.menuKey, r\.number\) : null;/);
-  assert.match(src, /usePanelHead\(\{ kind: 'request', pill, menuKey, title: closing \? shown : null \}\);/);
-  assert.match(src, /<CardMenuButton menuKey=\{menuKey\} label=\{t\('project:topic\.request\.bar\.more'\)\} \/>/, 'the page\'s ⋯ carries the same key it publishes');
-  const store = fs.readFileSync(path.join(__dirname, '..', 'frontend/src/features/side-panel/head-store.ts'), 'utf8');
-  assert.match(store, /if \(!isEmbeddedPanel\(\)\) return undefined;/,
-    'and nothing is published where the page keeps its own bar');
+  assert.match(src, /<CardMenuButton menuKey=\{menuKey\} label=\{t\('project:topic\.request\.bar\.more'\)\} \/>/);
+  // #7120: while a vote to close it is open, the bar's own title says so.
+  assert.match(src, /const shown = closing \? t\('project:topic\.request\.bar\.closeTitle', \{ title: base \}\) : base;/);
+  // #6431's framed head is gone with the framed page (tests/side-panel.test.js).
+  assert.doesNotMatch(src, /usePanelHead|head-store/);
 });
 
 test('the plan card\'s title and byline wrap in full rather than being cut off', () => {

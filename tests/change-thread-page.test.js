@@ -365,18 +365,12 @@ const view = (status) => ({
   via: 'via Claude Code', status, votes: {}, testing: {}, shots: null, thanks: false,
 });
 
-test('the change bar publishes the page\'s pill and its ⋯ key for the column beside the bot page (#6431)', () => {
+test('the change bar publishes nothing for a column: the column draws the page itself (stage 6)', () => {
+  // #6431's framed head (its pill and ⋯ key sent to the column's heading) is
+  // gone with the framed page (tests/side-panel.test.js).
   const src = read('frontend/src/features/dev-board/topic/change-head.tsx');
-  // The bar itself does not change: the column's heading draws the pill and
-  // the rows beside the bot page, and this is what tells it which.
-  // T2.3: the pill is the header's own (headPill: the stored row's words while
-  // it is not up for a vote, else the vote's).
-  assert.match(src, /const pill = headPill\(v\);\s*(?:\/\/[^\n]*\n\s*)*usePanelHead\(\{ kind: 'change', pill, menuKey: menuKey \|\| null \}\);/);
-  // A change's number was a button in its own bar, and that bar goes beside
-  // the bot page; the column's heading still links "Change #N" to its page.
-  const store = read('frontend/src/features/side-panel/head-store.ts');
-  assert.match(store, /if \(!isEmbeddedPanel\(\)\) return undefined;/,
-    'and nothing is published where the page keeps its own bar');
+  assert.match(src, /const pill = headPill\(v\);/);
+  assert.doesNotMatch(src, /usePanelHead|head-store/);
 });
 
 test('the header shows the status pill beside "Change #N", as the one tag', () => {

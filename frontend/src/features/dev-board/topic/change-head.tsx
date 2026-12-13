@@ -83,7 +83,6 @@ import { changeMenuKey, useReportRow } from './thread-menu';
 import { ThreadRail } from './thread-rail';
 import { ShotsViewer } from '../../review-flow/shots-viewer';
 import { openShotsDetail } from './shots-detail';
-import { usePanelHead } from '../../side-panel/head-store';
 import { CardMenuButton } from './thread-menu-host';
 import { ThreadRootPost } from './thread-root';
 import { TopicBack } from './topic-back';
@@ -143,10 +142,6 @@ export function ChangeBar({ v, menuKey, detailsId = null, titleSpec = null, shor
   // T2.3: the header's pill is the stored row's words while that row is not
   // up for a vote (AppView._workPill), else the vote's own pill.
   const pill = headPill(v);
-  // #6431: beside the Homeroom bot page this bar is not drawn at all (app.css),
-  // and the column's heading carries its pill and its rows instead. Publishing
-  // them is all this does there; nowhere else does it publish anything.
-  usePanelHead({ kind: 'change', pill, menuKey: menuKey || null });
   // 18 Nov 2026: the bar is the thread's head (app.css), on its own page and
   // in either panel alike. Its project and topic are what the card's kicker
   // said before.

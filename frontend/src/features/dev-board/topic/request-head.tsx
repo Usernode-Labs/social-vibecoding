@@ -85,7 +85,6 @@ import { saveIssueBody } from './topic-head';
 import { OwnAgentLink } from './own-agent-link';
 import { canReport, requestMenuKey, useReportRow, useThreadMenu } from './thread-menu';
 import { holdTopInView, isVotesInViewAsked } from './votes-in-view';
-import { usePanelHead } from '../../side-panel/head-store';
 import { dotLine } from './topic-page';
 import { threadApp } from './thread-app';
 
@@ -198,18 +197,12 @@ export function RequestBar({ r, pill = null, threadMenu: threadRows = false, tit
   const kicker = r.status.stage === 'voted'
     ? t('project:topic.request.bar.kickerDone', { number: r.number })
     : t('project:topic.request.bar.title', { number: r.number });
-  // #6431: beside the Homeroom bot page this bar is not drawn at all (app.css),
-  // and the column's heading carries its pill and its rows instead. Publishing
-  // them is all this does there; nowhere else does it publish anything.
   const menuKey = r.menuKey || threadMenu ? requestMenuKey(r.menuKey, r.number) : null;
   // #7120: while a vote to close the request is open, the bar says so before
-  // the title, so the page's head reads what the vote is about. The column
-  // beside Homeroom bot's lists draws its title from this same report, since
-  // app.css hides the bar's there.
+  // the title, so the page's head reads what the vote is about.
   const base = title || r.title;
   const closing = pill?.key === 'close';
   const shown = closing ? t('project:topic.request.bar.closeTitle', { title: base }) : base;
-  usePanelHead({ kind: 'request', pill, menuKey, title: closing ? shown : null });
   // 18 Nov 2026: the bar is the thread's head (app.css), as a change's is
   // (./change-head.tsx ChangeBar). 19 Nov 2026: a card that leads with the
   // request's title; the project, the topic, the number and the status are
