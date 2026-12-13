@@ -546,19 +546,12 @@ test('#6401 See progress and See the plan land on the card their label names, wi
   assert.equal(board.hash, '#app/example/dev/issues/4417');
 });
 
-// #6401: the progress card drawn from the board's older row (`pending`) is
-// not landed on: the loop waits for the fresh row.
-test('#6401 a pending progress card is waited for, not scrolled to', () => {
-  const calls = [];
-  const pending = {
-    getAttribute: () => 'pending',
-    scrollIntoView: () => calls.push('scroll'),
-    animate: () => calls.push('animate'),
-  };
-  const av = sandboxAppView({ hash: '#app/example/dev/issues/4417', pathname: '/' },
-    { '.dev-request-track': pending, '[data-request-plan]': null });
-  av.openBotChatFromRequest(4417, 'progress');
-  assert.deepEqual(calls, [], 'the hidden card holds its place unseen');
+// #6401: the progress card drawn from the board's older row (`pending`) was
+// not landed on. Only the full page drew a card pending (`rowFresh`), and it
+// went in stage 6 of one thread host (13 Dec 2026), so the wait went too.
+test('#6401 no progress card is drawn pending any more, so none is waited for', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'public/js/app-view.js'), 'utf8');
+  assert.doesNotMatch(src, /data-request-track'\) === 'pending'|trackPending|rowFresh/);
 });
 
 // #6387: a change whose checks failed cannot go live, however many yes votes
