@@ -31362,6 +31362,36 @@ html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev
   html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card):not([data-thread-head-tight]) .dev-request-bar .messages-thread-header > :is(.messages-thread-action, .dev-thread-exits, [data-private-thread-menu]) { margin-top: 2px; }
   html:root .dev-request:has(.dev-thread-card):not([data-thread-head-tight]) { --head-mid: 32px; }
 }
+/* A PHONE'S HEAD PUTS ITS MAIN BUTTON ON ITS OWN ROW (13 Dec 2026, #7756).
+   At 390px the head's main button (Open Homeroom, Vote, Build it, …) or the
+   "You voted yes" that stands in its place took the room left after the list
+   button, the tile, ⋯ and ✕, and the title got a sliver of that: two or
+   three letters a line, cut mid-word, with the button floating below ⋯ and
+   ✕. Where the head has such a button, the header now wraps, a zero-height
+   full-width `::after` (order 97, after the head's own nodes and before the
+   five steps at 99) forces the break, and the button sits on the row under
+   the title, at the head's start, at its whole width. Its negative top
+   margin takes back the extra row gap the break line adds, and the title
+   takes the rest of the top row, its words wrapping inside its two lines
+   rather than being clipped. On a computer nothing changes. */
+@media (max-width: 767.98px) {
+  html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card) .dev-request-bar .messages-thread-header:has(> :is(.dev-status-head-act, [data-head-act], .dev-status-head-voted)) { flex-wrap: wrap; row-gap: 8px; }
+  html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card) .dev-request-bar .messages-thread-header:has(> :is(.dev-status-head-act, [data-head-act], .dev-status-head-voted))::after {
+    content: "";
+    order: 97;
+    flex: 0 0 100%;
+    height: 0;
+  }
+  html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card) .dev-request-bar .messages-thread-header:has(> :is(.dev-status-head-act, [data-head-act], .dev-status-head-voted)) > :is(.dev-status-head-act, [data-head-act] > .dev-status-head-act, .dev-status-head-voted) {
+    order: 98;
+    flex: 0 0 auto;
+    max-width: 100%;
+    align-self: flex-start;
+    margin-top: -8px;
+  }
+  html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request[data-thread-head-tight]:has(.dev-thread-card) .dev-request-bar .messages-thread-header:has(> :is(.dev-status-head-act, [data-head-act], .dev-status-head-voted)) > :is(.dev-status-head-act, [data-head-act] > .dev-status-head-act, .dev-status-head-voted) { margin-top: -7px; }
+  html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card) :is(#gc-thread-bar, .dev-request-bar) :is(.messages-thread-name.dev-request-bar-title, .dev-thread-bar-title) { overflow-wrap: anywhere; }
+}
 /* A REQUEST'S FIVE STEPS IN ITS HEAD (8 Dec 2026, request-steps.ts). A
    request's head card draws how far it has come as a private thread with
    Homeroom bot draws it (the "ONE THREAD, EVERY STEP" rules below): Ask ·
