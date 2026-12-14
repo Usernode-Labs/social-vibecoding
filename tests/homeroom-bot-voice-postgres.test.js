@@ -33,6 +33,7 @@ const DSN = process.env.TEST_DATABASE_URL || process.env.DATABASE_URL
   || 'postgres://postgres:postgres@127.0.0.1:5432/postgres';
 
 const voice = require('../src/services/homeroom-bot-voice');
+const { waitFor } = require('./lib/wait-for');
 
 async function openDatabase(t) {
   let pg;
@@ -82,6 +83,24 @@ async function asMachine(pool, sql, params) {
     await c.query('ROLLBACK').catch(() => {});
     throw err;
   } finally { c.release(); }
+}
+
+// #7691: a request owed a look is told so as an event (enqueueFront,
+// src/workflow/platform.ts botOwedAndWait), and its queue row is that
+// event's projection, written when the bot-request machine commits the
+// transition. The enqueue waits at most 3 s for that answer, so on a loaded
+// machine a read that follows a turn can meet the row as an earlier event
+// left it (the part's own 'offered_part' before its 'dm_start'). Wait until
+// no due event is pending for the request, or for the lane its Owed event
+// tells, before reading the row.
+async function requestSettled(pool, appId, issueNumber) {
+  const key = `request:${Number(appId)}:${Number(issueNumber)}`;
+  await waitFor(async () => (await pool.query(
+    `SELECT 1 FROM wf_events
+      WHERE status = 'pending' AND (retry_at IS NULL OR retry_at <= now())
+        AND ((machine = 'bot-request' AND key = $1) OR machine = 'bot-lane')
+      LIMIT 1`, [key],
+  )).rows.length === 0, { label: `request #${issueNumber}'s queue row`, timeoutMs: 15000, everyMs: 25 });
 }
 
 /** A model that answers each request of a turn with the next step of `script`. */
@@ -203,6 +222,7 @@ test('the voice on the real schema', { timeout: 180000 }, async (t) => {
     assert.equal(asks[0].asker_id, evan.id);
     assert.equal(asks[0].message_id, id, 'where it was asked, which is where the answer goes');
     assert.equal(asks[0].place_type, 'session');
+    await requestSettled(pool, app.id, 12);
     const { rows: queue } = await pool.query('SELECT issue_number, reason, priority FROM homeroom_bot_queue WHERE app_id = $1', [app.id]);
     assert.deepEqual(queue, [{ issue_number: 12, reason: 'voice_update', priority: 0 }], 'its follow-up goes first');
 
@@ -1274,6 +1294,7 @@ test('the voice on the real schema', { timeout: 180000 }, async (t) => {
     assert.equal(answer.metadata.homeroomBot.partStarted.messageId, Number(trigger));
     assert.equal(answer.metadata.homeroomBot.partStarted.issueNumber, 7001);
     assert.equal(answer.metadata.homeroomBot.actions, undefined, 'no buttons: it started');
+    await requestSettled(pool, app.id, 7001);
     const { rows: [queuedPart] } = await pool.query(
       'SELECT reason, requested_by FROM homeroom_bot_queue WHERE app_id = $1 AND issue_number = 7001', [app.id],
     );
@@ -1352,9 +1373,12 @@ test('the voice on the real schema', { timeout: 180000 }, async (t) => {
       'SELECT outcome, tools, addressed_ids, through_message_id FROM homeroom_bot_voice_turns WHERE place_key = $1 ORDER BY id DESC LIMIT 1',
       [`${app.id}:issue:${number}`],
     )).rows[0];
-    const queued = async () => (await pool.query(
-      'SELECT reason, changed_by, priority FROM homeroom_bot_queue WHERE app_id = $1 AND issue_number = $2', [app.id, number],
-    )).rows;
+    const queued = async () => {
+      await requestSettled(pool, app.id, number);
+      return (await pool.query(
+        'SELECT reason, changed_by, priority FROM homeroom_bot_queue WHERE app_id = $1 AND issue_number = $2', [app.id, number],
+      )).rows;
+    };
     const activity = async () => (await bot.unaddressedActivityByIssue(pool, app.id, [number])).get(number) || null;
     const at = async (id) => (await pool.query('SELECT created_at FROM chat_messages WHERE id = $1', [id])).rows[0].created_at;
 
