@@ -345,18 +345,13 @@ test('"back out of an issue / proposal / governance topic" is gone with the page
     'BackChip still draws an <a> with its href');
 });
 
-test('a topic page has exactly one back control: the chip, and no header arrow (#2916)', () => {
-  // The header reads the SAME function the chip renders from and forces its
-  // slot to 'none' on that answer, so "chip shown" and "arrow hidden" are one
-  // fact. Two call sites agreeing by convention is how a page grows zero or
-  // two back controls; this is agreement by construction.
-  assert.match(headerTsx, /const paneBack = topicBackHref\(\{/,
-    'platform-header.tsx derives the topic from topicBackHref');
-  assert.match(headerTsx, /const mode = backMode === 'close' \? 'close'\n\s+: paneBack \? 'none'/,
-    "and draws no back control where the chip is the page's back");
-  // …and no longer maps a topic to the board itself: that answer is the chip's.
-  assert.doesNotMatch(headerTsx, /subTab === 'topic'\) return boardHref/,
-    "the header's ladder no longer sends a topic anywhere");
+test('the header keeps no topic answer for a chip that is gone (#2916, stage 7)', () => {
+  // The header read the chip's own function (topicBackHref) and drew no back
+  // control where the chip was the page's back. The chip went in stage 6 of
+  // one thread host and the topic sub-view in stage 7, and the header's
+  // answer for it with them.
+  assert.doesNotMatch(headerTsx, /topicBackHref|paneBack/);
+  assert.doesNotMatch(headerTsx, /subTab === 'topic'/);
 });
 
 test('no other in-page back control is left anywhere in the Dev area', () => {

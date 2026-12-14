@@ -7,7 +7,7 @@
 //   2. prefetchDevData is a no-op in the side panel's document and on a
 //      topic's own address, and still loads the board elsewhere.
 //   3. A live burst on an open request re-reads its own row once, not the
-//      board.
+//      board (refreshShownTopic, the panel's path).
 //   4. One burst asks liveReads.resync for a path once.
 //
 // Loads the real public/js/app-view.js into a vm context with its externals
@@ -143,40 +143,24 @@ test('prefetchDevData is a no-op in the side panel and on a thread address', () 
 });
 
 test('a live burst on an open request re-reads its own row and not the board', async () => {
+  // The panel's path (refreshShownTopic). The topic page's own
+  // (_refreshTopicLive), which also told a proposal's page to re-read when
+  // nothing held its row, went with that page in stage 7 of one thread host.
   const h = makeHarness();
   h.AppView._devTopic = { kind: 'issue', id: 7 };
-  h.AppView._devTopicInPanel = false;
-  h.sandbox.App.currentSubTab = 'topic';
+  h.AppView._devTopicInPanel = true;
+  h.sandbox.App.currentSubTab = 'forum';
   h.AppView._ghIssues = [{ number: 7, title: 'Issue 7', state: 'open' }];
   h.AppView._devDataSlug = 'demo';
 
-  await h.AppView._refreshTopicLive({ kinds: new Set(['issue']), ids: new Set([7]) });
+  assert.equal(h.AppView.refreshShownTopic({
+    kinds: new Set(['issue']), ids: new Set([7]), numbers: new Set([7]),
+    slugs: new Set(['demo']), unnamed: false, devRead: false, resynced: new Set(),
+  }), true);
+  await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(h.fetchLog, ['/api/apps/demo/github-issues/7'], 'one read: the request itself');
   assert.equal(h.state.devLoads, 0, 'no board load');
-});
-
-// The demo check "At-least-approvals proposal" (9000023) failed on a 404 for
-// /api/sessions/9000023/details: a late-answer correction re-read the open
-// proposal before anything held its row, and the guess "not up for a vote"
-// picked a session's endpoint for a promoted proposal.
-test('a re-read of a proposal page whose row nothing holds yet asks the page, never a guessed endpoint', async () => {
-  const h = makeHarness({ hash: '#app/demo/dev/proposals/9000023' });
-  h.AppView._devTopic = { kind: 'proposal', id: 9000023 };
-  h.AppView._devTopicInPanel = false;
-  h.sandbox.App.currentSubTab = 'topic';
-  const told = [];
-  h.AppView._tellChangePage = (detail) => { told.push(detail); };
-
-  await h.AppView._refreshTopicLive({ kinds: new Set(['other']), ids: new Set([9000023]) });
-  assert.deepEqual(h.fetchLog, [], 'no read: neither /details nor the proposal route is known to own it');
-  assert.deepEqual(told, [9000023], 'the page re-reads its own row, whose status it knows');
-
-  // Once the row is held, the re-read is the proposal's own, as before.
-  h.AppView._topicProposal = { id: 9000023, status: 'promoted' };
-  told.length = 0;
-  await h.AppView._refreshTopicLive({ kinds: new Set(['other']), ids: new Set([9000023]) });
-  assert.ok(h.fetchLog.length && h.fetchLog.every((url) => url.startsWith('/api/apps/demo/proposals/9000023')),
-    'the proposal route, never /details');
+  assert.equal(h.AppView._refreshTopicLive, undefined);
 });
 
 test('one live burst asks the thread to resync a path once', () => {

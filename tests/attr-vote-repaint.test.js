@@ -87,22 +87,19 @@ test('_refreshAttrCards delegates to the mode-aware _repaintCards (board gap reg
   assert.equal(topicRepaints, 0); // not on the topic sub-tab
 });
 
-test('_refreshAttrCards repaints the topic head only in the topic sub-view', () => {
+test('_refreshAttrCards repaints no topic sub-view head: there is none (stage 7)', () => {
+  // It repainted the topic head while the topic sub-view was up, a surface
+  // that went in stage 7 of one thread host. On the sub-tab that once named
+  // it, nothing of a topic is repainted now.
   const { AppView, sandbox } = makeSandbox();
   let topicRepaints = 0;
   AppView._repaintDevBody = () => {};
   AppView._renderTopicHead = () => { topicRepaints += 1; };
   AppView._reanchorAttrPopover = () => {};
-
   sandbox.App.currentSubTab = 'topic';
   sandbox.document = fakeDoc({ 'gc-thread-head': fakeEl() });
   AppView._refreshAttrCards();
-  assert.equal(topicRepaints, 1);
-
-  // Topic sub-tab but no mounted head → no repaint attempt.
-  sandbox.document = fakeDoc({});
-  AppView._refreshAttrCards();
-  assert.equal(topicRepaints, 1);
+  assert.equal(topicRepaints, 0);
 });
 
 // The repaint used to have two surfaces to reach, and this pair covered the

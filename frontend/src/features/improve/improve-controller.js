@@ -148,13 +148,10 @@ const Improve = {
       tab: next,
       // Which dev sub-view is on screen.
       subTab: nextSubTab,
-      // And which LAYOUT the Dev screen is in, for the header's back arrow on
-      // the sub-views that are reached from it. Captured on every route change
-      // rather than subscribed to, because the only reader is a route that has
-      // already left the board: by the time a topic publishes, the layout can
-      // no longer change under it.
+      // And which LAYOUT the Dev screen is in, for the document's title
+      // (../header/document-title-model.ts). Captured on every route change
+      // rather than subscribed to.
       boardView: Improve._boardView(),
-      topicOrigin: Improve._topicOriginFor(prev, next, nextSubTab),
     });
   },
 
@@ -174,55 +171,6 @@ const Improve = {
    */
   _boardView() {
     return window.AppView?._getViewMode?.() === 'kanban' ? 'kanban' : 'workshop';
-  },
-
-  /**
-   * Where a TOPIC's back chip should point, when not its board (#3103).
-   *
-   * Only a door that names its origin yields one. A card shared into a
-   * Messages conversation opens the topic route, and the Improve store's
-   * `prev` cannot say it came from Messages — it describes the last APP
-   * route. Taken once on the way in; kept while the route stays a topic
-   * (navigateToApp re-publishes it once the app's record loads); dropped by
-   * every other route.
-   */
-  _topicOriginFor(prev, next, nextSubTab) {
-    if (!(next === 'dev' && nextSubTab === 'topic')) return null;
-    const named = Improve._nextTopicOrigin;
-    Improve._nextTopicOrigin = null;
-    if (named) return named;
-    return prev.tab === 'dev' && prev.subTab === 'topic' ? (prev.topicOrigin || null) : null;
-  },
-
-  /** The origin the NEXT topic entry should record. See `_topicOriginFor`. */
-  _nextTopicOrigin: null,
-
-  /**
-   * The captured topic origin, for the router (App._isBotTopic: a topic
-   * opened from the Homeroom bot tab's page lights that tab). Read through
-   * `window.Improve`: the router is a classic script and cannot import the
-   * store.
-   */
-  topicOrigin() {
-    return improveStore.get().topicOrigin;
-  },
-
-  /**
-   * Called by a shared card in Messages, and by a row of the Homeroom bot
-   * tab's page (features/ai/), just before it navigates.
-   */
-  enterTopicFrom(href) {
-    Improve._nextTopicOrigin = typeof href === 'string' && href.startsWith('#') ? href : null;
-  },
-
-  /**
-   * The captured topic origin ends with the app-view visit it belonged to.
-   * App._showOnlyScreen calls this on every reveal of another screen, so a
-   * topic later reached some other way (the bell, a link) does not inherit a
-   * conversation it was not opened from.
-   */
-  clearTopicOrigin() {
-    if (improveStore.get().topicOrigin) improveStore.set({ topicOrigin: null });
   },
 
   /**

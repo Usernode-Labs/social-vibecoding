@@ -252,7 +252,7 @@ function OutsideLinkCard({ link, preview }: { link: OutsideLink; preview: LinkPr
 }
 
 /** The cards for links already found: the part that subscribes to the answers. */
-function LinkCardList({ links, outside, inboxOnly }: { links: readonly HomeroomLink[]; outside: readonly OutsideLink[]; inboxOnly: boolean }) {
+function LinkCardList({ links, outside }: { links: readonly HomeroomLink[]; outside: readonly OutsideLink[] }) {
   const cards = useLinkCards(links);
   const previews = useOutsidePreviews(outside);
   if (!cards.length && !previews.length) return null;
@@ -261,7 +261,7 @@ function LinkCardList({ links, outside, inboxOnly }: { links: readonly HomeroomL
       {cards.map(({ link, card }) => (
         // The page the link named, not the server's canonical address for
         // the item: a link to a change's shared page opens that page.
-        <ObjectCard key={link.key} object={{ ...card, href: link.href }} inboxOnly={inboxOnly} />
+        <ObjectCard key={link.key} object={{ ...card, href: link.href }} />
       ))}
       {previews.map(({ link, preview }) => <OutsideLinkCard key={link.key} link={link} preview={preview} />)}
     </div>
@@ -286,11 +286,9 @@ function currentPageKey(): string | null {
  * a row with no link stops there: only a row that HAS one listens for
  * answers, and an answer landing redraws those rows alone.
  */
-export const LinkEmbeds = memo(function LinkEmbeds({ text, exclude, inboxOnly = false, outside = false }: {
+export const LinkEmbeds = memo(function LinkEmbeds({ text, exclude, outside = false }: {
   text: string;
   exclude?: readonly CardOnMessage[];
-  /** Drawn in an app's discussion (./format.tsx `recordObjectOrigin`). */
-  inboxOnly?: boolean;
   /** #6041: also preview links to other sites. Channels and their threads only. */
   outside?: boolean;
 }) {
@@ -305,6 +303,6 @@ export const LinkEmbeds = memo(function LinkEmbeds({ text, exclude, inboxOnly = 
     };
   }, [text, exclude, outside]);
   return links.length || outsideList.length
-    ? <LinkCardList links={links} outside={outsideList} inboxOnly={inboxOnly} />
+    ? <LinkCardList links={links} outside={outsideList} />
     : null;
 });

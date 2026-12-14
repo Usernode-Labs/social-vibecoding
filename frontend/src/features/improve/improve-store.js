@@ -31,63 +31,6 @@
  */
 
 import { createStore } from '../../lib/plain-store.js';
-import { t } from '../../lib/i18n/runtime';
-
-/**
- * The Dev screen's board, as an href, in the LAYOUT named.
- *
- * Workshop and Board are one screen in two layouts and the layout IS the
- * route — `/workshop` and `/board`, mapped back to a layout by the alias
- * block in app.js's `restoreFromHash`, which also applies it. So "go to the
- * board" is not a fixed address: `topicBackHref` below (where a topic's
- * back control points) answers it with this one expression.
- *
- * Anything that is not 'kanban' is the Workshop, matching
- * `AppView._getViewMode()`'s own terminal fallback.
- *
- * @param {string} slug
- * @param {string} boardView  'workshop' | 'kanban'
- * @returns {string}
- */
-export function boardHref(slug, boardView) {
-  return `#app/${slug}/${boardView === 'kanban' ? 'board' : 'workshop'}`;
-}
-
-/**
- * Where a Workshop TOPIC's back control goes, or null off a topic route.
- *
- * A topic is an issue, a proposal, a governance vote or a shared session
- * opened full-screen from the Workshop (`#app/<slug>/dev/{issues|proposals|
- * governance|shared}/<id>`, subTab 'topic'). It is still the Workshop's
- * content, so its level up is the board it was opened from, in the layout
- * that was on screen: `boardHref`.
- *
- * #2916 MOVED THAT CONTROL INTO THE PANE. It was the header's chevron; it is
- * the "‹ Workshop" chip at the top of the topic now
- * (../dev-board/topic/topic-back.tsx), and the header draws no back control
- * on these routes (../header/platform-header.tsx). Both read THIS function,
- * so the chip showing and the bar's arrow hiding are one fact rather than two
- * call sites that have to agree: a topic page has exactly one back control.
- *
- * …UNLESS IT WAS OPENED FROM MESSAGES (#3103). A proposal or issue card
- * shared into a conversation opens the same topic route, and its way back is
- * the conversation it was tapped in, not a Workshop the reader never saw.
- * The card records that as it navigates (`Improve.enterTopicFrom`),
- * `Improve.setTab` captures it as `topicOrigin`, and it wins over the board
- * here.
- *
- * @param {{ slug: string|null, tab: string|null, subTab: string|null, boardView: string, topicOrigin?: string|null }} route
- * @returns {string|null}
- */
-export function topicBackHref({ slug, tab, subTab, boardView, topicOrigin = null }) {
-  if (!(slug && tab === 'dev' && subTab === 'topic')) return null;
-  return topicOrigin || boardHref(slug, boardView);
-}
-
-/** Whether `href` goes back to the Homeroom bot tab's page rather than a board. */
-export function backsToBot(href) {
-  return typeof href === 'string' && /^#(?:workshop|homeroom-bot)(\/|$)/.test(href);
-}
 
 /**
  * @typedef {object} ImproveState
@@ -107,7 +50,6 @@ export function backsToBot(href) {
  * @property {boolean} showTerminal
  * @property {boolean} canShare
  * @property {boolean} canReport
- * @property {string|null} topicOrigin
  * @property {'app'|'dev'|'other'} tab
  * @property {boolean} working
  * @property {'idle'|'deploying'|'downloading'|'ready'|'failed'} versionState
@@ -274,15 +216,6 @@ const INITIAL = {
    * because a store INITIAL is what the prerender renders.
    */
   boardView: 'workshop',
-  /**
-   * WHERE THE OPEN TOPIC WAS ENTERED FROM, as an href, when that was not its
-   * board — or null (#3103). Only a door that knows says so: a shared card
-   * in a Messages conversation records the conversation's address before it
-   * navigates (`Improve.enterTopicFrom`). `topicBackHref` prefers it to the
-   * board. Kept across re-publishes of the topic route, cleared by any other
-   * route and by leaving the app view (App._showOnlyScreen).
-   */
-  topicOrigin: null,
 };
 
 export const improveStore = createStore(INITIAL);

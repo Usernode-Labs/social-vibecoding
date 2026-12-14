@@ -188,15 +188,12 @@ test('the route decides where UP is, inside an app', () => {
   // never been on. It agrees with App._backSlotFor now.
   assert.match(body, /subTab === 'chat'\) return '#messages';/,
     'the general chat goes up to the inbox it is a thread of');
-  // #2916: A TOPIC IS NOT THIS BAR'S ANY MORE. Its level up is still the
-  // board it was opened from, but the control is the "‹ Workshop" chip at the
-  // top of the pane, and the bar draws nothing there. So the ladder must not
-  // answer for a topic (it would put a chevron back beside the chip); the
-  // board it goes to is pinned on `topicBackHref` in section 5b below.
-  assert.doesNotMatch(body, /return boardHref\(/,
-    'the ladder no longer climbs from a topic: the in-pane chip does');
-  assert.match(body, /subTab 'topic'\) falls through on purpose \(#2916\)/,
-    'and says so where the row used to be, so it is not "fixed" back in');
+  // #2916 moved a topic's way up into its pane, and stage 7 of one thread
+  // host retired the topic sub-view itself: a topic opens beside its
+  // Workshop list, whose route has nothing above it. So the ladder has no
+  // topic rung, and no board for one to climb to.
+  assert.doesNotMatch(body, /boardHref|'topic'/,
+    'the ladder answers for no topic');
   // THE REGRESSION. `#app/${slug}/board` sent a viewer who had opened an
   // issue from the Workshop to the Kanban board — and that route APPLIES its
   // layout (AppView._setViewMode in restoreFromHash's alias block), so the
@@ -221,22 +218,19 @@ test('the derived answer outranks the imperative one, and only inside an app', (
   // a sub-route that used to earn an arrow gets the ✕ instead. The
   // DESTINATION is untouched: resolvedBackHref still prefers the route's
   // up-level href, so ✕ from a sub-route lands where its ← did.
-  // #2916 put one answer between the two: a Workshop topic draws its back
-  // in the pane, so the bar's slot is 'none' there whatever setBackIcon last
-  // published. It is derived from the same function the chip renders from,
-  // which is what keeps the page at exactly one back control.
-  assert.match(HEADER, /const mode = backMode === 'close' \? 'close'\n\s+: paneBack \? 'none'\n\s+: \(routeUp \? 'arrow' : backMode\);/,
-    'an app view wins outright; a Workshop topic hides the bar\'s slot for the '
-    + 'in-pane chip; an app route with a level above it wins over the '
-    + 'imperative call; everything else keeps what setBackIcon published');
-  assert.match(HEADER, /const paneBack = topicBackHref\(\{\n\s+slug: backSlug, tab: backTab, subTab: backSubTab, boardView, topicOrigin,\n\s+\}\);/,
-    'and that topic answer is topicBackHref\'s, the chip\'s own');
+  // #2916 put one answer between the two, a Workshop topic's in-pane chip
+  // ('none' in the bar), until stage 7 of one thread host retired the topic
+  // sub-view and its chip with it.
+  assert.match(HEADER, /const mode = backMode === 'close' \? 'close'\n\s+: \(routeUp \? 'arrow' : backMode\);/,
+    'an app view wins outright; an app route with a level above it wins over '
+    + 'the imperative call; everything else keeps what setBackIcon published');
+  assert.doesNotMatch(HEADER, /paneBack|topicBackHref/, 'no topic answer is left between them');
   // useBackSlot (24 Oct 2026) is where it is derived now, so the Duo's side
   // strip draws the same back as #back-btn; the header reads it back.
   assert.match(HEADER, /const href = routeUp\n\s+\|\| \(mode === 'home' \? homeHref\(\) : backHref\);/,
     "and 'home' resolves its own href rather than relying on a caller to "
     + 'pass one');
-  assert.match(HEADER, /const \{ mode, href: resolvedBackHref, paneBack, bootLabel \} = useBackSlot\(\);/);
+  assert.match(HEADER, /const \{ mode, href: resolvedBackHref, bootLabel \} = useBackSlot\(\);/);
 });
 
 // ── 4b. The ✕ in the dark (#7401) ──────────────────────────────────────
@@ -296,7 +290,7 @@ test('the ✕ that closes an app is drawn dark in the dark (#7401)', () => {
 function loadImprove(initial) {
   const store = makeStoreStub({
     slug: null, tab: 'app', subTab: null, selfHosted: false,
-    topicOrigin: null, boardView: 'workshop', ...initial,
+    boardView: 'workshop', ...initial,
   });
   const sandbox = {
     console, Promise, setTimeout, clearTimeout,
@@ -307,16 +301,14 @@ function loadImprove(initial) {
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
-  // The REAL store module, in its own scope, so `boardHref` below is the
-  // function the header imports rather than a copy of it that can drift.
-  // Its `createStore` is the stub above, which is also what the controller
+  // The REAL store module, in its own scope. Its `createStore` is the stub above, which is also what the controller
   // then writes into — one store, reached two ways, as in the bundle.
   runModules(sandbox, [['improve-store.js', IMPROVE_STORE]], {
     imports: {
       '../../lib/plain-store.js': { createStore: () => store },
       '../../lib/i18n/runtime': englishPlatformI18n(),
     },
-    tail: 'window.__improveStore = { improveStore, boardHref, topicBackHref };',
+    tail: 'window.__improveStore = { improveStore };',
   });
   // The one surface still listing these sessions. Flip `sheet.open` in a
   // test that needs the reload gate open; it is the notifications sheet's
@@ -341,49 +333,35 @@ function loadImprove(initial) {
     },
     tail: 'window.__improve = Improve;',
   });
-  return {
-    Improve: sandbox.__improve, store, sandbox,
-    boardHref: sandbox.__improveStore.boardHref,
-    topicBackHref: sandbox.__improveStore.topicBackHref,
-  };
+  return { Improve: sandbox.__improve, store, sandbox };
 }
 
-// ── 5b. Which board "back to the board" means ──────────────────────────
+// ── 5b. The layout the route was in ─────────────────────────────────
+//
+// `boardView` is published with every Dev route (Improve.setTab). It told a
+// topic's back which board to go to (#2916, #3103), and the document's title
+// reads it now. A topic's page and its back went with stages 6 and 7 of one
+// thread host, and with them `boardHref`, `topicBackHref` and the topic
+// origin (`enterTopicFrom`, `topicOrigin`) that only that page read.
 
-test('boardHref names the layout, and only kanban is the Kanban board', () => {
-  const { boardHref } = loadImprove({ slug: 'demo-app' });
-  assert.equal(boardHref('demo-app', 'kanban'), '#app/demo-app/board');
-  assert.equal(boardHref('demo-app', 'workshop'), '#app/demo-app/workshop');
-  // `_getViewMode`'s own terminal fallback is the Workshop, so an unset or
-  // unrecognised layout has to land there too rather than on the Board.
-  assert.equal(boardHref('demo-app', undefined), '#app/demo-app/workshop',
-    'anything that is not kanban is the Workshop');
-});
-
-test('the route publishes the layout it was entered from', () => {
-  // THE BUG. Opening an issue from the Workshop and pressing back landed on
-  // the Kanban board — a screen the viewer had not been on — and because
-  // `#app/<slug>/board` APPLIES its layout, it rewrote their stored
-  // preference to kanban as it went.
+test('the route publishes the layout it is in', () => {
   for (const [mode, expected] of [['workshop', 'workshop'], ['kanban', 'kanban']]) {
     const { Improve, store, sandbox } = loadImprove({ slug: 'demo-app' });
     sandbox.AppView = { _getViewMode: () => mode };
     Improve.setTab('dev', 'forum');
-    Improve.setTab('dev', 'topic');
-    assert.equal(store.state.boardView, expected,
-      `a topic opened from the ${mode} layout goes back to it`);
+    assert.equal(store.state.boardView, expected, `the ${mode} layout`);
   }
 });
 
 test('the layout is read from AppView, not from the board frame', () => {
-  // A COLD DEEP LINK to an issue never mounts a board, so the view-mode store
-  // in features/dev-board/view-mode-store.ts — which is seeded at mount —
-  // would answer with its own default instead of this viewer's preference.
+  // A cold deep link never mounts a board, so the view-mode store in
+  // features/dev-board/view-mode-store.ts — which is seeded at mount — would
+  // answer with its own default instead of this viewer's preference.
   // `_getViewMode()` resolves the ?view= override and then localStorage, and
   // needs no board.
   const { Improve, store, sandbox } = loadImprove({ slug: 'demo-app' });
   sandbox.AppView = { _getViewMode: () => 'kanban' };
-  Improve.setTab('dev', 'topic');
+  Improve.setTab('dev', 'forum');
   assert.equal(store.state.boardView, 'kanban');
   assert.match(IMPROVE_CONTROLLER, /window\.AppView\?\._getViewMode\?\.\(\) === 'kanban'/,
     'and it is that function it asks, through the window bridge');
@@ -391,76 +369,24 @@ test('the layout is read from AppView, not from the board frame', () => {
 
 test('with no AppView at all the layout is the Workshop', () => {
   // The prerender and the pre-hydration window both reach this with no
-  // AppView on the page yet; falling back to kanban there would put the
-  // arrow on a screen chosen by boot order.
+  // AppView on the page yet.
   const { Improve, store } = loadImprove({ slug: 'demo-app' });
-  Improve.setTab('dev', 'topic');
+  Improve.setTab('dev', 'forum');
   assert.equal(store.state.boardView, 'workshop');
 });
 
-test('a topic route, and only a topic route, has an in-pane back to its board (#2916)', () => {
-  // `topicBackHref` is what the chip renders from AND what the header hides
-  // its own slot on, so this table is the whole of "which pages carry the
-  // chip instead of the arrow".
-  const { topicBackHref } = loadImprove({ slug: 'demo-app' });
-  const at = (subTab, extra = {}) => topicBackHref({
-    slug: 'demo-app', tab: 'dev', subTab, boardView: 'workshop', ...extra,
-  });
-  assert.equal(at('topic'), '#app/demo-app/workshop',
-    'an issue / proposal / governance vote / shared session goes to its board');
-  assert.equal(at('topic', { boardView: 'kanban' }), '#app/demo-app/board',
-    '…in the layout it was opened from, never a literal');
-  for (const subTab of ['sessions', 'chat', 'forum', null]) {
-    assert.equal(at(subTab), null,
-      `subTab ${subTab}: no chip (the discussion is a Messages thread and keeps `
-      + 'the header arrow; the Workshop has nowhere up to go; nor does a retired session route)');
+test('the topic origin and its back are gone with the topic page (stage 7 of one thread host)', () => {
+  const { Improve, store } = loadImprove({ slug: 'demo-app' });
+  Improve.setTab('dev', 'topic');
+  assert.equal('topicOrigin' in store.state, false, 'the route records no origin');
+  for (const gone of ['enterTopicFrom', 'topicOrigin', 'clearTopicOrigin', '_topicOriginFor', '_nextTopicOrigin']) {
+    assert.equal(Improve[gone], undefined, `Improve.${gone} is gone`);
   }
-  assert.equal(at('topic', { tab: 'app' }), null, 'never on the running app');
-  assert.equal(at('topic', { slug: null }), null, 'and never without an app');
-});
-
-test('a card opened from a Messages conversation goes back to it (#3103)', () => {
-  // The shared proposal / issue card in a conversation opens the same topic
-  // route the Workshop does. Its back chip went to the Workshop — a screen the
-  // reader had not been on — because the only origin a topic knew was its
-  // board. The card now names the conversation before it navigates.
-  const { Improve, store, topicBackHref } = loadImprove({ slug: 'demo-app' });
-  const chip = () => topicBackHref(store.state);
-  Improve.setTab('dev', 'forum');
-  Improve.enterTopicFrom('#messages/42');
-  Improve.setTab('dev', 'topic');
-  assert.equal(store.state.topicOrigin, '#messages/42', 'the conversation is recorded');
-  assert.equal(chip(), '#messages/42', 'and the chip goes back to it');
-  Improve.setTab('dev', 'topic');
-  assert.equal(chip(), '#messages/42',
-    'kept when the topic route re-publishes (navigateToApp, once the record loads)');
-  Improve.setTab('dev', 'forum');
-  assert.equal(store.state.topicOrigin, null, 'dropped by any other route');
-  Improve.setTab('dev', 'topic');
-  assert.equal(chip(), '#app/demo-app/workshop',
-    'so a topic opened from the Workshop still goes back to the Workshop');
-
-  Improve.enterTopicFrom('#messages/app/demo-app');
-  Improve.setTab('dev', 'forum');
-  Improve.setTab('dev', 'topic');
-  assert.equal(chip(), '#messages/app/demo-app',
-    'a named origin waits for the topic entry it was set for');
-  Improve.clearTopicOrigin();
-  assert.equal(store.state.topicOrigin, null,
-    'and leaving the app view ends it (App._showOnlyScreen)');
-  Improve.enterTopicFrom('https://elsewhere.example/');
-  assert.equal(Improve._nextTopicOrigin, null, 'only a hash is accepted');
-});
-
-test('a thread opened from the Homeroom bot tab\'s page goes back there (29 Oct 2026)', () => {
-  const { Improve, store, topicBackHref } = loadImprove({ slug: 'demo-app' });
-  Improve.setTab('dev', 'forum');
-  Improve.enterTopicFrom('#homeroom-bot');
-  Improve.setTab('dev', 'topic');
-  assert.equal(topicBackHref(store.state), '#homeroom-bot', 'back is the bot\'s page');
-  assert.equal(Improve.topicOrigin(), '#homeroom-bot', 'and the router can read it (App._isBotTopic)');
-  Improve.setTab('dev', 'forum');
-  assert.equal(Improve.topicOrigin(), null, 'gone with the topic');
+  assert.doesNotMatch(IMPROVE_STORE, /topicBackHref|boardHref|backsToBot|topicOrigin/);
+  const FORMAT = read('frontend/src/features/messages/format.tsx');
+  assert.doesNotMatch(FORMAT, /recordObjectOrigin|objectOriginAt|enterTopicFrom|inboxOnly/,
+    'a card, a chip and a link record nothing as they open: they are links, followed as any is');
+  assert.doesNotMatch(APP_JS, /clearTopicOrigin|_isBotTopic/);
 });
 
 test('the topic page\'s chips are gone with the page (stage 6 of one thread host)', () => {
@@ -471,92 +397,6 @@ test('the topic page\'s chips are gone with the page (stage 6 of one thread host
   assert.doesNotMatch(store, /topicBackLabel|topicWorkshopHref/);
   assert.throws(() => message('agent:topicBack.workshop'));
   assert.doesNotMatch(read('public/css/app.css'), /dev-topic-backs/);
-});
-
-test('the shared card and the router wire the Messages origin (#3103)', () => {
-  const FORMAT = read('frontend/src/features/messages/format.tsx');
-  assert.match(FORMAT, /className="messages-object-card"[^>]*onClick=\{\(event\) => recordObjectOrigin\(event, object\.href as string(?:, inboxOnly)?\)\}/,
-    'the card anchor records its origin on click, keeping its class and href');
-  const fn = FORMAT.slice(FORMAT.indexOf('export function recordObjectOrigin('),
-    FORMAT.indexOf('export function ObjectCard('));
-  assert.ok(fn.indexOf('isNativeClick?.(event)') !== -1, 'a modified click records nothing');
-  // 7 Dec 2026: where the card was pressed (objectOriginAt), never the inbox
-  // by default; the cases are the next test's.
-  assert.match(fn, /const origin = objectOriginAt\(here, window\.location\.pathname\);\s*if \(!origin\) return;/,
-    'the origin is the place on screen, or none');
-  assert.doesNotMatch(fn, /: '#messages'/, 'the inbox is no fallback');
-  // A change's old /dev/sessions/ address is routed to its page, so it is a
-  // topic like the others.
-  assert.match(fn, /\(\?:issues\|proposals\|changes\|governance\|sessions\)\\\/\/\.test\(href\)\) w\.Improve\?\.enterTopicFrom\?\.\(origin\)/,
-    'an issue, proposal, governance or change card opens a topic, whose chip reads topicOrigin');
-  assert.doesNotMatch(fn, /enterSessionFrom/, 'and no session origin is recorded any more');
-  assert.match(APP_JS, /if \(revealId !== 'app-view'\) window\.Improve\?\.clearTopicOrigin\?\.\(\);/,
-    'App._showOnlyScreen ends the origin with the app-view visit');
-});
-
-test('a card records where it was pressed: a conversation, the bot tab, a Workshop thread, or nothing (7 Dec 2026)', () => {
-  // "Request #3" pressed in a private thread beside a project's list opened
-  // the request with "‹ Messages", to an inbox that never lists that thread:
-  // every address that was not a conversation's answered the inbox.
-  const { loadTsx } = require('./lib/render-tsx');
-  const { objectOriginAt, recordObjectOrigin } = loadTsx('frontend/src/features/messages/format.tsx');
-
-  assert.equal(objectOriginAt('#messages/42', '/'), '#messages/42', 'a conversation, as before');
-  assert.equal(objectOriginAt('#messages', '/'), '#messages', 'the inbox itself');
-  assert.equal(objectOriginAt('#homeroom-bot/thread/5', '/'), '#homeroom-bot/thread/5', 'the bot tab, at its thread');
-  assert.equal(objectOriginAt('#homeroom-bot', '/'), '#homeroom-bot', 'the bot tab\'s page');
-  assert.equal(objectOriginAt('', '/app/garden/workshop/thread/12'), '#app/garden/workshop/thread/12',
-    'the Workshop\'s chat column: its thread\'s address, as an app hash');
-  assert.equal(objectOriginAt('#app/garden/workshop/thread/12', '/'), '#app/garden/workshop/thread/12',
-    'the hash spelling, before the router canonicalises it, reads the same');
-  assert.equal(objectOriginAt('', '/app/caf%C3%A9/workshop/thread/3'), '#app/caf%C3%A9/workshop/thread/3',
-    'the slug spelled as the address spells it');
-  assert.equal(objectOriginAt('', '/app/garden/workshop'), null, 'the Workshop with no thread open: nothing');
-  assert.equal(objectOriginAt('', '/app/garden/dev/issues/4'), null, 'an item\'s page (or the panel\'s address): nothing');
-  assert.equal(objectOriginAt('', '/'), null, 'Home: nothing');
-  assert.equal(objectOriginAt('#communities', '/'), null, 'another screen: nothing');
-  assert.equal(objectOriginAt('#homeroom-botanics', '/'), null, 'only the bot\'s own address');
-  assert.equal(objectOriginAt('#notifications', '/app/garden/workshop/thread/12'), null,
-    'a screen named over the thread\'s address is that screen, not the thread');
-
-  // The press itself: what reaches Improve.enterTopicFrom.
-  const press = (location, { href = '#app/garden/dev/issues/3', event = { button: 0 } } = {}) => {
-    const seen = [];
-    const had = Object.prototype.hasOwnProperty.call(globalThis, 'window');
-    const was = globalThis.window;
-    globalThis.window = {
-      location,
-      App: {},
-      NavLink: { isNativeClick: (e) => !!e.defaultPrevented || e.button !== 0 },
-      Improve: { enterTopicFrom: (origin) => seen.push(origin) },
-    };
-    try {
-      recordObjectOrigin(event, href);
-    } finally {
-      if (had) globalThis.window = was; else delete globalThis.window;
-    }
-    return seen;
-  };
-  assert.deepEqual(press({ hash: '', pathname: '/app/garden/workshop/thread/12' }), ['#app/garden/workshop/thread/12'],
-    'a pill pressed in the Workshop\'s chat column records the thread, so the page\'s back returns to it');
-  assert.deepEqual(press({ hash: '#homeroom-bot/thread/12', pathname: '/' }), ['#homeroom-bot/thread/12'],
-    'on the bot tab (a phone, where no panel takes the link), the bot\'s thread');
-  assert.deepEqual(press({ hash: '#messages/9', pathname: '/' }), ['#messages/9'], 'in Messages, the conversation');
-  assert.deepEqual(press({ hash: '', pathname: '/app/garden/workshop' }), [],
-    'anywhere else off Messages, nothing: the page goes back to its own Workshop');
-  assert.deepEqual(press({ hash: '', pathname: '/' }), [], 'Home included');
-  assert.deepEqual(press({ hash: '', pathname: '/app/garden/workshop/thread/12' }, { href: '#app/garden/workshop' }), [],
-    'a link that opens no topic records nothing');
-  assert.deepEqual(press({ hash: '', pathname: '/app/garden/workshop/thread/12' }, { event: { button: 0, defaultPrevented: true } }), [],
-    'a click something else took (the side panel) records nothing');
-
-  // And the route reads it: back is the thread.
-  const { Improve, store, topicBackHref } = loadImprove({ slug: 'garden' });
-  Improve.setTab('dev', 'forum');
-  Improve.enterTopicFrom('#app/garden/workshop/thread/12');
-  Improve.setTab('dev', 'topic');
-  assert.equal(topicBackHref(store.state), '#app/garden/workshop/thread/12', 'back is the thread');
-  assert.equal(Improve.topicOrigin(), '#app/garden/workshop/thread/12', 'which App._isBotTopic does not take for the bot\'s');
 });
 
 // ── 7. The order of the right group ────────────────────────────────────

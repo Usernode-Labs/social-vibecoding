@@ -223,15 +223,15 @@ test('a mismatched cache is not refreshed on its own', async () => {
 });
 
 test('a shown topic refreshes its own row, not the board', () => {
-  // #6604: the topic branch re-reads what is shown — a change's row through
-  // _refreshTopicLive, an issue's or decision's through _refreshTopicOwnRow —
-  // instead of loading the whole board behind one thread.
+  // #6604: what is shown re-reads its own row instead of loading the whole
+  // board behind one thread. The topic page's branch of refreshDevData did
+  // it there until stage 7 of one thread host; the panel's path is
+  // refreshShownTopic.
   const src = fs.readFileSync(
     path.join(__dirname, '..', 'public', 'js', 'app-view.js'), 'utf8');
-  const branch = src.slice(src.indexOf("if (App.currentSubTab === 'topic')"));
-  const head = branch.slice(0, branch.indexOf("if (App.currentSubTab !== 'forum')"));
-  assert.doesNotMatch(head, /_loadDevData/, 'no board load behind a thread');
-  assert.match(head, /_refreshTopicLive\(\{[\s\S]*?ids: new Set\(\[Number\(shown\.id\)\]\)/,
-    'a change page re-reads its own row');
-  assert.match(head, /_refreshTopicOwnRow\(\)/, 'an issue or decision re-reads its own row');
+  const shown = src.slice(src.indexOf('  refreshShownTopic(live) {'), src.indexOf('  refreshOpenChangeForRelease(slug) {'));
+  assert.doesNotMatch(shown, /_loadDevData/, 'no board load behind a thread');
+  assert.match(shown, /if \(!live\.devRead\) AppView\._refreshOpenRequestRow\(\);/, 'a request re-reads its own row');
+  assert.match(shown, /if \(!ids \|\| !ids\.has\(id\)\) AppView\._tellChangePage\(id\);/, 'a change page re-reads its own');
+  assert.doesNotMatch(src, /App\.currentSubTab === 'topic'/);
 });

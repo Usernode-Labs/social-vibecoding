@@ -1711,8 +1711,8 @@ test('#4457: a row opens its page beside the list on a wide window, and that pag
   assert.match(open, /let threadMounted = false;\s*if \(\(kind === 'issue' \|\| kind === 'gov'\) && current\(\)\) \{\s*threadMounted = true;\s*AppView\._mountTopicThread\(\);\s*\}/,
     'the discussion mounts on the ref alone, before the item fetch');
   assert.match(open, /if \(!threadMounted\) AppView\._mountTopicThread\(\);\s*AppView\._renderTopicHead\(\);/, 'the full page\'s own mount and paint');
-  assert.match(APP_VIEW_SRC, /if \(subTab !== 'topic'\) \{ AppView\._devTopic = null; AppView\._devTopicInPanel = false; \}/,
-    'a move to another sub-view lets it go');
+  assert.match(APP_VIEW_SRC, /AppView\._setSurface\('platform'\);[\s\S]*?\n    AppView\._devTopic = null;\n    AppView\._devTopicInPanel = false;\n/,
+    'every Dev sub-view lets it go (stage 7: no topic sub-view keeps it)');
   // A plain click on a wide window; anything else is the row's own link.
   // #4417: still 1180px, so a 1280px window keeps it. The places are nested
   // in the sidebar, so nothing beside the page steps aside for it now.
@@ -1797,12 +1797,11 @@ test('#7626: an item opened beside the Board stands on a solid sheet', () => {
   assert.match(stripped, /html:root \.dev-ws-side:not\(:has\(\.dev-decision\)\) :is\(\.dev-ws-side-body, \.dev-ws-side-page, \.dev-request-sheet\) \{ background: transparent !important; \}/);
 });
 
-test('#4480: a page opened from the side panel keeps its thread when the panel goes', () => {
-  // The panel's change page is up; its "Addresses #77" chip opens the
-  // request's page. The panel outlives the switch (its host is detached but
-  // not yet swept), and its cleanup runs only when the request page's first
-  // portal mount sweeps it: after GroupChat.mountThread has made the
-  // request's thread the active one.
+test('#4480: a panel that goes closes only its own item, and keeps another\'s thread', () => {
+  // #4480 was a page opened from the panel (its "Addresses #77" chip opened
+  // the request's page) whose thread the panel's late cleanup unmounted. The
+  // topic page went in stages 6 and 7 of one thread host; the rule that a
+  // panel's cleanup touches only its own item stays.
   let unmounts = 0;
   const GroupChat = { activeThread: null, unmountThread() { unmounts += 1; this.activeThread = null; } };
   const App = { user: { id: 1, username: 'me' }, currentApp: 'demo-app', currentSubTab: 'forum' };
@@ -1810,12 +1809,7 @@ test('#4480: a page opened from the side panel keeps its thread when the panel g
   AppView._devTopic = { kind: 'proposal', id: 51 };
   AppView._devTopicInPanel = true;
 
-  // What renderDevView('topic') does on the way in (the full page's own open
-  // went in stage 6; this guard is stage 7's to retire).
-  App.currentSubTab = 'topic';
-  const view = APP_VIEW_SRC.slice(APP_VIEW_SRC.indexOf('async renderDevView(subTab, ref) {'));
-  assert.match(view, /if \(subTab !== 'topic'\) \{ AppView\._devTopic = null; AppView\._devTopicInPanel = false; \}\n(?:\s*\/\/[^\n]*\n)*\s*else AppView\._devTopicInPanel = false;/,
-    'a topic page takes the topic from the panel');
+  // Another surface took the topic from the panel.
   AppView._devTopicInPanel = false;
   AppView._devTopic = { kind: 'issue', id: 77 };
   GroupChat.activeThread = { type: 'issue', ref: 77 };
@@ -1833,7 +1827,6 @@ test('#4480: a page opened from the side panel keeps its thread when the panel g
   assert.equal(AppView._devTopicInPanel, true);
 
   // Its own item it still takes down, as ✕ does.
-  App.currentSubTab = 'forum';
   AppView._devTopic = { kind: 'proposal', id: 51 };
   AppView.closeTopicPanel('proposal', 51);
   assert.equal(unmounts, 1);

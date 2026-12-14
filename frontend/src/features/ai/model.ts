@@ -1647,12 +1647,3 @@ export function heroWords(needs: number, next: number, fresh = 0): Phrase | null
   return null;
 }
 
-/**
- * Pure: whether `href` opens a topic page (a request, a change, a decision),
- * whose back chip can name this page as where it was opened from
- * (Improve.enterTopicFrom). A Workshop address is not one: the origin would
- * wait there for the next topic opened from anywhere.
- */
-export function isTopicHref(href: string | null | undefined): boolean {
-  return /^#?app\/[^/]+\/dev\/(issues|changes|proposals|governance|shared)\/\d+(?:\/\d+)?(?:\?[^#]*)?$/.test(String(href || ''));
-}

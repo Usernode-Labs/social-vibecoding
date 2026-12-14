@@ -146,11 +146,6 @@ export function CloseIssueDialog() {
       ((kind: string, ids: null, opts: Record<string, unknown>) => unknown) | undefined)
       ?.('issue', null, { appSlug: slug, issueNumber: target });
     await (appView?._loadDevFeed as (() => Promise<void>) | undefined)?.();
-    // Refresh the opened-topic card too (the issue row's button flips to
-    // "Close proposed") — _loadDevFeed's repaint no-ops without #dev-feed.
-    if (window.App?.currentSubTab === 'topic' && document.getElementById('gc-thread-head')) {
-      (appView?._renderTopicHead as (() => void) | undefined)?.();
-    }
   }
 
   // ⌘/Ctrl+Enter submits from the textarea — was a keydown listener app.js

@@ -16,8 +16,10 @@
 //
 // The page is laid out here as the shell draws it (the ids, classes and
 // attributes group-chat/thread-shell.tsx and the topic heads render), on
-// public/css/app.css alone, at desktop widths from 1280px to 2560px, on a
-// phone, in the Workshop's column, and in the dark. At each, the status
+// public/css/app.css alone, in the Workshop's column beside its List, at
+// desktop widths from 1280px to 2560px and in the dark. (It was laid out on
+// a request's or a change's own full page too, until stage 7 of one thread
+// host removed that page's rules: an item opens in the column now.) At each, the status
 // strip and the plan's post take the reply box's inline edges, carry the
 // reply box's fill with no gap under the replies card, and the card inside
 // keeps its own 16px, corners and hairline. Before the fix the strip was
@@ -42,9 +44,9 @@ const said = (n) => Array.from({ length: n }, (_, i) => `
   </article>`).join('');
 
 // `kind`: 'change' or 'request'. `replies`: how many replies. `plan`: a
-// request's plan waiting for its OK, in `#gc-thread-next`. `where`: 'page'
-// (the page's own layout) or 'side' (the Workshop's column beside its List).
-function pageHtml({ kind, replies, plan, where, dark }) {
+// request's plan waiting for its OK, in `#gc-thread-next`. Drawn in the
+// Workshop's column beside its List.
+function pageHtml({ kind, replies, plan, dark }) {
   const request = kind === 'request';
   const thread = `
       <div class="dev-request${request ? '' : ' dev-change'} platform-kb-column" data-thread-page="${kind}">
@@ -76,23 +78,12 @@ function pageHtml({ kind, replies, plan, where, dark }) {
           </div>
         </section>
       </div>`;
-  const body = where === 'side'
-    ? `
+  const body = `
   <div id="dev-workshop"><div class="dev-ws" data-ws-tab="all" data-ws-view="list"><div id="dev-board-list"></div></div></div>
   <aside class="dev-ws-side" data-ws-side="issue:21">
     <div class="dev-ws-side-bar"></div>
     <div class="dev-ws-side-body"><div id="dev-topic-thread" class="dev-ws-side-page">${thread}</div></div>
-  </aside>`
-    : `
-  <div id="app-view" class="flex flex-col" data-app-surface="platform">
-    <div id="app-content" class="flex-1">
-      <div class="flex flex-col h-full min-h-0 dc-lift dc-lift-strip">
-        <div class="gc-tab-body flex-1 flex min-h-0">
-          <div id="dev-topic-thread" class="flex-1 min-w-0 min-h-0">${thread}</div>
-        </div>
-      </div>
-    </div>
-  </div>`;
+  </aside>`;
   return `<!doctype html>
 <html lang="en" dir="ltr" class="un-desktop${dark ? ' dark' : ''}">
 <head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/app.css"></head>
@@ -119,7 +110,7 @@ test('the status card\'s strip and the plan\'s post take the reply box\'s edges 
       res.setHeader('Content-Type', 'text/html');
       res.end(pageHtml({
         kind: q.get('kind'), replies: Number(q.get('replies')) || 0, plan: q.get('plan') === '1',
-        where: q.get('where') || 'page', dark: q.get('dark') === '1',
+        dark: q.get('dark') === '1',
       }));
       return;
     }
@@ -137,7 +128,7 @@ test('the status card\'s strip and the plan\'s post take the reply box\'s edges 
     const measure = async (viewport, opts) => {
       const context = await browser.newContext({ viewport });
       const page = await context.newPage();
-      const q = new URLSearchParams({ kind: opts.kind, replies: String(opts.replies || 0), plan: opts.plan ? '1' : '0', where: opts.where || 'page', dark: opts.dark ? '1' : '0' });
+      const q = new URLSearchParams({ kind: opts.kind, replies: String(opts.replies || 0), plan: opts.plan ? '1' : '0', dark: opts.dark ? '1' : '0' });
       await page.goto(`${base}/?${q}`);
       const m = await page.evaluate(() => {
         const thread = document.querySelector('#dev-topic-thread .dev-request');
@@ -190,26 +181,16 @@ test('the status card\'s strip and the plan\'s post take the reply box\'s edges 
       assert.match(m.cardEdge, /0px 0px 0px 1px inset/, `${label}: and its hairline`);
     };
 
-    // The page's own layout: from a laptop to a wide display, a change up
-    // for a vote with no replies (the report) and a request with replies
-    // and Homeroom bot's plan waiting under them.
+    // The Workshop's column beside its List, from a laptop to a wide
+    // display: a change up for a vote with no replies (the report) and a
+    // request with replies and Homeroom bot's plan waiting under them.
     for (const width of [1280, 1440, 1760, 2000, 2560]) {
       const viewport = { width, height: 900 };
-      check(await measure(viewport, { kind: 'change', replies: 0 }), `${width}px, a change with no replies`);
-      check(await measure(viewport, { kind: 'request', replies: 3, plan: true }), `${width}px, a request with its plan waiting`);
+      check(await measure(viewport, { kind: 'change', replies: 0 }), `${width}px in the Workshop's column, a change with no replies`);
+      check(await measure(viewport, { kind: 'request', replies: 3, plan: true }), `${width}px in the Workshop's column, a request with its plan waiting`);
     }
-    // The wide case the report was: the strip is the column's whole width, not 900px.
-    const wide = await measure({ width: 2000, height: 900 }, { kind: 'change', replies: 0 });
-    assert.ok(wide.status.width > 900, `at 2000px the strip is the replies column's width (${Math.round(wide.status.width)}px), not a 900px band in its middle`);
     // In the dark the strip is the reply box's dark fill.
     check(await measure({ width: 2000, height: 900 }, { kind: 'change', replies: 0, dark: true }), '2000px in the dark');
-    // A phone, a tablet and an opened Duo sideways: cards from edge to edge, as the box is.
-    check(await measure({ width: 390, height: 844 }, { kind: 'change', replies: 0 }), '390px phone');
-    check(await measure({ width: 514, height: 690 }, { kind: 'request', replies: 2, plan: true }), '514px opened Duo');
-    check(await measure({ width: 768, height: 1024 }, { kind: 'change', replies: 0 }), '768px tablet');
-    // The Workshop's column beside its List.
-    check(await measure({ width: 2000, height: 900 }, { kind: 'change', replies: 0, where: 'side' }), '2000px in the Workshop\'s column');
-    check(await measure({ width: 1440, height: 900 }, { kind: 'request', replies: 3, plan: true, where: 'side' }), '1440px in the Workshop\'s column');
   } finally {
     server.close();
     await browser.close();

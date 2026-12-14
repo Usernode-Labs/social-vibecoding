@@ -214,16 +214,14 @@ test('refreshDevData asks for a fresh load on a vote and nothing else', () => {
   AppView.refreshDevData('session');
   AppView.refreshDevData('vote');
   assert.deepEqual(asked, [{ fresh: true }], 'only the vote asks for a fresh load');
-  // #6604: a thread on screen re-reads its own row and never the board.
+  // #6604: a thread's own page re-read its row and never the board; that
+  // page's branch went in stage 7 of one thread host. On a sub-view that is
+  // not the board nothing is read at all.
   AppView.__sandbox.App.currentSubTab = 'topic';
   AppView._devTopic = { kind: 'issue', id: 3 };
-  const read = [];
-  AppView._refreshTopicOwnRow = () => { read.push('row'); return Promise.resolve(true); };
   asked.length = 0;
-  AppView.refreshDevData('session');
-  AppView.refreshDevData('vote');
-  assert.deepEqual(asked, [], 'no board read behind a thread');
-  assert.deepEqual(read, ['row', 'row'], 'the shown request is read again');
+  assert.equal(AppView.refreshDevData('vote'), undefined);
+  assert.deepEqual(asked, [], 'no board read');
 });
 
 // ── 4. A live vote reads the part of the board it moved ─────────────────

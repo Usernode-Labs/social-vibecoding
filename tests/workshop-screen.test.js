@@ -760,10 +760,10 @@ test('the app\'s own Workshop keeps the rail, and lights the tab it came through
   // …except on a desktop, where the rail stays beside it by default (#3319,
   // tests/nav-rail-pinned.test.js).
   assert.match(body, /!!screen && !App\.chromeless && \(!inApp \|\| railPinned\),/);
-  // The Workshop tab is lit, so the rail knows where you are — except on a
-  // thread opened from the Homeroom bot tab's page, which lights that tab
-  // (App._isBotTopic).
-  assert.match(body, /\? \(App\._isBotTopic\(\) \? 'ai' : 'workshop'\)/,
+  // The Workshop tab is lit, so the rail knows where you are. (A thread
+  // opened from the Homeroom bot tab's page lit that tab, App._isBotTopic,
+  // until stage 7 of one thread host retired the topic sub-view.)
+  assert.match(body, /screen === 'app-view' && !inApp \? 'workshop' : null,/,
     'and the Workshop tab is lit, so the rail knows where you are');
 
   // A TAB HOP inside the app crosses that line without a screen reveal, so

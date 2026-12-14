@@ -351,7 +351,6 @@ test('the stylesheet: beside the card on a wide page, a folded pile on a narrow 
     else if (block[wideEnd] === '}' && --wideDepth === 0) break;
   }
   const wide = block.slice(wideAt, wideEnd + 1);
-  const scope = 'html:root:not(.in-side-panel) .gc-tab-body:not(:has(> .gc-spec-side-panel-open)) #dev-topic-thread:not(.dev-ws-side-page) .dev-request:has(.dev-request-rail:not(:empty))';
   // Wherever the page is drawn: the full page, the bot tab's column and the
   // Workshop's panel, with the reader open or not; the container decides.
   const wideScope = 'html:root:not(.thread-page-any) :is(.gc-tab-body, .dev-ws-side-body):not(.thread-page-any) > #dev-topic-thread:not(.thread-page-any) .dev-request:has(.dev-request-rail:not(:empty))';
@@ -361,23 +360,24 @@ test('the stylesheet: beside the card on a wide page, a folded pile on a narrow 
   assert.match(wide, /\.dev-request-scroll \{\s*display: grid;\s*grid-template-columns: minmax\(0, 1fr\) var\(--thread-rail-w\);/);
   assert.match(wide, /\.dev-request-rail \{\s*grid-column: 2;\s*grid-row: 1 \/ span 2;\s*align-self: start;\s*position: sticky;/);
   // The cards are cards at every width (a phone's three, a desktop's two
-  // columns): their paint sits outside the wide rule, on the same scope, and
-  // a look paints them through the `-look` variables.
-  const cards = block.slice(block.indexOf('/* THE CARDS, at every width'), block.indexOf('/* WIDE: two columns.'));
+  // columns): their paint sits outside the wide rule, and a look paints them
+  // through the `-look` variables. They are painted in the two side panels
+  // (the Workshop's, and the column beside Homeroom bot's list, drawn there
+  // itself since stage 4b of one thread host: .side-panel-thread) and beside
+  // the open reader. The full page's own scope (`THE CARDS, at every width`)
+  // matched that page alone and went with it in stage 7.
+  assert.equal(block.indexOf('/* THE CARDS, at every width'), -1);
+  const cards = block.slice(block.indexOf('/* IN A PANEL TOO'), block.indexOf('/* WIDE: two columns.'));
   assert.ok(cards.length > 0, 'the cards have their own part of the block');
-  // …on a full page, and in the two side panels (the Workshop's, and the
-  // column beside Homeroom bot's list, framed or, since stage 4b of one
-  // thread host, drawn there itself: .side-panel-thread) and beside the open
-  // reader, which have a scope of their own.
   const panel = 'html:root :is(.dev-ws-side, .side-panel-thread, .gc-tab-body:has(> .gc-spec-side-panel-open)) #dev-topic-thread .dev-request:has(.dev-request-rail:not(:empty))';
   for (const line of cards.split('\n').filter((l) => /^html/.test(l))) {
     const reader = 'html:root .gc-tab-body:has(> .gc-spec-side-panel-open) .dev-request:has(.dev-request-rail:not(:empty)) .dev-request-sheet';
-    assert.ok(line.startsWith(scope) || line.startsWith(panel) || line.startsWith(reader) || line.startsWith('html:root .side-panel-thread .dev-thread-kicker')
+    assert.ok(line.startsWith(panel) || line.startsWith(reader) || line.startsWith('html:root .side-panel-thread .dev-thread-kicker')
       || line.startsWith('html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread'),
       `scoped as the wide layout is, or to a side panel: ${line.slice(0, 80)}`);
   }
   assert.match(cards, /--thread-card: var\(--thread-card-look, var\(--dc-sheet-fill\)\);/);
-  assert.match(cards, /:is\(#gc-thread-head, #gc-thread-messages, \.dev-request-rail\) \{\s*min-width: 0;\s*border-radius: var\(--thread-card-r\);\s*background: var\(--thread-card\);/);
+  assert.match(cards, /:is\(#gc-thread-head, #gc-thread-messages, \.dev-request-rail\),\n[^{]*\{\s*min-width: 0;\s*border-radius: var\(--thread-card-r\);\s*background: var\(--thread-card\);/);
   assert.match(css.slice(page, at), /:where\(#dev-topic-thread\) \.dev-request \{ --thread-card-look: var\(--bl-card\);\s*--thread-card-solid-look: var\(--bl-card\);\s*--thread-card-edge-look: inset 0 0 0 1px var\(--app-sheet-line\), var\(--bl-lift\);/);
 });
 
