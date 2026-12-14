@@ -1108,7 +1108,7 @@ async function finishSideTrial(pool, trialId) {
     // A trial the platform failed (infra_fail: no worker, a capture step
     // that did not run) says nothing about its configuration: skipped with
     // why, like one never run, never counted as "didn't build".
-    const ranAtAll = !['cancelled', 'skipped_cap', 'not_applicable', 'infra_fail'].includes(t.status);
+    const ranAtAll = !['cancelled', 'skipped_cap', 'not_applicable', 'infra_fail', 'base_missing'].includes(t.status);
     // One its run's cap stopped (bench/lane.js capRun) says so, and how far
     // the run had got: a capped trial has no error of its own.
     const capped = t.status === 'skipped_cap'

@@ -180,6 +180,7 @@
       "services | uses src/services/wasm-previews.js:deployOn": "reads whether this deploy runs Wasm previews (WASM_PREVIEWS and the runtime mode, both environment), to drop a retired preview's Wasm twin route and its claims' twin databases; keeps nothing",
       "services | uses src/services/wasm-previews.js:twinDb": "names an attempt database's Wasm twin (the same name with _w, the slug shortened to keep its login within 63 bytes): a pure function of the name; keeps nothing",
       "services | uses src/services/wasm-runtime.js:removeTwin": "deletes a retired preview's Wasm twin Ingress by its deterministic name (sv-wasm-<app>-s<session>), idempotently, for the retirement; keeps nothing",
+      "services | uses src/framework2-creation/draft-clock.js:measure": "bounded read-only preview check for measured first versions. PostgreSQL holds the publication, first successful verification and deduplication keys. No process state survives a call or affects a checks verdict",
       "services | uses src/framework2-platform/release.js:retirePreview": "a new-framework app's preview retired (framework: 2 in the retirement's input): its copies of production's database dropped with their four roles, never the one chat_sessions.wasm_twin names, and for the whole preview its route and release_seq cleared; idempotent, keeps nothing"
     },
     "proposal": {

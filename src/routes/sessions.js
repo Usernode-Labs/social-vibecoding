@@ -3885,6 +3885,12 @@ async function runCodexAttemptLoop({
       // requests left the shortlist, for the row's metadata.
       routedProviders: result?.routedProviders || null,
       shortlistFallbacks: result?.shortlistFallbacks ?? null,
+      // And the model OpenRouter's replies said answered (Dec 2026: the
+      // ledger's routed_model was never written before).
+      routedModel: result?.routedModel || null,
+      routedModels: result?.routedModels || null,
+      // What OpenRouter said it billed, beside the estimate, never over it.
+      billedCost: result?.billedCost || null,
       telemetryComponent: result?.providerDispatched === true
         ? (telemetryComponent
           || (mode === 'scout' ? 'coding_agent_scout' : 'coding_agent_build'))

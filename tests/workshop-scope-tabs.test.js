@@ -307,9 +307,10 @@ test('#852: a project page leads with its tabs, and All items with its way back 
   // reads when it saves the list's offset on the way out.
   // 9 Dec 2026: the Workshop place is drawn as All items, its list.
   assert.match(page('workshop'), /^<div class="dev-ws" data-ws-tab="all" data-ws-slug="notes-ab12"[^>]*><div class="dev-ws-tabs dev-ws-band dev-ws-placebar" data-ws-band="" data-place-bar="all">/);
-  // #4486: its pinned head is one row with the view switch and the search,
-  // under the place bar (#4417), with no way back of its own.
-  assert.match(page('all'), /^<div class="dev-ws" data-ws-tab="all" data-ws-slug="notes-ab12"[^>]*><div class="dev-ws-tabs dev-ws-band dev-ws-placebar" data-ws-band="" data-place-bar="all">[\s\S]*?<\/h2><\/div><\/div><div class="dev-ws-tabbody"><section class="dev-ws-pane" data-ws-pane=""><div class="dev-ws-pane-head"><div class="dev-ws-allbar" data-ws-allbar=""><div class="dev-ws-viewbar" data-ws-viewbar="">/);
+  // #4486: its pinned head is one row with the tools and the search, under
+  // the place bar (#4417), with no way back of its own. (14 Dec 2026: the
+  // Board/List switch went with the board, so the tools start the row.)
+  assert.match(page('all'), /^<div class="dev-ws" data-ws-tab="all" data-ws-slug="notes-ab12"[^>]*><div class="dev-ws-tabs dev-ws-band dev-ws-placebar" data-ws-band="" data-place-bar="all">[\s\S]*?<\/h2><\/div><\/div><div class="dev-ws-tabbody"><section class="dev-ws-pane" data-ws-pane=""><div class="dev-ws-pane-head"><div class="dev-ws-allbar" data-ws-allbar=""><div id="dev-actions"/);
   const ws = read(WORKSHOP_PATH);
   assert.doesNotMatch(ws, /AppWorkshopScope|useScopeInline|scopeFitsInline|data-ws-scope-inline|SCOPE_INLINE_/);
   const css = read('public/css/app.css');

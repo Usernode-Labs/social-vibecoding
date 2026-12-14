@@ -61,9 +61,7 @@ import {
   voteSavedStore,
   govVoteSavedStore,
 } from './card/cards-store';
-import { DevKanban } from './card/dev-kanban';
-import type { DevKanbanView, DevWorkshopView } from './card/model';
-import { DevWorkshop, withoutSavedVotes } from './workshop/workshop';
+import type { DevKanbanView, DevWorkshopView } from './card/model';import { DevWorkshop, withoutSavedVotes } from './workshop/workshop';
 import { openPrivateRequest } from './workshop/private-request-door';
 import { TopicHead } from './topic/topic-head';
 import { peekChangePage, peekChangeProposal, prefetchChangePage, prefetchThread } from './topic/thread-items';
@@ -102,7 +100,6 @@ export interface DevBoardBridge {
   mountVotingHelp(host: Element | null, props: VotingHelpProps): void;
   mountWorkshop(host: Element | null): void;
   publishWorkshop(view: DevWorkshopView): void;
-  mountKanban(host: Element | null): void;
   publishKanban(view: DevKanbanView): void;
   mountTopicHead(host: Element | null): void;
   publishTopicHead(state: TopicHeadState): void;
@@ -339,10 +336,6 @@ export const devBoardBridge: DevBoardBridge = {
       ...view,
       queue: withoutSavedVotes(view.queue, voteSavedStore.get(), govVoteSavedStore.get()),
     });
-  },
-
-  mountKanban(host) {
-    mountLegacyPortal(host, createElement(DevKanban));
   },
 
   publishKanban(view) {

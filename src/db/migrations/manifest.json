@@ -845,6 +845,11 @@
       "id": "first-version-contract",
       "sha256": "0f11d3cde651b4dbd8bd934b4b0adb62b9692049c32386914007d8d6f6a6c5be",
       "schemaSha256": "e2149bc5a3e2af0ff0e6d5ac01bf8c094ea1282f7c803979f03f5a622f341d49"
+    },
+    {
+      "id": "bench-trial-base-missing",
+      "sha256": "2127d4498fd8caed0865e1ac1fa69fab12b29dff1f9f3c96ff9139bfe7192ca9",
+      "schemaSha256": "c1b6a4d2f4146b7ccdd0bf94a6f00f0602b0199bf51f42e7bdd39fcdd1ab8cdd"
     }
   ]
 }

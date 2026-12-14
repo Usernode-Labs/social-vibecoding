@@ -588,6 +588,7 @@ test('the adapter forwards Messages requests to OpenRouter with the key and stre
   assert.equal(timing[0].maxOutputTokens, 64_000);
   assert.deepEqual(timing[3], {
     kind: 'provider_request_result', requestOrdinal: 1, httpStatus: 200, outcome: 'ok', requestId: 'req-1',
+    routedModel: 'z-ai/glm-5.3-flash',
     usage: { inputTokens: 12, outputTokens: 1 }, images: { sent: 0, moved: 0, omitted: 0, pruned: 0 },
   });
   assert.equal(timing[4].outcome, 'ok');
@@ -687,10 +688,153 @@ test('a streamed reply names its generation and the provider OpenRouter routed i
   assert.deepEqual(result, {
     kind: 'provider_request_result', requestOrdinal: 1, httpStatus: 200, outcome: 'ok',
     requestId: 'req-9', generationId: 'gen-1759626000-abc', providerName: 'DeepInfra',
+    // The model that answered, as OpenRouter names it (Dec 2026: read at last).
+    routedModel: 'z-ai/glm-5.3-flash',
     usage: { inputTokens: 12 }, images: { sent: 0, moved: 0, omitted: 0, pruned: 0 },
   });
   assert.ok(!JSON.stringify(timing).includes('secret prompt') && !JSON.stringify(timing).includes('reply text'),
     'never content');
+});
+
+// Dec 2026: nothing read the model a reply named, so every turn's
+// routed_model was null and a benchmark could not tell what it had measured.
+test('the model a reply names reaches the turn\'s ledger row: routed_model, and every one in its metadata', async (t) => {
+  const { result } = await outcomeOf(t, (res) => {
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.end('event: message_start\ndata: {"type":"message_start","message":{"id":"gen-7","provider":"Parasail","model":"z-ai/glm-5.3-flash-20261001"}}\n\n');
+  });
+  assert.equal(result.routedModel, 'z-ai/glm-5.3-flash-20261001');
+  const json = await outcomeOf(t, (res) => {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ id: 'gen-8', type: 'message', model: 'moonshotai/kimi-k3' }));
+  });
+  assert.equal(json.result.routedModel, 'moonshotai/kimi-k3', 'a whole JSON reply too');
+  const odd = await outcomeOf(t, (res) => {
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.end('event: message_start\ndata: {"type":"message_start","message":{"id":"gen-9","model":"a model <b>"}}\n\n');
+  });
+  assert.equal('routedModel' in odd.result, false, 'a name in no model id\'s shape is dropped');
+
+  // Through the real worker parser to the ledger row, live and recovered.
+  const worker = require('../src/services/worker');
+  const agentTurn = require('../src/services/agent-turn');
+  const state = worker.newWatchState();
+  state.agentBackend = 'codex_openrouter';
+  state.agentHarness = 'claude';
+  const feed = (event) => worker.parseLine(`__USERNODE_CODING_PROVIDER__ ${JSON.stringify(event)}`, () => {}, state);
+  feed({ kind: 'provider_request_result', requestOrdinal: 1, httpStatus: 200, outcome: 'ok', providerName: 'Parasail', routedModel: result.routedModel });
+  feed({ kind: 'provider_request_result', requestOrdinal: 2, httpStatus: 200, outcome: 'ok', providerName: 'Fireworks', routedModel: 'z-ai/glm-5.3-flash' });
+  feed({ kind: 'provider_request_result', requestOrdinal: 3, httpStatus: 200, outcome: 'ok', routedModel: 'not a model' });
+  assert.equal(state.routedModel, 'z-ai/glm-5.3-flash');
+  assert.deepEqual(state.routedModels, ['z-ai/glm-5.3-flash-20261001', 'z-ai/glm-5.3-flash']);
+  const ledgerRow = () => {
+    const row = {
+      session_id: 8, status: 'running', agent_thread_id: null, reasoning_effort: null, metadata: { pricing: null },
+      input_tokens: 0, cached_input_tokens: 0, cache_write_input_tokens: 0, output_tokens: 0, reasoning_output_tokens: 0,
+    };
+    const client = {
+      async query(text, params) {
+        if (/FOR UPDATE/.test(text)) return { rows: [row] };
+        if (/^\s*UPDATE agent_turns/.test(text)) { row.sql = text; row.updateParams = params; return { rowCount: 1 }; }
+        return { rows: [] };
+      },
+      release() {},
+    };
+    return { row, pool: { async connect() { return client; } } };
+  };
+  const live = ledgerRow();
+  await agentTurn.completeCodexAttempt({
+    pool: live.pool, turnUuid: 'u-model', status: 'completed', usageScope: 'run',
+    routedModel: state.routedModel, routedModels: state.routedModels,
+  });
+  assert.match(live.row.sql, /routed_model = COALESCE\(\$22, routed_model\)/);
+  assert.equal(live.row.updateParams[21], 'z-ai/glm-5.3-flash');
+  assert.deepEqual(JSON.parse(live.row.updateParams[18]).routed_models, ['z-ai/glm-5.3-flash-20261001', 'z-ai/glm-5.3-flash']);
+  const recovered = ledgerRow();
+  await agentTurn.settleRecoveredAgentAttempt({
+    pool: recovered.pool, activeTurn: { backend: 'codex_openrouter', turnUuid: 'u-model-2', harness: 'claude' }, result: state,
+  });
+  assert.equal(recovered.row.updateParams[21], 'z-ai/glm-5.3-flash', 'a recovered turn\'s too');
+  const none = ledgerRow();
+  await agentTurn.completeCodexAttempt({ pool: none.pool, turnUuid: 'u-none', status: 'completed', usageScope: 'run' });
+  assert.equal(none.row.updateParams[21], null, 'never copied from the request');
+  assert.equal('routed_models' in JSON.parse(none.row.updateParams[18]), false);
+  assert.deepEqual(agentTurn.routedModelsOf(['a/b', 'a/b', '<x>', 7, 'c/d:free']), ['a/b', 'c/d:free']);
+  assert.equal(agentTurn.routedModelsOf(Array.from({ length: 12 }, (_, i) => `m/${i}`)).length, 8);
+  assert.equal(agentTurn.routedModelsOf([]), null);
+  const sessions = require('node:fs').readFileSync(require.resolve('../src/routes/sessions'), 'utf8');
+  assert.match(sessions, /routedModel: result\?\.routedModel \|\| null,\n\s+routedModels: result\?\.routedModels \|\| null,/,
+    'the attempt loop passes them');
+});
+
+// Dec 2026: every agent turn's dollars were an estimate at the requested
+// model's catalog price. What OpenRouter says it billed (`usage.cost`, which
+// the platform's own Messages proxy already reads) is now kept beside it.
+test('what OpenRouter says it billed for a reply reaches the turn\'s ledger row beside its estimate, never over it', async (t) => {
+  const streamed = await outcomeOf(t, (res) => {
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.write('event: message_start\ndata: {"type":"message_start","message":{"id":"gen-c1","model":"m","usage":{"input_tokens":0,"cost":0}}}\n\n');
+    res.end('event: message_delta\ndata: {"type":"message_delta","usage":{"input_tokens":900,"output_tokens":100,"cost":0.00042}}\n\n');
+  });
+  assert.equal(streamed.result.billedCostUsd, 0.00042, 'the closing figure');
+  const cut = await outcomeOf(t, (res) => {
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.end('event: message_start\ndata: {"type":"message_start","message":{"id":"gen-c2","model":"m","usage":{"input_tokens":0,"cost":0}}}\n\n');
+  });
+  assert.equal('billedCostUsd' in cut.result, false, 'a stream cut before its end said nothing, never a false zero');
+  const json = await outcomeOf(t, (res) => {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ id: 'gen-c3', type: 'message', model: 'm', usage: { input_tokens: 5, output_tokens: 1, cost: 0.0001 } }));
+  });
+  assert.equal(json.result.billedCostUsd, 0.0001);
+  const odd = await outcomeOf(t, (res) => {
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.end('event: message_delta\ndata: {"type":"message_delta","usage":{"output_tokens":1,"cost":-1}}\n\n');
+  });
+  assert.equal('billedCostUsd' in odd.result, false, 'a figure in no sane range is dropped');
+
+  const worker = require('../src/services/worker');
+  const agentTurn = require('../src/services/agent-turn');
+  const state = worker.newWatchState();
+  state.agentBackend = 'codex_openrouter';
+  state.agentHarness = 'claude';
+  const feed = (event) => worker.parseLine(`__USERNODE_CODING_PROVIDER__ ${JSON.stringify(event)}`, () => {}, state);
+  feed({ kind: 'provider_request_result', requestOrdinal: 1, httpStatus: 200, outcome: 'ok', billedCostUsd: 0.00042 });
+  feed({ kind: 'provider_request_result', requestOrdinal: 2, httpStatus: 200, outcome: 'ok', billedCostUsd: 0.0001 });
+  feed({ kind: 'provider_request_result', requestOrdinal: 3, httpStatus: 200, outcome: 'ok', billedCostUsd: 'a lot' });
+  feed({ kind: 'provider_request_result', requestOrdinal: 4, httpStatus: 200, outcome: 'ok' });
+  assert.equal(state.billedCost.requests, 2, 'only the requests that said');
+  assert.ok(Math.abs(state.billedCost.usd - 0.00052) < 1e-12);
+
+  const row = {
+    session_id: 8, status: 'running', agent_thread_id: null, reasoning_effort: null,
+    metadata: { pricing: { available: true, inputPricePerMillion: 1, outputPricePerMillion: 2 } },
+    input_tokens: 0, cached_input_tokens: 0, cache_write_input_tokens: 0, output_tokens: 0, reasoning_output_tokens: 0,
+  };
+  const client = {
+    async query(text, params) {
+      if (/FOR UPDATE/.test(text)) return { rows: [row] };
+      if (/^\s*UPDATE agent_turns/.test(text)) { row.updateParams = params; return { rowCount: 1 }; }
+      return { rows: [] };
+    },
+    release() {},
+  };
+  await agentTurn.completeCodexAttempt({
+    pool: { async connect() { return client; } }, turnUuid: 'u-billed', status: 'completed', usageScope: 'run',
+    usageTotal: { inputTokens: 1000, outputTokens: 200 }, billedCost: state.billedCost,
+  });
+  const meta = JSON.parse(row.updateParams[18]);
+  assert.equal(meta.billed_cost_usd, 0.00052);
+  assert.equal(meta.billed_cost_requests, 2);
+  assert.equal(row.updateParams[15], 0.0014, 'estimated_cost_usd is still the catalog price of the tokens');
+  assert.equal(row.updateParams[16], 'requested_model_catalog_estimate');
+  assert.equal(agentTurn.billedCostOf({ requests: 0, usd: 1 }), null);
+  assert.equal(agentTurn.billedCostOf({ requests: 1, usd: -1 }), null);
+  assert.equal(agentTurn.billedCostOf(null), null);
+  const recovered = require('node:fs').readFileSync(require.resolve('../src/services/agent-turn'), 'utf8');
+  assert.match(recovered, /billedCost: result\?\.billedCost \|\| null,/, 'a recovered turn passes it too');
+  const sessions = require('node:fs').readFileSync(require.resolve('../src/routes/sessions'), 'utf8');
+  assert.match(sessions, /billedCost: result\?\.billedCost \|\| null,/, 'and the attempt loop');
 });
 
 test('a reply\'s token counts are its closing ones: OpenRouter fills them in only on message_delta', async (t) => {

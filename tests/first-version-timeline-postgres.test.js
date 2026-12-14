@@ -326,12 +326,14 @@ test('a first version\'s timings are recorded where a run report reads them', { 
       const old = process.env.EDGE_JWT_SECRET;
       process.env.EDGE_JWT_SECRET = crypto.randomUUID();
       t.after(() => { if (old) process.env.EDGE_JWT_SECRET = old; else delete process.env.EDGE_JWT_SECRET; });
-      const url = 'https://example.invalid';
+      const host = require('../src/services/caddy').stagingHostname(project.slug, 's' + second);
+      const url = 'https://' + host;
       const hash = 'a'.repeat(64);
       await pool.query("INSERT INTO frontend_lists (app_id, sha256, files) VALUES ($1, $2, '{}')", [id, hash]);
       await pool.query(`INSERT INTO releases (app_id, seq, commit_sha, frontend_hash, declarations_hash, api_version, oldest_api_version)
         VALUES ($1, 9, $2, $3, $3, 1, 1)`, [id, sha, hash]);
-      const twin = { release: 9, framework: 2, commit: sha, url };
+      const twin = { release: 9, framework: 2, commit: sha, url, host,
+        db: 'app_measured_staging_s' + second + '_abcdef_w', since: new Date().toISOString() };
       await pool.query('UPDATE homeroom_bot_runs SET build_session_id=$2 WHERE id=$1', [runId, second]);
       const s = (await pool.query(`UPDATE chat_sessions SET staging_commit_sha=$2, checks_commit_sha=$2,
         staging_url=$3, staging_runtime_kind='wasm', release_seq=9, wasm_twin=$4, shared_at='2026-12-12T10:00:00.123456Z'
@@ -383,6 +385,55 @@ test('a first version\'s timings are recorded where a run report reads them', { 
       const newer = await run(id, 1);
       assert.equal(await check(req, ref), null, 'a retry has superseded this session');
       await pool.query('DELETE FROM homeroom_bot_runs WHERE id=$1', [newer]);
+      const clock = require('../src/framework2-creation/draft-clock');
+      const input = { sessionId: second, appId: id, head: sha };
+      const work = async () => {
+        const { rows: [w] } = await pool.query(`INSERT INTO wf_work(machine,key,kind,work_key,input,status,claim_id,lease_until)
+          VALUES ('preview','session:'||$1::text,'checks.run',$2,$3,'running',gen_random_uuid(),NOW()+interval '1 minute')
+          RETURNING id`, [second, crypto.randomUUID(), input]);
+        return { workId: w.id, input, signal: new AbortController().signal };
+      };
+      const db = t.mock.method(require('../src/services/db-manager'), 'databaseExists', async name => name === twin.db);
+      const current = (await pool.query('SELECT * FROM chat_sessions WHERE id=$1', [second])).rows[0];
+      let probes = 0;
+      const get = async () => { probes++; return true; };
+      const ctx = await work();
+      await clock.measure(pool, { ...project, framework: 1 }, current, ctx, get);
+      await clock.measure(pool, project, { ...current, staging_url: 'https://other.invalid' }, ctx, get);
+      assert.equal(probes, 0);
+      await clock.measure(pool, project, current, ctx, async () => {
+        await pool.query("UPDATE chat_sessions SET check_state='passing' WHERE id=$1", [second]);
+        return true;
+      });
+      const missed = (await report.build(pool, { appId: id })).journey;
+      assert.ok(missed.draftWindows[0]?.missedAt);
+      assert.equal(missed.draftWindows[0].servableAt, null);
+      await pool.query("UPDATE chat_sessions SET check_state='pending' WHERE id=$1", [second]);
+      const revoked = await work();
+      await clock.measure(pool, project, current, revoked, async () => {
+        await pool.query('DELETE FROM app_collaborators WHERE app_id=$1 AND user_id=$2', [id, creator.id]);
+        return true;
+      });
+      const afterRevoke = (await report.build(pool, { appId: id })).journey;
+      assert.ok(afterRevoke.draftWindows.every(w => w.missedAt && !w.servableAt));
+      await pool.query('INSERT INTO app_collaborators (app_id,user_id) VALUES ($1,$2)', [id, creator.id]);
+      const retry = await work();
+      const interrupted = new AbortController();
+      await clock.measure(pool, project, current, { ...retry, signal: interrupted.signal }, async () => {
+        interrupted.abort();
+        return true;
+      });
+      await clock.measure(pool, project, current, retry, get);
+      await clock.measure(pool, project, current, retry, get);
+      db.mock.restore();
+      assert.equal(probes, 1);
+      const beforeBrowser = (await report.build(pool, { appId: id })).journey;
+      assert.equal(beforeBrowser.events.filter(e => e.kind === 'draft_servable').length, 1);
+      const verified = beforeBrowser.draftWindows.filter(w => w.servableAt);
+      assert.equal(verified.length, 1);
+      assert.equal(verified[0].checkId, retry.workId);
+      assert.ok(Number.isFinite(verified[0].verificationMs));
+      assert.equal(verified[0].readyObservedAt, null);
       const discovery = await check(req, null);
       assert.ok(discovery);
       assert.equal(discovery.result.observation, undefined);

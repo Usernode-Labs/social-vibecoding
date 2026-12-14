@@ -872,7 +872,11 @@ async function handleAccess(pool, req, res) {
     // A request that reaches a preview is a use of it: a preview in use
     // does not go to sleep (#6157). At most once a minute per preview, and
     // never awaited.
-    if (!isProduction) {
+    // The draft clock reads only the entry document. A normal visitor
+    // using the same query string still counts as activity.
+    const measuring = !isProduction && fw2 && method === 'GET' && uri === '/?un-observe=1&draft-clock=1'
+      && await isCaptureIdentity(pool, person);
+    if (!isProduction && !measuring) {
       const named = require('./preview-sleep').previewSessionOfHost(host);
       if (named) require('./preview-sleep').touchActivity(pool, named.sessionId, { slug: named.slug }).catch(() => {});
     }

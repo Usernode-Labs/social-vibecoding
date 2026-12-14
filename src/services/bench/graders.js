@@ -200,13 +200,14 @@ function deterministicGrade({ stage, trial, reference, scope = null }) {
  * a deterministic fail is final; a trial a rule could settle is settled; a
  * trial that needs a judge takes the latest Opus grade, and is `pending`
  * until it has one. A trial that did not produce an answer (model failure,
- * timeout) fails; one the platform failed, or that was not applicable or
- * skipped, is `excluded` from quality. Pure.
+ * timeout) fails; one the platform failed, one that could not start (its
+ * task's commit is not in the repository: runner.baseMissingOf), or one that
+ * was not applicable or skipped, is `excluded` from quality. Pure.
  *
  * Returns 'pass' | 'fail' | 'pending' | 'unlabelled' | 'excluded'.
  */
 function finalVerdict({ status, deterministic, grades = [] }) {
-  if (['infra_fail', 'not_applicable', 'skipped_cap', 'cancelled', 'pending', 'running'].includes(status)) return 'excluded';
+  if (['infra_fail', 'base_missing', 'not_applicable', 'skipped_cap', 'cancelled', 'pending', 'running'].includes(status)) return 'excluded';
   const latest = (kind) => grades.filter((g) => g.grader === kind)
     .sort((a, b) => new Date(b.created_at) - new Date(a.created_at) || b.id - a.id)[0];
   const human = latest('human');

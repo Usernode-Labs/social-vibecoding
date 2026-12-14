@@ -74,12 +74,12 @@ test('the route applies the layout, and re-renders when only the layout moved', 
     'and forces the re-render the tab/sub-tab comparison would skip');
 });
 
-test('the clean serializer names the card area for the layout it is drawn in', () => {
+test('the clean serializer names the card area as the Workshop', () => {
   const fn = body('_appUrl(slug, tab, ref, subTab, options) {', 1800);
   assert.match(fn, /norm\.subTab === 'chat'[\s\S]{0,120}suffix = '\/dev\/chat'/,
     'the general chat writes its own address, not /activity');
-  assert.match(fn, /AppView\._getViewMode\(\) === 'kanban'[\s\S]{0,160}kanban \? 'board' : 'workshop'/,
-    'and the card area writes whichever of the two names its layout gives it');
+  assert.match(fn, /else \{\s*\/\/ 14 Dec 2026: the board's `\/board` address is retired[\s\S]{0,220}suffix = '\/workshop'/,
+    'and the card area writes /workshop: the board by stage is gone');
 });
 
 test('updateHash treats the two aliases and the canonical form as one screen', () => {

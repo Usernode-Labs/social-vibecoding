@@ -210,14 +210,13 @@ test('a live card wears the green pill and the green edge; one going live stays 
   assert.match(going, /^<div class="gc-vote-item[^"]*"[^>]*data-edge="neutral"/);
   assert.match(going, /gc-vote-count-neutral[^"]*"[^>]*><span class="gc-vote-count-label">Going live…<\/span>/);
 
-  // The declared check reads the board's Done row, where people see it: the
-  // full card that drew this pill on the board (`?cards=open`) is gone.
+  // 14 Dec 2026: the declared check that read this on the board's Done
+  // column went with the board. The list reads the same model, and its Done
+  // section is in the tray: no declared check pins the row by selector any
+  // more, so the card's own model is what holds the words above.
   const DAPP = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'dapp.json'), 'utf8'));
-  const check = DAPP.tests.find((t) => /#3873/.test(t.name || ''));
-  assert.ok(check, 'a declared check pins the green Live row');
-  assert.match(check.path, /[?&]demo=1[&#][\s\S]*col=done/);
-  assert.ok(check.expectSelector.includes(
-    ':has([data-proposal-row="9100027"][data-ws-for="900006"] .dev-ws-wrow-status > .dev-ws-wrow-live[data-state-tag])'));
+  assert.ok(!DAPP.tests.some((t) => /#3873/.test(t.name || '')
+    && /dev-kanban-col-done/.test(t.expectSelector || '')), 'the column check is retired, never left dangling');
 });
 
 test('the Done summary reports a child app’s latest delivery outcome', () => {
@@ -993,16 +992,12 @@ test('the declared checks still describe the row the tags are actually on', () =
   const fs2 = require('node:fs');
   const path2 = require('node:path');
   const dapp = JSON.parse(fs2.readFileSync(path2.join(__dirname, '..', 'dapp.json'), 'utf8'));
-  // The blocked-proposal pair read the full board card (`?cards=open`), which
-  // is gone; it is one check on the board's row now: the row keeps its vote
-  // band, and says why in a tag.
+  // The blocked-proposal check read the board's row (a vote band and the tag
+  // saying why). 14 Dec 2026: the board by stage is gone, All items is the
+  // list, and its short rows carry their state as their own tag, not the
+  // board card's classes, so that check retired with the board.
   const mine = dapp.tests.filter((t) => /9000050/.test(t.expectSelector || ''));
-  assert.equal(mine.length, 1, 'one check on the blocked proposal\'s row');
-  assert.match(mine[0].expectSelector, /\[data-proposal-row="9000050"\]:has\(\.dev-ws-row-band > \[data-state-tag\]/,
-    'the row keeps its vote band');
-  assert.match(mine[0].expectSelector, /\.dev-ws-wrow-status > \.dev-ws-tag$/,
-    'and says why in a tag');
-  assert.equal(mine[0].expectText, 'Checks failing');
+  assert.deepEqual(mine.map((t) => t.name), [], 'the board row check retired with the board');
   // NAMED, not positional. `.dev-card-meta > .dev-badge` matched — but its
   // first hit on the detail head is an unset attr placeholder ("Set
   // priority"), which renders before the status tags there and would have

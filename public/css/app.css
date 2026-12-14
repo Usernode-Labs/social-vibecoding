@@ -39702,6 +39702,131 @@ html:root body #messages-screen#messages-screen .messages-new-pane > .messages-c
   }
 }
 
+/* ── ON A PHONE, A RUNNING APP'S BAR IS THE BELL AND THE H ───────────────
+   (asked 14 Dec 2026: "instead of displaying the full top menu, display
+   only the H and bell as floating buttons on the top right")
+
+   Over a project's running app the top bar owns a whole row of somebody
+   else's screen. On a phone it leaves the flow entirely: the app runs to the
+   top of the display, and the only platform chrome left is the bell and the
+   Homeroom mark, shrink-wrapped into one little pill in the top-trailing
+   corner. They are the same two controls, with the same unread count and the
+   same dots; the bar's back/close disc, title and place switcher are gone
+   (the close moved into the H menu as "Quit app", app-context-sheet.tsx).
+
+   THE SELECTOR IS THE RUNNING APP'S OWN, the one app.css already uses for
+   its band and surfaces: a phone window and `#app-view` showing a mounted
+   app frame (`data-app-surface="app"`, AppView._setSurface). A project page
+   or the Workshop the platform draws keeps `data-app-surface="platform"`
+   and its bar, because that bar's back button and places are what gets you
+   out of those screens.
+
+   EVERY OTHER ROUTE IS UNTOUCHED: 768px and up keeps the bar and its ✕, and
+   so does every page on a phone that is not a running app. The doubled id is
+   load-bearing rather than decorative: the phone's top-bar rules, the
+   community tint and the Duo's top band all state this element's padding at
+   higher weight than one id, some of them `!important`.
+
+   EXPERIMENTAL MODE ONLY (asked 14 Dec 2026: "enable this feature only in
+   experimental mode"). Every selector here also names
+   `html[data-interface-mode="advanced"]`, the device flag Settings ›
+   Experimental › Advanced mode writes (features/settings/interface-mode.ts,
+   set on <html> before app.css by head.html). That is the project's existing
+   experimental switch, not a second one. On Basic the selectors match
+   nothing, so a phone over a running app keeps the bar exactly as it is
+   today, ✕ included. The switch re-points the attribute at once, so the bar
+   and the pill follow it live. */
+
+@media (max-width: 767.98px) {
+  html:root[data-interface-mode="advanced"] body:has(#app-view:not(.hidden)[data-app-surface="app"]) #platform-header#platform-header#platform-header {
+    position: fixed;
+    inset-block-start: 0;
+    inset-inline-start: auto;
+    inset-inline-end: 0;
+    width: auto;
+    /* The phone bar's 56px floor went with the bar: the pill is the box. */
+    min-height: 0;
+    /* The corner's offset, in the element's own padding rather than a
+       top/end pair, so it outranks every bar rule that states padding. */
+    padding: calc(var(--platform-safe-top, 0px) + 8px) 12px 0 0 !important;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    /* The tint rule clips the bar to its box; the badge hangs above the
+       pill on purpose, so there is no clip here (tests/header-height-
+       parity.test.js bans one for the same reason). */
+    clip-path: none;
+  }
+
+  /* Nothing else of the bar is on the screen. The ✕ is hidden by CSS only:
+     #back-btn keeps rendering mode 'close', so useNativeBackNavigation still
+     owns the phone's edge swipe and dapp.json's #back-icon-close selector
+     still resolves. */
+  html:root[data-interface-mode="advanced"] body:has(#app-view:not(.hidden)[data-app-surface="app"]) #platform-header .platform-header-left,
+  html:root[data-interface-mode="advanced"] body:has(#app-view:not(.hidden)[data-app-surface="app"]) #platform-header #header-title,
+  html:root[data-interface-mode="advanced"] body:has(#app-view:not(.hidden)[data-app-surface="app"]) #platform-header .admin-header-note {
+    display: none;
+  }
+
+  /* THE PILL. The header's tinted disc — the back button's fill and its
+     hairline — drawn once around both controls, with a small lift from the
+     kit's own sheet shadow.
+
+     THE PILL FOLLOWS THE LOOK (review round 1, 14 Dec 2026): it reads the
+     same `--brand-tint` / `--brand-line` / `--brand-ink` the bar's own
+     tinted disc uses, and those tokens come from ONE place below — the
+     theme's light pair, `.dark`'s pair, or the app-tone pair — never from a
+     second colour list written here. A tinted bar re-inks `--brand-*` white
+     for a coloured bar that is no longer drawn under the pill, so the group
+     only re-points the three tokens at that one place; it does not choose
+     colours itself. A dark theme, a dark app and a light app under the dark
+     shell therefore each get a pill in their own hues, with no capture
+     needed to know how it will look. */
+  /* the light pair, on the bar this pill belongs to (never on <html>: the
+     shell's theme stays its own) */
+  html:root[data-interface-mode="advanced"] body:has(#app-view:not(.hidden)[data-app-surface="app"]) #platform-header {
+    --pill-brand-ink: #37477b;
+    --pill-brand-tint: #e4e9f7;
+    --pill-brand-line: #c9d2f2;
+  }
+  /* the dark theme, or a dark app under the light shell */
+  html:root.dark[data-interface-mode="advanced"] body:has(#app-view:not(.hidden)[data-app-surface="app"]) #platform-header,
+  html:root[data-app-tone="dark"]:not(.dark)[data-interface-mode="advanced"] body:has(#app-view:not(.hidden)[data-app-surface="app"]) #platform-header {
+    --pill-brand-ink: #c7d0f5;
+    --pill-brand-tint: #262b45;
+    --pill-brand-line: #3a4270;
+  }
+  /* a light app under the dark shell stays on the light disc */
+  html:root.dark[data-app-tone="light"][data-interface-mode="advanced"] body:has(#app-view:not(.hidden)[data-app-surface="app"]) #platform-header {
+    --pill-brand-ink: #37477b;
+    --pill-brand-tint: #e4e9f7;
+    --pill-brand-line: #c9d2f2;
+  }
+  html:root[data-interface-mode="advanced"] body:has(#app-view:not(.hidden)[data-app-surface="app"]) #platform-header > .ms-auto {
+    gap: 10px;
+    padding: 4px 8px;
+    border-radius: 999px;
+    background: var(--brand-tint);
+    box-shadow: inset 0 0 0 1px var(--brand-line), 0 2px 8px -2px var(--app-sheet-shadow-near);
+    --brand-ink: var(--pill-brand-ink);
+    --brand-tint: var(--pill-brand-tint);
+    --brand-line: var(--pill-brand-line);
+  }
+
+  /* The app starts under the status bar and the sheet's raised top edge goes
+     with the bar: nothing above the app is a surface to round against. The
+     bottom and sides are unchanged. */
+  html:root[data-interface-mode="advanced"] body:has(#app-view:not(.hidden)[data-app-surface="app"]) #app-view {
+    padding-top: var(--platform-safe-top, 0px);
+  }
+  html:root[data-interface-mode="advanced"] body:has(#app-view:not(.hidden)[data-app-surface="app"]) #app-frame-host {
+    border-top: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
 /* ══ THE WORKSHOP IS ONE CARD (10 Dec 2026) ══════════════════════════════
    The chat is what the Workshop is for, and the List beside it is how you
    find a thread: so the two are one card, not a page of cards with a column

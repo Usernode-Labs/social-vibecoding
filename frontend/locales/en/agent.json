@@ -559,6 +559,10 @@
     "text": "About this app",
     "description": "Row in the app menu (the sheet opened from the app's name in the header) when the app's name is not known: opens the About pane."
   },
+  "appContext.row.quit": {
+    "text": "Quit app",
+    "description": "Row in the app menu (the sheet opened from the Homeroom mark in the header), shown while an app is open and Advanced mode is on: closes the running app and returns to the page it was opened from. It does the same as the close button in the header."
+  },
   "appContext.reportApp": {
     "text": "Report app",
     "description": "Small link at the foot of the app menu, beside a flag: a verb, reports this app to Homeroom's moderators."
