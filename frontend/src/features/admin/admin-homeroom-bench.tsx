@@ -137,8 +137,14 @@ interface Row {
   unlabelled: number; notApplicable: number; skippedCap: number; accuracy: number | null;
   passK: { k: number; tasks: number; value: number | null }; costUsd: number; costPerTask: number | null; costPerAttempt: number | null;
   costPerSuccess: number | null; p50Ms: number | null; p95Ms: number | null; timeoutRate: number | null; infraRate: number | null;
+  // Trials, and their tasks, that could not start: the commit the task is
+  // pinned to is not in its app's repository (services/bench/report.js).
+  baseMissing?: number; baseMissingTasks?: number;
   taste?: TasteCell;
 }
+// A run's tasks that could not start, the apps they are on, and the tasks
+// that did, which the comparison rests on (report.js couldNotStart).
+interface NotStarted { trials: number; tasks: number; apps: string[]; startedTasks: number }
 interface Paired { stage: Stage; model: string; baselineModel: string; n: number; apps: number; diff: number | null; low: number | null; high: number | null }
 interface Point { key: string; stage: Stage; model: string; cost: number | null; accuracy: number | null; frontier: boolean }
 interface Report {
@@ -146,6 +152,7 @@ interface Report {
     id: number; status: string; capUsd: number; spentUsd: number; baseline: string; suiteName: string; suiteVersion: number; suiteFrozen: boolean;
     repeats: number; stages: Stage[]; models?: string[]; createdAt?: string;
   };
+  couldNotStart?: NotStarted;
   rows: Row[]; paired: Paired[]; pareto: Point[];
   slice: { key: string; keys: string[]; groups: { stage: Stage; model: string; value: string; n: number; accuracy: number | null }[] };
   agreement: { n: number; agreement: number | null; tpr: number | null; tnr: number | null };
@@ -181,6 +188,11 @@ interface Estimate {
   lowUsd?: number; highUsd?: number;
   capUsd: number; maxCapUsd: number; suggestedCapUsd: number; calibratedFrom: number;
   suiteFrozen: boolean; byStage: Record<string, StageEstimate>;
+  // The tasks that will not start, as their trials so far say (services/bench/lane.js cannotStartOf).
+  cannotStart?: CannotStart | null;
+}
+interface CannotStart {
+  tasks: number; trials: number; likelyUsd: number; estimateUsd: number; apps: { slug: string; tasks: number }[]; reason: string | null;
 }
 interface Review {
   trialId: number;
@@ -303,20 +315,26 @@ function BenchLink({ to, go, className, children, id, current, data }: {
 
 // A run's trials by what happened to them. `ran` is the work that was done;
 // skipped and cancelled trials are counted apart, never as progress (#3710:
-// a run the cap emptied read "132 of 132 trials").
+// a run the cap emptied read "132 of 132 trials"). A trial that could not
+// start (base_missing: its task's commit is not in its app's repository) is
+// no planned work either, as a trial not applicable is not.
 const RAN = ['ok', 'model_fail', 'infra_fail', 'timeout'];
-export function runCounts(r: Pick<Run, 'counts'>): { ran: number; planned: number; running: number; skipped: number; cancelled: number; notApplicable: number } {
+export function runCounts(r: Pick<Run, 'counts'>): {
+  ran: number; planned: number; running: number; skipped: number; cancelled: number; notApplicable: number; couldNotStart: number;
+} {
   const c = r.counts || {};
   const n = (k: string) => Number(c[k] || 0);
   const all = Object.values(c).reduce((s, v) => s + Number(v || 0), 0);
   const notApplicable = n('not_applicable');
+  const couldNotStart = n('base_missing');
   return {
     ran: RAN.reduce((s, k) => s + n(k), 0),
-    planned: all - notApplicable,
+    planned: all - notApplicable - couldNotStart,
     running: n('running'),
     skipped: n('skipped_cap'),
     cancelled: n('cancelled'),
     notApplicable,
+    couldNotStart,
   };
 }
 /** A DM task whose requester never answered: its answer is written for them when it is labelled. */
@@ -345,7 +363,35 @@ export function trialWords(r: Pick<Run, 'counts'>): string {
     c.skipped ? `${c.skipped} skipped at the cap` : null,
     c.cancelled ? (c.cancelled === c.planned ? 'all cancelled' : `${c.cancelled} cancelled`) : null,
     faults ? plural(faults, 'platform fault') : null,
+    c.couldNotStart ? `${c.couldNotStart} could not start` : null,
   ].filter(Boolean).join(' · ');
+}
+
+/**
+ * A run's tasks that could not start, in words, with the apps they are on
+ * and what the comparison rests on instead; '' when every task started.
+ * Pure.
+ */
+export function notStartedWords(c: NotStarted | null | undefined): string {
+  if (!c || !c.tasks) return '';
+  const apps = c.apps.length > 6 ? `${c.apps.slice(0, 6).join(', ')} and ${c.apps.length - 6} more` : andList(c.apps);
+  return `${plural(c.tasks, 'task')} could not start (${plural(c.trials, 'trial')}): the commit each is pinned to is not in its app's`
+    + ` repository on Homeroom's git host (${apps}). They are not attempts, so accuracy, pass^k, the comparison against the`
+    + ` baseline and cost per attempt rest on the ${plural(c.startedTasks, 'task')} that started.`;
+}
+
+/**
+ * What a launch says of the tasks that will not start, before anything is
+ * spent; '' when none will (or it could not be read). Pure.
+ */
+export function cannotStartWords(c: CannotStart | null | undefined): string {
+  if (!c || !c.tasks) return '';
+  const apps = c.apps.length > 6
+    ? `${c.apps.slice(0, 6).map((a) => a.slug).join(', ')} and ${c.apps.length - 6} more`
+    : andList(c.apps.map((a) => a.slug));
+  return `${plural(c.tasks, 'task')} (${plural(c.trials, 'trial')}, on ${apps}) will not start: ${c.reason}.`
+    + ' Each stops in seconds, before any model is called, and costs nothing; the results count them apart.'
+    + ` The estimate still counts them (about ${money(c.likelyUsd)}), in case their commits have come back.`;
 }
 
 /**
@@ -1284,7 +1330,7 @@ export function Launcher({ suites, models, defaults, launcher, hiddenChecks, pre
     setLaunching(true);
     try {
       const data = await send(`${BASE}/runs`, 'POST', body);
-      say(`Run ${data.run.id} launched: ${data.trials} trials (${data.notApplicable} not applicable) against a $${Number(data.run.cap_usd).toFixed(2)} cap.${data.suiteFrozen ? '' : ' The suite is not frozen, so these results describe a set that can still change.'}`);
+      say(`Run ${data.run.id} launched: ${data.trials} trials (${data.notApplicable} not applicable${data.cannotStart?.tasks ? `, ${data.cannotStart.trials} that will not start` : ''}) against a $${Number(data.run.cap_usd).toFixed(2)} cap.${data.suiteFrozen ? '' : ' The suite is not frozen, so these results describe a set that can still change.'}`);
       onLaunched(data.run.id);
     } catch (err: any) { say(`Not launched: ${err.message}`, 'err'); }
     finally { setLaunching(false); }
@@ -1444,6 +1490,11 @@ export function Launcher({ suites, models, defaults, launcher, hiddenChecks, pre
               ? `${estimateNote(estimate) || 'From what each model\'s trials have cost so far.'} Time is a floor: live builds a person is waiting for go first.`
               : 'Working out the estimate…'}
         </p>
+        {estimate && cannotStartWords(estimate.cannotStart) ? (
+          <p className="text-sm text-amber-800 dark:text-amber-300" id="admin-homeroom-bench-estimate-not-starting">
+            {cannotStartWords(estimate.cannotStart)}
+          </p>
+        ) : null}
         {short ? (
           <p className="text-sm text-amber-800 dark:text-amber-300" id="admin-homeroom-bench-cap-warning">
             {`The cap is below even the low end of the range. The run stops when the next trial would cross $${capUsd.toFixed(2)}, and every trial left is skipped, so later tasks may not run on any model.`}
@@ -1838,6 +1889,7 @@ function tasteTrialWords(t: TasteTrial): string {
   if (t.status === 'ok') return t.booted === false ? 'Did not boot: no screenshots' : 'No screenshots';
   if (t.status === 'skipped_cap') return 'Skipped at the cap';
   if (t.status === 'infra_fail') return 'Platform fault';
+  if (t.status === 'base_missing') return 'Could not start: its commit is not in the repository';
   if (t.status === 'model_fail') return 'Failed';
   if (t.status === 'timeout') return 'Timed out';
   if (t.status === 'not_applicable') return 'Not run';
@@ -1994,6 +2046,9 @@ function RunPage({ runId, run, models, canWrite, say, go, onCancel }: {
             </div>
             <p className={AdminUI.muted} id="admin-homeroom-bench-run-facts">{facts}</p>
             {run?.note ? <p className={AdminUI.muted}>{run.note}</p> : null}
+            {notStartedWords(report.couldNotStart) ? (
+              <p className="text-sm text-amber-800 dark:text-amber-300" id="admin-homeroom-bench-run-not-started">{notStartedWords(report.couldNotStart)}</p>
+            ) : null}
           </div>
           <div className="flex flex-wrap gap-2">
             {canWrite ? (
@@ -2064,6 +2119,9 @@ function RunPage({ runId, run, models, canWrite, say, go, onCancel }: {
               <tbody>
                 {report.rows.map((row) => {
                   const notApplicable = row.trials > 0 && row.notApplicable === row.trials;
+                  // Every trial of the cell could not start (or was not applicable): nothing to read.
+                  const noneStarted = !notApplicable && !!row.baseMissing && row.baseMissing + row.notApplicable === row.trials;
+                  const blank = notApplicable || noneStarted;
                   return (
                     <tr className={AdminUI.trHover} key={`${row.stage}-${row.model}`} data-bench-row={`${row.stage}:${row.model}`}>
                       <td className={DENSE_TD}>
@@ -2072,28 +2130,29 @@ function RunPage({ runId, run, models, canWrite, say, go, onCancel }: {
                         <span className={`${AdminUI.muted} block`}>{STAGE_LABEL[row.stage]}</span>
                       </td>
                       <td className={DENSE_TD}>
-                        {notApplicable ? 'not applicable' : pct(row.accuracy)}
-                        <span className={`${AdminUI.muted} block`}>{notApplicable ? '' : `${row.pass} of ${row.graded} graded`}</span>
+                        {notApplicable ? 'not applicable' : noneStarted ? 'could not start' : pct(row.accuracy)}
+                        <span className={`${AdminUI.muted} block`}>{blank ? '' : `${row.pass} of ${row.graded} graded`}</span>
                       </td>
                       <td className={DENSE_TD}>
-                        {notApplicable ? '' : row.passK.k > 1 ? pct(row.passK.value) : 'once each'}
-                        <span className={`${AdminUI.muted} block`}>{!notApplicable && row.passK.k > 1 ? `all ${row.passK.k} right, of ${row.passK.tasks} tasks` : ''}</span>
+                        {blank ? '' : row.passK.k > 1 ? pct(row.passK.value) : 'once each'}
+                        <span className={`${AdminUI.muted} block`}>{!blank && row.passK.k > 1 ? `all ${row.passK.k} right, of ${row.passK.tasks} tasks` : ''}</span>
                       </td>
                       <td className={DENSE_TD}>
-                        {notApplicable ? '' : `${usd(row.costPerAttempt, 3)} an attempt`}
-                        <span className={`${AdminUI.muted} block`}>{notApplicable ? '' : row.costPerSuccess == null ? 'no success yet' : `${usd(row.costPerSuccess, 3)} a success`}</span>
+                        {blank ? '' : `${usd(row.costPerAttempt, 3)} an attempt`}
+                        <span className={`${AdminUI.muted} block`}>{blank ? '' : row.costPerSuccess == null ? 'no success yet' : `${usd(row.costPerSuccess, 3)} a success`}</span>
                       </td>
                       <td className={`${DENSE_TD} whitespace-nowrap`}>
-                        {notApplicable ? '' : `${secs(row.p50Ms)} median`}
-                        <span className={`${AdminUI.muted} block`}>{notApplicable ? '' : `${secs(row.p95Ms)} p95`}</span>
+                        {blank ? '' : `${secs(row.p50Ms)} median`}
+                        <span className={`${AdminUI.muted} block`}>{blank ? '' : `${secs(row.p95Ms)} p95`}</span>
                       </td>
                       <td className={DENSE_TD}>
-                        {notApplicable ? '' : `${pct(row.timeoutRate)} timed out`}
-                        <span className={`${AdminUI.muted} block`}>{notApplicable ? '' : `${pct(row.infraRate)} platform`}</span>
+                        {blank ? '' : `${pct(row.timeoutRate)} timed out`}
+                        <span className={`${AdminUI.muted} block`}>{blank ? '' : `${pct(row.infraRate)} platform`}</span>
                       </td>
                       <td className={`${DENSE_TD} text-sm`}>
                         {[row.pending ? `${row.pending} for the judge` : null, row.unlabelled ? `${row.unlabelled} unlabelled` : null,
-                          row.notApplicable ? `${row.notApplicable} not applicable` : null, row.skippedCap ? `${row.skippedCap} skipped at the cap` : null]
+                          row.notApplicable ? `${row.notApplicable} not applicable` : null, row.skippedCap ? `${row.skippedCap} skipped at the cap` : null,
+                          row.baseMissing ? `${row.baseMissing} could not start` : null]
                           .filter(Boolean).join(', ')}
                       </td>
                     </tr>

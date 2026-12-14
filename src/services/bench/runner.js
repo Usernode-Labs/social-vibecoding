@@ -1556,12 +1556,86 @@ const STAGE_RUNNERS = Object.freeze({
   capture: captureStage,
 });
 
+// ── A task whose commit is not there ───────────────────────────────────
+//
+// GitHub suspended the account that held every app repository in Oct 2026,
+// and most apps' repositories were rebuilt on Homeroom's git host as one
+// new commit with no history (git_host_moves 'recovered',
+// scripts/github-recovery/). A task pinned to a commit from before that
+// cannot start: cutting its branch fails in seconds with the git host's
+// "Commit <sha> not found" (hosted-git.ensureBranchAtSha). Runs 346 and 347
+// recorded half of Core that way as platform faults. It is its own outcome,
+// `base_missing`, with a reason that names the app: kept out of every
+// number a platform fault is kept out of, and counted apart in the results
+// (report.summarize). The commit is never replaced by another: a different
+// commit is a different task. When the commits come back to the git host
+// (GitHub's archive of the account, pushed under any ref), the mirror's
+// fetch by sha finds them (repo-mirror.js ensureMirrorInner) and the same
+// tasks run again with nothing to change here.
+
+// What a stage reports when the branch cut met that answer (cutBranch's
+// callers, and buildAndPropose's `branch` step for a build).
+const COMMIT_NOT_FOUND_RE = /^(?:branch|could not create its branch): Commit ([0-9a-f]{40}) not found$/i;
+
+/**
+ * The commit a trial's task pins it to, or null for a stage whose starting
+ * commit the run makes itself (a first version's first commit, a reference
+ * build's copy). Pure.
+ */
+function pinnedCommitOf(ctx) {
+  if (!ctx || ctx.stage === 'first_version') return null;
+  if (ctx.stage === 'capture') return require('./taste').inputOf(ctx.snapshot).sha || null;
+  return ctx.snapshot?.baseSha || null;
+}
+
+/**
+ * Why a trial could not start: the app named, and for an app that moved off
+ * GitHub, that the commit did not come across. Pure. The migration
+ * bench-trial-base-missing.sql words the trials recorded before this
+ * outcome existed with the same two sentences.
+ */
+function baseMissingReason({ slug, sha, moved }) {
+  const app = slug || 'the app';
+  const short = String(sha || '').toLowerCase().slice(0, 12);
+  return moved
+    ? `Could not start: the commit this task is pinned to (${short}) is not in ${app}'s repository on Homeroom's git host. ${app} moved off GitHub, and this commit did not come across.`
+    : `Could not start: the commit this task is pinned to (${short}) is not in ${app}'s repository.`;
+}
+
+/**
+ * A stage's patch, as `base_missing` with its reason when its branch could
+ * not be cut because the task's own commit is not in the repository; null
+ * for anything else (any other platform fault stays one). One read of the
+ * app's move, only on that failure. Never throws.
+ */
+async function baseMissingOf(ctx, out) {
+  if (out?.status !== 'infra_fail') return null;
+  const m = COMMIT_NOT_FOUND_RE.exec(String(out.error || ''));
+  const pinned = pinnedCommitOf(ctx);
+  if (!m || !pinned || m[1].toLowerCase() !== String(pinned).toLowerCase()) return null;
+  let moved = false;
+  if (ctx.pool && ctx.app?.id) {
+    try {
+      const { rows } = await ctx.pool.query(
+        'SELECT 1 FROM git_host_moves WHERE app_id = $1 AND applied_at IS NOT NULL',
+        [Number(ctx.app.id)],
+      );
+      moved = rows.length > 0;
+    } catch (err) {
+      log.warn('bench', 'Could not read whether the app moved off GitHub', { appId: ctx.app.id, err: err.message });
+    }
+  }
+  return { status: 'base_missing', error: baseMissingReason({ slug: ctx.app?.slug, sha: pinned, moved }) };
+}
+
 /**
  * Run one stage of one task on one model, with nothing leaving the
  * benchmark. Resolves the trial's patch: its status, what it said, what it
  * cost, and (for a build) its branch and diff. A refused side effect or
- * anything unexpected is an infra failure with its reason; it throws only a
- * stop (the trial is no longer this process's: services/durable-steps.js).
+ * anything unexpected is an infra failure with its reason, but a task whose
+ * own commit is not in the repository is `base_missing` (baseMissingOf); it
+ * throws only a stop (the trial is no longer this process's:
+ * services/durable-steps.js).
  */
 async function runStage(ctx) {
   const runner = STAGE_RUNNERS[ctx.stage];
@@ -1587,7 +1661,8 @@ async function runStage(ctx) {
     log.warn('bench', 'A trial threw', { trialId: ctx.trial?.id, stage: ctx.stage, err: err.message });
     out = { status: 'infra_fail', error: `${err.code === 'bench_side_effect' ? 'refused: ' : 'threw: '}${err.message}` };
   }
-  return { ...out, duration_ms: Date.now() - startedMs };
+  const missing = await baseMissingOf(ctx, out);
+  return { ...out, ...(missing || {}), duration_ms: Date.now() - startedMs };
 }
 
 /**
@@ -1644,6 +1719,9 @@ module.exports = {
   branchDiff,
   hiddenChecksUnavailable,
   runStage,
+  pinnedCommitOf,
+  baseMissingReason,
+  baseMissingOf,
   budgetsFor,
   STAGE_RUNNERS,
   triageStage,

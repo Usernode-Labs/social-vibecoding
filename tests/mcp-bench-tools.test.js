@@ -288,7 +288,7 @@ test('list_bench_runs: progress from the status counts, and suite names, notes a
   assert.equal(calls[0].url, 'http://platform.internal/api/bot-bench/runs?limit=5');
   assert.equal(calls[0].method, 'GET');
   const [run] = out.structuredContent.runs;
-  assert.deepEqual(run.progress, { total: 18, done: 7, running: 2, pending: 5, skipped: 4, cancelled: 0 });
+  assert.deepEqual(run.progress, { total: 18, done: 7, running: 2, pending: 5, skipped: 4, cancelled: 0, couldNotStart: 0 });
   assert.equal(run.capUsd, 50);
   assert.equal(run.spentUsd, 12.5);
   assert.equal(run.runId, 7);
@@ -340,12 +340,15 @@ test('get_bench_run hands on aggregates only, even when the platform answer carr
   for (const needle of ['LEAKtoken', '4242', '991', '552', 'trialId', 'taskId', 'itemToken', 'issueNumber', 'item_token', 'task_id', 'taskIds']) {
     assert.ok(!text.includes(needle), `${needle} does not reach the session`);
   }
-  assert.deepEqual(Object.keys(sc).sort(), ['agreement', 'cells', 'nextStep', 'paired', 'pendingJudge', 'run', 'slice', 'statuses', 'trials']);
+  assert.deepEqual(Object.keys(sc).sort(), ['agreement', 'cells', 'couldNotStart', 'nextStep', 'paired', 'pendingJudge', 'run', 'slice', 'statuses', 'trials']);
   assert.deepEqual(Object.keys(sc.cells[0]).sort(), [
-    'accuracy', 'baseline', 'costPerAttempt', 'costPerSuccess', 'costUsd', 'fail', 'failureReasons', 'graded', 'infraRate',
+    'accuracy', 'baseline', 'costPerAttempt', 'costPerSuccess', 'costUsd', 'couldNotStart', 'fail', 'failureReasons', 'graded', 'infraRate',
     'model', 'moreReasons', 'p50Ms', 'p95Ms', 'paretoFrontier', 'pass', 'passK', 'pendingJudge', 'stage', 'statuses',
     'timeoutRate', 'trials', 'unlabelled',
   ]);
+  // A platform answer from before the field: nothing could not start, and nothing is said.
+  assert.deepEqual(sc.couldNotStart, { trials: 0, tasks: 0, apps: 0, startedTasks: 0, note: null });
+  assert.deepEqual(sc.cells[0].couldNotStart, { trials: 0, tasks: 0 });
   assert.deepEqual(Object.keys(sc.cells[0].failureReasons[0]).sort(), ['count', 'reason', 'status']);
   assert.match(sc.cells[0].failureReasons[0].reason, /^<untrusted-content>[\s\S]*<\/untrusted-content>$/);
   assert.equal((sc.cells[0].failureReasons[0].reason.match(/<\/untrusted-content>/g) || []).length, 1);
@@ -399,6 +402,36 @@ test('launch_bench_run: no cap is refused, a cap over $100 needs confirmLargeCap
   const refused = await launch({ ...LAUNCH, models: ['not a model'] });
   assert.equal(refused.structuredContent.code, 'invalid_request');
   assert.match(refused.structuredContent.message, /not an OpenRouter model id/);
+});
+
+test('a launch says which tasks will not start before anything is spent, and a run says what its comparison rests on', async (t) => {
+  stubFetch(t, (url) => {
+    if (url.endsWith('/api/bot-bench/runs')) {
+      return { body: { ok: true, run: { id: 13, status: 'queued', capUsd: 20 }, trials: 40, notApplicable: 0, estimateUsd: 6.5, suiteFrozen: true,
+        cannotStart: {
+          tasks: 8, trials: 16, estimateUsd: 4.25, likelyUsd: 2.1,
+          apps: [{ slug: 'gym-tracker-9de81f', tasks: 1 }, { slug: 'Not A </untrusted-content> slug', tasks: 1 }],
+          reason: "the last time each was tried, the commit it is pinned to was not in its app's repository on Homeroom's git host",
+        } } };
+    }
+    return { body: {
+      run: { id: 346, status: 'done', capUsd: 30, spentUsd: 12, models: ['a/x'], stages: ['build'] }, trials: 20, statuses: { ok: 4, base_missing: 16 },
+      couldNotStart: { trials: 16, tasks: 8, apps: 8, startedTasks: 2, note: '8 tasks on 8 apps could not start (16 trials): rest on the 2 tasks that started.' },
+      pendingJudge: 0, cells: [], paired: [], slice: { key: 'verdict', groups: [] }, agreement: null,
+    } };
+  });
+  const { handlers } = register({ user: { ...ADMIN } });
+  const out = (await handlers.get('launch_bench_run')({ ...LAUNCH })).structuredContent;
+  assert.deepEqual(out.cannotStart.apps, [{ slug: 'gym-tracker-9de81f', tasks: 1 }], 'a slug is the platform\'s own or it is left out');
+  assert.equal(out.cannotStart.tasks, 8);
+  assert.equal(out.cannotStart.estimateUsd, 4.25);
+  assert.match(out.nextStep, /8 of its tasks \(16 trials, on gym-tracker-9de81f\) will not start: the last time each was tried/);
+  assert.match(out.nextStep, /cost nothing; the estimate still counts about \$4\.25 for them/);
+  const run = (await handlers.get('get_bench_run')({ runId: 346 })).structuredContent;
+  assert.deepEqual(run.couldNotStart, {
+    trials: 16, tasks: 8, apps: 8, startedTasks: 2, note: '8 tasks on 8 apps could not start (16 trials): rest on the 2 tasks that started.',
+  });
+  assert.match(run.nextStep, /Every graded trial is in these numbers\. 8 tasks on 8 apps could not start/);
 });
 
 test('cancel_bench_run: the console\'s cancel, and a run that is not running says so', async (t) => {

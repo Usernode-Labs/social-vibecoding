@@ -459,6 +459,8 @@ function homeroomBenchRoutes(config) {
       notApplicable: out.notApplicable,
       estimateUsd: out.estimateUsd,
       suiteFrozen: out.suiteFrozen,
+      // The tasks that will not start (bench/lane.js cannotStartOf).
+      cannotStart: out.cannotStart || null,
     };
   }));
 

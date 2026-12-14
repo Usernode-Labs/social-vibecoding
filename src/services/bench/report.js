@@ -8,6 +8,11 @@
 // What is kept apart, because folding it in would mislead:
 //   * platform faults (infra_fail) are not the model's: excluded from
 //     accuracy, reported as their own rate;
+//   * a task that could not start (base_missing: the commit it is pinned to
+//     is not in its app's repository, runner.baseMissingOf) is no attempt
+//     at all: kept out of accuracy, pass^k, the paired differences, cost per
+//     attempt and the fault rate, and counted apart (couldNotStart), so the
+//     results say how many tasks the comparison does not rest on;
 //   * a timeout IS the model's (it ran out the clock the bot gives it):
 //     counted as a fail, and reported as its own rate too;
 //   * not applicable (the model cannot take the task) and skipped at the cap
@@ -208,6 +213,10 @@ function tasteTrials(trials) {
   });
 }
 
+// The statuses of a trial that started: its task's commit was there and a
+// stage ran on it. A trial that could not start (base_missing) is none.
+const STARTED_STATUSES = Object.freeze(['ok', 'model_fail', 'timeout', 'infra_fail']);
+
 /** One cell of the results table: a stage on a model. */
 function summarize(trials, { stage, k }) {
   const by = (s) => trials.filter((t) => t.status === s).length;
@@ -232,6 +241,9 @@ function summarize(trials, { stage, k }) {
     unlabelled: trials.filter((t) => t.final === 'unlabelled').length,
     notApplicable: by('not_applicable'),
     skippedCap: by('skipped_cap'),
+    // Trials, and their tasks, that could not start: never attempts.
+    baseMissing: by('base_missing'),
+    baseMissingTasks: new Set(trials.filter((t) => t.status === 'base_missing').map((t) => t.task_id)).size,
     accuracy: pass + fail ? pass / (pass + fail) : null,
     passK: stats.passHatK(attempts, k),
     costUsd: cost,
@@ -262,6 +274,22 @@ function taskScores(trials) {
     if (t.final === 'pass') s.pass += 1;
   }
   return new Map([...out].map(([task, s]) => [task, { app: s.app, score: s.pass / s.n }]));
+}
+
+/**
+ * The tasks of a run that could not start (base_missing), and the apps they
+ * are on, beside the tasks that did: the comparison rests on those. A task
+ * is counted once however many of its trials could not start. Pure over
+ * runTrials' rows.
+ */
+function couldNotStart(trials) {
+  const missing = trials.filter((t) => t.status === 'base_missing');
+  return {
+    trials: missing.length,
+    tasks: new Set(missing.map((t) => t.task_id)).size,
+    apps: [...new Set(missing.map((t) => t.appSlug))].sort(),
+    startedTasks: new Set(trials.filter((t) => STARTED_STATUSES.includes(t.status)).map((t) => t.task_id)).size,
+  };
 }
 
 /**
@@ -331,6 +359,7 @@ async function runReport(pool, runId, { slice = 'verdict', trials: loaded = null
       repeats: run.repeats, capUsd: run.cap_usd, spentUsd: run.spent_usd, status: run.status,
       createdAt: run.created_at, startedAt: run.started_at, finishedAt: run.finished_at,
     },
+    couldNotStart: couldNotStart(trials),
     rows,
     paired,
     slice: { key, keys: SLICE_KEYS, groups: slices },
@@ -350,7 +379,10 @@ async function runReport(pool, runId, { slice = 'verdict', trials: loaded = null
 // reasons group and none of them points back at one trial.
 
 const CONNECTOR_SLICE_KEYS = Object.freeze(SLICE_KEYS.filter((k) => k !== 'app_slug'));
-const FAILURE_STATUSES = Object.freeze(['model_fail', 'infra_fail', 'timeout', 'not_applicable', 'skipped_cap', 'cancelled']);
+const FAILURE_STATUSES = Object.freeze(['model_fail', 'infra_fail', 'base_missing', 'timeout', 'not_applicable', 'skipped_cap', 'cancelled']);
+// A trial that could not start says which app in its error (runner.js
+// baseMissingReason): the connector is told this instead, the same for each.
+const BASE_MISSING_REASON = "Could not start: the commit the task is pinned to is not in its app's repository on Homeroom's git host";
 const MAX_REASON_CHARS = 200;
 const MAX_REASONS_PER_CELL = 10;
 const SAFE_TAG_RE = /^[A-Za-z0-9_.-]{1,40}$/;
@@ -378,7 +410,7 @@ function statusAndReasons(trials) {
   for (const t of trials) {
     statuses[t.status] = (statuses[t.status] || 0) + 1;
     if (!FAILURE_STATUSES.includes(t.status)) continue;
-    const reason = reasonText(t.error);
+    const reason = t.status === 'base_missing' ? BASE_MISSING_REASON : reasonText(t.error);
     const key = `${t.status}\u0000${reason}`;
     if (!reasons.has(key)) reasons.set(key, { status: t.status, reason, count: 0 });
     reasons.get(key).count += 1;
@@ -401,6 +433,20 @@ function safeGroups(groups) {
     out.get(id).fail += g.fail;
   }
   return [...out.values()].map((g) => ({ ...g, n: g.pass + g.fail, accuracy: g.pass + g.fail ? g.pass / (g.pass + g.fail) : null }));
+}
+
+/**
+ * What the connector says of a run's tasks that could not start: counts
+ * only (no app is named), and the sentence that says what the comparison
+ * rests on; a null note when every task started. Pure over couldNotStart's.
+ */
+function couldNotStartNote(c) {
+  if (!c || !c.tasks) return null;
+  const tasks = c.tasks === 1 ? '1 task' : `${c.tasks} tasks`;
+  const apps = c.apps === 1 ? '1 app' : `${c.apps} apps`;
+  return `${tasks} on ${apps} could not start (${c.trials === 1 ? '1 trial' : `${c.trials} trials`}): `
+    + "the commit each is pinned to is not in its app's repository on Homeroom's git host. "
+    + `They are no attempts: accuracy, pass^k, the paired differences and cost per attempt rest on the ${c.startedTasks} tasks that started.`;
 }
 
 /**
@@ -437,6 +483,7 @@ async function runAggregates(pool, runId, { slice = 'verdict', agreement = null 
       costPerSuccess: r.costPerSuccess,
       timeoutRate: r.timeoutRate,
       infraRate: r.infraRate,
+      couldNotStart: { trials: r.baseMissing, tasks: r.baseMissingTasks },
       p50Ms: r.p50Ms,
       p95Ms: r.p95Ms,
       paretoFrontier: frontier.has(`${r.stage}|${r.model}`),
@@ -445,6 +492,10 @@ async function runAggregates(pool, runId, { slice = 'verdict', agreement = null 
   });
   const run = report.run;
   const overall = statusAndReasons(trials);
+  const notStarted = {
+    trials: report.couldNotStart.trials, tasks: report.couldNotStart.tasks,
+    apps: report.couldNotStart.apps.length, startedTasks: report.couldNotStart.startedTasks,
+  };
   return {
     run: {
       id: run.id, suiteId: run.suiteId, suiteName: run.suiteName, suiteVersion: run.suiteVersion, suiteFrozen: run.suiteFrozen,
@@ -453,6 +504,7 @@ async function runAggregates(pool, runId, { slice = 'verdict', agreement = null 
     },
     trials: trials.length,
     statuses: overall.statuses,
+    couldNotStart: { ...notStarted, note: couldNotStartNote(notStarted) },
     pendingJudge: cells.reduce((s, c) => s + c.pendingJudge, 0),
     cells,
     paired: report.paired.map((p) => ({
@@ -503,11 +555,15 @@ module.exports = {
   SLICE_KEYS,
   CONNECTOR_SLICE_KEYS,
   FAILURE_STATUSES,
+  STARTED_STATUSES,
+  BASE_MISSING_REASON,
   CSV_COLUMNS,
   runTrials,
   armKey,
   armsOf,
   summarize,
+  couldNotStart,
+  couldNotStartNote,
   answerSource,
   sliceGroups,
   tasteAggregates,

@@ -220,10 +220,10 @@ test('running the benchmark through the connector routes, against the full Postg
     for (const needle of [...tokens, '7771', '7772', '7773', 'todo-blind', 'bench/r1-t3', '4f2c9e1d', 'Right.']) {
       assert.ok(!text.includes(needle), `${needle} is not in the results`);
     }
-    assert.deepEqual(Object.keys(r.body).sort(), ['agreement', 'cells', 'paired', 'pendingJudge', 'run', 'slice', 'statuses', 'trials']);
+    assert.deepEqual(Object.keys(r.body).sort(), ['agreement', 'cells', 'couldNotStart', 'paired', 'pendingJudge', 'run', 'slice', 'statuses', 'trials']);
     for (const c of r.body.cells) {
       assert.deepEqual(Object.keys(c).sort(), [
-        'accuracy', 'baseline', 'costPerAttempt', 'costPerSuccess', 'costUsd', 'fail', 'failureReasons', 'graded', 'infraRate',
+        'accuracy', 'baseline', 'costPerAttempt', 'costPerSuccess', 'costUsd', 'couldNotStart', 'fail', 'failureReasons', 'graded', 'infraRate',
         'model', 'moreReasons', 'p50Ms', 'p95Ms', 'paretoFrontier', 'pass', 'passK', 'pendingJudge', 'stage', 'statuses',
         'timeoutRate', 'trials', 'unlabelled',
       ]);

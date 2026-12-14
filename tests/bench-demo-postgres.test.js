@@ -56,8 +56,8 @@ test('the benchmark\'s staging fixtures against the full PostgreSQL schema', { t
     `SELECT (SELECT COUNT(*)::int FROM bench_suites) AS suites, (SELECT COUNT(*)::int FROM bench_tasks) AS tasks,
             (SELECT COUNT(*)::int FROM bench_trials) AS trials, (SELECT COUNT(*)::int FROM bench_grades) AS grades`,
   );
-  assert.deepEqual({ suites: counts.suites, tasks: counts.tasks }, { suites: 1, tasks: 9 });
-  assert.equal(counts.trials, 6 * 4 * 3 + 2 * 4 + 1 * 4 * 3);
+  assert.deepEqual({ suites: counts.suites, tasks: counts.tasks }, { suites: 1, tasks: 10 });
+  assert.equal(counts.trials, 6 * 4 * 3 + 2 * 4 + 1 * 4 * 3 + 1 * 4);
   assert.ok(counts.grades > 10);
 
   const r = await report.runReport(pool, demo.RUN_ID);
@@ -66,6 +66,9 @@ test('the benchmark\'s staging fixtures against the full PostgreSQL schema', { t
   const kimiTriage = r.rows.find((x) => x.stage === 'triage' && x.model === 'moonshotai/kimi-k2.7-code');
   assert.equal(kimiTriage.notApplicable, 18, 'Kimi is not applicable to triage, not failed');
   assert.equal(kimiTriage.accuracy, null);
+  // One build task could not start, on every model: counted apart, and the run says what its comparison rests on.
+  assert.ok(r.rows.filter((x) => x.stage === 'build').every((x) => x.baseMissing === 1 && x.baseMissingTasks === 1));
+  assert.deepEqual([r.couldNotStart.trials, r.couldNotStart.tasks, r.couldNotStart.apps], [4, 1, ['notes']]);
   const glm = r.rows.find((x) => x.stage === 'triage' && x.model === 'z-ai/glm-5.3-flash');
   assert.ok(glm.baseline && glm.graded > 0 && glm.passK.k === 3);
   assert.ok(r.paired.some((p) => p.stage === 'triage' && p.n > 0 && p.low != null));
