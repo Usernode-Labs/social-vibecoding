@@ -5831,6 +5831,10 @@
     "text": "Nothing finished yet.",
     "description": "The Homeroom bot tab's History card, below Live this week: the person's own work once it has finished (changes they built or Homeroom bot built from their request, requests they filed, votes they cast, their private threads with the bot). Shown in the card when none of the person's work has finished (or none of the kind and projects picked)."
   },
+  "ai.history.emptyVotes": {
+    "text": "You haven't voted on anything yet.",
+    "description": "The History/Done card of the Homeroom bot tab when the Votes kind is picked and nothing is listed: none of the person's votes on finished changes and decisions. Shown in place of \"Nothing finished yet.\""
+  },
   "ai.history.loading": {
     "text": "Loading your history",
     "description": "The Homeroom bot tab's History card, below Live this week: the person's own work once it has finished (changes they built or Homeroom bot built from their request, requests they filed, votes they cast, their private threads with the bot). Accessible name, read by a screen reader, of the placeholder bars shown while the card's rows load."

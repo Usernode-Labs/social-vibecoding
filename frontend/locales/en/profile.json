@@ -391,6 +391,10 @@
     "text": "The changes and decisions you voted on",
     "description": "Small line under \"Your votes\" on the viewer's profile when there is no latest vote to show. \"Changes\" is a noun."
   },
+  "work.votes.empty": {
+    "text": "You haven't voted on anything yet.",
+    "description": "In the Votes tab of the viewer's own profile, inside the card, when they have no finished votes to list."
+  },
   "work.votes.latest": {
     "text": "Latest: {{title}}",
     "description": "Small line under \"Your votes\" on the viewer's profile. {{title}} is the title of the change or decision they voted on most recently."

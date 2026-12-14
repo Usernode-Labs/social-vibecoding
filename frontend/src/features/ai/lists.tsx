@@ -1354,6 +1354,7 @@ export function AiBands({
             onMore={showDoneMore}
             liveBehind={liveBehind}
             since={newSince}
+            kind={historyKind}
           />
         </Band>
       ) : null}
@@ -1411,11 +1412,13 @@ export function useDonePaging({ history, doneLines, searching, doneOpen = 0 }: {
  * a read that failed, the empty line, the one Reload for rows this tab is
  * older than, and Show more into History.
  */
-export function DoneBody({ lines, ready, empty, history, loading, can, onMore, liveBehind, since }: {
+export function DoneBody({ lines, ready, empty, history, loading, can, onMore, liveBehind, since, kind = null }: {
   lines: Line[];
   ready: boolean;
   /** Done has no rows at all. */
   empty: boolean;
+  /** #7784: the kind Done is narrowed to, for its empty line's words. */
+  kind?: HistoryKind | null;
   history: HistoryState | null;
   loading: boolean;
   can: boolean;
@@ -1447,7 +1450,7 @@ export function DoneBody({ lines, ready, empty, history, loading, can, onMore, l
         </div>
       ) : null}
       {ready && empty && (!history || (history.ready && !history.failed && !history.next)) ? (
-        <p className="m-0 px-3 py-3 text-[13px] text-zinc-500 dark:text-zinc-400" data-ai-history-empty="">{t('messages:ai.history.empty')}</p>
+        <p className="m-0 px-3 py-3 text-[13px] text-zinc-500 dark:text-zinc-400" data-ai-history-empty="">{kind === 'vote' ? t('messages:ai.history.emptyVotes') : t('messages:ai.history.empty')}</p>
       ) : null}
       {/* #6233: one Reload under Done's rows, for every row this tab
           is older than. */}
@@ -1632,9 +1635,13 @@ export function AiCards(props: AiBandsProps): ReactNode {
   const week = assignee ? doneItems.filter((item) => item.line.end?.kind === 'tick' && item.at >= weekStart).length : weekCount;
   const before = doneItems.filter((item) => item.at < weekStart).length;
   const doneWordsNow = doneWords({ week: narrowed && !week ? null : week, before: narrowed && !week ? doneShown.length : before, more: !!history?.next });
+  // #7784: an empty Done narrowed to Votes says so, rather than the History
+  // card's general empty line. A search keeps its own words.
   const doneLine = searching
     ? (doneShown.length ? tp('project:boardList.card.done.live', { count: doneShown.length }) : tp('project:boardList.card.filtered'))
-    : tp(doneWordsNow.id, doneWordsNow.values);
+    : doneWordsNow.id === 'messages:ai.history.empty' && historyKind === 'vote'
+      ? t('messages:ai.history.emptyVotes')
+      : tp(doneWordsNow.id, doneWordsNow.values);
   // Something to open beyond its rows: History still being read, more of it, or a read that failed (its Try again).
   const doneMoreThere = !!history && (!history.ready || !!history.next || history.failed);
   // 1 Dec 2026 (one task list, Proposal 2): DONE IS THE WORKSHOP'S DONE
@@ -1761,6 +1768,7 @@ export function AiCards(props: AiBandsProps): ReactNode {
                 onMore={paging.showDoneMore}
                 liveBehind={liveBehind}
                 since={newSince}
+                kind={historyKind}
               />
             )}
           </>

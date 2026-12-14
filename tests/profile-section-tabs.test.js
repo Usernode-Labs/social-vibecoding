@@ -117,3 +117,11 @@ test('the history tab says when it is empty or could not be read, and pages earl
   assert.match(historyList({ ...base, failed: true }, []), /messages:ai\.history\.failed[\s\S]*core:common\.tryAgain/);
   assert.match(historyList({ ...base, next: '/api/ai/history?before=x' }, []), /messages:ai\.history\.earlier/);
 });
+
+test('an empty Votes tab says the person has not voted yet; other kinds keep the general line (#7784)', () => {
+  const base = { ready: true, loading: false, failed: false, rows: [], next: null, more: () => {}, retry: () => {} };
+  const vote = historyList({ ...base, kind: 'vote' }, []);
+  assert.match(vote, /<li class="profile-history-state">profile:work\.votes\.empty<\/li>/, 'the vote sentence sits in the paper card');
+  assert.doesNotMatch(vote, /messages:ai\.history\.empty/);
+  assert.match(historyList({ ...base, kind: 'change' }, []), /<li class="profile-history-state">messages:ai\.history\.empty<\/li>/);
+});
