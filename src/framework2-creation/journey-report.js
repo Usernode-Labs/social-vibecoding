@@ -90,6 +90,10 @@ function project({ app, runs, stages, sessions, turns, moments, facts, checks })
         outcome: c.outcome, recovery: c.recovery, startedAt: c.start,
         elapsedMs: ms(c.end, c.start), workerMs: c.workerMs,
       });
+    } else if (['draft_published', 'draft_servable', 'draft_missed'].includes(m.kind)
+        && sha(m.sha) && Number.isSafeInteger(m.release) && m.release > 0 && UUID.test(m.checkId)) {
+      add(m.kind, fact.created_at, run, session, { revision: sha(m.sha), release: m.release, checkId: m.checkId,
+        ...(m.kind === 'draft_published' ? { verificationStartedAt: iso(m.measuredAt) } : {}) });
     } else if (PREVIEW.has(m.kind) && sha(m.sha) && (Number.isSafeInteger(m.release) || (m.release === null && m.kind === 'preview_unavailable'))) {
       add(m.kind, fact.created_at, run, session, { revision: sha(m.sha), release: m.release,
         ...(m.kind === 'preview_opened' && ['hub', 'workshop'].includes(m.surface) ? { surface: m.surface } : {}),
@@ -135,16 +139,48 @@ function project({ app, runs, stages, sessions, turns, moments, facts, checks })
       firstEditToolMs: offset('first_file_change_ms'), firstBrowserCallMs: offset('first_browser_call_ms') });
   }
   const events = [...rows.values()].sort((a, b) => a.at.localeCompare(b.at) || JSON.stringify(a).localeCompare(JSON.stringify(b)));
-  // Report discovery even if nobody opened the link. Both times use the
-  // server clock and include delivery of the visibility observation.
+  // Browser discovery remains an independent observation. A late probe
+  // or a reversed clock never becomes a zero-duration measurement.
+  const same = (a, b) => a.runId === b.runId && a.sessionId === b.sessionId
+    && a.revision === b.revision && a.release === b.release;
   for (const e of events) {
     if (e.kind !== 'hub_visible') continue;
-    const ready = events.find(r => r.kind === 'preview_ready' && r.runId === e.runId
-      && r.sessionId === e.sessionId && r.revision === e.revision && r.release === e.release);
+    const ready = events.find(r => r.kind === 'draft_servable' && same(r, e));
     e.readyToVisibleMs = ms(e.at, ready?.at);
+    e.visibleBeforeVerification = !!ready && e.at < ready.at;
   }
+  // Checks settlement closes the Hub window. It says nothing about when
+  // the underlying preview database was retired.
+  const draftWindows = events.filter(e => e.kind === 'draft_published').map(p => {
+    const check = kind => events.find(e => e.kind === kind && e.checkId === p.checkId
+      && e.runId === p.runId && e.sessionId === p.sessionId && e.revision === p.revision
+      && (kind.startsWith('checks_') || e.release === p.release));
+    const start = check('checks_requested')?.at ?? p.at;
+    const end = check('checks_settled');
+    const ready = check('draft_servable');
+    const observed = kind => events.find(e => e.kind === kind && same(e, p)
+      && e.at >= start && (!end || e.at <= end.at));
+    const visible = observed('hub_visible');
+    return {
+      runId: p.runId, sessionId: p.sessionId, revision: p.revision, release: p.release, checkId: p.checkId,
+      publishedAt: p.at, servableAt: ready?.at ?? null, readyObservedAt: observed('preview_ready')?.at ?? null,
+      checksSettledAt: end?.at ?? null, hubVisibleAt: visible?.at ?? null,
+      missedAt: check('draft_missed')?.at ?? null,
+      verificationStartedAt: p.verificationStartedAt,
+      unverifiedAfterPublicationMs: ms(p.verificationStartedAt, p.at),
+      verificationMs: ms(ready?.at, p.verificationStartedAt),
+      confirmationToServableMs: ready?.fromConfirmationMs ?? null,
+      publicationToVerificationMs: ms(ready?.at, p.at),
+      readyToVisibleMs: ms(visible?.at, ready?.at),
+      expiredBeforeVerification: end ? !ready || ready.at > end.at : null,
+      expiredBeforeVisibility: end ? !visible || visible.at > end.at : null,
+      clockInversion: !!(ready && (ready.at < p.at || (confirmedAt && ready.at < confirmedAt)
+        || visible?.at < ready.at || ready.at < p.verificationStartedAt)
+        || (p.verificationStartedAt && p.verificationStartedAt < p.at) || end?.at < p.at),
+    };
+  });
   return { id: receipt.metadata.journeyId, appId: Number(app.id), issueNumber: app.issue_number ?? null,
-    confirmedAt, creatorWaitMs, events, clocks, viteBuilds: vite.summarize(events), previewVisits: visits(events) };
+    confirmedAt, creatorWaitMs, events, clocks, draftWindows, viteBuilds: vite.summarize(events), previewVisits: visits(events) };
 }
 
 // Server times never subtract a browser clock. Only compare two browser
