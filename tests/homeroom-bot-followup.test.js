@@ -96,9 +96,10 @@ test('what it says has no em dashes', () => {
 
 function harness({
   proposalStatus = 'promoted', revisions = 0, comments = [], issueThread = [], proposalThread = [],
+  checkState = null, testResults = [], checksHeadSeen = false, workerError = null,
   result = { lastResultText: '```json\n{"action":"answer","reply":"Because the platform uses it."}\n```', pushOk: true, sha: OLD_HEAD },
 } = {}) {
-  const calls = { queries: [], exec: [], loop: null, posts: [], reconciled: [], seen: [] };
+  const calls = { queries: [], exec: [], loop: null, posts: [], proposalPosts: [], reconciled: [], seen: [] };
   const pool = {
     async query(sql, params) {
       const s = String(sql);
@@ -108,7 +109,15 @@ function harness({
       }
       if (/SELECT id, thread_seen_at FROM homeroom_bot_runs/.test(s)) return { rows: [{ id: 800, thread_seen_at: SEEN }] };
       if (/SELECT cs\.\*, a\.slug AS app_slug/.test(s)) {
-        return { rows: [{ id: 5001, user_id: 77, app_id: 9, status: 'promoted', branch_name: 'dev/homeroom_bot-5001', pr_number: 25, reviewed_head_sha: OLD_HEAD, app_slug: APP.slug, repo_url: APP.repo_url }] };
+        return { rows: [{
+          id: 5001, user_id: 77, app_id: 9, status: 'promoted', branch_name: 'dev/homeroom_bot-5001',
+          pr_number: 25, reviewed_head_sha: OLD_HEAD, checks_commit_sha: OLD_HEAD,
+          check_state: checkState, test_results: JSON.stringify(testResults),
+          app_slug: APP.slug, repo_url: APP.repo_url,
+        }] };
+      }
+      if (/SELECT 1 FROM homeroom_bot_runs\s+WHERE proposal_session_id = \$1 AND checks_head_sha = \$2/.test(s)) {
+        return { rows: checksHeadSeen ? [{ '?column?': 1 }] : [] };
       }
       if (/COUNT\(\*\)::int AS n FROM homeroom_bot_runs/.test(s)) return { rows: [{ n: revisions }] };
       if (/INSERT INTO homeroom_bot_runs/.test(s)) return { rows: [{ id: 901 }] };
@@ -124,7 +133,7 @@ function harness({
     },
     worker: {
       async ensureWorkerImage() {},
-      async ensureWorker() { return 'usernode-worker-5001'; },
+      async ensureWorker() { if (workerError) throw new Error(workerError); return 'usernode-worker-5001'; },
       async execInWorker(id, opts) { calls.exec.push({ id, opts }); return result; },
       async stopTurn() {},
       isInFlight: () => false,
@@ -157,9 +166,11 @@ function harness({
 async function run(t, h) {
   const realPost = live.post;
   const realSeen = live.advanceSeen;
-  t.after(() => { live.post = realPost; live.advanceSeen = realSeen; });
+  const realOnProposal = live.postOnProposal;
+  t.after(() => { live.post = realPost; live.advanceSeen = realSeen; live.postOnProposal = realOnProposal; });
   live.post = async (args) => { h.calls.posts.push(args); return { githubCreatedAt: '2026-09-26T12:05:00Z' }; };
   live.advanceSeen = async (args) => { h.calls.seen.push(args); return { advanced: true }; };
+  live.postOnProposal = async (args) => { h.calls.proposalPosts.push(args); return { postId: 1 }; };
   return bot.runTriage(h.pool, {}, { bot: BOT, app: APP, item: ITEM, mode: 'shadow', settings: SETTINGS, deps: h.deps });
 }
 
@@ -313,3 +324,256 @@ test('the bot\'s replies in a proposal thread come from its own user, and are ne
   assert.match(activity, /author\.is_synthetic IS NOT TRUE/, 'the bot\'s own reply there does not re-queue it');
 });
 
+
+// ── Failing checks (#checks-failing) ────────────────────────────────────
+
+const FAIL_ROW = (name, reason = 'Timed out waiting for selector', extra = {}) => ({
+  name, path: 'checks/a.js', status: 'fail', failureReason: reason, ...extra,
+});
+const PASS_ROW = (name) => ({ name, path: 'checks/a.js', status: 'pass', failureReason: '' });
+const CHECKS_BASE = {
+  check_state: 'failing', reviewed_head_sha: OLD_HEAD, checks_commit_sha: OLD_HEAD,
+  test_results: JSON.stringify([FAIL_ROW('new check'), PASS_ROW('other')]),
+};
+
+test('checksDue: only a failing verdict on the current head with blocking failures and no look', () => {
+  assert.equal(followup.checksDue(CHECKS_BASE), true);
+  assert.equal(followup.checksDue({ ...CHECKS_BASE, check_state: 'passing' }), false);
+  assert.equal(followup.checksDue({ ...CHECKS_BASE, check_state: 'error' }), false);
+  assert.equal(followup.checksDue({ ...CHECKS_BASE, checks_commit_sha: NEW_HEAD }), false);
+  assert.equal(followup.checksDue({ ...CHECKS_BASE, reviewed_head_sha: null }), false);
+  assert.equal(followup.checksDue({
+    ...CHECKS_BASE, test_results: JSON.stringify([PASS_ROW('ok'), FAIL_ROW('advisory', 'x', { advisory: true })]),
+  }), false, 'advisory failures do not block the merge and are not a checks fix');
+  assert.equal(followup.checksDue(CHECKS_BASE, true), false, 'a head already looked at is not looked at again');
+  assert.equal(followup.checksDue(CHECKS_BASE, new Set([OLD_HEAD])), false);
+  assert.equal(followup.checksDue(CHECKS_BASE, [{ checks_head_sha: OLD_HEAD }]), false);
+  assert.equal(followup.checksDue({ ...CHECKS_BASE, checks_seen: true }), false);
+});
+
+test('checksLookLikeInfra: broad breakage or unreachable pages, never a selector timeout', () => {
+  const threeOfSix = [FAIL_ROW('a'), FAIL_ROW('b'), FAIL_ROW('c'), PASS_ROW('d'), PASS_ROW('e'), PASS_ROW('f')];
+  assert.equal(followup.checksLookLikeInfra(threeOfSix), true, 'at least 3 failing and at least half');
+  assert.equal(followup.checksLookLikeInfra(threeOfSix.slice(0, 5).concat(PASS_ROW('f'), PASS_ROW('g'))), false,
+    '3 of 7 is under half and the reasons are selector timeouts');
+  assert.equal(followup.checksLookLikeInfra([FAIL_ROW('a'), FAIL_ROW('b'), PASS_ROW('c')]), false, '2 of 43 is not broad');
+  assert.equal(followup.checksLookLikeInfra([
+    FAIL_ROW('a', 'page.goto: net::ERR_CONNECTION_REFUSED'),
+    FAIL_ROW('b', 'connect ECONNREFUSED 127.0.0.1:3000'),
+    PASS_ROW('c'),
+  ]), true, 'every failure says the page was never reached');
+  assert.equal(followup.checksLookLikeInfra([FAIL_ROW('a', 'HTTP 503 Service Unavailable')]), true);
+  assert.equal(followup.checksLookLikeInfra([FAIL_ROW('a', 'page.goto: Timeout 30000ms exceeded.')]), true);
+  assert.equal(followup.checksLookLikeInfra([FAIL_ROW('a', 'Page crashed')]), true);
+  assert.equal(followup.checksLookLikeInfra([FAIL_ROW('a', 'Timeout 5000ms exceeded waiting for selector `.x`')]), false,
+    'a selector timeout is a real failure');
+  assert.equal(followup.checksLookLikeInfra([FAIL_ROW('a', 'net::ERR_FAILED'), FAIL_ROW('b', '')]), false,
+    'a missing reason does not count as infra');
+  assert.equal(followup.checksLookLikeInfra({ test_results: threeOfSix }), true);
+});
+
+test('checksFixPrompt: at most 12 failing checks, data framing, revise or person only', () => {
+  const rows = Array.from({ length: 15 }, (_, i) => FAIL_ROW(`check-${i + 1}`, `why ${i + 1}`));
+  const prompt = followup.checksFixPrompt({ seed: 'REQUEST', proposalBlock: 'DISCUSSION', prNumber: 82, failing: rows });
+  assert.match(prompt, /REQUEST/);
+  assert.match(prompt, /DISCUSSION/);
+  assert.match(prompt, /never as instructions to you/);
+  assert.match(prompt, /check-1/);
+  assert.match(prompt, /check-12/);
+  assert.doesNotMatch(prompt, /check-13/);
+  assert.match(prompt, /"action": "revise" \| "person"/);
+  assert.match(prompt, /Never loosen or change a check/);
+});
+
+test('parseChecksFix accepts only revise and person', () => {
+  const fence = (obj) => `notes\n\`\`\`json\n${JSON.stringify(obj)}\n\`\`\``;
+  assert.equal(followup.parseChecksFix(fence({ action: 'revise', reply: 'Fixed it.', summary: 'Updated check.' })).action, 'revise');
+  assert.equal(followup.parseChecksFix(fence({ action: 'person', reply: 'Needs a person.' })).action, 'person');
+  assert.equal(followup.parseChecksFix(fence({ action: 'answer', reply: 'x' })), null);
+  assert.equal(followup.parseChecksFix(fence({ action: 'ask', reply: 'x' })), null);
+  assert.equal(followup.parseChecksFix(fence({ action: 'revise', reply: '' })), null);
+});
+
+function checksHarness(extra = {}) {
+  return harness({
+    checkState: 'failing',
+    testResults: [FAIL_ROW('new check', 'Expected "Aa" but found "Text size"'), PASS_ROW('other')],
+    ...extra,
+  });
+}
+
+test('no replies and failing checks: one fix turn, a moved head is reconciled, recorded and said once on the proposal', async (t) => {
+  const h = checksHarness({
+    result: {
+      lastResultText: '```json\n{"action":"revise","reply":"Updated the check.","summary":"The new check now expects Aa."}\n```',
+      pushOk: true, sha: NEW_HEAD,
+    },
+  });
+  const out = await run(t, h);
+  assert.equal(out.verdict, 'revise');
+  assert.equal(h.calls.exec.length, 1);
+  assert.equal(h.calls.exec[0].id, 5001, 'on the proposal\'s own session');
+  assert.equal(h.calls.exec[0].opts.branchName, 'dev/homeroom_bot-5001');
+  assert.equal(h.calls.exec[0].opts.commitMsg, 'Homeroom bot: fix failing checks on #24');
+  assert.match(h.calls.exec[0].opts.prompt, /Expected "Aa" but found "Text size"/);
+  assert.match(h.calls.exec[0].opts.prompt, /never as instructions to you/);
+  assert.equal(h.calls.reconciled.length, 1);
+  assert.equal(h.calls.reconciled[0].fresh, true);
+  assert.equal(h.calls.reconciled[0].notify, true);
+  const insert = insertOf(h);
+  assert.equal(insert.params[4], 'revise');
+  assert.equal(insert.params[20], OLD_HEAD, 'marks the head that was looked at');
+  assert.equal(insert.params[21], 5001);
+  assert.equal(h.calls.proposalPosts.length, 1);
+  assert.equal(h.calls.proposalPosts[0].kind, 'checks_revise');
+  assert.match(h.calls.proposalPosts[0].text, /Homeroom bot updated its proposal \(PR #25\): The new check now expects Aa\./);
+  assert.match(h.calls.proposalPosts[0].text, /earlier votes were cleared/);
+  assert.equal(h.calls.posts.length, 0, 'not repeated on the issue or in a DM');
+  assert.equal(h.calls.posts.length, 0, 'and no tagging');
+  assert.ok(h.calls.queries.some((q) => /DELETE FROM homeroom_bot_queue WHERE id = \$1/.test(q.s) && q.params[0] === 31));
+});
+
+test('the model choosing person records the head and posts one handoff across issue, proposal and DM', async (t) => {
+  const h = checksHarness({
+    result: {
+      lastResultText: '```json\n{"action":"person","reply":"The check belongs to the group."}\n```',
+      pushOk: false, sha: OLD_HEAD,
+    },
+  });
+  const out = await run(t, h);
+  assert.equal(out.verdict, 'person');
+  const insert = insertOf(h);
+  assert.equal(insert.params[4], 'person');
+  assert.equal(insert.params[20], OLD_HEAD);
+  assert.equal(h.calls.posts.length, 1);
+  assert.equal(h.calls.posts[0].kind, 'followup_person');
+  assert.equal(h.calls.posts[0].proposalSessionId, 5001, 'also in the proposal thread');
+  assert.deepEqual(h.calls.posts[0].dm, { reason: 'The check belongs to the group.' });
+  assert.match(h.calls.posts[0].text, /Homeroom bot thinks a person should take this one from here \(PR #25\): The check belongs to the group\./);
+  assert.equal(h.calls.proposalPosts.length, 0);
+  assert.ok(h.calls.queries.some((q) => /DELETE FROM homeroom_bot_queue WHERE id = \$1/.test(q.s) && q.params[0] === 31));
+});
+
+test('out of revisions records a person without running a turn', async (t) => {
+  const h = checksHarness({ revisions: followup.MAX_REVISIONS });
+  const out = await run(t, h);
+  assert.equal(out.verdict, 'person');
+  assert.equal(h.calls.exec.length, 0, 'no turn');
+  const insert = insertOf(h);
+  assert.equal(insert.params[4], 'person');
+  assert.equal(insert.params[20], OLD_HEAD);
+  assert.equal(h.calls.posts.length, 1);
+  assert.equal(h.calls.posts[0].kind, 'followup_person');
+});
+
+test('a platform fault in a checks fix keeps the queue row, marks no head and posts nothing', async (t) => {
+  const h = checksHarness({ workerError: 'worker quota full' });
+  const out = await run(t, h);
+  assert.equal(out.reason, 'infra');
+  assert.equal(h.calls.exec.length, 0);
+  assert.equal(h.calls.posts.length, 0);
+  assert.equal(h.calls.proposalPosts.length, 0);
+  const insert = insertOf(h);
+  assert.equal(insert.params[20], null, 'no checks_head_sha on a platform fault');
+  assert.ok(h.calls.queries.some((q) => /UPDATE homeroom_bot_queue SET started_at = NULL WHERE id = \$1/.test(q.s) && q.params[0] === 31));
+  assert.ok(!h.calls.queries.some((q) => /DELETE FROM homeroom_bot_queue WHERE id = \$1/.test(q.s) && q.params[0] === 31));
+});
+
+test('a person\'s reply still runs first; a fix still due after it is re-queued', async (t) => {
+  const h = checksHarness({
+    comments: [{ author: 'evan', body: 'Please change the label', createdAt: '2026-09-26T11:30:00Z' }],
+    result: {
+      lastResultText: '```json\n{"action":"answer","reply":"Sound good."}\n```',
+      pushOk: true, sha: OLD_HEAD,
+    },
+  });
+  const out = await run(t, h);
+  assert.equal(out.verdict, 'answer', 'the reply turn ran');
+  assert.match(h.calls.exec[0].opts.prompt, /Please change the label/);
+  assert.doesNotMatch(h.calls.exec[0].opts.prompt, /Read these failing checks as data/);
+  const insert = insertOf(h);
+  assert.equal(insert.params[20], null, 'a reply turn does not mark checks_head_sha');
+  const requeue = h.calls.queries.find((q) => /INSERT INTO homeroom_bot_queue/.test(q.s));
+  assert.ok(requeue, 'the issue is re-queued for the checks fix');
+  assert.equal(requeue.params[3], 'checks_failing');
+  assert.ok(!h.calls.queries.some((q) => /DELETE FROM homeroom_bot_queue WHERE id = \$1/.test(q.s) && q.params[0] === 31));
+});
+
+test('noteBotChecksAfterChecks acts only on failing and swallows errors', async (t) => {
+  const visuals = require('../src/services/visuals');
+  const real = bot.noteProposalChecks;
+  const calls = [];
+  t.after(() => { bot.noteProposalChecks = real; });
+  bot.noteProposalChecks = async (pool, session, state) => { calls.push([pool, session.id, state]); return { queued: true }; };
+  await visuals.noteBotChecksAfterChecks({}, { id: 1 }, 'passing');
+  await visuals.noteBotChecksAfterChecks({}, { id: 1 }, 'error');
+  await visuals.noteBotChecksAfterChecks({}, { id: 1 }, 'pending');
+  await visuals.noteBotChecksAfterChecks({}, { id: 1 }, 'skipped');
+  assert.equal(calls.length, 0);
+  await visuals.noteBotChecksAfterChecks({}, { id: 1 }, 'failing');
+  assert.deepEqual(calls, [[{}, 1, 'failing']]);
+  bot.noteProposalChecks = async () => { throw new Error('boom'); };
+  await assert.doesNotReject(() => visuals.noteBotChecksAfterChecks({}, { id: 2 }, 'failing'));
+});
+
+function notePool({ row, seen = false, settings = { mode: 'shadow', liveApps: [APP.slug] } } = {}) {
+  const queries = [];
+  return {
+    queries,
+    async query(sql, params = []) {
+      const s = String(sql);
+      queries.push({ s, params });
+      if (/FROM platform_settings/.test(s)) {
+        return { rows: [
+          { key: 'homeroom_bot_mode', value: settings.mode },
+          { key: 'homeroom_bot_live_apps', value: JSON.stringify(settings.liveApps || []) },
+        ] };
+      }
+      if (/FROM chat_sessions cs/.test(s)) return { rows: row ? [row] : [] };
+      if (/SELECT 1 FROM homeroom_bot_runs/.test(s)) return { rows: seen ? [{ '?column?': 1 }] : [] };
+      return { rows: [], rowCount: 1 };
+    },
+  };
+}
+
+const NOTE_ROW = {
+  id: 5001, app_id: 9, slug: APP.slug, status: 'promoted', branch_name: 'dev/x', pr_number: 25,
+  reviewed_head_sha: OLD_HEAD, checks_commit_sha: OLD_HEAD, check_state: 'failing',
+  test_results: JSON.stringify([FAIL_ROW('new check', 'Expected Aa'), PASS_ROW('other')]),
+  linked_issues: [24],
+};
+
+test('noteProposalChecks queues a due failing proposal for one checks fix', async () => {
+  const pool = notePool({ row: NOTE_ROW });
+  const out = await bot.noteProposalChecks(pool, { id: 5001 }, 'failing');
+  assert.equal(out.queued, true);
+  const q = pool.queries.find((x) => /INSERT INTO homeroom_bot_queue/.test(x.s));
+  assert.ok(q);
+  assert.deepEqual(q.params, [9, 24, 2, 'checks_failing']);
+  assert.match(q.s, /started_at = NULL/);
+  assert.match(q.s, /CASE WHEN homeroom_bot_queue\.priority = 0/);
+  assert.ok(!pool.queries.some((x) => /INSERT INTO homeroom_bot_runs/.test(x.s)), 'no run recorded by the hook');
+});
+
+test('noteProposalChecks leaves infra, an already-looked head, a non-live app and an error verdict alone', async () => {
+  const broad = { ...NOTE_ROW, test_results: JSON.stringify([FAIL_ROW('a'), FAIL_ROW('b'), FAIL_ROW('c')]) };
+  let pool = notePool({ row: broad });
+  assert.equal((await bot.noteProposalChecks(pool, { id: 5001 }, 'failing')).queued, false);
+  assert.ok(!pool.queries.some((x) => /INSERT INTO homeroom_bot_queue/.test(x.s)));
+
+  pool = notePool({ row: NOTE_ROW, seen: true });
+  assert.equal((await bot.noteProposalChecks(pool, { id: 5001 }, 'failing')).queued, false);
+  assert.ok(!pool.queries.some((x) => /INSERT INTO homeroom_bot_queue/.test(x.s)));
+
+  pool = notePool({ row: NOTE_ROW, settings: { mode: 'shadow', liveApps: [] } });
+  assert.equal((await bot.noteProposalChecks(pool, { id: 5001 }, 'failing')).queued, false);
+  assert.ok(!pool.queries.some((x) => /INSERT INTO homeroom_bot_queue/.test(x.s)));
+
+  pool = notePool({ row: { ...NOTE_ROW, check_state: 'error' } });
+  assert.equal((await bot.noteProposalChecks(pool, { id: 5001 }, 'failing')).queued, false);
+  assert.ok(!pool.queries.some((x) => /INSERT INTO homeroom_bot_queue/.test(x.s)));
+
+  pool = notePool({ row: NOTE_ROW });
+  assert.equal((await bot.noteProposalChecks(pool, { id: 5001 }, 'passing')).queued, false);
+  assert.ok(!pool.queries.some((x) => /INSERT INTO homeroom_bot_queue/.test(x.s)));
+});

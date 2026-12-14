@@ -9413,6 +9413,11 @@ CREATE TABLE IF NOT EXISTS homeroom_bot_runs (
 -- widen one constraint on this table.
 ALTER TABLE homeroom_bot_runs ADD COLUMN IF NOT EXISTS budget_stop TEXT;
 
+-- The reviewed head whose failing checks a checks-fix run looked at. Written
+-- on the revise, person and failed outcomes of a checks-fix run; left NULL on
+-- ordinary reply turns and platform faults so a later verdict can be looked at.
+ALTER TABLE homeroom_bot_runs ADD COLUMN IF NOT EXISTS checks_head_sha VARCHAR(40);
+
 -- #2737: 'empty' joins the verdicts on a database that predates it, and
 -- #3264 adds a follow-up's 'answer' and 'revise' (its "ask" is a 'question'
 -- and its hand-off a 'person'; a follow-up row is one with a
@@ -9435,6 +9440,8 @@ CREATE INDEX IF NOT EXISTS idx_homeroom_bot_runs_created
 -- ready verdict turned into a proposal points at that proposal's session.
 ALTER TABLE homeroom_bot_runs
   ADD COLUMN IF NOT EXISTS proposal_session_id INTEGER REFERENCES chat_sessions(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_homeroom_bot_runs_checks_head
+  ON homeroom_bot_runs(proposal_session_id, checks_head_sha);
 
 -- Shadow builds: a ready verdict on an app outside the live list, built on a
 -- branch nobody is shown, so what the bot would have proposed can be

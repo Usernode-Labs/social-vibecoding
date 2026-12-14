@@ -302,7 +302,10 @@ function stubLive({ promote = { status: 200, body: { ok: true, prNumber: 77 } },
   live.promoteAsBot = async ({ sessionId }) => { liveCalls.push(['promote', sessionId, workerCalls.map((c) => c[0]).join(',')]); return promote; };
   // #3518: named and described before the route runs, as the live path does.
   live.prepareProposal = async ({ sessionId, spec, buildText }) => { liveCalls.push(['prepare', sessionId, spec, buildText || null]); return {}; };
-  live.post = async ({ kind, text, metadata }) => { liveCalls.push(['post', kind, text, metadata || null]); return {}; };
+  live.post = async ({ kind, text, metadata, dm, proposalSessionId }) => {
+    liveCalls.push(['post', kind, text, metadata || null, dm || null, proposalSessionId ?? null]);
+    return {};
+  };
   live.postSpecOnProposal = async ({ sessionId, version, spec }) => { liveCalls.push(['specOnProposal', sessionId, version, spec]); };
   live.mentionTargets = async () => [];
   live.botUsernameOf = async () => 'usernode-bot';
@@ -378,13 +381,47 @@ test('a live spec turn sends the issue back to be triaged, and a BLOCKED one say
   assert.deepEqual(requeues(pool), []);
 });
 
-test('a live build whose worker did not survive sends the issue back to be triaged', async () => {
+test('a live build whose worker did not survive records the lost build, says so, and requeues', async () => {
   stubLive();
   const session = botSession();
   const pool = makePool({ session, run: null, liveRun: LIVE_RUN });
   await adopt(pool, session, 'exited');
+  const rec = runUpdates(pool).find((c) => /SET build_ok = FALSE, build_error = \$2, build_cost_usd = \$3/.test(c.sql));
+  assert.ok(rec, 'the lost build is recorded on its run');
+  assert.equal(rec.params[0], 950);
+  assert.match(rec.params[1], /^the build was lost in a platform restart: the worker is gone/);
+  assert.equal(rec.params[2], 0.42, 'the recovered cost is kept');
+  const lost = liveCalls.find((c) => c[0] === 'post' && c[1] === 'build_lost');
+  assert.ok(lost, 'the lost-build note is posted on the issue');
+  assert.match(lost[2], /Homeroom bot was building this when the platform restarted and the build was lost\. It has put the request back in line to try again\./);
+  assert.deepEqual(lost[4], { text: lost[2] }, 'and relayed to the requester in a DM');
   assert.deepEqual(requeues(pool).map((c) => c.params), [[5, 12, 'restart']]);
+  assert.ok(sessionUpdates(pool).some((c) => /'archived'/.test(c.sql)), 'the session is archived');
   assert.equal(liveCalls.some((c) => c[0] === 'promote'), false);
+});
+
+test('a live build lost to a restart on a closed issue records the outcome and requeues without posting', async () => {
+  stubLive({ issueState: 'closed' });
+  const session = botSession();
+  const pool = makePool({ session, run: null, liveRun: LIVE_RUN });
+  await adopt(pool, session, 'exited');
+  const rec = runUpdates(pool).find((c) => /SET build_ok = FALSE, build_error = \$2, build_cost_usd = \$3/.test(c.sql));
+  assert.ok(rec);
+  assert.match(rec.params[1], /^the build was lost in a platform restart/);
+  assert.equal(liveCalls.some((c) => c[0] === 'post'), false);
+  assert.deepEqual(requeues(pool).map((c) => c.params), [[5, 12, 'restart']]);
+});
+
+test('a live spec turn lost to a restart records the lost spec, posts nothing, and requeues', async () => {
+  stubLive();
+  const session = botSession({ active_turn: turn({ mode: 'scout' }) });
+  const pool = makePool({ session, run: null, liveRun: LIVE_RUN });
+  await adopt(pool, session, 'exited');
+  const rec = runUpdates(pool).find((c) => /SET build_ok = FALSE, build_error = \$2, build_cost_usd = \$3/.test(c.sql));
+  assert.ok(rec);
+  assert.match(rec.params[1], /^the spec was lost in a platform restart: the worker is gone/);
+  assert.equal(liveCalls.some((c) => c[0] === 'post'), false);
+  assert.deepEqual(requeues(pool).map((c) => c.params), [[5, 12, 'restart']]);
 });
 
 test('an issue a restart sent back is not told "looking" a second time', () => {

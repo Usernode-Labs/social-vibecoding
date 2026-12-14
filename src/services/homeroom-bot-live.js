@@ -141,6 +141,13 @@ function buildFailedText(reason) {
     + 'A person could pick it up from here.';
 }
 
+// A build the platform restart cut short. It is already back in the queue,
+// so the note ends with that promise rather than asking a person to take over.
+function buildLostText() {
+  return 'Homeroom bot was building this when the platform restarted and the build was lost. '
+    + 'It has put the request back in line to try again.';
+}
+
 // #3152: a verdict a live cap held. One line, so the person who filed the
 // issue is not left with silence, and a promise the refresh keeps: a held
 // issue is queued again as soon as the cap that held it has room.
@@ -563,6 +570,47 @@ async function postSpecOnProposal({ pool, ws, app, bot, sessionId, version, spec
   });
 }
 
+// One bot message in the proposal's own discussion, recorded in the posts
+// ledger like a post but sent nowhere else: no GitHub comment, no issue
+// thread, no notification and no DM.
+async function postOnProposal({
+  pool, ws, app, bot, sessionId, session = null, issueNumber = null, kind, runId = null, text,
+  metadata = null, msgType = 'system',
+}) {
+  const sid = Number(sessionId ?? session?.id);
+  const issueNo = issueNumber ?? session?.issue_number
+    ?? (Array.isArray(session?.linked_issues) ? session.linked_issues[0] : null);
+  const { rows } = await pool.query(
+    `INSERT INTO homeroom_bot_posts (app_id, issue_number, run_id, kind)
+     VALUES ($1, $2, $3, $4)
+     RETURNING id`,
+    [app.id, issueNo, runId, kind],
+  );
+  const postId = rows[0]?.id || null;
+  let message = null;
+  try {
+    const io = ws || require('./ws');
+    message = await io.sendBotMessage(pool, app.id, {
+      user: bot, content: text, metadata,
+      thread: { type: 'session', ref: sid }, msgType,
+    });
+  } catch (err) {
+    log.warn('homeroom-bot', 'Proposal thread post failed (continuing)', {
+      app: app.slug, issueNumber: issueNo, kind, sessionId: sid, err: err.message,
+    });
+  }
+  if (postId && message?.id) {
+    await pool.query(
+      'UPDATE homeroom_bot_posts SET thread_message_id = $2 WHERE id = $1',
+      [postId, message.id],
+    ).catch(() => {});
+  }
+  log.info('homeroom-bot', 'Posted on proposal', {
+    app: app.slug, issueNumber: issueNo, kind, sessionId: sid, proposalThread: !!message,
+  });
+  return { postId, thread: !!message, messageId: message?.id ?? null };
+}
+
 // ── Who filed the issue ──────────────────────────────────────────────────
 //
 // An issue filed from Homeroom is authored on GitHub by the platform's bot
@@ -582,7 +630,7 @@ async function postSpecOnProposal({ pool, ws, app, bot, sessionId, version, spec
 // notice, before anything is known) and not a held note (nothing for them
 // to do; the bot comes back on its own).
 const TAGGING_KINDS = new Set([
-  'question', 'person', 'empty', 'proposal', 'build_failed', 'blocked', 'spec',
+  'question', 'person', 'empty', 'proposal', 'build_failed', 'build_lost', 'blocked', 'spec',
   'followup_answer', 'followup_ask', 'followup_revise', 'followup_person', 'followup_failed',
 ]);
 
@@ -1472,6 +1520,7 @@ module.exports = {
   emptyText,
   proposalText,
   buildFailedText,
+  buildLostText,
   heldText,
   heldKind,
   lastPostKind,
@@ -1485,6 +1534,7 @@ module.exports = {
   parseStopMentioning,
   MAX_MENTIONS,
   post,
+  postOnProposal,
   advanceSeen,
   botUsernameOf,
   openBotProposal,
