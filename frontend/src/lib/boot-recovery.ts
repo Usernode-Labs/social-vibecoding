@@ -17,7 +17,8 @@
  * So on a failed boot there is exactly one move that can work: ask the server
  * for the document itself and skip the saved copy. That is what this does,
  * once per visit, a few seconds after the page starts and shortly after it
- * comes back to the foreground.
+ * comes back to the foreground, when a second look a moment later still
+ * finds the shell blank.
  *
  * ── What "came up" means ──────────────────────────────────────────────
  *
@@ -27,6 +28,14 @@
  * pages that were fine (see the boot-floor suite's note on the retired
  * panel); a skeleton, an icon or a frame counts as content, so a slow but
  * healthy load is never mistaken for a blank one.
+ *
+ * And never one instant (14 Dec 2026). A screen being opened can be shown
+ * with nothing in it for a moment: a project's Workshop, opened from a link
+ * while the project loads, is the app view, empty, until its project
+ * answers. A check that landed there replaced a page that was fine, at that
+ * address, and the thread the link was opening was lost. So a blank verdict
+ * is looked at again CONFIRM_DELAY_MS later, and the page is replaced only if
+ * it is still blank: a shell that never came up is.
  *
  * ── Why it cannot loop ────────────────────────────────────────────────
  *
@@ -62,6 +71,8 @@ const CONTENT_SELECTOR =
 
 const START_DELAY_MS = 4000;
 const RETURN_DELAY_MS = 2000;
+/** How long after a blank verdict the second look comes (see the header). */
+const CONFIRM_DELAY_MS = 1500;
 
 export interface ShellVerdict {
   ok: boolean;
@@ -335,7 +346,7 @@ export function installBootRecovery(
     hadFreshShell = removeFreshShellParam(win);
     if (hadFreshShell) recordFreshLoad(win);
 
-    const check = (): void => {
+    const check = (again = false): void => {
       try {
         // A check while the page is not shown cannot judge what it draws.
         if (doc.visibilityState === 'hidden') return;
@@ -347,9 +358,25 @@ export function installBootRecovery(
 
         const verdict = shellCameUp(doc, win);
         if (verdict.ok) return;
+        // Blank at this instant: a screen being opened, or a shell that never
+        // came up. Only the second is still blank a moment later.
+        if (!again) {
+          lookAgain();
+          return;
+        }
         recover(win, verdict.reason || 'unknown');
       } catch (err) {
         warn('check failed', err);
+      }
+    };
+
+    const lookAgain = (): void => {
+      try {
+        const set = win.setTimeout;
+        if (typeof set !== 'function') return;
+        set.call(win, () => check(true), CONFIRM_DELAY_MS);
+      } catch (err) {
+        warn('could not schedule a second look', err);
       }
     };
 
