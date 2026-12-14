@@ -5,6 +5,13 @@ const { tokenize, MAX_SPEC_HTML_CHARS } = require('../services/spec-html');
 
 const paragraph = access.POLICY + ' Non-members cannot read or write entries.';
 
+// Neither a model description nor the free-form part of a plan is a
+// trusted source of permission claims. Use the same terms on every vote.
+function votingDescription(revised = false) {
+  const action = revised ? 'This revision updates the first version of the project.' : 'This proposal adds the first version of the project.';
+  return action + '\n\n' + paragraph;
+}
+
 function invalid(stage, source) {
   return { ok: false, blocked: access.BLOCKED, error: access.BLOCKED,
     conflict: { stage, source, reason: 'contract_shape' } };
@@ -162,4 +169,4 @@ function sharedSpec(stage, draft) {
     ...(advisory ? { advisory: access.diagnostic(advisory) } : {}) };
 }
 
-module.exports = { SHAPE_ERROR, sharedSpec, compose, checkSaved, invalid, paragraph };
+module.exports = { votingDescription, SHAPE_ERROR, sharedSpec, compose, checkSaved, invalid, paragraph };

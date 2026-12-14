@@ -42,13 +42,23 @@ async function resolveStored(pool, appId, issueNumber, firstDesign = false) {
   return { variant: VARIANT, version: version(row), audience: membership?.is_member ? membership.audience : 'invited' };
 }
 
+// A worker from the preceding release can issue this same policy without
+// version fields during a rolling deployment. Never downgrade a tagged card.
+function priorCard(q) {
+  return !!q && !Object.hasOwn(q, 'contractVersion') && !Object.hasOwn(q, 'preset')
+    && typeof q.solo === 'boolean' && q.question === require('./access').statement(q.solo)
+    && Array.isArray(q.answers) && q.answers.length === 2
+    && q.answers[0] === 'Change my request' && q.answers[1] === 'Use shared data';
+}
+
 // Recheck assignment at the tap. A change in membership cannot change the
 // policy. Only a card explicitly covering current and future members is valid.
 async function current(pool, appId, issueNumber, question) {
   const context = await resolveStored(pool, appId, issueNumber);
-  return !!context && (context.version === VERSION
-    ? question?.contractVersion === VERSION && question.preset === 'members'
-    : !question?.contractVersion) && question?.question === require('./access').statement(question?.solo);
+  if (!context || question?.question !== require('./access').statement(question?.solo)) return null;
+  if (context.version !== VERSION) return question.contractVersion ? null : context.version;
+  return (question.contractVersion === VERSION && question.preset === 'members') || priorCard(question)
+    ? VERSION : null;
 }
 
 async function currentRun(pool, runId, question) {
@@ -57,4 +67,4 @@ async function currentRun(pool, runId, question) {
   return !!run && current(pool, run.app_id, run.issue_number, question);
 }
 
-module.exports = { VERSION, version, VARIANT, assignment, resolve, resolveStored, current, currentRun };
+module.exports = { VERSION, version, VARIANT, assignment, resolve, resolveStored, priorCard, current, currentRun };

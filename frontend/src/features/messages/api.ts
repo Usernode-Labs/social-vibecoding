@@ -284,7 +284,8 @@ export function normalizeBotMeta(input: unknown): { homeroomBot: HomeroomBotMeta
   const actionId = strictId(pick(bot, 'actionId'));
   const plan = normalizePlan(pick(bot, 'plan'));
   const questions = normalizePlanQuestions(pick(bot, 'questions'));
-  const choices = array(pick(bot, 'choices')).filter((c): c is string => typeof c === 'string').slice(0, 2);
+  const choices = array(pick(bot, 'choices')).filter((c): c is string => typeof c === 'string')
+    .slice(0, plan?.questions[0]?.contractVersion === 2 ? 3 : 2);
   const readyRow = pick(bot, 'ready');
   // What does not work yet, when its before & after shots showed a change failing.
   const broken = readyRow && typeof readyRow === 'object'

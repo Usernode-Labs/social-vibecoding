@@ -361,3 +361,25 @@ test('the tap is decided before the model, and the model still has everything el
   assert.match(answer, /const finished = await finishOnTryAgain\(pool, config, \{ bot, user, target, message, deps \}\);\n\s+if \(finished\) return finished;/,
     'and on to the model when it was not finished');
 });
+
+test('Try again requires a durable sharing disclosure before proposing a recovered members build', async () => {
+  for (const fail of [true, false]) {
+    const pool = fakePool({ ...RUN, framework: 2, tables_starter: 'react-vite', creation_contract_version: 2 });
+    const query = pool.query;
+    const router = fakeRouter(pool);
+    let writes = 0;
+    pool.query = async (sql, params) => {
+      if (params?.[1] === 'Homeroom bot finished building') {
+        assert.equal(router.calls.length, 0);
+        writes++;
+        if (fail) throw new Error('metadata unavailable');
+        assert.ok(JSON.parse(params[2]).proposalDescription.includes(require('../src/framework2-creation/spec-contract').paragraph));
+      }
+      return query(sql, params);
+    };
+    const out = await finish(pool, { router });
+    assert.equal(writes, 1);
+    assert.equal(out.ok, !fail);
+    assert.equal(router.calls.length, fail ? 0 : 1);
+  }
+});

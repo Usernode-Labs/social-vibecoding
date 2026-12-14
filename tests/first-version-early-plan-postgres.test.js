@@ -449,6 +449,51 @@ test('a first version planned at Make it: answered on the made screen, built wit
     });
   }
 
+  await t.test('an earlier worker can issue the same shared decision for a versioned project', async () => {
+    const app = await project('rolling-members', 10);
+    await pool.query("UPDATE apps SET framework = 2, tables_starter = 'react-vite' WHERE id = $1", [app.id]);
+    Object.assign(app, { framework: 2, tables_starter: 'react-vite' });
+    const creation = require('../src/framework2-creation/eligibility');
+    const planning = require('../src/framework2-creation/planning');
+    const plan = planning.prepare({ version: 1 }, { bullets: ['Track runs'], buildNote: 'Track runs.',
+      questions: [{ question: 'How should entries be displayed?', answers: ['List', 'Grid'] }] });
+    await firstVersion(app, { plan });
+    await pool.query('UPDATE homeroom_bot_first_versions SET creation_contract_version = 2, creation_variant = $2 WHERE app_id = $1',
+      [app.id, creation.VARIANT]);
+    const context = await creation.resolve(pool, app, 1);
+    const card = plan.questions[0];
+    const old = { ...plan, accessDecision: card.accessId, chosen: [
+      { question: card.question, answer: 'Use shared data', suggested: false },
+      { question: plan.questions[1].question, answer: 'Grid', suggested: false },
+    ] };
+    assert.ok(planning.approved(old, context));
+    const tagged = { ...old, questions: [{ ...card, contractVersion: 2, preset: 'members' }, plan.questions[1]] };
+    assert.ok(planning.approved(tagged, context));
+    assert.equal(planning.approved({ ...tagged, access: null }, context), false);
+    assert.equal(planning.approved({ ...tagged, chosen: [old.chosen[0]] }, context), false);
+    assert.equal(planning.approved({ ...tagged, accessDecision: 'members:' + crypto.randomUUID() }, context), false);
+    assert.equal(planning.approved({ ...old, chosen: [] }, context), false);
+    assert.equal(planning.approved({ ...old, access: { preset: 'private' } }, context), false);
+    for (const change of [{ preset: 'owner' }, { contractVersion: 1 }, { question: 'Share?' },
+      { answers: ['Use private rows', 'Use shared data'] }]) {
+      const changed = require('../src/services/first-version-plan').planOf({
+        early_plan: { ...plan, questions: [{ ...card, ...change }] },
+      }).questions[0];
+      assert.ok(!await creation.current(pool, app.id, 1, changed));
+      assert.equal(planning.approved({ ...old, questions: [changed] }, context), false);
+    }
+    const result = await triage(app);
+    assert.equal(result.acted, 'awaiting_go');
+    assert.equal((await submit(app.slug, ['Use shared data'])).status, 409);
+    assert.equal((await submit(app.slug, ['members:' + crypto.randomUUID()])).status, 409);
+    assert.equal((await submit(app.slug, [card.accessId, 'Grid'])).status, 200);
+    const run = await runOf(result.runId);
+    assert.equal(run.plan.accessDecision, card.accessId);
+    assert.deepEqual(run.plan.access, { version: 2, preset: 'members' });
+    assert.ok(planning.approved(run.plan, context));
+    assert.match(run.build_note, /Grid/);
+  });
+
   await t.test('a real community join grants access to existing rows under the generated members policies', async () => {
     const app = await project('join-contract', 9);
     await pool.query("UPDATE apps SET view_visibility = 'public', framework = 2, tables_starter = 'react-vite' WHERE id = $1", [app.id]);
