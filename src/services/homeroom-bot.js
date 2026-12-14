@@ -6834,7 +6834,8 @@ async function runFollowUp(pool, config, {
   let planRead = null;
   if (moved && parsed?.planChanged) {
     planRead = live.readSpec(followup.planOutOf(result.lastResultText));
-    if (revisionContext && access.conflicts(planRead.specMd, planRead.specHtml)) planRead = { ok: false, error: access.BLOCKED };
+    const conflict = revisionContext && access.specConflict('revision', planRead.specMd, planRead.specHtml);
+    if (conflict) planRead = { ok: false, error: access.BLOCKED };
     if (planRead.ok) {
       planVersion = await look.once('spec', () => live.publishSpec({
         pool, sessions, session, specMd: planRead.specMd, specHtml: planRead.specHtml, model, revised: true,
@@ -6842,6 +6843,7 @@ async function runFollowUp(pool, config, {
     } else {
       log.warn('homeroom-bot', 'The revised plan could not be read; keeping the previous one', {
         app: app.slug, issueNumber, sessionId: session.id, error: planRead.error,
+        ...(conflict ? { accessConflict: conflict } : {}),
       });
     }
   }
@@ -10813,10 +10815,14 @@ async function buildLive({
         // Its first look was drawn by the first try.
         onFirstLook: null, onScreen: null,
       } : buildArgs;
-      if ((context || plan?.questions?.[0]?.accessId) && (!context || !firstVersion
-          || !planning.approved(plan) || access.conflicts(tryArgs.presetSpec, tryArgs.presetSpecHtml))) {
-        built = { ok: false, blocked: access.BLOCKED, error: access.BLOCKED };
-        break;
+      if (context || plan?.questions?.[0]?.accessId) {
+        const approved = context && firstVersion && planning.approved(plan);
+        const conflict = approved && access.specConflict(first ? 'retry' : 'saved', tryArgs.presetSpec, tryArgs.presetSpecHtml);
+        if (!approved || conflict) {
+          if (conflict) log.info('homeroom-bot', 'Stored specification conflicts with shared access', { runId, accessConflict: conflict });
+          built = { ok: false, blocked: access.BLOCKED, error: access.BLOCKED };
+          break;
+        }
       }
       built = await steps.once(tryKey, () => live.buildAndPropose({
         ...tryArgs, deps: { ...tryArgs.deps, durable: steps.scope(tryKey) },

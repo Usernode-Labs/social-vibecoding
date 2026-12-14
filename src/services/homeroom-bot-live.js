@@ -4573,8 +4573,9 @@ async function draftSpec({
       });
     }
   }
-  if (memberAccess && access.conflicts(specMd, specHtmlText)) {
-    return { ok: false, blocked: access.BLOCKED, error: access.BLOCKED, costUsd, ...turn };
+  const conflict = memberAccess && access.specConflict('generated', specMd, specHtmlText);
+  if (conflict) {
+    return { ok: false, blocked: access.BLOCKED, error: access.BLOCKED, conflict, costUsd, ...turn };
   }
   const version = await publishSpec({ pool, sessions, session, specMd, specHtml: specHtmlText, model });
   // How much its drawn screens hold (spec-html.js screenStats): measured,
@@ -5393,10 +5394,10 @@ async function buildAndPropose({
   // T1.3: the last build turn, read for OpenRouter's 402 for credit when the
   // build fails (the Codex harness's agentErrorCode is on its result only).
   let creditTurn = null;
-  const fail = async (error) => {
+  const fail = async (error, conflict = null) => {
     // Not this process's to fail any more: the build's next owner goes on.
     steps.fence();
-    if (measure) await measure(session.id, 'failed');
+    if (measure) await measure(session.id, 'failed', null, null, conflict);
     // The bot's own failed attempt. Closed so it never reads as work under
     // way, the way every close goes (its worker, preview and pull request
     // go: bug 15); its branch stays on GitHub for a person to look at.
@@ -5579,8 +5580,9 @@ async function buildAndPropose({
     // Impossible as written: nothing is built, and the caller says why.
     log.info('homeroom-bot', 'The spec found the request impossible; not building', {
       sessionId: session.id, why: spec.blocked,
+      ...(memberAccess && spec.conflict ? { accessConflict: access.diagnostic(spec.conflict) } : {}),
     });
-    return { ...(await fail(spec.error)), blocked: spec.blocked, costUsd: spec.costUsd };
+    return { ...(await fail(spec.error, memberAccess ? spec.conflict : null)), blocked: spec.blocked, costUsd: spec.costUsd };
   }
   // WP1 (#2): before its plan is posted and the build turn starts, which a
   // stopped spec turn (noteRequestMerged stops one) would otherwise go on to.

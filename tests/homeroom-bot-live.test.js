@@ -1544,15 +1544,20 @@ test('an assigned tables build retains the contract without a spec and stops bef
     earlyLook: () => assert.fail('unvalidated early preview was used'),
     app: { ...APP, framework: 2, tables_starter: 'react-vite' } };
   const bad = buildHarness({ spec: SPEC + '\nOnly the owner can read these rows. Use mine: true.' });
+  const facts = [];
   const blocked = await live.buildAndPropose({ pool: bad.pool, deps: bad.deps, ...args,
+    measure: async (...fact) => facts.push(fact),
     onScreen: () => assert.fail('unchecked first screen was shown'),
     onFirstLook: () => assert.fail('rejected preview was shown'),
     onSpec: () => assert.fail('conflicting specification was shown') });
   assert.ok(watched);
   assert.match(blocked.blocked, /shared member access/);
+  assert.deepEqual(facts.find(f => f[1] === 'failed')[4],
+    { stage: 'generated', source: 'markdown', reason: 'exclusive_role' });
+  assert.doesNotMatch(JSON.stringify(facts), /owner|mine: true/);
   assert.deepEqual(bad.calls.modes, ['scout']);
   assert.deepEqual(bad.calls.promoted, []);
-  const good = buildHarness({ spec: SPEC.replace('\nx\n', '\nTrack loans\n'),
+  const good = buildHarness({ spec: SPEC.replace('\nx\n', '\nTrack loans. Non-members cannot read or write entries. No private rows.\n'),
     result: { pushOk: true, ahead: 1, sha: 'a'.repeat(40), lastResultText: 'Only the owner can see loans.' } });
   await live.buildAndPropose({ pool: good.pool, deps: good.deps, ...args });
   const summary = good.calls.queries.find(q => q.params?.[1] === 'Homeroom bot finished building');

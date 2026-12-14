@@ -115,6 +115,7 @@ async function forRun(pool, appId, runId) {
       if (kind === 'review_capture' && !capture) return;
       const build = kind === 'vite_build' ? require('./vite-builds').valid(timing) : null;
       if (kind === 'vite_build' && !build) return;
+      const accessConflict = kind === 'failed' && timing ? require('./access').diagnostic(timing) : null;
       const detail = capture ? [capture.id || 'reuse', capture.index] : build ? [build.id] : [];
       const key = [runId, sessionId, turnId, kind, sha, ...detail].join(':');
       if (seen.has(key)) return;
@@ -126,7 +127,8 @@ async function forRun(pool, appId, runId) {
              FROM events e JOIN chat_sessions s ON s.app_id = e.app_id
             WHERE e.id = $1 AND s.id = $2 AND e.event_type = 'tables_creation' FOR SHARE OF e
            ON CONFLICT DO NOTHING`,
-          [receipt.id, sessionId, JSON.stringify({ key, kind, runId: Number(runId), turnId, sha, ...(capture ? { capture } : {}), ...(build ? { build } : {}) }), new Date()]);
+          [receipt.id, sessionId, JSON.stringify({ key, kind, runId: Number(runId), turnId, sha, ...(capture ? { capture } : {}), ...(build ? { build } : {}),
+            ...(accessConflict ? { accessConflict } : {}) }), new Date()]);
       } catch { seen.delete(key); } // Measurement must never interrupt a build.
     };
   } catch { return null; }

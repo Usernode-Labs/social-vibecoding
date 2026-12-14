@@ -266,7 +266,12 @@ test('a first version\'s timings are recorded where a run report reads them', { 
     const [first, second] = sessions.map(s => s.id);
     await Promise.all([observe(first, 'allocated'), retry(first, 'allocated'), observe(second, 'allocated')]);
     assert.equal(await count(), 3);
-    await observe(first, 'failed');
+    const accessConflict = { stage: 'generated', source: 'markdown', reason: 'ownership' };
+    await observe(first, 'failed', null, null, { ...accessConflict, raw: 'sensitive' });
+    const failure = await pool.query(`SELECT metadata FROM events WHERE app_id=$1 AND event_type='tables_creation'
+      AND metadata->>'kind' = 'failed'`, [id]);
+    assert.deepEqual(failure.rows[0].metadata.accessConflict, accessConflict);
+    assert.doesNotMatch(JSON.stringify(failure.rows), /sensitive/);
     const sha = 'a'.repeat(40);
     const turn = crypto.randomUUID();
     await observe(second, 'starter_ready', null, turn);
@@ -294,6 +299,7 @@ test('a first version\'s timings are recorded where a run report reads them', { 
     [second, { head: sha, payload: 'sensitive' }, { value: { state: 'passing' } }]);
     const { journey: result } = await report.build(pool, { appId: id });
     assert.equal(result.events.find(e => e.kind === 'failed').sessionId, first);
+    assert.deepEqual(result.events.find(e => e.kind === 'failed').accessConflict, accessConflict);
     assert.equal(result.events.filter(e => e.kind === 'starter_ready').length, 2);
     const captures = result.events.filter(e => e.kind === 'review_capture');
     assert.equal(captures.length, 3);
