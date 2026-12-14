@@ -131,8 +131,10 @@ test('rows are picture rows: the picture, else the glyph (a lock for a private t
   assert.match(row('A private idea'), /data-ai-row-pic="glyph"/, 'a private thread has no picture');
   assert.match(row('A private idea'), new RegExp(`data-ai-line-number="">${message('messages:ai.short.private')}<`), 'Only you where the number is');
   assert.match(row('A private idea'), new RegExp(`data-ai-line-why="">${message('messages:ai.row.whoWhen', { who: message('messages:ai.row.byYou'), when: '[^<]+' })}<`));
-  // The narrow row (under 520px of list) keeps the project and number line.
-  assert.match(row('A vote with shots'), /data-ai-line-where="">Garden club · #7</);
+  // The narrow row (under 520px of list) names the project above the title
+  // (#7781), and keeps the number alone below it.
+  assert.match(row('A vote with shots'), /data-ai-line-project="">Garden club</, 'the project on its own narrow line');
+  assert.match(row('A vote with shots'), /data-ai-line-where="">#7</);
 });
 
 test('the lines: a thread is placed by the one set of rules (task-model.ts), off its facts (model.ts threadTask)', () => {

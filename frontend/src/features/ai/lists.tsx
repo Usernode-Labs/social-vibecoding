@@ -194,11 +194,16 @@ function RowButton({ line, inLitRow = false, striped = false }: { line: Line; in
   const tooltip = many ? `${line.tooltip} · ${requestsWord}` : line.tooltip;
   const project = line.project || '';
   const ref = line.ref || '';
-  // The narrow row's one small line: the project, then its number, once
-  // (only its number on a list of one project's, which names no project).
-  // 7 Dec 2026: then how long ago, where the row says it (`when`), since
-  // the narrow row hides the second line that says it.
-  const place = ref && project && ref !== project ? t('messages:ai.row.whereShort', { project, ref }) : (project || ref);
+  // #7781: a narrow row that names its project says it on its own line above
+  // the title, in the wide row's project column's type, since the small grey
+  // line was too faint to read on a phone. A private thread in no project is
+  // only its "Only you" there, so it keeps that on its small line.
+  const named = Boolean(project) && project !== ref && !(line.kind === 'private' && !ref);
+  // The narrow row's one small line: its number (only its number on a list
+  // of one project's, which names no project, and with the project now on
+  // the line above). 7 Dec 2026: then how long ago, where the row says it
+  // (`when`), since the narrow row hides the second line that says it.
+  const place = named ? ref : (project || ref);
   const where = place && line.when ? t('messages:ai.row.whereWhen', { where: place, when: line.when }) : place;
   return (
     <button
@@ -223,6 +228,11 @@ function RowButton({ line, inLitRow = false, striped = false }: { line: Line; in
         <span className="block truncate text-xs leading-4 tabular-nums text-zinc-500 dark:text-zinc-400" data-ai-line-number="">{ref}</span>
       </span>
       <span className="min-w-0 flex-1">
+        {/* #7781: the project's name on a narrow row, where the project
+            column is hidden (app.css shows it only under 520px of list). */}
+        {named ? (
+          <span className="ai-row-project-line block truncate text-[13px] font-semibold leading-[18px] text-zinc-900 dark:text-zinc-100" data-ai-line-project="">{project}</span>
+        ) : null}
         <span
           className={`ai-row-title block truncate text-sm leading-[19px] ${line.lit
             ? 'font-semibold'
