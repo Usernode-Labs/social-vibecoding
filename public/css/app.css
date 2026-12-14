@@ -12300,9 +12300,23 @@ html.in-native-webview.un-android .un-modal.un-in:has(> #create-card) {
 #create-card :is(.create-who-pill, .create-kind-row, .create-mode-pill, .create-approver-pill) .create-choice-caption {
   color: var(--text-muted);
 }
-/* A row that is there but cannot be pressed yet (Document, Video, a
-   template): it takes no fill and no pointer. */
+/* A row that is there but cannot be pressed yet (Document, Video): it
+   takes no fill and no pointer. */
 #create-card .create-soon-row { cursor: default; }
+/* The four starter choices unfolded under "Start from a template". */
+#create-card .create-template-choices {
+  margin: 0 0 8px 14px;
+  padding-left: 14px;
+  border-left: 2px solid var(--app-sheet-line);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+#create-card .create-template-choices .create-mode-pill { padding: 10px 14px; }
+@media (max-width: 480px) {
+  #create-card .create-template-choices { margin-left: 10px; padding-left: 10px; }
+  #create-card .create-template-choices .create-mode-pill { padding: 10px 12px; }
+}
 /* NOTHING IS CHOSEN FOR THE PERSON, AND A ROW IS A SELECTION. Every answer
    starts empty (the attributes are ""), so no row is filled on arrival.
    Pressing a row fills it at once, on its own step, and Next (beside
@@ -12311,7 +12325,9 @@ html.in-native-webview.un-android .un-modal.un-in:has(> #create-card) {
 #create-card[data-audience="invited"]   .create-who-pill[data-audience-pill="invited"],
 #create-card[data-audience="open"]      .create-who-pill[data-audience-pill="open"],
 #create-card[data-kind="app"]           .create-kind-row[data-kind-pill="app"],
-#create-card[data-mode="new"]           .create-mode-pill[data-mode-pill="new"],
+#create-card .create-mode-pill[data-mode-pill="new"][aria-pressed="true"],
+#create-card .create-mode-pill[data-mode-pill="template"][aria-pressed="true"],
+#create-card .create-template-pill[aria-pressed="true"],
 #create-card[data-mode="import"]        .create-mode-pill[data-mode-pill="import"],
 #create-card[data-approvers="anyone"]   .create-approver-pill[data-approver-pill="anyone"],
 #create-card[data-approvers="invited"]  .create-approver-pill[data-approver-pill="invited"],
@@ -12326,7 +12342,9 @@ html.in-native-webview.un-android .un-modal.un-in:has(> #create-card) {
 #create-card[data-audience="invited"]   .create-who-pill[data-audience-pill="invited"] .create-choice-caption,
 #create-card[data-audience="open"]      .create-who-pill[data-audience-pill="open"] .create-choice-caption,
 #create-card[data-kind="app"]           .create-kind-row[data-kind-pill="app"] .create-choice-caption,
-#create-card[data-mode="new"]           .create-mode-pill[data-mode-pill="new"] .create-choice-caption,
+#create-card .create-mode-pill[data-mode-pill="new"][aria-pressed="true"] .create-choice-caption,
+#create-card .create-mode-pill[data-mode-pill="template"][aria-pressed="true"] .create-choice-caption,
+#create-card .create-template-pill[aria-pressed="true"] .create-choice-caption,
 #create-card[data-mode="import"]        .create-mode-pill[data-mode-pill="import"] .create-choice-caption,
 #create-card[data-approvers="anyone"]   .create-approver-pill[data-approver-pill="anyone"] .create-choice-caption,
 #create-card[data-approvers="invited"]  .create-approver-pill[data-approver-pill="invited"] .create-choice-caption {

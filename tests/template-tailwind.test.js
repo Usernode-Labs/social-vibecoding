@@ -146,6 +146,53 @@ test('the scaffold keeps dependencies out of Git and Cloud Native Buildpacks inp
   assert.match(project, /"public\/tailwind.css"/);
 });
 
+test('every themed template\'s HTML and JS classes are scanned and compile', () => {
+  const { TEMPLATE_IDS } = require('../src/services/app-templates');
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { execFileSync } = require('node:child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'starter-tailwind-'));
+  try {
+    for (const id of TEMPLATE_IDS.filter((t) => t !== 'empty')) {
+      const list = getTemplateFiles('My App', 'my-app-123', 'pg://x', null, { template: id });
+      const out = path.join(dir, 'public', id);
+      fs.mkdirSync(out, { recursive: true });
+      fs.writeFileSync(path.join(out, 'index.html'), file(list, 'public/index.html'));
+      fs.writeFileSync(path.join(out, 'app.js'), file(list, 'public/app.js'));
+    }
+    const config = path.join(dir, 'tailwind.config.js');
+    fs.writeFileSync(config, file(files(), 'tailwind.config.js'));
+    const input = path.join(dir, 'input.css');
+    fs.writeFileSync(input, file(files(), 'styles/tailwind-input.css'));
+    const output = path.join(dir, 'tailwind.css');
+
+    let cli;
+    try {
+      const pkgJson = require.resolve('tailwindcss/package.json', {
+        paths: [path.join(__dirname, '..'), path.join(__dirname, '..', 'frontend')],
+      });
+      const pkg = JSON.parse(fs.readFileSync(pkgJson, 'utf8'));
+      const bin = typeof pkg.bin === 'string' ? pkg.bin : pkg.bin.tailwindcss;
+      cli = path.join(path.dirname(pkgJson), bin);
+    } catch {
+      // Tailwind is a dev dependency installed by the test preflight; when
+      // it is absent the generated config's content globs still pin the
+      // files above.
+      return;
+    }
+    execFileSync(process.execPath, [cli, '-c', config, '-i', input, '-o', output, '--minify'], {
+      cwd: dir, stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const css = fs.readFileSync(output, 'utf8');
+    for (const sentinel of ['bg-zinc-950', 'bg-violet-600', 'text-zinc-100', 'border-zinc-800', 'rounded-xl'].map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))) {
+      assert.match(css, new RegExp(sentinel), `themed template utility ${sentinel} compiled`);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('new apps declare a locked, build-time Tailwind compiler and standard build script', () => {
   const list = files();
   const pkg = JSON.parse(file(list, 'package.json'));

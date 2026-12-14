@@ -75,7 +75,7 @@ test('a row selects, and Next beside Cancel moves on once the step is answered',
   assert.match(answered, /case 'kind': return kind != null;/);
   assert.match(answered, /case 'details': return name\.trim\(\)\.length > 0;/);
   assert.match(answered, /case 'approve': return approvers != null && \(approvers !== 'invited' \|\| approvals != null\);/);
-  assert.match(answered, /case 'start': return mode != null && \(mode !== 'import' \|\| importState === 'ok'\);/);
+  assert.match(answered, /case 'start': return mode === 'import'\s*\n\s*\? importState === 'ok'\s*\n\s*: mode === 'new' && \(!templateOpen \|\| template != null\);/);
   // On its own step a row only selects; a collapsed row reopens its step.
   assert.match(SRC, /function chooseAudience\(next: Audience\) \{\s*setError\(''\);\s*if \(step !== 'who'\) \{ setStep\('who'\); return; \}\s*setAudience\(next\);\s*\}/);
   assert.match(SRC, /function chooseKind\(next: Kind\) \{\s*setError\(''\);\s*if \(step !== 'kind'\) \{ setStep\('kind'\); return; \}\s*setKind\(next\);\s*\}/);
@@ -117,12 +117,44 @@ test('the wire body: who it is for, the people and addresses, and what an import
     { name: 'Book club', audience: 'open', repoUrl: 'https://github.com/o/r', description: 'Ours', governance: { approvers: 'invited', approvals: 'default' } });
   assert.deepEqual(createBody({ ...imp, repo: { description: 'Theirs', governance: { approvers: 'anyone', approvals: null } } }),
     { name: 'Book club', audience: 'open', repoUrl: 'https://github.com/o/r' });
+  assert.equal(createBody({ ...base, audience: 'solo' }).template, undefined,
+    'Start from scratch sends no template key');
+  assert.equal(createBody({ ...base, audience: 'solo', template: '2d-game' }).template, '2d-game');
+  assert.equal(createBody({ ...imp, template: '2d-game' }).template, undefined,
+    'an import never sends a template key');
+  assert.equal(createBody({ ...base, audience: 'solo', template: null }).template, undefined);
   const submit = SRC.slice(SRC.indexOf('async function submit(event: FormEvent) {'), SRC.indexOf('  const stepIndex'));
   assert.match(submit, /const body = createBody\(\{/);
   assert.match(submit, /invitees: people,/);
+  assert.match(submit, /template,/);
   assert.match(submit, /repo,\s*\}\);/);
   assert.match(submit, /await postCreateApp\(body\)/);
   assert.match(SRC, /body: JSON\.stringify\(body\)/);
+});
+
+test('Start from a template unfolds four working choices and clears on scratch or import', () => {
+  assert.match(SRC, /useState<TemplateId \| null>\(null\)/);
+  assert.match(SRC, /useState\(false\);\s*\n\s*const \[step, setStep\]/);
+  const start = SRC.slice(SRC.indexOf('data-create-step="start"'), SRC.indexOf('id="create-error"'));
+  assert.match(start, /data-mode-pill="template"[\s\S]{0,120}aria-pressed=\{templateOpen\}/);
+  assert.match(start, /A working app to make your own\./);
+  assert.doesNotMatch(start, /Soon/);
+  for (const [id, title, caption] of [
+    ['social-productivity', 'Social productivity', 'Shared goals with progress check-ins.'],
+    ['multimedia-social', 'Multimedia social', 'A feed of photos, audio and video links.'],
+    ['2d-game', '2D game', 'A playable arcade game with a shared high-score board.'],
+    ['3d-game', '3D game', 'A playable 3D game with a shared high-score board.'],
+  ]) {
+    assert.ok(SRC.includes(`id: '${id}', title: '${title}', caption: '${caption}'`), id);
+    assert.match(start, /data-mode-pill=\{choice\.id\}/);
+  }
+  // Picking a template sets mode='new' and the id; scratch clears it.
+  const choose = SRC.slice(SRC.indexOf('function chooseStart('), SRC.indexOf('/** Move one step along'));
+  assert.match(choose, /if \(next === 'new'\) \{[\s\S]*?applyMode\('new'\);\s*setTemplate\(null\);\s*setTemplateOpen\(false\);/);
+  assert.match(choose, /setTemplateOpen\(false\);\s*if \(next === 'import'\)/);
+  assert.match(choose, /function chooseTemplate\(next: TemplateId\) \{[\s\S]*?applyMode\('new'\);\s*setTemplate\(next\);\s*setTemplateOpen\(true\);/);
+  // Closing the dialog resets both template answers.
+  assert.match(SRC, /setApprovalsN\(1\);\s*setTemplate\(null\);\s*setTemplateOpen\(false\);/);
 });
 
 test('an import names each earlier answer its repo’s dapp.json replaces', () => {

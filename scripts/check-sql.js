@@ -48,8 +48,12 @@ function combine(left, right) {
 }
 
 function collectQueryInventory(root = ROOT) {
+  // src/templates holds scaffold inputs copied verbatim into generated child
+  // apps (including their starter.js routes and SQL). They are not platform
+  // backend queries and run against each app's own database, not schema.sql.
+  const isTemplateSource = (file) => path.relative(root, file).split(path.sep).includes('templates');
   const sourceFiles = [path.join(root, 'server.js'), ...walkJs(path.join(root, 'src'))]
-    .filter((file) => fs.existsSync(file))
+    .filter((file) => fs.existsSync(file) && !isTemplateSource(file))
     .sort();
 
   const program = ts.createProgram(sourceFiles, {

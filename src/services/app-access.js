@@ -89,6 +89,8 @@ const NON_SECRET_APP_COLUMNS = [
   // The community the app belongs to (services/communities.js). An id, and
   // the community's members are the app's own collaborators and joiners.
   'community_id',
+  // The creation-time starter template id (services/app-templates.js).
+  'template',
 ];
 
 // `NON_SECRET_APP_COLUMNS` rendered as a bare comma-joined column list

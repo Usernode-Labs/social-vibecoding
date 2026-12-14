@@ -97,8 +97,31 @@ test('the new repository\'s dapp.json carries a non-default rule, and only then'
   assert.deepEqual(readGovernance(dapp({ approverPolicy: 'invited', approvalsRequired: 3 })),
     { approvers: 'invited', approvals: 3 });
   const creator = fs.readFileSync(path.join(__dirname, '../src/services/app-creator.js'), 'utf8');
-  assert.equal((creator.match(/\{ governance: governanceOf\(appRow\), description: descriptionOf\(appRow\) \}/g) || []).length, 2,
-    'both template paths (GitHub and local) pass the row\'s rule and its line');
+  assert.equal((creator.match(/governance: governanceOf\(appRow\), description: descriptionOf\(appRow\), template: templateOf\(appRow\),/g) || []).length, 2,
+    'both template paths (GitHub and local) pass the row\'s rule, its line and its template');
+});
+
+test('the starter template is a creation-time choice from the frozen list', () => {
+  const templates = require('../src/services/app-templates');
+  assert.equal(templates.DEFAULT_TEMPLATE, 'empty');
+  assert.deepEqual([...templates.TEMPLATE_IDS],
+    ['empty', 'social-productivity', 'multimedia-social', '2d-game', '3d-game']);
+  assert.ok(Object.isFrozen(templates.TEMPLATES), 'the list is frozen');
+  assert.equal(templates.templateOf('2d-game').title, '2D game');
+  assert.equal(templates.templateOf('nope').id, 'empty');
+  assert.equal(templates.templateDisplayName('multimedia-social'), 'Multimedia social');
+  assert.equal(templates.isTemplateId('3d-game'), true);
+  assert.equal(templates.isTemplateId('Social-productivity'), false);
+
+  const parse = (template) => options.parseCreateOptions({ audience: 'solo', template });
+  assert.equal(parse(undefined).template, 'empty', 'absent is the blank starter');
+  assert.equal(parse(null).template, 'empty', 'null is the blank starter');
+  for (const id of templates.TEMPLATE_IDS) {
+    assert.equal(parse(id).template, id, `the valid id ${id} is accepted`);
+  }
+  for (const bad of ['Social-productivity', '2D-game', '3D-GAME', 'unknown', '', 42, true, {}, []]) {
+    assert.equal(parse(bad).error, 'Choose a valid template.', `rejects ${JSON.stringify(bad)}`);
+  }
 });
 
 test('"What is it?" is one optional line, tidied and bounded', () => {

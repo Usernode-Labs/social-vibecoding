@@ -78,6 +78,8 @@
  * as it was written.
  */
 
+const { DEFAULT_TEMPLATE, isTemplateId } = require('./app-templates');
+
 const AUDIENCES = new Set(['solo', 'invited', 'open']);
 const VISIBILITIES = new Set(['public', 'private']);
 const MAX_INVITEES = 20;
@@ -164,6 +166,13 @@ function parseGovernance(raw) {
   return { governance: { approverPolicy: approvers, approvalsRequired } };
 }
 
+/** The creation-time starter template, or the blank starter when absent. */
+function parseTemplate(raw) {
+  if (raw == null) return { template: DEFAULT_TEMPLATE };
+  if (!isTemplateId(raw)) return { error: 'Choose a valid template.' };
+  return { template: raw };
+}
+
 /** The one line, tidied, or null when blank. */
 function parseDescription(raw) {
   if (raw == null) return { description: null };
@@ -214,6 +223,9 @@ function parseCreateOptions(body = {}) {
   const desc = parseDescription(body.description);
   if (desc.error) return { error: desc.error };
 
+  const tpl = parseTemplate(body.template);
+  if (tpl.error) return { error: tpl.error };
+
   return {
     audience,
     collabVisibility,
@@ -222,6 +234,7 @@ function parseCreateOptions(body = {}) {
     inviteEmails: mail.emails,
     governance: gov.governance,
     description: desc.description,
+    template: tpl.template,
   };
 }
 

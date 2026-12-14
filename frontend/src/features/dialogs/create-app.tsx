@@ -22,8 +22,9 @@
  *   approve  who approves changes: members vote, or people you pick (starting
  *            with you), with "at least N yes votes" as a follow-up under the
  *            second. A private or a public community only.
- *   start    how to begin: from scratch, from a template (Soon), or from a
- *            GitHub repo, whose check opens under its row. The check also
+ *   start    how to begin: from scratch, from a starter template (four
+ *            working choices), or from a GitHub repo, whose check opens
+ *            under its row. The check also
  *            reads the repo's dapp.json, and a notice names each earlier
  *            answer it will replace (name, what it is, who it is for, who
  *            approves); those answers are dimmed.
@@ -127,6 +128,7 @@ import { normalizeRepositoryUrl } from './repository-url';
 import { useDialog } from './use-dialog';
 
 type Mode = 'new' | 'import';
+type TemplateId = 'social-productivity' | 'multimedia-social' | '2d-game' | '3d-game';
 type ImportState = 'idle' | 'checking' | 'ok' | 'error';
 /** Who it is for: services/communities.js's audiences, by their internal names. */
 type Audience = 'solo' | 'invited' | 'open';
@@ -267,12 +269,15 @@ export function createBody(answers: {
   approvers: Approvers | null;
   approvals: Approvals | null;
   approvalsN?: number;
+  /** A starter template chosen at creation. Omitted for scratch and import. */
+  template?: TemplateId | null;
   /** An import's dapp.json, as the check read it. */
   repo?: RepoManifest | null;
 }): Record<string, unknown> {
   const body: Record<string, unknown> = { name: answers.name, audience: answers.audience };
   const importing = answers.mode === 'import';
   if (importing && answers.repoUrl) body.repoUrl = answers.repoUrl;
+  if (answers.mode === 'new' && answers.template) body.template = answers.template;
   const description = (answers.description || '').replace(/\s+/g, ' ').trim();
   if (description && !(importing && answers.repo?.description)) body.description = description;
   if (answers.audience === 'invited') {
@@ -341,6 +346,8 @@ interface ShotState {
   mode: Mode | null;
   approvers: Approvers | null;
   name: string;
+  template: TemplateId | null;
+  templateOpen: boolean;
 }
 
 /**
@@ -353,11 +360,14 @@ interface ShotState {
  *   create-approve  A public community, on the approval step
  *   create-start    A public community, on the last step, nothing picked yet
  *   create-import   the last step, importing
+ *   create-template the last step, the template choices unfolded, none picked
  *
  * `create-access`, an older link, lands on `create-approve`.
  */
 function shotState(): ShotState {
-  const open: ShotState = { step: 'who', audience: null, kind: null, mode: null, approvers: null, name: '' };
+  const open: ShotState = {
+    step: 'who', audience: null, kind: null, mode: null, approvers: null, name: '', template: null, templateOpen: false,
+  };
   try {
     const shot = new URLSearchParams(location.search).get('shot');
     const named = { ...open, kind: 'app' as Kind, name: 'Seed swap' };
@@ -366,6 +376,7 @@ function shotState(): ShotState {
     if (shot === 'create-approve' || shot === 'create-access') return { ...named, step: 'approve', audience: 'open' };
     if (shot === 'create-start') return { ...named, step: 'start', audience: 'open', approvers: 'anyone' };
     if (shot === 'create-import') return { ...named, step: 'start', audience: 'solo', mode: 'import' };
+    if (shot === 'create-template') return { ...named, step: 'start', audience: 'solo', templateOpen: true };
     return open;
   } catch {
     return open;
@@ -454,6 +465,14 @@ export function descriptionLeft(length: number): string {
   if (left > DESCRIPTION_COUNT_FROM) return '';
   return `${left} ${left === 1 ? 'character' : 'characters'} left`;
 }
+
+/** The four starter templates, in the order and the words the screen uses. */
+const TEMPLATES: ReadonlyArray<{ id: TemplateId; title: string; caption: string }> = [
+  { id: 'social-productivity', title: 'Social productivity', caption: 'Shared goals with progress check-ins.' },
+  { id: 'multimedia-social', title: 'Multimedia social', caption: 'A feed of photos, audio and video links.' },
+  { id: '2d-game', title: '2D game', caption: 'A playable arcade game with a shared high-score board.' },
+  { id: '3d-game', title: '3D game', caption: 'A playable 3D game with a shared high-score board.' },
+];
 
 /** The three audiences, in the order and the words the screen uses. */
 const WHO: ReadonlyArray<{ key: Audience; title: string; caption: string }> = [
@@ -743,6 +762,8 @@ export function CreateAppDialog() {
   const [approvals, setApprovals] = useState<Approvals | null>(null);
   const [approvalsN, setApprovalsN] = useState(1);
   const [mode, setMode] = useState<Mode | null>(null);
+  const [template, setTemplate] = useState<TemplateId | null>(null);
+  const [templateOpen, setTemplateOpen] = useState(false);
   const [step, setStep] = useState<Step>('who');
   const [importState, setImportState] = useState<ImportState>('idle');
   const [repo, setRepo] = useState<RepoManifest | null>(null);
@@ -777,7 +798,9 @@ export function CreateAppDialog() {
       case 'kind': return kind != null;
       case 'details': return name.trim().length > 0;
       case 'approve': return approvers != null && (approvers !== 'invited' || approvals != null);
-      case 'start': return mode != null && (mode !== 'import' || importState === 'ok');
+      case 'start': return mode === 'import'
+        ? importState === 'ok'
+        : mode === 'new' && (!templateOpen || template != null);
       default: return false;
     }
   }
@@ -795,6 +818,8 @@ export function CreateAppDialog() {
       setAudience(initial.audience);
       setKind(initial.kind);
       applyMode(initial.mode);
+      setTemplate(initial.template);
+      setTemplateOpen(initial.templateOpen);
       setApprovers(initial.approvers);
       setStep(initial.step);
       if (nameRef.current) nameRef.current.value = initial.name;
@@ -818,6 +843,8 @@ export function CreateAppDialog() {
       setApprovers(null);
       setApprovals(null);
       setApprovalsN(1);
+      setTemplate(null);
+      setTemplateOpen(false);
       // Drop the progress view too, so the next open lands on the form.
       // The build carries on server-side either way — closing this is
       // dismissing a report, not cancelling anything.
@@ -876,9 +903,40 @@ export function CreateAppDialog() {
   }
 
   function chooseStart(next: Mode) {
-    if (step !== 'start' || next === mode) return;
+    if (step !== 'start') return;
+    if (next === 'new') {
+      if (mode === 'new' && template == null && !templateOpen) return;
+      applyMode('new');
+      setTemplate(null);
+      setTemplateOpen(false);
+      return;
+    }
+    if (next === 'import' && mode === 'import') return;
     applyMode(next);
+    setTemplate(null);
+    setTemplateOpen(false);
     if (next === 'import') setTimeout(() => urlRef.current?.focus(), 0);
+  }
+
+  /** Unfold the four template choices; nothing is picked until one is pressed. */
+  function chooseTemplateGroup() {
+    setError('');
+    if (step !== 'start') { setStep('start'); return; }
+    setTemplateOpen(true);
+    if (template == null) {
+      setMode(null);
+      setImportState('idle');
+      setStatus(IDLE_STATUS);
+      setRepo(null);
+    }
+  }
+
+  function chooseTemplate(next: TemplateId) {
+    setError('');
+    if (step !== 'start') { setStep('start'); return; }
+    applyMode('new');
+    setTemplate(next);
+    setTemplateOpen(true);
   }
 
   /** Move one step along, once this one is answered. */
@@ -1001,6 +1059,7 @@ export function CreateAppDialog() {
       approvers,
       approvals,
       approvalsN,
+      template,
       repo,
     });
 
@@ -1363,17 +1422,18 @@ export function CreateAppDialog() {
             </div>
           </div>
           {/*
-              LAST: how to begin. From scratch; from a template, which is
-              coming; or from a GitHub repo, whose URL and Check open under
-              its row. The check also reads the repo's dapp.json, and the
-              notice under it names each earlier answer the repo replaces.
+              LAST: how to begin. From scratch; from a starter template,
+              whose four working choices unfold under its row; or from a
+              GitHub repo, whose URL and Check open under its row. The check
+              also reads the repo's dapp.json, and the notice under it names
+              each earlier answer the repo replaces.
           */}
           <div data-create-step="start" className="space-y-2" ref={lastStepRef}>
             <p className={STEP_HEADING}>{`${numberOf('start')}. How do you want to start?`}</p>
             <button
               type="button"
               data-mode-pill="new"
-              aria-pressed={mode === 'new'}
+              aria-pressed={mode === 'new' && template == null && !templateOpen}
               className={CHOICE}
               onClick={() => chooseStart('new')}
             >
@@ -1382,13 +1442,37 @@ export function CreateAppDialog() {
                 <span className={CHOICE_CAPTION}>An empty app. Describe what you want and build it with the group.</span>
               </span>
             </button>
-            <div className={SOON} data-mode-pill="template" aria-disabled="true">
+            <button
+              type="button"
+              data-mode-pill="template"
+              aria-pressed={templateOpen}
+              className={CHOICE}
+              onClick={chooseTemplateGroup}
+            >
               <span className="min-w-0 flex-1">
                 <span className={CHOICE_TITLE}>Start from a template</span>
-                <span className={CHOICE_CAPTION}>A ready-made app to make your own.</span>
+                <span className={CHOICE_CAPTION}>A working app to make your own.</span>
               </span>
-              <span className={SOON_TAG}>Soon</span>
-            </div>
+            </button>
+            {templateOpen ? (
+              <div className="create-template-choices" role="group" aria-label="Choose a template">
+                {TEMPLATES.map((choice) => (
+                  <button
+                    key={choice.id}
+                    type="button"
+                    data-mode-pill={choice.id}
+                    aria-pressed={template === choice.id}
+                    className={CHOICE + ' create-template-pill'}
+                    onClick={() => chooseTemplate(choice.id)}
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className={CHOICE_TITLE}>{choice.title}</span>
+                      <span className={CHOICE_CAPTION}>{choice.caption}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <button
               type="button"
               data-mode-pill="import"

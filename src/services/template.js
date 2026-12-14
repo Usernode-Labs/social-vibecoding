@@ -2,6 +2,87 @@ const fs = require('fs');
 const path = require('path');
 const nodeAppPackage = require('../templates/node-app/package.json');
 const nodeAppLock = require('../templates/node-app/package-lock.json');
+const nodeApp3dPackage = require('../templates/node-app-3d/package.json');
+const nodeApp3dLock = require('../templates/node-app-3d/package-lock.json');
+const { DEFAULT_TEMPLATE, isTemplateId, templateDisplayName } = require('./app-templates');
+
+const STARTERS_DIR = path.join(__dirname, '..', 'templates', 'starters');
+
+// The static files a themed starter ships. Read from disk at generation time
+// so the generated app source is the same files the tests syntax-check.
+function loadStarter(id) {
+  const dir = path.join(STARTERS_DIR, id);
+  return {
+    id,
+    meta: JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8')),
+    html: fs.readFileSync(path.join(dir, 'index.html'), 'utf8'),
+    appJs: fs.readFileSync(path.join(dir, 'app.js'), 'utf8'),
+    starterJs: fs.readFileSync(path.join(dir, 'starter.js'), 'utf8'),
+  };
+}
+
+function renderStarterHtml(starter, appName) {
+  return starter.html
+    .replace(/\{\{APP_NAME\}\}/g, () => escapeHtml(appName))
+    .replace('{{DEV_CONSOLE_FORWARDER}}', () => DEV_CONSOLE_FORWARDER);
+}
+
+function themedReadme(appName, starter) {
+  const title = templateDisplayName(starter.id);
+  const bullets = (starter.meta.bullets || []).map((line) => `- ${line}`).join('\n');
+  return `# ${appName}
+
+> **${title} starter** — this repo was scaffolded by Homeroom Social
+> Vibecoding from the ${title} template. ${starter.meta.summary}
+
+Everything in it is a working starting point, not throwaway example text:
+change it, extend it or replace it as the app grows.
+
+## What's included
+
+- **Sign-in** — the server verifies the platform-issued user token
+  (an RS256 JWT) on every request, so the app already knows who is
+  using it. No accounts to build.
+- **Database** — the app has its own private Postgres database, and the
+  starter creates its tables on first use.
+${bullets}
+- **Styling** — Tailwind CSS, precompiled by \`npm run build\` during
+  image creation with either Kubernetes/Paketo or standalone Docker.
+
+## Changing the app
+
+Open the app on Homeroom, tap the Homeroom icon in the header, choose
+**Start a new change**, and describe what you want in plain English.
+You can also run Claude Code against this repo directly; start with \`CLAUDE.md\`.
+
+The starter is a working app to make your own: edit or replace its screen,
+routes and tables freely. When it has grown into the app you want, rewrite
+this README to describe it.
+`;
+}
+
+function themedClaudeStarter(starter) {
+  const title = templateDisplayName(starter.id);
+  return `## Starter template: ${title}
+
+This app was created from Homeroom's ${title} starter template. Its screen
+and API are a complete working example to build on, not throwaway example
+code that must be removed.
+
+- \`public/index.html\` is the starter screen; \`public/app.js\` carries its
+  browser behaviour.
+- \`starter.js\` exports \`mount(app, pool)\`, which \`server.js\` calls after its
+  API routes. It registers the starter's \`/api/...\` routes on the existing
+  Express app and creates its tables with \`CREATE TABLE IF NOT EXISTS\` the
+  first time a route runs.
+- ${starter.meta.agentNotes}
+
+When the user asks for their first feature, extend or replace the starter
+freely. Keep the \`usernode-dev-console@1\` forwarder \`<script>\` when
+rewriting the HTML — that block is platform infrastructure.
+
+`;
+}
 
 // Forwarder snippet injected into every scaffolded app's public/index.html.
 // Captures console.log/info/warn/error/debug + uncaught errors +
@@ -315,11 +396,68 @@ connector registered under some other name.
 // Discover and the project's page show) and the first sentence of
 // CLAUDE.md's About section, so the coding agent starts from the same
 // intent. Absent, both stay as they were.
-function getTemplateFiles(appName, slug, dbUrl, repoUrl = null, { governance = null, description = null } = {}) {
+function getTemplateFiles(appName, slug, dbUrl, repoUrl = null, { governance = null, description = null, template = DEFAULT_TEMPLATE } = {}) {
   const canonicalRepoFile = getCanonicalRepoFile(repoUrl);
   const governanceBlock = require('./create-options').governanceBlock(governance);
   const about = typeof description === 'string' && description.trim() ? description.trim() : null;
-  return [
+  const themed = isTemplateId(template) ? template : DEFAULT_TEMPLATE;
+  const starter = themed === DEFAULT_TEMPLATE ? null : loadStarter(themed);
+  const packageBase = themed === '3d-game' ? nodeApp3dPackage : nodeAppPackage;
+  const lockBase = themed === '3d-game' ? nodeApp3dLock : nodeAppLock;
+  const claudeStarter = starter
+    ? themedClaudeStarter(starter)
+    : `## Starter template
+
+The screen this app currently ships — the hero, the "What's already
+working" card, and the Press! example (the demo markup in
+\`public/index.html\`, the \`/api/press\` and \`/api/leaderboard\` routes, and
+the \`presses\` table bootstrap in \`server.js\`) — is placeholder content
+from the Homeroom starter template, not product intent.
+
+When the user asks for their first real feature, REPLACE the template
+screen rather than building alongside it:
+
+- remove the \`usernode-starter-notice@1\` block in \`public/index.html\`
+  (both sentinel comments and everything between them),
+- remove or repurpose the "Try the example" card, its demo endpoints and
+  the \`presses\` table as appropriate,
+- rewrite \`README.md\` to describe the actual app.
+
+Keep the \`usernode-dev-console@1\` forwarder \`<script>\` when rewriting the
+HTML — that block is platform infrastructure, not template content.
+
+`;
+  const readmeContent = starter
+    ? themedReadme(appName, starter)
+    : `# ${appName}
+
+> **Starter template** — this repo was scaffolded by Homeroom Social
+> Vibecoding. Everything in it is placeholder example code until the
+> app's first real feature is built.
+
+The scaffold is a small working demo that proves the plumbing works:
+
+- **Sign-in** — the server verifies the platform-issued user token
+  (an RS256 JWT) on every request, so the app already knows who is
+  using it. No accounts to build.
+- **Database** — the app has its own private Postgres database; the
+  demo stores button presses in a \`presses\` table.
+- **Live API** — two example routes (\`/api/press\`,
+  \`/api/leaderboard\`) read and write through a real Express server.
+- **Styling** — Tailwind CSS, precompiled by \`npm run build\` during
+  image creation with either Kubernetes/Paketo or standalone Docker.
+
+## Replacing the template
+
+Open the app on Homeroom, tap the Homeroom icon in the header, choose
+**Start a new change**, and describe the app you want in plain English.
+The template will be replaced with your real app. You can also run
+Claude Code against this repo directly; start with \`CLAUDE.md\`, which
+carries the app-specific notes and points at the platform rules.
+
+Once the real app exists, rewrite this README to describe it.
+`;
+  const files = [
     {
       path: 'CLAUDE.md',
       content: `# ${appName} — notes for Claude Code
@@ -382,27 +520,7 @@ this check for you and tells you when you are behind. It is silent offline, so
 its silence is not proof the checkout is current. Inside Homeroom's dev-chat
 the platform fixes the base commit, and none of this applies.
 
-## Starter template
-
-The screen this app currently ships — the hero, the "What's already
-working" card, and the Press! example (the demo markup in
-\`public/index.html\`, the \`/api/press\` and \`/api/leaderboard\` routes, and
-the \`presses\` table bootstrap in \`server.js\`) — is placeholder content
-from the Homeroom starter template, not product intent.
-
-When the user asks for their first real feature, REPLACE the template
-screen rather than building alongside it:
-
-- remove the \`usernode-starter-notice@1\` block in \`public/index.html\`
-  (both sentinel comments and everything between them),
-- remove or repurpose the "Try the example" card, its demo endpoints and
-  the \`presses\` table as appropriate,
-- rewrite \`README.md\` to describe the actual app.
-
-Keep the \`usernode-dev-console@1\` forwarder \`<script>\` when rewriting the
-HTML — that block is platform infrastructure, not template content.
-
-If a rule below this line conflicts with the hosted conventions, the
+${claudeStarter}If a rule below this line conflicts with the hosted conventions, the
 hosted conventions win. This file is **app-specific** — write down
 things about *this* app that belong in the repo: product intent,
 data-model quirks, style preferences, opt-in policies (e.g. which
@@ -434,39 +552,12 @@ dependencies"; etc.)_
     // was scaffolded with until its own agent rewrites the screen.
     {
       path: 'README.md',
-      content: `# ${appName}
-
-> **Starter template** — this repo was scaffolded by Homeroom Social
-> Vibecoding. Everything in it is placeholder example code until the
-> app's first real feature is built.
-
-The scaffold is a small working demo that proves the plumbing works:
-
-- **Sign-in** — the server verifies the platform-issued user token
-  (an RS256 JWT) on every request, so the app already knows who is
-  using it. No accounts to build.
-- **Database** — the app has its own private Postgres database; the
-  demo stores button presses in a \`presses\` table.
-- **Live API** — two example routes (\`/api/press\`,
-  \`/api/leaderboard\`) read and write through a real Express server.
-- **Styling** — Tailwind CSS, precompiled by \`npm run build\` during
-  image creation with either Kubernetes/Paketo or standalone Docker.
-
-## Replacing the template
-
-Open the app on Homeroom, tap the Homeroom icon in the header, choose
-**Start a new change**, and describe the app you want in plain English.
-The template will be replaced with your real app. You can also run
-Claude Code against this repo directly; start with \`CLAUDE.md\`, which
-carries the app-specific notes and points at the platform rules.
-
-Once the real app exists, rewrite this README to describe it.
-`,
+      content: readmeContent,
     },
     {
       path: 'package.json',
       content: JSON.stringify({
-        ...nodeAppPackage,
+        ...packageBase,
         name: slug,
         description: appName,
       }, null, 2),
@@ -474,11 +565,11 @@ Once the real app exists, rewrite this README to describe it.
     {
       path: 'package-lock.json',
       content: JSON.stringify({
-        ...nodeAppLock,
+        ...lockBase,
         name: slug,
         packages: {
-          ...nodeAppLock.packages,
-          '': { ...nodeAppLock.packages[''], name: slug },
+          ...lockBase.packages,
+          '': { ...lockBase.packages[''], name: slug },
         },
       }, null, 2),
     },
@@ -989,6 +1080,31 @@ start().catch(err => { console.error(err); process.exit(1); });
 `,
     },
   ];
+
+  if (!starter) return files;
+
+  const mountCall = "require('./starter').mount(app, pool);";
+  return files
+    .map((file) => {
+      if (file.path === 'public/index.html') {
+        return { ...file, content: renderStarterHtml(starter, appName) };
+      }
+      if (file.path === 'server.js') {
+        const marker = "app.use(express.static(path.join(__dirname, 'public')));";
+        if (!file.content.includes(marker)) {
+          throw new Error('starter mount point missing from server.js');
+        }
+        return {
+          ...file,
+          content: file.content.replace(marker, `${mountCall}\n\n${marker}`),
+        };
+      }
+      return file;
+    })
+    .concat([
+      { path: 'public/app.js', content: starter.appJs },
+      { path: 'starter.js', content: starter.starterJs },
+    ]);
 }
 
 function escapeHtml(str) {

@@ -1,0 +1,9 @@
+{
+  "summary": "Gem Run: a playable 3D arena game where you roll a glowing ball around collecting floating gems.",
+  "bullets": [
+    "**Gem Run** — move a glowing ball around a walled 3D arena with the arrow keys, W A S D or the direction buttons.",
+    "**Gems** — collect floating octahedron gems for 10 points each in a 60 second round; the score is saved to the Top 10 board and your best score.",
+    "**API and 3D** — `/api/scores` stores each player's best score in the `game_scores` table; three.js is installed from npm and served from this app at `/vendor/three.module.js`."
+  ],
+  "agentNotes": "Gem Run lives in `public/index.html`, `public/app.js` and `starter.js` (table `game_scores`). `public/app.js` is an ES module importing `./vendor/three.module.js`, which `starter.js` serves from the installed `three` package; keep all geometry in code and add no external assets. A round is 60 seconds, each gem is 10 points, and the server accepts integer scores from 0 to 10000."
+}

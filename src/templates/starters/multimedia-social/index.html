@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+{{DEV_CONSOLE_FORWARDER}}
+  <title>{{APP_NAME}}</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='45' fill='%237c3aed'/><circle cx='50' cy='50' r='18' fill='white'/></svg>">
+  <link rel="stylesheet" href="/tailwind.css">
+  <script src="/usernode-bridge/v1/bridge.js"></script>
+</head>
+<body class="bg-zinc-950 text-zinc-100 min-h-screen">
+  <main class="max-w-md mx-auto px-4 py-10 flex flex-col gap-6">
+    <header class="flex flex-col gap-1">
+      <h1 class="text-2xl font-bold">Feed</h1>
+      <p class="text-sm text-zinc-400">Share photos, audio and video with a public link.</p>
+    </header>
+
+    <form id="post-form" class="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 flex flex-col gap-3">
+      <label for="post-kind" class="text-sm font-medium text-zinc-400">Media</label>
+      <select id="post-kind" name="kind" class="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-violet-500 focus:outline-none">
+        <option value="image">Photo</option>
+        <option value="audio">Audio</option>
+        <option value="video">Video</option>
+      </select>
+      <label for="post-url" class="text-sm font-medium text-zinc-400">Link</label>
+      <input id="post-url" name="url" type="url" inputmode="url" autocomplete="off" maxlength="1000" placeholder="https://example.com/photo.jpg" class="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:border-violet-500 focus:outline-none">
+      <label for="post-caption" class="text-sm font-medium text-zinc-400">Caption</label>
+      <input id="post-caption" name="caption" type="text" autocomplete="off" maxlength="200" placeholder="Caption (optional)" class="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:border-violet-500 focus:outline-none">
+      <button type="submit" class="self-start rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-500 active:scale-95 transition-all">Post</button>
+    </form>
+
+    <p id="post-error" class="text-sm text-red-400 hidden" role="alert"></p>
+    <p id="posts-empty" class="text-sm text-zinc-500">No posts yet.</p>
+    <div id="posts-list" class="flex flex-col gap-4"></div>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

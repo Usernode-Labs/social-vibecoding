@@ -1,0 +1,9 @@
+{
+  "summary": "Star Catch: a playable 2D arcade game with a 30 second round and a shared Top 10 score board.",
+  "bullets": [
+    "**Star Catch** — move the ship left and right to catch falling stars (+1) while avoiding rocks (-2, never below zero).",
+    "**Rounds** — press Play for a 30 second round; when it ends the score is saved and the Top 10 board and your best score update.",
+    "**API** — `/api/scores` reads the Top 10 and stores each player's best score in the `game_scores` table."
+  ],
+  "agentNotes": "Star Catch lives in `public/index.html`, `public/app.js` and `starter.js` (table `game_scores`). A round is 30 seconds; stars add 1 and rocks subtract 2, clamped at 0. The server accepts integer scores from 0 to 100000 and keeps the greatest score per player."
+}

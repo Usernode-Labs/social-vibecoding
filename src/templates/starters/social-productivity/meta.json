@@ -1,0 +1,9 @@
+{
+  "summary": "A shared Goals screen where anyone can add a goal, claim one and check in on progress.",
+  "bullets": [
+    "**Goals** — add a goal, claim an open goal, and check in with a note and a progress value from 0 to 100.",
+    "**Progress** — each goal shows who owns it, its progress bar, its latest note, and Done at 100%.",
+    "**API** — `/api/goals`, `/api/goals/:id/claim` and `/api/goals/:id/checkins` store data in the `goals` and `goal_checkins` tables."
+  ],
+  "agentNotes": "The Goals starter lives in `public/index.html`, `public/app.js` and `starter.js` (tables `goals` and `goal_checkins`). Progress is a whole number from 0 to 100; a check-in at 100 marks the goal done. Only the claimer may check in."
+}

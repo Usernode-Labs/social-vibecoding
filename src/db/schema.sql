@@ -10204,6 +10204,9 @@ CREATE TABLE IF NOT EXISTS communities (
 );
 ALTER TABLE apps ADD COLUMN IF NOT EXISTS community_id INTEGER REFERENCES communities(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS idx_apps_community ON apps (community_id);
+-- The creation-time starter template id (services/app-templates.js). Existing
+-- rows and older clients read as the blank starter.
+ALTER TABLE apps ADD COLUMN IF NOT EXISTS template VARCHAR(32) NOT NULL DEFAULT 'empty';
 
 -- Who is in a community. Joining is what lets a person propose changes to
 -- its projects and vote on them (src/services/communities.js,

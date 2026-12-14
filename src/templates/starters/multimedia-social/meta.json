@@ -1,0 +1,9 @@
+{
+  "summary": "A shared Feed where anyone can post a photo, audio or video link, caption it and like posts.",
+  "bullets": [
+    "**Feed** — post a Photo, Audio or Video by pasting a public link, with an optional caption.",
+    "**Likes** — each person can like and unlike a post, with a live count.",
+    "**API** — `/api/posts` and `/api/posts/:id/like` store data in the `media_posts` and `media_likes` tables."
+  ],
+  "agentNotes": "The Feed starter lives in `public/index.html`, `public/app.js` and `starter.js` (tables `media_posts` and `media_likes`). Posts accept absolute http or https links only; the browser sets each media element's `src` property rather than writing URLs into HTML. Likes are idempotent per person and toggle off on a second press."
+}

@@ -117,3 +117,21 @@ test('CLAUDE.md instructs the agent to remove the template wholesale', () => {
   assert.match(claude, /usernode-dev-console@1/,
     'reminds the agent to keep the dev-console forwarder');
 });
+
+test('themed templates ship their own working starter, not the empty notice or Press demo', () => {
+  const { TEMPLATE_IDS } = require('../src/services/app-templates');
+  for (const id of TEMPLATE_IDS.filter((t) => t !== 'empty')) {
+    const list = getTemplateFiles('My App', 'my-app-123', 'pg://x', null, { template: id });
+    const html = file(list, 'public/index.html');
+    assert.doesNotMatch(html, /usernode-starter-notice@1/, `${id} has no starter-notice sentinel`);
+    assert.doesNotMatch(html, /Press!/, `${id} has no Press demo`);
+    assert.doesNotMatch(html, /placeholder content/i, `${id} does not call itself placeholder content`);
+    assert.match(html, /usernode-dev-console@1/, `${id} keeps the dev-console forwarder`);
+    for (const name of ['public/index.html', 'public/app.js', 'CLAUDE.md', 'README.md']) {
+      const content = file(list, name);
+      assert.doesNotMatch(content, /placeholder\s+content/i, `${id} ${name} has no placeholder notice`);
+    }
+    const claude = file(list, 'CLAUDE.md');
+    assert.match(claude, /usernode-dev-console@1/);
+  }
+});

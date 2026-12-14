@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+{{DEV_CONSOLE_FORWARDER}}
+  <title>{{APP_NAME}}</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='45' fill='%237c3aed'/><circle cx='50' cy='50' r='18' fill='white'/></svg>">
+  <link rel="stylesheet" href="/tailwind.css">
+  <script src="/usernode-bridge/v1/bridge.js"></script>
+</head>
+<body class="bg-zinc-950 text-zinc-100 min-h-screen">
+  <main class="max-w-md mx-auto px-4 py-10 flex flex-col gap-5">
+    <header class="flex flex-col gap-1">
+      <h1 class="text-2xl font-bold">Gem Run</h1>
+      <p class="text-sm text-zinc-400">Score <span id="score" class="tabular-nums text-zinc-100">0</span> · Best <span id="best" class="tabular-nums text-zinc-100">0</span></p>
+    </header>
+
+    <div class="rounded-xl border border-zinc-800 bg-zinc-900/60 p-3">
+      <canvas id="game-canvas" width="480" height="360" class="block w-full h-auto rounded-lg bg-zinc-950 touch-none" aria-label="Gem Run game arena">
+        Gem Run is played on a canvas.
+      </canvas>
+    </div>
+
+    <p id="game-error" class="text-sm text-red-400 hidden" role="alert"></p>
+
+    <div class="flex items-center justify-between gap-3">
+      <button id="play-btn" type="button" class="rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-500 active:scale-95 transition-all">Play</button>
+      <div class="grid w-36 grid-cols-3 gap-2" role="group" aria-label="Direction controls">
+        <span></span>
+        <button id="up-btn" type="button" class="rounded-lg border border-zinc-700 px-2 py-2 text-sm font-semibold text-zinc-100 hover:border-zinc-500 active:scale-95 transition-all" aria-label="Move forward">Up</button>
+        <span></span>
+        <button id="left-btn" type="button" class="rounded-lg border border-zinc-700 px-2 py-2 text-sm font-semibold text-zinc-100 hover:border-zinc-500 active:scale-95 transition-all" aria-label="Move left">Left</button>
+        <button id="down-btn" type="button" class="rounded-lg border border-zinc-700 px-2 py-2 text-sm font-semibold text-zinc-100 hover:border-zinc-500 active:scale-95 transition-all" aria-label="Move back">Down</button>
+        <button id="right-btn" type="button" class="rounded-lg border border-zinc-700 px-2 py-2 text-sm font-semibold text-zinc-100 hover:border-zinc-500 active:scale-95 transition-all" aria-label="Move right">Right</button>
+      </div>
+    </div>
+
+    <p class="text-xs text-zinc-500">Move with the arrow keys, W A S D, or the direction buttons. A round lasts 60 seconds; each gem is 10 points.</p>
+
+    <section class="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4">
+      <h2 class="text-sm font-medium text-zinc-400 mb-2">Top 10</h2>
+      <ol id="scores-list" class="flex flex-col gap-1 text-sm"></ol>
+    </section>
+  </main>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

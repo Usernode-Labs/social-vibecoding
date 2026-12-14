@@ -12,6 +12,7 @@ const appStorageEnv = require('./app-storage-env');
 const { appIdentityEnv } = require('./app-identity-env');
 const deployFailure = require('./deploy-failure');
 const { getTemplateFiles, getConnectorScaffoldFiles, getCanonicalRepoFile } = require('./template');
+const { isTemplateId } = require('./app-templates');
 const { getPool } = require('../db/pool');
 const appCreationPhase = require('./app-creation-phase');
 const { pushAppStatusUpdate, pushAppCreationPhase } = require('./ws');
@@ -57,6 +58,13 @@ function governanceOf(row) {
 function descriptionOf(row) {
   const d = row?.manifest_snapshot?.description;
   return typeof d === 'string' && d.trim() ? d.trim() : null;
+}
+
+// The starter template chosen at creation. A Retry reads the stored column,
+// so a failed creation regenerates the same themed repository.
+function templateOf(row) {
+  const t = row?.template;
+  return typeof t === 'string' && isTemplateId(t) ? t : 'empty';
 }
 
 async function createApp(config, appRow) {
@@ -130,7 +138,9 @@ async function createApp(config, appRow) {
 
         // repoUrl makes the template name this repo as the app's canonical
         // one (.claude/homeroom-canonical-repo, read by the freshness check).
-        const files = getTemplateFiles(name, slug, dbUrl, repoUrl, { governance: governanceOf(appRow), description: descriptionOf(appRow) });
+        const files = getTemplateFiles(name, slug, dbUrl, repoUrl, {
+          governance: governanceOf(appRow), description: descriptionOf(appRow), template: templateOf(appRow),
+        });
         await github.pushFiles(botUsername, slug, files, {
           message: `Initialize ${name} from Homeroom template`,
         });
@@ -252,7 +262,9 @@ async function createApp(config, appRow) {
       fs.mkdirSync(tempDir, { recursive: true });
       fs.mkdirSync(path.join(tempDir, 'public'), { recursive: true });
 
-      const files = getTemplateFiles(name, slug, dbUrl, null, { governance: governanceOf(appRow), description: descriptionOf(appRow) });
+      const files = getTemplateFiles(name, slug, dbUrl, null, {
+        governance: governanceOf(appRow), description: descriptionOf(appRow), template: templateOf(appRow),
+      });
       for (const f of files) {
         const filePath = path.join(tempDir, f.path);
         fs.mkdirSync(path.dirname(filePath), { recursive: true });
@@ -471,4 +483,4 @@ async function recordFailure(pool, appId, failure) {
   }
 }
 
-module.exports = { createApp, finalizeDeploy, reportPhase, endPhases };
+module.exports = { createApp, finalizeDeploy, reportPhase, endPhases, templateOf };
