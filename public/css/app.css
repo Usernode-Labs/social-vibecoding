@@ -3304,8 +3304,10 @@ html[data-browser-scroller] body {
    own fast/scrolling/ios/overscroll-behavior-on-body.html flips it the other
    way mid-page). `contain` rather than `auto` so Chrome's refresh stays off
    if a flick ever outruns the mark to the top. A pull that starts at the
-   top always meets `none`, exactly as before, and a page with less than
-   64px to scroll keeps `none` everywhere. On Android the bottom edge gets
+   top always meets `none`, exactly as before. A page with less than 64px
+   to scroll (such as a short Home, whose hidden search field leaves about
+   58px) is marked only within a pixel of its bottom edge, so its foot
+   bounces while its top keeps `none` (#3566). On Android the bottom edge gets
    the system's stretch back, as on any other page. Body takes the value too
    only because the rule it overrides names both; WebKit reads <html>.
 

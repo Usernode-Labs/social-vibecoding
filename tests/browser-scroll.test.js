@@ -11,7 +11,7 @@ function fixture() {
       classList: { contains: (name) => name === 'hidden' && el.hidden } };
     return (elements[id] = el);
   };
-  const html = { scrollTop: 0, dataset: {}, classList: { contains: () => false } };
+  const html = { scrollTop: 0, scrollHeight: 1800, clientHeight: 800, dataset: {}, classList: { contains: () => false } };
   const doc = { documentElement: html, scrollingElement: html, getElementById: (id) => elements[id] || null };
   const win = { navigator: {}, history: { scrollRestoration: 'auto' }, mobile: true, standalone: false, dispatchEvent() {},
     // A live `matches`, as a real MediaQueryList's is: the module keeps the
@@ -372,6 +372,97 @@ test('#3565: the paged document is marked from PAST_TOP_PX below its top, and on
   win.mobile = true;
   controller.sync();
   assert.equal(marked(html), true, 'and paging again marks it from where it is');
+});
+
+// ── #3566: a short page bounces at its bottom edge too ─────────────────
+
+test('#3566: a short paged document is marked within a pixel of its bottom edge', () => {
+  const { add, doc, html, controller, scroll } = fixture();
+  html.scrollHeight = 858;
+  html.clientHeight = 800; // 58px of range, as a short Home
+  add('home-screen');
+  controller.sync();
+  assert.equal(marked(html), false, 'at the top');
+  scroll(56);
+  assert.equal(marked(html), false, 'a pixel short of the bottom edge');
+  scroll(57);
+  assert.equal(marked(html), true);
+  assert.equal(html.dataset.browserPastTop, '', 'a bare attribute, which is what app.css selects on');
+  scroll(58);
+  assert.equal(marked(html), true, 'the bottom edge');
+  scroll(55);
+  assert.equal(marked(html), false, 'the first pixel of upward scroll drops it');
+  scroll(0);
+  assert.equal(marked(html), false);
+
+  // A remembered bottom offset is marked from sync() without a scroll event.
+  scroll(58);
+  const home = doc.getElementById('home-screen');
+  const browse = add('browse-screen', true);
+  home.hidden = true;
+  browse.hidden = false;
+  html.scrollTop = 0;
+  controller.onScroll({ target: doc });
+  controller.sync();
+  assert.equal(marked(html), false, 'Discover opens at its own top');
+  browse.hidden = true;
+  home.hidden = false;
+  controller.sync();
+  assert.equal(html.scrollTop, 58);
+  assert.equal(marked(html), true, 'Home comes back at its bottom edge, marked');
+});
+
+test('#3566: a page with no range is never marked', () => {
+  const { add, html, controller, scroll } = fixture();
+  html.scrollHeight = 800;
+  html.clientHeight = 800;
+  add('home-screen');
+  controller.sync();
+  assert.equal(marked(html), false);
+  for (const top of [0, 1, 57, 58]) {
+    scroll(top);
+    assert.equal(marked(html), false, `offset ${top} on a fitted page stays unmarked`);
+  }
+});
+
+test('#3566: the long-page threshold is unchanged at the 64px boundary', () => {
+  const short = fixture();
+  short.html.scrollHeight = 863;
+  short.html.clientHeight = 800; // 63px of range
+  short.add('home-screen');
+  short.controller.sync();
+  short.scroll(61);
+  assert.equal(marked(short.html), false);
+  short.scroll(62);
+  assert.equal(marked(short.html), true);
+  short.scroll(63);
+  assert.equal(marked(short.html), true);
+
+  const long = fixture();
+  long.html.scrollHeight = 864;
+  long.html.clientHeight = 800; // 64px of range: the long-page rule
+  long.add('home-screen');
+  long.controller.sync();
+  long.scroll(63);
+  assert.equal(marked(long.html), false, 'the long-page rule waits for the full 64px');
+  long.scroll(64);
+  assert.equal(marked(long.html), true);
+});
+
+test('#3566: a range change updates the mark in sync() without a scroll event', () => {
+  const { add, html, controller, scroll } = fixture();
+  html.scrollHeight = 858;
+  html.clientHeight = 800; // 58px of range
+  add('home-screen');
+  controller.sync();
+  scroll(58);
+  assert.equal(marked(html), true, 'at the bottom of the short page');
+  html.scrollHeight = 900; // content grew: 100px of range, offset 58 is now mid-page
+  controller.sync();
+  assert.equal(marked(html), false, 'growing the page past 64px restores the top margin');
+  html.scrollHeight = 800; // fitted again: no range
+  controller.sync();
+  assert.equal(marked(html), false);
 });
 
 test('#3565: only the mark gives the viewport back its bounce, on a phone, and never at the top', () => {

@@ -147,7 +147,9 @@ export function strandedPan(win: Window, doc: Document, top: number): boolean {
  * Chrome's own refresh off). A drag heading back up loses the mark this far
  * short of the top, more than a finger covers in the frame or two the new
  * style takes to reach the scroll view, so a pull that STARTS at the top
- * always meets `none`. A page with less than this to scroll is never marked.
+ * always meets `none`. A short page (less than this to scroll, such as Home
+ * with its hidden search field) is marked only within a pixel of its bottom
+ * edge, so its foot bounces too while its top keeps `none` (#3566).
  */
 export const PAST_TOP_PX = 64;
 
@@ -157,7 +159,18 @@ export function createBrowserScroll(doc: Document, win: Window) {
   // Written only when it changes: this runs on every document scroll.
   const markPastTop = () => {
     const html = doc.documentElement;
-    const past = !!active && lastTop >= PAST_TOP_PX;
+    let past = !!active;
+    if (past) {
+      const el = root();
+      const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+      if (Number.isFinite(maxScroll)) {
+        if (maxScroll <= 0) past = false;
+        else if (maxScroll < PAST_TOP_PX) past = lastTop > 0 && lastTop >= maxScroll - 1;
+        else past = lastTop >= PAST_TOP_PX;
+      } else {
+        past = lastTop >= PAST_TOP_PX;
+      }
+    }
     if (past === (html.dataset.browserPastTop !== undefined)) return;
     if (past) html.dataset.browserPastTop = '';
     else delete html.dataset.browserPastTop;
@@ -186,7 +199,12 @@ export function createBrowserScroll(doc: Document, win: Window) {
       if (win.history.scrollRestoration !== restoration) win.history.scrollRestoration = restoration;
     }
     const next = enabled ? pageScroller(doc, preferred()) : null;
-    if (next === active) return;
+    if (next === active) {
+      // Content arriving or leaving and a resize change the range without a
+      // scroll event; keep the bottom-edge mark current for it.
+      markPastTop();
+      return;
+    }
     const previous = active;
     // lastTop survives layout clamping when a route hides the outgoing page.
     remember();
