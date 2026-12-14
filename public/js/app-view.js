@@ -5896,7 +5896,8 @@ const AppView = {
   // An item read with no answer at all (it threw, timed out, or the server
   // failed): still null to every caller, and `outcome.unanswered` says why,
   // for a caller that would otherwise read it as "no such item". The full
-  // page asked until stage 6 retired it; the panel does not ask yet.
+  // page asked until stage 6 retired it; the panel's open asks
+  // (openTopicInPanel, `_topicOpenFailed`).
   _itemUnanswered(outcome) {
     if (outcome) outcome.unanswered = true;
     return null;
@@ -10343,6 +10344,28 @@ const AppView = {
   // pages it opens on its way (a change's request, a close vote's request)
   // keep it. Null: AppView's own project, as the Workshop's panel opens it.
   _hostProject: null,
+  // A THREAD THAT COULD NOT BE OPENED (14 Dec 2026). The item's own read came
+  // back with nothing: the thread host the panel was opened on (`row`) says
+  // so in the page's place (features/thread-host/read-failure.ts). No answer
+  // at all (it threw, timed out, or the server failed) is not "no such
+  // item": its block has Try again, and asks again by itself through this
+  // same open (3 s, then every 20 s) until it answers. A read that answered
+  // with nothing, in a project that is here, is gone. A project that is not
+  // here yet says nothing, as before. Until now the open stopped in silence
+  // and left the panel with an empty head.
+  _topicOpenFailed(row, outcome) {
+    if (!row) return;
+    const failure = outcome && outcome.unanswered ? 'offline'
+      : AppView._topicApp().loaded ? 'gone' : null;
+    if (!failure) return;
+    try { window.UsernodeReact?.devBoard?.publishThreadRead?.(row.kind, Number(row.id), failure); } catch (_) { /* the panel stays as it is */ }
+  },
+  // ...and it opened: the block, if one was up, gives way to the page,
+  // before the page is mounted into its host.
+  _topicOpened(row) {
+    if (!row) return;
+    try { window.UsernodeReact?.devBoard?.publishThreadRead?.(row.kind, Number(row.id), null); } catch (_) { /* nothing was shown */ }
+  },
   async openTopicInPanel(kind, id, project) {
     if (!kind || !id) return;
     // A host's own open says which project (null for AppView's); an open from
@@ -10430,10 +10453,13 @@ const AppView = {
     // the card takes the summary when it lands (`_requestOwnRead`).
     const ownRead = kind === 'issue' && known
       ? Promise.resolve(AppView._fetchIssueByNumber(id)).catch(() => null) : null;
+    // 14 Dec 2026: the read says when it had no answer at all, which is not
+    // "no such item" (`_topicOpenFailed`).
+    const outcome = {};
     const itemRead = known ? Promise.resolve(known) : (async () => {
-      if (kind === 'gov') return AppView._fetchGovProposalById(id);
-      if (kind === 'issue') return AppView._fetchIssueByNumber(id);
-      return AppView._fetchProposalById(id);
+      if (kind === 'gov') return AppView._fetchGovProposalById(id, outcome);
+      if (kind === 'issue') return AppView._fetchIssueByNumber(id, outcome);
+      return AppView._fetchProposalById(id, outcome);
     })();
     let threadRead = null;
     if (kind === 'issue' && slugForReads) {
@@ -10477,6 +10503,8 @@ const AppView = {
     if (kind === 'proposal' || kind === 'session') window.Notifications?.markProposalSeen?.(id);
     AppView._invalidateVoteRoster(id);
     if (kind === 'gov') AppView._invalidateGovVoteRoster(id);
+    // A decision's vote names re-read after a gap while it is open (#4177).
+    AppView._watchOpenGovRoster();
     const current = () => {
       const t = AppView._devTopic;
       return AppView._devTopicInPanel && !!document.getElementById('dev-topic-thread')
@@ -10497,13 +10525,17 @@ const AppView = {
     if (timedOut && !AppView._findTopicItem()) {
       Promise.resolve(itemRead).then(() => {
         if (!current()) return;
+        if (!AppView._findTopicItem()) { AppView._topicOpenFailed(row, outcome); return; }
+        AppView._topicOpened(row);
         if (!threadMounted) { threadMounted = true; AppView._mountTopicThread(); }
         AppView._renderTopicHead();
       });
       return;
     }
     await itemRead;
-    if (!current() || !AppView._findTopicItem()) return;
+    if (!current()) return;
+    if (!AppView._findTopicItem()) { AppView._topicOpenFailed(row, outcome); return; }
+    AppView._topicOpened(row);
     if (!threadMounted) AppView._mountTopicThread();
     AppView._renderTopicHead();
     // The change page's head host is rendered by its own portal, which may
@@ -10533,6 +10565,7 @@ const AppView = {
     const opened = !!t && !!row && row.shows === t && row.kind === kind && row.id === id;
     if (kind && id && !opened && (!t || t.kind !== kind || t.id !== id)) return;
     AppView._devTopicInPanel = false;
+    AppView._releaseGovRosterWatch();
     AppView._devTopicPanelRow = null;
     if (typeof GroupChat !== 'undefined' && GroupChat.unmountThread) GroupChat.unmountThread();
     AppView._devTopic = null; AppView._paintedTopic = null; AppView._topicProject = null;
@@ -22929,6 +22962,53 @@ const AppView = {
     const id = Number(issueId);
     if (AppView._govVoteRoster[issueId] || AppView._govVoteRosterInFlight.has(issueId)) AppView._govVoteRosterStale.add(id);
     else delete AppView._govVoteRoster[issueId];
+  },
+
+  // ── An open decision's vote names re-read after a gap (#4177) ──────────
+  //
+  // The roster is read once when its page paints, and again only for the
+  // viewer's own vote, a reopen, or a language change, so anyone else's vote
+  // never showed on a decision left open. A change's roster re-reads after a
+  // gap with its page (topic-head.tsx ChangeDetail, lib/live-reads.ts); a
+  // decision's does now too: when the events socket reconnects or is told to
+  // resync, when the tab comes back after a while, and when the service
+  // worker corrects this roster's read. In either view (a Workshop's panel,
+  // All workshop threads' column), for the thread's own project
+  // (`_topicApp`). Registered when a decision opens and released when it
+  // closes or another thread opens in its place (until stage 6 the full page
+  // registered one watcher for ever, read on the Workshop's tab only).
+  _govRosterWatch: null,
+  _watchOpenGovRoster() {
+    AppView._releaseGovRosterWatch();
+    const shown = AppView._devTopic;
+    if (!shown || shown.kind !== 'gov') return;
+    const live = window.UsernodeReact && window.UsernodeReact.liveReads;
+    if (!live || typeof live.watch !== 'function') return;
+    const release = live.watch(() => AppView._rereadOpenGovRoster(shown), {
+      reads: (url) => url.pathname === AppView._govRosterPath(shown),
+    });
+    AppView._govRosterWatch = { shown, release };
+  },
+  _releaseGovRosterWatch() {
+    const w = AppView._govRosterWatch;
+    AppView._govRosterWatch = null;
+    if (w && typeof w.release === 'function') w.release();
+  },
+  // The roster's read for the decision `shown`, while it is the one open.
+  _govRosterPath(shown) {
+    if (!shown || AppView._devTopic !== shown || !AppView._devTopicInPanel) return null;
+    const slug = AppView._topicApp().loadedSlug;
+    return slug ? `/api/apps/${slug}/governance/${shown.id}/votes` : null;
+  },
+  _rereadOpenGovRoster(shown) {
+    // Closed, or another thread in its place (a move that did not come
+    // through openTopicInPanel or closeTopicPanel): let go.
+    if (!AppView._govRosterPath(shown)) {
+      if (AppView._govRosterWatch && AppView._govRosterWatch.shown === shown) AppView._releaseGovRosterWatch();
+      return;
+    }
+    AppView._invalidateGovVoteRoster(shown.id);
+    return AppView._loadGovVoteRoster(shown.id, { fresh: true });
   },
 
   // `fresh` as in `_loadVoteRoster`.

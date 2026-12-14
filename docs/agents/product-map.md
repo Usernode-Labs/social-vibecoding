@@ -102,7 +102,11 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   that asked the dev tab for the item (`AppView.openTopic`, a card, a chip)
   goes to that address (`App._openTopicInProject`). In either view a thread
   in a panel is one column, the panel's width up to 880px, centred
-  (`app.css`, ONE COLUMN, CENTRED). Only the side panel's
+  (`app.css`, ONE COLUMN, CENTRED). A thread that cannot be opened says so
+  in its place in either view (`features/thread-host/thread-failed.tsx`):
+  gone when Homeroom says it is not there, and Try again when Homeroom did
+  not answer, which also asks again by itself, 3 s and then every 20 s,
+  until it opens (`thread-host/read-failure.ts`). Only the side panel's
   own document (`?panel=1`) still draws the item's page by itself: it is the
   page this page's column frames, and the declared checks of that page load
   it. What the column shows is one state

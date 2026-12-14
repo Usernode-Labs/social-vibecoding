@@ -195,6 +195,17 @@ function seedChangePage(slug: string, answer: ChangePageAnswer): void {
   }
 }
 
+// 14 Dec 2026: the change pages whose last read had no answer at all (it
+// threw, or the server failed), so a caller can tell that from "no change
+// has this number" (../../side-panel/column-thread.tsx). Such a read is not
+// kept: the next one asks again.
+const unansweredChangePages = new Set<string>();
+
+/** Whether the last read of this change page had no answer at all. */
+export function changePageUnanswered(slug: string | null, number: number | null): boolean {
+  return !!slug && !!number && unansweredChangePages.has(changePagePath(slug, number));
+}
+
 /** Start (or join) a change page's own read; null for anything that is not
  *  a change's number. */
 export function prefetchChangePage(slug: string | null, number: number | null): Promise<ChangePageAnswer | null> | null {
@@ -205,9 +216,20 @@ export function prefetchChangePage(slug: string | null, number: number | null): 
   const entry: PrefetchedChangePage = {
     at: Date.now(), settled: false, data: null, promise: Promise.resolve(null),
   };
+  const unanswered = (): null => {
+    entry.settled = true;
+    unansweredChangePages.add(path);
+    if (prefetchedChangePages.get(path) === entry) prefetchedChangePages.delete(path);
+    return null;
+  };
   entry.promise = fetch(path, { credentials: 'same-origin' })
-    .then((res) => (res.ok ? res.json() : null))
+    .then((res) => {
+      if (res.status >= 500) return undefined;
+      unansweredChangePages.delete(path);
+      return res.ok ? res.json() : null;
+    })
     .then((json) => {
+      if (json === undefined) return unanswered();
       entry.settled = true;
       const sessionId = Number(json && json.sessionId);
       if (!json || !Number.isInteger(sessionId) || sessionId <= 0) return null;
@@ -223,7 +245,7 @@ export function prefetchChangePage(slug: string | null, number: number | null): 
       seedChangePage(slug, answer);
       return answer;
     })
-    .catch(() => { entry.settled = true; return null; });
+    .catch(unanswered);
   prefetchedChangePages.set(path, entry);
   return entry.promise;
 }

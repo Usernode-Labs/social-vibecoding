@@ -274,7 +274,10 @@ test('the Workshop side panel carries the detail slot beside its page', () => {
     'the Workshop\'s panel mounts the host, on its own surface, in its own classes');
   const panel = read(THREAD_HOST);
   assert.match(panel,
-    /<div className=\{className\}>\s*<div key=\{`\$\{item\.kind\}:\$\{item\.id\}`\} id="dev-topic-thread" className=\{pageClassName\} \/>[\s\S]*?<DetailSlot key=\{`spec:\$\{item\.kind\}:\$\{item\.id\}`\} surface=\{surface\}/,
+    // 14 Dec 2026: a thread that could not be opened has its message first,
+    // in the page's place, and the page's host hidden
+    // (tests/thread-read-failure.test.js).
+    /<div className=\{className\}>\s*\{failure \? <ThreadFailed [^\n]*\/> : null\}\s*<div key=\{`\$\{item\.kind\}:\$\{item\.id\}`\} id="dev-topic-thread" className=\{pageClassName\} hidden=\{!!failure\} \/>[\s\S]*?<DetailSlot key=\{`spec:\$\{item\.kind\}:\$\{item\.id\}`\} surface=\{surface\}/,
     'the slot follows the page inside one body, keyed by the item like the page');
   assert.equal(panel.split('id="gc-spec-side-panel"').length, 1, 'the slot is the component\'s now');
   // Escape closes an open detail first, the panel only after: the detail's own
