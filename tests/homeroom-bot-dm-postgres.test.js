@@ -878,7 +878,7 @@ test('the Homeroom bot DM against the full PostgreSQL schema', { timeout: 180000
       assert.match(stuck.content, /^\*\*Staging demo app\*\* · request #13: Staging demo, a print view\n\n.*Reply here and I'll try again\.$/s);
       assert.deepEqual(cards.map((m) => m.metadata.homeroomBot.kind), ['activity', 'activity']);
       assert.deepEqual([built.metadata.homeroomBot.kind, built.metadata.homeroomBot.status, built.metadata.homeroomBot.choices],
-        ['plan', 'answered', ['Each runner picks their own goal']]);
+        ['plan', 'answered', ['Use shared data', 'Each runner picks their own goal', 'Longest first']]);
       assert.deepEqual([building.metadata.homeroomBot.kind, building.metadata.homeroomBot.appName], ['activity', 'Staging demo run club']);
       assert.equal(building.content, 'Building it now. I\'ll tell you when it\'s ready to try.');
       assert.equal(building.metadata.homeroomBot.thanks, true);

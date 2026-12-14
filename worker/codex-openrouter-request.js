@@ -74,6 +74,14 @@ const PROVIDER_PREFERENCES = Object.freeze({
 // rate-limited in bursts and recalled 2 of 3; DeepInfra's base slug includes
 // its slow flex tier (40-80 tokens/s).
 //
+// DeepSeek V4.1 Flash 1214 (14 Dec 2026) names the same two. With no list,
+// bench run 346 had OpenRouter send most of its calls to Relace's 4-bit
+// endpoint and the rest to Cloudflare, while 1017 ran on InferenceNet at
+// 8-bit: the run compared hosts and precision as much as the two models.
+// Both hosts listed 1214 at 8-bit later that day. Neither is probed for
+// 1214 yet (thinking kept across a tool call, the effort levels, tokens a
+// second); the list is here so the two snapshots meet on the same hosts.
+//
 // The shortlist can never leave a request with no host: it is not sent with
 // a request that brings routing of its own (`only`, `order`, `ignore`,
 // `sort` or `require_parameters`, whose filter it could intersect to nothing,
@@ -91,6 +99,10 @@ const PROVIDER_ROUTING_BY_MODEL = Object.freeze({
     sort: 'throughput',
   }),
   'deepseek/deepseek-v4.1-flash-1017': Object.freeze({
+    only: Object.freeze(['parasail', 'inference-net']),
+    sort: 'throughput',
+  }),
+  'deepseek/deepseek-v4.1-flash-1214': Object.freeze({
     only: Object.freeze(['parasail', 'inference-net']),
     sort: 'throughput',
   }),

@@ -5,9 +5,8 @@
 //
 //   1. The two groups and their steps, in the order each lists them.
 //   2. When the section shows (`decide`): closed stays closed until a step is
-//      done after the close; a finished start leaves by itself after a week;
-//      a start is finished with both groups done, or one done and the other
-//      never touched.
+//      done after the close, and nothing else hides it. A finished start's
+//      line stays until it is closed, however long ago the last step was.
 //   3. The panel: the steps done, whether it is hidden, and the viewer's own
 //      project, asked for only when it is needed.
 //   4. The ✕ writes one key into users.getting_started_seen, where an
@@ -44,63 +43,59 @@ test('two groups: four steps to explore and contribute, three to build and colla
   assert.deepEqual([...getStarted.GROUPS.explore], ['try', 'join', 'vote', 'suggest']);
   assert.deepEqual([...getStarted.GROUPS.build], ['start', 'improve', 'invite']);
   assert.deepEqual([...getStarted.STEP_IDS], ['try', 'join', 'vote', 'suggest', 'start', 'improve', 'invite']);
-  assert.equal(getStarted.DONE_LINE_MS, 7 * DAY);
 });
 
 test('nothing done: the section shows, with nothing ticked', () => {
-  assert.deepEqual(getStarted.decide({ steps: {}, closedAt: null, now: NOW }),
-    { done: [], hidden: false, finished: false });
+  assert.deepEqual(getStarted.decide({ steps: {}, closedAt: null }),
+    { done: [], hidden: false });
 });
 
 test('part-way through both groups, however long ago: still shown, and not a finished start', () => {
   const steps = { try: ago(400), join: ago(399), start: ago(300) };
-  assert.deepEqual(getStarted.decide({ steps, closedAt: null, now: NOW }),
-    { done: ['try', 'join', 'start'], hidden: false, finished: false });
+  assert.deepEqual(getStarted.decide({ steps, closedAt: null }),
+    { done: ['try', 'join', 'start'], hidden: false });
 });
 
 test('the steps done come back in the groups\' order, whatever order they were done in', () => {
   const steps = { invite: ago(3), try: ago(1), start: ago(2) };
-  assert.deepEqual(getStarted.decide({ steps, closedAt: null, now: NOW }).done, ['try', 'start', 'invite']);
+  assert.deepEqual(getStarted.decide({ steps, closedAt: null }).done, ['try', 'start', 'invite']);
 });
 
-test('one group done and the other untouched is a finished start; the other started is not', () => {
-  const explore = all(getStarted.GROUPS.explore, 1);
-  assert.equal(getStarted.decide({ steps: explore, closedAt: null, now: NOW }).finished, true);
-  assert.equal(getStarted.decide({ steps: { ...explore, start: ago(1) }, closedAt: null, now: NOW }).finished, false);
-  const build = all(getStarted.GROUPS.build, 1);
-  assert.equal(getStarted.decide({ steps: build, closedAt: null, now: NOW }).finished, true);
-  assert.equal(getStarted.decide({ steps: { ...build, vote: ago(1) }, closedAt: null, now: NOW }).finished, false);
-  assert.equal(getStarted.decide({ steps: all(getStarted.STEP_IDS, 1), closedAt: null, now: NOW }).finished, true);
+test('a finished start stays until it is closed, however long ago the last step was', () => {
+  // Everyone who has finished gets the line: it used to leave by itself a
+  // week after the last step, so a member who finished before the section
+  // existed never saw it.
+  const longAgo = all(getStarted.STEP_IDS, 500);
+  assert.deepEqual(getStarted.decide({ steps: longAgo, closedAt: null }),
+    { done: [...getStarted.STEP_IDS], hidden: false });
+  // One group done and the other never touched is shown the same way.
+  assert.equal(getStarted.decide({ steps: all(getStarted.GROUPS.explore, 500), closedAt: null }).hidden, false);
+  assert.equal(getStarted.decide({ steps: all(getStarted.GROUPS.build, 500), closedAt: null }).hidden, false);
+  // And nothing in the module counts days any more.
+  assert.equal(getStarted.DONE_LINE_MS, undefined);
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'src', 'services', 'get-started.js'), 'utf8'),
+    /Date\.now\(\)/);
 });
 
-test('a finished start is shown for a week after its last step, then leaves by itself', () => {
-  const recent = { ...all(getStarted.STEP_IDS, 30), invite: ago(6) };
-  assert.equal(getStarted.decide({ steps: recent, closedAt: null, now: NOW }).hidden, false);
-  const old = { ...all(getStarted.STEP_IDS, 30), invite: ago(8) };
-  assert.equal(getStarted.decide({ steps: old, closedAt: null, now: NOW }).hidden, true);
-  // A member who finished long before the section existed never sees it.
-  assert.equal(getStarted.decide({ steps: all(getStarted.GROUPS.explore, 500), closedAt: null, now: NOW }).hidden, true);
-});
-
-test('an unfinished start never leaves by itself', () => {
-  const steps = { ...all(getStarted.GROUPS.explore, 500), start: ago(450) };
-  assert.equal(getStarted.decide({ steps, closedAt: null, now: NOW }).hidden, false);
+test('a finished start that was closed stays closed', () => {
+  const steps = all(getStarted.STEP_IDS, 500);
+  assert.equal(getStarted.decide({ steps, closedAt: ago(1) }).hidden, true);
 });
 
 test('closed stays closed, until a step is done after the close', () => {
   const steps = { ...all(getStarted.GROUPS.explore, 20), start: ago(10) };
-  assert.equal(getStarted.decide({ steps, closedAt: ago(5), now: NOW }).hidden, true);
+  assert.equal(getStarted.decide({ steps, closedAt: ago(5) }).hidden, true);
   // Going on to the second group brings it back, ticked.
   const onward = { ...steps, improve: ago(1) };
-  const back = getStarted.decide({ steps: onward, closedAt: ago(5), now: NOW });
+  const back = getStarted.decide({ steps: onward, closedAt: ago(5) });
   assert.equal(back.hidden, false);
   assert.ok(back.done.includes('improve'));
 });
 
 test('times arrive as Dates or ISO strings; anything unreadable is a step not done', () => {
   const steps = { try: ago(2).toISOString(), join: 'not a time', vote: undefined };
-  assert.deepEqual(getStarted.decide({ steps, closedAt: 'nonsense', now: NOW }),
-    { done: ['try'], hidden: false, finished: false });
+  assert.deepEqual(getStarted.decide({ steps, closedAt: 'nonsense' }),
+    { done: ['try'], hidden: false });
 });
 
 // A pool that answers each query in turn and keeps what it was asked.
@@ -120,7 +115,7 @@ test('the panel: steps done, shown, and the viewer\'s own project for the Build 
     [{ try_at: ago(3), join_at: ago(3), vote_at: null, suggest_at: null, start_at: ago(2), improve_at: null, invite_at: null, closed_at: null }],
     [{ slug: 'trail-log', name: 'Trail log' }],
   ]);
-  const panel = await getStarted.buildPanel(pool, { id: 42 }, { now: NOW });
+  const panel = await getStarted.buildPanel(pool, { id: 42 });
   assert.deepEqual(panel, { done: ['try', 'join', 'start'], hidden: false, app: { slug: 'trail-log', name: 'Trail log' } });
   assert.equal(pool.calls.length, 2);
   assert.equal(pool.calls[0].sql, getStarted.STEPS_SQL);
@@ -133,11 +128,11 @@ test('the panel: steps done, shown, and the viewer\'s own project for the Build 
 
 test('the panel asks for a project only when one was started and the section shows', async () => {
   const none = recordingPool([[{ try_at: ago(1) }]]);
-  assert.deepEqual(await getStarted.buildPanel(none, { id: 7 }, { now: NOW }), { done: ['try'], hidden: false, app: null });
+  assert.deepEqual(await getStarted.buildPanel(none, { id: 7 }), { done: ['try'], hidden: false, app: null });
   assert.equal(none.calls.length, 1);
 
   const closed = recordingPool([[{ try_at: ago(9), start_at: ago(9), closed_at: ago(1) }]]);
-  const panel = await getStarted.buildPanel(closed, { id: 7 }, { now: NOW });
+  const panel = await getStarted.buildPanel(closed, { id: 7 });
   assert.equal(panel.hidden, true);
   assert.equal(panel.app, null);
   assert.equal(closed.calls.length, 1);
@@ -145,7 +140,7 @@ test('the panel asks for a project only when one was started and the section sho
 
 test('the panel survives a project deleted since: no app, the steps as they are', async () => {
   const pool = recordingPool([[{ start_at: ago(1) }], []]);
-  assert.deepEqual(await getStarted.buildPanel(pool, { id: 7 }, { now: NOW }), { done: ['start'], hidden: false, app: null });
+  assert.deepEqual(await getStarted.buildPanel(pool, { id: 7 }), { done: ['start'], hidden: false, app: null });
 });
 
 test('every step has its column in the read, named <step>_at, and the close its own', () => {

@@ -388,12 +388,16 @@ test('index.html stacks the three home areas in order', () => {
   const communities = INDEX.indexOf('id="home-communities-section"');
   const challenges = INDEX.indexOf('id="home-challenges-section"');
   const join = INDEX.indexOf('id="home-join-section"');
+  const started = INDEX.indexOf('id="home-started-section"');
   assert.ok(grid > 0, 'the launcher grid is present');
-  // The standard look's Home is the kit's since 20 Nov 2026: Challenges sits in
-  // the row right under Pinned projects, and Pinned communities (which that
-  // Home does not show) keeps its host after it.
-  assert.ok(challenges > grid, 'Challenges comes after Pinned projects');
-  assert.ok(communities > challenges, 'the Pinned communities host after Challenges');
+  // The standard look's Home is the kit's since 20 Nov 2026: the row right
+  // under Pinned projects, and Pinned communities (which that Home does not
+  // show) keeps its host after it. Challenges sat in that row after Get
+  // started; point challenges are paused (14 Dec 2026), so Home has no
+  // Challenges section and the row is Get started alone.
+  assert.equal(challenges, -1, 'no Challenges section on Home while point challenges are paused');
+  assert.ok(started > grid, 'Get started comes after Pinned projects');
+  assert.ok(communities > started, 'the Pinned communities host after the row');
   assert.ok(join > communities, 'Communities to join last');
   assert.equal(INDEX.indexOf('id="home-discover-section"'), -1, 'no Discover lane on Home');
   assert.equal(INDEX.indexOf('id="home-create-section"'), -1,
@@ -446,11 +450,13 @@ test('every block is one bordered box, sized by its own content', () => {
   assert.doesNotMatch(CSS, /^\.home-panel-slot[\s,{]/m);
   assert.doesNotMatch(ROUTE, /sizes:/);
   // What each host DOES still carry is the key of the block it is for — the
-  // hook the dapp.json checks and the screenshot assertions select on.
-  for (const key of ['challenges']) {
-    assert.match(INDEX, new RegExp(`<section id="home-${key}-section" data-panel-slot="${key}"`),
-      `${key}: its section names it`);
-  }
+  // hook the dapp.json checks and the screenshot assertions select on. The
+  // Challenges section's source still does; it is not in the document while
+  // point challenges are paused (tests/challenges-paused.test.js).
+  assert.match(read('frontend/src/features/home/panels/sections.tsx'),
+    /<Section\s+id="home-challenges-section"\s+slot="challenges"/,
+    'challenges: its section names it');
+  assert.doesNotMatch(INDEX, /data-panel-slot="challenges"/);
   // Create carries the same key on the grid tile that replaced its section
   // (it renders on the first grid paint, so it is not in the prerender).
   assert.match(TILE_SRC, /data-panel-slot="create"/);

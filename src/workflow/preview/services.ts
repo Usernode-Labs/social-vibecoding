@@ -349,6 +349,12 @@ export function previewServices({ config, pool }: Deps): Record<string, WorkHand
         const { input, attempt, signal } = ctx;
         const [row, a] = await Promise.all([session(input.sessionId), app(input.appId)]);
         if (!row || !a) return { outcome: 'blocked', reason: 'The proposal or its app no longer exists' };
+        // The publication has committed. Start before admission, without
+        // holding the checks slot or making a check depend on telemetry.
+        if (a.framework === 2 && a.tables_starter === 'react-vite' && row.wasm_twin?.framework === 2) {
+          void Promise.resolve().then(() => legacy('framework2-creation/draft-clock')
+            .measure(pool, a, row, ctx)).catch(() => {});
+        }
         // The place in the checks queue an earlier claim had: the run asks
         // for its slot as of then, not from the back of the line.
         let queuedSince: string | null = null;

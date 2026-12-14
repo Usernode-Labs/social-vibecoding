@@ -4,12 +4,17 @@
 // two are drawn:
 //
 //   started    — Get started: two groups of first steps of equal standing,
-//                Explore & contribute and Build & collaborate, for a member
-//                who has not finished them (startedView). Its card opens a
-//                checklist; the section can be closed, and leaves by itself.
+//                Explore & contribute and Build & collaborate, as a card
+//                each, or the one line of a finished start (startedView).
+//                A card opens a checklist; the section stays until it is
+//                closed.
 //   challenges — what the viewer can do next: up to three open challenges,
 //                in the Challenges tab's order, or one line when nothing is
 //                open. "See all" in its heading goes to the Challenges tab.
+//                NOT DRAWN while point challenges are paused
+//                (../leaderboard/challenges-paused.ts): the server sends no
+//                challenges panel and ./index.tsx renders no section for
+//                one, so this module's challenge code is dormant.
 //
 // CREATE APP WAS THE THIRD. It is the launcher grid's trailing tile now
 // (features/home/create-tile.tsx, placed by Home.render() — the prototype's
@@ -603,8 +608,8 @@ const HomePanels = {
   //           points at where the same thing carries on, and names the
   //           other group as a link, never as a count.
   //
-  // Null (no section) when the server says it is hidden: closed, or the
-  // line has had its week.
+  // Null (no section) when the server says it is hidden, which is closed
+  // and nothing else: a finished start keeps its line until then.
   STARTED_GROUPS: {
     explore: ['try', 'join', 'vote', 'suggest'],
     build: ['start', 'improve', 'invite'],

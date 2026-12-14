@@ -408,4 +408,133 @@ test('a first version planned at Make it: answered on the made screen, built wit
       assert.equal(contract.checkSaved('retry', resumed.build_spec_md, resumed.build_spec_html, readSpec), null);
     });
   }
+  for (const early of [true, false]) {
+    await t.test(`members contract keeps consent separate from product choices (early=${early})`, async () => {
+      const app = await project(early ? 'contract-early' : 'contract-fallback', early ? 7 : 8);
+      await pool.query("UPDATE apps SET framework = 2, tables_starter = 'react-vite' WHERE id = $1", [app.id]);
+      Object.assign(app, { framework: 2, tables_starter: 'react-vite' });
+      await firstVersion(app, { plan: null, status: early ? 'pending' : 'failed' });
+      const creation = require('../src/framework2-creation/eligibility');
+      await pool.query('UPDATE homeroom_bot_first_versions SET creation_contract_version = 2 WHERE app_id = $1', [app.id]);
+      const context = await creation.resolve(pool, app, 1);
+      assert.equal(context.version, 2);
+      assert.equal(await creation.resolve(pool, app, 2), null);
+      if (early) {
+        const reply = { plan: ['Track books', 'Returned books are hidden from the main list.'],
+          choices: [{ question: 'Which shade of blue?', answers: ['Sky', 'Navy'] },
+            { question: 'How should books be sorted?', answers: ['Title', 'Author'] }],
+          assumptions: [], build_note: 'List books and mark returns.' };
+        const made = await require('../src/services/first-version-plan').runEarlyPlan(pool, { appId: app.id }, {
+          llm: { generateFirstVersionPlan: async () => ({ text: JSON.stringify(reply) }) },
+        });
+        assert.equal(made.planned, true);
+      }
+      const result = await triage(app);
+      assert.equal(result.acted, 'awaiting_go');
+      const questions = (await runOf(result.runId)).plan.questions;
+      assert.equal(questions.length, early ? 3 : 1);
+      if (early) assert.equal(askedQuestions(await read(app.slug)).length, 3);
+      assert.equal(questions[0].preset, 'members');
+      assert.equal((await submit(app.slug, ['Use shared data'])).status, 409);
+      const picks = [questions[0].accessId, ...(early ? ['Navy', 'Author'] : [])];
+      assert.equal((await submit(app.slug, picks)).status, 200);
+      const run = await runOf(result.runId);
+      const planning = require('../src/framework2-creation/planning');
+      assert.ok(planning.approved(run.plan, context));
+      assert.equal(planning.approved({ ...run.plan, access: { version: 2, preset: 'owner' } }, context), false);
+      if (early) {
+        assert.match(run.build_note, /Navy/);
+        assert.match(run.build_note, /Author/);
+      }
+    });
+  }
+
+  await t.test('an earlier worker can issue the same shared decision for a versioned project', async () => {
+    const app = await project('rolling-members', 10);
+    await pool.query("UPDATE apps SET framework = 2, tables_starter = 'react-vite' WHERE id = $1", [app.id]);
+    Object.assign(app, { framework: 2, tables_starter: 'react-vite' });
+    const creation = require('../src/framework2-creation/eligibility');
+    const planning = require('../src/framework2-creation/planning');
+    const plan = planning.prepare({ version: 1 }, { bullets: ['Track runs'], buildNote: 'Track runs.',
+      questions: [{ question: 'How should entries be displayed?', answers: ['List', 'Grid'] }] });
+    await firstVersion(app, { plan });
+    await pool.query('UPDATE homeroom_bot_first_versions SET creation_contract_version = 2, creation_variant = $2 WHERE app_id = $1',
+      [app.id, creation.VARIANT]);
+    const context = await creation.resolve(pool, app, 1);
+    const card = plan.questions[0];
+    const old = { ...plan, accessDecision: card.accessId, chosen: [
+      { question: card.question, answer: 'Use shared data', suggested: false },
+      { question: plan.questions[1].question, answer: 'Grid', suggested: false },
+    ] };
+    assert.ok(planning.approved(old, context));
+    const tagged = { ...old, questions: [{ ...card, contractVersion: 2, preset: 'members' }, plan.questions[1]] };
+    assert.ok(planning.approved(tagged, context));
+    assert.equal(planning.approved({ ...tagged, access: null }, context), false);
+    assert.equal(planning.approved({ ...tagged, chosen: [old.chosen[0]] }, context), false);
+    assert.equal(planning.approved({ ...tagged, accessDecision: 'members:' + crypto.randomUUID() }, context), false);
+    assert.equal(planning.approved({ ...old, chosen: [] }, context), false);
+    assert.equal(planning.approved({ ...old, access: { preset: 'private' } }, context), false);
+    for (const change of [{ preset: 'owner' }, { contractVersion: 1 }, { question: 'Share?' },
+      { answers: ['Use private rows', 'Use shared data'] }]) {
+      const changed = require('../src/services/first-version-plan').planOf({
+        early_plan: { ...plan, questions: [{ ...card, ...change }] },
+      }).questions[0];
+      assert.ok(!await creation.current(pool, app.id, 1, changed));
+      assert.equal(planning.approved({ ...old, questions: [changed] }, context), false);
+    }
+    const result = await triage(app);
+    assert.equal(result.acted, 'awaiting_go');
+    assert.equal((await submit(app.slug, ['Use shared data'])).status, 409);
+    assert.equal((await submit(app.slug, ['members:' + crypto.randomUUID()])).status, 409);
+    assert.equal((await submit(app.slug, [card.accessId, 'Grid'])).status, 200);
+    const run = await runOf(result.runId);
+    assert.equal(run.plan.accessDecision, card.accessId);
+    assert.deepEqual(run.plan.access, { version: 2, preset: 'members' });
+    assert.ok(planning.approved(run.plan, context));
+    assert.match(run.build_note, /Grid/);
+  });
+
+  await t.test('a real community join grants access to existing rows under the generated members policies', async () => {
+    const app = await project('join-contract', 9);
+    await pool.query("UPDATE apps SET view_visibility = 'public', framework = 2, tables_starter = 'react-vite' WHERE id = $1", [app.id]);
+    const reader = await user('joining_reader');
+    const decision = require('../src/framework2-platform/decision');
+    const role = async () => {
+      decision.resetForTest();
+      return (await decision.roleFor(pool, { appId: app.id, uid: reader.id, viewPrivate: false, isProduction: true })).role;
+    };
+    const model = require('../src/framework2/schema/model');
+    const { TABLE_POLICY } = require('../src/framework2/tables-only');
+    const table = model.build({ v: 1, tables: { items: { ...TABLE_POLICY, columns: { label: { type: 'text' } } } } }).tables.get('items');
+    const client = await pool.connect();
+    const readerRole = 'a3_reader_' + crypto.randomBytes(8).toString('hex');
+    try {
+      await client.query('BEGIN');
+      await client.query(`CREATE ROLE ${readerRole} NOLOGIN;
+        CREATE TABLE public.items (label text);
+        INSERT INTO public.items VALUES ('existing');
+        ALTER TABLE public.items ENABLE ROW LEVEL SECURITY;
+        GRANT SELECT, INSERT, UPDATE, DELETE ON public.items TO ${readerRole}`);
+      for (const sql of model.policyStatements(table)) await client.query(sql);
+      await client.query(`SET LOCAL ROLE ${readerRole}`);
+      const applyRole = async () => client.query("SELECT set_config('homeroom.role', $1, true)", [await role()]);
+      await applyRole();
+      assert.equal((await client.query('SELECT * FROM public.items')).rowCount, 0);
+      assert.equal((await client.query('DELETE FROM public.items')).rowCount, 0);
+      await client.query('SAVEPOINT denied');
+      await assert.rejects(client.query("INSERT INTO public.items VALUES ('denied')"), { code: '42501' });
+      await client.query('ROLLBACK TO denied');
+      await require('../src/services/communities').join(pool, app, reader.id);
+      assert.equal(await role(), 'member');
+      await applyRole();
+      assert.deepEqual((await client.query('SELECT label FROM public.items')).rows, [{ label: 'existing' }]);
+      assert.equal((await client.query("UPDATE public.items SET label = 'changed'")).rowCount, 1);
+      assert.equal((await client.query("INSERT INTO public.items VALUES ('new')")).rowCount, 1);
+      assert.equal((await client.query('DELETE FROM public.items')).rowCount, 2);
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+      decision.resetForTest();
+    }
+  });
 });

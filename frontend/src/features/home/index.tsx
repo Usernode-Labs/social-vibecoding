@@ -94,6 +94,7 @@ import { useHomeSearchPlaceholder } from './search-hint';
 import { CreateCompact } from './create-tile';
 import { StartedSection } from './panels/get-started';
 import { ChallengesSection } from './panels/sections';
+import { CHALLENGES_PAUSED } from '../leaderboard/challenges-paused';
 import { HomeJoin, HomeMonth } from './home-join';
 import { HomeFooter } from './home-footer';
 import { HomeCommunityMatches } from './pinned-communities';
@@ -424,15 +425,16 @@ export function HomeScreen() {
             want to make?" with the words typed in. Null in the prerender.
         */}
         <HomeSearchMake />
-        {/* Home is one column, and under Pinned projects come Get started,
-            for a member who has not finished their first steps (hidden and
-            empty for everybody else, and in the prerender), and then
-            Challenges (app.css, "STANDARD (WIP)"), at every width. The row
-            stays so its `display: contents` and ordering rules keep their
-            markup. */}
+        {/* Home is one column, and under Pinned projects comes Get started
+            (hidden and empty once it is closed, and in the prerender), at
+            every width. Challenges followed it here; while point challenges
+            are paused (../leaderboard/challenges-paused.ts) Home draws no
+            Challenges section at all, not even its loading placeholder, and
+            /api/home-panels sends no panel for one. The row stays so its
+            `display: contents` and ordering rules keep their markup. */}
         <div id="home-row" className="home-row">
           <StartedSection />
-          <ChallengesSection />
+          {CHALLENGES_PAUSED ? null : <ChallengesSection />}
         </div>
         {/*
             ── AREAS 2-4: DISCOVER, WAITLIST, VERIFY, CHALLENGES ──────

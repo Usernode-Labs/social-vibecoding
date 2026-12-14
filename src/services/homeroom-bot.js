@@ -3102,7 +3102,7 @@ function triagePromptFor({
     firstVersion ? firstVersionNote(starter) : null,
     firstVersion ? membersNote(members) : null,
     firstVersion ? planChangeNote(planChange) : null,
-    creationContext ? planning.guidance('plan') : null,
+    creationContext ? planning.guidance('plan', creationContext.version === creation.VERSION) : null,
     deciderNote(decider),
     goAheadNote(goAhead),
     replanNote(replan),
@@ -4563,7 +4563,7 @@ async function planFromEarly(pool, config, {
     }
     if (!row || Number(row.issue_number) !== issueNumber || fvPlan.planStatus(row) !== 'ready') return null;
     const p = fvPlan.planOf(row);
-    if (!p || (row.creation_variant === creation.VARIANT && !p.questions[0]?.accessId)) return null;
+    if (!p || (creation.version(row) && !p.questions[0]?.accessId)) return null;
     const personAt = await personActivityAt(pool, app.id, issueNumber).catch(() => null);
     const fingerprint = readFingerprintOf({
       issue, comments, threadMessages: thread?.messages || [], botLogins: [botLogin, bot.username],
@@ -6619,7 +6619,7 @@ async function runFollowUp(pool, config, {
   const locale = requester?.locale || null;
   const revisionContext = await creation.resolve(pool, app, issueNumber);
   const prompt = followup.followUpPrompt({
-    seed: revisionContext ? access.guidance('followup') + '\n' + seed : seed, proposalBlock, spec, prNumber: session.pr_number, replies, canRevise, design, checks: failingNow,
+    seed: revisionContext ? access.guidance('followup', revisionContext.version === creation.VERSION) + '\n' + seed : seed, proposalBlock, spec, prNumber: session.pr_number, replies, canRevise, design, checks: failingNow,
     // #4612: how an updated plan is written, when the revision changes
     // what the change does for people.
     planFormat: canRevise ? live.followUpPlanFormat({ config, app, locale }) : undefined,
@@ -6835,7 +6835,10 @@ async function runFollowUp(pool, config, {
   let planRead = null;
   if (moved && parsed?.planChanged) {
     planRead = live.readSpec(followup.planOutOf(result.lastResultText), { accessStage: revisionContext ? 'revision' : null });
-    if (revisionContext) planRead = specContract.compose('revision', planRead, live.readSpec);
+    if (revisionContext) planRead = revisionContext.version === creation.VERSION
+      ? specContract.sharedSpec('revision', planRead)
+      : specContract.compose('revision', planRead, live.readSpec);
+    if (planRead.advisory) log.info('homeroom-bot', 'Shared access review advisory', { sessionId: session.id, advisory: planRead.advisory });
     const conflict = planRead.conflict;
     if (planRead.ok) {
       planVersion = await look.once('spec', () => live.publishSpec({
@@ -6863,7 +6866,8 @@ async function runFollowUp(pool, config, {
         const edit = require('./proposal-description-edit');
         const editable = await edit.readEditable(pool, session.id, bot.id);
         if (editable) {
-          let text = raw ? withoutEmDashes(raw) : null;
+          const structured = revisionContext?.version === creation.VERSION;
+          let text = structured ? specContract.votingDescription(true) : raw ? withoutEmDashes(raw) : null;
           if (!text) {
             try {
               const generated = await (deps.llm || require('./llm')).generateRevisedDescription({
@@ -6880,7 +6884,7 @@ async function runFollowUp(pool, config, {
               });
             }
           }
-          if (revisionContext && (planRead?.ok === false || access.conflicts(text))) text = null;
+          if (revisionContext && !structured && (planRead?.ok === false || access.conflicts(text))) text = null;
           if (text) {
             const askedBy = await live.askerOf(pool, session.id);
             const credited = live.creditedDescription(String(text).trim(), askedBy);
@@ -8048,6 +8052,7 @@ function autoRetryable(built) {
   // Its project's setup failed (15 Oct 2026): another try would stop the same way.
   if (built.setupFailed) return false;
   if (built.partial) return false;
+  if (built.retrySpec && built.error === specContract.SHAPE_ERROR) return true;
   return typeof built.specMd === 'string' && built.specMd.trim().length > 0;
 }
 
@@ -8518,8 +8523,8 @@ async function finishableRun(pool, runId) {
                             WHERE cr.app_id = r.app_id AND cr.issue_number = r.issue_number AND cr.closed_at IS NOT NULL)) AS request_closed,
             EXISTS (SELECT 1 FROM homeroom_bot_queue q
                      WHERE q.app_id = r.app_id AND q.issue_number = r.issue_number) AS queued,
-            f.user_id AS maker_id,
-            a.slug, a.name, a.repo_url
+            f.user_id AS maker_id, f.creation_contract_version,
+            a.slug, a.name, a.repo_url, a.framework, a.tables_starter
        FROM homeroom_bot_runs r
        JOIN apps a ON a.id = r.app_id
        LEFT JOIN chat_sessions bs ON bs.id = r.build_session_id
@@ -8656,6 +8661,21 @@ async function finishBuiltFirstVersion(pool, config, { runId, user, bot, deps = 
   return proposeFinished(pool, config, { run, app, user, bot, deps, onProposed });
 }
 
+// A temporary upload failure can leave the build before its description
+// is written. A recovered proposal needs the same disclosure as a fresh one.
+async function prepareRecovered(pool, run, bot, sessionId) {
+  if (creation.version(run) === creation.VERSION && creation.assignment(run)) {
+    await live.prepareProposal({ pool, bot, sessionId, spec: run.build_spec_md, structuredAccess: true });
+  }
+}
+
+async function promoteRecovered(pool, config, { bot, sessionId, settings, deps }) {
+  return live.promoteOwnBuild({
+    pool, steps: durableSteps.none(), ...(Array.isArray(deps.proposeRetryMs) ? { waits: deps.proposeRetryMs } : {}),
+    config, bot, sessionId, router: deps.votesRouter || null, ceiling: botProposalCeiling(settings),
+  });
+}
+
 /**
  * finishBuiltFirstVersion once its claim is taken: propose, then record and
  * say it as the build would have. A refusal gives the claim its outcome and
@@ -8672,10 +8692,11 @@ async function proposeFinished(pool, config, { run, app, user, bot, deps, onProp
   let promoted;
   try {
     const settings = await readSettings(pool);
-    promoted = await live.proposedAlready(pool, sessionId) || await live.promoteOwnBuild({
-      pool, steps: durableSteps.none(), ...(Array.isArray(deps.proposeRetryMs) ? { waits: deps.proposeRetryMs } : {}),
-      config, bot, sessionId, router: deps.votesRouter || null, ceiling: botProposalCeiling(settings),
-    });
+    promoted = await live.proposedAlready(pool, sessionId);
+    if (!promoted) {
+      await prepareRecovered(pool, run, bot, sessionId);
+      promoted = await promoteRecovered(pool, config, { bot, sessionId, settings, deps });
+    }
   } catch (err) {
     promoted = { status: 500, body: { error: err.message } };
   }
@@ -8751,8 +8772,8 @@ async function waitingPushRun(pool, runId) {
     `SELECT r.id, r.app_id, r.issue_number, r.build_ok, r.build_session_id, r.build_branch, r.build_sha,
             r.build_commits, r.build_spec_md, r.build_error, r.build_stop, r.build_finish,
             bs.status AS session_status, bs.branch_name AS session_branch, bs.user_id AS session_user_id,
-            sw.unpushed_sha, sw.unpushed_branch_name,
-            a.slug, a.name, a.repo_url,
+            sw.unpushed_sha, sw.unpushed_branch_name, f.creation_contract_version,
+            a.slug, a.name, a.repo_url, a.framework, a.tables_starter,
             (SELECT n.id FROM homeroom_bot_runs n
               WHERE n.app_id = r.app_id AND n.issue_number = r.issue_number
               ORDER BY n.id DESC LIMIT 1) AS newest_run_id
@@ -8760,6 +8781,8 @@ async function waitingPushRun(pool, runId) {
        JOIN apps a ON a.id = r.app_id
        LEFT JOIN chat_sessions bs ON bs.id = r.build_session_id
        LEFT JOIN session_workers sw ON sw.session_id = r.build_session_id
+       LEFT JOIN homeroom_bot_first_versions f
+         ON f.app_id = r.app_id AND f.issue_number = r.issue_number AND f.bot_builds
       WHERE r.id = $1`,
     [Number(runId)],
   );
@@ -8811,6 +8834,9 @@ async function finishWaitingPush(pool, config, { runId, deps = {} } = {}) {
     );
     if (!claimed.length) return { ok: true, already: true, app };
 
+    // A successful rescue clears the saved commit. Finish the disclosure
+    // first so a transient write failure leaves the upload retryable.
+    await prepareRecovered(pool, run, bot, sessionId);
     const code = waitingPushCode(run.build_error);
     let pushed;
     try {
@@ -8849,10 +8875,8 @@ async function finishWaitingPush(pool, config, { runId, deps = {} } = {}) {
     const settings = await readSettings(pool);
     let promoted;
     try {
-      promoted = await live.proposedAlready(pool, sessionId) || await live.promoteOwnBuild({
-        pool, steps: durableSteps.none(), ...(Array.isArray(deps.proposeRetryMs) ? { waits: deps.proposeRetryMs } : {}),
-        config, bot, sessionId, router: deps.votesRouter || null, ceiling: botProposalCeiling(settings),
-      });
+      promoted = await live.proposedAlready(pool, sessionId)
+        || await promoteRecovered(pool, config, { bot, sessionId, settings, deps });
     } catch (err) {
       promoted = { status: 500, body: { error: err.message } };
     }
@@ -10275,9 +10299,19 @@ async function goAhead(pool, { runId, answers = [], planShown = true }) {
   if (!run) return { ok: false, why: 'gone' };
   const questions = run.plan?.questions;
   const decision = questions?.[0]?.accessId;
-  if (decision && (!planning.accepts(questions, answers)
-      || !await creation.currentRun(pool, runId, questions[0]))) {
+  const version = decision && planning.accepts(questions, answers)
+    ? await creation.currentRun(pool, runId, questions[0]) : null;
+  if (decision && !version) {
     return { ok: false, why: 'confirm_member_access' };
+  }
+  // Upgrade only after this exact card was accepted. Save its original
+  // token and choices together with the structured decision in one write.
+  const consent = decision ? { accessDecision: decision } : {};
+  if (version === creation.VERSION) {
+    consent.access = { version, preset: 'members' };
+    if (creation.priorCard(questions[0])) {
+      consent.questions = [{ ...questions[0], contractVersion: version, preset: 'members' }, ...questions.slice(1)];
+    }
   }
   const chosen = choicesFrom(questions, decision ? [questions[0].answers[1], ...answers.slice(1)] : answers);
   const requester = run.plan?.complicated === true;
@@ -10295,7 +10329,7 @@ async function goAhead(pool, { runId, answers = [], planShown = true }) {
       WHERE id = $1 AND awaiting_go_at IS NOT NULL AND build_ok IS NULL AND build_session_id IS NULL
         AND (plan->'questions'->0->>'accessId') IS NOT DISTINCT FROM ($4::jsonb->>'accessDecision')
       RETURNING app_id, issue_number`,
-    [runId, note, JSON.stringify(chosen), JSON.stringify({ ...(!shown ? { planShown: false } : {}), ...(decision ? { accessDecision: decision } : {}) })],
+    [runId, note, JSON.stringify(chosen), JSON.stringify({ ...(!shown ? { planShown: false } : {}), ...consent })],
   );
   if (!went) return { ok: false, why: 'gone' };
   void timeline.record(pool, { runId, stage: 'go_ahead', detail: { answers: chosen.length } });
@@ -10660,6 +10694,7 @@ async function buildLive({
     const buildArgs = {
       pool, config, bot, app, repo, issueNumber, issue, seed, buildNote,
       ...(context ? { memberAccess: true } : {}),
+      ...(firstVersion && context?.version === creation.VERSION ? { structuredAccess: true } : {}),
       ...(measure ? { measure } : {}),
       ...recipeBudgets(app, config, turnBudgetMs, { firstVersion, recipe }), model, specModel, deps, onSpec, proposalCeiling,
       platformRepo: isPlatformRepo(app, config), presetSpec,
@@ -10811,7 +10846,7 @@ async function buildLive({
       // Each try is a step of its own, its own steps scoped under it, so a
       // restart in the second try does not run the first again.
       const tryKey = first ? 'retry' : 'try';
-      const tryArgs = first ? {
+      const tryArgs = first && !first.retrySpec ? {
         ...buildArgs, presetSpec: first.specMd, onSpec: null,
         ...(context && first.specHtml ? { presetSpecHtml: first.specHtml } : {}),
         // The same plan as the first try's, under its number.
@@ -10820,8 +10855,8 @@ async function buildLive({
         onFirstLook: null, onScreen: null,
       } : buildArgs;
       if (context || plan?.questions?.[0]?.accessId) {
-        const approved = context && firstVersion && planning.approved(plan);
-        const conflict = approved && specContract.checkSaved(first ? 'retry' : 'saved', tryArgs.presetSpec, tryArgs.presetSpecHtml, live.readSpec);
+        const approved = context && firstVersion && planning.approved(plan, context);
+        const conflict = approved && !buildArgs.structuredAccess && specContract.checkSaved(first ? 'retry' : 'saved', tryArgs.presetSpec, tryArgs.presetSpecHtml, live.readSpec);
         if (!approved || conflict) {
           if (conflict) log.info('homeroom-bot', 'Stored specification conflicts with shared access', { runId, accessConflict: conflict });
           built = { ok: false, blocked: access.BLOCKED, error: access.BLOCKED };

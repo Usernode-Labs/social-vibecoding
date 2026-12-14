@@ -966,7 +966,7 @@
     {
       "name": "The retired History address opens the Challenges tab, and the tabs are Challenges and Standings",
       "path": "/?demo=1#leaderboard/seasons",
-      "expectSelector": "#leaderboard-screen:not(.hidden):has([data-standings-tab=\"challenges\"][aria-current=\"page\"] + [data-standings-tab=\"topochain\"]):not(:has([data-standings-tab=\"seasons\"],[data-standings-tab=\"kudos\"])) #challenges-root #tc-se-challenge-summary"
+      "expectSelector": "#leaderboard-screen:not(.hidden):has([data-standings-tab=\"challenges\"][aria-current=\"page\"] + [data-standings-tab=\"topochain\"]):not(:has([data-standings-tab=\"seasons\"],[data-standings-tab=\"kudos\"])) #challenges-root #tc-se-grid [data-challenges-paused]"
     },
     {
       "name": "A person's page carries Message beside their name, which opens a direct message (no Top users link, #5249)",
@@ -1016,9 +1016,10 @@
       "expectText": "ThisIsOneUnbrokenWordThatIsFarWiderThanTheProfileCardCouldEverBe"
     },
     {
-      "name": "Challenges tab summarises the completed set (#981)",
+      "name": "Challenges tab says point challenges are paused, in place of the cards and their summary",
       "path": "/#leaderboard/challenges",
-      "expectSelector": "#leaderboard-screen:not(.hidden) #challenges-root:not(.hidden) #tc-se-grid #tc-se-challenge-summary"
+      "expectSelector": "#leaderboard-screen:not(.hidden) #challenges-root:not(.hidden) #tc-se-grid:not(:has(#tc-se-challenge-summary, [role=progressbar])) [data-challenges-paused]",
+      "expectText": "Point challenges are paused for now"
     },
     {
       "name": "Standings tab cross-links to the challenges tab (#981), on the season board (#999)",
@@ -1100,43 +1101,21 @@
       "expectSelector": "body:has(#feedback-modal:not(.hidden)):has(#feedback-target-platform[aria-checked=\"true\"]):has(#feedback-target-hint.hidden):has(#feedback-target-chip.hidden + #feedback-target-plain:not(.hidden)) #feedback-submit:not(:disabled)"
     },
     {
-      "name": "Challenges: every unfinished Home poster draws its progress meter (#4563; posters since 20 Nov 2026)",
+      "name": "Home: Get started is a card for each of its two groups, and Home draws no Challenges area while point challenges are paused",
       "path": "/?demo=1",
-      "expectSelector": "#home-body.home-column #home-challenges-section article.home-panel [data-wip-challenges] .wip-poster:not([data-state=done]) .wip-item-text > .wip-meter > span"
-    },
-    {
-      "name": "Home: Get started is a card for each of its two groups, above Challenges, which has one name and no season progress above its cards",
-      "path": "/?demo=1",
-      "expectSelector": "#home-row:has(> #home-started-section[data-started-mode=\"cards\"] > [data-started-cards] > button.wip-poster[data-started-group=\"explore\"][data-state=\"progress\"] + button.wip-poster[data-started-group=\"build\"][data-state=\"progress\"]) > #home-challenges-section:not(:has(.home-panel-season)) > h2.home-area-label + article.home-panel > [data-wip-challenges] .wip-poster",
+      "expectSelector": "#home-row:not(:has(#home-challenges-section, [data-panel-slot=\"challenges\"])) > #home-started-section[data-started-mode=\"cards\"] > [data-started-cards] > button.wip-poster[data-started-group=\"explore\"][data-state=\"progress\"] + button.wip-poster[data-started-group=\"build\"][data-state=\"progress\"]",
       "expectText": "Next: Vote on a change"
     },
     {
-      "name": "Challenges: with nothing running it says so, and shows only that (#947); Get started, closed, is not on Home at all",
-      "path": "/?demo=1&challenges=none&started=closed",
-      "expectSelector": "#home-body:has(#home-started-section.hidden:empty) [data-panel-slot=\"challenges\"] article.home-panel[data-rows=\"0\"] .home-panel-row",
-      "expectText": "No challenges right now"
+      "name": "Get started, closed, is not on Home at all, and no Challenges area stands in for it",
+      "path": "/?demo=1&started=closed",
+      "expectSelector": "#home-body:not(:has(#home-challenges-section, [data-panel-slot=\"challenges\"], [data-wip-challenges])) #home-row > #home-started-section.hidden:empty[data-started-mode=\"none\"]"
     },
     {
-      "name": "Challenges: with two open, the block shows just those two; a finished start is one line that can be closed",
-      "path": "/?demo=1&challenges=few&started=both",
-      "expectSelector": "#home-row:has(> #home-started-section[data-started-mode=\"line\"] .home-started-line[data-started-line=\"both\"] > [data-started-close]) > #home-challenges-section article.home-panel[data-rows=\"2\"] [data-wip-challenges] .wip-poster",
+      "name": "A finished start is one line that can be closed, and it is the whole row: no Challenges block under it",
+      "path": "/?demo=1&started=both",
+      "expectSelector": "#home-row:not(:has(#home-challenges-section, [data-wip-challenges])) > #home-started-section[data-started-mode=\"line\"] .home-started-line[data-started-line=\"both\"] > [data-started-close]",
       "expectText": "That's everything to get started"
-    },
-    {
-      "name": "Challenges: Home shows at most three, the furthest along first",
-      "path": "/?demo=1",
-      "expectSelector": "#home-challenges-section article.home-panel[data-rows=\"3\"]:not(:has(.home-panel-expand)) .wip-posters > .wip-poster[data-challenge-id=\"900512\"]:first-child",
-      "expectText": "4/8 Apps tested this week"
-    },
-    {
-      "name": "Challenges: a Home poster with an illustration draws its artwork (the standard look's Home is the kit's, 20 Nov 2026)",
-      "path": "/?demo=1",
-      "expectSelector": "#home-body.home-column #home-challenges-section [data-wip-challenges] .wip-poster img[src^=\"/illustrations/challenges/\"]"
-    },
-    {
-      "name": "Challenges: Home lists only unfinished ones, under no group headers",
-      "path": "/?demo=1",
-      "expectSelector": "#home-challenges-section [data-wip-challenges]:not(:has(h3)):not(:has(.wip-poster[data-state=done])) > .wip-posters > .wip-poster"
     },
     {
       "name": "#4455: a change’s page is a Messages thread, in its project’s Workshop panel: no “‹ Workshop” chip (the panel’s × is the way back) and one header pill (the project’s tile first, \"Change #N\", the project and its category, the ⋯ disc, then close; the header draws no arrow), the change as the root post (who, when, the title, its summary as a quote), the Votes card above the Testing card in the layer its steps open, no vote panel of its own under the summary, and the status card over the reply box as the one place to vote (10 Dec 2026) (one thread host, stage 5: at the item’s address, in its project’s Workshop)",
@@ -2307,7 +2286,7 @@
       "name": "Close-issue governance card renders in the dev board",
       "path": "/?demo=1#app/usernode-2d5619/board",
       "expectSelector": "#close-issue-form",
-      "expectText": "Close issue #900001"
+      "expectText": "Close request #900001"
     },
     {
       "name": "#4453: the root post names who asked and when, then the title in bold; the leading Source line is not drawn on Homeroom",
@@ -2795,12 +2774,6 @@
       "expectText": "Skip"
     },
     {
-      "name": "The Challenges area's See all opens the Challenges tab",
-      "path": "/?demo=1",
-      "expectSelector": "#home-challenges-section > h2.home-area-label a.wip-head-more[href=\"#leaderboard/challenges\"][aria-label=\"See all challenges\"] > .wip-fold-pill",
-      "expectText": "See all"
-    },
-    {
       "name": "Admin & moderation console page renders at #admin (#818)",
       "path": "/#admin",
       "expectSelector": "#admin-screen:not(.hidden) #admin-section-content"
@@ -3254,25 +3227,15 @@
       "expectSelector": "#leaderboard-event-bar:not(.hidden) #tc-ev-select"
     },
     {
-      "name": "Challenges: every card on the tab carries a labelled rail, block production included (#2492)",
-      "path": "/#leaderboard/challenges",
-      "expectSelector": "#challenges-root:not(.hidden) #tc-se-grid:has([role=progressbar]):not(:has([role=progressbar]:not([aria-valuetext])))"
-    },
-    {
       "name": "Challenges: the History tab says what earned your points, or that nothing has yet (#6967)",
       "path": "/#leaderboard/challenge-history",
       "expectSelector": "#leaderboard-screen:not(.hidden):has([data-standings-tab=\"challenge-history\"]) #challenges-root:not(.hidden) #tc-se-grid:has(#tc-se-history-how, [data-history-empty])"
     },
     {
-      "name": "Challenge detail page is reachable by deep link and draws its rail (?shot=challenge-detail)",
-      "path": "/?shot=challenge-detail#leaderboard/challenges",
-      "expectSelector": "#tc-se-detail-overlay:not(.hidden) #tc-se-detail-panel:has([role=progressbar][aria-valuetext]):has([data-challenge-task])"
-    },
-    {
-      "name": "A challenge counted on a schedule says when progress was last counted and when the next count is due (#6895)",
+      "name": "While point challenges are paused a challenge's own address opens the paused Challenges tab, not its page",
       "path": "/#leaderboard/challenges/900501/900730",
-      "expectText": "Progress is counted every",
-      "expectSelector": "#tc-se-detail-overlay:not(.hidden) #tc-se-detail-panel [role=progressbar][aria-valuetext] ~ p[data-challenge-scoring]:has(+ [data-challenge-task])"
+      "expectSelector": "#challenges-root:not(.hidden):has(#tc-se-detail-overlay.hidden) #tc-se-grid:not(.hidden) [data-challenges-paused]",
+      "expectText": "Point challenges are paused for now"
     },
     {
       "name": "Imported proposal mid-build shows the Preview building pill (#866, #2585)",

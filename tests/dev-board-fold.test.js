@@ -1691,7 +1691,14 @@ test('no declared check asks for the cards open; the board’s checks read its r
   // The two checks that tap a row open and the two that only need a row's
   // text stay: they read the list's rows now, the last two in the In
   // progress tray (?cards=progress). 621 leaves 259 slots.
-  checkCap.assertPinned(DAPP.tests.length, 621);
+  // 621 → 614: −7 (point challenges paused, 14 Dec 2026). Home draws no
+  // Challenges block, so the five checks that read only its posters (the
+  // meters, at most three, the artwork, only unfinished ones, See all) went,
+  // and with them the two that read a challenge card's rail and a challenge's
+  // own page on the tab. The checks that read Get started beside the block,
+  // the tab's summary and a challenge's address now read the paused state.
+  // 614 leaves 266 slots.
+  checkCap.assertPinned(DAPP.tests.length, 614);
   // Every selector fits the runner's cap (app-manifest.js
   // MAX_TEST_SELECTOR_LEN): a longer one is cut mid-token and fails on every
   // build with "was not found".

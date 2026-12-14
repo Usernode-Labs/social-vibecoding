@@ -143,6 +143,14 @@
     "text": "New ones will show up here.",
     "description": "Line under \"No challenges right now\" on the Challenges tab: new challenges will appear on this tab."
   },
+  "challenges.paused": {
+    "text": "Point challenges are paused for now",
+    "description": "Title of the one card on the Challenges tab while point challenges are paused. It takes the place of the challenge cards."
+  },
+  "challenges.pausedHint": {
+    "text": "The points you earned are kept. History shows what earned them.",
+    "description": "Line under \"Point challenges are paused for now\" on the Challenges tab. \"History\" is the name of the tab beside it that lists what earned the reader's points."
+  },
   "challenges.loadFailed": {
     "text": "Failed to load challenges.",
     "description": "Error shown on the Challenges tab when the challenges could not be fetched and the server gave no reason."
@@ -1344,11 +1352,11 @@
     "description": "Small label on a vote row of the Kudos tab's \"My history\" list: the decision was about renaming the project. A noun."
   },
   "kudos.history.kind.closeIssue": {
-    "text": "Close issue",
+    "text": "Close request",
     "description": "Small label on a vote row of the Kudos tab's \"My history\" list: the decision was about closing a request. \"Close\" is a verb."
   },
   "kudos.history.kind.reopenIssue": {
-    "text": "Reopen issue",
+    "text": "Reopen request",
     "description": "Small label on a vote row of the Kudos tab's \"My history\" list: the decision was about reopening a closed request. \"Reopen\" is a verb."
   },
   "kudos.history.kind.maintenance": {

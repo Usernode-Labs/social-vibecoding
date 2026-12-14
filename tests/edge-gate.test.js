@@ -93,7 +93,7 @@ const fakePool = {
     }
     if (/SELECT id, view_visibility, moderation_suspended_at,[\s\S]*?FROM apps WHERE slug/.test(sql)) {
       const app = APPS[params[0]];
-      return { rows: app ? [{ id: app.id, view_visibility: app.view_visibility }] : [] };
+      return { rows: app ? [{ id: app.id, framework: app.framework, view_visibility: app.view_visibility }] : [] };
     }
     if (/SELECT view_visibility, moderation_suspended_at FROM apps WHERE id/.test(sql)) {
       const app = byId(params[0]);
@@ -769,6 +769,37 @@ test('private: the screenshot fixture passes on a preview only', async () => {
   const tok = previewToken(CAPTURE_ID, PRIV_APP_ID, 'usernode-capture');
   assert.equal((await gate({ host: preview, usernodeToken: tok })).status, 200);
   assert.equal((await gate({ host: PRIV_HOST, usernodeToken: tok })).status, 302, 'never on production');
+});
+
+test('the draft clock uses a scoped preview identity and leaves activity alone', async t => {
+  const { probe } = require('../src/framework2-creation/draft-clock');
+  const host = 'privapp--s42.' + DOMAIN;
+  const app = APPS.privapp;
+  app.framework = 2;
+  t.after(() => { delete app.framework; });
+  require('../src/services/preview-sleep')._resetForTest();
+  state.touched = [];
+  t.mock.method(require('../src/framework2-platform/decision'), 'answer', (_, res) => res.status(200).send('ok'));
+  const pool = { query: async () => ({ rows: [{ id: CAPTURE_ID, username: 'usernode-capture' }] }) };
+  const extra = { 'X-Usernode-Gate': 'kubernetes' };
+  const get = async (url, options) => {
+    assert.equal(options.redirect, 'error');
+    assert.equal(url, 'https://' + host + '/?un-observe=1&draft-clock=1');
+    const usernodeToken = options.headers['x-usernode-token'];
+    const claims = platformJwt.verifyAppIdentityToken(usernodeToken, { appId: app.id, previewOnly: true });
+    assert.equal(claims.scope, 'access_token');
+    const uri = url.slice(('https://' + host).length);
+    assert.equal((await gate({ host, uri, usernodeToken, extra })).status, 200);
+    assert.deepEqual(state.touched, []);
+    assert.equal((await gate({ host, uri, usernodeToken: previewToken(MEMBER_ID), extra })).status, 200);
+    assert.deepEqual(state.touched, [[42, 'privapp']]);
+    return new Response('index', { headers: { 'server-timing': 'hr-release;desc="9"' } });
+  };
+  assert.ok(await probe(pool, app, host, 9, undefined, get));
+  for (const [status, receipt] of [[200, ''], [200, 'hr-release;desc="8"'], [403, 'hr-release;desc="9"'], [302, '']]) {
+    assert.equal(await probe(pool, app, host, 9, undefined, async () =>
+      new Response('', { status, headers: { 'server-timing': receipt } })), false);
+  }
 });
 
 // A preview runs unvoted code that reads its token: it is framed with a

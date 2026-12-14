@@ -37,7 +37,7 @@
  *   invite   made an invite to one of their projects: a link, a person by
  *            name, or an address
  *
- * Each is read as WHEN it was first done, because two rules below need the
+ * Each is read as WHEN it was first done, because the rule below needs the
  * time and a yes or no would not give it.
  *
  * ── When the section shows ─────────────────────────────────────────────
@@ -47,10 +47,11 @@
  *     admin's "Reset first run" clears it) it stays closed, until the
  *     viewer does a step they had not done when they closed it. Somebody
  *     who goes on to the second group sees it tick.
- *   * A finished start (either group done with the other untouched, or
- *     both done) is the one line, and the line leaves by itself a week
- *     after the last step was done. So a member who finished long before
- *     this section existed is never shown it.
+ *   * Nothing else hides it. A finished group is one line, both finished
+ *     is "That's everything to get started", and the line stays until it is
+ *     closed, however long ago the last step was done. It used to leave by
+ *     itself a week after the last step, which meant a member who finished
+ *     before this section existed never saw it at all.
  *
  * A private member (middleware/auth.js isPrivateMember) gets no section:
  * routes/home-panels.js leaves every panel but Discover out of their Home,
@@ -66,9 +67,6 @@ const GROUPS = Object.freeze({
   build: Object.freeze(['start', 'improve', 'invite']),
 });
 const STEP_IDS = Object.freeze([...GROUPS.explore, ...GROUPS.build]);
-
-// How long a finished start's line stays before it leaves by itself.
-const DONE_LINE_MS = 7 * 24 * 60 * 60 * 1000;
 
 // The key in users.getting_started_seen that holds when the ✕ was pressed.
 const CLOSED_KEY = 'get_started_closed';
@@ -208,24 +206,14 @@ function msOf(value) {
  * `steps` maps a step id to when it was first done (a Date, an ISO string,
  * or null); `closedAt` is when the ✕ was pressed, or null.
  */
-function decide({ steps, closedAt, now = Date.now() }) {
+function decide({ steps, closedAt }) {
   const at = {};
   for (const id of STEP_IDS) at[id] = msOf(steps && steps[id]);
   const done = STEP_IDS.filter((id) => at[id] != null);
   const last = done.reduce((latest, id) => Math.max(latest, at[id]), 0);
-  const whole = (group) => GROUPS[group].every((id) => at[id] != null);
-  const none = (group) => GROUPS[group].every((id) => at[id] == null);
-  // A finished start: both groups, or one with the other never touched.
-  const finished = (whole('explore') && whole('build'))
-    || (whole('explore') && none('build'))
-    || (whole('build') && none('explore'));
   const closed = msOf(closedAt);
-  let hidden = false;
-  // Closed, and nothing done since.
-  if (closed != null && last <= closed) hidden = true;
-  // The line has had its week.
-  if (finished && now - last > DONE_LINE_MS) hidden = true;
-  return { done, hidden, finished };
+  // Closed, and nothing done since. Nothing else hides the section.
+  return { done, hidden: closed != null && last <= closed };
 }
 
 /**
@@ -233,13 +221,13 @@ function decide({ steps, closedAt, now = Date.now() }) {
  * PANEL_REGISTRY): `{ done: [step id], hidden, app }`. `app` is the viewer's
  * own project for the Build steps' buttons, or null when they have none.
  */
-async function buildPanel(pool, user, opts = {}) {
+async function buildPanel(pool, user) {
   const userId = user && user.id;
   const { rows } = await pool.query(STEPS_SQL, [userId, TRY_APPS_MIN_SECONDS]);
   const row = rows[0] || {};
   const steps = {};
   for (const id of STEP_IDS) steps[id] = row[`${id}_at`];
-  const { done, hidden } = decide({ steps, closedAt: row.closed_at, now: opts.now });
+  const { done, hidden } = decide({ steps, closedAt: row.closed_at });
   let app = null;
   if (!hidden && done.includes('start')) {
     const own = await pool.query(OWN_PROJECT_SQL, [userId]);
@@ -289,7 +277,6 @@ function demoPanel(opts) {
 module.exports = {
   GROUPS,
   STEP_IDS,
-  DONE_LINE_MS,
   CLOSED_KEY,
   STEPS_SQL,
   OWN_PROJECT_SQL,

@@ -1,5 +1,7 @@
 // Data for the fixed home-screen sections: Get started, Challenges, Discover
-// and Create app. All are present for every signed-in account (#1801).
+// and Create app. All are present for every signed-in account (#1801), except
+// Challenges while point challenges are paused (services/challenges-paused.js):
+// paused, the answer has no challenges panel and no registry entry for one.
 // GET /api/home-panels returns { registry, hidden: [], panels }.
 // `hidden: []` and `removable: false` keep cached clients compatible during
 // rollout. Legacy users.home_panels_hidden values are no longer read or written.
@@ -11,6 +13,7 @@ const { getPool } = require('../db/pool');
 const log = require('../services/logger');
 const { translatedReads } = require('../services/admin-text-translations');
 const getStarted = require('../services/get-started');
+const { challengesPaused } = require('../services/challenges-paused');
 const { TEMPLATE_JOIN_COLUMNS_SQL } = require('./topochain/challenge-view');
 
 const IS_STAGING = process.env.USERNODE_ENV === 'staging';
@@ -753,15 +756,21 @@ function panelRegistryPublic() {
   }));
 }
 
-function homePanelRoutes() {
+function homePanelRoutes(config) {
   const router = Router();
   const pool = getPool();
+  // Point challenges are paused (services/challenges-paused.js): Home has no
+  // Challenges block, so the answer carries no challenges panel, the demo's
+  // included, and none of its queries run. A test that exercises the dormant
+  // panel mounts the route with `{ challengesPaused: false }`.
+  const paused = challengesPaused(config);
+  const offered = (panel) => !(paused && panel.key === 'challenges');
 
   // What organisers wrote on a challenge, in the reader's language (#4814).
   const translated = translatedReads(pool);
   router.get('/api/home-panels', translated, async (req, res) => {
     if (!req.user?.id) return res.status(401).json({ error: 'Not authenticated' });
-    const registry = panelRegistryPublic();
+    const registry = panelRegistryPublic().filter(offered);
     try {
       const demo = IS_STAGING && req.query.demo === '1';
       // ?expand=<key> asks one panel for its expanded list (finished
@@ -780,6 +789,7 @@ function homePanelRoutes() {
       const started = typeof req.query.started === 'string' ? req.query.started : '';
       const panels = [];
       for (const panel of PANEL_REGISTRY) {
+        if (!offered(panel)) continue;
         if (req.user.privateMember && !PRIVATE_MEMBER_PANELS.has(panel.key)) continue;
         const expanded = expandKey === panel.key;
         try {
