@@ -101,6 +101,7 @@ test('GLM\'s coding turns go to its fast hosts, fastest first, and never to no h
   assert.deepEqual(mod.PROVIDER_ROUTING_BY_MODEL, {
     [GLM]: { only: ['relace', 'fireworks', 'parasail', 'together', 'baseten'], sort: 'throughput' },
     [DEEPSEEK_1017]: { only: ['parasail', 'inference-net'], sort: 'throughput' },
+    [DEEPSEEK_1214]: { only: ['parasail', 'inference-net'], sort: 'throughput' },
   });
   assert.deepEqual(codex.PROVIDER_ROUTING_BY_MODEL, mod.PROVIDER_ROUTING_BY_MODEL, 'the Codex listener routes the same');
   assert.equal(Object.isFrozen(mod.PROVIDER_ROUTING_BY_MODEL[GLM].only), true);
@@ -145,11 +146,12 @@ test('DeepSeek V4.1 Flash 1017\'s coding turns go to Parasail and InferenceNet, 
   assert.deepEqual(require('../worker/claude-openrouter-request').withoutShortlist(routed, {}), PLAIN);
   assert.deepEqual(applyTurnPolicy({ max_tokens: 10 }, { model: OTHER, maxOutputTokens: 64_000 }).provider, PLAIN,
     'DeepSeek V4.1 Flash (0910) keeps every host');
-  // 1214 (14 Dec 2026) has no shortlist yet: on its first day its only hosts
-  // were Cloudflare, which 1017's list leaves out, and DeepSeek's own, which
-  // the account refuses. It gets one when the hosts 1017 uses serve it.
-  assert.deepEqual(applyTurnPolicy({ max_tokens: 10 }, { model: DEEPSEEK_1214, maxOutputTokens: 64_000 }).provider, PLAIN);
-  assert.deepEqual(codex.providerRoutingFor(DEEPSEEK_1214), PLAIN, 'and the Codex listener the same');
+  // 1214 (14 Dec 2026) goes to the same two hosts as 1017. Without a list,
+  // bench run 346 sent it mostly to Relace's 4-bit endpoint while 1017 ran at
+  // 8-bit on InferenceNet; both hosts listed 1214 at 8-bit later that day.
+  assert.deepEqual(applyTurnPolicy({ max_tokens: 10, messages: [] }, { model: DEEPSEEK_1214, maxOutputTokens: 64_000 }).provider, routed,
+    '1214 is compared with 1017 on the same hosts');
+  assert.deepEqual(codex.providerRoutingFor(DEEPSEEK_1214), routed, 'and the Codex listener the same');
 });
 
 test('a GLM request its shortlist refuses is sent once more to every host, and says so', async (t) => {
