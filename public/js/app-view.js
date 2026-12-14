@@ -5465,8 +5465,20 @@ const AppView = {
   // the one fetch below, so asking either costs no second read.
   _draftHomes: new Map(),
   CHANGE_HOME_WAIT_MS: 4000,
+  // 14 Dec 2026: the project a thread's home is looked up in is the thread's
+  // own (`_topicApp`, which openTopicInPanel records before it asks), and the
+  // three caches here are keyed by it. In a project's Workshop that is the
+  // project it shows, as before. In All workshop threads' column it is the
+  // row's project: these read `App.currentApp || AppView.appData.slug`,
+  // which there is no project at all (so a change built for a request opened
+  // as its own page, a close vote as a bare decision, and a live draft's old
+  // address opened nothing) or the last project visited (whose answer was
+  // for another project's row of the same number).
+  _homeSlug() {
+    return AppView._topicApp().slug || null;
+  },
   async _requestHomeOf(id) {
-    const slug = App.currentApp || AppView.appData?.slug;
+    const slug = AppView._homeSlug();
     const n = Number(id);
     if (!slug || !Number.isInteger(n) || n <= 0) return null;
     const key = `${slug}:${n}`;
@@ -5497,7 +5509,7 @@ const AppView = {
   // The thread an unproposed live draft's old change address opens, or null.
   // Shares `_requestHomeOf`'s one cached read (above).
   async _draftHomeOf(id) {
-    const slug = App.currentApp || AppView.appData?.slug;
+    const slug = AppView._homeSlug();
     const n = Number(id);
     if (!slug || !Number.isInteger(n) || n <= 0) return null;
     const key = `${slug}:${n}`;
@@ -5538,13 +5550,15 @@ const AppView = {
   // A row the lists or the on-demand cache already hold answers at once,
   // with no read: it is the same row this page would draw, and asking the
   // server for a copy of it is the needless by-id fetch the topic page
-  // already avoids (#4524).
+  // already avoids (#4524). Only lists that are the thread's own project's
+  // answer (`_findItem` with its slug, `_boardListsHold`): another
+  // project's lists are never asked about this one's decision.
   _closeVoteHomes: new Map(),
   async _closeVoteHomeOf(id) {
-    const slug = App.currentApp || AppView.appData?.slug;
+    const slug = AppView._homeSlug();
     const n = Number(id);
     if (!slug || !Number.isInteger(n) || n <= 0) return null;
-    const held = AppView._findItem('gov', n);
+    const held = AppView._findItem('gov', n, slug);
     if (held) {
       if (held.kind !== 'close_issue' && held.row_type !== 'close_issue') return null;
       const asked = Number(held.payload && held.payload.issueNumber);
