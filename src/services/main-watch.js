@@ -744,6 +744,7 @@ async function adoptRun(config, pool, app, mergeSha, dead) {
     const outcome = await unitSuite.outcomeFromLog({
       pool, appId: app.id, framework: app.framework, sessionId, succeeded: unit.state === 'succeeded',
       stdout: unit.stdout, stderr: unit.stderr, timedOut: unit.timedOut, exitCode: unit.exitCode, graduated,
+      shardKilled: unit.shardKilled || null,
     });
     kubernetes.deleteSettledCheckJobs(config, { sessionId, previewRunId: dead.runId }).catch(() => {});
     return classify(outcome);
