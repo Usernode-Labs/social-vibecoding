@@ -613,7 +613,7 @@ export function WorkshopScreen() {
                   data-workshop-needs-back=""
                   aria-label="Back to Communities"
                   title="Back to Communities"
-                  onClick={() => workshopController.setTab('status')}
+                  onClick={() => workshopController.backToStatus()}
                 >
                   <ChevronLeftIcon className="dev-ws-page-back-glyph" aria-hidden="true" />
                 </button>
@@ -656,7 +656,7 @@ export const workshopController = {
   open() {
     let asked: TabKey | null = null;
     try { asked = tabFromQuery(location.search); } catch { asked = null; }
-    workshopStore.set(asked ? { open: true, tab: asked } : { open: true });
+    workshopStore.set({ open: true, tab: asked || 'status' });
     return workshopController.reload();
   },
   close() {
@@ -665,9 +665,47 @@ export const workshopController = {
   isOpen() {
     return workshopStore.get().open;
   },
-  /** Show one of the two tabs. */
+  /** Show one of the two tabs, recording the choice in the address and history. */
   setTab(tab: TabKey) {
-    workshopStore.set({ tab: tab === 'needs' ? 'needs' : 'status' });
+    const next: TabKey = tab === 'needs' ? 'needs' : 'status';
+    const current = workshopStore.get().tab;
+    if (next === current) return;
+    try {
+      if (typeof window !== 'undefined') {
+        (window as unknown as { App?: { pushTabHistory?: (ws: string, cur?: string) => unknown } })
+          .App?.pushTabHistory?.(next, current);
+      }
+    } catch { /* no history writer in static renders */ }
+    workshopStore.set({ tab: next });
+  },
+  /** Back/Forward or a route pass: apply `ws` from the address without pushing. */
+  routeSync() {
+    let asked: TabKey | null = null;
+    try {
+      if (typeof location !== 'undefined') asked = tabFromQuery(location.search);
+    } catch { asked = null; }
+    const next: TabKey = asked || 'status';
+    if (workshopStore.get().tab !== next) workshopStore.set({ tab: next });
+  },
+  /** Needs you's way back to the list: step back when owned, else replace. */
+  backToStatus() {
+    const next: TabKey = 'status';
+    const app = typeof window !== 'undefined'
+      ? (window as unknown as {
+        App?: {
+          _tabUrl?: (ws: string) => string;
+          backToAddress?: (target: string, opts?: { after?: () => void }) => string;
+        };
+      }).App
+      : null;
+    const target = app?._tabUrl?.(next);
+    if (target && app?.backToAddress) {
+      app.backToAddress(target, {
+        after: () => { workshopStore.set({ tab: next }); },
+      });
+      return;
+    }
+    workshopController.setTab(next);
   },
   async reload() {
     const demo = demoQuery();

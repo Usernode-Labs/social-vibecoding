@@ -222,6 +222,50 @@ const Browse = {
   // menu (see _detailOrigin). Both routes match what the browser/OS back
   // gesture does from the same state. On the list it declines and the
   // #back-btn handler's App.navigateHome runs.
+  // Back to the list: step back through history when this document owns the
+  // list entry below the detail page, otherwise replace the current entry
+  // with #apps so Back cannot bounce between the two.
+  backToList() {
+    const app = (typeof App !== 'undefined' && App) || null;
+    if (app && typeof app.backToAddress === 'function') {
+      app.backToAddress('#apps');
+      return;
+    }
+    const abs = (u) => { try { return new URL(u, location.href); } catch (_) { return null; } };
+    const want = abs('#apps');
+    const same = (url) => {
+      const u = abs(url);
+      return !!(u && want && u.origin === want.origin && u.pathname === want.pathname
+        && u.search === want.search && u.hash === want.hash);
+    };
+    let nav = null;
+    try { nav = (typeof window !== 'undefined' && window.navigation) || null; } catch (_) { nav = null; }
+    if (nav && typeof nav.entries === 'function' && nav.currentEntry) {
+      try {
+        const entries = nav.entries();
+        const at = nav.currentEntry.index;
+        if (typeof at === 'number' && at > 0) {
+          const prev = entries[at - 1];
+          if (prev && prev.sameDocument !== false && same(prev.url)) { history.back(); return; }
+        }
+      } catch (_) { /* fall through */ }
+    }
+    try {
+      const st = history.state;
+      if (st && typeof st === 'object' && typeof st.__unFrom === 'string' && same(st.__unFrom)) {
+        history.back();
+        return;
+      }
+    } catch (_) { /* fall through */ }
+    try { history.replaceState(null, '', '#apps'); } catch (_) { /* fall through */ }
+    if (typeof location !== 'undefined' && location.hash !== '#apps') {
+      try { location.hash = '#apps'; } catch (_) { /* non-fatal */ }
+    }
+    if (app && typeof app._routeFromHash === 'function') {
+      try { app._routeFromHash(); } catch (_) { /* non-fatal */ }
+    }
+  },
+
   handleBack() {
     if (!Browse._slug) return false;
     if (Browse._detailOrigin === 'home') {
@@ -230,7 +274,7 @@ const Browse = {
       App.navigateHome();
       return true;
     }
-    location.hash = '#apps';
+    Browse.backToList();
     return true;
   },
 

@@ -51,6 +51,7 @@ import type { MouseEvent, ReactNode } from 'react';
 
 import { ChevronLeftIcon } from '@/components/ui/icons';
 
+import { goBackTo } from '../../../lib/back-navigation';
 import { useStoreState } from '../../../lib/use-store-state';
 import { improveStore, topicBackHref, topicBackLabel } from '../../improve/improve-store.js';
 
@@ -62,7 +63,7 @@ function onBackClick(event: MouseEvent<HTMLAnchorElement>): void {
   const href = event.currentTarget.getAttribute('href');
   if (!href) return;
   event.preventDefault();
-  window.location.hash = href;
+  goBackTo(href);
 }
 
 export function TopicBack(): ReactNode {

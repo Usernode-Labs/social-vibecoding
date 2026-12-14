@@ -233,7 +233,7 @@ export function SwitcherBody(): ReactNode {
           type="button"
           className="community-switcher-row"
           data-switcher-join=""
-          onClick={() => { closeSwitcher(); window.location.hash = '#apps'; }}
+          onClick={() => { closeSwitcher({ navigating: true }); window.location.hash = '#apps'; }}
         >
           <span className="community-switcher-tile community-switcher-tile-add" aria-hidden="true">
             <PlusIcon className="w-5 h-5" />
@@ -341,7 +341,7 @@ export function CommunitySwitcher(): ReactNode {
   // A route change closes it: the page it was about has gone.
   useEffect(() => {
     if (!st.switcher) return undefined;
-    const close = () => closeSwitcher();
+    const close = () => closeSwitcher({ navigating: true });
     window.addEventListener('hashchange', close);
     window.addEventListener('popstate', close);
     return () => {

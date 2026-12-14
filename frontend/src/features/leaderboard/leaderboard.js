@@ -169,14 +169,14 @@ const Leaderboard = {
   // validate, record, sync the hash, and only render/load when the
   // screen is already mounted (deep-link restore calls this before
   // open()).
-  _setSection(section) {
+  _setSection(section, opts) {
     if (!Leaderboard.SECTIONS.includes(section)) return;
     if (Leaderboard.section === section && Leaderboard._open) return;
     Leaderboard.section = section;
     // Leaving Kudos abandons the profile drill-in — otherwise coming
     // back would land on a stale @user view whose hash we just replaced.
     if (section !== 'kudos') Leaderboard.profileUser = null;
-    Leaderboard._syncHash();
+    Leaderboard._syncHash(!!(opts && opts.push));
     if (!Leaderboard._open) return;
     Leaderboard._renderSectionTabs();
     Leaderboard._applySection();
@@ -321,7 +321,7 @@ const Leaderboard = {
     return Leaderboard._histKudos ? 'kudos' : 'votes';
   },
 
-  _setSub(sub) {
+  _setSub(sub, opts) {
     if (sub !== 'prs' && sub !== 'users' && sub !== 'history') return;
     Leaderboard.sub = sub;
     // A Kudos sub-tab implies the Kudos section — a deep link straight to
@@ -330,7 +330,7 @@ const Leaderboard = {
     Leaderboard.section = 'kudos';
     // Any plain tab navigation leaves the profile drill-in.
     Leaderboard.profileUser = null;
-    Leaderboard._syncHash();
+    Leaderboard._syncHash(!!(opts && opts.push));
     // Called before open() during deep-link restore — just record the
     // state; open() does the first render.
     if (!Leaderboard._open) return;
@@ -345,13 +345,13 @@ const Leaderboard = {
   // PRs). Mirrors _setSub's contract: record state + sync the hash;
   // render/load only when the screen is already mounted (deep-link
   // restore calls this before open()).
-  openProfile(username) {
+  openProfile(username, opts) {
     if (!username) return;
     Leaderboard.profileUser = username;
     // The profile is users-tab territory — back lands on Top users.
     Leaderboard.sub = 'users';
     Leaderboard.section = 'kudos';
-    Leaderboard._syncHash();
+    Leaderboard._syncHash(!!(opts && opts.push));
     if (!Leaderboard._open) return;
     Leaderboard._renderSectionTabs();
     Leaderboard._applySection();
@@ -372,7 +372,7 @@ const Leaderboard = {
   // included: a bare '#leaderboard' opens Challenges (#2374) and self-heals
   // here to '#leaderboard/challenges', and the standings — the bare address
   // until then — are '#leaderboard/topochain'.
-  _syncHash() {
+  _syncHash(push) {
     const target = Leaderboard.section === 'topochain'
       ? '#leaderboard/topochain'
       : Leaderboard.section === 'challenges'
@@ -383,7 +383,8 @@ const Leaderboard = {
             ? `#leaderboard/users/${encodeURIComponent(Leaderboard.profileUser)}`
             : `#leaderboard/${Leaderboard.sub}`;
     if (location.hash.startsWith('#leaderboard') && location.hash !== target) {
-      history.replaceState(null, '', target);
+      if (push) history.pushState(null, '', target);
+      else history.replaceState(null, '', target);
     }
   },
 
@@ -662,10 +663,14 @@ const Leaderboard = {
     return String(viewer.username).toLowerCase() !== String(who || '').toLowerCase();
   },
 
-  // Top-users rows route to the user's profile via a real hash change
-  // (pushes a history entry, so back returns to the tab).
+  // Top-users rows route to the user's profile, recording the drill-in as a
+  // history step so Back returns to the tab.
   _openUser(who) {
     if (!who) return;
+    if (Leaderboard._open && typeof Leaderboard.openProfile === 'function') {
+      Leaderboard.openProfile(who, { push: true });
+      return;
+    }
     window.location.hash = `#leaderboard/users/${encodeURIComponent(who)}`;
   },
 

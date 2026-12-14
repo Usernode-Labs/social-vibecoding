@@ -214,7 +214,9 @@ declare global {
      * `_setSection`, which is what the strip's own innerHTML'd listener did.
      */
     Leaderboard?: {
-      _setSection?(section: string): void;
+      _setSection?(section: string, opts?: { push?: boolean }): void;
+      _setSub?(sub: string, opts?: { push?: boolean }): void;
+      openProfile?(username: string, opts?: { push?: boolean }): void;
       [key: string]: unknown;
     };
     /** public/js/app-view.js — the app screen. The dialogs read its appData. */

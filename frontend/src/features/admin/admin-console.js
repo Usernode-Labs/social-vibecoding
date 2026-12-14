@@ -1024,7 +1024,7 @@ const AdminConsole = {
       btn.addEventListener('click', () => {
         const key = btn.dataset.adminSection;
         if (AdminConsole._isMobile()) AdminConsole._openSection(key);
-        else AdminConsole.setSection(key);
+        else AdminConsole.setSection(key, { push: true });
       });
     });
   },
@@ -1074,7 +1074,7 @@ const AdminConsole = {
     // from scratch; the chassis is React's now, so it always exists and
     // _renderShell IS this repaint.
     AdminConsole._renderShell();
-    if (!opts || opts.writeHash !== false) AdminConsole._writeHash(key);
+    if (!opts || opts.writeHash !== false) AdminConsole._writeHash(key, !!(opts && opts.push));
     AdminConsole._renderSection();
     // Recorded after the render, so it holds whatever the section module
     // healed the address to. See _reapplySectionHash.
@@ -1094,13 +1094,14 @@ const AdminConsole = {
   // bare #admin means the MENU, so Overview needs an explicit segment to
   // stay distinguishable (and deep-linkable) from level 1. Desktop keeps
   // the historical overview → #admin mapping.
-  _writeHash(key) {
+  _writeHash(key, push) {
     const target = (key === 'overview' && !AdminConsole._isMobile())
       ? '#admin'
       : `#admin/${key}`;
     if (location.hash.startsWith(`${target}/`)) return;
     if (location.hash.startsWith('#admin') && location.hash !== target) {
-      history.replaceState(null, '', target);
+      if (push) history.pushState(null, '', target);
+      else history.replaceState(null, '', target);
     }
   },
 

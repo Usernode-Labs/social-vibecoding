@@ -654,12 +654,14 @@ test('a bare #settings means the MENU on mobile, the default on desktop', () => 
     'mobile + no section segment lands on level 1');
   assert.match(head, /Settings\._level = 1;/,
     'that branch sets level 1 (never resurrects a last-visited section)');
-  const writeHash = settingsJs.slice(settingsJs.indexOf('    _writeHash(key) {'));
+  const writeHash = settingsJs.slice(settingsJs.indexOf('    _writeHash(key, push) {'));
   assert.match(writeHash.slice(0, 600),
     /key === Settings\.DEFAULT_SECTION && !Settings\._isMobile\(\)/,
     'only desktop collapses the default onto bare #settings');
+  assert.match(writeHash.slice(0, 600), /if \(push\) history\.pushState/,
+    'a desktop nav click pushes its section hash');
   assert.match(writeHash.slice(0, 600), /history\.replaceState/,
-    'section switches never push history');
+    'route-driven writes and aliases still replace');
   assert.match(writeHash.slice(0, 600), /location\.hash\.startsWith\('#settings'\)/,
     'and never rewrite the address while we are on another route');
 });

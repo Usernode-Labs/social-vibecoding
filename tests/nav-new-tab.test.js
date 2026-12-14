@@ -414,8 +414,8 @@ test('"back out of an issue / proposal / governance topic" is the in-pane Worksh
   const prevent = click.indexOf('event.preventDefault()');
   assert.ok(guard !== -1 && prevent !== -1, 'the modified-click guard and the plain-click claim');
   assert.ok(guard < prevent, 'the guard must come FIRST, or cmd-click is swallowed');
-  assert.match(click, /window\.location\.hash = href;/,
-    'a plain click follows the href, as the header listener did on this route');
+  assert.match(click, /goBackTo\(href\);/,
+    'a plain click steps back when the parent entry is owned, else replaces and routes it');
   // Its destination is the one the header's chevron carried: `boardHref`,
   // never a literal `/board`, because Workshop and Board are one screen in
   // two layouts and back has to name the one the reader came from.

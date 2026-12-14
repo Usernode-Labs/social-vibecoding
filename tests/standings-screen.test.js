@@ -226,7 +226,7 @@ test('the tab strip reads Challenges, Kudos, Standings, History (#1917, the prot
   assert.match(island, /data-standings-tab=\{s\.key\}/, 'tab keys are unchanged');
   // Clicking a trigger goes back into the module, exactly as the innerHTML'd
   // button's own listener did.
-  assert.match(island, /window\.Leaderboard\?\._setSection\?\.\(key\)/,
+  assert.match(island, /window\.Leaderboard\?\._setSection\?\.\(key, \{ push: true \}\)/,
     'a trigger reports back through _setSection, which owns the hash and the panes');
 });
 
@@ -323,7 +323,7 @@ test('the sub-tab click still goes back through Leaderboard._setSub', () => {
     path.join(root, 'frontend/src/features/leaderboard/kudos-pane.tsx'), 'utf8');
   const chrome = pane.slice(pane.indexOf('function TabChrome('), pane.indexOf('// ── Body'));
   assert.ok(chrome.length > 0, 'TabChrome located');
-  assert.match(chrome, /onValueChange=\{\(key\) => controller\(\)\?\._setSub\(key\)\}/,
+  assert.match(chrome, /onValueChange=\{\(key\) => controller\(\)\?\._setSub\(key, \{ push: true \}\)\}/,
     'the strip reports a key to the module, exactly as the old onClick did');
   assert.match(chrome, /value=\{view\.subTabs\.find\(\(t\) => t\.active\)\?\.key \?\? ''\}/,
     'and it is CONTROLLED by the descriptor leaderboard.js publishes — the '
@@ -344,7 +344,7 @@ test('_renderSectionTabs publishes instead of writing #standings-tabs', () => {
 });
 
 test('_setSection validates its input and syncs the hash', () => {
-  const fn = lbJs.slice(lbJs.indexOf('  _setSection(section) {'), lbJs.indexOf('  _applySection()'));
+  const fn = lbJs.slice(lbJs.indexOf('  _setSection(section, opts) {'), lbJs.indexOf('  _applySection()'));
   assert.ok(fn.length > 0, '_setSection located');
   assert.match(fn, /if \(!Leaderboard\.SECTIONS\.includes\(section\)\) return;/,
     'garbage sections are a no-op, mirroring _setSub');
@@ -352,13 +352,13 @@ test('_setSection validates its input and syncs the hash', () => {
     'all four sections are declared in one place');
   assert.match(lbJs, /EVENT_SECTIONS: \['topochain', 'challenges'\],/,
     'the two event-scoped sections are declared in one place');
-  assert.match(fn, /Leaderboard\._syncHash\(\);/, 'the hash follows the tab');
+  assert.match(fn, /Leaderboard\._syncHash\(!!\(opts && opts\.push\)\);/, 'the hash follows the tab');
   assert.match(fn, /if \(!Leaderboard\._open\) return;/,
     'deep-link restore records state without rendering — open() does the first render');
 });
 
 test('_setSub still rejects garbage, and pins the section back to kudos', () => {
-  const fn = lbJs.slice(lbJs.indexOf('  _setSub(sub) {'), lbJs.indexOf('  openProfile(username)'));
+  const fn = lbJs.slice(lbJs.indexOf('  _setSub(sub, opts) {'), lbJs.indexOf('  openProfile(username, opts)'));
   assert.ok(fn.length > 0, '_setSub located');
   assert.match(fn, /if \(sub !== 'prs' && sub !== 'users' && sub !== 'history'\) return;/,
     'only the three known Kudos sub-tabs are accepted');
@@ -367,7 +367,7 @@ test('_setSub still rejects garbage, and pins the section back to kudos', () => 
 });
 
 test('_syncHash emits the canonical standings and challenges addresses', () => {
-  const fn = lbJs.slice(lbJs.indexOf('  _syncHash() {'), lbJs.indexOf('  _setWindow(win)'));
+  const fn = lbJs.slice(lbJs.indexOf('  _syncHash(push) {'), lbJs.indexOf('  _setWindow(win)'));
   assert.ok(fn.length > 0, '_syncHash located');
   assert.match(fn, /\? '#leaderboard\/topochain'\n/,
     'the standings tab addresses by name since Challenges became the default (#2374)');

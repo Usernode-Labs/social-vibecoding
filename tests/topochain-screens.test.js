@@ -419,7 +419,7 @@ test('#3049: the Challenges picker offers the current season only, and links pas
   assert.match(html, /<button[^>]*id="tc-ev-past-seasons"[^>]*>Past seasons →<\/button>/,
     'one link to History instead');
   const bar = fs.readFileSync(path.join(root, BAR_TSX), 'utf8');
-  assert.match(bar, /Leaderboard\?\._setSection\?\.\('seasons'\)/,
+  assert.match(bar, /Leaderboard\?\._setSection\?\.\('seasons', \{ push: true \}\)/,
     'the link takes the tab strip\'s own path to History');
 
   const standings = renderComponent(BAR_TSX, 'EventBarView', { ...SEASONED, section: 'topochain' });

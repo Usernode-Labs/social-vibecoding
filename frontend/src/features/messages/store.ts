@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { navStore } from '../nav/nav-store.js';
 import * as api from './api';
 import { channelDirectory, normalizeHandle, type ChannelRef } from './channels';
+import { goBackTo } from '../../lib/back-navigation';
 import { platformSlug, subscribePlatformSlug } from './channel-hub';
 import type { AppDiscussion, InboxFilter } from './inbox';
 import type {
@@ -840,17 +841,12 @@ export function handleBack(): boolean {
     const parent = state.route.appSlug
       ? `#messages/app/${encodeURIComponent(state.route.appSlug)}`
       : `#messages/${state.route.conversationId}`;
-    try { history.replaceState(null, '', parent); } catch { /* non-fatal */ }
-    route(state.route.conversationId, state.route.appSlug, null);
-    syncChrome();
+    const close = () => { route(state.route.conversationId, state.route.appSlug, null); syncChrome(); };
+    if (goBackTo(parent, { after: close }) === 'back') close();
     return true;
   }
-  const current = typeof location !== 'undefined' ? location.hash : '';
-  if (current.startsWith('#messages/') && typeof history !== 'undefined') {
-    try { history.replaceState(null, '', '#messages'); } catch { /* non-fatal */ }
-  }
-  route(null);
-  syncChrome();
+  const close = () => { route(null); syncChrome(); };
+  if (goBackTo('#messages', { after: close }) === 'back') close();
   return true;
 }
 
@@ -1478,7 +1474,9 @@ export function closeThread(): void {
   if (typeof window === 'undefined' || !conversationId || state.route.embedded) return;
   const target = `#messages/${conversationId}`;
   if (window.location.hash !== target) {
-    try { history.replaceState(null, '', target); } catch { window.location.hash = target; }
+    goBackTo(target, {
+      after: () => { publish({ thread: null, route: { ...state.route, threadRootId: null } }); },
+    });
   }
 }
 

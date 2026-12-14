@@ -37,6 +37,7 @@ import { Button } from '@/components/ui/button';
 import { GroupedList, ListRow } from '@/components/ui/grouped-list';
 import { ArrowRightShortIcon } from '@/components/ui/icons';
 
+import { goBackTo } from '../../lib/back-navigation';
 import { AppIconContent, AppIconLink, AppPills, appIconKind, hasAppPills } from './app-card-view';
 
 type ContributorRowView = {
@@ -194,7 +195,7 @@ function Missing(): ReactNode {
           const nav = (window as any).NavLink;
           if (nav && nav.isNativeClick(e.nativeEvent)) return;
           e.preventDefault();
-          location.hash = '#apps';
+          goBackTo('#apps');
         }}
       >&larr; Back to all apps</a>
     </div>

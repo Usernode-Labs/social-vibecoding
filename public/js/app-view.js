@@ -8169,6 +8169,10 @@ const AppView = {
   _landOnTab(slug, tab) {
     const key = AppView.WORKSHOP_TABS.indexOf(tab) !== -1 ? tab : 'status';
     AppView._setWorkshopTab(key);
+    // A door names its destination tab in the address (in place when that
+    // page is already on screen, otherwise for the navigation about to run),
+    // so no duplicate entry is left behind.
+    try { if (typeof App !== 'undefined' && App._noteDoorTab) App._noteDoorTab(slug, key); } catch (_) {}
     try {
       window.dispatchEvent(new CustomEvent('usernode:workshop-tab', { detail: { slug: slug || null, tab: key } }));
     } catch {}

@@ -71,7 +71,7 @@ const app = (slug, working, needs) => ({ slug, name: slug, working, needs });
 test('picking a community goes to its hub, and All communities to the list', () => {
   const at = SCOPE.indexOf('export function goToCommunity(');
   const fn = SCOPE.slice(at, SCOPE.indexOf('\n}\n', at));
-  assert.match(fn, /closeSwitcher\(\);/, 'the switcher closes either way');
+  assert.match(fn, /closeSwitcher\(\{ navigating: true \}\);/, 'the switcher closes either way');
   assert.match(fn, /setScope\(null\);[\s\S]*?_forgetWorkshopView[\s\S]*?window\.location\.hash = '#communities';/,
     'All communities is the list, by the same address the tab carries');
   assert.match(fn, /setScope\(slug\);\s*try \{ \(window as any\)\.AppView\?\._landOnHub\?\.\(slug\); \}/,
@@ -79,7 +79,7 @@ test('picking a community goes to its hub, and All communities to the list', () 
   assert.match(fn, /void app\?\.navigateToApp\?\.\(slug, 'dev'\);/);
   assert.ok(!fn.includes('startSession') && !fn.includes('giveFeedback'), 'nothing is started from the switcher');
   // Join or start a community is Discover.
-  assert.match(SWITCHER, /data-switcher-join=""\s*onClick=\{\(\) => \{ closeSwitcher\(\); window\.location\.hash = '#apps'; \}\}/);
+  assert.match(SWITCHER, /data-switcher-join=""\s*onClick=\{\(\) => \{ closeSwitcher\(\{ navigating: true \}\); window\.location\.hash = '#apps'; \}\}/);
 });
 
 test('the switcher says which community you are on, who each is for, and what it waits on you for', () => {

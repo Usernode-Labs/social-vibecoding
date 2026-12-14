@@ -168,7 +168,7 @@ test('admin-console.js needed no changes to its single-level hash handling', () 
   // location.hash directly, writes it back itself) — so setSection/open/
   // _writeHash in admin-console.js are untouched single-level logic.
   assert.match(consoleJs, /setSection\(key, opts\) \{/, 'setSection signature unchanged');
-  assert.match(consoleJs, /_writeHash\(key\) \{/, '_writeHash signature unchanged (no sub-key parameter added)');
+  assert.match(consoleJs, /_writeHash\(key, push\) \{/, 'hash writer takes the desktop-click push flag');
 });
 
 // ─── module registration ──────────────────────────────────────────────────

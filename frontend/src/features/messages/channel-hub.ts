@@ -20,6 +20,8 @@
 
 import { useEffect, useSyncExternalStore } from 'react';
 
+import { goBackTo } from '../../lib/back-navigation';
+
 type PlatformTargetLike = {
   slug?: () => string | null;
   resolve?: () => Promise<unknown> | unknown;
@@ -41,7 +43,7 @@ export function platformSlug(): string | null {
 export function openChannelHub(slug: string | null): void {
   const win = window as unknown as { AppView?: { _landOnHub?: (slug: string) => void } };
   if (slug) win.AppView?._landOnHub?.(slug);
-  window.location.hash = slug ? `#app/${encodeURIComponent(slug)}/workshop` : '#communities';
+  goBackTo(slug ? `#app/${encodeURIComponent(slug)}/workshop` : '#communities');
 }
 
 /** Hear when the platform's slug changes; the unsubscribe. */

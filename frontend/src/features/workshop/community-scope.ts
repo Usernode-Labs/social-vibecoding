@@ -43,6 +43,7 @@
  */
 
 import { createStore } from '../../lib/plain-store.js';
+import { pushDismissible, type Release } from '../../lib/back-stack';
 import { hydrateNeedsSeen, needsSeenStore, unseenNeeds } from './needs-seen';
 import { orderRows } from './sections';
 
@@ -174,6 +175,9 @@ export function describe(slug: string, patch: Partial<CommunityInfo>): void {
   if (cur.slug === slug) saveInfo(next);
 }
 
+// The switcher's claim on the Back button while it is open.
+let switcherRelease: Release | null = null;
+
 export function openSwitcher(from: SwitcherFrom, anchorEl?: Element | null): void {
   let anchor: CommunityScopeState['anchor'] = null;
   try {
@@ -182,9 +186,21 @@ export function openSwitcher(from: SwitcherFrom, anchorEl?: Element | null): voi
   } catch { /* no box: the sheet needs none */ }
   communityScopeStore.set({ switcher: from, anchor });
   void loadCommunities();
+  if (!switcherRelease) {
+    switcherRelease = pushDismissible(() => {
+      switcherRelease = null;
+      closeSwitcher();
+      return true;
+    });
+  }
 }
 
-export function closeSwitcher(): void {
+export function closeSwitcher(options?: { navigating?: boolean }): void {
+  const release = switcherRelease;
+  switcherRelease = null;
+  if (release) {
+    try { release(options?.navigating ? { navigating: true } : undefined); } catch { /* non-fatal */ }
+  }
   communityScopeStore.set({ switcher: null, anchor: null });
 }
 
@@ -309,7 +325,7 @@ export function shortName(name: string, max = 12): string {
  * forgets the page the tab reopened), a community is its hub.
  */
 export function goToCommunity(slug: string | null): void {
-  closeSwitcher();
+  closeSwitcher({ navigating: true });
   const app = (window as any).App;
   if (!slug) {
     setScope(null);

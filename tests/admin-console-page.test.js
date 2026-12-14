@@ -358,14 +358,14 @@ test('the two formerly-public sections stay reachable for non-admins', () => {
 });
 
 test('section switches replace, never push, history', () => {
-  const fn = consoleJs.slice(consoleJs.indexOf('  _writeHash(key) {'));
+  const fn = consoleJs.slice(consoleJs.indexOf('  _writeHash(key, push) {'));
   assert.ok(fn.length > 0, '_writeHash located');
   assert.match(fn.slice(0, 400), /location\.hash\.startsWith\('#admin'\)/,
     'hash write-back only while actually on the #admin route');
+  assert.match(fn.slice(0, 400), /if \(push\) history\.pushState/,
+    'a desktop nav click pushes its section hash');
   assert.match(fn.slice(0, 400), /history\.replaceState/,
-    'replaceState so section hops do not pollute the back stack');
-  assert.ok(!/history\.pushState/.test(consoleJs),
-    'the module never pushes history entries itself');
+    'route-driven writes and breakpoint changes still replace');
 });
 
 test('dapp.json locks the rendered page in with checks', () => {

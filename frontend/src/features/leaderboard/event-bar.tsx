@@ -124,7 +124,7 @@ export function challengesChoices(
 // The hand-off to History: the tab strip's own path, so the hash, the pane
 // switch and History's lazy mount all run exactly as a tap on the tab.
 function openHistory() {
-  (window as any).Leaderboard?._setSection?.('seasons');
+  (window as any).Leaderboard?._setSection?.('seasons', { push: true });
 }
 
 const PAST_LINK = 'text-sm font-medium text-violet-700 dark:text-violet-400 hover:underline';

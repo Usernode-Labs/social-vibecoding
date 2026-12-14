@@ -3430,8 +3430,35 @@ export function DevWorkshop(): ReactNode {
   const openTab = (next: TabKey) => {
     setTab(next);
     callAppView('_setWorkshopTab', next);
+    try {
+      (window as unknown as { App?: { pushTabHistory?: (ws: string, current?: string) => unknown } })
+        .App?.pushTabHistory?.(next, tab);
+    } catch { /* the history writer is unavailable in static renders */ }
     callAppView('_saveFeedScroll', v.slug, 0);
     scrollToHead(hostRef.current);
+  };
+  // All items' way back to the Workshop: step back when this document owns
+  // the Workshop entry below, otherwise replace the current entry with the
+  // parent tab's address so Back cannot bounce between the two.
+  const backToParentTab = () => {
+    const parent = pageParent(tab);
+    const app = (window as unknown as {
+      App?: {
+        _tabUrl?: (ws: string) => string;
+        backToAddress?: (target: string, opts?: { after?: () => void }) => string;
+      };
+    }).App;
+    const target = app?._tabUrl?.(parent);
+    if (target && app?.backToAddress) {
+      app.backToAddress(target, {
+        after: () => {
+          setTab(parent);
+          scrollToHead(hostRef.current);
+        },
+      });
+      return;
+    }
+    openTab(parent);
   };
   // ...AND AGAIN WHEN THE PUBLISH LANDS, which is what the seed alone could
   // not do. The seed runs against whatever the store holds AT MOUNT, and that
@@ -3457,9 +3484,16 @@ export function DevWorkshop(): ReactNode {
   // runs. AppView._landOnHub says so; a door to another project is not ours.
   useEffect(() => {
     const onDoor = (event: Event) => {
-      const door = (event as CustomEvent<{ slug: string | null; tab: TabKey } | null>).detail;
+      const door = (event as CustomEvent<{ slug: string | null; tab: TabKey; route?: boolean } | null>).detail;
       if (!door || (door.slug && door.slug !== v.slug)) return;
       setTab(door.tab);
+      // route passes (Back/Forward) never rewrite the remembered tab.
+      if (!door.route) {
+        try {
+          (window as unknown as { App?: { _invalidateTabCache?: () => void } })
+            .App?._invalidateTabCache?.();
+        } catch { /* non-fatal */ }
+      }
       // #3583: the scroller that is really there (see scrollToHead). AppView
       // has forgotten the offset already (_landOnTab), and a door that goes
       // on to route reads this page at its top when it saves it.
@@ -3655,7 +3689,7 @@ export function DevWorkshop(): ReactNode {
         <PageBack
           label="Workshop"
           title={pageTitle(tab)}
-          onBack={() => openTab(pageParent(tab))}
+          onBack={backToParentTab}
         />
       </div>
     </div>

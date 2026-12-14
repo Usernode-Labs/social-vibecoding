@@ -3749,6 +3749,9 @@ const App = {
   // address having moved (boot, the auth screens, the alias rewrites) don't
   // drag the shot appliers along.
   _routeFromHash() {
+    // The address may name a different tab now.
+    App._invalidateTabCache();
+    App._syncDocHistory();
     // Recorded before the router runs, and guarded on a real change: one
     // history traversal fires popstate AND hashchange, so this runs twice in
     // a tick with the address already settled (#1102). Without the guard the
@@ -3794,6 +3797,220 @@ const App = {
     return `/${App._routeSearch(null)}${hash || ''}`;
   },
 
+  // ── Shared tab address writer ──────────────────────────────────────
+  // A project page's tab and the Communities screen's tab are named by ONE
+  // query parameter, `ws`, written beside every other platform parameter so
+  // both address spellings work: a clean path
+  // (/app/garden/workshop?ws=workshop) and a hash address
+  // (/?demo=1&ws=workshop#app/garden/workshop). Other query parameters and
+  // the current pathname/hash spelling are preserved byte-for-byte.
+  _wsParam() {
+    try { return new URLSearchParams(location.search).get('ws'); } catch (_) { return null; }
+  },
+  _queryWithWs(search, ws) {
+    const raw = String(search || '').replace(/^\?/, '');
+    const kept = raw ? raw.split('&').filter((part) => {
+      if (!part) return false;
+      const key = part.split('=', 1)[0].replace(/\+/g, ' ');
+      try { return decodeURIComponent(key) !== 'ws'; } catch (_) { return key !== 'ws'; }
+    }) : [];
+    if (ws) kept.push(`ws=${encodeURIComponent(ws)}`);
+    return kept.length ? `?${kept.join('&')}` : '';
+  },
+  // The current address (or `href`) with its `ws` set, or removed when ws is
+  // null/empty, preserving other query parameters and path/hash spelling.
+  _tabUrl(ws, href) {
+    let url;
+    try {
+      url = new URL(href || `${location.pathname}${location.search}${location.hash}`, location.origin);
+    } catch (_) { return ''; }
+    return `${url.pathname}${App._queryWithWs(url.search, ws)}${url.hash}`;
+  },
+  _withWs(search, ws) {
+    return ws === undefined ? search : App._queryWithWs(search, ws);
+  },
+  _invalidateTabCache() {
+    try { if (typeof AppView !== 'undefined') AppView._workshopTabUrlOverride = undefined; } catch (_) {}
+  },
+  // A person's tab choice: stamp the entry being left with the tab it showed
+  // when its address does not name one yet, then push the chosen tab's
+  // address. Returns the pushed address.
+  pushTabHistory(ws, current) {
+    let now = `${location.pathname}${location.search}${location.hash}`;
+    if (current && !App._wsParam()) {
+      const stamped = App._tabUrl(current);
+      if (stamped) {
+        try { history.replaceState(history.state, '', stamped); now = stamped; App._noteDocReplace(stamped); } catch (_) {}
+      }
+    }
+    const next = App._tabUrl(ws);
+    if (next && next !== now) {
+      try { history.pushState({ __unFrom: now }, '', next); App._noteDocPush(next); } catch (_) {
+        try { location.hash = new URL(next, location.origin).hash; } catch (_) {}
+      }
+    }
+    App._invalidateTabCache();
+    return next;
+  },
+  // A door arriving at a tab of the page already on screen: rewrite the
+  // entry in place with the destination tab so no duplicate entry is added.
+  replaceTabAddress(ws) {
+    const next = App._tabUrl(ws);
+    if (!next) return;
+    const current = `${location.pathname}${location.search}${location.hash}`;
+    if (next !== current) {
+      try { history.replaceState(history.state, '', next); App._noteDocReplace(next); } catch (_) {}
+    }
+    App._invalidateTabCache();
+  },
+  _absoluteUrl(target) {
+    try { return new URL(String(target || ''), location.href); } catch (_) { return null; }
+  },
+  _sameDocumentUrl(a, b) {
+    const ua = App._absoluteUrl(a);
+    const ub = App._absoluteUrl(b);
+    if (!ua || !ub) return false;
+    return ua.origin === ub.origin && ua.pathname === ub.pathname
+      && ua.search === ub.search && ua.hash === ub.hash;
+  },
+  // This document's own route stack, for browsers without the Navigation
+  // API: a counterpart to the navigation entries list, moved by Back and
+  // Forward route passes and by every push/replace this file makes.
+  _docHistory: null,
+  _docIndex: 0,
+  _docLastFull: '',
+  _docFull(url) {
+    const u = App._absoluteUrl(url);
+    return u ? `${u.pathname}${u.search}${u.hash}` : '';
+  },
+  _syncDocHistory(url) {
+    const full = App._docFull(url || `${location.pathname}${location.search}${location.hash}`);
+    if (!full) return;
+    if (!App._docHistory) {
+      App._docHistory = [full];
+      App._docIndex = 0;
+      App._docLastFull = full;
+      return;
+    }
+    if (full === App._docLastFull) return;
+    const list = App._docHistory;
+    if (App._docIndex > 0 && App._sameDocumentUrl(list[App._docIndex - 1], full)) {
+      App._docIndex -= 1;
+    } else if (App._docIndex < list.length - 1 && App._sameDocumentUrl(list[App._docIndex + 1], full)) {
+      App._docIndex += 1;
+    } else {
+      list.splice(App._docIndex + 1);
+      list.push(full);
+      App._docIndex = list.length - 1;
+    }
+    App._docLastFull = full;
+  },
+  _noteDocPush(url) {
+    const full = App._docFull(url);
+    if (!full) return;
+    if (!App._docHistory) {
+      App._docHistory = [App._docFull(`${location.pathname}${location.search}${location.hash}`) || full];
+      App._docIndex = App._docHistory.length - 1;
+    }
+    App._docHistory.splice(App._docIndex + 1);
+    App._docHistory.push(full);
+    App._docIndex = App._docHistory.length - 1;
+    App._docLastFull = full;
+  },
+  _noteDocReplace(url) {
+    const full = App._docFull(url);
+    if (!full) return;
+    if (!App._docHistory) {
+      App._docHistory = [full];
+      App._docIndex = 0;
+    } else if (App._docIndex >= 0 && App._docIndex < App._docHistory.length) {
+      App._docHistory[App._docIndex] = full;
+    }
+    App._docLastFull = full;
+  },
+  // Is the destination an entry BELOW this one in this document? The
+  // Navigation API answers exactly; without it the document's own route
+  // stack (and the record written by our pushes) answers.
+  _ownsEntryBelow(target) {
+    const nav = App._navigationApi && App._navigationApi();
+    if (nav) {
+      try {
+        const entries = nav.entries();
+        const at = nav.currentEntry.index;
+        if (typeof at === 'number' && at > 0) {
+          const prev = entries[at - 1];
+          if (prev && prev.sameDocument !== false && prev.url && App._sameDocumentUrl(prev.url, target)) return true;
+        }
+        return false;
+      } catch (_) { /* fall through */ }
+    }
+    if (App._docHistory && App._docIndex > 0
+        && App._sameDocumentUrl(App._docHistory[App._docIndex - 1], target)) return true;
+    try {
+      const st = history.state;
+      if (st && typeof st === 'object' && typeof st.__unFrom === 'string'
+          && App._sameDocumentUrl(st.__unFrom, target)) return true;
+    } catch (_) {}
+    return false;
+  },
+  // The valid project-page tab named by the address, or null.
+  _workshopWs() {
+    const ws = App._wsParam();
+    try {
+      if (typeof AppView !== 'undefined' && Array.isArray(AppView.WORKSHOP_TABS)
+          && AppView.WORKSHOP_TABS.indexOf(ws) !== -1) return ws;
+    } catch (_) {}
+    return null;
+  },
+  // Tell a mounted project page its tab changed by a route pass (Back,
+  // Forward), never to rewrite the remembered tab (`route: true`).
+  _dispatchWorkshopTab(slug, tab, route) {
+    if (!tab) return;
+    try {
+      window.dispatchEvent(new CustomEvent('usernode:workshop-tab', {
+        detail: { slug: slug || null, tab, route: !!route },
+      }));
+    } catch (_) {}
+  },
+  _pendingDoorWs: null,
+  // A door to a project tab: when that page is already on screen at its
+  // project page, rewrite its `ws` in place; otherwise remember it for the
+  // navigation about to happen so the pushed destination names the tab.
+  _noteDoorTab(slug, tab) {
+    if (!slug || !tab) return;
+    if (App.currentApp === slug && App.currentTab === 'dev'
+        && App.currentSubTab === 'forum' && !App.chromeless) {
+      App.replaceTabAddress(tab);
+      App._pendingDoorWs = null;
+      return;
+    }
+    App._pendingDoorWs = { slug, ws: tab };
+  },
+  _consumeDoorTab(slug) {
+    const pending = App._pendingDoorWs;
+    App._pendingDoorWs = null;
+    return pending && pending.slug === slug ? pending.ws : null;
+  },
+  // An in-page back control: step back when this document owns the parent
+  // entry below, otherwise replace the current entry with the destination and
+  // route it so Back cannot bounce between a cold page and its parent.
+  backToAddress(target, options) {
+    const opts = options || {};
+    if (App._ownsEntryBelow(target)) {
+      try { history.back(); return 'back'; } catch (_) {}
+    }
+    try { history.replaceState(null, '', target); App._noteDocReplace(target); } catch (_) {
+      try {
+        const hashAt = String(target || '').indexOf('#');
+        if (hashAt !== -1) location.hash = String(target).slice(hashAt);
+      } catch (_) {}
+    }
+    App._invalidateTabCache();
+    if (typeof opts.after === 'function') opts.after();
+    else App._routeFromHash();
+    return 'replace';
+  },
+
   // One serializer for cold links, ordinary navigation, Back/Forward, and
   // legacy-hash normalisation. Keeping all app-route spellings here is what
   // prevents a copied address and the screen it restores from drifting.
@@ -3824,8 +4041,8 @@ const App = {
         suffix = `/${kanban ? 'board' : 'workshop'}`;
       }
     }
-    return `/app/${safeSlug}${suffix}${App._routeSearch(
-      opts.chromeless ? opts.innerPath : null
+    return `/app/${safeSlug}${suffix}${App._withWs(
+      App._routeSearch(opts.chromeless ? opts.innerPath : null), opts.ws
     )}`;
   },
 
@@ -3898,6 +4115,8 @@ const App = {
 
   restoreFromHash() {
     App._isRestoring = true;
+    App._invalidateTabCache();
+    App._syncDocHistory();
     try {
       const rawHash = location.hash.replace('#', '');
       const pathRoute = App._appRouteFromPath(location.pathname);
@@ -3916,6 +4135,24 @@ const App = {
         ? (qIdx === -1 ? rawHash : rawHash.slice(0, qIdx))
         : pathRoute;
       const fragQuery = qIdx === -1 ? '' : rawHash.slice(qIdx + 1);
+
+      // `ws` names a tab only where a tab lives: a project page or the
+      // Communities screen. A stale value carried onto any other screen (or
+      // onto Communities from a project tab) is dropped in place so it cannot
+      // pick the destination's tab.
+      const wsParam = App._wsParam();
+      if (wsParam) {
+        const rootSeg = hash.split('/')[0];
+        const isCommunities = rootSeg === 'communities' || rootSeg === 'workshop';
+        const keepWs = hash.startsWith('app/')
+          || (isCommunities && (wsParam === 'status' || wsParam === 'needs'));
+        if (!keepWs) {
+          const cleaned = App._tabUrl(null);
+          if (cleaned) {
+            try { history.replaceState(history.state, '', cleaned); } catch (_) {}
+          }
+        }
+      }
 
       // ── An invite link (/invite/<token>) ───────────────────────────
       // Signed out, it is the landing, whose invite card
@@ -4163,6 +4400,9 @@ const App = {
         // app's own /app/<slug>/workshop route, not a level of this screen.
         App.setChromeless(false);
         App.navigateToWorkshop();
+        // Same screen, possibly a different `ws` (Back/Forward between the
+        // list and Needs you): sync the mounted controller without pushing.
+        try { window.UsernodeReact?.workshop?.routeSync?.(); } catch (_) {}
         return;
       }
       if (parts[0] === 'apps') {
@@ -4529,6 +4769,14 @@ const App = {
             // Board ⇄ Activity: same tab, same sub-tab, different layout.
             || boardViewChanged) {
           App.switchTab(tab, ref, subTab);
+        } else if (tab === 'dev' && subTab === 'forum' && !chromeless) {
+          // Same project page, but Back/Forward may have changed only `ws`:
+          // tell the mounted page to show the tab the address names (falling
+          // back to the remembered tab only when it names none) without
+          // overwriting that memory.
+          const routeTab = App._workshopWs()
+            || (typeof AppView !== 'undefined' && AppView._workshopTab ? AppView._workshopTab() : null);
+          if (routeTab) App._dispatchWorkshopTab(slug, routeTab, true);
         }
       } else {
         // Unrecognised hash: fall back to the home feed. The screen swap
@@ -4552,6 +4800,12 @@ const App = {
         Home.load();
       }
     } finally {
+      // Canonicalisation may have rewritten this entry's address in place.
+      const settled = App._docFull(`${location.pathname}${location.search}${location.hash}`);
+      if (settled && App._docHistory && App._docIndex >= 0 && App._docIndex < App._docHistory.length) {
+        App._docHistory[App._docIndex] = settled;
+        App._docLastFull = settled;
+      }
       App._isRestoring = false;
     }
   },
@@ -6508,9 +6762,10 @@ const App = {
       }
       const innerPath = (App.chromeless && typeof AppView !== 'undefined'
         && AppView.pendingInnerPath) || null;
+      const wsOpt = opts.ws !== undefined ? opts.ws : App._navigationWs;
       newUrl = App._appUrl(
         App.currentApp, App.currentTab, ref, App.currentSubTab,
-        { chromeless: App.chromeless, innerPath, boardView }
+        { chromeless: App.chromeless, innerPath, boardView, ws: wsOpt }
       );
     } else {
       // Home: drop the fragment entirely — but keep the query string. In
@@ -6560,10 +6815,13 @@ const App = {
 
     if (opts.replace || sameScreen) {
       history.replaceState(null, '', newUrl);
+      App._noteDocReplace(newUrl);
     } else {
-      history.pushState(null, '', newUrl);
+      history.pushState({ __unFrom: currentFull }, '', newUrl);
+      App._noteDocPush(newUrl);
       App._historyPushes += 1;
     }
+    App._invalidateTabCache();
   },
 
   // ── Create-app dialog ─────────────────────────────────────────────
@@ -6744,7 +7002,13 @@ const App = {
     // platform screens with the rail beside them (#2740 review).
     if (initialRoute.tab === 'app') App._noteAppReturn(slug);
     else App._appReturn = null;
+    // A door to a project tab names its destination tab in the address; an
+    // ordinary navigation clears a `ws` left over from the previous screen.
+    // A cold deep link keeps the `ws` its address already carries.
+    const doorWs = App._consumeDoorTab(slug);
+    App._navigationWs = doorWs || (App._isRestoring ? undefined : null);
     App.updateHash({ ref: initialRoute.ref });
+    App._navigationWs = undefined;
     App._pinAppReturn();
     // Resolved BEFORE the _exitX flags are cleared — _departingScreen
     // reads them to name whichever screen root is actually on screen.
@@ -7450,7 +7714,17 @@ const App = {
     // rect (and therefore the frame's own insets) may have changed.
     if (AppView.scheduleSafeAreaBroadcast) AppView.scheduleSafeAreaBroadcast();
 
-    App.updateHash({ replace: !!options?.replaceRoute, ref });
+    const doorWs = App._consumeDoorTab(App.currentApp);
+    App.updateHash({
+      replace: !!options?.replaceRoute,
+      ref,
+      ...(doorWs ? { ws: doorWs } : {}),
+    });
+    if (tab === 'dev' && App.currentSubTab === 'forum' && !App.chromeless) {
+      const routeTab = App._workshopWs()
+        || (typeof AppView !== 'undefined' && AppView._workshopTab ? AppView._workshopTab() : null);
+      if (routeTab) App._dispatchWorkshopTab(App.currentApp, routeTab, true);
+    }
     if (tab === 'app') App._pinAppReturn();
   },
 

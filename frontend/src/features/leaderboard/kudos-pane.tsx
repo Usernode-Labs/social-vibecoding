@@ -362,7 +362,7 @@ function TabChrome({ view }: { view: Extract<ChromeView, { kind: 'tabs' }> }): R
       <div className={TAB_ROW}>
         <Tabs
           value={view.subTabs.find((t) => t.active)?.key ?? ''}
-          onValueChange={(key) => controller()?._setSub(key)}
+          onValueChange={(key) => controller()?._setSub(key, { push: true })}
         >
           <TabsList ref={subRef} className={SUB_TABS_LIST} style={subFade}>
             {view.subTabs.map((t) => (

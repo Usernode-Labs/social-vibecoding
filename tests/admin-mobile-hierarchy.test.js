@@ -74,7 +74,7 @@ test('a bare #admin means the MENU on mobile, Overview on desktop', () => {
     'that branch sets level 1 (never resurrects a last-visited section)');
   // Desktop's overview → #admin mapping survives; mobile spells it out so
   // level 1 and Overview stay distinguishable in the address bar.
-  const writeHash = consoleJs.slice(consoleJs.indexOf('  _writeHash(key) {'));
+  const writeHash = consoleJs.slice(consoleJs.indexOf('  _writeHash(key, push) {'));
   assert.match(writeHash.slice(0, 500),
     /key === 'overview' && !AdminConsole\._isMobile\(\)/,
     'only desktop collapses overview onto bare #admin');
@@ -275,8 +275,8 @@ test('mobile section presses drill in; desktop presses switch in place', () => {
   const body = fn.slice(0, 700);
   assert.match(body, /if \(AdminConsole\._isMobile\(\)\) AdminConsole\._openSection\(key\)/,
     'mobile drills in (pushing history)');
-  assert.match(body, /else AdminConsole\.setSection\(key\)/,
-    'desktop keeps the in-place sidebar switch');
+  assert.match(body, /else AdminConsole\.setSection\(key, \{ push: true \}\)/,
+    'desktop keeps the sidebar switch and records it in history');
 });
 
 test('the header becomes the section nav bar on mobile level 2 only', () => {
