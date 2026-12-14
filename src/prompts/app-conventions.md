@@ -93,7 +93,10 @@ Ordered by how badly an agent working offline gets each one wrong.
    screenshot-only query parameter. After a visible change, call
    `declare_visible_changes` with the change, real steps, focus,
    persona, viewports, and animation (`motion` gets clips). Homeroom takes
-   before/after shots of it on the exact builds. For a non-visual change,
+   before/after shots of it on the exact builds. Give each change a
+   `shot` too: a real `path` that opens the state, a `target` that is a
+   stable id or `data-*` selector matching one element, and at most 5
+   `actions`; it is then shot in seconds with no model. For a non-visual change,
    record `impact: "none"` with a specific rationale, then call
    `declare_diagram`: `seen`, `moment` or `steps`; none counts as incomplete.
 6. **Auth is iframe token injection — do not roll your own login.** The

@@ -20,6 +20,8 @@ const pureDiff = require('./shots-diff');
 const shotsFiles = require('./shots-files');
 const shotsDensity = require('./shots-density');
 const shotsReplay = require('./shots-replay');
+const shotsFixedCopies = require('./shots-fixed-copies');
+const shotsLearnedPlans = require('./shots-learned-plans');
 const logRedaction = require('./log-redaction');
 const shotsAgent = require('./shots-agent');
 const shotsControl = require('./shots-control');
@@ -1142,12 +1144,32 @@ function recordReplay(metrics, raw) {
     }
   }
   const path = raw.outcome === 'error' || !shot ? 'model' : declared != null && shot >= declared ? 'replay' : 'mixed';
+  // #7795: each change's way (`fixed`: its intent.shot, `learned`: the
+  // model's path on an earlier run, `steps`: its sentences read), whether it
+  // was shot here, why not, and its time.
+  const stories = (Array.isArray(raw.stories) ? raw.stories : []).slice(0, 3).map((one) => {
+    if (!one || typeof one !== 'object') return null;
+    const way = ['fixed', 'learned', 'steps'].includes(one.way) ? one.way : null;
+    if (!way) return null;
+    const ms = Number.isSafeInteger(one.ms) && one.ms >= 0 && one.ms <= 3_600_000 ? one.ms : null;
+    return {
+      ...(typeof one.id === 'string' && /^[a-z0-9][a-z0-9_-]{0,95}$/.test(one.id) ? { id: one.id } : {}),
+      way,
+      shot: one.shot === true,
+      ...(one.shot !== true && typeof one.reason === 'string' && REPLAY_REASON.test(one.reason) ? { reason: one.reason } : {}),
+      ...(ms != null ? { ms } : {}),
+    };
+  }).filter(Boolean);
+  const ways = {};
+  for (const one of stories) if (one.shot) ways[one.way] = (ways[one.way] || 0) + 1;
   metrics.replay = {
     path,
     outcome: raw.outcome === 'ok' || raw.outcome === 'partial' ? raw.outcome : 'error',
     ...(declared != null ? { declared } : {}),
     shot,
     ...(Object.keys(reasons).length ? { reasons } : {}),
+    ...(Object.keys(ways).length ? { ways } : {}),
+    ...(stories.length ? { stories } : {}),
     ...(durationMs != null ? { durationMs } : {}),
   };
   if (durationMs != null) metrics.timingsMs.replay = durationMs;
@@ -1284,6 +1306,7 @@ function traceSummary(metrics, extra = {}) {
     artifactBytes: metrics.artifactBytes,
     planSource: metrics.planSource || null,
     ...(metrics.replay ? { replay: { ...metrics.replay } } : {}),
+    ...(metrics.fixedCopies ? { fixedCopies: { ...metrics.fixedCopies } } : {}),
     ...(metrics.afterOnly ? { afterOnly: true } : {}),
     ...(Object.keys(metrics.tokenUsage).length ? { tokenUsage: { ...metrics.tokenUsage } } : {}),
   };
@@ -1434,6 +1457,8 @@ async function buildCopies(config, pool, {
     removeCopies: injected.removeCopies || removeCopies,
     shotsDensity: injected.shotsDensity || shotsDensity,
     shotsReplay: injected.shotsReplay || shotsReplay,
+    shotsFixedCopies: injected.shotsFixedCopies || shotsFixedCopies,
+    shotsLearnedPlans: injected.shotsLearnedPlans || shotsLearnedPlans,
   };
   const clock = stageClock(injected.now);
   const reported = onProgress;
@@ -1474,7 +1499,14 @@ async function buildCopies(config, pool, {
         'What an earlier attempt left of these copies could not be removed.'), { shotsPlatformFault: 'database' });
     }
   }
-  const pair = await deps.environment.preparePair(config, { pool, run, session, app, onProgress, images, onImages });
+  // #7795: a run of read-only fixed shots, with the switch on, leaves out
+  // the fixtures none of its changes can use (services/shots-fixed-copies.js).
+  // Read once, so every reset of this pair installs the same fixtures.
+  const fixedCopies = await deps.shotsFixedCopies.enabledOrOff(pool)
+    ? { on: true, ...deps.shotsFixedCopies.leanFor(intent) } : { on: false, lean: false };
+  const pair = await deps.environment.preparePair(config, {
+    pool, run, session, app, onProgress, images, onImages, lean: fixedCopies.lean === true,
+  });
   try {
     if (await ended()) return { stale: true };
     await hold();
@@ -1539,6 +1571,15 @@ async function buildCopies(config, pool, {
       afterOnly,
       declaredChecks,
     });
+    // Off by default: the deterministic first pass before the model's turn
+    // (services/shots-replay.js). Read once, so the whole run takes one way.
+    const replay = await deps.shotsReplay.enabledOrOff(pool);
+    // #7795: the paths the model took to these changes on earlier runs of
+    // this proposal, for the first pass to replay (never shown to the model).
+    if (replay) {
+      const learned = await deps.shotsLearnedPlans.forRun(pool, { runId, sessionId: session.id, intent });
+      if (Object.keys(learned).length) context.learnedPlans = learned;
+    }
     const agent = {
       origins: exploration.origins,
       phoneTestCode: exploration.phoneTestCode || null,
@@ -1567,9 +1608,9 @@ async function buildCopies(config, pool, {
       // (3x phone, 2x desktop) instead of 1x. Read once, so the whole run
       // takes one density (services/shots-density.js).
       deviceDensity: await deps.shotsDensity.enabledOrOff(pool),
-      // Off by default: the deterministic first pass before the model's turn
-      // (services/shots-replay.js). Read once, so the whole run takes one way.
-      replay: await deps.shotsReplay.enabledOrOff(pool),
+      replay,
+      // #7795: whether this run's copies left out the fixtures it cannot use.
+      fixedCopies: fixedCopies.on ? { lean: fixedCopies.lean === true, ...(fixedCopies.reason ? { reason: fixedCopies.reason } : {}) } : null,
       // #7172: the seeds that wrote nothing on each copy, so the verdict
       // carries them and a failed run names them.
       seeds: seedBrief?.didNothing || null,
@@ -1704,6 +1745,7 @@ async function dispatchAgent(config, pool, {
   // Until the first pass says otherwise (recordReplay): a run that has it
   // on and hears nothing from it (an older worker image) was the model's.
   metrics.replay = a.replay === true ? { path: 'model', outcome: 'none', shot: 0 } : { path: 'off' };
+  if (a.fixedCopies && typeof a.fixedCopies === 'object') metrics.fixedCopies = { ...a.fixedCopies };
   metrics.agentActivity.budgetMs = budgetMs;
   const guest = await deps.identities.shotsGuestIdentity(pool, app, { selfApp: a.selfApp === true });
   // The invited fixtures' tokens are minted only for a run that starts

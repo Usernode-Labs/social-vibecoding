@@ -21,6 +21,13 @@
 // Exit 0: every declared change was shot here. Exit 10: some (or none) are
 // left to the model. Anything else is an error, and the model takes them all.
 //
+// A change that declares a fixed shot (#7795, intent.shot: a path, at most
+// five structured actions and one target element) is shot without reading
+// any sentence: open the path, run the actions, wait for the target, shoot.
+// So is a change whose model reached it on an earlier run of the same
+// proposal, by the actions the model took there (context.learnedPlans,
+// recorded by shots-browser-observer.js and saved by the shots bridge).
+//
 // Run by run-cc.sh in shots mode, only when the platform switched it on for
 // the run (SHOTS_REPLAY=1, services/shots-replay.js), after the browsers'
 // sign-in (shots-browser-bootstrap.js) wrote each persona's storage state.
@@ -54,7 +61,16 @@ const REASONS = Object.freeze([
   'motion', 'controlled', 'setup', 'no_expect_text', 'not_present', 'step_unread', 'persona',
   'step_failed', 'expect_missing', 'off_app', 'path_differs', 'navigation', 'refused', 'screen_size', 'same_both_sides',
   'element_mismatch', 'dark_refused', 'time', 'error',
+  // A fixed shot (#7795): its target not exactly one element, its actions
+  // not in the fixed shapes, or its path the shots app's.
+  'target_missing', 'shot_invalid', 'shots_app',
 ]);
+// The ways a change is taken here, as the trace counts them.
+const WAYS = Object.freeze(['fixed', 'learned', 'steps']);
+// A fixed shot's before side of a change new in the proposal: what opens it
+// may be missing there, so each action waits only this long before the side
+// is shot where it stands.
+const ABSENT_WAIT_MS = 1_000;
 
 // ── Reading a step ──────────────────────────────────────────────────────
 //
@@ -380,17 +396,111 @@ function setupAsksNothing(setup) {
   return true;
 }
 
+// ── Structured actions ──────────────────────────────────────────────────
+//
+// A fixed shot's actions, in the shapes services/visible-changes.js accepts:
+// { click: { role, name } }, { click: { selector } }, { fill: { selector,
+// text } }, { press: key }, { scroll: { selector } }. A learned plan may
+// also open a path ({ goto }) and fill a field named by role and name, as
+// the model's browser saw it. Returns them in this pass's own form, or null
+// when any is not one of these.
+
+const SHOT_KEY = /^(?:(?:Control|Shift|Alt|Meta)\+){0,3}[A-Za-z0-9]{1,16}$/;
+const isText = (value, max) => typeof value === 'string' && value.length > 0 && value.length <= max;
+
+function readAction(raw, { learned = false } = {}) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const keys = Object.keys(raw);
+  if (keys.length !== 1) return null;
+  const [kind] = keys;
+  const value = raw[kind];
+  if (kind === 'press') return typeof value === 'string' && SHOT_KEY.test(value) ? { action: 'press', key: value } : null;
+  if (kind === 'goto') {
+    return learned && typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') && value.length <= 512
+      ? { action: 'goto', path: value } : null;
+  }
+  if (!value || typeof value !== 'object') return null;
+  const byRole = isText(value.role, 64) && isText(value.name, 256);
+  const bySelector = isText(value.selector, 256);
+  if (kind === 'click') {
+    if (byRole && !bySelector) return { action: 'press_on', role: value.role, name: value.name };
+    if (bySelector && !byRole) return { action: 'press_on', selector: value.selector };
+    return null;
+  }
+  if (kind === 'fill') {
+    if (typeof value.text !== 'string' || value.text.length > 500) return null;
+    if (bySelector && !byRole) return { action: 'fill_in', selector: value.selector, value: value.text };
+    if (learned && byRole && !bySelector) return { action: 'fill_in', role: value.role, name: value.name, value: value.text };
+    return null;
+  }
+  if (kind === 'scroll') return bySelector ? { action: 'scroll_to', selector: value.selector } : null;
+  return null;
+}
+
+function readActions(list, { learned = false, max = 5 } = {}) {
+  if (list == null) return [];
+  if (!Array.isArray(list) || list.length > max) return null;
+  const out = list.map((raw) => readAction(raw, { learned }));
+  return out.every(Boolean) ? out : null;
+}
+
+// The plans the model's path left on an earlier run of this proposal
+// (context.learnedPlans, services/shots-learned-plans.js): for each screen,
+// the path it opened and the structured actions it took from there. Null
+// unless every screen the change declares has one this pass can follow.
+const MAX_LEARNED_ACTIONS = 20;
+function learnedScreen(raw) {
+  if (!raw || typeof raw !== 'object' || typeof raw.path !== 'string') return null;
+  if (!raw.path.startsWith('/') || raw.path.startsWith('//') || raw.path.length > 512) return null;
+  const actions = readActions(raw.actions, { learned: true, max: MAX_LEARNED_ACTIONS });
+  return actions ? { path: raw.path, actions } : null;
+}
+
+function learnedPlan(raw, viewports) {
+  if (!raw || typeof raw !== 'object' || !raw.screens || typeof raw.screens !== 'object') return null;
+  const names = (Array.isArray(viewports) ? viewports : []).map((viewport) => viewport?.name);
+  if (!names.length) return null;
+  const screens = {};
+  for (const name of names) {
+    const screen = learnedScreen(raw.screens[name]);
+    if (!screen) return null;
+    screens[name] = screen;
+  }
+  return { screens };
+}
+
+const SHOTS_APP_PATH = /^\/app\/@shots-app(?:[/?#]|$)/;
+
 /**
- * Whether one declared change is one this pass takes, and its steps read:
- * `{ ok: true, steps }`, or `{ ok: false, reason }` from REASONS.
+ * Whether one declared change is one this pass takes, and how: `{ ok: true,
+ * way, … }` (`fixed`: its intent.shot; `learned`: the model's path on an
+ * earlier run, `learned`; `steps`: its sentence steps read), or `{ ok:
+ * false, reason }` from REASONS.
  */
-function planStory(story, { statePersonas = null } = {}) {
+function planStory(story, { statePersonas = null, learned = null } = {}) {
   const intent = story?.intent || {};
   if (intent.animation === 'motion') return { ok: false, reason: 'motion' };
   if (intent.controlledFailurePath || intent.controlledReply) return { ok: false, reason: 'controlled' };
   if (intent.hints?.setup && !setupAsksNothing(intent.hints.setup)) return { ok: false, reason: 'setup' };
-  if (intent.baseState === 'not_present') return { ok: false, reason: 'not_present' };
   const expect = Array.isArray(intent.hints?.expectText) ? intent.hints.expectText.filter((t) => String(t || '').trim()) : [];
+  const notPresent = intent.baseState === 'not_present';
+  if (intent.shot) {
+    // No sentence is read: the path, actions and target are the plan.
+    const shot = intent.shot;
+    if (typeof shot.path !== 'string' || !shot.path.startsWith('/') || shot.path.startsWith('//')
+      || !isText(shot.target, 256)) return { ok: false, reason: 'shot_invalid' };
+    if (SHOTS_APP_PATH.test(shot.path) || story.shotsApp) return { ok: false, reason: 'shots_app' };
+    const actions = readActions(shot.actions);
+    if (!actions) return { ok: false, reason: 'shot_invalid' };
+    if (statePersonas && !statePersonas.includes(story.persona)) return { ok: false, reason: 'persona' };
+    return { ok: true, way: 'fixed', path: shot.path, actions, target: shot.target, notPresent, expect, steps: [] };
+  }
+  const remembered = learnedPlan(learned, story?.viewports);
+  if (remembered && !story.shotsApp) {
+    if (statePersonas && !statePersonas.includes(story.persona)) return { ok: false, reason: 'persona' };
+    return { ok: true, way: 'learned', ...remembered, target: null, notPresent, expect, steps: [] };
+  }
+  if (notPresent) return { ok: false, reason: 'not_present' };
   if (!expect.length) return { ok: false, reason: 'no_expect_text' };
   if (statePersonas && !statePersonas.includes(story.persona)) return { ok: false, reason: 'persona' };
   if (typeof intent.startPath !== 'string' || !intent.startPath.startsWith('/')) return { ok: false, reason: 'step_unread' };
@@ -405,15 +515,17 @@ function planStory(story, { statePersonas = null } = {}) {
     if (!parts.length || parts.some((step) => !step)) return { ok: false, reason: 'step_unread' };
     steps.push(...parts);
   }
-  return { ok: true, steps, expect };
+  return { ok: true, way: 'steps', steps, expect };
 }
 
 // A path with one query parameter added (before any #), as the agent is told
 // to add previewAt's.
-function withQuery(pathText, key, value) {
+function withQuery(pathText, key, value, { keep = false } = {}) {
   const hashAt = pathText.indexOf('#');
   const main = hashAt === -1 ? pathText : pathText.slice(0, hashAt);
   const hash = hashAt === -1 ? '' : pathText.slice(hashAt);
+  // A learned path already carries the parameter the model added.
+  if (keep && new URL(main, 'http://path.invalid').searchParams.has(key)) return pathText;
   const sep = main.includes('?') ? '&' : '?';
   return `${main}${sep}${encodeURIComponent(key)}=${encodeURIComponent(value)}${hash}`;
 }
@@ -597,6 +709,46 @@ async function takeStep(page, origin, step, deadline, abort = null) {
   return undefined;
 }
 
+// One structured action (readAction), on the one visible element it names.
+async function takeAction(page, origin, step, deadline, abort = null, waitMs = waits.step) {
+  const until = Math.min(deadline, Date.now() + waitMs);
+  const one = () => (step.selector
+    ? [() => page.locator(step.selector)]
+    : [() => page.getByRole(step.role, { name: step.name, exact: true })]);
+  switch (step.action) {
+    case 'goto': return openPath(page, origin, step.path);
+    case 'press': await page.keyboard.press(step.key).catch(() => { throw new ReplayStop('step_failed'); }); break;
+    case 'press_on': {
+      const target = await findOne(one(), until, abort);
+      if (!target) throw new ReplayStop('step_failed');
+      await target.click({ timeout: waitMs }).catch(() => { throw new ReplayStop('step_failed'); });
+      break;
+    }
+    case 'fill_in': {
+      const field = await findOne(one(), until, abort);
+      if (!field) throw new ReplayStop('step_failed');
+      await field.fill(step.value, { timeout: waitMs }).catch(() => { throw new ReplayStop('step_failed'); });
+      break;
+    }
+    case 'scroll_to': {
+      const target = await findOne(one(), until, abort);
+      if (!target) throw new ReplayStop('step_failed');
+      await target.scrollIntoViewIfNeeded({ timeout: waitMs }).catch(() => {});
+      break;
+    }
+    default: throw new ReplayStop('shot_invalid');
+  }
+  if (new URL(page.url()).origin !== origin) throw new ReplayStop('off_app');
+  await settle(page);
+  return undefined;
+}
+
+// A fixed shot's target: the one visible element its selector matches,
+// waited for until `until`; null when none or more than one is there.
+async function findTarget(page, selector, until, abort = null) {
+  return findOne([() => page.locator(selector)], until, abort);
+}
+
 async function showsAll(page, words, deadline, abort = null) {
   for (const word of words) {
     const until = Math.min(deadline, Date.now() + waits.expect);
@@ -657,6 +809,9 @@ async function openSide({ browser, devices, options, story, viewport, plan, side
     if (fs.existsSync(PAGE_INIT_SCRIPT)) await context.addInitScript({ path: PAGE_INIT_SCRIPT });
     const page = await context.newPage();
     const shot = shotAt(options.density);
+    // The before side of a change new in the proposal: what the actions
+    // name may not be there, and the side is shot where it stands.
+    const absent = side === 'before' && plan.notPresent === true;
     const follow = async (startPath) => {
       await openPath(page, origin, startPath);
       for (const step of plan.steps) {
@@ -664,15 +819,35 @@ async function openSide({ browser, devices, options, story, viewport, plan, side
         if (Date.now() >= deadline) throw new ReplayStop('time');
         await takeStep(page, origin, step, deadline, abort);
       }
+      for (const action of plan.actions || []) {
+        if (abort?.reason) throw new ReplayStop(abort.reason);
+        if (Date.now() >= deadline) throw new ReplayStop('time');
+        try {
+          await takeAction(page, origin, action, deadline, abort, absent ? ABSENT_WAIT_MS : waits.step);
+        } catch (error) {
+          if (absent && error instanceof ReplayStop && error.reason === 'step_failed') break;
+          throw error;
+        }
+      }
     };
-    // Brought into view: the element the hints point at, else on the after
-    // side the first expected word.
+    // Brought into view: a fixed shot's target, which must be the one
+    // element its selector matches (on a before side of a change new in the
+    // proposal it may be missing, never more than one); else the element
+    // the hints point at, else on the after side the first expected word.
     const bringIntoView = async () => {
+      if (plan.target) {
+        const until = absent ? Date.now() : Math.min(deadline, Date.now() + waits.expect);
+        const element = await findTarget(page, plan.target, until, abort);
+        if (!element && !absent) throw new ReplayStop(abort?.reason || 'target_missing');
+        if (element) await element.scrollIntoViewIfNeeded({ timeout: 3_000 }).catch(() => {});
+        await settle(page, 800);
+        return element;
+      }
       const locator = focusLocator(page, story.intent?.hints?.focusTarget);
       const focus = locator ? (await visibleOf(locator, 2)) : [];
       const element = focus.length === 1 ? focus[0] : null;
       if (element) await element.scrollIntoViewIfNeeded({ timeout: 3_000 }).catch(() => {});
-      else if (side === 'after') {
+      else if (side === 'after' && plan.expect.length) {
         const first = (await visibleOf(page.getByText(String(plan.expect[0])), 1))[0];
         if (first) await first.scrollIntoViewIfNeeded({ timeout: 3_000 }).catch(() => {});
       }
@@ -714,7 +889,7 @@ async function openSide({ browser, devices, options, story, viewport, plan, side
         if (!dark.param) return null;
         // The page follows a URL parameter, not the system's mode: the same
         // state again with darkMode's parameter, scrolled to the same place.
-        await follow(withQuery(options.startPath, dark.param, dark.value));
+        await follow(withQuery(options.startPath, dark.param, dark.value, { keep: plan.way === 'learned' }));
         await bringIntoView();
         return page.screenshot(shot);
       },
@@ -951,8 +1126,18 @@ async function replay({ env = process.env, playwright = null, fetchImpl = fetch,
   const deviceDensity = device.deviceDensityOn(env);
   const reasons = {};
   const leave = (reason) => { reasons[reason] = (reasons[reason] || 0) + 1; };
-  const plans = stories.map((story) => ({ story, plan: planStory(story, { statePersonas }) }));
-  for (const { plan } of plans) if (!plan.ok) leave(plan.reason);
+  const learnedPlans = context?.learnedPlans && typeof context.learnedPlans === 'object' ? context.learnedPlans : {};
+  const plans = stories.map((story) => ({
+    story, plan: planStory(story, { statePersonas, learned: learnedPlans[story?.id] || null }),
+  }));
+  // Each change's way and time, for the run's trace (#7795).
+  const timings = [];
+  for (const { story, plan } of plans) {
+    if (!plan.ok) {
+      leave(plan.reason);
+      timings.push({ id: story?.id, way: story?.intent?.shot ? 'fixed' : 'steps', ms: 0, shot: false, reason: plan.reason });
+    }
+  }
   const done = [];
   const todo = plans.filter(({ plan }) => plan.ok);
   if (todo.length) {
@@ -966,38 +1151,61 @@ async function replay({ env = process.env, playwright = null, fetchImpl = fetch,
       : { inPlace: false, param: null };
     try {
       for (const { story, plan } of todo) {
+        const storyStarted = now();
+        // A screen's both sides, opened at once: the first side to fail
+        // stops the other at once, as the change is the model's either way.
+        const capture = (screen) => {
+          const sides = afterOnly ? ['after'] : ['before', 'after'];
+          const abort = { reason: null, closers: [] };
+          return Promise.allSettled(sides.map((side) => openSide({
+            browser, devices: pw.devices, options: screen.options, story, viewport: screen.viewport, plan: screen.plan, side,
+            origin: sideOrigin[side], deadline, abort,
+          }).catch((error) => {
+            if (!abort.reason) {
+              abort.reason = error instanceof ReplayStop ? error.reason : 'error';
+              for (const close of abort.closers) close();
+            }
+            throw error;
+          }))).then((opened) => ({ sides, abort, opened }));
+        };
+        const closeAll = (captured) => Promise.all(captured.opened
+          .filter((one) => one.status === 'fulfilled' && one.value).map((one) => one.value.close()));
+        let pending = [];
         try {
-          for (const viewport of story.viewports || []) {
+          if (now() >= deadline) throw new ReplayStop('time');
+          const screens = (story.viewports || []).map((viewport) => {
             const browserName = context.screenBrowsers?.[story.id]?.[viewport.name];
             const phone = typeof browserName === 'string' ? /_phone$/.test(browserName) : viewport.width < PHONE_WIDTH_BELOW;
-            let startPath = story.intent.startPath;
+            // A learned plan has a path and actions of each screen's own.
+            const screenPlan = plan.way === 'learned' ? { ...plan, ...plan.screens[viewport.name] } : plan;
+            let startPath = plan.way === 'steps' ? story.intent.startPath : screenPlan.path;
             if (context.previewAt?.param && context.previewAt?.at) {
-              startPath = withQuery(startPath, String(context.previewAt.param), String(context.previewAt.at));
+              startPath = withQuery(startPath, String(context.previewAt.param), String(context.previewAt.at),
+                { keep: plan.way === 'learned' });
             }
-            const options = {
-              phone,
-              deviceDensity,
-              density: device.stillDensity({ phone, deviceDensity }),
-              startPath,
-              storageState: path.join(stateDir, `${story.persona}.json`),
-              proxy: proxyFor(story.persona, sharedProxy),
+            return {
+              viewport,
+              plan: screenPlan,
+              options: {
+                phone,
+                deviceDensity,
+                density: device.stillDensity({ phone, deviceDensity }),
+                startPath,
+                storageState: path.join(stateDir, `${story.persona}.json`),
+                proxy: proxyFor(story.persona, sharedProxy),
+              },
             };
+          });
+          // A fixed or learned plan opens every screen at once (#7795): it
+          // waits on nothing it reads, so its screens do not depend on each
+          // other. A plan read from sentences keeps one screen at a time.
+          pending = plan.way === 'steps' ? [] : screens.map(capture);
+          for (let i = 0; i < screens.length; i += 1) {
+            const { viewport } = screens[i];
             if (now() >= deadline) throw new ReplayStop('time');
-            const sides = afterOnly ? ['after'] : ['before', 'after'];
-            // The first side to fail stops the other at once: the change is
-            // the model's either way, so its time is not spent waiting.
-            const abort = { reason: null, closers: [] };
-            const opened = await Promise.allSettled(sides.map((side) => openSide({
-              browser, devices: pw.devices, options, story, viewport, plan, side,
-              origin: sideOrigin[side], deadline, abort,
-            }).catch((error) => {
-              if (!abort.reason) {
-                abort.reason = error instanceof ReplayStop ? error.reason : 'error';
-                for (const close of abort.closers) close();
-              }
-              throw error;
-            })));
-            const taken = Object.fromEntries(sides.map((side, i) => [side, opened[i].value]));
+            const captured = pending[i] ? await pending[i] : await capture(screens[i]);
+            const { sides, abort, opened } = captured;
+            const taken = Object.fromEntries(sides.map((side, j) => [side, opened[j].value]));
             try {
               // The side that failed first names the reason: the other only
               // stopped because of it.
@@ -1005,8 +1213,9 @@ async function replay({ env = process.env, playwright = null, fetchImpl = fetch,
               if (failed) throw abort.reason ? new ReplayStop(abort.reason) : failed.reason;
               // Both sides must have ended on the same page: a before side
               // that landed elsewhere (a sign-in page, a redirect) is not the
-              // state the after side shows.
-              if (!afterOnly && taken.before.where !== taken.after.where) throw new ReplayStop('path_differs');
+              // state the after side shows. A change new in the proposal is
+              // shot where its before side stands.
+              if (!afterOnly && !plan.notPresent && taken.before.where !== taken.after.where) throw new ReplayStop('path_differs');
               dark.retryThis = false;
               await saveLight(request, { story, viewport, shots: taken, sides, deadline });
               if (deviceDensity && !afterOnly) await saveCloseups(request, { story, viewport, page: taken.after.page, deadline });
@@ -1019,12 +1228,19 @@ async function replay({ env = process.env, playwright = null, fetchImpl = fetch,
                 await saveDark(request, { story, viewport, taken, sides, dark, deadline });
               }
             } finally {
-              await Promise.all(Object.values(taken).filter(Boolean).map((one) => one.close()));
+              pending[i] = null;
+              await closeAll(captured);
             }
           }
           done.push(story.id);
+          timings.push({ id: story.id, way: plan.way, ms: Math.max(0, now() - storyStarted), shot: true });
         } catch (error) {
-          leave(error instanceof ReplayStop ? error.reason : 'error');
+          const reason = error instanceof ReplayStop ? error.reason : 'error';
+          leave(reason);
+          timings.push({ id: story.id, way: plan.way, ms: Math.max(0, now() - storyStarted), shot: false, reason });
+        } finally {
+          // Screens opened ahead of one that failed are closed too.
+          await Promise.all(pending.filter(Boolean).map((one) => one.then(closeAll).catch(() => {})));
         }
       }
     } finally {
@@ -1035,6 +1251,7 @@ async function replay({ env = process.env, playwright = null, fetchImpl = fetch,
     declared: stories.length,
     done,
     reasons,
+    stories: timings,
     durationMs: Math.max(0, now() - started),
   };
 }
@@ -1060,6 +1277,7 @@ async function main() {
     count: outcome.done.length,
     durationMs: outcome.durationMs,
     reasons: outcome.reasons,
+    stories: outcome.stories,
   });
   process.exit(allDone ? EXIT_ALL_DONE : EXIT_SOME_LEFT);
 }
@@ -1067,7 +1285,7 @@ async function main() {
 if (require.main === module) main();
 
 module.exports = {
-  EXIT_ALL_DONE, EXIT_SOME_LEFT, REASONS, parseStep, planStory, plainName, restatesStart, setupAsksNothing, splitThen,
-  withoutPlace, withQuery,
+  EXIT_ALL_DONE, EXIT_SOME_LEFT, REASONS, WAYS, parseStep, planStory, plainName, restatesStart, setupAsksNothing, splitThen,
+  withoutPlace, withQuery, readAction, readActions, learnedPlan,
   proxyFor, replay,
 };

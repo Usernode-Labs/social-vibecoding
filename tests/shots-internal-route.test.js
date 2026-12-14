@@ -440,18 +440,73 @@ test('a run without home tiles answers 404 for them', async (t) => {
   assert.deepEqual([response.status, response.body.code], [404, 'home_tile_unavailable']);
 });
 
-test('the brief, shot, skip, note, problem, condition and home tile routes are the whole shots surface', async (t) => {
+// #7795: the path the shots agent's browser took to a change's after
+// screen, kept on the run's row as that change's plan for that screen
+// (services/shots-learned-plans.js). Only a declared change's declared
+// screen, a same-origin path and the fixed action shapes are kept.
+test('a plan is kept for a declared change\'s screen, and nothing else is', async (t) => {
+  const runId = '5'.repeat(32);
+  const intent = fixtures.intent();
+  const served = await serve(t, { runId, intent });
+  if (!served) return;
+  const { base, token } = served;
+  await pool.query('DELETE FROM shot_runs WHERE id = $1', [runId]);
+  await pool.query(
+    `INSERT INTO shot_runs (id, session_id, base_sha, head_sha, intent, state)
+     VALUES ($1, 42, $2, $3, $4, 'exploring')`,
+    [runId, 'a'.repeat(40), '5'.repeat(40), JSON.stringify(intent)]);
+  t.after(() => pool.query('DELETE FROM shot_runs WHERE id = $1', [runId]));
+  const plan = (body, auth = bearer(token)) => fetch(`${base}/plan`, {
+    method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: JSON.stringify(body),
+  }).then(json);
+  const good = {
+    change: 'invite-suggestions', screen: 'desktop', path: '/lists/demo?x=1#members',
+    actions: [{ click: { role: 'button', name: 'Invite' } }, { fill: { role: 'textbox', name: 'Username', text: 'ma' } }, { press: 'Enter' }],
+  };
+  const kept = await plan(good);
+  assert.deepEqual([kept.status, kept.body.result], [200, { kept: true }]);
+  const { rows: [row] } = await pool.query('SELECT replay_plan FROM shot_runs WHERE id = $1', [runId]);
+  const story = row.replay_plan.stories['invite-suggestions'];
+  assert.equal(row.replay_plan.version, 1);
+  // Keyed by the declaration as parsed (defaults filled), as the next run reads it.
+  const parsed = require('../src/services/visible-changes').parseIntent(intent);
+  assert.equal(story.key, require('../src/services/shots-learned-plans').storyKey(parsed.stories[0]));
+  assert.deepEqual(story.screens.desktop, { path: good.path, actions: good.actions });
+  // Refused, and nothing written: a change or screen not declared, another
+  // origin, an action outside the fixed shapes, too many actions.
+  for (const body of [
+    { ...good, change: 'not-declared' },
+    { ...good, screen: 'phone' },
+    { ...good, path: 'https://elsewhere.test/x' },
+    { ...good, actions: [{ hover: { role: 'button', name: 'Invite' } }] },
+    { ...good, actions: Array(21).fill({ press: 'Tab' }) },
+  ]) {
+    const refused = await plan(body);
+    assert.deepEqual([refused.status, refused.body.result], [200, { kept: false }], JSON.stringify(body));
+  }
+  const { rows: [after] } = await pool.query('SELECT replay_plan FROM shot_runs WHERE id = $1', [runId]);
+  assert.deepEqual(after.replay_plan, row.replay_plan);
+  // Only this run's token, as on every other shots route.
+  const foreign = await plan(good, bearer(platformJwt.signShotsToken({ runId, sessionId: 43 })));
+  assert.deepEqual([foreign.status, foreign.body.code], [403, 'shots_scope_mismatch']);
+  assert.equal((await fetch(`${base}/plan`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+  })).status, 401);
+});
+
+test('the brief, shot, skip, note, problem, condition, plan and home tile routes are the whole shots surface', async (t) => {
   const runId = '1'.repeat(32);
   const { base, token } = await serve(t, { runId });
   // The replay-era routes are gone, even for a valid token of this run.
-  for (const route of ['reset-pair', 'reset-side', 'run-plan', 'finish', 'capture', 'block-story', 'plan', 'context',
+  // POST /plan is #7795's remembered path (above), not the old run plan.
+  for (const route of ['reset-pair', 'reset-side', 'run-plan', 'finish', 'capture', 'block-story', 'context',
     'home-tile/base']) {
     const response = await fetch(`${base}/${route}`, {
       method: 'POST', headers: { ...bearer(token), 'content-type': 'application/json' }, body: '{}',
     });
     assert.equal(response.status, 404, `POST /${route} must not exist`);
   }
-  for (const route of ['shot', 'skip', 'note', 'problem', 'condition', 'diagnostics', 'artifacts']) {
+  for (const route of ['shot', 'skip', 'note', 'problem', 'condition', 'plan', 'diagnostics', 'artifacts']) {
     const response = await fetch(`${base}/${route}`, { headers: bearer(token) });
     assert.equal(response.status, 404, `GET /${route} must not exist`);
   }

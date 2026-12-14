@@ -100,6 +100,15 @@ const story = z.object({
       body: z.union([z.record(z.unknown()), z.array(z.unknown())]),
     }).strict().optional()
       .describe('Only for a state a helper model answers (a suggested name, title, short description or summary): the exact same-origin /api/ path, GET or POST, and one JSON reply of at most 16 KB. The browser answers that request with it on both builds, so neither build holds a fake. Set the FIRST intent.steps entry exactly to "Controlled test: the declared request\'s answer is a fixed reply on both revisions." Declare either this or controlledFailurePath, not both.'),
+    shot: z.object({
+      path: z.string().min(1).max(512)
+        .describe('The same-origin address that opens the state directly, starting with "/".'),
+      target: z.string().min(1).max(256)
+        .describe('A CSS selector that matches exactly one element: prefer an id ("#invite-sheet") or a data-* attribute ("[data-change=invite]"). It is the element shot.'),
+      actions: z.array(z.record(z.unknown())).max(5).optional()
+        .describe('At most 5, after opening path, each one of {click:{role,name}}, {click:{selector}}, {fill:{selector,text}}, {press:"Enter"}, {scroll:{selector}}.'),
+    }).strict().optional()
+      .describe('Declare this for every change you can: Homeroom then shoots it in seconds with no model, opening path, running actions and shooting target on both builds. Use a real path and a stable id or data-* target; the steps stay for people and as the fallback.'),
     hints: z.object({
       setup: z.string().min(1).max(500).optional()
         .describe('Data or state the screen needs and how to create it through the UI as this persona, e.g. "Create a request from the + button first".'),

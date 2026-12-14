@@ -584,6 +584,33 @@ async function scheduleCloseups(accepted, saved, pair) {
   });
 }
 
+// The model's path to a change (#7795): the browser's observer wrote, beside
+// each screen shot, the structured actions that reached it
+// (shots-browser-observer.js createPathRecorder). Once Homeroom has kept an
+// after screen, its path is sent as that change's plan for that screen, so
+// the next run of this proposal replays it with no model
+// (services/shots-learned-plans.js). Never in the agent's way: a path that
+// cannot be read or kept is simply not remembered.
+function pathBeside(shot) {
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(shotsDir, shot.dir, `${shot.name}.path.json`), 'utf8'));
+    if (raw?.version !== 1 || raw.side !== 'head' || typeof raw.path !== 'string' || !Array.isArray(raw.actions)) return null;
+    return { path: raw.path, actions: raw.actions };
+  } catch { return null; }
+}
+
+function rememberPath(entry, shot, upload) {
+  if (entry.side !== 'after' || entry.kind !== 'screen' || entry.theme === 'dark') return;
+  const plan = pathBeside(shot);
+  if (!plan) return;
+  behind(async () => {
+    const { result, error } = await upload;
+    if (error || result?.saved === false) return;
+    await request('/plan', { method: 'POST', timeoutMs: 15_000,
+      body: { change: entry.change, screen: entry.screen, path: plan.path, actions: plan.actions } });
+  });
+}
+
 // The changes an upload never reached Homeroom for are skipped, with that
 // reason, so a run never publishes one of them from an older shot.
 async function skipUnsaved() {
@@ -664,7 +691,8 @@ server.registerTool('get_brief', {
     if (!origins?.base || !origins?.head) throw new Error('The brief has no before and after addresses.');
     const eligibleHostedAppSlugs = hostedAppSlugs(process.env.SHOTS_HOSTED_ORIGINS_FILE,
       new URL(origins.base).origin, new URL(origins.head).origin);
-    const brief = withoutReplayed(withTwins(context));
+    // The plans the first pass replays (learnedPlans) are its own, not the agent's.
+    const { learnedPlans: _learned, ...brief } = withoutReplayed(withTwins(context)) || {};
     return resultContent({
       ...brief,
       ...(Array.isArray(brief?.declaredChanges)
@@ -740,7 +768,9 @@ server.registerTool('save_shot', {
       });
       const entry = { change, screen, side, kind, ...(theme === 'dark' ? { theme } : {}), file,
         ...(typeof showsPrivate === 'boolean' ? { showsPrivate } : {}) };
-      saved.push(queueUpload(entry, query, image));
+      const upload = queueUpload(entry, query, image);
+      saved.push(upload);
+      rememberPath(entry, shot, upload);
       accepted.push(entry);
       results[index] = { change, screen, side, kind, ...(theme === 'dark' ? { theme } : {}), file, accepted: true };
     } catch (error) {
