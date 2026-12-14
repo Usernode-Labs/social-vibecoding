@@ -541,6 +541,30 @@ test('GET /challenges: event scope — effective merge, category uppercase, cta_
   });
 });
 
+// #7782: the History tab draws each credit from these payloads. An unmarked
+// row saved at exactly midnight UTC only knows its day, so it is served
+// day-only; a row with a real recorded time stays an instant with that time.
+test('#7782: GET /challenges serves an unmarked midnight credit day-only and a recorded time as an instant', async () => {
+  userActivities.push(
+    { id: 90, user_id: 3, challenge_id: 1, points: '100.00', description: 'Midnight credit',
+      metadata: { measure: 'COMMUNITY_JOINED' }, activity_at: new Date('2026-10-01T00:00:00.000Z'), created_at: T(-1) },
+    { id: 91, user_id: 3, challenge_id: 1, points: '100.00', description: 'Afternoon credit',
+      metadata: { measure: 'COMMUNITY_JOINED' }, activity_at: new Date('2026-10-01T15:42:00.000Z'), created_at: T(-1) },
+  );
+  await withServer({}, async (base) => {
+    const res = await getJson(base, '/api/v4/mobile/challenges?season_event_id=100', CAROL);
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    const item = body.data.find((c) => c.id === 1);
+    const byText = Object.fromEntries(item.activities.map((a) => [a.description, a]));
+    assert.equal(byText['Midnight credit'].activity_time_precision, 'day');
+    assert.equal(Date.parse(byText['Midnight credit'].activity_at),
+      Date.parse('2026-10-01T00:00:00.000Z'), 'the stored time never moves');
+    assert.equal(byText['Afternoon credit'].activity_time_precision, 'instant');
+    assert.equal(Date.parse(byText['Afternoon credit'].activity_at), Date.parse('2026-10-01T15:42:00.000Z'));
+  });
+});
+
 test('GET /challenges: each credit says the change it came from, on a project the viewer may see (#3247)', async () => {
   const credit = (id, challengeId, key) => ({
     id, user_id: 3, challenge_id: challengeId, points: '500.00', description: `Credit ${id}`,

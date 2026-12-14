@@ -48,7 +48,7 @@
     "description": "Second sentence of the \"How points work\" card on the History tab: what makes an action qualify. \"What counts\" is the heading of that section on a challenge's page."
   },
   "history.how.standings": {
-    "text": "Standings catch up within about 10 minutes. Until then your new points show as pending.",
+    "text": "Standings count new points within a minute. Until then your new points show as pending.",
     "description": "Third sentence of the \"How points work\" card on the History tab: how soon the ranking counts new points."
   },
   "history.credited": {
@@ -784,7 +784,7 @@
     "description": "On the \"Your standing\" card, under the viewer's rank: what the rank is based on."
   },
   "standing.updateNote": {
-    "text": "Your place updates within about 10 minutes whenever anyone earns points, so it can move even when you did nothing.",
+    "text": "Your place updates within a minute of new points being counted, so it can move even when you did nothing.",
     "description": "On the \"Your standing\" card at the top of the Challenges tab, under the note on points: why the viewer's place can change without them doing anything, and how soon the standings catch up."
   },
   "standing.pending_one": {
