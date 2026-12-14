@@ -48,6 +48,13 @@
  * and where the repo does set one, its own rule still wins on the first
  * deploy.
  *
+ * ── How it starts ─────────────────────────────────────────────────────
+ *
+ * `template` picks the starter a new project's repository is seeded from
+ * (templates/starters): `empty` (today's), `social`, `multimedia`,
+ * `game2d` or `game3d`. `empty` when absent. An import writes `empty`
+ * whatever was sent, because an imported repo brings its own code.
+ *
  * ── What it is ─────────────────────────────────────────────────────────
  *
  * `description` is dapp.json's top-level one line about what the project
@@ -78,7 +85,10 @@
  * as it was written.
  */
 
+const { TEMPLATE_IDS } = require('../templates/starters');
+
 const AUDIENCES = new Set(['solo', 'invited', 'open']);
+const TEMPLATES = new Set(TEMPLATE_IDS);
 const VISIBILITIES = new Set(['public', 'private']);
 const MAX_INVITEES = 20;
 const MAX_APPROVALS_REQUIRED = 50;
@@ -165,6 +175,21 @@ function parseGovernance(raw) {
 }
 
 /** The one line, tidied, or null when blank. */
+/**
+ * The starter a new project is seeded from (POST /api/apps → template.js).
+ * `empty` is today's Press! starter and the default, so a body without the
+ * field — an older client, a script — creates exactly what it used to. An
+ * import ignores it (the repo's own code runs), which the route applies.
+ * Chosen once, at creation; nothing switches it later.
+ */
+function parseTemplate(raw) {
+  if (raw == null) return { template: 'empty' };
+  if (typeof raw !== 'string' || !TEMPLATES.has(raw)) {
+    return { error: 'template must be "empty", "social", "multimedia", "game2d" or "game3d"' };
+  }
+  return { template: raw };
+}
+
 function parseDescription(raw) {
   if (raw == null) return { description: null };
   if (typeof raw !== 'string') return { error: 'description must be a line of text' };
@@ -214,6 +239,9 @@ function parseCreateOptions(body = {}) {
   const desc = parseDescription(body.description);
   if (desc.error) return { error: desc.error };
 
+  const tpl = parseTemplate(body.template);
+  if (tpl.error) return { error: tpl.error };
+
   return {
     audience,
     collabVisibility,
@@ -222,6 +250,7 @@ function parseCreateOptions(body = {}) {
     inviteEmails: mail.emails,
     governance: gov.governance,
     description: desc.description,
+    template: tpl.template,
   };
 }
 
@@ -245,7 +274,9 @@ module.exports = {
   AUDIENCES,
   MAX_INVITEES,
   DESCRIPTION_MAX,
+  TEMPLATES,
   parseCreateOptions,
+  parseTemplate,
   governanceBlock,
   visibilityForAudience,
   visibilityComboError,

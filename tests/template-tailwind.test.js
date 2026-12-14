@@ -21,9 +21,13 @@ const assert = require('node:assert/strict');
 
 const { getTemplateFiles } = require('../src/services/template');
 
-function files() {
-  return getTemplateFiles('My App', 'my-app-123', 'pg://x', 'secret');
+function files(template = 'empty') {
+  return getTemplateFiles('My App', 'my-app-123', 'pg://x', 'secret', { template });
 }
+
+// #3521: each starter renders into the same page shell, so the stylesheet
+// and off-origin rules are checked on all five, not only on empty.
+const TEMPLATES = ['empty', 'social', 'multimedia', 'game2d', 'game3d'];
 
 function file(list, p) {
   const f = list.find((x) => x.path === p);
@@ -32,27 +36,31 @@ function file(list, p) {
 }
 
 test('the scaffold links a precompiled stylesheet, not a CDN engine', () => {
-  const html = file(files(), 'public/index.html');
-  assert.ok(html.includes('<link rel="stylesheet" href="/tailwind.css">'),
-    'index.html should link the app-relative /tailwind.css');
-  assert.ok(!/<script[^>]+src="https:\/\/cdn\.tailwindcss\.com/.test(html),
-    'index.html must not load the Tailwind CDN engine');
-  assert.ok(!/tailwind\.config\s*=/.test(html),
-    'the inline tailwind.config belongs in tailwind.config.js on the precompiled path');
+  for (const template of TEMPLATES) {
+    const html = file(files(template), 'public/index.html');
+    assert.ok(html.includes('<link rel="stylesheet" href="/tailwind.css">'),
+      `${template}: index.html should link the app-relative /tailwind.css`);
+    assert.ok(!/<script[^>]+src="https:\/\/cdn\.tailwindcss\.com/.test(html),
+      `${template}: index.html must not load the Tailwind CDN engine`);
+    assert.ok(!/tailwind\.config\s*=/.test(html),
+      `${template}: the inline tailwind.config belongs in tailwind.config.js on the precompiled path`);
+  }
 });
 
 test('the scaffold loads no off-origin subresources at all', () => {
-  // Strip HTML comments first: the scaffold documents the hosted-runtime
-  // escape hatch by showing the tag, and a commented tag fetches nothing.
-  const html = file(files(), 'public/index.html').replace(/<!--[\s\S]*?-->/g, '');
-  for (const m of html.matchAll(/<(?:script|link|img)\b[^>]*\b(?:src|href)="([^"]+)"/g)) {
-    assert.ok(!/^https?:\/\//.test(m[1]),
-      `scaffold index.html loads an off-origin asset: ${m[1]}`);
+  for (const template of TEMPLATES) {
+    // Strip HTML comments first: the scaffold documents the hosted-runtime
+    // escape hatch by showing the tag, and a commented tag fetches nothing.
+    const html = file(files(template), 'public/index.html').replace(/<!--[\s\S]*?-->/g, '');
+    for (const m of html.matchAll(/<(?:script|link|img)\b[^>]*\b(?:src|href)="([^"]+)"/g)) {
+      assert.ok(!/^https?:\/\//.test(m[1]),
+        `${template}: scaffold index.html loads an off-origin asset: ${m[1]}`);
+    }
+    // And the documented escape hatch really is inert.
+    const live = file(files(template), 'public/index.html').replace(/<!--[\s\S]*?-->/g, '');
+    assert.ok(!live.includes('usernode-tailwind'),
+      `${template}: the hosted-runtime tag must stay commented out — the scaffold uses the precompiled path`);
   }
-  // And the documented escape hatch really is inert.
-  const live = file(files(), 'public/index.html').replace(/<!--[\s\S]*?-->/g, '');
-  assert.ok(!live.includes('usernode-tailwind'),
-    'the hosted-runtime tag must stay commented out — the scaffold uses the precompiled path');
 });
 
 test('the generated tailwind.config.js matches the scaffold markup', () => {

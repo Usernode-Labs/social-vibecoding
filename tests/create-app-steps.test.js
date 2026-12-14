@@ -58,14 +58,15 @@ test('the steps a set of answers walks: four for Just me, five for a public comm
   // of the root while presented. Each is "" until answered.
   assert.match(SRC, /id="create-modal"\s+ref=\{dialog\.rootRef\}\s+\{\.\.\.answers\}/);
   assert.match(SRC, /id="create-card"\s+\{\.\.\.answers\}/);
-  for (const attr of ['data-mode', 'data-import-state', 'data-step', 'data-audience', 'data-kind', 'data-approvers',
-    'data-approvals', 'data-final', 'data-repo-sets']) {
+  for (const attr of ['data-mode', 'data-template', 'data-import-state', 'data-step', 'data-audience', 'data-kind',
+    'data-approvers', 'data-approvals', 'data-final', 'data-repo-sets']) {
     assert.match(SRC, new RegExp(`'${attr}': `), attr);
   }
   assert.match(SRC, /'data-audience': audience \?\? ''/);
   assert.match(SRC, /'data-mode': mode \?\? ''/);
+  assert.match(SRC, /'data-template': template \?\? ''/);
   // Close puts every answer back to empty.
-  assert.match(SRC, /formRef\.current\?\.reset\(\);[\s\S]*?applyMode\(null\);\s*setAudience\(null\);\s*setPeople\(\[\]\);\s*setKind\(null\);[\s\S]*?setStep\('who'\);\s*setApprovers\(null\);\s*setApprovals\(null\);/);
+  assert.match(SRC, /formRef\.current\?\.reset\(\);[\s\S]*?applyMode\(null\);\s*setTemplate\(null\);\s*setAudience\(null\);\s*setPeople\(\[\]\);\s*setKind\(null\);[\s\S]*?setStep\('who'\);\s*setApprovers\(null\);\s*setApprovals\(null\);/);
 });
 
 test('a row selects, and Next beside Cancel moves on once the step is answered', () => {
@@ -75,7 +76,9 @@ test('a row selects, and Next beside Cancel moves on once the step is answered',
   assert.match(answered, /case 'kind': return kind != null;/);
   assert.match(answered, /case 'details': return name\.trim\(\)\.length > 0;/);
   assert.match(answered, /case 'approve': return approvers != null && \(approvers !== 'invited' \|\| approvals != null\);/);
-  assert.match(answered, /case 'start': return mode != null && \(mode !== 'import' \|\| importState === 'ok'\);/);
+  assert.match(answered, /case 'start': return mode != null/);
+  assert.match(answered, /&& \(mode !== 'import' \|\| importState === 'ok'\)/);
+  assert.match(answered, /&& \(mode !== 'template' \|\| template != null\);/);
   // On its own step a row only selects; a collapsed row reopens its step.
   assert.match(SRC, /function chooseAudience\(next: Audience\) \{\s*setError\(''\);\s*if \(step !== 'who'\) \{ setStep\('who'\); return; \}\s*setAudience\(next\);\s*\}/);
   assert.match(SRC, /function chooseKind\(next: Kind\) \{\s*setError\(''\);\s*if \(step !== 'kind'\) \{ setStep\('kind'\); return; \}\s*setKind\(next\);\s*\}/);
@@ -111,12 +114,17 @@ test('the wire body: who it is for, the people and addresses, and what an import
   assert.equal(createBody({ ...base, audience: 'open' }).governance, undefined, 'members vote sends nothing');
   assert.equal(createBody({ ...base, audience: 'open', description: '  Swap seeds \n and plan  ' }).description, 'Swap seeds and plan');
   assert.equal(createBody({ ...base, audience: 'open', description: '   ' }).description, undefined, 'blank sends nothing');
+  // #3521: the starter is sent only when starting from a template.
+  assert.equal(createBody({ ...base, mode: 'new', template: 'social' }).template, undefined);
+  assert.equal(createBody({ ...base, mode: 'template', template: 'game2d' }).template, 'game2d');
+
   // An import sends the line and the rule only where its dapp.json has none.
   const imp = { ...base, mode: 'import', repoUrl: 'https://github.com/o/r', audience: 'open', approvers: 'invited', approvals: 'majority', description: 'Ours' };
   assert.deepEqual(createBody({ ...imp, repo: {} }),
     { name: 'Book club', audience: 'open', repoUrl: 'https://github.com/o/r', description: 'Ours', governance: { approvers: 'invited', approvals: 'default' } });
   assert.deepEqual(createBody({ ...imp, repo: { description: 'Theirs', governance: { approvers: 'anyone', approvals: null } } }),
     { name: 'Book club', audience: 'open', repoUrl: 'https://github.com/o/r' });
+  assert.equal(createBody({ ...imp, repo: {}, template: 'social' }).template, undefined, 'an import never sends one');
   const submit = SRC.slice(SRC.indexOf('async function submit(event: FormEvent) {'), SRC.indexOf('  const stepIndex'));
   assert.match(submit, /const body = createBody\(\{/);
   assert.match(submit, /invitees: people,/);
@@ -181,7 +189,7 @@ test('the invite step: one row per person, suggestions from the user search, an 
   assert.ok(!EMAIL_RE.test('@sam'));
 });
 
-test('the kind step and the last step: rows, with what is not ready yet dimmed and saying Soon', () => {
+test('the kind step keeps what is not ready dimmed and saying Soon; the last step offers scratch, template, repo', () => {
   const kind = SRC.slice(SRC.indexOf('data-create-step="kind"'), SRC.indexOf('data-create-step="details"'));
   assert.match(kind, /data-kind-pill="app"/);
   assert.match(kind, /Something you build and use together\./);
@@ -191,9 +199,10 @@ test('the kind step and the last step: rows, with what is not ready yet dimmed a
   assert.match(kind, /A video you make together, from script to cut\./);
   const start = SRC.slice(SRC.indexOf('data-create-step="start"'), SRC.indexOf('id="create-error"'));
   assert.ok(start.indexOf('data-mode-pill="new"') < start.indexOf('data-mode-pill="template"')
-    && start.indexOf('data-mode-pill="template"') < start.indexOf('data-mode-pill="import"')
+    && start.indexOf('data-mode-pill="template"') < start.indexOf('create-template-block')
+    && start.indexOf('.create-template-block') < start.indexOf('data-mode-pill="import"')
     && start.indexOf('data-mode-pill="import"') < start.indexOf('id="create-import-block"'),
-    'scratch, template, repo, then the repo check under them');
+    'scratch, template, its four starters, repo, then the repo check under them');
   assert.match(start, /Start from scratch/);
   assert.match(start, /Start from a template/);
   assert.match(start, /Import a GitHub repo/);
@@ -215,6 +224,7 @@ test('app.css unfolds the steps in place, keeps each step to the answers it belo
     '#create-card[data-final="false"] #create-submit',
     '#create-card[data-final="true"]  #create-next',
     '#create-card:not([data-mode="import"]) .create-import-block { display: none; }',
+    '#create-card:not([data-mode="template"]) .create-template-block { display: none; }',
   ]) assert.match(CSS, rule(sel), sel);
   assert.doesNotMatch(CSS, /\[data-step="start"\]\) #create-next \{\s*display: none/, 'Next is never hidden on a question step now');
   // A question step collapses to its chosen row once the card moves past it.
@@ -229,7 +239,9 @@ test('every selected choice wears the Create button\'s accent, the moment it is 
   const fill = CSS.slice(CSS.indexOf('#create-card[data-audience="solo"]      .create-who-pill[data-audience-pill="solo"],'));
   const block = fill.slice(0, fill.indexOf('}') + 1);
   for (const sel of ['.create-who-pill[data-audience-pill="open"]', '.create-kind-row[data-kind-pill="app"]',
-    '.create-mode-pill[data-mode-pill="import"]', '.create-approver-pill[data-approver-pill="invited"]',
+    '.create-mode-pill[data-mode-pill="template"]', '.create-mode-pill[data-mode-pill="import"]',
+    '.create-template-pill[data-template-pill="social"]', '.create-template-pill[data-template-pill="game3d"]',
+    '.create-approver-pill[data-approver-pill="invited"]',
     '.create-approvals-pill[data-approvals-pill="atLeast"]']) {
     assert.ok(block.includes(sel), sel);
   }
@@ -242,6 +254,7 @@ test('the shot links land on the state they name, and each has a check', () => {
   assert.match(SRC, /if \(shot === 'create-details'\) return \{ \.\.\.open, step: 'details', audience: 'solo', kind: 'app' \};/);
   assert.match(SRC, /if \(shot === 'create-approve' \|\| shot === 'create-access'\) return \{ \.\.\.named, step: 'approve', audience: 'open' \};/);
   assert.match(SRC, /if \(shot === 'create-import'\) return \{ \.\.\.named, step: 'start', audience: 'solo', mode: 'import' \};/);
+  assert.match(SRC, /if \(shot === 'create-template'\) return \{ \.\.\.named, step: 'start', audience: 'solo', mode: 'template', template: 'social' \};/);
   const byPath = new Map(DAPP.tests.map((t) => [t.path, t]));
   const first = DAPP.tests.find((t) => t.path === '/#create' && /Step 1 of 4/.test(t.expectText || ''));
   assert.ok(first, 'a check reads the step count on a cold open');
@@ -256,7 +269,12 @@ test('the shot links land on the state they name, and each has a check', () => {
   assert.match(group.expectSelector, /\[data-step="invite"\] \[data-create-step="invite"\] #create-invite-block #create-invitees/);
   assert.equal(group.expectText, 'Who do you want to invite?');
   const imp = byPath.get('/?shot=create-import#create');
-  assert.match(imp.expectSelector, /\[data-mode-pill="new"\] \+ \[data-mode-pill="template"\] \+ \[data-mode-pill="import"\] \+ #create-import-block/);
+  assert.match(imp.expectSelector, /\[data-mode-pill="new"\] \+ \[data-mode-pill="template"\] \+ \.create-template-block \+ \[data-mode-pill="import"\] \+ #create-import-block/);
+  const tplShot = byPath.get('/?shot=create-template#create');
+  // Every pill is pinned on the card with :has: the local check runner does
+  // not match a chain of adjacent pills directly.
+  assert.match(tplShot.expectSelector, /\[data-template="social"\]:has\(\.create-template-pill\[data-template-pill="social"\]\):has\(\.create-template-pill\[data-template-pill="game3d"\]\)/);
+  assert.equal(tplShot.expectText, 'Social productivity');
   assert.equal(byPath.get('/?shot=create-access#create'), undefined, 'the retired step has no check left');
 });
 
@@ -266,7 +284,11 @@ test('the prerendered document starts on the first step, nothing chosen, with ev
   assert.match(card, /data-step="who"/);
   assert.match(card, /data-audience=""/);
   assert.match(card, /data-mode=""/);
+  assert.match(card, /data-template=""/);
   assert.match(card, /data-final="false"/);
+  for (const id of ['social', 'multimedia', 'game2d', 'game3d']) {
+    assert.match(card, new RegExp(`data-template-pill="${id}"`), `a row for ${id}`);
+  }
   for (const step of ['who', 'invite', 'kind', 'details', 'approve', 'start']) {
     assert.match(card, new RegExp(`data-create-step="${step}"`), step);
   }

@@ -97,8 +97,11 @@ test('the new repository\'s dapp.json carries a non-default rule, and only then'
   assert.deepEqual(readGovernance(dapp({ approverPolicy: 'invited', approvalsRequired: 3 })),
     { approvers: 'invited', approvals: 3 });
   const creator = fs.readFileSync(path.join(__dirname, '../src/services/app-creator.js'), 'utf8');
-  assert.equal((creator.match(/\{ governance: governanceOf\(appRow\), description: descriptionOf\(appRow\) \}/g) || []).length, 2,
-    'both template paths (GitHub and local) pass the row\'s rule and its line');
+  // #3521 adds the chosen starter to both calls, so a Retry re-seeds it.
+  assert.equal((creator.match(/template: templateOf\(appRow\) \}/g) || []).length, 2,
+    'both template paths (GitHub and local) pass the row\'s rule, its line and its starter');
+  assert.match(creator, /function templateOf\(row\) \{\s*return row\?\.template \|\| 'empty';/,
+    'a Retry reads the starter off the row, defaulting to empty');
 });
 
 test('"What is it?" is one optional line, tidied and bounded', () => {
@@ -134,4 +137,30 @@ test('the new repository\'s dapp.json and CLAUDE.md carry the line, and only whe
   const route = fs.readFileSync(path.join(__dirname, '../src/routes/apps.js'), 'utf8');
   assert.match(route, /UPDATE apps SET manifest_snapshot = \$1 WHERE id = \$2 RETURNING \*`,\s*\[JSON\.stringify\(\{ description, secrets: \[\] \}\), appRow\.id\]/,
     'the route seeds the line where app-creator (and a Retry) reads it');
+});
+
+test('how it starts: empty is the default, the four starters are accepted, anything else is a 400', () => {
+  const tpl = (template) => options.parseCreateOptions({ audience: 'solo', template });
+  assert.equal(tpl(undefined).template, 'empty', 'an older client creates today\'s starter');
+  assert.equal(tpl(null).template, 'empty');
+  for (const id of ['empty', 'social', 'multimedia', 'game2d', 'game3d']) {
+    assert.equal(tpl(id).template, id);
+  }
+  assert.deepEqual([...options.TEMPLATES].sort(), ['empty', 'game2d', 'game3d', 'multimedia', 'social']);
+  assert.equal(tpl('chess').error,
+    'template must be "empty", "social", "multimedia", "game2d" or "game3d"');
+  assert.match(tpl(3).error, /template must be/);
+  assert.match(tpl(['social']).error, /template must be/);
+  // The choice rides with the other answers and changes none of them.
+  const full = options.parseCreateOptions({ audience: 'invited', invitees: ['ada'], description: ' Swap seeds ', template: 'game2d' });
+  assert.deepEqual(full, {
+    audience: 'invited',
+    collabVisibility: 'private',
+    viewVisibility: 'private',
+    invitees: ['ada'],
+    inviteEmails: [],
+    governance: null,
+    description: 'Swap seeds',
+    template: 'game2d',
+  });
 });

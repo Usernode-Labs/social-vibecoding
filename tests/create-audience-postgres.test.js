@@ -46,10 +46,10 @@ test('creating a project for someone, against the full schema', { timeout: 18000
   const { rows: people } = await pool.query(
     `INSERT INTO users (username, password, has_platform_access, app_quota) VALUES
        ('maker', 'x', TRUE, 10), ('Ada', 'x', TRUE, 2), ('grace', 'x', TRUE, 2), ('other', 'x', TRUE, 10),
-       ('writer', 'x', TRUE, 10), ('mailer', 'x', TRUE, 10)
+       ('writer', 'x', TRUE, 10), ('mailer', 'x', TRUE, 10), ('templater', 'x', TRUE, 10)
      RETURNING id, username`
   );
-  const [maker, ada, grace, other, writer, mailer] = people;
+  const [maker, ada, grace, other, writer, mailer, templater] = people;
   // Ada has an address confirmed on her account; nobody has sam@.
   await pool.query(`UPDATE users SET email = 'ada@example.com', email_confirmed = TRUE WHERE id = $1`, [ada.id]);
   // Mutable: the create limiter allows five an hour per user, so the last
@@ -181,6 +181,25 @@ test('creating a project for someone, against the full schema', { timeout: 18000
     assert.deepEqual(mailed, [{ email: 'sam@example.com', inviter: 'mailer', project: 'Mail club' }]);
     const wrong = await create({ name: 'Mail club two', audience: 'open', inviteEmails: ['sam@example.com'] });
     assert.equal(wrong.status, 400, 'only a group is created with invites');
+  });
+
+  await t.test('the starter chosen at creation is stored on the row and handed to the build', async () => {
+    viewer = { id: templater.id, username: templater.username, isAdmin: false, canAdminWrite: false };
+    const res = await create({ name: 'Star catcher', audience: 'solo', template: 'game2d' });
+    assert.equal(res.status, 201, JSON.stringify(res.data));
+    assert.equal(res.data.app.template, 'game2d', 'the response carries the starter');
+    const row = (await pool.query('SELECT template FROM apps WHERE id = $1', [res.data.app.id])).rows[0];
+    assert.equal(row.template, 'game2d');
+    assert.equal(built.find((r) => r.id === res.data.app.id).template, 'game2d',
+      'the build receives the stored starter, so a Retry re-seeds it');
+    const plain = await create({ name: 'No starter', audience: 'solo' });
+    assert.equal(plain.data.app.template, 'empty', 'a body with no template gets today\'s starter');
+    const before = Number((await pool.query('SELECT COUNT(*) AS n FROM apps')).rows[0].n);
+    const bad = await create({ name: 'Bad starter', audience: 'solo', template: 'chess' });
+    assert.equal(bad.status, 400);
+    assert.match(bad.data.error, /template must be/);
+    const after = Number((await pool.query('SELECT COUNT(*) AS n FROM apps')).rows[0].n);
+    assert.equal(after, before, 'an unknown starter writes no row');
   });
 
   await t.test('an older client\'s body still works, and a bad choice is a 400 before anything exists', async () => {

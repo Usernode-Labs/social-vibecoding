@@ -2865,6 +2865,17 @@ ALTER TABLE apps ADD COLUMN IF NOT EXISTS anon_shell_checked_at TIMESTAMPTZ;
 ALTER TABLE apps ADD COLUMN IF NOT EXISTS approver_policy VARCHAR(10) NOT NULL DEFAULT 'anyone';
 ALTER TABLE apps ADD COLUMN IF NOT EXISTS approvals_required SMALLINT;
 
+-- The starter a new project's repository was seeded from (issue #3521).
+--   'empty'      Start from scratch — today's Press! demo (the default)
+--   'social'     Social productivity — a shared to-do list
+--   'multimedia' Multimedia social — a feed of photos and videos
+--   'game2d'     2D game — Star catcher
+--   'game3d'     3D game — Gate runner
+-- Chosen once on the create screen and read when app-creator seeds the
+-- repository, so a Retry rebuilds the same starter. An import, a fork and
+-- every app created before templates write 'empty'.
+ALTER TABLE apps ADD COLUMN IF NOT EXISTS template VARCHAR(16) NOT NULL DEFAULT 'empty';
+
 -- Per-app admins (#788), display side. The last reconciled *declared*
 -- username list from dapp.json's top-level `admins` block — INCLUDING
 -- names that resolved to no registered user, which is exactly why this

@@ -20,9 +20,13 @@ const assert = require('node:assert/strict');
 
 const { getTemplateFiles } = require('../src/services/template');
 
-function files() {
-  return getTemplateFiles('My App', 'my-app-123', 'pg://x');
+function files(template = 'empty') {
+  return getTemplateFiles('My App', 'my-app-123', 'pg://x', null, { template });
 }
+
+// #3521: every starter keeps the same notice block, so the sentinels and the
+// "Start a new change" copy are checked on all five templates.
+const TEMPLATES = ['empty', 'social', 'multimedia', 'game2d', 'game3d'];
 
 function file(list, p) {
   const f = list.find((x) => x.path === p);
@@ -31,7 +35,8 @@ function file(list, p) {
 }
 
 test('index.html carries the starter-notice sentinel block before the example card', () => {
-  const html = file(files(), 'public/index.html');
+  for (const template of TEMPLATES) {
+  const html = file(files(template), 'public/index.html');
 
   const open = html.indexOf('<!-- usernode-starter-notice@1');
   const close = html.indexOf('<!-- /usernode-starter-notice@1 -->');
@@ -48,8 +53,8 @@ test('index.html carries the starter-notice sentinel block before the example ca
   assert.match(block, /Starter template/, 'hero badge names the starter template');
   // #3573: it named the Improve pill, which #2718 retired. It names the
   // Homeroom mark's menu and its row now, by the row's own label.
-  assert.match(block, /Tap the <strong[^>]*>Homeroom icon<\/strong> in the header and choose <strong[^>]*>Start a new change<\/strong> to start building your app\./,
-    'hero copy names the Homeroom icon and its Start a new change row');
+  assert.match(block, /Tap the <strong[^>]*>Homeroom icon<\/strong> in the header and choose <strong[^>]*>Start a new change<\/strong> to (start building|make it) (your app|your real app)\./,
+    `${template}: hero copy names the Homeroom icon and its Start a new change row`);
   assert.doesNotMatch(block, /Improve/, 'no Improve button to point at any more');
   assert.match(block, /What's already working/, 'explainer card inside the sentinel block');
   // #1418: the welcome copy is product-focused — it describes the outcome,
@@ -62,6 +67,7 @@ test('index.html carries the starter-notice sentinel block before the example ca
   assert.ok(close < example, 'sentinel block precedes the example card');
   assert.match(html, /This example will be replaced/,
     'example card carries the will-be-replaced tag');
+  }
 });
 
 test('the demo contract survives the redesign', () => {

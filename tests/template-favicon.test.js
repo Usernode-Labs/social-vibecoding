@@ -25,20 +25,28 @@ function file(files, p) {
   return f.content;
 }
 
+// #3521: every starter renders through the same page and server shells, so
+// the favicon contract holds for each of the five templates, not just empty.
+const TEMPLATES = ['empty', 'social', 'multimedia', 'game2d', 'game3d'];
+
 test('template index.html declares an inline data-URI favicon', () => {
-  const files = getTemplateFiles('My App', 'my-app-123', 'pg://x', 'secret');
-  const html = file(files, 'public/index.html');
-  assert.match(html, /<link rel="icon" href="data:image\/svg\+xml,/,
-    'inline SVG favicon link present so browsers skip the /favicon.ico probe');
+  for (const template of TEMPLATES) {
+    const files = getTemplateFiles('My App', 'my-app-123', 'pg://x', 'secret', { template });
+    const html = file(files, 'public/index.html');
+    assert.match(html, /<link rel="icon" href="data:image\/svg\+xml,/,
+      `${template}: inline SVG favicon link present so browsers skip the /favicon.ico probe`);
+  }
 });
 
 test('template server.js answers /favicon.ico with 204 before the auth-gated catch-all', () => {
-  const files = getTemplateFiles('My App', 'my-app-123', 'pg://x', 'secret');
-  const server = file(files, 'server.js');
-  assert.match(server, /app\.get\('\/favicon\.ico', \(_req, res\) => res\.status\(204\)\.end\(\)\)/,
-    'explicit favicon route present');
-  assert.ok(
-    server.indexOf("app.get('/favicon.ico'") < server.indexOf("app.get('*'"),
-    'favicon route registered before the catch-all'
-  );
+  for (const template of TEMPLATES) {
+    const files = getTemplateFiles('My App', 'my-app-123', 'pg://x', 'secret', { template });
+    const server = file(files, 'server.js');
+    assert.match(server, /app\.get\('\/favicon\.ico', \(_req, res\) => res\.status\(204\)\.end\(\)\)/,
+      `${template}: explicit favicon route present`);
+    assert.ok(
+      server.indexOf("app.get('/favicon.ico'") < server.indexOf("app.get('*'"),
+      `${template}: favicon route registered before the catch-all`
+    );
+  }
 });
