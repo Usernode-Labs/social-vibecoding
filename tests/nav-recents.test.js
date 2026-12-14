@@ -632,6 +632,60 @@ test('#3074: Active is drawn in the desktop block only, the app you are in lit l
   assert.match(css, /\.platform-recents-head:last-child \{\s*display: none;\s*\}/, 'no Recents heading over nothing');
 });
 
+// ── #3618: a closed app collapses into Active, with Resume ────────────
+//
+// An app you close keeps running in the background, so its Active row stays
+// but collapses to the rail's short height behind a visible Resume pill. The
+// app on screen is the tall lit row and carries no Resume.
+
+test('#3618: buildActive collapses every running app but the one on screen', () => {
+  const apps = [recentApp('notes', '2026-09-20T10:00:00Z'), recentApp('chess', '2026-09-20T09:00:00Z')];
+  const active = buildActive({ live: ['chess', 'notes'], current: 'notes', apps });
+  assert.deepEqual(active.map((i) => [i.label, i.collapsed]), [['Notes', false], ['Chess', true]]);
+  // Nothing current: every loaded app is collapsed, and none is lit.
+  assert.deepEqual(buildActive({ live: ['chess', 'notes'], current: null, apps })
+    .map((i) => [i.label, i.collapsed]), [['Chess', true], ['Notes', true]]);
+  // Recents rows never carry the flag (it is set only by buildActive).
+  const recents = buildRecents({ apps, conversations: [], discussions: [], agents: [] });
+  assert.ok(recents.every((i) => i.collapsed === undefined));
+});
+
+test('#3618: a collapsed Active row draws the Resume pill and says so', () => {
+  const { ActiveApps } = loadTsx('frontend/src/features/nav/recents-list.tsx');
+  const items = buildActive({
+    live: ['notes', 'chess'],
+    current: 'notes',
+    apps: [recentApp('notes', '2026-09-20T10:00:00Z', { iconEmoji: '📝' }), recentApp('chess', '2026-09-20T09:00:00Z')],
+  });
+  const html = renderToHtml(createElement(ActiveApps, { items }));
+  const rows = html.match(/<a class="platform-recent"[^>]*>/g);
+  assert.equal(rows.length, 2);
+  // The app on screen: tall and lit, no pill, no collapsed flag.
+  assert.match(rows[0], /aria-current="true"/);
+  assert.doesNotMatch(rows[0], /data-collapsed/);
+  assert.match(rows[0], /aria-label="App: Notes, still open"/);
+  // The app you closed: collapsed, and Resume is in its accessible name.
+  assert.match(rows[1], /data-collapsed="true"/);
+  assert.match(rows[1], /aria-label="App: Chess, still open, Resume"/);
+  assert.doesNotMatch(rows[1], /aria-current/);
+  assert.equal((html.match(/class="platform-resume"/g) || []).length, 1, 'one pill, on the collapsed row');
+  assert.match(html, /<span class="platform-resume" aria-hidden="true">Resume<\/span>/);
+  // The green still-open dot stays on the collapsed row.
+  assert.match(html, /class="app-live-dot platform-recent-live"/);
+});
+
+test('#3618: the desktop block gives the current row 44px and the pill the accent', () => {
+  const css = read('public/css/app.css');
+  const desktop = css.indexOf('THE SAME FIVE TABS, STANDING UP');
+  const at = css.indexOf('.platform-active {');
+  assert.ok(desktop > 0 && at > desktop, 'inside the desktop block');
+  const block = css.slice(at);
+  assert.match(block, /\.platform-recent\[aria-current="true"\] \{\s*height: 44px;\s*\}/);
+  assert.match(block, /\.platform-recent \{[^}]*height 160ms ease;[^}]*\}/, 'the row grows and shrinks');
+  assert.match(block, /\.platform-resume \{[^}]*background: color-mix\(in srgb, var\(--accent\) 16%, transparent\);[^}]*color: var\(--accent\);[^}]*\}/);
+  assert.match(block, /@media \(prefers-reduced-motion: reduce\) \{\s*\.platform-recent \{ transition: none; \}\s*\.platform-resume \{ animation: none; \}\s*\}/);
+});
+
 // ── #3555: a channel opens its project's Discussion tab ───────────────
 //
 // A project's channel is a tab of its page, drawn in place under the page's

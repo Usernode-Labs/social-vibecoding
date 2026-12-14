@@ -62,6 +62,15 @@
  * unchanged, and like every row it arrives one commit after mount. There is
  * no close button: a frame goes the way it always has.
  *
+ * ── A closed app collapses, with Resume (#3618) ──────────────────────
+ *
+ * An app you close (its ✕, a tab, another rail row) keeps running in the
+ * background, so its Active row does not vanish but collapses to the rail's
+ * short height with a visible Resume pill, in the action accent. The app you
+ * are looking at is the tall lit row and carries no Resume. Pressing anywhere
+ * on the row resumes it (`onAppClick`); the pill is inside the anchor because
+ * a button inside an anchor is invalid, and the row is the one target.
+ *
  * ── A channel opens its project's Discussion tab (#3555) ─────────────
  *
  * A channel is a tab of its project's page (#3494), so its row lands there,
@@ -173,15 +182,20 @@ function RecentRow({ item, live }: { item: RecentItem; live: boolean }) {
   const unread = item.unread ? ', unread' : '';
   const loaded = live ? `, ${LIVE_APP_LABEL}` : '';
   const doing = item.activity ? `, ${ACTIVITY_LABEL[item.activity].toLowerCase()}` : '';
+  // #3618: a loaded app the viewer is not in — the row is the way back into
+  // it, so its name says Resume too. The pill is `aria-hidden`: the row is
+  // the one target, and its accessible name already carries the word.
+  const collapsed = item.collapsed ? ', Resume' : '';
   return (
     <a
       className="platform-recent"
       href={item.href}
       data-recent-kind={item.kind}
       data-recent-key={item.key}
-      aria-label={`${KIND_NAMES[item.kind]}: ${item.label}${loaded}${doing}${unread}`}
+      aria-label={`${KIND_NAMES[item.kind]}: ${item.label}${loaded}${doing}${unread}${collapsed}`}
       {...(live ? { 'data-live': 'true' } : null)}
       {...(item.current ? { 'aria-current': 'true' as const, 'data-current': 'true' } : null)}
+      {...(item.collapsed ? { 'data-collapsed': 'true' } : null)}
       onClick={item.app
         ? (event) => onAppClick(event, item.app!.slug)
         : item.discussion ? (event) => onDiscussionClick(event, item.discussion!.slug) : undefined}
@@ -197,6 +211,9 @@ function RecentRow({ item, live }: { item: RecentItem; live: boolean }) {
       {/* #2902: still loaded — resuming it shows it exactly as it was left. */}
       {live ? <LiveAppDot className="platform-recent-live" /> : null}
       {item.unread ? <span className="platform-recent-dot" aria-hidden="true" /> : null}
+      {/* #3618: the way back into an app you closed. There is no close button
+          on the row, and none is added: the whole row is the one target. */}
+      {item.collapsed ? <span className="platform-resume" aria-hidden="true">Resume</span> : null}
     </a>
   );
 }

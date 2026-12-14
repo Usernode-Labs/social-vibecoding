@@ -20031,6 +20031,43 @@ html.un-kb #platform-parked {
     background: var(--lit-tint);
     color: var(--lit-ink);
   }
+  /* A CLOSED APP COLLAPSES, A RESUMED ONE EXPANDS (#3618). The app you are in
+     is the tall lit row; every other running app sits at the rail's 34px
+     until you press Resume. The row grows and shrinks by its height, which is
+     the whole of the motion, and none of it for a viewer who asked for less. */
+  .platform-recent {
+    transition: background-color 120ms ease, color 120ms ease, height 160ms ease;
+  }
+  .platform-recent[aria-current="true"] {
+    height: 44px;
+  }
+  /* THE WAY BACK IN, at the row's end: the accent's own ink on a tint of it,
+     so it reads as the one action on the row. The pill is inside the row's
+     anchor, which is the one target, so pressing it or the row is the same
+     press. It fades in as the row collapses, on a request the viewer made. */
+  .platform-resume {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: .01em;
+    white-space: nowrap;
+    animation: platform-resume-in 160ms ease both;
+  }
+  @keyframes platform-resume-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .platform-recent { transition: none; }
+    .platform-resume { animation: none; }
+  }
   /* Only apps are running and none has been left yet: no RECENTS heading
      over nothing. The heading is the list's last child only then. */
   .platform-recents-head:last-child {

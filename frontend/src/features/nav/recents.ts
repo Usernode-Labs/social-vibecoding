@@ -61,6 +61,9 @@ export interface RecentItem {
   app?: { slug: string; name: string; iconUrl: string | null; iconEmoji: string | null };
   /** Only for an Active row (#3074): the app the viewer is in right now. */
   current?: boolean;
+  /** Only for an Active row (#3618): a loaded app the viewer is NOT in, so
+   *  the row collapses to the rail's short height behind a Resume pill. */
+  collapsed?: boolean;
   /** Only for a channel that is a project's Discussion tab (#3555): that
    *  project, whose page the row opens on the tab. */
   discussion?: { slug: string };
@@ -237,6 +240,11 @@ export function buildRecents(input: {
  * In the frame store's order: the app the viewer is in first (`current`,
  * which the row highlights), then the kept ones, most recently used first.
  *
+ * A CLOSED APP COLLAPSES INTO THE LIST (#3618). Every row but the current one
+ * carries `collapsed`, which draws it at the rail's short height with a
+ * Resume pill: the app you closed is still running, and the list is how you
+ * go back into it. Nothing is stored; the flag is read off `current`.
+ *
  * The name and icon are Recents' own (./recent-apps-store.js), so an active
  * row is the row the app had in Recents. The app the viewer is in may never
  * have been left, and so not be there yet: `known` is what else the caller
@@ -275,6 +283,7 @@ export function buildActive(input: {
       unread: false,
       app: { slug, name, iconUrl: found.iconUrl || null, iconEmoji: found.iconEmoji || null },
       current: slug === input.current,
+      collapsed: slug !== input.current,
     });
   }
   // The app the viewer is in leads, whatever order the caller passed.
