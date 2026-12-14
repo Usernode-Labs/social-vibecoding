@@ -62,7 +62,11 @@ export function ProfileHistoryList({ kind }: { kind: HistoryKind }): ReactNode {
   const state = !history.ready ? t('messages:ai.history.loading')
     : history.failed && !historyLines.length ? (
       <>{t('messages:ai.history.failed')} <button type="button" className="profile-history-again" onClick={history.retry}>{tc('core:common.tryAgain')}</button></>
-    ) : !historyLines.length && !history.next ? t('messages:ai.history.empty') : null;
+    ) : !historyLines.length && !history.next
+      // #7784: an empty Votes tab says so; another kind is still the History
+      // card's own empty line.
+      ? (kind === 'vote' ? tp('profile:work.votes.empty') : t('messages:ai.history.empty'))
+      : null;
   return <section id="profile-history" data-profile-history={kind}>
     <h2>{tp(HEADING[kind])}</h2>
     {historyLines.length ? <ul>
