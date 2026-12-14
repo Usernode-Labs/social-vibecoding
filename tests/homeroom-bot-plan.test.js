@@ -923,3 +923,22 @@ test('a first version made from a game starter is specced and built on it; witho
   assert.equal((bot.match(/firstVersion, platformRepo: isPlatformRepo\(app, config\), model, specModel, starter,\n\s+\}\)\);/g) || []).length, 1,
     'and its snapshot (recordBuildSnapshot), a durable step of its own');
 });
+
+test('reopening an answered members card shows consent and both product answers', () => {
+  const { normalizeBotMeta } = loadTsx('frontend/src/features/messages/api.ts');
+  const { PlanCardView } = loadTsx('frontend/src/features/messages/bot-plan-view.tsx');
+  const plan = require('../src/framework2-creation/planning').prepare({ version: 2 }, {
+    bullets: ['Track runs'], questions: [
+      { question: 'Goal?', answers: ['Individual', 'Shared'] },
+      { question: 'Sort?', answers: ['Newest first', 'Longest first'] },
+    ],
+  });
+  const choices = ['Use shared data', 'Individual', 'Longest first'];
+  const reload = plan => normalizeBotMeta({ homeroomBot: { kind: 'plan', status: 'answered', chosen: 'build',
+    plan, choices: [...choices, 'ignored'] } }).homeroomBot;
+  const card = reload(plan);
+  assert.deepEqual(card.choices, choices);
+  const html = renderToHtml(createElement(PlanCardView, { appName: 'Run club', plan: card.plan, state: 'built', choices: card.choices }));
+  for (const choice of choices) assert.ok(html.includes(choice));
+  assert.deepEqual(reload({ ...plan, questions: plan.questions.slice(1) }).choices, choices.slice(0, 2));
+});

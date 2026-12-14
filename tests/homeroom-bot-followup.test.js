@@ -1365,3 +1365,30 @@ test('#7146: a working line never stands alone: how a turn ended is said', () =>
     assert.ok(!/—|proposal|PR #/.test(text), text);
   }
 });
+
+for (const block of [true, false]) {
+  test(`members revision uses platform voting copy with description block=${block}`, async (t) => {
+    const edit = require('../src/services/proposal-description-edit');
+    const creation = require('../src/framework2-creation/eligibility');
+    const { paragraph } = require('../src/framework2-creation/spec-contract');
+    t.mock.method(creation, 'resolve', async () => ({ version: 2 }));
+    t.mock.method(edit, 'readEditable', async () => ({ id: 5001, pr_summary_input_version: 0 }));
+    const write = t.mock.method(edit, 'edit', async () => ({ status: 200 }));
+    const h = harness({
+      comments: [{ author: 'evan', body: 'Rename this', createdAt: '2026-09-26T11:30:00Z' }],
+      result: {
+        lastResultText: (block ? '==== DESCRIPTION ====\nOther members will not see your notes.\n==== END DESCRIPTION ====\n' : '')
+          + '```json\n{"action":"revise","reply":"Done.","summary":"Renamed.","title":"New name","title_why":"purpose_changed"}\n```',
+        pushOk: true, sha: NEW_HEAD,
+      },
+    });
+    const generate = t.mock.fn(async () => ({ description: 'Only the owner can read rows.' }));
+    h.deps.llm = { generateRevisedDescription: generate };
+    assert.equal((await run(t, h)).verdict, 'revise');
+    assert.equal(generate.mock.callCount(), 0);
+    assert.equal(write.mock.callCount(), 1);
+    const description = write.mock.calls[0].arguments[0].input.description;
+    assert.equal(description.split(paragraph).length, 2);
+    assert.doesNotMatch(description, /Only the owner|will not see/);
+  });
+}

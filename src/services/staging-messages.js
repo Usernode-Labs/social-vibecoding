@@ -694,7 +694,7 @@ async function ensureBotDmFixture(pool, user) {
     // the waiting plan only, so an older fixture keeps its newest message.
     const activity = require('./homeroom-bot-activity');
     const dm = require('./homeroom-bot-dm');
-    const built = {
+    const built = require('../framework2-creation/planning').prepare({ audience: 'invited', version: 2 }, {
       bullets: [
         'Staging demo: everyone\'s miles this week',
         'Log a run for any day',
@@ -703,8 +703,11 @@ async function ensureBotDmFixture(pool, user) {
       questions: [{
         question: 'What counts as keeping up?',
         answers: ['Each runner picks their own goal', 'One shared club goal', 'No goals, just everyone\'s miles'],
+      }, {
+        question: 'How should runs be sorted?',
+        answers: ['Newest first', 'Longest first'],
       }],
-    };
+    });
     const runClub = { appName: 'Staging demo run club', issueNumber: 1, firstVersion: true };
     await conversations.sendMessage(pool, { id: bot.id }, opened.conversationId, {
       content: dm.planCardText({ appName: runClub.appName, plan: built }),
@@ -713,7 +716,7 @@ async function ensureBotDmFixture(pool, user) {
       metadata: {
         homeroomBot: {
           kind: 'plan', ...runClub, plan: built, status: 'answered', chosen: 'build', answer: 'Build it',
-          choices: [built.questions[0].answers[0]],
+          choices: [built.questions[0].answers[1], built.questions[1].answers[0], built.questions[2].answers[1]],
         },
       },
     });

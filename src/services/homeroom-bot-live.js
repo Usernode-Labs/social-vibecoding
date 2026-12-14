@@ -1692,7 +1692,11 @@ function specCardLines(spec) {
  * "Members do nothing extra — finishing a book happens by picking the next
  * one." Code and URLs in it are left as they are.
  */
-function buildDescription({ text, spec = null }) {
+function buildDescription({ text, spec = null, structuredAccess = false }) {
+  if (structuredAccess) {
+    const description = specContract.votingDescription();
+    return { ccOutput: description, description };
+  }
   const raw = String(text || '').trim();
   const said = raw && !agentApiFailure(raw) ? proposalDescription.extract(raw) : { cleanedText: '', description: null };
   const description = withoutEmDashes(said.description || specUserFacing(spec));
@@ -1715,11 +1719,11 @@ function buildDescription({ text, spec = null }) {
  *     carrying ccOutput and proposalDescription), which
  *     pr-metadata's gatherSessionContext reads for the summary the group
  *     sees first, and the pull request body leads with.
- * Best-effort: a proposal that cannot be named or described still goes up,
- * under the fallback name. Resolves { title, description }; never throws.
+ * Titles and ordinary descriptions are best effort. A structured members
+ * disclosure must be recorded before promotion, so storage errors propagate.
  */
 async function prepareProposal({
-  pool, bot, sessionId, spec = null, buildText = '', model = null, checkedFirst = false, fromPlan = null, reviewNote = null,
+  pool, bot, sessionId, spec = null, buildText = '', structuredAccess = false, model = null, checkedFirst = false, fromPlan = null, reviewNote = null,
 }) {
   const title = proposalTitle(spec);
   if (title) {
@@ -1733,7 +1737,19 @@ async function prepareProposal({
       log.warn('homeroom-bot', 'Could not name the proposal; the route names it', { sessionId, err: err.message });
     }
   }
-  const built = buildDescription({ text: buildText, spec });
+  if (structuredAccess) {
+    // A restarted preparation or a Try again must retain the original
+    // credit, plan reference and review note when already recorded.
+    const { rows: [last] } = await pool.query(
+      `SELECT metadata FROM chat_session_messages WHERE session_id = $1
+        AND ((role = 'system' AND metadata->>'ccOutput' IS NOT NULL)
+          OR (role = 'assistant' AND metadata->>'handoffSummary' = 'true'))
+        ORDER BY id DESC LIMIT 1`, [Number(sessionId)]);
+    if (last?.metadata?.membersDisclosure === 2 && last.metadata.proposalDescription?.includes(specContract.paragraph)) {
+      return { title, description: last.metadata.proposalDescription };
+    }
+  }
+  const built = buildDescription({ text: buildText, spec, structuredAccess });
   const { ccOutput } = built;
   // B4: the person who asked for it is credited in its description, which
   // the summary the group reads first is built from (pr-metadata), and which
@@ -1756,12 +1772,14 @@ async function prepareProposal({
         [Number(sessionId), 'Homeroom bot finished building', JSON.stringify({
           ccOutput,
           ...(proposalDescription ? { proposalDescription } : {}),
+          ...(structuredAccess ? { membersDisclosure: 2 } : {}),
           ccOutcome: 'success',
           agentBackend: 'codex_openrouter',
           agentModel: model || null,
         })],
       );
     } catch (err) {
+      if (structuredAccess) throw err;
       log.warn('homeroom-bot', 'Could not record what the build said; proposing without a summary', {
         sessionId, err: err.message,
       });
@@ -6053,10 +6071,11 @@ async function buildAndPropose({
   const docOnly = docOnlyCheck?.docOnly === true;
   // Named and described first: the route reads both as it opens the pull
   // request (#3518).
-  await steps.once('prepared', async () => {
+  await steps.once(structuredAccess ? 'prepared_members' : 'prepared', async () => {
     await prepareProposal({
       pool, bot, sessionId: session.id, spec: spec.ok ? spec.specMd : null,
-      // Prefer the validated spec over a contradictory builder description.
+      structuredAccess,
+      // Older assignments still use the original description fallback.
       buildText: memberAccess && !structuredAccess && access.conflicts(result.lastResultText) ? '' : result.lastResultText, model, checkedFirst, fromPlan,
       reviewNote: require('./bot-review').unreviewedLine(reviewed),
     });

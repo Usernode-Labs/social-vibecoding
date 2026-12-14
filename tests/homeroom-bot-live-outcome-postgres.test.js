@@ -783,6 +783,58 @@ test('a live build always records its outcome, against the full PostgreSQL schem
     await pool.query('DELETE FROM homeroom_bot_runs');
   });
 
+  await t.test('upload recovery writes shared access before proposing, once across restarts', async () => {
+    bot._resetForTests();
+    const project = await app('recovered-members');
+    await pool.query("UPDATE apps SET framework = 2, tables_starter = 'react-vite' WHERE id = $1", [project.id]);
+    await pool.query(`INSERT INTO homeroom_bot_first_versions
+      (app_id, user_id, brief, bot_builds, status, issue_number, creation_contract_version)
+      VALUES ($1, $2, 'Track runs', TRUE, 'filed', 97, 2)`, [project.id, botUser.id]);
+    const sessionId = await session(project, { status: 'paused' });
+    const { rows: [{ branch_name: branch }] } = await pool.query('SELECT branch_name FROM chat_sessions WHERE id = $1', [sessionId]);
+    const runId = await liveRun(project, 97, sessionId, { ago: 600 });
+    const sha = 'c'.repeat(40);
+    await bot.recordLiveBuild(pool, runId, {
+      ok: false, waitingToPush: true, sessionId, branchName: branch, sha,
+      error: "waiting to push: couldn't push the build's commit (push_failed, temporary)",
+    });
+    await require('../src/services/worker-unpushed-commit').record(pool, sessionId, { sha, branchName: branch }, null);
+    const uploads = require('../src/services/worker-unpushed-commit');
+    const rescue = t.mock.fn(async () => {
+      await uploads.clear(pool, sessionId, sha, branch);
+      return { attempted: true, pushed: true };
+    });
+    const deps = { worker: { rescueUnpushedCommit: rescue }, github: { isEnabled: () => true }, ws: {} };
+    const summaries = async () => (await pool.query(
+      "SELECT metadata FROM chat_session_messages WHERE session_id = $1 AND metadata ? 'membersDisclosure'", [sessionId])).rows;
+    t.mock.method(live, 'proposedAlready', async () => null);
+    t.mock.method(live, 'botUsernameOf', async () => null);
+    t.mock.method(live, 'post', async () => ({ postId: 1 }));
+    t.mock.method(live, 'advanceSeen', async () => {});
+    t.mock.method(live, 'promoteOwnBuild', async () => {
+      const rows = await summaries();
+      assert.equal(rows.length, 1);
+      assert.ok(rows[0].metadata.proposalDescription.includes(require('../src/framework2-creation/spec-contract').paragraph));
+      return { status: 200, body: { ok: true, prNumber: 71 } };
+    });
+    const resume = () => bot.resumeWaitingPush(pool, {}, { bot: botUser, app: project, issueNumber: 97, deps });
+    const failed = t.mock.method(live, 'prepareProposal', async () => { throw new Error('metadata unavailable'); });
+    await resume();
+    assert.equal(failed.mock.callCount(), 1);
+    assert.equal(rescue.mock.callCount(), 0);
+    assert.equal((await uploads.read(pool, sessionId)).sha, sha);
+    assert.equal((await runOf(runId)).proposal_session_id, null);
+    failed.mock.restore();
+    await pool.query("UPDATE homeroom_bot_runs SET build_finish = build_finish - 'claimed_at' WHERE id = $1", [runId]);
+    assert.equal(await resume(), true);
+    assert.equal(rescue.mock.callCount(), 1);
+    assert.equal((await runOf(runId)).proposal_session_id, sessionId);
+    await live.prepareProposal({ pool, sessionId, bot: botUser, structuredAccess: true });
+    assert.equal((await summaries()).length, 1);
+    Object.assign(live, real);
+    await pool.query('DELETE FROM homeroom_bot_runs');
+  });
+
   // #6267: after six hours the bot stops trying, says so, and keeps the
   // saved commit so a reply can still send it.
   await t.test('#6267: a build still waiting after six hours stops trying and keeps the commit', async () => {

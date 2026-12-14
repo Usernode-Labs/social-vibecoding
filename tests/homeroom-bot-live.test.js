@@ -1695,3 +1695,21 @@ test('structured access composes each publication once, with advisory prose and 
   assert.equal(require('../src/services/homeroom-bot').autoRetryable(failed), true);
   assert.deepEqual(h.calls.modes, ['scout']);
 });
+
+test('member voting copy cannot inherit builder or spec privacy promises', async () => {
+  const { paragraph } = require('../src/framework2-creation/spec-contract');
+  const claim = 'Only the owner can read these rows.';
+  const text = '==== DESCRIPTION ====\n' + claim + '\n==== END DESCRIPTION ====';
+  const spec = SPEC.replace('\nx\n', '\nOther members will not see your notes.\n');
+  const h = buildHarness({ spec, result: { pushOk: true, ahead: 1, sha: 'a'.repeat(40), lastResultText: text } });
+  await live.buildAndPropose({ ...BUILD_ARGS, memberAccess: true, structuredAccess: true, firstVersion: true,
+    app: { ...APP, framework: 2, tables_starter: 'react-vite' }, pool: h.pool, deps: h.deps });
+  const row = h.calls.queries.find(q => q.params?.[1] === 'Homeroom bot finished building');
+  const metadata = JSON.parse(row.params[2]);
+  for (const value of [metadata.proposalDescription, metadata.ccOutput,
+    live.buildDescription({ text, structuredAccess: true }).description]) {
+    assert.equal(value.split(paragraph).length, 2);
+    assert.doesNotMatch(value, /Only the owner|will not see/);
+  }
+  assert.equal(live.buildDescription({ text, spec }).description, claim);
+});

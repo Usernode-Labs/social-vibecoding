@@ -541,7 +541,14 @@ function planOf(row) {
     questions: (Array.isArray(p.questions) ? p.questions : [])
       .filter((q) => q && typeof q.question === 'string' && Array.isArray(q.answers) && q.answers.length >= 2)
       .slice(0, p.questions?.[0]?.contractVersion === creation.VERSION ? 3 : 2)
-      .map((q) => ({ ...(q.contractVersion ? { contractVersion: q.contractVersion, preset: q.preset } : {}), ...(q.accessId ? { accessId: q.accessId, solo: q.solo } : {}), question: q.question, answers: q.answers.filter((a) => typeof a === 'string' && a).slice(0, 4) })),
+      .map((q) => ({
+        // Preserve partial tags too. A malformed card must never look like
+        // one from the preceding release, which had neither field.
+        ...(Object.hasOwn(q, 'contractVersion') ? { contractVersion: q.contractVersion } : {}),
+        ...(Object.hasOwn(q, 'preset') ? { preset: q.preset } : {}),
+        ...(q.accessId ? { accessId: q.accessId, solo: q.solo } : {}),
+        question: q.question, answers: q.answers.filter((a) => typeof a === 'string' && a).slice(0, 4),
+      })),
     buildNote: p.buildNote,
     model: typeof p.model === 'string' ? p.model : null,
   };

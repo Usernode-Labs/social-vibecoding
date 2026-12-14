@@ -3,7 +3,7 @@
 const { randomUUID } = require('node:crypto');
 const { guidance, conflicts, POLICY, statement, productChoice } = require('./access');
 
-const { VERSION } = require('./eligibility');
+const { VERSION, priorCard } = require('./eligibility');
 
 // Only the server creates an access question. Preserve the product choices
 // parsed by the planner without carrying through any model-supplied metadata.
@@ -101,9 +101,24 @@ function accepts(questions, answers) {
 }
 
 function approved(plan, context) {
-  if (context?.version === VERSION && (plan?.questions?.[0]?.contractVersion !== VERSION
-      || plan?.access?.version !== VERSION || plan.access.preset !== 'members')) return false;
-  return !!plan?.accessDecision && accepts(plan.questions, [plan.accessDecision]);
+  if (!plan?.accessDecision || !accepts(plan.questions, [plan.accessDecision])) return false;
+  if (context?.version !== VERSION) return true;
+  const card = plan.questions[0];
+  if (Object.hasOwn(plan, 'access')) {
+    return card.contractVersion === VERSION && plan.access?.version === VERSION && plan.access.preset === 'members';
+  }
+  // The preceding worker could approve either generation of card, but only
+  // with its original product vocabulary. Require the complete stored tap.
+  if (card.contractVersion !== VERSION && !priorCard(card)) return false;
+  if (!Array.isArray(plan.chosen) || plan.chosen.length !== plan.questions.length) return false;
+  const [choice, product] = plan.chosen;
+  if (choice?.question !== card.question || choice.answer !== card.answers[1] || choice.suggested !== false) return false;
+  const [, ...products] = plan.questions;
+  if (products.length === 0) return true;
+  const safe = productChoice(products[0].question);
+  return products.length === 1 && !!safe && product?.question === safe.question
+    && safe.answers.includes(product.answer) && safe.answers.length === products[0].answers.length
+    && safe.answers.every((answer, i) => answer === products[0].answers[i]);
 }
 
 module.exports = { prepare, verdict, planAnswers, accepts, approved, guidance, followup };
