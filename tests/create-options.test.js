@@ -97,8 +97,26 @@ test('the new repository\'s dapp.json carries a non-default rule, and only then'
   assert.deepEqual(readGovernance(dapp({ approverPolicy: 'invited', approvalsRequired: 3 })),
     { approvers: 'invited', approvals: 3 });
   const creator = fs.readFileSync(path.join(__dirname, '../src/services/app-creator.js'), 'utf8');
-  assert.equal((creator.match(/\{ governance: governanceOf\(appRow\), description: descriptionOf\(appRow\) \}/g) || []).length, 2,
-    'both template paths (GitHub and local) pass the row\'s rule and its line');
+  assert.equal((creator.match(/\{ governance: governanceOf\(appRow\), description: descriptionOf\(appRow\), template: appRow\.template \|\| 'empty' \}/g) || []).length, 2,
+    'both template paths (GitHub and local) pass the row\'s rule, its line and its template');
+});
+
+test('a template is optional, defaults to empty, and only applies to a new project', () => {
+  const { TEMPLATE_IDS } = require('../src/services/app-templates');
+  const parse = (template, opts) => options.parseCreateOptions({ audience: 'solo', template }, opts);
+  assert.equal(parse(undefined).template, 'empty');
+  assert.equal(parse(null).template, 'empty');
+  assert.equal(parse('empty').template, 'empty');
+  for (const id of TEMPLATE_IDS) {
+    assert.equal(parse(id).template, id, id);
+  }
+  assert.match(parse('space').error, /^template must be one of empty, social-productivity, multimedia-social, game-2d, game-3d$/);
+  assert.match(parse(123).error, /^template must be one of/);
+  assert.match(parse({}).error, /^template must be one of/);
+  assert.match(parse('').error, /^template must be one of/);
+  assert.equal(parse('empty', { imported: true }).template, 'empty', 'an import may carry the empty default');
+  assert.equal(parse(undefined, { imported: true }).template, 'empty');
+  assert.equal(parse('game-2d', { imported: true }).error, 'A template only applies to a new project.');
 });
 
 test('"What is it?" is one optional line, tidied and bounded', () => {

@@ -51,6 +51,7 @@ function freshFixtures() {
     repoCreateError: null,
     repoAdopted: false,
     pushFilesCalls: [],
+    templateCalls: [],
     forkCopyCalls: [],
     forkSource: {
       id: 7,
@@ -125,7 +126,12 @@ stub(ids.dbManager, {
   appDbName: (slug) => `app_${slug}`,
   connectionUrl: () => 'postgres://x',
 });
-stub(ids.template, { getTemplateFiles: () => [] });
+stub(ids.template, {
+  getTemplateFiles: (...args) => {
+    fx.templateCalls.push(args);
+    return [];
+  },
+});
 stub(ids.appForker, {
   findForkSource: async () => fx.forkSource,
   copyRepoTree: async (args) => {
@@ -374,6 +380,18 @@ test('running app with repo_url NULL gets its repo provisioned and prod rebuilt'
   const update = fx.queries.find((q) => /UPDATE apps SET container_id/.test(q.sql));
   assert.ok(update, 'rebuild result persisted');
   assert.equal(update.params[0], 'rebuilt-id');
+});
+
+test('a repo-less app healed with GitHub keeps its chosen template', async () => {
+  fx.containerStatus = 'running';
+  const r = await appHeal.checkAndHealOne(config, fakePool, app({ repo_url: null, template: 'game-2d' }));
+  assert.equal(r.status, 'repo_provisioned');
+  assert.equal(fx.templateCalls.length, 1);
+  const [name, slug, , repoUrl, opts] = fx.templateCalls[0];
+  assert.equal(name, 'Puzzle Chain');
+  assert.equal(slug, 'puzzle-chain');
+  assert.equal(repoUrl, null);
+  assert.equal(opts.template, 'game-2d', 'the repo-heal scaffold passes the saved template');
 });
 
 test('repo-less fork recovery copies its source and never pushes starter-template files', async () => {

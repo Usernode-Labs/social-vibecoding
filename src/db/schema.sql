@@ -557,6 +557,9 @@ CREATE TABLE IF NOT EXISTS apps (
   created_at     TIMESTAMPTZ DEFAULT NOW()
 );
 ALTER TABLE apps ADD COLUMN IF NOT EXISTS retry_count INTEGER NOT NULL DEFAULT 0;
+-- The starter template a new project was created from (issue #3521).
+-- Existing, imported and forked rows read as `empty` without a backfill.
+ALTER TABLE apps ADD COLUMN IF NOT EXISTS template VARCHAR(32) NOT NULL DEFAULT 'empty';
 -- #21: surface the currently deployed commit. `main_sha` is the SHA the
 -- prod container was built from; `main_pr_number` is the PR that
 -- produced it (null for the initial pre-merge build). Backfilled on

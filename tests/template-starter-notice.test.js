@@ -117,3 +117,35 @@ test('CLAUDE.md instructs the agent to remove the template wholesale', () => {
   assert.match(claude, /usernode-dev-console@1/,
     'reminds the agent to keep the dev-console forwarder');
 });
+
+test('every ready-made template keeps the same starter contract', () => {
+  const list = getTemplateFiles('My App', 'my-app-123', 'pg://x', null, { template: 'game-2d' });
+  for (const template of ['social-productivity', 'multimedia-social', 'game-2d', 'game-3d']) {
+    const tplFiles = getTemplateFiles('My App', 'my-app-123', 'pg://x', null, { template });
+    assert.deepEqual(tplFiles.map((f) => f.path).sort(), list.map((f) => f.path).sort(), `${template} file set`);
+    const html = file(tplFiles, 'public/index.html');
+    const open = html.indexOf('<!-- usernode-starter-notice@1');
+    const close = html.indexOf('<!-- /usernode-starter-notice@1 -->');
+    assert.ok(open !== -1 && close > open, `${template}: sentinel pair ordered`);
+    assert.equal((html.match(/usernode-starter-notice@1/g) || []).length, 2, `${template}: exactly one sentinel pair`);
+    const block = html.slice(open, close);
+    assert.match(block, /Starter template/, `${template}: hero badge`);
+    assert.match(block, /Tap the <strong[^>]*>Homeroom icon<\/strong> in the header and choose <strong[^>]*>Start a new change<\/strong> to start building your app\./,
+      `${template}: hero names the Homeroom icon and Start a new change`);
+    assert.match(block, /What's already working/, `${template}: explainer card`);
+    assert.ok(!block.includes('Claude'), `${template}: welcome copy does not name Claude`);
+    assert.match(html, /This example will be replaced/, `${template}: labelled example`);
+    const readme = file(tplFiles, 'README.md');
+    assert.match(readme, /^# My App/m, `${template}: README titled`);
+    assert.match(readme, /Starter template/, `${template}: README names starter`);
+    assert.match(readme, /tap the Homeroom icon in the header, choose\n\*\*Start a new change\*\*, and describe the app you want/,
+      `${template}: README says how to replace it`);
+    assert.doesNotMatch(readme, /Improve/);
+    assert.match(readme, /rewrite this README/i, `${template}: README says to rewrite it`);
+    assert.ok(!/Claude(?! Code)/.test(readme), `${template}: README mentions Claude only as Claude Code`);
+    const claude = file(tplFiles, 'CLAUDE.md');
+    assert.match(claude, /usernode-starter-notice@1/, `${template}: CLAUDE names sentinel`);
+    assert.match(claude, /REPLACE the template/i, `${template}: CLAUDE instructs replacement`);
+    assert.match(claude, /usernode-dev-console@1/, `${template}: CLAUDE keeps dev console`);
+  }
+});

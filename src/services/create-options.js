@@ -87,6 +87,8 @@ const DESCRIPTION_MAX = 90;
 const EMAIL_MAX = 254;
 const EMAIL_RE = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/;
 
+const { DEFAULT_TEMPLATE, templateError } = require('./app-templates');
+
 /** The two visibility columns an audience implies. */
 function visibilityForAudience(audience) {
   return audience === 'open'
@@ -180,9 +182,16 @@ function parseDescription(raw) {
  * Everything POST /api/apps needs to know about who a new project is for.
  * Returns `{ error }` for a 400, otherwise
  * `{ audience, collabVisibility, viewVisibility, invitees, inviteEmails,
- * governance, description }`.
+ * governance, description, template }`.
  */
-function parseCreateOptions(body = {}) {
+function parseCreateOptions(body = {}, { imported = false } = {}) {
+  const tplError = templateError(body.template);
+  if (tplError) return { error: tplError };
+  const template = body.template == null ? DEFAULT_TEMPLATE : body.template;
+  if (imported && template !== DEFAULT_TEMPLATE) {
+    return { error: 'A template only applies to a new project.' };
+  }
+
   let audience = null;
   let collabVisibility;
   let viewVisibility;
@@ -222,6 +231,7 @@ function parseCreateOptions(body = {}) {
     inviteEmails: mail.emails,
     governance: gov.governance,
     description: desc.description,
+    template,
   };
 }
 

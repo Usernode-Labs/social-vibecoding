@@ -46,10 +46,10 @@ test('creating a project for someone, against the full schema', { timeout: 18000
   const { rows: people } = await pool.query(
     `INSERT INTO users (username, password, has_platform_access, app_quota) VALUES
        ('maker', 'x', TRUE, 10), ('Ada', 'x', TRUE, 2), ('grace', 'x', TRUE, 2), ('other', 'x', TRUE, 10),
-       ('writer', 'x', TRUE, 10), ('mailer', 'x', TRUE, 10)
+       ('writer', 'x', TRUE, 10), ('mailer', 'x', TRUE, 10), ('templater', 'x', TRUE, 10)
      RETURNING id, username`
   );
-  const [maker, ada, grace, other, writer, mailer] = people;
+  const [maker, ada, grace, other, writer, mailer, templater] = people;
   // Ada has an address confirmed on her account; nobody has sam@.
   await pool.query(`UPDATE users SET email = 'ada@example.com', email_confirmed = TRUE WHERE id = $1`, [ada.id]);
   // Mutable: the create limiter allows five an hour per user, so the last
@@ -188,9 +188,31 @@ test('creating a project for someone, against the full schema', { timeout: 18000
     const legacy = await create({ name: 'Old client', collabVisibility: 'private', viewVisibility: 'public' });
     assert.equal(legacy.status, 201, JSON.stringify(legacy.data));
     assert.deepEqual([legacy.data.app.collab_visibility, legacy.data.app.view_visibility], ['private', 'public']);
+    assert.equal(legacy.data.app.template, 'empty', 'a body with no template stores empty');
+    assert.equal(built.find((row) => row.id === legacy.data.app.id).template, 'empty');
     const bad = await create({ name: 'Bad', audience: 'solo', invitees: ['ada'] });
     assert.equal(bad.status, 400);
     const badRule = await create({ name: 'Bad rule', audience: 'open', governance: { approvers: 'everyone' } });
     assert.equal(badRule.status, 400);
+    viewer = { id: templater.id, username: templater.username, isAdmin: false, canAdminWrite: false };
+    const badTemplate = await create({ name: 'Bad template', audience: 'solo', template: 'space' });
+    assert.equal(badTemplate.status, 400);
+    assert.match(badTemplate.data.error, /template must be one of/);
+    const importTemplate = await create({
+      name: 'Import template', audience: 'solo', template: 'game-2d', repoUrl: 'https://github.com/o/r',
+    });
+    assert.equal(importTemplate.status, 400);
+    assert.equal(importTemplate.data.error, 'A template only applies to a new project.');
+  });
+
+  await t.test('a chosen template is stored on the row and handed to the scaffold build', async () => {
+    viewer = { id: templater.id, username: templater.username, isAdmin: false, canAdminWrite: false };
+    const res = await create({ name: 'Star Catcher', audience: 'solo', template: 'game-2d' });
+    assert.equal(res.status, 201, JSON.stringify(res.data));
+    assert.equal(res.data.app.template, 'game-2d');
+    const { rows } = await pool.query(`SELECT template FROM apps WHERE id = $1`, [res.data.app.id]);
+    assert.equal(rows[0].template, 'game-2d');
+    const handed = built.find((row) => row.id === res.data.app.id);
+    assert.equal(handed.template, 'game-2d', 'createApp receives the row so getTemplateFiles uses the template');
   });
 });
