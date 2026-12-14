@@ -557,6 +557,20 @@ function routedModelsOf(value) {
   }
   return out.length ? out : null;
 }
+// What OpenRouter said it billed for a turn's requests (worker.js
+// noteBilledCost: the sum of each reply's `usage.cost`, and how many replies
+// said it), or null. A floor when some requests said nothing or were cut
+// off. Kept in the row's metadata (billed_cost_usd, billed_cost_requests)
+// beside estimated_cost_usd, which stays the requested model's catalog price
+// and is what every budget, credit and cap reads: this is read by the
+// benchmark's results alone (bench/report.js servingOf). Pure.
+function billedCostOf(value) {
+  if (!value || typeof value !== 'object') return null;
+  const { requests, usd } = value;
+  if (!Number.isSafeInteger(requests) || requests < 1 || requests > 1_000_000) return null;
+  if (typeof usd !== 'number' || !Number.isFinite(usd) || usd < 0 || usd > 1_000_000) return null;
+  return { requests, usd: Math.round(usd * 1e8) / 1e8 };
+}
 function shortlistFallbacksOf(value) {
   return Number.isSafeInteger(value) && value >= 0 && value <= 1_000_000 ? value : null;
 }
@@ -587,6 +601,9 @@ async function completeCodexAttempt({
   // one its requests named (routedModelsOf): routed_model, and the row's
   // metadata beside it.
   routedModel = null, routedModels = null,
+  // What OpenRouter said it billed for the turn's requests (billedCostOf),
+  // kept beside the estimate in the row's metadata, never over it.
+  billedCost = null,
 }) {
   if (!turnUuid) return { updated: false, alreadyTerminal: true };
   const client = await pool.connect();
@@ -649,6 +666,11 @@ async function completeCodexAttempt({
     if (fallbacks != null) metadata.shortlist_fallbacks = fallbacks;
     const models = routedModelsOf(routedModels);
     if (models) metadata.routed_models = models;
+    const billed = billedCostOf(billedCost);
+    if (billed) {
+      metadata.billed_cost_usd = billed.usd;
+      metadata.billed_cost_requests = billed.requests;
+    }
     if (measuredComponent) {
       metadata.telemetry_component = measuredComponent;
       const errorClassByCode = {
@@ -981,6 +1003,7 @@ async function settleRecoveredAgentAttempt({
       shortlistFallbacks: result?.shortlistFallbacks ?? null,
       routedModel: result?.routedModel || null,
       routedModels: result?.routedModels || null,
+      billedCost: result?.billedCost || null,
       telemetryComponent: result?.providerDispatched === true
         ? activeTurn.telemetryComponent || null
         : null,
@@ -1133,6 +1156,7 @@ module.exports = {
   changedPaths,
   routedProvidersOf,
   routedModelsOf,
+  billedCostOf,
   shortlistFallbacksOf,
   resolveCodexTurn,
   settleRecoveredAgentAttempt,

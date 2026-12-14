@@ -133,6 +133,19 @@ function usageFields(usage) {
 
 // Both reports of one reply, the larger of each count: they are running
 // totals, so the closing one is never smaller.
+// What OpenRouter says it billed for a reply (`usage.cost`, in dollars), as
+// its closing message_delta or a whole JSON reply reports it; the platform
+// already reads the same field off its own Messages proxy
+// (services/anthropic-stream.js). Kept apart from the token counts: the
+// ledger prices a turn from those at the requested model's catalog price,
+// and this is recorded beside that estimate, never over it. A number in no
+// sane range is dropped. No request is made for it.
+const MAX_BILLED_COST_USD = 1000;
+function billedCost(usage) {
+  const value = usage && typeof usage === 'object' ? usage.cost : null;
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= MAX_BILLED_COST_USD ? value : null;
+}
+
 function mergeUsage(a, b) {
   if (!a) return b || null;
   if (!b) return a;
@@ -152,7 +165,8 @@ function replyFields(parsed, redact) {
   if (parsed.type === 'error' || (parsed.error && typeof parsed.error === 'object')) return errorFields(parsed, redact);
   if (parsed.type === 'message_delta') {
     const usage = usageFields(parsed.usage);
-    return usage ? { usage } : {};
+    const billed = billedCost(parsed.usage);
+    return { ...(usage ? { usage } : {}), ...(billed != null ? { billedCostUsd: billed } : {}) };
   }
   const message = parsed.type === 'message_start' ? parsed.message : parsed;
   const out = {};
@@ -164,6 +178,10 @@ function replyFields(parsed, redact) {
   if (model) out.routedModel = model;
   const usage = usageFields(message?.usage);
   if (usage) out.usage = usage;
+  // A stream says what it billed only on its closing message_delta, above:
+  // a figure on its first event would be a running one.
+  const billed = parsed.type === 'message_start' ? null : billedCost(message?.usage);
+  if (billed != null) out.billedCostUsd = billed;
   return out;
 }
 

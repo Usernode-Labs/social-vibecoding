@@ -184,11 +184,17 @@ function usageFromResponse(usage) {
   const inputTokens = count(usage?.input_tokens);
   const outputTokens = count(usage?.output_tokens);
   if (inputTokens == null && outputTokens == null) return null;
+  // What OpenRouter says it billed for the request (`usage.cost`, dollars),
+  // when the response says: recorded beside the turn's estimate, never over
+  // it (agent-turn.js billedCostOf). A number in no sane range is dropped.
+  const cost = usage?.cost;
+  const billed = typeof cost === 'number' && Number.isFinite(cost) && cost >= 0 && cost <= 1000 ? cost : null;
   return {
     inputTokens,
     cachedInputTokens: count(usage?.input_tokens_details?.cached_tokens),
     outputTokens,
     reasoningOutputTokens: count(usage?.output_tokens_details?.reasoning_tokens),
+    ...(billed != null ? { billedCostUsd: billed } : {}),
   };
 }
 

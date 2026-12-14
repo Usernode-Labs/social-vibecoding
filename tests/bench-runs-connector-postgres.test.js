@@ -222,7 +222,7 @@ test('running the benchmark through the connector routes, against the full Postg
     for (const needle of [...tokens, '7771', '7772', '7773', 'todo-blind', 'bench/r1-t3', '4f2c9e1d', 'Right.']) {
       assert.ok(!text.includes(needle), `${needle} is not in the results`);
     }
-    assert.deepEqual(Object.keys(r.body).sort(), ['agreement', 'cells', 'couldNotStart', 'paired', 'pendingJudge', 'run', 'servingNote', 'slice', 'statuses', 'trials']);
+    assert.deepEqual(Object.keys(r.body).sort(), ['agreement', 'cells', 'costBasis', 'couldNotStart', 'paired', 'pendingJudge', 'run', 'servingNote', 'slice', 'statuses', 'trials']);
     for (const c of r.body.cells) {
       assert.deepEqual(Object.keys(c).sort(), [
         'accuracy', 'baseline', 'costPerAttempt', 'costPerSuccess', 'costUsd', 'couldNotStart', 'fail', 'failureReasons', 'graded', 'infraRate',
@@ -231,7 +231,7 @@ test('running the benchmark through the connector routes, against the full Postg
       ]);
       // Who served it: hosts and model ids, never a trial (none ran a turn here).
       assert.deepEqual(Object.keys(c.serving).sort(), [
-        'hostUnknownTurns', 'hosts', 'routedDiffers', 'routedDiffersTurns', 'routedModelUnknownTurns', 'routedModels', 'turns',
+        'billed', 'hostUnknownTurns', 'hosts', 'routedDiffers', 'routedDiffersTurns', 'routedModelUnknownTurns', 'routedModels', 'turns',
       ]);
     }
     // The control: the admin's own CSV of the same run carries every one of

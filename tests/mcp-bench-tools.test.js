@@ -299,6 +299,35 @@ test('list_bench_runs: progress from the status counts, and suite names, notes a
   assert.deepEqual(out.structuredContent.suites[0].tasks, { triage: 30, build: 10 });
   assert.equal(out.structuredContent.launcher.suiteId, 3);
   assert.equal(out.structuredContent.confirmAboveUsd, 100);
+  assert.match(out.structuredContent.costBasis, /^Dollars are estimates/, 'what it has spent says what it is');
+});
+
+// Dec 2026: every benchmark dollar is the agent turns' tokens at the
+// requested model's catalog price, not what the host that served them
+// billed. Each tool that returns one says so, in its description and its
+// result.
+test('every bench tool that returns dollars says they are estimates at catalog prices, and stays inside the description budget', () => {
+  const { specs } = register({ user: { ...ADMIN } });
+  const { TOOL_DESCRIPTION_MAX_CHARS } = require('../src/services/mcp-connect-constants');
+  const said = {
+    list_bench_runs: /what it has spent \(an estimate at catalog prices: costBasis\)/,
+    get_bench_run: /per attempt and per success \(estimates at the requested model's catalog price, not what the hosts billed: costBasis\)/,
+    launch_bench_run: /its cost estimate \(at catalog prices, as every benchmark dollar is: costBasis\)/,
+    list_bench_trials: /cost \(an estimate at catalog prices: costBasis\)/,
+    get_bench_trial: /estimated dollars \(costBasis\)/,
+    get_bench_studio_run: /estimated dollars \(costBasis\)/,
+  };
+  for (const [name, re] of Object.entries(said)) {
+    const spec = specs.get(name);
+    assert.match(spec.description, re, `${name} says its dollars are estimates`);
+    assert.ok('costBasis' in spec.outputSchema, `${name} returns costBasis`);
+  }
+  for (const name of ['list_bench_runs', 'get_bench_run', 'launch_bench_run', 'list_bench_trials']) {
+    assert.ok(specs.get(name).description.length <= TOOL_DESCRIPTION_MAX_CHARS, `${name} fits the description budget`);
+  }
+  // Two were over the budget before this change; neither grew, and neither reaches the client's cut at 2048.
+  assert.ok(specs.get('get_bench_trial').description.length <= 1877);
+  assert.ok(specs.get('get_bench_studio_run').description.length <= 2034);
 });
 
 test('get_bench_run hands on aggregates only, even when the platform answer carries per-trial fields', async (t) => {
@@ -340,7 +369,9 @@ test('get_bench_run hands on aggregates only, even when the platform answer carr
   for (const needle of ['LEAKtoken', '4242', '991', '552', 'trialId', 'taskId', 'itemToken', 'issueNumber', 'item_token', 'task_id', 'taskIds']) {
     assert.ok(!text.includes(needle), `${needle} does not reach the session`);
   }
-  assert.deepEqual(Object.keys(sc).sort(), ['agreement', 'cells', 'couldNotStart', 'nextStep', 'paired', 'pendingJudge', 'run', 'servingNote', 'slice', 'statuses', 'trials']);
+  assert.deepEqual(Object.keys(sc).sort(), ['agreement', 'cells', 'costBasis', 'couldNotStart', 'nextStep', 'paired', 'pendingJudge', 'run', 'servingNote', 'slice', 'statuses', 'trials']);
+  // Every dollar says what it is, whatever the platform's answer carried.
+  assert.match(sc.costBasis, /^Dollars are estimates: an agent turn's tokens at the requested model's catalog price, not what the host that served it billed/);
   assert.deepEqual(Object.keys(sc.cells[0]).sort(), [
     'accuracy', 'baseline', 'costPerAttempt', 'costPerSuccess', 'costUsd', 'couldNotStart', 'fail', 'failureReasons', 'graded', 'infraRate',
     'model', 'moreReasons', 'p50Ms', 'p95Ms', 'paretoFrontier', 'pass', 'passK', 'pendingJudge', 'serving', 'stage', 'statuses',
@@ -393,7 +424,8 @@ test('launch_bench_run: no cap is refused, a cap over $100 needs confirmLargeCap
   assert.equal(ok.structuredContent.trials, 6);
   assert.equal(ok.structuredContent.estimateUsd, 0.42);
   assert.equal(ok.structuredContent.capUsd, 100);
-  assert.match(ok.structuredContent.nextStep, /cap of \$100/);
+  assert.match(ok.structuredContent.nextStep, /about \$0\.42 at catalog prices against a cap of \$100/);
+  assert.match(ok.structuredContent.costBasis, /^Dollars are estimates/);
   assert.equal(calls[0].url, 'http://platform.internal/api/bot-bench/runs');
   assert.equal(calls[0].method, 'POST');
   assert.deepEqual(calls[0].body, {
@@ -461,7 +493,11 @@ test('get_bench_run says who served each cell: hosts and model ids with turn cou
         hostUnknownTurns: 0,
         routedModels: [{ id: 'z-ai/glm-5.3-flash', turns: 4 }, { id: 'z-ai/glm-5.2', turns: 2 }, { id: '<b>', turns: 1 }],
         routedModelUnknownTurns: 0, routedDiffers: true, routedDiffersTurns: 2,
+        billed: { usd: 0.0412, turns: 5, estimateUsd: 0.0533, trialIds: [991] },
       },
+    }, {
+      stage: 'dm', model: 'a/x', trials: 1, statuses: { ok: 1 }, passK: {},
+      serving: { turns: 1, hosts: [], hostUnknownTurns: 1, routedModels: [], routedModelUnknownTurns: 1, routedDiffers: null, routedDiffersTurns: 0, billed: { usd: 1, turns: 0 } },
     }],
   } }));
   const { handlers } = register({ user: { ...ADMIN } });
@@ -472,8 +508,11 @@ test('get_bench_run says who served each cell: hosts and model ids with turn cou
     hostUnknownTurns: 0,
     routedModels: [{ id: 'z-ai/glm-5.3-flash', turns: 4 }, { id: 'z-ai/glm-5.2', turns: 2 }],
     routedModelUnknownTurns: 0, routedDiffers: true, routedDiffersTurns: 2,
+    billed: { usd: 0.0412, turns: 5, estimateUsd: 0.0533 },
   }, 'names in the ledger\'s shapes only, and nothing that names a trial');
+  assert.equal(sc.cells[1].serving.billed, null, 'no turn said what it billed');
   assert.match(sc.servingNote, /counted per turn/);
+  assert.match(sc.costBasis, /not what the host that served it billed/);
 });
 
 test('cancel_bench_run: the console\'s cancel, and a run that is not running says so', async (t) => {

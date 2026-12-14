@@ -68,7 +68,8 @@ test('a build card shows two screenshots, the verdict, the skills and, to a full
   assert.match(html, /data-studio-build="41"/);
   assert.equal((html.match(/<img /g) || []).length, 2, 'two screenshots');
   assert.match(html, /src="\/api\/admin\/homeroom-bot\/bench\/artifacts\/9"/);
-  assert.match(html, /10 of 12 criteria held · \$0\.41 · 3m 20s/);
+  // Its dollars are an estimate at the model's catalog price, and say so.
+  assert.match(html, /10 of 12 criteria held · \$0\.41 estimated · 3m 20s/);
   assert.match(html, /Skills: warm, homeroom-theme \(read\)/);
   for (const label of ['Code', 'Preview for a day', 'Keep', 'Run again']) assert.ok(html.includes(`>${label}<`), label);
   assert.ok(!html.includes('>Stop<'));

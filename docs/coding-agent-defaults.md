@@ -30,8 +30,9 @@ Claude Code):
 | First versions passing the taste judge, App bench run 216 (of 10) | 9 | 6 |
 
 The triage difference, paired, is +2.3 points with a 95% interval of -12.7 to
-+10.3: no worse, not shown to be better. What it costs: about 3.4 times GLM
-per triage call ($0.011 against $0.0034), and a first version's build and
++10.3: no worse, not shown to be better. What it costs (the bench's dollars
+are estimates at the requested model's catalog price, not what the hosts
+billed): about 3.4 times GLM per triage call ($0.011 against $0.0034), and a first version's build and
 review fixes about $0.17 more ($0.41 against $0.24, the Opus plan aside).
 Where it is weaker: it asks a clarifying question less often (29% against 42%
 on the triage tasks whose right answer is a question), and its first

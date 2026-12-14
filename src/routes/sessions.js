@@ -3889,6 +3889,8 @@ async function runCodexAttemptLoop({
       // ledger's routed_model was never written before).
       routedModel: result?.routedModel || null,
       routedModels: result?.routedModels || null,
+      // What OpenRouter said it billed, beside the estimate, never over it.
+      billedCost: result?.billedCost || null,
       telemetryComponent: result?.providerDispatched === true
         ? (telemetryComponent
           || (mode === 'scout' ? 'coding_agent_scout' : 'coding_agent_build'))

@@ -8,7 +8,10 @@
 // and model, which hosts and which model ids served the turns, with turn
 // counts and a flag when a reply named a model other than the one asked for
 // (services/bench/report.js servingOf), from the pure arithmetic up to the
-// full PostgreSQL schema.
+// full PostgreSQL schema. And what every dollar is: an estimate at the
+// requested model's catalog price (report.js COST_BASIS), with what
+// OpenRouter's replies said they billed kept beside it per model
+// (serving.billed), never over it.
 //
 // The PostgreSQL part skips when no database is reachable, unless
 // TEST_DATABASE_URL insists.
@@ -48,6 +51,7 @@ test('a cell\'s serving counts hosts and model ids per turn, and flags a turn an
     turn({}),
     turn({ routed_provider: '<b>x</b>', routed_model: 'not a model' }),
   ]);
+  assert.equal(s.billed, null, 'no turn said what it billed');
   assert.deepEqual(s, {
     turns: 5,
     hosts: [{ name: 'Fireworks', turns: 3 }, { name: 'Parasail', turns: 1 }],
@@ -56,13 +60,25 @@ test('a cell\'s serving counts hosts and model ids per turn, and flags a turn an
     routedModelUnknownTurns: 2,
     routedDiffers: true,
     routedDiffersTurns: 1,
+    billed: null,
   });
   assert.equal(report.servingOf([turn({ routed_model: GLM })]).routedDiffers, false, 'every turn that named one named its own');
   assert.equal(report.servingOf([turn({ routed_provider: 'Fireworks' })]).routedDiffers, null, 'none named one: not known');
   assert.deepEqual(report.servingOf([]), {
-    turns: 0, hosts: [], hostUnknownTurns: 0, routedModels: [], routedModelUnknownTurns: 0, routedDiffers: null, routedDiffersTurns: 0,
+    turns: 0, hosts: [], hostUnknownTurns: 0, routedModels: [], routedModelUnknownTurns: 0, routedDiffers: null, routedDiffersTurns: 0, billed: null,
   });
   assert.equal(report.servingOf(null), null, 'a ledger that could not be read');
+  // What the replies said they billed, on the turns that said, beside the
+  // estimate for those same turns; a turn that said nothing is in neither.
+  const paid = report.servingOf([
+    turn({ billed_cost_usd: 0.012, estimated_cost_usd: 0.02 }),
+    turn({ billed_cost_usd: 0.003, estimated_cost_usd: 0.004 }),
+    turn({ estimated_cost_usd: 0.5 }),
+  ]);
+  assert.deepEqual(paid.billed, { usd: 0.015, turns: 2, estimateUsd: 0.024 });
+  assert.equal(report.servingOf([turn({ billed_cost_usd: 0.01, estimated_cost_usd: null })]).billed.estimateUsd, null,
+    'an estimate missing on a turn that said: none, rather than a short sum');
+  assert.match(report.COST_BASIS, /^Dollars are estimates: an agent turn's tokens at the requested model's catalog price, not what the host that served it billed/);
   assert.match(report.SERVING_NOTE, /Quantization is not recorded/);
 });
 
@@ -85,6 +101,23 @@ test('the console says who served a cell in words, and flags another model', () 
   assert.deepEqual(servingWords({
     turns: 2, hosts: [], hostUnknownTurns: 2, routedModels: [], routedModelUnknownTurns: 2, routedDiffers: null, routedDiffersTurns: 0,
   }), { hosts: 'no host named', models: 'no answering model named', flag: null });
+});
+
+test('the console says a run\'s dollars are estimates, names the hosts, and puts what was billed beside them', () => {
+  globalThis.window = globalThis.window || globalThis;
+  const { loadTsx } = require('./lib/render-tsx');
+  const { costBasisWords } = loadTsx('frontend/src/features/admin/admin-homeroom-bench.tsx', {
+    stubs: { './admin-console.js': { AdminUI: new Proxy({}, { get: (_t, key) => (['btn', 'badge'].includes(key) ? new Proxy({}, { get: () => '' }) : '') }) } },
+  });
+  const serving = (hosts, billed = null) => ({
+    serving: { turns: 4, hosts, hostUnknownTurns: 0, routedModels: [], routedModelUnknownTurns: 0, routedDiffers: null, routedDiffersTurns: 0, billed },
+  });
+  assert.equal(costBasisWords([
+    serving([{ name: 'Fireworks', turns: 3 }, { name: 'Parasail', turns: 1 }], { usd: 0.5, turns: 3, estimateUsd: 0.75 }),
+    serving([{ name: 'Parasail', turns: 4 }], { usd: 0.25, turns: 1, estimateUsd: 0.25 }),
+  ]), "Estimated at each model's catalog price, not what the hosts billed. Served by Parasail and Fireworks."
+    + ' OpenRouter said it billed $0.75 for the 4 turns whose replies said, estimated at $1.00.');
+  assert.equal(costBasisWords([{ serving: null }, {}]), "Estimated at each model's catalog price, not what the hosts billed.");
 });
 
 test('who served a run, against the full PostgreSQL schema', { timeout: 180000 }, async (t) => {
@@ -124,10 +157,10 @@ test('who served a run, against the full PostgreSQL schema', { timeout: 180000 }
     [suite.id, GLM],
   );
   const session = async () => (await pool.query('INSERT INTO chat_sessions (app_id, user_id) VALUES ($1, $2) RETURNING id', [app.id, user.id])).rows[0].id;
-  const turnRow = (sessionId, { routedModel = null, routedProvider = null, metadata = {} } = {}) => pool.query(
-    `INSERT INTO agent_turns (id, session_id, user_id, backend, requested_model, routed_model, routed_provider, status, metadata)
-     VALUES ($1, $2, $3, 'codex_openrouter', $4, $5, $6, 'completed', $7::jsonb)`,
-    [crypto.randomUUID(), sessionId, user.id, GLM, routedModel, routedProvider, JSON.stringify(metadata)],
+  const turnRow = (sessionId, { routedModel = null, routedProvider = null, metadata = {}, estimate = null } = {}) => pool.query(
+    `INSERT INTO agent_turns (id, session_id, user_id, backend, requested_model, routed_model, routed_provider, status, metadata, estimated_cost_usd)
+     VALUES ($1, $2, $3, 'codex_openrouter', $4, $5, $6, 'completed', $7::jsonb, $8)`,
+    [crypto.randomUUID(), sessionId, user.id, GLM, routedModel, routedProvider, JSON.stringify(metadata), estimate],
   );
   const trial = async (attempt, sessionIds) => pool.query(
     `INSERT INTO bench_trials (run_id, task_id, model, attempt, status, item_token, cost_usd, duration_ms, finished_at, session_id, session_ids)
@@ -139,8 +172,11 @@ test('who served a run, against the full PostgreSQL schema', { timeout: 180000 }
   // Dec 2026, which named a host and no model.
   const first = await session();
   const second = await session();
-  await turnRow(first, { routedModel: GLM, routedProvider: 'Parasail', metadata: { routed_providers: ['Fireworks', 'Parasail'], routed_models: [GLM] } });
-  await turnRow(second, { routedModel: 'z-ai/glm-5.2', routedProvider: 'Fireworks' });
+  await turnRow(first, {
+    routedModel: GLM, routedProvider: 'Parasail', estimate: 0.05,
+    metadata: { routed_providers: ['Fireworks', 'Parasail'], routed_models: [GLM], billed_cost_usd: 0.0375, billed_cost_requests: 12 },
+  });
+  await turnRow(second, { routedModel: 'z-ai/glm-5.2', routedProvider: 'Fireworks', estimate: 0.02, metadata: { billed_cost_usd: 'odd' } });
   await trial(1, [first, second]);
   const old = await session();
   await turnRow(old, { routedProvider: 'Fireworks' });
@@ -157,10 +193,14 @@ test('who served a run, against the full PostgreSQL schema', { timeout: 180000 }
     routedModelUnknownTurns: 1,
     routedDiffers: true,
     routedDiffersTurns: 1,
+    billed: { usd: 0.0375, turns: 1, estimateUsd: 0.05 },
   });
   assert.equal(full.servingNote, report.SERVING_NOTE);
+  assert.equal(full.costBasis, report.COST_BASIS);
   const b = await report.runAggregates(pool, run.id, {});
   assert.deepEqual(b.cells[0].serving, full.rows[0].serving, 'the connector\'s cell says the same');
   assert.equal(b.servingNote, report.SERVING_NOTE);
+  assert.equal(b.costBasis, report.COST_BASIS);
+  assert.equal(b.cells[0].costUsd, 0.2, 'the trials\' cost is the estimate, as before: the billed figure changes nothing');
   assert.doesNotMatch(JSON.stringify(b.cells[0].serving), /falling-sands|Elsewhere/);
 });

@@ -401,6 +401,17 @@ function noteRoute(state, route) {
   keep(route.providerName, ROUTED_PROVIDER_RE, 'routedProvider', 'routedProviders');
 }
 
+// What OpenRouter said it billed for each request that said (its usage's
+// `cost`), summed per turn with how many requests said it: the same state
+// field as the Claude Code listener's (worker.js noteBilledCost), kept on the
+// turn's ledger row beside its estimate, never over it.
+function noteBilledCost(state, value) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1000) return;
+  const sum = state.billedCost || (state.billedCost = { requests: 0, usd: 0 });
+  sum.requests += 1;
+  sum.usd += value;
+}
+
 // Parse one JSONL line into an array of normalized progress events
 // (empty array when the line should be dropped: unknown/malformed). `state`
 // accumulates the thread id, tool-use labels, error state and usage flags
@@ -432,6 +443,7 @@ function normalizeCodexLine(line, state) {
   }
   if (ev.type === 'usernode.openrouter.usage') {
     addRelayUsage(state, ev.usage);
+    noteBilledCost(state, ev.usage?.billedCostUsd);
     return [];
   }
   if (ev.type === 'usernode.openrouter.route') {

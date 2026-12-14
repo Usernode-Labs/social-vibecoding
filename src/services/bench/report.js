@@ -18,7 +18,10 @@
 //   * not applicable (the model cannot take the task) and skipped at the cap
 //     are counted, never graded;
 //   * cost includes every attempt, failed ones too, so "$ per successful
-//     build" is what a passing build really cost.
+//     build" is what a passing build really cost, as estimated: every
+//     dollar is the agent turns' tokens at the requested model's catalog
+//     price (COST_BASIS), not what the host that served them billed, which
+//     is kept beside it where OpenRouter's replies said (serving.billed).
 //   * a DM task's answer is the requester's real one or one written for them
 //     (services/bench/core.js resolveDm): the `answer_source` slice keeps
 //     the two apart as "real" and "scripted".
@@ -307,9 +310,15 @@ function couldNotStart(trials) {
 // ledger: a reviewer's or a plan's helper calls are not. Quantization is not
 // recorded: OpenRouter's replies do not name it, and a host's name does not
 // say which of its endpoints served (agent-turn.js routedProvidersOf).
+// And what OpenRouter's replies said they billed for a turn
+// (metadata.billed_cost_usd, agent-turn.js billedCostOf), beside the ledger's
+// estimate for the same turn (estimated_cost_usd, at the requested model's
+// catalog price), which stays the figure every cost and the cap are read from.
 const SERVING_SQL = `SELECT tr.id AS trial_id, t.requested_model, t.routed_model, t.routed_provider,
             CASE WHEN jsonb_typeof(t.metadata->'routed_providers') = 'array' THEN t.metadata->'routed_providers' END AS routed_providers,
-            CASE WHEN jsonb_typeof(t.metadata->'routed_models') = 'array' THEN t.metadata->'routed_models' END AS routed_models
+            CASE WHEN jsonb_typeof(t.metadata->'routed_models') = 'array' THEN t.metadata->'routed_models' END AS routed_models,
+            CASE WHEN jsonb_typeof(t.metadata->'billed_cost_usd') = 'number' THEN (t.metadata->>'billed_cost_usd')::float8 END AS billed_cost_usd,
+            t.estimated_cost_usd::float8 AS estimated_cost_usd
        FROM bench_trials tr
        JOIN agent_turns t ON t.session_id = ANY(array_append(tr.session_ids, tr.session_id))
       WHERE tr.run_id = $1`;
@@ -319,7 +328,16 @@ const SERVING_HOSTS_MAX = 12;
 const SERVING_MODELS_MAX = 8;
 const SERVING_NOTE = 'Hosts and routed models are what OpenRouter\'s replies named for the coding agent\'s turns, '
   + 'counted per turn (a turn can use several); a reviewer\'s or a plan\'s helper calls are not counted. '
-  + 'Quantization is not recorded: the replies do not name it.';
+  + 'Quantization is not recorded: the replies do not name it. '
+  + 'billed is what OpenRouter\'s replies said they billed for the turns that said, beside the estimate for those same turns.';
+// What every dollar figure of a run is (lane.recordTrial): the agent turns'
+// tokens at the requested model's catalog price, from the turn's pricing
+// snapshot (agent-turn.js estimateRequestedModelCost), and a reviewer's or a
+// plan's helper calls at OpenRouter's own figure where it gave one
+// (openrouter-mayor.js estimateCostCents). Not what the serving host billed.
+const COST_BASIS = 'Dollars are estimates: an agent turn\'s tokens at the requested model\'s catalog price, '
+  + 'not what the host that served it billed; a reviewer\'s or a plan\'s helper calls count OpenRouter\'s own figure where it gave one. '
+  + 'The spend and the cap are read from these estimates.';
 
 /** Every turn of a run's trials, grouped by trial id; null when the ledger could not be read. Never throws. */
 async function servingTurns(pool, runId) {
@@ -380,7 +398,18 @@ function servingOf(turns) {
   let modelUnknown = 0;
   let compared = 0;
   let differing = 0;
+  const billed = { usd: 0, turns: 0, estimateUsd: 0, estimatedTurns: 0 };
   for (const t of turns) {
+    const paid = Number(t.billed_cost_usd);
+    if (t.billed_cost_usd != null && Number.isFinite(paid) && paid >= 0) {
+      billed.usd += paid;
+      billed.turns += 1;
+      const est = Number(t.estimated_cost_usd);
+      if (t.estimated_cost_usd != null && Number.isFinite(est)) {
+        billed.estimateUsd += est;
+        billed.estimatedTurns += 1;
+      }
+    }
     const hs = namesOf(t.routed_providers, t.routed_provider, SERVING_PROVIDER_RE);
     if (!hs.length) hostUnknown += 1;
     for (const h of hs) hosts.set(h, (hosts.get(h) || 0) + 1);
@@ -401,6 +430,14 @@ function servingOf(turns) {
     routedModelUnknownTurns: modelUnknown,
     routedDiffers: compared ? differing > 0 : null,
     routedDiffersTurns: differing,
+    // What OpenRouter's replies said they billed, on the turns that said,
+    // and the ledger's estimate for those same turns (null when one had
+    // none); null when no turn said.
+    billed: billed.turns ? {
+      usd: Math.round(billed.usd * 1e6) / 1e6,
+      turns: billed.turns,
+      estimateUsd: billed.estimatedTurns === billed.turns ? Math.round(billed.estimateUsd * 1e6) / 1e6 : null,
+    } : null,
   };
 }
 
@@ -474,6 +511,7 @@ async function runReport(pool, runId, { slice = 'verdict', trials: loaded = null
       createdAt: run.created_at, startedAt: run.started_at, finishedAt: run.finished_at,
     },
     couldNotStart: couldNotStart(trials),
+    costBasis: COST_BASIS,
     servingNote: SERVING_NOTE,
     rows,
     paired,
@@ -609,6 +647,8 @@ async function runAggregates(pool, runId, { slice = 'verdict', agreement = null 
         routedModelUnknownTurns: r.serving.routedModelUnknownTurns,
         routedDiffers: r.serving.routedDiffers,
         routedDiffersTurns: r.serving.routedDiffersTurns,
+        billed: r.serving.billed
+          ? { usd: r.serving.billed.usd, turns: r.serving.billed.turns, estimateUsd: r.serving.billed.estimateUsd } : null,
       } : null,
       p50Ms: r.p50Ms,
       p95Ms: r.p95Ms,
@@ -631,6 +671,7 @@ async function runAggregates(pool, runId, { slice = 'verdict', agreement = null 
     trials: trials.length,
     statuses: overall.statuses,
     couldNotStart: { ...notStarted, note: couldNotStartNote(notStarted) },
+    costBasis: report.costBasis,
     servingNote: report.servingNote,
     pendingJudge: cells.reduce((s, c) => s + c.pendingJudge, 0),
     cells,
@@ -694,6 +735,7 @@ module.exports = {
   couldNotStart,
   couldNotStartNote,
   SERVING_NOTE,
+  COST_BASIS,
   servingOf,
   sameModel,
   answerSource,

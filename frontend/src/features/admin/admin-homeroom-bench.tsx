@@ -151,6 +151,8 @@ export interface Serving {
   turns: number; hosts: { name: string; turns: number }[]; hostUnknownTurns: number;
   routedModels: { id: string; turns: number }[]; routedModelUnknownTurns: number;
   routedDiffers: boolean | null; routedDiffersTurns: number;
+  // What OpenRouter's replies said they billed for the turns that said, and the estimate for those same turns.
+  billed?: { usd: number; turns: number; estimateUsd: number | null } | null;
 }
 // A run's tasks that could not start, the apps they are on, and the tasks
 // that did, which the comparison rests on (report.js couldNotStart).
@@ -168,6 +170,7 @@ interface Report {
   };
   couldNotStart?: NotStarted;
   servingNote?: string;
+  costBasis?: string;
   rows: Row[]; paired: Paired[]; pareto: Point[];
   slice: { key: string; keys: string[]; groups: { stage: Stage; model: string; value: string; n: number; accuracy: number | null }[] };
   agreement: { n: number; agreement: number | null; tpr: number | null; tnr: number | null };
@@ -408,6 +411,38 @@ export function servingWords(s: Serving | null | undefined): { hosts: string; mo
       ? `${s.routedDiffersTurns} of ${plural(s.turns, 'turn')} answered by a model other than the one asked for`
       : null,
   };
+}
+
+/**
+ * What a run's dollars are, in words, with the hosts that served its turns
+ * (report.js COST_BASIS, servingOf): estimates at the requested model's
+ * catalog price, never what a host billed; and, where OpenRouter's replies
+ * said what they billed, that beside the estimate for the same turns. Pure.
+ */
+export function costBasisWords(rows: Pick<Row, 'serving'>[]): string {
+  const hosts = new Map<string, number>();
+  let billedUsd = 0;
+  let billedTurns = 0;
+  let estimateUsd = 0;
+  let estimateKnown = true;
+  for (const row of rows) {
+    for (const h of row.serving?.hosts || []) hosts.set(h.name, (hosts.get(h.name) || 0) + h.turns);
+    const b = row.serving?.billed;
+    if (b && b.turns > 0) {
+      billedUsd += b.usd;
+      billedTurns += b.turns;
+      if (b.estimateUsd == null) estimateKnown = false;
+      else estimateUsd += b.estimateUsd;
+    }
+  }
+  const names = [...hosts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name]) => name);
+  const servedBy = names.length
+    ? ` Served by ${names.length > 4 ? `${names.slice(0, 4).join(', ')} and ${names.length - 4} more` : andList(names)}.`
+    : '';
+  const billed = billedTurns
+    ? ` OpenRouter said it billed ${money(billedUsd)} for the ${plural(billedTurns, 'turn')} whose replies said${estimateKnown ? `, estimated at ${money(estimateUsd)}` : ''}.`
+    : '';
+  return `Estimated at each model's catalog price, not what the hosts billed.${servedBy}${billed}`;
 }
 
 /**
@@ -2118,6 +2153,7 @@ function RunPage({ runId, run, models, canWrite, say, go, onCancel }: {
             <div className="text-lg font-semibold tabular-nums">{usd(spent)}<span className="ms-1 text-sm font-normal text-zinc-500 dark:text-zinc-400">{`of ${usd(cap)} cap`}</span></div>
             <SpendBar spent={spent} cap={cap} />
             <div className={AdminUI.muted}>{status === 'capped' ? 'Stopped at the cap: the trials left were skipped' : 'Platform faults are kept out of accuracy; a timeout counts as a fail'}</div>
+            <div className={`${AdminUI.muted} text-xs`} id="admin-homeroom-bench-run-cost-basis">{costBasisWords(report.rows)}</div>
           </div>
           <div className="rounded-xl bg-zinc-50 dark:bg-zinc-800/60 p-3 space-y-2" id="admin-homeroom-bench-run-judge">
             <div className={AdminUI.muted}>Judge</div>
@@ -2149,12 +2185,12 @@ function RunPage({ runId, run, models, canWrite, say, go, onCancel }: {
         ) : null}
 
         <Section id="admin-homeroom-bench-results" title="By stage and model"
-          note={`Baseline ${name(r.baseline)}. ${usd(spent)} of a ${usd(cap)} cap. Platform faults are kept out of accuracy; a timeout counts as a fail. ${report.servingNote || ''}`.trim()}>
+          note={`Baseline ${name(r.baseline)}. ${usd(spent)} of a ${usd(cap)} cap. Platform faults are kept out of accuracy; a timeout counts as a fail. ${report.costBasis || ''} ${report.servingNote || ''}`.split(' ').filter(Boolean).join(' ')}>
           <div className={SCROLL}>
             <table className={`${AdminUI.table} min-w-[40rem]`} id="admin-homeroom-bench-results-table">
               <thead className={AdminUI.thead}>
                 <tr>
-                  {['Stage and model', 'Accuracy', 'pass^k', 'Cost', 'Time', 'Faults', 'Served by (turns)', 'Not graded'].map((h) => (
+                  {['Stage and model', 'Accuracy', 'pass^k', 'Cost (estimated)', 'Time', 'Faults', 'Served by (turns)', 'Not graded'].map((h) => (
                     <th className={DENSE_TH} key={h}>{h}</th>
                   ))}
                 </tr>
@@ -2184,6 +2220,11 @@ function RunPage({ runId, run, models, canWrite, say, go, onCancel }: {
                       <td className={DENSE_TD}>
                         {blank ? '' : `${usd(row.costPerAttempt, 3)} an attempt`}
                         <span className={`${AdminUI.muted} block`}>{blank ? '' : row.costPerSuccess == null ? 'no success yet' : `${usd(row.costPerSuccess, 3)} a success`}</span>
+                        {!blank && row.serving?.billed ? (
+                          <span className={`${AdminUI.muted} block`} data-bench-billed={`${row.stage}:${row.model}`}>
+                            {`${usd(row.serving.billed.usd, 3)} billed on ${plural(row.serving.billed.turns, 'turn')}${row.serving.billed.estimateUsd != null ? ` (${usd(row.serving.billed.estimateUsd, 3)} estimated)` : ''}`}
+                          </span>
+                        ) : null}
                       </td>
                       <td className={`${DENSE_TD} whitespace-nowrap`}>
                         {blank ? '' : `${secs(row.p50Ms)} median`}
@@ -2365,7 +2406,7 @@ function RunsPage({ runs, models, canWrite, pendingOf, go, onCancel }: {
         <div className={SCROLL}>
           <table className={`${AdminUI.table} min-w-[40rem]`} id="admin-homeroom-bench-run-table">
             <thead className={AdminUI.thead}>
-              <tr>{['Run', 'What ran', 'Trials', 'Spent', 'State'].map((h) => <th className={DENSE_TH} key={h}>{h}</th>)}</tr>
+              <tr>{['Run', 'What ran', 'Trials', 'Spent (estimated)', 'State'].map((h) => <th className={DENSE_TH} key={h}>{h}</th>)}</tr>
             </thead>
             <tbody>
               {shown.map((r) => {
@@ -2437,7 +2478,7 @@ function NowStrip({ runs, pending, models, go, say }: { runs: Run[]; pending: nu
             <TrialBar run={r} />
             <div className="flex flex-wrap justify-between gap-2 text-sm tabular-nums text-zinc-600 dark:text-zinc-300">
               <span>{trialWords(r)}</span>
-              <span>{`${usd(r.spent_usd)} of ${usd(r.cap_usd)} cap`}</span>
+              <span>{`${usd(r.spent_usd)} estimated, of ${usd(r.cap_usd)} cap`}</span>
             </div>
           </div>
         )) : (
@@ -2447,7 +2488,7 @@ function NowStrip({ runs, pending, models, go, say }: { runs: Run[]; pending: nu
               <p className={AdminUI.muted}>
                 {'The latest: '}
                 <BenchLink to={{ view: 'run', id: latest.id }} go={go} className={AdminUI.btn.link}>{`Run ${latest.id}`}</BenchLink>
-                {`, ${latest.suite_name} v${latest.suite_version}: ${runState(latest.status).label.toLowerCase()}, ${runCounts(latest).ran} of ${runCounts(latest).planned} trials ran, ${usd(latest.spent_usd)} spent.`}
+                {`, ${latest.suite_name} v${latest.suite_version}: ${runState(latest.status).label.toLowerCase()}, ${runCounts(latest).ran} of ${runCounts(latest).planned} trials ran, ${usd(latest.spent_usd)} spent (estimated).`}
               </p>
             ) : <p className={AdminUI.muted}>No run yet.</p>}
           </div>

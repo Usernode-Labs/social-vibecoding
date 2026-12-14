@@ -1475,6 +1475,20 @@ function noteRoutedModel(value, state) {
   const seen = Array.isArray(state.routedModels) ? state.routedModels : (state.routedModels = []);
   if (!seen.includes(value) && seen.length < 8) seen.push(value);
 }
+/**
+ * What OpenRouter said it billed for a request (its reply's `usage.cost`, as
+ * the listener reads it: billedCostUsd), summed per turn with how many
+ * requests said it (state.billedCost). Recorded on the turn's ledger row
+ * beside the estimate at the requested model's catalog price, never over it,
+ * and read by nothing that charges, limits or caps (agent-turn.js
+ * billedCostOf). A figure in no sane range is dropped. Pure over `state`.
+ */
+function noteBilledCost(value, state) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1000) return;
+  const sum = state.billedCost || (state.billedCost = { requests: 0, usd: 0 });
+  sum.requests += 1;
+  sum.usd += value;
+}
 function observeCodingProviderResult(event, ordinal, onProgress, state) {
   const pick = (value, re) => (typeof value === 'string' && re.test(value) ? value : null);
   const status = Number.isSafeInteger(event.httpStatus) && event.httpStatus >= 100 && event.httpStatus <= 599
@@ -1495,6 +1509,7 @@ function observeCodingProviderResult(event, ordinal, onProgress, state) {
     if (!seen.includes(providerName) && seen.length < 8) seen.push(providerName);
   }
   noteRoutedModel(event.routedModel, state);
+  noteBilledCost(event.billedCostUsd, state);
   // How many of the turn's requests the shortlist refused and the listener
   // sent again to every host (run seven, 14 Oct 2026: slow hosts still
   // served builds, and nothing said how often a build left the shortlist).

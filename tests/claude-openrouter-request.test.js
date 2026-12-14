@@ -765,6 +765,76 @@ test('the model a reply names reaches the turn\'s ledger row: routed_model, and 
     'the attempt loop passes them');
 });
 
+// Dec 2026: every agent turn's dollars were an estimate at the requested
+// model's catalog price. What OpenRouter says it billed (`usage.cost`, which
+// the platform's own Messages proxy already reads) is now kept beside it.
+test('what OpenRouter says it billed for a reply reaches the turn\'s ledger row beside its estimate, never over it', async (t) => {
+  const streamed = await outcomeOf(t, (res) => {
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.write('event: message_start\ndata: {"type":"message_start","message":{"id":"gen-c1","model":"m","usage":{"input_tokens":0,"cost":0}}}\n\n');
+    res.end('event: message_delta\ndata: {"type":"message_delta","usage":{"input_tokens":900,"output_tokens":100,"cost":0.00042}}\n\n');
+  });
+  assert.equal(streamed.result.billedCostUsd, 0.00042, 'the closing figure');
+  const cut = await outcomeOf(t, (res) => {
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.end('event: message_start\ndata: {"type":"message_start","message":{"id":"gen-c2","model":"m","usage":{"input_tokens":0,"cost":0}}}\n\n');
+  });
+  assert.equal('billedCostUsd' in cut.result, false, 'a stream cut before its end said nothing, never a false zero');
+  const json = await outcomeOf(t, (res) => {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ id: 'gen-c3', type: 'message', model: 'm', usage: { input_tokens: 5, output_tokens: 1, cost: 0.0001 } }));
+  });
+  assert.equal(json.result.billedCostUsd, 0.0001);
+  const odd = await outcomeOf(t, (res) => {
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.end('event: message_delta\ndata: {"type":"message_delta","usage":{"output_tokens":1,"cost":-1}}\n\n');
+  });
+  assert.equal('billedCostUsd' in odd.result, false, 'a figure in no sane range is dropped');
+
+  const worker = require('../src/services/worker');
+  const agentTurn = require('../src/services/agent-turn');
+  const state = worker.newWatchState();
+  state.agentBackend = 'codex_openrouter';
+  state.agentHarness = 'claude';
+  const feed = (event) => worker.parseLine(`__USERNODE_CODING_PROVIDER__ ${JSON.stringify(event)}`, () => {}, state);
+  feed({ kind: 'provider_request_result', requestOrdinal: 1, httpStatus: 200, outcome: 'ok', billedCostUsd: 0.00042 });
+  feed({ kind: 'provider_request_result', requestOrdinal: 2, httpStatus: 200, outcome: 'ok', billedCostUsd: 0.0001 });
+  feed({ kind: 'provider_request_result', requestOrdinal: 3, httpStatus: 200, outcome: 'ok', billedCostUsd: 'a lot' });
+  feed({ kind: 'provider_request_result', requestOrdinal: 4, httpStatus: 200, outcome: 'ok' });
+  assert.equal(state.billedCost.requests, 2, 'only the requests that said');
+  assert.ok(Math.abs(state.billedCost.usd - 0.00052) < 1e-12);
+
+  const row = {
+    session_id: 8, status: 'running', agent_thread_id: null, reasoning_effort: null,
+    metadata: { pricing: { available: true, inputPricePerMillion: 1, outputPricePerMillion: 2 } },
+    input_tokens: 0, cached_input_tokens: 0, cache_write_input_tokens: 0, output_tokens: 0, reasoning_output_tokens: 0,
+  };
+  const client = {
+    async query(text, params) {
+      if (/FOR UPDATE/.test(text)) return { rows: [row] };
+      if (/^\s*UPDATE agent_turns/.test(text)) { row.updateParams = params; return { rowCount: 1 }; }
+      return { rows: [] };
+    },
+    release() {},
+  };
+  await agentTurn.completeCodexAttempt({
+    pool: { async connect() { return client; } }, turnUuid: 'u-billed', status: 'completed', usageScope: 'run',
+    usageTotal: { inputTokens: 1000, outputTokens: 200 }, billedCost: state.billedCost,
+  });
+  const meta = JSON.parse(row.updateParams[18]);
+  assert.equal(meta.billed_cost_usd, 0.00052);
+  assert.equal(meta.billed_cost_requests, 2);
+  assert.equal(row.updateParams[15], 0.0014, 'estimated_cost_usd is still the catalog price of the tokens');
+  assert.equal(row.updateParams[16], 'requested_model_catalog_estimate');
+  assert.equal(agentTurn.billedCostOf({ requests: 0, usd: 1 }), null);
+  assert.equal(agentTurn.billedCostOf({ requests: 1, usd: -1 }), null);
+  assert.equal(agentTurn.billedCostOf(null), null);
+  const recovered = require('node:fs').readFileSync(require.resolve('../src/services/agent-turn'), 'utf8');
+  assert.match(recovered, /billedCost: result\?\.billedCost \|\| null,/, 'a recovered turn passes it too');
+  const sessions = require('node:fs').readFileSync(require.resolve('../src/routes/sessions'), 'utf8');
+  assert.match(sessions, /billedCost: result\?\.billedCost \|\| null,/, 'and the attempt loop');
+});
+
 test('a reply\'s token counts are its closing ones: OpenRouter fills them in only on message_delta', async (t) => {
   // As GLM's replies came through OpenRouter on 2026-10-06: message_start
   // says 0 input tokens, and the counts arrive with the closing message_delta.

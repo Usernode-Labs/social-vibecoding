@@ -583,6 +583,32 @@ test('each finished request names the model that answered, and its host when the
   assert.equal(state.routedProvider, 'Fireworks');
 });
 
+test('what OpenRouter says it billed for a request rides on its usage line and sums per turn, beside the tokens', async t => {
+  let usage = { ...COMPLETED_USAGE, cost: 0.0031 };
+  const base = await upstream(t, (req, res) => {
+    req.resume();
+    res.setHeader('content-type', 'text/event-stream');
+    res.end(sse({ type: 'response.completed', response: { status: 'completed', usage } }));
+  });
+  const usages = [];
+  const instance = await adapter(t, base, { onUsage: u => usages.push(u) });
+  await (await request(instance, { model: MODEL, stream: true, input: [] })).text();
+  usage = { ...COMPLETED_USAGE, cost: 'free' };
+  await (await request(instance, { model: MODEL, stream: true, input: [] })).text();
+  assert.equal(usages[0].billedCostUsd, 0.0031);
+  assert.equal('billedCostUsd' in usages[1], false, 'a figure in no sane range is dropped');
+
+  const worker = require('../src/services/worker');
+  const state = worker.newWatchState();
+  state.agentBackend = 'codex_openrouter';
+  for (const u of [...usages, { inputTokens: 10, outputTokens: 1, billedCostUsd: 0.0009 }]) {
+    worker.parseLine(JSON.stringify({ type: 'usernode.openrouter.usage', usage: u }), () => {}, state);
+  }
+  assert.equal(state.billedCost.requests, 2);
+  assert.ok(Math.abs(state.billedCost.usd - 0.004) < 1e-12);
+  assert.equal(state.relayUsage.requests, 3, 'the token sums are as before');
+});
+
 // Run four (13 Oct 2026): GLM builds landed on the cheapest host, at 12 s a
 // call. The shortlist names the fast hosts; it must never leave a request
 // with none (tests/openrouter-parallel-tool-calls.test.js).
