@@ -210,14 +210,13 @@ test('a live card wears the green pill and the green edge; one going live stays 
   assert.match(going, /^<div class="gc-vote-item[^"]*"[^>]*data-edge="neutral"/);
   assert.match(going, /gc-vote-count-neutral[^"]*"[^>]*><span class="gc-vote-count-label">Going live…<\/span>/);
 
-  // The declared check reads the board's Done row, where people see it: the
-  // full card that drew this pill on the board (`?cards=open`) is gone.
+  // 14 Dec 2026: the declared check that read this on the board's Done
+  // column went with the board. The list reads the same model, and its Done
+  // section is in the tray: no declared check pins the row by selector any
+  // more, so the card's own model is what holds the words above.
   const DAPP = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'dapp.json'), 'utf8'));
-  const check = DAPP.tests.find((t) => /#3873/.test(t.name || ''));
-  assert.ok(check, 'a declared check pins the green Live row');
-  assert.match(check.path, /[?&]demo=1[&#][\s\S]*col=done/);
-  assert.ok(check.expectSelector.includes(
-    ':has([data-proposal-row="9100027"][data-ws-for="900006"] .dev-ws-wrow-status > .dev-ws-wrow-live[data-state-tag])'));
+  assert.ok(!DAPP.tests.some((t) => /#3873/.test(t.name || '')
+    && /dev-kanban-col-done/.test(t.expectSelector || '')), 'the column check is retired, never left dangling');
 });
 
 test('the Done summary reports a child app’s latest delivery outcome', () => {

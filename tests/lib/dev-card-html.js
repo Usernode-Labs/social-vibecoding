@@ -89,14 +89,41 @@ function workshopHtml(AppView, tab, m = mod()) {
 }
 
 /**
- * Render the whole kanban board from `AppView._kanbanView()`: the stage
- * strip, then the columns, as All items draws them (#4486: the strip is the
- * columns' heads and the phone's tabs, drawn in the pinned head above them).
+ * The rows of the board's view model, column by column (14 Dec 2026: the
+ * board's columns, its strip and its column chrome are gone, but the view
+ * model and the rows it makes are the list's data and stay).
+ *
+ * Each column is one wrapper with the column's `id` and `data-kanban-col`,
+ * so a test's `column(html, key)` still isolates one. A run of cards is the
+ * Workshop's row (`WorkList`, variant `board`); a divider, a note or the
+ * archived toggle is `ListRowView`'s, as the column drew it.
  */
-function kanbanHtml(AppView) {
+function boardColumnHtml(AppView, key) {
   const m = mod();
-  m.devKanbanStore.set(AppView._kanbanView());
-  return renderToHtml(createElement(m.StageStrip)) + renderToHtml(createElement(m.DevKanban));
+  const view = AppView._kanbanView();
+  const col = view.cols.find((c) => c.key === key);
+  if (!col) return '';
+  const parts = [];
+  let run = [];
+  const flush = () => {
+    if (!run.length) return;
+    parts.push(renderToHtml(createElement(m.WorkList, { rows: run, slug: view.slug || '', variant: 'board' })));
+    run = [];
+  };
+  for (const row of col.rows) {
+    if (row.t === 'card' && row.brief) { run.push(row); continue; }
+    flush();
+    parts.push(renderToHtml(createElement(m.ListRowView, { row })));
+  }
+  flush();
+  return `<div id="dev-kanban-col-${key}" data-kanban-col="${key}" class="dev-kanban-col">`
+    + '<div class="dev-kanban-card">' + parts.join('') + '</div></div>';
+}
+
+/** The board's view model as its rows, all four columns. */
+function kanbanHtml(AppView) {
+  const view = AppView._kanbanView();
+  return view.cols.map((c) => boardColumnHtml(AppView, c.key)).join('');
 }
 
 // ── The topic head's body blocks ────────────────────────────────────────

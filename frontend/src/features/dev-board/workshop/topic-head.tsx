@@ -66,7 +66,7 @@ export function TopicHead({ slug, topic, survivor = null, onRequests, onSurvivor
     <a
       className="dev-ws-topic-head-link"
       data-ws-topic-requests={topic.handle}
-      href={`/app/${encodeURIComponent(slug)}/board`}
+      href={`/app/${encodeURIComponent(slug)}/workshop`}
       onClick={(e) => press(e, onRequests)}
     >
       {children}

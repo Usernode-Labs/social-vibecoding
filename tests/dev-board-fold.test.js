@@ -162,7 +162,7 @@ test('?shot=board-open taps the first row, through the real event path (#4486)',
   assert.ok(!APP_VIEW_SRC.includes("shot === 'feed-comments'"), 'and the comment-slot shot with the unfolded card');
   const block = APP_VIEW_SRC.slice(from, APP_VIEW_SRC.indexOf("if (shot === 'tab-back'", from));
   assert.match(block, /document\.querySelector\('\.dev-ws-side\[data-ws-side\]'\)/, 'stops once the page is open beside the board');
-  assert.match(block, /const row = document\.querySelector\('#dev-kanban \.dev-ws-wrow-link'\);/);
+  assert.match(block, /const row = document\.querySelector\('#dev-board-list \.dev-ws-wrow-link'\);/);
   assert.match(block, /if \(row\) row\.click\(\);/, 'a click, not a state poke: the row’s own handler must take it');
   assert.match(block, /if \(!e \|\| e\.isTrusted\) done\(\);/, 'a human’s first real gesture ends the window');
   assert.match(block, /\(tries \+= 1\) > 40/, 'and it is capped');
@@ -185,11 +185,11 @@ test('no declared check asks for the cards open; the board’s checks read its r
   assert.deepEqual(DAPP.tests.filter((t) => board.test(t.path || '') && !/\/(governance|issues|proposals)\//.test(t.path || '')
     && card.test(t.expectSelector || '')).map((t) => t.name), [], 'no board check reaches for a card face the board no longer draws');
 
-  const rows = DAPP.tests.find((t) => t.name === '#app/<slug>/board resolves onto the stage pane, its cards drawn as the Workshop’s rows (#4486)');
-  assert.ok(rows, 'the board route check pins the rows');
-  // A board link opens the Workshop's Board view (9 Dec 2026: no `?newWorkshop=0` any more).
+  // 14 Dec 2026: the board route opens All items as the list.
+  const rows = DAPP.tests.find((t) => t.id === 'board.old-link-list');
+  assert.ok(rows, 'the board route check pins the list');
   assert.equal(rows.path, '/?demo=1#app/usernode-2d5619/board');
-  assert.match(rows.expectSelector, /\[data-ws-stage\] #dev-kanban \.dev-kanban-col \.dev-kanban-card \.dev-ws-wrow\.dev-ws-brow\[data-issue-row\]/);
+  assert.match(rows.expectSelector, /\[data-ws-stage\] #dev-board-list/);
 
   const open = DAPP.tests.find((t) => /shot=board-open/.test(t.path || ''));
   assert.ok(open, 'one check taps a row open');
