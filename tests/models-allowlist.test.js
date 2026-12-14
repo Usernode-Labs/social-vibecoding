@@ -62,12 +62,26 @@ test('Haiku 4.5 is no longer an allowed model (#800)', () => {
   assert.equal(models.resolve('claude-haiku-4-5'), 'claude-opus-5-5');
 });
 
+test('Sonnet 5 is retired in favour of Sonnet 5.5, by name', () => {
+  assert.equal(models.isAllowed('claude-sonnet-5'), false);
+  assert.equal(models.resolve('claude-sonnet-5'), 'claude-sonnet-5-5');
+  assert.equal(models.MODELS['claude-sonnet-5-5'].label, 'Sonnet 5.5');
+  assert.equal(models.MODELS['claude-sonnet-5-5'].outputCostPerMTok, 10);
+});
+
+test('every retired model resolves to a model the picker still offers', () => {
+  for (const [id, successor] of Object.entries(models.RETIRED_MODELS)) {
+    assert.equal(models.isAllowed(id), false, `${id} is still offered`);
+    assert.equal(models.isAllowed(successor), true, `${id} points at a model nobody offers`);
+  }
+});
+
 test('list() exposes exactly the three model ids', () => {
   const ids = models.list().map((m) => m.id).sort();
   assert.deepEqual(ids, [
     'claude-fable-5-1',
     'claude-opus-5-5',
-    'claude-sonnet-5',
+    'claude-sonnet-5-5',
   ]);
 });
 
