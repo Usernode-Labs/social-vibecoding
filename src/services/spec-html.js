@@ -150,7 +150,7 @@ function parseAttrs(src) {
   return attrs;
 }
 
-function tokenize(html) {
+function tokenize(html, { offsets = false } = {}) {
   const out = [];
   const s = String(html || '');
   let i = 0;
@@ -170,7 +170,7 @@ function tokenize(html) {
     }
     const close = /^<\/([a-zA-Z][\w:-]*)\s*>/.exec(s.slice(lt, lt + 200));
     if (close) {
-      out.push({ type: 'close', name: close[1].toLowerCase() });
+      out.push({ type: 'close', name: close[1].toLowerCase(), ...(offsets ? { offset: lt } : {}) });
       i = lt + close[0].length;
       continue;
     }
@@ -194,7 +194,7 @@ function tokenize(html) {
       if (RAW_KEEP.has(name)) out.push({ type: 'raw', name, attrs, raw });
       continue;
     }
-    out.push({ type: 'open', name, attrs, selfClosing });
+    out.push({ type: 'open', name, attrs, selfClosing, ...(offsets ? { offset: lt } : {}) });
   }
   return out;
 }

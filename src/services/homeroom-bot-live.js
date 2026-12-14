@@ -63,6 +63,7 @@
 const { firstPerson, plainWords } = require('./homeroom-bot-words');
 const { FIX_COMMIT_MESSAGES, buildCommitMessage } = require('./homeroom-commits');
 const access = require('../framework2-creation/access');
+const specContract = require('../framework2-creation/spec-contract');
 const log = require('./logger');
 const { stripSpecWrapperFence } = require('./spec-format');
 const { agentApiFailure, finalAnswerText } = require('./agent-result-text');
@@ -4210,13 +4211,13 @@ function recipeSpecEffort(model) {
  * spec that begins at its "## User-facing changes" half, missing only its
  * title, is kept as it always was.
  */
-function readSpec(text, { parts = null } = {}) {
-  const first = readSpecText(text);
+function readSpec(text, { parts = null, accessStage = null } = {}) {
+  const first = readSpecText(text, accessStage);
   if (!first.fragment) return first;
   const whole = finalAnswerText(parts, { opens: opensSpec });
   if (!whole || whole.trim() === String(text || '').trim()) return first;
-  const again = readSpecText(whole);
-  return again.ok ? { ...again, joined: true } : first;
+  const again = readSpecText(whole, accessStage);
+  return again.ok ? { ...again, joined: true } : (accessStage && again.blocked ? again : first);
 }
 
 // The two halves every spec has (specPrompt), as their H2 headings.
@@ -4250,7 +4251,7 @@ function opensSpec(piece) {
 
 const FRAGMENT_ERROR = 'the spec turn\'s final message was only part of a spec (no "# " title, no <article data-spec> and neither half\'s "##" heading), so it was not kept';
 
-function readSpecText(text) {
+function readSpecText(text, accessStage) {
   // #3699: an HTML spec reads as its markdown copy, the shape everything
   // below and every reader after it parses; the document rides along as
   // specHtml to be stored beside it. Invisible characters go first
@@ -4258,6 +4259,7 @@ function readSpecText(text) {
   // document.
   const raw = specHtml.stripInvisible(String(text || '')).trim();
   const captured = specHtml.normalizeSpecOutput(stripSpecWrapperFence(raw));
+  if (accessStage && !captured.html && specHtml.isHtmlSpec(raw)) return specContract.invalid(accessStage, 'html');
   const specMd = specFromTitle(String(captured.markdown || '').trim());
   if (!specMd) return { ok: false, error: 'the spec turn returned nothing' };
   const blocked = specBlocked(specMd);
@@ -4511,7 +4513,7 @@ async function draftSpec({
   const filled = fvScreens
     ? await fillSavedScreens({ fvScreens, screens: savedScreens, worker, containerName, result: routed.result })
     : routed.result;
-  const read = readSpec(filled?.lastResultText, { parts: filled?.answerParts });
+  const read = readSpec(filled?.lastResultText, { parts: filled?.answerParts, accessStage: memberAccess ? 'generated' : null });
   if (!read.ok) {
     if (read.fragment) log.warn('homeroom-bot', 'The spec turn left only part of a spec; building from the plan', { sessionId: session.id });
     // #6867: a plan turn that ended on OpenRouter's 402 for credit is an
@@ -4573,9 +4575,11 @@ async function draftSpec({
       });
     }
   }
-  const conflict = memberAccess && access.specConflict('generated', specMd, specHtmlText);
-  if (conflict) {
-    return { ok: false, blocked: access.BLOCKED, error: access.BLOCKED, conflict, costUsd, ...turn };
+  if (memberAccess) {
+    const composed = specContract.compose('generated', { ok: true, specMd, specHtml: specHtmlText }, readSpec);
+    if (!composed.ok) return { ...composed, costUsd, ...turn };
+    specMd = composed.specMd;
+    specHtmlText = composed.specHtml || null;
   }
   const version = await publishSpec({ pool, sessions, session, specMd, specHtml: specHtmlText, model });
   // How much its drawn screens hold (spec-html.js screenStats): measured,
@@ -5404,6 +5408,7 @@ async function buildAndPropose({
     await require('./session-lifecycle').closeOwnSession({ pool, sessionId: session.id, reason: 'bot-failed' }).catch(() => {});
     return {
       ok: false, sessionId: session.id, branchName: session.branch_name || null, error, ...specOut(), ...costsOut(),
+      ...(memberAccess && spec?.ok && spec.specHtml ? { specHtml: spec.specHtml } : {}),
       ...noChangeOut(),
       // #6867: a turn that ended on OpenRouter's 402 for credit (its error,
       // or T1.3 the build turn's own result).
@@ -5523,6 +5528,7 @@ async function buildAndPropose({
   // is kept, and a stop does not wait for it.
   // Keep the contract ahead of the original request on every path, including
   // a missing spec, fresh fix threads, review resumes and the final look.
+  const writerSeed = memberAccess ? access.guidance('spec') + '\n\n' + seed : seed;
   if (memberAccess) {
     seed = access.guidance('build') + '\n\n' + seed;
     if (review) review = { ...review, memberAccess };
@@ -5561,7 +5567,7 @@ async function buildAndPropose({
     }
     : draftSpec({
       memberAccess, framework: app.framework, tablesStarter: app.tables_starter,
-      pool, config, bot, session, containerName, seed, buildNote, turnBudgetMs,
+      pool, config, bot, session, containerName, seed: writerSeed, buildNote, turnBudgetMs,
       model: specModel || model, deps, specBudgetMs, firstVersion, starter, guidance: specGuidance, onProgress,
       locale, onScreen, tweaks: buildTweaks, earlyLook: typeof startingLook === 'string' ? startingLook : null,
       repairCard: !!planOnly,
