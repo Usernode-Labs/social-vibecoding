@@ -323,17 +323,35 @@ async function fileReport(db, c, type, target, reporterId, reason, detail, evide
 // moderator who wants to answer writes to that address.
 const NOTICE_LINK_MAX = 2000;
 const NOTICE_EMAIL = /^[^\s@<>()",;:]{1,64}@[^\s@<>()",;:]{1,190}\.[^\s@<>()",;:.]{2,63}$/;
-// Signed-out notices are never refused because of what others sent about
-// other things: a flood at one target must not shut the door for every
-// target. So the limits are one target's and one address's (the route's
-// own limit is per network address), and the hourly ceiling over all of them
-// only stops the compliance mail past it, never the filing. A serious ground
-// (child safety, threats) passes every one of these limits and is always
-// mailed.
-const NOTICES_PER_TARGET_HOUR = 10;
-const NOTICES_PER_EMAIL_DAY = 10;
+// How signed-out notices are limited. No count of other people's notices
+// about a target ever refuses a sender, so nobody can silence a target by
+// reporting it first:
+//   1. The route: ten an hour per network address, every reason included
+//      (publicReportLimiter in middleware/rate-limits.js).
+//   2. Refusal is per sender only: three an hour about one target from one
+//      sender, who is the email address given, else the network address
+//      (as a keyed hash, never the address itself).
+//   3. One target mails the compliance inbox at most once an hour; later
+//      notices about it are filed, and the queue shows them.
+//   4. A filing backstop for everything together: a thousand an hour, and
+//      up to two thousand for a serious ground, so a flood cannot fill the
+//      table without bound.
+//   5. Mail: thirty an hour for serious grounds, a hundred for the rest;
+//      past that they are filed without mail.
+const NOTICES_PER_SENDER_TARGET_HOUR = 3;
+const NOTICES_FILED_PER_HOUR = 1000;
+const SERIOUS_NOTICES_FILED_PER_HOUR = 2000;
 const NOTICES_MAILED_PER_HOUR = 100;
+const SERIOUS_NOTICES_MAILED_PER_HOUR = 30;
 const SERIOUS = new Set([CHILD_SAFETY, 'threats']);
+const NOTICE_LIMITS = Object.freeze({ NOTICES_PER_SENDER_TARGET_HOUR, NOTICES_FILED_PER_HOUR, SERIOUS_NOTICES_FILED_PER_HOUR, NOTICES_MAILED_PER_HOUR, SERIOUS_NOTICES_MAILED_PER_HOUR, SERIOUS: [...SERIOUS] });
+// Who sent a notice, for limit 2: the email, else a keyed hash of the
+// network address. Kept in the evidence, so the purge clears it.
+function noticeSender(email, ip, config) {
+  if (email) return `email:${email.toLowerCase()}`;
+  const key = (config && config.sessionSecret) || 'homeroom-notice-sender';
+  return `ip:${require('crypto').createHmac('sha256', String(key)).update(`notice:${String(ip || '')}`).digest('base64url').slice(0, 22)}`;
+}
 const SLUG = /^[a-z0-9][a-z0-9-]{0,99}$/i;
 const USERNAME = /^[A-Za-z0-9_.-]{1,64}$/;
 function decodePart(part) {
@@ -386,18 +404,21 @@ async function submitNotice(pool, input, { config = null, sendMail = null } = {}
   const link = typeof input.link === 'string' ? input.link.trim() : '';
   const named = parseReportLink(link);
   const serious = SERIOUS.has(input.reason);
+  const sender = noticeSender(email, input.ip, config);
   let mailPayload = null;
-  let mail = true;
+  let mail = false;
   const result = await transaction(pool, async (db) => {
     // One lock for every signed-out notice: each limit is counted and
     // written in the same breath.
     await db.query('SELECT pg_advisory_xact_lock(2722, 0)');
-    if (email && !serious) {
-      const sent = await db.query(
-        `SELECT COUNT(*) AS n FROM moderation_reports
-          WHERE reporter_user_id IS NULL AND lower(evidence->'notice'->>'email') = lower($1)
-            AND created_at > NOW() - INTERVAL '1 day'`, [email]);
-      if (Number(sent.rows[0].n) >= NOTICES_PER_EMAIL_DAY) fail(429, 'Reporting limit reached for this email address. Please try again tomorrow.');
+    const hour = (await db.query(
+      `SELECT COUNT(*) AS filed,
+              COUNT(*) FILTER (WHERE (evidence->'notice'->>'mailed')::boolean AND reason = ANY($1)) AS serious_mailed,
+              COUNT(*) FILTER (WHERE (evidence->'notice'->>'mailed')::boolean AND NOT reason = ANY($1)) AS other_mailed
+         FROM moderation_reports
+        WHERE reporter_user_id IS NULL AND evidence ? 'notice' AND created_at > NOW() - INTERVAL '1 hour'`, [[...SERIOUS]])).rows[0];
+    if (Number(hour.filed) >= (serious ? SERIOUS_NOTICES_FILED_PER_HOUR : NOTICES_FILED_PER_HOUR)) {
+      fail(429, 'We are receiving an unusual number of reports. Please try again later.');
     }
     let key = named.target;
     if (named.prNumber) {
@@ -417,17 +438,16 @@ async function submitNotice(pool, input, { config = null, sendMail = null } = {}
       'SELECT * FROM moderation_cases WHERE target_type = $1 AND target_id = $2 FOR UPDATE', [type, target.id]);
     const c = cases[0];
     target = await resolveTarget(db, null, type, key, true, { guest: true });
-    if (!serious) {
-      const onTarget = await db.query(
-        `SELECT COUNT(*) AS n FROM moderation_reports
-          WHERE case_id = $1 AND reporter_user_id IS NULL AND evidence ? 'notice' AND created_at > NOW() - INTERVAL '1 hour'`, [c.id]);
-      if (Number(onTarget.rows[0].n) >= NOTICES_PER_TARGET_HOUR) fail(429, 'This has been reported many times in the last hour, and it is being reviewed. Please try again later.');
-    }
-    const recent = await db.query(
-      `SELECT COUNT(*) AS n FROM moderation_reports
-        WHERE reporter_user_id IS NULL AND evidence ? 'notice' AND created_at > NOW() - INTERVAL '1 hour'`);
-    mail = serious || Number(recent.rows[0].n) < NOTICES_MAILED_PER_HOUR;
-    const evidence = { ...target.evidence, notice: { signedOut: true, email, link: link.slice(0, NOTICE_LINK_MAX) } };
+    const onTarget = (await db.query(
+      `SELECT COUNT(*) FILTER (WHERE evidence->'notice'->>'sender' = $2) AS mine,
+              COUNT(*) FILTER (WHERE (evidence->'notice'->>'mailed')::boolean) AS mailed
+         FROM moderation_reports
+        WHERE case_id = $1 AND reporter_user_id IS NULL AND evidence ? 'notice' AND created_at > NOW() - INTERVAL '1 hour'`,
+      [c.id, sender])).rows[0];
+    if (Number(onTarget.mine) >= NOTICES_PER_SENDER_TARGET_HOUR) fail(429, 'You have already reported this several times in the last hour. Please try again later.');
+    mail = Number(onTarget.mailed) === 0 && Number(serious ? hour.serious_mailed : hour.other_mailed)
+      < (serious ? SERIOUS_NOTICES_MAILED_PER_HOUR : NOTICES_MAILED_PER_HOUR);
+    const evidence = { ...target.evidence, notice: { signedOut: true, email, link: link.slice(0, NOTICE_LINK_MAX), sender, mailed: mail } };
     const reportId = await fileReport(db, c, type, target, null, input.reason, detail, evidence);
     mailPayload = {
       caseId: c.id, reportId, reason: input.reason, detail, targetType: type, targetLabel: target.label,
@@ -436,7 +456,7 @@ async function submitNotice(pool, input, { config = null, sendMail = null } = {}
     return { id: reportId, received: true };
   });
   if (config && mailPayload && mail) sendComplianceMail(config, sendMail, mailPayload);
-  else if (mailPayload && !mail) log.warn('moderation', 'Signed-out notice filed without compliance mail (hourly ceiling)', { caseId: mailPayload.caseId });
+  else if (mailPayload && !mail) log.info('moderation', 'Signed-out notice filed without compliance mail (limit)', { caseId: mailPayload.caseId });
   return result;
 }
 
@@ -585,4 +605,4 @@ async function purgeExpired(db) {
   await db.query(`DELETE FROM moderation_message_originals o WHERE o.target_type = 'conversation_message' AND NOT EXISTS (SELECT 1 FROM conversation_messages m WHERE m.id = o.target_id)
     AND NOT EXISTS (SELECT 1 FROM moderation_cases c WHERE c.target_type = o.target_type AND c.target_id = o.target_id AND c.preserve_evidence)`);
 }
-module.exports = { REMOVED, CHILD_SAFETY, REASONS, TYPES, STATUSES, ACTIONS, ModerationError, id, details, transaction, resolveTarget, submitReport, submitNotice, parseReportLink, GUEST_TYPES, moderate, actionNotice, reportNotice, reviewState, isRestricted, purgeExpired };
+module.exports = { REMOVED, CHILD_SAFETY, REASONS, TYPES, STATUSES, ACTIONS, ModerationError, id, details, transaction, resolveTarget, submitReport, submitNotice, parseReportLink, GUEST_TYPES, NOTICE_LIMITS, moderate, actionNotice, reportNotice, reviewState, isRestricted, purgeExpired };

@@ -13,14 +13,15 @@
 // works for anybody, signed in or not, and its words stay in code
 // (frontend/locales/README.md). It is always a signed-out notice: a session
 // is never read, so a page elsewhere that posts here files nothing in
-// anybody's name. Mounted before authMiddleware. Limits: five an hour per
-// address (publicReportLimiter), and per target and per email in the service
-// (submitNotice), which never refuses one target's notice for another's.
+// anybody's name. Mounted before authMiddleware. Limits: ten an hour per
+// address (publicReportLimiter), then the service's (submitNotice), listed
+// above NOTICE_LIMITS in services/moderation.js.
 
 const express = require('express');
 const { getPool } = require('../db/pool');
 const svc = require('../services/moderation');
 const log = require('../services/logger');
+const { clientIp } = require('../services/client-ip');
 
 const REASONS = [
   ['child_safety', 'Child safety'],
@@ -126,7 +127,7 @@ function publicReportRoutes(config, { pool = getPool(config), limiter = null } =
     if (field('confirm') !== 'yes') return retry(400, 'Please confirm that the report is accurate and complete.');
     try {
       const receipt = await svc.submitNotice(pool, {
-        link: field('link'), reason: field('reason'), detail: field('detail'), email: field('email'),
+        link: field('link'), reason: field('reason'), detail: field('detail'), email: field('email'), ip: clientIp(req),
       }, { config });
       return send(res, 202, 'Report received',
         `<p id="report-received">Thank you. Your report is number <strong>${esc(receipt.id)}</strong>. `

@@ -52,7 +52,7 @@ test('a signed-out notice files a report with no account behind it (PostgreSQL)'
     const row = (await pool.query('SELECT r.*, c.target_type, c.target_id FROM moderation_reports r JOIN moderation_cases c ON c.id = r.case_id WHERE r.id = $1', [first.id])).rows[0];
     assert.equal(row.reporter_user_id, null);
     assert.equal(row.target_type, 'app'); assert.equal(Number(row.target_id), Number(open.id));
-    assert.deepEqual(row.evidence.notice, { signedOut:true, email:'a@example.test', link:`${origin}#app/open-app` });
+    assert.deepEqual(row.evidence.notice, { signedOut:true, email:'a@example.test', link:`${origin}#app/open-app`, sender:'email:a@example.test', mailed:true });
     assert.equal(row.detail, 'This is illegal here');
     assert.equal(mails.length, 1);
     assert.equal(mails[0].reporter, 'a signed-out visitor (a@example.test)');
@@ -75,32 +75,60 @@ test('a signed-out notice files a report with no account behind it (PostgreSQL)'
     c = (await pool.query("SELECT * FROM moderation_cases WHERE target_type = 'app'")).rows[0];
     assert.equal(c.status, 'new'); assert.equal(c.cycle, round + 1);
 
-    // Limits are one target's and one address's, never everybody's: a flood
-    // at one target leaves every other target open, and a serious ground
-    // always passes. Past the hourly ceiling a notice is still filed; only
-    // the compliance mail stops (child safety is always mailed).
-    const filler = (caseId, cycle, n, notice) => pool.query(`INSERT INTO moderation_reports (case_id,cycle,reporter_user_id,reason,detail,evidence)
-      SELECT $1, $2, NULL, 'spam', 'filler', $3::jsonb FROM generate_series(1, $4)`, [caseId, cycle, JSON.stringify({ notice }), n]);
-    await filler(c.id, c.cycle, 10, { signedOut:true });
-    await assert.rejects(notice(`${origin}#app/open-app`), { status:429 }, 'one target, ten an hour');
-    assert.ok(await notice(`${origin}#app/open-app`, { reason:'child_safety' }), 'a serious ground passes the target limit');
-    assert.ok(await notice(`${origin}#app/open-app`, { reason:'threats' }));
-    const reqCase = (await pool.query("SELECT * FROM moderation_cases WHERE target_type = 'request'")).rows[0];
-    await filler(reqCase.id, reqCase.cycle, 100, { signedOut:true });
-    const mailed = mails.length;
-    const past = await notice(`${origin}#profile/author`);
-    assert.ok(past.id, 'past the hourly ceiling another target is still filed');
-    assert.equal(mails.length, mailed, '…without the compliance mail');
-    await notice(`${origin}#profile/author`, { reason:'child_safety' });
-    assert.equal(mails.length, mailed + 1, 'child safety is always mailed');
+    // The service's limits, one by one (NOTICE_LIMITS, services/moderation.js).
+    const L = moderation.NOTICE_LIMITS;
+    assert.deepEqual([L.NOTICES_PER_SENDER_TARGET_HOUR, L.NOTICES_FILED_PER_HOUR, L.SERIOUS_NOTICES_FILED_PER_HOUR, L.NOTICES_MAILED_PER_HOUR, L.SERIOUS_NOTICES_MAILED_PER_HOUR], [3, 1000, 2000, 100, 30]);
+    assert.deepEqual(L.SERIOUS, ['child_safety', 'threats']);
+    const clear = () => pool.query('DELETE FROM moderation_reports');
+    const filler = (caseId, n, notice, reason='spam') => pool.query(`INSERT INTO moderation_reports (case_id,cycle,reporter_user_id,reason,detail,evidence)
+      SELECT $1, 1, NULL, $2, 'filler', $3::jsonb FROM generate_series(1, $4)`, [caseId, reason, JSON.stringify({ notice }), n]);
+    const caseOf = async (type) => (await pool.query('SELECT * FROM moderation_cases WHERE target_type = $1', [type])).rows[0];
+    const appCase = await caseOf('app'), userCase = await caseOf('user');
 
-    // One email address: ten a day, whatever the target.
-    const personCase = (await pool.query("SELECT * FROM moderation_cases WHERE target_type = 'user'")).rows[0];
-    await filler(personCase.id, personCase.cycle, 10, { signedOut:true, email:'Flood@Example.test' });
-    await pool.query("UPDATE moderation_reports SET created_at = NOW() - INTERVAL '2 hours' WHERE evidence->'notice'->>'email' = 'Flood@Example.test'");
-    await assert.rejects(notice(`${origin}#app/open-app/dev/changes/41`, { email:'flood@example.test' }), { status:429 }, 'one address, ten a day');
-    assert.ok(await notice(`${origin}#app/open-app/dev/changes/41`, { email:'other@example.test' }));
-    assert.ok(await notice(`${origin}#app/open-app/dev/changes/41`, { email:'flood@example.test', reason:'child_safety' }));
+    // Rule 2: refusal is per sender and target only: three an hour from one
+    // email (or one network address), whatever the reason; another sender,
+    // or the same sender about another target, still files.
+    await clear();
+    for (let i = 0; i < 3; i++) await notice(`${origin}#app/open-app`, { email:'Same@Example.test', reason: i ? 'child_safety' : 'spam' });
+    await assert.rejects(notice(`${origin}#app/open-app`, { email:'same@example.test', reason:'child_safety' }), { status:429 }, 'a serious ground has the sender limit too');
+    assert.ok(await notice(`${origin}#app/open-app`, { email:'other@example.test' }), 'another sender is never refused for the target\'s count');
+    assert.ok(await notice(`${origin}#profile/author`, { email:'same@example.test' }), 'the same sender, another target');
+    for (let i = 0; i < 3; i++) await notice(`${origin}#app/open-app`, { ip:'203.0.113.7' });
+    await assert.rejects(notice(`${origin}#app/open-app`, { ip:'203.0.113.7' }), { status:429 }, 'no email: the network address is the sender');
+    assert.ok(await notice(`${origin}#app/open-app`, { ip:'203.0.113.8' }));
+    const senders = (await pool.query("SELECT DISTINCT evidence->'notice'->>'sender' AS s FROM moderation_reports")).rows.map(r => r.s);
+    assert.ok(senders.every(x => /^(email:[^A-Z]+|ip:[\w-]{22})$/.test(x)), 'an email lower-cased, an address only as a keyed hash');
+    assert.ok(!senders.some(x => x.includes('203.0.113')), 'never the address itself');
+
+    // Rule 3: a target mails once an hour; the rest are filed without mail.
+    await clear(); mails.length = 0;
+    await notice(`${origin}#app/open-app`, { email:'a1@example.test' });
+    await notice(`${origin}#app/open-app`, { email:'a2@example.test' });
+    await notice(`${origin}#app/open-app`, { email:'a3@example.test', reason:'child_safety' });
+    assert.equal(mails.length, 1, 'one mail for the target this hour');
+    assert.equal(Number((await pool.query('SELECT COUNT(*) AS n FROM moderation_reports')).rows[0].n), 3, 'all three filed');
+    await notice(`${origin}#profile/author`, { email:'a1@example.test' });
+    assert.equal(mails.length, 2, 'another target mails');
+
+    // Rule 5: thirty serious mails an hour, a hundred others; past that, filed unmailed.
+    await clear(); mails.length = 0;
+    await filler(userCase.id, 100, { signedOut:true, mailed:true });
+    assert.ok(await notice(`${origin}#app/open-app`));
+    assert.equal(mails.length, 0, 'past a hundred mails an hour, an ordinary notice is filed without one');
+    assert.ok(await notice(`${origin}#app/open-app/dev/issues/7`, { reason:'child_safety' }));
+    assert.equal(mails.length, 1, 'a serious ground has its own mail budget');
+    await filler(userCase.id, 30, { signedOut:true, mailed:true }, 'child_safety');
+    assert.ok(await notice(`${origin}#app/open-app/dev/changes/41`, { reason:'threats' }));
+    assert.equal(mails.length, 1, 'past thirty serious mails, filed without one');
+
+    // Rule 4: the filing backstop counts everything; serious grounds go on to two thousand.
+    await clear();
+    await filler(userCase.id, 1000, { signedOut:true });
+    await assert.rejects(notice(`${origin}#app/open-app`, { email:'late@example.test' }), { status:429 });
+    assert.ok(await notice(`${origin}#app/open-app`, { email:'late@example.test', reason:'child_safety' }));
+    await filler(userCase.id, 999, { signedOut:true }, 'threats');
+    await assert.rejects(notice(`${origin}#app/open-app`, { email:'later@example.test', reason:'child_safety' }), { status:429 });
+    void appCase;
   } finally {
     if (pool) await pool.end().catch(()=>{});
     await root.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`).catch(()=>{});

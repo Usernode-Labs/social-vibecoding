@@ -1067,12 +1067,13 @@ const conversationReportLimiter = makeLimiter({
 });
 
 // #6049 item 3: the signed-out report form (/report, routes/public-report.js),
-// per address. Shared, because every notice mails the compliance inbox; a
-// refused one (a bad link, a missing reason) is refunded so a person can
-// correct the form. The service adds a cap per target and per email.
+// per address, every reason included: the first of the notice limits, whose
+// whole list is in services/moderation.js. Shared, because a notice can mail
+// the compliance inbox; a refused one (a bad link, a missing reason) is
+// refunded so a person can correct the form.
 const publicReportLimiter = makeLimiter({
   windowMs: 60 * 60 * 1000,
-  max: 5,
+  max: 10,
   name: 'public-report',
   shared: true,
   logIp: false,

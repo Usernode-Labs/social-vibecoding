@@ -79,6 +79,8 @@ test('a sent notice is filed as a signed-out one and answered with its number', 
   assert.match(html, /id="report-received"/);
   assert.match(html, /<strong>314<\/strong>/);
   assert.match(html, /write to the address you gave/);
+  assert.equal(typeof calls[0].ip, 'string', 'the address goes to the service, for the per-sender limit');
+  delete calls[0].ip;
   assert.deepEqual(calls, [{ link: FILLED.link, reason: 'spam', detail: 'It sells fake things', email: 'a@example.test' }]);
 });
 
@@ -124,7 +126,7 @@ test('the form is mounted before sign-in, limited per address, and linked from H
   const mounted = server.indexOf("require('./src/routes/public-report').publicReportRoutes(config)");
   assert.ok(mounted > 0 && mounted < server.indexOf('app.use(authMiddleware(config));'));
   const limits = read('src/middleware/rate-limits.js');
-  assert.match(limits, /const publicReportLimiter = makeLimiter\(\{\n  windowMs: 60 \* 60 \* 1000,\n  max: 5,\n  name: 'public-report',\n  shared: true,\n  logIp: false,/);
+  assert.match(limits, /const publicReportLimiter = makeLimiter\(\{\n  windowMs: 60 \* 60 \* 1000,\n  max: 10,\n  name: 'public-report',\n  shared: true,\n  logIp: false,/);
   assert.match(read('frontend/src/features/home/home-footer.tsx'), /\['home:foot\.link\.report', '\/report'\]/);
   const { message } = require('./lib/platform-i18n');
   assert.equal(message('home:foot.link.report'), 'Report Content');
