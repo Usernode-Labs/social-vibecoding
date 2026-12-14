@@ -257,3 +257,128 @@ test('#6832: the pull request block says a seen, a moment and a steps picture in
   assert.equal(diagram.LABELS.moment, 'What happened');
   assert.equal(diagram.LABELS.steps, 'How it works');
 });
+
+// ── A seen side's sentence, shown whole ───────────────────────────────────
+// A card sentence (a project's dapp.json description, up to 280 characters)
+// was cut into two 60-character lines, and each was drawn as its own
+// paragraph: on RecipeBot's change the first wrapped after "for" and the
+// second began a new row, and the pull request read "…for your time,.
+// intended effort and ingredients.".
+
+const CUT = ['A community cookbook with an AI cook for your time,', 'intended effort and ingredients.'];
+const WHOLE = 'A community cookbook with an AI cook for your time, intended effort and ingredients.';
+const CARD = {
+  version: 1, kind: 'seen', where: 'The project’s card sentence', look: 'notice',
+  before: { title: 'RecipeBot', lines: ['A cookbook for your kitchen.', 'Ask the cook anything.'] },
+  after: { title: 'RecipeBot', lines: CUT },
+};
+
+// Each pair of stored lines, and whether it is one sentence cut in two; the
+// client reads the same table (tests/diagram-scenes.test.js).
+const { CONTINUES } = require('./fixtures/seen-sentences');
+
+test('a seen side takes one paragraph `text` of up to 280 characters, or lines, never both', () => {
+  const card = { ...CARD, after: { title: 'RecipeBot', text: ` ${WHOLE}\n` } };
+  assert.deepEqual(diagram.parseDiagram(card, { impact: 'none' }).after, { title: 'RecipeBot', text: WHOLE });
+  assert.equal(diagram.LIMITS.seenText, 280);
+  const long = 'x'.repeat(280);
+  assert.equal(diagram.parseDiagram({ ...CARD, after: { title: 'T', text: long } }, { impact: 'none' }).after.text, long);
+  assert.throws(() => diagram.parseDiagram({ ...CARD, after: { title: 'T', text: `${long}x` } }, { impact: 'none' }),
+    /diagram\.after\.text: at most 280 characters \(it has 281\)/);
+  assert.throws(() => diagram.parseDiagram({ ...CARD, after: { title: 'T', text: WHOLE, lines: ['x'] } }, { impact: 'none' }),
+    (err) => err.code === 'invalid_diagram' && /diagram\.after: send lines or text, not both/.test(err.message));
+  // A line is still at most 60 characters, and old records stay valid.
+  assert.throws(() => diagram.parseDiagram({ ...CARD, after: { title: 'T', lines: [WHOLE] } }, { impact: 'none' }), /at most 60/);
+  assert.deepEqual(diagram.storedDiagram(CARD), CARD);
+  assert.deepEqual(diagram.storedDiagram(SEEN), SEEN);
+});
+
+test('two stored lines that are one sentence read as one paragraph; separate statements stay two lines', () => {
+  for (const [lines, joined, why] of CONTINUES) {
+    const body = diagram.seenBody({ title: 'T', lines });
+    if (joined) assert.deepEqual(body, { text: `${lines[0]} ${lines[1]}`, lines: [] }, why);
+    else assert.deepEqual(body, { text: null, lines }, why);
+  }
+  assert.deepEqual(diagram.seenBody({ title: 'T', text: WHOLE }), { text: WHOLE, lines: [] });
+  assert.deepEqual(diagram.seenBody({ title: 'T' }), { text: null, lines: [] });
+  assert.deepEqual(diagram.seenBody({ title: 'T', lines: ['one line,'] }), { text: null, lines: ['one line,'] });
+});
+
+test('the pull request says a seen side as whole sentences, never ",." or a stop mid-sentence', () => {
+  const cut = diagram.toMarkdown(CARD);
+  assert.match(cut, /- After: RecipeBot\. A community cookbook with an AI cook for your time, intended effort and ingredients\.$/m);
+  assert.match(cut, /- Before: RecipeBot\. A cookbook for your kitchen\. Ask the cook anything\.$/m);
+  assert.doesNotMatch(cut, /,\./);
+  assert.doesNotMatch(cut, /\.\. /);
+  // Sent whole, it reads the same.
+  assert.equal(diagram.toMarkdown({ ...CARD, after: { title: 'RecipeBot', text: WHOLE } }), cut);
+  // A stop only where a part has none of its own.
+  assert.equal(diagram.sayInOrder(['Saved.', 'Reload to see it']), 'Saved. Reload to see it');
+  assert.equal(diagram.sayInOrder(['Saved', 'Reload to see it']), 'Saved. Reload to see it');
+  assert.equal(diagram.sayInOrder(['Status:', 'failed']), 'Status: failed');
+  assert.equal(diagram.sayInOrder(['Wait,', 'then go']), 'Wait, then go');
+  assert.equal(diagram.sayInOrder(['Done!', '', 'Next']), 'Done! Next');
+});
+
+test('the shots seed draws a card sentence cut in two, and reads as one sentence', async () => {
+  const migrate = require('../src/db/migrate');
+  const d = migrate.SEEN_SENTENCE_DIAGRAM;
+  assert.deepEqual(diagram.storedDiagram(d), d, 'a valid record every build draws (two lines, no text)');
+  assert.equal(d.after.lines.length, 2);
+  assert.equal(diagram.seenBody(d.after).text, `${d.after.lines[0]} ${d.after.lines[1]}`, 'its after side is one sentence');
+  assert.equal(diagram.seenBody(d.before).text, null);
+  assert.ok(migrate.STAGING_SEEDS.some((s) => s.name === 'seedStagingSeenSentenceCard'));
+
+  const run = async (env) => {
+    const queries = [];
+    const client = {
+      async query(sql, params) {
+        queries.push({ sql: String(sql), params });
+        if (/FROM users WHERE username = 'usernode-capture'/.test(sql)) return { rows: [{ id: 7 }] };
+        if (/FROM apps WHERE slug/.test(sql)) return { rows: [{ id: 3, community_id: 4 }] };
+        if (/INSERT INTO users/.test(sql)) return { rows: [{ id: 8 }] };
+        return { rows: [], rowCount: 1 };
+      },
+      release() {},
+    };
+    const before = process.env.USERNODE_ENV;
+    process.env.USERNODE_ENV = env;
+    try {
+      return { out: await migrate.seedStagingSeenSentenceCard({ connect: async () => client }, { selfAppSlug: 'usernode-2d5619' }), queries };
+    } finally {
+      if (before === undefined) delete process.env.USERNODE_ENV; else process.env.USERNODE_ENV = before;
+    }
+  };
+  const live = await run('production');
+  assert.equal(live.queries.length, 0, 'nothing outside staging');
+  const staging = await run('staging');
+  const insert = staging.queries.find((q) => /INSERT INTO chat_sessions/.test(q.sql));
+  assert.ok(insert, 'the change is written');
+  assert.match(insert.sql, /WHERE NOT EXISTS \(SELECT 1 FROM chat_sessions\s+WHERE app_id = \$1 AND branch_name = 'staging-fixture\/seen-sentence-card'\)/, 'idempotent');
+  assert.match(insert.sql, /'Staging demo: a longer card sentence for a sample cookbook'/, 'obviously fake');
+  assert.deepEqual(JSON.parse(insert.params[2]), d);
+  assert.equal(insert.params[1], 8, 'by a fake person, not the shots member');
+  assert.ok(staging.queries.some((q) => /^COMMIT$/.test(q.sql)));
+});
+
+test('every place that tells an author how to write a seen picture says to send a sentence whole', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
+  const worker = read('worker/visible-changes-mcp.js');
+  assert.match(worker, /const side = z\.object\(\{ title: short, lines: z\.array\(short\)\.max\(2\)\.optional\(\), text: z\.string\(\)\.min\(1\)\.max\(280\)\.optional\(\) \}\)\.strict\(\);/);
+  const block = worker.slice(worker.indexOf("server.registerTool('declare_diagram'"), worker.indexOf('inputSchema: diagramSchema'));
+  assert.match(block, /\{title, text\} where text is one paragraph of up to 280 characters/);
+  assert.match(block, /never cut into two lines/);
+  const charter = require('../src/services/mcp-charter');
+  const section = charter.CHARTER_SECTIONS
+    ? charter.CHARTER_SECTIONS.find((s) => s.id === 'no-visible-change-picture')
+    : null;
+  const charterText = section ? section.text : read('src/services/mcp-charter.js');
+  assert.match(charterText, /one `text` of up to 280 characters[^.]*card sentence: send that whole as `text`, never cut into two `lines`/);
+  assert.match(read('src/services/mcp-tools.js'), /goes on its side as one \\?"text\\?" of up to 280 characters in place of lines/);
+  assert.match(read('src/services/homeroom-bot-live.js'), /as one text of up to',\n  '280 characters, never cut into two lines\)/);
+  assert.match(read('src/services/homeroom-bot-followup.js'), /as one text of up to 280 characters, never cut into two lines/);
+  assert.match(read('src/routes/internal.js'), /as one text, never cut into lines/);
+  assert.match(read('src/prompts/app-conventions.md'), /goes on its side as one `text` of up to 280 characters,\n  never cut into two `lines`/);
+});
