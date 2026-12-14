@@ -105,11 +105,12 @@ function makeHistory(start, { navigationApi = true, onTopTraversal, previousDocu
   };
 }
 
-function fakeElement() {
+function fakeElement(id) {
   const classes = new Set();
   const attrs = new Map();
   const listeners = new Map();
   return {
+    id,
     classList: {
       add: (...n) => n.forEach((c) => classes.add(c)),
       remove: (...n) => n.forEach((c) => classes.delete(c)),
@@ -139,28 +140,39 @@ const APPS = [
 function router(start, opts = {}) {
   const elements = new Map();
   const transitions = [];
+  const leaves = [];
   const parks = [];
   const slots = [];
   const presence = [];
   let App = null;
+  const resumePill = opts.resumePill
+    ? { getBoundingClientRect: () => ({ width: 48, height: 22 }) }
+    : null;
+  const tile = opts.tile
+    ? { getBoundingClientRect: () => ({ width: 64, height: 64 }) }
+    : null;
   const h = makeHistory(start, { ...opts, onTopTraversal: () => App._routeFromHash() });
   const noop = () => undefined;
   const context = vm.createContext({
     location: h.location, history: h.history, URL, URLSearchParams, console, setTimeout, clearTimeout,
+    CSS: { escape: (s) => s },
     document: {
       title: '',
       getElementById: (id) => {
-        if (!elements.has(id)) elements.set(id, fakeElement());
+        if (!elements.has(id)) elements.set(id, fakeElement(id));
         return elements.get(id);
       },
-      querySelector: () => null, querySelectorAll: () => [],
+      querySelector: (sel) => (sel.includes('app-card') ? tile : null),
+      querySelectorAll: (sel) => (sel.includes('data-resume-slug') ? [resumePill].filter(Boolean) : []),
       addEventListener() {}, dispatchEvent() {},
     },
+    matchMedia: (q) => ({ matches: opts.phone ? false : q === '(min-width: 768px)' }),
     addEventListener() {},
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     PlatformUI: new Proxy({
       transition(fn, o) {
         transitions.push(o?.type || 'none');
+        leaves.push(o);
         fn();
         o?.after?.();
       },
@@ -192,7 +204,7 @@ function router(start, opts = {}) {
   App.bindEvents();
   const back = context.document.getElementById('back-btn');
   return {
-    App, h, transitions, parks, slots, presence,
+    App, h, transitions, leaves, parks, slots, presence,
     // A plain click on the header's back slot, as the anchor's own handler sees it.
     clickClose() {
       back.setAttribute('href', slots.length ? slots[slots.length - 1][1] : '/');
@@ -231,7 +243,8 @@ test('the ✕ returns to the thread the app was opened from, and leaves the app 
   assert.equal(r.h.at, thread, 'by TRAVERSING to the thread\'s own entry…');
   assert.equal(r.h.joint[thread + 1].url, `${ORIGIN}/app/garden-ab12`,
     '…so the app\'s entry is forward of it rather than under a new one');
-  assert.deepEqual(r.transitions, ['none'], 'the ordinary way back from an app, not a zoom');
+  assert.deepEqual(r.transitions, ['zoom-out'],
+    'on desktop, leaving onto a platform screen collapses the app into its Resume pill');
   assert.equal(r.parks.at(-1)?.name, 'Garden', 'leaving still parks it (#2791)');
   assert.equal(r.presence.at(-1), false, 'and the side panel beside it goes with it (#2854)');
   // Back from the thread goes where it went before the app was opened.
@@ -250,6 +263,31 @@ test('from Home it zooms back into its tile — the one screen that has one', as
   assert.equal(r.h.route(), '/');
   assert.equal(r.App._revealedScreen, 'home-screen');
   assert.deepEqual(r.transitions, ['zoom-out'], 'navigateHome shrinks the app into its tile');
+});
+
+test('on desktop the ✕ collapses into the Resume pill before a Home tile; the phone still cuts', async () => {
+  // Desktop, closing onto the thread: the zoom-out's source is the pill.
+  const r = router('/#messages/4243', { resumePill: true, tile: true });
+  await boot(r);
+  await r.App.openAppTab('garden-ab12', 'app');
+  r.transitions.length = 0;
+  r.leaves.length = 0;
+  r.clickClose();
+  assert.deepEqual(r.transitions, ['zoom-out']);
+  const leaf = r.leaves.at(-1);
+  assert.equal(typeof leaf.fromEl, 'function', 'the zoom-out names its source');
+  assert.ok(leaf.fromEl(), 'to the visible Resume pill, not the Home tile');
+  assert.equal(leaf.fromEl().getBoundingClientRect().width, 48, 'the pill was the measured source');
+  assert.equal(leaf.el.id, 'app-view');
+  assert.ok(leaf.el.classList.contains('hidden'), 'after hid the app view once landed');
+
+  // On the phone the same close cuts.
+  const phone = router('/#messages/4243', { phone: true, resumePill: true });
+  await boot(phone);
+  await phone.App.openAppTab('garden-ab12', 'app');
+  phone.transitions.length = 0;
+  phone.clickClose();
+  assert.deepEqual(phone.transitions, ['none'], 'phone still cuts');
 });
 
 test('an app resumed from a card in its own Workshop closes back onto that card', async () => {

@@ -221,7 +221,7 @@ export function ParkedStrip() {
               event.preventDefault();
               // A leaving strip is inert; there is no app to resume.
               if (!app) return;
-              window.App?.openAppTab?.(app.slug, 'app');
+              window.App?.openAppTab?.(app.slug, 'app', { fromResume: true });
             }}
           >
             <span
@@ -231,7 +231,7 @@ export function ParkedStrip() {
               <AppIconContent app={record} />
             </span>
             <span className="platform-parked-name">{shown.name}</span>
-            <span className="platform-parked-pill">Resume</span>
+            <span className="platform-parked-pill" data-resume-slug={app?.slug}>Resume</span>
           </a>
           <button
             id="platform-parked-forget"

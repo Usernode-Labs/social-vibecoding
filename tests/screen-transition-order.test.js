@@ -120,8 +120,8 @@ test('_showOnlyScreen hides every other root, reveals one, resets the chevron', 
 for (const { fn, reveal } of NAVIGATIONS) {
   test(`${fn} mutates nothing visible before its transition`, () => {
     const body = methodBody(fn);
-    const at = body.indexOf('PlatformUI.transition(');
-    assert.ok(at > 0, `${fn} runs a screen transition`);
+    const at = body.indexOf('App._leaveAppTransition(');
+    assert.ok(at > 0, `${fn} runs a screen transition through the shared helper`);
     const before = body.slice(0, at);
     // '_setScreenVisible(' is the #1078 visibility seam — the same mutation
     // as the classList write it replaced, so it is forbidden here for the
@@ -133,8 +133,8 @@ for (const { fn, reveal } of NAVIGATIONS) {
         + 'into the snapshot of the page being left (#979)');
     }
     const callback = body.slice(at);
-    assert.ok(callback.includes(`App._showOnlyScreen('${reveal}')`),
-      `${fn}: the swap to #${reveal} happens inside the callback`);
+    assert.ok(callback.includes(`App._leaveAppTransition('${reveal}', screen,`),
+      `${fn}: the swap to #${reveal} happens inside the transition callback`);
     assert.ok(callback.includes('App._enterScreenChrome()'),
       `${fn}: the back button / drawer rows are set inside the callback`);
     assert.match(callback, /App\.setHeaderTitle\(/,
@@ -230,7 +230,7 @@ test('every screen entry is guarded against a duplicate dispatch', () => {
     const body = methodBody(fn);
     assert.match(body, guard, `${fn} bails out when its screen is already mounted`);
     const at = body.search(guard);
-    assert.ok(at < body.indexOf('PlatformUI.transition('),
+    assert.ok(at < body.indexOf('App._leaveAppTransition('),
       `${fn}: the guard runs before the transition, so a replay never starts one`);
   }
 });

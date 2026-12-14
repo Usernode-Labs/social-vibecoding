@@ -232,8 +232,12 @@ test('the shell still asks for real animations, so the guard is load-bearing', (
   // which downgrades to 'none' when the drawer is on screen (#977) and
   // otherwise passes the preference through.
   assert.match(
-    appJs, /_entryTransition\([^)]*'push'/,
+    appJs, /fromIframe \? 'none' : 'push'/,
     'app.js should still request push transitions for real screen navigation',
+  );
+  assert.match(
+    appJs, /App\._entryTransition\(preferred, screen\)/,
+    'the shared leave-app helper routes that preference through the gate',
   );
 });
 

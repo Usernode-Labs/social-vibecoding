@@ -1310,6 +1310,21 @@ test('#2902: the keep-alive list is least-recently-used, three apps deep', async
   assert.equal(again.loads, 1, 'that loads');
 });
 
+test('#2902: closing keeps #app-view painted for the zoom and hides it after landing', async () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'public/js/app.js'), 'utf8');
+  const helper = src.slice(src.indexOf('  _leaveAppTransition('));
+  const body = helper.slice(0, helper.indexOf('\n  },'));
+  assert.match(body, /App\._showOnlyScreen\(screenId, \['app-view'\]\);/,
+    'the shrinking card keeps showing the app while the zoom runs');
+  assert.match(body, /after: \(\) => \{ if \(av\) av\.classList\.add\('hidden'\); \},/,
+    'and the app view is hidden in after, not inside the reveal callback');
+  assert.match(body, /el: av,/);
+  assert.match(body, /fromEl: \(\) => App\._appResumeAnchor\(leavingSlug\) \|\| App\._tileFor\(leavingSlug\),/);
+  assert.match(body, /AppView\.close\(\);/,
+    'closing still runs inside the transition callback');
+  assert.match(src, /_appResumeAnchor\(slug\) \{[\s\S]*?getBoundingClientRect\?\.\(\)[\s\S]*?rect\.width > 0 && rect\.height > 0/);
+});
+
 test('#2902: backing out to Home keeps the app loaded; reopening it resumes', async () => {
   const h = await makeHarness();
   const a = openApp(h, 'app-a');

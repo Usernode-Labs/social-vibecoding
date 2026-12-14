@@ -45,23 +45,23 @@ test('the resolved type is stamped on the screen element', () => {
 
 // ── Every screen entry routes through it ───────────────────────────────
 
-test('all twelve screen transitions go through App._entryTransition', () => {
-  // It was nine, then eight, nine again, Global Chat made ten, and an agent
-  // session's own screen (#2779, #agent/<id> on a phone) makes eleven. Notifications and Messages
-  // gave one back each when they stopped being screens — a sheet presents over
-  // whatever is there, so there is no screen swap to animate and nothing for
-  // the gate to type — and the Workshop screen (#workshop) takes one, because
-  // it is a root that replaces the screen you were on. #2543 gives Global
-  // Chat that same first-class screen contract, and "Your proposals"
-  // (#5310, #profile/proposals) makes twelve.
+test('every screen transition goes through App._entryTransition', () => {
+  // The ten platform destinations a running app can leave for share one
+  // helper (_leaveAppTransition), which itself routes both its desktop
+  // zoom-out and its ordinary entry through the gate; navigateToApp and
+  // navigateHome are the other two call sites.
   const calls = appJs.match(/PlatformUI\.transition\(/g) || [];
-  assert.equal(calls.length, 12,
-    `expected 12 PlatformUI.transition call sites in app.js, found ${calls.length} — `
+  assert.equal(calls.length, 4,
+    `expected 4 PlatformUI.transition call sites in app.js, found ${calls.length} — `
     + 'a new one must route its type through App._entryTransition too');
-  const routed = appJs.match(/type: App\._entryTransition\(/g) || [];
-  assert.equal(routed.length, 12,
-    'every call site must take its type from the gate, or that screen keeps '
-    + 'animating over the closing drawer');
+  const routed = appJs.match(/App\._entryTransition\(/g) || [];
+  assert.ok(routed.length >= 5,
+    'the helper, navigateToApp and navigateHome all take their type from the gate');
+  const helper = appJs.slice(appJs.indexOf('  _leaveAppTransition('));
+  const body = helper.slice(0, helper.indexOf('\n  },'));
+  assert.match(body, /const type = App\._entryTransition\(preferred, screen\);/);
+  assert.match(body, /const fallback = App\._entryTransition\(preferred, screen\);/);
+  assert.match(body, /const type = App\._entryTransition\('zoom-out', screen\);/);
 });
 
 test('no screen entry still hard-codes its transition type', () => {
@@ -77,15 +77,31 @@ test('no screen entry still hard-codes its transition type', () => {
 test('each named screen entry passes its own screen element to the gate', () => {
   // Messages and Notifications are off this list: they are sheets, and a
   // sheet has no screen element for the gate to stamp `data-entered` on.
-  for (const nav of ['navigateToLeaderboard', 'navigateToProfile',
-    'navigateToBrowse', 'navigateToAdminConsole', 'navigateToSettings',
-    'navigateToGlobalChat', 'navigateToAgentSession']) {
+  const SCREENS = {
+    navigateToLeaderboard: 'leaderboard-screen',
+    navigateToProfile: 'profile-screen',
+    navigateToProfileProposals: 'profile-proposals-screen',
+    navigateToBrowse: 'browse-screen',
+    navigateToWorkshop: 'workshop-screen',
+    navigateToAdminConsole: 'admin-screen',
+    navigateToSettings: 'settings-screen',
+    navigateToMessages: 'messages-screen',
+    navigateToGlobalChat: 'global-chat-screen',
+    navigateToAgentSession: 'agent-session-screen',
+  };
+  for (const [nav, id] of Object.entries(SCREENS)) {
     const at = appJs.indexOf(`  ${nav}(`);
     assert.ok(at !== -1, `${nav} went missing`);
     const body = appJs.slice(at, appJs.indexOf("getElementById('back-btn')", at));
-    assert.match(body, /App\._entryTransition\(fromIframe \? 'none' : 'push', screen\)/,
-      `${nav} must hand the gate the screen it is revealing, so data-entered lands on it`);
+    assert.match(body, new RegExp(`App\\._leaveAppTransition\\('${id}', screen,`),
+      `${nav} must hand the helper the screen it is revealing, so data-entered lands on it`);
+    assert.match(body, /leavingApp, leavingSlug, fromIframe/,
+      `${nav} must tell the helper which app is being left`);
   }
+  // The helper stamps the destination screen through the gate in both paths.
+  const helper = appJs.slice(appJs.indexOf('  _leaveAppTransition('));
+  assert.match(helper.slice(0, helper.indexOf('\n  },')),
+    /_entryTransition\((?:preferred|'zoom-out'), screen\)/);
 });
 
 test('the zoom sites keep their split mutation intact under the gate', () => {

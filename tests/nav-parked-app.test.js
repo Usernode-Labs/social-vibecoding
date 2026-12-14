@@ -73,8 +73,8 @@ test('the whole strip resumes, and the pill is a label inside it', () => {
   assert.match(anchor, /href="\/app\/notes-ab12"/,
     'a REAL path, so a modified click opens the app in a tab');
   assert.match(anchor, />Notes</, 'the app is named in full');
-  assert.match(anchor, /platform-parked-pill">Resume</,
-    'and Resume is inside the target, not beside it');
+  assert.match(anchor, /platform-parked-pill" data-resume-slug="notes-ab12">Resume</,
+    'and Resume is inside the target, not beside it, marked as the resume anchor');
   assert.doesNotMatch(anchor, /<button/,
     'a button inside an anchor is invalid markup and browsers split it');
   assert.match(anchor, /app-icon-tile platform-parked-tile/, 'with the app’s own artwork');
@@ -82,8 +82,11 @@ test('the whole strip resumes, and the pill is a label inside it', () => {
   // app's own Workshop the router still has the app open, and navigateToApp
   // would re-open it from scratch; openAppTab switches tabs for the open app
   // and navigates for any other — what the retired App segment did.
-  assert.match(STRIP, /window\.App\?\.openAppTab\?\.\(app\.slug, 'app'\);/);
+  assert.match(STRIP, /window\.App\?\.openAppTab\?\.\(app\.slug, 'app', \{ fromResume: true \}\);/);
   assert.doesNotMatch(STRIP, /navigateToApp/);
+  // The phone pill wears the platform's action accent.
+  assert.match(CSS, /\.platform-parked-pill \{[^}]*height: 28px;[^}]*padding: 0 12px;[^}]*border: 1px solid var\(--accent\);[^}]*background: var\(--accent\);[^}]*color: var\(--accent-ink\);[^}]*font-size: 13px;/,
+    'the phone strip uses the same accent pill, keeping its own height and type');
 });
 
 test('the dismiss means forget, and says whose', () => {

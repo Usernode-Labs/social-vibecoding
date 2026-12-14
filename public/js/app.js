@@ -5445,6 +5445,45 @@ const App = {
     App.ImproveStatus.setAppOpen(false);
   },
 
+  // ── Leaving a running app onto a platform screen ─────────────────────
+  // Every platform destination a running app can leave for shares this: on
+  // the desktop it collapses #app-view into the app's Resume pill (or its
+  // Home tile when no pill is on screen), keeping the frame painted until
+  // the zoom lands; on the phone, or with no app running, it keeps the
+  // existing entry transition. `enter` is the rest of the callback's visible
+  // mutations.
+  _leaveAppTransition(screenId, screen, enter, opts) {
+    const leavingApp = !!(opts && opts.leavingApp);
+    const leavingSlug = opts && opts.leavingSlug;
+    const fromIframe = !!(opts && opts.fromIframe);
+    const preferred = (opts && opts.preferred) || (fromIframe ? 'none' : 'push');
+    const desktopLeave = leavingApp && !App._isPhoneLayout();
+    if (!desktopLeave) {
+      const type = App._entryTransition(preferred, screen);
+      PlatformUI.transition(() => {
+        if (leavingApp) AppView.close();
+        App._showOnlyScreen(screenId);
+        enter();
+      }, { type });
+      return;
+    }
+    const av = document.getElementById('app-view');
+    const fallback = App._entryTransition(preferred, screen);
+    const type = App._entryTransition('zoom-out', screen);
+    PlatformUI.transition(() => {
+      AppView.close();
+      // Keep #app-view painted for the zoom; `after` hides it once landed.
+      App._showOnlyScreen(screenId, ['app-view']);
+      enter();
+    }, {
+      type,
+      el: av,
+      fromEl: () => App._appResumeAnchor(leavingSlug) || App._tileFor(leavingSlug),
+      fallback,
+      after: () => { if (av) av.classList.add('hidden'); },
+    });
+  },
+
   // Show the Leaderboard screen. Sibling to navigateToApp/navigateHome —
   // hides home + app, reveals the dedicated #leaderboard-screen, lets
   // the Leaderboard module render the tab strip and hand the standings /
@@ -5491,6 +5530,7 @@ const App = {
     // transition callback below; only the flag flips synchronously, since
     // navigateToApp's async tail reads it as "what is on screen now".
     const leavingApp = !!App.currentApp;
+    const leavingSlug = App.currentApp;
     App.currentApp = null;
     if (App._inProfile) App._exitProfile();
     if (App._inAdmin) App._exitAdminConsole();
@@ -5501,9 +5541,7 @@ const App = {
     // Screen reveal + chrome, all inside the transition callback so the
     // outgoing page is snapshotted as it actually looked (#979).
     const screen = document.getElementById('leaderboard-screen');
-    PlatformUI.transition(() => {
-      if (leavingApp) AppView.close();
-      App._showOnlyScreen('leaderboard-screen');
+    App._leaveAppTransition('leaderboard-screen', screen, () => {
       App._enterScreenChrome();
       App.setHeaderTitle(App._leaderboardTitle(sub, profileUser));
       // NO DEAD ENDS: every screen the viewer can reach shows a way back.
@@ -5515,7 +5553,7 @@ const App = {
       // Profile screen's rows, so there genuinely is a level above and the
       // chevron is honest about it — which was the objection when the arrow
       // resolved to home and the house replaced it.
-    }, { type: App._entryTransition(fromIframe ? 'none' : 'push', screen) });
+    }, { leavingApp, leavingSlug, fromIframe });
     App._inLeaderboard = true;
     App._routeLeaderboard(sub, profileUser, challengeTarget);
     if (window.Leaderboard?.open) Leaderboard.open();
@@ -5644,6 +5682,7 @@ const App = {
     }
     const fromIframe = !!(App.currentApp && App.currentTab === 'app');
     const leavingApp = !!App.currentApp;
+    const leavingSlug = App.currentApp;
     App.currentApp = null;
     if (App._inLeaderboard) App._exitLeaderboard();
     if (App._inAdmin) App._exitAdminConsole();
@@ -5659,9 +5698,7 @@ const App = {
     // revealed, so the incoming frame already has content instead of the
     // skeleton.
     if (window.Profile?.open) Profile.open(username);
-    PlatformUI.transition(() => {
-      if (leavingApp) AppView.close();
-      App._showOnlyScreen('profile-screen');
+    App._leaveAppTransition('profile-screen', screen, () => {
       App._enterScreenChrome();
       App.setHeaderTitle(username ? `@${username}` : 'Profile');
       // NOTHING IN THE LEFT SLOT. Me is a tab root: the bar is on screen
@@ -5679,7 +5716,7 @@ const App = {
       // _showOnlyScreen has already published this from the table; the call
       // is not repeated, because a second writer of one fact is how the two
       // disagree.
-    }, { type: App._entryTransition(fromIframe ? 'none' : 'push', screen) });
+    }, { leavingApp, leavingSlug, fromIframe });
   },
 
   // A hash change between the signed-in profile editor and a public
@@ -5726,6 +5763,7 @@ const App = {
     }
     const fromIframe = !!(App.currentApp && App.currentTab === 'app');
     const leavingApp = !!App.currentApp;
+    const leavingSlug = App.currentApp;
     App.currentApp = null;
     if (App._inLeaderboard) App._exitLeaderboard();
     if (App._inProfile) App._exitProfile();
@@ -5739,12 +5777,13 @@ const App = {
     const switching = App._inProfileProposals;
     App._inProfileProposals = true;
     window.UsernodeReact?.profileProposals?.open?.(view);
-    PlatformUI.transition(() => {
-      if (leavingApp) AppView.close();
-      App._showOnlyScreen('profile-proposals-screen');
+    App._leaveAppTransition('profile-proposals-screen', screen, () => {
       App._enterScreenChrome();
       App.setHeaderTitle(App.PROFILE_WORK_TITLES[view]);
-    }, { type: App._entryTransition(switching || fromIframe ? 'none' : 'push', screen) });
+    }, {
+      leavingApp, leavingSlug, fromIframe,
+      preferred: switching || fromIframe ? 'none' : 'push',
+    });
   },
 
   // State-only (#979) — see _exitLeaderboard.
@@ -5775,6 +5814,7 @@ const App = {
     }
     const fromIframe = !!(App.currentApp && App.currentTab === 'app');
     const leavingApp = !!App.currentApp;
+    const leavingSlug = App.currentApp;
     App.currentApp = null;
     if (App._inLeaderboard) App._exitLeaderboard();
     if (App._inProfile) App._exitProfile();
@@ -5788,15 +5828,13 @@ const App = {
     // level-dependent title/back-icon so the header only changes inside
     // the transition callback below (#979).
     if (window.Browse?.open) Browse.open(slug || null, { chrome: false });
-    PlatformUI.transition(() => {
-      if (leavingApp) AppView.close();
-      App._showOnlyScreen('browse-screen');
+    App._leaveAppTransition('browse-screen', screen, () => {
       App._enterScreenChrome();
       App.setHeaderTitle('All apps');
       // Browse owns the header title / back icon for whichever level the
       // slug selected, so its sync runs after setHeaderTitle above.
       if (window.Browse?.syncChrome) Browse.syncChrome();
-    }, { type: App._entryTransition(fromIframe ? 'none' : 'push', screen) });
+    }, { leavingApp, leavingSlug, fromIframe });
   },
 
   // State-only (#979) — see _exitLeaderboard. The back chevron the detail
@@ -5840,6 +5878,7 @@ const App = {
     App._forgetWorkshopView();
     const fromIframe = !!(App.currentApp && App.currentTab === 'app');
     const leavingApp = !!App.currentApp;
+    const leavingSlug = App.currentApp;
     App.currentApp = null;
     if (App._inLeaderboard) App._exitLeaderboard();
     if (App._inProfile) App._exitProfile();
@@ -5854,15 +5893,13 @@ const App = {
     // until these fetches land, so the screen is revealed empty and fills,
     // exactly as Home and Browse do.
     window.UsernodeReact?.workshop?.open?.();
-    PlatformUI.transition(() => {
-      if (leavingApp) AppView.close();
-      App._showOnlyScreen('workshop-screen');
+    App._leaveAppTransition('workshop-screen', screen, () => {
       App._enterScreenChrome();
       App.setHeaderTitle('Communities');
       // Nothing in the left slot: the Workshop is a tab root, and its tab is
       // on screen beside it. _showOnlyScreen publishes that from App._BACK_SLOT
       // — see the table for why a root shows no glyph at all.
-    }, { type: App._entryTransition(fromIframe ? 'none' : 'push', screen) });
+    }, { leavingApp, leavingSlug, fromIframe });
   },
 
   // State-only (#979) — see _exitLeaderboard.
@@ -6093,6 +6130,7 @@ const App = {
     }
     const fromIframe = !!(App.currentApp && App.currentTab === 'app');
     const leavingApp = !!App.currentApp;
+    const leavingSlug = App.currentApp;
     App.currentApp = null;
     if (App._inLeaderboard) App._exitLeaderboard();
     if (App._inProfile) App._exitProfile();
@@ -6107,13 +6145,11 @@ const App = {
     if (window.AdminConsole?.open) {
       AdminConsole.open(section, { public: publicMode, chrome: false });
     }
-    PlatformUI.transition(() => {
-      if (leavingApp) AppView.close();
-      App._showOnlyScreen('admin-screen');
+    App._leaveAppTransition('admin-screen', screen, () => {
       App._enterScreenChrome();
       App.setHeaderTitle(publicMode ? 'Platform status' : 'Admin & moderation');
       if (window.AdminConsole?.syncChrome) AdminConsole.syncChrome();
-    }, { type: App._entryTransition(fromIframe ? 'none' : 'push', screen) });
+    }, { leavingApp, leavingSlug, fromIframe });
   },
 
   // State-only (#979) — see _exitLeaderboard. The back chevron the mobile
@@ -6143,6 +6179,7 @@ const App = {
     }
     const fromIframe = !!(App.currentApp && App.currentTab === 'app');
     const leavingApp = !!App.currentApp;
+    const leavingSlug = App.currentApp;
     App.currentApp = null;
     if (App._inLeaderboard) App._exitLeaderboard();
     if (App._inProfile) App._exitProfile();
@@ -6158,16 +6195,14 @@ const App = {
     // VISIBLE thing it does: writing the header title / back icon, which
     // now happens inside the transition callback (#979).
     if (window.Settings?.open) Settings.open(section, { chrome: false });
-    PlatformUI.transition(() => {
-      if (leavingApp) AppView.close();
-      App._showOnlyScreen('settings-screen');
+    App._leaveAppTransition('settings-screen', screen, () => {
       App._enterScreenChrome();
       App.setHeaderTitle('Settings');
       // Runs after app.js's own setHeaderTitle, so on a mobile deep link
       // the header ends up showing the section's name rather than
       // "Settings".
       if (window.Settings?.syncChrome) Settings.syncChrome();
-    }, { type: App._entryTransition(fromIframe ? 'none' : 'push', screen) });
+    }, { leavingApp, leavingSlug, fromIframe });
   },
 
   // State-only (#979) — see _exitLeaderboard. The back chevron the mobile
@@ -6204,6 +6239,7 @@ const App = {
     }
     const fromIframe = !!(App.currentApp && App.currentTab === 'app');
     const leavingApp = !!App.currentApp;
+    const leavingSlug = App.currentApp;
     App.currentApp = null;
     if (App._inLeaderboard) App._exitLeaderboard();
     if (App._inProfile) App._exitProfile();
@@ -6217,13 +6253,11 @@ const App = {
     // Route the still-hidden island first. It renders no remote data until its
     // effects resolve, and chrome remains suspended until the callback below.
     messages?.route?.(conversationId || null, appSlug || null, agent || null, more);
-    PlatformUI.transition(() => {
-      if (leavingApp) AppView.close();
-      App._showOnlyScreen('messages-screen');
+    App._leaveAppTransition('messages-screen', screen, () => {
       App._enterScreenChrome();
       App.setHeaderTitle('Messages');
       messages?.syncChrome?.();
-    }, { type: App._entryTransition(fromIframe ? 'none' : 'push', screen) });
+    }, { leavingApp, leavingSlug, fromIframe });
   },
 
   // #2387: what follows a conversation or an app channel in a Messages
@@ -6286,6 +6320,7 @@ const App = {
     }
     const fromIframe = !!(App.currentApp && App.currentTab === 'app');
     const leavingApp = !!App.currentApp;
+    const leavingSlug = App.currentApp;
     App.currentApp = null;
     if (App._inLeaderboard) App._exitLeaderboard();
     if (App._inProfile) App._exitProfile();
@@ -6298,13 +6333,11 @@ const App = {
     const screen = document.getElementById('global-chat-screen');
     App._inGlobalChat = true;
     globalChat?.route?.(threadId || null);
-    PlatformUI.transition(() => {
-      if (leavingApp) AppView.close();
-      App._showOnlyScreen('global-chat-screen');
+    App._leaveAppTransition('global-chat-screen', screen, () => {
       App._enterScreenChrome();
       if (typeof Home !== 'undefined') Home.publishImproveTarget();
       App.setHeaderTitle('Chat');
-    }, { type: App._entryTransition(fromIframe ? 'none' : 'push', screen) });
+    }, { leavingApp, leavingSlug, fromIframe });
   },
 
   // State-only teardown. _showOnlyScreen has already hidden the React root
@@ -6359,6 +6392,7 @@ const App = {
     }
     const fromIframe = !!(App.currentApp && App.currentTab === 'app');
     const leavingApp = !!App.currentApp;
+    const leavingSlug = App.currentApp;
     App.currentApp = null;
     if (App._inLeaderboard) App._exitLeaderboard();
     if (App._inProfile) App._exitProfile();
@@ -6371,13 +6405,11 @@ const App = {
     const screen = document.getElementById('agent-session-screen');
     App._inAgentSession = true;
     agentSession?.route?.(id, options);
-    PlatformUI.transition(() => {
-      if (leavingApp) AppView.close();
-      App._showOnlyScreen('agent-session-screen');
+    App._leaveAppTransition('agent-session-screen', screen, () => {
       App._enterScreenChrome();
       if (typeof Home !== 'undefined') Home.publishImproveTarget();
       App.setHeaderTitle('Agent session');
-    }, { type: App._entryTransition(fromIframe ? 'none' : 'push', screen) });
+    }, { leavingApp, leavingSlug, fromIframe });
   },
 
   _exitAgentSession() {
@@ -6623,6 +6655,26 @@ const App = {
     } catch { return null; }
   },
 
+  // The visible Resume pill for `slug`, on the desktop Active row or the
+  // phone strip, or null when neither is on screen. A hidden, folded,
+  // peeking or chromeless rail leaves every pill at 0×0, so the kit's
+  // existing transition fallback runs.
+  _appResumeAnchor(slug) {
+    if (!slug) return null;
+    try {
+      const sel = CSS.escape(slug);
+      const pills = document.querySelectorAll(
+        `.platform-recent-resume[data-resume-slug="${sel}"], `
+        + `.platform-parked-pill[data-resume-slug="${sel}"]`
+      );
+      for (const el of pills || []) {
+        const rect = el.getBoundingClientRect?.();
+        if (rect && rect.width > 0 && rect.height > 0) return el;
+      }
+    } catch { /* unreadable DOM or no CSS.escape: no anchor */ }
+    return null;
+  },
+
   // The screen the app view is expanding OUT of — home normally, the
   // browse screen when the tap came from there. The kit needs it twice:
   // as `outEl` (hidden for the synchronous pre-paint measurement so the
@@ -6695,7 +6747,10 @@ const App = {
   _appNavigationGeneration: 0,
   _appLoad: null,
 
-  async navigateToApp(slug, tab, ref, subTab) {
+  async navigateToApp(slug, tab, ref, subTab, opts) {
+    // A Resume pill (an Active row or the phone strip) is the source of the
+    // zoom-in; every other opening grows out of the app's Home tile.
+    const fromResume = !!(opts && opts.fromResume);
     // The side panel never runs an app — not even to warm its frame. An App
     // tab asked for in there is the running app's job, beside it.
     if (App.embeddedPanel && App._forwardAppTab(slug, tab, ref, subTab)) return false;
@@ -6799,6 +6854,10 @@ const App = {
     // already have mounted this visit's board — which the callback would then
     // tear down. The view is still hidden here, so nothing painted changes.
     const staleDev = initialRoute.tab === 'dev' && !App._isScreenVisible('app-view');
+    // Resolve the Resume pill BEFORE the transition callback: revealing
+    // #app-view hides the rail and the phone strip, so it would measure 0×0
+    // there.
+    const resumeAnchor = fromResume ? App._appResumeAnchor(slug) : null;
     const enter = () => PlatformUI.transition(() => {
       App._setScreenVisible('app-view', true);
       // The bar leaves WITH the app arriving, not after it. `after` below
@@ -6817,7 +6876,7 @@ const App = {
     }, {
       type: App._entryTransition('zoom-in', appViewEl, viaTab),
       el: document.getElementById('app-view'),
-      fromEl: () => App._tileFor(slug),
+      fromEl: () => (fromResume ? resumeAnchor : App._tileFor(slug)),
       // The outgoing screen: the kit hides it while measuring the
       // destination so the flex-sibling split doesn't skew the target
       // rect (see the comment block above).
@@ -6997,7 +7056,11 @@ const App = {
     }, {
       type: App._entryTransition('zoom-out', av, viaTab),
       el: av,
-      fromEl: () => (leavingSlug ? App._tileFor(leavingSlug) : null),
+      fromEl: () => (leavingSlug
+        ? (App._isPhoneLayout()
+          ? App._tileFor(leavingSlug)
+          : (App._appResumeAnchor(leavingSlug) || App._tileFor(leavingSlug)))
+        : null),
       fallback: fallbackType,
       after: () => {
         av.classList.add('hidden');
@@ -7533,7 +7596,7 @@ const App = {
       : (opts && opts.ref != null ? opts.ref : null);
     const subTab = (opts && opts.subTab) || null;
     if (App.currentApp !== slug) {
-      return App.navigateToApp(slug, tab, ref, subTab);
+      return App.navigateToApp(slug, tab, ref, subTab, opts);
     } else {
       // Same app: switchTab normalizes legacy names, re-renders, and
       // syncs the clean route — idempotent when nothing changed, a forced

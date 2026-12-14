@@ -1731,7 +1731,11 @@ test('navigateToBrowse / _exitBrowse follow the screen pattern', () => {
   assert.match(nav, /setHeaderTitle\('All apps'\)/);
   assert.match(nav, /App\._inBrowse = true/);
   assert.match(nav, /Browse\.open\(slug \|\| null, \{ chrome: false \}\)/);
-  assert.match(nav, /App\._showOnlyScreen\('browse-screen'\)/);
+  assert.match(nav, /App\._leaveAppTransition\('browse-screen', screen,/);
+  const appSrcAll = APP_SRC;
+  assert.match(appSrcAll.slice(appSrcAll.indexOf('_leaveAppTransition(')),
+    /App\._showOnlyScreen\(screenId(?:, \['app-view'\])?\);/,
+    'the shared leave-app helper hides every other root through _showOnlyScreen');
   // Already mounted -> an in-screen LEVEL change, not a screen entry:
   // re-running the swap would replay the entry animation on a drill-in.
   assert.match(nav, /App\._inBrowse && window\.Browse\?\.isOpen\?\.\(\)/);
@@ -1739,7 +1743,7 @@ test('navigateToBrowse / _exitBrowse follow the screen pattern', () => {
   // #979: the entry's visible mutations live inside the transition
   // callback, so the outgoing page is snapshotted as it looked. Browse's
   // own level chrome is deferred with it.
-  const preTransition = nav.slice(0, nav.indexOf('PlatformUI.transition('));
+  const preTransition = nav.slice(0, nav.indexOf('App._leaveAppTransition('));
   for (const forbidden of ['setHeaderTitle', 'setBackIcon', 'classList']) {
     assert.ok(!preTransition.includes(forbidden),
       `no ${forbidden} before the transition (it would land in the outgoing snapshot)`);
@@ -1781,9 +1785,12 @@ test('every sibling screen hides #browse-screen and exits the flag', () => {
     assert.ok(start > 0, `${fn} exists`);
     const body = APP_SRC.slice(start, start + 2600);
     assert.match(body, /App\._inBrowse\) App\._exitBrowse\(\)/, `${fn} exits browse`);
-    assert.match(body, /App\._showOnlyScreen\('[a-z-]+'\)/,
-      `${fn} hides every other root through _showOnlyScreen`);
+    assert.match(body, /App\._leaveAppTransition\('[a-z-]+', screen,/,
+      `${fn} hides every other root through the shared leave-app transition`);
   }
+  assert.match(APP_SRC.slice(APP_SRC.indexOf('_leaveAppTransition(')),
+    /App\._showOnlyScreen\(screenId(?:, \['app-view'\])?\);/,
+    'which reveals through _showOnlyScreen');
   // navigateHome must exit it too, or the grid stays mounted.
   const home = APP_SRC.slice(APP_SRC.indexOf('navigateHome(opts) {'));
   assert.match(home.slice(0, 1200), /App\._inBrowse\) App\._exitBrowse\(\)/);

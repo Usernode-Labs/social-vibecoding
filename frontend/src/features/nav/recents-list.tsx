@@ -114,7 +114,9 @@ const KIND_NAMES: Record<RecentKind, string> = {
   agent: 'Agent chat',
 };
 
-function onAppClick(event: MouseEvent<HTMLAnchorElement>, slug: string): void {
+export function onAppClick(
+  event: MouseEvent<HTMLAnchorElement>, slug: string, fromResume = false,
+): void {
   const nav = (window as unknown as {
     NavLink?: { isNativeClick?: (e: unknown) => boolean };
   }).NavLink;
@@ -122,8 +124,10 @@ function onAppClick(event: MouseEvent<HTMLAnchorElement>, slug: string): void {
   event.preventDefault();
   // The router's "this app, this tab" entry point, which is what the Resume
   // strip used (./parked-strip.tsx): it switches tabs for an app that is
-  // still open and navigates for any other.
-  window.App?.openAppTab?.(slug, 'app');
+  // still open and navigates for any other. An Active row's Resume pill grows
+  // the app back out of the pill, not out of a Home tile.
+  if (fromResume) window.App?.openAppTab?.(slug, 'app', { fromResume: true });
+  else window.App?.openAppTab?.(slug, 'app');
 }
 
 /**
@@ -167,23 +171,26 @@ function AppTile({ app }: { app: NonNullable<RecentItem['app']> }) {
   );
 }
 
-function RecentRow({ item, live }: { item: RecentItem; live: boolean }) {
+function RecentRow({ item, live, active = false }: {
+  item: RecentItem; live: boolean; active?: boolean;
+}) {
   const Glyph = GLYPHS[item.kind];
   const app = item.app && (item.app.iconUrl || item.app.iconEmoji) ? item.app : null;
   const unread = item.unread ? ', unread' : '';
   const loaded = live ? `, ${LIVE_APP_LABEL}` : '';
   const doing = item.activity ? `, ${ACTIVITY_LABEL[item.activity].toLowerCase()}` : '';
+  const resume = active ? ', Resume' : '';
   return (
     <a
       className="platform-recent"
       href={item.href}
       data-recent-kind={item.kind}
       data-recent-key={item.key}
-      aria-label={`${KIND_NAMES[item.kind]}: ${item.label}${loaded}${doing}${unread}`}
+      aria-label={`${KIND_NAMES[item.kind]}: ${item.label}${loaded}${doing}${unread}${resume}`}
       {...(live ? { 'data-live': 'true' } : null)}
       {...(item.current ? { 'aria-current': 'true' as const, 'data-current': 'true' } : null)}
       onClick={item.app
-        ? (event) => onAppClick(event, item.app!.slug)
+        ? (event) => onAppClick(event, item.app!.slug, active)
         : item.discussion ? (event) => onDiscussionClick(event, item.discussion!.slug) : undefined}
     >
       {/* #2779: an agent session working (a spinner) or finished unseen (a
@@ -197,6 +204,13 @@ function RecentRow({ item, live }: { item: RecentItem; live: boolean }) {
       {/* #2902: still loaded — resuming it shows it exactly as it was left. */}
       {live ? <LiveAppDot className="platform-recent-live" /> : null}
       {item.unread ? <span className="platform-recent-dot" aria-hidden="true" /> : null}
+      {active && item.app
+        ? (
+          <span className="platform-recent-resume" data-resume-slug={item.app.slug}>
+            Resume
+          </span>
+        )
+        : null}
     </a>
   );
 }
@@ -268,7 +282,7 @@ export function ActiveApps({ items }: { items: RecentItem[] }) {
   return (
     <div className="platform-active" role="group" aria-labelledby="platform-active-head">
       <h2 id="platform-active-head" className="platform-recents-head">Active</h2>
-      {items.map((item) => <RecentRow key={item.key} item={item} live />)}
+      {items.map((item) => <RecentRow key={item.key} item={item} live active />)}
     </div>
   );
 }

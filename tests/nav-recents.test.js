@@ -562,13 +562,29 @@ test('#3074: the Active rows are Recents\' rows, the current one lit, and nothin
   const rows = html.match(/<a class="platform-recent"[^>]*>/g);
   assert.equal(rows.length, 2);
   assert.match(rows[0], /data-recent-key="app:notes"/);
-  assert.match(rows[0], /aria-label="App: Notes, still open"/);
+  assert.match(rows[0], /aria-label="App: Notes, still open, Resume"/);
   assert.match(rows[0], /data-live="true"/);
   assert.match(rows[0], /aria-current="true"/);
   assert.match(rows[0], /data-current="true"/);
   assert.doesNotMatch(rows[1], /aria-current/);
+  assert.match(rows[1], /aria-label="App: Chess, still open, Resume"/);
   assert.match(html, /class="app-live-dot platform-recent-live"/, 'the green dot it carries everywhere');
   assert.match(html, /platform-recent-tile/, 'the app\'s own icon');
+  // Every Active row ends in a blue Resume pill, after the green dot, while
+  // the ordinary Recents rows carry none.
+  assert.match(html,
+    /<span class="app-live-dot platform-recent-live"[^>]*><\/span><span class="platform-recent-resume" data-resume-slug="notes">Resume<\/span>/);
+  assert.match(html, /data-resume-slug="chess">Resume<\/span>/);
+  const { RecentsByDay } = loadTsx('frontend/src/features/nav/recents-list.tsx');
+  const recentsHtml = renderToHtml(createElement(RecentsByDay, {
+    items: buildRecents({
+      apps: [recentApp('todo', '2026-09-20T10:00:00Z')],
+      conversations: [], discussions: [], agents: [],
+    }),
+    live: [], showOlder: false, onToggleOlder() {}, now: Date.parse('2026-09-20T11:00:00Z'),
+  }));
+  assert.doesNotMatch(recentsHtml, /platform-recent-resume|data-resume-slug/,
+    'Recents rows have no Resume pill');
 
   const list = read('frontend/src/features/nav/recents-list.tsx');
   // Hydration: rows only after mount, the section inside the root and first.
@@ -576,6 +592,23 @@ test('#3074: the Active rows are Recents\' rows, the current one lit, and nothin
   assert.match(list, /aria-labelledby="platform-recents-head"\s*\n\s*>\s*\n\s*<ActiveApps items=\{active\} \/>\s*\n\s*<h2 id="platform-recents-head"/);
   assert.match(list, /active: active\.map\(\(item\) => item\.app!\.slug\),/);
   assert.doesNotMatch(list, /data-close|aria-label="Close/, 'no close button');
+
+  // Pressing an Active row resumes from the pill; an ordinary Recents app row
+  // keeps the existing call with no resume origin.
+  const { onAppClick } = loadTsx('frontend/src/features/nav/recents-list.tsx');
+  const previousWindow = global.window;
+  const calls = [];
+  global.window = { App: { openAppTab: (...args) => calls.push(args) } };
+  try {
+    onAppClick({ preventDefault() {} }, 'notes', true);
+    onAppClick({ preventDefault() {} }, 'todo');
+    assert.deepEqual(calls, [
+      ['notes', 'app', { fromResume: true }],
+      ['todo', 'app'],
+    ]);
+  } finally {
+    global.window = previousWindow;
+  }
   const live = read('frontend/src/features/app-frame/live-apps.tsx');
   assert.match(live, /export function useCurrentAppSlug\(\): string \| null \{\s*return useStoreState\(appFrameStore\)\.slug \|\| null;/);
 });
@@ -630,6 +663,11 @@ test('#3074: Active is drawn in the desktop block only, the app you are in lit l
   assert.match(css.slice(at), /^\.platform-active \{[^}]*display: flex;[^}]*flex: none;/);
   assert.match(css, /\.platform-recent\[aria-current="true"\] \{\s*background: var\(--lit-tint\);\s*color: var\(--lit-ink\);\s*\}/);
   assert.match(css, /\.platform-recents-head:last-child \{\s*display: none;\s*\}/, 'no Recents heading over nothing');
+  // The Resume pill lives inside the desktop block and wears the action accent.
+  const pillAt = css.indexOf('.platform-recent-resume {');
+  assert.ok(pillAt > desktop, 'only in the desktop rail');
+  assert.match(css.slice(pillAt),
+    /^\.platform-recent-resume \{[^}]*flex: none;[^}]*height: 22px;[^}]*border-radius: 999px;[^}]*background: var\(--accent\);[^}]*color: var\(--accent-ink\);/);
 });
 
 // ── #3555: a channel opens its project's Discussion tab ───────────────

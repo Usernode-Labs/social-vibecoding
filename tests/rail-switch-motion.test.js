@@ -24,7 +24,9 @@ const vm = require('node:vm');
 
 const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 
-function harness({ wide = true, railHidden = false } = {}) {
+function harness({
+  wide = true, railHidden = false, resumePill = null, tile = null,
+} = {}) {
   const nodes = new Map();
   function element(id) {
     if (nodes.has(id)) return nodes.get(id);
@@ -46,20 +48,49 @@ function harness({ wide = true, railHidden = false } = {}) {
     nodes.set(id, el);
     return el;
   }
-  const AppView = { appData: null, launchRecordFor: () => null };
+  const transitions = [];
+  const AppView = {
+    appData: null,
+    launchRecordFor: () => null,
+    close() {},
+    open: () => Promise.resolve(true),
+    beginLaunch() {},
+    _teardownDevRoots() {},
+    _retireAppFrame() {},
+    renderAppTab() {},
+    renderDevView: () => Promise.resolve(),
+    scheduleSafeAreaBroadcast() {},
+  };
   const context = vm.createContext({
     location: new URL('https://homeroom.test/'), URL, URLSearchParams, console,
-    history: { pushState() {}, replaceState() {} },
-    document: { title: '', getElementById: element, querySelector: () => null, addEventListener() {} },
+    history: { pushState() {}, replaceState() {}, state: null, length: 1 },
+    CSS: { escape: (s) => s },
+    document: {
+      title: '',
+      body: { classList: { toggle() {} } },
+      getElementById: element,
+      querySelector: (sel) => (sel.includes('app-card') ? tile : null),
+      querySelectorAll: (sel) => (sel.includes('data-resume-slug') && resumePill ? [resumePill] : []),
+      addEventListener() {},
+    },
     addEventListener() {},
     localStorage: { getItem: () => null },
     matchMedia: (q) => ({ matches: q === '(min-width: 768px)' ? wide : false }),
-    PlatformUI: { transition(fn, opts) { fn(); opts?.after?.(); } },
+    PlatformUI: {
+      transition(fn, opts) {
+        transitions.push({ opts, during: null });
+        fn();
+        transitions[transitions.length - 1].during = {
+          appHidden: element('app-view').classList.contains('hidden'),
+        };
+        opts?.after?.();
+      },
+    },
     AppView,
   });
   context.window = context;
   vm.runInContext(read('public/js/app.js'), context);
-  return { App: context.App, AppView, element };
+  return { App: context.App, AppView, element, transitions };
 }
 
 // ── #2797: a rail press swaps in place ───────────────────────────────────
@@ -265,6 +296,75 @@ test('coming back to an app\'s Workshop from another screen retires the last vis
   assert.match(nav, /const reveal = \(\) => \{\s*if \(staleDev\) AppView\._teardownDevRoots\(\);\s*enter\(\);\s*\};/);
   const enter = nav.slice(nav.indexOf('const enter = () => PlatformUI.transition('), nav.indexOf('const reveal = () =>'));
   assert.doesNotMatch(enter, /_teardownDevRoots/, 'never from inside the deferred callback');
+});
+
+// ── Resume pill: the collapse and expand anchor ─────────────────────────
+
+test('_appResumeAnchor picks the first visible Resume pill and ignores a hidden one', () => {
+  const visible = { getBoundingClientRect: () => ({ width: 48, height: 22 }) };
+  const { App } = harness({ resumePill: visible });
+  assert.equal(App._appResumeAnchor('notes'), visible);
+  assert.equal(App._appResumeAnchor(''), null);
+  const hidden = harness({ resumePill: { getBoundingClientRect: () => ({ width: 0, height: 0 }) } });
+  assert.equal(hidden.App._appResumeAnchor('notes'), null, 'a folded or hidden pill is not an anchor');
+});
+
+test('resuming opens with zoom-in from the resume pill; a Home tile opening still grows from its tile', async () => {
+  const pill = { getBoundingClientRect: () => ({ width: 48, height: 22 }) };
+  const homeTile = { id: 'tile' };
+  const { App, transitions } = harness({ resumePill: pill, tile: homeTile });
+  await App.navigateToApp('notes', 'app', null, null, { fromResume: true });
+  assert.equal(transitions[0].opts.type, 'zoom-in');
+  assert.equal(transitions[0].opts.fromEl(), pill, 'the Resume pill is the zoom source');
+  transitions.length = 0;
+  await App.navigateToApp('notes', 'app');
+  assert.equal(transitions[0].opts.type, 'zoom-in');
+  assert.equal(transitions[0].opts.fromEl(), homeTile, 'ordinary openings still grow out of the Home tile');
+});
+
+test('leaving a running app on desktop zooms out into the resume pill, keeping #app-view painted', () => {
+  const pill = { getBoundingClientRect: () => ({ width: 48, height: 22 }) };
+  const homeTile = { id: 'tile' };
+  const { App, element, transitions } = harness({ resumePill: pill, tile: homeTile });
+  element('app-view').classList.remove('hidden');
+  App.currentApp = 'notes';
+  App.currentTab = 'app';
+  const screen = element('messages-screen');
+  App._leaveAppTransition('messages-screen', screen, () => {}, {
+    leavingApp: true, leavingSlug: 'notes', fromIframe: true,
+  });
+  const { opts } = transitions[0];
+  assert.equal(opts.type, 'zoom-out');
+  assert.equal(opts.el.id, 'app-view');
+  assert.equal(opts.fromEl(), pill, 'prefers the Resume pill over a Home tile');
+  assert.equal(opts.fallback, 'none', 'the existing entry transition is the fallback');
+  assert.equal(transitions[0].during.appHidden, false, '#app-view stays painted for the zoom');
+  assert.equal(element('app-view').classList.contains('hidden'), true, 'after hides it once landed');
+});
+
+test('phone leave and reduced-motion fallback keep the existing transition', () => {
+  const pill = { getBoundingClientRect: () => ({ width: 48, height: 22 }) };
+  const phone = harness({ wide: false, resumePill: pill });
+  phone.App.currentApp = 'notes';
+  phone.App.currentTab = 'app';
+  const phoneScreen = phone.element('messages-screen');
+  phone.App._leaveAppTransition('messages-screen', phoneScreen, () => {}, {
+    leavingApp: true, leavingSlug: 'notes', fromIframe: true,
+  });
+  assert.equal(phone.transitions[0].opts.type, 'none', 'phone still cuts leaving the iframe');
+  assert.equal(phone.transitions[0].opts.fromEl, undefined, 'no desktop zoom-out on the phone');
+
+  // The zoom opts carry a fallback so reduced motion's instant swap works.
+  const desktop = harness({ resumePill: pill });
+  desktop.App.currentApp = 'notes';
+  desktop.App.currentTab = 'dev';
+  desktop.element('app-view').classList.remove('hidden');
+  const screen = desktop.element('settings-screen');
+  desktop.App._leaveAppTransition('settings-screen', screen, () => {}, {
+    leavingApp: true, leavingSlug: 'notes', fromIframe: false,
+  });
+  assert.equal(desktop.transitions[0].opts.type, 'zoom-out');
+  assert.equal(desktop.transitions[0].opts.fallback, 'push', 'the old entry transition');
 });
 
 test('the Workshop\'s loading state fills its column, and hands off to the Workshop\'s own skeleton unseen', () => {

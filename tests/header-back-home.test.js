@@ -130,11 +130,15 @@ test('Home is the only root, and it gets that from the shared screen reveal', ()
   for (const [label, anchor] of [
     ['navigateHome', "App._showOnlyScreen('home-screen', ['app-view']);"],
     ['the cold-boot branch', "App._showOnlyScreen('home-screen');"],
-    ['Browse entry', "App._showOnlyScreen('browse-screen');"],
+    ['Browse entry', "App._leaveAppTransition('browse-screen', screen,"],
   ]) {
     const at = APP_JS.indexOf(anchor);
     assert.ok(at > 0, `${label} must reveal its root through the shared helper`);
   }
+  // The leave-app helper itself reveals through _showOnlyScreen.
+  const leave = APP_JS.slice(APP_JS.indexOf('  _leaveAppTransition('));
+  assert.match(leave.slice(0, leave.indexOf('\n  },')),
+    /App\._showOnlyScreen\(screenId(?:, \['app-view'\])?\);/);
 
   // And neither writes the class by hand any more: #back-btn's className is
   // React's, so a classList write there is undone on the island's next
@@ -601,7 +605,7 @@ test('both writers of the bar agree that the Browse list is a tab root', () => {
 
   // And the order that makes the second one decisive is still the order.
   const nav = APP_JS.slice(APP_JS.indexOf('navigateToBrowse'));
-  const reveal = nav.indexOf("_showOnlyScreen('browse-screen')");
+  const reveal = nav.indexOf("_leaveAppTransition('browse-screen'");
   const sync = nav.indexOf('syncChrome()');
   assert.ok(reveal > -1 && sync > -1 && sync > reveal,
     'syncChrome still runs after the reveal, so it is the value that survives');
