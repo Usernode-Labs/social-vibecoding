@@ -2,7 +2,7 @@
 
 // Keep the report a projection of narrow facts. In particular, never spread
 // events, workflow inputs, review issues, raw metrics or request bodies here.
-const { KINDS, SHA, UUID } = require('./journey');
+const { KINDS, SHA, UUID, captureTiming } = require('./journey');
 const { KINDS: PREVIEW } = require('./preview-journey');
 const { VARIANT } = require('./eligibility');
 const iso = value => value && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
@@ -29,7 +29,7 @@ function project({ app, runs, stages, sessions, turns, moments, facts, checks })
     if (!at) return;
     const row = { kind, at, runId: run ? Number(run.id) : null, sessionId: session,
       fromRequestMs: ms(at, receivedAt), fromConfirmationMs: ms(at, confirmedAt), ...extra };
-    const key = [kind, row.runId, session, extra.revision, extra.round, extra.checkId, extra.turnId, extra.release, extra.visitId, extra.clientAt].join(':');
+    const key = [kind, row.runId, session, extra.revision, extra.round, extra.checkId, extra.turnId, extra.release, extra.visitId, extra.clientAt, extra.captureId, extra.captureIndex].join(':');
     if (!rows.has(key) || rows.get(key).at > at) rows.set(key, row);
   };
   add('request_received', receivedAt, null, null, { clientAt: iso(receipt.metadata.clientAt) });
@@ -71,7 +71,17 @@ function project({ app, runs, stages, sessions, turns, moments, facts, checks })
     const session = Number(fact.session_id);
     const run = attempts.get(session);
     if (!run || Number(m.runId) !== Number(run.id)) continue;
-    if (PREVIEW.has(m.kind) && sha(m.sha) && (Number.isSafeInteger(m.release) || (m.release === null && m.kind === 'preview_unavailable'))) {
+    if (m.kind === 'review_capture') {
+      const c = captureTiming(m.capture);
+      if (!c) continue;
+      // One point per actual execution. A final reuse references the source
+      // index without adding another duration. A resume may span downtime.
+      add(c.outcome === 'reused' ? 'review_capture_reused' : m.kind, c.end, run, session, {
+        revision: sha(m.sha), captureId: c.id, captureIndex: c.index, purpose: c.purpose,
+        outcome: c.outcome, recovery: c.recovery, startedAt: c.start,
+        elapsedMs: ms(c.end, c.start), workerMs: c.workerMs,
+      });
+    } else if (PREVIEW.has(m.kind) && sha(m.sha) && (Number.isSafeInteger(m.release) || (m.release === null && m.kind === 'preview_unavailable'))) {
       add(m.kind, fact.created_at, run, session, { revision: sha(m.sha), release: m.release,
         visitId: UUID.test(m.visitId) ? m.visitId : null, clientAt: iso(m.clientAt) });
     } else if (KINDS.has(m.kind)) {

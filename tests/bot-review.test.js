@@ -1124,3 +1124,20 @@ test('React tables context survives planning, implementation and a fresh review 
   assert.match(review.fixPrompt({ framework: 2 }), /Keep frontend files in public/);
   assert.match(live.specPrompt({ ...ARGS, tweaks: ['lean_plan'] }), /shutdown handler/);
 });
+
+test('a measured live first version reports the revision captured before and after a fix', async () => {
+  const h = buildHarness({ verdicts: ['fix', 'ship'] });
+  const records = [];
+  const out = await live.buildAndPropose({
+    pool: h.pool, deps: h.deps, ...ARGS, app: { ...ARGS.app, framework: 2, tables_starter: 'react-vite' },
+    review: { reviewer: REVIEWER, owner: { botRunId: 900 } },
+    measure: async (id, kind, sha, turn, timing) => {
+      if (kind === 'review_capture') records.push([id, sha, timing.purpose, timing.outcome]);
+    },
+  });
+  assert.equal(out.ok, true, out.error);
+  assert.deepEqual(records.map(r => r.slice(1)), [
+    ['sha1', 'initial', 'captured'], ['sha2', 'repeat', 'captured'], ['sha2', 'final', 'reused'],
+  ]);
+  assert.ok(records.every(r => r[0] === records[0][0] && r[0] > 0));
+});
