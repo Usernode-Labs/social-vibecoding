@@ -781,13 +781,13 @@ const STAGING_SEEDS = Object.freeze([
   // holds old threads the member fixture has already seen, so its Show more
   // folds early at them. Obviously fake, idempotent, staging only.
   stagingSeed('seedStagingQuietList', async (pool, config) => { await seedStagingQuietList(pool); }),
+  // #7797's shots: a plan card whose answer buttons are worded in the chat's
+  // language, stored whole because staging has no model to offer one; it
+  // runs after every seed it reads (the capture user, the bot, the demo
+  // app). Obviously fake, idempotent, staging only.
+  stagingSeed('seedStagingPlanCardInChatLanguage', async (pool, config) => { await seedStagingPlanCardInChatLanguage(pool); }),
   // #4803: feedback is private in clones and GitHub writes are unavailable.
   stagingSeed('seedStagingFeedback', async (pool, config) => { await require('../services/staging-feedback').seedStagingFeedback(pool, config); }),
-  // #7797's shots: a plan card whose answer buttons are worded in the chat's
-  // language, stored whole because staging has no model to offer one. Last,
-  // so its rows' ids line up with the before copy's, which runs this seed
-  // after main's own. Obviously fake, idempotent, staging only.
-  stagingSeed('seedStagingPlanCardInChatLanguage', async (pool, config) => { await seedStagingPlanCardInChatLanguage(pool); }),
 ]);
 
 // 11 Nov 2026 (docs/plans/bot-one-model.md): Needs you and the vote digest
