@@ -6015,9 +6015,14 @@ async function postOnRequest(pool, { user, target, text, prepared = false, reaso
     log.warn('homeroom-bot-dm', 'Could not post a DM answer on its request', {
       app: app.slug, issueNumber: target.issue_number, userId: user.id, code: posted?.code || null,
     });
-    const why = posted?.code === 'not_collaborator' || posted?.code === 'join_required'
-      ? `you need to be a member of ${app.name || app.slug} to take part in its requests`
-      : 'something went wrong on my side';
+    // #7755: not_collaborator is a member too, on a project where building
+    // is by invitation. Telling them to become a member sent them to a Join
+    // they had already pressed.
+    const why = posted?.code === 'not_collaborator'
+      ? `building on ${app.name || app.slug} is by invitation, and you are not one of its collaborators`
+      : posted?.code === 'join_required'
+        ? `you need to be a member of ${app.name || app.slug} to take part in its requests`
+        : 'something went wrong on my side';
     return { ok: false, why, app, line, question };
   }
   if (question) {

@@ -263,4 +263,46 @@ test('challenge credits retain the qualifying usage time through delayed and con
       const afternoon = (await pool.query('SELECT metadata, activity_at FROM user_activities WHERE id = $1', [afternoonApi])).rows[0];
       assert.equal(activityTimePrecision(afternoon), 'instant');
     });
+
+    await t.test('the midnight day-marker migration marks unmarked midnight rows from any source, metadata only', async () => {
+      const fs = require('node:fs');
+      const path = require('node:path');
+      const sql = fs.readFileSync(path.join(__dirname, '..', 'src/db/migrations/user-activities-midnight-day-marker.sql'), 'utf8');
+      // Clear anything an earlier subtest left unmarked, so the first run
+      // below is measured only on this subtest's own rows.
+      await pool.query(sql);
+
+      const user = await person();
+      const insert = (source, at, metadata = null) => pool.query(
+        `INSERT INTO user_activities
+           (user_id, season_event_id, activity_type, points, metadata, activity_at, source, challenge_id)
+         VALUES ($1, $2, 'challenge_completion', 1, $3::jsonb, $4, $5, $6) RETURNING id`,
+        [user.id, event.id, metadata === null ? null : JSON.stringify(metadata), at, source, TRY]
+      );
+      const midnightCopied = (await insert('topochain_load', '2026-10-01T00:00:00.000Z')).rows[0].id;
+      const midnightObject = (await insert('api', '2026-10-01T00:00:00.000Z', {})).rows[0].id;
+      const afternoon = (await insert('topochain_load', '2026-10-01T15:42:00.000Z')).rows[0].id;
+      const markedInstant = (await insert('topochain_load', '2026-10-01T00:00:00.000Z',
+        { timestamp_precision: 'instant' })).rows[0].id;
+      const arrayMetadata = (await insert('topochain_load', '2026-10-01T00:00:00.000Z', [1, 2])).rows[0].id;
+
+      assert.equal((await pool.query(sql)).rowCount, 2,
+        'only the two unmarked object rows at midnight are marked');
+
+      const rowOf = async (id) => (await pool.query(
+        'SELECT metadata, activity_at FROM user_activities WHERE id = $1', [id]
+      )).rows[0];
+      for (const id of [midnightCopied, midnightObject]) {
+        const row = await rowOf(id);
+        assert.deepEqual(row.metadata, { timestamp_precision: 'day' });
+        assert.equal(row.activity_at.toISOString(), '2026-10-01T00:00:00.000Z', 'the stored time never moves');
+        assert.equal(activityTimePrecision(row), 'day');
+      }
+      assert.equal((await rowOf(afternoon)).metadata, null, 'an afternoon row keeps its hour and its metadata');
+      assert.deepEqual((await rowOf(markedInstant)).metadata, { timestamp_precision: 'instant' },
+        'a row that already says when it happened is left as it is');
+      assert.deepEqual((await rowOf(arrayMetadata)).metadata, [1, 2], 'non-object metadata is never appended to');
+
+      assert.equal((await pool.query(sql)).rowCount, 0, 'a second run changes nothing');
+    });
   });

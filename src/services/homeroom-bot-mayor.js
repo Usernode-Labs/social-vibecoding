@@ -2408,13 +2408,38 @@ async function myProjects(pool, { user, settings = null, deps = {} }) {
   };
 }
 
+/**
+ * Why `user` may not file a request on `app` or post on its requests, by
+ * the routes' own gates: null when they may, 'collab' when building there
+ * is by invitation and they are not one of its collaborators (the HTTP and
+ * WebSocket writes answer collab_required / not_collaborator, and joining
+ * does not change that), 'member' when they have not joined it.
+ *
+ * #7755: a member of Homeroom Maps, whose building is by invitation, asked
+ * the bot to post a comment on one of its requests and was told they were
+ * "not a member of Homeroom Maps". They were a member: what they were not
+ * was a collaborator, and canFile answered both with the same false.
+ */
+async function fileRefusal(pool, app, user) {
+  try {
+    if (!(await require('./app-access').checkAppAccess(pool, app, user, 'collab'))) return 'collab';
+    if (user.isAdmin || app.community_id == null) return null;
+    return (await require('./communities').isMember(pool, app.id, user.id)) ? null : 'member';
+  } catch { return 'member'; }
+}
+
 /** Whether `user` may file a request on `app`: the route's own gates. */
 async function canFile(pool, app, user) {
-  try {
-    if (!(await require('./app-access').checkAppAccess(pool, app, user, 'collab'))) return false;
-    if (user.isAdmin || app.community_id == null) return true;
-    return await require('./communities').isMember(pool, app.id, user.id);
-  } catch { return false; }
+  return (await fileRefusal(pool, app, user)) === null;
+}
+
+/**
+ * The refusal for a person `fileRefusal` answered 'collab' on `name`, said
+ * in the bot's third person: what stops them, which joining does not fix.
+ */
+function inviteOnlyError(name, what) {
+  return `Building on ${name} is by invitation, and they are not one of its collaborators, so they cannot ${what}, `
+    + 'even as a member. Whoever made it or one of its admins can invite them to build.';
 }
 
 // ── The reply check ───────────────────────────────────────────────────────
@@ -8678,7 +8703,9 @@ async function commentOnRequest(pool, ctx, args) {
   if (!(await requestExists(pool, app.id, n))) {
     return { ok: false, error: `${name} has no request #${n}. Check my_work or list_requests. Nothing was posted.` };
   }
-  if (!(await canFile(pool, app, user))) {
+  const refused = await fileRefusal(pool, app, user);
+  if (refused === 'collab') return { ok: false, error: `${inviteOnlyError(name, 'post on its requests')} Nothing was posted.` };
+  if (refused) {
     return { ok: false, error: `They are not a member of ${name}, so they cannot post on its requests. They can join it from its page. Nothing was posted.` };
   }
   // #6019: this chat is private. What would go on the request is drafted
@@ -9857,7 +9884,11 @@ async function decidePost(pool, { bot, user, settings, action, yes, ack, deps = 
   if (!(await requestExists(pool, app.id, n))) return failed('gone', `${name} has no request #${n} any more. Nothing was posted.`);
   // A change to their own request's plan is the requester's to make, as it
   // was before it became a draft (postOnRequest keeps its own gates).
-  if (action.title !== 'plan_change' && !(await canFile(pool, app, user))) {
+  const refused = action.title === 'plan_change' ? null : await fileRefusal(pool, app, user);
+  if (refused === 'collab') {
+    return failed('collab_required', `I couldn't post it: building on ${name} is by invitation, and you are not one of its collaborators. Whoever made it or one of its admins can invite you.`);
+  }
+  if (refused) {
     return failed('join_required', `I couldn't post it: you need to be a member of ${name} first. You can join it from its page.`);
   }
   // What it answers: the message it was drafted under, while that is still
@@ -10431,6 +10462,7 @@ module.exports = {
   readDraft,
   findApp,
   canFile,
+  fileRefusal,
   offerMoveRequest,
   offerCopyRequest,
   // #4525

@@ -40,7 +40,7 @@
     {
       "source": "src/db/migrate.js",
       "kind": "structural-template",
-      "fingerprint": "58eedebfa640f63a8b67",
+      "fingerprint": "6a26d5ddfd6e5d811fb3",
       "count": 1,
       "preview": "`INSERT INTO user_activities (id, user_id, season_event_id, activity_type, points, description, metadata, activity_at, challenge_id, source) VALUES (${base}, $1"
     },

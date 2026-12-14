@@ -606,6 +606,13 @@ function creditTime(credit, now = Date.now()) {
     const when = Number.isNaN(at.getTime()) ? new Date() : at;
     return { activityAt: `${when.toISOString().slice(0, 10)}T12:00:00.000Z`, timestampPrecision: 'day' };
   }
+  // A date-grained candidate names a calendar day, never an hour. Pin it to
+  // the same noon UTC anchor as a time-less credit, so a midnight value the
+  // candidate carries cannot be printed as "12:00 AM" in the activity list.
+  if (credit && credit.timestampPrecision === 'day') {
+    const date = new Date(ms).toISOString().slice(0, 10);
+    return { activityAt: `${date}T12:00:00.000Z`, timestampPrecision: 'day' };
+  }
   return {
     activityAt: value instanceof Date ? value.toISOString() : String(value),
     timestampPrecision: (credit && credit.timestampPrecision) || 'instant',
