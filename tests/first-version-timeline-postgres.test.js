@@ -347,13 +347,60 @@ test('a first version\'s timings are recorded where a run report reads them', { 
       const send = (kind, extra = {}, allowed = true) => preview.observe(pool, {
         ...req, body: { kind, sha, at: new Date().toISOString(), ...extra },
       }, s, allowed, ready);
+      await pool.query("UPDATE chat_sessions SET check_state='pending' WHERE id=$1", [second]);
+      const hub = require('../src/framework2-creation/hub-preview');
+      const { mayOpenPreview } = require('../src/routes/sessions').previewAccess(pool, {});
+      const check = (viewer, expected, inspectPreview = ready, session = second) =>
+        hub.inspect(pool, viewer, { mayOpenPreview, inspectPreview }, project.slug, session, expected);
+      const ref = { sha, release: 9 };
+      const state = (viewerId, hub) => dm.firstVersionState(pool, id, {
+        viewerId, hub, workState: { forItems: async () => [{ stage: 'checking' }] },
+      });
+      assert.equal((await state(creator.id, true)).previewSession, second);
+      assert.equal((await state(other.id, true)).previewSession, undefined);
+      assert.equal((await state(creator.id, false)).previewSession, undefined);
+      assert.equal(await check(req, ref), null, 'creator without membership');
+      await pool.query('INSERT INTO app_collaborators (app_id,user_id) VALUES ($1,$2)', [id,creator.id]);
+      assert.equal(await check({ ...req, user: other }, ref), null);
+      assert.equal(await check(req, ref, ready, first), null);
+      assert.equal(await check(req, { ...ref, release: 8 }), null);
+      assert.equal(await check(req, { ...ref, sha: 'b'.repeat(40) }), null);
+      assert.equal(await check(req, ref, async () => ({ status: 'missing' })), null);
+      assert.deepEqual((await check(req, ref))?.ref, { sessionId: second, ...ref });
+      assert.equal(await check(req, ref, async () => {
+        await pool.query("UPDATE chat_sessions SET check_state='passing' WHERE id=$1", [second]);
+        return ready();
+      }), null);
+      await pool.query("UPDATE chat_sessions SET check_state='pending' WHERE id=$1", [second]);
+      assert.equal(await check(req, ref, async () => {
+        await pool.query('DELETE FROM app_collaborators WHERE app_id=$1 AND user_id=$2', [id, creator.id]);
+        return ready();
+      }), null, 'revoked during inspection');
+      await pool.query('INSERT INTO app_collaborators (app_id,user_id) VALUES ($1,$2)', [id, creator.id]);
+      await pool.query('UPDATE chat_sessions SET user_id=$2, shared_at=NULL WHERE id=$1', [second, other.id]);
+      assert.equal(await check(req, ref), null, 'unshared session belonging to someone else');
+      await pool.query('UPDATE chat_sessions SET shared_at=NOW() WHERE id=$1', [second]);
+      const newer = await run(id, 1);
+      assert.equal(await check(req, ref), null, 'a retry has superseded this session');
+      await pool.query('DELETE FROM homeroom_bot_runs WHERE id=$1', [newer]);
+      const discovery = await check(req, null);
+      assert.ok(discovery);
+      assert.equal(discovery.result.observation, undefined);
+      await send('hub_visible', { release: 8 });
+      await send('hub_visible', { release: 9 });
+      const discoveryReport = (await report.build(pool, { appId: id })).journey;
+      assert.equal(discoveryReport.previewVisits.length, 0);
+      const visible = discoveryReport.events.filter(e => e.kind === 'hub_visible');
+      assert.equal(visible.length, 1);
+      assert.ok(Number.isFinite(visible[0].readyToVisibleMs));
+      await pool.query('UPDATE chat_sessions SET user_id=$2, shared_at=$3 WHERE id=$1', [second, creator.id, s.shared_at]);
       await send('workshop_visible');
       await preview.prepare(pool, req, s, { status: 'missing' });
       const answer = await ready();
       await preview.prepare(pool, req, s, answer);
       const obs = answer.observation;
       assert.equal(obs.sha, sha);
-      await send('preview_opened', obs);
+      await send('preview_opened', { ...obs, surface: 'hub' });
       await send('preview_painted', { ...obs, sha: 'c'.repeat(40) });
       await send('preview_painted', { ...obs, release: 10 });
       const [ok, denied] = preview.writeReceipts(obs.visit, creator.id, second, 9).split('.');
@@ -363,7 +410,10 @@ test('a first version\'s timings are recorded where a run report reads them', { 
       await send('table_write_failed', { ...obs, proof: denied });
       const visits = async () => (await report.build(pool, { appId: id })).journey.previewVisits;
       const [before] = await visits();
-      assert.ok(before.openedAt && before.workshopVisibleAt && before.writeFailedAt);
+      assert.equal(before.surface, 'hub');
+      assert.ok(before.hubVisibleAt);
+      assert.ok(before.openedAt && before.writeFailedAt);
+      assert.equal(before.workshopVisibleAt, null, 'the open came from the Hub');
       assert.equal(before.paintedAt, null);
       assert.equal(before.writeConfirmedAt, null);
       await send('preview_painted', obs);
@@ -372,7 +422,7 @@ test('a first version\'s timings are recorded where a run report reads them', { 
       const next = await ready();
       await preview.prepare(pool, req, s, next);
       assert.equal((await visits()).length, 1, 'another readiness check is not a visit');
-      await send('preview_opened', next.observation);
+      await send('preview_opened', { ...next.observation, surface: 'workshop' });
       await send('preview_failed', next.observation);
       await send('table_write_ok', { ...next.observation, proof: ok }, false);
       const { journey: measured } = await report.build(pool, { appId: id });
@@ -380,7 +430,13 @@ test('a first version\'s timings are recorded where a run report reads them', { 
       assert.ok(success.paintedAt && success.writeConfirmedAt);
       assert.equal(success.creatorFlowCompletedAt, null);
       assert.ok(failed.failedAt && failed.revokedAt);
-      assert.equal(failed.visibleToOpenMs, null, 'do not reuse the first visibility for a later visit');
+      assert.ok(failed.workshopVisibleAt);
+      assert.equal(failed.hubVisibleAt, null);
+      assert.equal(failed.surface, 'workshop');
+      const repeat = await ready();
+      await preview.prepare(pool, req, s, repeat);
+      await send('preview_opened', { ...repeat.observation, surface: 'workshop' });
+      assert.equal((await visits())[2].visibleToOpenMs, null, 'do not reuse the visibility on a later visit');
       assert.equal(failed.writeConfirmedAt, null);
       assert.ok(measured.events.some(e => e.kind === 'preview_unavailable'));
       assert.equal(measured.events.filter(e => e.kind === 'table_write_ok').length, 1);

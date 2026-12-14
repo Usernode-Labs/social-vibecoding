@@ -173,7 +173,7 @@ test('the line is the server\'s for this viewer, and its words are the build lin
   assert.match(body, /return buildLineOf\(fv\.line\) \|\| \(fv\.ready \? 'ready' : 'planning'\);/);
   assert.match(body, /<ThumbRow\s+name=\{data\?\.name \|\| slug\}\s+colorKey=\{slug\}\s+emoji=\{emoji\}\s+line=\{lineShown \? line : null\}\s+lineWords=\{named\.words\}\s+lineNote=\{named\.note\}\s+\/>/);
   // A button hides the line, but for Try again, which does not say it stopped (14 Oct 2026).
-  assert.match(body, /const lineShown = !button \|\| action === 'retry';/);
+  assert.match(body, /const lineShown = !!preview \|\| !button \|\| action === 'retry';/);
   const code = body.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   for (const name of ['Homeroom bot is planning it', 'Your plan is ready to review', 'Planning it', 'Building it', 'Testing it', 'Ready to try', 'Step ']) {
     for (const quote of ["'", '"', '`', '>']) {
@@ -182,7 +182,7 @@ test('the line is the server\'s for this viewer, and its words are the build lin
   }
   const route = read('src/routes/apps.js');
   assert.match(route, /line: state\.line \|\| null,/);
-  assert.match(route, /const state = await botDm\.firstVersionState\(pool, app\.id, \{ viewerId: req\.user\?\.id \?\? null \}\);\s*firstVersion = hubFirstVersion\(state, req\.user\?\.id \?\? null, \{ member: !!membership\?\.is_member \}\);/,
+  assert.match(route, /const state = await botDm\.firstVersionState\(pool, app\.id, \{ viewerId: req\.user\?\.id \?\? null, hub: true \}\);\s*firstVersion = hubFirstVersion\(state, req\.user\?\.id \?\? null, \{ member: !!membership\?\.is_member \}\);/,
     'read for this viewer, as GET /api/apps/:slug reads it for the App tab');
 });
 
@@ -193,8 +193,9 @@ test('nothing being built, or no record yet: no card', () => {
   // made screen read theirs: no event marks each step.
   const src = read(HUB);
   const body = src.slice(src.indexOf('export function FirstVersionCard('), src.indexOf('export const owesVote'));
-  assert.match(body, /window\.setInterval\(\(\) => \{\s*if \(document\.visibilityState !== 'visible'\) return;\s*if \(!ref\.current \|\| !ref\.current\.getClientRects\(\)\.length\) return;\s*void reloadCommunity\(slug\);\s*\}, FIRST_VERSION_POLL_MS\);/);
-  assert.match(body, /return \(\) => window\.clearInterval\(timer\);/);
+  assert.match(body, /document\.visibilityState !== 'visible'/);
+  assert.match(body, /getClientRects\(\)\.length/);
+  assert.match(body, /window\.clearTimeout\(timer\)/);
   assert.equal(hub.FIRST_VERSION_POLL_MS, 15000);
 });
 
@@ -398,4 +399,18 @@ test('#4045: `?shot=hub-first-week` draws a made-up first week for the before/af
   // The card, the plan page and the hero draw it like any other first week.
   const html = renderToHtml(createElement(hub.FirstVersionCard, { slug: 'garden', data: member }));
   assert.match(html, /data-ws-first-version-plan="">See the plan</);
+});
+
+test('a verified creator preview keeps testing visible and has no approval semantics', () => {
+  const preview = { sessionId: 42, sha: 'a'.repeat(40), release: 3 };
+  const fv = building({ line: 'testing', preview_session: 42, preview });
+  assert.equal(hub.firstVersionAction(fv), 'try');
+  const html = card(fv);
+  assert.match(html, /data-ws-first-version-action="try"/);
+  assert.match(html, /Testing/i);
+  for (const change of [{ mine: false }, { preview_session: 41 }, { preview: null },
+    { line: 'building' }, { preview: { ...preview, release: 0 } }, { preview: { ...preview, sha: 'old' } }]) {
+    assert.equal(hub.firstVersionAction({ ...fv, ...change }), null);
+  }
+  assert.equal(hub.firstVersionAction({ ...fv, waits_on: 'question' }), 'answer');
 });

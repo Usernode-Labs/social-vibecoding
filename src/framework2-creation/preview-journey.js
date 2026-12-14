@@ -9,7 +9,7 @@ const { SHA, UUID } = require('./journey');
 const { recheckHeadSha } = require('../services/staging-recovery');
 const WRITES = ['table_write_ok', 'table_write_failed'];
 const CLIENT = ['preview_opened', 'preview_painted', 'preview_failed', ...WRITES];
-const KINDS = new Set(['workshop_visible', 'preview_ready', 'preview_unavailable', 'preview_revoked', ...CLIENT]);
+const KINDS = new Set(['hub_visible', 'workshop_visible', 'preview_ready', 'preview_unavailable', 'preview_revoked', ...CLIENT]);
 const TTL = 30 * 60 * 1000;
 
 function mac(...parts) {
@@ -43,7 +43,7 @@ function revision(s) {
 
 // Insert from the same receipt as build milestones, sharing its erasure
 // lock. Never backfill a receipt for an earlier project or a later change.
-async function record(pool, s, user, ref, kind, { at = null, visitId = null } = {}) {
+async function record(pool, s, user, ref, kind, { at = null, visitId = null, surface = null } = {}) {
   if (!KINDS.has(kind)) return false;
   const key = [s.id, ref.sha, ref.release, kind, visitId].join(':');
   const { rowCount } = await pool.query(
@@ -63,7 +63,7 @@ async function record(pool, s, user, ref, kind, { at = null, visitId = null } = 
         AND e.event_type = 'tables_creation' AND e.metadata->>'key' = 'request'
       FOR SHARE OF e, cs ON CONFLICT DO NOTHING`,
     [s.id, user.id, VARIANT, s.staging_commit_sha, s.release_seq,
-      JSON.stringify({ key, kind, ...ref, visitId, clientAt: at }), s.status, s.shared_at != null,
+      JSON.stringify({ key, kind, ...ref, visitId, clientAt: at, ...(surface ? { surface } : {}) }), s.status, s.shared_at != null,
       s.checks_commit_sha, s.reviewed_head_sha, s.handoff_head_sha]);
   return rowCount === 1;
 }
@@ -87,6 +87,13 @@ async function measured(pool, appId, userId, sessionId = null) {
 function browser(req) {
   return req.headers?.['sec-fetch-site'] === 'same-origin' && !req.headers.authorization
     && !req.user?.is_synthetic && !req.query?.demo && process.env.USERNODE_ENV !== 'staging';
+}
+
+// Discovery observes availability only. It never issues a visit or a write receipt.
+async function available(pool, req, session) {
+  const ref = revision(session);
+  if (!ref || !browser(req) || !process.env.EDGE_JWT_SECRET) return;
+  await record(pool, session, req.user, ref, 'preview_ready');
 }
 
 async function prepare(pool, req, session, result) {
@@ -115,6 +122,10 @@ async function observe(pool, req, session, allowed, inspect) {
       || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(body.at)
       || !(Math.abs(Date.now() - Date.parse(body.at)) <= 86400000)) return;
   const at = body.at;
+  if (body.kind === 'hub_visible') {
+    if (!allowed || body.release !== ref.release || (await inspect(session)).status !== 'ready') return;
+    return record(pool, session, req.user, ref, body.kind, { at });
+  }
   if (body.kind === 'workshop_visible') {
     if (!allowed || !await record(pool, session, req.user, ref, body.kind, { at })) return;
     const status = (await inspect(session)).status;
@@ -128,7 +139,8 @@ async function observe(pool, req, session, allowed, inspect) {
   const index = WRITES.indexOf(body.kind);
   if (index >= 0 && !matches(body.proof, pair.split('.')[index])) return;
   if ((await inspect(session)).status !== 'ready') return record(pool, session, req.user, ref, 'preview_unavailable', { visitId });
-  return record(pool, session, req.user, ref, body.kind, { at, visitId });
+  const surface = body.kind === 'preview_opened' && ['hub', 'workshop'].includes(body.surface) ? body.surface : null;
+  return record(pool, session, req.user, ref, body.kind, { at, visitId, surface });
 }
 
-module.exports = { measured, prepare, observe, writeReceipts, KINDS };
+module.exports = { revision, available, measured, prepare, observe, writeReceipts, KINDS };

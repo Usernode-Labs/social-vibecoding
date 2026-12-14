@@ -351,7 +351,7 @@ export function StatusPill({ s, inline }: { s: StatusPillState; inline?: boolean
 }
 
 export function openCardPreview(spec: Extract<PreviewSpec, { state: 'live' }>): void {
-  call({ fn: 'swapToStagingForSession', args: [spec.sessionId, spec.url] });
+  call({ fn: 'swapToStagingForSession', args: [spec.sessionId, spec.url, ...(spec.observationSha ? [null, true] : [])] });
 }
 
 /**

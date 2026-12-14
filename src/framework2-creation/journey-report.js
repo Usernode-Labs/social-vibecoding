@@ -92,6 +92,7 @@ function project({ app, runs, stages, sessions, turns, moments, facts, checks })
       });
     } else if (PREVIEW.has(m.kind) && sha(m.sha) && (Number.isSafeInteger(m.release) || (m.release === null && m.kind === 'preview_unavailable'))) {
       add(m.kind, fact.created_at, run, session, { revision: sha(m.sha), release: m.release,
+        ...(m.kind === 'preview_opened' && ['hub', 'workshop'].includes(m.surface) ? { surface: m.surface } : {}),
         visitId: UUID.test(m.visitId) ? m.visitId : null, clientAt: iso(m.clientAt) });
     } else if (KINDS.has(m.kind)) {
       const accessConflict = m.kind === 'failed' && require('./access').diagnostic(m.accessConflict);
@@ -134,6 +135,14 @@ function project({ app, runs, stages, sessions, turns, moments, facts, checks })
       firstEditToolMs: offset('first_file_change_ms'), firstBrowserCallMs: offset('first_browser_call_ms') });
   }
   const events = [...rows.values()].sort((a, b) => a.at.localeCompare(b.at) || JSON.stringify(a).localeCompare(JSON.stringify(b)));
+  // Report discovery even if nobody opened the link. Both times use the
+  // server clock and include delivery of the visibility observation.
+  for (const e of events) {
+    if (e.kind !== 'hub_visible') continue;
+    const ready = events.find(r => r.kind === 'preview_ready' && r.runId === e.runId
+      && r.sessionId === e.sessionId && r.revision === e.revision && r.release === e.release);
+    e.readyToVisibleMs = ms(e.at, ready?.at);
+  }
   return { id: receipt.metadata.journeyId, appId: Number(app.id), issueNumber: app.issue_number ?? null,
     confirmedAt, creatorWaitMs, events, clocks, viteBuilds: vite.summarize(events), previewVisits: visits(events) };
 }
@@ -147,15 +156,19 @@ function visits(events) {
     const find = kind => revision.find(e => e.visitId === start.visitId && e.kind === kind);
     const opened = start;
     // Only the first open can be paired with the one visibility fact.
-    const visible = revision.find(e => e.kind === 'preview_opened') === opened
+    const visible = revision.find(e => e.kind === 'preview_opened' && e.surface !== 'hub') === opened
       ? revision.find(e => e.kind === 'workshop_visible' && e.clientAt <= opened.clientAt) : null;
+    const hub = revision.find(e => e.kind === 'preview_opened' && e.surface === 'hub') === opened
+      ? revision.find(e => e.kind === 'hub_visible' && e.clientAt <= opened.clientAt) : null;
+    const origin = opened.surface === 'hub' ? hub : visible;
     const painted = find('preview_painted');
     const write = find('table_write_ok');
     return {
       runId: start.runId, sessionId: start.sessionId, revision: start.revision, release: start.release, visitId: start.visitId,
       readyObservedAt: revision.find(e => e.kind === 'preview_ready')?.at ?? null,
+      surface: opened.surface ?? null, hubVisibleAt: hub?.at ?? null,
       workshopVisibleAt: visible?.at ?? null, openedAt: opened?.at ?? null, paintedAt: painted?.at ?? null,
-      visibleToOpenMs: ms(opened?.clientAt, visible?.clientAt), openToPaintMs: ms(painted?.clientAt, opened?.clientAt),
+      visibleToOpenMs: ms(opened?.clientAt, origin?.clientAt), openToPaintMs: ms(painted?.clientAt, opened?.clientAt),
       failedAt: find('preview_failed')?.at ?? null, revokedAt: find('preview_revoked')?.at ?? null,
       unavailableAt: find('preview_unavailable')?.at ?? null, writeFailedAt: find('table_write_failed')?.at ?? null,
       writeConfirmedAt: write?.at ?? null, requestToWriteMs: write?.fromRequestMs ?? null,

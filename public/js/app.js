@@ -4047,6 +4047,9 @@ const App = {
     console.log('[ws] session_event', data.event, data.sessionId, data._seq);
     // #47: the checks badge can change on any open proposal — refresh the
     // vote panel + home strip wherever the viewer is.
+    if (data.event === 'staging_ready' || (data.event === 'checks_ready' && !data.progress)) {
+      window.dispatchEvent?.(new CustomEvent('first-version-preview-change', { detail: data.sessionId }));
+    }
     if (data.event === 'checks_ready') {
       // Every page hears every run on the platform: the event names no app.
       // A run in flight reports once a second (`progress` on a 'pending'

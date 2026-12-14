@@ -4678,8 +4678,20 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
       let firstVersion = null;
       if (!app.self_hosted) {
         try {
-          const state = await botDm.firstVersionState(pool, app.id, { viewerId: req.user?.id ?? null });
+          const state = await botDm.firstVersionState(pool, app.id, { viewerId: req.user?.id ?? null, hub: true });
           firstVersion = hubFirstVersion(state, req.user?.id ?? null, { member: !!membership?.is_member });
+          if (firstVersion?.mine && membership?.is_creator && membership.is_member && state.previewSession && !req.query.demo && !IS_STAGING) {
+            res.set('Cache-Control', 'no-store');
+            firstVersion.preview_session = state.previewSession;
+            // Only a visible testing Hub asks for a verified action. Other
+            // community reads never inspect the runtime or wake a preview.
+            if (state.line === 'testing' && req.headers?.['x-hub-preview'] === '1') {
+              const access = require('./sessions').previewAccess(pool, config);
+              const checked = await require('../framework2-creation/hub-preview')
+                .inspect(pool, req, access, app.slug, state.previewSession).catch(() => null);
+              if (checked) firstVersion.preview = checked.ref;
+            }
+          }
           // Run six: the hub card says the time left as the App tab does
           // (services/first-version-eta.js), while it is built or tested.
           if (firstVersion && (state.line === 'building' || state.line === 'testing')) {
