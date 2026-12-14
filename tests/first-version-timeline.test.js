@@ -212,3 +212,37 @@ test('only successful file changes signal source and feature edits, never a dele
   }
   assert.deepEqual(seen.slice(3), ['first_source_edit', 'first_feature_edit']);
 });
+
+test('server verification is independent of browser discovery and bound to the release', () => {
+  const { project } = require('../src/framework2-creation/journey-report');
+  const id = '10596161-5005-4000-a000-b7db31d56e31';
+  const sha = 'f'.repeat(40);
+  const at = ms => new Date(1700000000000 + ms);
+  const fact = (kind, ms, release = 4) => ({ session_id: 3, created_at: at(ms),
+    metadata: { runId: 2, kind, release, sha, checkId: id, secret: 'private' } });
+  const run = (...facts) => project({
+    app: { id: 1, issue_number: 1 }, runs: [{ id: 2, issue_number: 1, mode: 'live', build_session_id: 3 }],
+    stages: [{ created_at: at(0), metadata: { stage: 'go_ahead', runId: 2 } }],
+    turns: [], sessions: [], moments: [],
+    checks: [{ id, head: sha, session_id: 3, created_at: at(1000), settled_at: at(16000) }],
+    facts: [{ created_at: at(0), metadata: { journeyId: id, key: 'request' } }, fact('draft_published', 1000), ...facts],
+  });
+  const ready = fact('draft_servable', 1200);
+  const observed = fact('preview_ready', 14000);
+  const visible = fact('hub_visible', 14100);
+  const absent = run(ready).draftWindows[0];
+  assert.equal(absent.confirmationToServableMs, 1200);
+  assert.equal(absent.publicationToVerificationMs, 200);
+  assert.equal(absent.expiredBeforeVisibility, true);
+  assert.equal(absent.readyToVisibleMs, null);
+  const late = run(ready, observed, visible);
+  assert.equal(late.draftWindows[0].readyToVisibleMs, 12900);
+  assert.equal(late.draftWindows[0].readyObservedAt, at(14000).toISOString());
+  assert.doesNotMatch(JSON.stringify(late), /private/);
+  assert.equal(run(observed, visible).draftWindows[0].readyToVisibleMs, null);
+  assert.equal(run(fact('draft_servable', 1200, 5), visible).draftWindows[0].readyToVisibleMs, null);
+  const early = run(visible, fact('draft_servable', 14500)).draftWindows[0];
+  assert.equal(early.clockInversion, true);
+  assert.equal(early.readyToVisibleMs, null);
+  assert.equal(run(fact('draft_missed', 9000)).draftWindows[0].expiredBeforeVerification, true);
+});
