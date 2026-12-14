@@ -40910,34 +40910,47 @@ html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="lis
 
   /* THE PILL. The header's tinted disc — the back button's fill and its
      hairline — drawn once around both controls, with a small lift from the
-     kit's own sheet shadow. The group owns the periwinkle in its own scope
-     because the bar's tint and app-tone rules re-ink `--brand-*` for a
-     coloured bar that is no longer drawn here; the values are `:root`'s and
-     `.dark`'s own (and the app-tone pair's), so the disc reads as it does in
-     the bar today on every ground. */
+     kit's own sheet shadow.
+
+     THE PILL FOLLOWS THE LOOK (review round 1, 14 Dec 2026): it reads the
+     same `--brand-tint` / `--brand-line` / `--brand-ink` the bar's own
+     tinted disc uses, and those tokens come from ONE place below — the
+     theme's light pair, `.dark`'s pair, or the app-tone pair — never from a
+     second colour list written here. A tinted bar re-inks `--brand-*` white
+     for a coloured bar that is no longer drawn under the pill, so the group
+     only re-points the three tokens at that one place; it does not choose
+     colours itself. A dark theme, a dark app and a light app under the dark
+     shell therefore each get a pill in their own hues, with no capture
+     needed to know how it will look. */
+  /* the light pair, on the bar this pill belongs to (never on <html>: the
+     shell's theme stays its own) */
+  html:root body:has(#app-view:not(.hidden)[data-app-surface="app"]) #platform-header {
+    --pill-brand-ink: #37477b;
+    --pill-brand-tint: #e4e9f7;
+    --pill-brand-line: #c9d2f2;
+  }
+  /* the dark theme, or a dark app under the light shell */
+  html:root.dark body:has(#app-view:not(.hidden)[data-app-surface="app"]) #platform-header,
+  html:root[data-app-tone="dark"]:not(.dark) body:has(#app-view:not(.hidden)[data-app-surface="app"]) #platform-header {
+    --pill-brand-ink: #c7d0f5;
+    --pill-brand-tint: #262b45;
+    --pill-brand-line: #3a4270;
+  }
+  /* a light app under the dark shell stays on the light disc */
+  html:root.dark[data-app-tone="light"] body:has(#app-view:not(.hidden)[data-app-surface="app"]) #platform-header {
+    --pill-brand-ink: #37477b;
+    --pill-brand-tint: #e4e9f7;
+    --pill-brand-line: #c9d2f2;
+  }
   html:root body:has(#app-view:not(.hidden)[data-app-surface="app"]) #platform-header > .ms-auto {
     gap: 10px;
     padding: 4px 8px;
     border-radius: 999px;
     background: var(--brand-tint);
     box-shadow: inset 0 0 0 1px var(--brand-line), 0 2px 8px -2px var(--app-sheet-shadow-near);
-    /* light: :root's --brand-* */
-    --brand-ink: #37477b;
-    --brand-tint: #e4e9f7;
-    --brand-line: #c9d2f2;
-  }
-  /* dark: `.dark`'s --brand-*, or a dark app under the light shell */
-  html:root.dark body:has(#app-view:not(.hidden)[data-app-surface="app"]) #platform-header > .ms-auto,
-  html:root[data-app-tone="dark"]:not(.dark) body:has(#app-view:not(.hidden)[data-app-surface="app"]) #platform-header > .ms-auto {
-    --brand-ink: #c7d0f5;
-    --brand-tint: #262b45;
-    --brand-line: #3a4270;
-  }
-  /* a light app under the dark shell stays on the light disc */
-  html:root.dark[data-app-tone="light"] body:has(#app-view:not(.hidden)[data-app-surface="app"]) #platform-header > .ms-auto {
-    --brand-ink: #37477b;
-    --brand-tint: #e4e9f7;
-    --brand-line: #c9d2f2;
+    --brand-ink: var(--pill-brand-ink);
+    --brand-tint: var(--pill-brand-tint);
+    --brand-line: var(--pill-brand-line);
   }
 
   /* The app starts under the status bar and the sheet's raised top edge goes

@@ -86,14 +86,22 @@ test('what is left of the bar is one tinted pill with the bell and the H', () =>
     'inset 0 0 0 1px var(--brand-line)',
   ]) assert.ok(body.includes(decl), decl);
   // A tinted bar re-inks the brand tokens white; the pill is over the app,
-  // so it carries the theme's own periwinkle (and the dark and tone pairs).
-  assert.match(body, /--brand-ink: #37477b;/);
-  assert.match(body, /--brand-tint: #e4e9f7;/);
-  assert.match(body, /--brand-line: #c9d2f2;/);
-  assert.match(b, /html:root\.dark[^{]*\.ms-auto \{[^}]*--brand-tint: #262b45;/,
-    'the dark theme');
-  assert.match(b, /\[data-app-tone="dark"\][^{]*\.ms-auto \{[^}]*--brand-tint: #262b45;/,
-    'a dark app under the light shell');
+  // so it re-points them at ONE set of tokens that follows the look (review
+  // round 1: the pill must follow the dark theme, not stay light lavender).
+  for (const decl of [
+    '--brand-ink: var(--pill-brand-ink);',
+    '--brand-tint: var(--pill-brand-tint);',
+    '--brand-line: var(--pill-brand-line);',
+  ]) assert.ok(body.includes(decl), decl);
+  // The light pair is the theme's own, stated once on the bar (never on
+  // <html>: the shell's theme stays its own, tests/app-tone.test.js).
+  assert.match(b, /#platform-header \{\s*--pill-brand-ink: #37477b;\s*--pill-brand-tint: #e4e9f7;\s*--pill-brand-line: #c9d2f2;/,
+    'the light pair');
+  // The dark theme and a dark app under the light shell share the dark pair.
+  assert.match(b, /html:root\.dark [^{]*#platform-header,\s*html:root\[data-app-tone="dark"\]:not\(\.dark\) [^{]*\{[^}]*--pill-brand-tint: #262b45;/,
+    'the dark theme and a dark app');
+  assert.match(b, /html:root\.dark\[data-app-tone="light"\] [^{]*\{[^}]*--pill-brand-tint: #e4e9f7;/,
+    'a light app under the dark shell stays light');
 });
 
 test('the bar\'s own controls go, but the swipe back and its ids stay', () => {
