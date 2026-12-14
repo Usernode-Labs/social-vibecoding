@@ -4,10 +4,14 @@
 // bare calendar date ("2026-10-20") becomes noon UTC marked 'day' instead of
 // a midnight that the activity list printed as "12:00 AM". Everything else
 // keeps its exact instant, marked 'instant'.
+//
+// `activityTimePrecision` is the one place a stored row's time precision is
+// read. An unmarked row at exactly midnight UTC only names its day, so it is
+// day-only too; an explicit marker always wins.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseActivityAt } = require('../src/services/topochain/activity-time');
+const { activityTimePrecision, parseActivityAt } = require('../src/services/topochain/activity-time');
 
 test('a bare calendar date is pinned to noon UTC and marked day-only', () => {
   const parsed = parseActivityAt('2026-10-20');
@@ -50,4 +54,32 @@ test('absent, blank and unparsable values return null', () => {
   assert.equal(parseActivityAt(null), null);
   assert.equal(parseActivityAt(''), null);
   assert.equal(parseActivityAt('nope'), null);
+});
+
+// #7782: a row whose writer recorded no hour, saved at exactly midnight UTC.
+test('an unmarked row saved at midnight UTC is day-only', () => {
+  assert.equal(activityTimePrecision({ metadata: {}, activity_at: new Date('2026-10-01T00:00:00.000Z') }), 'day');
+  assert.equal(activityTimePrecision({ metadata: null, activity_at: '2026-10-01T00:00:00.000Z' }), 'day');
+});
+
+test('an unmarked row at a real hour stays an instant', () => {
+  assert.equal(activityTimePrecision({ metadata: {}, activity_at: new Date('2026-10-01T15:42:00.000Z') }), 'instant');
+  // The noon anchor some writers use is not midnight, and the measure
+  // fallback below still decides it (nothing here identifies it as day).
+  assert.equal(activityTimePrecision({ metadata: {}, activity_at: new Date('2026-10-01T12:00:00.000Z') }), 'instant');
+});
+
+test('an explicit marker always wins, midnight included', () => {
+  const midnight = { activity_at: new Date('2026-10-01T00:00:00.000Z') };
+  assert.equal(activityTimePrecision({ ...midnight, metadata: { timestamp_precision: 'instant' } }), 'instant');
+  assert.equal(activityTimePrecision({ ...midnight, metadata: { timestamp_precision: 'day' } }), 'day');
+  assert.equal(activityTimePrecision({
+    metadata: { timestamp_precision: 'day' }, activity_at: new Date('2026-10-01T15:42:00.000Z'),
+  }), 'day');
+});
+
+test('a row without activity_at keeps the measure fallback', () => {
+  assert.equal(activityTimePrecision({ metadata: { measure: 'TRY_APPS' } }), 'day');
+  assert.equal(activityTimePrecision({ metadata: {} }), 'instant');
+  assert.equal(activityTimePrecision({ metadata: {}, activity_at: 'not a date' }), 'instant');
 });
