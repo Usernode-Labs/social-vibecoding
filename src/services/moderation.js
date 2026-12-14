@@ -329,15 +329,19 @@ const NOTICE_EMAIL = /^[^\s@<>()",;:]{1,64}@[^\s@<>()",;:]{1,190}\.[^\s@<>()",;:
 //   1. The route: ten an hour per network address, every reason included
 //      (publicReportLimiter in middleware/rate-limits.js).
 //   2. Refusal is per sender only: three an hour about one target from one
-//      sender, who is the email address given, else the network address
-//      (as a keyed hash, never the address itself).
-//   3. One target mails the compliance inbox at most once an hour; later
-//      notices about it are filed, and the queue shows them.
+//      network address (kept as a keyed hash, never the address itself),
+//      and, when an email is given, three from that email too. An email is
+//      not verified, so it is only ever an extra limit, never the identity.
+//   3. One target mails the compliance inbox at most once an hour for each
+//      severity: the first serious notice is mailed whatever ordinary mail
+//      went before. Later notices about it are filed; the queue shows them.
 //   4. A filing backstop for everything together: a thousand an hour, and
 //      up to two thousand for a serious ground, so a flood cannot fill the
 //      table without bound.
 //   5. Mail: thirty an hour for serious grounds, a hundred for the rest;
-//      past that they are filed without mail.
+//      past that they are filed without mail, and once an hour a serious
+//      one past its budget sends a single digest saying how many more
+//      serious notices are waiting in the queue.
 const NOTICES_PER_SENDER_TARGET_HOUR = 3;
 const NOTICES_FILED_PER_HOUR = 1000;
 const SERIOUS_NOTICES_FILED_PER_HOUR = 2000;
@@ -345,10 +349,9 @@ const NOTICES_MAILED_PER_HOUR = 100;
 const SERIOUS_NOTICES_MAILED_PER_HOUR = 30;
 const SERIOUS = new Set([CHILD_SAFETY, 'threats']);
 const NOTICE_LIMITS = Object.freeze({ NOTICES_PER_SENDER_TARGET_HOUR, NOTICES_FILED_PER_HOUR, SERIOUS_NOTICES_FILED_PER_HOUR, NOTICES_MAILED_PER_HOUR, SERIOUS_NOTICES_MAILED_PER_HOUR, SERIOUS: [...SERIOUS] });
-// Who sent a notice, for limit 2: the email, else a keyed hash of the
-// network address. Kept in the evidence, so the purge clears it.
-function noticeSender(email, ip, config) {
-  if (email) return `email:${email.toLowerCase()}`;
+// Who sent a notice, for limit 2: always a keyed hash of the network
+// address. Kept in the evidence, so the purge clears it.
+function noticeSender(ip, config) {
   const key = (config && config.sessionSecret) || 'homeroom-notice-sender';
   return `ip:${require('crypto').createHmac('sha256', String(key)).update(`notice:${String(ip || '')}`).digest('base64url').slice(0, 22)}`;
 }
@@ -404,9 +407,10 @@ async function submitNotice(pool, input, { config = null, sendMail = null } = {}
   const link = typeof input.link === 'string' ? input.link.trim() : '';
   const named = parseReportLink(link);
   const serious = SERIOUS.has(input.reason);
-  const sender = noticeSender(email, input.ip, config);
+  const sender = noticeSender(input.ip, config);
   let mailPayload = null;
   let mail = false;
+  let digest = 0;
   const result = await transaction(pool, async (db) => {
     // One lock for every signed-out notice: each limit is counted and
     // written in the same breath.
@@ -440,14 +444,30 @@ async function submitNotice(pool, input, { config = null, sendMail = null } = {}
     target = await resolveTarget(db, null, type, key, true, { guest: true });
     const onTarget = (await db.query(
       `SELECT COUNT(*) FILTER (WHERE evidence->'notice'->>'sender' = $2) AS mine,
-              COUNT(*) FILTER (WHERE (evidence->'notice'->>'mailed')::boolean) AS mailed
+              COUNT(*) FILTER (WHERE $3::text IS NOT NULL AND lower(evidence->'notice'->>'email') = lower($3::text)) AS mine_by_email,
+              COUNT(*) FILTER (WHERE (evidence->'notice'->>'mailed')::boolean) AS mailed,
+              COUNT(*) FILTER (WHERE (evidence->'notice'->>'mailed')::boolean AND reason = ANY($4)) AS serious_mailed
          FROM moderation_reports
         WHERE case_id = $1 AND reporter_user_id IS NULL AND evidence ? 'notice' AND created_at > NOW() - INTERVAL '1 hour'`,
-      [c.id, sender])).rows[0];
-    if (Number(onTarget.mine) >= NOTICES_PER_SENDER_TARGET_HOUR) fail(429, 'You have already reported this several times in the last hour. Please try again later.');
-    mail = Number(onTarget.mailed) === 0 && Number(serious ? hour.serious_mailed : hour.other_mailed)
+      [c.id, sender, email, [...SERIOUS]])).rows[0];
+    if (Number(onTarget.mine) >= NOTICES_PER_SENDER_TARGET_HOUR || Number(onTarget.mine_by_email) >= NOTICES_PER_SENDER_TARGET_HOUR) {
+      fail(429, 'You have already reported this several times in the last hour. Please try again later.');
+    }
+    const priorMailed = Number(serious ? onTarget.serious_mailed : onTarget.mailed);
+    const underBudget = Number(serious ? hour.serious_mailed : hour.other_mailed)
       < (serious ? SERIOUS_NOTICES_MAILED_PER_HOUR : NOTICES_MAILED_PER_HOUR);
-    const evidence = { ...target.evidence, notice: { signedOut: true, email, link: link.slice(0, NOTICE_LINK_MAX), sender, mailed: mail } };
+    mail = priorMailed === 0 && underBudget;
+    // Past the serious budget: one digest an hour, never silence.
+    if (serious && priorMailed === 0 && !underBudget) {
+      const waiting = (await db.query(
+        `SELECT COUNT(*) FILTER (WHERE NOT COALESCE((evidence->'notice'->>'mailed')::boolean, false)) AS unmailed,
+                COUNT(*) FILTER (WHERE (evidence->'notice'->>'digest')::boolean) AS digests
+           FROM moderation_reports
+          WHERE reporter_user_id IS NULL AND evidence ? 'notice' AND reason = ANY($1) AND created_at > NOW() - INTERVAL '1 hour'`,
+        [[...SERIOUS]])).rows[0];
+      if (Number(waiting.digests) === 0) digest = Number(waiting.unmailed) + 1;
+    }
+    const evidence = { ...target.evidence, notice: { signedOut: true, email, link: link.slice(0, NOTICE_LINK_MAX), sender, mailed: mail, ...(digest ? { digest: true } : {}) } };
     const reportId = await fileReport(db, c, type, target, null, input.reason, detail, evidence);
     mailPayload = {
       caseId: c.id, reportId, reason: input.reason, detail, targetType: type, targetLabel: target.label,
@@ -456,7 +476,10 @@ async function submitNotice(pool, input, { config = null, sendMail = null } = {}
     return { id: reportId, received: true };
   });
   if (config && mailPayload && mail) sendComplianceMail(config, sendMail, mailPayload);
-  else if (mailPayload && !mail) log.info('moderation', 'Signed-out notice filed without compliance mail (limit)', { caseId: mailPayload.caseId });
+  else if (config && mailPayload && digest) {
+    sendComplianceMail(config, sendMail, { ...mailPayload,
+      detail: `${digest} more serious ${digest === 1 ? 'notice was' : 'notices were'} filed in the last hour without a mail each; see the queue.` });
+  } else if (mailPayload && !mail) log.info('moderation', 'Signed-out notice filed without compliance mail (limit)', { caseId: mailPayload.caseId });
   return result;
 }
 

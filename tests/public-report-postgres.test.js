@@ -52,7 +52,8 @@ test('a signed-out notice files a report with no account behind it (PostgreSQL)'
     const row = (await pool.query('SELECT r.*, c.target_type, c.target_id FROM moderation_reports r JOIN moderation_cases c ON c.id = r.case_id WHERE r.id = $1', [first.id])).rows[0];
     assert.equal(row.reporter_user_id, null);
     assert.equal(row.target_type, 'app'); assert.equal(Number(row.target_id), Number(open.id));
-    assert.deepEqual(row.evidence.notice, { signedOut:true, email:'a@example.test', link:`${origin}#app/open-app`, sender:'email:a@example.test', mailed:true });
+    assert.match(row.evidence.notice.sender, /^ip:[\w-]{22}$/);
+    assert.deepEqual({ ...row.evidence.notice, sender:null }, { signedOut:true, email:'a@example.test', link:`${origin}#app/open-app`, sender:null, mailed:true });
     assert.equal(row.detail, 'This is illegal here');
     assert.equal(mails.length, 1);
     assert.equal(mails[0].reporter, 'a signed-out visitor (a@example.test)');
@@ -85,32 +86,37 @@ test('a signed-out notice files a report with no account behind it (PostgreSQL)'
     const caseOf = async (type) => (await pool.query('SELECT * FROM moderation_cases WHERE target_type = $1', [type])).rows[0];
     const appCase = await caseOf('app'), userCase = await caseOf('user');
 
-    // Rule 2: refusal is per sender and target only: three an hour from one
-    // email (or one network address), whatever the reason; another sender,
-    // or the same sender about another target, still files.
+    // Rule 2: refusal is per sender and target only. The sender is always
+    // the network address (as a keyed hash); an email given is an extra cap
+    // and never replaces it. Three an hour, whatever the reason.
     await clear();
-    for (let i = 0; i < 3; i++) await notice(`${origin}#app/open-app`, { email:'Same@Example.test', reason: i ? 'child_safety' : 'spam' });
-    await assert.rejects(notice(`${origin}#app/open-app`, { email:'same@example.test', reason:'child_safety' }), { status:429 }, 'a serious ground has the sender limit too');
-    assert.ok(await notice(`${origin}#app/open-app`, { email:'other@example.test' }), 'another sender is never refused for the target\'s count');
-    assert.ok(await notice(`${origin}#profile/author`, { email:'same@example.test' }), 'the same sender, another target');
-    for (let i = 0; i < 3; i++) await notice(`${origin}#app/open-app`, { ip:'203.0.113.7' });
-    await assert.rejects(notice(`${origin}#app/open-app`, { ip:'203.0.113.7' }), { status:429 }, 'no email: the network address is the sender');
-    assert.ok(await notice(`${origin}#app/open-app`, { ip:'203.0.113.8' }));
+    for (let i = 0; i < 3; i++) await notice(`${origin}#app/open-app`, { ip:'203.0.113.7', reason: i ? 'child_safety' : 'spam' });
+    await assert.rejects(notice(`${origin}#app/open-app`, { ip:'203.0.113.7', reason:'child_safety' }), { status:429 }, 'a serious ground has the sender limit too');
+    await assert.rejects(notice(`${origin}#app/open-app`, { ip:'203.0.113.7', email:'fresh@example.test' }), { status:429 }, 'a new email does not make a new sender');
+    assert.ok(await notice(`${origin}#app/open-app`, { ip:'203.0.113.8' }), 'another address is never refused for the target\'s count');
+    assert.ok(await notice(`${origin}#profile/author`, { ip:'203.0.113.7' }), 'the same sender, another target');
+    for (let i = 0; i < 3; i++) await notice(`${origin}#app/open-app/dev/issues/7`, { ip:`198.51.100.${i}`, email:'Same@Example.test' });
+    await assert.rejects(notice(`${origin}#app/open-app/dev/issues/7`, { ip:'198.51.100.9', email:'same@example.test' }), { status:429 }, 'one email, three an hour, across addresses');
+    assert.ok(await notice(`${origin}#app/open-app/dev/issues/7`, { ip:'198.51.100.9' }), 'the address itself is still free');
     const senders = (await pool.query("SELECT DISTINCT evidence->'notice'->>'sender' AS s FROM moderation_reports")).rows.map(r => r.s);
-    assert.ok(senders.every(x => /^(email:[^A-Z]+|ip:[\w-]{22})$/.test(x)), 'an email lower-cased, an address only as a keyed hash');
+    assert.ok(senders.every(x => /^ip:[\w-]{22}$/.test(x)), 'the sender is always a keyed hash of the address');
     assert.ok(!senders.some(x => x.includes('203.0.113')), 'never the address itself');
 
-    // Rule 3: a target mails once an hour; the rest are filed without mail.
+    // Rule 3: a target mails once an hour for each severity; the rest are filed.
     await clear(); mails.length = 0;
-    await notice(`${origin}#app/open-app`, { email:'a1@example.test' });
-    await notice(`${origin}#app/open-app`, { email:'a2@example.test' });
-    await notice(`${origin}#app/open-app`, { email:'a3@example.test', reason:'child_safety' });
-    assert.equal(mails.length, 1, 'one mail for the target this hour');
-    assert.equal(Number((await pool.query('SELECT COUNT(*) AS n FROM moderation_reports')).rows[0].n), 3, 'all three filed');
-    await notice(`${origin}#profile/author`, { email:'a1@example.test' });
-    assert.equal(mails.length, 2, 'another target mails');
+    await notice(`${origin}#app/open-app`, { ip:'192.0.2.1' });
+    await notice(`${origin}#app/open-app`, { ip:'192.0.2.2' });
+    assert.equal(mails.length, 1, 'one ordinary mail for the target this hour');
+    await notice(`${origin}#app/open-app`, { ip:'192.0.2.3', reason:'child_safety' });
+    assert.equal(mails.length, 2, 'the first serious notice is mailed whatever went before');
+    await notice(`${origin}#app/open-app`, { ip:'192.0.2.4', reason:'threats' });
+    assert.equal(mails.length, 2, 'then the serious ones are filed without mail too');
+    assert.equal(Number((await pool.query('SELECT COUNT(*) AS n FROM moderation_reports')).rows[0].n), 4, 'all four filed');
+    await notice(`${origin}#profile/author`, { ip:'192.0.2.1' });
+    assert.equal(mails.length, 3, 'another target mails');
 
-    // Rule 5: thirty serious mails an hour, a hundred others; past that, filed unmailed.
+    // Rule 5: thirty serious mails an hour, a hundred others; past that,
+    // filed unmailed, and a serious one past its budget sends one digest an hour.
     await clear(); mails.length = 0;
     await filler(userCase.id, 100, { signedOut:true, mailed:true });
     assert.ok(await notice(`${origin}#app/open-app`));
@@ -118,16 +124,20 @@ test('a signed-out notice files a report with no account behind it (PostgreSQL)'
     assert.ok(await notice(`${origin}#app/open-app/dev/issues/7`, { reason:'child_safety' }));
     assert.equal(mails.length, 1, 'a serious ground has its own mail budget');
     await filler(userCase.id, 30, { signedOut:true, mailed:true }, 'child_safety');
+    await filler(userCase.id, 4, { signedOut:true, mailed:false }, 'threats');
     assert.ok(await notice(`${origin}#app/open-app/dev/changes/41`, { reason:'threats' }));
-    assert.equal(mails.length, 1, 'past thirty serious mails, filed without one');
+    assert.equal(mails.length, 2, 'past thirty serious mails: one digest');
+    assert.match(mails[1].detail, /^5 more serious notices were filed in the last hour without a mail each; see the queue\.$/);
+    assert.ok(await notice(`${origin}#app/open-app`, { reason:'child_safety', ip:'192.0.2.9' }));
+    assert.equal(mails.length, 2, 'one digest an hour');
 
     // Rule 4: the filing backstop counts everything; serious grounds go on to two thousand.
     await clear();
     await filler(userCase.id, 1000, { signedOut:true });
-    await assert.rejects(notice(`${origin}#app/open-app`, { email:'late@example.test' }), { status:429 });
-    assert.ok(await notice(`${origin}#app/open-app`, { email:'late@example.test', reason:'child_safety' }));
+    await assert.rejects(notice(`${origin}#app/open-app`, { ip:'192.0.2.20' }), { status:429 });
+    assert.ok(await notice(`${origin}#app/open-app`, { ip:'192.0.2.20', reason:'child_safety' }));
     await filler(userCase.id, 999, { signedOut:true }, 'threats');
-    await assert.rejects(notice(`${origin}#app/open-app`, { email:'later@example.test', reason:'child_safety' }), { status:429 });
+    await assert.rejects(notice(`${origin}#app/open-app`, { ip:'192.0.2.21', reason:'child_safety' }), { status:429 });
     void appCase;
   } finally {
     if (pool) await pool.end().catch(()=>{});
