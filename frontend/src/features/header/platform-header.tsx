@@ -387,6 +387,20 @@ export function PlatformHeader() {
           and the negative margin are both outside the border-box padding
           contract that tests/header-height-parity.test.js pins.
       */}
+      {/*
+          ON A PHONE, OVER A RUNNING APP, THIS IS NOT A BAR (14 Dec 2026).
+          Under 768px with `#app-view[data-app-surface="app"]` on screen,
+          app.css's "ON A PHONE, A RUNNING APP'S BAR IS THE BELL AND THE H"
+          takes the whole bar out of the flow, hides the left group, the
+          title and the admin note, and wraps this right group in one tinted
+          pill in the top-trailing corner. It is a pure CSS state: no markup,
+          no id and no hydration changes, and `#back-btn` keeps rendering
+          mode 'close' (hidden by CSS only), so the native edge swipe and
+          dapp.json's #back-icon-close selectors still work. The close that
+          left with the ✕ is the H menu's Quit app row
+          (../app-context/app-context-sheet.tsx). From 768px, and on every
+          phone page that is not a running app, nothing here changes.
+      */}
       <header
         ref={headerRef}
         id="platform-header"

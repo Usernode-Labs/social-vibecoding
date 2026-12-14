@@ -152,6 +152,7 @@ import { AppContext } from './app-context-controller.js';
 import { recordAppUse } from './app-recency';
 import { hydrateNeedsSeen, unseenNeeds } from '../workshop/needs-seen';
 import { navStore } from '../nav/nav-store.js';
+import { useBackSlot } from '../header/platform-header';
 import { botNewAddress, goBotAddress } from '../ai/door';
 import { platformSlug } from '../messages/channel-hub';
 import { carryLiveStartToNewChat } from '../messages/new-chat-carry';
@@ -636,6 +637,16 @@ export function AppsSwitcherSheet({ sheet }: {
     : (appName ? t('agent:appContext.backToMenu', { app: appName }) : t('agent:appContext.backToThisAppMenu'));
 
   const close = useCallback(() => AppContext.close(), []);
+
+  // QUIT APP: the way out on a phone, where the bar's ✕ is gone (this
+  // change). It reads the SAME slot the ✕ does — App._backSlotFor answers
+  // 'close' only while a project's app is running, so a private member, an
+  // app's Workshop, and the desktop rail's own way out have no row, exactly
+  // as they have no ✕. The href is the ✕'s destination, so a modified click
+  // opens that page in a tab. Post-mount only, like every conditional row
+  // here: the stores have the answer only after hydration.
+  const backSlot = useBackSlot(false);
+  const quitHref = backSlot.mode === 'close' ? backSlot.href : null;
 
   // ADD HOMEROOM TO YOUR HOME SCREEN (Evan, 20 Oct 2026): a plain row, on a
   // phone where Homeroom is not on the home screen yet: in the browser it
@@ -1228,6 +1239,35 @@ export function AppsSwitcherSheet({ sheet }: {
             >
               <RowBody icon={<PhonePlusIcon />} label={t('agent:appContext.row.addHomeroom')} external={homeroomOffer.via === 'browser'} />
             </button>
+          ) : null}
+          {/*
+              QUIT APP (this change). A phone's running app has no bar and so
+              no ✕; the H menu is where the H and the bell still are, so the
+              way out lives here. It is the ✕'s own row, not a second close:
+              the slot, its href and App.closeApp are the ones #back-btn uses,
+              and it appears only where that slot answers 'close' (a running
+              project app; never a private member, a Workshop or the desktop
+              rail's screens). It stays on a wide screen too, as a second way
+              out beside the ✕.
+          */}
+          {mounted && quitHref ? (
+            <MenuRow
+              id="app-menu-row-quit"
+              dataContextRow="quit"
+              href={quitHref}
+              icon={<XIcon />}
+              label={t('agent:appContext.row.quit')}
+              onClick={(e) => {
+                // A modified click opens the ✕'s destination in a tab.
+                if (!isPlainClick(e)) return;
+                e.preventDefault();
+                // The sheet goes first: the kit cannot be closing a surface
+                // while the router moves the screen out from under it.
+                void AppContext.dismissForNav().then(() => {
+                  (window as any).App?.closeApp?.();
+                });
+              }}
+            />
           ) : null}
           {/*
               REPORT APP IS SMALL TEXT AT THE FOOT (UI overhaul), not a row in

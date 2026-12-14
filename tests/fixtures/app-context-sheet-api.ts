@@ -6,3 +6,6 @@ export { improveStore } from '../../frontend/src/features/improve/improve-store.
 export { navStore } from '../../frontend/src/features/nav/nav-store.js';
 export { appContextStore } from '../../frontend/src/features/app-context/app-context-store.js';
 export { AppContext } from '../../frontend/src/features/app-context/app-context-controller.js';
+// The Quit row reads #back-btn's own slot (useBackSlot), so a render test has
+// to set the same store the sheet subscribes to.
+export { backButtonStore } from '../../frontend/src/features/header/back-button-store.js';
