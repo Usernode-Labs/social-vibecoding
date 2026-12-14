@@ -988,34 +988,48 @@ server.registerTool('answer_request', {
       },
       timeoutMs: 30_000,
     });
-    // One browser told; what it said, or why it said nothing.
+    // One browser told; what it said, or why it said nothing. A call that
+    // ran out of time may still be done late (`late`).
     const tell = async (browser, message) => {
       try {
         const answer = await browserControl(browser, message);
-        return answer?.ok === true ? { browser, answer } : { browser, code: String(answer?.code || 'answer_failed') };
+        if (answer?.ok === true) return { browser, answer };
+        return { browser, code: String(answer?.code || 'answer_failed'), late: answer?.outcome === 'timeout' };
       } catch (error) {
-        return { browser, code: String(error?.code || 'browser_unavailable') };
+        const code = String(error?.code || 'browser_unavailable');
+        return { browser, code, late: code === 'browser_control_timeout' };
       }
     };
     const unreachedIn = (told) => told.filter((entry) => entry.code).map(({ browser, code }) => ({ browser, code }));
+    // Whether calling again can help: not for a browser this turn does not
+    // run, nor for one with no control of its own (an invited fixture's).
+    const again = (unreached) => unreached.every((entry) => entry.code !== 'browser_unavailable');
     if (enabled) {
       await record(null);
-      // One at a time: each may be starting its Chromium.
+      // One at a time, each perhaps starting its Chromium, and none after
+      // the first that cannot take the reply.
       const told = [];
       for (const browser of browsers) {
-        told.push(await tell(browser, {
+        const entry = await tell(browser, {
           action: 'answer', on: true, path: reply.path, method: reply.method, body: JSON.stringify(reply.body),
-        }));
+        });
+        told.push(entry);
+        if (entry.code) break;
       }
       const unreached = unreachedIn(told);
       if (unreached.length) {
         // All or none: a side whose browser calls the real model would not
-        // be the controlled test people are told it is. Every browser this
-        // call told is told to stop again, a late one included (its switch-off
-        // waits behind its switch-on).
-        await Promise.all(told.map(({ browser }) => tell(browser, { action: 'answer', on: false })));
+        // be the controlled test people are told it is. Told to stop again:
+        // each browser that took it, and one that ran out of time, whose
+        // switch-on may still land (its switch-off waits behind it). One that
+        // refused is left alone: telling it would start its Chromium.
+        const undo = told.filter((entry) => entry.answer || entry.late);
+        const undone = await Promise.all(undo.map(({ browser }) => tell(browser, { action: 'answer', on: false })));
+        const stillOn = undone.filter((entry) => entry.code).map((entry) => entry.browser);
         throw refused(unreached[0].code,
-          `The fixed reply for ${change} could not be set in ${unreached.map((entry) => entry.browser).join(', ')}, so no browser answers with it. Call answer_request again.`);
+          `The fixed reply for ${change} could not be set in ${unreached.map((entry) => entry.browser).join(', ')}, so it is not used.`
+          + (stillOn.length ? ` ${stillOn.join(', ')} may still answer with it.` : '')
+          + (again(unreached) ? ' Call answer_request again.' : ' That browser cannot answer a declared request in this turn.'));
       }
       repliesOff.delete(change);
       return resultContent({ ok: true, change, enabled, browsers, hits: { before: 0, after: 0 } });
@@ -1043,7 +1057,8 @@ server.registerTool('answer_request', {
     const unreached = unreachedIn(told);
     if (unreached.length) {
       throw refused(unreached[0].code,
-        `${unreached.map((entry) => entry.browser).join(', ')} did not switch off the fixed reply for ${change}. Call answer_request with enabled false again.`);
+        `${unreached.map((entry) => entry.browser).join(', ')} did not switch off the fixed reply for ${change}.`
+        + (again(unreached) ? ' Call answer_request with enabled false again.' : ''));
     }
     repliesOff.delete(change);
     return resultContent({

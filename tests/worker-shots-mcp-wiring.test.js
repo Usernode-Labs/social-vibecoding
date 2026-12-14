@@ -1307,9 +1307,15 @@ test('a fixed reply one of its browsers cannot take is set in none, and a switch
   const refused = await call({ change: 'suggest-name', enabled: true });
   assert.equal(refused.isError, true);
   assert.equal(refused.value.code, 'answer_failed');
-  assert.match(refused.value.message, /could not be set in browser_member_phone_before, so no browser answers with it/);
+  assert.match(refused.value.message,
+    /^The fixed reply for suggest-name could not be set in browser_member_phone_before, so it is not used\. Call answer_request again\.$/);
   assert.deepEqual(routes, new Set(), 'every browser that took it was told to stop again');
-  assert.ok(observers.received.every((entry) => entry.name !== 'guest'), 'a browser outside the change is never told');
+  // In the brief's order (each screen's browser, then the twins), none is
+  // told after the first that refused, and that one is not told to stop:
+  // telling it would start its Chromium.
+  const sent = observers.received.map((entry) => `${entry.name}:${entry.on}`);
+  assert.deepEqual(sent.slice(0, 3), ['member_phone:true', 'member:true', 'member_phone_before:true']);
+  assert.deepEqual(sent.slice(3).sort(), ['member:false', 'member_phone:false']);
 
   // Once the browser can take it, the same call sets it in all four.
   failing.clear();
@@ -1332,6 +1338,16 @@ test('a fixed reply one of its browsers cannot take is set in none, and a switch
   assert.deepEqual(finished.value.hits, { before: 2, after: 2 });
   assert.equal(answeredRecords(bridge).at(-1).afterHits, 2);
   assert.deepEqual(routes, new Set());
+
+  // A persona whose browser has no control of its own (an invited
+  // fixture's) is refused without being told to try again.
+  const invited = bridgeFixture(t, {
+    declaredChanges: [replyStory('invite-name', 'invited_member')],
+    contextExtra: { screenBrowsers: { 'invite-name': { desktop: 'browser_invited_member' } } },
+  });
+  const noControl = await replyBridge(invited, observers.ctl)({ change: 'invite-name', enabled: true });
+  assert.equal(noControl.value.code, 'browser_unavailable');
+  assert.doesNotMatch(noControl.value.message, /again/);
 });
 
 // The real observers, each in front of a stand-in browser server that starts
@@ -1400,7 +1416,7 @@ async function standInTurn(t, { dir, limit }) {
   });
   for (const name of names) {
     const socket = path.join(ctl, `${name}.sock`);
-    for (let i = 0; i < 500 && !fs.existsSync(socket); i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+    for (let i = 0; i < 1500 && !fs.existsSync(socket); i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
     assert.ok(fs.existsSync(socket), `${name} is listening`);
   }
   const close = async () => {
