@@ -1896,8 +1896,8 @@
     "description": "Name of a phone notification category in Settings > Mobile push categories: problems with the person's apps."
   },
   "alerts.push.appAlerts.description": {
-    "text": "New issues filed on your apps, and apps that stop working.",
-    "description": "What the App alerts category covers, under its name in Settings > Mobile push categories. An issue is a problem report."
+    "text": "New issues filed on your apps, apps that stop working, and alerts apps send you.",
+    "description": "What the App alerts category covers, under its name in Settings > Mobile push categories. An issue is a problem report. An alert an app sends is something an app itself tells the person, like an invite to a game."
   },
   "alerts.push.lightweightActivity.label": {
     "text": "Lightweight activity",

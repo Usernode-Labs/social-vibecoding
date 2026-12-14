@@ -196,6 +196,8 @@ type ScreenRowView = NotificationRowView & {
   tone?: RowTone;
   /** #6371: a row whose tile is a shell line icon rather than a glyph. */
   lineIcon?: 'newspaper';
+  /** Request 7758: a row an app itself sent, which wears its project's tile. */
+  appTile?: boolean;
   /** #5877: that project's icon, so its bot row wears the project's tile. */
   appIconUrl?: string | null;
   appIconEmoji?: string | null;
@@ -304,6 +306,20 @@ export function AvatarChip({ view }: { view: ScreenRowView }): ReactNode {
     return <UserAvatar user={BOT_SENDER} size="lg" shape="square" />;
   }
   if (view.conversation) return <PersonAvatar name={who} size={44} aria-hidden="true" />;
+  // Request 7758: an app's own alert wears its project's tile, as a bot row about
+  // a project does.
+  if (view.appTile) {
+    const app = { name: view.appName || '', icon_url: view.appIconUrl || null, icon_emoji: view.appIconEmoji || null };
+    return (
+      <span
+        aria-hidden="true"
+        data-icon={appIconKind(app)}
+        className="app-icon-tile w-11 h-11 shrink-0 rounded-xl overflow-hidden flex items-center justify-center font-bold text-lg"
+      >
+        <AppIconContent app={app} />
+      </span>
+    );
+  }
   return (
     <IconTile size="sm" aria-hidden="true" className="text-base">
       {view.lineIcon === 'newspaper'

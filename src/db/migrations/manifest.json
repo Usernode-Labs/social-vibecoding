@@ -835,6 +835,11 @@
       "id": "user-activities-midnight-day-marker",
       "sha256": "5333ffdf98b664184e5eb5dcfcdf29821f318f3d3b507f8082bb8e9988667db0",
       "schemaSha256": "cfb48845fe90de478d02f85a0343cec4f1ada4373491933c4302c51b8591246e"
+    },
+    {
+      "id": "app-alerts",
+      "sha256": "7ca5c4bd4fb83792566e3bbbee80ad5ffe9923ee2c0fdfb02ada367576142aca",
+      "schemaSha256": "67a896d0d9f481abd6236a31d1812998873abdcb7dfe067dcffddd8fcb1acea4"
     }
   ]
 }

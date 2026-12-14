@@ -14,6 +14,8 @@ export interface Category {
   kinds: readonly string[];
   adminOnly?: boolean;
   smallGroupOnly?: boolean;
+  /** The Settings roll-up's words, where the per-app ones would read wrong there. */
+  accountDescription?: string;
 }
 export interface Overrides { appOverrides: Record<string, boolean>; accountOverrides: Record<string, boolean> }
 
@@ -203,6 +205,19 @@ export const APP_CATEGORY_DEFINITIONS: readonly Category[] = Object.freeze([
     adminOnly: true,
     kinds: Object.freeze(['app_health']),
   }),
+  // #7758: what an app's own server tells its members about something
+  // happening in it now, such as an invite to a game
+  // (services/app-alerts.js). ON: an invite nobody hears about is the
+  // problem this solves, and the app is one its member chose to join. One
+  // switch per app for now; kinds an app names itself are a follow-up.
+  Object.freeze({
+    key: 'app_alerts_from_app',
+    label: 'Alerts from the app',
+    description: 'Things the app itself tells you, like an invite to a game.',
+    accountDescription: 'An app you use tells you about something happening in it, like an invite to a game.',
+    defaultEnabled: true,
+    kinds: Object.freeze(['app_alert']),
+  }),
 ]);
 
 /**
@@ -350,7 +365,7 @@ export function serializeAccountCategories({ accountOverrides = {} }: Partial<Ov
     .map((category) => ({
       key: category.key,
       label: category.label,
-      description: category.description,
+      description: category.accountDescription || category.description,
       defaultEnabled: category.defaultEnabled,
       enabled: resolveEnabled(category.key, { accountOverrides }),
       source: typeof accountOverrides[category.key] === 'boolean' ? 'account' : 'default',
