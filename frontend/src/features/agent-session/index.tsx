@@ -292,14 +292,12 @@ function SessionBar({ session, about, embedded, action }: {
   const active = session?.activeChange || null;
   const count = session?.changes?.length || 0;
   const target = openAppTarget(active, about);
-  // It wraps on both surfaces (#3016). On a phone its five controls are wider
-  // than the screen, and a bar that cannot wrap made the whole conversation
-  // that wide: the right edge of every message and the Send button were off
-  // screen. Changes and the ⋯ sit at the end of whichever row they land on;
-  // from `sm` up everything fits on one, as before. (The Build picker that
-  // started the second row is the composer's "Build with" now, #3078.)
+  // The session screen stays on one row (#3577): the app pill truncates to
+  // make room for the change pill, Changes and the ⋯ on a phone, so the bar
+  // never widens the conversation or drops controls to a second row. The
+  // embedded Messages pane keeps its wrapped title layout below `sm` (#3016).
   return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-2 border-b border-zinc-200 px-4 py-2 dark:border-zinc-800" data-agent-session-bar>
+    <div className={`flex ${embedded ? 'flex-wrap' : 'flex-nowrap'} items-center gap-x-1.5 gap-y-2 border-b border-zinc-200 px-3 py-2 dark:border-zinc-800 sm:gap-x-2 sm:px-4`} data-agent-session-bar>
       {embedded ? (
         <div className="mr-auto min-w-0 basis-full sm:basis-auto">
           <h2 className="truncate text-base font-semibold text-zinc-900 dark:text-zinc-100">{session?.title || 'New session'}</h2>
@@ -310,7 +308,7 @@ function SessionBar({ session, about, embedded, action }: {
       ) : null}
       <span
         data-agent-session-focus
-        className="inline-flex min-w-0 max-w-[10rem] items-center gap-1.5 rounded-full border border-violet-200 bg-violet-50 px-2.5 py-1 text-xs font-semibold text-violet-800 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-200"
+        className="inline-flex min-w-0 max-w-[10rem] items-center gap-1 overflow-hidden rounded-full border border-violet-200 bg-violet-50 px-2 py-1 text-xs font-semibold text-violet-800 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-200 sm:gap-1.5 sm:px-2.5"
         title="The app this conversation is about when a request does not name one. The Mayor moves it when you ask."
       >
         {about?.focusApp ? (
@@ -325,7 +323,7 @@ function SessionBar({ session, about, embedded, action }: {
       </span>
       <span
         data-agent-session-change-pill
-        className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${statusTone(active?.status)}`}
+        className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 py-1 text-xs font-semibold sm:px-2.5 ${statusTone(active?.status)}`}
       >
         {active ? `${changeStatusLabel(active.status, building)}${active.prNumber ? ` · PR #${active.prNumber}` : ''}` : 'No change yet'}
       </span>
@@ -335,7 +333,7 @@ function SessionBar({ session, about, embedded, action }: {
       <button
         type="button"
         data-agent-session-changes-button
-        className="ml-auto inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-zinc-200 bg-white px-3 py-1 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+        className="ml-auto inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-zinc-200 bg-white px-2.5 py-1 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800 sm:px-3"
         onClick={() => setDrawerOpen(true)}
         disabled={!session}
         aria-haspopup="dialog"

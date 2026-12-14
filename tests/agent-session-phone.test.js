@@ -29,13 +29,20 @@ const { loadTsx, createElement, renderToHtml } = require('./lib/render-tsx');
 const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
 const panel = read('frontend/src/features/agent-session/index.tsx');
 
-test('#3016: the session bar wraps on every surface, and the panel cannot outgrow the screen', () => {
+test('#3016/#3577: the session bar stays on one row on the screen and wraps in the embedded pane', () => {
   const bar = panel.slice(panel.indexOf('function SessionBar('), panel.indexOf('function SessionMenu('));
-  assert.match(bar, /<div className="flex flex-wrap items-center gap-x-2 gap-y-2 [^"]*" data-agent-session-bar>/,
-    'wrapping is not the embedded variant\'s alone any more');
-  assert.doesNotMatch(bar, /embedded \? 'flex-wrap' : ''/);
-  assert.match(bar, /data-agent-session-change-pill\s+className=\{`inline-flex shrink-0 items-center whitespace-nowrap /,
-    'the change pill stays one line');
+  assert.match(bar, /<div className=\{`flex \$\{embedded \? 'flex-wrap' : 'flex-nowrap'\} items-center gap-x-1\.5 gap-y-2 [^"]*sm:gap-x-2 sm:px-4`\} data-agent-session-bar>/,
+    'the session screen is nowrap; the embedded Messages pane keeps wrapping');
+  assert.match(bar, /data-agent-session-focus\s+className="inline-flex min-w-0 max-w-\[10rem\] items-center gap-1 overflow-hidden [^"]*sm:gap-1\.5 sm:px-2\.5"/,
+    'the focus pill shrinks and clips so the app name truncates to fit');
+  assert.match(bar, /<span className="truncate">\{about\?\.focusApp\?\.name \|\| 'Any app'\}<\/span>/,
+    'the app name is the only text that truncates');
+  assert.match(bar, /data-agent-session-change-pill\s+className=\{`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 py-1 text-xs font-semibold sm:px-2\.5 /,
+    'the change pill stays one line with compact phone spacing');
+  assert.match(bar, /data-agent-session-changes-button\s+className="ml-auto [^"]*px-2\.5 py-1 [^"]*sm:px-3"/,
+    'Changes keeps compact phone spacing');
+  assert.match(panel, /data-agent-session-menu\s+className="inline-flex h-7 w-7 shrink-0 /,
+    'the menu stays 28px and last');
   // Changes and the ⋯ end whichever row they land on. Build left the bar
   // for the composer's "Build with" (#3078).
   assert.doesNotMatch(bar, /VenuePicker/);
