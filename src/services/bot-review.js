@@ -763,7 +763,7 @@ function artifactIdsOf(capture) {
  */
 async function runReviewLoop({
   reviewer, start = {}, capture, review, fix, rollback = null, budgetCheck = null, skipCheck = null,
-  onState = null, onProgress = null, now = Date.now,
+  onState = null, onProgress = null, onCapture = null, now = Date.now,
   resumeFrom = null, recoveredFix = null, leader = PROCESS_ID,
   // The durable context's fence (services/durable-steps.js): throws once the
   // build is no longer this process's (its work item's lease is gone, or the
@@ -864,18 +864,38 @@ async function runReviewLoop({
     state.latest = { index, sha: sha || null, capture: reviewForm(shot) };
   };
   let fixes = 0;
+  const noteCapture = async (timing) => {
+    // finalSha can still name the previous revision if the fix had no
+    // confirmed push. Use only the commit of the step being observed.
+    const sha = timing.index === 0 ? state.round0?.sha || start.sha
+      : state.rounds.filter(r => r.fix?.ok)[timing.index - 1]?.fix.sha;
+    try { await onCapture(sha || null, timing); } catch { /* Observations never decide a review. */ }
+  };
   // A capture a restart left under way: harvested by the step that takes it.
-  const runCapture = async (index) => {
+  const runCapture = async (index, purpose) => {
     const was = state.inFlight;
     const prev = was && was.step === 'capture' && Number(was.index) === index && typeof was.id === 'string'
       ? { id: was.id, startedAt: was.startedAt || null } : null;
     await holdIfStopping(`capture ${index}`);
-    state.inFlight = { step: 'capture', index, at: iso(), ...(prev || {}) };
+    const at = iso();
+    state.inFlight = { step: 'capture', index, at, ...(prev || {}) };
+    // A detached job may be harvested after a restart. Keep its original
+    // start and identity unless the worker actually launches a replacement.
+    let recovery = prev ? 'resumed' : null;
+    let start = prev ? was.timingStart || null : at;
+    let id = onCapture ? (prev && was.timingId) || crypto.randomUUID() : null;
+    let result;
     try {
-      return await capture(index, {
+      result = await capture(index, {
         prior: prev,
         onStarted: async (info = {}) => {
+          if (onCapture && prev) {
+            recovery = 'restarted';
+            start = at;
+            id = crypto.randomUUID();
+          }
           state.inFlight = {
+            ...(onCapture ? { timingId: id, timingStart: start } : {}),
             step: 'capture', index, at: iso(),
             ...(typeof info.id === 'string' ? { id: info.id } : {}),
             ...(info.startedAt ? { startedAt: String(info.startedAt) } : {}),
@@ -883,9 +903,22 @@ async function runReviewLoop({
           await save();
         },
       });
+    } catch (err) {
+      if (onCapture && !durableSteps.isStopped(err)) {
+        await noteCapture({ id, index, purpose, recovery, start, end: iso(), outcome: 'failed' });
+      }
+      throw err;
     } finally {
       state.inFlight = null;
     }
+    if (onCapture) {
+      const shot = result?.ok ? result.capture : null;
+      await noteCapture({
+        id, index, purpose, recovery, start, end: iso(), workerMs: shot?.ms,
+        outcome: shot?.booted === false ? 'not_booted' : shot?.booted && !shot.error ? 'captured' : 'failed',
+      });
+    }
+    return result;
   };
   // The issues of the round before `round`, once its fix landed: what the
   // reviewer is shown as PREVIOUS ISSUES.
@@ -949,7 +982,7 @@ async function runReviewLoop({
     if (!state.round0 && !state.stop) {
       if (maxRounds > 0) say(progressLine(1, maxRounds));
       const sha0 = start.sha || state.finalSha || null;
-      const first = await runCapture(0);
+      const first = await runCapture(0, 'initial');
       const r0ms = num(first?.ms) || 0;
       const r0checks = first?.ok ? checkCounts(first.capture) : null;
       state.round0 = {
@@ -1070,7 +1103,7 @@ async function runReviewLoop({
         if (round === maxRounds) { stopWith(STOPS.rounds); break; }
         if (left() < minStepMs) { stopWith(STOPS.time, `less than ${MIN_STEP_MINUTES} minutes of the review's time were left to look again`); break; }
         // eslint-disable-next-line no-await-in-loop
-        const next = await runCapture(fixes);
+        const next = await runCapture(fixes, 'repeat');
         if (!next?.ok) { stopWith(STOPS.captureError, next?.error); break; }
         setLatest(fixes, state.finalSha, next.capture);
         sawBoot(state.finalSha, state.finalCommits, next.capture);
@@ -1095,8 +1128,9 @@ async function runReviewLoop({
       let final = null;
       if (latest && capturedSha === state.finalSha) {
         final = latest;
+        if (onCapture) await noteCapture({ index: state.latest.index, purpose: 'final', outcome: 'reused', end: iso() });
       } else if (state.round0?.capture || fixes > 0) {
-        const last = await runCapture(fixes);
+        const last = await runCapture(fixes, 'final');
         if (last?.ok) {
           final = last.capture;
           sawBoot(state.finalSha, state.finalCommits, last.capture);

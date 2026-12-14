@@ -272,12 +272,44 @@ test('a first version\'s timings are recorded where a run report reads them', { 
     await observe(second, 'starter_ready', null, turn);
     await observe(second, 'starter_ready', null, crypto.randomUUID());
     await observe(second, 'revision_pushed', sha);
+    const capture = {
+      id: crypto.randomUUID(), index: 0, purpose: 'initial', outcome: 'captured',
+      start: '2026-12-14T10:00:00.000Z', end: '2026-12-14T10:00:02.500Z', workerMs: 1900,
+      shots: ['sensitive'], error: 'sensitive',
+    };
+    const record = (fn, session, timing) => fn(session, 'review_capture', sha, null, timing);
+    await record(observe, second, { ...capture, outcome: 'reused', purpose: 'final' });
+    await record(observe, second, capture);
+    await record(retry, second, capture);
+    await record(observe, first, capture);
+    await record(observe, second, { ...capture, id: crypto.randomUUID(), index: 1, purpose: 'repeat',
+      outcome: 'failed', start: null, workerMs: -1, recovery: 'resumed' });
+    await record(observe, second, { ...capture, id: 'sensitive' });
+    const stored = await pool.query(`SELECT metadata FROM events WHERE app_id=$1 AND event_type='tables_creation'
+      AND metadata->>'kind' = 'review_capture'`, [id]);
+    assert.equal(stored.rows.length, 4);
+    assert.doesNotMatch(JSON.stringify(stored.rows), /sensitive/);
     await pool.query(`INSERT INTO wf_work(machine,key,kind,work_key,input,status,result,settled_at)
       VALUES ('preview','session:'||$1::text,'checks.run','run-1-2',$2,'settled',$3,NOW())`,
     [second, { head: sha, payload: 'sensitive' }, { value: { state: 'passing' } }]);
     const { journey: result } = await report.build(pool, { appId: id });
     assert.equal(result.events.find(e => e.kind === 'failed').sessionId, first);
     assert.equal(result.events.filter(e => e.kind === 'starter_ready').length, 2);
+    const captures = result.events.filter(e => e.kind === 'review_capture');
+    assert.equal(captures.length, 3);
+    const initial = captures.find(e => e.sessionId === second && e.captureIndex === 0);
+    assert.equal(initial.revision, sha);
+    assert.equal(initial.runId, Number(runId));
+    assert.equal(initial.elapsedMs, 2500);
+    assert.equal(initial.workerMs, 1900);
+    assert.equal(initial.at, capture.end);
+    const failed = captures.find(e => e.captureIndex === 1);
+    assert.equal(failed.elapsedMs, null);
+    assert.equal(failed.workerMs, null);
+    assert.equal(failed.recovery, 'resumed');
+    const reused = result.events.find(e => e.kind === 'review_capture_reused');
+    assert.equal(reused.elapsedMs, null);
+    assert.equal(reused.workerMs, null);
     const checks = result.events.find(e => e.kind === 'checks_settled');
     assert.equal(checks.revision, sha);
     assert.equal(checks.sessionId, second);
@@ -359,6 +391,7 @@ test('a first version\'s timings are recorded where a run report reads them', { 
       await writer.query('COMMIT');
       await objection;
       await observe(second, 'proposed', sha);
+      await record(observe, second, { ...capture, id: crypto.randomUUID() });
     } finally { writer.release(); }
     assert.equal(await count(), 0);
     await leftOut.remove(pool, creator.id);

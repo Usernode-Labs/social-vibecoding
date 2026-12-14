@@ -5935,7 +5935,7 @@ async function buildAndPropose({
     reviewed = await steps.once('reviewed', () => reviewLanded({
       pool, config, bot, app, repo, session, branchName, seed, spec: spec.ok ? spec.specMd : null,
       review, deps, runBuildTurn, turnBudgetMs, readsImages, platformRepo, skipNow: askSkip, onProgress, fixTurnIds,
-      locale, tweaks: buildTweaks,
+      locale, tweaks: buildTweaks, measure,
       start: {
         sha: landedSha, commits: landedCommits,
         costUsd, activeMs: Date.now() - buildStartedMs, buildText: result.lastResultText || null,
@@ -6187,7 +6187,7 @@ async function reviewLanded({
   // R5: a review a restart cut short, carried on from its saved state, and
   // the fix turn restart recovery followed to its end (bot-review.js
   // runReviewLoop's `resumeFrom` and `recoveredFix`).
-  resumeFrom = null, recoveredFix = null,
+  resumeFrom = null, recoveredFix = null, measure = null,
 }) {
   const botReview = require('./bot-review');
   const { worker } = deps;
@@ -6275,6 +6275,8 @@ async function reviewLanded({
       resumeFrom,
       recoveredFix,
       capture,
+      onCapture: measure && owner.botRunId
+        ? (sha, timing) => measure(session.id, 'review_capture', sha, null, timing) : null,
       review: ({ round, capture: shot, previousIssues, timeoutMs }) => {
         // A first version's timeline: each round as its review begins
         // (first-version-timeline.js; a run that is not one writes nothing).

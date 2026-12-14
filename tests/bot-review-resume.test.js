@@ -518,3 +518,68 @@ test('the status script, run in a shell: done once its exit file is there, runni
     for (const ext of ['pid', 'exit']) fs.rmSync(`${dir}/${id}.${ext}`, { force: true });
   }
 });
+
+test('capture observations separate repeat, actual final, reuse and failure without affecting the review', async () => {
+  async function observe(options, maxRounds = 3) {
+    const h = harness({ clockStep: 2000, ...options });
+    h.opts.reviewer.maxRounds = maxRounds;
+    const events = [];
+    h.opts.onCapture = async (sha, timing) => {
+      events.push({ sha, ...timing });
+      throw new Error('observation failed');
+    };
+    const out = await review.runReviewLoop(h.opts);
+    assert.equal(out.state, 'done');
+    assert.equal(events.filter(e => e.outcome !== 'reused').length, h.calls.capture.length);
+    return events;
+  }
+  const plan = { verdicts: ['fix', 'ship'] };
+  const rows = await observe(plan);
+  assert.deepEqual(rows.map(r => [r.sha, r.index, r.purpose, r.outcome]), [
+    ['sha0', 0, 'initial', 'captured'], ['fix1', 1, 'repeat', 'captured'], ['fix1', 1, 'final', 'reused'],
+  ]);
+  assert.equal(Date.parse(rows[0].end) - Date.parse(rows[0].start), 2000);
+  assert.equal(rows[0].workerMs, 1000);
+  assert.equal(rows[2].workerMs, undefined);
+  assert.equal((await observe({ verdicts: ['fix'] }, 1))[1].purpose, 'final');
+  const failed = await observe({ verdicts: ['fix'], captures: { 1: 'fail' } });
+  assert.deepEqual(failed.slice(1).map(r => [r.index, r.purpose, r.outcome]), [
+    [1, 'repeat', 'failed'], [1, 'final', 'failed'],
+  ]);
+  assert.notEqual(failed[1].id, failed[2].id);
+  assert.equal((await observe({ captures: { 0: 'down' } }))[0].outcome, 'not_booted');
+  assert.doesNotMatch(JSON.stringify(rows), /artifact|secret|command|dialog|Post|samples/);
+});
+
+test('a detached capture keeps its start on harvest and gets a new identity on replacement', async () => {
+  const first = harness();
+  first.opts.onCapture = () => {};
+  await review.runReviewLoop(first.opts);
+  const prior = first.calls.states.find(s => s.inFlight?.step === 'capture');
+  assert.ok(prior.inFlight.timingId);
+  for (const replace of [false, true]) {
+    const h = harness({ prior, now: 10010000 });
+    const rows = [];
+    h.opts.onCapture = (sha, row) => rows.push(row);
+    if (replace) h.opts.capture = async (_, { onStarted }) => {
+      await onStarted({ id: '0123456789abcdef' });
+      return { ok: true, capture: captureOf(0) };
+    };
+    await review.runReviewLoop(h.opts);
+    assert.equal(rows[0].recovery, replace ? 'restarted' : 'resumed');
+    assert.equal(rows[0].id === prior.inFlight.timingId, !replace);
+    assert.equal(rows[0].start, new Date(replace ? 10010000 : 10000000).toISOString());
+  }
+  const plain = harness();
+  await review.runReviewLoop(plain.opts);
+  assert.doesNotMatch(JSON.stringify(plain.calls.states), /timingId|timingStart/);
+});
+
+test('a fix with no confirmed revision does not inherit the initial capture SHA', async () => {
+  const h = harness({ verdicts: ['fix', 'ship'] });
+  const revisions = [];
+  h.opts.fix = async () => ({ ok: true, sha: null });
+  h.opts.onCapture = sha => revisions.push(sha);
+  await review.runReviewLoop(h.opts);
+  assert.deepEqual(revisions, ['sha0', null, null]);
+});
