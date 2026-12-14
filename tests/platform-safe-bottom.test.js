@@ -172,6 +172,14 @@ test('every composer column reserves the keyboard inset, exactly once', () => {
     'the column must reserve the kit-published keyboard inset');
   assert.match(col[1], /transition:\s*none/,
     'no transition while the keyboard is up — the bar tracks it exactly');
+  assert.match(col[1], /translate:\s*0 var\(--platform-vv-top, 0px\)/,
+    'the column follows iOS Safari\'s visual viewport pan so its composer '
+    + 'stays just above the keyboard');
+
+  const baseCol = /(?:^|\n)\.platform-kb-column\s*\{([^}]*)\}/.exec(APP_CSS);
+  assert.ok(baseCol, '.platform-kb-column base rule is missing');
+  assert.doesNotMatch(baseCol[1], /(?:^|[;\s])translate\s*:/,
+    'no transformed layer when the keyboard is not up');
 
   const COLUMNS = [
     ['frontend/src/features/group-chat/thread-shell.tsx', /className="dev-thread dev-thread-fill platform-kb-column/],

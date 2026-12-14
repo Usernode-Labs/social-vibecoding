@@ -130,6 +130,16 @@ const SHELL_SHIFT = SHELL_SHIFTS.length === 1 ? declared(SHELL_SHIFTS[0], 'trans
 /** The vertical half of `translate: 0 <y>`. */
 const SHELL_PAN = SHELL_SHIFT && SHELL_SHIFT.replace(/^0\s+/, '');
 
+// The chat composer column's keyboard correction. It reserves the inset with
+// padding-bottom and follows the pan with translate, like the modal above.
+const BASE_COLUMN = rules(APP_CSS, '.platform-kb-column');
+assert.equal(BASE_COLUMN.length, 1, 'app.css has one base .platform-kb-column rule');
+const KB_COLUMNS = rules(APP_CSS, 'html.un-kb .platform-kb-column');
+assert.equal(KB_COLUMNS.length, 1, 'app.css has one keyboard-up .platform-kb-column rule');
+const COL_PADDING = declared(KB_COLUMNS[0], 'padding-bottom');
+const COL_TRANSLATE = declared(KB_COLUMNS[0], 'translate');
+const COL_PAN = COL_TRANSLATE.replace(/^0\s+/, '');
+
 test('the shell moves the kit modal by the pan in exactly one rule, and leaves `top` to the kit', () => {
   assert.equal(SHELL_TOPS.length, 0, 'app.css does not restate the kit\'s top');
   assert.equal(SHELL_SHIFTS.length, 1, 'one app.css rule sets translate, only while the keyboard is up');
@@ -243,6 +253,75 @@ test('pinch zoom is not a keyboard: the offset is ignored and the kit decides', 
   const frame = { layout: 844, vvHeight: 422, offsetTop: 300, scale: 2, content: FEEDBACK };
   assert.equal(visualViewportTop(frame), 0);
   assert.deepEqual(place(frame), place(frame, { pan: false }));
+});
+
+// ── The chat composer column against the screen ──────────────────────────
+
+test('the composer column moves by the pan in one rule only while the keyboard is up', () => {
+  assert.equal(
+    BASE_COLUMN.filter((body) => /(^|\s)translate:/.test(body)).length, 0,
+    'no transformed layer on the base column when no keyboard is up'
+  );
+  assert.equal(
+    KB_COLUMNS.filter((body) => /(^|\s)translate:/.test(body)).length, 1,
+    'exactly one keyboard-up rule translates the column'
+  );
+  assert.equal(COL_TRANSLATE, '0 var(--platform-vv-top, 0px)');
+  assert.equal(COL_PADDING, 'var(--un-kb-inset, 0px)');
+  assert.match(KB_COLUMNS[0], /transition:\s*none/,
+    'the pan lands in the same frame as iOS\'s jump');
+});
+
+/** Where the shipped CSS puts a composer column's content bottom. */
+function placeColumn({ layout, vvHeight, offsetTop, scale = 1 }) {
+  const kb = physics.keyboardInset({ layoutHeight: layout, vvHeight, vvScale: scale });
+  const vars = {
+    '--un-kb-inset': kb,
+    '--platform-vv-top': visualViewportTop({ offsetTop, scale }),
+  };
+  const pad = evalCss(COL_PADDING, { vars, percent: layout, vh: layout });
+  const pan = evalCss(COL_PAN, { vars, percent: layout, vh: layout });
+  return { bottom: layout - pad + pan, pad, pan, kb };
+}
+
+test('the composer column\'s bottom meets the keyboard on iOS Safari and the installed app', () => {
+  for (const frame of [IOS_SAFARI, IOS_STANDALONE]) {
+    const band = bandOf(frame);
+    const col = placeColumn(frame);
+    assert.ok(col.bottom <= band.bottom, `column bottom ${col.bottom} within band ending ${band.bottom}`);
+    assert.ok(col.bottom >= band.top, `column bottom ${col.bottom} below band start ${band.top}`);
+    assert.equal(col.bottom, band.bottom, 'the composer sits at the keyboard\'s top');
+  }
+});
+
+test('every pan iOS can make keeps the composer column in the visible band', () => {
+  for (const [layout, keyboard] of [[844, 403], [667, 304], [390, 200]]) {
+    const vvHeight = layout - keyboard;
+    for (let offsetTop = 0; offsetTop <= keyboard; offsetTop += 1) {
+      const frame = { layout, vvHeight, offsetTop };
+      const band = bandOf(frame);
+      const col = placeColumn(frame);
+      assert.equal(col.bottom, band.bottom,
+        `${layout}px layout at pan ${offsetTop}: column bottom ${col.bottom}, band bottom ${band.bottom}`);
+    }
+  }
+});
+
+test('where nothing pans the composer column is unchanged: Android, desktop, pinch', () => {
+  for (const frame of [
+    ANDROID,
+    { layout: 844, vvHeight: 844, offsetTop: 0 },
+  ]) {
+    const col = placeColumn(frame);
+    assert.equal(col.pan, 0, 'no pan, no translation');
+    assert.equal(col.bottom, frame.layout - col.kb);
+    assert.equal(col.bottom, bandOf(frame).bottom);
+  }
+  const zoomed = { layout: 844, vvHeight: 422, offsetTop: 300, scale: 2 };
+  const zoomCol = placeColumn(zoomed);
+  assert.equal(zoomCol.pan, 0);
+  assert.equal(zoomCol.kb, 0);
+  assert.equal(zoomCol.bottom, zoomed.layout);
 });
 
 // ── The offset ───────────────────────────────────────────────────────────

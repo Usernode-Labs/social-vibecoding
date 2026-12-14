@@ -392,6 +392,13 @@ html.un-kb .platform-safe-sheet {
 html.un-kb .platform-kb-column {
   padding-bottom: var(--un-kb-inset, 0px);
   transition: none;
+  /* iOS Safari pans the visual viewport down to reveal the focused field, so
+     the padded content box (ending at layoutHeight - inset) sits above the
+     visible band whenever offsetTop > 0. Translating by the pan moves the
+     column's bottom to the band's bottom, the keyboard's top — the same
+     correction as `html.un-kb .un-modal` below. 0px on Android and desktop,
+     and while pinch-zoomed. */
+  translate: 0 var(--platform-vv-top, 0px);
 }
 
 /* …and the scroller inside it must NOT reserve it a second time.
