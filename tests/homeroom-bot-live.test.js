@@ -313,7 +313,7 @@ test('the answers tag whoever filed the issue and took part; the notice and a he
   assert.deepEqual(h.posts.map((p) => [p.kind, p.mentions]), [['held_question_tripwire', []]]);
   assert.equal(lookups.length, 0, 'a held note looks nobody up');
 
-  for (const kind of ['proposal', 'build_failed', 'spec', 'blocked', 'followup_answer', 'followup_revise']) {
+  for (const kind of ['proposal', 'build_failed', 'spec', 'blocked', 'build_lost', 'followup_answer', 'followup_revise']) {
     assert.ok(live.tagsPoster(kind), `${kind} is theirs to know about too`);
   }
   assert.ok(!live.tagsPoster('looking'));
@@ -332,6 +332,12 @@ test('what it says: the question with its default, notes that never close, a lin
   const link = live.proposalLink('app.onhomeroom.com', APP.slug, 5001);
   assert.equal(link, 'https://app.onhomeroom.com/#app/rss-reader-4113da/dev/proposals/5001');
   assert.match(live.proposalText({ link, prNumber: 42 }), /opened a proposal for the group to vote on \(PR #42\): https:\/\/app\.onhomeroom\.com/);
+  assert.match(live.buildLostText({}), /lost this build when the platform restarted/);
+  assert.match(live.buildLostText({}), /put the request back in its queue and will look again/);
+  assert.match(live.buildLostText({ spec: true }), /interrupted by a platform restart before it could build this request/);
+  for (const t of [live.buildLostText({}), live.buildLostText({ spec: true })]) {
+    assert.ok(!/—/.test(t), 'no em dash');
+  }
   assert.ok(live.questionText({ question: 'x'.repeat(5000) }).length < 2000, 'model text is clipped');
 });
 
@@ -708,7 +714,7 @@ test('a backlog pass holds silently, and still speaks when it has something to s
 test('a "Triage this app again" item is triaged without the "looking" post, and held quietly', () => {
   assert.equal(bot.APP_AGAIN_REASON, 'app_again');
   assert.match(BOT_SRC, /SELECT \$1, q\.n, 0, 'app_again', \$4/, 'retriageApp queues with that reason');
-  assert.match(BOT_SRC, /const looked = item\.reason === RESTART_REASON \|\| item\.reason === APP_AGAIN_REASON \? null : await live\.post\(/);
+  assert.match(BOT_SRC, /const looked = item\.reason === RESTART_REASON \|\| item\.reason === CHECKS_FAILING_REASON \|\| item\.reason === APP_AGAIN_REASON \? null : await live\.post\(/);
   assert.match(BOT_SRC, /quietHold: item\.reason === APP_AGAIN_REASON,/);
   // The refresh keeps a priority-0 row's reason, so a comment before the
   // row runs does not turn it back into a "looking" one mid-pass.

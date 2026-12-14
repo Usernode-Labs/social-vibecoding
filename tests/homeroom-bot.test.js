@@ -424,7 +424,7 @@ test('a budget stop records WHICH limit tripped, in a column of its own', async 
   const harness = triageHarness({ verdictText: 'x', sessionId: 856 });
   await runToWallClock(t, harness);
   const insert = harness.calls.queries.find((q) => /INSERT INTO homeroom_bot_runs/.test(q.s));
-  assert.match(insert.s, /budget_stop, proposal_session_id\)/, 'the insert names the column');
+  assert.match(insert.s, /budget_stop, checks_head_sha, proposal_session_id\)/, 'the insert names the columns');
   assert.ok(insert.params.includes('wall clock'),
     'the limit is stored as data, not left to be grepped out of the error text');
   assert.ok(insert.params.includes('budget: wall clock'), 'and the error line still reads the same');
@@ -1056,8 +1056,25 @@ test('refreshApp queues eligible issues, skips busy and unchanged ones, and drop
   assert.equal(out.removed, 2);
 });
 
-function heldPool({ inserts }) {
-  // #10 and #11 were held by the proposals cap (#10 first), #12 by the
+test('refreshApp keeps a row a restart or a failing verdict put back, so the wake\'s refresh cannot drop it', async () => {
+  let deleted = null;
+  const pool = {
+    async query(sql, params) {
+      const s = String(sql);
+      if (/FROM issue_claims|UNNEST\(cs\.linked_issues\)|headless_issue_number AS n|created_from_issue_number AS n|FROM chat_messages/.test(s)) return { rows: [] };
+      if (/FROM homeroom_bot_runs/.test(s)) return { rows: [] };
+      if (/DELETE FROM homeroom_bot_queue/.test(s)) { deleted = { s, params }; return { rowCount: 0, rows: [] }; }
+      return { rows: [] };
+    },
+  };
+  const github = { async fetchPublicIssues() { return { issues: [] }; } };
+  await bot.refreshApp(pool, { id: 9, slug: 'todo', repo_url: 'https://github.com/usernode-bot/todo' }, { github });
+  assert.ok(deleted, 'the refresh still drops what it no longer wants');
+  assert.match(deleted.s, /reason NOT IN \('restart', 'checks_failing'\)/,
+    'a restart requeue and a checks fix survive the wake that queued them running this refresh');
+});
+
+function heldPool({ inserts }) {  // #10 and #11 were held by the proposals cap (#10 first), #12 by the
   // question tripwire, #13 is unchanged and was never held.
   return {
     async query(sql, params) {
@@ -1143,7 +1160,7 @@ test('refreshApp treats a degraded GitHub read as "no answer", not "no issues"',
 // ── What makes shadow mode shadow (source pins) ─────────────────────────
 
 test('the triage turn is a read-only scout: no build mode, no push, no posting, no claims', () => {
-  const dispatch = SRC.slice(SRC.indexOf('async function runTriage'), SRC.indexOf('// ── The work loop'));
+  const dispatch = SRC.slice(SRC.indexOf('async function runTriage'), SRC.indexOf('async function runFollowUp'));
   assert.match(dispatch, /mode: 'scout'/, 'the ledger loop runs in scout mode');
   // The container exec carries the token half of the budget between the
   // mode and the prompt now (#2737), and #2870's note on where that limit

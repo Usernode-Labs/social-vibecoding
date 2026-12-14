@@ -9436,6 +9436,15 @@ CREATE INDEX IF NOT EXISTS idx_homeroom_bot_runs_created
 ALTER TABLE homeroom_bot_runs
   ADD COLUMN IF NOT EXISTS proposal_session_id INTEGER REFERENCES chat_sessions(id) ON DELETE SET NULL;
 
+-- A failing checks verdict on the bot's own proposal is looked at once per
+-- head: the run that looked records the head here, so a flapping verdict
+-- cannot spend revision after revision on the same code. A run that hit a
+-- platform fault leaves it NULL, so the same head can be looked at again.
+ALTER TABLE homeroom_bot_runs ADD COLUMN IF NOT EXISTS checks_head_sha VARCHAR(40);
+CREATE INDEX IF NOT EXISTS idx_homeroom_bot_runs_checks_head
+  ON homeroom_bot_runs(proposal_session_id, checks_head_sha)
+  WHERE checks_head_sha IS NOT NULL;
+
 -- Shadow builds: a ready verdict on an app outside the live list, built on a
 -- branch nobody is shown, so what the bot would have proposed can be
 -- spot-checked (see "The build lane" in services/homeroom-bot.js).

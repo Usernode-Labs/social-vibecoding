@@ -1794,6 +1794,23 @@ function maybeAutoMergeAfterChecks(config, pool, session, state) {
   });
 }
 
+/**
+ * A failing verdict on the Homeroom bot's own proposal is a reason for the
+ * bot to look at it by itself: one automatic fix, or one note asking a
+ * person to take over. Fire-and-forget, like the auto-merge trigger above,
+ * so a slow GitHub or settings read never delays or fails a verdict.
+ */
+function noteBotChecksAfterChecks(pool, session, state) {
+  if (state !== 'failing') return;
+  Promise.resolve()
+    .then(() => require('./homeroom-bot').noteProposalChecks(pool, session, state))
+    .catch((err) => {
+      log.warn('visuals', 'Post-checks bot note failed (non-fatal)', {
+        sessionId: session && session.id, err: err.message,
+      });
+    });
+}
+
 // #866: which git ref identifies this session's code in the app's OWN repo.
 // Ordinary native rows push their work to a platform-owned branch, so the
 // branch name resolves. Two sources require an immutable commit instead:
@@ -1939,7 +1956,12 @@ async function captureForSession(config, session, app, commitHash, stagingResult
           { ...opts, force: opts.force || !!stagingResult });
       }, { force: opts.force, onError: (err, pool, operation) =>
         publishCaptureError(pool, session.id, operation.revision, err, opts.send) });
-      if (completed?.state) maybeAutoMergeAfterChecks(config, getPool(config), session, completed.state);
+      const verdict = completed?.result?.state ?? completed?.state;
+      if (verdict) {
+        const pool = getPool(config);
+        maybeAutoMergeAfterChecks(config, pool, session, verdict);
+        noteBotChecksAfterChecks(pool, session, verdict);
+      }
       return completed;
     } catch (err) {
       if (lifecycle.isCancelled(err)) return;
@@ -3202,7 +3224,10 @@ async function settleCaptureRun(config, pool, run) {
   // app-level merge drain so "checks finished after the votes were in"
   // auto-merges just like "votes landed after checks were green".
   // Fire-and-forget; never blocks or fails the capture pipeline.
-  if (!operation) maybeAutoMergeAfterChecks(config, pool, session, checksResult.state);
+  if (!operation) {
+    maybeAutoMergeAfterChecks(config, pool, session, checksResult.state);
+    noteBotChecksAfterChecks(pool, session, checksResult.state);
+  }
 
   const dropped = [];
   const stored = await storeArtifacts(pool, session.id, commitHash, targets, shots, dropped);
@@ -3800,6 +3825,7 @@ module.exports = {
   CHECK_PHASES,
   summarizeBootFailure,
   maybeAutoMergeAfterChecks,
+  noteBotChecksAfterChecks,
   consoleSnapshotFromTests,
   resolveDeclaredTests,
   sessionGitRef,

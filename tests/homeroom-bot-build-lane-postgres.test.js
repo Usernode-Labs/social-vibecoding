@@ -203,8 +203,8 @@ test('the shadow-build lane against the full PostgreSQL schema', { timeout: 1800
     const twice = await run(notes, 31, { queuedAgo: 5000, buildAgo: 4000, attempts: 2 });
     const fresh = await run(paused, 32, { queuedAgo: 60, buildAgo: 30, attempts: 1 });
     // Past one turn and the margin (660s), but inside the longest a build
-    // can take: a platform build's doubled spec and turn (#3396), 1920s.
-    const platformLong = await run(paused, 33, { queuedAgo: 2000, buildAgo: 1500, attempts: 1 });
+    // can take: a platform build's tripled spec and turn (#3396), 2580s.
+    const platformLong = await run(paused, 33, { queuedAgo: 2700, buildAgo: 2200, attempts: 1 });
     // Long past any bound, but its worker outlived a restart and recovery
     // still owns the turn (#3401): the session carries it in flight.
     const recovering = await run(paused, 34, { queuedAgo: 9000, buildAgo: 8000, attempts: 1 });
@@ -231,7 +231,7 @@ test('the shadow-build lane against the full PostgreSQL schema', { timeout: 1800
     assert.equal(r2.build_ok, false);
     assert.equal(r2.build_error, 'interrupted: the build never finished');
     assert.notEqual((await row(fresh)).build_at, null, 'one inside its time is left alone');
-    assert.notEqual((await row(platformLong)).build_at, null, 'a platform build on its doubled clocks is left alone');
+    assert.notEqual((await row(platformLong)).build_at, null, 'a platform build on its tripled clocks is left alone');
     assert.notEqual((await row(recovering)).build_at, null, 'a build restart recovery is finishing is left to it');
     await setting(bot.KEY_BUILD_CONCURRENCY, '2');
     await setting('homeroom_bot_turn_seconds', '1200');
@@ -371,5 +371,59 @@ test('the shadow-build lane against the full PostgreSQL schema', { timeout: 1800
     assert.equal((await row(blocked)).build_error, 'blocked: no image generation; no spec (x); the build worked from the plan');
     assert.equal((await row(blocked)).build_ok, false);
     assert.deepEqual(await bot.buildLaneSummary(pool), before, 'the shadow lane\'s counts and cost are its own');
+  });
+
+  await t.test('a checks fix records the head it looked at, in the real schema', async () => {
+    const { rows: [owner] } = await pool.query(
+      `INSERT INTO users (username, password) VALUES ('checks-owner', 'x') RETURNING id`,
+    );
+    const head = 'd'.repeat(40);
+    const { rows: [session] } = await pool.query(
+      `INSERT INTO chat_sessions (app_id, user_id, branch_name, status, linked_issues,
+                                  check_state, checks_commit_sha, reviewed_head_sha, test_results)
+       VALUES ($1, $2, 'dev/checks-s1', 'promoted', '{71}', 'failing', $3, $3,
+               '[{"name":"Text size","status":"fail","failureReason":"Expected Aa"}]'::jsonb)
+       RETURNING *`,
+      [todo.id, owner.id, head],
+    );
+    for (let i = 0; i < 3; i += 1) {
+      await pool.query(
+        `INSERT INTO homeroom_bot_runs (app_id, issue_number, mode, verdict, proposal_session_id)
+         VALUES ($1, 71, 'live', 'revise', $2)`, [todo.id, session.id],
+      );
+    }
+    const { rows: [queued] } = await pool.query(
+      `INSERT INTO homeroom_bot_queue (app_id, issue_number, priority, reason)
+       VALUES ($1, 71, 1, 'checks_failing') RETURNING id`, [todo.id],
+    );
+    const posted = [];
+    const realPost = live.post;
+    const realTargets = live.mentionTargets;
+    live.post = async (args) => { posted.push(args); return {}; };
+    live.mentionTargets = async () => [];
+    t.after(() => { live.post = realPost; live.mentionTargets = realTargets; });
+
+    const out = await bot.runChecksFix({
+      pool, config: {}, bot: { id: owner.id, username: 'homeroom_bot' },
+      app: { id: todo.id, slug: todo.slug, name: todo.slug }, repo: { owner: 'usernode-bot', repo: 'todo' },
+      item: { id: queued.id, issue_number: 71 }, issue: { number: 71, state: 'open' },
+      proposal: session, runMode: 'live', model: 'm', turnBudgetMs: 60_000, startedMs: Date.now(),
+      recordFailure: async () => { throw new Error('no failure expected'); },
+      deps: deps(), seed: 'SEED', proposalBlock: 'BLOCK', lastRun: null,
+      github: deps().github, botLogin: 'usernode-bot',
+    });
+    assert.equal(out.verdict, 'person', 'out of revisions: no turn, a person takes it');
+    const { rows: [run] } = await pool.query(
+      `SELECT verdict, checks_head_sha FROM homeroom_bot_runs
+        WHERE proposal_session_id = $1 ORDER BY id DESC LIMIT 1`, [session.id],
+    );
+    assert.equal(run.verdict, 'person');
+    assert.equal(run.checks_head_sha, head, 'the failing head is recorded, so it is looked at once');
+    const { rowCount } = await pool.query(
+      'SELECT 1 FROM homeroom_bot_queue WHERE app_id = $1 AND issue_number = 71', [todo.id],
+    );
+    assert.equal(rowCount, 0, 'the queue row is gone');
+    assert.equal(posted.length, 1);
+    assert.equal(posted[0].kind, 'followup_person');
   });
 });

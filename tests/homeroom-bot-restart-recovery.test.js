@@ -354,7 +354,7 @@ test('a live build that pushed nothing says so on the issue, instead of going si
   assert.ok(sessionUpdates(pool).some((c) => /'archived'/.test(c.sql)));
 });
 
-test('a live spec turn sends the issue back to be triaged, and a BLOCKED one says so', async () => {
+test('a live spec turn sends the issue back to be triaged, and says the plan turn was interrupted', async () => {
   stubLive();
   journalTail = async () => ({ lastResultText: '# Spec\n\n## User-facing changes\n\nx\n\n## Technical implementation\n\ny', exitCode: 0 });
   let session = botSession({ active_turn: turn({ mode: 'scout' }) });
@@ -363,7 +363,10 @@ test('a live spec turn sends the issue back to be triaged, and a BLOCKED one say
   const [requeue] = requeues(pool);
   assert.ok(requeue, 'back in the queue: its row was gone with the pass');
   assert.deepEqual(requeue.params, [5, 12, 'restart']);
-  assert.deepEqual(liveCalls.filter((c) => c[0] === 'post'), [], 'nothing said: the fresh triage speaks');
+  const lost = liveCalls.find((c) => c[0] === 'post' && c[1] === 'build_lost');
+  assert.ok(lost, 'the request is told the plan turn was interrupted');
+  assert.match(lost[2], /interrupted by a platform restart before it could build this request/);
+  assert.deepEqual(liveOutcome(pool).slice(0, 3), [950, false, 'the platform restarted while it was writing the plan']);
 
   stubLive();
   journalTail = async () => ({ lastResultText: 'BLOCKED: the app keeps no scores to rank.', exitCode: 0 });
@@ -378,6 +381,31 @@ test('a live spec turn sends the issue back to be triaged, and a BLOCKED one say
   assert.deepEqual(requeues(pool), []);
 });
 
+test('a live build the restart lost records an outcome and says so once, then requeues', async () => {
+  stubLive();
+  const session = botSession();
+  const pool = makePool({ session, run: null, liveRun: LIVE_RUN });
+  await adopt(pool, session, 'exited');
+  const outcome = liveOutcome(pool);
+  assert.deepEqual(outcome.slice(0, 4), [950, false, 'the platform restarted and the build was lost', null],
+    'the lost build leaves its outcome on the run, so no run stays pending');
+  const said = liveCalls.find((c) => c[0] === 'post' && c[1] === 'build_lost');
+  assert.ok(said, 'the request is told');
+  assert.match(said[2], /lost this build when the platform restarted/);
+  assert.match(said[2], /put the request back in its queue and will look again/);
+  assert.deepEqual(requeues(pool).map((c) => c.params), [[5, 12, 'restart']]);
+  assert.ok(sessionUpdates(pool).some((c) => /'archived'/.test(c.sql)), 'the session is put away');
+});
+
+test('a lost build on a closed issue still records its outcome, and says nothing', async () => {
+  stubLive({ issueState: 'closed' });
+  const session = botSession();
+  const pool = makePool({ session, run: null, liveRun: LIVE_RUN });
+  await adopt(pool, session, 'exited');
+  assert.deepEqual(liveOutcome(pool).slice(0, 3), [950, false, 'the platform restarted and the build was lost']);
+  assert.deepEqual(liveCalls.filter((c) => c[0] === 'post'), [], 'a closed request is not told');
+});
+
 test('a live build whose worker did not survive sends the issue back to be triaged', async () => {
   stubLive();
   const session = botSession();
@@ -390,5 +418,5 @@ test('a live build whose worker did not survive sends the issue back to be triag
 test('an issue a restart sent back is not told "looking" a second time', () => {
   const src = require('node:fs').readFileSync(require.resolve('../src/services/homeroom-bot'), 'utf8');
   assert.equal(bot.RESTART_REASON, 'restart');
-  assert.match(src, /const looked = item\.reason === RESTART_REASON \|\| item\.reason === APP_AGAIN_REASON \? null : await live\.post\(\{\n\s+pool, github, ws: liveD\.ws, app, repo, issueNumber,\n\s+kind: 'looking'/);
+  assert.match(src, /const looked = item\.reason === RESTART_REASON \|\| item\.reason === CHECKS_FAILING_REASON \|\| item\.reason === APP_AGAIN_REASON \? null : await live\.post\(\{\n\s+pool, github, ws: liveD\.ws, app, repo, issueNumber,\n\s+kind: 'looking'/);
 });

@@ -129,6 +129,7 @@ const KINDS = {
   followup_revise: { summary: 'Made it darker.', link: 'https://app.onhomeroom.com/#app/x/dev/proposals/9' },
   blocked: { reason: 'There is no calendar to read.' },
   build_failed: { reason: 'tests failed' },
+  build_lost: { reason: 'the platform restarted and the build was lost' },
   person: { reason: 'It is a policy choice.' },
   followup_person: { reason: 'It is a policy choice.' },
   empty: { reason: 'Nothing here.' },
@@ -145,6 +146,8 @@ test('every kind the DM carries reads plainly, names the request, and has no em 
   assert.equal(dm.dmText('looking', {}, context), null, 'not every post is DM news');
   assert.match(dm.dmText('spec', {}, { ...context, firstVersion: true }), /^\*\*Seed swap\*\*, its first version\n\nI'm building the first version now/);
   assert.match(dm.dmText('proposal', KINDS.proposal, context), /try the preview and vote on it: https:/);
+  assert.match(dm.dmText('build_lost', KINDS.build_lost, context), /lost this build when the platform restarted/);
+  assert.match(dm.dmText('build_lost', KINDS.build_lost, context), /put the request back in my queue and will look again/);
   for (const text of [dm.HELP_TEXT, dm.NOT_ENABLED_TEXT, dm.mirroredText('x', { question: true })]) {
     assert.doesNotMatch(text, DASH);
   }

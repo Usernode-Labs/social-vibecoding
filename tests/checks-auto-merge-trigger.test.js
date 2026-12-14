@@ -11,6 +11,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 
 // services/visuals pulls in jsonwebtoken (used only to mint a capture
 // session cookie — a path these tests never reach). It isn't installed in
@@ -31,11 +33,12 @@ function stub(id, exports) {
 // Load services/visuals with github + conflict-resolver stubbed so the
 // trigger's effect (a checkAndResolveConflicts call) is observable and the
 // real drain never runs.
-function loadVisuals({ githubEnabled = true } = {}) {
+function loadVisuals({ githubEnabled = true, noteCalls = [] } = {}) {
   const ids = {
     logger: require.resolve('../src/services/logger'),
     github: require.resolve('../src/services/github'),
     resolver: require.resolve('../src/services/conflict-resolver'),
+    bot: require.resolve('../src/services/homeroom-bot'),
     subject: require.resolve('../src/services/visuals'),
   };
   const orig = {};
@@ -47,6 +50,9 @@ function loadVisuals({ githubEnabled = true } = {}) {
   stub(ids.github, { isEnabled: () => githubEnabled });
   stub(ids.resolver, {
     checkAndResolveConflicts: async (_config, trigger) => { drainCalls.push(trigger); },
+  });
+  stub(ids.bot, {
+    noteProposalChecks: async (pool, session, state) => { noteCalls.push({ pool, session, state }); return true; },
   });
 
   delete require.cache[ids.subject];
@@ -157,4 +163,38 @@ test('passing verdict is a no-op when GitHub is disabled (staging / standalone)'
   } finally {
     restore();
   }
+});
+
+// ── The bot looking at its own failing checks ────────────────────────────
+
+test('a failing verdict asks the bot to look at its own checks; passing is not a reason', async () => {
+  const notes = [];
+  const { subject, restore } = loadVisuals({ noteCalls: notes });
+  const pool = poolReturning(null);
+  try {
+    subject.noteBotChecksAfterChecks(pool, session, 'passing');
+    subject.noteBotChecksAfterChecks(pool, session, 'skipped');
+    subject.noteBotChecksAfterChecks(pool, session, 'error');
+    await flush();
+    assert.equal(notes.length, 0, 'only a failure is the bot\'s to look at');
+    subject.noteBotChecksAfterChecks(pool, session, 'failing');
+    await flush();
+    assert.equal(notes.length, 1);
+    assert.equal(notes[0].session.id, 7, 'the session is only an id: the bot re-reads it');
+    assert.equal(notes[0].state, 'failing');
+  } finally {
+    restore();
+  }
+});
+
+test('the bot is asked beside the auto-merge trigger wherever a verdict settles', () => {
+  const at = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
+  const visuals = at('src/services/visuals.js');
+  assert.equal((visuals.match(/noteBotChecksAfterChecks\(/g) || []).length, 3,
+    'the definition, the live capture and the lifecycle wrapper');
+  assert.match(visuals, /if \(verdict\) \{\s*\n\s*const pool = getPool\(config\);\s*\n\s*maybeAutoMergeAfterChecks\(config, pool, session, verdict\);\s*\n\s*noteBotChecksAfterChecks\(pool, session, verdict\);/,
+    'the lifecycle wrapper reads its verdict once and hands it to both hooks');
+  const harvest = at('src/services/check-harvest.js');
+  assert.match(harvest, /maybeAutoMergeAfterChecks\(config, pool, session, settled\.result\.state\);\s*\n\s*visuals\.noteBotChecksAfterChecks\(pool, session, settled\.result\.state\);/,
+    'an adopted run fires the hook beside its auto-merge call');
 });

@@ -203,9 +203,12 @@ const STALE_CLAIM_MARGIN_SECONDS = 10 * 60;
 // of time on its 92nd model request, in the middle of the test run the
 // repository's own instructions ask for, having spent $0.29. Time, not
 // money, is what those builds run out of.
-const PLATFORM_BUILD_TIME_FACTOR = 2;
+const PLATFORM_BUILD_TIME_FACTOR = 3;
 // The queue reason of an issue a restart sent back to be looked at again.
 const RESTART_REASON = 'restart';
+// The queue reason of a proposal whose checks failed on its current head:
+// one automatic fix, if one is due (runChecksFix).
+const CHECKS_FAILING_REASON = 'checks_failing';
 // The queue reason of an issue an admin's "Triage this app again" queued
 // (retriageApp). Such a pass takes a whole backlog at once, and the proposal
 // cap fills within two builds, so the rest were each told "looking into it"
@@ -946,10 +949,15 @@ async function refreshApp(pool, app, { github = require('./github'), capRoom = n
     out.queued += 1;
   }
   // Rows the refresh no longer wants (closed, claimed, unchanged) leave the
-  // queue; an admin's "run now" (priority 0) is kept until it runs.
+  // queue; an admin's "run now" (priority 0) is kept until it runs. A row a
+  // restart or a failing verdict put back is kept too: the wake that queued
+  // it runs this refresh first, and the issue is unchanged, so deleting it
+  // here would drop it in the same pass. runTriage still clears it when it
+  // runs, including when the issue is closed.
   const removed = await pool.query(
     `DELETE FROM homeroom_bot_queue
       WHERE app_id = $1 AND started_at IS NULL AND priority > 0
+        AND reason NOT IN ('restart', 'checks_failing')
         AND NOT (issue_number = ANY($2::int[]))`,
     [app.id, eligible.map((e) => e.n)],
   );
@@ -1162,8 +1170,8 @@ async function insertRun(pool, run) {
     `INSERT INTO homeroom_bot_runs
        (app_id, issue_number, session_id, mode, verdict, determined, missing_fact, question,
         question_default, build_note, reason, cap_suppressed, thread_seen_at, model, cost_usd,
-        input_tokens, output_tokens, duration_ms, error, budget_stop, proposal_session_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
+        input_tokens, output_tokens, duration_ms, error, budget_stop, checks_head_sha, proposal_session_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
      RETURNING id`,
     [run.appId, run.issueNumber, run.sessionId || null, run.mode, run.verdict,
       run.determined ?? null, run.missingFact || null, run.question || null,
@@ -1171,7 +1179,7 @@ async function insertRun(pool, run) {
       run.capSuppressed || null, run.threadSeenAt || null, run.model || null,
       run.costUsd ?? null, run.inputTokens ?? null, run.outputTokens ?? null,
       run.durationMs ?? null, run.error ? clip(run.error, MAX_ERROR_CHARS) : null,
-      run.budgetStop || null, run.proposalSessionId || null],
+      run.budgetStop || null, run.checksHeadSha || null, run.proposalSessionId || null],
   );
   const id = rows[0]?.id || null;
   // #3624: a question's suggested answers, beside the row rather than in
@@ -1631,8 +1639,10 @@ async function runTriage(pool, config, { bot, app, item, mode, settings = null, 
       return { ran: false, reason: 'has_proposal' };
     }
     // An issue a restart sent back (#3471) was already told the bot is
-    // looking; it is not told twice. A backlog pass says nothing yet (#3509).
-    const looked = item.reason === RESTART_REASON || item.reason === APP_AGAIN_REASON ? null : await live.post({
+    // looking; it is not told twice. So was one whose checks failed, which
+    // is queued only to be fixed, not announced. A backlog pass says nothing
+    // yet (#3509).
+    const looked = item.reason === RESTART_REASON || item.reason === CHECKS_FAILING_REASON || item.reason === APP_AGAIN_REASON ? null : await live.post({
       pool, github, ws: liveD.ws, app, repo, issueNumber,
       kind: 'looking', text: live.lookingText(), sender: bot,
     }).catch((err) => {
@@ -2653,23 +2663,14 @@ async function completeRecoveredLive({ pool, config = {}, sessionId, deps = {} }
 
     const specRead = plan.mode === 'scout' && !plan.lost && !plan.timedOut
       ? live.readSpec(plan.result?.lastResultText) : null;
-    if (plan.lost || (plan.mode === 'scout' && !specRead?.blocked)) {
-      await archive();
-      await requeueForRestart(pool, plan.appId, plan.issueNumber);
-      log.info('homeroom-bot', 'Sent a live issue back to be triaged after a restart', {
-        app: app.slug, issueNumber: plan.issueNumber, sessionId, why: plan.why || plan.mode,
-      });
-      return 'requeued';
-    }
 
+    // Everything the lost branch needs is read before the branch: a build
+    // the restart took must leave an outcome on its run, and say so when
+    // there is an open request to say it on.
     const github = deps.github || require('./github');
     const repo = parseRepo(app.repo_url);
     const fetched = repo ? await github.fetchPublicIssue(repo.owner, repo.repo, plan.issueNumber).catch(() => null) : null;
     const issue = fetched?.issue || null;
-    if (!issue || (issue.state && issue.state !== 'open')) {
-      await archive();
-      return 'not_open';
-    }
     // The session's own user: recovery hands the bot only its own sessions
     // (isRecoveredBotSession checks the name and the synthetic flag).
     const bot = { id: session.user_id, username: live.BOT_USERNAME };
@@ -2678,6 +2679,35 @@ async function completeRecoveredLive({ pool, config = {}, sessionId, deps = {} }
       pool, github, ws: liveD.ws, app, repo, issueNumber: plan.issueNumber, issue, runId: plan.runId, bot,
       botLogin: await live.botUsernameOf(github), notifications: deps.notifications || null,
     });
+
+    if (plan.lost || (plan.mode === 'scout' && !specRead?.blocked)) {
+      // A build lost to the restart used to record nothing, so its run
+      // stayed pending and the request stayed on "looking". Record it
+      // before the issue's own state is read: a closed issue still gets an
+      // outcome, it just is not told about it. build_ok = FALSE also stops
+      // liveRunOfSession matching it again.
+      const why = plan.mode === 'scout' && !plan.lost
+        ? 'the platform restarted while it was writing the plan'
+        : 'the platform restarted and the build was lost';
+      await recordLiveBuild(pool, plan.runId, { ok: false, sessionId: Number(sessionId), error: why, costUsd });
+      if (issue && (!issue.state || issue.state === 'open')) {
+        await say('build_lost', live.buildLostText({ spec: plan.mode === 'scout' }), { dm: { reason: why } })
+          .catch((err) => log.warn('homeroom-bot', 'Lost-build post failed (continuing)', {
+            app: app.slug, issueNumber: plan.issueNumber, err: err.message,
+          }));
+      }
+      await archive();
+      await requeueForRestart(pool, plan.appId, plan.issueNumber);
+      log.info('homeroom-bot', 'Sent a live issue back to be triaged after a restart', {
+        app: app.slug, issueNumber: plan.issueNumber, sessionId, why: plan.why || plan.mode,
+      });
+      return 'requeued';
+    }
+
+    if (!issue || (issue.state && issue.state !== 'open')) {
+      await archive();
+      return 'not_open';
+    }
     const note = ' (finished after a restart)';
     let built;
     if (plan.mode === 'scout') {
@@ -2834,6 +2864,30 @@ async function buildLaneSummary(pool) {
 }
 
 /**
+ * The reconcile a moved proposal head reaches, whoever moved it: the new
+ * head becomes the reviewed one, earlier votes stop counting, checks and
+ * the staging preview re-run on it, and the thread says so. Never throws:
+ * a failed reconcile is logged and the revision still stands.
+ */
+async function reconcileRevision({ pool, config, session, deps = {}, app, issueNumber }) {
+  try {
+    const votes = deps.votes || require('../routes/votes');
+    const { rows: fresh } = await pool.query(
+      `SELECT cs.*, a.slug AS app_slug, a.name AS app_name, a.repo_url, a.self_hosted AS app_self_hosted
+         FROM chat_sessions cs JOIN apps a ON a.id = cs.app_id WHERE cs.id = $1`,
+      [session.id],
+    );
+    await votes.reconcileNativeReviewedHead({
+      config, pool, session: fresh[0] || session, fresh: true, notify: true,
+    });
+  } catch (err) {
+    log.error('homeroom-bot', 'A revision pushed, but reconciling the proposal failed', {
+      app: app?.slug, issueNumber, sessionId: session.id, err: err.message,
+    });
+  }
+}
+
+/**
  * #3264: a follow-up on the bot's own open proposal for this issue. Runs
  * where runTriage would otherwise have stopped at "already has a bot
  * proposal". See homeroom-bot-followup.js for what the turn may do.
@@ -2877,7 +2931,51 @@ async function runFollowUp(pool, config, {
     botUsername: BOT_USERNAME,
     sinceMs: toMs(lastRun?.thread_seen_at),
   });
+  // The proposal as every revision path reads it (cs.* plus the app's
+  // identity), and only while it is still the bot's open proposal. Read
+  // before the replies early return, so a failing verdict on its head is
+  // looked at even when nobody has said anything.
+  const { rows: sessionRows } = await pool.query(
+    `SELECT cs.*, a.slug AS app_slug, a.name AS app_name, a.repo_url, a.self_hosted AS app_self_hosted,
+            EXISTS (SELECT 1 FROM homeroom_bot_runs r
+                     WHERE r.proposal_session_id = cs.id
+                       AND r.checks_head_sha = cs.checks_commit_sha) AS checks_looked
+       FROM chat_sessions cs JOIN apps a ON a.id = cs.app_id
+      WHERE cs.id = $1 AND cs.user_id = $2 AND cs.status = 'promoted'`,
+    [proposal.id, bot.id],
+  );
+  const session = sessionRows[0];
+  if (!session || !session.branch_name) {
+    await pool.query('DELETE FROM homeroom_bot_queue WHERE id = $1', [item.id]);
+    return { ran: false, reason: 'has_proposal' };
+  }
+
+  const seed = sessions.buildHeadlessSeed(
+    issueNumber, issue, comments, botLogin, issueThread?.messages || [],
+  );
+  const proposalBlock = require('./thread-context').buildProposalDiscussionBlock({
+    sessionId: session.id, prNumber: session.pr_number,
+    threadMessages: proposalThread?.messages || [], truncated: !!proposalThread?.truncated,
+  });
+
+  const due = followup.checksDue(session, session.checks_looked);
+  const infra = due && followup.checksLookLikeInfra(session.test_results);
   if (!replies.length) {
+    if (due && !infra) {
+      return runChecksFix({
+        pool, config, bot, app, repo, item, issue, proposal: session, runMode, model, turnBudgetMs, startedMs,
+        recordFailure, deps, seed, proposalBlock, lastRun, github, botLogin,
+      });
+    }
+    if (due && infra) {
+      // An outage, not a bad revision: nothing is spent or said, and the
+      // head is not marked, so a later verdict on the same head is looked at.
+      await pool.query('DELETE FROM homeroom_bot_queue WHERE id = $1', [item.id]);
+      log.info('homeroom-bot', 'Failing checks looked like an outage; not fixing', {
+        app: app.slug, issueNumber, sessionId: session.id,
+      });
+      return { ran: false, reason: 'checks_infra' };
+    }
     if (lastRun && item.thread_seen_at) {
       await pool.query(
         `UPDATE homeroom_bot_runs
@@ -2893,20 +2991,6 @@ async function runFollowUp(pool, config, {
     return { ran: false, reason: 'no_new_replies' };
   }
 
-  // The proposal as every revision path reads it (cs.* plus the app's
-  // identity), and only while it is still the bot's open proposal.
-  const { rows: sessionRows } = await pool.query(
-    `SELECT cs.*, a.slug AS app_slug, a.name AS app_name, a.repo_url, a.self_hosted AS app_self_hosted
-       FROM chat_sessions cs JOIN apps a ON a.id = cs.app_id
-      WHERE cs.id = $1 AND cs.user_id = $2 AND cs.status = 'promoted'`,
-    [proposal.id, bot.id],
-  );
-  const session = sessionRows[0];
-  if (!session || !session.branch_name) {
-    await pool.query('DELETE FROM homeroom_bot_queue WHERE id = $1', [item.id]);
-    return { ran: false, reason: 'has_proposal' };
-  }
-
   const { rows: revisionRows } = await pool.query(
     `SELECT COUNT(*)::int AS n FROM homeroom_bot_runs
       WHERE proposal_session_id = $1 AND verdict = 'revise'`,
@@ -2915,13 +2999,6 @@ async function runFollowUp(pool, config, {
   const canRevise = (revisionRows[0]?.n || 0) < followup.MAX_REVISIONS;
   const mode = canRevise ? 'build' : 'scout';
 
-  const seed = sessions.buildHeadlessSeed(
-    issueNumber, issue, comments, botLogin, issueThread?.messages || [],
-  );
-  const proposalBlock = require('./thread-context').buildProposalDiscussionBlock({
-    sessionId: session.id, prNumber: session.pr_number,
-    threadMessages: proposalThread?.messages || [], truncated: !!proposalThread?.truncated,
-  });
   const prompt = followup.followUpPrompt({
     seed, proposalBlock, prNumber: session.pr_number, replies, canRevise,
   });
@@ -2946,6 +3023,40 @@ async function runFollowUp(pool, config, {
     }
   }
   const spent = { sessionId: session.id, costUsd, ...usage };
+
+  // A reply turn that did not move the head leaves a failing verdict still
+  // due. Queue the fix again, so the reply is said and its checks are still
+  // looked at. A moved head is left to the verdict on the new revision.
+  const requeueChecksIfDue = async () => {
+    try {
+      const { rows } = await pool.query(
+        `SELECT cs.*,
+                EXISTS (SELECT 1 FROM homeroom_bot_runs r
+                         WHERE r.proposal_session_id = cs.id
+                           AND r.checks_head_sha = cs.checks_commit_sha) AS checks_looked
+           FROM chat_sessions cs WHERE cs.id = $1`,
+        [session.id],
+      );
+      const fresh = rows[0];
+      if (!fresh || !followup.checksDue(fresh, fresh.checks_looked)) return false;
+      if (followup.checksLookLikeInfra(fresh.test_results)) return false;
+      await pool.query(
+        `INSERT INTO homeroom_bot_queue (app_id, issue_number, priority, reason, thread_seen_at)
+         VALUES ($1, $2, 1, $3, $4)
+         ON CONFLICT (app_id, issue_number) DO UPDATE
+           SET priority = LEAST(homeroom_bot_queue.priority, EXCLUDED.priority),
+               reason = EXCLUDED.reason, started_at = NULL, enqueued_at = NOW()`,
+        [app.id, issueNumber, CHECKS_FAILING_REASON, item.thread_seen_at || null],
+      );
+      wake({ appId: app.id });
+      return true;
+    } catch (err) {
+      log.warn('homeroom-bot', 'Could not queue a checks fix after a reply', {
+        app: app.slug, issueNumber, err: err.message,
+      });
+      return false;
+    }
+  };
 
   if (turn.stopped) {
     return fail('budget: wall clock', { ...spent, budgetStop: 'wall clock' });
@@ -3001,6 +3112,7 @@ async function runFollowUp(pool, config, {
       durationMs: Date.now() - startedMs, proposalSessionId: session.id, ...spent,
     });
     await pool.query('DELETE FROM homeroom_bot_queue WHERE id = $1', [item.id]);
+    await requeueChecksIfDue();
     const postedAt = [];
     await say('followup_failed', followup.revisionFailedText({ why, prNumber: session.pr_number }), postedAt)
       .catch((err) => log.warn('homeroom-bot', 'Follow-up post failed', { err: err.message }));
@@ -3017,21 +3129,7 @@ async function runFollowUp(pool, config, {
     // The same reconcile a person's revision reaches: the new head becomes
     // the reviewed one, earlier votes stop counting, checks and the staging
     // preview re-run on it, and the thread says so.
-    try {
-      const votes = deps.votes || require('../routes/votes');
-      const { rows: fresh } = await pool.query(
-        `SELECT cs.*, a.slug AS app_slug, a.name AS app_name, a.repo_url, a.self_hosted AS app_self_hosted
-           FROM chat_sessions cs JOIN apps a ON a.id = cs.app_id WHERE cs.id = $1`,
-        [session.id],
-      );
-      await votes.reconcileNativeReviewedHead({
-        config, pool, session: fresh[0] || session, fresh: true, notify: true,
-      });
-    } catch (err) {
-      log.error('homeroom-bot', 'Follow-up revision pushed, but reconciling the proposal failed', {
-        app: app.slug, issueNumber, sessionId: session.id, err: err.message,
-      });
-    }
+    await reconcileRevision({ pool, config, session, deps, app, issueNumber });
   }
 
   const askAnswers = action === 'ask' ? suggestedAnswers(parsed?.answers) : null;
@@ -3045,6 +3143,7 @@ async function runFollowUp(pool, config, {
     durationMs: Date.now() - startedMs, proposalSessionId: session.id, ...spent,
   });
   await pool.query('DELETE FROM homeroom_bot_queue WHERE id = $1', [item.id]);
+  if (!moved) await requeueChecksIfDue();
   clearRefusals(app.id);
   log.info('homeroom-bot', 'Followed up on its proposal', {
     app: app.slug, issueNumber, sessionId: session.id, action, costUsd, runId,
@@ -3073,6 +3172,223 @@ async function runFollowUp(pool, config, {
     proposalSessionId: session.id,
   }).catch((err) => log.warn('homeroom-bot', 'Could not record what the bot has seen', { err: err.message }));
   return { ran: true, verdict: followup.VERDICT_FOR[action], runId, acted: `followup_${action}` };
+}
+
+/** The blocking failing checks, as the fix prompt reads them: at most 12. */
+function checksForPrompt(value) {
+  let rows = value;
+  if (typeof rows === 'string') {
+    try { rows = JSON.parse(rows); } catch { rows = []; }
+  }
+  return (Array.isArray(rows) ? rows : [])
+    .filter((r) => r && r.status !== 'pass' && !r.advisory)
+    .slice(0, 12)
+    .map((r) => ({ name: r.name, path: r.path, failureReason: r.failureReason }));
+}
+
+/**
+ * One automatic fix for a proposal whose checks fail on its current head.
+ * One build turn on the proposal's own session and branch. A moved head is
+ * reconciled as any revision is; anything else is one note asking a person
+ * to take over. A platform fault keeps the queue row and marks no head, so
+ * the same head can be looked at again. Returns what it did.
+ */
+async function runChecksFix({
+  pool, config, bot, app, repo, item, issue, proposal, runMode, model, turnBudgetMs, startedMs,
+  recordFailure, deps, seed, proposalBlock, lastRun, github, botLogin,
+}) {
+  const { limits, managedOpenRouter, agentTurn } = deps;
+  const issueNumber = Number(item.issue_number);
+  const proposalSessionId = proposal.id;
+  const checksHeadSha = String(proposal.checks_commit_sha || '') || null;
+  const fail = (error, extra = {}, opts = {}) => recordFailure(error, { proposalSessionId, ...extra }, opts);
+  const dropQueue = () => pool.query('DELETE FROM homeroom_bot_queue WHERE id = $1', [item.id]);
+
+  const handOff = async ({ verdict = 'person', why, error = null, extra = {} }) => {
+    const runId = await insertRun(pool, {
+      appId: app.id, issueNumber, mode: runMode, verdict, reason: why, error,
+      threadSeenAt: item.thread_seen_at || null, model,
+      durationMs: Date.now() - startedMs, proposalSessionId, checksHeadSha, ...extra,
+    });
+    await dropQueue();
+    let targets = [];
+    try {
+      targets = await live.mentionTargets({
+        pool, github, app, repo, issueNumber, issue, botLogin, bot, proposalSessionId,
+      });
+    } catch (err) {
+      log.warn('homeroom-bot', 'Could not work out who to tag on a checks hand-off', {
+        app: app.slug, issueNumber, err: err.message,
+      });
+    }
+    await live.post({
+      pool, github, ws: deps.ws, app, repo, issueNumber, kind: 'followup_person', runId,
+      text: followup.checksPersonText({ reply: why, prNumber: proposal.pr_number }),
+      sender: bot, senderId: bot.id,
+      mentions: live.tagsPoster('followup_person') ? targets : [],
+      notifications: deps.notifications || null,
+      proposalSessionId,
+      dm: { reason: why },
+    }).catch((err) => log.warn('homeroom-bot', 'Checks hand-off post failed', {
+      app: app.slug, issueNumber, err: err.message,
+    }));
+    log.info('homeroom-bot', 'Handed a failing proposal to a person', {
+      app: app.slug, issueNumber, sessionId: proposalSessionId, verdict, runId,
+    });
+    return { ran: true, verdict, runId, acted: 'followup_person' };
+  };
+
+  const { rows: revisionRows } = await pool.query(
+    `SELECT COUNT(*)::int AS n FROM homeroom_bot_runs
+      WHERE proposal_session_id = $1 AND verdict = 'revise'`,
+    [proposalSessionId],
+  );
+  const revisions = revisionRows[0]?.n || 0;
+  if (revisions >= followup.MAX_REVISIONS) {
+    // No turn at all: the same limit a person's revisions count against.
+    return handOff({
+      verdict: 'person',
+      why: `it has already revised this proposal ${revisions} times, which is as many as it may revise on its own.`,
+    });
+  }
+
+  const prompt = followup.checksFixPrompt({
+    seed, proposalBlock, prNumber: proposal.pr_number, checks: checksForPrompt(proposal.test_results),
+  });
+  const budgets = buildBudgets(app, config, turnBudgetMs);
+  const turn = await followup.runFollowUpTurn({
+    pool, config, bot, repo, session: proposal, prompt, mode: 'build', issueNumber,
+    turnBudgetMs: budgets.turnBudgetMs, model, deps,
+    commitMsg: `Homeroom bot: fix checks on #${issueNumber}`,
+  });
+  const result = turn.result || {};
+  const relay = relaySpend(result.relayUsage, turn.pricing, agentTurn);
+  const costUsd = turn.costUsd ?? relay?.costUsd ?? null;
+  const usage = {
+    inputTokens: Number.isFinite(result.inputTokens) ? result.inputTokens : (relay?.inputTokens ?? null),
+    outputTokens: Number.isFinite(result.outputTokens) ? result.outputTokens : (relay?.outputTokens ?? null),
+  };
+  if (costUsd > 0) {
+    try {
+      if (await managedOpenRouter.usesIncludedKey(pool, bot.id)) {
+        await limits.recordSpend(pool, bot.id, Math.round(costUsd * 1e6) / 1e4, { byok: false });
+      }
+    } catch (err) {
+      log.warn('homeroom-bot', 'Spend debit failed', { err: err.message });
+    }
+  }
+  const spent = { sessionId: proposalSessionId, costUsd, ...usage };
+
+  if (turn.routed?.error && !turn.stopped) {
+    const code = String(turn.routed.error);
+    // A platform fault: keep the queue row, and mark no head, so the same
+    // revision can be looked at again.
+    return fail(code, spent, {
+      infra: !!turn.infra || INFRA_ERRORS.has(code) || code.startsWith('dispatch:'),
+    });
+  }
+
+  const parsed = followup.parseFollowUp(result.lastResultText);
+  if (parsed?.stopMentioning?.length || parsed?.resumeMentioning?.length) {
+    await live.applyMentionAsks({
+      pool, github, app, repo, issueNumber, stop: parsed.stopMentioning, resume: parsed.resumeMentioning,
+      proposalSessionId,
+    }).catch((err) => log.warn('homeroom-bot', 'Could not record a mention opt-out', {
+      app: app.slug, issueNumber, err: err.message,
+    }));
+  }
+  const moved = !turn.stopped && followup.headMoved({
+    mode: 'build', result, reviewedHeadSha: proposal.reviewed_head_sha, action: parsed?.action,
+  });
+  if (moved) {
+    await reconcileRevision({ pool, config, session: proposal, deps, app, issueNumber });
+    const runId = await insertRun(pool, {
+      appId: app.id, issueNumber, mode: runMode, verdict: 'revise',
+      reason: parsed?.reply || 'It fixed the failing checks.',
+      buildNote: parsed?.summary || null,
+      threadSeenAt: lastRun?.thread_seen_at || item.thread_seen_at || null,
+      model, durationMs: Date.now() - startedMs, proposalSessionId, checksHeadSha, ...spent,
+    });
+    await dropQueue();
+    clearRefusals(app.id);
+    const link = deps.domain ? live.proposalLink(deps.domain, app.slug, proposalSessionId) : null;
+    await live.postOnProposal({
+      pool, ws: deps.ws, app, bot, issueNumber, sessionId: proposalSessionId, kind: 'checks_revise', runId,
+      text: followup.checksRevisedText({
+        summary: parsed?.summary, reply: parsed?.reply, prNumber: proposal.pr_number, link,
+      }),
+    }).catch((err) => log.warn('homeroom-bot', 'Checks fix note failed', {
+      app: app.slug, issueNumber, err: err.message,
+    }));
+    log.info('homeroom-bot', 'Fixed a proposal\'s failing checks', {
+      app: app.slug, issueNumber, sessionId: proposalSessionId, runId, costUsd,
+    });
+    return { ran: true, verdict: 'revise', runId, acted: 'checks_revise' };
+  }
+
+  const why = turn.stopped
+    ? 'the fix ran past its time limit, so a person should take it from here.'
+    : parsed?.action === 'person'
+      ? (parsed.reply || 'it decided a person should take it over.')
+      : parsed?.action === 'revise'
+        ? 'its fix produced no change, so a person should take it from here.'
+        : 'its fix did not say what it changed, so a person should take it from here.';
+  const verdict = !turn.stopped && parsed?.action === 'person' ? 'person' : 'failed';
+  return handOff({ verdict, why, error: verdict === 'failed' ? `checks: ${why}` : null, extra: spent });
+}
+
+/**
+ * A check verdict settled on a proposal's current head. When it failed on
+ * the bot's own live proposal and no run has looked at this head yet, queue
+ * one automatic fix and wake the loop. Fire-and-forget; never throws.
+ */
+async function noteProposalChecks(pool, session, state) {
+  try {
+    if (state !== 'failing') return false;
+    const sessionId = Number(session?.id);
+    if (!Number.isInteger(sessionId) || sessionId <= 0) return false;
+    const { rows } = await pool.query(
+      `SELECT cs.id, cs.app_id, cs.check_state, cs.checks_commit_sha, cs.reviewed_head_sha,
+              cs.test_results, cs.linked_issues,
+              a.slug AS app_slug, a.name AS app_name, a.repo_url, a.self_hosted,
+              EXISTS (SELECT 1 FROM homeroom_bot_runs r
+                       WHERE r.proposal_session_id = cs.id
+                         AND r.checks_head_sha = cs.checks_commit_sha) AS checks_looked
+         FROM chat_sessions cs
+         JOIN apps a ON a.id = cs.app_id
+         JOIN users u ON u.id = cs.user_id
+        WHERE cs.id = $1 AND cs.status = 'promoted'
+          AND u.username = $2 AND u.is_synthetic = TRUE`,
+      [sessionId, BOT_USERNAME],
+    );
+    const row = rows[0];
+    if (!row) return false;
+    const settings = await readSettings(pool);
+    if (!live.isLiveFor(settings, { slug: row.app_slug })) return false;
+    const issueNumber = Array.isArray(row.linked_issues) ? Number(row.linked_issues[0]) : null;
+    if (!Number.isInteger(issueNumber) || issueNumber <= 0) return false;
+    if (!followup.checksDue(row, row.checks_looked)) return false;
+    if (followup.checksLookLikeInfra(row.test_results)) return false;
+    await pool.query(
+      `INSERT INTO homeroom_bot_queue (app_id, issue_number, priority, reason)
+       VALUES ($1, $2, 1, $3)
+       ON CONFLICT (app_id, issue_number) DO UPDATE
+         SET priority = LEAST(homeroom_bot_queue.priority, EXCLUDED.priority),
+             reason = EXCLUDED.reason, started_at = NULL, enqueued_at = NOW()`,
+      [row.app_id, issueNumber, CHECKS_FAILING_REASON],
+    );
+    wake({ appId: row.app_id });
+    publishWake({ appId: row.app_id, issueNumber, reason: CHECKS_FAILING_REASON });
+    log.info('homeroom-bot', 'Queued a fix for failing checks on its proposal', {
+      sessionId, appId: row.app_id, issueNumber,
+    });
+    return true;
+  } catch (err) {
+    log.warn('homeroom-bot', 'Could not queue a fix for failing checks', {
+      sessionId: session?.id, err: err.message,
+    });
+    return false;
+  }
 }
 
 /**
@@ -4086,7 +4402,10 @@ module.exports = {
   liveSayer,
   announceBuilt,
   RESTART_REASON,
+  CHECK_FAILING_REASON: CHECKS_FAILING_REASON,
   APP_AGAIN_REASON,
+  noteProposalChecks,
+  runChecksFix,
   recordLiveBuild,
   recoveryDeadline,
   finishRecoveredTurn,
