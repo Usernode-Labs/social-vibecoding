@@ -1427,6 +1427,11 @@ const ADDED_IDS = {
   // empty; the settings are read after mount.
   'settings-accessibility-preview': '#6510: the Preview part above Text size, a sample row drawn with the shell\'s own row and tag.',
   'settings-accessibility-preview-summary': '#6510: the line under the Preview that says its text size, contrast and motion in words (aria-live).',
+  // Get started: Home's first steps, in two groups of equal standing
+  // (features/home/panels/get-started.tsx). The section ships hidden and
+  // empty; HomePanels fills it after the first paint, for a member who has
+  // not finished the steps or closed it.
+  'home-started-section': 'Get started, the section in #home-row above #home-challenges-section (data-panel-slot="started"): a card for Explore & contribute and one for Build & collaborate, or the one line of a finished start. dapp.json\'s Get started checks select on it.',
 };
 
 test('the shell still carries every id in the frozen baseline', () => {

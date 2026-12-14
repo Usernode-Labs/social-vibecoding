@@ -133,6 +133,10 @@ function makeMockPool(state) {
         const limit = Number(params[2]) || (state.rows || []).length;
         return { rows: (state.rows || []).slice(0, limit) };
       }
+      // Get started's read (services/get-started.js): an account that has
+      // done none of its steps, unless a test says otherwise. Its own rules
+      // are tests/get-started.test.js's.
+      if (sql.includes('AS try_at')) return { rows: [state.started || {}] };
       throw new Error(`unexpected query: ${sql.slice(0, 80)}`);
     },
   };
@@ -355,11 +359,14 @@ test('GET /api/home-panels: no live season -> an empty panel, not an error', asy
   const { app } = makeApp({ season: null, rows: [] }, { user: USER });
   const { status, body } = await get(app, '/api/home-panels');
   assert.equal(status, 200);
-  assert.deepEqual(body.registry.map((r) => r.key), ['challenges', 'discover', 'create']);
-  // Three built entries: the challenges payload plus the two MARKER widgets
+  assert.deepEqual(body.registry.map((r) => r.key), ['challenges', 'discover', 'create', 'started']);
+  // Four built entries: the challenges payload, the two MARKER widgets
   // (discover / create), which build nothing but still ride the response so
-  // the client can find every renderable in one place.
-  assert.deepEqual(body.panels.map((p) => p.key), ['challenges', 'discover', 'create']);
+  // the client can find every renderable in one place, and Get started,
+  // which is read from the account and needs no season.
+  assert.deepEqual(body.panels.map((p) => p.key), ['challenges', 'discover', 'create', 'started']);
+  assert.deepEqual(body.panels.find((p) => p.key === 'started'),
+    { key: 'started', title: 'Get started', done: [], hidden: false, app: null });
   const ch = body.panels.find((p) => p.key === 'challenges');
   assert.equal(ch.total, 0);
   assert.equal(ch.season, null);
@@ -652,7 +659,7 @@ test('GET /api/home-panels: legacy hidden preferences never suppress fixed secti
     for (let visit = 0; visit < 2; visit++) {
       const { status, body } = await get(app, '/api/home-panels');
       assert.equal(status, 200);
-      assert.deepEqual(body.panels.map((p) => p.key), ['challenges', 'discover', 'create']);
+      assert.deepEqual(body.panels.map((p) => p.key), ['challenges', 'discover', 'create', 'started']);
       assert.equal(body.panels[0].challenges.length, 1, 'real challenge data is restored');
       assert.deepEqual(body.hidden, [], 'cached clients also see every section');
       assert.ok(body.registry.every((p) => p.removable === false));
@@ -707,7 +714,7 @@ function loadHomePanels() {
 // compare have to be among the cards the client draws, not merely exist in
 // the fixture. The pick is the client's, so the payload goes through
 // HomePanels to see what it draws.
-test('GET ?demo=1 in staging draws three Next challenges, in the Challenges tab\'s order', async () => {
+test('GET ?demo=1 in staging draws three challenges, in the Challenges tab\'s order', async () => {
   const prev = process.env.USERNODE_ENV;
   process.env.USERNODE_ENV = 'staging';
   let body;
@@ -721,8 +728,8 @@ test('GET ?demo=1 in staging draws three Next challenges, in the Challenges tab\
   assert.equal(p.demo, true);
   assert.equal(p.challenges.length, 5, 'every open row, as the real builder sends them');
   const view = loadHomePanels().challengesView({ key: 'challenges', ...p });
-  assert.equal(view.mode, 'next', 'the demo has no First challenges');
-  assert.equal(view.heading, 'Next challenges');
+  assert.equal(view.mode, 'next');
+  assert.equal(view.heading, 'Challenges');
   // The part-filled This week row leads (4 of 8), then the two not started,
   // in the tab's order: Always open before the rest. The finished rows are
   // never drawn under Next (#2490).
@@ -882,7 +889,7 @@ test('the registry describes every fixed block for current and cached clients', 
   const { app } = makeApp({ season: SEASON, rows: [row()] }, { user: USER });
   const { body } = await get(app, '/api/home-panels');
   const byKey = Object.fromEntries(body.registry.map((r) => [r.key, r]));
-  assert.deepEqual(Object.keys(byKey), ['challenges', 'discover', 'create']);
+  assert.deepEqual(Object.keys(byKey), ['challenges', 'discover', 'create', 'started']);
   // Discover is the shell's only door to the app directory.
   assert.equal(byKey.discover.removable, false);
   assert.equal(byKey.challenges.removable, false);
@@ -1051,10 +1058,9 @@ test('demoChallengesPanel: registry artwork on the rows, and on every card drawn
   assert.ok(drawn.every((c) => c.illustration), 'the default route draws artwork on every card');
 });
 
-// Home draws no group headers any more (the Semi design): the demo routes
-// are named by what they hold. Both carry no First challenge, so both are
-// "Next challenges"; the server's payload is unchanged.
-test('demoChallengesPanel: both demo routes read as Next challenges, with no group header', () => {
+// Home draws no group headers any more (the Semi design), and one heading:
+// both demo routes read "Challenges"; the server's payload is unchanged.
+test('demoChallengesPanel: both demo routes read as Challenges, with no group header', () => {
   const { demoChallengesPanel } = require('../src/routes/home-panels');
   const HP = loadHomePanels();
   const labels = (opts) => [...new Set(demoChallengesPanel({ username: 'tester', ...opts })
@@ -1063,7 +1069,7 @@ test('demoChallengesPanel: both demo routes read as Next challenges, with no gro
   assert.deepEqual(labels({ variant: 'few' }), ['PERSISTENT', 'WEEKLY']);
   for (const opts of [{}, { variant: 'few' }]) {
     const view = HP.challengesView({ key: 'challenges', ...demoChallengesPanel({ username: 'tester', ...opts }) });
-    assert.equal(view.heading, 'Next challenges');
+    assert.equal(view.heading, 'Challenges');
     assert.equal('groups' in view, false, 'no group headers');
   }
 });
@@ -1095,7 +1101,9 @@ test('dapp.json checks the new state, and the reader keeps it', () => {
     `dapp.json declares more than ${appManifest.MAX_DECLARED_TESTS} valid checks — `
     + 'checks past the ceiling never run');
   const kept = meta.tests;
-  const none = kept.find((t) => t.path === '/?demo=1&challenges=none');
+  // The check also asks for Get started closed (`started=closed`): its
+  // selector says the quiet line is all Home has there, with no section above.
+  const none = kept.find((t) => t.path === '/?demo=1&challenges=none&started=closed');
   assert.ok(none, 'the no-challenges check must survive the manifest reader');
   // ONE LIST, and between seasons one line of it. The check used to assert the
   // standings preview underneath (`data-fill="3"`, `home-panel-lb-row`); that
@@ -1117,7 +1125,7 @@ test('dapp.json checks the new state, and the reader keeps it', () => {
   // `few` route's two open challenges both show, and the default route stops
   // at three, in the tab's order (the check's name still says "furthest
   // along first", which the demo's part-filled This week row also is).
-  const allShown = kept.find((t) => t.path === '/?demo=1&challenges=few');
+  const allShown = kept.find((t) => t.path === '/?demo=1&challenges=few&started=both');
   assert.ok(allShown, 'the all-shown check must survive the manifest reader');
   assert.match(allShown.expectSelector, /wip-poster/);
   assert.match(allShown.expectSelector, /data-rows="2"/);

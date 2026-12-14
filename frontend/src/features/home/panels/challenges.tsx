@@ -1,19 +1,21 @@
 /**
  * The Challenges block: what the viewer can do next.
  *
- * ── Named by what it holds (the Semi design, 2026-10-16) ───────────────
+ * ── What it holds (the Semi design, 2026-10-16; one name since Get started) ──
  *
- * HomePanels.challengesView decides, and the section heading says it:
+ * HomePanels.challengesView decides, under the one heading, "Challenges":
  *
- *   First challenges — every First challenge while any is unfinished, in the
- *                      admin's order, the done ones in place as the card's
- *                      one-line finished shape (#4563).
- *   Next challenges  — once those are done: up to three open challenges,
- *                      in the Challenges tab's order (polish N11: not by
- *                      progress, which reshuffled them on screen).
- *   Challenges       — over ONE LINE when nothing is open: "All done for
- *                      this week" when this week's are all done, otherwise
- *                      "No challenges right now".
+ *   the cards — up to three open challenges the viewer has not finished,
+ *               in the Challenges tab's order (polish N11: not by progress,
+ *               which reshuffled them on screen). The season's First
+ *               challenges stand back: their acts are the steps of Get
+ *               started, the section above (./get-started.tsx), so they are
+ *               drawn here only when nothing else is open.
+ *   one line  — when nothing is open: "All done for this week" when this
+ *               week's are all done, otherwise "No challenges right now".
+ *
+ * (The block was named by a stage until then: "First challenges" while any
+ * was unfinished, then "Next challenges".)
  *
  * The heading and its "See all" are ./sections.tsx's (they sit in the static
  * section heading, filled in once the view arrives); this file draws what is

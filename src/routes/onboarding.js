@@ -13,18 +13,22 @@
 //                                          first" (Make it answers it in
 //                                          POST /api/apps)
 //   POST /api/me/tour-done                 the tour's Finish and Skip
+//   POST /api/me/get-started/close         the ✕ on Home's Get started
 //
 // The Getting started card's routes are gone with the card (#4635): GET
 // /api/me/getting-started, POST …/close and POST …/workshop-visit (and,
-// before them, POST …/seen, 2026-10-01). Every new account gets a tour,
-// and the season's First challenges are ordinary cards in Home's Challenges
-// area, each ticking from its own credit.
+// before them, POST …/seen, 2026-10-01). Every new account gets a tour.
+// The season's First challenges are ordinary cards on the Challenges tab,
+// each ticking from its own credit; Home's introduction is Get started
+// (services/get-started.js), which reads what the account has done and
+// keeps one flag here, that it was closed.
 
 const { Router } = require('express');
 const { getPool } = require('../db/pool');
 const log = require('../services/logger');
 const onboarding = require('../services/onboarding');
 const firstSession = require('../services/first-session');
+const getStarted = require('../services/get-started');
 const { acceptInvite } = require('../services/collab-invites');
 const challengeScorer = require('../services/topochain/challenge-scorer');
 const { drainGuard } = require('../services/lifecycle');
@@ -127,6 +131,19 @@ function onboardingRoutes(config) {
       res.json(await onboarding.markTourDone(pool, req.user.id, req.body || {}));
     } catch (err) {
       log.error('onboarding', 'tour done failed', { message: err.message });
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
+  // Home's Get started, closed (services/get-started.js): the section is
+  // read with the rest of Home's panels (GET /api/home-panels), and this is
+  // its one write. It stays closed until the viewer does another step.
+  router.post('/api/me/get-started/close', drainGuard, sameOriginBrowserOnly, async (req, res) => {
+    if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
+    try {
+      res.json(await getStarted.close(pool, req.user.id));
+    } catch (err) {
+      log.error('onboarding', 'get started close failed', { message: err.message });
       res.status(500).json({ error: 'Internal server error' });
     }
   });

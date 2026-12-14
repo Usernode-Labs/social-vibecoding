@@ -655,6 +655,182 @@
     "text": "{{count}} contributors",
     "description": "Small line at the bottom of an app's card in Home's Discover communities rail. {{count}} is how many people have contributed to the app."
   },
+  "started.heading": {
+    "text": "Get started",
+    "description": "Heading of the Get started section on Home, shown to a member who has not finished their first steps. Also the first words of the name of its checklist."
+  },
+  "started.close": {
+    "text": "Close Get started",
+    "description": "Tooltip and accessible name of the × button on Home's Get started section: it takes the section off Home until the member does another first step."
+  },
+  "started.group.explore.title": {
+    "text": "Explore & contribute",
+    "description": "Name of one of the two groups of first steps in Home's Get started section: trying other people's apps, joining a community, voting and suggesting. Shown on the group's card and as the title of its checklist."
+  },
+  "started.group.explore.text": {
+    "text": "Discover apps and help shape what they become.",
+    "description": "One sentence under the title of the Explore & contribute checklist, saying what the group's steps are about."
+  },
+  "started.group.build.title": {
+    "text": "Build & collaborate",
+    "description": "Name of one of the two groups of first steps in Home's Get started section: starting an app of your own, improving it and inviting somebody. Shown on the group's card and as the title of its checklist."
+  },
+  "started.group.build.text": {
+    "text": "Bring an idea to life and make it better together.",
+    "description": "One sentence under the title of the Build & collaborate checklist, saying what the group's steps are about."
+  },
+  "started.step.try.name": {
+    "text": "Try an app",
+    "description": "Name of a first step. Home's Get started section lists a few first steps in two groups; pressing a group's card opens a checklist of its steps. Shown as a row of the checklist and inside the card's line that names the step to do next."
+  },
+  "started.step.try.text": {
+    "text": "Every app here is built by people like you. Open one you didn't make and spend a little time in it.",
+    "description": "What the first step \"Try an app\" asks for and why, in the Get started checklist on Home, under the step's name."
+  },
+  "started.step.try.action": {
+    "text": "Browse apps",
+    "description": "Button on the first step \"Try an app\" in the Get started checklist on Home: it opens the list of apps and communities on Home."
+  },
+  "started.step.join.name": {
+    "text": "Join a community",
+    "description": "Name of a first step. Home's Get started section lists a few first steps in two groups; pressing a group's card opens a checklist of its steps. Shown as a row of the checklist and inside the card's line that names the step to do next."
+  },
+  "started.step.join.text": {
+    "text": "Apps here are made by communities. Join a public one, or accept an invite to a private one, to vote on its changes and talk with the people who build it.",
+    "description": "What the first step \"Join a community\" asks for and why, in the Get started checklist on Home, under the step's name."
+  },
+  "started.step.join.action": {
+    "text": "See communities",
+    "description": "Button on the first step \"Join a community\" in the Get started checklist on Home: it opens the list of communities that can be joined, on Home."
+  },
+  "started.step.vote.name": {
+    "text": "Vote on a change",
+    "description": "Name of a first step. Home's Get started section lists a few first steps in two groups; pressing a group's card opens a checklist of its steps. Shown as a row of the checklist and inside the card's line that names the step to do next."
+  },
+  "started.step.vote.text": {
+    "text": "An app changes when its community votes yes. Vote yes or no on any change that isn't your own.",
+    "description": "What the first step \"Vote on a change\" asks for and why, in the Get started checklist on Home, under the step's name."
+  },
+  "started.step.vote.action": {
+    "text": "Find a vote",
+    "description": "Button on the first step \"Vote on a change\" in the Get started checklist on Home: it opens the Needs you page, which lists the changes waiting for the member's vote."
+  },
+  "started.step.suggest.name": {
+    "text": "Suggest an improvement",
+    "description": "Name of a first step. Home's Get started section lists a few first steps in two groups; pressing a group's card opens a checklist of its steps. Shown as a row of the checklist and inside the card's line that names the step to do next."
+  },
+  "started.step.suggest.text": {
+    "text": "Tell an app's builders what would make it better. Send feedback, or propose one clear change for its community to vote on.",
+    "description": "What the first step \"Suggest an improvement\" asks for and why, in the Get started checklist on Home, under the step's name."
+  },
+  "started.step.suggest.action": {
+    "text": "Give feedback",
+    "description": "Button on the first step \"Suggest an improvement\" in the Get started checklist on Home: it opens the feedback form."
+  },
+  "started.step.start.name": {
+    "text": "Start an app",
+    "description": "Name of a first step. Home's Get started section lists a few first steps in two groups; pressing a group's card opens a checklist of its steps. Shown as a row of the checklist and inside the card's line that names the step to do next."
+  },
+  "started.step.start.text": {
+    "text": "Say what it should do and what to call it, and Homeroom builds a first version. It starts as a private community with only you in it.",
+    "description": "What the first step \"Start an app\" asks for and why, in the Get started checklist on Home, under the step's name."
+  },
+  "started.step.start.action": {
+    "text": "Start an app",
+    "description": "Button on the first step \"Start an app\" in the Get started checklist on Home: it opens the form that starts a new app."
+  },
+  "started.step.improve.name": {
+    "text": "Make your first improvement",
+    "description": "Name of a first step. Home's Get started section lists a few first steps in two groups; pressing a group's card opens a checklist of its steps. Shown as a row of the checklist and inside the card's line that names the step to do next."
+  },
+  "started.step.improve.text": {
+    "text": "Ask for one change to your app and see it go live. The first version is not counted. This is the first change after it.",
+    "description": "What the first step \"Make your first improvement\" asks for and why, in the Get started checklist on Home, under the step's name."
+  },
+  "started.step.improve.action": {
+    "text": "Ask for a change",
+    "description": "Button on the first step \"Make your first improvement\" in the Get started checklist on Home: it opens a new change on the member's own app, where they say what to change."
+  },
+  "started.step.invite.name": {
+    "text": "Invite someone to collaborate",
+    "description": "Name of a first step. Home's Get started section lists a few first steps in two groups; pressing a group's card opens a checklist of its steps. Shown as a row of the checklist and inside the card's line that names the step to do next."
+  },
+  "started.step.invite.text": {
+    "text": "A community is the people in it. Send one invite. Whoever joins can use your app, suggest changes and vote.",
+    "description": "What the first step \"Invite someone to collaborate\" asks for and why, in the Get started checklist on Home, under the step's name."
+  },
+  "started.step.invite.action": {
+    "text": "Invite",
+    "description": "Button on the first step \"Invite someone to collaborate\" in the Get started checklist on Home: it opens the member's own app's page, where Invite is."
+  },
+  "started.card.first": {
+    "text": "First: {{step}}",
+    "description": "Line on a Get started group's card on Home when none of the group's steps is done yet. {{step}} is the name of the group's first step, for example \"Try an app\"."
+  },
+  "started.card.next": {
+    "text": "Next: {{step}}",
+    "description": "Line on a Get started group's card on Home when some of the group's steps are done. {{step}} is the name of the first step not done yet, for example \"Vote on a change\"."
+  },
+  "started.card.allDone_one": {
+    "text": "{{count}} done",
+    "description": "Line on a Get started group's card on Home, and in its checklist, when every step of the group is done. {{count}} is how many steps the group has; this is the form for exactly one."
+  },
+  "started.card.allDone_other": {
+    "text": "All {{count}} done",
+    "description": "Line on a Get started group's card on Home, and in its checklist, when every step of the group is done. {{count}} is how many steps the group has, 3 or 4."
+  },
+  "started.card.count": {
+    "text": "{{done}} of {{total}}",
+    "description": "Small count on a Get started group's card on Home and beside its checklist's title: {{done}} steps done out of {{total}} in the group, for example \"2 of 4\"."
+  },
+  "started.line.both.title": {
+    "text": "That's everything to get started",
+    "description": "Title of the one line that replaces Home's Get started cards when every first step in both groups is done."
+  },
+  "started.line.both.text": {
+    "text": "What needs you from here is under <0>Communities</0>.",
+    "description": "Sentence under \"That's everything to get started\" on Home. <0>…</0> is a link to the Communities page."
+  },
+  "started.line.explore.title_one": {
+    "text": "Explore & contribute, {{count}} done",
+    "description": "Title of the one line that replaces Home's Get started cards when the Explore & contribute group is finished and the other group has not been started. {{count}} is how many steps the group has; this is the form for exactly one."
+  },
+  "started.line.explore.title_other": {
+    "text": "Explore & contribute, all {{count}} done",
+    "description": "Title of the one line that replaces Home's Get started cards when the Explore & contribute group is finished and the other group has not been started. {{count}} is how many steps the group has."
+  },
+  "started.line.explore.text": {
+    "text": "What needs your vote is under <0>Communities</0>. Got an idea of your own? <1>Start an app</1>.",
+    "description": "Sentence under the finished Explore & contribute line on Home. <0>…</0> is a link to the Communities page; <1>…</1> is a button that opens the form that starts a new app."
+  },
+  "started.line.build.title_one": {
+    "text": "Build & collaborate, {{count}} done",
+    "description": "Title of the one line that replaces Home's Get started cards when the Build & collaborate group is finished and the other group has not been started. {{count}} is how many steps the group has; this is the form for exactly one."
+  },
+  "started.line.build.title_other": {
+    "text": "Build & collaborate, all {{count}} done",
+    "description": "Title of the one line that replaces Home's Get started cards when the Build & collaborate group is finished and the other group has not been started. {{count}} is how many steps the group has."
+  },
+  "started.line.build.text": {
+    "text": "What needs you is on <0>your app's hub</0>. To see what others make, <1>browse apps</1>.",
+    "description": "Sentence under the finished Build & collaborate line on Home. <0>…</0> is a link to the page of the app the member made; <1>…</1> is a button that shows the list of other people's apps on Home."
+  },
+  "started.sheet.label": {
+    "text": "Get started: {{group}}",
+    "description": "Accessible name of the Get started checklist that opens from a group's card on Home. {{group}} is the group's name, for example \"Explore & contribute\"."
+  },
+  "started.sheet.close": {
+    "text": "Close",
+    "description": "Accessible name of the × button that closes the Get started checklist opened from Home."
+  },
+  "started.sheet.done": {
+    "text": "Done",
+    "description": "Accessible name of the tick beside a step that is done, in the Get started checklist on Home. Read by a screen reader before the step's name; not shown."
+  },
+  "started.sheet.notDone": {
+    "text": "Not done",
+    "description": "Accessible name of the empty circle beside a step that is not done yet, in the Get started checklist on Home. Read by a screen reader before the step's name; not shown."
+  },
   "challenges.scrollOn": {
     "text": "More challenges",
     "description": "Accessible name of the arrow button at the end of the row of challenges on Home (the Standard (WIP) look), shown when the row holds more than fit: scrolls the row on to the next ones."
@@ -665,15 +841,7 @@
   },
   "challenges.heading": {
     "text": "Challenges",
-    "description": "Heading of the section of Home about challenges (tasks that earn points), while it loads and when it shows one line because no challenge is open."
-  },
-  "challenges.headingFirst": {
-    "text": "First challenges",
-    "description": "Heading of Home's Challenges section while the viewer still has a first challenge to finish: the section then lists those first challenges."
-  },
-  "challenges.headingNext": {
-    "text": "Next challenges",
-    "description": "Heading of Home's Challenges section once the viewer's first challenges are done: the section then lists up to 3 open challenges, the ones the viewer is furthest along first."
+    "description": "Heading of Home's Challenges section, in every state: over the challenges to do next, and over the one line shown when nothing is open."
   },
   "challenges.seeAll.text": {
     "text": "See all",

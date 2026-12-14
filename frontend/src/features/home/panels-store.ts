@@ -1,6 +1,6 @@
 /**
- * The home screen's two fixed sections — Discover and Challenges — as view
- * models. (Create app was a third until it became the launcher grid's trailing
+ * The home screen's fixed sections (Get started, Challenges and Discover) as
+ * view models. (Create app was a third until it became the launcher grid's trailing
  * tile; that tile's view model rides the grid store, ./grid-store.ts, because
  * it is placed by the same paint as the app tiles.)
  *
@@ -122,17 +122,18 @@ export interface ChallengeRowView {
 }
 
 /**
- * What the block holds, which names its heading (HomePanels.challengesView):
- * the First challenges, the Next ones, or one line because nothing is open,
- * either because this week's are all done or because none are running.
+ * What the block holds (HomePanels.challengesView): the open challenges, or
+ * one line because nothing is open, either because this week's are all done
+ * or because none are running. (A fourth, `first`, drew the season's First
+ * challenges until Get started took the introduction's place on Home.)
  */
-export type ChallengesMode = 'first' | 'next' | 'done' | 'none';
+export type ChallengesMode = 'next' | 'done' | 'none';
 
 export interface ChallengesView {
   key: string;
   title: string;
   mode: ChallengesMode;
-  /** "First challenges", "Next challenges", or "Challenges" over the one line. */
+  /** "Challenges", in every mode. */
   heading: string;
   /** Whether the heading carries "See all": every mode but `none`. */
   seeAll: boolean;
@@ -142,13 +143,85 @@ export interface ChallengesView {
   note: { title: string; text: string } | null;
 }
 
+// ── Get started ───────────────────────────────────────────────────────
+
+export type StartedGroupKey = 'explore' | 'build';
+
+/** One step of a group, as its checklist draws it (./panels/get-started-sheet.tsx). */
+export interface StartedStepView {
+  /** 'try' | 'join' | 'vote' | 'suggest' | 'start' | 'improve' | 'invite'. */
+  id: string;
+  name: string;
+  /** The longer description, under the name in the checklist. */
+  text: string;
+  /** The button's words; a done step draws no button. */
+  action: string;
+  done: boolean;
+}
+
+/** A group: its card on Home, and the checklist the card opens. */
+export interface StartedGroupView {
+  key: StartedGroupKey;
+  title: string;
+  /** The line under the title in the checklist. */
+  text: string;
+  steps: StartedStepView[];
+  doneCount: number;
+  total: number;
+  /** The card's rail: nothing done, some, or all (the poster's own three). */
+  state: 'new' | 'progress' | 'done';
+  /** "First: Try an app", "Next: Vote on a change" or "All 4 done". */
+  stateLabel: string;
+  /** "2 of 4" once something is done and not all of it; null otherwise, so zero says nothing. */
+  count: string | null;
+  /** "2 of 4" or "All 4 done", for the checklist's own meter. */
+  progress: string;
+  /** The first step not done, which wears the checklist's filled button; null when none is left. */
+  nextId: string | null;
+}
+
+/**
+ * A finished start, said in one line: a title, and a sentence whose numbered
+ * tags are links (`links[0]` is <1>, `links[1]` is <2>), each either an
+ * address or one of the steps' own destinations.
+ */
+export interface StartedLineView {
+  kind: 'both' | 'explore' | 'build';
+  title: string;
+  /** The sentence's message id, for RichMessage. */
+  textId: string;
+  /**
+   * One per numbered tag, in order: a page's address (`hub` names the
+   * project whose page it is, so it opens on its hub), or a step whose
+   * destination the link takes (HomePanels.startedGo).
+   */
+  links: Array<{ href?: string; hub?: string; step?: string }>;
+}
+
+/**
+ * Home's Get started section (HomePanels.startedView): the two groups as
+ * cards, or the one line of a finished start. Null when the section is not
+ * drawn at all: closed, or its line has had its week.
+ */
+export interface StartedView {
+  key: string;
+  heading: string;
+  mode: 'cards' | 'line';
+  groups: StartedGroupView[];
+  line: StartedLineView | null;
+  /** Whether the ✕ is offered: a group is finished. */
+  closable: boolean;
+}
+
 export interface HomePanelsState {
   painted: boolean;
+  started: StartedView | null;
   challenges: ChallengesView | null;
 }
 
 export const INITIAL_PANELS: HomePanelsState = {
   painted: false,
+  started: null,
   challenges: null,
 };
 

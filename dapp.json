@@ -1067,25 +1067,25 @@
       "expectSelector": "#home-body.home-column #home-challenges-section article.home-panel [data-wip-challenges] .wip-poster:not([data-state=done]) .wip-item-text > .wip-meter > span"
     },
     {
-      "name": "Challenges: Home names the block by what it holds, with no season progress above the cards",
+      "name": "Home: Get started is a card for each of its two groups, above Challenges, which has one name and no season progress above its cards",
       "path": "/?demo=1",
-      "expectSelector": "#home-challenges-section:not(:has(.home-panel-season)) > h2.home-area-label + article.home-panel > [data-wip-challenges] .wip-poster",
-      "expectText": "Next challenges"
+      "expectSelector": "#home-row:has(> #home-started-section[data-started-mode=\"cards\"] > [data-started-cards] > button.wip-poster[data-started-group=\"explore\"][data-state=\"progress\"] + button.wip-poster[data-started-group=\"build\"][data-state=\"progress\"]) > #home-challenges-section:not(:has(.home-panel-season)) > h2.home-area-label + article.home-panel > [data-wip-challenges] .wip-poster",
+      "expectText": "Next: Vote on a change"
     },
     {
-      "name": "Challenges: with nothing running it says so, and shows only that (#947)",
-      "path": "/?demo=1&challenges=none",
-      "expectSelector": "#home-body [data-panel-slot=\"challenges\"] article.home-panel[data-rows=\"0\"] .home-panel-row",
+      "name": "Challenges: with nothing running it says so, and shows only that (#947); Get started, closed, is not on Home at all",
+      "path": "/?demo=1&challenges=none&started=closed",
+      "expectSelector": "#home-body:has(#home-started-section.hidden:empty) [data-panel-slot=\"challenges\"] article.home-panel[data-rows=\"0\"] .home-panel-row",
       "expectText": "No challenges right now"
     },
     {
-      "name": "Challenges: with two open, Next challenges shows just those two",
-      "path": "/?demo=1&challenges=few",
-      "expectSelector": "#home-challenges-section article.home-panel[data-rows=\"2\"] [data-wip-challenges] .wip-poster",
-      "expectText": "Next challenges"
+      "name": "Challenges: with two open, the block shows just those two; a finished start is one line that can be closed",
+      "path": "/?demo=1&challenges=few&started=both",
+      "expectSelector": "#home-row:has(> #home-started-section[data-started-mode=\"line\"] .home-started-line[data-started-line=\"both\"] > [data-started-close]) > #home-challenges-section article.home-panel[data-rows=\"2\"] [data-wip-challenges] .wip-poster",
+      "expectText": "That's everything to get started"
     },
     {
-      "name": "Challenges: Next challenges shows at most three, the furthest along first",
+      "name": "Challenges: Home shows at most three, the furthest along first",
       "path": "/?demo=1",
       "expectSelector": "#home-challenges-section article.home-panel[data-rows=\"3\"]:not(:has(.home-panel-expand)) .wip-posters > .wip-poster[data-challenge-id=\"900512\"]:first-child",
       "expectText": "4/8 Apps tested this week"
@@ -1096,7 +1096,7 @@
       "expectSelector": "#home-body.home-column #home-challenges-section [data-wip-challenges] .wip-poster img[src^=\"/illustrations/challenges/\"]"
     },
     {
-      "name": "Challenges: on Home, Next challenges lists only unfinished ones, under no group headers",
+      "name": "Challenges: Home lists only unfinished ones, under no group headers",
       "path": "/?demo=1",
       "expectSelector": "#home-challenges-section [data-wip-challenges]:not(:has(h3)):not(:has(.wip-poster[data-state=done])) > .wip-posters > .wip-poster"
     },
