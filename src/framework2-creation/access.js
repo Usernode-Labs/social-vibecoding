@@ -26,6 +26,8 @@ function productChoice(question) {
 
 function guidance(stage) {
   if (TABLE_POLICY.read !== 'members' || TABLE_POLICY.write !== 'members') throw new Error('Unknown creation policy');
+  const writer = 'Homeroom supplies the accepted access paragraph. Write only product behavior, design and implementation. Omit access policy, ownership rules and permission claims from the specification, including summaries, drawings and labels. Do not copy the access paragraph from an earlier plan.';
+  if (stage === 'spec') return 'The creator accepted shared data. Use the members preset. This takes precedence over earlier suggestions. ' + writer;
   const common = [
     'Homeroom tables access (takes precedence over sketches, original requests and earlier suggestions).',
     POLICY,
@@ -41,8 +43,7 @@ function guidance(stage) {
   if (stage !== 'plan') common.push(
     'The creator accepted shared data. Use mine only for a requested personal view. Explain that other members retain access.',
     'Check an unfiltered read and a cross-member edit with two members, and verify outsider denial.');
-  if (stage === 'build' || stage === 'followup') common.push(
-    'In the specification quote the shared member policy above directly. Write the outsider check in its own sentence. Use "Non-members cannot read or write entries." Do not repeat lists of forbidden access modes.');
+  if (stage === 'followup') common.push(writer);
   if (stage === 'review') common.push('Flag misleading access claims as blockers. Screenshots cannot establish data isolation.');
   return common.join('\n');
 }
@@ -81,14 +82,29 @@ const displayOnly = [
   /^read[ -]only (?:[a-z]+ )?(?:field|label|badge|timestamp|counter)$/i,
 ];
 
+// Require the entire statement to grant the same action on other members'
+// entries. A matching prefix never licenses an exception or a second claim.
+function crossMemberGrant(phrase) {
+  const grant = /^(?:all )?members can (?:read|view|edit|change|update|delete|modify) (.+)$/i.exec(phrase);
+  if (!grant) return false;
+  const object = grant[1].toLowerCase();
+  const shared = /^(?:all )?(\w+) (?:created|added) by (?:anyone|other members|any member)$/.exec(object)
+    || /^all (\w+), including \1 (?:created|added) by (?:anyone|other members|any member)$/.exec(object)
+    || /^their own (\w+) and (?:everyone else's|other members') \1$/.exec(object);
+  return !!shared && /^(?:entries|rows|records|items|events|loans|tasks|notes|posts)$/.test(shared[1]);
+}
+
 const restrictions = [
+  ['ownership', /\b(?:limited|restricted|confined) to (?:only )?(?:their|your|my|his|her|its) own\b/i],
+  ['isolation', /\b(?:each|every) (?:member|user) (?:gets|has) (?:a separate|their own (?:separate|isolated)) (?:collection|account|database|data|storage|table|records|entries)\b/i],
+  ['denied_action', /\b(?:other members|other users) (?:cannot|can't|may not|must not) open\b/i],
   ['exclusive_role', /\b(?:only (?:staff|members who)|(?:owners?|admins?|staff)\s*:\s*(?:full|read|write|edit|view|manage))\b/i],
   ['exclusive_role', /\b(?:(?:owners?|creators?|authors?|admins?|administrators?|users?|borrowers?|lenders?) (?:alone|only)\b|only (?:owners|creators|authors|admins|administrators|borrowers|lenders)\b)/i],
   ['outsider_grant', /\b(?:non[ -]?members?|outsiders?|guests?|visitors?|anyone|everyone on the internet) (?:can|may|are allowed to) (?:see|view|read|access|add|create|write|edit|modify|change|update|delete|remove|manage)\b/i],
   ['outsider_grant', /\b(?:entries|rows|records|data) (?:are|is) (?:public|publicly accessible)\b/i],
   ['denied_action', /\b(?:members?|users?) (?:cannot|can't|must not|may not) (?:add|create)\b/i],
   ['denied_action', /\b(?:only|never|cannot|can't|must not|may not|not allowed to) (?:alter|write|see|view|read|access|modify|edit|change|update|delete|remove|manage)\b/i],
-  ['ownership', /\b(?:see|view|read|access|modify|edit|change|update|delete|remove|manage)s? [^.!?]{0,40}\b(?:they (?:created|own|added)|created by|belongs? to|other people's)\b/i],
+  ['ownership', /\b(?:see|view|read|access|modify|edit|change|update|delete|remove|manage)s? [^.!?]{0,40}\b(?:they (?:created|own|added)|(?:created|added) by|belongs? to|other people's)\b/i],
   ['exclusive_role', /\b(?:who (?:gets to|is allowed to)|just (?:me|you)|(?:just|only) (?:the|a|an|its) (?:lender|borrower|creator|author|owner|admin|user|member|person)|nothing else|no one but|except (?:the|its))\b/i],
   ['ownership', /\b(?:alter|modify|remove|write|see|read|access|edit|update|change|delete|manage|view)s? (?:only )?(?:their|your|my|his|her|its) own\b/i],
   ['visibility', /\b(?:visible|available|restricted|limited|accessible) (?:only )?to (?:me|you|owners?|creators?|admins?|authors?|the (?:owner|creator|lender|author)|their (?:owner|creator))\b/i],
@@ -104,7 +120,25 @@ const restrictions = [
   ['isolation', /\b((separate|isolated) (shelves|accounts|data)|per[ -](member|user) (privacy|isolation)|preset.{0,10}(owner|admin))\b/i],
 ];
 
-function conflictReason(text) {
+// Attributes do not survive the prose projection. Inspect them separately,
+// including labels inside the raw screen templates kept by the tokenizer.
+function labelConflict(text) {
+  const { tokenize } = require('../services/spec-html');
+  const tokens = tokenize(text);
+  for (const token of tokens) {
+    if (token.type === 'raw') {
+      for (const child of tokenize(token.raw)) tokens.push(child);
+    }
+    if (!token.attrs) continue;
+    for (const key of ['aria-label', 'aria-description', 'title', 'alt', 'placeholder', 'value', 'data-steps']) {
+      const reason = token.attrs[key] && conflictReason(token.attrs[key], false);
+      if (reason) return reason;
+    }
+  }
+  return null;
+}
+
+function conflictReason(text, labels = true) {
   if (!text) return null;
   const { stripInvisible, decodeEntities } = require('../services/spec-html');
   const blocks = String(text)
@@ -112,7 +146,8 @@ function conflictReason(text) {
     .replace(/<\/?(?:p|div|li|br|h[1-6])\b[^>]*>/gi, '\n\n');
   // Inline tags can split a word or separate two words. Check both readings.
   const joined = blocks.replace(/<\/?(?:b|strong|em|i|span|code)\b[^>]*>/gi, '');
-  return scan(joined) || (joined !== blocks ? scan(blocks) : null);
+  return scan(joined) || (joined !== blocks ? scan(blocks) : null)
+    || (labels && /<[a-z]/i.test(text) ? labelConflict(text) : null);
 
   function scan(markup) {
     const plain = stripInvisible(decodeEntities(markup.replace(/<[^>]*>/g, ' ')))
@@ -135,7 +170,7 @@ function conflictReason(text) {
         const phrase = part.trim().replace(/^[-•] +/, '').replace(/\s+/g, ' ');
         if (!phrase) return part;
         if (afterSafeguard && /^(?:except|unless|apart from|other than)\b/i.test(phrase)) ambiguous = true;
-        afterSafeguard = parts[i + 1] !== '?' && (supported.some(rule => rule.test(phrase))
+        afterSafeguard = parts[i + 1] !== '?' && (supported.some(rule => rule.test(phrase)) || crossMemberGrant(phrase)
           || (permissionLevel > 0 && (memberStatements.has(phrase.toLowerCase()) || memberRights.test(phrase))));
         if (afterSafeguard) return '.';
         if (permissionLevel) ambiguous = true;
@@ -149,7 +184,7 @@ function conflictReason(text) {
 }
 
 function conflicts(...texts) {
-  return texts.some(conflictReason);
+  return texts.some(text => conflictReason(text));
 }
 
 function specConflict(stage, markdown, html) {
@@ -165,7 +200,7 @@ function diagnostic(value) {
   if (!value || !['generated', 'saved', 'retry', 'revision'].includes(value.stage)
       || !['markdown', 'html'].includes(value.source)
       // Existing receipts used one privacy code before the rule was split.
-      || (value.reason !== 'privacy' && !restrictions.some(([reason]) => reason === value.reason))) return null;
+      || (!['privacy', 'contract_shape'].includes(value.reason) && !restrictions.some(([reason]) => reason === value.reason))) return null;
   const { stage, source, reason } = value;
   return { stage, source, reason };
 }

@@ -436,12 +436,14 @@ function load() {
     // against OpenRouter's Anthropic-compatible endpoint) or `codex`. GLM 5.3
     // Flash does better in Claude Code and DeepSeek v4.1 Flash in Codex;
     // DeepSeek V4.1 Flash 1017 runs in Claude Code, where DeepSeek measured
-    // it (docs/coding-agent-defaults.md); a model not listed here stays on
-    // Codex. The name above predates this and still means "the default
+    // it, and so does the 1214 snapshot (14 Dec 2026), measured there too:
+    // Codex is told a model makes no parallel tool calls, which is where
+    // 1214's speed comes from (docs/coding-agent-defaults.md); a model not
+    // listed here stays on Codex. The name above predates this and still means "the default
     // OpenRouter coding model", whichever CLI runs it.
     openrouterModelHarnesses: parseOpenRouterHarnessMap(
       process.env.OPENROUTER_MODEL_HARNESSES === undefined
-        ? 'z-ai/glm-5.3-flash=claude,deepseek/deepseek-v4.1-flash=codex,deepseek/deepseek-v4.1-flash-1017=claude'
+        ? 'z-ai/glm-5.3-flash=claude,deepseek/deepseek-v4.1-flash=codex,deepseek/deepseek-v4.1-flash-1017=claude,deepseek/deepseek-v4.1-flash-1214=claude'
         : process.env.OPENROUTER_MODEL_HARNESSES,
     ),
     // The effort a coding turn runs at when the session carries no explicit
