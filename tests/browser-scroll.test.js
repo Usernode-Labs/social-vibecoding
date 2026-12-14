@@ -374,6 +374,34 @@ test('#3565: the paged document is marked from PAST_TOP_PX below its top, and on
   assert.equal(marked(html), true, 'and paging again marks it from where it is');
 });
 
+test('a short paged page bounces at its bottom edge, and stays unmarked at the top', () => {
+  const { add, html, controller, scroll } = fixture();
+  add('home-screen');
+  html.clientHeight = 844;
+  html.scrollHeight = 902; // 58px range: Home's parked search bar offset
+  controller.sync();
+  assert.equal(marked(html), false, 'a short page opens at its top unmarked');
+  scroll(58);
+  assert.equal(marked(html), true, 'its bottom edge marks the root');
+  scroll(30);
+  assert.equal(marked(html), false, 'scrolling away from the edge clears it');
+  scroll(0);
+  assert.equal(marked(html), false);
+
+  // Zero scroll range is never marked, even at scrollTop 0 with the bottom
+  // test's own slack; and a one-pixel page stays at the top at scrollTop 0.
+  html.clientHeight = 844;
+  html.scrollHeight = 844;
+  scroll(0);
+  assert.equal(marked(html), false, 'with no range there is nothing to bounce');
+  html.clientHeight = 844;
+  html.scrollHeight = 845;
+  scroll(0);
+  assert.equal(marked(html), false, 'scrollTop 0 is still the top on a one-pixel page');
+  scroll(1);
+  assert.equal(marked(html), true);
+});
+
 test('#3565: only the mark gives the viewport back its bounce, on a phone, and never at the top', () => {
   const CSS = require('node:fs').readFileSync(
     require('node:path').join(__dirname, '..', 'public/css/app.css'), 'utf8');

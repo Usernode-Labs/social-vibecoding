@@ -147,24 +147,32 @@ export function strandedPan(win: Window, doc: Document, top: number): boolean {
  * Chrome's own refresh off). A drag heading back up loses the mark this far
  * short of the top, more than a finger covers in the frame or two the new
  * style takes to reach the scroll view, so a pull that STARTS at the top
- * always meets `none`. A page with less than this to scroll is never marked.
+ * always meets `none`. A short page (Home parks at its hidden search bar, so
+ * its whole range can be under this) keeps `none` until its bottom edge,
+ * where the bottom bounce mark takes over.
  */
 export const PAST_TOP_PX = 64;
 
 export function createBrowserScroll(doc: Document, win: Window) {
   let active: HTMLElement | null = null;
   let lastTop = 0;
+  const root = () => (doc.scrollingElement || doc.documentElement) as HTMLElement;
   // Written only when it changes: this runs on every document scroll.
   const markPastTop = () => {
     const html = doc.documentElement;
-    const past = !!active && lastTop >= PAST_TOP_PX;
+    const el = root();
+    const range = (el.scrollHeight || 0) - (el.clientHeight || 0);
+    // A short page has no PAST_TOP_PX offset to reach, so mark its bottom
+    // edge instead: `lastTop > 0` keeps scrollTop 0 at the top even on a
+    // one-pixel page, and the 1px slack absorbs fractional offsets.
+    const atBottom = range > 0 && lastTop > 0 && lastTop >= range - 1;
+    const past = !!active && (lastTop >= PAST_TOP_PX || atBottom);
     if (past === (html.dataset.browserPastTop !== undefined)) return;
     if (past) html.dataset.browserPastTop = '';
     else delete html.dataset.browserPastTop;
   };
   const positions = new Map<string, number>();
   const originalRestoration = win.history?.scrollRestoration;
-  const root = () => (doc.scrollingElement || doc.documentElement) as HTMLElement;
   const preferred = () => (win as Window & { App?: { _revealedScreen?: string } }).App?._revealedScreen;
   const remember = () => {
     // Dev owns per-app feed memory and restores it after the feed loads.
