@@ -115,8 +115,10 @@ test('a first version gets the longer build clocks', () => {
   const app = { repo_url: 'https://github.com/usernode-bot/x' };
   const plain = bot.buildBudgets(app, {}, 60_000);
   const first = bot.buildBudgets(app, {}, 60_000, { firstVersion: true });
-  assert.equal(first.turnBudgetMs, plain.turnBudgetMs * bot.PLATFORM_BUILD_TIME_FACTOR);
-  assert.equal(first.specBudgetMs, plain.specBudgetMs * bot.PLATFORM_BUILD_TIME_FACTOR);
+  assert.equal(bot.PLATFORM_BUILD_TIME_FACTOR, 4);
+  assert.equal(bot.FIRST_VERSION_TIME_FACTOR, 2);
+  assert.equal(first.turnBudgetMs, plain.turnBudgetMs * bot.FIRST_VERSION_TIME_FACTOR);
+  assert.equal(first.specBudgetMs, plain.specBudgetMs * bot.FIRST_VERSION_TIME_FACTOR);
 });
 
 // ── What the DM says ─────────────────────────────────────────────────────

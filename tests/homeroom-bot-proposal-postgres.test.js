@@ -200,3 +200,99 @@ test('a bot proposal is named by its spec and led by its own description', { tim
     assert.match(votes, /`SELECT content FROM chat_session_messages\n\s+WHERE session_id = \$1 AND role = 'user'\n\s+ORDER BY id DESC LIMIT 1`/);
   });
 });
+
+// ── Failing-check queue and lost-build recording against the real schema ──
+
+test('checks_failing queue and a lost live build run against the full schema', { timeout: 180000 }, async (t) => {
+  const admin = new Pool({ connectionString: DSN, connectionTimeoutMillis: 2000 });
+  try { await admin.query('SELECT 1'); } catch (err) {
+    await admin.end();
+    if (process.env.TEST_DATABASE_URL) throw err;
+    t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check');
+    return;
+  }
+  const name = `hbot_checks_${crypto.randomBytes(6).toString('hex')}`;
+  await admin.query(`CREATE DATABASE ${name}`);
+  const url = new URL(DSN); url.pathname = `/${name}`;
+  const pool = new Pool({ connectionString: String(url), max: 4 });
+  const botSvc = require('../src/services/homeroom-bot');
+  const livePost = live.post;
+  const liveTargets = live.mentionTargets;
+  const posted = [];
+  t.after(async () => {
+    live.post = livePost;
+    live.mentionTargets = liveTargets;
+    await pool.end();
+    await admin.query(`DROP DATABASE ${name}`);
+    await admin.end();
+  });
+  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
+
+  const bot = (await pool.query(
+    `INSERT INTO users (username, password, is_synthetic) VALUES ('homeroom_bot', 'x', TRUE) RETURNING id`,
+  )).rows[0];
+  const app = (await pool.query(
+    `INSERT INTO apps (name, slug, status, repo_url) VALUES ('Todo', 'todo', 'running', 'https://github.com/usernode-bot/todo')
+     RETURNING id, slug`,
+  )).rows[0];
+  await pool.query(
+    `INSERT INTO platform_settings (key, value) VALUES ('homeroom_bot_mode', 'live'), ('homeroom_bot_live_apps', '["todo"]')
+     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+  );
+  const head = 'a'.repeat(40);
+  const { rows: [session] } = await pool.query(
+    `INSERT INTO chat_sessions (app_id, user_id, branch_name, status, is_headless, linked_issues,
+                                check_state, checks_commit_sha, reviewed_head_sha, test_results,
+                                created_from_issue_number, issue_link_seeded)
+     VALUES ($1, $2, 'dev/homeroom_bot-1', 'promoted', FALSE, ARRAY[24]::int[],
+             'failing', $3, $3, '[{"name":"Text size","status":"fail","failureReason":"wrong label"}]'::jsonb,
+             24, TRUE)
+     RETURNING id`,
+    [app.id, bot.id, head],
+  );
+
+  assert.equal(await botSvc.noteProposalChecks(pool, { id: session.id }), true);
+  const { rows: [queued] } = await pool.query(
+    'SELECT app_id, issue_number, priority, reason FROM homeroom_bot_queue WHERE app_id = $1 AND issue_number = 24',
+    [app.id],
+  );
+  assert.deepEqual(queued, { app_id: app.id, issue_number: 24, priority: 1, reason: 'checks_failing' });
+
+  // A run that looked at this head stops another queueing.
+  await pool.query('DELETE FROM homeroom_bot_queue WHERE app_id = $1 AND issue_number = 24', [app.id]);
+  await pool.query(
+    `INSERT INTO homeroom_bot_runs (app_id, issue_number, mode, verdict, proposal_session_id, checks_head_sha)
+     VALUES ($1, 24, 'live', 'person', $2, $3)`,
+    [app.id, session.id, head],
+  );
+  assert.equal(await botSvc.noteProposalChecks(pool, { id: session.id }), false);
+
+  // A live build lost to a restart records lost: once and requeues.
+  const { rows: [liveSession] } = await pool.query(
+    `INSERT INTO chat_sessions (app_id, user_id, branch_name, status, is_headless)
+     VALUES ($1, $2, 'dev/homeroom_bot-2', 'active', FALSE) RETURNING id, user_id, status, branch_name`,
+    [app.id, bot.id],
+  );
+  const { rows: [run] } = await pool.query(
+    `INSERT INTO homeroom_bot_runs (app_id, issue_number, mode, verdict, build_session_id, build_ok)
+     VALUES ($1, 25, 'live', 'ready', $2, NULL) RETURNING id`,
+    [app.id, liveSession.id],
+  );
+  live.post = async (args) => { posted.push(args); return { githubCreatedAt: new Date().toISOString() }; };
+  live.mentionTargets = async () => [];
+  await botSvc.abandonRecoveredTurn({ pool, session: liveSession, why: 'worker gone' });
+  const acted = await botSvc.completeRecoveredLive({ pool, config: {}, sessionId: liveSession.id, deps: { ws: {}, sessionLifecycle: {}, domain: 'example.test' } });
+  assert.equal(acted, 'requeued');
+  const { rows: [lost] } = await pool.query(
+    'SELECT build_ok, build_error, build_session_id FROM homeroom_bot_runs WHERE id = $1', [run.id],
+  );
+  assert.equal(lost.build_ok, false);
+  assert.match(lost.build_error, /^lost: worker gone/);
+  assert.equal(lost.build_session_id, liveSession.id);
+  assert.equal(posted.length, 1);
+  assert.equal(posted[0].kind, 'build_lost');
+  const { rows: [restart] } = await pool.query(
+    'SELECT reason FROM homeroom_bot_queue WHERE app_id = $1 AND issue_number = 25', [app.id],
+  );
+  assert.equal(restart.reason, 'restart');
+});

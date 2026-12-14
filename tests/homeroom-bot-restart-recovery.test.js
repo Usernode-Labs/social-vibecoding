@@ -118,13 +118,16 @@ function turn(extra = {}) {
 }
 
 /** A pool that answers the session read, the run lookup and the cost sum. */
-function makePool({ session, run = RUN, cost = 0.42, liveRun = null }) {
+function makePool({ session, run = RUN, cost = 0.42, liveRun = null, lostUpdateRows = [] }) {
   const calls = [];
   return {
     calls,
     async query(sql, params = []) {
       const s = String(sql);
       calls.push({ sql: s, params });
+      if (/SET build_ok = FALSE, build_error = \$2, build_cost_usd = \$3, build_session_id = \$4/.test(s)) {
+        return { rows: lostUpdateRows.length ? [lostUpdateRows.shift()] : [], rowCount: 0 };
+      }
       if (/SELECT cs\.\*/.test(s) && /FROM chat_sessions cs/.test(s)) return { rows: session ? [session] : [] };
       if (/WHERE build_session_id = \$1 AND mode = 'live'/.test(s)) return { rows: liveRun ? [liveRun] : [] };
       if (/FROM homeroom_bot_runs\s+WHERE build_session_id = \$1/.test(s)) return { rows: run ? [run] : [] };
@@ -297,12 +300,22 @@ const live = require('../src/services/homeroom-bot-live');
 const github = require('../src/services/github');
 const LIVE_RUN = { id: 950, app_id: 5, issue_number: 12 };
 const liveCalls = [];
-function stubLive({ promote = { status: 200, body: { ok: true, prNumber: 77 } }, issueState = 'open' } = {}) {
+let lastPostArgs = null;
+function stubLive({
+  promote = { status: 200, body: { ok: true, prNumber: 77 } }, issueState = 'open', postThrows = false,
+} = {}) {
   liveCalls.length = 0;
+  lastPostArgs = null;
   live.promoteAsBot = async ({ sessionId }) => { liveCalls.push(['promote', sessionId, workerCalls.map((c) => c[0]).join(',')]); return promote; };
   // #3518: named and described before the route runs, as the live path does.
   live.prepareProposal = async ({ sessionId, spec, buildText }) => { liveCalls.push(['prepare', sessionId, spec, buildText || null]); return {}; };
-  live.post = async ({ kind, text, metadata }) => { liveCalls.push(['post', kind, text, metadata || null]); return {}; };
+  live.post = async (args) => {
+    const { kind, text, metadata } = args;
+    lastPostArgs = args;
+    liveCalls.push(['post', kind, text, metadata || null]);
+    if (postThrows) throw new Error('post failed');
+    return {};
+  };
   live.postSpecOnProposal = async ({ sessionId, version, spec }) => { liveCalls.push(['specOnProposal', sessionId, version, spec]); };
   live.mentionTargets = async () => [];
   live.botUsernameOf = async () => 'usernode-bot';
@@ -385,6 +398,46 @@ test('a live build whose worker did not survive sends the issue back to be triag
   await adopt(pool, session, 'exited');
   assert.deepEqual(requeues(pool).map((c) => c.params), [[5, 12, 'restart']]);
   assert.equal(liveCalls.some((c) => c[0] === 'promote'), false);
+});
+
+test('a lost live build records build_ok FALSE once, posts the lost note, sends the DM and still requeues', async () => {
+  stubLive();
+  const session = botSession();
+  const pool = makePool({ session, run: null, liveRun: LIVE_RUN, lostUpdateRows: [{ id: 950 }] });
+  await adopt(pool, session, 'exited');
+  const lost = pool.calls.find((c) => /SET build_ok = FALSE, build_error = \$2, build_cost_usd = \$3, build_session_id = \$4/.test(c.sql));
+  assert.ok(lost, 'a loss is recorded on the run');
+  assert.equal(lost.params[0], 950);
+  assert.match(lost.params[1], /^lost:/);
+  assert.equal(lost.params[2], 0.42);
+  assert.equal(lost.params[3], 6001);
+  assert.ok(lost.sql.includes('AND build_ok IS NULL'), 'write-once');
+  const post = liveCalls.find((c) => c[0] === 'post' && c[1] === 'build_lost');
+  assert.ok(post, 'the lost note is posted on the request');
+  assert.equal(post[2], 'The build was lost when the platform restarted. This request is back in the queue and will be tried again.');
+  assert.ok(lastPostArgs.dm && /lost when the platform restarted/.test(lastPostArgs.dm.reason), 'and sent to the requester DM');
+  assert.deepEqual(requeues(pool).map((c) => c.params), [[5, 12, 'restart']]);
+});
+
+test('a second recovery of the same lost run says nothing more', async () => {
+  stubLive();
+  const session = botSession();
+  // The conditional update returns no row the second time: build_ok is set.
+  const pool = makePool({ session, run: null, liveRun: LIVE_RUN, lostUpdateRows: [{ id: 950 }] });
+  await adopt(pool, session, 'exited');
+  assert.equal(liveCalls.filter((c) => c[0] === 'post' && c[1] === 'build_lost').length, 1);
+  liveCalls.length = 0;
+  await adopt(pool, session, 'exited');
+  assert.equal(liveCalls.filter((c) => c[0] === 'post' && c[1] === 'build_lost').length, 0, 'not posted twice');
+  assert.equal(requeues(pool).length, 2, 'still requeued');
+});
+
+test('a failed lost-build post does not stop the requeue', async () => {
+  stubLive({ postThrows: true });
+  const session = botSession();
+  const pool = makePool({ session, run: null, liveRun: LIVE_RUN, lostUpdateRows: [{ id: 950 }] });
+  await adopt(pool, session, 'exited');
+  assert.deepEqual(requeues(pool).map((c) => c.params), [[5, 12, 'restart']]);
 });
 
 test('an issue a restart sent back is not told "looking" a second time', () => {

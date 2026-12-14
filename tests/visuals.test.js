@@ -615,3 +615,28 @@ test('Kubernetes captures use the deployed HTTPS ingress for Secure browser sess
   assert.equal(visuals.kubernetesCaptureOrigin(config, { slug: 'demo' }), 'https://demo.apps.example.test');
   assert.throws(() => visuals.kubernetesCaptureOrigin({ kubernetes: { appDomain: 'bad/path' } }, app, 1), /hostname/);
 });
+
+// ── Failing checks hook for the Homeroom bot ─────────────────────────────
+
+test('noteBotChecksAfterChecks calls the bot only on a failing verdict', async (t) => {
+  const homeroomBot = require('../src/services/homeroom-bot');
+  const real = homeroomBot.noteProposalChecks;
+  t.after(() => { homeroomBot.noteProposalChecks = real; });
+  const seen = [];
+  homeroomBot.noteProposalChecks = async (pool, session) => { seen.push(session.id); return true; };
+  const session = { id: 77 };
+  for (const state of ['passing', 'pending', 'error', 'skipped', null, undefined]) {
+    assert.equal(await visuals.noteBotChecksAfterChecks({}, session, state), false, String(state));
+  }
+  assert.deepEqual(seen, [], 'no hook call for anything but failing');
+  assert.equal(await visuals.noteBotChecksAfterChecks({}, session, 'failing'), true);
+  assert.deepEqual(seen, [77]);
+});
+
+test('the checks hook sits beside auto-merge in both capture sites', () => {
+  const src = require('node:fs').readFileSync(require.resolve('../src/services/visuals.js'), 'utf8');
+  const lifecycle = src.slice(src.indexOf('lifecycle.run(config, session, commitHash'), src.indexOf('const operation = lifecycle.current()'));
+  assert.match(lifecycle, /maybeAutoMergeAfterChecks\([^\n]*completed\.state\);\s*\n\s*noteBotChecksAfterChecks\(/);
+  const live = src.slice(src.indexOf('if (!operation) {\n    maybeAutoMergeAfterChecks'));
+  assert.match(live, /maybeAutoMergeAfterChecks\([^\n]*checksResult\.state\);\s*\n\s*noteBotChecksAfterChecks\(/);
+});

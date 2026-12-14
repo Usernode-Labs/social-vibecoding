@@ -863,3 +863,24 @@ test('#3426: a request with a screenshot tells each bot turn to look at it, and 
   assert.match(BOT_SRC, /seed, live\.screenshotNote\(seed\)\.join\('\\n'\)\.trim\(\), triagePrompt\(\)/, 'and the triage');
   assert.ok(!live.buildPrompt({ seed: 'Issue #3', buildNote: 'x' }).includes('Download each one'));
 });
+
+test('platform builds get factor 4, first versions factor 2, ordinary apps factor 1, and stale builds wait the largest', async () => {
+  const platform = { id: 10, slug: 'homeroom', repo_url: 'https://github.com/Usernode-Labs/social-vibecoding' };
+  const ordinary = { id: 9, slug: 'rss-reader', repo_url: 'https://github.com/usernode-bot/rss-reader' };
+  assert.equal(bot.PLATFORM_BUILD_TIME_FACTOR, 4);
+  assert.equal(bot.FIRST_VERSION_TIME_FACTOR, 2);
+  assert.deepEqual(bot.buildBudgets(platform, {}, 60_000), {
+    turnBudgetMs: 4 * 60_000, specBudgetMs: 4 * live.SPEC_TURN_MAX_MS,
+  });
+  assert.deepEqual(bot.buildBudgets(ordinary, {}, 60_000, { firstVersion: true }), {
+    turnBudgetMs: 2 * 60_000, specBudgetMs: 2 * live.SPEC_TURN_MAX_MS,
+  });
+  assert.deepEqual(bot.buildBudgets(ordinary, {}, 60_000), {
+    turnBudgetMs: 60_000, specBudgetMs: live.SPEC_TURN_MAX_MS,
+  });
+  const seen = [];
+  const pool = { async query(sql, params) { seen.push(params); return { rows: [] }; } };
+  await bot.releaseStaleBuilds(pool, { turnSeconds: 1200 });
+  const expected = 4 * (1200 + live.SPEC_TURN_MAX_MS / 1000) + 10 * 60;
+  assert.equal(seen[0][0], expected, 'the stale-build bound uses the largest factor');
+});

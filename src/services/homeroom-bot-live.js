@@ -141,6 +141,10 @@ function buildFailedText(reason) {
     + 'A person could pick it up from here.';
 }
 
+function buildLostText() {
+  return 'The build was lost when the platform restarted. This request is back in the queue and will be tried again.';
+}
+
 // #3152: a verdict a live cap held. One line, so the person who filed the
 // issue is not left with silence, and a promise the refresh keeps: a held
 // issue is queued again as soon as the cap that held it has room.
@@ -552,6 +556,35 @@ async function shareSpecVersion(pool, sessionId, version) {
   );
 }
 
+/**
+ * Post one message to the proposal's own discussion only, from the bot's
+ * user, and record it in homeroom_bot_posts.
+ */
+async function postOnProposal({
+  pool, ws, app, bot, sessionId, kind, runId = null, text, issueNumber = null,
+}) {
+  const { rows } = await pool.query(
+    `INSERT INTO homeroom_bot_posts (app_id, issue_number, run_id, kind)
+     VALUES ($1, $2, $3, $4) RETURNING id`,
+    [app.id, issueNumber, runId, kind],
+  );
+  const postId = rows[0]?.id || null;
+  const message = await ws.sendBotMessage(pool, app.id, {
+    user: bot, content: text, metadata: null,
+    thread: { type: 'session', ref: Number(sessionId) },
+  });
+  if (postId) {
+    await pool.query(
+      'UPDATE homeroom_bot_posts SET thread_message_id = $2 WHERE id = $1',
+      [postId, message?.id ?? null],
+    ).catch(() => {});
+  }
+  log.info('homeroom-bot', 'Posted on proposal', {
+    app: app.slug, issueNumber, sessionId: Number(sessionId), kind, thread: !!message,
+  });
+  return { postId, threadMessageId: message?.id ?? null };
+}
+
 /** The spec card in the proposal's own discussion, once it is up. */
 async function postSpecOnProposal({ pool, ws, app, bot, sessionId, version, spec }) {
   if (!spec || !version || !sessionId) return null;
@@ -582,7 +615,7 @@ async function postSpecOnProposal({ pool, ws, app, bot, sessionId, version, spec
 // notice, before anything is known) and not a held note (nothing for them
 // to do; the bot comes back on its own).
 const TAGGING_KINDS = new Set([
-  'question', 'person', 'empty', 'proposal', 'build_failed', 'blocked', 'spec',
+  'question', 'person', 'empty', 'proposal', 'build_failed', 'build_lost', 'blocked', 'spec',
   'followup_answer', 'followup_ask', 'followup_revise', 'followup_person', 'followup_failed',
 ]);
 
@@ -1472,6 +1505,7 @@ module.exports = {
   emptyText,
   proposalText,
   buildFailedText,
+  buildLostText,
   heldText,
   heldKind,
   lastPostKind,
@@ -1506,6 +1540,7 @@ module.exports = {
   specFromTitle,
   blockedText,
   shareSpecVersion,
+  postOnProposal,
   postSpecOnProposal,
   SPEC_TURN_MAX_MS,
   readSpec,

@@ -700,3 +700,34 @@ test('the schema carries the check_runs manifest table', () => {
   assert.match(schema, /heartbeat_at TIMESTAMPTZ NOT NULL DEFAULT NOW\(\)/);
   assert.match(schema, /CREATE INDEX IF NOT EXISTS idx_check_runs_session ON check_runs \(session_id\)/);
 });
+
+// ── The Homeroom bot's checks hook on an adopted run ──────────────────────
+
+test('an adopted run settles the bot checks hook beside auto-merge', async (t) => {
+  quietBroadcast(t);
+  const lifecycle = require('../src/services/preview-lifecycle');
+  const calls = [];
+  for (const state of ['failing', 'passing']) {
+    const pool = makePool({ orphans: [orphanRow()], session: sessionRow() });
+    stub(t, kubernetes, {
+      findCheckJobs: async () => ({ capture: { name: 'c', state: 'succeeded' }, unitSuite: { name: 'u', state: 'succeeded' } }),
+      collectCheckJob: async () => ({ state: 'succeeded', stdout: '', stderr: '', exitCode: 0, timedOut: false, partial: false, partialReason: '' }),
+    });
+    stub(t, lifecycle, {
+      enabled: () => true,
+      adopt: async () => ({ signal: new AbortController().signal, pool }),
+      settleAdopted: async () => {},
+    });
+    stub(t, visuals, {
+      settleCaptureRun: async () => ({ traceStatus: state, result: { state } }),
+      scheduleShots: () => {},
+      maybeAutoMergeAfterChecks: (_c, _p, _s, st) => calls.push(['merge', st]),
+      noteBotChecksAfterChecks: (_p, _s, st) => calls.push(['bot', st]),
+    });
+    const summary = await harvest.sweep(config, { reason: 'test', pool });
+    await summary.done;
+  }
+  assert.deepEqual(calls, [['merge', 'failing'], ['bot', 'failing'], ['merge', 'passing'], ['bot', 'passing']]);
+  const src = require('node:fs').readFileSync(require.resolve('../src/services/check-harvest.js'), 'utf8');
+  assert.match(src, /visuals\.maybeAutoMergeAfterChecks\([^)]*settled\.result\.state\);\s*\n\s*visuals\.noteBotChecksAfterChecks\(/);
+});

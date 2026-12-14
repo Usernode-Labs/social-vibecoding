@@ -304,6 +304,8 @@ function dmText(kind, dm, context) {
     case 'build_failed':
       return `${line}\n\nI tried to build ${it} but couldn't finish (${clip(dm.reason, 300) || 'unknown reason'}). `
         + 'A person can pick it up from here.';
+    case 'build_lost':
+      return `${line}\n\n${clip(dm.reason, 600) || 'The build was lost when the platform restarted. This request is back in the queue and will be tried again.'}`;
     case 'person':
     case 'followup_person':
       return `${line}\n\nThis needs a person to decide, so I've left it for the group: ${clip(dm.reason, 600)}`;
