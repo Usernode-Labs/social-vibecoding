@@ -66,6 +66,7 @@ const smallChange = require('../services/small-change');
 const shotsExport = require('../services/shots-export');
 const shotsDensity = require('../services/shots-density');
 const shotsReplay = require('../services/shots-replay');
+const shotsFixedCopies = require('../services/shots-fixed-copies');
 const welcomeDm = require('../services/welcome-dm');
 const onboarding = require('../services/onboarding');
 const userValidity = require('../services/user-validity');
@@ -2205,6 +2206,30 @@ function adminRoutes(config) {
       res.json({ enabled });
     } catch (err) {
       log.error('admin', 'Switch shots replay failed', { message: err.message });
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
+  // #7795: leaner copies for runs of read-only fixed shots
+  // (services/shots-fixed-copies.js): off until switched on here.
+  router.get('/api/admin/shots/fixed-copies', async (req, res) => {
+    try {
+      res.json({ enabled: await shotsFixedCopies.enabled(pool) });
+    } catch (err) {
+      log.error('admin', 'Read shots fixed copies failed', { message: err.message });
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
+  router.put('/api/admin/shots/fixed-copies', requireAdminWrite, async (req, res) => {
+    const on = req.body?.enabled;
+    if (typeof on !== 'boolean') return res.status(400).json({ error: 'enabled must be true or false' });
+    try {
+      const enabled = await shotsFixedCopies.setEnabled(pool, on, req.user.id);
+      log.info('admin', 'Shots fixed copies switched', { by: req.user.username, enabled });
+      res.json({ enabled });
+    } catch (err) {
+      log.error('admin', 'Switch shots fixed copies failed', { message: err.message });
       res.status(500).json({ error: 'Internal server error' });
     }
   });

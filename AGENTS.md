@@ -230,6 +230,12 @@ is no replay plan to write and nothing to verify locally.
   Changes that show on the same screen are one declared change: name
   everything that differs there in its claim, and one screen of shots shows
   it, outlined where it differs.
+- Declare `intent.shot` on every change you can: a real `path` that opens
+  the state, a `target` that is a stable id or `data-*` selector matching
+  exactly one element, and at most 5 `actions` (`{click:{role,name}}`,
+  `{click:{selector}}`, `{fill:{selector,text}}`, `{press:key}`,
+  `{scroll:{selector}}`). Homeroom then shoots it in seconds with no model;
+  the steps stay, for people and as the fallback.
 - Add `intent.hints` when you learned something the shots agent would
   otherwise have to rediscover. `setup` names data to create through the UI
   first, `expectText` gives short text that shows the state was reached, and

@@ -21,6 +21,7 @@ const edgeGate = require('../services/edge-gate');
 const platformJwt = require('../services/platform-jwt');
 const benchRunner = require('../services/bench/runner');
 const shotsControl = require('../services/shots-control');
+const shotsLearnedPlans = require('../services/shots-learned-plans');
 const shotsState = require('../services/shots-state');
 const shotsIdentities = require('../services/shots-identities');
 const shotsReadyStates = require('../services/shots-ready-states');
@@ -222,6 +223,25 @@ function internalRoutes(_config) {
         return c.saveCloseup(raw, Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0), { asked, ...stills });
       });
       return res.json({ ok: true, result });
+    } catch (err) { return shotsError(res, err); }
+  });
+
+  // #7795: the path the shots agent's browser took to a change's after
+  // screen, once Homeroom kept that screen, as the change's plan for it
+  // (services/shots-learned-plans.js): the next run of this proposal replays
+  // it with no model. Only a declared change's declared screen is kept.
+  router.post('/api/internal/shots/:runId/plan', shotsAuth, shotsLimiter, async (req, res) => {
+    try {
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const kept = await withShotsControl(req, async (c) => {
+        const story = (c.intent?.stories || []).find((one) => one.id === String(body.change || ''));
+        if (!story) return false;
+        return shotsLearnedPlans.record(pool, {
+          runId: c.runId, sessionId: c.sessionId, story, screen: String(body.screen || ''),
+          plan: { path: body.path, actions: body.actions },
+        });
+      }, { readOnly: true });
+      return res.json({ ok: true, result: { kept: kept === true } });
     } catch (err) { return shotsError(res, err); }
   });
 

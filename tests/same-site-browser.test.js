@@ -244,6 +244,7 @@ const EXEMPT = new Map([
   ['internal.js POST /api/internal/shots/:runId/shot', TOKEN],
   ['internal.js POST /api/internal/shots/:runId/closeup', TOKEN],
   ['internal.js POST /api/internal/shots/:runId/skip', TOKEN],
+  ['internal.js POST /api/internal/shots/:runId/plan', TOKEN],
   ['internal.js POST /api/internal/shots/:runId/note', TOKEN],
   ['internal.js POST /api/internal/shots/:runId/problem', TOKEN],
   ['internal.js POST /api/internal/shots/:runId/condition', TOKEN],
