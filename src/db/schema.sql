@@ -9399,6 +9399,7 @@ CREATE TABLE IF NOT EXISTS homeroom_bot_runs (
   duration_ms      INTEGER,
   error            TEXT,
   created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  checks_head_sha  VARCHAR(40),
   CONSTRAINT homeroom_bot_runs_verdict_check
     CHECK (verdict IN ('question', 'ready', 'person', 'empty', 'failed', 'answer', 'revise')),
   CONSTRAINT homeroom_bot_runs_rating_check
@@ -9435,6 +9436,14 @@ CREATE INDEX IF NOT EXISTS idx_homeroom_bot_runs_created
 -- ready verdict turned into a proposal points at that proposal's session.
 ALTER TABLE homeroom_bot_runs
   ADD COLUMN IF NOT EXISTS proposal_session_id INTEGER REFERENCES chat_sessions(id) ON DELETE SET NULL;
+
+-- #3626: the reviewed head a checks-fix run looked at, so each failing head
+-- gets exactly one look. NULL on a run that never looked, and on a platform
+-- fault or an infrastructure-looking failure.
+ALTER TABLE homeroom_bot_runs ADD COLUMN IF NOT EXISTS checks_head_sha VARCHAR(40);
+CREATE INDEX IF NOT EXISTS idx_homeroom_bot_runs_checks_head
+  ON homeroom_bot_runs(proposal_session_id, checks_head_sha)
+  WHERE checks_head_sha IS NOT NULL;
 
 -- Shadow builds: a ready verdict on an app outside the live list, built on a
 -- branch nobody is shown, so what the bot would have proposed can be

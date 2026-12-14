@@ -36,17 +36,23 @@ function loadVisuals({ githubEnabled = true } = {}) {
     logger: require.resolve('../src/services/logger'),
     github: require.resolve('../src/services/github'),
     resolver: require.resolve('../src/services/conflict-resolver'),
+    bot: require.resolve('../src/services/homeroom-bot'),
     subject: require.resolve('../src/services/visuals'),
   };
   const orig = {};
   for (const [k, id] of Object.entries(ids)) orig[k] = require.cache[id];
 
   const drainCalls = [];
+  const checkCalls = [];
 
   stub(ids.logger, { info() {}, warn() {}, error() {}, debug() {} });
   stub(ids.github, { isEnabled: () => githubEnabled });
   stub(ids.resolver, {
     checkAndResolveConflicts: async (_config, trigger) => { drainCalls.push(trigger); },
+  });
+  // #3626: the bots' failing-checks fix is looked up lazily beside the drain.
+  stub(ids.bot, {
+    noteProposalChecks: async (pool, sessionId) => { checkCalls.push({ pool, sessionId }); return { queued: true }; },
   });
 
   delete require.cache[ids.subject];
@@ -56,7 +62,7 @@ function loadVisuals({ githubEnabled = true } = {}) {
       if (orig[k]) require.cache[id] = orig[k]; else delete require.cache[id];
     }
   };
-  return { subject, drainCalls, restore };
+  return { subject, drainCalls, checkCalls, restore };
 }
 
 // A pool that returns the given chat_sessions row for the status/app_id
@@ -115,6 +121,43 @@ test('a pending verdict never touches the drain', async () => {
     await flush();
     assert.equal(drainCalls.length, 0);
   } finally {
+    restore();
+  }
+});
+
+// #3626: the bot's own failing checks are queued beside the same verdict.
+test('a failing verdict queues a checks fix for the bot; any other verdict does not', async () => {
+  const { subject, checkCalls, restore } = loadVisuals();
+  const pool = poolReturning({ status: 'promoted', app_id: 42 });
+  try {
+    subject.noteBotChecksAfterChecks(pool, session, 'failing');
+    await flush();
+    assert.equal(checkCalls.length, 1, 'queued once');
+    assert.equal(checkCalls[0].sessionId, 7);
+    assert.equal(checkCalls[0].pool, pool);
+    for (const state of ['passing', 'skipped', 'pending', 'error']) {
+      subject.noteBotChecksAfterChecks(pool, session, state);
+    }
+    await flush();
+    assert.equal(checkCalls.length, 1, 'only a failing verdict is looked at');
+  } finally {
+    restore();
+  }
+});
+
+test('the checks note never throws, even when the bot module does', async () => {
+  const { subject, restore } = loadVisuals();
+  const botId = require.resolve('../src/services/homeroom-bot');
+  const saved = require.cache[botId];
+  require.cache[botId] = {
+    id: botId, filename: botId, loaded: true, paths: [],
+    exports: { noteProposalChecks: async () => { throw new Error('boom'); } },
+  };
+  try {
+    assert.doesNotThrow(() => subject.noteBotChecksAfterChecks({ query() {} }, session, 'failing'));
+    await flush();
+  } finally {
+    if (saved) require.cache[botId] = saved; else delete require.cache[botId];
     restore();
   }
 });

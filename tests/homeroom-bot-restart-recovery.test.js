@@ -387,6 +387,36 @@ test('a live build whose worker did not survive sends the issue back to be triag
   assert.equal(liveCalls.some((c) => c[0] === 'promote'), false);
 });
 
+// #3626: a restart that lost a live build used to go quiet, and the run
+// showed as unfinished. It is recorded and announced, then requeued.
+test('a lost live build records the loss and says so, then requeues', async () => {
+  stubLive();
+  const session = botSession();
+  const pool = makePool({ session, run: null, liveRun: LIVE_RUN });
+  await adopt(pool, session, 'exited');
+  const outcome = liveOutcome(pool);
+  assert.ok(outcome, 'the run records the outcome it was missing');
+  assert.deepEqual([outcome[1], outcome[2]], [false, 'lost: the build was interrupted by a restart']);
+  const lost = liveCalls.find((c) => c[0] === 'post' && c[1] === 'build_lost');
+  assert.ok(lost, 'the request says the build was lost');
+  assert.match(lost[2], /building this when the platform restarted, and the build was lost/);
+  assert.deepEqual(lost[4], { reason: 'the build was interrupted by a restart' }, 'and the requester hears it in the DM');
+  assert.deepEqual(requeues(pool).map((c) => c.params), [[5, 12, 'restart']]);
+});
+
+test('a lost look at a request says the look was interrupted, not the build', async () => {
+  stubLive();
+  const session = botSession({ active_turn: turn({ mode: 'scout' }) });
+  const pool = makePool({ session, run: null, liveRun: LIVE_RUN });
+  await adopt(pool, session, 'exited');
+  assert.deepEqual(liveOutcome(pool).slice(1, 3),
+    [false, 'lost: the look at the request was interrupted by a restart']);
+  const lost = liveCalls.find((c) => c[0] === 'post' && c[1] === 'look_lost');
+  assert.ok(lost, 'the request says the look was lost');
+  assert.match(lost[2], /reading this request when the platform restarted/);
+  assert.deepEqual(requeues(pool).map((c) => c.params), [[5, 12, 'restart']]);
+});
+
 test('an issue a restart sent back is not told "looking" a second time', () => {
   const src = require('node:fs').readFileSync(require.resolve('../src/services/homeroom-bot'), 'utf8');
   assert.equal(bot.RESTART_REASON, 'restart');
