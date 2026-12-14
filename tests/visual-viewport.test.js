@@ -245,6 +245,77 @@ test('pinch zoom is not a keyboard: the offset is ignored and the kit decides', 
   assert.deepEqual(place(frame), place(frame, { pan: false }));
 });
 
+// ── Chat composer columns against the screen ──────────────────────────────
+//
+// #3571: on iPhone Safari, tapping the message box popped the keyboard and
+// sent the composer off the top edge. The column reserves the keyboard inset
+// (padding-bottom), but iOS also pans the visual viewport down; the padded
+// content box stayed anchored at the layout top, above the visible band. The
+// column takes the same translate as the dialog.
+
+const COLUMN_RULES = rules(APP_CSS, 'html.un-kb .platform-kb-column');
+assert.equal(COLUMN_RULES.length, 1, 'one app.css rule handles the keyboard column');
+const COLUMN_PADDING = declared(COLUMN_RULES[0], 'padding-bottom');
+const COLUMN_TRANSLATE = declared(COLUMN_RULES[0], 'translate');
+const COLUMN_PAN = COLUMN_TRANSLATE.replace(/^0\s+/, '');
+const BASE_COLUMN_RULES = rules(APP_CSS, '.platform-kb-column');
+
+test('the chat column cancels the pan with the same translate as the dialog, only while the keyboard is up', () => {
+  assert.equal(COLUMN_PADDING, 'var(--un-kb-inset, 0px)');
+  assert.equal(COLUMN_TRANSLATE, '0 var(--platform-vv-top, 0px)');
+  assert.equal(declared(COLUMN_RULES[0], 'transition'), 'none');
+  // The base rule eases only the padding on the way out — never the translate.
+  assert.equal(BASE_COLUMN_RULES.length, 1);
+  assert.equal(declared(BASE_COLUMN_RULES[0], 'transition'), 'padding-bottom 150ms ease-out');
+  assert.doesNotMatch(APP_CSS, /\.platform-kb-column[^{]*\{[^}]*transition:[^;}]*translate/);
+});
+
+/** Where the shipped CSS puts the column's content box, in layout-px. */
+function placeColumn({ layout, vvHeight, offsetTop, scale = 1 }, { pan = true } = {}) {
+  const kb = physics.keyboardInset({ layoutHeight: layout, vvHeight, vvScale: scale });
+  const vars = {
+    '--un-kb-inset': kb,
+    '--platform-vv-top': visualViewportTop({ offsetTop, scale }),
+  };
+  const pad = evalCss(COLUMN_PADDING, { vars, percent: layout, vh: layout });
+  const shift = pan ? evalCss(COLUMN_PAN, { vars, percent: layout, vh: layout }) : 0;
+  const height = layout - pad;
+  return { top: shift, bottom: shift + height, height, pad, kb };
+}
+
+test('iOS Safari, installed app and a partial pan: the column content fills the visible band', () => {
+  const frames = [
+    { ...IOS_SAFARI, layout: 714, vvHeight: 377, offsetTop: 337 },
+    { ...IOS_STANDALONE, layout: 812, vvHeight: 409, offsetTop: 403 },
+    { layout: 714, vvHeight: 377, offsetTop: 100 },
+  ];
+  for (const frame of frames) {
+    const col = placeColumn(frame);
+    const band = bandOf(frame);
+    assert.ok(inside(col, band), `column ${col.top}–${col.bottom} within ${band.top}–${band.bottom}`);
+    assert.equal(col.bottom, band.bottom, 'the composer sits directly above the keyboard');
+    assert.equal(col.height, frame.vvHeight);
+  }
+});
+
+test('without a pan (Android, desktop) the column is placed exactly as before', () => {
+  for (const frame of [
+    { layout: 810, vvHeight: 498, offsetTop: 0 },
+    { layout: 844, vvHeight: 844, offsetTop: 0 },
+  ]) {
+    const col = placeColumn(frame);
+    assert.deepEqual(col, placeColumn(frame, { pan: false }));
+    const band = bandOf(frame);
+    assert.ok(inside(col, band), `column ${col.top}–${col.bottom} within ${band.top}–${band.bottom}`);
+  }
+});
+
+test('pinch zoom does not drag the column: the translate stays 0', () => {
+  const frame = { layout: 844, vvHeight: 422, offsetTop: 300, scale: 2 };
+  assert.equal(visualViewportTop(frame), 0);
+  assert.deepEqual(placeColumn(frame), placeColumn(frame, { pan: false }));
+});
+
 // ── The offset ───────────────────────────────────────────────────────────
 
 test('visualViewportTop: the pan in whole px, 0 for anything that is not one', () => {

@@ -172,6 +172,8 @@ test('every composer column reserves the keyboard inset, exactly once', () => {
     'the column must reserve the kit-published keyboard inset');
   assert.match(col[1], /transition:\s*none/,
     'no transition while the keyboard is up — the bar tracks it exactly');
+  assert.match(col[1], /translate:\s*0\s+var\(--platform-vv-top,\s*0px\)/,
+    'the column must cancel the iOS keyboard pan so it stays in the visible band');
 
   const COLUMNS = [
     ['frontend/src/features/group-chat/thread-shell.tsx', /className="dev-thread dev-thread-fill platform-kb-column/],

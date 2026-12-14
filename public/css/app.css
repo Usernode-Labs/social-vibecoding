@@ -391,6 +391,13 @@ html.un-kb .platform-safe-sheet {
 
 html.un-kb .platform-kb-column {
   padding-bottom: var(--un-kb-inset, 0px);
+  /* iOS pans the visual viewport down inside the layout viewport when the
+     keyboard opens (measured as 337px in Safari on a 714px layout), while the
+     column's padded content box stays anchored at layout y 0. Reserve the
+     inset AND cancel that pan, exactly as the dialog rule below does, so the
+     content box fills the visible band above the keys instead of leaving the
+     composer above the top of the screen. 0px whenever nothing pans. */
+  translate: 0 var(--platform-vv-top, 0px);
   transition: none;
 }
 

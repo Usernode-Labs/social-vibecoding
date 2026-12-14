@@ -23,7 +23,9 @@
  * So this module publishes the missing half, `visualViewport.offsetTop`, as
  * `--platform-vv-top` on <html>, beside the kit's inset, and app.css moves
  * the modal down by it (a `translate`, so it keeps iOS's timing — see
- * app.css). Where nothing pans — Android measured offsetTop 0 in
+ * app.css). Chat composer columns (`.platform-kb-column`) read the same
+ * property: their keyboard padding reserves the inset, and the translate
+ * cancels the pan so the composer stays above the keys. Where nothing pans — Android measured offsetTop 0 in
  * the same table, and desktop never has a keyboard — the property stays 0px
  * and the modal sits exactly where the kit puts it.
  *
