@@ -62,10 +62,8 @@ test('a flagged route is still the same page to the side panel and to the bot ta
   const { panelPage, isPanelRoute } = loadTsx('frontend/src/features/side-panel/routes.ts');
   assert.deepEqual(panelPage('app/x/dev/issues/12?fix=4090'), panelPage('app/x/dev/issues/12'));
   assert.equal(isPanelRoute('app/x/dev/issues/12?fix=4090'), true);
-  const { isTopicHref } = loadTsx('frontend/src/features/ai/model.ts');
-  assert.equal(isTopicHref('#app/x/dev/issues/12?fix=4090'), true);
-  assert.equal(isTopicHref('#app/x/dev/issues/12'), true);
-  assert.equal(isTopicHref('#app/x/workshop?fix=1'), false);
+  // (The bot tab's isTopicHref read it the same way until stage 7 of one
+  // thread host removed it with the topic origin it served.)
 });
 
 test('the bot tab\'s Fix it row opens its change\'s page with the flag', () => {

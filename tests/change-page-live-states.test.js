@@ -49,6 +49,8 @@ const row = (patch = {}) => ({
   ...patch,
 });
 
+// `place` was 'panel' or 'page' (the topic sub-view); the page went in
+// stage 7 of one thread host, so a change is shown in the Workshop's panel.
 function harness({ place = 'panel' } = {}) {
   // The fake server: the rows as the database has them now.
   const server = {
@@ -114,7 +116,7 @@ function harness({ place = 'panel' } = {}) {
   App.user = { id: 1, username: 'viewer' };
   App.currentApp = SLUG;
   App.currentTab = 'dev';
-  App.currentSubTab = place === 'page' ? 'topic' : 'forum';
+  App.currentSubTab = 'forum';
   App.LIVE_REFRESH_MS = 0;
   AppView.appData = { slug: SLUG };
   AppView._devTopic = { kind: 'proposal', id: ID };
@@ -217,8 +219,8 @@ const GOING = 'changes:page.votes.note.goingLive';
 const LIVE = 'changes:page.votes.note.live';
 const FAILED = 'changes:page.votes.note.failed';
 
-for (const place of ['panel', 'page']) {
-  const where = place === 'panel' ? 'in the Workshop panel' : 'on its own page';
+for (const place of ['panel']) {
+  const where = 'in the Workshop panel';
 
   test(`a change ${where} moves from checks passed to live without being reopened`, async () => {
     const h = harness({ place });

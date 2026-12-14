@@ -158,15 +158,12 @@ test('withdrawing a proposal pushes a withdrawn entry under its PR title, and Un
   assert.equal(b.last().message, 'Brought back “PR 800”. 1 more to undo');
 });
 
-test('Undo repaints the opened topic head, as withdrawProposal does', async () => {
-  const b = makeBoard();
-  let painted = 0;
-  b.AppView._renderTopicHead = () => { painted += 1; };
-  b.sandbox.App.currentSubTab = 'topic';
-  b.sandbox.document.getElementById = (id) => (id === 'gc-thread-head' ? {} : null);
-  await b.AppView._archiveSession(4, 'Four');
-  await b.pressUndo();
-  assert.equal(painted, 1);
+// Undo repainted a topic's own page head (as withdrawProposal did) while that
+// page was on screen; the page went in stage 7 of one thread host, and the
+// repaint with it. The panel's change page hears its row on its own.
+test('Undo repaints no topic page head: there is none (stage 7)', () => {
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'public/js/app-view.js'), 'utf8'),
+    /App\.currentSubTab === 'topic'/);
 });
 
 test('a 503 puts the entry back with Undo still attached; a 404 drops it and the rest stay in line', async () => {

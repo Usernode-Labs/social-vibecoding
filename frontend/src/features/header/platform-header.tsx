@@ -51,7 +51,7 @@ import { PlatformMark } from './platform-mark';
 import { InAppActions } from './in-app-actions';
 import { SidebarToggle } from '../nav/sidebar-toggle';
 import { AdminHeaderNote } from '../admin/admin-header-note';
-import { improveStore, topicBackHref } from '../improve/improve-store.js';
+import { improveStore } from '../improve/improve-store.js';
 import { useHeaderLayout } from './use-header-layout';
 import { nativeBackEnabled, useNativeBackNavigation } from './native-back-navigation';
 import { useDismissibleOpen } from '../../lib/back-stack';
@@ -147,15 +147,11 @@ function homeHref(): string {
  *                         the inbox, agreeing with App._backSlotFor. It went
  *                         up to the board, which was a screen the reader had
  *                         not come from.
- *   A topic (issue,    →  NOT THIS BAR'S ANY MORE (#2916). Its level up is
- *   proposal, gov,        still the board it was opened from, but the
- *   shared session)       control is the "‹ Workshop" chip at the top of the
- *                         pane (../dev-board/topic/topic-back.tsx), and the
- *                         bar draws none; see `topicBackHref` in
- *                         ../improve/improve-store.js and the `mode` line in
- *                         PlatformHeader. It was a chevron here, and before
- *                         that a full-width "← Back" bar in the page one row
- *                         under it; one control, in one place, either way.
+ *   A topic (issue,    →  NO PAGE OF ITS OWN ANY MORE. It was a chevron
+ *   proposal, gov,        here, then the "‹ Workshop" chip at the top of the
+ *   shared session)       pane (#2916) while this bar drew none; since stage
+ *                         7 of one thread host a topic opens beside its
+ *                         Workshop list, which is the Workshop's own route.
  *
  * ── "The board" is TWO screens, and back has to pick ───────────────────
  *
@@ -163,10 +159,9 @@ function homeHref(): string {
  * route. So "the board" cannot be spelled as one address: `#app/<slug>/board`
  * sent a viewer who had opened an issue from the Workshop to the Kanban board
  * (a screen they had not been on) and, because that route applies its own
- * layout, rewrote their stored preference to kanban as it went. `boardView`
- * (published with the route by `Improve.setTab`) names the layout that was on
- * screen when the sub-view was entered, and `boardHref` turns it into the
- * matching address for a topic's in-pane chip.
+ * layout, rewrote their stored preference to kanban as it went. A topic's
+ * in-pane chip once had to pick one; with the topic page gone, nothing here
+ * does.
  *
  * ── Every app's Workshop is the platform's own now ──────────────────────
  *
@@ -183,8 +178,6 @@ function appRouteUpHref(
   if (!slug || tab !== 'dev') return null;
   // The app's discussion is a thread of Messages too (#2718 review, #2763).
   if (subTab === 'chat') return '#messages';
-  // A topic (subTab 'topic') falls through on purpose (#2916): its level up
-  // is drawn inside the pane, not here. See the ladder above.
   // The Workshop itself (the Board and the Activity feed): nothing above it.
   return null;
 }
@@ -214,19 +207,8 @@ export function useBackSlot(fromDocument = true) {
   // setBackIcon() call is the one that kept coming up hidden on staging
   // while the rest were right. Components agreeing by construction beats call
   // sites agreeing by convention.
-  const {
-    slug: backSlug, tab: backTab, subTab: backSubTab,
-    boardView, topicOrigin,
-  } = useStoreState(improveStore);
+  const { slug: backSlug, tab: backTab, subTab: backSubTab } = useStoreState(improveStore);
   const routeUp = appRouteUpHref(backSlug, backTab, backSubTab);
-  // #2916: on a Workshop topic the back control is the "‹ Workshop" chip at
-  // the top of the pane, so this bar draws NONE there, whatever the last
-  // setBackIcon() published. Forced from the same function the chip renders
-  // from rather than left to renderDevView's 'none' reset, so the page has
-  // exactly one back control by construction.
-  const paneBack = topicBackHref({
-    slug: backSlug, tab: backTab, subTab: backSubTab, boardView, topicOrigin,
-  });
   // An app route that has a level above it wins over the imperative call;
   // everything else keeps whatever the last setBackIcon() published, which on
   // a platform screen is 'home' by default and 'arrow' where that screen owns
@@ -238,15 +220,14 @@ export function useBackSlot(fromDocument = true) {
   // the ✕ lands is App._closeAppHref's answer: the page the app was opened
   // from (App.closeApp), which is `backHref`.
   const mode = backMode === 'close' ? 'close'
-    : paneBack ? 'none'
-      : (routeUp ? 'arrow' : backMode);
+    : (routeUp ? 'arrow' : backMode);
   const href = routeUp
     || (mode === 'home' ? homeHref() : backHref);
   // The anchor's label as the document has it, while the boot step's slot
   // is the one drawn: the boot step has no words to write one in (the
   // language is the bundle's), so hydration keeps the prerender's and the
   // router's publish brings the slot's own.
-  return { mode, href, paneBack, bootLabel: booted ? drawn.label : null };
+  return { mode, href, bootLabel: booted ? drawn.label : null };
 }
 
 export function PlatformHeader() {
@@ -264,7 +245,7 @@ export function PlatformHeader() {
   useCommunityHeaderTint();
 
   const { slug: backSlug, name: appName } = useStoreState(improveStore);
-  const { mode, href: resolvedBackHref, paneBack, bootLabel } = useBackSlot();
+  const { mode, href: resolvedBackHref, bootLabel } = useBackSlot();
   const backArrow = mode === 'arrow';
   const backClose = mode === 'close';
 
@@ -288,11 +269,9 @@ export function PlatformHeader() {
   const dialogOpen = useDismissibleOpen();
   // The phone's Communities drawer: its pan is the swipe back.
   const drawerOn = useDrawerMode() === 'communities';
-  // The swipe follows whichever control is the page's back: this bar's
-  // arrow, or on a Workshop topic the in-pane chip (#2916), which is a back
-  // with a destination even though the bar shows nothing.
+  // The swipe follows the page's back control: this bar's arrow.
   useNativeBackNavigation(nativeBackEnabled({
-    visible, mode, href: resolvedBackHref, paneHref: paneBack, dialogOpen, drawerOn,
+    visible, mode, href: resolvedBackHref, dialogOpen, drawerOn,
   }));
 
   return (

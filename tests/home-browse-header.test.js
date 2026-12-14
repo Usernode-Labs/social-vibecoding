@@ -297,8 +297,7 @@ const titleWords = {
 };
 const onProject = (over = {}) => ({
   screen: 'app-view', slug: 'plant-pal', name: 'Plant Pal', tab: 'dev', subTab: 'forum',
-  boardView: 'workshop', placeSlug: 'plant-pal', place: 'Workshop',
-  topicSlug: null, topicTitle: '', topicLoading: false, ...over,
+  boardView: 'workshop', placeSlug: 'plant-pal', place: 'Workshop', ...over,
 });
 
 test('a project page titles the tab with the project and the place on show', () => {
@@ -314,20 +313,15 @@ test('a project page titles the tab with the project and the place on show', () 
     'the Kanban board has no places');
 });
 
-test('a request page titles the tab with the request and the project', () => {
-  const { pageTitle, trimItemTitle, ITEM_TITLE_MAX } = titleModel;
-  const topic = (over = {}) => onProject({
-    subTab: 'topic', topicSlug: 'plant-pal', topicTitle: 'Add a watering reminder', ...over,
-  });
-  assert.equal(pageTitle(topic(), titleWords), 'Add a watering reminder | Plant Pal');
-  assert.equal(pageTitle(topic({ topicLoading: true }), titleWords), 'Plant Pal',
-    'while the next request loads, not the previous one\'s title');
-  assert.equal(pageTitle(topic({ topicSlug: 'other' }), titleWords), 'Plant Pal',
-    'nor a request painted for another project');
-  const long = 'word '.repeat(40);
-  const cut = trimItemTitle(long);
-  assert.ok(cut.length <= ITEM_TITLE_MAX && cut.endsWith('…'), 'a long title is cut short');
-  assert.equal(trimItemTitle('  Two\n lines  '), 'Two lines');
+test('a request no longer titles the tab: it opens beside its project\'s list (stage 7)', () => {
+  // Request #7164 named a request's own page "Add a watering reminder ·
+  // Plant Pal". That page is retired (one thread host, stages 6 and 7): the
+  // request opens beside the Workshop's list, whose place names the tab.
+  const { pageTitle } = titleModel;
+  assert.equal(pageTitle(onProject({ subTab: 'topic' }), titleWords), 'Plant Pal',
+    'a sub-view that is no place names the project alone');
+  assert.equal(titleModel.trimItemTitle, undefined);
+  assert.throws(() => message('shell:docTitle.item'));
 });
 
 test('every other screen keeps the header\'s text as its title', () => {
@@ -356,19 +350,15 @@ test('App.setHeaderTitle asks the page for its own title, and keeps the header\'
   assert.equal(h.document.title, '(3) Notes · Board');
 });
 
-test('the title module is wired: the stores it follows, the catalog words, the topic\'s title', () => {
+test('the title module is wired: the stores it follows and the catalog words', () => {
   const mod = read('frontend/src/features/header/document-title.ts');
-  for (const store of ['improveStore', 'navStore', 'placeStore', 'topicHeadStore']) {
+  for (const store of ['improveStore', 'navStore', 'placeStore']) {
     assert.match(mod, new RegExp(`${store}\\.subscribe\\(sync\\)`), `${store} moving retitles the tab`);
   }
+  assert.doesNotMatch(mod, /topicHeadStore|docTitle\.item/, 'no topic\'s own title since stage 7');
   assert.match(mod, /t\('shell:docTitle\.place', \{ project, place \}\)/);
-  assert.match(mod, /t\('shell:docTitle\.item', \{ title, project \}\)/);
   assert.equal(message('shell:docTitle.place'), '{{project}} · {{place}}');
-  assert.equal(message('shell:docTitle.item'), '{{title}} · {{project}}');
   assert.match(mod, /bridge\.documentTitle = \{ named \}/);
   assert.match(mod, /Notifications\?\._updateTitle\?\.\(\)/, 'its own writes keep the unread count');
   assert.match(read('frontend/src/features/header/mount.ts'), /import '\.\/document-title';/);
-  assert.match(read('public/js/app-view.js'),
-    /const title = String\(item\.title \|\| item\.session_title \|\| item\.pr_title \|\| ''\);/);
-  assert.match(read('public/js/app-view.js'), /slug,\s*route,\s*title,\s*loading: false,/);
 });

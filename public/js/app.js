@@ -4093,13 +4093,6 @@ const App = {
     const rec = own && own.slug === slug && own.data && typeof own.data === 'object' ? own.data : null;
     return rec && rec !== AppView.appData && rec.slug === slug ? rec : null;
   },
-  // Whether a thread's own page (the "topic" sub-view) is showing a thread of
-  // another project than `slug`'s: news about `slug` does not re-read it.
-  _threadPageIsOthers(slug) {
-    if (typeof AppView === 'undefined' || !AppView._devTopic || App.currentSubTab !== 'topic') return false;
-    const own = typeof AppView._topicApp === 'function' ? AppView._topicApp().loadedSlug : null;
-    return !!own && own !== slug;
-  },
   // App news for an open thread's own project while AppView holds another:
   // patch the thread's record and, when it moves who may vote (a lock, the
   // approval rule), re-read the thread through the live burst
@@ -4133,8 +4126,7 @@ const App = {
       }
       if (App.currentApp === data.appSlug
           && App.currentTab === 'dev'
-          && typeof AppView !== 'undefined' && AppView.refreshDevData
-          && !App._threadPageIsOthers(data.appSlug)) {
+          && typeof AppView !== 'undefined' && AppView.refreshDevData) {
         AppView.refreshDevData('lock');
       }
       App._appNewsForThread(data, { locked: data.locked }, true);
@@ -4176,7 +4168,7 @@ const App = {
           // the merge may have auto-seeded the creator — refetch.
           if (AppView.loadApprovers) AppView.loadApprovers();
         }
-        if (App.currentTab === 'dev' && AppView.refreshDevData && !App._threadPageIsOthers(data.appSlug)) {
+        if (App.currentTab === 'dev' && AppView.refreshDevData) {
           AppView.refreshDevData('governance');
         }
       }
@@ -4361,15 +4353,12 @@ const App = {
       } catch { shownRead = null; }
     }
     // A change's page (topic-head.tsx's ChangeDetail) re-reads its row when
-    // told to, rather than every ten seconds. The Workshop's own refresh
-    // hands the open topic its row directly; every other mounted page for
-    // one of these rows (the owner's session, Messages) re-reads.
-    const handed = (typeof AppView !== 'undefined' && AppView._liveHandedOff) || null;
+    // told to, rather than every ten seconds: every mounted page for one of
+    // these rows (the panel's, the owner's session, Messages) re-reads. (A
+    // topic's own page was handed its row instead until stage 7.)
     for (const id of b.ids) {
-      if (handed && handed.has(id)) continue;
       window.dispatchEvent(new CustomEvent('change-detail-refresh', { detail: id }));
     }
-    if (typeof AppView !== 'undefined' && AppView._liveHandedOff) AppView._liveHandedOff = null;
     if (b.home) App._refreshHomeLive();
     Promise.all([out, chatRead, shownRead]).then(() => b.resolve(out), () => b.resolve(undefined));
   },
@@ -6515,9 +6504,6 @@ const App = {
     // it — it reveals #app-view itself — but a `keepAlso` reveal during a
     // zoom-out would, and clearing on the way OUT of an app is right anyway.
     if (revealId !== 'app-view') App._appReturn = null;
-    // …and so does a topic's Messages origin (#3103): a card opened from a
-    // conversation returns to it, but only for that visit.
-    if (revealId !== 'app-view') window.Improve?.clearTopicOrigin?.();
     // AND THE INBOX VISIT ENDS THE SAME WAY (#2718 review), for the same
     // reason and at the same single choke point.
     //
@@ -7100,16 +7086,12 @@ const App = {
     // one app — the row you pressed to get here is on that very screen — so
     // the tab you came through stays lit and takes you back to all of them.
     // Passed explicitly rather than mapped, for the reason the bridge's own
-    // note gives.
-    //
-    // …EXCEPT A THREAD OPENED FROM ALL WORKSHOP THREADS (_isBotTopic), the
-    // Homeroom bot tab's page until 1 Dec 2026, which is that page's: `ai`,
-    // which the bar lights as Communities, the page's own tab now.
+    // note gives. (A thread opened from All workshop threads lit that page's
+    // tab here while it had a full page of its own; it opens beside its list
+    // now, and that went with the page in stage 7 of one thread host.)
     window.UsernodeReact?.nav?.setScreen?.(
       screen,
-      screen === 'app-view' && !inApp
-        ? (App._isBotTopic() ? 'ai' : 'workshop')
-        : null,
+      screen === 'app-view' && !inApp ? 'workshop' : null,
     );
     // …AND THE SIDE PANEL BESIDE THE HOMEROOM BOT TAB'S PAGE (features/
     // side-panel/), from the same answer: the panel is that page's column, in
@@ -7274,16 +7256,6 @@ const App = {
         if (App._railPinned()) App._resyncRailBesideApp();
       });
     } catch (_) { /* no matchMedia: nothing to watch */ }
-  },
-
-  // A request, a change or a decision opened from the Homeroom bot tab's
-  // page (29 Oct 2026, features/ai/): still that tab's, so it lights it, and
-  // its back chip goes back there (Improve.enterTopicFrom). Opened any other
-  // way, the same page is the project's and lights Communities.
-  _isBotTopic() {
-    if (!(App.currentTab === 'dev' && App.currentSubTab === 'topic')) return false;
-    const origin = window.Improve?.topicOrigin?.();
-    return typeof origin === 'string' && /^#(?:workshop|homeroom-bot)(\/|$)/.test(origin);
   },
 
   // The project's CHANNEL at `/app/<slug>/dev/chat`: a level inside the
@@ -8767,16 +8739,6 @@ const App = {
       let ref = opts.ref;
       let boardView = opts.boardView;
       if (App.currentTab === 'dev') {
-        if (ref == null && App.currentSubTab === 'topic'
-            && typeof AppView !== 'undefined' && AppView._devTopic) {
-          ref = AppView._devTopic;
-        } else if (ref && ref.kind === 'proposal' && !ref.pr && App.currentSubTab === 'topic'
-            && typeof AppView !== 'undefined' && AppView._devTopic?.kind === 'proposal'
-            && AppView._devTopic.id === ref.id && AppView._devTopic.pr) {
-          // #4367: the page has found the change's PR number since this ref
-          // was made; its address is dev/changes/<N>.
-          ref = AppView._devTopic;
-        }
         if (!boardView && App.currentSubTab === 'forum') {
           boardView = typeof AppView !== 'undefined' && AppView._getViewMode
             && AppView._getViewMode() === 'kanban' ? 'kanban' : 'workshop';

@@ -2004,12 +2004,10 @@ test('a thread opens on this page: beside the list in its column, or over the li
   assert.match(src, /const openThread = \(th: AiThread\) => \{(\s+\/\/[^\n]*)*\s+seeOpened\(openedThread\(th\)\);\s+markThreadRead\(th\.threadId, th\.app, th\.rootId\);(\s+\/\/[^\n]*)*\s+if \(th\.rootId\) \{\s+openPrivate\(th\.rootId\);\s+return;\s+\}\s+openPage\(th\.href, th\.app, th\.title, aboutRow\(th\)\);/,
     'In progress, Waiting and Live this week');
   assert.match(src, /if \(openPage\(href, row\.app, row\.title, aboutRow\(row\)\) && messageId && slug\) sidePanel\(\)\?\.revealMessage\?\.\(slug, messageId\);\s+\};/, 'and Needs you');
-  const { isTopicHref } = loadTsx(MODEL);
-  assert.equal(isTopicHref('#app/garden/dev/issues/12'), true);
-  assert.equal(isTopicHref('#app/garden/dev/changes/12'), true);
-  assert.equal(isTopicHref('#app/garden/dev/changes/12/987'), true, '#6718: a change link carries its own id');
-  assert.equal(isTopicHref('#app/garden/dev/governance/3'), true);
-  assert.equal(isTopicHref('#app/garden/workshop'), false, 'a Workshop is no topic: the origin would wait for the next one');
+  // isTopicHref, which said whether a link opened a topic for its origin to
+  // be recorded, had no caller once the page stopped recording one, and went
+  // with the topic origin in stage 7 of one thread host.
+  assert.equal(loadTsx(MODEL).isTopicHref, undefined);
   // A private thread is the column's: the panel gives its place back first (showAt).
   assert.match(src, /const openPrivate = \(rootId: number\) => \{\s+const next = \{ threadRootId: rootId, focusMessageId: null \};[\s\S]{0,160}showAt\(next\);\s+\};/);
   assert.match(src, /const openRow = \(row: WorkRow\) => \{\s+seeOpened\(openedNeed\(row\)\);\s+markThreadRead\(row\.threadId, row\.app, row\.rootId\);\s+if \(row\.rootId\) \{\s+openPrivate\(row\.rootId\);\s+return;\s+\}/);
@@ -2018,10 +2016,10 @@ test('a thread opens on this page: beside the list in its column, or over the li
   // 18 Nov 2026: only there; it no longer stands beside a running app.
   assert.match(controller, /if \(typeof A\._isScreenVisible !== 'function' \|\| !A\._isScreenVisible\('ai-screen'\)\) return false;/);
   assert.match(read('public/js/app.js'), /appPresence\?\.\(screen === 'ai-screen' && !App\.chromeless\)/);
-  // Opened from here on its page, it is still this tab's.
-  const app = read('public/js/app.js');
-  assert.match(app, /_isBotTopic\(\) \{\s+if \(!\(App\.currentTab === 'dev' && App\.currentSubTab === 'topic'\)\) return false;\s+const origin = window\.Improve\?\.topicOrigin\?\.\(\);/);
-  assert.match(app, /\(App\._isBotTopic\(\) \? 'ai' : 'workshop'\)/, 'it keeps Homeroom bot lit');
+  // A thread opened from here on its own page kept this tab lit
+  // (App._isBotTopic) until stage 7 of one thread host retired that page: it
+  // opens on this page now, which its screen lights.
+  assert.doesNotMatch(read('public/js/app.js'), /_isBotTopic/);
 });
 
 test('on a phone the list is the screen, and a thread or a new chat stands over it, as over a project\'s Workshop (10 Dec 2026)', () => {

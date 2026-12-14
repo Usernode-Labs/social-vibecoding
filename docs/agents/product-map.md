@@ -17,8 +17,7 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   (`#workshop`, `#ai-screen`, `frontend/src/features/ai/`, its head and
   the header named so; the clean path `/workshop` too), is a page under
   Communities: the Communities tab is
-  lit on it and on a topic opened from it (`App._isBotTopic` publishes
-  `ai`, which `tab-bar.tsx` lights as Communities), its header's arrow and
+  lit on it (`#ai-screen` maps to it in `nav/nav-store.js`), its header's arrow and
   the lit tab go up to `#communities`, and the bot conversation's unread
   count rides Communities' grey count (`#platform-tabs-badge-communities`).
   It is reached from the Communities page's All workshop threads card and

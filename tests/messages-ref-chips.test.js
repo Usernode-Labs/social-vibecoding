@@ -164,7 +164,7 @@ test('#4029: @name is a link to the person\'s page in Messages; Homeroom bot\'s 
 
 // ── 2. Where the project comes from, and where a press records ──────────
 
-test('the row hands a bot message\'s project to its markdown, and a chip press records where it was opened from', () => {
+test('the row hands a bot message\'s project to its markdown, and a chip it does not handle is a plain link', () => {
   const row = read('frontend/src/features/messages/message-row.tsx');
   assert.match(row, /<MessageMarkdown content=\{fixedLine \|\| message\.content\} channels=\{channels\} appSlug=\{botMeta\(message\)\?\.appSlug\} requestColors=\{!!botMeta\(message\)\} marks=\{marks\} \/>/,
     'only the bot\'s own message (botMeta reads it off a bot sender only), whose request numbers wear their tag colour');
@@ -176,7 +176,10 @@ test('the row hands a bot message\'s project to its markdown, and a chip press r
   assert.match(fn, /decorateRefs\(root, channels \|\| NO_CHANNELS, me, appSlug\);[\s\S]*?return root\.innerHTML;\s*\}, \[content, channels, appSlug, requestColors, marks\]\);/,
     'the chips are rebuilt when the project changes, whether they wear their request colours, or the words a search marked change');
   assert.match(fn, /const chip = \(event\.target as Element \| null\)\?\.closest\?\.\('a\.gc-ref\[href\]'\);/);
-  assert.match(fn, /\n    recordObjectOrigin\(event, href\);\n  \};/, 'any chip it does not handle in place (#4241) records its origin');
+  // A chip it does not handle in place (#4241) recorded its origin for the
+  // topic page's back until stage 7 of one thread host: it is followed as
+  // any link is now.
+  assert.doesNotMatch(fn, /recordObjectOrigin/);
   assert.match(fn, /onClick=\{appSlug \? openRef : undefined\} dangerouslySetInnerHTML=\{inner\}/,
     'no handler on a message that names no project');
 });

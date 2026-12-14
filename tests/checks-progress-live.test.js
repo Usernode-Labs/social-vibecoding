@@ -468,33 +468,12 @@ function makeAppView() {
   return AppView;
 }
 
-test('refreshDevData keeps the vote roster for every kind except a vote', () => {
-  const AppView = makeAppView();
-  AppView._devTopic = { kind: 'proposal', id: 9 };
-  AppView._proposals = [{ id: 9, status: 'promoted' }];
-  let loads = 0;
-  let reads = 0;
-  AppView._loadDevData = async () => { loads += 1; };
-  AppView._readTopicRow = async () => { reads += 1; return { id: 9, status: 'promoted' }; };
-  AppView._tellChangePage = () => {};
-  AppView._refreshTopicOnDemandRow = async () => {};
-  AppView._renderTopicHead = () => {};
-  for (const kind of ['session', 'checks', 'checks-poll']) {
-    AppView._voteRoster[9] = { phase: 'ready', yes: { label: 'Yes', names: 'a' }, no: { label: 'No', names: '—' }, needs: '' };
-    AppView.refreshDevData(kind);
-    assert.ok(AppView._voteRoster[9], `'${kind}' must not blank the tally to "Loading votes…"`);
-  }
-  // A vote is the one refresh that revalidates the roster — but revalidating
-  // no longer means blanking it. #1715 narrowed WHICH refreshes invalidate;
-  // this keeps the roster visible through the one that still does.
-  const ready = { phase: 'ready' };
-  AppView._voteRoster[9] = ready;
-  AppView.refreshDevData('vote');
-  assert.equal(AppView._voteRoster[9], ready, 'the tally stays on screen while it is re-read');
-  assert.equal(AppView._voteRosterStale.has(9), true, 'and is marked for a re-read');
-  // #6604: the page's own row is re-read on every kind, and the board is not.
-  assert.equal(reads, 4, 'the change row is re-read on every kind');
-  assert.equal(loads, 0, 'and the board is not loaded behind one thread');
+// refreshDevData's topic-page branch, which re-read the open change's row on
+// every kind and invalidated its roster on a vote alone, went in stage 7 of
+// one thread host with the topic sub-view it served. The panel's change page
+// re-reads its own row and roster (topic-head.tsx's ChangeDetail).
+test('refreshDevData has no topic-page branch any more (stage 7)', () => {
+  assert.doesNotMatch(APP_VIEW_SRC, /App\.currentSubTab === 'topic'|_refreshTopicLive/);
 });
 
 test('a pending checks_ready patches the cached row and repaints WITHOUT refetching', () => {
@@ -502,8 +481,10 @@ test('a pending checks_ready patches the cached row and repaints WITHOUT refetch
   AppView._devTopic = { kind: 'proposal', id: 9 };
   AppView._proposals = [{ id: 9, status: 'promoted', check_state: null }];
   let loads = 0; let paints = 0;
+  const told = [];
   AppView._loadDevData = async () => { loads += 1; };
   AppView._renderTopicHead = () => { paints += 1; };
+  AppView._forwardChangePatch = (id, patch) => told.push([id, patch.check_state]);
   AppView.applyChecksEvent({
     sessionId: 9, checkState: 'pending', checkPhase: 'testing', checkTrigger: 'commit-push',
     commitSha: 'deadbeef', progress: { ran: 12, passed: 11, failed: 1, expected: 523, done: false },
@@ -514,7 +495,10 @@ test('a pending checks_ready patches the cached row and repaints WITHOUT refetch
   assert.equal(row.check_trigger, 'commit-push');
   assert.equal(row.checks_commit_sha, 'deadbeef');
   assert.deepEqual(row.checks_progress, { ran: 12, passed: 11, failed: 1, expected: 523, done: false });
-  assert.equal(paints, 1, 'repainted from the cache');
+  // The change page hears the patch and draws it; the topic page's own repaint
+  // (_repaintTopicIfShowing) went with that page in stage 7.
+  assert.deepEqual(told, [[9, 'pending']], 'the change page is told, from the cache');
+  assert.equal(paints, 0);
   assert.equal(loads, 0, 'and did not refetch five endpoints to learn what it was just told');
 });
 
@@ -555,36 +539,12 @@ test('a checks tick patches a DRAFT the page holds, and tells the change page', 
   assert.deepEqual(told, [[12, 'pending', 4]]);
 });
 
-test('a verdict is one targeted read of the open proposal, and keeps the roster', async () => {
-  const AppView = makeAppView();
-  AppView._devTopic = { kind: 'proposal', id: 9 };
-  const row = { id: 9, status: 'promoted', check_state: 'pending' };
-  // #4524: the lists answer only for the app they were loaded for; this one
-  // is loaded for the open app.
-  AppView._devDataSlug = 'app';
-  AppView._proposals = [row];
-  const ready = { phase: 'ready' };
-  AppView._voteRoster[9] = ready;
-  const reads = [];
-  AppView._loadDevData = async () => { throw new Error('the whole board must not reload'); };
-  AppView._renderTopicHead = () => {};
-  AppView._readTopicRow = async (id, review) => { reads.push([id, review]); return { id: 9, status: 'promoted', check_state: 'passing', test_results: [] }; };
-  await AppView.refreshDevData('checks', { kinds: new Set(['checks']), ids: new Set([9]), merged: false });
-  assert.deepEqual(reads, [[9, true]]);
-  assert.equal(row.check_state, 'passing', 'the cached row takes the verdict too');
-  assert.equal(AppView._voteRoster[9], ready, 'a verdict does not touch the tally');
-  // A burst about another row reads nothing on this page.
-  reads.length = 0;
-  await AppView.refreshDevData('vote', { kinds: new Set(['vote']), ids: new Set([10]), merged: false });
-  assert.deepEqual(reads, []);
-});
-
 test('behind_main / freshness / sync_status patch the topic row in place', () => {
   const AppView = makeAppView();
   AppView._devTopic = { kind: 'proposal', id: 9 };
   AppView._proposals = [{ id: 9, status: 'promoted', behind_main: 0 }];
-  let paints = 0;
-  AppView._renderTopicHead = () => { paints += 1; };
+  let told = 0;
+  AppView._forwardChangePatch = () => { told += 1; };
   AppView.applyBehindMainEvent(9, 3);
   assert.equal(AppView._proposals[0].behind_main, 3);
   AppView.applyFreshnessEvent({ sessionId: 9, behindMain: 4, freshness: { behindBy: 4, checkedAt: 't1', mergeability: 'conflict' } });
@@ -598,7 +558,7 @@ test('behind_main / freshness / sync_status patch the topic row in place', () =>
   assert.equal(row.resolving, true);
   AppView.applySyncStatusEvent({ sessionId: 9, state: 'done' });
   assert.equal(row.resolving, false);
-  assert.equal(paints, 4);
+  assert.equal(told, 4, 'the change page hears each patch');
 });
 
 test('the checks ledger row carries progress and a sub line while pending', () => {
@@ -1001,11 +961,9 @@ test('a roster already on screen is never replaced by a loading line', async () 
   AppView._invalidateVoteRoster(null);
 
   const src = APP_VIEW_SRC;
-  // #6604: the rule lives where the read is now — a direct vote invalidates
-  // the roster for the change on screen, and _refreshTopicLive does the same
-  // for a live vote burst.
-  assert.match(src, /if \(kind === 'vote'\) AppView\._invalidateVoteRoster\(shown\.id\);/);
-  assert.match(src, /if \(voted && review\) AppView\._invalidateVoteRoster\(id\);/);
+  // #6604 put the rule where the read was: the topic page's refresh
+  // invalidated the roster on a vote. That page and its refresh went in
+  // stage 7 of one thread host; the panel's change page re-reads its own.
   // Arriving at a topic re-reads rather than blanking: the panel's open
   // (openTopicInPanel) does it since the full-page view went (stage 6).
   assert.match(src, /AppView\._followPanelAddress\(kind, id\);[\s\S]{0,200}AppView\._invalidateVoteRoster\(id\);/, 'arriving at a topic re-reads rather than blanking');

@@ -433,15 +433,16 @@ test('a Leaderboard tab pressed on the open screen pushes; the router\'s own pas
   assert.deepEqual(same.writes, [], 'the address already says it');
 });
 
-test('a request\'s page names the place it returns to in the sidebar and the phone header (audit N05, N03 follow-up)', () => {
-  // The page's own chip (chipFor, placeChip) went with its full page in
-  // stage 6 of one thread host, and its words with it.
+test('no request\'s page names a place to return to any more (audit N05; stage 7)', () => {
+  // The page's own chip (chipFor, placeChip) went with its full page in stage
+  // 6 of one thread host; the sidebar and the phone header lit the place it
+  // returned to (itemReturnPlace) on the topic sub-view, which went in stage 7.
   assert.throws(() => message('project:topic.back.toWorkshop'));
   assert.match(read('public/js/app.js'), /_stepBackTo\(href\) \{\s*if \(!App\._canStepBackTo\(href\)\) return false;/);
-  // The sidebar and the phone header read the same answer on a request's page.
-  const rail = read('frontend/src/features/nav/rail-communities.tsx');
-  assert.match(rail, /place=\{here \? place\.place : \(onItem \? itemReturnPlace\(slug\) as PlaceKey : null\)\}/);
-  assert.match(read('frontend/src/features/nav-drawer/nav-drawer.tsx'), /improve\.subTab === 'topic'\s*\? itemReturnPlace\(slug\)/);
+  for (const rel of ['frontend/src/features/nav/rail-communities.tsx', 'frontend/src/features/nav-drawer/nav-drawer.tsx',
+    'frontend/src/features/dev-board/workshop/place-store.ts']) {
+    assert.doesNotMatch(read(rel), /itemReturnPlace|subTab === 'topic'/, rel);
+  }
 });
 
 // ── 6. The address follows the Workshop's side panel (#6110) ─────────────
@@ -614,8 +615,8 @@ test('#6110: Back onto the entry shows the page it was; a reload is read on the 
     });
   }
   // A reload never comes through the traversal: the router's first pass
-  // reads the stamp (the next test), and an item's page drawn on the entry
-  // takes the stamp off it.
+  // reads the stamp (the next test), and a stamp that does not fit is taken
+  // off (_dropPanelAddressStamp).
   const reload = fakeWindow('/app/garden/dev/issues/12?ws=needs');
   reload.entries[0].state = { [PANEL_KEY]: { slug: 'garden', from: '/app/garden/workshop?ws=needs' }, [KEY]: { slug: 'garden', tab: 'needs', from: null } };
   withPanel(reload, () => {
@@ -627,8 +628,10 @@ test('#6110: Back onto the entry shows the page it was; a reload is read on the 
   const route = read('public/js/app.js');
   assert.match(route, /_routeFromHash\(\) \{\n\s*if \(typeof AppView !== 'undefined'\) AppView\._leavePanelAddress\?\.\(\);/,
     'before the router reads the address');
-  assert.match(APP_VIEW, /else AppView\._devTopicInPanel = false;\n\s*if \(subTab === 'topic'\) AppView\._dropPanelAddressStamp\(\);/,
-    'a topic page on the panel\'s address (a reload of it on a narrow window) takes the stamp off');
+  // A topic's own page drawn on the panel's address took the stamp off too,
+  // from renderDevView, until stage 7 of one thread host retired that page's
+  // last branch: an item's address opens the panel beside its list.
+  assert.doesNotMatch(APP_VIEW, /subTab === 'topic'\) AppView\._dropPanelAddressStamp/);
   assert.match(route, /\} else if \(sec === 'issues' && parts\[4\]\) \{\s*subTab = 'topic';/, 'a link to dev/issues/<n> is the request\'s page');
   assert.match(route, /\} else if \(sec === 'changes' && App\._changeNumber\(parts\[4\]\)\) \{\s*subTab = 'topic';/, 'and dev/changes/<N> the change\'s');
 });

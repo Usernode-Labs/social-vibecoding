@@ -27,7 +27,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useIsomorphicLayoutEffect } from '../../lib/legacy-dom';
 import { useStoreState } from '../../lib/use-store-state';
 import { isPlaceKey } from '../dev-board/workshop/places';
-import { cachedTopics, itemReturnPlace, livePlace, placeStore } from '../dev-board/workshop/place-store';
+import { cachedTopics, livePlace, placeStore } from '../dev-board/workshop/place-store';
 import { useDevViewMode } from '../dev-board/view-mode-store';
 import { improveStore } from '../improve/improve-store.js';
 import { navStore } from '../nav/nav-store.js';
@@ -56,25 +56,17 @@ function usePhone(): boolean {
  * layout: not the running app, a change's session, or the Kanban board).
  * Pure.
  *
- * AN ITEM'S PAGE TOO (polish board #23, 19 Oct 2026): a request, a change's
- * page or a vote opened from the community's pages is a page of the
- * community's, so it keeps the drawer's header (the arrow, the community
- * over its place) and its swipe back. With the drawer off there, opening a
- * request from the Workshop swapped the header to the community switcher,
- * and a swipe back did nothing. One opened from a Messages conversation
- * (`topicOrigin` there) belongs to that conversation and keeps the drawer
- * off, as does any item under the Kanban board, and one opened from the
- * Homeroom bot tab's page, which goes back there (29 Oct 2026).
+ * An item's own page kept it too (polish board #23) until stage 7 of one
+ * thread host: an item opens beside the Workshop's list now, on the forum
+ * sub-view this already takes.
  */
 export function drawerApplies(at: {
   phone: boolean; screen: string | null; slug: string | null; tab: string | null; subTab: string | null;
-  viewMode: string; topicOrigin?: string | null;
+  viewMode: string;
 }): boolean {
   if (!at.phone || at.screen !== 'app-view') return false;
   if (!at.slug || at.tab !== 'dev' || at.viewMode !== 'workshop') return false;
-  if (at.subTab === 'forum') return true;
-  const origin = String(at.topicOrigin || '');
-  return at.subTab === 'topic' && !origin.startsWith('#messages') && !/^#(?:workshop|homeroom-bot)(\/|$)/.test(origin);
+  return at.subTab === 'forum';
 }
 
 export function NavDrawer(): ReactNode {
@@ -82,13 +74,11 @@ export function NavDrawer(): ReactNode {
   const { screen } = useStoreState(navStore) as { screen: string | null };
   const improve = useStoreState(improveStore) as {
     slug: string | null; tab: string | null; subTab: string | null; name: string | null; selfHosted: boolean;
-    topicOrigin: string | null;
   };
   const viewMode = useDevViewMode();
   const placed = useStoreState(placeStore);
   const on = drawerApplies({
     phone, screen, slug: improve.slug, tab: improve.tab, subTab: improve.subTab, viewMode,
-    topicOrigin: improve.topicOrigin,
   });
 
   // Before paint, so the header draws its arrow and titles in the same
@@ -106,13 +96,10 @@ export function NavDrawer(): ReactNode {
   // #5683: the page's own place is checked against the community it is in,
   // so a channel left over from another one gives way to its Hub; the page
   // not up yet opens on the place remembered only where this community has
-  // it. A request's or a change's page names the place its chip goes back
-  // to (itemReturnPlace, audit N05).
+  // it.
   const place = pageUp && slug
     ? livePlace(slug, placed.place)
-    : (slug && improve.subTab === 'topic'
-      ? itemReturnPlace(slug)
-      : keepPlace(rememberedPlace(), slug ? cachedTopics(slug) : null));
+    : keepPlace(rememberedPlace(), slug ? cachedTopics(slug) : null);
   const name = improve.name || slug || '';
   const selfHosted = !!improve.selfHosted;
   useIsomorphicLayoutEffect(() => {

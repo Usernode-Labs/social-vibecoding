@@ -88,10 +88,12 @@ test('the tabs are the ones the bar renders', () => {
   // with Communities next to Home (One Home, #6361: AI above Messages,
   // Discover gone).
   // 1 Dec 2026: the Homeroom bot tab left both bars; its page, All workshop
-  // threads, is under Communities, which is lit there (`ai` is still what
-  // the router publishes for it, and for a topic opened from it).
+  // threads, is under Communities, which is lit there (its screen maps to
+  // it, above). A topic opened from it published `ai` for the same until
+  // stage 7 of one thread host retired the topic sub-view.
   assert.deepEqual(keys, ['home', 'messages', 'workshop', 'me']);
-  assert.match(bar, /const routedLit = \(routedTab === 'messages' && bot\) \|\| routedTab === 'ai' \? 'workshop' : routedTab;/);
+  assert.match(bar, /const routedLit = routedTab === 'messages' && bot \? 'workshop' : routedTab;/);
+  assert.doesNotMatch(bar, /routedTab === 'ai'/);
   // …which is the tab lit once a screen is in the store; before that, the
   // one app.js's boot step lit on the document (../src/lib/boot-chrome.ts).
   assert.match(bar, /const fromBoot = !routed && !screen;\n\s*const tab = fromBoot && boot\.tab \? boot\.tab : routedLit;/);
@@ -520,7 +522,7 @@ test('every screen change clears the peek, and nothing else does', () => {
   assert.match(mount, /tabNamed = !!tabOverride;/);
   assert.match(mount, /window\.matchMedia\?\.\(SIDEBAR_ROWS_QUERY\)\.addEventListener\?\.\('change', \(\) => \{\n      const \{ screen, tab \} = navStore\.get\(\);\n      if \(!screen \|\| tabNamed\) return;/);
   assert.match(read('public/js/app.js'),
-    /screen === 'app-view' && !inApp\s*\n\s*\? \(App\._isBotTopic\(\) \? 'ai' : 'workshop'\)/,
+    /screen === 'app-view' && !inApp \? 'workshop' : null,/,
     'and app.js is the one place that decides which of the two it is');
   // ON A CHANGE, not on every call. Re-asserting the screen you are already
   // on is not navigation, and clearing there yanks the rail out from under
@@ -789,8 +791,7 @@ test('an app\'s channel belongs to its community', () => {
   // `dev/chat` is the project's CHANNEL. It was a row in the Messages inbox
   // (#2718 review) and lit Messages; the channels live on each community's
   // hub now, so it lights Communities and its chevron goes up to the hub.
-  assert.match(read('public/js/app.js'),
-    /screen === 'app-view' && !inApp\s*\n\s*\? \(App\._isBotTopic\(\) \? 'ai' : 'workshop'\)/);
+  assert.match(read('public/js/app.js'), /screen === 'app-view' && !inApp \? 'workshop' : null,/);
   const appJs = read('public/js/app.js');
   assert.doesNotMatch(appJs, /_isMessagesThread/, 'no screen of an app is a thread of Messages any more');
   assert.match(appJs, /_isChannelThread\(\) \{\s*return App\.currentTab === 'dev' && App\.currentSubTab === 'chat';/);

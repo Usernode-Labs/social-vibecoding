@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 import { Button, buttonVariants } from '@/components/ui/button';
 import { ChatIcon, CheckIcon, ClockIcon, InfoCircleIcon, WarningTriangleIcon } from '@/components/ui/icons';
@@ -13,7 +13,6 @@ import { t as translate } from '../../lib/i18n/runtime';
 import { SPINNING_OUTCOMES, jobTitle } from './bot-shared';
 import { releaseSentence } from '../../lib/release-eta';
 import { useReleaseNow } from '../../lib/use-release-now';
-import { recordObjectOrigin } from './format';
 import { askedPlain } from './plain-text';
 import { PublicThreadLink, publicThreadOf } from './public-thread-link';
 import { useThreadCards } from './thread-cards';
@@ -344,7 +343,6 @@ export function ActivityLink({ href, children }: { href: string; children: strin
       href={href}
       className={LINK_CLASS}
       data-bot-activity-link=""
-      onClick={(event: MouseEvent<HTMLAnchorElement>) => recordObjectOrigin(event, href)}
     >
       {children}
     </a>

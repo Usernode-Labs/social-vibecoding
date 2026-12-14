@@ -9286,7 +9286,6 @@ html:root #dev-workshop .dev-ws[data-ws-tab="bot"] [data-ws-bot-slots-body] > .u
   html:root body:has(#platform-header .header-place-name) #ai-screen .dev-ws[data-ws-tab="all"] > .dev-ws-tabbody,
   html:root body:has(#platform-header .header-place-name) #dev-workshop .dev-ws[data-ws-tab="all"] > .dev-ws-tabbody { padding-block-start: 0; }
   html:root body:has(#platform-header .header-place-name) #dev-body:has(> #dev-workshop > .dev-ws[data-ws-tab="all"]) { padding-top: 4px; }
-  html:root:not(.in-side-panel) body:has(#platform-header .header-place-name) #app-view > #app-content > .dc-lift-strip:not(:has(> .gc-tab-body > .gc-spec-side-panel-open)) > .dev-thread-place-title { display: none; }
 }
 @media (min-width: 900px) {
   html:root body:has(#platform-header .header-place-name) #dev-forum-scroll:has(> #dev-body > #dev-workshop > .dev-ws:is([data-ws-tab="status"], [data-ws-tab="all"], [data-ws-tab="workshop"], [data-ws-tab="bot"])) > #dev-code-pause-notice {
@@ -11722,69 +11721,6 @@ html:root .profile-banner-swatch {
 html:root .profile-banner-pick[aria-pressed="true"] .profile-banner-swatch { outline: 2px solid var(--ed-ink); outline-offset: 2px; }
 html:root .profile-banner-pick:focus-visible { outline: 2px solid var(--ed-ink); outline-offset: 4px; border-radius: 0.75rem; }
 /* END OF THE EDITORIAL PAGES. */
-/* IN THE STANDARD LOOK THE PAGE IS LAID OUT AS THE HUB, NEEDS YOU AND THE BOARD ARE (asked 20 Nov 2026): the page's
-   whole width from the page's own gutter, not a column of its own in the middle of the window. The thread's card
-   takes the room there is and "How it got here" keeps its width beside it. A side panel, and the page while the
-   reader beside it is open, keep their own width. (`body` is in the selector so these win over the page's own
-   width rules further down the sheet, whatever the order.) While it loads the sheet behind is clear too, so the outline's
-   cards stand on the page as the loaded ones do. */
-html:root:not(.in-side-panel) body .gc-tab-body:not(:has(> .gc-spec-side-panel-open)) #dev-topic-thread:not(.dev-ws-side-page) .dev-request,
-html:root:not(.in-side-panel) body .gc-tab-body:not(:has(> .gc-spec-side-panel-open)) #dev-topic-thread:not(.dev-ws-side-page) .dev-request:has(.dev-request-rail:not(:empty)) { max-width: none; margin-inline: 0; padding-inline: var(--wip-gutter); }
-html:root:not(.in-side-panel) body .gc-tab-body:not(:has(> .gc-spec-side-panel-open)) #dev-topic-thread:not(.dev-ws-side-page) .dev-request:has(#gc-thread-head:empty) .dev-request-sheet { background: none; border-top-color: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
-/* A REQUEST'S OR A CHANGE'S PAGE KEEPS 16PX EACH SIDE (opened iPhone Duo, 10 Dec 2026). It sat in the project page's
-   24px gutter (`--platform-gutter`, on #app-content) with its own 12px inside that (`--wip-gutter`, above): 36px of
-   bare page each side of its column, on a window about 890px wide, which read as a narrow card adrift. From 768px
-   the page's content box is the window beside the menu, and the page keeps 16px each side of it, as a phone's
-   cards do, up to its two columns' 1132px. Only the sides move: the reply box is in the same column and widens
-   with it, and its foot is untouched. A decision's page and a page in a side panel or beside the Workshop keep
-   their own widths. */
-@media (min-width: 768px) {
-  html:root:not(.in-side-panel) body #app-view[data-app-surface="platform"] > #app-content:has(#dev-topic-thread:not(.dev-ws-side-page) > .dev-request:is([data-thread-page="request"], [data-thread-page="change"])) { padding-inline: 0; }
-  html:root:not(.in-side-panel) body .gc-tab-body:not(:has(> .gc-spec-side-panel-open)) #dev-topic-thread:not(.dev-ws-side-page) > .dev-request:is([data-thread-page="request"], [data-thread-page="change"]) { padding-inline: 16px; }
-}
-/* A DECISION'S DISCUSSION LINES UP WITH THE POST ABOVE IT (asked 23 Nov 2026, #7052): a request's and a change's
-   replies run the page's width, with no card (the rule at "The stream: no sheet of its own", further down). A
-   decision kept the base card's 900px cap and centred it, so on the widened page it floated in the middle under a
-   post that filled the width. Here it takes the post's own edges: its text column on the left (the post's 16px
-   padding, the 36px avatar and the 12px gap, `.messages-message`) and its 16px on the right. Phones, a side panel,
-   the page with the reader open, and the other looks keep the centred card. */
-@media (min-width: 768px) {
-  html:root:not(.in-side-panel) body .gc-tab-body:not(:has(> .gc-spec-side-panel-open)) #dev-topic-thread:not(.dev-ws-side-page) .dev-request.dev-decision #gc-thread-messages {
-    max-width: none;
-    margin-inline: calc(16px + 36px + 12px) 16px;
-  }
-}
-/* THE PAGE'S TITLE (asked 20 Nov 2026): the other places open under their name ("Hub", "Needs you", "Workshop"), and
-   this page opened under nothing. It says the place it is under, in the band and at the size the others have theirs.
-   The standard look alone, from 768px, on the page: a phone's header says it, and a side panel has its own head. */
-.dev-thread-place-title { display: none; }
-@media (min-width: 768px) {
-  html:root:not(.in-side-panel) body #app-content > .dc-lift-strip:not(:has(> .gc-tab-body > .gc-spec-side-panel-open)) > .dev-thread-place-title {
-    display: flex;
-    flex: 0 0 auto;
-    align-items: center;
-    height: 52px;
-    /* The band the others have: inset 4px, a hairline under it, 4px before the page. */
-    margin: 10px 4px 4px;
-    padding-inline: 10px;
-    box-shadow: inset 0 -1px 0 var(--app-sheet-line);
-    font-size: 20px;
-    font-weight: 700;
-    letter-spacing: -0.01em;
-    line-height: 22px;
-    color: var(--text-primary);
-  }
-}
-/* And the sheet the project's page stands every place on (a tinted, edged panel behind everything) is cleared behind
-   this page, as it is behind the hub (asked 20 Nov 2026): the page's cards are the only cards, on the wallpaper. */
-html:root:not(.in-side-panel) body #app-view > #app-content > .dc-lift-strip:has(> .gc-tab-body > #dev-topic-thread:not(.dev-ws-side-page)):not(:has(> .gc-tab-body > .gc-spec-side-panel-open)) {
-  border-radius: 0;
-  border-color: transparent;
-  background: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  box-shadow: none;
-}
 /* ── THE THREAD PAGE WHILE IT LOADS (20 Nov 2026) ──
    The greys are Home's (the Skeleton primitive's zinc-200 and zinc-800, and its dimmer second line), so a page that is
    loading looks the same wherever it is (asked 20 Nov 2026). The page's own outline, drawn while its frame mounted,
@@ -32083,47 +32019,6 @@ html:root:is(:not(.dark):not([data-app-tone="dark"]), .dark:not([data-app-tone="
   .dev-rail-note { margin-top: 6px; padding: 8px 12px; }
 }
 
-/* THE CARDS, at every width: the root post, the timeline and the replies
-   are three cards on the page's ground, as the thread design drew them, on
-   a phone as on a desktop. A side panel (the Workshop's, or the embedded
-   one) and the page while the reader beside it is open are drawn by the
-   next block, on their own ground. A look paints them through the `-look`
-   variables (the brand look's are white); without one they are the
-   standard sheet. */
-html:root:not(.in-side-panel) .gc-tab-body:not(:has(> .gc-spec-side-panel-open)) #dev-topic-thread:not(.dev-ws-side-page) .dev-request:has(.dev-request-rail:not(:empty)) {
-  --thread-card: var(--thread-card-look, var(--dc-sheet-fill));
-  --thread-card-solid: var(--thread-card-solid-look, var(--dc-sheet-solid));
-  --thread-card-edge: var(--thread-card-edge-look, inset 0 0 0 1px var(--app-sheet-line), 0 1px 2px rgba(0, 0, 0, 0.05));
-  --thread-card-r: 20px;
-}
-html:root:not(.in-side-panel) .gc-tab-body:not(:has(> .gc-spec-side-panel-open)) #dev-topic-thread:not(.dev-ws-side-page) .dev-request:has(.dev-request-rail:not(:empty)) .dev-request-sheet {
-  background: none;
-  border-top-color: transparent;
-  box-shadow: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-html:root:not(.in-side-panel) .gc-tab-body:not(:has(> .gc-spec-side-panel-open)) #dev-topic-thread:not(.dev-ws-side-page) .dev-request:has(.dev-request-rail:not(:empty)) :is(#gc-thread-head, #gc-thread-messages, .dev-request-rail) {
-  min-width: 0;
-  border-radius: var(--thread-card-r);
-  background: var(--thread-card);
-  box-shadow: var(--thread-card-edge);
-  backdrop-filter: var(--dc-frost);
-  -webkit-backdrop-filter: var(--dc-frost);
-}
-html:root:not(.in-side-panel) .gc-tab-body:not(:has(> .gc-spec-side-panel-open)) #dev-topic-thread:not(.dev-ws-side-page) .dev-request:has(.dev-request-rail:not(:empty)) #gc-thread-head { padding: 8px 0 0; }
-html:root:not(.in-side-panel) .gc-tab-body:not(:has(> .gc-spec-side-panel-open)) #dev-topic-thread:not(.dev-ws-side-page) .dev-request:has(.dev-request-rail:not(:empty)) #gc-thread-messages { margin-top: 14px; padding: 6px 4px 8px; }
-html:root:not(.in-side-panel) .gc-tab-body:not(:has(> .gc-spec-side-panel-open)) #dev-topic-thread:not(.dev-ws-side-page) .dev-request:has(.dev-request-rail:not(:empty)) #gc-thread-messages:empty { display: none; }
-html:root:not(.in-side-panel) .gc-tab-body:not(:has(> .gc-spec-side-panel-open)) #dev-topic-thread:not(.dev-ws-side-page) .dev-request:has(.dev-request-rail:not(:empty)) .dev-request-rail { margin-top: 14px; }
-html:root:not(.in-side-panel) .gc-tab-body:not(:has(> .gc-spec-side-panel-open)) #dev-topic-thread:not(.dev-ws-side-page) .dev-request:has(.dev-request-rail:not(:empty)) .dev-rail {
-  --rail-well: transparent;
-  margin: 0;
-  padding: 14px 10px 8px;
-  border-radius: 0;
-}
-/* The pile's markers lie over each other, so each needs an opaque ground. */
-html:root:not(.in-side-panel) .gc-tab-body:not(:has(> .gc-spec-side-panel-open)) #dev-topic-thread:not(.dev-ws-side-page) .dev-request:has(.dev-request-rail:not(:empty)) .dev-rail-pile-mark { background: var(--thread-card-solid); box-shadow: 0 0 0 2px var(--thread-card-solid); }
-
 /* IN A PANEL TOO (17 Nov 2026): the Workshop's side panel, the column
    beside Homeroom bot's list and the page with the reader open beside it
    drew the same page as one flat sheet, with the timeline a tinted block
@@ -34448,12 +34343,8 @@ html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody [data-ws
 /* ── A REQUEST'S PAGE ── Its title card (the project's tile, "Audit Garden · Request #21", the title, ⋯), then the card of
    what was asked, How it got here, and the replies' card, each a white card with one hairline, 12px apart. The page's
    own rules name its whole ancestry (the panel, the page, the rail), so these name its id twice to settle them. */
-@media (max-width: 767.98px) {
-  html:root:not(.in-side-panel) #dev-topic-thread#dev-topic-thread:not(.dev-ws-side-page) .dev-request:has(.dev-thread-card) { padding-inline: 16px; }
-}
-/* On a phone the way back is the bar's white disc (header-drawer.tsx DrawerBack, which presses this chip), so the chip
-   in the title card is put away and the card starts at its tile. Wherever the bar has no disc (a desktop, a card
-   opened from Messages) the chip stays, a flat disc in the card. */
+/* On a phone the way back is the bar's white disc (header-drawer.tsx DrawerBack), so the title card's back host is
+   put away and the card starts at its tile. (The full page's chip that sat in it went in stage 6.) */
 html:root body:has(#platform-header [data-nav-drawer-back]) #dev-topic-thread .dev-request > .dev-request-back { display: none; }
 /* ONE BACK WHERE THE DRAWER LENDS ITS DISC (screen review, 9 Dec 2026). Homeroom bot's New chat borrows Messages'
    drawer disc on a phone (features/ai/new-chat-bar.ts) while the bot tab's own arrow to Communities stays in the
@@ -34467,11 +34358,6 @@ html:root body:has(#platform-header [data-nav-drawer-back]) .dev-ws-planhead:not
    (a host draws none): its card starts at its tile, as the framed page's did until stage 5. */
 html:root body:has(#platform-header [data-nav-drawer-back]) #dev-topic-thread .dev-request:has(.dev-thread-card) .dev-request-bar .messages-thread-header,
 html:root .side-panel-thread > #dev-topic-thread .dev-request:has(.dev-thread-card) .dev-request-bar .messages-thread-header { padding-inline-start: calc(16px + var(--platform-tray-start, 0px)); }
-html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) > .dev-request-back .dev-topic-back {
-  background: var(--one-surface);
-  color: var(--one-ink);
-  box-shadow: inset 0 0 0 1px var(--one-field-line);
-}
 /* The title card. */
 html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) .dev-request-bar .messages-thread-header {
   gap: 12px;
@@ -39637,10 +39523,8 @@ html:root body #messages-screen#messages-screen .messages-new-pane > .messages-c
     --foot-room: calc(var(--ws-card-gap-foot) + 24px);
     --foot-over-safe: max(0px, calc(var(--platform-safe-bottom, 0px) - var(--foot-room)));
   }
-  html:root:not(.in-side-panel) body .gc-tab-body > #dev-topic-thread#dev-topic-thread:not(.dev-ws-side-page) {
-    --foot-room: 24px;
-    --foot-over-safe: max(0px, calc(var(--platform-safe-bottom, 0px) - var(--foot-room)));
-  }
+  /* The second alternative matched the full page alone and matches nothing now. It stays because an :is() takes its
+     most specific argument's weight, and this one outweighs Messages', so dropping it would move this rule's weight. */
   :is(html:root body #messages-screen#messages-screen > .messages-layout[data-messages-card], html:root:not(.in-side-panel) body .gc-tab-body > #dev-topic-thread#dev-topic-thread:not(.dev-ws-side-page)) > * {
     --platform-tabs-h: 0px;
     --platform-safe-bottom: var(--foot-over-safe);
@@ -39669,8 +39553,8 @@ html:root body #messages-screen#messages-screen .messages-new-pane > .messages-c
    List, and a thread opens over it as the whole card (THE CHAT OVER THE
    WORKSHOP). The List dragged away leaves the chat the whole card too. A
    phone draws no card: the List is the screen, on the panel's tint, and a
-   thread opened from it is cards from edge to edge (A PHONE: A THREAD IS
-   CARDS FROM EDGE TO EDGE, the last part of this block).
+   private thread opened from it is the whole screen (A PHONE: A PRIVATE
+   THREAD IS THE WHOLE SCREEN, the last part of this block).
 
    Every rule here is scoped to the List view (`data-ws-view="list"` on the
    Workshop's root) or to the column it brings, so the Board, the Hub and
@@ -40795,87 +40679,15 @@ html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="lis
 html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-ws-chat-preview .detail-card-body:first-child { margin-top: 0; border-radius: var(--ws-kard-r); }
 html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-ws-chat-preview[data-ws-chat-preview="full"] { background: var(--ws-card-fill); border-radius: inherit; }
 
-/* ── A PHONE: A THREAD IS CARDS FROM EDGE TO EDGE (10 Dec 2026) ───────────
-   Under 768px there is no room beside the List, so a request or a change
-   opened from it is its own page, and a private thread is the column over
-   the whole screen. The page drew what it draws on a desktop, made small:
-   20px cards 16px in from either edge, the title card floating 8px under
-   the header, the reply box a card 12px over the tab bar. A sixth of a
-   phone's width went on the two gutters, and every card was an island.
-
-   A thread there is still cards, 12px apart with the page's ground between
-   them, but each runs from edge to edge: no gutter, the small card's 12px
-   corners where it meets a gap, its one hairline and no lift.
-     - The title card stands on the header's foot, round on its two lower
-       corners, and takes the lift of a head held over what scrolls under
-       it once the thread has scrolled.
-     - What was asked and how it got here are round on all four corners;
-       the replies card on its upper two, its foot the reply box.
-     - The reply box stands on the tab bar. While other cards pass under it
-       it is a bar of its own, round on its upper corners; once the replies
-       card reaches it the two join, and what scrolls up runs down to the
-       message box's line as it does beside the List (WHAT SCROLLS UP RUNS
-       DOWN TO THE MESSAGE BOX'S OWN LINE).
-   The page's own tokens carry it (`--thread-gutter`, `--thread-card-r`,
-   `--foot-r`, `--pill-top`), so the platform's rules for the cards, the
-   foot and the head's place still do the drawing. The page's type, its
-   header's arrow and the tab bar are the platform's and are not touched.
-
-   A private thread is one card, so it is the whole screen between the
-   header and the tab bar: no gutter, no corner, no gap over or under it.
-   Its head's words give way before its buttons do: at their smallest they
-   kept 120px, which pushed Close off the card on a narrow phone. */
+/* ── A PHONE: A PRIVATE THREAD IS THE WHOLE SCREEN (10 Dec 2026) ─────────
+   Under 768px there is no room beside the List, so a private thread is the
+   column over the whole screen, one card between the header and the tab
+   bar: no gutter, no corner, no gap over or under it. Its head's words give
+   way before its buttons do: at their smallest they kept 120px, which
+   pushed Close off the card on a narrow phone. (A request's or a change's
+   own page ran its cards edge to edge here too, until stage 7 of one thread
+   host removed the rules that page alone matched.) */
 @media (max-width: 767.98px) {
-  html:root:not(.in-side-panel) body .gc-tab-body > #dev-topic-thread#dev-topic-thread:not(.dev-ws-side-page) > .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(.dev-thread-card) {
-    --thread-gutter: 0px;
-    --thread-card-r: var(--ws-kard-r);
-    --foot-r: var(--ws-kard-r);
-    --foot-line: var(--ws-kard-line);
-    --pill-top: 0px;
-    --ws-foot-open: 22px;
-    padding-inline: 0;
-  }
-  html:root:not(.in-side-panel) body .gc-tab-body > #dev-topic-thread#dev-topic-thread:not(.dev-ws-side-page):has(> .dev-request:is([data-thread-page="request"], [data-thread-page="change"]) .dev-thread-card) { padding-top: 0; }
-  html:root:not(.in-side-panel) body .gc-tab-body > #dev-topic-thread#dev-topic-thread:not(.dev-ws-side-page) > .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(.dev-thread-card) .dev-request-sheet { border-radius: 0; }
-  html:root:not(.in-side-panel) body .gc-tab-body > #dev-topic-thread#dev-topic-thread:not(.dev-ws-side-page) > .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(.dev-thread-card) .dev-request-bar .messages-thread-header {
-    border-radius: 0 0 var(--ws-kard-r) var(--ws-kard-r);
-    box-shadow: inset 0 0 0 1px var(--ws-kard-line);
-  }
-  html:root:not(.in-side-panel) body .gc-tab-body > #dev-topic-thread#dev-topic-thread:not(.dev-ws-side-page) > .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(.dev-thread-card)[data-thread-head-tight] .dev-request-bar .messages-thread-header {
-    box-shadow: inset 0 0 0 1px var(--ws-kard-line), var(--ws-kard-under);
-  }
-  html:root:not(.in-side-panel) body .gc-tab-body > #dev-topic-thread#dev-topic-thread:not(.dev-ws-side-page) > .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(.dev-thread-card) :is(#gc-thread-head, #gc-thread-rail) {
-    border-radius: var(--ws-kard-r);
-    box-shadow: inset 0 0 0 1px var(--ws-kard-line);
-  }
-  html:root:not(.in-side-panel) body .gc-tab-body > #dev-topic-thread#dev-topic-thread:not(.dev-ws-side-page) > .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(.dev-thread-card) #gc-thread-messages { border-start-start-radius: var(--ws-kard-r); border-start-end-radius: var(--ws-kard-r); }
-  html:root:not(.in-side-panel) body .gc-tab-body > #dev-topic-thread#dev-topic-thread:not(.dev-ws-side-page) > .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(.dev-thread-card) .dev-request-sheet > :is(.messages-composer, .platform-safe-bar) {
-    margin-bottom: var(--foot-clear);
-    border-end-start-radius: 0;
-    border-end-end-radius: 0;
-  }
-  html:root:not(.in-side-panel) body .gc-tab-body > #dev-topic-thread#dev-topic-thread:not(.dev-ws-side-page) > .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(.dev-thread-card) .dev-request-sheet:has(> .chat-status:empty + .messages-composer > .messages-composer-card):not(:has(> .messages-composer > :not(.hidden, :empty) ~ .messages-composer-card)) > .messages-composer {
-    isolation: isolate;
-    background: linear-gradient(var(--foot-fill), var(--foot-fill)) 0 0 / 1px 100% no-repeat, linear-gradient(var(--foot-fill), var(--foot-fill)) 100% 0 / 1px 100% no-repeat;
-  }
-  html:root:not(.in-side-panel) body .gc-tab-body > #dev-topic-thread#dev-topic-thread:not(.dev-ws-side-page) > .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(.dev-thread-card) .dev-request-sheet:has(> .chat-status:empty + .messages-composer > .messages-composer-card):not(:has(> .messages-composer > :not(.hidden, :empty) ~ .messages-composer-card)) > .messages-composer::before {
-    content: "";
-    position: absolute;
-    z-index: -1;
-    inset: var(--ws-foot-open) 1px 1px;
-    border-radius: inherit;
-    background: var(--foot-fill);
-    pointer-events: none;
-  }
-  html:root:not(.in-side-panel) body .gc-tab-body > #dev-topic-thread#dev-topic-thread:not(.dev-ws-side-page) > .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(.dev-thread-card):has(#gc-thread-messages:empty) .dev-request-sheet > .messages-composer::before { top: 1px; }
-  @supports (view-timeline: --a) and (timeline-scope: --a) {
-    html:root:not(.in-side-panel) body .gc-tab-body > #dev-topic-thread#dev-topic-thread:not(.dev-ws-side-page) > .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(.dev-thread-card):has(#gc-thread-messages:not(:empty)) .dev-request-sheet > .messages-composer::before {
-      animation: ws-foot-open linear both;
-      animation-timeline: --thread-replies;
-      animation-range: entry 0px entry var(--foot-r);
-    }
-  }
-
   html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:has(.dev-private-thread) {
     top: calc(var(--browser-banner-h, 0px) + var(--platform-header-h, 3.25rem) + var(--platform-safe-top, 0px));
     padding-block-start: 0;

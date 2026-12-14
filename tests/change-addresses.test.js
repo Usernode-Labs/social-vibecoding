@@ -188,22 +188,13 @@ test('moving between the two spellings of a change page replaces, never pushes',
   assert.deepEqual(calls, [['replace', '/app/notes/dev/changes/4509/7296']]);
 });
 
-test('a later address write keeps the PR number and the id the page found (switchTab writes after render)', () => {
-  // The redirect lands while the page renders; switchTab then writes the
-  // address from the ref it was given, which has no number. It must not put
-  // dev/proposals/<id> back.
-  const { App, AppView, calls } = loadApp({ pathname: '/app/notes/dev/changes/4509', ...TOPIC });
-  App.currentApp = 'notes';
-  App.currentTab = 'dev';
-  App.currentSubTab = 'topic';
-  AppView._devTopic = { kind: 'proposal', id: 7296, pr: 4509 };
-  App.updateHash({ replace: false, ref: { kind: 'proposal', id: 7296 } });
-  assert.deepEqual(calls, [['replace', '/app/notes/dev/changes/4509/7296']],
-    'the number-only address gains the change id');
-  App.updateHash({ replace: false, ref: { kind: 'proposal', id: 7296 } });
-  assert.equal(calls.length, 1, 'the address already names the change');
-  App.updateHash({ ref: { kind: 'proposal', id: 7300 } });
-  assert.deepEqual(calls[1], ['replace', '/app/notes/dev/proposals/7300'], 'another change is its own');
+test('updateHash takes no change from a topic page any more (stage 7)', () => {
+  // A later address write kept the PR number and the id the full page had
+  // found (from AppView._devTopic) while that page was on screen. The page
+  // went in stage 6 of one thread host and updateHash's topic branch in stage
+  // 7: the panel writes an item's address itself (_followPanelAddress).
+  const updateHash = read('public/js/app.js').slice(read('public/js/app.js').indexOf('  updateHash(options) {'));
+  assert.doesNotMatch(updateHash.slice(0, updateHash.indexOf('\n  },\n')), /currentSubTab === 'topic'|AppView\._devTopic/);
 });
 
 // ── The topic page (public/js/app-view.js) ──────────────────────────────

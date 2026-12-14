@@ -4994,17 +4994,12 @@ const AppView = {
     // Leaving whatever thread surface was open: drop the live render
     // target so incoming thread messages turn into badge bumps.
     if (typeof GroupChat !== 'undefined' && GroupChat.unmountThread) GroupChat.unmountThread();
-    if (subTab !== 'topic') { AppView._devTopic = null; AppView._devTopicInPanel = false; }
-    // #4480: a topic PAGE replaces the Workshop, so whatever its side panel
-    // held is no longer the panel's. A link inside the panel (a change's
-    // "Addresses #N" chip, a plan's request) lands here with the panel still
-    // mounted, its host detached but not yet swept; the sweep comes at the
-    // page's first portal mount, inside GroupChat.mountThread, and the
-    // panel's cleanup used to unmount the thread that had just been made
-    // active. The page drew its head and composer with no replies and no
-    // plan cards until a reload.
-    else AppView._devTopicInPanel = false;
-    if (subTab === 'topic') AppView._dropPanelAddressStamp();
+    // Every Dev sub-view lets an open topic go: the panel beside the
+    // Workshop opens it again (openTopicInPanel). A topic's own page kept it
+    // here (#4480) until stage 6 of one thread host retired that page, and
+    // its branch went in stage 7.
+    AppView._devTopic = null;
+    AppView._devTopicInPanel = false;
 
     // The topic sub-view used to be an `innerHTML` template, so it had to
     // retire whatever interim root the previous surface had left on
@@ -6204,19 +6199,14 @@ const AppView = {
       // left can never take on the new route's pill or thread list.
       const slug = AppView._topicApp().loadedSlug;
       const route = AppView._topicRoute();
-      // Request #7164: the page's own name, for the browser tab's title
-      // (features/header/document-title.ts), which says the request and
-      // the project where it used to keep the last screen's name.
-      const title = String(item.title || item.session_title || item.pr_title || '');
       react.publishTopicHead(t.kind === 'gov'
-        ? { card: null, body: { decision: item }, item: null, slug, route, title, loading: false }
+        ? { card: null, body: { decision: item }, item: null, slug, route, loading: false }
         : {
           card,
           body,
           item: t.kind === 'session' || t.kind === 'proposal' ? item : null,
           slug,
           route,
-          title,
           loading: false,
         });
       AppView._paintedTopic = { kind: t.kind, id: t.id, slug };
@@ -10545,7 +10535,7 @@ const AppView = {
     AppView._devTopicInPanel = false;
     AppView._devTopicPanelRow = null;
     if (typeof GroupChat !== 'undefined' && GroupChat.unmountThread) GroupChat.unmountThread();
-    if (typeof App === 'undefined' || App.currentSubTab !== 'topic') { AppView._devTopic = null; AppView._paintedTopic = null; AppView._topicProject = null; }
+    AppView._devTopic = null; AppView._paintedTopic = null; AppView._topicProject = null;
     AppView._hostProject = null;
   },
 
@@ -11048,10 +11038,7 @@ const AppView = {
       patch = { status: 'merged', live_at: live ? (kept ? row.live_at : new Date().toISOString()) : null };
       Object.assign(row, patch);
     }
-    if (patch) {
-      AppView._forwardChangePatch(id, patch);
-      AppView._repaintTopicIfShowing(id);
-    }
+    if (patch) AppView._forwardChangePatch(id, patch);
     if (!AppView._devDataReady) return false;
     if (!AppView.appData || AppView.appData.slug !== appSlug) return false;
     if (typeof App !== 'undefined' && App.currentTab === 'dev' && App.currentSubTab === 'forum') return false;
@@ -11060,24 +11047,12 @@ const AppView = {
     AppView._loadDevData({ fresh: true, parts: ['promoted', 'merged'] }).catch(() => {});
     return true;
   },
-  _repaintTopicIfShowing(sessionId) {
-    const t = AppView._devTopic;
-    if (!t || t.kind !== 'proposal' || Number(t.id) !== Number(sessionId)) return;
-    if (typeof App === 'undefined' || App.currentTab !== 'dev' || App.currentSubTab !== 'topic') return;
-    AppView._renderTopicHead();
-  },
   // The card pictures are picked by the page's mode (_workshopVisuals), so a
-  // mode switch repaints what shows them: the open topic (its before & after pair
-  // and change cards, through _renderTopicHead) and the Workshop's recently
-  // live list. Registered on Theme.onChange, which fires after the new
-  // theme is on <html>.
+  // mode switch repaints what shows them: the Workshop's recently live list.
+  // (A topic's own page repainted its before & after pair here too, until
+  // stage 6 of one thread host retired it.) Registered on Theme.onChange,
+  // which fires after the new theme is on <html>.
   _repaintShotsForTheme() {
-    try {
-      if (typeof App !== 'undefined' && App.currentTab === 'dev' && App.currentSubTab === 'topic'
-        && AppView._devTopic) {
-        AppView._renderTopicHead();
-      }
-    } catch {}
     try {
       if (document.getElementById('dev-workshop')) AppView._rerenderWorkshop();
     } catch {}
@@ -11093,7 +11068,6 @@ const AppView = {
     for (const [k, v] of Object.entries(patch)) {
       if (v !== undefined) row[k] = v;
     }
-    AppView._repaintTopicIfShowing(sessionId);
     return true;
   },
   _forwardChangePatch(sessionId, patch) {
@@ -11179,9 +11153,9 @@ const AppView = {
   //
   // `live` (from App._liveRefresh) names what the burst was about:
   //   { kinds: Set, ids: Set | null, merged: boolean }
-  // With it, a refresh reads only what those rows need (_partsForLive), and
-  // a proposal's page reads only that proposal (_refreshTopicLive). Without
-  // it (every direct caller), it reloads the board as it always did, at once.
+  // With it, a refresh reads only what those rows need (_partsForLive).
+  // Without it (every direct caller), it reloads the board as it always did,
+  // at once.
   //
   // A live burst that cannot be narrowed reloads the whole board, but no more
   // often than BOARD_FULL_MIN_GAP_MS (#6791): an idle hub used to pay eleven
@@ -11213,30 +11187,6 @@ const AppView = {
     if (App.currentSubTab === 'chat') {
       if (live && !AppView._liveTouchesVotes(live)) return Promise.resolve(true);
       return AppView.loadVoteState(AppView.appData.slug);
-    }
-    if (App.currentSubTab === 'topic') {
-      if (live) {
-        // Stage 2 of one thread host: a burst that named only other projects
-        // is not about this thread, whichever project AppView holds.
-        const own = AppView._topicApp().loadedSlug;
-        if (live.slugs && own && !live.slugs.has(own)) return Promise.resolve(true);
-        return AppView._refreshTopicLive(live);
-      }
-      // #6604: a direct caller ('vote', 'tryAgain', 'recheck') re-reads what
-      // is SHOWN — this change's row, or this issue's / decision's own row —
-      // instead of reloading the whole board behind one thread. The roster
-      // rules below are _refreshTopicLive's own for a change page.
-      const shown = AppView._devTopic;
-      if (shown && (shown.kind === 'proposal' || shown.kind === 'session')) {
-        // A vote is the one refresh that revalidates the roster; it is left
-        // on screen while it is re-read, never blanked (#1715).
-        if (kind === 'vote') AppView._invalidateVoteRoster(shown.id);
-        return AppView._refreshTopicLive({
-          kinds: new Set([kind === 'vote' ? 'vote' : 'other']),
-          ids: new Set([Number(shown.id)]),
-        });
-      }
-      return Promise.resolve(AppView._refreshTopicOwnRow()).then(() => true);
     }
     if (App.currentSubTab !== 'forum') return undefined;
     // #6826: a late-answer correction (`api-updated`) names the reads the
@@ -11361,10 +11311,9 @@ const AppView = {
     const t = AppView._devTopic;
     if (!t || (t.kind !== 'proposal' && t.kind !== 'session')) return false;
     if (t.id == null || !Number.isFinite(Number(t.id))) return false;
-    // The item is on screen as a page of its own, or in the Workshop panel.
-    // Anywhere else nothing is drawn for it and nothing is told.
-    const onPage = typeof App !== 'undefined' && App.currentTab === 'dev' && App.currentSubTab === 'topic';
-    if (!AppView._devTopicInPanel && !onPage) return false;
+    // The item is on screen in the Workshop panel (its own page went in
+    // stage 6). Anywhere else nothing is drawn for it and nothing is told.
+    if (!AppView._devTopicInPanel) return false;
     const id = Number(t.id);
     const row = AppView._topicRowFor(id);
     if (!row) return false;
@@ -11401,8 +11350,7 @@ const AppView = {
   _refreshOpenRequestRow() {
     const topic = AppView._devTopic;
     if (!topic || topic.kind !== 'issue') return Promise.resolve(false);
-    const onPage = typeof App !== 'undefined' && App.currentTab === 'dev' && App.currentSubTab === 'topic';
-    if (!AppView._devTopicInPanel && !onPage) return Promise.resolve(false);
+    if (!AppView._devTopicInPanel) return Promise.resolve(false);
     const id = Number(topic.id);
     if (!Number.isInteger(id) || id <= 0) return Promise.resolve(false);
     const project = AppView._topicApp().loadedSlug;
@@ -11452,21 +11400,6 @@ const AppView = {
     })();
     AppView._requestRowRefresh = entry;
     return entry.done;
-  },
-
-  // #6604: the one read a topic that is not a change needs when its own live
-  // burst arrives — the request's row, or the decision's — in place of the
-  // board load that used to answer for it.
-  async _refreshTopicOwnRow() {
-    const t = AppView._devTopic;
-    if (!t) return false;
-    if (t.kind === 'issue') return AppView._refreshOpenRequestRow();
-    if (t.kind === 'gov') {
-      const row = await AppView._fetchGovProposalById(t.id);
-      if (row && AppView._devTopic === t) AppView._renderTopicHead();
-      return !!row;
-    }
-    return false;
   },
 
   // 11 Nov 2026 (one model): a `work_state` push (services/work-state.js
@@ -11581,8 +11514,7 @@ const AppView = {
     if (!live) return false;
     const t = AppView._devTopic;
     if (!t) return false;
-    const onPage = typeof App !== 'undefined' && App.currentTab === 'dev' && App.currentSubTab === 'topic';
-    if (!AppView._devTopicInPanel && !onPage) return false;
+    if (!AppView._devTopicInPanel) return false;
     const slug = AppView._topicApp().loadedSlug;
     const slugs = live.slugs;
     if (!slug || !slugs || typeof slugs.has !== 'function' || !slugs.has(slug)) return false;
@@ -11593,7 +11525,7 @@ const AppView = {
     const threadRead = (path) => {
       if (!liveReads || typeof liveReads.resync !== 'function') return;
       // #6604: one burst asks for a path once, however many surfaces it
-      // reached (the topic sub-view and this flush both run).
+      // reached.
       const seen = live.resynced;
       if (seen && typeof seen.has === 'function') {
         if (seen.has(path)) return;
@@ -11630,11 +11562,10 @@ const AppView = {
   // its own row, because the live event names the app, not the change.
   refreshOpenChangeForRelease(slug) {
     if (!slug || typeof App === 'undefined') return false;
-    if (App.currentTab !== 'dev' && !AppView._devTopicInPanel) return false;
+    if (!AppView._devTopicInPanel) return false;
     if (AppView._topicApp().loadedSlug !== slug) return false;
     const t = AppView._devTopic;
     if (!t || (t.kind !== 'proposal' && t.kind !== 'session')) return false;
-    if (!AppView._devTopicInPanel && App.currentSubTab !== 'topic') return false;
     const item = AppView._findTopicItem();
     if (!item || !['merged', 'merging'].includes(item.status)) return false;
     // The page re-reads; the next board reload records where it landed then.
@@ -11708,61 +11639,6 @@ const AppView = {
     return false;
   },
 
-  // A proposal's page, for a live burst: re-read that proposal alone, and
-  // only when the burst was about it. The board behind the page is not
-  // repainted (it reloads when the reader goes back to it), so a vote on
-  // some other row costs this page nothing.
-  //
-  // The row is handed to the page's ChangeDetail (topic-head.tsx) rather
-  // than re-read by it: the change page merges its own read OVER the cached
-  // row, so it has to be the one holding the new values.
-  _liveHandedOff: null,
-  async _refreshTopicLive(live) {
-    const t = AppView._devTopic;
-    if (!t) return true;
-    const id = Number(t.id);
-    const changePage = t.kind === 'proposal' || t.kind === 'session';
-    if (live.ids && !live.ids.has(id)) return true;
-    if (!changePage) {
-      // #6604: an issue or governance page re-reads ITS OWN row, not the
-      // board. The board is nine reads and about 1 MB; a live burst that
-      // lands while somebody reads one request paid for all of it.
-      await AppView._refreshTopicOwnRow();
-      return true;
-    }
-    const open = AppView._findTopicItem();
-    // A proposal page whose row nothing holds yet (a late-answer correction
-    // or a live burst in the first moments of a cold open) cannot tell which
-    // endpoint owns it: guessing "not up for a vote" read a promoted one's
-    // /api/sessions/:id/details, a 404 and a console error. Its page knows
-    // its row's status, so the re-read is the page's.
-    if (!open && t.kind === 'proposal') {
-      AppView._tellChangePage(id);
-      return true;
-    }
-    const review = !!open && ['promoted', 'merging', 'merged'].includes(open.status);
-    const voted = !!(live.kinds && live.kinds.has('vote'));
-    if (voted && review) AppView._invalidateVoteRoster(id);
-    (AppView._liveHandedOff = AppView._liveHandedOff || new Set()).add(id);
-    const row = await AppView._readTopicRow(id, review);
-    if (voted && review && open && ['promoted', 'merging'].includes((row && row.status) || open.status)) {
-      await AppView._loadVoteRoster(id);
-    }
-    if (row) {
-      // The cached row takes the new values too, so the head and the card
-      // agree, and the Workshop's own paint is right before its reload.
-      const held = AppView._topicRowFor(id);
-      if (held && held !== row) {
-        for (const [k, v] of Object.entries(row)) if (k in held) held[k] = v;
-        AppView._overlayPendingVote(held);
-      }
-      AppView._tellChangePage({ id, row });
-    } else {
-      AppView._tellChangePage(id);
-    }
-    AppView._renderTopicHead();
-    return true;
-  },
   // The change page's own read (topic-head.tsx's readChangeDetail): a
   // proposal's public row, or an in-flight session's details. Null on any
   // failure, and the page keeps what it had.
@@ -14456,9 +14332,9 @@ const AppView = {
    * the page below, at the same address: one press, as before the reload.
    *
    * Anywhere else (a narrow window, a stamp from before rows were named, a
-   * stamp that does not fit) nothing changes: the item's own page, whose
-   * route takes the stamp off (renderDevView, _dropPanelAddressStamp). A
-   * link carries no state, so a shared or pasted address is never moved.
+   * stamp that does not fit) nothing changes, and a stamp that does not fit
+   * is taken off (_dropPanelAddressStamp). A link carries no state, so a
+   * shared or pasted address is never moved.
    */
   _resumePanelAddress() {
     if (typeof window === 'undefined' || !window.history || AppView._panelAddress) return false;
@@ -16272,10 +16148,6 @@ const AppView = {
     // Repaint whichever Dev body is mounted (list feed or kanban board) —
     // _repaintDevBody no-ops when #dev-body is absent (topic view).
     AppView._repaintDevBody();
-    if (typeof App !== 'undefined' && App.currentSubTab === 'topic'
-        && document.getElementById('gc-thread-head')) {
-      AppView._renderTopicHead();
-    }
   },
 
   // ── Kanban view ──────────────────────────────────────────────────────
@@ -18501,12 +18373,6 @@ const AppView = {
         PlatformUI.alert({ title: PlatformI18n.t('changes:session.unarchive.restoredTitle'), message: PlatformI18n.t('changes:session.unarchive.restoredMessage') });
       }
       await AppView._loadDevFeed();
-      // _loadDevFeed's repaint no-ops in the opened-topic view (as
-      // withdrawProposal notes): repaint the topic head there.
-      if (typeof App !== 'undefined' && App.currentSubTab === 'topic'
-          && document.getElementById('gc-thread-head')) {
-        AppView._renderTopicHead();
-      }
       const left = stack.length;
       if (left) {
         AppView._showArchiveUndoToast(PlatformI18n.t('changes:archiveUndo.restored', { title: entry.title, count: left }), true);
@@ -23181,13 +23047,6 @@ const AppView = {
       verb: 'withdrawn',
     });
     await AppView._loadDevFeed();
-    // _loadDevFeed's repaint no-ops in the opened-topic view (#dev-body is
-    // absent), so the withdrawn proposal card would stay stale there. Repaint
-    // the topic head from the freshly-refetched data.
-    if (typeof App !== 'undefined' && App.currentSubTab === 'topic'
-        && document.getElementById('gc-thread-head')) {
-      AppView._renderTopicHead();
-    }
   },
 
   // #3114: take the viewer's own proposal out of review and back to
@@ -23217,10 +23076,6 @@ const AppView = {
       return;
     }
     await AppView._loadDevFeed();
-    if (typeof App !== 'undefined' && App.currentSubTab === 'topic'
-        && document.getElementById('gc-thread-head')) {
-      AppView._renderTopicHead();
-    }
   },
 
   // Withdraw a governance proposal (secret_change / legacy rename) from its
@@ -23250,12 +23105,6 @@ const AppView = {
       return;
     }
     await AppView._loadDevFeed();
-    // Same as withdrawProposal: refresh the opened-topic card too, since
-    // _loadDevFeed's repaint no-ops when #dev-body isn't mounted.
-    if (typeof App !== 'undefined' && App.currentSubTab === 'topic'
-        && document.getElementById('gc-thread-head')) {
-      AppView._renderTopicHead();
-    }
   },
 
   // ── "Propose to close" an issue ──────────────────────────────────────

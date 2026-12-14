@@ -4,12 +4,10 @@ import { useEffect, useRef } from 'react';
  * Whether the native back-swipe is on: only where the page HAS a back control
  * with a destination, and never while a dialog or sheet is open.
  *
- * That control is the header's arrow (`mode === 'arrow'` with an `href`)
- * everywhere but one family of routes. On a Workshop topic (an issue, a
- * proposal, a governance vote or a shared session) the back is the
- * "‹ Workshop" chip at the top of the pane, and the header draws none (#2916),
- * so the header passes the chip's destination as `paneHref`. Without it the
- * swipe would switch off on exactly the pages whose back control moved.
+ * That control is the header's arrow (`mode === 'arrow'` with an `href`).
+ * A Workshop topic's own page drew its back as a chip in the pane instead
+ * (#2916), passed here as `paneHref`, until stage 7 of one thread host: a
+ * topic opens beside its list now, and the chip and its page are gone.
  *
  * A running app needs no rule of its own: its bar shows ✕ (`mode: 'close'`),
  * not an arrow. The improve target's `slug`/`tab` must not decide it either.
@@ -23,15 +21,14 @@ import { useEffect, useRef } from 'react';
  *
  * So does the phone's Communities drawer (../nav-drawer/, `drawerOn`): its
  * pan is the page's swipe back there, from the left edge too, and WebKit's
- * would take the same finger. A Workshop topic opened from the community's
- * pages is under the drawer now (polish board #23), chip and all.
+ * would take the same finger.
  */
-export function nativeBackEnabled({ visible, mode, href, paneHref = null, dialogOpen = false, drawerOn = false }: {
+export function nativeBackEnabled({ visible, mode, href, dialogOpen = false, drawerOn = false }: {
   visible: boolean; mode: string; href: string | null;
-  paneHref?: string | null; dialogOpen?: boolean; drawerOn?: boolean;
+  dialogOpen?: boolean; drawerOn?: boolean;
 }): boolean {
   if (!visible || dialogOpen || drawerOn) return false;
-  return (mode === 'arrow' && !!href) || !!paneHref;
+  return mode === 'arrow' && !!href;
 }
 
 type NativeHost = {
