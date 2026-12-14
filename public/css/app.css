@@ -30174,6 +30174,12 @@ html:root body:has(> .dev-ws-side) > #connection-status { z-index: 41; }
    foot of this file); below 1180px there is no panel, so a row opens the
    request's own page instead. */
 .dev-ws-side-body { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+/* A THREAD THAT COULD NOT BE OPENED (14 Dec 2026): in either view the host
+   draws the message in the middle of its body, in the page's place, and keeps
+   the page's host hidden until the thread opens
+   (features/thread-host/thread-failed.tsx, read-failure.ts). */
+.dev-ws-side-body > .thread-host-failed { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+.dev-ws-side-body > #dev-topic-thread[hidden] { display: none; }
 
 /* ── The row's card parts, on every row (#4486) ──────────────────────
    The Workshop's row carries the card's own pieces now: on live work the

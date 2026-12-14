@@ -143,14 +143,23 @@ test('a thread the column cannot open says so in its place, with the way back to
   assert.ok(gone.includes(html(message('agent:sidePanel.thread.failed.gone'))));
   assert.match(gone, new RegExp(`<button[^>]*data-thread-failed-back=""[^>]*>${esc(html(message('agent:sidePanel.thread.failed.back')))}</button>`));
   assert.doesNotMatch(gone, /data-thread-failed-retry/, 'nothing to try again when it is not there');
-  // Not read at all: Try again first, the way back under it.
+  // Not read at all: Try again first, the way back under it. 14 Dec 2026:
+  // the line says to check the connection while the shell is offline, and
+  // otherwise that Homeroom did not answer and it opens here when it does
+  // (the block asks again by itself, ../thread-host/read-failure.ts). The
+  // block is the thread host's own now (../thread-host/thread-failed.tsx).
   const offline = renderComponent('frontend/src/features/side-panel/column-thread.tsx', 'ColumnThreadFailed', { failure: 'offline', onRetry() {} });
-  assert.ok(offline.includes(html(message('agent:sidePanel.thread.failed.offline'))));
+  assert.ok(offline.includes(html(message('agent:sidePanel.thread.failed.noAnswer'))), 'online: Homeroom did not answer');
+  assert.ok(!offline.includes(html(message('agent:sidePanel.thread.failed.offline'))));
   assert.ok(offline.indexOf('data-thread-failed-retry') < offline.indexOf('data-thread-failed-back'));
+  globalThis.window = { Offline: { isOffline: () => true } };
+  const noNetwork = renderComponent('frontend/src/features/side-panel/column-thread.tsx', 'ColumnThreadFailed', { failure: 'offline', onRetry() {} });
+  delete globalThis.window;
+  assert.ok(noNetwork.includes(html(message('agent:sidePanel.thread.failed.offline'))), 'offline keeps its own words');
   const column = read('frontend/src/features/side-panel/column-thread.tsx');
   assert.match(column, /if \(!res\.ok\) return res\.status >= 500 \? 'offline' : 'gone';/, 'a project not there or not to be seen is gone; a server not answering is offline');
-  assert.match(column, /if \(typeof project === 'string'\) setReady\(project\);\s*else if \(!item\) setReady\('gone'\);/, 'a number no change has is gone');
-  assert.match(column, /onRetry=\{failure === 'gone' \? close : onRetry\}/, 'the way back closes the column, leaving the list');
+  assert.match(column, /else if \(item === 'offline'\) setReady\('offline'\);\s*else if \(!item\) setReady\('gone'\);/, 'a number no change has is gone; one whose read had no answer is not');
+  assert.match(column, /back=\{\{ label: t\('agent:sidePanel\.thread\.failed\.back'\), onBack: close \}\}/, 'the way back closes the column, leaving the list');
   assert.doesNotMatch(column, /openInWorkshop/, 'it no longer sends the item to its project\'s Workshop');
   // The way back is the column's own close: the list, with nothing open beside it.
   topWindow('?demo=1');

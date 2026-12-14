@@ -1695,7 +1695,9 @@ test('#4457: a row opens its page beside the list on a wide window, and that pag
     /<ThreadHost item=\{item\} surface="workshop" className="dev-ws-side-body" pageClassName="dev-ws-side-page" onClose=\{onClose\} \/>/);
   // The panel hosts the SAME page: the host the full page's frame renders,
   // keyed by the item, filled by AppView exactly as the full page is.
-  assert.match(PANEL, /<div key=\{`\$\{item\.kind\}:\$\{item\.id\}`\} id="dev-topic-thread" className=\{pageClassName\} \/>/);
+  // 14 Dec 2026: hidden while the item could not be opened, the host's
+  // "Couldn't open this thread" in its place (tests/thread-read-failure.test.js).
+  assert.match(PANEL, /<div key=\{`\$\{item\.kind\}:\$\{item\.id\}`\} id="dev-topic-thread" className=\{pageClassName\} hidden=\{!!failure\} \/>/);
   // #4629: the open waits for a microtask — a flushSync inside the effect
   // body is dropped, and mountThread then wired nothing to the composer.
   assert.match(PANEL, /let live = true;\s*queueMicrotask\(\(\) => \{ if \(live\) void callAppView\('openTopicInPanel', item\.kind, item\.id, project \|\| null\); \}\);\s*return \(\) => \{ live = false; callAppView\('closeTopicPanel', item\.kind, item\.id\); \};/);
