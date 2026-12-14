@@ -127,10 +127,11 @@ export async function readFacts(tx: Tx, p: { runId?: number | null; trialId?: nu
       waiting.set(Number(q.run_id), list);
     }
   }
-  // The last trial the bench finished (any run: they share the key).
+  // The last trial the bench finished (any run: they share the key); one
+  // that could not start never reached the provider.
   const { rows: [last] } = await tx.query(
     `SELECT error, finished_at FROM bench_trials
-      WHERE finished_at IS NOT NULL AND status NOT IN ('not_applicable', 'skipped_cap', 'cancelled')
+      WHERE finished_at IS NOT NULL AND status NOT IN ('not_applicable', 'skipped_cap', 'cancelled', 'base_missing')
       ORDER BY finished_at DESC LIMIT 1`);
   let providerPauseUntil: string | null = null;
   if (last && PROVIDER_LIMIT_RE.test(String(last.error || ''))) {

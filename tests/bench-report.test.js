@@ -2,10 +2,12 @@
 
 // #3654: the benchmark's statistics and its chart. pass^k counts a task only
 // when every attempt is graded; the paired interval is reproducible from its
-// seed and resamples apps, not tasks; the Pareto frontier keeps what nothing
-// beats on both cost and accuracy; a run's row keeps platform faults out of
-// accuracy and counts every attempt's cost; and the chart marks the frontier
-// and names each model in words beside its point.
+// seed and resamples apps, not tasks, with five apps or more (else tasks,
+// with five tasks or more, else none, and it says which); the Pareto
+// frontier keeps what nothing beats on both cost and accuracy; a run's row
+// keeps platform faults out of accuracy and counts every attempt's cost; and
+// the chart marks the frontier and names each model in words beside its
+// point.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -37,11 +39,58 @@ test('the paired difference: its mean, and an interval that is the same for the 
   assert.equal(one.n, 30);
   assert.equal(one.apps, 5);
   assert.ok(one.low <= one.diff && one.diff <= one.high, `${one.low} <= ${one.diff} <= ${one.high}`);
-  // One app holding every difference: resampling apps can only draw that app,
-  // so the interval collapses to its mean; resampling tasks would not.
+  assert.equal(one.method, 'apps', 'five apps: resampled by app, as always');
+  assert.equal(one.methodWhy, 'Resamples the 5 apps, so tasks of one app move together.');
+  // Two tasks on one app: an app-resampled interval would be that app's mean
+  // and nothing else, and two tasks are too few to resample: none.
   const lone = stats.pairedDiff([{ task: 1, app: 'a', a: 1, b: 0 }, { task: 2, app: 'a', a: 0, b: 0 }], { seed: 1 });
-  assert.deepEqual([lone.low, lone.high], [0.5, 0.5]);
-  assert.deepEqual(stats.pairedDiff([]), { n: 0, apps: 0, diff: null, low: null, high: null });
+  assert.deepEqual([lone.diff, lone.low, lone.high, lone.method], [0.5, null, null, 'none']);
+  assert.equal(lone.methodWhy, 'No interval: 2 tasks on 1 app, under the 5 needed to resample either.');
+  assert.deepEqual(stats.pairedDiff([]), {
+    n: 0, apps: 0, diff: null, low: null, high: null, method: 'none', methodWhy: 'No task is graded on both models yet.',
+  });
+});
+
+test('the interval\'s threshold: five clusters, the first count at which a lone one cannot set an end of a 95% interval', () => {
+  // A resample of G clusters is one cluster drawn G times with chance G^(1-G);
+  // each tail of a 95% interval holds 2.5% of the resamples.
+  const tail = 0.025;
+  assert.equal(stats.MIN_CLUSTERS, 5);
+  assert.equal(stats.loneClusterChance(1), 1);
+  assert.equal(stats.loneClusterChance(2), 0.5);
+  assert.ok(stats.loneClusterChance(3) > tail, 'three: 11%, more than a tail');
+  assert.ok(stats.loneClusterChance(4) > tail / 2, 'four: 1.6%, most of a tail');
+  assert.ok(stats.loneClusterChance(5) < tail / 10, 'five: 0.16%, under a tenth of one');
+  // Run 346's builds, in shape: ten tasks on one app. By app, every resample
+  // is that app (an interval of no width); by task, a real interval.
+  const runBuild = Array.from({ length: 10 }, (_, i) => ({ task: i, app: 'homeroom', a: i < 4 ? 1 : 0, b: i < 2 ? 1 : 0 }));
+  const one = stats.pairedDiff(runBuild, { seed: 3654 + 346 });
+  assert.equal(one.method, 'tasks');
+  assert.ok(Math.abs(one.diff - 0.2) < 1e-12);
+  assert.ok(one.low < 0.2 && one.high > 0.2, `${one.low} to ${one.high} has a width`);
+  assert.equal(one.methodWhy, 'Resamples the 10 tasks, not apps: every task is on one app, under the 5 an interval by app needs. '
+    + 'Tasks of one app are taken as independent, so it may look surer than it is.');
+  // Four apps is still too few; five is enough, and from there it is by app with the interval it always had.
+  const spread = (apps) => Array.from({ length: 20 }, (_, i) => ({ task: i, app: `app${i % apps}`, a: i % 3 ? 1 : 0, b: i % 4 ? 1 : 0 }));
+  assert.equal(stats.pairedDiff(spread(4)).method, 'tasks');
+  assert.match(stats.pairedDiff(spread(4)).methodWhy, /the tasks are on 4 apps, under the 5/);
+  const five = stats.pairedDiff(spread(5), { seed: 9 });
+  assert.equal(five.method, 'apps');
+  // The same arithmetic as the interval before the threshold (a cluster
+  // bootstrap by app, 2000 resamples, this seed): unchanged with enough apps.
+  const byApp = new Map();
+  for (const p of spread(5)) { if (!byApp.has(p.app)) byApp.set(p.app, []); byApp.get(p.app).push(p.a - p.b); }
+  const names = [...byApp.keys()].sort();
+  const rand = stats.mulberry32(9);
+  const samples = [];
+  for (let i = 0; i < 2000; i += 1) {
+    let sum = 0; let count = 0;
+    for (let j = 0; j < names.length; j += 1) { for (const x of byApp.get(names[Math.floor(rand() * names.length)])) { sum += x; count += 1; } }
+    samples.push(sum / count);
+  }
+  assert.deepEqual([five.low, five.high], [stats.percentile(samples, 2.5), stats.percentile(samples, 97.5)]);
+  // Fewer than five tasks on fewer than five apps: none.
+  assert.equal(stats.pairedDiff(spread(4).slice(0, 4)).method, 'none');
 });
 
 test('the Pareto frontier keeps what nothing beats on both cost and accuracy', () => {

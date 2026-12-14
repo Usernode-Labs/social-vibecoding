@@ -46,7 +46,8 @@ const METRIC_KEYS = Object.freeze([
 ]);
 
 // The numbers an arm takes the median of, and the trials it leaves out: one
-// that never ran, or that an admin stopped.
+// that never ran (or could not start: bench/runner.js baseMissingOf), or
+// that an admin stopped.
 const BUILD_FIELDS = Object.freeze([
   'wallMs', 'modelCalls', 'inputTokens', 'outputTokens', 'inputTokensPerCall', 'firstFileChangeMs', 'firstAppBootMs',
   'browserShare', 'modelRequestMs', 'browserToolMs', 'shellToolMs', 'editToolMs', 'readToolMs', 'otherToolMs',
@@ -59,7 +60,7 @@ const PLAN_FIELDS = Object.freeze([
   'wallMs', 'modelCalls', 'inputTokens', 'outputTokens', 'inputTokensPerCall', 'modelRequestMs',
   'shellToolMs', 'editToolMs', 'readToolMs', 'otherToolMs', 'fileChanges', 'compactions', 'shortlistFallbacks',
 ]);
-const NOT_RUN = new Set(['pending', 'running', 'awaiting', 'not_applicable', 'skipped_cap', 'cancelled']);
+const NOT_RUN = new Set(['pending', 'running', 'awaiting', 'not_applicable', 'skipped_cap', 'cancelled', 'base_missing']);
 
 const TURNS_SQL = `SELECT logical_turn_id::text AS turn_id, attempt_number, started_at, completed_at,
             input_tokens, cached_input_tokens, output_tokens, requested_model, routed_model, routed_provider,

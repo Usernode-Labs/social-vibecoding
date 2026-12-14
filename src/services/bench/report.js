@@ -8,18 +8,31 @@
 // What is kept apart, because folding it in would mislead:
 //   * platform faults (infra_fail) are not the model's: excluded from
 //     accuracy, reported as their own rate;
+//   * a task that could not start (base_missing: the commit it is pinned to
+//     is not in its app's repository, runner.baseMissingOf) is no attempt
+//     at all: kept out of accuracy, pass^k, the paired differences, cost per
+//     attempt and the fault rate, and counted apart (couldNotStart), so the
+//     results say how many tasks the comparison does not rest on;
 //   * a timeout IS the model's (it ran out the clock the bot gives it):
 //     counted as a fail, and reported as its own rate too;
 //   * not applicable (the model cannot take the task) and skipped at the cap
 //     are counted, never graded;
 //   * cost includes every attempt, failed ones too, so "$ per successful
-//     build" is what a passing build really cost.
+//     build" is what a passing build really cost, as estimated: every
+//     dollar is the agent turns' tokens at the requested model's catalog
+//     price (COST_BASIS), not what the host that served them billed, which
+//     is kept beside it where OpenRouter's replies said (serving.billed).
 //   * a DM task's answer is the requester's real one or one written for them
 //     (services/bench/core.js resolveDm): the `answer_source` slice keeps
 //     the two apart as "real" and "scripted".
+//   * who served each cell (servingOf): the hosts and the model ids
+//     OpenRouter's replies named for the coding agent's turns, from the turn
+//     ledger, so a comparison says what it measured, and a flag when a turn
+//     was answered by a model other than the one it asked for.
 
 const graders = require('./graders');
 const stats = require('./stats');
+const log = require('../logger');
 
 // `template`: the starter a first-version task's first commit came from
 // (services/bench/taste.js tagsFor), so with and without a game starter
@@ -208,6 +221,10 @@ function tasteTrials(trials) {
   });
 }
 
+// The statuses of a trial that started: its task's commit was there and a
+// stage ran on it. A trial that could not start (base_missing) is none.
+const STARTED_STATUSES = Object.freeze(['ok', 'model_fail', 'timeout', 'infra_fail']);
+
 /** One cell of the results table: a stage on a model. */
 function summarize(trials, { stage, k }) {
   const by = (s) => trials.filter((t) => t.status === s).length;
@@ -232,6 +249,9 @@ function summarize(trials, { stage, k }) {
     unlabelled: trials.filter((t) => t.final === 'unlabelled').length,
     notApplicable: by('not_applicable'),
     skippedCap: by('skipped_cap'),
+    // Trials, and their tasks, that could not start: never attempts.
+    baseMissing: by('base_missing'),
+    baseMissingTasks: new Set(trials.filter((t) => t.status === 'base_missing').map((t) => t.task_id)).size,
     accuracy: pass + fail ? pass / (pass + fail) : null,
     passK: stats.passHatK(attempts, k),
     costUsd: cost,
@@ -265,6 +285,172 @@ function taskScores(trials) {
 }
 
 /**
+ * The tasks of a run that could not start (base_missing), and the apps they
+ * are on, beside the tasks that did: the comparison rests on those. A task
+ * is counted once however many of its trials could not start. Pure over
+ * runTrials' rows.
+ */
+function couldNotStart(trials) {
+  const missing = trials.filter((t) => t.status === 'base_missing');
+  return {
+    trials: missing.length,
+    tasks: new Set(missing.map((t) => t.task_id)).size,
+    apps: [...new Set(missing.map((t) => t.appSlug))].sort(),
+    startedTasks: new Set(trials.filter((t) => STARTED_STATUSES.includes(t.status)).map((t) => t.task_id)).size,
+  };
+}
+
+// ── Who served a run (Dec 2026) ─────────────────────────────────────────
+//
+// Each agent turn of a run's trials, from the turn ledger (agent_turns, by
+// the trials' sessions): the model it asked for, the model OpenRouter's
+// replies named (routed_model, and every one in metadata.routed_models;
+// worker.js noteRoutedModel), and its hosts (routed_provider, and every one
+// in metadata.routed_providers). Only the coding agent's turns are in the
+// ledger: a reviewer's or a plan's helper calls are not. Quantization is not
+// recorded: OpenRouter's replies do not name it, and a host's name does not
+// say which of its endpoints served (agent-turn.js routedProvidersOf).
+// And what OpenRouter's replies said they billed for a turn
+// (metadata.billed_cost_usd, agent-turn.js billedCostOf), beside the ledger's
+// estimate for the same turn (estimated_cost_usd, at the requested model's
+// catalog price), which stays the figure every cost and the cap are read from.
+const SERVING_SQL = `SELECT tr.id AS trial_id, t.requested_model, t.routed_model, t.routed_provider,
+            CASE WHEN jsonb_typeof(t.metadata->'routed_providers') = 'array' THEN t.metadata->'routed_providers' END AS routed_providers,
+            CASE WHEN jsonb_typeof(t.metadata->'routed_models') = 'array' THEN t.metadata->'routed_models' END AS routed_models,
+            CASE WHEN jsonb_typeof(t.metadata->'billed_cost_usd') = 'number' THEN (t.metadata->>'billed_cost_usd')::float8 END AS billed_cost_usd,
+            t.estimated_cost_usd::float8 AS estimated_cost_usd
+       FROM bench_trials tr
+       JOIN agent_turns t ON t.session_id = ANY(array_append(tr.session_ids, tr.session_id))
+      WHERE tr.run_id = $1`;
+const SERVING_PROVIDER_RE = /^[a-zA-Z0-9 ._:/()-]{1,80}$/;
+const SERVING_MODEL_RE = /^[\w./:@+-]{1,160}$/;
+const SERVING_HOSTS_MAX = 12;
+const SERVING_MODELS_MAX = 8;
+const SERVING_NOTE = 'Hosts and routed models are what OpenRouter\'s replies named for the coding agent\'s turns, '
+  + 'counted per turn (a turn can use several); a reviewer\'s or a plan\'s helper calls are not counted. '
+  + 'Quantization is not recorded: the replies do not name it. '
+  + 'billed is what OpenRouter\'s replies said they billed for the turns that said, beside the estimate for those same turns.';
+// What every dollar figure of a run is (lane.recordTrial): the agent turns'
+// tokens at the requested model's catalog price, from the turn's pricing
+// snapshot (agent-turn.js estimateRequestedModelCost), and a reviewer's or a
+// plan's helper calls at OpenRouter's own figure where it gave one
+// (openrouter-mayor.js estimateCostCents). Not what the serving host billed.
+const COST_BASIS = 'Dollars are estimates: an agent turn\'s tokens at the requested model\'s catalog price, '
+  + 'not what the host that served it billed; a reviewer\'s or a plan\'s helper calls count OpenRouter\'s own figure where it gave one. '
+  + 'The spend and the cap are read from these estimates.';
+
+/** Every turn of a run's trials, grouped by trial id; null when the ledger could not be read. Never throws. */
+async function servingTurns(pool, runId) {
+  try {
+    const res = await pool.query(SERVING_SQL, [Number(runId)]);
+    const byTrial = new Map();
+    for (const row of (Array.isArray(res?.rows) ? res.rows : [])) {
+      if (!byTrial.has(row.trial_id)) byTrial.set(row.trial_id, []);
+      byTrial.get(row.trial_id).push(row);
+    }
+    return byTrial;
+  } catch (err) {
+    log.warn('bench', 'Could not read who served a run\'s turns', { runId, err: err.message });
+    return null;
+  }
+}
+
+/**
+ * The model a turn asked for and one a reply named, compared without a
+ * `:variant` (`:nitro`, `:free`) and without the date OpenRouter's canonical
+ * id ends in: a reply to `vendor/model` may name `vendor/model-20261001`,
+ * and a reply to a dated snapshot asked for by month and day
+ * (`vendor/model-1017`) may name it with the year (`vendor/model-20261017`).
+ * Both are the model that was asked for. Any other difference, a renamed id
+ * of the same weights included, counts as a different model: the ids are
+ * shown beside the flag for that reason. Pure.
+ */
+function modelStem(id) {
+  return String(id).toLowerCase().replace(/:[\w.-]+$/, '').replace(/-(?:\d{8}|\d{4}-\d{2}-\d{2})$/, '');
+}
+// A model id without its variant, and with a trailing full date
+// (`-20261017`, `-2026-10-17`) cut down to its month and day (`-1017`).
+function modelSnapshot(id) {
+  return String(id).toLowerCase().replace(/:[\w.-]+$/, '')
+    .replace(/-\d{4}-?(\d{2})-?(\d{2})$/, '-$1$2');
+}
+function sameModel(requested, routed) {
+  return modelStem(requested) === modelStem(routed) || modelSnapshot(requested) === modelSnapshot(routed);
+}
+
+function namesOf(list, one, re) {
+  const out = [];
+  for (const v of (Array.isArray(list) && list.length ? list : [one])) {
+    if (typeof v === 'string' && re.test(v) && !out.includes(v)) out.push(v);
+  }
+  return out;
+}
+
+function countedList(counts, max, key) {
+  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, max)
+    .map(([name, turns]) => ({ [key]: name, turns }));
+}
+
+/**
+ * Who served one cell's turns (servingTurns' rows for its trials): the
+ * hosts and the routed model ids, each with how many turns named it, the
+ * turns that named none, and `routedDiffers`: true when a turn's reply named
+ * a model other than the one it asked for (sameModel), false when every turn
+ * that named one named its own, null when none named one. Null when the
+ * ledger could not be read. Pure.
+ */
+function servingOf(turns) {
+  if (!Array.isArray(turns)) return null;
+  const hosts = new Map();
+  const models = new Map();
+  let hostUnknown = 0;
+  let modelUnknown = 0;
+  let compared = 0;
+  let differing = 0;
+  const billed = { usd: 0, turns: 0, estimateUsd: 0, estimatedTurns: 0 };
+  for (const t of turns) {
+    const paid = Number(t.billed_cost_usd);
+    if (t.billed_cost_usd != null && Number.isFinite(paid) && paid >= 0) {
+      billed.usd += paid;
+      billed.turns += 1;
+      const est = Number(t.estimated_cost_usd);
+      if (t.estimated_cost_usd != null && Number.isFinite(est)) {
+        billed.estimateUsd += est;
+        billed.estimatedTurns += 1;
+      }
+    }
+    const hs = namesOf(t.routed_providers, t.routed_provider, SERVING_PROVIDER_RE);
+    if (!hs.length) hostUnknown += 1;
+    for (const h of hs) hosts.set(h, (hosts.get(h) || 0) + 1);
+    const ms = namesOf(t.routed_models, t.routed_model, SERVING_MODEL_RE);
+    if (!ms.length) modelUnknown += 1;
+    for (const m of ms) models.set(m, (models.get(m) || 0) + 1);
+    const asked = typeof t.requested_model === 'string' && SERVING_MODEL_RE.test(t.requested_model) ? t.requested_model : null;
+    if (asked && ms.length) {
+      compared += 1;
+      if (ms.some((m) => !sameModel(asked, m))) differing += 1;
+    }
+  }
+  return {
+    turns: turns.length,
+    hosts: countedList(hosts, SERVING_HOSTS_MAX, 'name'),
+    hostUnknownTurns: hostUnknown,
+    routedModels: countedList(models, SERVING_MODELS_MAX, 'id'),
+    routedModelUnknownTurns: modelUnknown,
+    routedDiffers: compared ? differing > 0 : null,
+    routedDiffersTurns: differing,
+    // What OpenRouter's replies said they billed, on the turns that said,
+    // and the ledger's estimate for those same turns (null when one had
+    // none); null when no turn said.
+    billed: billed.turns ? {
+      usd: Math.round(billed.usd * 1e6) / 1e6,
+      turns: billed.turns,
+      estimateUsd: billed.estimatedTurns === billed.turns ? Math.round(billed.estimateUsd * 1e6) / 1e6 : null,
+    } : null,
+  };
+}
+
+/**
  * The whole report for a run: rows per stage and model, each model's
  * paired difference against the baseline per stage, slices by a tag, and
  * the cost-vs-quality points with their Pareto frontier.
@@ -279,6 +465,7 @@ async function runReport(pool, runId, { slice = 'verdict', trials: loaded = null
   );
   if (!run) return null;
   const trials = loaded || await runTrials(pool, runId);
+  const served = await servingTurns(pool, runId);
   const rows = [];
   const paired = [];
   const points = [];
@@ -298,6 +485,7 @@ async function runReport(pool, runId, { slice = 'verdict', trials: loaded = null
       const row = {
         stage, model: arm, baseline: arm === run.baseline_model, ...summarize(mine, { stage, k }),
         ...(stage === 'first_version' || stage === 'capture' ? { taste: tasteAggregates(mine) } : {}),
+        serving: served ? servingOf(mine.flatMap((t) => served.get(t.id) || [])) : null,
         ...(reference ? { reference: true } : {}),
         ...(mine[0].context_pack_id ? { packId: Number(mine[0].context_pack_id) } : {}),
       };
@@ -331,6 +519,9 @@ async function runReport(pool, runId, { slice = 'verdict', trials: loaded = null
       repeats: run.repeats, capUsd: run.cap_usd, spentUsd: run.spent_usd, status: run.status,
       createdAt: run.created_at, startedAt: run.started_at, finishedAt: run.finished_at,
     },
+    couldNotStart: couldNotStart(trials),
+    costBasis: COST_BASIS,
+    servingNote: SERVING_NOTE,
     rows,
     paired,
     slice: { key, keys: SLICE_KEYS, groups: slices },
@@ -350,7 +541,10 @@ async function runReport(pool, runId, { slice = 'verdict', trials: loaded = null
 // reasons group and none of them points back at one trial.
 
 const CONNECTOR_SLICE_KEYS = Object.freeze(SLICE_KEYS.filter((k) => k !== 'app_slug'));
-const FAILURE_STATUSES = Object.freeze(['model_fail', 'infra_fail', 'timeout', 'not_applicable', 'skipped_cap', 'cancelled']);
+const FAILURE_STATUSES = Object.freeze(['model_fail', 'infra_fail', 'base_missing', 'timeout', 'not_applicable', 'skipped_cap', 'cancelled']);
+// A trial that could not start says which app in its error (runner.js
+// baseMissingReason): the connector is told this instead, the same for each.
+const BASE_MISSING_REASON = "Could not start: the commit the task is pinned to is not in its app's repository on Homeroom's git host";
 const MAX_REASON_CHARS = 200;
 const MAX_REASONS_PER_CELL = 10;
 const SAFE_TAG_RE = /^[A-Za-z0-9_.-]{1,40}$/;
@@ -378,7 +572,7 @@ function statusAndReasons(trials) {
   for (const t of trials) {
     statuses[t.status] = (statuses[t.status] || 0) + 1;
     if (!FAILURE_STATUSES.includes(t.status)) continue;
-    const reason = reasonText(t.error);
+    const reason = t.status === 'base_missing' ? BASE_MISSING_REASON : reasonText(t.error);
     const key = `${t.status}\u0000${reason}`;
     if (!reasons.has(key)) reasons.set(key, { status: t.status, reason, count: 0 });
     reasons.get(key).count += 1;
@@ -401,6 +595,20 @@ function safeGroups(groups) {
     out.get(id).fail += g.fail;
   }
   return [...out.values()].map((g) => ({ ...g, n: g.pass + g.fail, accuracy: g.pass + g.fail ? g.pass / (g.pass + g.fail) : null }));
+}
+
+/**
+ * What the connector says of a run's tasks that could not start: counts
+ * only (no app is named), and the sentence that says what the comparison
+ * rests on; a null note when every task started. Pure over couldNotStart's.
+ */
+function couldNotStartNote(c) {
+  if (!c || !c.tasks) return null;
+  const tasks = c.tasks === 1 ? '1 task' : `${c.tasks} tasks`;
+  const apps = c.apps === 1 ? '1 app' : `${c.apps} apps`;
+  return `${tasks} on ${apps} could not start (${c.trials === 1 ? '1 trial' : `${c.trials} trials`}): `
+    + "the commit each is pinned to is not in its app's repository on Homeroom's git host. "
+    + `They are no attempts: accuracy, pass^k, the paired differences and cost per attempt rest on the ${c.startedTasks} tasks that started.`;
 }
 
 /**
@@ -437,6 +645,20 @@ async function runAggregates(pool, runId, { slice = 'verdict', agreement = null 
       costPerSuccess: r.costPerSuccess,
       timeoutRate: r.timeoutRate,
       infraRate: r.infraRate,
+      couldNotStart: { trials: r.baseMissing, tasks: r.baseMissingTasks },
+      // Who served the cell's turns (servingOf): hosts and model ids are
+      // OpenRouter's names, never a trial's.
+      serving: r.serving ? {
+        turns: r.serving.turns,
+        hosts: r.serving.hosts.map((h) => ({ name: h.name, turns: h.turns })),
+        hostUnknownTurns: r.serving.hostUnknownTurns,
+        routedModels: r.serving.routedModels.map((m) => ({ id: m.id, turns: m.turns })),
+        routedModelUnknownTurns: r.serving.routedModelUnknownTurns,
+        routedDiffers: r.serving.routedDiffers,
+        routedDiffersTurns: r.serving.routedDiffersTurns,
+        billed: r.serving.billed
+          ? { usd: r.serving.billed.usd, turns: r.serving.billed.turns, estimateUsd: r.serving.billed.estimateUsd } : null,
+      } : null,
       p50Ms: r.p50Ms,
       p95Ms: r.p95Ms,
       paretoFrontier: frontier.has(`${r.stage}|${r.model}`),
@@ -445,6 +667,10 @@ async function runAggregates(pool, runId, { slice = 'verdict', agreement = null 
   });
   const run = report.run;
   const overall = statusAndReasons(trials);
+  const notStarted = {
+    trials: report.couldNotStart.trials, tasks: report.couldNotStart.tasks,
+    apps: report.couldNotStart.apps.length, startedTasks: report.couldNotStart.startedTasks,
+  };
   return {
     run: {
       id: run.id, suiteId: run.suiteId, suiteName: run.suiteName, suiteVersion: run.suiteVersion, suiteFrozen: run.suiteFrozen,
@@ -453,10 +679,15 @@ async function runAggregates(pool, runId, { slice = 'verdict', agreement = null 
     },
     trials: trials.length,
     statuses: overall.statuses,
+    couldNotStart: { ...notStarted, note: couldNotStartNote(notStarted) },
+    costBasis: report.costBasis,
+    servingNote: report.servingNote,
     pendingJudge: cells.reduce((s, c) => s + c.pendingJudge, 0),
     cells,
     paired: report.paired.map((p) => ({
       stage: p.stage, model: p.model, baselineModel: p.baselineModel, n: p.n, apps: p.apps, diff: p.diff, low: p.low, high: p.high,
+      // What the interval resampled, and why (stats.pairedDiff).
+      method: p.method, methodWhy: p.methodWhy,
     })),
     slice: {
       key: report.slice.key,
@@ -503,11 +734,19 @@ module.exports = {
   SLICE_KEYS,
   CONNECTOR_SLICE_KEYS,
   FAILURE_STATUSES,
+  STARTED_STATUSES,
+  BASE_MISSING_REASON,
   CSV_COLUMNS,
   runTrials,
   armKey,
   armsOf,
   summarize,
+  couldNotStart,
+  couldNotStartNote,
+  SERVING_NOTE,
+  COST_BASIS,
+  servingOf,
+  sameModel,
   answerSource,
   sliceGroups,
   tasteAggregates,

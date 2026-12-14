@@ -540,6 +540,75 @@ test('relay usage lines sum per turn through the real worker parser, apart from 
   assert.equal(codex.newCodexState().relayUsage, null);
 });
 
+// Dec 2026: no listener read which model answered, so every turn's
+// routed_model was null and a benchmark could not tell what it measured.
+test('each finished request names the model that answered, and its host when the response says, names only', async t => {
+  let reply = { model: 'z-ai/glm-5.3-flash-20261001', provider: 'Fireworks' };
+  const base = await upstream(t, (req, res) => {
+    req.resume();
+    res.setHeader('content-type', 'text/event-stream');
+    res.end(sse({ type: 'response.created', response: { model: 'ignored/until-the-end' } })
+      + sse({ type: 'response.output_text.delta', delta: 'secret answer' })
+      + sse({ type: 'response.completed', response: { status: 'completed', ...reply, usage: COMPLETED_USAGE } }));
+  });
+  const routes = [];
+  const usages = [];
+  const instance = await adapter(t, base, { onUsage: u => usages.push(u), onRoute: r => routes.push(r) });
+  await (await request(instance, { model: MODEL, stream: true, input: [] })).text();
+  reply = { model: 'z-ai/glm-5.3-flash' };
+  await (await request(instance, { model: MODEL, stream: true, input: [] })).text();
+  reply = { model: '<script>', provider: 42 };
+  await (await request(instance, { model: MODEL, stream: true, input: [] })).text();
+  assert.deepEqual(routes, [
+    { routedModel: 'z-ai/glm-5.3-flash-20261001', providerName: 'Fireworks' },
+    { routedModel: 'z-ai/glm-5.3-flash' },
+  ], 'a name in no safe shape is dropped, and a response naming nothing reports nothing');
+  assert.equal(usages.length, 3, 'usage is reported as before');
+  assert.doesNotMatch(JSON.stringify(routes), /secret/);
+
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'worker', 'codex-openrouter-request.js'), 'utf8');
+  assert.match(src, /onRoute: route => process\.stdout\.write\(`\$\{JSON\.stringify\(\{ type: 'usernode\.openrouter\.route', route \}\)\}\\n`\)/);
+
+  // The line reaches the turn's state through the real worker parser, beside
+  // a refusal's host, as the Claude Code listener's do (worker.js).
+  const worker = require('../src/services/worker');
+  const state = worker.newWatchState();
+  state.agentBackend = 'codex_openrouter';
+  const feed = line => worker.parseLine(JSON.stringify(line), () => {}, state);
+  feed({ type: 'usernode.openrouter.request', diagnostic: { httpStatus: 503, providerName: 'Sail Research' } });
+  for (const route of [...routes, { routedModel: 'a b' }, 'x']) feed({ type: 'usernode.openrouter.route', route });
+  assert.equal(state.routedModel, 'z-ai/glm-5.3-flash', 'the last one named');
+  assert.deepEqual(state.routedModels, ['z-ai/glm-5.3-flash-20261001', 'z-ai/glm-5.3-flash']);
+  assert.deepEqual(state.routedProviders, ['Sail Research', 'Fireworks']);
+  assert.equal(state.routedProvider, 'Fireworks');
+});
+
+test('what OpenRouter says it billed for a request rides on its usage line and sums per turn, beside the tokens', async t => {
+  let usage = { ...COMPLETED_USAGE, cost: 0.0031 };
+  const base = await upstream(t, (req, res) => {
+    req.resume();
+    res.setHeader('content-type', 'text/event-stream');
+    res.end(sse({ type: 'response.completed', response: { status: 'completed', usage } }));
+  });
+  const usages = [];
+  const instance = await adapter(t, base, { onUsage: u => usages.push(u) });
+  await (await request(instance, { model: MODEL, stream: true, input: [] })).text();
+  usage = { ...COMPLETED_USAGE, cost: 'free' };
+  await (await request(instance, { model: MODEL, stream: true, input: [] })).text();
+  assert.equal(usages[0].billedCostUsd, 0.0031);
+  assert.equal('billedCostUsd' in usages[1], false, 'a figure in no sane range is dropped');
+
+  const worker = require('../src/services/worker');
+  const state = worker.newWatchState();
+  state.agentBackend = 'codex_openrouter';
+  for (const u of [...usages, { inputTokens: 10, outputTokens: 1, billedCostUsd: 0.0009 }]) {
+    worker.parseLine(JSON.stringify({ type: 'usernode.openrouter.usage', usage: u }), () => {}, state);
+  }
+  assert.equal(state.billedCost.requests, 2);
+  assert.ok(Math.abs(state.billedCost.usd - 0.004) < 1e-12);
+  assert.equal(state.relayUsage.requests, 3, 'the token sums are as before');
+});
+
 // Run four (13 Oct 2026): GLM builds landed on the cheapest host, at 12 s a
 // call. The shortlist names the fast hosts; it must never leave a request
 // with none (tests/openrouter-parallel-tool-calls.test.js).

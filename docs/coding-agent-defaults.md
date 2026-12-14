@@ -30,8 +30,9 @@ Claude Code):
 | First versions passing the taste judge, App bench run 216 (of 10) | 9 | 6 |
 
 The triage difference, paired, is +2.3 points with a 95% interval of -12.7 to
-+10.3: no worse, not shown to be better. What it costs: about 3.4 times GLM
-per triage call ($0.011 against $0.0034), and a first version's build and
++10.3: no worse, not shown to be better. What it costs (the bench's dollars
+are estimates at the requested model's catalog price, not what the hosts
+billed): about 3.4 times GLM per triage call ($0.011 against $0.0034), and a first version's build and
 review fixes about $0.17 more ($0.41 against $0.24, the Opus plan aside).
 Where it is weaker: it asks a clarifying question less often (29% against 42%
 on the triage tasks whose right answer is a question), and its first
@@ -164,8 +165,14 @@ defaults. Its other settings follow DeepSeek's own documentation:
   Parasail costs $0.30/$1.20 per million tokens in and out, InferenceNet
   $0.08/$0.50, against GLM's usual hosts at $0.15/$0.50. A turn's ledger row
   keeps every host its requests used and how many left the shortlist
-  (`routed_providers`, `shortlist_fallbacks`), and the bench's build and
-  plan speed show both, so a shortlist that never holds is visible at once.
+  (`routed_providers`, `shortlist_fallbacks`), and since Dec 2026 the model
+  OpenRouter's replies named (`routed_model`, every one in
+  `metadata.routed_models`; both listeners read it, and before then nothing
+  did, so older rows have none). The bench's build and plan speed show the
+  hosts, and a run's results show, per stage and model, the hosts and the
+  model ids that served its turns with a flag when a reply named another
+  model (`serving`), so a shortlist that never holds is visible at once.
+  Which quantization a host served is not recorded: the replies do not say.
 - **Compaction in Claude Code:** at 786,432 tokens, DeepSeek's own
   `CLAUDE_CODE_AUTO_COMPACT_WINDOW` (`worker/claude-openrouter-request.js`
   `autoCompactLimit`), for every `deepseek/` model. A first version's

@@ -203,6 +203,8 @@ test('running the benchmark through the connector routes, against the full Postg
 
     const paired = b.paired.find((p) => p.stage === 'triage' && p.model === B);
     assert.deepEqual([paired.n, paired.apps, paired.diff, paired.baselineModel], [1, 1, -1, A]);
+    assert.deepEqual([paired.method, paired.low, paired.high], ['none', null, null], 'one task on one app: too few for an interval');
+    assert.match(paired.methodWhy, /^No interval: 1 task on 1 app, under the 5/);
     assert.deepEqual(b.agreement, { n: 1, agreement: 1, tpr: 1, tnr: null, positives: 1, negatives: 0 });
     assert.equal(b.slice.key, 'verdict');
     assert.ok(!b.slice.keys.includes('app_slug'));
@@ -220,12 +222,16 @@ test('running the benchmark through the connector routes, against the full Postg
     for (const needle of [...tokens, '7771', '7772', '7773', 'todo-blind', 'bench/r1-t3', '4f2c9e1d', 'Right.']) {
       assert.ok(!text.includes(needle), `${needle} is not in the results`);
     }
-    assert.deepEqual(Object.keys(r.body).sort(), ['agreement', 'cells', 'paired', 'pendingJudge', 'run', 'slice', 'statuses', 'trials']);
+    assert.deepEqual(Object.keys(r.body).sort(), ['agreement', 'cells', 'costBasis', 'couldNotStart', 'paired', 'pendingJudge', 'run', 'servingNote', 'slice', 'statuses', 'trials']);
     for (const c of r.body.cells) {
       assert.deepEqual(Object.keys(c).sort(), [
-        'accuracy', 'baseline', 'costPerAttempt', 'costPerSuccess', 'costUsd', 'fail', 'failureReasons', 'graded', 'infraRate',
-        'model', 'moreReasons', 'p50Ms', 'p95Ms', 'paretoFrontier', 'pass', 'passK', 'pendingJudge', 'stage', 'statuses',
+        'accuracy', 'baseline', 'costPerAttempt', 'costPerSuccess', 'costUsd', 'couldNotStart', 'fail', 'failureReasons', 'graded', 'infraRate',
+        'model', 'moreReasons', 'p50Ms', 'p95Ms', 'paretoFrontier', 'pass', 'passK', 'pendingJudge', 'serving', 'stage', 'statuses',
         'timeoutRate', 'trials', 'unlabelled',
+      ]);
+      // Who served it: hosts and model ids, never a trial (none ran a turn here).
+      assert.deepEqual(Object.keys(c.serving).sort(), [
+        'billed', 'hostUnknownTurns', 'hosts', 'routedDiffers', 'routedDiffersTurns', 'routedModelUnknownTurns', 'routedModels', 'turns',
       ]);
     }
     // The control: the admin's own CSV of the same run carries every one of

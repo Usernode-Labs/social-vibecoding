@@ -252,6 +252,74 @@ async function planRun(pool, body = {}) {
   return { ok: true, v, suite, plan, estimate, likely, calibration };
 }
 
+// ── Tasks that will not start ───────────────────────────────────────────
+//
+// A task whose commit is not in its app's repository cannot start
+// (runner.baseMissingOf: half of Core after the move off GitHub). A launch
+// says so before anything is spent, from the trials already recorded, with
+// no call to the git host: one read over the tasks it selects, on
+// idx_bench_trials_task_finished. A task is reported when the last trial of
+// it that either started or could not start could not. A later trial that
+// started (its commit came back) clears it; a platform fault says nothing
+// either way. The trials are still planned and queued as before: each stops
+// in seconds, before any model is called, so it costs nothing, and if its
+// commit has come back since, it simply runs. The estimate keeps counting
+// them for the same reason, and the report says how much of it is theirs.
+
+const CANNOT_START_SQL = `
+  SELECT last.task_id, a.slug AS app_slug
+    FROM (SELECT DISTINCT ON (task_id) task_id, status
+            FROM bench_trials
+           WHERE task_id = ANY($1::int[]) AND finished_at IS NOT NULL
+             AND status IN ('ok', 'model_fail', 'timeout', 'base_missing')
+           ORDER BY task_id, finished_at DESC, id DESC) last
+    JOIN bench_tasks tk ON tk.id = last.task_id
+    LEFT JOIN apps a ON a.id = tk.app_id
+   WHERE last.status = 'base_missing'`;
+
+const CANNOT_START_REASON = "the last time each was tried, the commit it is pinned to was not in its app's repository on Homeroom's git host";
+
+/**
+ * Of a plan's tasks (planRun), the ones that will not start: { tasks,
+ * trials, likelyUsd and estimateUsd (their part of the likely and of the
+ * pessimistic estimate), apps: [{ slug, tasks }], reason }, all zero when
+ * none. Null when it could not be read: a launch
+ * never fails or waits for it. One query.
+ */
+async function cannotStartOf(pool, plan) {
+  const queued = (i) => plan.status[i] !== 'not_applicable';
+  const ids = [...new Set(plan.task.filter((_, i) => queued(i)).map(Number))];
+  let rows = [];
+  if (ids.length) {
+    try {
+      ({ rows } = await pool.query(CANNOT_START_SQL, [ids]));
+    } catch (err) {
+      log.warn('bench', 'Could not read which tasks will not start', { err: err.message });
+      return null;
+    }
+  }
+  const slugOf = new Map(rows.map((r) => [Number(r.task_id), r.app_slug || 'an app that is gone']));
+  let trials = 0;
+  let likelyUsd = 0;
+  let estimateUsd = 0;
+  for (let i = 0; i < plan.task.length; i += 1) {
+    if (!queued(i) || !slugOf.has(Number(plan.task[i]))) continue;
+    trials += 1;
+    likelyUsd += Number(plan.likely[i]) || 0;
+    estimateUsd += Number(plan.est[i]) || 0;
+  }
+  const perApp = new Map();
+  for (const slug of slugOf.values()) perApp.set(slug, (perApp.get(slug) || 0) + 1);
+  return {
+    tasks: slugOf.size,
+    trials,
+    likelyUsd: Math.round(likelyUsd * 100) / 100,
+    estimateUsd: Math.round(estimateUsd * 100) / 100,
+    apps: [...perApp].map(([slug, tasks]) => ({ slug, tasks })).sort((a, b) => b.tasks - a.tasks || a.slug.localeCompare(b.slug)),
+    reason: slugOf.size ? CANNOT_START_REASON : null,
+  };
+}
+
 /**
  * Room above the likely cost for the trials the lane holds at once: while
  * they run, the cap check counts each at its pessimistic estimate, so a cap
@@ -371,10 +439,14 @@ async function estimateRun(pool, body = {}) {
     s.estimateUsd = cents(s.estimateUsd); s.likelyUsd = cents(s.likelyUsd); s.lowUsd = cents(s.lowUsd); s.highUsd = cents(s.highUsd);
   }
   const headroomUsd = capHeadroom(items, v.concurrency);
+  const cannotStart = await cannotStartOf(pool, plan);
   return {
     ok: true,
     trials: items.length,
     notApplicable: plan.task.length - items.length,
+    // The tasks that will not start, as far as their trials so far say
+    // (cannotStartOf); counted in the trials and the estimate above.
+    cannotStart,
     // What it will probably cost, and at most: the pessimistic figure the
     // cap is scheduled against, the one a launch records.
     likelyUsd: cents(likely),
@@ -405,6 +477,9 @@ async function launchRun(pool, body = {}, { actorId = null } = {}) {
   const planned = await planRun(pool, body);
   if (!planned.ok) return planned;
   const { v, suite, plan, estimate } = planned;
+  // Read before the run exists, so the launch reports it before any trial
+  // is claimed.
+  const cannotStart = await cannotStartOf(pool, plan);
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -430,6 +505,7 @@ async function launchRun(pool, body = {}, { actorId = null } = {}) {
       notApplicable: plan.status.filter((s) => s === 'not_applicable').length,
       estimateUsd: Math.round(estimate * 100) / 100,
       suiteFrozen: !!suite.frozen_at,
+      cannotStart,
     };
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
@@ -1105,13 +1181,14 @@ function asPlatformFault(patch) {
  * ago, else null. Read from the trials, so it holds in every process and
  * through a restart; once it is over, the next trial is the one that finds
  * out whether the key works again, and one that ends any other way lifts
- * it. Never throws.
+ * it. A trial that could not start (base_missing) never reached the
+ * provider, so it neither holds nor lifts it. Never throws.
  */
 async function providerLimitPause(pool, { now = Date.now() } = {}) {
   try {
     const { rows: [last] } = await pool.query(
       `SELECT error, finished_at FROM bench_trials
-        WHERE finished_at IS NOT NULL AND status NOT IN ('not_applicable', 'skipped_cap', 'cancelled')
+        WHERE finished_at IS NOT NULL AND status NOT IN ('not_applicable', 'skipped_cap', 'cancelled', 'base_missing')
         ORDER BY finished_at DESC LIMIT 1`,
     );
     if (!last || !providerLimitHit(last.error)) return null;
@@ -1188,6 +1265,8 @@ module.exports = {
   launcherDefaults,
   planRun,
   estimateRun,
+  cannotStartOf,
+  CANNOT_START_REASON,
   estimateWallMs,
   capHeadroom,
   suggestCap,
