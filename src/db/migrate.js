@@ -21162,7 +21162,15 @@ async function seedStagingTopochain(pool, config) {
             '2026-11-11T13:05:00.000Z', 900500, DEFAULT),
            (${base + 17}, $1, $2, 'COMMUNITY', 100, 'Block production is on',
             '{"timestamp_precision": "day", "measure": "BLOCK_PRODUCTION_ON", "fixture": "activity-times"}'::jsonb,
-            '2026-11-11T12:00:00.000Z', 900500, DEFAULT)
+            '2026-11-11T12:00:00.000Z', 900500, DEFAULT),
+           -- base+18: an unmarked credit saved at exactly midnight UTC by a
+           -- writer the boot's backfill does not know ('challenge_scorer'), so
+           -- it stays unmarked across boots. The read rule draws its date
+           -- alone; this is the row the change's before/after shots point at.
+           (${base + 18}, $1, $2, 'COMMUNITY', 100, 'Joined a community (staging demo).',
+            '{"measure": "COMMUNITY_JOINED", "fixture": "activity-times"}'::jsonb,
+            date_trunc('day', NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC',
+            900500, 'challenge_scorer')
          ON CONFLICT (id) DO NOTHING`,
         [viewerId, EVENT_REGULAR_ID]
       );

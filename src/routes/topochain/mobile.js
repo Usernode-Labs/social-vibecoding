@@ -74,6 +74,7 @@ const { nativeEpochDelegationRoutes } = require('./epoch-delegation');
 const { mobileIdentityHash } = require('../../services/mobile-identity-hash');
 const { mobilePushRegistrationRoutes } = require('./mobile-push-registration');
 const { verifyCompletion, ZkBridgeError } = require('../../services/topochain/zk-bridge');
+const { refreshStandingsSoon } = require('../../services/topochain/challenge-scorer');
 const { requireAdultAttestation } = require('../../services/adult-attestation');
 
 // ─── Small shared formatters (duplicated in miniature from public.js — ──
@@ -2153,6 +2154,9 @@ function topochainMobileRoutes(config) {
             JSON.stringify(metadata), completedAt, challengeId, verifiedAt]
         );
         await client.query('COMMIT');
+        // #6964: the standings count it in seconds, not at the schedule's
+        // next check (challenge-scorer.js refreshStandingsSoon).
+        refreshStandingsSoon(pool, config);
 
         return res.status(201).json({
           success: true,

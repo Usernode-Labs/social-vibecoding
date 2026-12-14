@@ -69,6 +69,20 @@ test('a date-only credit (pinned to noon UTC by the scorer) shows no time', () =
   assert.match(mod.activityWhen('2026-10-02T12:00:00.001Z', { now: NOW }).text, / · /);
 });
 
+// #7782: an older server sends no precision. A row saved at exactly midnight
+// UTC only knows its day, so it must not print an invented "12:00 AM".
+test('#7782: with no precision, midnight UTC draws the date alone', () => {
+  const iso = '2026-10-02T00:00:00.000Z';
+  const day = new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })
+    .format(new Date(iso));
+  const when = mod.activityWhen(iso, { now: NOW });
+  assert.equal(when.text, day, 'the calendar day alone, read in UTC');
+  assert.doesNotMatch(when.text, / · /, 'no time and no separator');
+  const html = renderToHtml(createElement(mod.ActivityRow, { text: 'Joined a community', points: '+100', at: iso }));
+  const drawn = html.match(/data-activity-when=""[^>]*>([^<]+)</)[1];
+  assert.equal(drawn, day);
+});
+
 test('a missing or bad timestamp draws no date line', () => {
   for (const v of [null, undefined, '', 'not a date']) {
     assert.equal(mod.activityWhen(v), null);
