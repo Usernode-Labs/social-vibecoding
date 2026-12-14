@@ -142,7 +142,10 @@ test('the Home waitlist card: a few at a time, your spot, no batches or group', 
 });
 
 test('the waitlist pitch and form keep the email promise, without batches or groups', () => {
-  assert.match(code(read(LANDING)), /\{t\('auth:landing\.pitch\.body'\)\}/);
+  // While new accounts wait (Admin › Waitlist on); with it off the pitch
+  // says they are let in at once instead.
+  assert.match(code(read(LANDING)), /\{accountsWait \? t\('auth:landing\.pitch\.body'\) : t\('auth:landing\.pitch\.bodyOpen'\)\}/);
+  assert.doesNotMatch(message('auth:landing.pitch.bodyOpen'), /waitlist|few at a time/i);
   assert.match(message('auth:landing.pitch.body'), /We're letting people in a few at a time, and we'll email you when your spot is ready\./);
   const form = code(read('frontend/src/features/auth/waitlist.tsx'));
   // The answer to check-your-status uses the waiting room's own lead (#5262).
@@ -150,6 +153,37 @@ test('the waitlist pitch and form keep the email promise, without batches or gro
   assert.match(message('auth:waiting.lead'), /We let people in a few at a time, and we'll email you when your spot is ready\./);
   assert.doesNotMatch(form, /small groups|next group/);
   for (const text of catalogTexts('waitlist.')) assert.doesNotMatch(text, /small groups|next group/);
+});
+
+// Admin › Waitlist off (#6633): every signed-out offer to join the waitlist
+// follows the public options' `waitlist_enabled`, read through guest-data's
+// newAccountsWait, and says sign up instead. The status page and "Already
+// joined?" stay, for whoever was already waiting.
+test('with the waitlist off, the signed-out pages offer sign-up, not the waitlist', () => {
+  const landing = code(read(LANDING));
+  assert.match(landing, /accountsWait \? t\('auth:landing\.offline\.body'\) : t\('auth:landing\.offline\.bodyOpen'\)/);
+  assert.match(landing, /accountsWait \? t\('auth:landing\.pitch\.eyebrow'\) : t\('auth:landing\.pitch\.eyebrowOpen'\)/);
+  // The marketing waitlist pill hides, and an in-app Sign up takes its place.
+  assert.match(landing, /className=\{hiddenLast\(!waitlistUrl \|\| !accountsWait, PRIMARY_PILL\)\}/);
+  const pill = landing.slice(landing.indexOf('data-landing-pitch-sign-up=""'));
+  assert.match(pill.slice(0, 400), /className=\{hiddenLast\(accountsWait, PRIMARY_PILL\)\}/);
+  assert.match(pill.slice(0, 400), /setSheet\('start'\)/);
+  assert.match(pill.slice(0, 500), /t\('auth:landing\.signUp'\)/);
+  // The status link stays whatever the switch says.
+  assert.doesNotMatch(landing.slice(landing.indexOf('id="landing-status-link"') - 400, landing.indexOf('id="landing-status-link"')), /accountsWait/);
+
+  const form = code(read('frontend/src/features/auth/waitlist.tsx'));
+  assert.match(form, /newAccountsWait\(useWaitlistOptions\(mounted\)\)/);
+  assert.match(form, /accountsWait \? t\('auth:waitlist\.request\.joinInstead'\) : t\('auth:waitlist\.request\.signUpInstead'\)/);
+  const more = code(read('frontend/src/features/auth/more.tsx'));
+  assert.match(more, /newAccountsWait\(useWaitlistOptions\(mounted\)\)/);
+  assert.match(more, /id="auth:more\.invalidOpen"/);
+
+  for (const id of ['landing.offline.bodyOpen', 'landing.pitch.eyebrowOpen', 'landing.pitch.bodyOpen',
+    'landing.signUp', 'waitlist.request.signUpInstead']) {
+    assert.doesNotMatch(message('auth:' + id), /waitlist/i, id);
+  }
+  assert.match(message('auth:more.invalidOpen'), /<0>sign up<\/0>/);
 });
 
 // #5256: the room names the account it made and where the mail goes, and

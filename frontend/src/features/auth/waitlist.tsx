@@ -93,8 +93,10 @@ import {
   SURVEY_HINT,
   SURVEY_LABEL,
   useSurveyAnswered,
+  useWaitlistOptions,
   WaitlistStatus,
 } from './waitlist-shared';
+import { newAccountsWait } from '../guest/guest-data';
 import { inZone } from '../../lib/time-zone';
 
 /**
@@ -175,6 +177,13 @@ export function WaitlistScreen() {
   // hooks this component patches onto AuthScreens are installed and the
   // interior's nodes exist by the time the on-show hook runs.
   const mounted = useMountedOnReveal(AUTH_SCREEN_IDS.waitlist);
+  // Admin › Waitlist (#6633): with the waitlist off, an address that is not
+  // on it is offered Sign up rather than Join the waitlist. The status itself
+  // stays, for whoever was already waiting. A ref too, for the lookup's
+  // callbacks, which read it after the options have arrived.
+  const accountsWait = newAccountsWait(useWaitlistOptions(mounted));
+  const accountsWaitRef = useRef(accountsWait);
+  accountsWaitRef.current = accountsWait;
 
   // The stage-2 offer and its token are separate: `?shot=waitlist-status`
   // shows the offer with no token at all, and its link keeps the inert href.
@@ -282,7 +291,7 @@ export function WaitlistScreen() {
       setFlowStep('address');
       setSentTo('');
       setRequestNote({
-        text: translate('auth:waitlist.request.notFound'),
+        text: accountsWaitRef.current ? translate('auth:waitlist.request.notFound') : translate('auth:waitlist.request.notFoundOpen'),
         tone: 'error',
       });
       setNotFound(true);
@@ -480,7 +489,7 @@ export function WaitlistScreen() {
 
     if (known && !known.onList) {
       setRequestNote({
-        text: translate('auth:waitlist.request.notFound'),
+        text: accountsWaitRef.current ? translate('auth:waitlist.request.notFound') : translate('auth:waitlist.request.notFoundOpen'),
         tone: 'error',
       });
       setNotFound(true);
@@ -763,7 +772,7 @@ export function WaitlistScreen() {
                 className={hiddenLast(!notFound, 'mt-3')}
                 onClick={onJoinInstead}
               >
-                {t('auth:waitlist.request.joinInstead')}
+                {accountsWait ? t('auth:waitlist.request.joinInstead') : t('auth:waitlist.request.signUpInstead')}
               </Button>
             </div>
             {/* Step 2 (#1876): the six digits, the resend and the way back. */}
