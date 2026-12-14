@@ -448,6 +448,11 @@ export function DevPlusMenu({
   // there, whether it gets the original's updates and, on a private one,
   // whether it shares what it makes (../versions/updates-sheet.tsx).
   const versionOf = selfHosted ? null : versionOfApp(illustrationApp);
+  // #7801: whether this viewer may make their own version — the maker and
+  // the app's admins always may, everyone else only while the maker's switch
+  // is on. `can_copy` is the server's answer; an older payload lacks it, so
+  // the row stays hidden until the app reloads.
+  const canCopy = !selfHosted && (appData ?? illustrationApp)?.can_copy === true;
   /*
       #2478 — ONE string for the "+" button's tooltip and its accessible
       name. The button's only child is a glyph, so a screen reader announced
@@ -478,10 +483,10 @@ export function DevPlusMenu({
     {/*
         The wrapper is the menu's containing block (`.dev-ws-plus` is
         `position: relative` in app.css). Hidden outright for a read-only
-        viewer of the self-hosted app: that viewer gets no Fork (the platform
-        is not forkable) and no board writes, so the menu would be empty.
+        viewer who may not copy: they get neither Fork nor any board write,
+        so the menu would be empty.
     */}
-    <div className={`dev-ws-plus ${readOnly && selfHosted ? 'hidden' : ''}`} data-ws-settings-pencil={direct ? '' : undefined}>
+    <div className={`dev-ws-plus ${readOnly && !canCopy ? 'hidden' : ''}`} data-ws-settings-pencil={direct ? '' : undefined}>
       {direct ? (
         <button
           ref={pencilRef}
@@ -814,7 +819,7 @@ export function DevPlusMenu({
                 onClick={() => { callAppView('_closePlusMenu'); setSuggesting(true); }}
               />
             ) : null}
-            {selfHosted ? null : (
+            {canCopy ? (
               <PlusRow
                 data-plus="fork"
                 icon={<AppWindowIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
@@ -822,7 +827,7 @@ export function DevPlusMenu({
                 sub={t('project:menu.remix.sub')}
                 dividerCls={PLUS_ROW_DIVIDER_CLS}
               />
-            )}
+            ) : null}
             {onLeave ? (
               <PlusRow
                 data-plus="leave"
@@ -837,8 +842,8 @@ export function DevPlusMenu({
             </div>
           </>
         )}
-        {/* A read-only viewer has no settings: Make your own is the menu's one row. */}
-        {readOnly && !selfHosted ? (
+        {/* A read-only viewer has no settings: Make your own is the menu's one row, when they may copy. */}
+        {readOnly && canCopy ? (
           <PlusRow
             data-plus="fork"
             icon={<AppWindowIcon className={PLUS_ICON_CLS} aria-hidden="true" />}

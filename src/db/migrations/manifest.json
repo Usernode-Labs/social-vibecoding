@@ -850,6 +850,11 @@
       "id": "bench-trial-base-missing",
       "sha256": "2127d4498fd8caed0865e1ac1fa69fab12b29dff1f9f3c96ff9139bfe7192ca9",
       "schemaSha256": "c1b6a4d2f4146b7ccdd0bf94a6f00f0602b0199bf51f42e7bdd39fcdd1ab8cdd"
+    },
+    {
+      "id": "app-copying-allowed",
+      "sha256": "053a7721f9d8f743d060810eb068607461b8c304a71bc669a85d86e3f3ae84b1",
+      "schemaSha256": "916adfca62a2e42da44eabb463bd45a881cd292e19c037085704cb3791db8df8"
     }
   ]
 }

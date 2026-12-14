@@ -63,12 +63,14 @@ test('app allowances: migration, create/fork, requests and admin review', async 
         created_by INTEGER REFERENCES users(id), status VARCHAR(32),
         collab_visibility VARCHAR(16) DEFAULT 'public', view_visibility VARCHAR(16) DEFAULT 'public',
         self_hosted BOOLEAN DEFAULT FALSE, forked_from JSONB,
+        moderation_suspended_at TIMESTAMPTZ,
         -- A copy is a version of its original (docs/plans/versions.md).
         upstream JSONB, framework SMALLINT NOT NULL DEFAULT 1, tables_starter TEXT,
         -- #4666: a new project's approval rule (You or the group) is written on create.
         governance_rules JSONB,
         -- The workflow makes a new project (src/workflow/app-creation/).
         creating_owner TEXT, creating_heartbeat_at TIMESTAMPTZ);
+      CREATE TABLE app_admins (app_id INTEGER, user_id INTEGER, PRIMARY KEY(app_id, user_id));
       CREATE TABLE user_app_blocks (user_id INTEGER, app_id INTEGER, PRIMARY KEY (user_id, app_id));
       CREATE TABLE app_collaborators (app_id INTEGER, user_id INTEGER, status TEXT,
         accepted_at TIMESTAMPTZ, PRIMARY KEY(app_id, user_id));
@@ -79,6 +81,8 @@ test('app allowances: migration, create/fork, requests and admin review', async 
     `);
 
     await client.query(fs.readFileSync(path.join(__dirname, '../src/db/migrations/users-tables-framework-access.sql'), 'utf8'));
+    // #7801: every app starts with copying off, and the maker's route flips it.
+    await client.query(fs.readFileSync(path.join(__dirname, '../src/db/migrations/app-copying-allowed.sql'), 'utf8'));
 
     await t.test('existing low allowances become two once; higher values and later restrictions survive', async () => {
       await client.query(defaults);
@@ -135,6 +139,47 @@ test('app allowances: migration, create/fork, requests and admin review', async 
       assert.equal((await allowance.read(pool, alice)).quota.remaining, 1);
       await client.query('DELETE FROM apps WHERE id = $1', [first.data.app.id]);
       assert.equal((await allowance.read(pool, alice)).quota.remaining, 2);
+    });
+
+    // #7801: a new app starts with copying off. Only its maker (and admins)
+    // may copy it, and only the maker may change that.
+    await t.test('the maker decides who may copy, and copies are refused until they allow it', async () => {
+      user = trusted;
+      const made = await request('POST', '/api/apps', { name: 'Copy source' });
+      assert.equal(made.status, 201, JSON.stringify(made.data));
+      await client.query("UPDATE apps SET status = 'running', repo_url = 'https://github.com/example/copy-source' WHERE id = $1", [made.data.app.id]);
+      const slug = made.data.app.slug;
+      assert.equal((await client.query('SELECT copying_allowed FROM apps WHERE id = $1', [made.data.app.id])).rows[0].copying_allowed, false,
+        'a new app starts with copying off');
+
+      user = viewer;
+      let refused = await request('POST', `/api/apps/${slug}/fork`, { name: 'Viewer copy' });
+      assert.equal(refused.status, 403);
+      assert.equal(refused.data.code, 'copying_off');
+      assert.match(refused.data.error, /maker has not allowed copies/);
+      assert.equal((await client.query('SELECT COUNT(*)::int AS n FROM apps WHERE name = $1', ['Viewer copy'])).rows[0].n, 0,
+        'no copy row is inserted');
+
+      refused = await request('POST', `/api/apps/${slug}/copying`, { allowed: true });
+      assert.equal(refused.status, 403, 'someone other than the maker may not change it');
+
+      user = trusted;
+      const turned = await request('POST', `/api/apps/${slug}/copying`, { allowed: true });
+      assert.equal(turned.status, 200);
+      assert.deepEqual(turned.data, { ok: true, copying_allowed: true });
+      assert.equal((await client.query('SELECT copying_allowed FROM apps WHERE id = $1', [made.data.app.id])).rows[0].copying_allowed, true);
+
+      user = viewer;
+      const copied = await request('POST', `/api/apps/${slug}/fork`, { name: 'Viewer copy' });
+      assert.equal(copied.status, 201, JSON.stringify(copied.data));
+
+      user = trusted;
+      const off = await request('POST', `/api/apps/${slug}/copying`, { allowed: false });
+      assert.equal(off.status, 200);
+      user = viewer;
+      refused = await request('POST', `/api/apps/${slug}/fork`, { name: 'Viewer copy again' });
+      assert.equal(refused.status, 403);
+      assert.equal(refused.data.code, 'copying_off');
     });
 
     // #6842: a person who has never made an app was refused with "You have

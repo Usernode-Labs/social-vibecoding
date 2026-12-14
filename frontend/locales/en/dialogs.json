@@ -695,6 +695,22 @@
     "text": "The code is public on GitHub either way.",
     "description": "Second line of the Access section of the app settings dialog: even a private app's source code can be read on GitHub."
   },
+  "appSettings.copying.heading": {
+    "text": "Copies",
+    "description": "Heading of the section of the app settings dialog that says whether other people may make their own version of the app."
+  },
+  "appSettings.copying.title": {
+    "text": "Let others make their own version",
+    "description": "Label of the switch in the Copies section of the app settings dialog: turning it on lets anyone who can see the app make their own version of it."
+  },
+  "appSettings.copying.sub": {
+    "text": "Anyone who can see this app could copy it. You can always make your own.",
+    "description": "Line under the Copies switch in the app settings dialog: what turning it on allows, and that the maker and the app's admins can always copy it."
+  },
+  "appSettings.copying.error": {
+    "text": "Could not change who may copy this app. Try again.",
+    "description": "Error in the app settings dialog when turning the Copies switch on or off failed and the server gave no reason."
+  },
   "appSettings.delete.blocked.core": {
     "text": "This is a core platform app. It cannot be deleted from the UI.",
     "description": "Shown in the app settings dialog instead of the delete form, for an app that is part of Homeroom itself."

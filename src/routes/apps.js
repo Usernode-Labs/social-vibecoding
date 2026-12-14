@@ -204,10 +204,16 @@ function accessFlags(app, user, isCollaborator, adminAppIds = null, contributorC
   // one app.
   const canAdminWrite = !!user?.canAdminWrite;
   const isAppAdmin = !!(adminAppIds && adminAppIds.has(app.id));
+  const canManage = canAdminWrite || (user?.id != null && app.created_by === user.id) || isAppAdmin;
+  const core = isCoreApp(app, selfAppSlug);
   return {
     is_collaborator: !!isCollaborator,
     can_collaborate: isAdmin || app.collab_visibility !== 'private' || !!isCollaborator,
-    can_manage: canAdminWrite || (user?.id != null && app.created_by === user.id) || isAppAdmin,
+    can_manage: canManage,
+    // #7801: who may make their own version. The maker and the app's admins
+    // always can; everyone else only while the maker's switch is on.
+    can_copy: !core && (canManage || !!app.copying_allowed),
+    can_toggle_copy: !core && canManage,
     // All reporting entry points use the same server-derived eligibility.
     can_report: !!user?.id && !app.demo && !app.moderation_suspended_at
       && Number(app.created_by) !== Number(user.id),
@@ -1875,6 +1881,16 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
       if (!(await appAccess.checkAppAccess(pool, sourceApp, req.user, 'view'))) {
         return res.status(404).json({ error: 'App not found' });
       }
+      // #7801: only the maker, the app's admins and platform admins may copy
+      // an app, unless the maker has switched copies on. The self-hosted app
+      // keeps its own refusal below.
+      if (!sourceApp.self_hosted && !sourceApp.copying_allowed
+          && !(await appAdmins.canManageApp(pool, sourceApp, req.user))) {
+        return res.status(403).json({
+          error: 'Its maker has not allowed copies of this app.',
+          code: 'copying_off',
+        });
+      }
       // Reject a half-built source synchronously. Previously a source could
       // be far enough along to have a repo but still lose the DB snapshot
       // race; the async worker then left a bare "Error" tile behind.
@@ -3438,6 +3454,34 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
     } catch (err) {
       log.error('apps', 'Visibility PR failed', { slug: req.params.slug, message: err.message });
       res.status(500).json({ error: err.message || 'Internal server error' });
+    }
+  });
+
+  // #7801: the maker's switch for whether other people may make their own
+  // version of this app. Takes effect at once, like the app's lock and its
+  // domain: it is the maker's own setting, not part of the app's code, so it
+  // is no proposal and writes no event, channel line or WS push.
+  router.post('/api/apps/:slug/copying', drainGuard, sameOriginBrowserOnly, async (req, res) => {
+    const allowed = req.body?.allowed;
+    if (typeof allowed !== 'boolean') {
+      return res.status(400).json({ error: 'allowed must be true or false' });
+    }
+    try {
+      const app = await appAccess.getAppForUser(pool, req.params.slug, req.user, 'view', appAccess.ACCESS_COLUMNS);
+      if (!app) return res.status(404).json({ error: 'App not found' });
+      if (!(await appAdmins.canManageApp(pool, app, req.user))) {
+        return res.status(403).json({ error: 'Only the people who manage this app can change who may copy it' });
+      }
+      if (refuseIfSelfHosted(app, res)) return;
+      const { rows } = await pool.query(
+        'UPDATE apps SET copying_allowed = $1 WHERE id = $2 RETURNING copying_allowed',
+        [allowed, app.id]
+      );
+      log.info('apps', 'App copying changed', { slug: app.slug, allowed: rows[0].copying_allowed });
+      res.json({ ok: true, copying_allowed: rows[0].copying_allowed });
+    } catch (err) {
+      log.error('apps', 'Copying setting failed', { slug: req.params.slug, message: err.message });
+      res.status(500).json({ error: 'Internal server error' });
     }
   });
 
