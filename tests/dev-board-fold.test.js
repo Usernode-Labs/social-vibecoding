@@ -161,8 +161,8 @@ test('?shot=board-open taps the first row, through the real event path (#4486)',
   assert.ok(!APP_VIEW_SRC.includes("shot === 'board-unfold'"), 'the unfold shot went with the fold');
   assert.ok(!APP_VIEW_SRC.includes("shot === 'feed-comments'"), 'and the comment-slot shot with the unfolded card');
   const block = APP_VIEW_SRC.slice(from, APP_VIEW_SRC.indexOf("if (shot === 'tab-back'", from));
-  assert.match(block, /document\.querySelector\('\.dev-ws-side\[data-ws-side\]'\)/, 'stops once the page is open beside the board');
-  assert.match(block, /const row = document\.querySelector\('#dev-board-list \.dev-ws-wrow-link'\);/);
+  assert.match(block, /document\.querySelector\('\.dev-ws-side\[data-ws-side\]'\)/, 'stops once the page is open beside the list');
+  assert.match(block, /const row = document\.querySelector\('#dev-board-list \[data-ai-row\] \[data-ai-line\]'\);/);
   assert.match(block, /if \(row\) row\.click\(\);/, 'a click, not a state poke: the row’s own handler must take it');
   assert.match(block, /if \(!e \|\| e\.isTrusted\) done\(\);/, 'a human’s first real gesture ends the window');
   assert.match(block, /\(tries \+= 1\) > 40/, 'and it is capped');
@@ -193,18 +193,17 @@ test('no declared check asks for the cards open; the board’s checks read its r
 
   const open = DAPP.tests.find((t) => /shot=board-open/.test(t.path || ''));
   assert.ok(open, 'one check taps a row open');
-  assert.match(open.expectSelector, /\.dev-ws-side\[data-ws-side\][\s\S]*\.dev-ws-wrow\[data-on\]/,
-    'and reads the page it opened beside the board, its row highlighted');
+  assert.match(open.expectSelector, /\.dev-ws-side\[data-ws-side\][\s\S]*\[data-ai-line\]\[aria-current="true"\]/,
+    'and reads the page it opened beside the list, its row highlighted');
   assert.ok(!DAPP.tests.some((t) => /shot=board-unfold|shot=feed-comments/.test(t.path || '')), 'nothing unfolds on the board any more');
 
-  // The ⋯ menu shots on the board open a row's ☰, which carries the card's
-  // menu key; a picker row is asked of a change, whose row the picker
-  // anchors to (`_attrAnchorFor` finds `data-proposal-row`).
+  // 14 Dec 2026: the board's card-menu shots went with the board. The menu
+  // itself is still read where an item has a page of its own (the direct
+  // proposal checks), which is the one place it is drawn now.
   const menu = DAPP.tests.filter((t) => /shot=card-menu/.test(t.path || '') && board.test(t.path || ''));
-  assert.ok(menu.length >= 8, `the board's menu shots stay (${menu.length})`);
-  for (const t of menu.filter((x) => /[?&]row=/.test(x.path))) {
-    assert.match(t.path, /card=proposal:\d+/, `${t.name} asks a change's row for its picker`);
-  }
+  assert.deepEqual(menu.map((t) => t.name), [], 'the board has no card-menu shots');
+  assert.ok(DAPP.tests.some((t) => /dev\/proposals\/9000043/.test(t.path || '') && /shot=card-menu/.test(t.path || '')),
+    'and the card menu is still checked at the item’s address');
 
   // The manifest did not grow FOR THE FOLD: it is pinned by extending two
   // existing checks rather than declaring new ones. The literal is the whole
@@ -1679,7 +1678,20 @@ test('no declared check asks for the cards open; the board’s checks read its r
   // 668 → 665: −3 (#7686): the whole-platform Database export section is
   // gone, and the three checks that read its panel, its warning and its
   // restore instructions went with it. 665 leaves 215 slots.
-  checkCap.assertPinned(DAPP.tests.length, 665);
+  // 665 → 621: −44 (request 7798, the board by stage retired, 14 Dec 2026).
+  // All items is the list that already existed (../list/board-list.tsx), and
+  // the board's own checks went with the board: the fifteen that only held
+  // its columns, the column tabs, the `?col=` tab link or its stage-pane
+  // head (two replacements pin the list at the old board addresses), and
+  // then the thirty-one that read its card anatomy — session cards and
+  // dividers, the card face and its ⋯ menu (share, Explore, the assignee and
+  // priority pickers, Retry preview), its status pills for checks and
+  // conflicts, its category chips, the Filters button and quick filters its
+  // strip carried, its saved order, and the read-only demo's board column.
+  // The two checks that tap a row open and the two that only need a row's
+  // text stay: they read the list's rows now, the last two in the In
+  // progress tray (?cards=progress). 621 leaves 259 slots.
+  checkCap.assertPinned(DAPP.tests.length, 621);
   // Every selector fits the runner's cap (app-manifest.js
   // MAX_TEST_SELECTOR_LEN): a longer one is cut mid-token and fails on every
   // build with "was not found".

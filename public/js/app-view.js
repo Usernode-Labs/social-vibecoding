@@ -1328,13 +1328,14 @@ const AppView = {
           }
         }, 300);
       }
-      // `?shot=board-open` taps the FIRST row on the board (#4486), so a
-      // check can watch its page open beside the board the way a tap does:
-      // through the row's own link and the Workshop's handler, with the
-      // delegated open handler above standing aside. On the checks' 1280px
-      // frame that is the side panel. A synthetic click is not `isTrusted`,
-      // so it does not end the window the way a real gesture does; same
-      // guard as the ⋯ menu link.
+      // `?shot=board-open` taps the FIRST row of All items (#4486; the board
+      // by stage went on 14 Dec 2026, so it is the list's row), so a check
+      // can watch its page open beside the list the way a tap does: through
+      // the row's own button and the Workshop's handler, with the delegated
+      // open handler above standing aside. On the checks' 1280px frame that
+      // is the side panel. A synthetic click is not `isTrusted`, so it does
+      // not end the window the way a real gesture does; same guard as the ⋯
+      // menu link.
       if (shot === 'board-open') {
         let tries = 0;
         const done = () => {
@@ -1348,7 +1349,7 @@ const AppView = {
         const tick = setInterval(() => {
           if (App.currentApp !== slug || (tries += 1) > 40) { done(); return; }
           if (document.querySelector('.dev-ws-side[data-ws-side]')) { done(); return; }
-          const row = document.querySelector('#dev-board-list .dev-ws-wrow-link');
+          const row = document.querySelector('#dev-board-list [data-ai-row] [data-ai-line]');
           if (row) row.click();
         }, 300);
       }

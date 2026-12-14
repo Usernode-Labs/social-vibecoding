@@ -3874,40 +3874,18 @@ test('a wide window reads the tabs at the top, as a segmented control', () => {
     'the wrapper introduces no box on a phone');
 });
 
-test('the read-only demo check names the pane its proposal is actually on', () => {
-  // #621 asserts one string — the seeded proposal's title — is on the demo
-  // app's Dev tab. The rework put it behind two choices and `&ws=all` alone
-  // was not enough, so the check went red and stayed red through a merge.
-  //
-  // ALL ITEMS DEFAULTS TO "BY CATEGORY", AND A CATEGORY CARD IS COLLAPSED.
-  // It renders the category's name, its saying and its count chips; the lanes
-  // holding item titles are behind `open`. So the title is not merely below
-  // the fold on that pane — it is not in the document. By stage renders the
-  // board's own columns, where every row is a card with its title.
-  //
-  // `&col=inreview` because the seed (src/db/migrate.js) inserts the proposal
-  // `promoted`, which `_kanbanView` buckets into `inreview` — and at phone
-  // width the board shows ONE column, so without it the check passes at
-  // 1280px and fails at 402px depending on the runner's viewport. Measured
-  // against the real components at 402, 800 and 1280: absent on category at
-  // every width, absent on stage/issues at 402, present and painted on
-  // stage/inreview at all three.
+test('the read-only demo check went with the board column it read', () => {
+  // #621 asserted one string — the seeded proposal's title — on the demo
+  // app's Dev tab, in the board's Waiting for approval column. 14 Dec 2026:
+  // the board by stage is gone and All items is the list; the list draws the
+  // viewer's own work and what needs them, and that seeded proposal is
+  // neither, so the check retired with the column rather than reading a
+  // surface that no longer draws it.
   const dapp = JSON.parse(read('dapp.json'));
-  const found = [];
-  const walk = (o) => {
-    if (Array.isArray(o)) return o.forEach(walk);
-    if (!o || typeof o !== 'object') return;
-    if (typeof o.expectText === 'string' && o.expectText === 'Staging demo read-only proposal') found.push(o);
-    Object.values(o).forEach(walk);
-  };
-  walk(dapp);
-  assert.equal(found.length, 1, 'exactly one check asserts the seeded proposal');
-  const p = found[0].path;
-  assert.match(p, /[?&]ws=all(&|$)/, 'the tab, since the lander opens on Current status');
-  assert.match(p, /[?&]group=stage(&|$)/, 'the pane that lists item titles');
-  assert.match(p, /[?&]col=inreview(&|$)/, 'the column a promoted proposal buckets into');
-  // The bucketing this leans on, pinned here so moving `promoted` to another
-  // column fails locally rather than as a red check on somebody's proposal.
+  assert.equal(dapp.tests.some((t) => t.name === "Read-only demo app's Dev tab renders its seeded proposal (#621)"), false,
+    'the board-column check retired with the board');
+  // The bucketing the check leaned on is still AppView's, and still pins
+  // `promoted` to Waiting for approval, so the model it described is intact.
   assert.match(APP_VIEW_SRC, /key: 'inreview', title: PlatformI18n\.t\('changes:board\.column\.review'\)/);
   assert.equal(message('changes:board.column.review'), 'Waiting for approval');
   assert.match(APP_VIEW_SRC, /rows: cardRows\(\s*kInReview,\s*\(x\) => \(x\.kind === 'proposal'/);
@@ -4070,21 +4048,14 @@ test('#1933: the themes landing repaints whichever surface is up, not only the W
   assert.equal(repaints, 1, 'the board repaints so its cards can pick up their chips');
 });
 
-test('#1933: the declared check reads the chip off a demo issue card on the board', () => {
-  const check = dapp.tests.find((t) => /#1933/.test(t.name || ''));
-  assert.ok(check, 'declared');
-  assert.match(check.path, /demo=1.*#app\/usernode-2d5619\/(board|workshop)$/);
-  // `data-issue-row`, not `data-ref-issue`: the Board draws FOLDED rows, and
-  // a folded row carries only the item hooks (fold.tsx ITEM_HOOKS), which is
-  // the one the first run of this check learned the hard way.
-  // The chip is a real attribute chip now, not a flat badge, so the check
-  // selects the hooks that make it votable rather than the retired
-  // `data-theme-chip` marker — a stronger assertion than the one it replaces.
-  // 14 Dec 2026: re-pointed at the list, whose rows carry the same chip.
-  assert.match(check.expectSelector,
-    /#dev-board-list \[data-issue-row="900001"\] \[data-attr-chip\]\[data-attr-field="category"\]/);
-  assert.equal(check.expectText, '[Mock] Appearance & theming');
-  // The name and the placement it asserts are the staging demo theme's.
+test('#1933: the category chip is a board fact, and its check went with the board', () => {
+  // The chip named the auto-drafted category on a board card. 14 Dec 2026:
+  // the board by stage is gone, All items is the list, and the list's rows do
+  // not carry attribute chips, so no declared check reads one there.
+  assert.equal(dapp.tests.some((t) => /#1933/.test(t.name || '')), false,
+    'the board chip check retired with the board');
+  // The theme (and its placement of #900001) is still served: the API is
+  // what the board used to read, and nothing about this change removes it.
   const route = read('src/routes/workshop-themes.js');
   assert.ok(route.includes("id: 'demo-appearance'"));
   assert.ok(route.includes("name: '[Mock] Appearance & theming'"));

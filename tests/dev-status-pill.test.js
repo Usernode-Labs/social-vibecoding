@@ -992,16 +992,12 @@ test('the declared checks still describe the row the tags are actually on', () =
   const fs2 = require('node:fs');
   const path2 = require('node:path');
   const dapp = JSON.parse(fs2.readFileSync(path2.join(__dirname, '..', 'dapp.json'), 'utf8'));
-  // The blocked-proposal pair read the full board card (`?cards=open`), which
-  // is gone; it is one check on the board's row now: the row keeps its vote
-  // band, and says why in a tag.
+  // The blocked-proposal check read the board's row (a vote band and the tag
+  // saying why). 14 Dec 2026: the board by stage is gone, All items is the
+  // list, and its short rows carry their state as their own tag, not the
+  // board card's classes, so that check retired with the board.
   const mine = dapp.tests.filter((t) => /9000050/.test(t.expectSelector || ''));
-  assert.equal(mine.length, 1, 'one check on the blocked proposal\'s row');
-  assert.match(mine[0].expectSelector, /\[data-proposal-row="9000050"\]:has\(\.dev-ws-row-band > \[data-state-tag\]/,
-    'the row keeps its vote band');
-  assert.match(mine[0].expectSelector, /\.dev-ws-wrow-status > \.dev-ws-tag$/,
-    'and says why in a tag');
-  assert.equal(mine[0].expectText, 'Checks failing');
+  assert.deepEqual(mine.map((t) => t.name), [], 'the board row check retired with the board');
   // NAMED, not positional. `.dev-card-meta > .dev-badge` matched — but its
   // first hit on the detail head is an unset attr placeholder ("Set
   // priority"), which renders before the status tags there and would have
