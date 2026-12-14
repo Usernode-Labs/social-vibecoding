@@ -157,12 +157,12 @@ test('keyboard-up suppresses the inset on both utilities', () => {
 });
 
 test('every composer column reserves the keyboard inset, exactly once', () => {
-  // #1937/#1491. Four screens are built the same way: a flex column with a
+  // #1937/#1491. Five screens are built the same way: a flex column with a
   // flex-1 scroller and the typing slot + composer pinned BELOW it as
   // shrink-0 siblings, OUTSIDE the scroller. The kit cannot help there —
   // `attachKeyboardAvoidance` gates on `scrollEl.contains(field)` and
   // `.un-kb-avoid` pads the inside of a scroller — so the composer sat behind
-  // the keyboard on all four, and on iOS the settled pin also reset Safari's
+  // the keyboard on all five, and on iOS the settled pin also reset Safari's
   // reveal-pan once per keypress. Reserving on the column is what native does
   // (iOS and Android Messages both shrink the content area rather than cover
   // or pan it), and it leaves the pin inert.
@@ -178,6 +178,7 @@ test('every composer column reserves the keyboard inset, exactly once', () => {
     ['frontend/src/features/group-chat/general-chat.tsx', /className="gc-chat-pane platform-kb-column/],
     ['frontend/src/features/dev-chat/view.tsx', /className="dc-chat-pane platform-kb-column/],
     ['frontend/src/features/messages/index.tsx', /messages-thread-pane platform-kb-column/],
+    ['frontend/src/features/agent-session/index.tsx', /className="platform-kb-column relative flex min-h-0 min-w-0 flex-1 flex-col" data-agent-session-chat/],
   ];
   for (const [file, re] of COLUMNS) {
     assert.match(read(file), re, `${file} must reserve the keyboard inset on its column`);

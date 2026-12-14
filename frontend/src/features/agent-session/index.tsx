@@ -2172,7 +2172,12 @@ export function AgentSessionPanel({ embedded = false, headerAction = null }: { e
 
   return (
     <div ref={root} className={`relative flex min-h-0 min-w-0 flex-1 ${embedded ? '' : 'dc-lift dc-lift-strip'}`} data-agent-session-panel={embedded ? 'messages' : 'screen'}>
-      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col" data-agent-session-chat>
+      {/* `platform-kb-column` reserves the on-screen keyboard on the column
+          itself, as every other screen-bottom chat column does: the composer
+          is a shrink-0 sibling below the scroller, so nothing inside the
+          scroller can lift it. The Messages pane drawing this panel does not
+          wear the class, so the inset is reserved once, not twice. */}
+      <div className="platform-kb-column relative flex min-h-0 min-w-0 flex-1 flex-col" data-agent-session-chat>
         <SessionBar session={snapshot.session} about={about} embedded={embedded} action={headerAction} />
         <div ref={scroll} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4 [overflow-wrap:anywhere]" aria-live="polite" onScroll={onScroll}>
           {snapshot.phase === 'loading' ? (

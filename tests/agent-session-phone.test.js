@@ -44,7 +44,9 @@ test('#3016: the session bar wraps on every surface, and the panel cannot outgro
 
   assert.match(panel, /<div ref=\{root\} className=\{`relative flex min-h-0 min-w-0 flex-1 /,
     'the panel shrinks below its content, so nothing inside can widen the screen');
-  assert.match(panel, /className="relative flex min-h-0 min-w-0 flex-1 flex-col" data-agent-session-chat/);
+  // #3571: the column reserves the on-screen keyboard itself, as every other
+  // screen-bottom chat column does, so the composer stays above the keys.
+  assert.match(panel, /className="platform-kb-column relative flex min-h-0 min-w-0 flex-1 flex-col" data-agent-session-chat/);
 });
 
 test('#3016: an empty message box is sized to its hint, measured without an input event', () => {
