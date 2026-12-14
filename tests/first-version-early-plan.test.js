@@ -710,3 +710,42 @@ test('shared access distinguishes headings and complete denials from privacy cla
   assert.ok(access.conflicts('No private entries. Members cannot delete rows.'));
   assert.ok(access.conflicts('No custom permissions or private rows, but admins alone can edit.'));
 });
+
+test('assigned planning checks ownership across early, fallback and follow-up paths', () => {
+  const access = require('../src/framework2-creation/access');
+  const planning = require('../src/framework2-creation/planning');
+  const context = { audience: 'solo' };
+  const shared = [
+    'All members can edit entries created by anyone.',
+    'All members can edit entries created by other members.',
+    'Members can edit their own entries and everyone else’s entries.',
+    'All members can edit all events, including events created by other members.',
+    'Members can edit every entry regardless of who added it.',
+    'Non-members cannot read or write entries.',
+  ];
+  const restricted = [
+    'Members are limited to their own entries.', 'Only the owner can edit.',
+    'Members can edit only their own entries.', 'Entries are private to their creator.',
+    'Guests can read all records.', 'Each member gets a separate collection that other members cannot open.',
+    'All members can edit entries created by anyone, except the owner.',
+    'Members can edit their own entries and everyone else’s drafts.',
+    'Members can edit accounts added by anyone.', 'Members can edit roles created by anyone.',
+  ];
+  for (const text of shared) assert.equal(access.conflicts(text), false, text);
+  for (const text of restricted) {
+    assert.ok(access.conflicts(text), text);
+    for (const value of [text, '<p>' + text + '</p>', shared[0] + ' ' + text]) {
+      assert.ok(access.specConflict('generated', null, value), value);
+    }
+    const plan = { questions: [], bullets: ['List items.', text], assumptions: [text], buildNote: text };
+    assert.equal(planning.prepare(null, plan), plan);
+    for (const cleaned of [planning.prepare(context, plan), planning.verdict(context, { verdict: 'ready', plan,
+      assumptions: [text], buildNote: text }).plan]) {
+      assert.deepEqual(cleaned.bullets, ['List items.']);
+      assert.deepEqual(cleaned.assumptions, []);
+      assert.ok(!cleaned.buildNote.includes(text));
+      assert.equal(planning.approved(cleaned), false);
+    }
+    assert.equal(planning.followup(context, { action: 'reply', reply: text }).reply, access.POLICY);
+  }
+});
