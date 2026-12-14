@@ -65,6 +65,7 @@ const {
   ok, fail, iso, num, paginate, meta, ValidationError,
 } = require('./helpers');
 const { readDelegationState } = require('../../services/topochain/delegations');
+const { refreshStandingsSoon } = require('../../services/topochain/challenge-scorer');
 const { managedEpochDelegationRoutes } = require('./epoch-delegation');
 
 // ─── Small shared formatters ─────────────────────────────────────────────
@@ -253,6 +254,9 @@ function topochainPartnerRoutes(config) {
           storedMetadata ? JSON.stringify(storedMetadata) : null, activityAt, challengeId]
       );
       const row = insertRows[0];
+      // #6964: the standings count it in seconds, not at the schedule's next
+      // check (challenge-scorer.js refreshStandingsSoon).
+      refreshStandingsSoon(pool, config);
 
       return res.status(201).json({
         success: true,

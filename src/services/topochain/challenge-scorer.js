@@ -1241,6 +1241,94 @@ async function maybeAggregate(pool, { hours, now = Date.now() }) {
   return { events: result.events.length, refreshed: true };
 }
 
+// ── The standings, on the moment a credit lands (#6964) ───────────────
+//
+// runOnce rebuilds the standings in the pass that wrote credits, but most
+// points are not written by a scheduled pass: the on-the-spot doors below
+// (a join, a vote, a report, an app's heartbeat), the zkPassport completion
+// and the partner API all write the ledger directly. Their credit showed on
+// the challenge card at once and moved nobody's place until the schedule's
+// next standings check, about ten minutes later: the wait #6964 reported.
+//
+// So each of those writers calls refreshStandingsSoon after it commits. It
+// never rebuilds on the request: it queues one maybeAggregate a moment later,
+// which rewrites the latest snapshot in place only when the ledger is ahead
+// of it, exactly as the schedule's check does. The cost stays bounded:
+//
+//   - one queued refresh per process at a time, so a burst of credits is one
+//     rebuild, not one each;
+//   - at least STANDINGS_REFRESH_MIN_GAP_MS between two of them;
+//   - under the scorer's lock, taken without waiting, so it never overlaps a
+//     tick's rebuild; a held lock retries a few times and then leaves it to
+//     the schedule, which is still the backstop.
+//
+// It is off where the schedule is off (intervalMinutes 0) or the standings
+// are left to the admin (aggregateHours 0), and on a config with no
+// challengeScorer block at all, which is what a test's fake config is.
+// Never throws: the points were credited whatever happens here.
+const STANDINGS_REFRESH_DELAY_MS = 2_000;
+const STANDINGS_REFRESH_MIN_GAP_MS = 30_000;
+const STANDINGS_REFRESH_BUSY_RETRIES = 3;
+
+const standingsRefresh = { timer: null, lastAt: 0, busyTries: 0, running: null };
+
+function standingsRefreshOn(config) {
+  return !!(config && config.challengeScorer)
+    && intervalMinutes(config) > 0 && aggregateHours(config) > 0;
+}
+
+function refreshStandingsSoon(pool, config, { delayMs = STANDINGS_REFRESH_DELAY_MS, now = Date.now() } = {}) {
+  if (!pool || !standingsRefreshOn(config)) return false;
+  // Already queued: that refresh reads the ledger after this credit, so it
+  // counts it too.
+  if (standingsRefresh.timer) return false;
+  const wait = Math.max(delayMs, standingsRefresh.lastAt + STANDINGS_REFRESH_MIN_GAP_MS - now, 0);
+  standingsRefresh.timer = setTimeout(() => {
+    standingsRefresh.timer = null;
+    standingsRefresh.running = refreshStandingsNow(pool, config);
+  }, wait);
+  if (typeof standingsRefresh.timer.unref === 'function') standingsRefresh.timer.unref();
+  return true;
+}
+
+async function refreshStandingsNow(pool, config) {
+  const locks = require('../../db/session-locks');
+  try {
+    const out = await locks.ifSessionLockFree(pool, [CHALLENGE_SCORER_LOCK, 0],
+      () => maybeAggregate(pool, { hours: aggregateHours(config) }));
+    if (out === locks.BUSY) {
+      // A tick or a counted on-the-spot pass holds the lock. Try again after
+      // the gap; the tick that held it may well have rebuilt already, and
+      // then the retry finds nothing newer and costs one small read.
+      if (standingsRefresh.busyTries < STANDINGS_REFRESH_BUSY_RETRIES) {
+        standingsRefresh.busyTries += 1;
+        refreshStandingsSoon(pool, config, { delayMs: STANDINGS_REFRESH_MIN_GAP_MS });
+      } else {
+        standingsRefresh.busyTries = 0;
+      }
+      return { busy: true };
+    }
+    standingsRefresh.busyTries = 0;
+    standingsRefresh.lastAt = Date.now();
+    return out;
+  } catch (err) {
+    standingsRefresh.lastAt = Date.now();
+    log.warn('challenge-scorer', 'Refreshing the standings after a credit failed; the schedule will', {
+      err: err.message,
+    });
+    return null;
+  }
+}
+
+// For tests: drop a queued refresh and forget the last one.
+function resetStandingsRefresh() {
+  if (standingsRefresh.timer) clearTimeout(standingsRefresh.timer);
+  standingsRefresh.timer = null;
+  standingsRefresh.lastAt = 0;
+  standingsRefresh.busyTries = 0;
+  standingsRefresh.running = null;
+}
+
 // One complete run, recorded. Exported so the admin's Run now and Dry run
 // buttons and the tests take exactly the path the schedule takes. The
 // schedule narrows it with `only` (the rules that are due) and decides
@@ -1524,7 +1612,14 @@ async function scoreOn(pool, config, measures, { now = Date.now() } = {}) {
   try {
     const { rows } = await pool.query(ON_THE_SPOT_RULES_SQL, [wanted]);
     if (!rows.length) return null;
-    const scoreThem = () => score(pool, { now, only: new Set(rows.map((r) => Number(r.id))) });
+    // A pass that wrote credits asks for the standings too (#6964): score()
+    // writes the ledger only, and without this the place waited for the
+    // schedule's next standings check, about ten minutes.
+    const scoreThem = async () => {
+      const summary = await score(pool, { now, only: new Set(rows.map((r) => Number(r.id))) });
+      if (summary && summary.credits > 0) refreshStandingsSoon(pool, config);
+      return summary;
+    };
     if (!rows.some((r) => MEASURES[r.measure] && MEASURES[r.measure].counted)) return await scoreThem();
     // On the process's lock connection, never a pooled one
     // (src/db/session-locks.js).
@@ -1604,6 +1699,13 @@ module.exports = {
   scoreOnFeedback,
   scoreOnAppTime,
   maybeAggregate,
+  refreshStandingsSoon,
+  refreshStandingsNow,
+  resetStandingsRefresh,
+  standingsRefresh,
+  STANDINGS_REFRESH_DELAY_MS,
+  STANDINGS_REFRESH_MIN_GAP_MS,
+  STANDINGS_REFRESH_BUSY_RETRIES,
   loadCandidates,
   catchUpWeekStarts,
   loadCredited,
