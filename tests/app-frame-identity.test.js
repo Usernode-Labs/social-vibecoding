@@ -592,6 +592,54 @@ test('a token refresh re-points the SAME element — parked or not', async () =>
   assert.equal(AppView.tokenForSlug(SLUG), null, 'a foreign-audience token is not reused');
 });
 
+test('#7753: the 45-minute token refresh hands the token to a running app, and reloads nothing', async () => {
+  const h = await makeHarness();
+  const { AppView, bridge, intervals, sandbox } = h;
+  AppView.renderAppTab();
+  const el = bridge.frame();
+  const win = el.contentWindow;
+  assert.equal(el.loads, 1);
+  // The shell's window, with a real listener list, and an app whose bridge
+  // takes the token and says so, as public/usernode-bridge/v1/bridge.js does.
+  const listeners = new Set();
+  el.ownerDocument.defaultView.addEventListener = (type, fn) => { if (type === 'message') listeners.add(fn); };
+  el.ownerDocument.defaultView.removeEventListener = (type, fn) => { listeners.delete(fn); };
+  const targets = [];
+  win.postMessage = (m, targetOrigin) => {
+    win.posted.push(m);
+    targets.push(targetOrigin);
+    if (m && m.__usernode_token === 'renew') {
+      queueMicrotask(() => {
+        for (const fn of [...listeners]) {
+          fn({ source: win, origin: APP_URL, data: { __usernode_token: 'renewed' } });
+        }
+      });
+    }
+  };
+
+  AppView.startTokenRefresh();
+  sandbox.__nextToken = 'tok-2';
+  AppView._tokenFresh = null;
+  await intervals[0].fn();
+  assert.equal(bridge.frame(), el, 'the same element');
+  assert.equal(el.contentWindow, win, 'and the same document');
+  assert.equal(el.loads, 1, 'nothing navigated');
+  assert.deepEqual(win.posted.at(-1), { __usernode_token: 'renew', token: 'tok-2' },
+    'the new token went to the app, through its bridge');
+  assert.equal(targets.at(-1), APP_URL, "and only to the app's own origin");
+  assert.equal(listeners.size, 0, 'the wait for its answer is over');
+
+  // A frame whose bridge does not answer (no bridge, an old copy) still gets
+  // its token the old way: one navigation, as before #7753.
+  el.ownerDocument.defaultView.addEventListener = undefined;
+  sandbox.__nextToken = 'tok-3';
+  AppView._tokenFresh = null;
+  await intervals[0].fn();
+  assert.equal(bridge.frame(), el, 'still the same element');
+  assert.equal(el.loads, 2, 'reloaded once, with the token in its address');
+  assert.match(el.src, /token=tok-3&un-theme=dark$/);
+});
+
 test('#7733: a re-minted token keeps the frame someone is using', async () => {
   const h = await makeHarness();
   const { AppView, bridge } = h;

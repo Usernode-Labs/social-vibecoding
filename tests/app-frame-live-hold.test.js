@@ -136,3 +136,61 @@ test('announceUpdateReady posts into the mounted app\'s frame, and only into it'
   el.contentWindow = { postMessage() { throw new Error('gone'); } };
   assert.equal(appFrameBridge.announceUpdateReady('demo', 'sha-2'), false);
 });
+
+// ── #7753: handToken ─────────────────────────────────────────────────────
+function shellWindow() {
+  const listeners = new Set();
+  return {
+    listeners,
+    addEventListener(type, fn) { if (type === 'message') listeners.add(fn); },
+    removeEventListener(type, fn) { listeners.delete(fn); },
+  };
+}
+
+test('handToken posts the token to the app\'s own origin and resolves on its bridge\'s answer', async () => {
+  const el = mounted('demo');
+  const win = shellWindow();
+  el.ownerDocument = { defaultView: win };
+  const targets = [];
+  el.contentWindow = { postMessage(m, origin) { el.posted.push(m); targets.push(origin); } };
+  const handed = appFrameBridge.handToken({ slug: 'demo', src: `${APP}/?token=tok-2`, token: 'tok-2' });
+  assert.deepEqual(el.posted, [{ __usernode_token: 'renew', token: 'tok-2' }]);
+  assert.deepEqual(targets, [APP], 'never "*": only the app\'s own origin may receive it');
+  // Another window, or another origin, saying "renewed" is not this frame's bridge.
+  for (const fn of [...win.listeners]) {
+    fn({ source: {}, origin: APP, data: { __usernode_token: 'renewed' } });
+    fn({ source: el.contentWindow, origin: 'https://evil.example', data: { __usernode_token: 'renewed' } });
+  }
+  assert.equal(win.listeners.size, 1, 'still waiting');
+  for (const fn of [...win.listeners]) fn({ source: el.contentWindow, origin: APP, data: { __usernode_token: 'renewed' } });
+  assert.equal(await handed, true);
+  assert.equal(win.listeners.size, 0);
+  assert.equal(el.getAttribute('src'), `${APP}/?token=tok-1`, 'nothing navigated');
+});
+
+test('handToken hands nothing to a frame it would not keep, and gives up without an answer', async (t) => {
+  // Loaded with no token: it has to reload to sign in.
+  let el = mounted('demo');
+  el._src = `${APP}/`;
+  el.ownerDocument = { defaultView: shellWindow() };
+  assert.equal(await appFrameBridge.handToken({ slug: 'demo', src: `${APP}/?token=tok-2`, token: 'tok-2' }), false);
+  assert.deepEqual(el.posted, []);
+  // Another app, another page, or no token at all.
+  el = mounted('demo');
+  el.ownerDocument = { defaultView: shellWindow() };
+  assert.equal(await appFrameBridge.handToken({ slug: 'other', src: `${APP}/?token=tok-2`, token: 'tok-2' }), false);
+  assert.equal(await appFrameBridge.handToken({ slug: 'demo', src: `${APP}/play?token=tok-2`, token: 'tok-2' }), false);
+  assert.equal(await appFrameBridge.handToken({ slug: 'demo', src: `${APP}/`, token: '' }), false);
+  assert.deepEqual(el.posted, []);
+
+  // No answer: false after TOKEN_ACK_MS, and the caller reloads as before.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const win = shellWindow();
+  el.ownerDocument = { defaultView: win };
+  const { TOKEN_ACK_MS } = await load('app-frame-bridge.js');
+  const handed = appFrameBridge.handToken({ slug: 'demo', src: `${APP}/?token=tok-2`, token: 'tok-2' });
+  assert.equal(el.posted.length, 1);
+  t.mock.timers.tick(TOKEN_ACK_MS);
+  assert.equal(await handed, false);
+  assert.equal(win.listeners.size, 0, 'it stops listening');
+});

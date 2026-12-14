@@ -1899,7 +1899,9 @@ const AppView = {
   // How long the old address is kept for an app whose page did not open.
   OFFLINE_CACHE_RETRY_MS: 7 * 24 * 60 * 60 * 1000,
   // After the frame's load event, how long its bridge has to say it opened.
-  OFFLINE_CACHE_GRACE_MS: 1500,
+  // #7753: 4 s, up from 1.5 s. A wrong "did not open" moves the app to the
+  // old address for a week, so a slow page with many files must not miss it.
+  OFFLINE_CACHE_GRACE_MS: 4000,
   // Offline, the most a frame waits to say it opened before the placeholder.
   OFFLINE_CACHE_OFFLINE_CAP_MS: 4000,
 
@@ -2188,11 +2190,23 @@ const AppView = {
       // moment coming back stopped being a rebuild, and a parked app whose
       // token expired is a running app whose API calls start failing.
       const frame = AppView._appFrame();
-      if (frame.hasFrame() && AppView.appData?.url
-          && AppView.tokenForSlug(AppView.appData.slug)) {
-        const build = AppView.buildFor(AppView.appData.slug);
-        frame.setSrc(AppView.buildAppIframeSrc(), { granted: AppView._grantedNow(), build });
-      }
+      const appData = AppView.appData;
+      const slug = appData && appData.slug;
+      const token = AppView.tokenForSlug(slug);
+      if (!frame.hasFrame() || !appData?.url || !token) return;
+      const src = AppView.buildAppIframeSrc();
+      const held = frame.slug();
+      // #7753: a frame already showing this app at this address keeps its
+      // document: the token is posted to it, through the app's bridge, and
+      // nothing is reloaded. Only when the bridge does not take it (an app
+      // without the bridge, a frame loaded with no token, another page) is
+      // the frame pointed at the new address, as before.
+      if (typeof frame.handToken === 'function'
+          && await frame.handToken({ slug, src, token })) return;
+      // The viewer may have left, or the frame changed, while we waited.
+      if (AppView.appData !== appData || frame.slug() !== held || !frame.hasFrame()) return;
+      if (AppView.tokenForSlug(slug) !== token) return;
+      frame.setSrc(src, { granted: AppView._grantedNow(), build: AppView.buildFor(slug) });
     };
     AppView.tokenRefreshInterval = setInterval(tick, AppView.TOKEN_REFRESH_MS);
     if (tickNow) tick();
@@ -4690,6 +4704,15 @@ const AppView = {
     const live = !AppView.pendingInnerPath
       && !!frame.keepsLive?.({ slug: appData.slug, src: iframeSrc });
     if (adopts || resumed || frame.keeps({ slug: appData.slug, src: iframeSrc }) || live) {
+      // #7753: a frame kept with an older token than the one just minted (a
+      // reconnect, a woken app) is handed the new one through its bridge;
+      // its document stays as it is. Best-effort: an app that does not take
+      // it gets its new token at the 45-minute refresh, as before.
+      const token = AppView.tokenForSlug(appData.slug);
+      if (live && token && typeof frame.handToken === 'function'
+          && !frame.keeps({ slug: appData.slug, src: iframeSrc })) {
+        frame.handToken({ slug: appData.slug, src: iframeSrc, token }).catch(() => {});
+      }
       // The surface flag still has to be asserted (#970): beginLaunch set it,
       // but a render that keeps the frame must not depend on that, or it could
       // carry a stale flag over from the Dev surface it just left.
