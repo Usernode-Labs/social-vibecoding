@@ -75,10 +75,32 @@ test('a signed-out notice files a report with no account behind it (PostgreSQL)'
     c = (await pool.query("SELECT * FROM moderation_cases WHERE target_type = 'app'")).rows[0];
     assert.equal(c.status, 'new'); assert.equal(c.cycle, round + 1);
 
-    // Every signed-out notice together has an hourly ceiling.
-    await pool.query(`INSERT INTO moderation_reports (case_id,cycle,reporter_user_id,reason,detail,evidence)
-      SELECT $1, $2, NULL, 'spam', 'filler', '{"notice":{"signedOut":true}}'::jsonb FROM generate_series(1, 100)`, [c.id, c.cycle]);
-    await assert.rejects(notice(`${origin}#app/open-app`), { status:429 });
+    // Limits are one target's and one address's, never everybody's: a flood
+    // at one target leaves every other target open, and a serious ground
+    // always passes. Past the hourly ceiling a notice is still filed; only
+    // the compliance mail stops (child safety is always mailed).
+    const filler = (caseId, cycle, n, notice) => pool.query(`INSERT INTO moderation_reports (case_id,cycle,reporter_user_id,reason,detail,evidence)
+      SELECT $1, $2, NULL, 'spam', 'filler', $3::jsonb FROM generate_series(1, $4)`, [caseId, cycle, JSON.stringify({ notice }), n]);
+    await filler(c.id, c.cycle, 10, { signedOut:true });
+    await assert.rejects(notice(`${origin}#app/open-app`), { status:429 }, 'one target, ten an hour');
+    assert.ok(await notice(`${origin}#app/open-app`, { reason:'child_safety' }), 'a serious ground passes the target limit');
+    assert.ok(await notice(`${origin}#app/open-app`, { reason:'threats' }));
+    const reqCase = (await pool.query("SELECT * FROM moderation_cases WHERE target_type = 'request'")).rows[0];
+    await filler(reqCase.id, reqCase.cycle, 100, { signedOut:true });
+    const mailed = mails.length;
+    const past = await notice(`${origin}#profile/author`);
+    assert.ok(past.id, 'past the hourly ceiling another target is still filed');
+    assert.equal(mails.length, mailed, '…without the compliance mail');
+    await notice(`${origin}#profile/author`, { reason:'child_safety' });
+    assert.equal(mails.length, mailed + 1, 'child safety is always mailed');
+
+    // One email address: ten a day, whatever the target.
+    const personCase = (await pool.query("SELECT * FROM moderation_cases WHERE target_type = 'user'")).rows[0];
+    await filler(personCase.id, personCase.cycle, 10, { signedOut:true, email:'Flood@Example.test' });
+    await pool.query("UPDATE moderation_reports SET created_at = NOW() - INTERVAL '2 hours' WHERE evidence->'notice'->>'email' = 'Flood@Example.test'");
+    await assert.rejects(notice(`${origin}#app/open-app/dev/changes/41`, { email:'flood@example.test' }), { status:429 }, 'one address, ten a day');
+    assert.ok(await notice(`${origin}#app/open-app/dev/changes/41`, { email:'other@example.test' }));
+    assert.ok(await notice(`${origin}#app/open-app/dev/changes/41`, { email:'flood@example.test', reason:'child_safety' }));
   } finally {
     if (pool) await pool.end().catch(()=>{});
     await root.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`).catch(()=>{});

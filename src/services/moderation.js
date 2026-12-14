@@ -323,9 +323,17 @@ async function fileReport(db, c, type, target, reporterId, reason, detail, evide
 // moderator who wants to answer writes to that address.
 const NOTICE_LINK_MAX = 2000;
 const NOTICE_EMAIL = /^[^\s@<>()",;:]{1,64}@[^\s@<>()",;:]{1,190}\.[^\s@<>()",;:.]{2,63}$/;
-// Every signed-out notice together, an hour: the per-address limit is the
-// route's; this keeps a spread-out flood from filling the queue.
-const NOTICES_PER_HOUR = 100;
+// Signed-out notices are never refused because of what others sent about
+// other things: a flood at one target must not shut the door for every
+// target. So the limits are one target's and one address's (the route's
+// own limit is per network address), and the hourly ceiling over all of them
+// only stops the compliance mail past it, never the filing. A serious ground
+// (child safety, threats) passes every one of these limits and is always
+// mailed.
+const NOTICES_PER_TARGET_HOUR = 10;
+const NOTICES_PER_EMAIL_DAY = 10;
+const NOTICES_MAILED_PER_HOUR = 100;
+const SERIOUS = new Set([CHILD_SAFETY, 'threats']);
 const SLUG = /^[a-z0-9][a-z0-9-]{0,99}$/i;
 const USERNAME = /^[A-Za-z0-9_.-]{1,64}$/;
 function decodePart(part) {
@@ -377,15 +385,20 @@ async function submitNotice(pool, input, { config = null, sendMail = null } = {}
   const email = noticeEmail(input.email);
   const link = typeof input.link === 'string' ? input.link.trim() : '';
   const named = parseReportLink(link);
+  const serious = SERIOUS.has(input.reason);
   let mailPayload = null;
+  let mail = true;
   const result = await transaction(pool, async (db) => {
-    // One lock for every signed-out notice: the hourly ceiling is counted
-    // and written in the same breath.
+    // One lock for every signed-out notice: each limit is counted and
+    // written in the same breath.
     await db.query('SELECT pg_advisory_xact_lock(2722, 0)');
-    const recent = await db.query(
-      `SELECT COUNT(*) AS n FROM moderation_reports
-        WHERE reporter_user_id IS NULL AND evidence ? 'notice' AND created_at > NOW() - INTERVAL '1 hour'`);
-    if (Number(recent.rows[0].n) >= NOTICES_PER_HOUR) fail(429, 'Reporting limit reached. Please try again later.');
+    if (email && !serious) {
+      const sent = await db.query(
+        `SELECT COUNT(*) AS n FROM moderation_reports
+          WHERE reporter_user_id IS NULL AND lower(evidence->'notice'->>'email') = lower($1)
+            AND created_at > NOW() - INTERVAL '1 day'`, [email]);
+      if (Number(sent.rows[0].n) >= NOTICES_PER_EMAIL_DAY) fail(429, 'Reporting limit reached for this email address. Please try again tomorrow.');
+    }
     let key = named.target;
     if (named.prNumber) {
       const found = await db.query(
@@ -404,6 +417,16 @@ async function submitNotice(pool, input, { config = null, sendMail = null } = {}
       'SELECT * FROM moderation_cases WHERE target_type = $1 AND target_id = $2 FOR UPDATE', [type, target.id]);
     const c = cases[0];
     target = await resolveTarget(db, null, type, key, true, { guest: true });
+    if (!serious) {
+      const onTarget = await db.query(
+        `SELECT COUNT(*) AS n FROM moderation_reports
+          WHERE case_id = $1 AND reporter_user_id IS NULL AND evidence ? 'notice' AND created_at > NOW() - INTERVAL '1 hour'`, [c.id]);
+      if (Number(onTarget.rows[0].n) >= NOTICES_PER_TARGET_HOUR) fail(429, 'This has been reported many times in the last hour, and it is being reviewed. Please try again later.');
+    }
+    const recent = await db.query(
+      `SELECT COUNT(*) AS n FROM moderation_reports
+        WHERE reporter_user_id IS NULL AND evidence ? 'notice' AND created_at > NOW() - INTERVAL '1 hour'`);
+    mail = serious || Number(recent.rows[0].n) < NOTICES_MAILED_PER_HOUR;
     const evidence = { ...target.evidence, notice: { signedOut: true, email, link: link.slice(0, NOTICE_LINK_MAX) } };
     const reportId = await fileReport(db, c, type, target, null, input.reason, detail, evidence);
     mailPayload = {
@@ -412,7 +435,8 @@ async function submitNotice(pool, input, { config = null, sendMail = null } = {}
     };
     return { id: reportId, received: true };
   });
-  if (config && mailPayload) sendComplianceMail(config, sendMail, mailPayload);
+  if (config && mailPayload && mail) sendComplianceMail(config, sendMail, mailPayload);
+  else if (mailPayload && !mail) log.warn('moderation', 'Signed-out notice filed without compliance mail (hourly ceiling)', { caseId: mailPayload.caseId });
   return result;
 }
 

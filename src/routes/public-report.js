@@ -14,8 +14,8 @@
 // (frontend/locales/README.md). It is always a signed-out notice: a session
 // is never read, so a page elsewhere that posts here files nothing in
 // anybody's name. Mounted before authMiddleware. Limits: five an hour per
-// address (publicReportLimiter), and every signed-out notice together an
-// hour in the service.
+// address (publicReportLimiter), and per target and per email in the service
+// (submitNotice), which never refuses one target's notice for another's.
 
 const express = require('express');
 const { getPool } = require('../db/pool');
