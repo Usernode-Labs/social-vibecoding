@@ -129,6 +129,7 @@ per model from `OPENROUTER_MODEL_HARNESSES` (`src/config.js`
 | `z-ai/glm-5.3-flash` | Claude Code |
 | `deepseek/deepseek-v4.1-flash` | Codex |
 | `deepseek/deepseek-v4.1-flash-1017` | Claude Code |
+| `deepseek/deepseek-v4.1-flash-1214` | Claude Code |
 | anything not listed | Codex |
 
 #3296's evidence was one admin's impression ("apparently"), not a measured
@@ -185,6 +186,39 @@ defaults. Its other settings follow DeepSeek's own documentation:
   thinking sent back and 0 of 6 without, and 2 of 2 through Claude Code
   itself (17 Oct). Claude Code asks for at most 32,000 output tokens a
   request.
+
+### DeepSeek V4.1 Flash 1214 (14 Dec 2026)
+
+`deepseek/deepseek-v4.1-flash-1214` went up on OpenRouter on 14 Dec 2026. It
+is set up to be compared with 1017, and is not a default: the platform
+default, the Homeroom bot's stages and its configurations stay on 1017 until
+the bench says otherwise.
+
+- **Harness:** Claude Code, as 1017. DeepSeek measured its coding scores
+  there again, and says its gain is parallel tool calls: about the same
+  output as 1017 with fewer waits for tool results. The Codex catalog the
+  worker writes tells Codex a model makes no parallel tool calls
+  (`worker/build-codex-model-catalog.js`), so an unlisted 1214 would have run
+  in Codex without them.
+- **Host:** no shortlist yet. On its first day OpenRouter listed two hosts:
+  DeepSeek's own, which the platform's account refuses (above), and
+  Cloudflare, the host 1017's shortlist leaves out. So every 1214 request
+  goes to Cloudflare today, at $0.075/$0.30 per million tokens in and out,
+  and to whichever hosts list it next, by OpenRouter's own choice. The
+  weights are open, so Parasail and InferenceNet can serve it; when they do,
+  repeat the 17 Oct probes (thinking kept across a tool call, the effort
+  levels, tokens a second) before naming them in `PROVIDER_ROUTING_BY_MODEL`.
+  Until then a slow or rate-limited 1214 run says as much about Cloudflare
+  as about the model: read `routed_providers` beside its numbers.
+- **Compaction, thinking level, sampling:** as 1017. The 786,432-token limit
+  applies to every `deepseek/` model, the catalog lists the same efforts
+  (low, high, max, and none), and the window is the same 1,048,576 tokens.
+- **Not measured here yet:** anything. DeepSeek's own figures (Terminal-Bench
+  4.1 at 61.1 against 1017's 39.2) are its own. What decided 1017 is the
+  comparison to repeat, with 1017 as the baseline: Core build tasks three
+  times over, Core triage and DM, first versions in the App bench studio on
+  shared plans, the helper calls with thinking off, then a side
+  configuration picked blind beside live builds.
 
 Users do not choose it. The model picker marks the Claude Code models, and the
 OpenRouter settings description says what that mark means. The transcript

@@ -25,6 +25,7 @@ const GLM = 'z-ai/glm-5.3-flash';
 const KIMI = 'moonshotai/kimi-k2';
 const OTHER = 'deepseek/deepseek-v4.1-flash';
 const DEEPSEEK_1017 = 'deepseek/deepseek-v4.1-flash-1017';
+const DEEPSEEK_1214 = 'deepseek/deepseek-v4.1-flash-1214';
 // #5123: every request to OpenRouter denies data collection, whatever else it asks.
 const DENY = { data_collection: 'deny' };
 // The routing every model gets: the preferences, and never a host that trains.
@@ -144,6 +145,11 @@ test('DeepSeek V4.1 Flash 1017\'s coding turns go to Parasail and InferenceNet, 
   assert.deepEqual(require('../worker/claude-openrouter-request').withoutShortlist(routed, {}), PLAIN);
   assert.deepEqual(applyTurnPolicy({ max_tokens: 10 }, { model: OTHER, maxOutputTokens: 64_000 }).provider, PLAIN,
     'DeepSeek V4.1 Flash (0910) keeps every host');
+  // 1214 (14 Dec 2026) has no shortlist yet: on its first day its only hosts
+  // were Cloudflare, which 1017's list leaves out, and DeepSeek's own, which
+  // the account refuses. It gets one when the hosts 1017 uses serve it.
+  assert.deepEqual(applyTurnPolicy({ max_tokens: 10 }, { model: DEEPSEEK_1214, maxOutputTokens: 64_000 }).provider, PLAIN);
+  assert.deepEqual(codex.providerRoutingFor(DEEPSEEK_1214), PLAIN, 'and the Codex listener the same');
 });
 
 test('a GLM request its shortlist refuses is sent once more to every host, and says so', async (t) => {
@@ -453,7 +459,7 @@ test('the compaction limit is per model family: Anthropic\'s and GLM\'s at 200k,
   }
   // DeepSeek's own Claude Code guide: CLAUDE_CODE_AUTO_COMPACT_WINDOW=786432.
   assert.equal(mod.DEEPSEEK_AUTO_COMPACT_TOKEN_LIMIT, 786_432);
-  for (const model of [DEEPSEEK_1017, OTHER, '~deepseek/deepseek-flash-latest']) {
+  for (const model of [DEEPSEEK_1017, DEEPSEEK_1214, OTHER, '~deepseek/deepseek-flash-latest']) {
     assert.equal(mod.autoCompactLimit(model), 786_432, model);
   }
   for (const model of [KIMI, 'openai/gpt-5', 'z-ai/other-model', 'example/z-ai/glm-5', 'example/deepseek/x', '', undefined]) {
