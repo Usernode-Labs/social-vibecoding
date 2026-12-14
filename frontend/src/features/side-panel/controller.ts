@@ -90,6 +90,7 @@ import { nativeThreadOf, sameThread, type NativeThread } from './native-thread';
 import { forgetConversationRead } from '../messages/read-place';
 import { INITIAL, sidePanelRefs, sidePanelStore } from './store.js';
 import { DESKTOP_QUERY } from '../../lib/layout';
+import { holdFixFlag, readFixFlag } from '../../lib/fix-flag';
 
 /**
  * 1 Nov 2026: beside the Homeroom bot tab's page the panel is the column a
@@ -502,9 +503,25 @@ function bootFrame(route: string): void {
   });
 }
 
-/** Put `route` in the panel, starting its document if there is none yet. */
+/**
+ * Put `route` in the panel, starting its document if there is none yet.
+ *
+ * 14 Dec 2026: the bot tab's Fix it (`?fix=<change id>` after the item's
+ * route, lib/fix-flag.ts) is not part of which page it is. Left on, the item
+ * was not known as one (`nativeThreadOf`), so it was framed, the framed page
+ * took the item's address to its project's Workshop, and the tab followed it
+ * there. The item opens here without it, and the flag is held for its thread
+ * as the router holds a page's own: on a fresh open only, so a reload or Back
+ * (`returning`) never writes the bot's message again, and it never reaches
+ * `?side=`.
+ */
 export function open(route: string, given?: PanelHint | null): void {
   watchEdge();
+  const fix = readFixFlag(`#${route}`);
+  if (fix) {
+    route = fix.rest.replace(/^#/, '');
+    if (!returning) holdFixFlag(fix.changeId);
+  }
   // 14 Dec 2026: a fresh open (a row, the bell, a link) is written over the
   // entry on screen (`?side=`, writeAddress), so where that entry kept a
   // conversation being read is not this open's: it opens at the end. Back

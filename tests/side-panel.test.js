@@ -1731,6 +1731,9 @@ test('workshopItemOf names the project and the item a route opens there (#6380)'
     ['app/notes-ab12/dev/changes/6362', { slug: 'notes-ab12', pr: 6362 }],
     // An app's discussion's old per-change address is a change (panelPage).
     ['app/notes-ab12/individual-chat/12', { slug: 'notes-ab12', ref: { kind: 'proposal', id: 12 } }],
+    // 14 Dec 2026: a route's query is for the page (Fix it's `?fix=`), not which item it is.
+    ['app/notes-ab12/dev/changes/6362?fix=12', { slug: 'notes-ab12', pr: 6362 }],
+    ['app/notes-ab12/dev/issues/6214?fix=12', { slug: 'notes-ab12', ref: { kind: 'issue', id: 6214 } }],
   ];
   for (const [route, want] of cases) assert.deepEqual(R.workshopItemOf(route), want, route);
   // No item a project page shows: the Workshop itself, its list addresses,
