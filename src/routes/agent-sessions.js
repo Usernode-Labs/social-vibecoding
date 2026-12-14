@@ -112,10 +112,16 @@ function agentSessionRoutes(config, { scheduleInteractiveRecovery = null } = {})
     if (unknown.length) throw new agentSessions.AgentSessionError(400, `Unsupported agent field: ${unknown[0]}`);
     if (raw.backend === 'claude_code') {
       const model = raw.model == null || raw.model === '' ? null : String(raw.model);
-      if (model !== null && !models.isAllowed(model)) {
+      const retired = model !== null
+        && Object.prototype.hasOwnProperty.call(models.RETIRED_MODELS, model);
+      if (model !== null && !models.isAllowed(model) && !retired) {
         throw new agentSessions.AgentSessionError(400, 'That model is not available.');
       }
-      return { backend: 'claude_code', model: model || models.DEFAULT_MODEL, reasoningEffort: null };
+      return {
+        backend: 'claude_code',
+        model: model ? models.resolve(model) : models.DEFAULT_MODEL,
+        reasoningEffort: null,
+      };
     }
     if (raw.backend !== 'codex_openrouter') {
       throw new agentSessions.AgentSessionError(400, 'agent.backend must be claude_code or codex_openrouter');

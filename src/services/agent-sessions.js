@@ -20,6 +20,7 @@
 
 const log = require('./logger');
 const appAccess = require('./app-access');
+const models = require('./models');
 
 const TITLE_MAX = 256;
 const LIST_LIMIT_MAX = 50;
@@ -164,11 +165,15 @@ function shapeSession(row) {
       }
       : null,
     focusContext: row.focus_context || {},
-    // The composer's model choice; null follows the user's default.
+    // The composer's model choice; null follows the user's default. A Claude
+    // model saved under a retired id is shown as its successor; other
+    // backends keep their own OpenRouter id untouched.
     agent: row.agent_backend
       ? {
         backend: row.agent_backend,
-        model: row.agent_model || null,
+        model: row.agent_backend === 'claude_code' && row.agent_model
+          ? models.resolve(row.agent_model)
+          : (row.agent_model || null),
         reasoningEffort: row.agent_reasoning_effort || null,
       }
       : null,
