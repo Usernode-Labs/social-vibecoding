@@ -234,6 +234,10 @@ test('#7797: the plan card words its answer buttons in the chat\'s language', as
   });
   const html = renderToHtml(createElement(BotPlanOfferCard, { message: offer({ title: 'Une fiche', steps: ['One'], editor: true, labels }), conversationId: 41 }));
   assert.match(html, /<p class="bot-plan-eyebrow">Here is what I would build<\/p>/, 'the heading is unchanged');
+  // The card says which language its words are in, so a shot can find the
+  // one card worded in the chat's language.
+  assert.match(html, /class="bot-plan-offer" data-bot-plan-offer="" data-plan-state="open" data-plan-lang="fr"/);
+  assert.doesNotMatch(renderToHtml(createElement(BotPlanOfferCard, { message: offer({ title: 'Une fiche' }), conversationId: 41 })), /data-plan-lang/, 'no labels: no language stamp');
   assert.match(html, /data-plan-offer="build" class="messages-bot-primary"><span lang="fr">Construire<\/span>/);
   assert.match(html, /data-plan-offer="change" class="messages-bot-secondary"><span lang="fr">Modifier quelque chose<\/span>/);
   assert.match(html, /data-plan-offer="post" class="messages-bot-secondary"><span lang="fr">Juste le publier<\/span>/);

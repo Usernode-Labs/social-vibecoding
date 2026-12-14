@@ -185,7 +185,8 @@ export function BotPlanOfferCard({ message, conversationId, head = null, channel
   return (
     <>
       {words(before)}
-      <div className="bot-plan-offer" data-bot-plan-offer="" data-plan-state={state} data-plan-join={plan.join ? '' : undefined}>
+      <div className="bot-plan-offer" data-bot-plan-offer="" data-plan-state={state} data-plan-join={plan.join ? '' : undefined}
+        data-plan-lang={labelLang}>
         <p className="bot-plan-eyebrow">{open ? heading : t('messages:planOffer.headingSettled')}</p>
         <p className="bot-plan-title" data-plan-offer-title="">{plan.title}</p>
         {project ? (
