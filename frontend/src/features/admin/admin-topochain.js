@@ -271,7 +271,7 @@ const AdminTopochain = {
   // prefixes (#admin/seasons/<sub>, #admin/topochain/<sub>) are accepted
   // as a starting point and rewritten to the canonical single-level one,
   // so an old bookmark self-heals even if it somehow bypassed app.js.
-  _syncHash() {
+  _syncHash(opts) {
     let target = `#admin/${AdminTopochain._sub}`;
     // Season events' nested screens extend the address rather than
     // hiding behind it (see _readSeasonEventsDeepLink). The template id
@@ -289,7 +289,11 @@ const AdminTopochain = {
       || h.startsWith(`#admin/${AdminTopochain._sub}/`)
       || /^#admin\/(?:seasons|topochain)\//.test(h);
     if (own && h !== target) {
-      history.replaceState(null, '', target);
+      if (opts && opts.push) history.pushState(null, '', target);
+      else history.replaceState(null, '', target);
+      if (opts && opts.push && window.App && window.App._noteRoutePush) {
+        window.App._noteRoutePush(target);
+      }
     }
   },
 

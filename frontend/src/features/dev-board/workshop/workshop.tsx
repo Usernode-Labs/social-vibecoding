@@ -65,6 +65,9 @@ import {
 import { Html } from '../../../lib/html';
 import { agoStamp } from '../../../lib/timestamp';
 import { useStoreState } from '../../../lib/use-store-state';
+import {
+  pushPageHistory, readPageHistory, replacePageHistory, subscribePageHistory,
+} from '../../../lib/page-history';
 import { Improve } from '../../improve/improve-controller.js';
 import { improveStore } from '../../improve/improve-store.js';
 import { swatchFor } from '../../messages/format';
@@ -3427,9 +3430,31 @@ export function DevWorkshop(): ReactNode {
   // offset was the OLD tab's, and coming back to the page later (Back from
   // another screen) laid it over the new one: the hub again, scrolled under
   // its own strip. A zero is how that memory is told the page is at its top.
-  const openTab = (next: TabKey) => {
+  const openTab = (next: TabKey, options?: { replace?: boolean }) => {
+    if (next === tab) return;
+    if (!options?.replace) {
+      pushPageHistory({ screen: 'project', slug: v.slug || null, tab: next, from: tab });
+    }
     setTab(next);
     callAppView('_setWorkshopTab', next);
+    callAppView('_saveFeedScroll', v.slug, 0);
+    scrollToHead(hostRef.current);
+  };
+  // The in-page ways back (All items to the Workshop, a finished Needs you
+  // feed to the Hub) consume the entry they pushed when it is the parent
+  // below them, and replace their own entry with the parent otherwise.
+  const goBackTab = (parent: TabKey) => {
+    const record = readPageHistory();
+    if (record && record.screen === 'project' && record.slug === (v.slug || null)
+      && record.tab === tab && record.from === parent) {
+      try {
+        history.back();
+        return;
+      } catch { /* fall through to replacing the entry */ }
+    }
+    replacePageHistory({ screen: 'project', slug: v.slug || null, tab: parent, from: null });
+    setTab(parent);
+    callAppView('_setWorkshopTab', parent);
     callAppView('_saveFeedScroll', v.slug, 0);
     scrollToHead(hostRef.current);
   };
@@ -3459,7 +3484,11 @@ export function DevWorkshop(): ReactNode {
     const onDoor = (event: Event) => {
       const door = (event as CustomEvent<{ slug: string | null; tab: TabKey } | null>).detail;
       if (!door || (door.slug && door.slug !== v.slug)) return;
-      setTab(door.tab);
+      if (door.tab !== tab) {
+        // A door pressed on an open project page is still a tab change, so it
+        // leaves a history step back to the tab that was showing.
+        openTab(door.tab);
+      }
       // #3583: the scroller that is really there (see scrollToHead). AppView
       // has forgotten the offset already (_landOnTab), and a door that goes
       // on to route reads this page at its top when it saves it.
@@ -3467,7 +3496,7 @@ export function DevWorkshop(): ReactNode {
     };
     window.addEventListener('usernode:workshop-tab', onDoor);
     return () => window.removeEventListener('usernode:workshop-tab', onDoor);
-  }, [v.slug]);
+  }, [v.slug, tab]);
   // ANOTHER PROJECT IN THE SAME PAGE (#3555). Going straight from one
   // project's page to another's keeps the host (#app-view keeps
   // #dev-workshop and republishes into it), so this is not mounted again,
@@ -3478,12 +3507,33 @@ export function DevWorkshop(): ReactNode {
   // community switcher's hub, landed on the previous project's tab. So when
   // the project changes, the tab is read afresh as a mount reads it, before
   // paint, so the old tab never shows under the new name.
-  const tabSlug = useRef<string | null>(v.slug || null);
+  const stampedSlug = useRef<string | null>(null);
   useLayoutEffect(() => {
-    if (!v.slug) return;
-    const was = tabSlug.current;
-    tabSlug.current = v.slug;
-    if (was && was !== v.slug) setTab(freshTab() || 'status');
+    if (!v.slug || stampedSlug.current === v.slug) return;
+    const was = stampedSlug.current;
+    stampedSlug.current = v.slug;
+    if (was) {
+      const next = freshTab() || 'status';
+      setTab(next);
+      replacePageHistory({ screen: 'project', slug: v.slug, tab: next, from: null });
+    } else {
+      replacePageHistory({ screen: 'project', slug: v.slug, tab, from: null });
+    }
+  }, [v.slug]);
+  // Back and Forward land on a same-URL entry carrying the tab it was on.
+  useEffect(() => {
+    if (!v.slug) return undefined;
+    const slugNow = v.slug;
+    return subscribePageHistory((record) => {
+      if (!record || record.screen !== 'project' || record.slug !== slugNow) return;
+      const tabKeys: TabKey[] = ['status', 'discussion', 'workshop', 'needs', 'all'];
+      if (!tabKeys.includes(record.tab as TabKey)) return;
+      const next = record.tab as TabKey;
+      setTab(next);
+      callAppView('_setWorkshopTab', next);
+      callAppView('_saveFeedScroll', slugNow, 0);
+      scrollToHead(hostRef.current);
+    });
   }, [v.slug]);
   // Which pane is under the tabs. Lives in a module-global store rather than
   // here, because app-view.js has to read it: `_rerenderWorkshop()` publishes
@@ -3655,7 +3705,7 @@ export function DevWorkshop(): ReactNode {
         <PageBack
           label="Workshop"
           title={pageTitle(tab)}
-          onBack={() => openTab(pageParent(tab))}
+          onBack={() => goBackTab(pageParent(tab))}
         />
       </div>
     </div>
@@ -4062,7 +4112,7 @@ export function DevWorkshop(): ReactNode {
           models={v.models}
           slug={slug}
           canPost={canPost}
-          onDone={() => openTab('status')}
+          onDone={() => goBackTab('status')}
         />
       ) : null}
       {/* WHENEVER THE TAB IS UP, not only while there is a theme to draw. This

@@ -168,7 +168,7 @@ test('admin-console.js needed no changes to its single-level hash handling', () 
   // location.hash directly, writes it back itself) — so setSection/open/
   // _writeHash in admin-console.js are untouched single-level logic.
   assert.match(consoleJs, /setSection\(key, opts\) \{/, 'setSection signature unchanged');
-  assert.match(consoleJs, /_writeHash\(key\) \{/, '_writeHash signature unchanged (no sub-key parameter added)');
+  assert.match(consoleJs, /_writeHash\(key, opts\) \{/, '_writeHash takes the push option');
 });
 
 // ─── module registration ──────────────────────────────────────────────────
@@ -379,13 +379,13 @@ test('AdminTopochain writes the canonical single-level address and heals legacy 
   assert.ok(subFromHash.includes('#admin\\/(?:seasons|topochain)\\/([^/]+)'),
     '_subFromHash parses the screen key off either legacy prefix');
 
-  const syncHash = topoJs.slice(topoJs.indexOf('  _syncHash() {'), topoJs.indexOf('  _renderShell() {'));
+  const syncHash = topoJs.slice(topoJs.indexOf('  _syncHash(opts) {'), topoJs.indexOf('  _renderShell() {'));
   assert.match(syncHash, /#admin\/\$\{AdminTopochain\._sub\}/,
     'builds the CANONICAL single-level hash target (#admin/<screen>) — a legacy address self-heals on first render');
   assert.ok(syncHash.includes('/^#admin\\/(?:seasons|topochain)\\//'),
     'the legacy two-level prefixes are recognised as this module\'s own address, which is exactly when the rewrite is needed');
+  assert.match(syncHash, /if \(opts && opts\.push\) history\.pushState\(null, '', target\);/, 'user-opened detail/form/template pushes an entry');
   assert.match(syncHash, /history\.replaceState/, 'replaceState — address healing never pollutes the back stack');
-  assert.ok(!/history\.pushState/.test(topoJs), 'the module never pushes history entries itself');
 });
 
 test('app.js promotes a legacy two-level address to its section, tail and all', () => {

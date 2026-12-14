@@ -93,6 +93,9 @@ import {
 import { AppIconContent, AppIconLink, appIconKind } from '../apps/app-card-view';
 import { AppsLoadError } from '../apps/load-error';
 import { agoStamp } from '../../lib/timestamp';
+import {
+  pushPageHistory, readPageHistory, replacePageHistory, subscribePageHistory,
+} from '../../lib/page-history';
 import { useStoreState } from '../../lib/use-store-state';
 import { useVisibilityHiddenClass } from '../../lib/visibility-store';
 import { channelUnread, useMessagesSnapshot } from '../messages/store';
@@ -613,7 +616,7 @@ export function WorkshopScreen() {
                   data-workshop-needs-back=""
                   aria-label="Back to Communities"
                   title="Back to Communities"
-                  onClick={() => workshopController.setTab('status')}
+                  onClick={() => workshopController.backToStatus()}
                 >
                   <ChevronLeftIcon className="dev-ws-page-back-glyph" aria-hidden="true" />
                 </button>
@@ -627,7 +630,7 @@ export function WorkshopScreen() {
                 across your projects, one per screen, newest first, drawn by
                 a project's own Needs you feed (#3488). See ./needs-reel.tsx. */}
             {state.error ? null : (
-              <NeedsReel items={state.feed} error={state.feedError} capped={state.feedCapped} onDone={() => workshopController.setTab('status')} />
+              <NeedsReel items={state.feed} error={state.feedError} capped={state.feedCapped} onDone={() => workshopController.backToStatus()} />
             )}
           </div>
         ) : null}
@@ -655,8 +658,16 @@ export function WorkshopScreen() {
 export const workshopController = {
   open() {
     let asked: TabKey | null = null;
-    try { asked = tabFromQuery(location.search); } catch { asked = null; }
-    workshopStore.set(asked ? { open: true, tab: asked } : { open: true });
+    const record = readPageHistory();
+    if (record && record.screen === 'communities' && (record.tab === 'needs' || record.tab === 'status')) {
+      asked = record.tab;
+    }
+    if (!asked) {
+      try { asked = tabFromQuery(location.search); } catch { asked = null; }
+    }
+    const tab: TabKey = asked || 'status';
+    workshopStore.set({ open: true, tab });
+    replacePageHistory({ screen: 'communities', slug: null, tab, from: null });
     return workshopController.reload();
   },
   close() {
@@ -667,7 +678,26 @@ export const workshopController = {
   },
   /** Show one of the two tabs. */
   setTab(tab: TabKey) {
-    workshopStore.set({ tab: tab === 'needs' ? 'needs' : 'status' });
+    const next: TabKey = tab === 'needs' ? 'needs' : 'status';
+    const current = workshopStore.get().tab;
+    if (next === current) return;
+    pushPageHistory({ screen: 'communities', slug: null, tab: next, from: current });
+    workshopStore.set({ tab: next });
+  },
+  /** The feed's Back to Communities and done control. */
+  backToStatus() {
+    const current = workshopStore.get().tab;
+    if (current === 'status') return;
+    const record = readPageHistory();
+    if (record && record.screen === 'communities' && record.tab === current
+      && record.from === 'status') {
+      try {
+        history.back();
+        return;
+      } catch { /* fall through to replacing the entry */ }
+    }
+    replacePageHistory({ screen: 'communities', slug: null, tab: 'status', from: null });
+    workshopStore.set({ tab: 'status' });
   },
   async reload() {
     const demo = demoQuery();
@@ -733,6 +763,11 @@ if (typeof window !== 'undefined') {
   const host = (window as unknown as { UsernodeReact?: Record<string, unknown> });
   const bridge = (host.UsernodeReact ||= {});
   bridge.workshop = workshopController;
+  subscribePageHistory((record) => {
+    if (!record || record.screen !== 'communities') return;
+    const tab: TabKey = record.tab === 'needs' ? 'needs' : 'status';
+    workshopStore.set({ tab });
+  });
 }
 
 export { workshopStore };

@@ -584,8 +584,8 @@ test('the header back button consults Settings.handleBack behind _inSettings', (
   const fn = appJs.slice(idx, idx + 1800);
   assert.match(fn, /if \(App\._inSettings && window\.Settings\?\.handleBack\?\.\(\)\) return;/,
     'the mobile section arrow is consumed by the module');
-  assert.match(fn, /window\.location\.hash = href/,
-    'a screen that named a parent goes THERE');
+  assert.match(fn, /App\.goBackTo\(href\)/,
+    'a screen that named a parent goes THERE through history, consuming a matching entry');
   assert.match(fn, /App\.navigateHome\(\);/,
     'and home is the fallback for one that named none');
 });
@@ -654,12 +654,12 @@ test('a bare #settings means the MENU on mobile, the default on desktop', () => 
     'mobile + no section segment lands on level 1');
   assert.match(head, /Settings\._level = 1;/,
     'that branch sets level 1 (never resurrects a last-visited section)');
-  const writeHash = settingsJs.slice(settingsJs.indexOf('    _writeHash(key) {'));
+  const writeHash = settingsJs.slice(settingsJs.indexOf('    _writeHash(key, opts) {'));
   assert.match(writeHash.slice(0, 600),
     /key === Settings\.DEFAULT_SECTION && !Settings\._isMobile\(\)/,
     'only desktop collapses the default onto bare #settings');
-  assert.match(writeHash.slice(0, 600), /history\.replaceState/,
-    'section switches never push history');
+  assert.match(writeHash.slice(0, 600), /if \(opts && opts\.push\) history\.pushState\(null, '', target\);\s*else history\.replaceState\(null, '', target\)/,
+    'desktop section clicks push; arrival and canonicalisation replace');
   assert.match(writeHash.slice(0, 600), /location\.hash\.startsWith\('#settings'\)/,
     'and never rewrite the address while we are on another route');
 });

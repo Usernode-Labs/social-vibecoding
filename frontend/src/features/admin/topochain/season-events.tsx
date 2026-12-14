@@ -544,7 +544,7 @@ function SeasonEventsScreen() {
     <EventList
       onManage={(id) => {
         setDetailId(id);
-        publishRoute({ detailId: id, open: false, templateId: '' });
+        publishRoute({ detailId: id, open: false, templateId: '', push: true });
       }}
     />
   );

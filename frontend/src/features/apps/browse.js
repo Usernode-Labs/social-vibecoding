@@ -225,12 +225,29 @@ const Browse = {
   handleBack() {
     if (!Browse._slug) return false;
     if (Browse._detailOrigin === 'home') {
-      // navigateHome() runs _exitBrowse() and updateHash(), so the URL
-      // stops naming a screen that is no longer showing.
-      App.navigateHome();
+      if (App.goBackTo?.('')) return true;
+      // No matching entry below (a cold detail link): replace this entry
+      // with Home so Back does not bounce between two copies of it.
+      try {
+        const home = App._rootUrl ? App._rootUrl() : `${location.pathname || ''}${location.search || ''}`;
+        history.replaceState(null, '', home);
+        if (App._routeFromHash) App._routeFromHash();
+        else App.navigateHome();
+      } catch (err) {
+        App.navigateHome();
+      }
       return true;
     }
-    location.hash = '#apps';
+    if (App.goBackTo?.('#apps')) return true;
+    // Cold detail link: replace the entry with the list rather than adding
+    // a duplicate up-level entry.
+    try {
+      history.replaceState(null, '', `${location.search || ''}#apps`);
+      if (App._routeFromHash) App._routeFromHash();
+      else Browse.route(null);
+    } catch (err) {
+      location.hash = '#apps';
+    }
     return true;
   },
 

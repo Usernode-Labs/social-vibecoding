@@ -357,15 +357,15 @@ test('the two formerly-public sections stay reachable for non-admins', () => {
     'public mode retitles the header');
 });
 
-test('section switches replace, never push, history', () => {
-  const fn = consoleJs.slice(consoleJs.indexOf('  _writeHash(key) {'));
+test('section switches push on user desktop clicks and replace on arrival', () => {
+  const fn = consoleJs.slice(consoleJs.indexOf('  _writeHash(key, opts) {'));
   assert.ok(fn.length > 0, '_writeHash located');
-  assert.match(fn.slice(0, 400), /location\.hash\.startsWith\('#admin'\)/,
+  assert.match(fn.slice(0, 500), /location\.hash\.startsWith\('#admin'\)/,
     'hash write-back only while actually on the #admin route');
-  assert.match(fn.slice(0, 400), /history\.replaceState/,
-    'replaceState so section hops do not pollute the back stack');
-  assert.ok(!/history\.pushState/.test(consoleJs),
-    'the module never pushes history entries itself');
+  assert.match(fn.slice(0, 500), /if \(opts && opts\.push\) history\.pushState\(null, '', target\);\s*else history\.replaceState\(null, '', target\)/,
+    'a desktop sidebar click pushes; route arrival and canonicalisation replace');
+  assert.match(consoleJs, /AdminConsole\.setSection\(key, \{ push: true \}\)/,
+    'the desktop section buttons pass the push option');
 });
 
 test('dapp.json locks the rendered page in with checks', () => {

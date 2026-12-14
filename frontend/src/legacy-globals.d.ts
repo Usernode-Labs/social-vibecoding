@@ -106,6 +106,8 @@ declare global {
       eventsWs?: WebSocket | null;
       navigateHome?(opts?: { viaTab?: boolean }): void;
       restoreFromHash?(): void;
+      goBackTo?(target: string): boolean;
+      previousRoute?(): string | null;
       navigateToApp?(slug: string, tab?: string, ref?: unknown, subTab?: string | null): Promise<void>;
       openAppTab?(slug: string, tab?: string, opts?: unknown): void;
       setRailPinned?(on: boolean): void;

@@ -74,7 +74,7 @@ test('a bare #admin means the MENU on mobile, Overview on desktop', () => {
     'that branch sets level 1 (never resurrects a last-visited section)');
   // Desktop's overview → #admin mapping survives; mobile spells it out so
   // level 1 and Overview stay distinguishable in the address bar.
-  const writeHash = consoleJs.slice(consoleJs.indexOf('  _writeHash(key) {'));
+  const writeHash = consoleJs.slice(consoleJs.indexOf('  _writeHash(key, opts) {'));
   assert.match(writeHash.slice(0, 500),
     /key === 'overview' && !AdminConsole\._isMobile\(\)/,
     'only desktop collapses overview onto bare #admin');
@@ -160,8 +160,8 @@ test('the header back button defers to the console, then goes home', () => {
   const body = handler.slice(0, 1800);
   assert.match(body, /App\._inAdmin && window\.AdminConsole\?\.handleBack\?\.\(\)/,
     'the console only gets a say while the admin screen is actually mounted');
-  assert.match(body, /window\.location\.hash = href/,
-    'a screen that named a parent goes THERE — the arrow\'s href is the answer');
+  assert.match(body, /App\.goBackTo\(href\)/,
+    'a screen that named a parent goes THERE — the arrow\'s href is the answer, consuming a matching entry');
   assert.match(body, /App\.navigateHome\(\)/,
     'and home is the fallback for a screen that named none');
 });
@@ -275,8 +275,8 @@ test('mobile section presses drill in; desktop presses switch in place', () => {
   const body = fn.slice(0, 700);
   assert.match(body, /if \(AdminConsole\._isMobile\(\)\) AdminConsole\._openSection\(key\)/,
     'mobile drills in (pushing history)');
-  assert.match(body, /else AdminConsole\.setSection\(key\)/,
-    'desktop keeps the in-place sidebar switch');
+  assert.match(body, /else AdminConsole\.setSection\(key, \{ push: true \}\)/,
+    'desktop keeps the in-place sidebar switch and adds a history step');
 });
 
 test('the header becomes the section nav bar on mobile level 2 only', () => {

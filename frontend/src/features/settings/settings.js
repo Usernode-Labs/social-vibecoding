@@ -1248,7 +1248,7 @@
     // sidebar switch.
     _navClick(key) {
       if (Settings._isMobile()) Settings._openSection(key);
-      else Settings.setSection(key);
+      else Settings.setSection(key, { push: true });
     },
 
     // Drill-in from a level-1 menu row. A REAL hash navigation so the
@@ -1273,7 +1273,7 @@
         key = visible[0] ? visible[0].key : Settings.DEFAULT_SECTION;
       }
       Settings._section = key;
-      if (!opts || opts.writeHash !== false) Settings._writeHash(key);
+      if (!opts || opts.writeHash !== false) Settings._writeHash(key, opts);
       Settings._renderNav();
       Settings._renderContent();
     },
@@ -1288,13 +1288,15 @@
     // a bare #settings means the MENU, so the default section needs an
     // explicit segment to stay distinguishable (and deep-linkable) from
     // level 1. Desktop keeps the default → bare #settings mapping.
-    _writeHash(key) {
+    _writeHash(key, opts) {
       const target = (key === Settings.DEFAULT_SECTION && !Settings._isMobile())
         ? '#settings'
         : `#settings/${key}`;
       if (location.hash.startsWith(`${target}/`)) return;
       if (location.hash.startsWith('#settings') && location.hash !== target) {
-        history.replaceState(null, '', target);
+        if (opts && opts.push) history.pushState(null, '', target);
+        else history.replaceState(null, '', target);
+        if (opts && opts.push && window.App?._noteRoutePush) window.App._noteRoutePush(target);
       }
     },
 

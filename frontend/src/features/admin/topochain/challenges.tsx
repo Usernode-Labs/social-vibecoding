@@ -36,17 +36,18 @@ const canWrite = () => !!topo()?.canWrite();
 
 // Write the module's routing state and let it rewrite the address. `open` and
 // `templateId` are what _syncHash puts in the /new-challenge tail.
-function publishRoute({ detailId, open, templateId }: {
+function publishRoute({ detailId, open, templateId, push }: {
   detailId?: number | null;
   open?: boolean;
   templateId?: string;
+  push?: boolean;
 }) {
   const t = topo();
   if (!t) return;
   if (detailId !== undefined) t._se.detailId = detailId;
   if (open !== undefined) t._ch.open = open;
   if (templateId !== undefined) t._ch.templateId = templateId;
-  t._syncHash();
+  t._syncHash({ push: !!push });
 }
 
 type Challenge = {
@@ -277,7 +278,7 @@ function ChallengeForm({ eventId, existing, initialTemplateId, onClose, onSaved 
       ...valuesFromTemplate(templateById(templates || [], next)),
       display_order: v.display_order ?? '0',
     }));
-    publishRoute({ open: true, templateId: next });
+    publishRoute({ open: true, templateId: next, push: true });
   }, [templates]);
 
   const set = useCallback((key: string, value: string) => {
@@ -590,7 +591,7 @@ function EventDetail({ eventId, onBack }: { eventId: number; onBack: () => void 
             id="admin-topo-ch-new"
             type="button"
             className={BTN.primarySm}
-            onClick={() => { setForm('new'); publishRoute({ open: true, templateId: '' }); }}
+            onClick={() => { setForm('new'); publishRoute({ open: true, templateId: '', push: true }); }}
           >
             Add challenge
           </button>
@@ -627,7 +628,7 @@ function EventDetail({ eventId, onBack }: { eventId: number; onBack: () => void 
                 id="admin-topo-ch-empty-new"
                 type="button"
                 className={BTN.primarySm}
-                onClick={() => { setForm('new'); publishRoute({ open: true, templateId: '' }); }}
+                onClick={() => { setForm('new'); publishRoute({ open: true, templateId: '', push: true }); }}
               >
                 Add challenge
               </button>

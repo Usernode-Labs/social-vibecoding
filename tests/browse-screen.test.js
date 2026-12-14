@@ -82,8 +82,24 @@ function makeBrowse(opts = {}) {
     'home-create-body'].forEach(mkEl);
   // The chrome _syncLevel drives, recorded so the level tests can assert it.
   const chrome = { backIcon: null, backHref: null, title: null, transitions: [] };
-  // The shot deep link aligns the URL with replaceState — record the URLs.
-  const history = { calls: [], replaceState: (_a, _b, url) => history.calls.push(url) };
+  // The shot deep link aligns the URL with replaceState — record the URLs and
+  // move the address the way the browser does.
+  const loc = { search: opts.search || '', hash: '' };
+  const history = {
+    calls: [], pushes: [], state: null,
+    replaceState(_s, _t, url) {
+      history.calls.push(url);
+      try {
+        const parsed = new URL(String(url), 'https://homeroom.test/');
+        if (parsed.origin === 'https://homeroom.test' && String(url).startsWith('?')) loc.search = parsed.search;
+        loc.hash = parsed.hash || '';
+      } catch { /* ignore */ }
+    },
+    pushState(_s, _t, url) {
+      history.pushes.push(url);
+      try { loc.hash = new URL(String(url), 'https://homeroom.test/').hash || ''; } catch { /* ignore */ }
+    },
+  };
 
   const fetchCalls = [];
   const storage = opts.storage || {};
@@ -97,6 +113,7 @@ function makeBrowse(opts = {}) {
       setBackIcon: (m, href) => { chrome.backIcon = m; chrome.backHref = href; },
       setHeaderTitle: (t) => { chrome.title = t; },
       navigateHome: () => { chrome.wentHome = (chrome.wentHome || 0) + 1; },
+      goBackTo: opts.goBackTo || (() => false),
     },
     PlatformUI: {
       toast: (message) => { toasts.push(message); },
@@ -161,7 +178,7 @@ function makeBrowse(opts = {}) {
     },
     history,
     requestAnimationFrame: (fn) => fn(),
-    location: { search: opts.search || '', hash: '' },
+    location: loc,
     addEventListener: () => {},
     removeEventListener: () => {},
   };
@@ -193,7 +210,7 @@ function makeBrowse(opts = {}) {
   sandbox.__Home.render = () => { renders.count += 1; };
   return {
     Browse: sandbox.Browse, Home: sandbox.__Home, AppCard: sandbox.AppCard,
-    state, nodes, fetchCalls, chrome, history, location: sandbox.location,
+    state, nodes, fetchCalls, chrome, history, location: loc,
     storage, renders, toasts, win: sandbox,
   };
 }

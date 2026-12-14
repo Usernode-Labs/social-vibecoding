@@ -193,7 +193,7 @@ export function LeaderboardScreen() {
               // Straight back into the module: it validates the key, records the
               // section, syncs the hash, re-publishes (which re-renders this
               // strip) and applies the pane switch.
-              window.Leaderboard?._setSection?.(key);
+              window.Leaderboard?._setSection?.(key, { push: true });
             }}
           >
             <TabsList id="standings-tabs" ref={stripRef} className={STRIP_LIST} style={stripFade}>

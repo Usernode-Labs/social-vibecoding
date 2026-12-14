@@ -152,6 +152,30 @@ const App = {
     return App._previousRoute;
   },
 
+  // A tab change that pushed a hash-routed address without firing hashchange
+  // still moves where the document is: keep previousRoute() answering with
+  // the address below the one on screen for the history-aware back controls.
+  _noteRoutePush(next) {
+    const target = typeof next === 'string' ? next : '';
+    if (!target || target === App._currentRoute) return;
+    App._previousRoute = App._currentRoute;
+    App._currentRoute = target;
+  },
+
+  // Consume the history entry below when it is `target`. True when the back
+  // control should stop here; false when the caller must show the parent in
+  // place instead of stacking another copy of it.
+  goBackTo(target) {
+    if (typeof target !== 'string') return false;
+    try {
+      if (App.previousRoute() !== target) return false;
+      history.back();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  },
+
   // ── Display-only session snapshot (#1021) ───────────────────────────
   // A tiny durable record that THIS DEVICE was signed in, written on every
   // successful boot/login and read only when /api/auth/me cannot be
@@ -3691,7 +3715,9 @@ const App = {
       // home is the fallback for a screen that named no parent.
       const href = e.currentTarget?.getAttribute?.('href');
       if (href && href.startsWith('#') && href.length > 1) {
-        window.location.hash = href;
+        if (App.goBackTo(href)) return;
+        try { history.replaceState(null, '', href); } catch (_) { /* non-fatal */ }
+        App._routeFromHash();
         return;
       }
       App.navigateHome();
@@ -6559,7 +6585,12 @@ const App = {
     const sameScreen = screenIdOf(currentFull) === screenIdOf(newUrl);
 
     if (opts.replace || sameScreen) {
-      history.replaceState(null, '', newUrl);
+      // Same-screen address normalisation keeps the page-history marker this
+      // entry carries; a different screen must not inherit it.
+      const carried = sameScreen && history.state && typeof history.state === 'object'
+        ? history.state
+        : null;
+      history.replaceState(carried, '', newUrl);
     } else {
       history.pushState(null, '', newUrl);
       App._historyPushes += 1;

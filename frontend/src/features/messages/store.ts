@@ -840,6 +840,8 @@ export function handleBack(): boolean {
     const parent = state.route.appSlug
       ? `#messages/app/${encodeURIComponent(state.route.appSlug)}`
       : `#messages/${state.route.conversationId}`;
+    const app = typeof window !== 'undefined' ? window.App : null;
+    if (app?.goBackTo?.(parent)) return true;
     try { history.replaceState(null, '', parent); } catch { /* non-fatal */ }
     route(state.route.conversationId, state.route.appSlug, null);
     syncChrome();
@@ -847,6 +849,12 @@ export function handleBack(): boolean {
   }
   const current = typeof location !== 'undefined' ? location.hash : '';
   if (current.startsWith('#messages/') && typeof history !== 'undefined') {
+    const app = typeof window !== 'undefined' ? window.App : null;
+    if (app?.goBackTo?.('#messages')) {
+      route(null);
+      syncChrome();
+      return true;
+    }
     try { history.replaceState(null, '', '#messages'); } catch { /* non-fatal */ }
   }
   route(null);
@@ -1476,8 +1484,11 @@ export function closeThread(): void {
   replyThreadRequest += 1;
   publish({ thread: null, route: { ...state.route, threadRootId: null } });
   if (typeof window === 'undefined' || !conversationId || state.route.embedded) return;
-  const target = `#messages/${conversationId}`;
+  const target = state.route.appSlug
+    ? `#messages/app/${encodeURIComponent(state.route.appSlug)}`
+    : `#messages/${conversationId}`;
   if (window.location.hash !== target) {
+    if (window.App?.goBackTo?.(target)) return;
     try { history.replaceState(null, '', target); } catch { window.location.hash = target; }
   }
 }

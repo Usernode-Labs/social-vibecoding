@@ -4001,9 +4001,9 @@ test('the ⋯ asks to be wired when it mounts, because the module wires it befor
   // door back to the hub mounts it from React state, while the module side
   // of the press only persists the choice — nothing re-runs the wiring.
   assert.match(WORKSHOP, /onMore=\{\(\) => openTab\('workshop'\)\}/);
-  assert.match(WORKSHOP, /onBack=\{\(\) => openTab\(pageParent\(tab\)\)\}/);
+  assert.match(WORKSHOP, /onBack=\{\(\) => goBackTab\(pageParent\(tab\)\)\}/);
   // Every tab turns the page, Homeroom's Discussion (#general) included (#3494).
-  assert.match(WORKSHOP, /const openTab = \(next: TabKey\) => \{\s*setTab\(next\);\s*callAppView\('_setWorkshopTab', next\);/);
+  assert.match(WORKSHOP, /const openTab = \(next: TabKey, options\?: \{ replace\?: boolean \}\) => \{[\s\S]{0,400}?setTab\(next\);\s*callAppView\('_setWorkshopTab', next\);/);
   const setTab = APP_VIEW_SRC.slice(APP_VIEW_SRC.indexOf('  _setWorkshopTab(key) {'));
   const setTabBody = setTab.slice(0, setTab.indexOf('\n  },'));
   assert.match(setTabBody, /localStorage\.setItem\(AppView\.WORKSHOP_TAB_KEY, next\)/);
@@ -4730,10 +4730,11 @@ test('the project page opens on the page you last used', () => {
   assert.match(APP_VIEW_SRC, /WORKSHOP_TAB_KEY: 'devWorkshopTab',/);
   const read = /_workshopTab\(\) \{([\s\S]*?)\n  \},/.exec(APP_VIEW_SRC);
   assert.ok(read, '_workshopTab resolves it');
-  // ORDER MATTERS: the deep link wins, then what you chose, then the default.
-  // A declared check runs against an empty localStorage, so `?ws=` losing to
-  // a stored value would make every one of them assert the wrong tab.
-  assert.match(read[1], /const url = AppView\._workshopTabParam\(\);\s*if \(url\) return url;/);
+  // ORDER MATTERS: the history entry's own tab wins, then the deep link,
+  // then what you chose, then the default. A declared check runs against an
+  // empty localStorage, so `?ws=` losing to a stored value would make every
+  // one of them assert the wrong tab.
+  assert.match(read[1], /const record = AppView\._pageHistory\(\);[\s\S]{0,220}?const url = AppView\._workshopTabParam\(\);\s*if \(url\) return url;/);
   assert.match(read[1], /localStorage\.getItem\(AppView\.WORKSHOP_TAB_KEY\)/);
   assert.match(read[1], /return 'status';/);
   // And an explicit tap retires the URL override, exactly as the grouping
@@ -4745,9 +4746,9 @@ test('the project page opens on the page you last used', () => {
   // The view model publishes the RESOLVED tab, not the raw parameter.
   assert.match(APP_VIEW_SRC, /tab: AppView\._workshopTab\(\),/);
   assert.match(WORKSHOP, /onOpen=\{\(\) => openTab\('needs'\)\}/);
-  assert.match(WORKSHOP, /onBack=\{\(\) => openTab\(pageParent\(tab\)\)\}/);
+  assert.match(WORKSHOP, /onBack=\{\(\) => goBackTab\(pageParent\(tab\)\)\}/);
   // Every tab turns the page, Homeroom's Discussion (#general) included (#3494).
-  assert.match(WORKSHOP, /const openTab = \(next: TabKey\) => \{\s*setTab\(next\);\s*callAppView\('_setWorkshopTab', next\);/);
+  assert.match(WORKSHOP, /const openTab = \(next: TabKey, options\?: \{ replace\?: boolean \}\) => \{[\s\S]{0,400}?setTab\(next\);\s*callAppView\('_setWorkshopTab', next\);/);
 });
 
 test('a category card is raised off the pane it sits on', () => {

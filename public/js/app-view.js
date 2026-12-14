@@ -7975,7 +7975,24 @@ const AppView = {
    * per browser rather than per account: it is a reading position, not a
    * setting, and the same mechanism the grouping already uses.
    */
+  // The same-URL page-history record (`__unPage`, written by
+  // frontend/src/lib/page-history.ts). A backward or forward entry carries
+  // the tab it was on, which outranks the remembered preference the later
+  // tab press overwrote.
+  _pageHistory() {
+    try {
+      const state = window.history && window.history.state;
+      const record = state && typeof state === 'object' ? state.__unPage : null;
+      return record && typeof record === 'object' ? record : null;
+    } catch { return null; }
+  },
   _workshopTab() {
+    const slug = (typeof App !== 'undefined' && App.currentApp) || AppView.appData?.slug || null;
+    const record = AppView._pageHistory();
+    if (record && record.screen === 'project' && record.slug === slug
+      && AppView.WORKSHOP_TABS.indexOf(record.tab) !== -1) {
+      return record.tab;
+    }
     const url = AppView._workshopTabParam();
     if (url) return url;
     try {

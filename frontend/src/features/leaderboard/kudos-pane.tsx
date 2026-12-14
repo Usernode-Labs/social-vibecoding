@@ -293,9 +293,14 @@ function ProfileHeader({ view }: { view: Extract<ChromeView, { kind: 'profile' }
           const nav = (window as { NavLink?: { isNativeClick(e: unknown): boolean } }).NavLink;
           if (nav && nav.isNativeClick(e.nativeEvent)) return;
           e.preventDefault();
-          // Real hash navigation so browser/WebView back behaves; the
-          // hashchange route clears profileUser via _setSub('users').
-          window.location.hash = '#leaderboard/users';
+          // Consume the profile entry when Top users is the page below it;
+          // a cold profile link replaces its own entry with the tab instead
+          // of stacking a duplicate.
+          const app = (window as { App?: { goBackTo?: (hash: string) => boolean } }).App;
+          if (app?.goBackTo?.('#leaderboard/users')) return;
+          const lb = (window as { Leaderboard?: { _setSub?: (sub: string) => void } }).Leaderboard;
+          if (lb?._setSub) lb._setSub('users');
+          else window.location.hash = '#leaderboard/users';
         }}
       >
         ← Top users
@@ -362,7 +367,7 @@ function TabChrome({ view }: { view: Extract<ChromeView, { kind: 'tabs' }> }): R
       <div className={TAB_ROW}>
         <Tabs
           value={view.subTabs.find((t) => t.active)?.key ?? ''}
-          onValueChange={(key) => controller()?._setSub(key)}
+          onValueChange={(key) => controller()?._setSub(key, { push: true })}
         >
           <TabsList ref={subRef} className={SUB_TABS_LIST} style={subFade}>
             {view.subTabs.map((t) => (
