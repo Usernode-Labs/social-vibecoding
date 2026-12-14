@@ -338,21 +338,26 @@ test('the same five tabs stand up at desktop, and the band goes away', () => {
   assert.match(block, /\.platform-parked-pill \{[\s\S]{0,200}order: -1;/);
 });
 
-test('the rail peeks back over an open app, and reserves nothing while it does', () => {
-  // An app covers the rail, which is what makes it feel like a program
-  // rather than a page, and on a laptop the pointer is already at the left
-  // edge half the time. The navigation comes back on hover and stops
-  // spending width while you work.
+test('the rail peeks back only for a folded rail, and reserves nothing while it does', () => {
+  // Folding the rail gives the page its full width, and on a laptop the
+  // pointer is already at the left edge half the time. The navigation comes
+  // back on hover and stops spending width while you work — for the rail the
+  // VIEWER folded, never for one an app is covering (#3138).
   const bar = read('frontend/src/features/nav/tab-bar.tsx');
   assert.match(bar, /id="platform-rail-peek"/, 'a hot zone starts it');
-  // TWO WAYS TO HAVE NO RAIL, and the zone answers both (#2718 review): the
-  // ROUTE can say there is none (an app) and the VIEWER can fold the one
-  // there is (#sidebar-toggle). `!railOpen` rather than the `collapsed` the
-  // class toggle below uses, deliberately — `collapsed` is also true on the
+  // ONE FACT PER WAY TO HAVE NO RAIL, and only one of them peeks (#3138).
+  // `!railOpen` is the VIEWER folding the rail (#sidebar-toggle); a running
+  // app is `!visible` on the app view, and the window's edge must not bring
+  // the rail back over it. `!railOpen` rather than the `collapsed` the class
+  // toggle below uses, deliberately — `collapsed` is also true on the
   // chromeless and signed-out shells, where a strip that peeked a rail in
   // would be conjuring navigation out of nothing.
-  assert.match(bar, /\(screen === 'app-view' && !visible\) \|\| !railOpen \? \(/,
-    'and it exists where the rail is out of the way, by either route');
+  assert.match(bar, /const inRunningApp = screen === 'app-view' && !visible;/,
+    'a running app is the app view with no rail');
+  assert.match(bar, /\{!railOpen && !inRunningApp \? \(/,
+    'and the hot zone exists only for a folded rail, never over a running app');
+  assert.doesNotMatch(bar, /\(screen === 'app-view' && !visible\) \|\| !railOpen/,
+    'which is the old condition that peeked the rail over an app');
   // NOT a bare `screen === 'app-view'`: the app view is two screens, and on
   // its Workshop the rail is UP. This strip is `z-index: 39` against the
   // rail's 30, so rendering it there lays an invisible 18px column down the

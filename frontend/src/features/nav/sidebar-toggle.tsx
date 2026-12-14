@@ -51,9 +51,10 @@
  * at it did nothing at all. With the rail open it does not peek: there is
  * nothing to bring back, and a press is about to fold it.
  *
- * The enter/leave pair is ./rail-peek.ts's, shared with the rail and the hot
- * zone so the pointer can cross from here onto the rail inside one grace
- * period. Handlers only — nothing about the markup changes with the peek.
+ * The enter/leave pair is ./rail-peek.ts's, shared with the rail and the
+ * folded rail's edge zone so the pointer can cross from here onto the rail
+ * inside one grace period. Handlers only — nothing about the markup changes
+ * with the peek.
  */
 
 import { SidebarIcon } from '@/components/ui/icons';

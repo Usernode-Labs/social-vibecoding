@@ -144,6 +144,11 @@ test('the Settings switch renders unchecked, desktop only, and writes through Ap
   const input = html.slice(html.lastIndexOf('<input', at), html.indexOf('>', at) + 1);
   assert.doesNotMatch(input, /checked/, 'the prerender is unchecked; the stored value arrives in an effect');
   assert.match(html, /Keep sidebar open in apps/);
+  // The note says how to get the sidebar back from an app now (#3138): close
+  // it. The left edge no longer summons the rail over a running app.
+  assert.match(html, /Off, an app you open takes the whole window\. Close the app to get the sidebar back\. On, the sidebar stays beside it\./);
+  assert.doesNotMatch(html, /point at the left edge/,
+    'the rail no longer comes back from an app by pointing at the edge');
   assert.match(html, /class="hidden md:block[^"]*"[^>]*>\s*<label/, 'hidden below 768px');
 
   const src = read('frontend/src/features/settings/sections/theme.tsx');

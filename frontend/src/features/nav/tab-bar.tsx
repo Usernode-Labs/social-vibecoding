@@ -288,31 +288,37 @@ function TabBadge({ count, id = 'platform-tabs-badge', label = 'Unread conversat
 }
 
 /**
- * The rail, peeked back over an open app (#2718, desktop only).
+ * The rail, peeked back after it was folded by hand (#2718, desktop only).
  *
  * ── The problem, on a laptop ──────────────────────────────────────────
  *
- * An app covers the rail — "the app is the whole window" is what makes a
- * mini-app feel like a program rather than a page — and the way out is the ✕
- * in the header. That is right on a phone, where the ✕ is under your thumb.
- * On a laptop the pointer is already at the left edge half the time, and the
- * five places you might want are behind a control at the top-left corner and
- * a screen swap.
- *
- * So the rail comes BACK on hover, over the app, and going anywhere from it
- * leaves the app the way tapping a tab always does. WeChat's floating
- * capsule, a desktop OS's auto-hiding dock and Slack's own collapsed rail are
- * all the same move: the navigation is still there, it is just not spending
- * width while you are working.
+ * A reader who folds the rail gets the page's full width and five places
+ * that are now behind one control in the window's top-left corner. On a
+ * laptop the pointer is already at the left edge half the time, so pointing
+ * there brings the rail BACK, over the page, and going anywhere from it is
+ * the navigation that was put away. WeChat's floating capsule, a desktop
+ * OS's auto-hiding dock and Slack's own collapsed rail are all the same
+ * move: the navigation is still there, it is just not spending width while
+ * you work.
  *
  * ── Why the peek is its own fact ──────────────────────────────────────
  *
- * It is NOT the bar's visibility. The router's answer is still "hidden" —
- * `App._syncPlatformTabs` said so, the screens reserve no band, and the app
- * is full width. The peek is a temporary overlay ON TOP of that answer, which
- * is why it is a separate field and why the CSS that reserves the band
- * excludes a peeking bar explicitly: a rail that reserved 224px on the way in
- * would reflow the app under the pointer.
+ * It is NOT the bar's visibility. The router's answer stays "hidden" for a
+ * route with no rail, and for a folded one app.css hides it by class; either
+ * way the page reserves no band and is full width. The peek is a temporary
+ * overlay ON TOP of that answer, which is why it is a separate field and why
+ * the CSS that reserves the band excludes a peeking bar explicitly: a rail
+ * that reserved 224px on the way in would reflow the page under the pointer.
+ *
+ * ── Not over a running app (#3138) ────────────────────────────────────
+ *
+ * An app covers the rail — "the app is the whole window" is what makes a
+ * mini-app feel like a program rather than a page — and it used to come back
+ * the same way when the pointer crossed the window's left edge. The pointer
+ * sits there half the time on a laptop, so the rail slid in over somebody's
+ * program without being asked for. An app's way out is the header's "Close
+ * app", and the sidebar is there when it closes; the hot zone below is not
+ * rendered over a running app at all.
  *
  * ── The grace period, and what it is for ──────────────────────────────
  *
@@ -741,8 +747,14 @@ export function PlatformTabs() {
   // TWO WAYS TO HAVE NO RAIL, and they are not the same fact. The ROUTE can
   // say there is none (an app, chromeless, signed out) and the VIEWER can
   // fold the one there is (../header/../nav/sidebar-toggle.tsx). The peek
-  // brings it back over either.
+  // brings back a FOLDED one; a running app gets no peek (#3138).
   const collapsed = !visible || !railOpen;
+  // A running app covers the rail, so the window's edge must not bring it
+  // back (#3138). True only where the route has no rail AND the screen is
+  // the app view: a folded rail on a platform screen is a different fact,
+  // and a pinned rail (Settings → "Keep sidebar open in apps") is visible,
+  // so it is docked rather than hidden behind the app.
+  const inRunningApp = screen === 'app-view' && !visible;
   // A peek un-hides the bar without the router having changed its mind, so
   // the class it renders is the OR of the two and the overlay treatment is a
   // second class app.css keys the peeking case off.
@@ -811,28 +823,28 @@ export function PlatformTabs() {
     <>
       {/*
           THE HOT ZONE. A strip at the window's left edge, and the only thing
-          that can start a peek. It renders wherever there is no rail to point
-          at — inside an app, or with the rail folded by hand — and app.css
-          hides it below the desktop breakpoint, because a phone has no
-          pointer to hover with and a hidden touch target at the screen edge
-          would eat swipes.
+          that can start a peek. It renders with the rail folded by hand on a
+          platform screen, and app.css hides it below the desktop breakpoint,
+          because a phone has no pointer to hover with and a hidden touch
+          target at the screen edge would eat swipes.
 
-          NOT `collapsed`, and not a bare `screen === 'app-view'` either.
-          `collapsed` is also true on the chromeless and signed-out shells,
-          where there is no rail behind the edge to bring back and a strip
-          that peeked one in would be conjuring navigation out of nothing.
-          And the app view is TWO screens now (#2718 review): on its Workshop
-          the rail is UP, and this strip is `z-index: 39` against the rail's
-          30 — an invisible 18px column down the left edge of the tabs,
-          swallowing the press meant for the one under the pointer.
+          NOT OVER A RUNNING APP (#3138). An app fills the window, so the
+          pointer crosses its left edge all the time; a hot zone there slid
+          the rail in over somebody's program without being asked for. The
+          app's way out is the header's "Close app". `inRunningApp` is `!visible`
+          on the app view only, so the chromeless and signed-out shells — where
+          there is no rail behind the edge to bring back — stay excluded too.
 
-          So: the app view WITH ITS RAIL DOWN, which is the running app, or a
-          rail the viewer folded anywhere. A folded rail is the running app's
-          arrangement reached another way and the way back has to be the same
-          one, or the toggle is a door that only opens; `!railOpen` implies a
-          rail existed, because the toggle renders only where one does.
+          NOT a bare `screen === 'app-view'` either. The app view is TWO
+          screens (#2718 review): on its Workshop the rail is UP, and this
+          strip is `z-index: 39` against the rail's 30 — an invisible 18px
+          column down the left edge of the tabs, swallowing the press meant
+          for the one under the pointer. A folded rail is the platform
+          screen's own arrangement and the way back has to be the same one,
+          or the toggle is a door that only opens; `!railOpen` implies a rail
+          existed, because the toggle renders only where one does.
       */}
-      {(screen === 'app-view' && !visible) || !railOpen ? (
+      {!railOpen && !inRunningApp ? (
         <div
           id="platform-rail-peek"
           className="platform-rail-peek"

@@ -3,7 +3,8 @@
  *
  * Moved out of ./tab-bar.tsx when #sidebar-toggle became a second way in
  * (#2764): with the rail folded, pointing at the toggle fades the rail in over
- * the page exactly as pointing at the window's left edge does. The toggle sits
+ * the page exactly as pointing at the window's left edge does — both summon it
+ * for a FOLDED rail (#3138), never over a running app. The toggle sits
  * in the header's left corner, directly above where the rail appears, so it
  * is where the pointer already is when the reader goes looking for the
  * navigation they folded away.

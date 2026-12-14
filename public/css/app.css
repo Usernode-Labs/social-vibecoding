@@ -20411,17 +20411,19 @@ html.un-kb #platform-parked {
 }
 
 
-/* ── The rail, peeked back over an open app (#2718) ──────────────────
-   frontend/src/features/nav/tab-bar.tsx carries the argument: an app covers
-   the rail, which is what makes it feel like a program rather than a page,
-   and on a laptop the pointer is already at the left edge half the time. The
-   navigation comes back on hover and stops spending width while you work —
-   WeChat's floating capsule, an auto-hiding dock and Slack's own collapsed
-   rail are all this move. */
+/* ── The rail, peeked back after it was folded by hand (#2718) ───────
+   frontend/src/features/nav/tab-bar.tsx carries the argument: folding the
+   rail gives the page its full width, and on a laptop the pointer is
+   already at the left edge half the time. The navigation comes back on
+   hover and stops spending width while you work — WeChat's floating
+   capsule, an auto-hiding dock and Slack's own collapsed rail are all this
+   move. Not over a running app: an app fills the window and gets no hot
+   zone (#3138). */
 
-/* THE HOT ZONE, and the only thing that can start a peek. Narrow enough that
-   it never intercepts a pointer heading for the app's own left edge, wide
-   enough to be findable without aiming. */
+/* THE HOT ZONE, and the only thing that can start a peek. Rendered only for
+   a rail folded by hand on a platform screen (tab-bar.tsx, #3138). Narrow
+   enough that it never intercepts a pointer heading for the page's own left
+   edge, wide enough to be findable without aiming. */
 .platform-rail-peek {
   position: fixed;
   left: 0;
@@ -20457,9 +20459,10 @@ html.un-kb #platform-parked {
     display: none;
   }
 
-  /* THE PEEKED RAIL: the same element, over the app instead of beside it.
+  /* THE PEEKED RAIL: the same element, over the page instead of beside it.
      Everything about its inside — the rows, the labels, the lit tab — is the
-     rail's own, because it IS the rail; what changes is that it floats. */
+     rail's own, because it IS the rail; what changes is that it floats.
+     Only a rail the viewer folded, never one an app is covering (#3138). */
   .platform-tabs.platform-tabs-peek {
     z-index: 40;
     /* THE SAME FROSTED SURFACE AS THE DOCKED RAIL (#2795). This was the solid
