@@ -145,7 +145,11 @@ interface Row {
 // A run's tasks that could not start, the apps they are on, and the tasks
 // that did, which the comparison rests on (report.js couldNotStart).
 interface NotStarted { trials: number; tasks: number; apps: string[]; startedTasks: number }
-interface Paired { stage: Stage; model: string; baselineModel: string; n: number; apps: number; diff: number | null; low: number | null; high: number | null }
+// What its interval resampled, and why (services/bench/stats.js pairedDiff): apps, else tasks below five apps, else none.
+interface Paired {
+  stage: Stage; model: string; baselineModel: string; n: number; apps: number; diff: number | null; low: number | null; high: number | null;
+  method?: 'apps' | 'tasks' | 'none'; methodWhy?: string;
+}
 interface Point { key: string; stage: Stage; model: string; cost: number | null; accuracy: number | null; frontier: boolean }
 interface Report {
   run: {
@@ -365,6 +369,14 @@ export function trialWords(r: Pick<Run, 'counts'>): string {
     faults ? plural(faults, 'platform fault') : null,
     c.couldNotStart ? `${c.couldNotStart} could not start` : null,
   ].filter(Boolean).join(' · ');
+}
+
+/** A paired difference's interval, in words, with what it resampled. Pure. */
+export function intervalWords(p: Pick<Paired, 'low' | 'high' | 'method' | 'n'>): string {
+  if (p.method === 'none') return 'too few to tell';
+  if (p.low == null || p.high == null) return 'not yet';
+  const range = `${Math.round(p.low * 100)} to ${Math.round(p.high * 100)}`;
+  return p.method === 'tasks' ? `${range}, by task` : `${range}, by app`;
 }
 
 /**
@@ -2165,7 +2177,7 @@ function RunPage({ runId, run, models, canWrite, say, go, onCancel }: {
         </Section>
 
         <Section id="admin-homeroom-bench-baseline" title="Against the baseline"
-          note="Each task scored on both models (the mean of its attempts); the interval resamples apps, not tasks, so one busy app cannot make it look surer than it is.">
+          note="Each task scored on both models (the mean of its attempts). The interval resamples apps, so one busy app cannot make it look surer than it is; with fewer than five apps it resamples tasks instead, which can, and with fewer than five tasks there is none. Each row says which.">
           <div className={SCROLL}>
             <table className={`${AdminUI.table} min-w-[36rem]`} id="admin-homeroom-bench-paired">
               <thead className={AdminUI.thead}>
@@ -2177,7 +2189,10 @@ function RunPage({ runId, run, models, canWrite, say, go, onCancel }: {
                     <td className={DENSE_TD}>{STAGE_LABEL[p.stage]}</td>
                     <td className={DENSE_TD}>{name(p.model)}</td>
                     <td className={DENSE_TD}>{p.diff == null ? 'not yet' : `${p.diff >= 0 ? '+' : ''}${Math.round(p.diff * 100)} points`}</td>
-                    <td className={DENSE_TD}>{p.low == null || p.high == null ? 'not yet' : `${Math.round(p.low * 100)} to ${Math.round(p.high * 100)}`}</td>
+                    <td className={DENSE_TD} data-bench-interval-method={p.method || 'apps'}>
+                      {intervalWords(p)}
+                      {p.methodWhy ? <span className={`${AdminUI.muted} block`}>{p.methodWhy}</span> : null}
+                    </td>
                     <td className={DENSE_TD}>{`${p.n} (${p.apps})`}</td>
                   </tr>
                 ))}

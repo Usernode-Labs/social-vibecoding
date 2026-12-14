@@ -191,6 +191,14 @@ test('each place has an address of its own below the tab\'s, and anything else i
   assert.deepEqual(benchRouteFromHash(''), { view: 'overview' });
 });
 
+test('an interval says what it resampled, and too few says so instead of a number', () => {
+  const { intervalWords } = loadBench();
+  assert.equal(intervalWords({ n: 30, low: -0.127, high: 0.103, method: 'apps' }), '-13 to 10, by app');
+  assert.equal(intervalWords({ n: 10, low: 0, high: 0.4, method: 'tasks' }), '0 to 40, by task');
+  assert.equal(intervalWords({ n: 2, low: null, high: null, method: 'none' }), 'too few to tell');
+  assert.equal(intervalWords({ n: 3, low: 0.1, high: 0.2 }), '10 to 20, by app', 'a report from before the method was said');
+});
+
 test('a run says its state in plain words, what ran of it, and a cap that left most of it unrun', () => {
   const { runState, trialWords, cappedShort, cappedWarning } = loadBench();
   assert.equal(runState('capped').label, 'Stopped at cap');

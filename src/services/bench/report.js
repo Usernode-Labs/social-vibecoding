@@ -509,6 +509,8 @@ async function runAggregates(pool, runId, { slice = 'verdict', agreement = null 
     cells,
     paired: report.paired.map((p) => ({
       stage: p.stage, model: p.model, baselineModel: p.baselineModel, n: p.n, apps: p.apps, diff: p.diff, low: p.low, high: p.high,
+      // What the interval resampled, and why (stats.pairedDiff).
+      method: p.method, methodWhy: p.methodWhy,
     })),
     slice: {
       key: report.slice.key,

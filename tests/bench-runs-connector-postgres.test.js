@@ -203,6 +203,8 @@ test('running the benchmark through the connector routes, against the full Postg
 
     const paired = b.paired.find((p) => p.stage === 'triage' && p.model === B);
     assert.deepEqual([paired.n, paired.apps, paired.diff, paired.baselineModel], [1, 1, -1, A]);
+    assert.deepEqual([paired.method, paired.low, paired.high], ['none', null, null], 'one task on one app: too few for an interval');
+    assert.match(paired.methodWhy, /^No interval: 1 task on 1 app, under the 5/);
     assert.deepEqual(b.agreement, { n: 1, agreement: 1, tpr: 1, tnr: null, positives: 1, negatives: 0 });
     assert.equal(b.slice.key, 'verdict');
     assert.ok(!b.slice.keys.includes('app_slug'));

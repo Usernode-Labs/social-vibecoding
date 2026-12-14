@@ -355,6 +355,8 @@ test('get_bench_run hands on aggregates only, even when the platform answer carr
   assert.equal(sc.run.capLeftUsd, 0, 'an overrun leaves nothing, never a negative');
   assert.equal(sc.run.spentUsd, 61.25);
   assert.equal(sc.paired[0].diff, 0.5);
+  assert.equal(sc.paired[0].method, 'apps', 'an answer from before the method was said resampled apps');
+  assert.match(sc.paired[0].methodWhy, /Resamples the apps/);
   assert.match(sc.nextStep, /2 trials still wait for a judge/);
 
   assert.equal((await handlers.get('get_bench_run')({ runId: 8 })).structuredContent.code, 'no_access');
@@ -417,7 +419,11 @@ test('a launch says which tasks will not start before anything is spent, and a r
     return { body: {
       run: { id: 346, status: 'done', capUsd: 30, spentUsd: 12, models: ['a/x'], stages: ['build'] }, trials: 20, statuses: { ok: 4, base_missing: 16 },
       couldNotStart: { trials: 16, tasks: 8, apps: 8, startedTasks: 2, note: '8 tasks on 8 apps could not start (16 trials): rest on the 2 tasks that started.' },
-      pendingJudge: 0, cells: [], paired: [], slice: { key: 'verdict', groups: [] }, agreement: null,
+      pendingJudge: 0, cells: [], slice: { key: 'verdict', groups: [] }, agreement: null,
+      paired: [
+        { stage: 'build', model: 'b/y', baselineModel: 'a/x', n: 10, apps: 1, diff: 0.2, low: 0, high: 0.4, method: 'tasks', methodWhy: 'Resamples the 10 tasks, not apps.' },
+        { stage: 'dm', model: 'b/y', baselineModel: 'a/x', n: 3, apps: 2, diff: 0.1, low: 0.1, high: 0.1, method: 'none', methodWhy: 'No interval: 3 tasks on 2 apps.' },
+      ],
     } };
   });
   const { handlers } = register({ user: { ...ADMIN } });
@@ -432,6 +438,10 @@ test('a launch says which tasks will not start before anything is spent, and a r
     trials: 16, tasks: 8, apps: 8, startedTasks: 2, note: '8 tasks on 8 apps could not start (16 trials): rest on the 2 tasks that started.',
   });
   assert.match(run.nextStep, /Every graded trial is in these numbers\. 8 tasks on 8 apps could not start/);
+  // What the interval resampled, and why; with none, no interval, whatever the answer carried.
+  assert.deepEqual(run.paired.map((p) => [p.method, p.low, p.high, p.methodWhy]), [
+    ['tasks', 0, 0.4, 'Resamples the 10 tasks, not apps.'], ['none', null, null, 'No interval: 3 tasks on 2 apps.'],
+  ]);
 });
 
 test('cancel_bench_run: the console\'s cancel, and a run that is not running says so', async (t) => {
