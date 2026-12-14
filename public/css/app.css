@@ -3298,14 +3298,16 @@ html[data-browser-scroller] body {
    bounce or the browser's own refresh would join it. There is no per-edge
    `overscroll-behavior`, so the edge is told apart by where the page is:
    lib/browser-scroll.ts marks <html> `data-browser-past-top` while the
-   document sits PAST_TOP_PX (64px) or more below its top, and only then does
-   the viewport take `contain`. That is not `none`, so the far edge bounces
+   document sits PAST_TOP_PX (64px) or more below its top, or within that
+   distance of its foot, and only then does the viewport take `contain`. That is not `none`, so the far edge bounces
    (WebKit applies a change to the root's value from the next commit; its
    own fast/scrolling/ios/overscroll-behavior-on-body.html flips it the other
    way mid-page). `contain` rather than `auto` so Chrome's refresh stays off
    if a flick ever outruns the mark to the top. A pull that starts at the
-   top always meets `none`, exactly as before, and a page with less than
-   64px to scroll keeps `none` everywhere. On Android the bottom edge gets
+   top always meets `none`, exactly as before. The foot gets the same
+   margin (#3566): a page within 64px of its end counts as past its top, so
+   a short page, whose whole range is smaller than that band, bounces at
+   its foot too; the top itself is never marked. On Android the bottom edge gets
    the system's stretch back, as on any other page. Body takes the value too
    only because the rule it overrides names both; WebKit reads <html>.
 

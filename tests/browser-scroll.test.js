@@ -11,7 +11,9 @@ function fixture() {
       classList: { contains: (name) => name === 'hidden' && el.hidden } };
     return (elements[id] = el);
   };
-  const html = { scrollTop: 0, dataset: {}, classList: { contains: () => false } };
+  // A document taller than its viewport by default, so the foot clause of
+  // #3566 stays out of the way unless a test sets `range` deliberately.
+  const html = { scrollTop: 0, scrollHeight: 3000, clientHeight: 844, dataset: {}, classList: { contains: () => false } };
   const doc = { documentElement: html, scrollingElement: html, getElementById: (id) => elements[id] || null };
   const win = { navigator: {}, history: { scrollRestoration: 'auto' }, mobile: true, standalone: false, dispatchEvent() {},
     // A live `matches`, as a real MediaQueryList's is: the module keeps the
@@ -24,7 +26,8 @@ function fixture() {
   win.self = win.top = win;
   const controller = createBrowserScroll(doc, win);
   const scroll = (top) => { html.scrollTop = top; controller.onScroll({ target: doc }); };
-  return { add, doc, win, html, controller, scroll };
+  const range = (px) => { html.scrollHeight = html.clientHeight + px; };
+  return { add, doc, win, html, controller, scroll, range };
 }
 
 test('mobile browser pages use the document; native, installed, desktop and embedded shells do not', () => {
@@ -389,4 +392,34 @@ test('#3565: only the mark gives the viewport back its bounce, on a phone, and n
     .filter(([, sel, body]) => /data-browser-scroller/.test(sel) && /overscroll-behavior/.test(body));
   assert.equal(rules.length, 1, rules.map(([, sel]) => sel.trim()).join(' | '));
   assert.match(rules[0][1], /\[data-browser-past-top\]/);
+});
+
+test('#3566: a short paged document is marked at its foot, so a drag up bounces there', () => {
+  const { add, html, controller, scroll, range } = fixture();
+  add('home-screen');
+  controller.sync();
+
+  // A Home whose whole range is just the hidden search bar: 66px. Home parks
+  // at its foot when it opens, inside the top band, and used to stay `none`.
+  range(66);
+  scroll(66);
+  assert.equal(marked(html), true, 'the foot of a short page bounces');
+
+  // The whole short range is available: from its first scrolled pixel.
+  range(20);
+  scroll(1);
+  assert.equal(marked(html), true, 'a page shorter than the band is marked once off the top');
+  scroll(20);
+  assert.equal(marked(html), true);
+
+  // The top itself never marks, so the kit's pull-to-refresh keeps `none`.
+  scroll(0);
+  assert.equal(marked(html), false, 'the top meets `none` on a short page too');
+
+  // A document with no range at all is never marked, at any position.
+  range(0);
+  scroll(0);
+  assert.equal(marked(html), false);
+  scroll(5);
+  assert.equal(marked(html), false, 'a document that cannot scroll never bounces');
 });

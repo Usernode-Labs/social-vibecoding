@@ -147,7 +147,10 @@ export function strandedPan(win: Window, doc: Document, top: number): boolean {
  * Chrome's own refresh off). A drag heading back up loses the mark this far
  * short of the top, more than a finger covers in the frame or two the new
  * style takes to reach the scroll view, so a pull that STARTS at the top
- * always meets `none`. A page with less than this to scroll is never marked.
+ * always meets `none`. The same margin marks the FOOT: a page within it of
+ * the end is past its top too, so a drag up at the end bounces even on a
+ * short page whose whole range is smaller than the top band (#3566). The
+ * top itself is never marked, and a document with no range never is.
  */
 export const PAST_TOP_PX = 64;
 
@@ -157,7 +160,12 @@ export function createBrowserScroll(doc: Document, win: Window) {
   // Written only when it changes: this runs on every document scroll.
   const markPastTop = () => {
     const html = doc.documentElement;
-    const past = !!active && lastTop >= PAST_TOP_PX;
+    let past = !!active && lastTop >= PAST_TOP_PX;
+    if (!past && active && lastTop > 0) {
+      const el = root();
+      const range = el.scrollHeight - el.clientHeight;
+      past = range > 0 && lastTop >= range - PAST_TOP_PX;
+    }
     if (past === (html.dataset.browserPastTop !== undefined)) return;
     if (past) html.dataset.browserPastTop = '';
     else delete html.dataset.browserPastTop;
