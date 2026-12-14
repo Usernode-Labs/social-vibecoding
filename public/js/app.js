@@ -6558,8 +6558,12 @@ const App = {
     };
     const sameScreen = screenIdOf(currentFull) === screenIdOf(newUrl);
 
+    // An in-place rewrite of the SAME screen keeps the entry's state: the
+    // tab record a project page or Communities put there (lib/tab-history.ts)
+    // still names the tab on show. A screen opened from the page takes the
+    // push branch below and starts a fresh entry with no tab record.
     if (opts.replace || sameScreen) {
-      history.replaceState(null, '', newUrl);
+      history.replaceState(history.state, '', newUrl);
     } else {
       history.pushState(null, '', newUrl);
       App._historyPushes += 1;

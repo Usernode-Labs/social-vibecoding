@@ -63,6 +63,7 @@ import {
 } from '@/components/ui/icons';
 
 import { Html } from '../../../lib/html';
+import { tabHistory } from '../../../lib/tab-history';
 import { agoStamp } from '../../../lib/timestamp';
 import { useStoreState } from '../../../lib/use-store-state';
 import { Improve } from '../../improve/improve-controller.js';
@@ -171,6 +172,18 @@ const EMPTY_SINCE: NonNullable<DevWorkshopView['since']> = {
  * keys and the `?ws=` deep links are the ones the tabs and doors had, and
  * `discussion`.
  */
+
+/**
+ * Is this project's page the screen on show? The tab history is written and
+ * read only while it is: a door pressed from another screen switches the
+ * tab before the page is drawn, and that is a step the screen it was pressed
+ * on owns, not this one.
+ */
+export function onProjectPage(slug: string | null | undefined): boolean {
+  if (!slug || typeof window === 'undefined') return false;
+  const app = (window as unknown as { App?: Record<string, unknown> }).App;
+  return !!app && app.currentApp === slug && app.currentTab === 'dev' && !app.chromeless;
+}
 
 /**
  * The tab the page should open on now (AppView._workshopTab: a `?ws=` link,
@@ -3417,6 +3430,11 @@ export function DevWorkshop(): ReactNode {
   // the prerendered page is unchanged; the publish is the fallback where
   // AppView is not there to ask.
   const [tab, setTab] = useState<TabKey>(() => freshTab() || v.tab || 'status');
+  // The tab shown, readable from the listeners that outlive a render (the
+  // door below is subscribed once per project, and a History traversal can
+  // arrive between a render and its effects).
+  const tabNow = useRef<TabKey>(tab);
+  tabNow.current = tab;
   // Moving between the hub and its pages, remembered the way a tab press
   // always was (AppView._setWorkshopTab), and back to the top: a page opened
   // from a door lower down should start at its own head — in the element
@@ -3427,7 +3445,24 @@ export function DevWorkshop(): ReactNode {
   // offset was the OLD tab's, and coming back to the page later (Back from
   // another screen) laid it over the new one: the hub again, scrolled under
   // its own strip. A zero is how that memory is told the page is at its top.
-  const openTab = (next: TabKey) => {
+  //
+  // AND IT IS A STEP THE BROWSER'S BACK CAN UNDO (tab-history.ts). A page
+  // change pushes a same-address history record naming this project and the
+  // tab it came from, so Back on the Workshop returns to the Hub rather than
+  // leaving the project. The page's own back controls pass `{ up: true }`:
+  // they move the current step up instead of adding one, so the next Back
+  // keeps going outward. Pressing the tab already shown is not a step: it
+  // only puts the page back at its head, as it always did.
+  const openTab = (next: TabKey, options?: { up?: boolean }) => {
+    const shown = tabNow.current;
+    if (next === shown) {
+      scrollToHead(hostRef.current);
+      return;
+    }
+    const write = { surface: 'project' as const, slug: v.slug || null, tab: next };
+    if (options?.up) tabHistory().up(write);
+    else tabHistory().push({ ...write, from: shown });
+    tabNow.current = next;
     setTab(next);
     callAppView('_setWorkshopTab', next);
     callAppView('_saveFeedScroll', v.slug, 0);
@@ -3459,11 +3494,11 @@ export function DevWorkshop(): ReactNode {
     const onDoor = (event: Event) => {
       const door = (event as CustomEvent<{ slug: string | null; tab: TabKey } | null>).detail;
       if (!door || (door.slug && door.slug !== v.slug)) return;
-      setTab(door.tab);
-      // #3583: the scroller that is really there (see scrollToHead). AppView
-      // has forgotten the offset already (_landOnTab), and a door that goes
-      // on to route reads this page at its top when it saves it.
-      scrollToHead(hostRef.current);
+      // A door IS a page change (tab-history.ts): pressed on the page
+      // itself it adds a step, so Back returns to the page it was pressed
+      // on. A door to a tab already shown writes nothing, as a tab press
+      // does. #3583: it opens the page at its head, through openTab.
+      openTab(door.tab);
     };
     window.addEventListener('usernode:workshop-tab', onDoor);
     return () => window.removeEventListener('usernode:workshop-tab', onDoor);
@@ -3484,6 +3519,35 @@ export function DevWorkshop(): ReactNode {
     const was = tabSlug.current;
     tabSlug.current = v.slug;
     if (was && was !== v.slug) setTab(freshTab() || 'status');
+  }, [v.slug]);
+  // BACK AND FORWARD INSIDE ONE PROJECT (tab-history.ts). The tab is carried
+  // by the history entry, so a traversal onto another of this project's
+  // entries restores the tab it names instead of leaving the project. The
+  // entry the page opens on is MARKED with the tab it actually showed —
+  // after the deep-link seed and after the project changed in place, and
+  // only while this page is the screen on show — so the first Back leaves
+  // the project and a later Forward returns to that tab.
+  useLayoutEffect(() => {
+    if (!onProjectPage(v.slug)) return;
+    tabHistory().mark({ surface: 'project', slug: v.slug, tab });
+  }, [v.slug, tab]);
+  // The listener never stops the event: the shell's router runs and settles
+  // on the same screen with no dispatch. It acts only for this project, and
+  // only when the page was the current screen at the moment of the
+  // traversal (checked then, not when it subscribed).
+  useEffect(() => {
+    if (!v.slug) return undefined;
+    const slug = v.slug;
+    return tabHistory().listen('project', (record) => {
+      if (record.slug !== slug || !onProjectPage(slug)) return;
+      const next = record.tab as TabKey;
+      if (next === tabNow.current) return;
+      tabNow.current = next;
+      setTab(next);
+      callAppView('_setWorkshopTab', next);
+      callAppView('_saveFeedScroll', slug, 0);
+      scrollToHead(hostRef.current);
+    });
   }, [v.slug]);
   // Which pane is under the tabs. Lives in a module-global store rather than
   // here, because app-view.js has to read it: `_rerenderWorkshop()` publishes
@@ -3655,7 +3719,7 @@ export function DevWorkshop(): ReactNode {
         <PageBack
           label="Workshop"
           title={pageTitle(tab)}
-          onBack={() => openTab(pageParent(tab))}
+          onBack={() => openTab(pageParent(tab), { up: true })}
         />
       </div>
     </div>
@@ -4062,7 +4126,7 @@ export function DevWorkshop(): ReactNode {
           models={v.models}
           slug={slug}
           canPost={canPost}
-          onDone={() => openTab('status')}
+          onDone={() => openTab('status', { up: true })}
         />
       ) : null}
       {/* WHENEVER THE TAB IS UP, not only while there is a theme to draw. This

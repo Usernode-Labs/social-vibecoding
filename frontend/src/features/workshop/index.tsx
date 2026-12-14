@@ -82,7 +82,7 @@
  * class has exactly one owner.
  */
 
-import { useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 
 import { GroupedList, ListRow, SectionHeader } from '@/components/ui/grouped-list';
@@ -92,6 +92,7 @@ import {
 } from '@/components/ui/icons';
 import { AppIconContent, AppIconLink, appIconKind } from '../apps/app-card-view';
 import { AppsLoadError } from '../apps/load-error';
+import { tabHistory } from '../../lib/tab-history';
 import { agoStamp } from '../../lib/timestamp';
 import { useStoreState } from '../../lib/use-store-state';
 import { useVisibilityHiddenClass } from '../../lib/visibility-store';
@@ -146,6 +147,17 @@ function SectionGlyph({ audience }: { audience: Audience }) {
 type Counts = Record<string, { working?: number; needs?: number; owed?: unknown } | undefined>;
 
 type TabKey = 'status' | 'needs';
+
+/**
+ * Is the Communities screen the route on show? Only then is its tab a step
+ * in the history (lib/tab-history.ts): a `setTab` from another screen, or
+ * in a test with no window at all, changes the pane and writes nothing.
+ */
+export function onCommunitiesRoute(): boolean {
+  if (typeof window === 'undefined') return false;
+  const app = (window as unknown as { App?: Record<string, unknown> }).App;
+  return !!app && !!app._inWorkshop && !app.currentApp;
+}
 
 /** The demo flag the board's own fetches forward, in the same spelling. */
 function demoQuery(): string {
@@ -439,6 +451,23 @@ export function WorkshopScreen() {
   };
   useVisibilityHiddenClass(screenRef, 'workshop-screen', false);
   useNeedsSeen();
+  // ONE PAGE UNDER THE LIST, AND ITS OWN STEP (lib/tab-history.ts). While
+  // the screen is open and its route is the one on show, the entry the page
+  // is standing on is marked with the tab it actually shows, so a cold
+  // `?ws=needs` opens on Needs you and Back still leaves Communities. A
+  // traversal onto another of this screen's entries restores the tab it
+  // names — through the store directly, never through `setTab`, so going
+  // back never adds an entry of its own.
+  useLayoutEffect(() => {
+    if (!state.open || !onCommunitiesRoute()) return;
+    tabHistory().mark({
+      surface: 'communities', slug: null, tab: state.tab === 'needs' ? 'needs' : 'status',
+    });
+  }, [state.open, state.tab]);
+  useEffect(() => tabHistory().listen('communities', (record) => {
+    if (!onCommunitiesRoute()) return;
+    workshopStore.set({ tab: record.tab === 'needs' ? 'needs' : 'status' });
+  }), []);
   // ONE PAGE: the list of your projects, with Needs you as a row at its top
   // that opens the feed of votes owed across all of them (`tab: 'needs'`,
   // also reached by `?ws=needs`), and a way back. See the markup below.
@@ -613,7 +642,7 @@ export function WorkshopScreen() {
                   data-workshop-needs-back=""
                   aria-label="Back to Communities"
                   title="Back to Communities"
-                  onClick={() => workshopController.setTab('status')}
+                  onClick={() => workshopController.setTab('status', { up: true })}
                 >
                   <ChevronLeftIcon className="dev-ws-page-back-glyph" aria-hidden="true" />
                 </button>
@@ -627,7 +656,7 @@ export function WorkshopScreen() {
                 across your projects, one per screen, newest first, drawn by
                 a project's own Needs you feed (#3488). See ./needs-reel.tsx. */}
             {state.error ? null : (
-              <NeedsReel items={state.feed} error={state.feedError} capped={state.feedCapped} onDone={() => workshopController.setTab('status')} />
+              <NeedsReel items={state.feed} error={state.feedError} capped={state.feedCapped} onDone={() => workshopController.setTab('status', { up: true })} />
             )}
           </div>
         ) : null}
@@ -665,9 +694,29 @@ export const workshopController = {
   isOpen() {
     return workshopStore.get().open;
   },
-  /** Show one of the two tabs. */
-  setTab(tab: TabKey) {
-    workshopStore.set({ tab: tab === 'needs' ? 'needs' : 'status' });
+  /**
+   * Show one of the two tabs. Opening Needs you from the list is a step the
+   * browser's Back can undo (lib/tab-history.ts): it pushes a same-address
+   * record naming the tab it came from, so Back returns to the list rather
+   * than leaving Communities. The page's own back button and the feed's
+   * finish pass `{ up: true }`, which walks that step up instead of adding
+   * one, so the next Back continues outward. A call for the tab already
+   * shown writes nothing.
+   *
+   * The store is set FIRST, and unconditionally: that is what lets a suite
+   * with no window call this, and the screen follows the store either way.
+   * The history write is skipped unless the screen is open and its route is
+   * the one on show.
+   */
+  setTab(tab: TabKey, options?: { up?: boolean }) {
+    const next: TabKey = tab === 'needs' ? 'needs' : 'status';
+    const from = workshopStore.get().tab;
+    workshopStore.set({ tab: next });
+    if (next === from) return;
+    if (!workshopStore.get().open || !onCommunitiesRoute()) return;
+    const write = { surface: 'communities' as const, slug: null, tab: next };
+    if (options?.up) tabHistory().up(write);
+    else tabHistory().push({ ...write, from });
   },
   async reload() {
     const demo = demoQuery();
