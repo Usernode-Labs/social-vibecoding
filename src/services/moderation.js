@@ -10,6 +10,8 @@ const REMOVED = 'Removed by moderation';
 const CHILD_SAFETY = 'child_safety';
 const REASONS = new Set([CHILD_SAFETY, 'spam', 'scam', 'harassment', 'hate', 'threats', 'sexual_content', 'impersonation', 'unsafe_avatar', 'unsafe_content', 'other']);
 const TYPES = new Set(['app', 'user', 'app_message', 'conversation_message', 'request', 'change']);
+// What a signed-out notice can name (#6049 item 3): what anybody can open.
+const GUEST_TYPES = new Set(['app', 'user', 'request', 'change']);
 const STATUSES = new Set(['new', 'in_review', 'resolved', 'dismissed']);
 const ACTIONS = {
   app: ['suspend_app', 'restore_app'],
@@ -51,16 +53,22 @@ async function transaction(pool, fn) {
 
 // Only visible content enters evidence; account secrets and whole private
 // conversations are never selected. Row locks serialize snapshots with edits.
-async function resolveTarget(db, user, type, key, lock = false) {
+// `guest` (#6049 item 3): a signed-out notice. It reaches only what anybody
+// may read without an account: a project's page, a published profile, a
+// request or a change; never a message, and never anything a member sees.
+async function resolveTarget(db, user, type, key, lock = false, { guest = false } = {}) {
   if (!TYPES.has(type)) fail(400, 'Invalid report target');
-  if (!user?.id) fail(401, 'Sign in to report');
+  if (guest) {
+    if (!GUEST_TYPES.has(type)) fail(400, 'Invalid report target');
+    user = null;
+  } else if (!user?.id) fail(401, 'Sign in to report');
   if (type === 'app') {
     const { rows } = await db.query(
       `SELECT id, slug, name, created_by, self_hosted, main_sha, collab_visibility, view_visibility, moderation_suspended_at
          FROM apps WHERE slug = $1 ${lock ? 'FOR SHARE' : ''}`, [String(key)]);
     const app = rows[0];
     if (!app || !(await appAccess.checkAppAccess(db, app, user, 'view'))) fail(404, 'Target unavailable');
-    if (Number(app.created_by) === Number(user.id)) fail(400, 'You cannot report your own app.');
+    if (user && Number(app.created_by) === Number(user.id)) fail(400, 'You cannot report your own app.');
     return { id: app.id, userId: app.created_by, label: app.name, blockAppSlug: app.self_hosted ? null : app.slug,
       evidence: { name: app.name, slug: app.slug, deployedVersion: app.main_sha }, files: [] };
   }
@@ -69,7 +77,8 @@ async function resolveTarget(db, user, type, key, lock = false) {
       `SELECT id, username, display_name, bio, profile_published, profile_disabled_at
          FROM users WHERE username = $1 ${lock ? 'FOR SHARE' : ''}`, [String(key)]);
     const row = rows[0];
-    if (!row || row.id === user.id) fail(404, 'Target unavailable');
+    if (!row || (user && row.id === user.id)) fail(404, 'Target unavailable');
+    if (!user && (!row.profile_published || row.profile_disabled_at)) fail(404, 'Target unavailable');
     // A non-public profile can still be reported by someone who has actually
     // encountered this person. The lookup does not become a user directory.
     if (!row.profile_published || row.profile_disabled_at) {
@@ -158,8 +167,8 @@ async function resolveWork(db, user, type, key, lock) {
   const apps = await db.query(`SELECT ${appAccess.ACCESS_COLUMNS}, name FROM apps WHERE id = $1`, [row.app_id]);
   const app = apps.rows[0];
   if (!app || !(await appAccess.checkAppAccess(db, app, user, 'view'))) fail(404, 'Target unavailable');
-  const own = row.created_by != null && Number(row.created_by) === Number(user.id);
-  if (type === 'change' && !own && !user.isAdmin
+  const own = user != null && row.created_by != null && Number(row.created_by) === Number(user.id);
+  if (type === 'change' && !own && !user?.isAdmin
     && !(row.shared_at && ['active', 'paused'].includes(row.status))
     && !['promoted', 'merging', 'merged'].includes(row.status)) fail(404, 'Target unavailable');
   if (own) fail(400, type === 'request' ? 'You cannot report your own request.' : 'You cannot report your own change.');
@@ -264,35 +273,144 @@ async function submitReport(pool, user, input, { config = null, sendMail = null 
       `SELECT COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '1 hour') AS hourly, COUNT(*) AS daily
          FROM moderation_reports WHERE reporter_user_id = $1 AND created_at > NOW() - INTERVAL '1 day'`, [user.id]);
     if (Number(rate.rows[0].hourly) >= 10 || Number(rate.rows[0].daily) >= 30) fail(429, 'Reporting limit reached. Please try again later.');
-    if (['resolved', 'dismissed'].includes(c.status)) {
-      c.cycle++;
-      await db.query("UPDATE moderation_cases SET cycle = $2, status = 'new', closed_at = NULL, revision = revision + 1, updated_at = NOW() WHERE id = $1", [c.id, c.cycle]);
-    }
-    const { rows } = await db.query(
-      `INSERT INTO moderation_reports (case_id, cycle, reporter_user_id, reason, detail, evidence)
-       VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`, [c.id, c.cycle, user.id, input.reason, detail, JSON.stringify(target.evidence)]);
-    for (const file of target.files) {
-      const saved = await db.query(
-        `INSERT INTO moderation_evidence_files (source_type, source_id, filename, content_type, data)
-         VALUES ($1,$2,$3,$4,$5) ON CONFLICT (source_type,source_id) DO UPDATE SET source_id = EXCLUDED.source_id RETURNING id`,
-        [input.targetType, file.id, file.filename, file.content_type, file.data]);
-      await db.query('INSERT INTO moderation_report_files (report_id,file_id) VALUES ($1,$2)', [rows[0].id, saved.rows[0].id]);
-    }
-    await db.query(
-      `UPDATE moderation_cases SET revision = revision + 1, updated_at = NOW(),
-         preserve_evidence = preserve_evidence OR $2::boolean WHERE id = $1`,
-      [c.id, input.reason === CHILD_SAFETY]);
-    await notify(db, user.id, 'moderation_report', `Report #${rows[0].id} received. We’ll review it.`);
+    const reportId = await fileReport(db, c, input.targetType, target, user.id, input.reason, detail, target.evidence);
+    await notify(db, user.id, 'moderation_report', `Report #${reportId} received. We’ll review it.`);
     mailPayload = {
       caseId: c.id,
-      reportId: rows[0].id,
+      reportId,
       reason: input.reason,
       detail,
       targetType: input.targetType,
       targetLabel: target.label,
       reporter: user.username,
     };
-    return { id: rows[0].id, received: true, duplicate: false, ...blockActions(input.targetType, target, user.id) };
+    return { id: reportId, received: true, duplicate: false, ...blockActions(input.targetType, target, user.id) };
+  });
+  if (config && mailPayload) sendComplianceMail(config, sendMail, mailPayload);
+  return result;
+}
+
+// Opens (or reopens) the case's round and files one report in it, with its
+// evidence and files. The caller holds the case row's lock.
+async function fileReport(db, c, type, target, reporterId, reason, detail, evidence) {
+  if (['resolved', 'dismissed'].includes(c.status)) {
+    c.cycle++;
+    await db.query("UPDATE moderation_cases SET cycle = $2, status = 'new', closed_at = NULL, revision = revision + 1, updated_at = NOW() WHERE id = $1", [c.id, c.cycle]);
+  }
+  const { rows } = await db.query(
+    `INSERT INTO moderation_reports (case_id, cycle, reporter_user_id, reason, detail, evidence)
+     VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`, [c.id, c.cycle, reporterId, reason, detail, JSON.stringify(evidence)]);
+  for (const file of target.files) {
+    const saved = await db.query(
+      `INSERT INTO moderation_evidence_files (source_type, source_id, filename, content_type, data)
+       VALUES ($1,$2,$3,$4,$5) ON CONFLICT (source_type,source_id) DO UPDATE SET source_id = EXCLUDED.source_id RETURNING id`,
+      [type, file.id, file.filename, file.content_type, file.data]);
+    await db.query('INSERT INTO moderation_report_files (report_id,file_id) VALUES ($1,$2)', [rows[0].id, saved.rows[0].id]);
+  }
+  await db.query(
+    `UPDATE moderation_cases SET revision = revision + 1, updated_at = NOW(),
+       preserve_evidence = preserve_evidence OR $2::boolean WHERE id = $1`,
+    [c.id, reason === CHILD_SAFETY]);
+  return rows[0].id;
+}
+
+// #6049 item 3: a notice from somebody who is not signed in (notice and
+// action, DSA Art. 16), sent from the form at /report
+// (src/routes/public-report.js). It names what it reports by its link, which
+// is read here into a target the signed-in dialog could also name; the
+// reporter's optional email is kept in the report's evidence, so the
+// retention purge clears it with the rest. Nobody is notified in the app: a
+// moderator who wants to answer writes to that address.
+const NOTICE_LINK_MAX = 2000;
+const NOTICE_EMAIL = /^[^\s@<>()",;:]{1,64}@[^\s@<>()",;:]{1,190}\.[^\s@<>()",;:.]{2,63}$/;
+// Every signed-out notice together, an hour: the per-address limit is the
+// route's; this keeps a spread-out flood from filling the queue.
+const NOTICES_PER_HOUR = 100;
+const SLUG = /^[a-z0-9][a-z0-9-]{0,99}$/i;
+const USERNAME = /^[A-Za-z0-9_.-]{1,64}$/;
+function decodePart(part) {
+  try { return decodeURIComponent(part); } catch { return part; }
+}
+// Reads a Homeroom link into what it shows: `#app/<slug>` or `/app/<slug>`
+// (a project), `…/dev/issues/<n>` (a request), `…/dev/proposals/<id>` or
+// `…/dev/shared/<id>` (a change, by its id), `…/dev/changes/<N>` (a change,
+// by its pull request number) and `#profile/<username>`. The host is not
+// read: the link only names a row, which is looked up and access-checked as
+// it would be for anybody signed out.
+function parseReportLink(value) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (!text) fail(400, 'Paste the link to what you are reporting.');
+  if (text.length > NOTICE_LINK_MAX) fail(400, 'That link is too long.');
+  let url;
+  try { url = new URL(text, 'https://homeroom.invalid'); } catch { url = null; }
+  if (!url || !/^https?:$/.test(url.protocol)) fail(400, 'That does not look like a Homeroom link.');
+  const split = (where) => where.split('?')[0].split('/').filter(Boolean).map(decodePart);
+  for (const parts of [split(url.hash.replace(/^#/, '')), split(url.pathname)]) {
+    const at = parts.findIndex((part) => part === 'app' || part === 'apps' || part === 'profile');
+    if (at < 0) continue;
+    const [kind, name, ...rest] = parts.slice(at);
+    if (kind === 'profile') {
+      if (name && USERNAME.test(name)) return { targetType: 'user', target: name };
+      continue;
+    }
+    if (!name || !SLUG.test(name)) continue;
+    if (rest[0] === 'dev' && /^[1-9]\d{0,9}$/.test(rest[2] || '')) {
+      const n = Number(rest[2]);
+      if (rest[1] === 'issues') return { targetType: 'request', target: `${name}/${n}` };
+      if (rest[1] === 'proposals' || rest[1] === 'shared') return { targetType: 'change', target: n };
+      if (rest[1] === 'changes') return { targetType: 'change', slug: name, prNumber: n };
+    }
+    return { targetType: 'app', target: name };
+  }
+  fail(400, 'That link does not point to a project, a profile, a request or a change on Homeroom.');
+}
+function noticeEmail(value) {
+  if (value != null && typeof value !== 'string') fail(400, 'Check the email address.');
+  const text = (value || '').trim();
+  if (!text) return null;
+  if (text.length > 254 || !NOTICE_EMAIL.test(text)) fail(400, 'Check the email address.');
+  return text;
+}
+async function submitNotice(pool, input, { config = null, sendMail = null } = {}) {
+  if (!input || !REASONS.has(input.reason)) fail(400, 'Choose a report reason');
+  const detail = details(input.detail, true);
+  const email = noticeEmail(input.email);
+  const link = typeof input.link === 'string' ? input.link.trim() : '';
+  const named = parseReportLink(link);
+  let mailPayload = null;
+  const result = await transaction(pool, async (db) => {
+    // One lock for every signed-out notice: the hourly ceiling is counted
+    // and written in the same breath.
+    await db.query('SELECT pg_advisory_xact_lock(2722, 0)');
+    const recent = await db.query(
+      `SELECT COUNT(*) AS n FROM moderation_reports
+        WHERE reporter_user_id IS NULL AND evidence ? 'notice' AND created_at > NOW() - INTERVAL '1 hour'`);
+    if (Number(recent.rows[0].n) >= NOTICES_PER_HOUR) fail(429, 'Reporting limit reached. Please try again later.');
+    let key = named.target;
+    if (named.prNumber) {
+      const found = await db.query(
+        `SELECT s.id FROM chat_sessions s JOIN apps a ON a.id = s.app_id
+          WHERE a.slug = $1 AND s.pr_number = $2 ORDER BY s.id DESC LIMIT 1`, [named.slug, named.prNumber]);
+      if (!found.rows.length) fail(404, 'Target unavailable');
+      key = found.rows[0].id;
+    }
+    const type = named.targetType;
+    let target = await resolveTarget(db, null, type, key, false, { guest: true });
+    await db.query(
+      `INSERT INTO moderation_cases (target_type, target_id, target_label, target_user_id)
+       VALUES ($1,$2,$3,$4) ON CONFLICT (target_type,target_id) DO NOTHING`,
+      [type, target.id, target.label, target.userId]);
+    const { rows: cases } = await db.query(
+      'SELECT * FROM moderation_cases WHERE target_type = $1 AND target_id = $2 FOR UPDATE', [type, target.id]);
+    const c = cases[0];
+    target = await resolveTarget(db, null, type, key, true, { guest: true });
+    const evidence = { ...target.evidence, notice: { signedOut: true, email, link: link.slice(0, NOTICE_LINK_MAX) } };
+    const reportId = await fileReport(db, c, type, target, null, input.reason, detail, evidence);
+    mailPayload = {
+      caseId: c.id, reportId, reason: input.reason, detail, targetType: type, targetLabel: target.label,
+      reporter: email ? `a signed-out visitor (${email})` : 'a signed-out visitor',
+    };
+    return { id: reportId, received: true };
   });
   if (config && mailPayload) sendComplianceMail(config, sendMail, mailPayload);
   return result;
@@ -443,4 +561,4 @@ async function purgeExpired(db) {
   await db.query(`DELETE FROM moderation_message_originals o WHERE o.target_type = 'conversation_message' AND NOT EXISTS (SELECT 1 FROM conversation_messages m WHERE m.id = o.target_id)
     AND NOT EXISTS (SELECT 1 FROM moderation_cases c WHERE c.target_type = o.target_type AND c.target_id = o.target_id AND c.preserve_evidence)`);
 }
-module.exports = { REMOVED, CHILD_SAFETY, REASONS, TYPES, STATUSES, ACTIONS, ModerationError, id, details, transaction, resolveTarget, submitReport, moderate, actionNotice, reportNotice, reviewState, isRestricted, purgeExpired };
+module.exports = { REMOVED, CHILD_SAFETY, REASONS, TYPES, STATUSES, ACTIONS, ModerationError, id, details, transaction, resolveTarget, submitReport, submitNotice, parseReportLink, GUEST_TYPES, moderate, actionNotice, reportNotice, reviewState, isRestricted, purgeExpired };

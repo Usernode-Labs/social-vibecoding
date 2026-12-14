@@ -27,6 +27,8 @@ const LEGAL = [
   ['home:foot.link.terms', 'https://onhomeroom.com/legal/terms-of-service'],
   ['home:foot.link.childSafety', 'https://onhomeroom.com/legal/child-safety-standards'],
   ['home:foot.link.deleteAccount', 'https://onhomeroom.com/legal/account-deletion'],
+  // Request 6049, item 3: the signed-out report form, on the platform itself.
+  ['home:foot.link.report', '/report'],
 ] as const;
 
 /**

@@ -697,6 +697,10 @@ app.use(emailImageRoutes(getPool(config)));
 // 32-hex share token, and the HTML is served under a sandbox CSP.
 app.use(reportShareRoutes(config));
 
+// The signed-out report form (#6049 item 3, src/routes/public-report.js),
+// before authMiddleware: it is for people who have no session to show.
+app.use(require('./src/routes/public-report').publicReportRoutes(config));
+
 // WP-E: the unsubscribe link in activity mail (src/routes/activity-mail.js).
 // Before authMiddleware: a mail client's one-click POST carries no session,
 // and the HMAC token in the link is the whole of the access check.
