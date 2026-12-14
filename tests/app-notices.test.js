@@ -131,16 +131,16 @@ test('a door to a project\'s hub opens the hub; a page opened again reads the ta
   assert.match(view, /_landOnHub\(slug\) \{\n\s*AppView\._landOnTab\(slug, 'status'\);\n\s*\},/);
   assert.match(view, /_landOnTab\(slug, tab\) \{\n\s*const key = AppView\.WORKSHOP_TABS\.indexOf\(tab\) !== -1 \? tab : 'status';\n\s*AppView\._setWorkshopTab\(key\);\n\s*try \{\n\s*window\.dispatchEvent\(new CustomEvent\('usernode:workshop-tab', \{ detail: \{ slug: slug \|\| null, tab: key \} \}\)\);/);
   const lander = read('frontend/src/features/dev-board/workshop/workshop.tsx');
-  assert.match(lander, /if \(!door \|\| \(door\.slug && door\.slug !== v\.slug\)\) return;\n\s*setTab\(door\.tab\);/, 'a page already open switches; another project\'s door is not its');
+  assert.match(lander, /if \(!door \|\| \(door\.slug && door\.slug !== v\.slug\)\) return;[\s\S]{0,300}?openTab\(door\.tab\);/, 'a page already open switches; another project\'s door is not its');
   assert.match(lander, /window\.addEventListener\('usernode:workshop-tab', onDoor\);/);
   // #3555: ...and is read when the page turns to that project. Going
   // straight from one project's page to another's keeps the host, so the
   // page is not mounted again; it reads the tab afresh when its project
   // changes, as a mount does.
-  assert.match(lander, /useLayoutEffect\(\(\) => \{\n\s*if \(!v\.slug\) return;\n\s*const was = tabSlug\.current;\n\s*tabSlug\.current = v\.slug;\n\s*if \(was && was !== v\.slug\) setTab\(freshTab\(\) \|\| 'status'\);\n\s*\}, \[v\.slug\]\);/);
+  assert.match(lander, /useLayoutEffect\(\(\) => \{\n\s*if \(!v\.slug\) return;\n\s*const was = tabSlug\.current;\n\s*tabSlug\.current = v\.slug;\n\s*if \(was && was !== v\.slug\) setTab\(entryTab\(v\.slug\) \|\| freshTab\(\) \|\| 'status'\);\n\s*\}, \[v\.slug\]\);/);
   // Seeded from a fresh read, not the store's last publish: that one can be
   // a tab the viewer has since left, which is what Back used to reopen on.
-  assert.match(lander, /useState<TabKey>\(\(\) => freshTab\(\) \|\| v\.tab \|\| 'status'\)/);
+  assert.match(lander, /useState<TabKey>\(\(\) => entryTab\(v\.slug\) \|\| freshTab\(\) \|\| v\.tab \|\| 'status'\)/);
   assert.match(lander, /export function freshTab\(\): TabKey \| null \{\n\s*const tab = callAppView\('_workshopTab'\);/);
   // The doors: the logo menu row, Discover's rows, the Communities rows and a
   // Needs you card's project name. Back and Forward are not doors.

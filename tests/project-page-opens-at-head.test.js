@@ -70,7 +70,9 @@ test('a tab press and a door both go through it, and a press forgets the old tab
   assert.match(openTab[1], /scrollToHead\(hostRef\.current\);/);
   const door = WORKSHOP.slice(WORKSHOP.indexOf('const onDoor = (event: Event) => {'));
   const doorBody = door.slice(0, door.indexOf('\n    };'));
-  assert.match(doorBody, /setTab\(door\.tab\);[\s\S]*scrollToHead\(hostRef\.current\);/);
+  // #3620: a door is a page change, so it goes through openTab too (which
+  // scrolls the new page to its head and records the back step).
+  assert.match(doorBody, /openTab\(door\.tab\);/);
   // The window-only call is gone from the page: it is the bug.
   const page = WORKSHOP.slice(WORKSHOP.indexOf('export function DevWorkshop('));
   assert.doesNotMatch(page, /window\.scrollTo/);

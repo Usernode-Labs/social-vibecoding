@@ -92,6 +92,7 @@ import {
 } from '@/components/ui/icons';
 import { AppIconContent, AppIconLink, appIconKind } from '../apps/app-card-view';
 import { AppsLoadError } from '../apps/load-error';
+import { recordTabMove, useBackTabs } from '../../lib/tab-history';
 import { agoStamp } from '../../lib/timestamp';
 import { useStoreState } from '../../lib/use-store-state';
 import { useVisibilityHiddenClass } from '../../lib/visibility-store';
@@ -439,6 +440,15 @@ export function WorkshopScreen() {
   };
   useVisibilityHiddenClass(screenRef, 'workshop-screen', false);
   useNeedsSeen();
+  // #3620: the list and the Needs you page are two places on this screen, so
+  // moving between them is a back step (lib/tab-history.ts). The hook stamps
+  // the entry while the screen is open and applies the tab a Back lands on.
+  useBackTabs(
+    'communities',
+    state.tab,
+    (tab: string) => workshopController.setTab(tab === 'needs' ? 'needs' : 'status', { fromHistory: true }),
+    state.open,
+  );
   // ONE PAGE: the list of your projects, with Needs you as a row at its top
   // that opens the feed of votes owed across all of them (`tab: 'needs'`,
   // also reached by `?ws=needs`), and a way back. See the markup below.
@@ -665,9 +675,19 @@ export const workshopController = {
   isOpen() {
     return workshopStore.get().open;
   },
-  /** Show one of the two tabs. */
-  setTab(tab: TabKey) {
-    workshopStore.set({ tab: tab === 'needs' ? 'needs' : 'status' });
+  /**
+   * Show one of the two tabs. #3620: a real move is a back step — the entry
+   * being left remembers the list and one record is pushed at the same
+   * address for the page being opened. `fromHistory` is how the hook applies
+   * a tab Back landed on without recording a second step.
+   */
+  setTab(tab: TabKey, options?: { fromHistory?: boolean }) {
+    const current = workshopStore.get();
+    const next: TabKey = tab === 'needs' ? 'needs' : 'status';
+    if (!options?.fromHistory && current.open && next !== current.tab) {
+      recordTabMove('communities', current.tab, next);
+    }
+    workshopStore.set({ tab: next });
   },
   async reload() {
     const demo = demoQuery();

@@ -63,6 +63,7 @@ import {
 } from '@/components/ui/icons';
 
 import { Html } from '../../../lib/html';
+import { recordTabMove, tabFromEntry, useBackTabs } from '../../../lib/tab-history';
 import { agoStamp } from '../../../lib/timestamp';
 import { useStoreState } from '../../../lib/use-store-state';
 import { Improve } from '../../improve/improve-controller.js';
@@ -178,6 +179,16 @@ const EMPTY_SINCE: NonNullable<DevWorkshopView['since']> = {
  */
 export function freshTab(): TabKey | null {
   const tab = callAppView('_workshopTab');
+  return tab === 'status' || tab === 'discussion' || tab === 'workshop' || tab === 'needs' || tab === 'all' ? tab : null;
+}
+
+/**
+ * The tab the history entry this page is standing on names, for this project
+ * (see lib/tab-history.ts). A reload or a remount reopens the page that entry
+ * was showing rather than the tab remembered elsewhere.
+ */
+export function entryTab(slug: string | null | undefined): TabKey | null {
+  const tab = tabFromEntry(slug ? `app:${slug}` : null);
   return tab === 'status' || tab === 'discussion' || tab === 'workshop' || tab === 'needs' || tab === 'all' ? tab : null;
 }
 
@@ -3416,7 +3427,11 @@ export function DevWorkshop(): ReactNode {
   // has since left. The first render is the loading skeleton either way, so
   // the prerendered page is unchanged; the publish is the fallback where
   // AppView is not there to ask.
-  const [tab, setTab] = useState<TabKey>(() => freshTab() || v.tab || 'status');
+  //
+  // The history entry for this project outranks both: reloading on a page
+  // the viewer moved to reopens that page (lib/tab-history.ts), not the one
+  // remembered in localStorage.
+  const [tab, setTab] = useState<TabKey>(() => entryTab(v.slug) || freshTab() || v.tab || 'status');
   // Moving between the hub and its pages, remembered the way a tab press
   // always was (AppView._setWorkshopTab), and back to the top: a page opened
   // from a door lower down should start at its own head — in the element
@@ -3427,12 +3442,35 @@ export function DevWorkshop(): ReactNode {
   // offset was the OLD tab's, and coming back to the page later (Back from
   // another screen) laid it over the new one: the hub again, scrolled under
   // its own strip. A zero is how that memory is told the page is at its top.
+  //
+  // #3620: A PAGE CHANGE IS A BACK STEP. The entry being left remembers its
+  // tab and one record is pushed at the same address carrying the next, so
+  // Back returns to the page the viewer came from (lib/tab-history.ts). The
+  // current tab is read from a ref, because the door listener below keeps a
+  // long-lived closure that would otherwise record a stale one.
+  const tabNow = useRef<TabKey>(tab);
   const openTab = (next: TabKey) => {
+    const from = tabNow.current;
+    tabNow.current = next;
+    recordTabMove(v.slug ? `app:${v.slug}` : null, from, next);
     setTab(next);
     callAppView('_setWorkshopTab', next);
     callAppView('_saveFeedScroll', v.slug, 0);
     scrollToHead(hostRef.current);
   };
+  // The seed, the deep link and the project switch below set the tab without
+  // going through `openTab` (they are arrivals, not moves), so the ref they
+  // leave behind is picked up here.
+  useEffect(() => { tabNow.current = tab; }, [tab]);
+  // #3620: the React half — stamp this entry with the page it shows, seed a
+  // reload from the entry it loads on, and apply the tab a Back lands on.
+  useBackTabs(
+    v.slug ? `app:${v.slug}` : null,
+    tab,
+    (next: string) => {
+      setTab(next === 'discussion' || next === 'workshop' || next === 'needs' || next === 'all' ? next : 'status');
+    },
+  );
   // ...AND AGAIN WHEN THE PUBLISH LANDS, which is what the seed alone could
   // not do. The seed runs against whatever the store holds AT MOUNT, and that
   // is EMPTY_WORKSHOP_VIEW: the module publishes `_workshopView()` after its
@@ -3446,10 +3484,13 @@ export function DevWorkshop(): ReactNode {
   // changes for the life of the page, while `_rerenderWorkshop()` republishes
   // on every data change: without the guard each republish would yank a
   // reader who had tapped another tab back to the deep-linked one.
-  const deepTabApplied = useRef<boolean>(!!v.tab || !!freshTab());
+  const deepTabApplied = useRef<boolean>(!!v.tab || !!freshTab() || !!entryTab(v.slug));
   useEffect(() => {
     if (deepTabApplied.current || !v.tab) return;
     deepTabApplied.current = true;
+    // A history entry for this project names the page it opened; the hook
+    // above seeds from it, and the deep link must not overwrite that.
+    if (entryTab(v.slug)) return;
     setTab(v.tab);
   }, [v.tab]);
   // A DOOR TO THIS PROJECT'S HUB, pressed while its page is already open —
@@ -3459,11 +3500,10 @@ export function DevWorkshop(): ReactNode {
     const onDoor = (event: Event) => {
       const door = (event as CustomEvent<{ slug: string | null; tab: TabKey } | null>).detail;
       if (!door || (door.slug && door.slug !== v.slug)) return;
-      setTab(door.tab);
-      // #3583: the scroller that is really there (see scrollToHead). AppView
-      // has forgotten the offset already (_landOnTab), and a door that goes
-      // on to route reads this page at its top when it saves it.
-      scrollToHead(hostRef.current);
+      // #3620: a door is a page change, so it records one. `openTab` reads
+      // the current tab from `tabNow`, which is what keeps this long-lived
+      // closure from recording a stale one.
+      openTab(door.tab);
     };
     window.addEventListener('usernode:workshop-tab', onDoor);
     return () => window.removeEventListener('usernode:workshop-tab', onDoor);
@@ -3479,11 +3519,13 @@ export function DevWorkshop(): ReactNode {
   // the project changes, the tab is read afresh as a mount reads it, before
   // paint, so the old tab never shows under the new name.
   const tabSlug = useRef<string | null>(v.slug || null);
+  // #3620: the entry this project's page is on names its tab, and outranks
+  // the remembered one — the same order a mount reads them in.
   useLayoutEffect(() => {
     if (!v.slug) return;
     const was = tabSlug.current;
     tabSlug.current = v.slug;
-    if (was && was !== v.slug) setTab(freshTab() || 'status');
+    if (was && was !== v.slug) setTab(entryTab(v.slug) || freshTab() || 'status');
   }, [v.slug]);
   // Which pane is under the tabs. Lives in a module-global store rather than
   // here, because app-view.js has to read it: `_rerenderWorkshop()` publishes
