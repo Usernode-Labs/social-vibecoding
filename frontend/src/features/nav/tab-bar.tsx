@@ -299,11 +299,16 @@ function TabBadge({ count, id = 'platform-tabs-badge', label = 'Unread conversat
  * five places you might want are behind a control at the top-left corner and
  * a screen swap.
  *
- * So the rail comes BACK on hover, over the app, and going anywhere from it
- * leaves the app the way tapping a tab always does. WeChat's floating
- * capsule, a desktop OS's auto-hiding dock and Slack's own collapsed rail are
- * all the same move: the navigation is still there, it is just not spending
- * width while you are working.
+ * So a FOLDED rail comes BACK on hover, over the page, from its own toggle
+ * (#2764), and going anywhere from it leaves the app the way tapping a tab
+ * always does. WeChat's floating capsule, a desktop OS's auto-hiding dock and
+ * Slack's own collapsed rail are all the same move: the navigation is still
+ * there, it is just not spending width while you are working.
+ *
+ * NOT from a strip at the window's edge (#3138). That hot zone made the
+ * sidebar appear whenever the pointer neared the left edge of a running app,
+ * covering the app's own controls there; it is gone. An open app keeps the
+ * whole window, and its way out is the header's ✕.
  *
  * ── Why the peek is its own fact ──────────────────────────────────────
  *
@@ -316,7 +321,7 @@ function TabBadge({ count, id = 'platform-tabs-badge', label = 'Unread conversat
  *
  * ── The grace period, and what it is for ──────────────────────────────
  *
- * The pointer has to cross a gap to get from the hot zone onto the rail, and
+ * The pointer has to cross a gap to get from the toggle onto the rail, and
  * on the way back out it crosses the same gap. ./rail-peek.ts holds the delay
  * that covers it — as module state now, because #sidebar-toggle is a second
  * way in (#2764) and the toggle's leave and this bar's enter must share one
@@ -741,7 +746,7 @@ export function PlatformTabs() {
   // TWO WAYS TO HAVE NO RAIL, and they are not the same fact. The ROUTE can
   // say there is none (an app, chromeless, signed out) and the VIEWER can
   // fold the one there is (../header/../nav/sidebar-toggle.tsx). The peek
-  // brings it back over either.
+  // brings a folded one back over the page, pointed at from its toggle.
   const collapsed = !visible || !railOpen;
   // A peek un-hides the bar without the router having changed its mind, so
   // the class it renders is the OR of the two and the overlay treatment is a
@@ -810,37 +815,15 @@ export function PlatformTabs() {
   return (
     <>
       {/*
-          THE HOT ZONE. A strip at the window's left edge, and the only thing
-          that can start a peek. It renders wherever there is no rail to point
-          at — inside an app, or with the rail folded by hand — and app.css
-          hides it below the desktop breakpoint, because a phone has no
-          pointer to hover with and a hidden touch target at the screen edge
-          would eat swipes.
-
-          NOT `collapsed`, and not a bare `screen === 'app-view'` either.
-          `collapsed` is also true on the chromeless and signed-out shells,
-          where there is no rail behind the edge to bring back and a strip
-          that peeked one in would be conjuring navigation out of nothing.
-          And the app view is TWO screens now (#2718 review): on its Workshop
-          the rail is UP, and this strip is `z-index: 39` against the rail's
-          30 — an invisible 18px column down the left edge of the tabs,
-          swallowing the press meant for the one under the pointer.
-
-          So: the app view WITH ITS RAIL DOWN, which is the running app, or a
-          rail the viewer folded anywhere. A folded rail is the running app's
-          arrangement reached another way and the way back has to be the same
-          one, or the toggle is a door that only opens; `!railOpen` implies a
-          rail existed, because the toggle renders only where one does.
+          NO HOT ZONE (#3138). There used to be an invisible strip at the
+          window's left edge that peeked the rail back over an open app, and
+          it made the sidebar appear whenever the pointer neared that edge —
+          over buttons the app itself draws there. An open app now keeps the
+          whole window: the way out is the header's ✕, the way to have the
+          rail beside it is Settings → Theme's "Keep sidebar open in apps",
+          and a folded rail on a platform screen still peeks from the
+          sidebar toggle (#2764), which is a hover on a visible control.
       */}
-      {(screen === 'app-view' && !visible) || !railOpen ? (
-        <div
-          id="platform-rail-peek"
-          className="platform-rail-peek"
-          aria-hidden="true"
-          onMouseEnter={enter}
-          onMouseLeave={leave}
-        />
-      ) : null}
       <nav
         ref={barRef}
         id="platform-tabs"

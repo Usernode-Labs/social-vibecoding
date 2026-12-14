@@ -338,40 +338,25 @@ test('the same five tabs stand up at desktop, and the band goes away', () => {
   assert.match(block, /\.platform-parked-pill \{[\s\S]{0,200}order: -1;/);
 });
 
-test('the rail peeks back over an open app, and reserves nothing while it does', () => {
-  // An app covers the rail, which is what makes it feel like a program
-  // rather than a page, and on a laptop the pointer is already at the left
-  // edge half the time. The navigation comes back on hover and stops
-  // spending width while you work.
+test('nothing at the window edge peeks the rail, and a peeked folded rail reserves nothing', () => {
+  // #3138: an open app keeps the whole window. The invisible strip down the
+  // window's left edge is gone, because it made the sidebar appear whenever
+  // the pointer neared it, covering the app's own controls there.
   const bar = read('frontend/src/features/nav/tab-bar.tsx');
-  assert.match(bar, /id="platform-rail-peek"/, 'a hot zone starts it');
-  // TWO WAYS TO HAVE NO RAIL, and the zone answers both (#2718 review): the
-  // ROUTE can say there is none (an app) and the VIEWER can fold the one
-  // there is (#sidebar-toggle). `!railOpen` rather than the `collapsed` the
-  // class toggle below uses, deliberately — `collapsed` is also true on the
-  // chromeless and signed-out shells, where a strip that peeked a rail in
-  // would be conjuring navigation out of nothing.
-  assert.match(bar, /\(screen === 'app-view' && !visible\) \|\| !railOpen \? \(/,
-    'and it exists where the rail is out of the way, by either route');
-  // NOT a bare `screen === 'app-view'`: the app view is two screens, and on
-  // its Workshop the rail is UP. This strip is `z-index: 39` against the
-  // rail's 30, so rendering it there lays an invisible 18px column down the
-  // left edge of the tabs and swallows the press meant for the one under the
-  // pointer.
+  assert.ok(!bar.includes('platform-rail-peek'), 'no hot zone is rendered');
+  assert.ok(!css.includes('.platform-rail-peek'), 'and no stylesheet draws one');
   assert.ok(!bar.includes("{screen === 'app-view' ? ("),
-    'the app view alone is not the question — whether its rail is down is');
-  // THE PEEK IS NOT THE BAR'S VISIBILITY. The router still says hidden, the
-  // screens reserve no band, and the app is full width; this is an overlay
-  // on top of that answer.
+    'the app view no longer renders a peek target of its own');
+  // THE PEEK SURVIVES FOR A FOLDED RAIL, reached from the sidebar toggle
+  // (#2764). It is not the bar's visibility: the router still says hidden,
+  // the screens reserve no band, and the page is full width; this is an
+  // overlay on top of that answer.
   assert.match(bar, /useHiddenClass\(barRef, !visible && !peek\);/);
   assert.match(bar, /const collapsed = !visible \|\| !railOpen;/);
   assert.match(bar, /useClassToggle\(barRef, 'platform-tabs-peek', collapsed && peek\);/);
   assert.match(css, /body:has\(#platform-tabs:not\(\.hidden\):not\(\.platform-tabs-peek\)\)/,
-    'a peeking bar reserves nothing — reflowing the app under the pointer '
+    'a peeking bar reserves nothing — reflowing the page under the pointer '
     + 'that revealed it is the bug this excludes');
-  // A phone has no pointer to hover with, and an invisible strip down the
-  // left edge of a touch screen eats the swipe that goes back.
-  assert.match(css, /@media \(max-width: 767px\) \{\s*\.platform-rail-peek \{ display: none; \}/);
   // A fade, not a slide: a rail that slides in races the pointer that
   // summoned it and arrives under it.
   assert.match(css, /animation: platform-rail-peek-in 140ms ease-out;/);
@@ -463,7 +448,7 @@ test('the desktop rail folds by hand, and a phone can never lose its bar', () =>
   assert.ok(folded > 0, 'a folded rail is not drawn');
   assert.ok(css.lastIndexOf('@media (min-width: 768px) {', folded) > 0);
   // …and it is not drawn only while it is not peeking, which is what makes
-  // the hot zone at the window's edge the way back from folded.
+  // the sidebar toggle the way back from folded.
   assert.match(css.slice(folded, folded + 120), /:not\(\.platform-tabs-peek\) \{\s*display: none;/);
   // The toggle itself is desktop-only by the same mechanism, and the group
   // that holds it goes with it when the back slot is empty — an

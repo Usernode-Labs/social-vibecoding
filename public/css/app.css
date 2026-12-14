@@ -20411,42 +20411,20 @@ html.un-kb #platform-parked {
 }
 
 
-/* ── The rail, peeked back over an open app (#2718) ──────────────────
-   frontend/src/features/nav/tab-bar.tsx carries the argument: an app covers
-   the rail, which is what makes it feel like a program rather than a page,
-   and on a laptop the pointer is already at the left edge half the time. The
-   navigation comes back on hover and stops spending width while you work —
-   WeChat's floating capsule, an auto-hiding dock and Slack's own collapsed
-   rail are all this move. */
-
-/* THE HOT ZONE, and the only thing that can start a peek. Narrow enough that
-   it never intercepts a pointer heading for the app's own left edge, wide
-   enough to be findable without aiming. */
-.platform-rail-peek {
-  position: fixed;
-  left: 0;
-  top: calc(var(--browser-banner-h, 0px) + var(--platform-header-h)
-    + var(--platform-safe-top, 0px));
-  bottom: 0;
-  width: 18px;
-  /* UNDER the peeked rail and OVER the app, so the pointer can cross from one
-     to the other without passing through the app's own hover targets. */
-  z-index: 39;
-}
-/* A PHONE HAS NO POINTER TO HOVER WITH, and an invisible strip down the left
-   edge of a touch screen eats the swipe that goes back. Below the desktop
-   breakpoint the zone is not there at all — which is also why the peek can
-   only ever happen on the layout that has a rail to peek. */
-@media (max-width: 767px) {
-  .platform-rail-peek { display: none; }
-}
+/* ── The rail, peeked back over the page (#2718, #2764) ──────────────
+   frontend/src/features/nav/tab-bar.tsx carries the argument: a rail folded
+   by hand comes back on hover from its own toggle in the header's left
+   corner, and stops spending width while you work — WeChat's floating
+   capsule, an auto-hiding dock and Slack's own collapsed rail are all this
+   move. There is NO hot zone at the window's edge (#3138): an open app keeps
+   the whole window, and its way out is the header's ✕. */
 
 @media (min-width: 768px) {
   /* FOLDED BY HAND: gone, but coming back on hover. Not `hidden` — that is
      the ROUTER's answer about whether this route has a rail, and the two have
      to stay tellable apart (frontend/src/features/nav/tab-bar.tsx). A peeking
      bar keeps both classes and this rule stands aside for it, which is what
-     makes the hot zone at the window's edge the way back. */
+     makes the sidebar toggle the way back. */
   .platform-tabs.platform-tabs-folded:not(.platform-tabs-peek) {
     display: none;
   }
@@ -20691,7 +20669,7 @@ html.side-panel-resizing * {
    framed by a same-origin top window (a `?panel=1` address opened on its own
    is the ordinary platform). The frame is narrow, so every screen takes its
    phone layout, which is the point: the panel is a phone-width column. */
-html.in-side-panel :is(#platform-header, #platform-tabs, #platform-rail-peek,
+html.in-side-panel :is(#platform-header, #platform-tabs,
     #platform-parked, #chromeless-pill, #offline-banner, #mobile-install-banner,
     #view-as-non-admin-banner, #platform-side-panel) {
   display: none !important;

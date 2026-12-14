@@ -30,30 +30,29 @@
  * phone's bar is at the foot and folding it would leave a reader with no
  * navigation and no hover to bring it back; and `#platform-tabs.hidden`,
  * because a toggle for a thing that is not there is a dead control and an
- * app's rail comes back by pointing at the window's edge instead. The note
- * on the component below says why neither may be a render-time question.
+ * app has no rail to fold. The note on the component below says why neither
+ * may be a render-time question.
  *
  * ── Collapsed is the app view's state, reached another way ─────────────
  *
  * Folding the rail puts the shell in exactly the arrangement an open app
- * already produces: no band reserved, the page full width, and the hot zone
- * at the left edge ready to peek it back (features/nav/tab-bar.tsx). That is
- * why this needs no CSS of its own beyond being hidden on a phone — the
- * layout it asks for is one the stylesheet already draws.
+ * already produces: no band reserved and the page full width. That is why
+ * this needs no CSS of its own beyond being hidden on a phone — the layout
+ * it asks for is one the stylesheet already draws.
  *
  * ── Pointing at it peeks the folded rail (#2764) ───────────────────────
  *
- * With the rail folded, hovering this button fades the rail in OVER the page,
- * the same overlay the window's left edge summons — nothing reflows, and
- * pressing the button is still what docks it back. The button sits directly
+ * With the rail folded, hovering this button fades the rail in OVER the page
+ * — nothing reflows, and pressing the button is still what docks it back.
+ * (There is no window-edge hot zone any more, #3138.) The button sits directly
  * above where the rail appears, so it is where the pointer already is when a
  * reader goes looking for the navigation they put away; before this, pointing
  * at it did nothing at all. With the rail open it does not peek: there is
  * nothing to bring back, and a press is about to fold it.
  *
- * The enter/leave pair is ./rail-peek.ts's, shared with the rail and the hot
- * zone so the pointer can cross from here onto the rail inside one grace
- * period. Handlers only — nothing about the markup changes with the peek.
+ * The enter/leave pair is ./rail-peek.ts's, shared with the rail so the
+ * pointer can cross from here onto it inside one grace period. Handlers
+ * only — nothing about the markup changes with the peek.
  */
 
 import { SidebarIcon } from '@/components/ui/icons';

@@ -166,4 +166,7 @@ test('the toggle peeks only a FOLDED rail, and its markup does not change to do 
   assert.match(bar, /import \{ clearPeekTimer, enterPeek, leavePeek \} from '\.\/rail-peek';/);
   assert.match(bar, /return \{ enter: enterPeek, leave: peek \? leavePeek : clearPeekTimer \};/);
   assert.ok(!/setTimeout/.test(bar), 'the grace timer lives in rail-peek.ts alone');
+  // #3138: the only trigger left is the toggle. Nothing at the window's left
+  // edge starts a peek, so an open app keeps the whole window.
+  assert.ok(!bar.includes('platform-rail-peek'), 'the edge hot zone is gone');
 });
