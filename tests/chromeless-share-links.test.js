@@ -222,8 +222,11 @@ test('app-view.js builds the iframe src via the URL API with origin check and to
   // live element's src rather than re-rendering it) instead of a
   // getElementById + assignment, but it must still compose through the
   // builder — and the builder must be the only source of that url.
-  assert.ok(
-    src.includes('frame.setSrc(AppView.buildAppIframeSrc(), { granted: AppView._grantedNow(), build });'),
+  // #7753: the refresh builds the src once, offers it to the running app's
+  // bridge (handToken) and only then, unanswered, points the frame at it.
+  assert.ok(src.includes('const src = AppView.buildAppIframeSrc();')
+    && src.includes('frame.handToken({ slug, src, token })')
+    && src.includes('frame.setSrc(src, { granted: AppView._grantedNow(), build: AppView.buildFor(slug) });'),
     'token refresh reuses the shared builder (#2219 added the grant set beside it, WP2 the build it loads)');
   assert.ok(!/\.src\s*=\s*(?!AppView\.buildAppIframeSrc)[^;\n]*token/.test(src),
     'no other code path assigns a token-bearing src to the app iframe');

@@ -3297,6 +3297,18 @@ end of a save — listen for:
 The event fires at most once per new version, and only for the app on
 screen. An app that never listens loses nothing: it behaves as above.
 
+### A new sign-in token does not reload it either
+
+The token in `?token=` lasts an hour, and Homeroom renews it while the app is
+open, without reloading it: the bridge replaces `?token=` in the address
+(no navigation), and a request to the app's own origin (fetch,
+XMLHttpRequest, WebSocket) that still carries the old token, in the
+`x-usernode-token` header or a `token` query parameter, is sent with the new
+one. Reading the token once at start, as the templates do, keeps working.
+An app that keeps the token anywhere else can listen for
+**`usernode:token-changed`** on `window` and read `?token=` again. An app
+without the bridge tag is reloaded with the new token, as before.
+
 ## Opening in one step — `usernode.ready()`
 
 Homeroom opens an app behind a cover showing its icon and name, and lifts
