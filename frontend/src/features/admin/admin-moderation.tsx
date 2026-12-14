@@ -41,6 +41,7 @@ async function request(url: string, init?: RequestInit) {
 function Evidence({ value }: { value: any }) {
   return <div className="space-y-2 rounded-lg bg-zinc-100 p-3 dark:bg-zinc-900">
     {value.author ? <p>{`Author: @${value.author}`}</p> : null}
+    {typeof value.notice?.link === 'string' ? <p className="break-all">{`Link given: ${value.notice.link}`}</p> : null}
     {value.location ? <p>{`Location: ${value.location}`}</p> : value.conversationId ? <p>{`Conversation #${value.conversationId}`}</p> : null}
     {value.threadType ? <p>{`${value.threadType} discussion #${value.threadRef}`}</p> : null}
     {value.username ? <p>{`User: @${value.username}`}</p> : null}
@@ -64,6 +65,14 @@ function workHref(type: string, t: any): string | null {
   if (type === 'request' && Number(t.number) > 0) return `#app/${t.slug}/dev/issues/${Number(t.number)}`;
   if (type === 'change' && Number(t.id) > 0) return `#app/${t.slug}/dev/proposals/${Number(t.id)}`;
   return null;
+}
+// Request 6049, item 3: a report sent from the signed-out form (/report) has no
+// account behind it; its evidence says so and carries the address it left,
+// if any, which a moderator may write to.
+function reportedBy(r: any): string {
+  const notice = r?.evidence?.notice;
+  if (notice?.signedOut) return notice.email ? `From a signed-out visitor (${notice.email})` : 'From a signed-out visitor, no email given';
+  return `From @${r.reporter || 'Deleted user'}`;
 }
 function targetState(t: any) {
   if (!t) return 'Target was removed; retained evidence remains available.';
@@ -182,7 +191,7 @@ export function ModerationSection() {
         {isWork ? <p className={AdminUI.muted}>{href ? <a className={AdminUI.btn.link} href={href} data-moderation-target-link="">{`Open the ${detail.case.target_type}`}</a> : null}{` To act on it, close the request or withdraw the change on its page, then resolve this case.`}</p> : null}
         <p className={AdminUI.muted}>{`Target owner: ${detail.case.target_username ? '@'+detail.case.target_username : 'Deleted user'}`}</p>
         {detail.case.preserve_evidence ? <p className="flex flex-wrap items-center gap-2" data-preserve-evidence=""><span className={AdminUI.badge.warn}>Evidence preserved</span><span className={AdminUI.muted}>Kept past the 180-day retention period until a full administrator releases it.</span></p> : null}
-        {detail.reports.map((r:any)=><section key={r.id} className="space-y-2 border-t border-zinc-200 pt-3 dark:border-zinc-800"><strong>Report #{r.id} · {r.reason.replace(/_/g,' ')}</strong><p className={AdminUI.muted}>From @{r.reporter || 'Deleted user'} · {new Date(r.created_at).toLocaleString()}</p><p className="whitespace-pre-wrap break-words">{r.detail}</p>{r.evidence ? <Evidence value={r.evidence}/> : <p className={AdminUI.muted}>Evidence retention period ended.</p>}{detail.files.filter((f:any)=>f.report_id===r.id).map((f:any)=><a key={f.id} className={AdminUI.btn.link} href={`/api/admin/moderation/${selected}/files/${f.id}`} download>{f.filename}</a>)}</section>)}
+        {detail.reports.map((r:any)=><section key={r.id} className="space-y-2 border-t border-zinc-200 pt-3 dark:border-zinc-800"><strong>Report #{r.id} · {r.reason.replace(/_/g,' ')}</strong><p className={AdminUI.muted}>{reportedBy(r)} · {new Date(r.created_at).toLocaleString()}</p><p className="whitespace-pre-wrap break-words">{r.detail}</p>{r.evidence ? <Evidence value={r.evidence}/> : <p className={AdminUI.muted}>Evidence retention period ended.</p>}{detail.files.filter((f:any)=>f.report_id===r.id).map((f:any)=><a key={f.id} className={AdminUI.btn.link} href={`/api/admin/moderation/${selected}/files/${f.id}`} download>{f.filename}</a>)}</section>)}
         {detail.reportsNext ? <button className={AdminUI.btn.outlineSm} disabled={busy} onClick={()=>void loadMore('reports')}>Older reports</button> : null}
         <section aria-label="Moderation actions" className="space-y-3">
           {canWrite && detail.canWrite && (!closed || detail.case.preserve_evidence) ? <label className={`block ${AdminUI.label}`}>Reason<textarea className={AdminUI.textarea} maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)}/></label> : null}

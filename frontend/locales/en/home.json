@@ -1262,5 +1262,9 @@
   "foot.link.deleteAccount": {
     "text": "Delete Account",
     "description": "Link to the page about deleting an account in the footer at the bottom of the signed-in Home."
+  },
+  "foot.link.report": {
+    "text": "Report Content",
+    "description": "Link in the footer at the bottom of Home, signed in or out, to the form where anybody, with or without an account, reports something on Homeroom they believe is illegal or breaks the rules."
   }
 }
