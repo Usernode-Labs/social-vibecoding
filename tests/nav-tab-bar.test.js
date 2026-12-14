@@ -27,7 +27,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { loadTsx, renderComponent } = require('./lib/render-tsx');
+const { loadTsx, renderComponent, renderToHtml, createElement } = require('./lib/render-tsx');
 
 const ROOT = path.join(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
@@ -338,36 +338,90 @@ test('the same five tabs stand up at desktop, and the band goes away', () => {
   assert.match(block, /\.platform-parked-pill \{[\s\S]{0,200}order: -1;/);
 });
 
-test('the rail peeks back over an open app, and reserves nothing while it does', () => {
-  // An app covers the rail, which is what makes it feel like a program
-  // rather than a page, and on a laptop the pointer is already at the left
-  // edge half the time. The navigation comes back on hover and stops
-  // spending width while you work.
+const realNavStore = loadTsx('frontend/src/features/nav/nav-store.js');
+
+function renderTabs({ screen = null, tab = null, railOpen = true, visible } = {}) {
+  const previous = globalThis.__usernodeVisibility;
+  globalThis.__usernodeVisibility = {
+    visible: visible === undefined ? Object.create(null) : { 'platform-tabs': visible },
+    listeners: new Set(),
+  };
+  try {
+    const navStore = {
+      get: () => ({
+        screen, tab, messages: 0, communities: 0, viewer: null,
+        peek: false, peekOut: false, railOpen,
+      }),
+      subscribe: () => () => {},
+      set() {},
+      setFlush() {},
+    };
+    const mod = loadTsx('frontend/src/features/nav/tab-bar.tsx', {
+      stubs: { './nav-store.js': { ...realNavStore, navStore } },
+    });
+    return renderToHtml(createElement(mod.PlatformTabs, {}));
+  } finally {
+    if (previous === undefined) delete globalThis.__usernodeVisibility;
+    else globalThis.__usernodeVisibility = previous;
+  }
+}
+
+test('the hot zone peeks a folded platform rail, never the running app (#3138)', () => {
   const bar = read('frontend/src/features/nav/tab-bar.tsx');
   assert.match(bar, /id="platform-rail-peek"/, 'a hot zone starts it');
-  // TWO WAYS TO HAVE NO RAIL, and the zone answers both (#2718 review): the
-  // ROUTE can say there is none (an app) and the VIEWER can fold the one
-  // there is (#sidebar-toggle). `!railOpen` rather than the `collapsed` the
-  // class toggle below uses, deliberately — `collapsed` is also true on the
-  // chromeless and signed-out shells, where a strip that peeked a rail in
-  // would be conjuring navigation out of nothing.
-  assert.match(bar, /\(screen === 'app-view' && !visible\) \|\| !railOpen \? \(/,
-    'and it exists where the rail is out of the way, by either route');
-  // NOT a bare `screen === 'app-view'`: the app view is two screens, and on
-  // its Workshop the rail is UP. This strip is `z-index: 39` against the
-  // rail's 30, so rendering it there lays an invisible 18px column down the
-  // left edge of the tabs and swallows the press meant for the one under the
-  // pointer.
+  // THE DECISION RULE (#3138): the hot zone renders only for a visible route
+  // whose rail is folded, and never for the running app.
+  assert.match(bar, /const runningApp = screen === 'app-view' && !tab;/);
+  assert.match(bar, /const showHotZone = visible && !railOpen && !runningApp;/);
+  assert.match(bar, /\{showHotZone \? \(/, 'and the hot zone renders only then');
   assert.ok(!bar.includes("{screen === 'app-view' ? ("),
-    'the app view alone is not the question — whether its rail is down is');
+    'a bare app-view is not the question — its Workshop carries a tab and keeps the rail');
+
+  // NO HOT ZONE FOR THE RUNNING APP, in every arrangement (#3138): covered
+  // by the app, covered after folding earlier, pinned, and pinned then
+  // folded by hand (where the header toggle is the way back).
+  for (const [label, state] of [
+    ['setting off', { screen: 'app-view', tab: null, railOpen: true, visible: false }],
+    ['setting off, rail folded earlier', { screen: 'app-view', tab: null, railOpen: false, visible: false }],
+    ['setting on, pinned', { screen: 'app-view', tab: null, railOpen: true, visible: true }],
+    ['setting on, pinned and folded by hand', { screen: 'app-view', tab: null, railOpen: false, visible: true }],
+  ]) {
+    assert.doesNotMatch(renderTabs(state), /id="platform-rail-peek"/,
+      `the running app has no left-edge hot zone (${label})`);
+  }
+
+  // A FOLDED RAIL ON A PLATFORM SCREEN STILL PEEKS: Home, and an app's own
+  // Workshop, discussion and change screens, which carry a tab.
+  for (const [label, state] of [
+    ['Home', { screen: 'home-screen', tab: 'home', railOpen: false, visible: true }],
+    ["the app's Workshop", { screen: 'app-view', tab: 'workshop', railOpen: false, visible: true }],
+    ["the app's discussion", { screen: 'app-view', tab: 'messages', railOpen: false, visible: true }],
+  ]) {
+    assert.match(renderTabs(state), /id="platform-rail-peek"/,
+      `a folded platform rail has the hot zone (${label})`);
+  }
+
+  // AN OPEN RAIL, AND THE CHROMELESS OR SIGNED-OUT SHELLS, HAVE NONE.
+  assert.doesNotMatch(
+    renderTabs({ screen: 'home-screen', tab: 'home', railOpen: true, visible: true }),
+    /id="platform-rail-peek"/,
+  );
+  for (const state of [
+    { screen: null, tab: null, railOpen: false, visible: false },
+    { screen: 'home-screen', tab: 'home', railOpen: false, visible: false },
+  ]) {
+    assert.doesNotMatch(renderTabs(state), /id="platform-rail-peek"/,
+      'a route with no rail never conjures one at the edge');
+  }
+
   // THE PEEK IS NOT THE BAR'S VISIBILITY. The router still says hidden, the
-  // screens reserve no band, and the app is full width; this is an overlay
+  // screens reserve no band, and the surface is full width; this is an overlay
   // on top of that answer.
   assert.match(bar, /useHiddenClass\(barRef, !visible && !peek\);/);
   assert.match(bar, /const collapsed = !visible \|\| !railOpen;/);
   assert.match(bar, /useClassToggle\(barRef, 'platform-tabs-peek', collapsed && peek\);/);
   assert.match(css, /body:has\(#platform-tabs:not\(\.hidden\):not\(\.platform-tabs-peek\)\)/,
-    'a peeking bar reserves nothing — reflowing the app under the pointer '
+    'a peeking bar reserves nothing — reflowing the page under the pointer '
     + 'that revealed it is the bug this excludes');
   // A phone has no pointer to hover with, and an invisible strip down the
   // left edge of a touch screen eats the swipe that goes back.

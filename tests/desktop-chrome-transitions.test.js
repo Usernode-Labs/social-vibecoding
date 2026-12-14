@@ -10,9 +10,9 @@
 //   it.
 //
 //   #2764 — with the rail folded, pointing at #sidebar-toggle fades the rail
-//   in over the page, as pointing at the window's left edge already did.
-//   frontend/src/features/nav/rail-peek.ts is the one enter/leave pair both
-//   use, with ONE grace timer between them.
+//   in over the page, as pointing at the window's left edge does on a platform
+//   screen (not the running app, #3138). frontend/src/features/nav/rail-peek.ts
+//   is the one enter/leave pair both use, with ONE grace timer between them.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

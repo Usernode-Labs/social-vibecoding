@@ -3,9 +3,10 @@
  *
  * Moved out of ./tab-bar.tsx when #sidebar-toggle became a second way in
  * (#2764): with the rail folded, pointing at the toggle fades the rail in over
- * the page exactly as pointing at the window's left edge does. The toggle sits
- * in the header's left corner, directly above where the rail appears, so it
- * is where the pointer already is when the reader goes looking for the
+ * the page. The left-edge hot zone does the same for a folded rail on a
+ * platform screen, but not over the running app (#3138). The toggle sits in
+ * the header's left corner, directly above where the rail appears, so it is
+ * where the pointer already is when the reader goes looking for the
  * navigation they folded away.
  *
  * ── Why the grace timer is module state ───────────────────────────────

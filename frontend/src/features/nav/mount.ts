@@ -54,9 +54,9 @@ if (typeof window !== 'undefined') {
     setScreen(screenId: string | null, tabOverride?: string | null) {
       const screen = screenId || null;
       // `peek: false` on every screen CHANGE, because that is what a peek is
-      // FOR: you reveal the rail over an app to leave it, and the thing you
-      // tapped has now happened. Leaving it set would hand the next screen an
-      // overlay rail on top of its own.
+      // FOR: you reveal a folded platform rail to go somewhere, and the thing
+      // you tapped has now happened. Leaving it set would hand the next screen
+      // an overlay rail on top of its own.
       //
       // ON A CHANGE, and not on every call. Re-asserting the screen you are
       // already on is not navigation, and clearing the peek there makes any

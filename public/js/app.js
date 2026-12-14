@@ -4880,8 +4880,9 @@ const App = {
   //
   // THE APP IS CAPTURED WHILE IT IS ON SCREEN, NOT LOOKED UP ON THE WAY OUT
   // (#2762). This used to read `App.currentApp` at the moment of leaving, and
-  // that was the whole bug: every way out of an app — the ✕, each tab, the
-  // peeked rail, Back — nulls `App.currentApp` before its transition starts
+  // that was the whole bug: every way out of an app — the ✕, each tab, a
+  // peeked folded rail on the screens that have one, Back — nulls
+  // `App.currentApp` before its transition starts
   // and runs AppView.close() (which nulls AppView.appData) before the screen
   // swap that called this, so the handle was never once written. So the
   // running app is recorded in `_runningApp` each time the answer is "in the

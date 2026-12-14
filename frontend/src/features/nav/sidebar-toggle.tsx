@@ -35,11 +35,13 @@
  *
  * ── Collapsed is the app view's state, reached another way ─────────────
  *
- * Folding the rail puts the shell in exactly the arrangement an open app
- * already produces: no band reserved, the page full width, and the hot zone
- * at the left edge ready to peek it back (features/nav/tab-bar.tsx). That is
- * why this needs no CSS of its own beyond being hidden on a phone — the
- * layout it asks for is one the stylesheet already draws.
+ * Folding the rail on a platform screen puts the shell in the same
+ * arrangement an open app produces: no band reserved, the page full width,
+ * and the hot zone at the left edge ready to peek it back
+ * (features/nav/tab-bar.tsx). That is why this needs no CSS of its own beyond
+ * being hidden on a phone — the layout it asks for is one the stylesheet
+ * already draws. The running app has no left-edge hot zone (#3138), so there
+ * the folded-rail peek is this button's own hover, not the window's edge.
  *
  * ── Pointing at it peeks the folded rail (#2764) ───────────────────────
  *
