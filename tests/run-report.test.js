@@ -397,3 +397,55 @@ test('keep never throws: a report that cannot be kept is logged and the caller g
   assert.equal(await runReport.keep({ connect: async () => { throw new Error('pool is closed'); } }, { app: { id: 41, slug: 'x' } }), false);
   assert.equal(await runReport.keep(pool, { app: null }), false);
 });
+
+test('independent verification uses one first draft and never fills in creator activity', async () => {
+  const { target, verify } = require('../src/framework2-creation/lending-verification');
+  const revision = 'b'.repeat(40);
+  const at = '2026-01-02T00:00:00.000Z';
+  const ready = { kind: 'preview_ready', at, revision, sessionId: 1, runId: 5, release: 3,
+    fromRequestMs: 10000, fromConfirmationMs: 8000, contents: 'private' };
+  const events = [{ ...ready, revision: 'a'.repeat(40), release: 2 }, { ...ready, sessionId: 2, runId: 4 }, ready];
+  const report = {
+    app: { id: 7 }, firstVersion: { issueNumber: 8, botBuilds: true },
+    journey: { appId: 7, issueNumber: 8, id: crypto.randomUUID(), events, previewVisits: [] },
+  };
+  const before = structuredClone(report);
+  const ref = target(report, 1, revision);
+  assert.equal(ref.release, 3);
+  const actions = [];
+  const open = async () => ({ reload: async () => actions.push('reload') });
+  const adapter = () => ({
+    add: async () => actions.push('add'), outstanding: async () => actions.push('outstanding'),
+    returnBook: async () => actions.push('return'), returned: async () => actions.push('returned'),
+    removed: async () => actions.push('removed'),
+  });
+  const result = await verify(ref, open, adapter);
+  assert.deepEqual(actions, ['add', 'outstanding', 'reload', 'outstanding', 'outstanding', 'return',
+    'returned', 'removed', 'returned', 'removed']);
+  assert.equal(result.functionalReadyAt, at);
+  assert.equal(result.observer, 'scripted_member');
+  assert.equal(result.requestToReadyMs, 10000);
+  assert.equal(result.confirmationToReadyMs, 8000);
+  assert.ok(result.verifiedAt > at);
+  assert.deepEqual(report, before);
+  const failed = await verify(ref, open, () => ({ ...adapter(), returnBook() { throw new Error('private'); } }));
+  assert.equal(failed.firstFailedStep, 'return_loan');
+  assert.equal(failed.verifiedAt, null);
+  assert.equal(failed.functionalReadyAt, null);
+  assert.doesNotMatch(JSON.stringify([result, failed]), /private|creatorFlowCompletedAt/);
+  assert.throws(() => target({ ...report, journey: null }, 1, revision));
+  assert.throws(() => target({ ...report, journey: { ...report.journey, truncated: true } }, 1, revision));
+  assert.throws(() => target(report, 3, revision));
+  assert.throws(() => target(report, 1, 'bad'));
+  events.push({ ...ready, release: 4 });
+  assert.throws(() => target(report, 1, revision));
+  events.pop();
+  events.push({ ...ready, runId: 6 });
+  assert.throws(() => target(report, 1, revision));
+  events.pop();
+  events[2] = { ...ready, kind: 'revision_pushed' };
+  const unknown = await verify(target(report, 1, revision), open, adapter);
+  assert.equal(unknown.result, 'passed');
+  assert.equal(unknown.functionalReadyAt, null);
+  assert.equal(unknown.requestToReadyMs, null);
+});

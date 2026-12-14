@@ -337,7 +337,13 @@ test('a first version\'s timings are recorded where a run report reads them', { 
       await send('preview_opened', next.observation);
       await send('preview_failed', next.observation);
       await send('table_write_ok', { ...next.observation, proof: ok }, false);
-      const { journey: measured } = await report.build(pool, { appId: id });
+      const fullReport = await report.build(pool, { appId: id });
+      const { journey: measured } = fullReport;
+      const { target } = require('../src/framework2-creation/lending-verification');
+      const ref = target(fullReport, second, sha);
+      assert.equal(ref.release, 9);
+      assert.equal(ref.readyObservedAt, measured.events.find(e => e.kind === 'preview_ready').at);
+      assert.throws(() => target(fullReport, second, 'e'.repeat(40)));
       const [success, failed] = measured.previewVisits;
       assert.ok(success.paintedAt && success.writeConfirmedAt);
       assert.equal(success.creatorFlowCompletedAt, null);
