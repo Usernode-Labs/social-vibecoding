@@ -46,10 +46,10 @@ test('creating a project for someone, against the full schema', { timeout: 18000
   const { rows: people } = await pool.query(
     `INSERT INTO users (username, password, has_platform_access, app_quota) VALUES
        ('maker', 'x', TRUE, 10), ('Ada', 'x', TRUE, 2), ('grace', 'x', TRUE, 2), ('other', 'x', TRUE, 10),
-       ('writer', 'x', TRUE, 10), ('mailer', 'x', TRUE, 10)
+       ('writer', 'x', TRUE, 10), ('mailer', 'x', TRUE, 10), ('templater', 'x', TRUE, 10)
      RETURNING id, username`
   );
-  const [maker, ada, grace, other, writer, mailer] = people;
+  const [maker, ada, grace, other, writer, mailer, templater] = people;
   // Ada has an address confirmed on her account; nobody has sam@.
   await pool.query(`UPDATE users SET email = 'ada@example.com', email_confirmed = TRUE WHERE id = $1`, [ada.id]);
   // Mutable: the create limiter allows five an hour per user, so the last
@@ -181,6 +181,27 @@ test('creating a project for someone, against the full schema', { timeout: 18000
     assert.deepEqual(mailed, [{ email: 'sam@example.com', inviter: 'mailer', project: 'Mail club' }]);
     const wrong = await create({ name: 'Mail club two', audience: 'open', inviteEmails: ['sam@example.com'] });
     assert.equal(wrong.status, 400, 'only a group is created with invites');
+  });
+
+  await t.test('a chosen template is stored on the row, and an import refuses one (#3521)', async () => {
+    viewer = { id: templater.id, username: templater.username, isAdmin: false, canAdminWrite: false };
+    const res = await create({ name: 'Star runs', audience: 'solo', template: 'game-2d' });
+    assert.equal(res.status, 201, JSON.stringify(res.data));
+    const { rows } = await pool.query(`SELECT template FROM apps WHERE id = $1`, [res.data.app.id]);
+    assert.equal(rows[0].template, 'game-2d');
+    assert.equal(built.find((row) => row.id === res.data.app.id).template, 'game-2d',
+      'the build receives the starter, for the repository and a Retry');
+    const plain = await create({ name: 'Plain start', audience: 'solo' });
+    const bare = await pool.query(`SELECT template FROM apps WHERE id = $1`, [plain.data.app.id]);
+    assert.equal(bare.rows[0].template, 'empty', 'no template means today\'s scaffold');
+    const before = Number((await pool.query('SELECT COUNT(*) AS n FROM apps')).rows[0].n);
+    const imported = await create({
+      name: 'Imported', audience: 'solo', template: 'game-2d', repoUrl: 'https://github.com/someone/repo',
+    });
+    assert.equal(imported.status, 400);
+    assert.match(imported.data.error, /imported project uses its own code/);
+    const after = Number((await pool.query('SELECT COUNT(*) AS n FROM apps')).rows[0].n);
+    assert.equal(after, before, 'nothing was created');
   });
 
   await t.test('an older client\'s body still works, and a bad choice is a 400 before anything exists', async () => {

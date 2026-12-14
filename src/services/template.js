@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const nodeAppPackage = require('../templates/node-app/package.json');
 const nodeAppLock = require('../templates/node-app/package-lock.json');
+const { DEFAULT_TEMPLATE, starterFiles } = require('./app-templates');
 
 // Forwarder snippet injected into every scaffolded app's public/index.html.
 // Captures console.log/info/warn/error/debug + uncaught errors +
@@ -315,10 +316,16 @@ connector registered under some other name.
 // Discover and the project's page show) and the first sentence of
 // CLAUDE.md's About section, so the coding agent starts from the same
 // intent. Absent, both stay as they were.
-function getTemplateFiles(appName, slug, dbUrl, repoUrl = null, { governance = null, description = null } = {}) {
+function getTemplateFiles(appName, slug, dbUrl, repoUrl = null, {
+  governance = null, description = null, template = DEFAULT_TEMPLATE,
+} = {}) {
   const canonicalRepoFile = getCanonicalRepoFile(repoUrl);
   const governanceBlock = require('./create-options').governanceBlock(governance);
   const about = typeof description === 'string' && description.trim() ? description.trim() : null;
+  // `empty` (and anything unknown) has no starter: every file below is
+  // today's scaffold, unchanged. A starter supplies a screen, a table and
+  // its routes; the shared server and page wrap them.
+  const starter = template && template !== DEFAULT_TEMPLATE ? starterFiles(template, { appName }) : null;
   return [
     {
       path: 'CLAUDE.md',
@@ -384,23 +391,7 @@ the platform fixes the base commit, and none of this applies.
 
 ## Starter template
 
-The screen this app currently ships — the hero, the "What's already
-working" card, and the Press! example (the demo markup in
-\`public/index.html\`, the \`/api/press\` and \`/api/leaderboard\` routes, and
-the \`presses\` table bootstrap in \`server.js\`) — is placeholder content
-from the Homeroom starter template, not product intent.
-
-When the user asks for their first real feature, REPLACE the template
-screen rather than building alongside it:
-
-- remove the \`usernode-starter-notice@1\` block in \`public/index.html\`
-  (both sentinel comments and everything between them),
-- remove or repurpose the "Try the example" card, its demo endpoints and
-  the \`presses\` table as appropriate,
-- rewrite \`README.md\` to describe the actual app.
-
-Keep the \`usernode-dev-console@1\` forwarder \`<script>\` when rewriting the
-HTML — that block is platform infrastructure, not template content.
+${starter ? starter.claude : DEFAULT_STARTER_NOTES}
 
 If a rule below this line conflicts with the hosted conventions, the
 hosted conventions win. This file is **app-specific** — write down
@@ -440,17 +431,7 @@ dependencies"; etc.)_
 > Vibecoding. Everything in it is placeholder example code until the
 > app's first real feature is built.
 
-The scaffold is a small working demo that proves the plumbing works:
-
-- **Sign-in** — the server verifies the platform-issued user token
-  (an RS256 JWT) on every request, so the app already knows who is
-  using it. No accounts to build.
-- **Database** — the app has its own private Postgres database; the
-  demo stores button presses in a \`presses\` table.
-- **Live API** — two example routes (\`/api/press\`,
-  \`/api/leaderboard\`) read and write through a real Express server.
-- **Styling** — Tailwind CSS, precompiled by \`npm run build\` during
-  image creation with either Kubernetes/Paketo or standalone Docker.
+${starter ? starter.readme : DEFAULT_README_BODY}
 
 ## Replacing the template
 
@@ -656,7 +637,26 @@ value = "build"
     ...(canonicalRepoFile ? [canonicalRepoFile] : []),
     {
       path: 'server.js',
-      content: `const express = require('express');
+      content: buildServer(starter ? { slug, routes: starter.routes, tables: starter.tables } : { slug }),
+    },
+    {
+      path: 'public/index.html',
+      content: buildPage(appName, starter),
+    },
+  ];
+}
+
+// ── The generated server ────────────────────────────────────────────────
+//
+// One shared server serves every starter. SERVER_HEAD is everything through
+// the favicon probe (requires, config, the platform asset relay, the auth
+// middleware). SERVER_TAIL is the static handler, the HTML catch-all and
+// start(), with its CREATE TABLE bootstrap left as // __TABLE_BOOTSTRAP__.
+// buildServer() puts a starter's routes between them and its tables in the
+// bootstrap. No starter means today's Press! routes and presses table, so an
+// Empty app's server behaves exactly as it did. __SLUG__ is the app's slug,
+// which the landing page and its redirect name.
+const SERVER_HEAD = `const express = require('express');
 const path = require('path');
 const { Pool } = require('pg');
 const jwt = require('jsonwebtoken');
@@ -707,7 +707,7 @@ app.use(express.json());
 // Unset only outside the platform (a plain local \`node server.js\`) — set
 // USERNODE_PLATFORM_ORIGIN there too if you want the hosted assets locally.
 const PLATFORM_ORIGIN = (process.env.USERNODE_PLATFORM_ORIGIN || '')
-  .replace(/\\/+$/, '');
+  .replace(/\\/+\$/, '');
 
 app.get(/^\\/usernode-(?:bridge|native|tailwind)\\//, async (req, res) => {
   try {
@@ -766,12 +766,13 @@ app.get('/health', (_req, res) => res.json({ status: 'ok' }));
 // the auth-gated catch-all and surface a 401 in the console on every
 // fresh load.
 app.get('/favicon.ico', (_req, res) => res.status(204).end());
+`;
 
-// Button press
+const DEFAULT_SERVER_ROUTES = `// Button press
 app.post('/api/press', async (req, res) => {
   try {
     await pool.query(\`
-      INSERT INTO presses (user_id, username) VALUES ($1, $2)
+      INSERT INTO presses (user_id, username) VALUES (\$1, \$2)
     \`, [req.user.id, req.user.username]);
     res.json({ ok: true });
   } catch (err) {
@@ -794,8 +795,16 @@ app.get('/api/leaderboard', async (_req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+`;
 
-app.use(express.static(path.join(__dirname, 'public')));
+const DEFAULT_SERVER_TABLES = [`CREATE TABLE IF NOT EXISTS presses (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL,
+      username VARCHAR(255) NOT NULL,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    )`];
+
+const SERVER_TAIL = `app.use(express.static(path.join(__dirname, 'public')));
 
 // HTML shell: serve the app if authenticated. Unauthenticated top-level
 // visits (share links pasted into a browser — Sec-Fetch-Dest: document)
@@ -815,17 +824,17 @@ app.get('*', (req, res) => {
     // character test keeps the
     // value attribute-safe for the landing anchor below — anything
     // unusual falls back to the bare link.
-    const deepPath = /^\\/[A-Za-z0-9\\-._~!$&()*+,;=:@\\/%?]*$/.test(req.originalUrl)
+    const deepPath = /^\\/[A-Za-z0-9\\-._~!\$&()*+,;=:@\\/%?]*\$/.test(req.originalUrl)
       ? '?path=' + encodeURIComponent(req.originalUrl) : '';
     if (PLATFORM_ORIGIN && req.get('sec-fetch-dest') === 'document') {
-      return res.redirect(302, PLATFORM_ORIGIN + '/app/${slug}/full' + deepPath);
+      return res.redirect(302, PLATFORM_ORIGIN + '/app/__SLUG__/full' + deepPath);
     }
     return res.status(401).send(\`<!doctype html><meta charset=utf-8><title>Open in Homeroom</title>
 <body style="font-family:system-ui;background:#09090b;color:#e4e4e7;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0">
   <div style="max-width:24rem;padding:2rem;text-align:center">
     <h1 style="font-size:1.25rem;margin:0 0 0.5rem">Open this app inside Homeroom</h1>
     <p style="color:#a1a1aa;font-size:0.9rem;margin:0 0 1.25rem">This page is served via the platform; direct visits aren't authenticated.</p>
-    <a href="\${PLATFORM_ORIGIN}/app/${slug}/full\${deepPath}" style="display:inline-block;padding:0.5rem 1rem;background:#7c3aed;color:white;border-radius:0.5rem;text-decoration:none;font-size:0.9rem">Open in Homeroom</a>
+    <a href="\${PLATFORM_ORIGIN}/app/__SLUG__/full\${deepPath}" style="display:inline-block;padding:0.5rem 1rem;background:#7c3aed;color:white;border-radius:0.5rem;text-decoration:none;font-size:0.9rem">Open in Homeroom</a>
   </div>
 </body>\`);
   }
@@ -833,31 +842,67 @@ app.get('*', (req, res) => {
 });
 
 async function start() {
-  await pool.query(\`
-    CREATE TABLE IF NOT EXISTS presses (
-      id SERIAL PRIMARY KEY,
-      user_id INTEGER NOT NULL,
-      username VARCHAR(255) NOT NULL,
-      created_at TIMESTAMPTZ DEFAULT NOW()
-    )
-  \`);
+// __TABLE_BOOTSTRAP__
   const server = app.listen(port, () => console.log(\`Listening on :\${port}\`));
   // Let Envoy retire idle upstream connections at 60s, with a 15s margin.
   server.keepAliveTimeout = 75_000;
 }
 
-start().catch(err => { console.error(err); process.exit(1); });
-`,
-    },
-    {
-      path: 'public/index.html',
-      content: `<!DOCTYPE html>
+start().catch(err => { console.error(err); process.exit(1); });`;
+
+function buildServer({ slug = '', routes = DEFAULT_SERVER_ROUTES, tables = DEFAULT_SERVER_TABLES } = {}) {
+  const bootstrap = tables
+    .map((sql) => `  await pool.query(\`\n${sql}\n  \`);`)
+    .join('\n');
+  return `${SERVER_HEAD.replace(/__SLUG__/g, slug)}
+${routes}
+${SERVER_TAIL.replace('// __TABLE_BOOTSTRAP__', bootstrap).replace(/__SLUG__/g, slug)}`;
+}
+
+// ── The generated page ──────────────────────────────────────────────────
+//
+// The head (dev-console forwarder, title, favicon, the precompiled Tailwind
+// link, the relative-path bridge) is shared. A starter supplies the body and
+// its inline script; Empty keeps today's hero, "What's already working" card
+// and Press! demo. Nothing loads from another origin. __NAME__ and __FWD__
+// mark the original template's two runtime values, filled in here.
+const DEFAULT_STARTER_NOTES = `The screen this app currently ships — the hero, the "What's already
+working" card, and the Press! example (the demo markup in
+\`public/index.html\`, the \`/api/press\` and \`/api/leaderboard\` routes, and
+the \`presses\` table bootstrap in \`server.js\`) — is placeholder content
+from the Homeroom starter template, not product intent.
+
+When the user asks for their first real feature, REPLACE the template
+screen rather than building alongside it:
+
+- remove the \`usernode-starter-notice@1\` block in \`public/index.html\`
+  (both sentinel comments and everything between them),
+- remove or repurpose the "Try the example" card, its demo endpoints and
+  the \`presses\` table as appropriate,
+- rewrite \`README.md\` to describe the actual app.
+
+Keep the \`usernode-dev-console@1\` forwarder \`<script>\` when rewriting the
+HTML — that block is platform infrastructure, not template content.`;
+
+const DEFAULT_README_BODY = `The scaffold is a small working demo that proves the plumbing works:
+
+- **Sign-in** — the server verifies the platform-issued user token
+  (an RS256 JWT) on every request, so the app already knows who is
+  using it. No accounts to build.
+- **Database** — the app has its own private Postgres database; the
+  demo stores button presses in a \`presses\` table.
+- **Live API** — two example routes (\`/api/press\`,
+  \`/api/leaderboard\`) read and write through a real Express server.
+- **Styling** — Tailwind CSS, precompiled by \`npm run build\` during
+  image creation with either Kubernetes/Paketo or standalone Docker.`;
+
+const PAGE_HEAD = `<!DOCTYPE html>
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  ${DEV_CONSOLE_FORWARDER}
-  <title>${escapeHtml(appName)}</title>
+  __FWD__
+  <title>__NAME__</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='45' fill='%237c3aed'/><circle cx='50' cy='50' r='18' fill='white'/></svg>">
   <!-- Tailwind, PRECOMPILED for this app (was cdn.tailwindcss.com's
        in-browser engine plus an inline tailwind.config here). The config
@@ -886,7 +931,9 @@ start().catch(err => { console.error(err); process.exit(1); });
        without this tag a brand-new app sits under a light bar. -->
   <script src="/usernode-bridge/v1/bridge.js"></script>
 </head>
-<body class="bg-zinc-950 text-zinc-100 min-h-screen">
+`;
+
+const DEFAULT_PAGE_BODY = `<body class="bg-zinc-950 text-zinc-100 min-h-screen">
   <main class="max-w-md mx-auto px-4 py-10 flex flex-col gap-6">
 
     <!-- usernode-starter-notice@1 — starter-template messaging. When building
@@ -894,7 +941,7 @@ start().catch(err => { console.error(err); process.exit(1); });
          both sentinel comments included. -->
     <section class="rounded-2xl border border-violet-500/30 bg-gradient-to-b from-violet-600/20 to-transparent p-6 text-center flex flex-col items-center gap-3">
       <span class="inline-block rounded-full bg-violet-600/20 text-violet-300 text-xs font-semibold uppercase tracking-wide px-3 py-1">Starter template</span>
-      <h1 class="text-2xl font-bold">${escapeHtml(appName)}</h1>
+      <h1 class="text-2xl font-bold">__NAME__</h1>
       <p class="text-sm text-zinc-300 leading-relaxed">Welcome to your new app! Everything on this screen is placeholder content that came with it.</p>
       <p class="text-sm text-zinc-300 leading-relaxed">Tap the <strong class="text-violet-300 font-semibold">Homeroom icon</strong> in the header and choose <strong class="text-violet-300 font-semibold">Start a new change</strong> to start building your app. Describe what you'd like in plain English, and it will be turned into your real app.</p>
     </section>
@@ -946,9 +993,9 @@ start().catch(err => { console.error(err); process.exit(1); });
     </section>
 
     <p class="text-center text-xs text-zinc-600">Built on Homeroom — this template screen disappears once you build your real app.</p>
-  </main>
+  </main>`;
 
-  <script>
+const DEFAULT_PAGE_SCRIPT = `  <script>
     const params = new URLSearchParams(window.location.search);
     const token = params.get('token') || '';
     const headers = token ? { 'x-usernode-token': token } : {};
@@ -983,12 +1030,22 @@ start().catch(err => { console.error(err); process.exit(1); });
     });
 
     loadLeaderboard();
-  </script>
+  </script>`;
+
+function fillPage(text, appName) {
+  return text.replace(/__NAME__/g, escapeHtml(appName)).replace(/__FWD__/g, DEV_CONSOLE_FORWARDER);
+}
+
+function buildPage(appName, starter) {
+  // __NAME__ and __FWD__ stand in for the original's two interpolations, so
+  // they are filled only here, with the app name escaped as markup and the
+  // dev-console forwarder kept verbatim.
+  return `${fillPage(PAGE_HEAD, appName)}
+${fillPage(starter ? starter.body : DEFAULT_PAGE_BODY, appName)}
+${starter ? starter.script : DEFAULT_PAGE_SCRIPT}
 </body>
 </html>
-`,
-    },
-  ];
+`;
 }
 
 function escapeHtml(str) {

@@ -76,6 +76,7 @@ function loadScaffoldMiddleware(source, env) {
     },
     get: () => {},
     post: () => {},
+    delete: () => {},
     listen: (_port, cb) => { if (typeof cb === 'function') cb(); },
   };
   const express = () => app;
@@ -358,4 +359,29 @@ test('the current scaffold authenticates nobody when USERNODE_APP_ID is missing'
   const mw = loadScaffoldMiddleware(currentScaffoldSource(), env);
   const token = platformJwt.signAppIdentityToken({ appId: APP_ID, user: { id: 42 } });
   assert.equal(authenticate(mw, token).user, null);
+});
+
+// #3521: a starter's routes sit inside the same auth boundary as the empty
+// scaffold. The generated server is run with the same sandbox, so this proves
+// each template's file really carries the shared verification rather than
+// just sharing a string in template.js.
+test('every starter scaffold keeps the shared token boundary', () => {
+  for (const id of ['social-productivity', 'multimedia-social', 'game-2d', 'game-3d']) {
+    const source = getTemplateFiles('Demo App', 'demo-app-abc123', 'postgres://x', null, { template: id })
+      .find((f) => f.path === 'server.js').content;
+    const mw = loadScaffoldMiddleware(source, currentEnv());
+    const own = platformJwt.signAppIdentityToken({
+      appId: APP_ID, user: { id: 42, username: 'alice' },
+    });
+    assert.ok(authenticate(mw, own).user, `${id} accepts a token minted for its app`);
+    const other = platformJwt.signAppIdentityToken({
+      appId: OTHER_APP_ID, user: { id: 42, username: 'alice' },
+    });
+    assert.equal(authenticate(mw, other).user, null, `${id} rejects another app's token`);
+    const forged = jwt.sign(
+      { id: 1, username: 'admin', pur: 'iframe' }, PUBLIC_PEM,
+      { algorithm: 'HS256', issuer: 'usernode', audience: `usernode:app:${APP_ID}`, expiresIn: '1h' }
+    );
+    assert.equal(authenticate(mw, forged).user, null, `${id} refuses an HS256 forgery`);
+  }
 });

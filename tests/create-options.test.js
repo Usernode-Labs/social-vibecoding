@@ -83,6 +83,25 @@ test('invite emails are addresses, for a private community only, lowercased, ded
     'usernames and addresses together hold at most twenty people');
 });
 
+test('a new project may start from one of the five templates, and only then', () => {
+  const tpl = (template, extra = {}) => options.parseCreateOptions({ audience: 'solo', template, ...extra });
+  assert.equal(tpl(undefined).template, 'empty', 'absent is today\'s scaffold');
+  for (const id of ['empty', 'social-productivity', 'multimedia-social', 'game-2d', 'game-3d']) {
+    assert.equal(tpl(id).template, id);
+  }
+  assert.equal(tpl('game-4d').error, 'Choose a template from the list.');
+  assert.equal(tpl(42).error, 'Choose a template from the list.');
+  // An import's own repository is its starting code.
+  assert.equal(tpl('game-2d', { repoUrl: 'https://github.com/o/r' }).error,
+    'An imported project uses its own code, not a template.');
+  assert.equal(options.parseCreateOptions({ audience: 'solo', repoUrl: 'https://github.com/o/r' }).template, null,
+    'an import remembers no template on its row');
+  // The route writes the id into its INSERT and names it in the event.
+  const route = fs.readFileSync(path.join(__dirname, '../src/routes/apps.js'), 'utf8');
+  assert.match(route, /collab_visibility, view_visibility, template\)\s*VALUES \(\$1, \$2, \$3, \$4, 'creating', \$5, \$6, \$7\)/);
+  assert.match(route, /template && template !== 'empty' \? \{ template \}/);
+});
+
 test('the new repository\'s dapp.json carries a non-default rule, and only then', () => {
   const dapp = (governance) => JSON.parse(getTemplateFiles('Notes', 'notes-abc123', 'postgres://x', null, { governance })
     .find((f) => f.path === 'dapp.json').content);
@@ -97,8 +116,8 @@ test('the new repository\'s dapp.json carries a non-default rule, and only then'
   assert.deepEqual(readGovernance(dapp({ approverPolicy: 'invited', approvalsRequired: 3 })),
     { approvers: 'invited', approvals: 3 });
   const creator = fs.readFileSync(path.join(__dirname, '../src/services/app-creator.js'), 'utf8');
-  assert.equal((creator.match(/\{ governance: governanceOf\(appRow\), description: descriptionOf\(appRow\) \}/g) || []).length, 2,
-    'both template paths (GitHub and local) pass the row\'s rule and its line');
+  assert.equal((creator.match(/\{ governance: governanceOf\(appRow\), description: descriptionOf\(appRow\), template: appRow\.template \|\| 'empty' \}/g) || []).length, 2,
+    'both template paths (GitHub and local) pass the row\'s rule, its line and its starter');
 });
 
 test('"What is it?" is one optional line, tidied and bounded', () => {

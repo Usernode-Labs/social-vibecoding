@@ -80,6 +80,7 @@
 
 const AUDIENCES = new Set(['solo', 'invited', 'open']);
 const VISIBILITIES = new Set(['public', 'private']);
+const { DEFAULT_TEMPLATE, isTemplate } = require('./app-templates');
 const MAX_INVITEES = 20;
 const MAX_APPROVALS_REQUIRED = 50;
 const USERNAME_MAX = 64;
@@ -164,9 +165,27 @@ function parseGovernance(raw) {
   return { governance: { approverPolicy: approvers, approvalsRequired } };
 }
 
+/**
+ * The starter a new project is created from (request #3521). Absent means
+ * `empty`, today's scaffold. A value must be one of the five ids the create
+ * dialog lists, and an import's own repository is its starting code, so a
+ * template beside a `repoUrl` is refused rather than silently ignored. An
+ * import therefore answers `template: null` (nothing to remember on the row).
+ */
+function parseTemplate(raw, repoUrl) {
+  const importing = typeof repoUrl === 'string' && repoUrl.trim() !== '';
+  if (raw == null) return { template: importing ? null : DEFAULT_TEMPLATE };
+  if (typeof raw !== 'string' || !isTemplate(raw)) {
+    return { error: 'Choose a template from the list.' };
+  }
+  if (importing) {
+    return { error: 'An imported project uses its own code, not a template.' };
+  }
+  return { template: raw };
+}
+
 /** The one line, tidied, or null when blank. */
-function parseDescription(raw) {
-  if (raw == null) return { description: null };
+function parseDescription(raw) {  if (raw == null) return { description: null };
   if (typeof raw !== 'string') return { error: 'description must be a line of text' };
   const text = raw.replace(/[\s\p{Cc}]+/gu, ' ').trim();
   if (!text) return { description: null };
@@ -214,6 +233,9 @@ function parseCreateOptions(body = {}) {
   const desc = parseDescription(body.description);
   if (desc.error) return { error: desc.error };
 
+  const tpl = parseTemplate(body.template, body.repoUrl);
+  if (tpl.error) return { error: tpl.error };
+
   return {
     audience,
     collabVisibility,
@@ -222,6 +244,7 @@ function parseCreateOptions(body = {}) {
     inviteEmails: mail.emails,
     governance: gov.governance,
     description: desc.description,
+    template: tpl.template,
   };
 }
 
@@ -246,6 +269,7 @@ module.exports = {
   MAX_INVITEES,
   DESCRIPTION_MAX,
   parseCreateOptions,
+  parseTemplate,
   governanceBlock,
   visibilityForAudience,
   visibilityComboError,

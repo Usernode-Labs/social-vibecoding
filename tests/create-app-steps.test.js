@@ -49,6 +49,7 @@ test('the steps a set of answers walks: four for Just me, five for a public comm
     ['audience', /useState<Audience \| null>\(null\)/],
     ['kind', /useState<Kind \| null>\(null\)/],
     ['start', /useState<Mode \| null>\(null\)/],
+    ['template', /useState<TemplateId \| null>\(null\)/],
     ['approvers', /useState<Approvers \| null>\(null\)/],
     ['approvals', /useState<Approvals \| null>\(null\)/],
     ['people', /useState<Invitee\[\]>\(\[\]\)/],
@@ -58,14 +59,15 @@ test('the steps a set of answers walks: four for Just me, five for a public comm
   // of the root while presented. Each is "" until answered.
   assert.match(SRC, /id="create-modal"\s+ref=\{dialog\.rootRef\}\s+\{\.\.\.answers\}/);
   assert.match(SRC, /id="create-card"\s+\{\.\.\.answers\}/);
-  for (const attr of ['data-mode', 'data-import-state', 'data-step', 'data-audience', 'data-kind', 'data-approvers',
+  for (const attr of ['data-mode', 'data-template', 'data-import-state', 'data-step', 'data-audience', 'data-kind', 'data-approvers',
     'data-approvals', 'data-final', 'data-repo-sets']) {
     assert.match(SRC, new RegExp(`'${attr}': `), attr);
   }
   assert.match(SRC, /'data-audience': audience \?\? ''/);
   assert.match(SRC, /'data-mode': mode \?\? ''/);
+  assert.match(SRC, /'data-template': template \?\? ''/);
   // Close puts every answer back to empty.
-  assert.match(SRC, /formRef\.current\?\.reset\(\);[\s\S]*?applyMode\(null\);\s*setAudience\(null\);\s*setPeople\(\[\]\);\s*setKind\(null\);[\s\S]*?setStep\('who'\);\s*setApprovers\(null\);\s*setApprovals\(null\);/);
+  assert.match(SRC, /formRef\.current\?\.reset\(\);[\s\S]*?applyMode\(null\);\s*setTemplate\(null\);\s*setAudience\(null\);\s*setPeople\(\[\]\);\s*setKind\(null\);[\s\S]*?setStep\('who'\);\s*setApprovers\(null\);\s*setApprovals\(null\);/);
 });
 
 test('a row selects, and Next beside Cancel moves on once the step is answered', () => {
@@ -75,7 +77,7 @@ test('a row selects, and Next beside Cancel moves on once the step is answered',
   assert.match(answered, /case 'kind': return kind != null;/);
   assert.match(answered, /case 'details': return name\.trim\(\)\.length > 0;/);
   assert.match(answered, /case 'approve': return approvers != null && \(approvers !== 'invited' \|\| approvals != null\);/);
-  assert.match(answered, /case 'start': return mode != null && \(mode !== 'import' \|\| importState === 'ok'\);/);
+  assert.match(answered, /case 'start': return mode != null\s*&& \(mode !== 'import' \|\| importState === 'ok'\)\s*&& \(mode !== 'template' \|\| template != null\);/);
   // On its own step a row only selects; a collapsed row reopens its step.
   assert.match(SRC, /function chooseAudience\(next: Audience\) \{\s*setError\(''\);\s*if \(step !== 'who'\) \{ setStep\('who'\); return; \}\s*setAudience\(next\);\s*\}/);
   assert.match(SRC, /function chooseKind\(next: Kind\) \{\s*setError\(''\);\s*if \(step !== 'kind'\) \{ setStep\('kind'\); return; \}\s*setKind\(next\);\s*\}/);
@@ -109,6 +111,13 @@ test('the wire body: who it is for, the people and addresses, and what an import
   assert.deepEqual(createBody({ ...base, audience: 'open', approvers: 'invited', approvals: 'atLeast', approvalsN: 3 }).governance,
     { approvers: 'invited', approvals: { atLeast: 3 } });
   assert.equal(createBody({ ...base, audience: 'open' }).governance, undefined, 'members vote sends nothing');
+  // A template rides only in template mode (request #3521).
+  assert.deepEqual(createBody({ ...base, mode: 'template', template: 'game-2d', audience: 'solo' }),
+    { name: 'Book club', audience: 'solo', template: 'game-2d' });
+  assert.equal(createBody({ ...base, mode: 'new', template: 'game-2d', audience: 'solo' }).template, undefined,
+    'from scratch sends no template');
+  assert.equal(createBody({ ...base, mode: 'import', repoUrl: 'https://github.com/o/r', template: 'game-2d', audience: 'solo' }).template,
+    undefined, 'an import sends no template');
   assert.equal(createBody({ ...base, audience: 'open', description: '  Swap seeds \n and plan  ' }).description, 'Swap seeds and plan');
   assert.equal(createBody({ ...base, audience: 'open', description: '   ' }).description, undefined, 'blank sends nothing');
   // An import sends the line and the rule only where its dapp.json has none.
@@ -200,6 +209,20 @@ test('the kind step and the last step: rows, with what is not ready yet dimmed a
   assert.match(SRC, /\{`\$\{numberOf\('start'\)\}\. How do you want to start\?`\}/);
   assert.match(SRC, />\s*A majority\s*</, '"Most of them" reads "A majority"');
   assert.doesNotMatch(SRC, /Most of them/);
+  // #3521: the dimmed Soon row is a real choice, and five starting points
+  // open under the import block.
+  assert.doesNotMatch(start, /Soon/, 'the template row is no longer coming');
+  assert.match(start, /data-mode-pill="template"\s+aria-pressed=\{mode === 'template'\}/);
+  assert.ok(start.indexOf('id="create-import-block"') < start.indexOf('data-create-template'),
+    'the picker follows the import block');
+  const picker = start.slice(start.indexOf('data-create-template'));
+  assert.match(picker, /Choose a starting point/);
+  assert.match(picker, /TEMPLATES\.map\(/);
+  assert.match(picker, /data-template-pill=\{choice\.id\}/);
+  assert.match(picker, /aria-pressed=\{template === choice\.id\}/);
+  const { TEMPLATES } = mod();
+  assert.deepEqual(TEMPLATES.map((t) => t.id),
+    ['empty', 'social-productivity', 'multimedia-social', 'game-2d', 'game-3d']);
 });
 
 test('app.css unfolds the steps in place, keeps each step to the answers it belongs to, and shapes the footer', () => {
@@ -215,6 +238,7 @@ test('app.css unfolds the steps in place, keeps each step to the answers it belo
     '#create-card[data-final="false"] #create-submit',
     '#create-card[data-final="true"]  #create-next',
     '#create-card:not([data-mode="import"]) .create-import-block { display: none; }',
+    '#create-card:not([data-mode="template"]) .create-template-block { display: none; }',
   ]) assert.match(CSS, rule(sel), sel);
   assert.doesNotMatch(CSS, /\[data-step="start"\]\) #create-next \{\s*display: none/, 'Next is never hidden on a question step now');
   // A question step collapses to its chosen row once the card moves past it.
@@ -230,7 +254,12 @@ test('every selected choice wears the Create button\'s accent, the moment it is 
   const block = fill.slice(0, fill.indexOf('}') + 1);
   for (const sel of ['.create-who-pill[data-audience-pill="open"]', '.create-kind-row[data-kind-pill="app"]',
     '.create-mode-pill[data-mode-pill="import"]', '.create-approver-pill[data-approver-pill="invited"]',
-    '.create-approvals-pill[data-approvals-pill="atLeast"]']) {
+    '.create-approvals-pill[data-approvals-pill="atLeast"]',
+    '.create-template-pill[data-template-pill="empty"]',
+    '.create-template-pill[data-template-pill="social-productivity"]',
+    '.create-template-pill[data-template-pill="multimedia-social"]',
+    '.create-template-pill[data-template-pill="game-2d"]',
+    '.create-template-pill[data-template-pill="game-3d"]']) {
     assert.ok(block.includes(sel), sel);
   }
   assert.match(block, /background: #0a6ee0;/);
@@ -242,6 +271,7 @@ test('the shot links land on the state they name, and each has a check', () => {
   assert.match(SRC, /if \(shot === 'create-details'\) return \{ \.\.\.open, step: 'details', audience: 'solo', kind: 'app' \};/);
   assert.match(SRC, /if \(shot === 'create-approve' \|\| shot === 'create-access'\) return \{ \.\.\.named, step: 'approve', audience: 'open' \};/);
   assert.match(SRC, /if \(shot === 'create-import'\) return \{ \.\.\.named, step: 'start', audience: 'solo', mode: 'import' \};/);
+  assert.match(SRC, /if \(shot === 'create-template'\) \{\s*return \{ \.\.\.named, step: 'start', audience: 'open', approvers: 'anyone', mode: 'template', template: 'multimedia-social' \};\s*\}/);
   const byPath = new Map(DAPP.tests.map((t) => [t.path, t]));
   const first = DAPP.tests.find((t) => t.path === '/#create' && /Step 1 of 4/.test(t.expectText || ''));
   assert.ok(first, 'a check reads the step count on a cold open');
@@ -258,6 +288,12 @@ test('the shot links land on the state they name, and each has a check', () => {
   const imp = byPath.get('/?shot=create-import#create');
   assert.match(imp.expectSelector, /\[data-mode-pill="new"\] \+ \[data-mode-pill="template"\] \+ \[data-mode-pill="import"\] \+ #create-import-block/);
   assert.equal(byPath.get('/?shot=create-access#create'), undefined, 'the retired step has no check left');
+  const tpl = byPath.get('/?shot=create-template#create');
+  assert.match(tpl.expectSelector, /\[data-mode="template"\]\[data-template="multimedia-social"\]/);
+  assert.match(tpl.expectSelector, /\[data-mode-pill="template"\] \+ \[data-mode-pill="import"\]/);
+  assert.match(tpl.expectSelector, /#create-import-block \+ \.create-template-block \.create-template-pill\[aria-pressed="true"\]/);
+  assert.ok(tpl.expectSelector.length <= 256, 'the checker truncates a selector at 256 characters');
+  assert.equal(tpl.expectText, 'Choose a starting point');
 });
 
 test('the prerendered document starts on the first step, nothing chosen, with every id in place', () => {

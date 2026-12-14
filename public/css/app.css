@@ -12300,8 +12300,8 @@ html.in-native-webview.un-android .un-modal.un-in:has(> #create-card) {
 #create-card :is(.create-who-pill, .create-kind-row, .create-mode-pill, .create-approver-pill) .create-choice-caption {
   color: var(--text-muted);
 }
-/* A row that is there but cannot be pressed yet (Document, Video, a
-   template): it takes no fill and no pointer. */
+/* A row that is there but cannot be pressed yet (Document, Video): it takes
+   no fill and no pointer. */
 #create-card .create-soon-row { cursor: default; }
 /* NOTHING IS CHOSEN FOR THE PERSON, AND A ROW IS A SELECTION. Every answer
    starts empty (the attributes are ""), so no row is filled on arrival.
@@ -12316,7 +12316,12 @@ html.in-native-webview.un-android .un-modal.un-in:has(> #create-card) {
 #create-card[data-approvers="anyone"]   .create-approver-pill[data-approver-pill="anyone"],
 #create-card[data-approvers="invited"]  .create-approver-pill[data-approver-pill="invited"],
 #create-card[data-approvals="majority"] .create-approvals-pill[data-approvals-pill="majority"],
-#create-card[data-approvals="atLeast"]  .create-approvals-pill[data-approvals-pill="atLeast"] {
+#create-card[data-approvals="atLeast"]  .create-approvals-pill[data-approvals-pill="atLeast"],
+#create-card[data-template="empty"]               .create-template-pill[data-template-pill="empty"],
+#create-card[data-template="social-productivity"] .create-template-pill[data-template-pill="social-productivity"],
+#create-card[data-template="multimedia-social"]   .create-template-pill[data-template-pill="multimedia-social"],
+#create-card[data-template="game-2d"]             .create-template-pill[data-template-pill="game-2d"],
+#create-card[data-template="game-3d"]             .create-template-pill[data-template-pill="game-3d"] {
   background: #0a6ee0; /* violet-600, as tailwind.config.js compiles it */
   color: #ffffff;
 }
@@ -12329,7 +12334,12 @@ html.in-native-webview.un-android .un-modal.un-in:has(> #create-card) {
 #create-card[data-mode="new"]           .create-mode-pill[data-mode-pill="new"] .create-choice-caption,
 #create-card[data-mode="import"]        .create-mode-pill[data-mode-pill="import"] .create-choice-caption,
 #create-card[data-approvers="anyone"]   .create-approver-pill[data-approver-pill="anyone"] .create-choice-caption,
-#create-card[data-approvers="invited"]  .create-approver-pill[data-approver-pill="invited"] .create-choice-caption {
+#create-card[data-approvers="invited"]  .create-approver-pill[data-approver-pill="invited"] .create-choice-caption,
+#create-card[data-template="empty"]               .create-template-pill[data-template-pill="empty"] .create-choice-caption,
+#create-card[data-template="social-productivity"] .create-template-pill[data-template-pill="social-productivity"] .create-choice-caption,
+#create-card[data-template="multimedia-social"]   .create-template-pill[data-template-pill="multimedia-social"] .create-choice-caption,
+#create-card[data-template="game-2d"]             .create-template-pill[data-template-pill="game-2d"] .create-choice-caption,
+#create-card[data-template="game-3d"]             .create-template-pill[data-template-pill="game-3d"] .create-choice-caption {
   color: inherit;
   opacity: 0.9;
 }
@@ -12356,6 +12366,13 @@ html.in-native-webview.un-android .un-modal.un-in:has(> #create-card) {
 
 /* The repo URL and its check belong to "Import a GitHub repo" alone. */
 #create-card:not([data-mode="import"]) .create-import-block { display: none; }
+
+/* The starting points belong to "Start from a template" alone (request
+   #3521). The chosen row takes the same accent fill as every other choice
+   (above); these rules give the rows their pointer and their captions. */
+#create-card:not([data-mode="template"]) .create-template-block { display: none; }
+#create-card .create-template-pill { cursor: pointer; color: var(--text-primary); }
+#create-card .create-template-pill .create-choice-caption { color: var(--text-muted); }
 
 /* THE STEPS UNFOLD IN ONE CARD (#1911; six of them since the rework).
    Every step's section ships on every step — the declared checks select on

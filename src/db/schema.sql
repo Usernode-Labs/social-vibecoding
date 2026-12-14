@@ -2865,6 +2865,12 @@ ALTER TABLE apps ADD COLUMN IF NOT EXISTS anon_shell_checked_at TIMESTAMPTZ;
 ALTER TABLE apps ADD COLUMN IF NOT EXISTS approver_policy VARCHAR(10) NOT NULL DEFAULT 'anyone';
 ALTER TABLE apps ADD COLUMN IF NOT EXISTS approvals_required SMALLINT;
 
+-- The starter a new project was created from (request #3521). The five ids
+-- live in services/app-templates.js. NULL is what every existing row has and
+-- reads as 'empty', today's scaffold; the row keeps the choice so a Retry
+-- after a failed creation builds the same starter.
+ALTER TABLE apps ADD COLUMN IF NOT EXISTS template VARCHAR(32);
+
 -- Per-app admins (#788), display side. The last reconciled *declared*
 -- username list from dapp.json's top-level `admins` block — INCLUDING
 -- names that resolved to no registered user, which is exactly why this
