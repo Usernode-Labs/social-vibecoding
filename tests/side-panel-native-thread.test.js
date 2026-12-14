@@ -133,6 +133,45 @@ test('by default, a request, a change and a decision are drawn in the column its
   cleanup();
 });
 
+// 14 Dec 2026: a Needs you row's Fix it opens its change with `?fix=<id>`
+// after the item's route (features/ai/index.tsx, lib/fix-flag.ts). The query
+// made the item unknown to the column, which framed it; the framed page took
+// the address to its project's Workshop, and the tab followed it there.
+test('Fix it\'s `?fix=` after an item\'s route: the column draws the item itself, holds the flag for its thread on a fresh open only, and keeps it out of ?side=', () => {
+  const on = '?demo=1';
+  for (const route of [REQUEST, CHANGE, CHANGE_BY_NUMBER, `${CHANGE_BY_NUMBER}/55`, DECISION]) {
+    assert.deepEqual({ ...api.native.nativeThreadOf(`${route}?fix=55`, on) }, { ...api.native.nativeThreadOf(route, on) },
+      `${route}: the query is not part of which item it is`);
+  }
+
+  const win = topWindow(on);
+  const fired = [];
+  win.dispatchEvent = (e) => { fired.push(e.type); return true; };
+  assert.equal(api.take(`${CHANGE_BY_NUMBER}?fix=55`), true, 'the column takes it');
+  let s = api.sidePanelStore.get();
+  assert.equal(s.frameSrc, null, 'drawn in the column, not framed');
+  assert.deepEqual({ ...s.native }, { slug: 'notes-ab12', kind: 'proposal', id: null, pr: 12 });
+  assert.equal(s.route, CHANGE_BY_NUMBER, 'opened without the flag');
+  assert.equal(new URLSearchParams(win.location.search).get('side'), CHANGE_BY_NUMBER, '?side= never carries it');
+  assert.equal(win.__usernodeFixFlag.changeId, 55, 'held for the change\'s thread, as the router holds it');
+  assert.deepEqual(fired, ['usernode:fix-flag'], 'and the thread told');
+
+  // Back onto the list with an address that still carries the flag (written
+  // before this change): the item opens, and the flag is not held again.
+  api.close();
+  win.__usernodeFixFlag = null;
+  fired.length = 0;
+  win.location = new URL(`https://homeroom.test/?demo=1&side=${encodeURIComponent(`${CHANGE_BY_NUMBER}?fix=55`)}#workshop`);
+  assert.equal(api.returnTo(), true);
+  s = api.sidePanelStore.get();
+  assert.equal(s.route, CHANGE_BY_NUMBER);
+  assert.equal(s.frameSrc, null);
+  assert.equal(win.__usernodeFixFlag, null, 'Back or a reload never writes the bot\'s message again');
+  assert.deepEqual(fired, []);
+  assert.equal(new URLSearchParams(win.location.search).get('side'), CHANGE_BY_NUMBER, 'and the address drops it');
+  cleanup();
+});
+
 test('a thread the column cannot open says so in its place, with the way back to the list (stage 5)', () => {
   // What ./column-thread.tsx draws when the project or the change will not
   // read: not an empty Workshop elsewhere, but the column itself saying it.
