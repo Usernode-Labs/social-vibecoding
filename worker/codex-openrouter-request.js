@@ -192,11 +192,32 @@ function usageFromResponse(usage) {
   };
 }
 
-async function inspectEvent(event, recordError, recordUsage) {
+// A model id and a host as OpenRouter names them, in the shapes the
+// platform keeps (worker.js SAFE_ROUTED_MODEL and SAFE_PROVIDER_NAME).
+const SAFE_ROUTED_MODEL = /^[\w./:@+-]{1,160}$/;
+const SAFE_PROVIDER_NAME = /^[a-zA-Z0-9 ._:/()-]{1,80}$/;
+
+/**
+ * Who answered one request, from its terminal Responses event: the model
+ * OpenRouter names in the response (`model`), and the host when the
+ * response names one (`provider`, which OpenRouter's Responses API does
+ * not promise; read only if there). Until Dec 2026 nothing read either, so
+ * a Codex turn's routed_model stayed null, and a host was recorded only off
+ * a refusal. Null when it names neither. Names only.
+ */
+function routeFromResponse(response) {
+  if (!response || typeof response !== 'object') return null;
+  const out = {};
+  if (typeof response.model === 'string' && SAFE_ROUTED_MODEL.test(response.model)) out.routedModel = response.model;
+  if (typeof response.provider === 'string' && SAFE_PROVIDER_NAME.test(response.provider)) out.providerName = response.provider;
+  return Object.keys(out).length ? out : null;
+}
+
+async function inspectEvent(event, recordError, recordUsage, recordRoute = null) {
   const small = event.length <= MAX_ERROR_DIAGNOSTIC_BYTES;
   // A cheap substring test first: only a terminal event is worth parsing at
   // a size no error envelope reaches.
-  const mayCarryUsage = !!recordUsage && event.includes('"usage"');
+  const mayCarryUsage = !!(recordUsage || recordRoute) && event.includes('"usage"');
   if (!small && !mayCarryUsage) return;
   const data = event.split(/\r?\n/).filter(line => line.startsWith('data:'))
     .map(line => line.slice(5).trimStart()).join('\n');
@@ -208,14 +229,18 @@ async function inspectEvent(event, recordError, recordUsage) {
     } catch { /* Diagnostics never alter the response. */ }
   }
   if (mayCarryUsage && TERMINAL_RESPONSE_EVENTS.has(parsed?.type)) {
-    const usage = usageFromResponse(parsed.response?.usage);
+    const usage = recordUsage ? usageFromResponse(parsed.response?.usage) : null;
     if (usage) {
       try { recordUsage(usage); } catch { /* Telemetry cannot affect the provider request. */ }
+    }
+    const route = recordRoute ? routeFromResponse(parsed.response) : null;
+    if (route) {
+      try { recordRoute(route); } catch { /* Telemetry cannot affect the provider request. */ }
     }
   }
 }
 
-async function* observeEventStream(body, recordError, recordUsage = null) {
+async function* observeEventStream(body, recordError, recordUsage = null, recordRoute = null) {
   const decoder = new StringDecoder('utf8');
   let pending = '';
   let oversized = false;
@@ -231,7 +256,7 @@ async function* observeEventStream(body, recordError, recordUsage = null) {
       const event = pending.slice(0, boundary.index);
       pending = pending.slice(boundary.index + boundary[0].length);
       boundaryRe.lastIndex = 0;
-      if (!oversized) await inspectEvent(event, recordError, recordUsage);
+      if (!oversized) await inspectEvent(event, recordError, recordUsage, recordRoute);
       oversized = false;
     }
     // Events past the usage cap need no inspection. Retain only enough bytes
@@ -273,7 +298,7 @@ async function readKeyAllowance(base, apiKey, fetchImpl, signal) {
 }
 
 async function startRequestAdapter({ baseUrl, apiKey, model, maxOutputTokens,
-  onRequest = () => {}, onTiming = null, onUsage = null, timingIntervalMs = 15_000,
+  onRequest = () => {}, onTiming = null, onUsage = null, onRoute = null, timingIntervalMs = 15_000,
   fetchImpl = fetch, providerShortlist = null }) {
   const base = new URL(baseUrl);
   if (!['https:', 'http:'].includes(base.protocol) || base.username || base.password || base.search || base.hash) {
@@ -454,7 +479,7 @@ async function startRequestAdapter({ baseUrl, apiKey, model, maxOutputTokens,
       if (response.body) {
         const isEventStream = response.headers.get('content-type')?.includes('text/event-stream');
         const bodyStream = isEventStream
-          ? Readable.from(observeEventStream(response.body, recordError, onUsage))
+          ? Readable.from(observeEventStream(response.body, recordError, onUsage, onRoute))
           : response.status >= 400
             ? Readable.from(observeErrorBody(response.body, recordError))
             : Readable.fromWeb(response.body);
@@ -525,6 +550,9 @@ async function runCodex(args, env = process.env) {
     // stopped mid-flight used to leave no record of what it had spent; these
     // lines reach the journal as they happen and survive the kill.
     onUsage: usage => process.stdout.write(`${JSON.stringify({ type: 'usernode.openrouter.usage', usage })}\n`),
+    // Which model answered each request (and its host, when the response
+    // names one), for the turn's ledger row: names only.
+    onRoute: route => process.stdout.write(`${JSON.stringify({ type: 'usernode.openrouter.route', route })}\n`),
     // Content-free request timing, so a quiet model call can be
     // distinguished from a runner that never sent a request.
     onTiming: diagnostic => process.stdout.write(`__USERNODE_CODING_PROVIDER__ ${JSON.stringify(diagnostic)}\n`),
@@ -590,5 +618,5 @@ if (require.main === module) {
 
 module.exports = {
   startRequestAdapter, runCodex, PROVIDER_PREFERENCES, PROVIDER_ROUTING_BY_MODEL, providerRoutingFor, withoutShortlist,
-  parseShortlist, SHORTLIST_FALLBACK_STATUSES,
+  parseShortlist, SHORTLIST_FALLBACK_STATUSES, routeFromResponse,
 };

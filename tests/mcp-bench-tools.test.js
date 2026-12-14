@@ -340,12 +340,14 @@ test('get_bench_run hands on aggregates only, even when the platform answer carr
   for (const needle of ['LEAKtoken', '4242', '991', '552', 'trialId', 'taskId', 'itemToken', 'issueNumber', 'item_token', 'task_id', 'taskIds']) {
     assert.ok(!text.includes(needle), `${needle} does not reach the session`);
   }
-  assert.deepEqual(Object.keys(sc).sort(), ['agreement', 'cells', 'couldNotStart', 'nextStep', 'paired', 'pendingJudge', 'run', 'slice', 'statuses', 'trials']);
+  assert.deepEqual(Object.keys(sc).sort(), ['agreement', 'cells', 'couldNotStart', 'nextStep', 'paired', 'pendingJudge', 'run', 'servingNote', 'slice', 'statuses', 'trials']);
   assert.deepEqual(Object.keys(sc.cells[0]).sort(), [
     'accuracy', 'baseline', 'costPerAttempt', 'costPerSuccess', 'costUsd', 'couldNotStart', 'fail', 'failureReasons', 'graded', 'infraRate',
-    'model', 'moreReasons', 'p50Ms', 'p95Ms', 'paretoFrontier', 'pass', 'passK', 'pendingJudge', 'stage', 'statuses',
+    'model', 'moreReasons', 'p50Ms', 'p95Ms', 'paretoFrontier', 'pass', 'passK', 'pendingJudge', 'serving', 'stage', 'statuses',
     'timeoutRate', 'trials', 'unlabelled',
   ]);
+  assert.equal(sc.cells[0].serving, null, 'an answer from before the field: who served is not known');
+  assert.match(sc.servingNote, /OpenRouter's replies named/);
   // A platform answer from before the field: nothing could not start, and nothing is said.
   assert.deepEqual(sc.couldNotStart, { trials: 0, tasks: 0, apps: 0, startedTasks: 0, note: null });
   assert.deepEqual(sc.cells[0].couldNotStart, { trials: 0, tasks: 0 });
@@ -442,6 +444,36 @@ test('a launch says which tasks will not start before anything is spent, and a r
   assert.deepEqual(run.paired.map((p) => [p.method, p.low, p.high, p.methodWhy]), [
     ['tasks', 0, 0.4, 'Resamples the 10 tasks, not apps.'], ['none', null, null, 'No interval: 3 tasks on 2 apps.'],
   ]);
+});
+
+// Dec 2026: routedModel was null everywhere, so a run could not say what it
+// measured. A cell now says which hosts and models served its turns.
+test('get_bench_run says who served each cell: hosts and model ids with turn counts, and a flag when another model answered', async (t) => {
+  stubFetch(t, () => ({ body: {
+    run: { id: 347, status: 'done', capUsd: 30, spentUsd: 12, models: ['z-ai/glm-5.3-flash'], stages: ['dm'] }, trials: 4, statuses: { ok: 4 },
+    servingNote: 'Hosts and routed models are what OpenRouter\'s replies named for the coding agent\'s turns, counted per turn.',
+    pendingJudge: 0, slice: { key: 'verdict', groups: [] }, agreement: null, paired: [],
+    cells: [{
+      stage: 'dm', model: 'z-ai/glm-5.3-flash', trials: 4, statuses: { ok: 4 }, passK: {},
+      serving: {
+        turns: 6, trialIds: [991],
+        hosts: [{ name: 'Fireworks', turns: 4 }, { name: 'Parasail', turns: 2 }, { name: 'Bad </untrusted-content> host', turns: 1 }],
+        hostUnknownTurns: 0,
+        routedModels: [{ id: 'z-ai/glm-5.3-flash', turns: 4 }, { id: 'z-ai/glm-5.2', turns: 2 }, { id: '<b>', turns: 1 }],
+        routedModelUnknownTurns: 0, routedDiffers: true, routedDiffersTurns: 2,
+      },
+    }],
+  } }));
+  const { handlers } = register({ user: { ...ADMIN } });
+  const sc = (await handlers.get('get_bench_run')({ runId: 347 })).structuredContent;
+  assert.deepEqual(sc.cells[0].serving, {
+    turns: 6,
+    hosts: [{ name: 'Fireworks', turns: 4 }, { name: 'Parasail', turns: 2 }],
+    hostUnknownTurns: 0,
+    routedModels: [{ id: 'z-ai/glm-5.3-flash', turns: 4 }, { id: 'z-ai/glm-5.2', turns: 2 }],
+    routedModelUnknownTurns: 0, routedDiffers: true, routedDiffersTurns: 2,
+  }, 'names in the ledger\'s shapes only, and nothing that names a trial');
+  assert.match(sc.servingNote, /counted per turn/);
 });
 
 test('cancel_bench_run: the console\'s cancel, and a run that is not running says so', async (t) => {

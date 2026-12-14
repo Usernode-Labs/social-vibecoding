@@ -76,6 +76,10 @@ const MAX_OUTCOME_SCAN_BYTES = 64 * 1024;
 const SAFE_ID = /^[a-zA-Z0-9._:-]{1,160}$/;
 const SAFE_PROVIDER = /^[a-zA-Z0-9 ._:/()-]{1,80}$/;
 const SAFE_ERROR_TYPE = /^[a-z0-9_.-]{1,64}$/i;
+// A model id as OpenRouter names the one that answered (`z-ai/glm-5.3`,
+// `anthropic/claude-sonnet-5`, a `:variant` or dated id), in the shape the
+// platform's ledger keeps (agent-turn.js routedModelsOf).
+const SAFE_MODEL = /^[\w./:@+-]{1,160}$/;
 
 function safeId(value) {
   return typeof value === 'string' && SAFE_ID.test(value) ? value : null;
@@ -83,6 +87,10 @@ function safeId(value) {
 
 function safeProvider(value) {
   return typeof value === 'string' && SAFE_PROVIDER.test(value) ? value : null;
+}
+
+function safeModel(value) {
+  return typeof value === 'string' && SAFE_MODEL.test(value) ? value : null;
 }
 
 // One error envelope, Anthropic's ({ type: 'error', error: { type, message } })
@@ -133,9 +141,11 @@ function mergeUsage(a, b) {
   return out;
 }
 
-// What a reply body says about itself: its message (generation) id and the
-// provider OpenRouter routed it to, from a JSON reply or the first event of
-// a stream, its token counts, and an error envelope wherever one appears.
+// What a reply body says about itself: its message (generation) id, the
+// provider OpenRouter routed it to and the model that answered (`model`, as
+// OpenRouter names it: until Dec 2026 nothing read it, so every turn's
+// routed_model stayed null), from a JSON reply or the first event of a
+// stream, its token counts, and an error envelope wherever one appears.
 // Fields only.
 function replyFields(parsed, redact) {
   if (!parsed || typeof parsed !== 'object') return {};
@@ -150,6 +160,8 @@ function replyFields(parsed, redact) {
   if (id) out.generationId = id;
   const provider = safeProvider(message?.provider ?? parsed.provider);
   if (provider) out.providerName = provider;
+  const model = safeModel(message?.model);
+  if (model) out.routedModel = model;
   const usage = usageFields(message?.usage);
   if (usage) out.usage = usage;
   return out;

@@ -22,9 +22,14 @@
 //   * a DM task's answer is the requester's real one or one written for them
 //     (services/bench/core.js resolveDm): the `answer_source` slice keeps
 //     the two apart as "real" and "scripted".
+//   * who served each cell (servingOf): the hosts and the model ids
+//     OpenRouter's replies named for the coding agent's turns, from the turn
+//     ledger, so a comparison says what it measured, and a flag when a turn
+//     was answered by a model other than the one it asked for.
 
 const graders = require('./graders');
 const stats = require('./stats');
+const log = require('../logger');
 
 // `template`: the starter a first-version task's first commit came from
 // (services/bench/taste.js tagsFor), so with and without a game starter
@@ -292,6 +297,113 @@ function couldNotStart(trials) {
   };
 }
 
+// ── Who served a run (Dec 2026) ─────────────────────────────────────────
+//
+// Each agent turn of a run's trials, from the turn ledger (agent_turns, by
+// the trials' sessions): the model it asked for, the model OpenRouter's
+// replies named (routed_model, and every one in metadata.routed_models;
+// worker.js noteRoutedModel), and its hosts (routed_provider, and every one
+// in metadata.routed_providers). Only the coding agent's turns are in the
+// ledger: a reviewer's or a plan's helper calls are not. Quantization is not
+// recorded: OpenRouter's replies do not name it, and a host's name does not
+// say which of its endpoints served (agent-turn.js routedProvidersOf).
+const SERVING_SQL = `SELECT tr.id AS trial_id, t.requested_model, t.routed_model, t.routed_provider,
+            CASE WHEN jsonb_typeof(t.metadata->'routed_providers') = 'array' THEN t.metadata->'routed_providers' END AS routed_providers,
+            CASE WHEN jsonb_typeof(t.metadata->'routed_models') = 'array' THEN t.metadata->'routed_models' END AS routed_models
+       FROM bench_trials tr
+       JOIN agent_turns t ON t.session_id = ANY(array_append(tr.session_ids, tr.session_id))
+      WHERE tr.run_id = $1`;
+const SERVING_PROVIDER_RE = /^[a-zA-Z0-9 ._:/()-]{1,80}$/;
+const SERVING_MODEL_RE = /^[\w./:@+-]{1,160}$/;
+const SERVING_HOSTS_MAX = 12;
+const SERVING_MODELS_MAX = 8;
+const SERVING_NOTE = 'Hosts and routed models are what OpenRouter\'s replies named for the coding agent\'s turns, '
+  + 'counted per turn (a turn can use several); a reviewer\'s or a plan\'s helper calls are not counted. '
+  + 'Quantization is not recorded: the replies do not name it.';
+
+/** Every turn of a run's trials, grouped by trial id; null when the ledger could not be read. Never throws. */
+async function servingTurns(pool, runId) {
+  try {
+    const res = await pool.query(SERVING_SQL, [Number(runId)]);
+    const byTrial = new Map();
+    for (const row of (Array.isArray(res?.rows) ? res.rows : [])) {
+      if (!byTrial.has(row.trial_id)) byTrial.set(row.trial_id, []);
+      byTrial.get(row.trial_id).push(row);
+    }
+    return byTrial;
+  } catch (err) {
+    log.warn('bench', 'Could not read who served a run\'s turns', { runId, err: err.message });
+    return null;
+  }
+}
+
+/**
+ * The model a turn asked for and one a reply named, compared without a
+ * `:variant` (`:nitro`, `:free`) or a trailing date (`-20261001`), which
+ * OpenRouter adds to a model's canonical id. Any other difference, a renamed
+ * id of the same weights included, counts as a different model: the ids are
+ * shown beside the flag for that reason. Pure.
+ */
+function modelStem(id) {
+  return String(id).toLowerCase().replace(/:[\w.-]+$/, '').replace(/-(?:\d{8}|\d{4}-\d{2}-\d{2})$/, '');
+}
+function sameModel(requested, routed) {
+  return modelStem(requested) === modelStem(routed);
+}
+
+function namesOf(list, one, re) {
+  const out = [];
+  for (const v of (Array.isArray(list) && list.length ? list : [one])) {
+    if (typeof v === 'string' && re.test(v) && !out.includes(v)) out.push(v);
+  }
+  return out;
+}
+
+function countedList(counts, max, key) {
+  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, max)
+    .map(([name, turns]) => ({ [key]: name, turns }));
+}
+
+/**
+ * Who served one cell's turns (servingTurns' rows for its trials): the
+ * hosts and the routed model ids, each with how many turns named it, the
+ * turns that named none, and `routedDiffers`: true when a turn's reply named
+ * a model other than the one it asked for (sameModel), false when every turn
+ * that named one named its own, null when none named one. Null when the
+ * ledger could not be read. Pure.
+ */
+function servingOf(turns) {
+  if (!Array.isArray(turns)) return null;
+  const hosts = new Map();
+  const models = new Map();
+  let hostUnknown = 0;
+  let modelUnknown = 0;
+  let compared = 0;
+  let differing = 0;
+  for (const t of turns) {
+    const hs = namesOf(t.routed_providers, t.routed_provider, SERVING_PROVIDER_RE);
+    if (!hs.length) hostUnknown += 1;
+    for (const h of hs) hosts.set(h, (hosts.get(h) || 0) + 1);
+    const ms = namesOf(t.routed_models, t.routed_model, SERVING_MODEL_RE);
+    if (!ms.length) modelUnknown += 1;
+    for (const m of ms) models.set(m, (models.get(m) || 0) + 1);
+    const asked = typeof t.requested_model === 'string' && SERVING_MODEL_RE.test(t.requested_model) ? t.requested_model : null;
+    if (asked && ms.length) {
+      compared += 1;
+      if (ms.some((m) => !sameModel(asked, m))) differing += 1;
+    }
+  }
+  return {
+    turns: turns.length,
+    hosts: countedList(hosts, SERVING_HOSTS_MAX, 'name'),
+    hostUnknownTurns: hostUnknown,
+    routedModels: countedList(models, SERVING_MODELS_MAX, 'id'),
+    routedModelUnknownTurns: modelUnknown,
+    routedDiffers: compared ? differing > 0 : null,
+    routedDiffersTurns: differing,
+  };
+}
+
 /**
  * The whole report for a run: rows per stage and model, each model's
  * paired difference against the baseline per stage, slices by a tag, and
@@ -307,6 +419,7 @@ async function runReport(pool, runId, { slice = 'verdict', trials: loaded = null
   );
   if (!run) return null;
   const trials = loaded || await runTrials(pool, runId);
+  const served = await servingTurns(pool, runId);
   const rows = [];
   const paired = [];
   const points = [];
@@ -326,6 +439,7 @@ async function runReport(pool, runId, { slice = 'verdict', trials: loaded = null
       const row = {
         stage, model: arm, baseline: arm === run.baseline_model, ...summarize(mine, { stage, k }),
         ...(stage === 'first_version' || stage === 'capture' ? { taste: tasteAggregates(mine) } : {}),
+        serving: served ? servingOf(mine.flatMap((t) => served.get(t.id) || [])) : null,
         ...(reference ? { reference: true } : {}),
         ...(mine[0].context_pack_id ? { packId: Number(mine[0].context_pack_id) } : {}),
       };
@@ -360,6 +474,7 @@ async function runReport(pool, runId, { slice = 'verdict', trials: loaded = null
       createdAt: run.created_at, startedAt: run.started_at, finishedAt: run.finished_at,
     },
     couldNotStart: couldNotStart(trials),
+    servingNote: SERVING_NOTE,
     rows,
     paired,
     slice: { key, keys: SLICE_KEYS, groups: slices },
@@ -484,6 +599,17 @@ async function runAggregates(pool, runId, { slice = 'verdict', agreement = null 
       timeoutRate: r.timeoutRate,
       infraRate: r.infraRate,
       couldNotStart: { trials: r.baseMissing, tasks: r.baseMissingTasks },
+      // Who served the cell's turns (servingOf): hosts and model ids are
+      // OpenRouter's names, never a trial's.
+      serving: r.serving ? {
+        turns: r.serving.turns,
+        hosts: r.serving.hosts.map((h) => ({ name: h.name, turns: h.turns })),
+        hostUnknownTurns: r.serving.hostUnknownTurns,
+        routedModels: r.serving.routedModels.map((m) => ({ id: m.id, turns: m.turns })),
+        routedModelUnknownTurns: r.serving.routedModelUnknownTurns,
+        routedDiffers: r.serving.routedDiffers,
+        routedDiffersTurns: r.serving.routedDiffersTurns,
+      } : null,
       p50Ms: r.p50Ms,
       p95Ms: r.p95Ms,
       paretoFrontier: frontier.has(`${r.stage}|${r.model}`),
@@ -505,6 +631,7 @@ async function runAggregates(pool, runId, { slice = 'verdict', agreement = null 
     trials: trials.length,
     statuses: overall.statuses,
     couldNotStart: { ...notStarted, note: couldNotStartNote(notStarted) },
+    servingNote: report.servingNote,
     pendingJudge: cells.reduce((s, c) => s + c.pendingJudge, 0),
     cells,
     paired: report.paired.map((p) => ({
@@ -566,6 +693,9 @@ module.exports = {
   summarize,
   couldNotStart,
   couldNotStartNote,
+  SERVING_NOTE,
+  servingOf,
+  sameModel,
   answerSource,
   sliceGroups,
   tasteAggregates,

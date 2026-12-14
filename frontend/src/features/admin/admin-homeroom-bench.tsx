@@ -140,7 +140,17 @@ interface Row {
   // Trials, and their tasks, that could not start: the commit the task is
   // pinned to is not in its app's repository (services/bench/report.js).
   baseMissing?: number; baseMissingTasks?: number;
+  // Who served the cell's turns (report.js servingOf); null when the ledger could not be read.
+  serving?: Serving | null;
   taste?: TasteCell;
+}
+// The hosts and the model ids OpenRouter's replies named for a cell's agent
+// turns, each with how many turns named it, and whether a reply named a model
+// other than the one its turn asked for.
+export interface Serving {
+  turns: number; hosts: { name: string; turns: number }[]; hostUnknownTurns: number;
+  routedModels: { id: string; turns: number }[]; routedModelUnknownTurns: number;
+  routedDiffers: boolean | null; routedDiffersTurns: number;
 }
 // A run's tasks that could not start, the apps they are on, and the tasks
 // that did, which the comparison rests on (report.js couldNotStart).
@@ -157,6 +167,7 @@ interface Report {
     repeats: number; stages: Stage[]; models?: string[]; createdAt?: string;
   };
   couldNotStart?: NotStarted;
+  servingNote?: string;
   rows: Row[]; paired: Paired[]; pareto: Point[];
   slice: { key: string; keys: string[]; groups: { stage: Stage; model: string; value: string; n: number; accuracy: number | null }[] };
   agreement: { n: number; agreement: number | null; tpr: number | null; tnr: number | null };
@@ -377,6 +388,26 @@ export function intervalWords(p: Pick<Paired, 'low' | 'high' | 'method' | 'n'>):
   if (p.low == null || p.high == null) return 'not yet';
   const range = `${Math.round(p.low * 100)} to ${Math.round(p.high * 100)}`;
   return p.method === 'tasks' ? `${range}, by task` : `${range}, by app`;
+}
+
+/**
+ * Who served a cell, in words (report.js servingOf): its hosts and the
+ * model ids that answered, each with its turns, and a flag when a reply
+ * named a model other than the one its turn asked for. Pure.
+ */
+export function servingWords(s: Serving | null | undefined): { hosts: string; models: string; flag: string | null } {
+  if (!s) return { hosts: 'not read', models: '', flag: null };
+  if (!s.turns) return { hosts: 'no turns on record', models: '', flag: null };
+  const withUnknown = (parts: string[], unknown: number) => [...parts, ...(unknown ? [`${unknown} not named`] : [])].join(', ');
+  return {
+    hosts: s.hosts.length ? withUnknown(s.hosts.map((h) => `${h.name} (${h.turns})`), s.hostUnknownTurns) : 'no host named',
+    models: s.routedModels.length
+      ? `answered by ${withUnknown(s.routedModels.map((m) => `${m.id} (${m.turns})`), s.routedModelUnknownTurns)}`
+      : 'no answering model named',
+    flag: s.routedDiffers
+      ? `${s.routedDiffersTurns} of ${plural(s.turns, 'turn')} answered by a model other than the one asked for`
+      : null,
+  };
 }
 
 /**
@@ -2118,12 +2149,12 @@ function RunPage({ runId, run, models, canWrite, say, go, onCancel }: {
         ) : null}
 
         <Section id="admin-homeroom-bench-results" title="By stage and model"
-          note={`Baseline ${name(r.baseline)}. ${usd(spent)} of a ${usd(cap)} cap. Platform faults are kept out of accuracy; a timeout counts as a fail.`}>
+          note={`Baseline ${name(r.baseline)}. ${usd(spent)} of a ${usd(cap)} cap. Platform faults are kept out of accuracy; a timeout counts as a fail. ${report.servingNote || ''}`.trim()}>
           <div className={SCROLL}>
             <table className={`${AdminUI.table} min-w-[40rem]`} id="admin-homeroom-bench-results-table">
               <thead className={AdminUI.thead}>
                 <tr>
-                  {['Stage and model', 'Accuracy', 'pass^k', 'Cost', 'Time', 'Faults', 'Not graded'].map((h) => (
+                  {['Stage and model', 'Accuracy', 'pass^k', 'Cost', 'Time', 'Faults', 'Served by (turns)', 'Not graded'].map((h) => (
                     <th className={DENSE_TH} key={h}>{h}</th>
                   ))}
                 </tr>
@@ -2134,6 +2165,7 @@ function RunPage({ runId, run, models, canWrite, say, go, onCancel }: {
                   // Every trial of the cell could not start (or was not applicable): nothing to read.
                   const noneStarted = !notApplicable && !!row.baseMissing && row.baseMissing + row.notApplicable === row.trials;
                   const blank = notApplicable || noneStarted;
+                  const served = servingWords(row.serving);
                   return (
                     <tr className={AdminUI.trHover} key={`${row.stage}-${row.model}`} data-bench-row={`${row.stage}:${row.model}`}>
                       <td className={DENSE_TD}>
@@ -2161,6 +2193,11 @@ function RunPage({ runId, run, models, canWrite, say, go, onCancel }: {
                         {blank ? '' : `${pct(row.timeoutRate)} timed out`}
                         <span className={`${AdminUI.muted} block`}>{blank ? '' : `${pct(row.infraRate)} platform`}</span>
                       </td>
+                      <td className={`${DENSE_TD} text-sm`} data-bench-serving={`${row.stage}:${row.model}`}>
+                        {blank ? '' : served.hosts}
+                        <span className={`${AdminUI.muted} block break-all`}>{blank ? '' : served.models}</span>
+                        {!blank && served.flag ? <span className={`${AdminUI.badge.outline} mt-1`} data-bench-routed-differs="true">{served.flag}</span> : null}
+                      </td>
                       <td className={`${DENSE_TD} text-sm`}>
                         {[row.pending ? `${row.pending} for the judge` : null, row.unlabelled ? `${row.unlabelled} unlabelled` : null,
                           row.notApplicable ? `${row.notApplicable} not applicable` : null, row.skippedCap ? `${row.skippedCap} skipped at the cap` : null,
@@ -2170,7 +2207,7 @@ function RunPage({ runId, run, models, canWrite, say, go, onCancel }: {
                     </tr>
                   );
                 })}
-                {!report.rows.length ? <tr><td className={DENSE_TD} colSpan={7}>No trials yet.</td></tr> : null}
+                {!report.rows.length ? <tr><td className={DENSE_TD} colSpan={8}>No trials yet.</td></tr> : null}
               </tbody>
             </table>
           </div>

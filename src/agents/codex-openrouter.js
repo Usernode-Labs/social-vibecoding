@@ -380,6 +380,27 @@ function addRelayUsage(state, usage) {
   state.relayUsage = sum;
 }
 
+// Who answered one request (worker/codex-openrouter-request.js
+// routeFromResponse): the model OpenRouter names, kept as the turn's routed
+// model with every other one its requests named (first seen first, at most
+// eight), and the host when the response names one, kept as a refusal's is
+// below. The same state fields as the Claude Code listener's
+// (worker.js noteRoutedModel), so the turn's ledger row reads them alike.
+// A name in any other shape is dropped.
+const ROUTED_MODEL_RE = /^[\w./:@+-]{1,160}$/;
+const ROUTED_PROVIDER_RE = /^[a-zA-Z0-9 ._:/()-]{1,80}$/;
+function noteRoute(state, route) {
+  if (!route || typeof route !== 'object') return;
+  const keep = (value, re, one, many) => {
+    if (typeof value !== 'string' || !re.test(value)) return;
+    state[one] = value;
+    const seen = Array.isArray(state[many]) ? state[many] : (state[many] = []);
+    if (!seen.includes(value) && seen.length < 8) seen.push(value);
+  };
+  keep(route.routedModel, ROUTED_MODEL_RE, 'routedModel', 'routedModels');
+  keep(route.providerName, ROUTED_PROVIDER_RE, 'routedProvider', 'routedProviders');
+}
+
 // Parse one JSONL line into an array of normalized progress events
 // (empty array when the line should be dropped: unknown/malformed). `state`
 // accumulates the thread id, tool-use labels, error state and usage flags
@@ -411,6 +432,10 @@ function normalizeCodexLine(line, state) {
   }
   if (ev.type === 'usernode.openrouter.usage') {
     addRelayUsage(state, ev.usage);
+    return [];
+  }
+  if (ev.type === 'usernode.openrouter.route') {
+    noteRoute(state, ev.route);
     return [];
   }
   if (ev.type === 'thread.started') {

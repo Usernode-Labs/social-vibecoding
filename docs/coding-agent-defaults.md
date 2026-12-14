@@ -164,8 +164,14 @@ defaults. Its other settings follow DeepSeek's own documentation:
   Parasail costs $0.30/$1.20 per million tokens in and out, InferenceNet
   $0.08/$0.50, against GLM's usual hosts at $0.15/$0.50. A turn's ledger row
   keeps every host its requests used and how many left the shortlist
-  (`routed_providers`, `shortlist_fallbacks`), and the bench's build and
-  plan speed show both, so a shortlist that never holds is visible at once.
+  (`routed_providers`, `shortlist_fallbacks`), and since Dec 2026 the model
+  OpenRouter's replies named (`routed_model`, every one in
+  `metadata.routed_models`; both listeners read it, and before then nothing
+  did, so older rows have none). The bench's build and plan speed show the
+  hosts, and a run's results show, per stage and model, the hosts and the
+  model ids that served its turns with a flag when a reply named another
+  model (`serving`), so a shortlist that never holds is visible at once.
+  Which quantization a host served is not recorded: the replies do not say.
 - **Compaction in Claude Code:** at 786,432 tokens, DeepSeek's own
   `CLAUDE_CODE_AUTO_COMPACT_WINDOW` (`worker/claude-openrouter-request.js`
   `autoCompactLimit`), for every `deepseek/` model. A first version's
@@ -209,7 +215,8 @@ the bench says otherwise.
   repeat the 17 Oct probes (thinking kept across a tool call, the effort
   levels, tokens a second) before naming them in `PROVIDER_ROUTING_BY_MODEL`.
   Until then a slow or rate-limited 1214 run says as much about Cloudflare
-  as about the model: read `routed_providers` beside its numbers.
+  as about the model: read its hosts (the run's `serving`, or a turn's
+  `routed_providers`) beside its numbers.
 - **Compaction, thinking level, sampling:** as 1017. The 786,432-token limit
   applies to every `deepseek/` model, the catalog lists the same efforts
   (low, high, max, and none), and the window is the same 1,048,576 tokens.
