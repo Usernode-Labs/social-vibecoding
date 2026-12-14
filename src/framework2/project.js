@@ -16,7 +16,7 @@ class ReleaseRefused extends Error {
   }
 }
 
-async function readTree(dir) {
+async function readTree(dir, include = null) {
   const files = [];
   let total = 0;
   const walk = async (rel) => {
@@ -24,6 +24,7 @@ async function readTree(dir) {
     entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     for (const e of entries) {
       const p = rel ? `${rel}/${e.name}` : e.name;
+      if (include && !include(p)) continue;
       if (e.isDirectory()) {
         if (!SKIP_DIRS.has(e.name)) await walk(p);
         continue;

@@ -4931,6 +4931,11 @@ function buildTurnRunner({
         dispatchOnce: (ctx) => worker.execInWorker(session.id, {
           mode: 'build',
           reactPreview: Number(framework) === 2 && tablesStarter === 'react-vite',
+          ...(measure ? { observeVite: line => {
+            const build = require('../framework2-creation/vite-builds').parse(line, key?.startsWith('fix:') ? 'fix_test' : 'build_test');
+            // The test runs on a dirty working tree, before the harness push.
+            if (build) return measure(session.id, 'vite_build', null, ctx?.turnUuid, build);
+          } } : {}),
           ...(measure && key === 'build' ? { observeCreation: kind => measure(session.id, kind, null, ctx?.turnUuid) } : {}),
           // The whole prompt when the runtime starts this attempt afresh, and
           // as Claude Code's own fresh retry when its --resume fails.

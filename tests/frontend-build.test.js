@@ -173,3 +173,65 @@ test('a failed React release reports both the Job reason and sanitized pod outpu
   await assert.rejects(run(reason, ''), { message: prefix + reason });
   await assert.rejects(run('', 'HOMEROOM_ASSET_CHUNK YWJj'), { message: prefix + 'The build worker did not complete.' });
 });
+
+test('Vite evidence measures actual invocations, ignores generated output and preserves failures', async t => {
+  const evidence = require('../src/framework2/vite-evidence');
+  const vite = require('../src/framework2-creation/vite-builds');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vite-inputs-'));
+  let sink;
+  const log = '/tmp/hr-vite-' + crypto.randomBytes(5).toString('hex');
+  fs.writeFileSync(log, '', { flag: 'wx' });
+  t.after(() => {
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(log, { force: true });
+  });
+  const write = (name, text) => fs.writeFileSync(path.join(root, name), text);
+  write('package-lock.json', 'locked');
+  fs.mkdirSync(path.join(root, 'src'));
+  write('src/main.tsx', 'private source');
+  const build = fn => evidence.build(root, NAME, fn, sink);
+  assert.equal(await build(() => 1), 1);
+  assert.equal(fs.readFileSync(log, 'utf8'), '');
+  sink = log;
+  await build(() => 2);
+  fs.mkdirSync(path.join(root, '.homeroom'));
+  write('.homeroom/log', 'private');
+  write('src/routeTree.gen.ts', 'generated');
+  await assert.rejects(build(() => { throw new Error('secret failure'); }), /secret failure/);
+  write('src/main.tsx', 'different');
+  await build(() => 3);
+  write('package-lock.json', 'changed');
+  await build(() => 4);
+  const raw = fs.readFileSync(log, 'utf8');
+  assert.doesNotMatch(raw, /private|secret|main.tsx/);
+  const builds = raw.trim().split('\n').map(line => vite.parse(line, 'build_test'));
+  assert.equal(new Set(builds.map(b => b.id)).size, 4);
+  assert.deepEqual(builds.map(b => b.outcome), ['passed', 'failed', 'passed', 'passed']);
+  assert.equal(builds[0].inputs, builds[1].inputs);
+  assert.equal(new Set(builds.map(b => b.inputs)).size, 3);
+  assert.notEqual(builds[3].inputs, await evidence.fingerprint(root, 'Other'));
+  assert.equal(vite.parse(raw.trim(), 'preview'), null);
+  assert.equal(vite.parse(raw.split('\n')[0], 'private'), null);
+  fs.unlinkSync(log);
+  assert.equal(await build(() => 5), 5, 'a missing sink cannot fail a build');
+});
+
+test('release packaging keeps the asset protocol and failure diagnostics separate from timing evidence', async t => {
+  const app = { id: 42, repo_url: 'https://github.com/example/project' };
+  const packed = require('node:zlib').gzipSync(JSON.stringify([{ path: 'index.html', data: 'YQ==' }])).toString('base64');
+  const line = '__HR_VITE__ ' + crypto.randomUUID() + ' passed 10 -';
+  const output = [line, 'HOMEROOM_ASSET_CHUNK ' + packed, 'HOMEROOM_ASSET_END 1'].join('\n');
+  const seen = [];
+  t.mock.method(projectSource, 'workloadRead', () => ({ url: app.repo_url, token: 'synthetic-token' }));
+  let failed = false;
+  t.mock.method(kubernetes, 'runUnitSuiteJob', async (_, job) => {
+    assert.equal(job.env.HOMEROOM_VITE_OBSERVER, 'job');
+    if (failed) throw Object.assign(new Error('argv'), { stdout: line, stderr: 'type check failed' });
+    return { stdout: output };
+  });
+  const run = () => buildReactAssets({ workerRuntime: 'kubernetes' }, app, 'a'.repeat(40), null, s => seen.push(s));
+  assert.deepEqual(await run(), [{ path: 'public/index.html', content: Buffer.from('a') }]);
+  failed = true;
+  await assert.rejects(run(), { message: 'React frontend build failed. type check failed' });
+  assert.deepEqual(seen, [output, line]);
+});

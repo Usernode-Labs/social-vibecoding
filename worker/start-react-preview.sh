@@ -27,3 +27,16 @@ if react_preview_ready; then
 else
   echo "__USERNODE_WARN__ Open .homeroom/preview.log to diagnose the React preview"
 fi
+
+# app test runs inside the agent's shell. Forward only bounded timing records
+# at turn exit, independently of how the agent redirects its command output.
+# Keep a descriptor on the original file, never reopen a project-supplied path.
+if [ "${HOMEROOM_VITE_OBSERVER:-}" = turn ] && vite_log=$(mktemp /tmp/hr-vite-XXXXXXXXXX); then
+  exec 9<"$vite_log"
+  export HOMEROOM_VITE_OBSERVER="$vite_log"
+  flush_vite() {
+    head -c 16384 <&9 | LC_ALL=C grep -E '^__HR_VITE__ [0-9a-f-]{36} (passed|failed) [0-9]{1,8} ([0-9a-f]{64}|-)$' || true
+    rm -f "$vite_log" || true
+  }
+  trap 'flush_vite; kill "$react_preview_pid" 2>/dev/null || true; wait "$react_preview_pid" 2>/dev/null || true' EXIT
+fi

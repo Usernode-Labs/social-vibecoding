@@ -9,6 +9,7 @@ function buildFailureDetail(error, url, token) {
   const limit = 3000;
   const [stderr, stdout] = [error.stderr, error.stdout].map((stream) => {
     const text = String(stream || '')
+      .replace(/^__HR_VITE__ .*$/gm, '')
       .replace(/HOMEROOM_ASSET_CHUNK [A-Za-z0-9+/=]+/g, '')
       .replaceAll(url, '[project repository]');
     return redactString(token ? text.replaceAll(token, '[redacted]') : text).trim();
@@ -21,7 +22,7 @@ function buildFailureDetail(error, url, token) {
   return reason + '\n' + stdout.slice(-(limit - 1 - reason.length));
 }
 
-async function buildReactAssets(config, app, sha, signal) {
+async function buildReactAssets(config, app, sha, signal, observe = null) {
   if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error('A React release needs an exact commit');
   const { owner, repo } = require('../services/repo-ref').ownerRepo(app.repo_url) || {};
   if (!owner || !repo) throw new Error('A React release needs a project repository');
@@ -45,7 +46,10 @@ async function buildReactAssets(config, app, sha, signal) {
         'exec node "$worker" build "$dir"',
       ].join('\n'),
     ],
-    env: { REPO_URL: url, GIT_REF: sha, ...(read ? { PROJECT_SOURCE_TOKEN: read.token } : {}) },
+    env: {
+      REPO_URL: url, GIT_REF: sha, ...(read ? { PROJECT_SOURCE_TOKEN: read.token } : {}),
+      ...(observe ? { HOMEROOM_VITE_OBSERVER: 'job' } : {}),
+    },
     maxBuffer: Math.ceil(MAX_TOTAL_BYTES * 1.5) + 1024 * 1024,
     timeoutMs: 240000,
     memory: '2g',
@@ -60,10 +64,12 @@ async function buildReactAssets(config, app, sha, signal) {
         : await require('../services/docker').runOneShot(name, options);
   } catch (error) {
     signal?.throwIfAborted();
+    if (observe) await observe(error.stdout);
     // A child-process error's message includes Docker's argv, which can
     // contain clone credentials. Only forward the worker's build diagnostics.
     throw new Error('React frontend build failed. ' + buildFailureDetail(error, url, read?.token));
   }
+  if (observe) await observe(result.stdout);
   const lines = result.stdout.trimEnd().split('\n');
   const chunks = lines
     .filter((line) => line.startsWith('HOMEROOM_ASSET_CHUNK '))

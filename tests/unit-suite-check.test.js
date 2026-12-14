@@ -838,3 +838,34 @@ test('Workshop discovers tables project tests without package.json and records t
   }
   assert.equal(pkg.mock.callCount(), 0);
 });
+
+test('only measured project test jobs report Vite against the actual checkout, including recovery', async t => {
+  const vite = require('../src/framework2-creation/vite-builds');
+  const args = { framework: 2, config: { workerRuntime: 'kubernetes' }, pool: { query: async () => ({ rows: [] }) },
+    appId: 10, sessionId: 42, repoOwner: 'example', repoName: 'tables', ref: 'a'.repeat(40) };
+  const github = require('../src/services/github');
+  t.mock.method(github, 'isEnabled', () => true);
+  t.mock.method(github, 'getCloneUrl', async () => 'https://example.test/tables');
+  t.mock.method(require('../src/services/check-history'), 'loadGraduated', async () => new Set());
+  let eligible = false;
+  let head = args.ref;
+  const observed = [];
+  t.mock.method(vite, 'testJob', async (pool, app, session, sha) =>
+    eligible ? async output => observed.push([app, session, sha, output]) : null);
+  const log = () => [unitSuite.HEAD_SENTINEL + '=' + head, SENTINEL,
+    '__HR_VITE__ 5d67ec38-8125-4f0e-82a3-b5ccc6fc6c5f passed 25 -', 'ok 1 - project', '# tests 1', '# pass 1'].join('\n');
+  t.mock.method(require('../src/services/kubernetes'), 'runUnitSuiteJob', async (_, job) => {
+    assert.equal(job.env.HOMEROOM_VITE_OBSERVER, eligible ? 'job' : undefined);
+    return { stdout: log() };
+  });
+  const run = async () => assert.equal((await unitSuite.maybeRunUnitSuite(args)).row.status, 'pass');
+  await run();
+  eligible = true;
+  head = 'b'.repeat(40);
+  await run();
+  assert.equal(observed.length, 0);
+  head = args.ref;
+  await run();
+  await unitSuite.outcomeFromLog({ ...args, succeeded: true, stdout: log() });
+  assert.deepEqual(observed, Array(2).fill([10, 42, head, log()]));
+});

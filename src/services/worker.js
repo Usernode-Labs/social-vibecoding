@@ -1627,6 +1627,10 @@ function noteRequestSize(state, size) {
 
 function parseLine(line, onProgress, state) {
   if (!line || !line.trim()) return;
+  if (state.observeVite && line.startsWith('__HR_VITE__ ')) {
+    Promise.resolve().then(() => state.observeVite(line)).catch(() => {});
+    return;
+  }
   if (line.startsWith('__USERNODE_CODING_PROVIDER__ ')) {
     try {
       if (state.agentBackend === 'codex_openrouter') {
@@ -3740,7 +3744,7 @@ async function execInWorker(sessionId, {
   // (claude-openrouter-request.js pruneStaleToolOutput). LEAN_TURNS=1, for
   // a first version's build that Claude Code runs, and nothing else.
   leanTurns = false,
-  reactPreview = false, observeCreation = null,
+  reactPreview = false, observeCreation = null, observeVite = null,
   // A first version's build under its configuration's `roomy_context`
   // tweak: Claude Code compacts its conversation at a larger window
   // (claude-openrouter-request.js ROOMY_AUTO_COMPACT_TOKEN_LIMIT): 200k
@@ -4215,6 +4219,7 @@ async function execInWorker(sessionId, {
     }
   }
   if (mode === 'build' && (reactPreview || homeroomGrant?.reactPreview)) safeEnv.HOMEROOM_REACT_PREVIEW = '1';
+  if (mode === 'build' && reactPreview && observeVite) safeEnv.HOMEROOM_VITE_OBSERVER = 'turn';
   if (mode === 'build' && reactPreview && observeCreation) safeEnv.HOMEROOM_MEASURE_STARTER = '1';
   if (buildProfile === 'first_version' && mode === 'build') safeEnv.BUILD_PROFILE = 'first_version';
   if (leanTurns === true && buildProfile === 'first_version' && mode === 'build' && runsClaude) safeEnv.LEAN_TURNS = '1';
@@ -4461,6 +4466,7 @@ async function execInWorker(sessionId, {
 
     const state = newWatchState();
     state.turnId = durableTurnId;
+    if (typeof observeVite === 'function') state.observeVite = observeVite;
     if (typeof observeCreation === 'function') {
       state.observeCreation = observeCreation;
       void observeCreation('build_dispatched');

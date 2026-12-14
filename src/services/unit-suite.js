@@ -1617,6 +1617,10 @@ async function maybeRunUnitSuite({ config, pool, appId, framework = 1, sessionId
   let setupFailed = false;
   let shards = 1;
   let resultStdout = '';
+  const buildSha = commitSha || ref;
+  const observeBuild = tables
+    ? await require('../framework2-creation/vite-builds').testJob(pool, appId, sessionId, buildSha)
+    : null;
   let timings = null;
   try {
     const privateRead = require('./project-source').workloadRead(repoOwner, repoName, { expiresIn: 7200 });
@@ -1630,6 +1634,9 @@ async function maybeRunUnitSuite({ config, pool, appId, framework = 1, sessionId
       env: {
         REPO_URL: cloneUrl,
         ...(privateRead ? { PROJECT_SOURCE_TOKEN: privateRead.token } : {}),
+        // Transport for the CLI only. Removed before project code runs,
+        // so the tests still receive exactly JOB_ENV and the source.
+        ...(observeBuild ? { HOMEROOM_VITE_OBSERVER: 'job' } : {}),
         GIT_REF: ref,
         PR_NUMBER: prNumber ? String(prNumber) : '',
         ...JOB_ENV,
@@ -1653,14 +1660,19 @@ async function maybeRunUnitSuite({ config, pool, appId, framework = 1, sessionId
     passed = true;
   } catch (err) {
     if (signal?.aborted) throw signal.reason;
+    if (observeBuild) resultStdout = String(err.stdout || '');
     readSummary(err.stdout);
     timings = err.timings || readTimings([{ stdout: err.stdout, podTimes: err.podTimes }]);
     const timedOut = err.killed === true || err.signal === 'SIGTERM' || err.signal === 'SIGKILL';
     ({ reason, unitDetails, notRun, setupFailed } = readFailure({
-      sessionId, stdout: err.stdout, stderr: err.stderr, error: err, timedOut, runtime,
+      sessionId, stdout: observeBuild ? resultStdout.replace(/^__HR_VITE__ .*$/gm, '') : err.stdout,
+      stderr: err.stderr, error: err, timedOut, runtime,
       reachedTests: err.shardNotRun ? false : tracker.reachedTests(),
       fallback: String(err.message || (tables ? 'app test failed' : 'npm test failed')).slice(0, FAILURE_DETAIL_MAX),
     }));
+  }
+  if (observeBuild && require('./unit-suite-reuse').checkedOutCommit(resultStdout.split('\n'), HEAD_SENTINEL) === buildSha) {
+    await observeBuild(resultStdout);
   }
   const finalSnap = tracker.finish(passed, { notRun: !!(notRun || setupFailed) });
   report(finalSnap);
@@ -1991,6 +2003,16 @@ async function outcomeFromLog({
   pool, appId, framework = 1, sessionId, succeeded, stdout, stderr = '', timedOut = false, exitCode = undefined,
   graduated = false, tracker = null, podStart = null, shardNotRun = false, timings = null,
 }) {
+  // An adopted job may have already reported this invocation. The worker
+  // UUID deduplicates the same log across early, live and harvested paths.
+  if (Number(framework) === 2 && typeof stdout === 'string' && stdout.includes('__HR_VITE__ ')) {
+    const sha = require('./unit-suite-reuse').checkedOutCommit(stdout.split('\n'), HEAD_SENTINEL);
+    const observe = await require('../framework2-creation/vite-builds').testJob(pool, appId, sessionId, sha);
+    if (observe) {
+      await observe(stdout);
+      stdout = stdout.replace(/^__HR_VITE__ .*$/gm, '');
+    }
+  }
   const t = tracker || makeUnitSuiteTracker(await loadExpectedTests(pool, appId));
   for (const line of String(stdout || '').split('\n')) {
     if (/^# (tests|pass|fail|skipped|cancelled|todo) /.test(line)) t.feed(line);
