@@ -475,6 +475,9 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
       project: '',
       ref: b.n ? codeWords(b) : '',
       sub: rowWords(b, { whoFirst: true, code: false }),
+      // #7783: the closest open request that looks like this one, named
+      // under its title (the page draws the same twin).
+      similar: b.kind === 'request' && b.twin ? b.twin : null,
       // The narrow row's "R#7364 · 5d ago": the time its second line says.
       when: b.ago,
       end: end || undefined,

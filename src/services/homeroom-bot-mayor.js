@@ -5926,6 +5926,14 @@ async function answer(pool, config, { bot, user, settings, conversationId, messa
     const done = require('./bot-line-words').line('draft_done');
     if (done.content === text) fixedWords = done.words;
   }
+  // #7783: an open request that looks like the one this turn offered to file
+  // is named in the reply, even when the model's own words leave it out.
+  if (text && ctx.similarOffered?.similar?.length
+    && [ctx.offer, ...(ctx.moreOffers || [])].some((o) => o && o === ctx.similarOffered.offer)) {
+    const { slug, similar } = ctx.similarOffered;
+    text = require('./request-similarity').withSimilarLine(withoutEmDashes(text), similar,
+      (n) => require('./homeroom-bot-move').requestLink(domainOf(deps), slug, n));
+  }
   const ownHtml = replyHtmlFor(ctx, text);
   let cards = [];
   let fallback = null;
@@ -6300,12 +6308,15 @@ async function offerSingle(pool, { ctx, user, deps, args, title, details, extras
     }
     : null;
   if (planOffer && plan.length) allExtras.plan = plan;
-  if (!addOffer(ctx, {
+  const offer = {
     app, title, details, extras: allExtras, ...(guess ? { guess } : {}), ...(planOffer ? { planOffer } : {}),
-  })) return { ok: false, error: SAME_OFFER };
+  };
+  if (!addOffer(ctx, offer)) return { ok: false, error: SAME_OFFER };
   // A request already on its board that looks like this one is said,
-  // so their words can go on it instead (request-similarity.js).
+  // so their words can go on it instead (request-similarity.js). Kept on the
+  // turn: the reply names them even when the model's words leave them out.
   const similar = await require('./request-similarity').openSimilar(app, title, { github: ctx.deps?.github });
+  if (similar.length) ctx.similarOffered = { slug: app.slug, similar, offer };
   return {
     ok: true,
     shown: planOffer

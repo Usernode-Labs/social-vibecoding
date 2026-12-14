@@ -1434,7 +1434,7 @@ test('#7437: the bot files the bug itself, under its own name, with no membershi
   assert.deepEqual(ctx.reported, { number: 41, link: out.link });
 });
 
-test('#7437: a bug already open is named and not filed twice, and a similar one is filed and named', async () => {
+test('#7437: a bug already open, even in other words, is named and not filed twice', async () => {
   let filed = 0;
   const mayor = { async fileRequest() { filed += 1; return { issueNumber: 41 }; } };
   const openWith = (issues) => ({ async fetchPublicIssues() { return { issues }; } });
@@ -1448,15 +1448,53 @@ test('#7437: a bug already open is named and not filed twice, and a similar one 
   assert.match(out.link, /dev\/issues\/7440$/);
   assert.equal(filed, 0, 'nothing filed');
   assert.equal(ctx.reported.already, true);
-  // Similar words, not the same request: filed, and the other one is named.
+  assert.equal(ctx.reported.title, 'Dark review screenshots show a light close-up');
+  // #7783: the same bug in near words ("pale" for "light close-up") is the
+  // same thing already reported: named, and nothing filed.
   ctx = reportCtx({ mayor, github: openWith([{ number: 7440, title: 'Dark review screenshots show a pale close-up' }]) });
+  out = await voice.runTool(reportPool(), ctx, 'report_issue',
+    reportArgs({ title: 'Dark review screenshots show a light close-up' }));
+  assert.equal(out.ok, true);
+  assert.equal(out.already, true);
+  assert.equal(out.number, 7440);
+  assert.equal(filed, 0, 'nothing filed for a lookalike');
+  assert.equal(ctx.reported.already, true);
+  // An unrelated open request does not stop the report being filed.
+  ctx = reportCtx({ mayor, github: openWith([{ number: 7440, title: 'Share my streak with friends' }]) });
   out = await voice.runTool(reportPool(), ctx, 'report_issue',
     reportArgs({ title: 'Dark review screenshots show a light close-up' }));
   assert.equal(out.ok, true);
   assert.equal(out.already, undefined);
   assert.equal(out.number, 41);
-  assert.deepEqual(out.similarOpen, [{ number: 7440, title: 'Dark review screenshots show a pale close-up' }]);
-  assert.equal(filed, 1);
+  assert.equal(filed, 1, 'an unrelated open request does not block the report');
+  assert.equal(ctx.reported.already, undefined);
+});
+
+// #7783: a person filing a request whose title looks like an open one hears
+// about it. The offer keeps the lookalikes on the turn, and the reply names
+// them even when the model's own words leave them out.
+test('#7783: an offer to file keeps the lookalike open requests for the reply to name', async () => {
+  const github = { async fetchPublicIssues() { return { issues: [{ number: 7780, title: "Proposals with the same title can't be told apart" }] }; } };
+  const ctx = reportCtx({
+    app: { ...APP, repo_url: 'https://github.com/o/todo' }, github,
+    place: { type: 'chat', ref: null }, triggerMessage: { id: 77 },
+    mayor: { async canFile() { return true; } },
+  });
+  const out = await voice.runTool(reportPool(), ctx, 'offer_request', {
+    title: 'Two of my proposals had the exact same title', details: 'I filed one, the bot filed another.',
+  });
+  assert.equal(out.ok, true);
+  assert.deepEqual(out.similarOpen, [{ number: 7780, title: "Proposals with the same title can't be told apart" }]);
+  assert.match(out.similarNote, /name each by number in your reply/);
+  assert.deepEqual(ctx.similarOffered, {
+    slug: 'todo', similar: [{ number: 7780, title: "Proposals with the same title can't be told apart" }],
+  });
+  // The state the final reply reads (runTurn, right after withReportLine):
+  // the line is in the reply, once, whether or not the model named it.
+  const similarity = require('../src/services/request-similarity');
+  const link = (n) => `https://app.example/#app/todo/dev/issues/${n}`;
+  assert.match(similarity.withSimilarLine('I can file it.', ctx.similarOffered.similar, link),
+    /look like the same thing: \[#7780\]\(https:\/\/app\.example\/#app\/todo\/dev\/issues\/7780\)/);
 });
 
 test('#7437: nothing to report, one report a reply, a few an hour, and a board that cannot be reached', async () => {
@@ -1511,8 +1549,7 @@ test('#7437: the report\'s link reaches the reply once, unless the reply names i
   assert.equal(voice.withReportLine('Yes.', { number: 7440, link, already: true }),
     `Yes.\n\nIt's already reported on Homeroom's board as request [#7440](${link}).`);
   assert.equal(voice.withReportLine('Nothing was filed.', null), 'Nothing was filed.');
-  // Same words, or the same meaningful words in another order: the same request.
-  assert.equal(voice.sameTitle('Dark  review screenshots show a light close-up', 'dark review screenshots show a light close-up'), true);
-  assert.equal(voice.sameTitle('screenshots review dark show close light', 'Dark review screenshots show a light close-up'), true);
-  assert.equal(voice.sameTitle('Dark review screenshots show a pale close-up', 'Dark review screenshots show a light close-up'), false);
+  // #7783: the exact-words rule is gone; a lookalike is found by the same
+  // title-word rule the offer already used (request-similarity.js).
+  assert.equal(voice.sameTitle, undefined);
 });

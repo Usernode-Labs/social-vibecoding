@@ -245,6 +245,20 @@ function RowButton({ line, inLitRow = false, striped = false }: { line: Line; in
         {where ? (
           <span className="ai-row-where truncate text-xs leading-4 text-zinc-500 dark:text-zinc-400" data-ai-line-where="">{where}</span>
         ) : null}
+        {/* #7783: the lookalike open request, as the request's page names it. A
+            span, never a link: the whole row is already one button. */}
+        {line.similar ? (
+          <span
+            className="block truncate text-xs leading-4 text-zinc-500 dark:text-zinc-400"
+            data-ai-line-twin={line.similar.number}
+          >
+            <RichMessage
+              id="project:topic.request.twin"
+              values={{ number: line.similar.number, title: line.similar.title }}
+              components={[<span key="twin" className="font-semibold" />]}
+            />
+          </span>
+        ) : null}
       </span>
       <RowEnd line={line} />
       {/* Mobile polish 05: the dot, said. */}

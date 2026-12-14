@@ -1082,3 +1082,27 @@ test('the List never counts a Board filter it cannot show', () => {
   assert.match(list, /const filtering = !!filters\.q \|\| \(!filters\.listView && filters\.count > 0\);/);
   assert.match(list, /useListPrivateRequests\(slug, filters\.q \|\| '', filters\.listView \? false : filters\.count > 0\)/);
 });
+
+// #7783: two open requests whose titles look alike named each other on the
+// row, as the request's page already names its twin.
+test('#7783: a request row with a twin names it, and nothing else does', () => {
+  const { renderComponent } = require('./lib/render-tsx');
+  const LISTS = 'frontend/src/features/ai/lists.tsx';
+  // The board's own brief carries the twin; the row takes it for a request only.
+  assert.match(read(LIST), /similar: b\.kind === 'request' && b\.twin \? b\.twin : null,/);
+  const row = (over) => ({
+    key: 'issue:7783', kind: 'request', app: { slug: 'homeroom', name: 'Homeroom', icon_url: null, icon_emoji: null },
+    glyph: 'chat', number: 7783, title: 'Two of my proposals had the exact same title', right: '', tooltip: '',
+    why: null, owe: false, open: () => {}, project: '', ref: 'R#7783', when: '1d ago', ...over,
+  });
+  const html = renderComponent(LISTS, 'BandRows', { lines: [row({ similar: { number: 7780, title: "Proposals with the same title can't be told apart" } })] });
+  assert.match(html, /data-ai-line-twin="7780"/);
+  // The page's own words, in this row too.
+  assert.equal(message('project:topic.request.twin', { number: 7780, title: "Proposals with the same title can't be told apart" })
+    .replace(/<\/?0>/g, ''), "Similar to #7780 Proposals with the same title can't be told apart");
+  assert.match(html, /Similar to <span class="font-semibold">#7780 Proposals with the same title can/);
+  assert.doesNotMatch(html, /<a [^>]*data-ai-line-twin/, 'the row is already one button: no link inside it');
+  // A request with no twin draws nothing, and neither does a change row.
+  assert.doesNotMatch(renderComponent(LISTS, 'BandRows', { lines: [row()] }), /data-ai-line-twin/);
+  assert.doesNotMatch(renderComponent(LISTS, 'BandRows', { lines: [row({ kind: 'change', similar: null })] }), /data-ai-line-twin/);
+});

@@ -74,3 +74,25 @@ test('board twins use only this project and never pair requests already in the s
   rows[1].thread_id = 8;
   assert.equal((await boardTwins(pool, 9, rows, 'Untitled')).get(1).number, 2);
 });
+
+// #7783: the two proposals the requester could not tell apart in the list.
+test('"Two of my proposals had the exact same title" matches "Proposals with the same title can\'t be told apart"', () => {
+  const board = [{ number: 7780, title: "Proposals with the same title can't be told apart" }];
+  assert.deepEqual(similarity.similarRequests(board, 'Two of my proposals had the exact same title').map((r) => r.number), [7780]);
+});
+
+test('#7783: withSimilarLine appends the lookalikes by number, unless the reply already names one', () => {
+  const similar = [{ number: 7780, title: 'Export workouts as a CSV file' }, { number: 7790, title: 'Export my workouts to CSV' }];
+  const link = (n) => `https://app.example/#app/gym/dev/issues/${n}`;
+  assert.equal(similarity.withSimilarLine('Filed.', similar, link),
+    'Filed.\n\nThese open requests look like the same thing: '
+    + '[#7780](https://app.example/#app/gym/dev/issues/7780) Export workouts as a CSV file, '
+    + '[#7790](https://app.example/#app/gym/dev/issues/7790) Export my workouts to CSV. '
+    + 'You can add your words to one of them instead of filing a second.');
+  assert.doesNotMatch(similarity.withSimilarLine('Filed.', similar, link), /—/, 'no em dashes');
+  assert.equal(similarity.withSimilarLine('Request #7780 already asks for this.', similar, link),
+    'Request #7780 already asks for this.', 'a reply that names one is left as written');
+  assert.equal(similarity.withSimilarLine('Filed.', [], link), 'Filed.');
+  assert.equal(similarity.withSimilarLine('Filed.', null, link), 'Filed.');
+  assert.equal(similarity.withSimilarLine('', similar, link), '');
+});

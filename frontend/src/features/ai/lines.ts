@@ -126,6 +126,12 @@ export interface Line {
   /** The second line: its reason and its time, joined by a middle dot. */
   sub?: string;
   /**
+   * #7783: another open request on the same project whose title looks like
+   * this one's, named under the title ("Similar to #7780 …") as the request's
+   * page names it. Only the Workshop list's request rows set it.
+   */
+  similar?: { number: number; title: string } | null;
+  /**
    * 7 Dec 2026: how long ago it was made, as its second line says it ("5d
    * ago"), said again after its number on the narrow row, which draws no
    * second line ("R#7364 · 5d ago"). The Workshop's board rows set it.

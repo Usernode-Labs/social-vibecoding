@@ -1500,7 +1500,7 @@ function systemPrompt({ app, place, tools, today = new Date(), platformRules = n
       : '- Offer a vote on closing one of this project\'s requests, by its number, when somebody says it is done, a duplicate or not wanted (offer_close_request). It opens only when they tap Propose to close, and closes only if the group votes for it.') : null,
     // #6413: never answer an ask it cannot do with a silent re-read.
     '- When somebody asks for something none of your tools can do, say so plainly and say what you can do instead, rather than reading the request again.',
-    has('offer_request') ? '- Offer to file a request in their words when somebody asks for a change to the app that none of your changes up for a vote covers (offer_request). Nothing is filed until they tap File it under your reply: say so, and never say it was filed. Write it as a request in its own right, for somebody who has not seen this thread: what is asked, why it matters, how it fits what the project already does, and what is still undecided. Never refer to, or say it replaces or revises, an earlier draft.' : null,
+    has('offer_request') ? '- Offer to file a request in their words when somebody asks for a change to the app that none of your changes up for a vote covers (offer_request). Nothing is filed until they tap File it under your reply: say so, and never say it was filed. Write it as a request in its own right, for somebody who has not seen this thread: what is asked, why it matters, how it fits what the project already does, and what is still undecided. Never refer to, or say it replaces or revises, an earlier draft. When the result names similar open requests, name each by number in your reply and offer to add their words to one instead.' : null,
     has('report_issue') ? '- When you find a bug in Homeroom itself while working here, such as its review screenshots, checks or builds, report it on Homeroom\'s own board yourself (report_issue). It is filed at once under your name. Give its link in your reply. If the result says it was already reported, give that request\'s link instead. Never say you cannot file a bug report. A change somebody asks for is not a bug you found: that is offer_request where it is offered.' : null,
     has('offer_copy_request') ? '- When the person who asked for this request, or the project\'s creator or an admin, wants it on Homeroom\'s own board as well, offer it (offer_copy_request). Nothing is filed until they tap Put it on Homeroom\'s board, and this request stays open here: say so.' : null,
     has('request_detail') ? '- Read the story of one of this project\'s requests (request_detail).' : null,
@@ -1692,20 +1692,6 @@ const REPORT_ISSUE_TOOL = fn('report_issue', 'Report a bug in Homeroom itself th
 
 // #7437: how many bugs the bot files across Homeroom in one hour.
 const REPORTS_PER_HOUR = 5;
-
-/**
- * Pure (#7437): whether two titles name the same request: the same words in
- * the same order, or the same meaningful words (request-similarity.js
- * titleWords). Used to file a bug the bot found once.
- */
-function sameTitle(a, b) {
-  const norm = (text) => String(text || '').toLowerCase().replace(/\s+/g, ' ').trim();
-  if (norm(a) === norm(b)) return true;
-  const words = require('./request-similarity').titleWords;
-  const mine = words(a);
-  const theirs = words(b);
-  return mine.size > 0 && mine.size === theirs.size && [...mine].every((word) => theirs.has(word));
-}
 
 /**
  * Pure (#7437): a reply with the link to the report it filed or found
@@ -2487,6 +2473,13 @@ async function converse(pool, cfg, { app, place, bot, settings, messages, fresh,
   // #7437: the link to a report it filed or found already open reaches the
   // thread, in its one reply and never as a separate post.
   text = withReportLine(text, ctx.reported);
+  // #7783: an open request that looks like the one this turn offered to file
+  // is named in the one reply, even when the model's own words leave it out.
+  if (text && ctx.similarOffered?.similar?.length && ctx.offer?.kind === 'file_request') {
+    const { slug, similar } = ctx.similarOffered;
+    text = require('./request-similarity').withSimilarLine(text, similar,
+      (n) => require('./homeroom-bot-move').requestLink(domainOf(deps), slug, n));
+  }
   // Only beside words it still says: a cut claim, a "not done yet" or the
   // fallback line would leave the copy saying what the words no longer do.
   const ownHtml = threadReplyHtml({ finalReply, text, asWritten, checkedProblems: ctx.checkedProblems, offer: ctx.offer });
@@ -2973,12 +2966,15 @@ async function runTool(pool, ctx, name, args, { platform = null } = {}) {
         // An open request that looks like this one is said, so their words
         // can go on it instead of a second copy (request-similarity.js).
         const similar = await require('./request-similarity').openSimilar(app, title, { github: ctx.deps?.github });
+        // Kept on the turn: the final reply names them even when the model's
+        // own words leave them out (request-similarity.js withSimilarLine).
+        if (similar.length) ctx.similarOffered = { slug: app.slug, similar };
         return {
           ok: true,
           offered: 'File it and Not now are under your reply, for them to tap. Nothing is filed until they do.',
           ...(similar.length ? {
             similarOpen: similar,
-            similarNote: 'These open requests on this project look like the same thing: say so, by number, so they can add to one instead of filing a second.',
+            similarNote: 'These open requests on this project look like the same thing: name each by number in your reply and offer to add their words to one instead.',
           } : {}),
         };
       }
@@ -3001,10 +2997,11 @@ async function runTool(pool, ctx, name, args, { platform = null } = {}) {
         const domain = domainOf(deps);
         // What is already open and the same: filed once.
         const similar = await require('./request-similarity').openSimilar(target, title, { github: deps.github });
-        const already = similar.find((r) => sameTitle(r.title, title));
+        // A lookalike open request is the same thing already reported.
+        const already = similar[0];
         if (already) {
           const link = moveSvc.requestLink(domain, target.slug, already.number);
-          ctx.reported = { number: already.number, link, already: true };
+          ctx.reported = { number: already.number, title: already.title, link, already: true };
           return { ok: true, already: true, number: already.number, link };
         }
         // At most a few an hour, so a confused turn cannot flood the board.
@@ -3046,7 +3043,6 @@ async function runTool(pool, ctx, name, args, { platform = null } = {}) {
             number: Number(filed.issueNumber),
             link,
             said: 'Filed on Homeroom\'s board under your name. Give its link in your reply.',
-            ...(similar.length ? { similarOpen: similar } : {}),
           };
         } catch {
           return { ok: false, error: 'Homeroom\'s board could not be reached. Nothing was filed.' };
@@ -4676,7 +4672,6 @@ module.exports = {
   attachedFiles,
   placePictures,
   withReportLine,
-  sameTitle,
   changeRef,
   systemPrompt,
   requestMd,

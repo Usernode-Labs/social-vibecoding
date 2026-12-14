@@ -433,6 +433,9 @@ const STAGING_SEEDS = Object.freeze([
   // and whose stored stage never caught up, so Needs you had a closed request
   // with "Take a look". Obviously fake, staging only.
   stagingSeed('seedStagingClosedRequestShots', async (pool, config) => { await seedStagingClosedRequestShots(pool); }),
+  // #7783's shots: two open requests whose titles look alike, so the
+  // Workshop list's row has a similar request to name.
+  stagingSeed('seedStagingTwinRequests', async (pool, config) => { await seedStagingTwinRequests(pool); }),
   // #6284's shots: a bot change whose checks failed after the bot stopped at
   // its own limit of three fixes, so the Testing card and the Homeroom bot
   // page have the stopped state to show (and Let it try again).
@@ -1047,6 +1050,58 @@ async function seedStagingClosedGoingLive(pool) {
   } catch (err) {
     await tx.query('ROLLBACK');
     log.warn('db', 'Staging closed request going-live seed failed', { message: err.message });
+  } finally { tx.release(); }
+}
+
+// #7783's shots: two open requests on the self-hosted Homeroom project whose
+// titles look like the same thing (request-similarity.js titleWords), so the
+// Workshop list's rows have a lookalike to name ("Similar to #N …"). Filed by
+// the shots' member fixture (usernode-capture), obviously fake. Idempotent by
+// request number; strictly a no-op outside staging.
+async function seedStagingTwinRequests(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return seedSkipped('not staging');
+  const tx = await pool.connect();
+  try {
+    await tx.query('BEGIN');
+    const member = (await tx.query("SELECT id FROM users WHERE username = 'usernode-capture' LIMIT 1")).rows[0];
+    const app = (await tx.query('SELECT id FROM apps WHERE self_hosted = TRUE ORDER BY id ASC LIMIT 1')).rows[0];
+    if (!member || !app) { await tx.query('ROLLBACK'); return seedSkipped('no self-hosted project or no user usernode-capture'); }
+    const rows = [
+      { number: 9186, title: 'Staging demo: export workouts as a CSV file' },
+      { number: 9187, title: 'Staging demo: export my workouts to CSV' },
+    ];
+    for (const { number, title } of rows) {
+      await tx.query(
+        `INSERT INTO requests (app_id, number, title, body, created_by, state, created_at, updated_at)
+         SELECT $1, $2, $3, 'Staging demo: obviously fake. Two open requests whose titles look alike, for the list''s similar-request line.',
+                $4, 'open', NOW() - INTERVAL '3 days', NOW() - INTERVAL '2 days'
+          WHERE NOT EXISTS (SELECT 1 FROM requests WHERE app_id = $1 AND number = $2)`,
+        [app.id, number, title, member.id],
+      );
+      const thread = (await tx.query(
+        `INSERT INTO threads (app_id, number)
+         SELECT $1, $2
+          WHERE NOT EXISTS (SELECT 1 FROM threads WHERE app_id = $1 AND number = $2)
+         RETURNING id`,
+        [app.id, number],
+      )).rows[0];
+      if (thread) {
+        await tx.query(
+          'UPDATE requests SET thread_id = $1 WHERE app_id = $2 AND number = $3 AND thread_id IS NULL',
+          [thread.id, app.id, number],
+        );
+      }
+      await tx.query(
+        `INSERT INTO thread_followers (thread_id, user_id)
+         SELECT t.id, $2 FROM threads t WHERE t.app_id = $1 AND t.number = $3
+         ON CONFLICT (thread_id, user_id) DO NOTHING`,
+        [app.id, member.id, number],
+      );
+    }
+    await tx.query('COMMIT');
+  } catch (err) {
+    await tx.query('ROLLBACK');
+    log.warn('db', 'Staging twin requests seed failed', { message: err.message });
   } finally { tx.release(); }
 }
 

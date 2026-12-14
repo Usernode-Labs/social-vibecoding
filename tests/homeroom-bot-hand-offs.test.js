@@ -127,4 +127,22 @@ test('the DM chat passes the name as written and offers similar open requests; a
   const src = read('src/services/homeroom-bot-mayor.js');
   assert.match(src, /const similar = await require\('\.\/request-similarity'\)\.openSimilar\(app, title, \{ github: ctx\.deps\?\.github \}\);/);
   assert.match(read('src/services/homeroom-bot-voice.js'), /const similar = await require\('\.\/request-similarity'\)\.openSimilar\(app, title, \{ github: ctx\.deps\?\.github \}\);/);
+  // #7783: the note and the prompt line say the reply must name them by number.
+  assert.match(src, /similarNote: 'These open requests on the same project look like the same thing\. Say so, show them as cards,/);
+  assert.match(mayor, /When offer_request names similar open requests, say so and offer to add their words to one of\n {2}them \(comment_on_request\) instead\./);
+});
+
+test('#7783: both offer paths name the lookalikes in the reply even when the model left them out', () => {
+  // The voice's thread offer keeps them on the turn and the reply adds the line.
+  const voiceSrc = read('src/services/homeroom-bot-voice.js');
+  assert.match(voiceSrc, /if \(similar\.length\) ctx\.similarOffered = \{ slug: app\.slug, similar \};/);
+  assert.match(voiceSrc, /text = require\('\.\/request-similarity'\)\.withSimilarLine\(text, similar,/);
+  assert.match(voiceSrc, /When the result names similar open requests, name each by number in your reply and offer to add their words to one instead\./);
+  // The chat's offer does the same, from its offer object.
+  const mayorSrc = read('src/services/homeroom-bot-mayor.js');
+  assert.match(mayorSrc, /if \(similar\.length\) ctx\.similarOffered = \{ slug: app\.slug, similar, offer \};/);
+  assert.match(mayorSrc, /text = require\('\.\/request-similarity'\)\.withSimilarLine\(withoutEmDashes\(text\), similar,/);
+  // And the rule itself is the offer's own, not a second one.
+  const { withSimilarLine } = require('../src/services/request-similarity');
+  assert.equal(typeof withSimilarLine, 'function');
 });

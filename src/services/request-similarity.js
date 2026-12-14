@@ -75,11 +75,27 @@ async function openSimilar(app, title, { github = require('./github'), parseRepo
   }
 }
 
+/**
+ * Pure: `text` with the lookalike open requests named, so a reply says them
+ * even when the model's own words leave them out. Left as written when there
+ * are none, or when the reply already names one by number.
+ */
+function withSimilarLine(text, similar, linkOf) {
+  const rows = (Array.isArray(similar) ? similar : []).filter((r) => Number(r?.number) > 0);
+  if (!text || !rows.length) return text;
+  if (rows.some((r) => String(text).includes(`#${Number(r.number)}`))) return text;
+  const link = typeof linkOf === 'function' ? linkOf : (n) => `#${n}`;
+  const named = rows.map((r) => `[#${Number(r.number)}](${link(Number(r.number))}) ${r.title}`).join(', ');
+  return `${text}\n\nThese open requests look like the same thing: ${named}. `
+    + 'You can add your words to one of them instead of filing a second.';
+}
+
 module.exports = {
   MAX_SIMILAR,
   similarRequests,
   openSimilar,
   titleWords,
+  withSimilarLine,
 };
 
 /** The closest other open request, using the same title rule as the bot. */
