@@ -275,6 +275,23 @@ export interface BotPlanOffer {
    * offer to change it. Never with `guess`.
    */
   chosen?: boolean;
+  /**
+   * #7797: the card's answer buttons in the language the bot is replying in
+   * (services/homeroom-bot-mayor.js planLabels), resolved once on the server
+   * from the platform's translations. Missing on cards sent before this, and
+   * those read the screen's own language as before.
+   */
+  labels?: {
+    /** The language tag the words are in (`fr`, `pt-BR`), for `lang`. */
+    language?: string;
+    build?: string;
+    change?: string;
+    post?: string;
+    editor?: string;
+    joinBuild?: string;
+    joinPost?: string;
+    notNow?: string;
+  };
 }
 
 /** 4 Dec 2026: the button a person's typed words pressed. */
