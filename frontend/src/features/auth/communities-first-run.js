@@ -315,9 +315,12 @@
       panel.appendChild(scroller);
       // A welcome first: this is a new account's first screen after its
       // name and the terms, so it says what the place is before it asks.
+      // It names the platform's parts (communities, and the apps each one
+      // makes) and the loop they work by: ask for a change, vote on it, and
+      // it gets built.
       scroller.appendChild(el('div', 'text-xl font-bold pt-3', 'Welcome to Homeroom!'));
       scroller.appendChild(el('p', 'text-sm text-zinc-600 dark:text-zinc-300 mt-1',
-        'Homeroom is a place where communities build the apps they use together.'));
+        'Homeroom is made up of communities. Each community makes apps, and its members decide together what comes next: ask for a change, vote on it, and it gets built.'));
       scroller.appendChild(el('div',
         'text-[0.9375rem] font-[650] leading-5 text-zinc-900 dark:text-zinc-100 mt-5 mb-2',
         'What communities do you want to join?'));
