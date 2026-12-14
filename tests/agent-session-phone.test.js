@@ -10,6 +10,12 @@
 // panel may shrink below its content, and an empty message box is as tall as
 // its hint, which wraps on a phone and was cut off mid-line.
 //
+// #3577: on a phone the bar then spent two rows, with Changes and the ⋯ alone
+// on the second. The controls are one nowrap row of their own now: below `sm`
+// the change pill drops its " · PR #n" (kept as the pill's title), and the
+// focus chip is the one flexible item, truncating a long app name instead of
+// pushing the buttons down. Above `sm` nothing moves.
+//
 // #3559: the same failure from inside the transcript. A row holding one
 // unbroken run of text (a pasted link, a path) made the conversation wider
 // than the phone, and since it scrolls it slid sideways instead of clipping.
@@ -31,11 +37,27 @@ const panel = read('frontend/src/features/agent-session/index.tsx');
 
 test('#3016: the session bar wraps on every surface, and the panel cannot outgrow the screen', () => {
   const bar = panel.slice(panel.indexOf('function SessionBar('), panel.indexOf('function SessionMenu('));
-  assert.match(bar, /<div className="flex flex-wrap items-center gap-x-2 gap-y-2 [^"]*" data-agent-session-bar>/,
+  // #3577: the bar's own wrap now serves only the embedded title, which takes
+  // its own line below `sm`; the controls are one nowrap row inside it.
+  assert.match(bar, /<div className="flex flex-wrap items-center gap-y-1 [^"]*" data-agent-session-bar>/,
     'wrapping is not the embedded variant\'s alone any more');
   assert.doesNotMatch(bar, /embedded \? 'flex-wrap' : ''/);
+  const row = bar.match(/<div className="(flex min-w-0 basis-full items-center[^"]*)">/);
+  assert.ok(row, 'the controls share one row of their own');
+  assert.ok(row[1].split(/\s+/).includes('sm:basis-auto'), 'from `sm` up that row sits beside the embedded title');
+  assert.ok(!row[1].split(/\s+/).includes('flex-wrap'), 'and the controls never wrap');
+  assert.ok(!row[1].split(/\s+/).includes('flex-1'), 'the row is not squeezed beside the title');
   assert.match(bar, /data-agent-session-change-pill\s+className=\{`inline-flex shrink-0 items-center whitespace-nowrap /,
     'the change pill stays one line');
+  // The PR number is what the pill gives up on a phone to fit the row; it is
+  // kept as the pill's title, and still shown on the staging card and Changes.
+  assert.match(bar, /<span className="max-sm:hidden"> · PR #\{active\.prNumber\}<\/span>/);
+  assert.match(bar, /title=\{active\?\.prNumber \? `\$\{statusLabel\} · PR #\$\{active\.prNumber\}` : undefined\}/);
+  // The focus chip is the one flexible item, so a long app name truncates.
+  const chip = bar.match(/data-agent-session-focus\s+className="([^"]*)"/);
+  assert.ok(chip, 'the focus chip is found');
+  assert.ok(chip[1].split(/\s+/).includes('min-w-0'), 'it may shrink inside the row');
+  assert.match(bar, /<span className="truncate">\{about\?\.focusApp\?\.name \|\| 'Any app'\}<\/span>/);
   // Changes and the ⋯ end whichever row they land on. Build left the bar
   // for the composer's "Build with" (#3078).
   assert.doesNotMatch(bar, /VenuePicker/);
