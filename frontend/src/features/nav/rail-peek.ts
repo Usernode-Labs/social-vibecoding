@@ -1,5 +1,6 @@
 /**
- * The rail's peek, shared by every element that can summon it.
+ * The folded rail's peek, shared by every element that can summon it: the
+ * rail itself, its #sidebar-toggle and the left-edge hot zone.
  *
  * Moved out of ./tab-bar.tsx when #sidebar-toggle became a second way in
  * (#2764): with the rail folded, pointing at the toggle fades the rail in over

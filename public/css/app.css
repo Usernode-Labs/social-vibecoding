@@ -19872,7 +19872,7 @@ html.un-kb #platform-parked {
      badge are all items of this row. `order: 1` takes the badge past the
      label, and `margin-left: auto` pushes it to the end. It is back in the
      flow (`position: static`), so the label can never run under it. The
-     peeked rail over an open app is this same element, so it gets the same
+     peeked rail over the page is this same element, so it gets the same
      row. */
   .platform-tab-mark {
     display: contents;
@@ -20411,17 +20411,19 @@ html.un-kb #platform-parked {
 }
 
 
-/* ── The rail, peeked back over an open app (#2718) ──────────────────
-   frontend/src/features/nav/tab-bar.tsx carries the argument: an app covers
-   the rail, which is what makes it feel like a program rather than a page,
-   and on a laptop the pointer is already at the left edge half the time. The
+/* ── The folded rail, peeked back from the left edge (#2718) ────────
+   frontend/src/features/nav/tab-bar.tsx carries the argument: folding the
+   rail takes its width out of the layout and leaves the page full, and on a
+   laptop the pointer is already at the left edge half the time. The
    navigation comes back on hover and stops spending width while you work —
    WeChat's floating capsule, an auto-hiding dock and Slack's own collapsed
-   rail are all this move. */
+   rail are all this move. It peeks only a rail the viewer folded; a running
+   app keeps the whole window and its left edge belongs to the app. */
 
-/* THE HOT ZONE, and the only thing that can start a peek. Narrow enough that
-   it never intercepts a pointer heading for the app's own left edge, wide
-   enough to be findable without aiming. */
+/* THE HOT ZONE, and the only thing at the window's edge that can start a
+   peek. Narrow enough to be unobtrusive, wide enough to be findable without
+   aiming. It exists only while a rail the viewer folded is waiting to come
+   back. */
 .platform-rail-peek {
   position: fixed;
   left: 0;
@@ -20445,8 +20447,8 @@ html.un-kb #platform-parked {
   /* FOLDED BY HAND: gone, but coming back on hover. Not `hidden` — that is
      the ROUTER's answer about whether this route has a rail, and the two have
      to stay tellable apart (frontend/src/features/nav/tab-bar.tsx). A peeking
-     bar keeps both classes and this rule stands aside for it, which is what
-     makes the hot zone at the window's edge the way back. */
+     folded bar keeps both classes and this rule stands aside for it, which is
+     what makes the hot zone at the window's edge the way back. */
   .platform-tabs.platform-tabs-folded:not(.platform-tabs-peek) {
     display: none;
   }
@@ -20457,7 +20459,7 @@ html.un-kb #platform-parked {
     display: none;
   }
 
-  /* THE PEEKED RAIL: the same element, over the app instead of beside it.
+  /* THE PEEKED RAIL: the same element, over the page instead of beside it.
      Everything about its inside — the rows, the labels, the lit tab — is the
      rail's own, because it IS the rail; what changes is that it floats. */
   .platform-tabs.platform-tabs-peek {
@@ -20492,8 +20494,9 @@ html.un-kb #platform-parked {
   }
   /* The peeked rail's footer: the parked strip rides ON the rail rather than
      under it (a peeking rail is 40, above the strip's 31 beside a docked one)
-     and fades in with it. Only a platform screen's folded rail can carry one — over a
-     running app the strip is hidden with the bar (features/nav/parked-strip.tsx). */
+     and fades in with it. Only a platform screen's folded rail can carry one:
+     inside a running app the strip is hidden with the bar
+     (features/nav/parked-strip.tsx). */
   body:has(#platform-tabs.platform-tabs-peek) .platform-parked {
     z-index: 41;
     animation: platform-rail-peek-in 140ms ease-out;
