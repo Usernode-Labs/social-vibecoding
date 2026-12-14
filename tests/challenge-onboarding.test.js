@@ -252,7 +252,9 @@ function makeApp(counts = [0, 0, 0, 0], credits = {}, { user = { id: 7, username
     ]) {
       const modulePath = require.resolve(`../src/routes/${file}`);
       delete require.cache[modulePath];
-      const router = require(modulePath)[factory]({ jwtSecret: 'fixture' });
+      // challengesPaused: false — the Home panel is dormant while point
+      // challenges are paused, and what it counts is still held here.
+      const router = require(modulePath)[factory]({ jwtSecret: 'fixture', challengesPaused: false });
       for (const layer of router.stack) {
         if (!layer.route?.methods.get) continue;
         const route = layer.route;

@@ -32,11 +32,12 @@
  *
  * ── `hidden` and the prerender ─────────────────────────────────────────
  *
- * Most members never see this section: they finished long ago, or closed
- * it. So unlike Challenges it ships hidden and empty, with no skeleton, and
- * stays that way until HomePanels' first paint brings a view. The prerender
- * and the first client render are both the null view, so they agree; the
- * section then arrives in the same update as the challenge cards under it.
+ * A member who closed it does not see this section, and the document cannot
+ * know who that is. So unlike Challenges it ships hidden and empty, with no
+ * skeleton, and stays that way until HomePanels' first paint brings a view.
+ * The prerender and the first client render are both the null view, so they
+ * agree. Nothing but closing it takes it away: a start finished long ago
+ * still draws its line.
  */
 
 import { CheckIcon, CompassIcon, PencilSparklesIcon, XIcon } from '@/components/ui/icons';
@@ -134,7 +135,10 @@ export function StartedSectionView({ painted, started }: HomePanelsState) {
     <section
       id="home-started-section"
       data-panel-slot="started"
-      data-started-mode={view ? view.mode : undefined}
+      // "none" once Home has painted with no Get started to draw (closed, or
+      // its read failed): what tells a check the empty section is the page's
+      // answer and not the prerender still waiting for one.
+      data-started-mode={view ? view.mode : painted ? 'none' : undefined}
       className={view ? 'px-3 pb-3' : 'hidden px-3 pb-3'}
     >
       {view ? (

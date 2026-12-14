@@ -12,6 +12,7 @@ const {
 // vocabularies.
 const { REASONING_EFFORT_SET: REASONING_EFFORT_LEVELS } = require('./services/reasoning-efforts');
 const { parseOpenRouterHarnessMap } = require('./agents/registry');
+const { CHALLENGES_PAUSED } = require('./services/challenges-paused');
 
 // #2600: the default reasoning effort for an OpenRouter CODING turn when the
 // user has not picked one in Settings. It is 'xhigh' — the top of the scale
@@ -654,8 +655,11 @@ function load() {
     // operating mode rather than a way to break the season.
     // `aggregateHours` is how stale the leaderboard snapshots may get before
     // a scoring run also rebuilds them; 0 leaves that to the admin button.
+    // While point challenges are paused (services/challenges-paused.js) the
+    // interval is 0 whatever the environment says: nothing is scored on the
+    // schedule or on the spot, so no challenge pays, the weekly ones included.
     challengeScorer: {
-      intervalMinutes: parseInt(process.env.CHALLENGE_SCORER_INTERVAL_MINUTES || '10', 10),
+      intervalMinutes: CHALLENGES_PAUSED ? 0 : parseInt(process.env.CHALLENGE_SCORER_INTERVAL_MINUTES || '10', 10),
       aggregateHours: parseInt(process.env.CHALLENGE_SCORER_AGGREGATE_HOURS || '6', 10),
     },
     kubernetes: {

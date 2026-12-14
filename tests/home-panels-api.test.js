@@ -167,7 +167,12 @@ function row(over = {}) {
 
 // Builds an app with req.user injected (or not) and the route's pool
 // swapped for the mock.
-function makeApp(state, { user } = {}) {
+//
+// Point challenges are paused (src/services/challenges-paused.js), and paused
+// the route sends no Challenges panel at all. The panel is dormant, not
+// deleted, so every contract above is still held here with the switch off;
+// `paused: true` mounts the route as production runs it.
+function makeApp(state, { user, paused = false } = {}) {
   const { pool, calls } = makeMockPool(state);
   const poolModule = require('../src/db/pool');
   const originalGetPool = poolModule.getPool;
@@ -175,7 +180,7 @@ function makeApp(state, { user } = {}) {
   let routes;
   try {
     delete require.cache[require.resolve('../src/routes/home-panels')];
-    routes = require('../src/routes/home-panels').homePanelRoutes();
+    routes = require('../src/routes/home-panels').homePanelRoutes({ challengesPaused: paused });
   } finally {
     poolModule.getPool = originalGetPool;
   }
@@ -881,6 +886,32 @@ test('GET ?expand names ONE panel — an unknown name expands nothing', async ()
   for (const sql of openNarrowing(calls)) assert.match(sql, /c\.completed = FALSE/);
 });
 
+// ─── Paused ───────────────────────────────────────────────────────────
+
+test('paused, the route sends no Challenges panel and no registry entry for one, and reads no season', async () => {
+  const { CHALLENGES_PAUSED } = require('../src/services/challenges-paused');
+  assert.equal(CHALLENGES_PAUSED, true, 'point challenges are paused');
+  const { app, calls } = makeApp({ season: SEASON, rows: [row(), row({ id: 2 })] }, { user: USER, paused: true });
+  const { status, body } = await get(app, '/api/home-panels');
+  assert.equal(status, 200);
+  assert.deepEqual(body.registry.map((r) => r.key), ['discover', 'create', 'started'],
+    'the registry is what says a block exists: Challenges is not one');
+  assert.ok(!body.panels.some((p) => p.key === 'challenges'), 'and no panel is built for it');
+  assert.ok(!calls.some((c) => /season_events|challenges/.test(c.sql)),
+    `no season or challenge is read for Home (${calls.map((c) => c.sql.slice(0, 40)).join(' | ')})`);
+  // The demo's Challenges panel is the same panel.
+  const prev = process.env.USERNODE_ENV;
+  process.env.USERNODE_ENV = 'staging';
+  try {
+    const demo = makeApp({ season: null, rows: [] }, { user: USER, paused: true });
+    const shown = await get(demo.app, '/api/home-panels?demo=1');
+    assert.deepEqual(shown.body.panels.map((p) => p.key), ['discover', 'create', 'started'],
+      'the staging demo draws none either');
+  } finally {
+    if (prev === undefined) delete process.env.USERNODE_ENV; else process.env.USERNODE_ENV = prev;
+  }
+});
+
 // ─── Drag position ────────────────────────────────────────────────────
 
 // The registry is what says a block EXISTS at all — it is how the two marker
@@ -1101,37 +1132,25 @@ test('dapp.json checks the new state, and the reader keeps it', () => {
     `dapp.json declares more than ${appManifest.MAX_DECLARED_TESTS} valid checks — `
     + 'checks past the ceiling never run');
   const kept = meta.tests;
-  // The check also asks for Get started closed (`started=closed`): its
-  // selector says the quiet line is all Home has there, with no section above.
-  const none = kept.find((t) => t.path === '/?demo=1&challenges=none&started=closed');
-  assert.ok(none, 'the no-challenges check must survive the manifest reader');
-  // ONE LIST, and between seasons one line of it. The check used to assert the
-  // standings preview underneath (`data-fill="3"`, `home-panel-lb-row`); that
-  // preview is removed, so what is left to assert is that the block says why
-  // it is quiet and shows nothing else.
-  assert.match(none.expectSelector, /data-rows="0"/);
-  assert.doesNotMatch(none.expectSelector, /data-fill|home-panel-lb-row/);
-  assert.equal(none.expectText, 'No challenges right now');
-
-  // The #911 check must keep running unchanged: four challenges leave no room
-  // to fill, so that payload's markup is untouched by this change.
-  // (Home draws its challenges as posters since 20 Nov 2026, each with its meter.)
-  assert.ok(kept.some((t) => t.path === '/?demo=1' && /\.wip-poster:not\(\[data-state=done\]\) .*\.wip-meter/.test(t.expectSelector)),
-    'the existing challenges-widget check still runs');
-
-  // Home shows a pick, not the whole list: Next challenges is the open ones,
-  // at most three. The in-place "See all N" toggle is gone (See all is a link
-  // to the Challenges tab now), so the two checks assert the pick itself: the
-  // `few` route's two open challenges both show, and the default route stops
-  // at three, in the tab's order (the check's name still says "furthest
-  // along first", which the demo's part-filled This week row also is).
-  const allShown = kept.find((t) => t.path === '/?demo=1&challenges=few&started=both');
-  assert.ok(allShown, 'the all-shown check must survive the manifest reader');
-  assert.match(allShown.expectSelector, /wip-poster/);
-  assert.match(allShown.expectSelector, /data-rows="2"/);
-  assert.ok(kept.some((t) => t.path === '/?demo=1'
-    && /data-rows="3"/.test(t.expectSelector) && /:first-child/.test(t.expectSelector)),
-    'and the default route declares the cap of three');
+  // Point challenges are paused (14 Dec 2026), so Home has no Challenges
+  // block for a check to read. The checks that read its states (nothing
+  // running, the short list, the cap of three, the meters) are gone or read
+  // the paused Home instead: the row holds Get started and no Challenges
+  // section, in each of Get started's states.
+  assert.ok(!kept.some((t) => /challenges=(none|few)/.test(t.path)),
+    'no check asks for a demo variant of a block Home does not draw');
+  const paused = kept.filter((t) => t.path.startsWith('/?demo=1')
+    && typeof t.expectSelector === 'string' && t.expectSelector.includes('#home-started-section'));
+  assert.deepEqual(paused.map((t) => t.path).sort(),
+    ['/?demo=1', '/?demo=1&started=both', '/?demo=1&started=closed']);
+  for (const t of paused) {
+    assert.match(t.expectSelector, /:not\(:has\(#home-challenges-section[^)]*\)\)/,
+      `${t.path}: the check holds that no Challenges section is there`);
+  }
+  assert.ok(!kept.some((t) => typeof t.expectSelector === 'string'
+    && /#home-challenges-section|data-wip-challenges|data-panel-slot="challenges"/
+      .test(t.expectSelector.replace(/:not\(:has\([^)]*\)\)/g, ''))),
+  'and none waits for one');
 });
 
 // QA 2026-09-24 Q17: Home's season progress counts every challenge in the

@@ -1150,11 +1150,16 @@ const ADDED_IDS = {
   // fixed <section> host now, carrying the same `data-panel-slot` key its
   // grid host did so the dapp.json checks still select on it.
   'home-apps-section': 'Wraps the launcher grid and its "Show all" control, so area 1 is a section like the others.',
-  'home-row': 'The row under Pinned projects that holds Recent threads and Challenges. The standard look\'s Home is the kit\'s since 20 Nov 2026, so the prerendered document draws it.',
+  'home-row': 'The row under Pinned projects that holds Get started (and Challenges, when point challenges are not paused). The standard look\'s Home is the kit\'s since 20 Nov 2026, so the prerendered document draws it.',
   // #home-discover-section (area 2) left this map when One Home (#6361) took
   // Discover's lane off Home; #home-join-section, below #home-challenges-section,
   // is the directory there now.
-  'home-challenges-section': 'Area 3: the season\'s open challenges, and under them the leaderboard standings the retired #drawer-row-leaderboard used to point at.',
+  // #home-challenges-section (area 3: the season's open challenges) left this
+  // map on 14 Dec 2026: point challenges are paused
+  // (frontend/src/features/leaderboard/challenges-paused.ts), and paused Home
+  // draws no Challenges section, so the prerender has no such id. It was never
+  // in the baseline, so it is not a RETIRED id either. Un-pausing brings the
+  // section, and this entry, back.
   // #home-create-section (area 4) left this map when Create moved into the
   // launcher grid; it is recorded in RETIRED_IDS.
   // #1082 chunk E — the admin console's CHASSIS. These ids are not new to the

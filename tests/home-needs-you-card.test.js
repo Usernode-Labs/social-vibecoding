@@ -30,7 +30,8 @@ test('Home no longer shows the Recent activity row, its card or its words', () =
   assert.doesNotMatch(island, /home-aside/, 'the aside that held the row is gone');
   assert.doesNotMatch(island, /whenPlatformViewer/, 'the member-only gate went with the card');
   // (Get started joined Challenges in the row since; the card did not come back.)
-  assert.match(island, /<div id="home-row" className="home-row">\s*<StartedSection \/>\s*<ChallengesSection \/>\s*<\/div>/, 'the row holds Get started and Challenges, and nothing else');
+  // (And Challenges is not drawn while point challenges are paused.)
+  assert.match(island, /<div id="home-row" className="home-row">\s*<StartedSection \/>\s*\{CHALLENGES_PAUSED \? null : <ChallengesSection \/>\}\s*<\/div>/, 'the row holds Get started and Challenges, and nothing else');
 
   // The CSS that drew the row, its cards, its placeholders and its aside is
   // gone. The generic card, poster and row parts it shared stay.

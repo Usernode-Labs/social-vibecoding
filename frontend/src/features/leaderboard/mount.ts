@@ -28,6 +28,7 @@ import './topochain-challenges.js';
 import { kudosPaneStore } from './kudos-pane-store.js';
 import { topochainStandingsStore } from './topochain-standings-store.js';
 import { topochainChallengesStore } from './topochain-challenges-store.js';
+import { CHALLENGES_PAUSED } from './challenges-paused';
 
 kudosPaneStore.setFlush(flushSync);
 topochainStandingsStore.setFlush(flushSync);
@@ -44,7 +45,12 @@ if (typeof window !== 'undefined') {
   };
   if (host.Leaderboard) host.Leaderboard._store = kudosPaneStore;
   if (host.TopochainLeaderboard) host.TopochainLeaderboard._store = topochainStandingsStore;
-  if (host.TopochainChallenges) host.TopochainChallenges._store = topochainChallengesStore;
+  if (host.TopochainChallenges) {
+    host.TopochainChallenges._store = topochainChallengesStore;
+    // The controller takes no import, so the switch is planted like its
+    // store: paused, it opens no challenge's page (./challenges-paused.ts).
+    host.TopochainChallenges.paused = CHALLENGES_PAUSED;
+  }
   const bridge = (host.UsernodeReact ||= {});
   bridge.kudosPane = host.Leaderboard;
   bridge.topochainStandings = host.TopochainLeaderboard;

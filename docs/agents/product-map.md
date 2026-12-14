@@ -169,10 +169,15 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   the app; hidden until the first pin), **Get started** for a member who
   has not finished their first steps (two cards of equal standing, Explore &
   contribute and Build & collaborate; a card opens its group's checklist, a
-  finished start is one line, and it can be closed:
+  finished start is one line that stays until it is closed:
   `features/home/panels/get-started.tsx`, `get-started-sheet.tsx`,
-  `HomePanels.startedView`, read from `src/services/get-started.js`),
-  Challenges as a sideways row, then
+  `HomePanels.startedView`, read from `src/services/get-started.js`), then
+  (with no Challenges row: point challenges are paused,
+  `features/leaderboard/challenges-paused.ts` and its server twin
+  `src/services/challenges-paused.js`, so nothing is scored, and the
+  Challenges tab that Me's "Challenges & standings" row opens,
+  `features/leaderboard/challenges-pane.tsx`, says so above History and
+  Standings, which still show what was earned)
   **Open apps** (the public directory, version H: **Featured**, what an
   admin featured, as rows on the page, then More apps a page at a time,
   `features/home/open-apps.tsx`, which the signed-out Home draws too; the

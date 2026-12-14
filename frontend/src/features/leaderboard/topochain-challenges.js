@@ -90,6 +90,13 @@ const TopochainChallenges = {
   // so every write below goes through `?.set(...)`.
   _store: null,
 
+  // Whether point challenges are paused (./challenges-paused.ts), planted by
+  // ./mount.ts with the store. Paused, the tab draws its one "paused" card
+  // (./challenges-pane.tsx) and no challenge's page opens: not from a deep
+  // link, not from the screenshot address. The season still loads, because
+  // History lists what earned the viewer's points from the same rows.
+  paused: false,
+
   _open: false,
 
   _challenges: [],
@@ -412,7 +419,11 @@ const TopochainChallenges = {
   // leaves `_detailChallenge` null but never took the `hidden` class off, and
   // it was this rebuild that re-hid it on the next open.
   _renderShell() {
-    TopochainChallenges._store?.set({ mounted: true, detail: null });
+    TopochainChallenges._store?.set({
+      mounted: true,
+      detail: null,
+      paused: TopochainChallenges.paused === true,
+    });
   },
 
   // ── Data loading ─────────────────────────────────────────────────────
@@ -1202,6 +1213,8 @@ const TopochainChallenges = {
 
   openChallengeDetail(challenge) {
     if (!challenge) return;
+    // Paused: the tab has no cards, so there is no page behind one either.
+    if (TopochainChallenges.paused) return;
     // Already the open page. A card tap opens the page and then pushes its
     // address, and the router answers that push (twice: popstate and
     // hashchange) by resolving the same challenge again; without this each
