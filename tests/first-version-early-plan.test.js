@@ -597,3 +597,50 @@ test('assigned plans keep creator-only controls out of the member view and defer
   const pool = { query: async () => ({ rows: [{ early_plan_status: 'ready', early_plan: plan }] }) };
   assert.deepEqual(await early.runEarlyLook(pool, { appId: 3 }, { env: {}, llm: {} }), { skipped: 'await_validated_spec' });
 });
+
+test('tables specifications distinguish complete safeguards from member restrictions', () => {
+  const access = require('../src/framework2-creation/access');
+  const safe = [
+    'Non-members cannot read entries.', 'Outsiders cannot read or write rows.',
+    'All members can edit all entries. Non-members cannot read them.',
+    'No private rows. All members can edit all entries.',
+    'Entries are not private between members.', 'No owner-only editing.',
+    'The title field is read-only after submission.',
+    'The item title is read-only after return.', 'Read-only status badge.',
+    'There are no private rows.', 'Non-members cannot read, add, change, or delete entries.',
+    'The event title is read-only after submission.',
+    'All members can read and edit entries created by other members.',
+    'Non-members cannot see or edit any entries.',
+    '- **Non-members** cannot read entries.', '<p>Non&#45;members cannot <b>read</b> entries.</p>',
+  ];
+  for (const text of safe) assert.equal(access.conflicts(text), false, text);
+  const unsafe = [
+    'Owners alone may alter their own records.', 'Only owners can edit records.',
+    'Entries can be changed by owners alone.', 'Members may alter only their own records.',
+    'Members cannot read entries.', 'Ordinary members are read-only.',
+    'Private rows for each account.', 'No private rows except for administrators.',
+    'Members and non-members cannot read entries.', 'Only the author can change this.',
+    'Owners alone may alter all records.', 'Other members cannot update this entry.',
+    'Non-members cannot read entries, but members can only edit their own.',
+    'Users can only modify their own data.', 'Only the **owner** can edit.',
+    '<b>Own</b>ers alone may alter records.', 'Owner&#45;only editing.',
+    'Non-members can edit all rows.', 'Private entries are hidden from other members.',
+    'The title field is read-only for members.', 'The private field is read-only.',
+    'Only<strong>the owner</strong> can edit.', 'Members and\nnon-members cannot read entries.',
+    'Access is limited to owners.', 'Only a member can edit their own entries.',
+  ];
+  for (const text of unsafe) {
+    assert.ok(access.conflicts(text), text);
+    assert.ok(access.conflicts(safe[0] + ' ' + text), text);
+    assert.ok(access.conflicts(text, safe[0]), text);
+  }
+  const code = { stage: 'generated', source: 'html', reason: 'privacy' };
+  assert.deepEqual(access.diagnostic({ ...code, raw: 'secret' }), code);
+  for (const field of Object.keys(code)) assert.equal(access.diagnostic({ ...code, [field]: 'secret' }), null);
+  for (const stage of ['generated', 'saved', 'retry', 'revision']) {
+    const html = '<p>Owners alone may alter records. Sensitive title.</p>';
+    assert.deepEqual(access.specConflict(stage, safe[0], html),
+      { stage, source: 'html', reason: 'exclusive_role' });
+    assert.equal(access.specConflict(stage, safe[2], safe.at(-1)), null);
+  }
+});

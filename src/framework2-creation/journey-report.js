@@ -94,7 +94,9 @@ function project({ app, runs, stages, sessions, turns, moments, facts, checks })
       add(m.kind, fact.created_at, run, session, { revision: sha(m.sha), release: m.release,
         visitId: UUID.test(m.visitId) ? m.visitId : null, clientAt: iso(m.clientAt) });
     } else if (KINDS.has(m.kind)) {
-      add(m.kind, fact.created_at, run, session, { revision: sha(m.sha), turnId: UUID.test(m.turnId) ? m.turnId : null });
+      const accessConflict = m.kind === 'failed' && require('./access').diagnostic(m.accessConflict);
+      add(m.kind, fact.created_at, run, session, { revision: sha(m.sha), turnId: UUID.test(m.turnId) ? m.turnId : null,
+        ...(accessConflict ? { accessConflict } : {}) });
     }
   }
   for (const item of checks) {
