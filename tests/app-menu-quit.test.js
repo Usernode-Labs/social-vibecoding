@@ -15,7 +15,10 @@
 //     app was opened from;
 //   - a plain click closes the sheet and then calls App.closeApp, the same
 //     close the ✕ performs;
-//   - the words are a catalog entry, not a literal.
+//   - the words are a catalog entry, not a literal;
+//   - it is EXPERIMENTAL MODE ONLY: with the device on Basic (Settings ›
+//     Experimental › Advanced mode off) there is no row, because the bar and
+//     its ✕ are still on screen.
 //
 // Run with: node --test tests/app-menu-quit.test.js
 
@@ -38,7 +41,7 @@ const QUIT_HREF = '#app/outreach/dev/hub';
  * render, as tests/app-menu-start-editor.test.js draws it). `slot` is what
  * #back-btn's store holds: the running app's own answer is 'close' + href.
  */
-function drawMenu({ slot = { mode: 'close', href: QUIT_HREF }, improve = { canReport: true } } = {}) {
+function drawMenu({ slot = { mode: 'close', href: QUIT_HREF }, improve = { canReport: true }, interfaceMode = 'advanced' } = {}) {
   const React = require(require.resolve('react', { paths: [path.join(ROOT, 'frontend')] }));
   let mountedOnce = false;
   const fake = {
@@ -57,7 +60,13 @@ function drawMenu({ slot = { mode: 'close', href: QUIT_HREF }, improve = { canRe
     localStorage: Object.getOwnPropertyDescriptor(globalThis, 'localStorage'),
   };
   Object.defineProperty(globalThis, 'window', {
-    value: { App: { user: { id: 7, username: 'evan' }, _privateHomeVisited: () => true }, NavLink: { homeHref: () => '/home' } },
+    value: {
+      App: { user: { id: 7, username: 'evan' }, _privateHomeVisited: () => true },
+      NavLink: { homeHref: () => '/home' },
+      // Settings › Experimental › Advanced mode (interface-mode.ts reads the
+      // device key here, its default when storage is absent being Advanced).
+      localStorage: { getItem: (key) => (key === 'homeroom:interface-mode' ? interfaceMode : null), setItem: () => {} },
+    },
     configurable: true,
     writable: true,
   });
@@ -109,6 +118,15 @@ test('it is absent wherever the ✕ would be absent', () => {
   }
 });
 
+test('it is Experimental mode only: Basic keeps the bar and its ✕, so there is no row', () => {
+  assert.doesNotMatch(drawMenu({ interfaceMode: 'basic' }), /app-menu-row-quit/,
+    'with Advanced mode off the ✕ is still on the bar');
+  assert.match(drawMenu({ interfaceMode: 'basic' }), /id="app-menu-row-about"/,
+    'the rest of the menu is unchanged');
+  assert.match(drawMenu({ interfaceMode: 'advanced' }), /id="app-menu-row-quit"/,
+    'Advanced mode is the same switch app.css reads for the floating pill');
+});
+
 test('a plain click closes the menu, then does what the ✕ does', () => {
   const src = read(SHEET);
   const row = src.slice(src.indexOf('id="app-menu-row-quit"'), src.indexOf('id="app-menu-legal"'));
@@ -118,6 +136,8 @@ test('a plain click closes the menu, then does what the ✕ does', () => {
     'the sheet goes first, then the same close the ✕ performs');
   // It reads the slot, not a second copy of the rule.
   assert.match(src, /import \{ useBackSlot \} from '\.\.\/header\/platform-header';/);
-  assert.match(src, /const quitHref = backSlot\.mode === 'close' \? backSlot\.href : null;/);
+  // The SAME device flag app.css gates the floating pill on; no new switch.
+  assert.match(src, /import \{ readInterfaceMode \} from '\.\.\/settings\/interface-mode';/);
+  assert.match(src, /const quitHref = mounted && backSlot\.mode === 'close' && readInterfaceMode\(\) === 'advanced'\s*\?\s*backSlot\.href\s*:\s*null;/);
   assert.match(src, /\{mounted && quitHref \? \(/, 'post-mount only, as the sheet\'s other conditional rows');
 });

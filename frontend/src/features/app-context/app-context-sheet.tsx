@@ -153,6 +153,7 @@ import { recordAppUse } from './app-recency';
 import { hydrateNeedsSeen, unseenNeeds } from '../workshop/needs-seen';
 import { navStore } from '../nav/nav-store.js';
 import { useBackSlot } from '../header/platform-header';
+import { readInterfaceMode } from '../settings/interface-mode';
 import { botNewAddress, goBotAddress } from '../ai/door';
 import { platformSlug } from '../messages/channel-hub';
 import { carryLiveStartToNewChat } from '../messages/new-chat-carry';
@@ -645,8 +646,17 @@ export function AppsSwitcherSheet({ sheet }: {
   // as they have no ✕. The href is the ✕'s destination, so a modified click
   // opens that page in a tab. Post-mount only, like every conditional row
   // here: the stores have the answer only after hydration.
+  //
+  // EXPERIMENTAL MODE ONLY (asked 14 Dec 2026: "enable this feature only in
+  // experimental mode"): the row follows the same device flag as the
+  // floating pill in app.css, `html[data-interface-mode="advanced"]`
+  // (../settings/interface-mode.ts, Settings › Experimental › Advanced
+  // mode). On Basic there is no row, because the bar and its ✕ are still
+  // there.
   const backSlot = useBackSlot(false);
-  const quitHref = backSlot.mode === 'close' ? backSlot.href : null;
+  const quitHref = mounted && backSlot.mode === 'close' && readInterfaceMode() === 'advanced'
+    ? backSlot.href
+    : null;
 
   // ADD HOMEROOM TO YOUR HOME SCREEN (Evan, 20 Oct 2026): a plain row, on a
   // phone where Homeroom is not on the home screen yet: in the browser it

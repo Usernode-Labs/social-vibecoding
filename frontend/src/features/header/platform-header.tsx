@@ -389,7 +389,9 @@ export function PlatformHeader() {
       */}
       {/*
           ON A PHONE, OVER A RUNNING APP, THIS IS NOT A BAR (14 Dec 2026).
-          Under 768px with `#app-view[data-app-surface="app"]` on screen,
+          Under 768px, in Experimental mode (Settings › Experimental ›
+          Advanced mode, `html[data-interface-mode="advanced"]`), with
+          `#app-view[data-app-surface="app"]` on screen,
           app.css's "ON A PHONE, A RUNNING APP'S BAR IS THE BELL AND THE H"
           takes the whole bar out of the flow, hides the left group, the
           title and the admin note, and wraps this right group in one tinted

@@ -561,7 +561,7 @@
   },
   "appContext.row.quit": {
     "text": "Quit app",
-    "description": "Row in the app menu (the sheet opened from the Homeroom mark in the header), shown while an app is open: closes the running app and returns to the page it was opened from. It does the same as the close button in the header."
+    "description": "Row in the app menu (the sheet opened from the Homeroom mark in the header), shown while an app is open and Advanced mode is on: closes the running app and returns to the page it was opened from. It does the same as the close button in the header."
   },
   "appContext.reportApp": {
     "text": "Report app",

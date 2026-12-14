@@ -16,7 +16,10 @@
 //     work;
 //   - the right group is the one tinted pill, with the brand fill and
 //     hairline, and the badge is never clipped;
-//   - the app starts under the status bar and its raised top edge goes.
+//   - the app starts under the status bar and its raised top edge goes;
+//   - it is EXPERIMENTAL MODE ONLY: every selector also names
+//     `html[data-interface-mode="advanced"]`, the existing Settings ›
+//     Experimental › Advanced mode device flag, so Basic keeps today's bar.
 //
 // Run with: node --test tests/phone-app-floating-header.test.js
 
@@ -49,6 +52,28 @@ test('it is a phone rule, keyed on the running app and nothing else', () => {
   assert.ok(CSS.indexOf('THE TOP BAR, ONE STYLE ON EVERY PAGE') < CSS.indexOf(START));
   assert.ok(rules.includes('#platform-header#platform-header#platform-header'),
     'the bar rules and the tint are out-weighted, not left to source order');
+});
+
+test('it is Experimental mode only, and Basic keeps today\'s bar', () => {
+  const b = block();
+  const media = b.slice(b.indexOf('@media (max-width: 767.98px) {'), b.indexOf('/* ══ THE WORKSHOP'));
+  // Every selector the block declares is gated on the device flag Settings ›
+  // Experimental › Advanced mode writes. A rule that lost it would restyle a
+  // phone on Basic, where the bar and its ✕ must be exactly as they are.
+  const selectors = media.split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith('html:root'));
+  assert.ok(selectors.length >= 8, 'the block states its rules');
+  for (const selector of selectors) {
+    assert.ok(selector.includes('[data-interface-mode="advanced"]'),
+      `gated on Advanced mode: ${selector}`);
+  }
+  // The same flag the Settings switch and head.html already use; no second
+  // experimental setting is introduced.
+  assert.match(media, /\[data-interface-mode="advanced"\][^\n]*#header-title/,
+    'the flag gates the hidden title with the rest');
+  assert.doesNotMatch(media, /data-experimental|homeroom:experimental/,
+    'no new experimental flag is invented');
 });
 
 test('the bar leaves the flow and shrink-wraps into the corner', () => {
@@ -98,9 +123,9 @@ test('what is left of the bar is one tinted pill with the bell and the H', () =>
   assert.match(b, /#platform-header \{\s*--pill-brand-ink: #37477b;\s*--pill-brand-tint: #e4e9f7;\s*--pill-brand-line: #c9d2f2;/,
     'the light pair');
   // The dark theme and a dark app under the light shell share the dark pair.
-  assert.match(b, /html:root\.dark [^{]*#platform-header,\s*html:root\[data-app-tone="dark"\]:not\(\.dark\) [^{]*\{[^}]*--pill-brand-tint: #262b45;/,
+  assert.match(b, /html:root\.dark\[data-interface-mode="advanced"\][^{]*#platform-header,\s*html:root\[data-app-tone="dark"\]:not\(\.dark\)\[data-interface-mode="advanced"\][^{]*\{[^}]*--pill-brand-tint: #262b45;/,
     'the dark theme and a dark app');
-  assert.match(b, /html:root\.dark\[data-app-tone="light"\] [^{]*\{[^}]*--pill-brand-tint: #e4e9f7;/,
+  assert.match(b, /html:root\.dark\[data-app-tone="light"\]\[data-interface-mode="advanced"\][^{]*\{[^}]*--pill-brand-tint: #e4e9f7;/,
     'a light app under the dark shell stays light');
 });
 
