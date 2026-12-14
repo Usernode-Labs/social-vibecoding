@@ -145,6 +145,49 @@ test('an emoji icon, one member, no sentence and a quiet week: each says what it
   assert.doesNotMatch(draw('CommunityCardContent', { community: { ...TIDE, members: null } }), /cm-card-members/);
 });
 
+test('a featured card says who built it in place of what went live: faces, then "39 collaborators", "1 collaborator so far", and nothing for none (14 Dec 2026)', () => {
+  const faces = (html) => [...html.matchAll(/<img class="cm-crew-face" src="\/brand\/groups\/avatar-([a-z0-9]+)\.webp" alt="" width="20" height="20" decoding="async" draggable="false"\/>/g)].map((m) => m[1]);
+  // Many: the use keeps its words, what went live is gone, and three faces lead the count in the card's ink.
+  const many = draw('CommunityWeek', { active: 33, live: 5, collaborators: 39, faceKey: 'tide' });
+  assert.match(many, new RegExp(`<span class="cm-card-week" data-cm-week=""><span class="cm-week-in"><span>${message('home:communities.activeWeek', { count: 33, formatted: '33' })}</span></span><span class="cm-card-crew" data-cm-crew="39"><span class="cm-crew-faces" aria-hidden="true">(<img [^>]+/>){3}</span><span class="cm-crew-count">39 collaborators</span></span></span>$`));
+  assert.doesNotMatch(many, /cm-week-live|live this week/);
+  assert.equal(faces(many).length, 3);
+  // Plays lead it where a card has them, as on every card.
+  assert.match(draw('CommunityWeek', { active: 33, live: 5, plays: 985, collaborators: 39 }), /<span class="cm-week-in"><span data-cm-plays="985">985 plays<\/span><\/span><span class="cm-card-crew" data-cm-crew="39">/);
+  // One: one face and "so far"; two: two faces.
+  const one = draw('CommunityWeek', { active: 0, collaborators: 1, faceKey: 'tide' });
+  assert.match(one, /<span class="cm-card-week" data-cm-week=""><span class="cm-card-crew" data-cm-crew="1">/, 'a card with no use to show draws the count alone');
+  assert.match(one, /<span class="cm-crew-count">1 collaborator so far<\/span>/);
+  assert.equal(message('home:communities.collaborators', { count: 1, formatted: '1' }), '1 collaborator so far');
+  assert.equal(faces(one).length, 1);
+  assert.equal(faces(draw('CommunityWeek', { collaborators: 2, faceKey: 'tide' })).length, 2);
+  // None: the count says nothing, and what went live is not drawn back in its place.
+  assert.doesNotMatch(draw('CommunityWeek', { active: 6, live: 4, collaborators: 0 }), /cm-card-crew|live this week/);
+  assert.equal(draw('CommunityWeek', { active: 0, live: 4, collaborators: 0 }), '');
+  assert.equal(draw('CommunityWeek', { active: 0, live: 0, collaborators: null }), '', 'a directory row with no contributors list');
+  // Every other card leaves it out and says what went live, as before.
+  assert.match(draw('CommunityWeek', { active: 33, live: 5 }), /<span class="cm-week-live">5 changes live this week<\/span>/);
+  // The faces are drawn portraits, three at most, different, and a slug picks where they start.
+  const { CREW_FACES, crewFaces } = mod;
+  assert.deepEqual([...CREW_FACES], ['f1', 'm3', 'f3', 'm4', 'f4']);
+  for (const f of CREW_FACES) assert.ok(fs.existsSync(path.join(ROOT, 'public/brand/groups', `avatar-${f}.webp`)), f);
+  assert.equal(crewFaces('tide', 39).length, 3);
+  assert.equal(new Set(crewFaces('tide', 39)).size, 3);
+  assert.deepEqual(crewFaces('tide', 0), []);
+  assert.deepEqual(crewFaces('tide', 39), crewFaces('tide', 4), 'the same card, the same faces');
+  const starts = new Set(['tide', 'game-corner', 'todo-list', 'fresh-one', 'oath', 'busy', 'quiet'].map((slug) => crewFaces(slug, 3)[0]));
+  assert.ok(starts.size > 1, 'not every card wears the same three');
+  // The directory's contributors, counted, reach the card; the card asks for the line only on Featured.
+  assert.equal(mod.communityFromDirectory({ slug: 'a', name: 'A', contributors: [{}, {}, {}] }).collaborators, 3);
+  assert.equal(mod.communityFromDirectory({ slug: 'a', name: 'A' }).collaborators, null);
+  assert.match(draw('CommunityCardContent', { community: { ...TIDE, collaborators: 39 }, collaborators: true }), /<span class="cm-crew-count">39 collaborators<\/span>/);
+  assert.doesNotMatch(draw('CommunityCardContent', { community: { ...TIDE, collaborators: 39 } }), /cm-card-crew/);
+  // Its measures: 20px round faces overlapping by 6px, ringed in the card's colour, the count at 600 in the card's ink.
+  assert.match(rule('.cm-card-crew'), /display: flex;[\s\S]*font-weight: 600;[\s\S]*color: var\(--cm-ink\);/);
+  assert.match(rule('.cm-crew-face'), /width: 20px;\s*height: 20px;\s*border-radius: 50%;[\s\S]*box-shadow: 0 0 0 2px var\(--cm-bg\);/);
+  assert.match(rule('.cm-crew-face + .cm-crew-face'), /margin-inline-start: -6px;/);
+});
+
 test('the compact card: the icon beside the name, then the members and who was active, then what went live, and nothing else', () => {
   const html = draw('CommunityCardCompactContent', { community: TIDE });
   // One message, its two facts each kept whole so a narrow card wraps between them; then the tick and what went live.

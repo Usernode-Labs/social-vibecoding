@@ -109,7 +109,7 @@ function Face({ who, className = '' }: { who: Person; className?: string }) {
   return <span className={`gh-face ${className}`} style={{ '--face-bg': f.bg, '--face-skin': f.skin, '--face-hair': f.hair, '--face-shirt': f.shirt } as CSSProperties} />;
 }
 
-/** "The Best Color", the app the demo builds: two colours face off over a leaderboard. */
+/** "The Internet's Favorite Color", the app the demo builds: two colours face off over a leaderboard. */
 function BestColor({ dark = false, picked = false, ring = false, uv = 31 }: { dark?: boolean; picked?: boolean; ring?: boolean; uv?: number }) {
   const t = useMessages('auth');
   const rows: Array<[string, Id, number]> = [

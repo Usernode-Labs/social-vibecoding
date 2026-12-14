@@ -21,7 +21,9 @@
  *     edge fading where more are hidden (#7646).
  *     A featured app is drawn with the card More apps uses, so its picture
  *     runs to the card's edge with its icon standing on it, its foot says
- *     its week in words, and its preview loop plays over the picture. One
+ *     how much it is used and, on a line under that, how many people built
+ *     it (../communities/card.tsx CommunityWeek, 14 Dec 2026: in place of
+ *     what went live), and its preview loop plays over the picture. One
  *     featured app where the row has room for more is the whole row, its
  *     picture a band (`lone`);
  *   * MORE APPS, every other community of the kind, as a
