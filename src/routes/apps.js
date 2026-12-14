@@ -209,7 +209,7 @@ function accessFlags(app, user, isCollaborator, adminAppIds = null, contributorC
   return {
     is_collaborator: !!isCollaborator,
     can_collaborate: isAdmin || app.collab_visibility !== 'private' || !!isCollaborator,
-    can_manage: canManage,
+    can_manage: canAdminWrite || (user?.id != null && app.created_by === user.id) || isAppAdmin,
     // #7801: who may make their own version. The maker and the app's admins
     // always can; everyone else only while the maker's switch is on.
     can_copy: !core && (canManage || !!app.copying_allowed),
