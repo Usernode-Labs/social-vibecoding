@@ -830,6 +830,11 @@
       "id": "deduplicate-tables-creation-events",
       "sha256": "07815c61a496a73b3a01a41c14adca1276e0db57c162fa56499c6fab35faaf53",
       "schemaSha256": "ebee6b46d72c1707b0c0442a630a4bd972945287ce18ca3a03c43f26e2542915"
+    },
+    {
+      "id": "user-activities-midnight-day-marker",
+      "sha256": "5333ffdf98b664184e5eb5dcfcdf29821f318f3d3b507f8082bb8e9988667db0",
+      "schemaSha256": "cfb48845fe90de478d02f85a0343cec4f1ada4373491933c4302c51b8591246e"
     }
   ]
 }

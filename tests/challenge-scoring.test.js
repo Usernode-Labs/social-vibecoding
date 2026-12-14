@@ -1619,6 +1619,32 @@ test('#7486: writeCredits stores a time-less credit at its run day and marks it 
   assert.notEqual(rows[3][6], rows[2][6], 'two actions hours apart in one run keep distinct times');
 });
 
+// #7782: a day-grained candidate names a calendar day. It is stored on the
+// noon UTC anchor as 'day', never at a midnight the list would print as
+// "12:00 AM"; an explicit instant, midnight included, keeps its exact time.
+test('#7782: creditTime pins a day candidate to noon UTC and keeps a real instant', () => {
+  const dayMidnight = scorer.creditTime(
+    { activityAt: '2026-09-15T00:00:00.000Z', timestampPrecision: 'day' }, NOW);
+  assert.deepEqual(dayMidnight, { activityAt: '2026-09-15T12:00:00.000Z', timestampPrecision: 'day' });
+
+  const dayDate = scorer.creditTime(
+    { activityAt: new Date('2026-09-15T00:00:00.000Z'), timestampPrecision: 'day' }, NOW);
+  assert.equal(dayDate.activityAt, '2026-09-15T12:00:00.000Z');
+  assert.equal(dayDate.timestampPrecision, 'day');
+
+  const afternoon = scorer.creditTime({ activityAt: iso(NOW - HOUR), timestampPrecision: 'instant' }, NOW);
+  assert.equal(afternoon.activityAt, iso(NOW - HOUR));
+  assert.equal(afternoon.timestampPrecision, 'instant');
+
+  const noonStillNoon = scorer.creditTime(
+    { activityAt: '2026-09-15T12:00:00.000Z', timestampPrecision: 'day' }, NOW);
+  assert.equal(noonStillNoon.activityAt, '2026-09-15T12:00:00.000Z');
+
+  const noTime = scorer.creditTime({ activityAt: null, timestampPrecision: 'day' }, NOW);
+  assert.equal(noTime.activityAt, '2026-09-16T12:00:00.000Z');
+  assert.equal(noTime.timestampPrecision, 'day');
+});
+
 // ─── Counting a join on the spot (#3564) ───────────────────────────────
 //
 // "Find people to build with" read "Not started" after a join because the

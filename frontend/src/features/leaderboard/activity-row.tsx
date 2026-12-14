@@ -47,10 +47,17 @@ function format(date: Date, key: string, options: Intl.DateTimeFormatOptions): s
   return formatter.format(date);
 }
 
-/** A date-only credit: exactly 12:00:00.000 UTC, as the scorer pins them. */
+/**
+ * A date-only credit: the 12:00:00.000 UTC noon anchor the scorer pins, or
+ * exactly 00:00:00.000 UTC, which an unmarked row saved by a day-grained
+ * writer carries. Responses from an older server send no precision for
+ * either, and neither may print an invented hour.
+ */
 export function isDateOnly(date: Date): boolean {
-  return date.getUTCHours() === 12 && date.getUTCMinutes() === 0
-    && date.getUTCSeconds() === 0 && date.getUTCMilliseconds() === 0;
+  if (date.getUTCMinutes() !== 0 || date.getUTCSeconds() !== 0
+    || date.getUTCMilliseconds() !== 0) return false;
+  const hour = date.getUTCHours();
+  return hour === 12 || hour === 0;
 }
 
 export function activityWhen(

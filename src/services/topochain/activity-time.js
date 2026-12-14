@@ -5,9 +5,23 @@ function activityTimePrecision(row) {
   if (metadata.timestamp_precision === 'day' || metadata.timestamp_precision === 'instant') {
     return metadata.timestamp_precision;
   }
+  // An unmarked row saved at exactly midnight UTC only names its calendar
+  // day: the writer never recorded an hour, so the list must not print
+  // "12:00 AM" (or the evening before, west of UTC) for it. Noon UTC is the
+  // date anchor other writers use and keeps its own fallback below.
+  if (isMidnightUtc(row.activity_at)) return 'day';
   // Credits written by the old date-grained app-use scorer are identifiable
   // by their measure, rather than by guessing from the hour of a timestamp.
   return ['TRY_APPS', 'USE_APPS_MINUTES'].includes(metadata.measure) ? 'day' : 'instant';
+}
+
+// A timestamp at exactly 00:00:00.000 UTC, as a driver Date or an ISO string.
+function isMidnightUtc(value) {
+  if (value === undefined || value === null || value === '') return false;
+  const at = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(at.getTime())) return false;
+  return at.getUTCHours() === 0 && at.getUTCMinutes() === 0
+    && at.getUTCSeconds() === 0 && at.getUTCMilliseconds() === 0;
 }
 
 // A calendar date with no time of day, as a partner, the identity check or
