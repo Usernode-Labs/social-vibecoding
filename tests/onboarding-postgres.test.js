@@ -244,7 +244,9 @@ test('the first run: join screen and First challenges, against the full schema',
      VALUES ($1, $2, 'challenge_completion', $3, '{"kind":"challenge_completion"}'::jsonb, NOW(), $4)`,
     [userId, event.id, points, challengeOf(goal)]);
   const { homePanelRoutes } = require('../src/routes/home-panels');
-  server.use(homePanelRoutes());
+  // challengesPaused: false: Home's Challenges panel is dormant while point
+  // challenges are paused; what a new account's panel holds is still held here.
+  server.use(homePanelRoutes({ challengesPaused: false }));
   server.use(require('../src/routes/topochain/public').topochainPublicRoutes({}));
   const homePanel = async () => (await call('GET', '/api/home-panels')).data.panels.find((p) => p.key === 'challenges');
   const eventList = async () => (await call('GET', `/api/v4/season-events/${event.id}/challenges`)).data;

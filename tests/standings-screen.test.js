@@ -1422,23 +1422,27 @@ test('dapp.json checks the canonical routes and every legacy alias', () => {
   }
 
   // The way IN. It was a hamburger row until THE UI OVERHAUL, which moved it
-  // to the home screen's Challenges area — beside the shared progress it
-  // links to, rather than in a menu you open from memory.
-  const entryPoint = tests.find(
-    (t) => typeof t.expectSelector === 'string'
-      && t.expectSelector.includes('#home-challenges-section')
-      // The standard look's Home is the kit's since 20 Nov 2026: the link is the heading's own.
-      && t.expectSelector.includes('a.wip-head-more[href="#leaderboard/challenges"]')
-  );
-  assert.ok(entryPoint, 'a check asserts the Challenges area\'s leaderboard link renders');
+  // to the home screen's Challenges area. Point challenges are paused (14 Dec
+  // 2026) and Home draws no such area, so the way in is the Me screen's row,
+  // and no check waits for the Home link.
+  assert.ok(!tests.some((t) => typeof t.expectSelector === 'string'
+    && t.expectSelector.includes('a.wip-head-more[href="#leaderboard/challenges"]')),
+  'no check waits for the Challenges area\'s link while Home has no such area');
+  assert.ok(tests.some((t) => typeof t.expectSelector === 'string'
+    && t.expectSelector.includes('#profile-row-challenges')),
+  'a check asserts the Me screen\'s Challenges row renders');
   assert.ok(!tests.some((t) => typeof t.expectSelector === 'string'
     && t.expectSelector.includes('#drawer-row-leaderboard')),
   'and nothing still selects the retired drawer row');
 
-  const shot = tests.find((t) => t.path === '/?shot=challenge-detail#leaderboard/challenges');
-  assert.ok(shot, 'a check exercises the challenge-detail screenshot state');
-  assert.match(shot.expectSelector, /#tc-se-detail-overlay:not\(\.hidden\)/,
-    'and asserts the overlay is actually open');
+  // Paused, no challenge's page opens: the screenshot state's check went, and
+  // a challenge's own address is checked to land on the paused tab.
+  assert.ok(!tests.some((t) => t.path === '/?shot=challenge-detail#leaderboard/challenges'),
+    'no check asks for a challenge page that does not open');
+  const address = tests.find((t) => /^\/#leaderboard\/challenges\/\d+\/\d+$/.test(t.path));
+  assert.ok(address, 'a check opens a challenge\'s own address');
+  assert.match(address.expectSelector, /#tc-se-detail-overlay\.hidden/, 'and holds that its page stays shut');
+  assert.match(address.expectSelector, /\[data-challenges-paused\]/, 'under the paused card');
 
   const eventBar = tests.find(
     (t) => typeof t.expectSelector === 'string' && t.expectSelector.includes('#tc-ev-select')

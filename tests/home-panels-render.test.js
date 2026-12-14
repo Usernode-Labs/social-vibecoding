@@ -1649,9 +1649,11 @@ test('index.html stacks the two section hosts below the grid, in order', () => {
   assert.ok(grid > 0, 'the launcher grid is there');
   const at = (id) => INDEX.indexOf(`id="${id}"`);
   // One Home (#6361), as the kit's Home stacks it (the prerendered one since 20
-  // Nov 2026): Challenges, the Pinned communities host, then Communities to
-  // join. Discover's lane is no section of Home's any more.
-  const order = ['home-challenges-section', 'home-communities-section', 'home-join-section'];
+  // Nov 2026): the row (Get started; Challenges followed it there until point
+  // challenges were paused, 14 Dec 2026), the Pinned communities host, then
+  // Communities to join. Discover's lane is no section of Home's any more.
+  assert.equal(at('home-challenges-section'), -1, 'no Challenges section while point challenges are paused');
+  const order = ['home-started-section', 'home-communities-section', 'home-join-section'];
   let prev = grid;
   for (const id of order) {
     const here = at(id);
@@ -1665,9 +1667,10 @@ test('index.html stacks the two section hosts below the grid, in order', () => {
 
   // The panels' host names the block it is for, which is what the dapp.json
   // checks and the screenshot assertions select on.
-  for (const key of ['challenges']) {
+  for (const key of ['started']) {
     assert.match(INDEX, new RegExp(`data-panel-slot="${key}"`), `${key} host is named`);
   }
+  assert.doesNotMatch(INDEX, /data-panel-slot="challenges"/, 'and no host for the paused Challenges block');
   // The third, #home-create-section, is retired: Create is the launcher grid's
   // trailing tile, drawn on the first grid paint and so absent from the
   // prerender (tests/home-create-tile.test.js).

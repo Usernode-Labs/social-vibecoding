@@ -1679,7 +1679,14 @@ test('no declared check asks for the cards open; the board’s checks read its r
   // 668 → 665: −3 (#7686): the whole-platform Database export section is
   // gone, and the three checks that read its panel, its warning and its
   // restore instructions went with it. 665 leaves 215 slots.
-  checkCap.assertPinned(DAPP.tests.length, 665);
+  // 665 → 658: −7 (point challenges paused, 14 Dec 2026). Home draws no
+  // Challenges block, so the five checks that read only its posters (the
+  // meters, at most three, the artwork, only unfinished ones, See all) went,
+  // and with them the two that read a challenge card's rail and a challenge's
+  // own page on the tab. The checks that read Get started beside the block,
+  // the tab's summary and a challenge's address now read the paused state.
+  // 658 leaves 222 slots.
+  checkCap.assertPinned(DAPP.tests.length, 658);
   // Every selector fits the runner's cap (app-manifest.js
   // MAX_TEST_SELECTOR_LEN): a longer one is cut mid-token and fails on every
   // build with "was not found".

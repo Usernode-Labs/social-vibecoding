@@ -196,7 +196,9 @@ test('render() pushes the section\'s view with the Challenges block\'s, and only
 test('the prerender, and every paint with no view, is the section hidden and empty', () => {
   const hidden = '<section id="home-started-section" data-panel-slot="started" class="hidden px-3 pb-3"></section>';
   assert.equal(section({ painted: false, challenges: null, started: null }), hidden);
-  assert.equal(section({ painted: true, challenges: null, started: null }), hidden);
+  // Painted with nothing to draw says so, so a check can tell it from the prerender.
+  assert.equal(section({ painted: true, challenges: null, started: null }),
+    '<section id="home-started-section" data-panel-slot="started" data-started-mode="none" class="hidden px-3 pb-3"></section>');
   // A view that arrives before the first paint waits for it, as Challenges' does.
   assert.equal(section({ painted: false, challenges: null, started: viewOf(['try']) }), hidden);
   assert.ok(read('public/index.html').includes(hidden), 'the document ships it that way');
@@ -365,7 +367,9 @@ test('the demo\'s state rides the block\'s read, beside the Challenges variant',
 // ── Its place on the page ─────────────────────────────────────────────
 
 test('Get started is the row above Challenges, and steps aside while searching', () => {
-  assert.match(ISLAND, /<div id="home-row" className="home-row">\s*<StartedSection \/>\s*<ChallengesSection \/>\s*<\/div>/);
+  // Challenges is not drawn while point challenges are paused; its place in
+  // the row, after Get started, is kept for when it is.
+  assert.match(ISLAND, /<div id="home-row" className="home-row">\s*<StartedSection \/>\s*\{CHALLENGES_PAUSED \? null : <ChallengesSection \/>\}\s*<\/div>/);
   assert.ok(CSS.includes('html:root #home-screen .home-row > #home-started-section { order: 1; }'));
   assert.ok(CSS.includes('html:root #home-screen .home-row > #home-challenges-section { order: 2; }'));
   assert.ok(CSS.includes('html:root .home-row > #home-started-section { margin-top: calc(var(--wip-row-gap) - var(--wip-card-gap)); }'));

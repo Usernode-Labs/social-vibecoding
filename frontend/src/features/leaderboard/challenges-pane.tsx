@@ -335,8 +335,27 @@ function GridSkeleton(): ReactNode {
   );
 }
 
-function Grid({ view }: { view: GridView | null }): ReactNode {
+function Grid({ view, paused }: { view: GridView | null; paused: boolean }): ReactNode {
   const t = useMessages('leaderboard');
+  // Point challenges are paused (./challenges-paused.ts, which the
+  // controller publishes as the store's `paused`): the tab says so in place
+  // of the cards, whatever the season holds and before it has loaded. The
+  // same card the empty state below draws, so it sits on the tabs' left
+  // edge. The standing card above it and the History tab are not touched:
+  // the points already earned are still the reader's.
+  if (paused) {
+    return (
+      <GroupedList className="mx-0 mt-4" data-challenges-paused="">
+        <ListRow
+          chevron={false}
+          title={t('leaderboard:challenges.paused')}
+          subtitle={t('leaderboard:challenges.pausedHint')}
+          // Two sentences: they wrap on a phone instead of ending in "…".
+          subtitleClassName="whitespace-normal"
+        />
+      </GroupedList>
+    );
+  }
   // Before the first load there is nothing to say — the pane opens, the fetch
   // starts and the placeholders arrive on the very next render.
   if (!view) return null;
@@ -721,6 +740,7 @@ export function ChallengesPane(): ReactNode {
     grid: GridView | null;
     history: HistoryView | null;
     detail: DetailView | null;
+    paused?: boolean;
   };
   // #6967: the screen's third tab. Challenges and Standings keep the pane
   // exactly as they had it; History replaces the standing card and the grid
@@ -795,7 +815,7 @@ export function ChallengesPane(): ReactNode {
                 It is inside the grid so a challenge's page hides it too.
             */}
             <YourStanding />
-            <Grid view={state.grid} />
+            <Grid view={state.grid} paused={state.paused === true} />
           </>
         )}
       </div>
