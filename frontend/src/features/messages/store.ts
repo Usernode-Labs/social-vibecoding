@@ -22,6 +22,7 @@ import { carryToNewChat } from './new-chat-carry';
 import { showingFor } from './showing';
 import { openRequestPage, requestPage, requestPageOf, type RequestPage } from './request-page';
 import { markFor } from './unread-anchor';
+import { conversationReturn } from './read-place';
 import type {
   ConversationDetail,
   DiscussionContext,
@@ -157,6 +158,7 @@ let state: InternalState = {
   listCollapsed: false,
   showMoreChannels: false,
   unreadMark: null,
+  returnPlace: null,
 };
 
 /*
@@ -844,6 +846,10 @@ export async function loadThread(conversationId: number, force = false): Promise
   // snapping to the present: the realtime echo of a reaction would otherwise
   // take the reader away from the message they followed a link to.
   const reading = preserveVisibleThread && state.nextAfter ? state.messages.find((item) => item.id > 0)?.id || null : null;
+  // 14 Dec 2026: a return to where it was read reads the window around that
+  // message, as a message link does, but lands on it unflashed (index.tsx).
+  const returning = !focus && !preserveVisibleThread && state.returnPlace?.conversationId === conversationId
+    ? state.returnPlace.messageId : null;
   // THE PANE OPENS AT ITS FINAL SHAPE. With nothing active until the detail
   // answered, the header and composer mounted only then: the transcript drew
   // full height on the first frames and shrank under them as they arrived.
@@ -877,7 +883,7 @@ export async function loadThread(conversationId: number, force = false): Promise
   // kept, while the read goes on (kept-copies.ts KEPT_DRAW_MS); the answer
   // replaces it. Not a refresh of what is on screen, and not a message
   // link's open: the copy is the newest page, not the window the link asks for.
-  const early = preserveVisibleThread || focus ? null : setTimeout(() => {
+  const early = preserveVisibleThread || focus || returning ? null : setTimeout(() => {
     if (request !== threadRequest || !state.loadingThread || state.messages.length) return;
     if (drawKeptThread(conversationId)) slowRead();
   }, KEPT_DRAW_MS);
@@ -910,7 +916,7 @@ export async function loadThread(conversationId: number, force = false): Promise
       }
     }
     const member = active.membershipStatus === 'member';
-    const anchor = focus || reading;
+    const anchor = focus || reading || returning;
     const page: { messages: ConversationMessage[]; nextBefore: number | null; nextAfter: number | null; threadRootId?: number | null; focusMessageId?: number | null } = !member
       ? { messages: [], nextBefore: null, nextAfter: null }
       : anchor
@@ -1279,7 +1285,12 @@ export function route(
   }
   // A new address reads its link afresh, even one followed before.
   focusLoaded = null;
+  // 14 Dec 2026: Back or Forward to an entry that kept where this
+  // conversation was read opens there (./read-place.ts). A message link's
+  // own message wins; a fresh open's entry keeps nothing.
+  const back = nextId && !nextFocus ? conversationReturn(nextId) : null;
   publish({
+    returnPlace: back && nextId ? { conversationId: nextId, messageId: back.messageId, offset: back.offset } : null,
     route: { open: true, conversationId: nextId, appSlug: nextSlug, threadRootId: nextRoot, focusMessageId: nextFocus },
     thread: null,
     nextAfter: null,
@@ -3681,4 +3692,9 @@ export function initializeMessagesStore(): () => void {
     document.removeEventListener('homeroom:language-changed', onLanguage);
     document.removeEventListener('sv:authed', onAuthed);
   };
+}
+
+/** 14 Dec 2026: the transcript has opened at the place a return kept (or found it gone). */
+export function returnPlaceSpent(): void {
+  if (state.returnPlace) publish({ returnPlace: null });
 }

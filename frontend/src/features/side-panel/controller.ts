@@ -87,6 +87,7 @@ import {
   workshopItemOf,
 } from './routes';
 import { nativeThreadOf, sameThread, type NativeThread } from './native-thread';
+import { forgetConversationRead } from '../messages/read-place';
 import { INITIAL, sidePanelRefs, sidePanelStore } from './store.js';
 import { DESKTOP_QUERY } from '../../lib/layout';
 
@@ -352,7 +353,8 @@ function restoreFromAddress(): void {
     if (sideRouteFrom(window.location.search) !== route) { restoring = false; return; }
     if (canTake(route)) {
       restoring = false;
-      open(route, null);
+      returning = true;
+      try { open(route, null); } finally { returning = false; }
       return;
     }
     tries += 1;
@@ -383,10 +385,19 @@ export function returnTo(): boolean {
   if (typeof window === 'undefined' || isEmbeddedPanel()) return false;
   const route = sideRouteFrom(window.location.search);
   if (!route || !panelTakes(route) || isOpen()) return false;
-  if (take(route)) return true;
+  returning = true;
+  try {
+    if (take(route)) return true;
+  } finally {
+    returning = false;
+  }
   restoreFromAddress();
   return true;
 }
+
+// 14 Dec 2026: Back or Forward to the page beside the list (`returnTo`),
+// rather than a fresh open of one.
+let returning = false;
 
 function go(route: string): void {
   const target = embed();
@@ -494,6 +505,12 @@ function bootFrame(route: string): void {
 /** Put `route` in the panel, starting its document if there is none yet. */
 export function open(route: string, given?: PanelHint | null): void {
   watchEdge();
+  // 14 Dec 2026: a fresh open (a row, the bell, a link) is written over the
+  // entry on screen (`?side=`, writeAddress), so where that entry kept a
+  // conversation being read is not this open's: it opens at the end. Back
+  // (`returnTo`) and a reload (`restoreFromAddress`) keep it, and the
+  // conversation opens where it was read (../messages/read-place.ts).
+  if (!returning) forgetConversationRead();
   const s = sidePanelStore.get();
   const { place = null, label = null } = given || {};
   const native = nativeThreadOf(route);

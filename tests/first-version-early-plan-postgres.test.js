@@ -392,6 +392,20 @@ test('a first version planned at Make it: answered on the made screen, built wit
       assert.equal(run.plan.accessDecision, questions[0].accessId);
       assert.match(run.build_note, /Use shared data/);
       assert.doesNotMatch(run.build_note, /Only me, the owner|Private shelves/);
+      // A process can restart after it claims the retry and before a new
+      // worker starts. Both representations must survive in that one write.
+      const contract = require('../src/framework2-creation/spec-contract');
+      const { readSpec } = require('../src/services/homeroom-bot-live');
+      const source = '<article data-spec><h1>Log</h1><section data-spec-tab="user"><p>List items.</p></section>'
+        + '<section data-spec-tab="tech"><p>Store entries.</p></section></article>';
+      const built = contract.compose('generated', readSpec(source), readSpec);
+      assert.ok(built.ok);
+      assert.equal(await bot.claimAutoRetry(pool, { runId: run.id, appId: app.id, issueNumber: 1,
+        memberAccess: true, built: { ...built, ok: false, error: 'interrupted' } }), true);
+      const resumed = await runOf(run.id);
+      assert.equal(resumed.build_spec_md, built.specMd);
+      assert.equal(resumed.build_spec_html, built.specHtml);
+      assert.equal(contract.checkSaved('retry', resumed.build_spec_md, resumed.build_spec_html, readSpec), null);
     });
   }
 });

@@ -19,12 +19,20 @@
 // #6832: three more kinds for a change that changes nothing on screen, so its
 // card carries a picture anyone can read instead of "What it touches":
 //
-//   { version: 1, kind: 'seen', where, look, before: { title, lines? }, after: { title, lines? } }
+//   { version: 1, kind: 'seen', where, look, before: { title, lines? | text? }, after: { title, lines? | text? } }
 //   { version: 1, kind: 'moment', before: { date, ref, lasted?, events }, after: { events } }
 //   { version: 1, kind: 'steps', before: [{ pic, caption, note?, retry? }], after: [..] }
 //
 // Like Mermaid they are accepted only for a submission that declares
 // visibleChanges impact "none": a change people can see has shots instead.
+//
+// A "seen" side's `lines` are separate statements (a status, then its
+// detail), at most two of 60 characters. Its `text` is one paragraph of up to
+// 280 characters, drawn as one paragraph that wraps in its box: a sentence
+// shown whole, such as a project's card sentence. A side carries one or the
+// other. Two stored lines where the second plainly finishes the first's
+// sentence are read as that one paragraph too (seenBody), so a card sentence
+// an author cut in two still reads as one sentence.
 //
 // The four fixed kinds are text only, so React escapes them and there is
 // nothing to sanitise. Mermaid is text too; the browser draws it with the
@@ -58,6 +66,9 @@ const LIMITS = Object.freeze({
   steps: 6,
   rows: 6,
   seenLines: 2,
+  // A seen side's one paragraph: as long as a project's card sentence (its
+  // dapp.json description, up to 280 characters).
+  seenText: 280,
   momentEvents: 4,
   stepsPerRow: 5,
   caption: 24,
@@ -266,11 +277,19 @@ function parseDiagram(value, { impact = null } = {}) {
       checkNoneKind('seen', impact);
       if (!SEEN_LOOKS.includes(value.look)) fail(`diagram.look: must be ${SEEN_LOOKS.join(', ')}`);
       const side = (raw, path) => {
-        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail(`${path}: must be { title, lines? }`);
-        onlyKeys(raw, ['title', 'lines'], path);
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail(`${path}: must be { title, lines? } or { title, text? }`);
+        onlyKeys(raw, ['title', 'lines', 'text'], path);
         const lines = list(raw.lines, `${path}.lines`, { min: 0, max: LIMITS.seenLines })
           .map((l, i) => text(l, `${path}.lines.${i}`));
-        return { title: text(raw.title, `${path}.title`), ...(lines.length ? { lines } : {}) };
+        const paragraph = text(raw.text, `${path}.text`, { optional: true, max: LIMITS.seenText });
+        if (lines.length && paragraph) {
+          fail(`${path}: send lines or text, not both (text is one paragraph, such as a whole sentence; lines are separate statements)`);
+        }
+        return {
+          title: text(raw.title, `${path}.title`),
+          ...(lines.length ? { lines } : {}),
+          ...(paragraph ? { text: paragraph } : {}),
+        };
       };
       const before = side(value.before, 'diagram.before');
       const after = side(value.after, 'diagram.after');
@@ -377,6 +396,60 @@ function figure(n, unit) {
   return unit ? `${s} ${unit}` : s;
 }
 
+// When a seen side's two lines are one sentence an author cut in two (most
+// often a project's card sentence, cut to fit 60 characters a line): the
+// first line cannot end a sentence (it ends with a comma, a semicolon or a
+// dash), or the second starts with a small letter and ends the sentence
+// itself while the first has no stop of its own. A status and its detail
+// ("Tests failed" over "#22 ERROR: exit code: 1", or a small-letter detail
+// with no full stop) stays two lines, as it always was. The browser applies
+// the same rule (frontend/src/lib/diagram/types.ts `seenBody`).
+// The dashes are U+2010 to U+2015, the en and em dash among them.
+const OPEN_END_RE = /(?:[,;\u2010-\u2015]|\s-)$/;
+const STOP_END_RE = /[.!?…:]["'”’)\]]*$/;
+const SENTENCE_END_RE = /[.!?…]["'”’)\]]*$/;
+const SMALL_START_RE = /^\p{Ll}/u;
+
+function linesContinue(first, second) {
+  const a = String(first || '').trim();
+  const b = String(second || '').trim();
+  if (!a || !b) return false;
+  if (OPEN_END_RE.test(a)) return true;
+  return SMALL_START_RE.test(b) && !STOP_END_RE.test(a) && SENTENCE_END_RE.test(b);
+}
+
+/**
+ * A seen side's words under its title: one paragraph (`text`, or two lines
+ * that are one sentence), or the separate lines as given.
+ */
+function seenBody(side) {
+  const own = side && typeof side.text === 'string' ? side.text.replace(/\s+/g, ' ').trim() : '';
+  if (own) return { text: own, lines: [] };
+  const lines = side && Array.isArray(side.lines) ? side.lines : [];
+  if (lines.length === 2 && linesContinue(lines[0], lines[1])) {
+    return { text: `${String(lines[0]).trim()} ${String(lines[1]).trim()}`, lines: [] };
+  }
+  return { text: null, lines };
+}
+
+// A part that already ends a sentence, or leaves it open: no full stop after it.
+const SAID_END_RE = /(?:[.!?…:,;\u2010-\u2015]["'”’)\]]*|\s-)$/;
+
+/**
+ * Parts said one after another: a full stop between two only where the first
+ * has no stop, comma or dash of its own, so a sentence is never stopped in
+ * the middle (",.") and never stopped twice ("..").
+ */
+function sayInOrder(parts) {
+  let out = '';
+  for (const raw of parts) {
+    const part = String(raw || '').replace(/\s+/g, ' ').trim();
+    if (!part) continue;
+    out = !out ? part : SAID_END_RE.test(out) ? `${out} ${part}` : `${out}. ${part}`;
+  }
+  return out;
+}
+
 const LABELS = Object.freeze({
   rename: 'Rename',
   flow: 'Before → after',
@@ -419,7 +492,11 @@ function toMarkdown(diagram) {
       return ['**Numbers:**', '',
         ...d.rows.map((r) => `- ${md(r.label)}: ${md(figure(r.before, d.unit))} → ${md(figure(r.after, d.unit))}`)].join('\n');
     case 'seen': {
-      const side = (s) => [s.title, ...(s.lines || [])].map(md).join('. ');
+      // The title, then its paragraph or its lines, as sentences.
+      const side = (s) => {
+        const body = seenBody(s);
+        return md(sayInOrder([s.title, ...(body.text ? [body.text] : body.lines)]));
+      };
       return [`**What you'd see:** ${md(d.where)}`, '', `- Before: ${side(d.before)}`, `- After: ${side(d.after)}`].join('\n');
     }
     case 'moment': {
@@ -487,6 +564,8 @@ module.exports = {
   parseDiagram,
   storedDiagram,
   checkMermaidSource,
+  seenBody,
+  sayInOrder,
   fromFence,
   toMarkdown,
   prBlock,

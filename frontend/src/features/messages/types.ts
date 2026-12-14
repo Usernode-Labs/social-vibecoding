@@ -1189,6 +1189,12 @@ export interface MessagesSnapshot {
    * nothing was unread. Optional so a fixture without it reads as null.
    */
   unreadMark?: UnreadMark | null;
+  /**
+   * 14 Dec 2026: where this conversation was being read when Back or Forward
+   * returned to it (./read-place.ts): its first read is a window around that
+   * message, and the transcript opens with it at the top, once.
+   */
+  returnPlace?: { conversationId: number; messageId: number; offset: number } | null;
 }
 
 export interface ReplyThreadState {

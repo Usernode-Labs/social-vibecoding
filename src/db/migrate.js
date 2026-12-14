@@ -270,6 +270,10 @@ const STAGING_SEEDS = Object.freeze([
   // failed, so its "Checks failing · N" tag can be opened. Obviously fake,
   // staging only.
   stagingSeed('seedStagingFailingChecksCard', async (pool, config) => { return seedStagingFailingChecksCard(pool, config); }),
+  // The shots of a "What you'd see" picture whose card sentence was cut into
+  // two lines: a change on the Homeroom project's board that carries one, so
+  // its page shows the sentence drawn. Obviously fake, staging only.
+  stagingSeed('seedStagingSeenSentenceCard', async (pool, config) => { return seedStagingSeenSentenceCard(pool, config); }),
   // Never-built changes archived by themselves: one of the capture member's
   // own changes, archived by the system because nothing was ever built on it
   // and it was quiet for 30 days, so Done and its page show the line.
@@ -3023,6 +3027,70 @@ async function seedStagingFailingChecksCard(pool, config) {
   } catch (err) {
     await tx.query('ROLLBACK').catch(() => {});
     log.warn('db', 'Staging failing-checks card seed failed', { message: err.message });
+    return seedSkipped(`failed: ${err.message}`);
+  } finally { tx.release(); }
+  return undefined;
+}
+
+// A change whose "What you'd see" picture shows a project's card sentence
+// its author cut into two lines to fit 60 characters a line, the second
+// finishing the first's sentence. Before, the page drew each line as its own
+// paragraph (one sentence as three ragged rows on a phone); after, the two
+// read as one sentence that wraps in its box. The record is the shape every
+// build reads (two `lines`), so both copies draw it. A change on the Homeroom
+// project's board by a fake person, with the shots' member fixture
+// (usernode-capture) as a member; nothing here is a signal the code reads to
+// decide anything. Idempotent by branch; strictly a no-op outside staging.
+const SEEN_SENTENCE_DIAGRAM = Object.freeze({
+  version: 1, kind: 'seen', where: 'A sample project’s card sentence', look: 'notice',
+  before: { title: 'Staging demo cookbook', lines: ['A sample cookbook for a pretend kitchen.'] },
+  after: {
+    title: 'Staging demo cookbook',
+    lines: ['A sample cookbook with a pretend cook for your free time,', 'intended effort and the ingredients you already have.'],
+  },
+});
+
+async function seedStagingSeenSentenceCard(pool, config) {
+  if (process.env.USERNODE_ENV !== 'staging') return seedSkipped('not staging');
+  const tx = await pool.connect();
+  try {
+    await tx.query('BEGIN');
+    const member = (await tx.query("SELECT id FROM users WHERE username = 'usernode-capture' LIMIT 1")).rows[0];
+    const app = (await tx.query(
+      'SELECT id, community_id FROM apps WHERE slug = $1 LIMIT 1', [config.selfAppSlug])).rows[0];
+    if (!member || !app) {
+      await tx.query('ROLLBACK');
+      return seedSkipped(!member ? 'no user usernode-capture' : 'no project');
+    }
+    if (app.community_id) {
+      await tx.query(
+        `INSERT INTO community_members (community_id, user_id, source) VALUES ($1, $2, 'joined')
+         ON CONFLICT DO NOTHING`, [app.community_id, member.id]);
+    }
+    const author = (await tx.query(
+      `INSERT INTO users (username, password, has_platform_access)
+       VALUES ('staging-demo-card-author', 'staging-demo-not-a-login', TRUE)
+       ON CONFLICT (username) DO UPDATE SET username = EXCLUDED.username
+       RETURNING id`)).rows[0];
+    await tx.query(
+      `INSERT INTO chat_sessions (app_id, user_id, branch_name, session_title, pr_number, pr_title,
+                                  linked_issues, status, shared_at, promoted_at, check_state,
+                                  integration_merges_clean, pr_summary_md, pr_diagram, pr_diagram_source,
+                                  created_at)
+       SELECT $1, $2, 'staging-fixture/seen-sentence-card',
+              'Staging demo: a longer card sentence for a sample cookbook',
+              9173, 'Staging demo: a longer card sentence for a sample cookbook',
+              ARRAY[]::int[], 'promoted', NOW() - INTERVAL '1 day', NOW() - INTERVAL '1 day',
+              'passing', TRUE,
+              'Obviously fake: a sample project gets a longer card sentence. Nothing on screen changes here, so its picture shows the sentence before and after.',
+              $3::jsonb, 'author', NOW() - INTERVAL '2 days'
+        WHERE NOT EXISTS (SELECT 1 FROM chat_sessions
+                           WHERE app_id = $1 AND branch_name = 'staging-fixture/seen-sentence-card')`,
+      [app.id, author.id, JSON.stringify(SEEN_SENTENCE_DIAGRAM)]);
+    await tx.query('COMMIT');
+  } catch (err) {
+    await tx.query('ROLLBACK').catch(() => {});
+    log.warn('db', 'Staging seen-sentence card seed failed', { message: err.message });
     return seedSkipped(`failed: ${err.message}`);
   } finally { tx.release(); }
   return undefined;
@@ -22864,6 +22932,9 @@ async function seedStagingInviteLinkJoined(pool) {
 // meant to be called from anywhere else in the app.
 module.exports = {
   backfillWorkflowKeptFacts,
+  // The cut card sentence its shots show (tests/diagram.test.js).
+  SEEN_SENTENCE_DIAGRAM,
+  seedStagingSeenSentenceCard,
   STAGING_SEEDS,
   runStagingSeeds,
   // #7172: the boot's record of seeds that wrote nothing, as its test seam.

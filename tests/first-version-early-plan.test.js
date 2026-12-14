@@ -644,3 +644,108 @@ test('tables specifications distinguish complete safeguards from member restrict
     assert.equal(access.specConflict(stage, safe[2], safe.at(-1)), null);
   }
 });
+
+test('shared access distinguishes headings and complete denials from privacy claims', () => {
+  const access = require('../src/framework2-creation/access');
+  const { specHtmlToMarkdown } = require('../src/services/spec-html');
+  const html = '<h2>Permissions</h2><p>No <strong>custom permissions</strong>.</p>';
+  const safe = [
+    'Members cannot add an empty entry.', 'Users cannot create a blank row.',
+    'The form cannot create a record without a title.', 'The app must not create duplicate rows.',
+    '## Permissions\n' + access.POLICY, 'Owner-only editing is not supported.',
+    '<h2><strong>Permissions</strong></h2><p>All members can edit entries.</p>',
+    '<h2>No private rows</h2>', '<h3>Non-members cannot read entries</h3>',
+    '## Permissions\nAll members can read, add, change and delete entries.\n## Layout\nUse a grid.',
+    '## Permissions', '### **Roles and permissions**\nAll members can edit entries.',
+    '## Access and permissions\r\nNo private rows or custom roles.',
+    html, specHtmlToMarkdown(html), 'No custom permissions.',
+    'No private entries, custom roles, or custom permissions.',
+    'There are no per-user permissions.', 'Custom permissions are not supported.',
+    'All members have the same permissions.', 'All members have equal permissions.',
+    'No private rows.\n## Permissions\nNon-members cannot read entries.',
+  ];
+  for (const text of safe) assert.equal(access.conflicts(text), false, text);
+  const claims = [
+    ['Entries are private to their creator.', 'private_data'],
+    ['No private rows except for staff.', 'private_data'],
+    ['No private rows or custom roles for guests.', 'private_data'],
+    ['Rows are confidential.', 'confidentiality'],
+    ['Anonymous posts.', 'anonymity'],
+    ['Entries are hidden from others.', 'concealment'],
+    ['Nobody else can see these rows.', 'concealment'],
+    ['Custom roles are supported.', 'custom_role'],
+    ['## Permissions for admins', 'permission_policy'],
+    ['No permissions.', 'permission_policy'],
+    ['No custom permissions unless invited.', 'permission_policy'],
+    ['<h2>Permissions</h2><p>Set per-user permissions.</p>', 'permission_policy'],
+    ['<p>Pr<strong>iv</strong>ate rows.</p>', 'private_data'],
+  ];
+  for (const [claim, reason] of claims) {
+    for (const stage of ['generated', 'saved', 'retry', 'revision']) {
+      const code = { stage, source: 'html', reason };
+      assert.deepEqual(access.specConflict(stage, safe[0], html + '<div>' + claim + '</div>'), code, claim);
+      assert.deepEqual(access.diagnostic({ ...code, raw: claim }), code);
+      assert.equal(access.specConflict(stage, '## Permissions\nNo custom permissions. ' + claim)?.reason, reason, claim);
+    }
+  }
+  for (const claim of [
+    'Owners: read, write. Members: read.', 'Admins: full access', 'All entries are public.',
+    'Only members who created a record can edit it.', 'Anyone can read all records.',
+    'Members cannot add entries.', 'Guest access enabled.', 'Restricted to moderators.',
+  ]) {
+    assert.ok(access.conflicts('## Permissions\n' + claim), claim);
+    assert.ok(access.conflicts('<h2>Permissions</h2><p>' + claim + '</p>'), claim);
+  }
+  for (const claim of [
+    '## Permissions\n### Guests\nCan read all records.',
+    '<h2>Permissions</h2><h3>Guests</h3><p>Can read all records.</p>',
+    'No custom permissions. Except for moderators.', 'No custom permissions. All entries are public.',
+    'No custom permissions. Guests can see all records.',
+    'Members cannot add an empty entry or create entries for others.',
+    'No custom permissions? Yes.', 'No custom permissions. Except for admins.',
+    'No private rows or custom roles; except for staff.', 'Only <h3>the owner</h3> can edit.',
+    'All members have equal permissions. Only staff can edit.',
+  ]) assert.ok(access.conflicts(claim), claim);
+  assert.ok(access.conflicts('## Permissions\nOnly the owner can edit.'));
+  assert.ok(access.conflicts('No private entries. Members cannot delete rows.'));
+  assert.ok(access.conflicts('No custom permissions or private rows, but admins alone can edit.'));
+});
+
+test('assigned planning checks ownership across early, fallback and follow-up paths', () => {
+  const access = require('../src/framework2-creation/access');
+  const planning = require('../src/framework2-creation/planning');
+  const context = { audience: 'solo' };
+  const shared = [
+    'All members can edit entries created by anyone.',
+    'All members can edit entries created by other members.',
+    'Members can edit their own entries and everyone else’s entries.',
+    'All members can edit all events, including events created by other members.',
+    'Members can edit every entry regardless of who added it.',
+    'Non-members cannot read or write entries.',
+  ];
+  const restricted = [
+    'Members are limited to their own entries.', 'Only the owner can edit.',
+    'Members can edit only their own entries.', 'Entries are private to their creator.',
+    'Guests can read all records.', 'Each member gets a separate collection that other members cannot open.',
+    'All members can edit entries created by anyone, except the owner.',
+    'Members can edit their own entries and everyone else’s drafts.',
+    'Members can edit accounts added by anyone.', 'Members can edit roles created by anyone.',
+  ];
+  for (const text of shared) assert.equal(access.conflicts(text), false, text);
+  for (const text of restricted) {
+    assert.ok(access.conflicts(text), text);
+    for (const value of [text, '<p>' + text + '</p>', shared[0] + ' ' + text]) {
+      assert.ok(access.specConflict('generated', null, value), value);
+    }
+    const plan = { questions: [], bullets: ['List items.', text], assumptions: [text], buildNote: text };
+    assert.equal(planning.prepare(null, plan), plan);
+    for (const cleaned of [planning.prepare(context, plan), planning.verdict(context, { verdict: 'ready', plan,
+      assumptions: [text], buildNote: text }).plan]) {
+      assert.deepEqual(cleaned.bullets, ['List items.']);
+      assert.deepEqual(cleaned.assumptions, []);
+      assert.ok(!cleaned.buildNote.includes(text));
+      assert.equal(planning.approved(cleaned), false);
+    }
+    assert.equal(planning.followup(context, { action: 'reply', reply: text }).reply, access.POLICY);
+  }
+});

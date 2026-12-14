@@ -771,7 +771,7 @@ function buildHarness({ result = { pushOk: true, ahead: 1, sha: 'a'.repeat(40) }
       async ensureWorker(id, opts) { calls.ensured.push({ id, opts }); return 'usernode-worker-5001'; },
       async execInWorker(id, opts) {
         calls.modes.push(opts.mode);
-        if (opts.mode === 'scout') return { lastResultText: spec };
+        if (opts.mode === 'scout') { calls.writer = opts.prompt; return { lastResultText: spec }; }
         calls.exec = { id, opts };
         activeTurn = { turnId: 'turn-build', journal: '/home/node/.claude/turn-build.log', mode: 'build' };
         if (hang && opts.onProgress) {
@@ -1557,12 +1557,32 @@ test('an assigned tables build retains the contract without a spec and stops bef
   assert.doesNotMatch(JSON.stringify(facts), /owner|mine: true/);
   assert.deepEqual(bad.calls.modes, ['scout']);
   assert.deepEqual(bad.calls.promoted, []);
-  const good = buildHarness({ spec: SPEC.replace('\nx\n', '\nTrack loans. Non-members cannot read or write entries. No private rows.\n'),
+  const good = buildHarness({ spec: SPEC.replace('\nx\n', '\nTrack loans.\n## Permissions\nNon-members cannot read or write entries. No private rows or custom permissions.\n## Layout\nShow a list.\n'),
     result: { pushOk: true, ahead: 1, sha: 'a'.repeat(40), lastResultText: 'Only the owner can see loans.' } });
+  const contract = require('../src/framework2-creation/spec-contract');
+  let publication;
+  good.deps.sessions.persistScoutPublication = async data => { publication = data; return { specVersion: 1 }; };
   await live.buildAndPropose({ pool: good.pool, deps: good.deps, ...args });
+  assert.match(good.calls.writer, /Homeroom supplies the accepted access paragraph/);
+  assert.doesNotMatch(good.calls.writer, /quote the shared member policy/);
+  assert.ok(publication.content.includes(contract.paragraph));
+  assert.ok(good.calls.exec.opts.prompt.includes(contract.paragraph));
   const summary = good.calls.queries.find(q => q.params?.[1] === 'Homeroom bot finished building');
   assert.match(summary.params[2], /Track loans/);
   assert.doesNotMatch(summary.params[2], /Only the owner/);
+  const html = '<article data-spec><h1>Log</h1><section data-spec-tab="user"><p>List items.</p></section>'
+    + '<section data-spec-tab="tech"><p>Store entries.</p></section></article>';
+  const interrupted = buildHarness({ spec: html, result: { pushOk: false, ahead: 1, sha: 'b'.repeat(40),
+    pushFailed: 'non_fast_forward', pushFailure: { ok: false, code: 'non_fast_forward', permanent: true } } });
+  const failed = await live.buildAndPropose({ pool: interrupted.pool, deps: interrupted.deps, ...args });
+  assert.equal(failed.ok, false);
+  assert.ok(failed.specHtml.includes(contract.paragraph));
+  assert.equal(contract.checkSaved('retry', failed.specMd, failed.specHtml, live.readSpec), null);
+  const old = buildHarness({ spec: html });
+  const unassigned = await live.buildAndPropose({ ...args, memberAccess: false, earlyLook: null, pool: old.pool, deps: old.deps });
+  assert.ok(unassigned.ok);
+  assert.doesNotMatch(old.calls.writer, /Homeroom supplies the accepted access paragraph/);
+  assert.ok(!unassigned.specMd.includes(contract.paragraph));
   const fallback = buildHarness();
   await live.buildAndPropose({ pool: fallback.pool, deps: fallback.deps, ...args });
   assert.match(fallback.calls.exec.opts.prompt, /All current and future community members/);
@@ -1582,4 +1602,76 @@ test('a measured tables build binds worker readiness and proposal evidence to th
   assert.equal(h.calls.exec.opts.reactPreview, true);
   assert.equal(typeof h.calls.exec.opts.observeCreation, 'function');
   assert.deepEqual(seen, [[5001, 'worker_ready'], [5001, 'revision_pushed', out.sha], [5001, 'proposed', out.sha]]);
+});
+
+test('assigned specifications compose the accepted policy once without changing the card or screens', () => {
+  const contract = require('../src/framework2-creation/spec-contract');
+  const html = require('../src/services/spec-html');
+  const screen = '<figure data-screens><template data-screen data-size="desktop"><section>Items</section></template></figure>';
+  const doc = '<article data-spec><h1>Items</h1><p>Track items.</p><section data-spec-tab="user">'
+    + screen + '<!-- </section> --><section><p>List items.</p></section></section>'
+    + '<section data-spec-tab="tech"><p>Use a table.</p></section></article>';
+  const compose = (raw, stage = 'generated') => contract.compose(stage, live.readSpec(raw, { accessStage: stage }), live.readSpec);
+  for (const raw of [doc, SPEC]) {
+    const result = compose(raw);
+    assert.ok(result.ok, JSON.stringify(result));
+    assert.equal(result.specMd.split(contract.paragraph).length, 2);
+    assert.ok(result.specMd.indexOf(contract.paragraph) < result.specMd.indexOf('## Technical implementation'));
+    if (result.specHtml) {
+      assert.equal(result.specHtml.replace('<p>' + contract.paragraph + '</p>', ''), doc);
+      assert.deepEqual(html.specCard(result.specHtml), html.specCard(doc));
+      assert.deepEqual(html.screenStats(result.specHtml), html.screenStats(doc));
+      assert.ok(live.specForBuild(result.specMd, { screens: [{}] }).includes(contract.paragraph));
+      assert.equal(contract.checkSaved('saved', result.specMd + 'x', result.specHtml, live.readSpec).reason, 'contract_shape');
+    }
+    assert.deepEqual(compose(result.specHtml || result.specMd, 'revision'), result);
+    for (const stage of ['saved', 'retry']) {
+      assert.equal(contract.checkSaved(stage, result.specMd, result.specHtml, live.readSpec), null);
+      assert.equal(contract.checkSaved(stage, result.specMd, doc.replace('Items', 'Members are limited to their own entries.'), live.readSpec).reason, 'ownership');
+    }
+  }
+  assert.equal(contract.checkSaved('saved', SPEC, null, live.readSpec), null);
+  for (const key of ['alt', 'title', 'aria-label', 'aria-description', 'placeholder', 'value']) {
+    const bad = doc.replace('<section>Items', '<section ' + key + '="Only the own&#101;r can edit">Items');
+    assert.equal(compose(bad, 'revision').conflict.reason, 'exclusive_role');
+  }
+  for (const bad of [
+    doc.replace('<section><p>List items.', '<section data-spec-tab="tech"><p>List items.'),
+    doc.replace('<h1>Items</h1>', '<section data-spec-tab="technical">First</section>'),
+    doc.replace('</article>', '<section data-spec-tab="tech">Again</section></article>'),
+  ]) assert.equal(compose(bad).conflict.reason, 'contract_shape');
+  assert.equal(compose(doc.replace('data-spec-tab="user"', 'data-spec-tab="tech"')).conflict.reason, 'contract_shape');
+  assert.equal(compose(doc.replace('List items.', 'Only the owner can edit. ' + contract.paragraph)).conflict.reason, 'exclusive_role');
+  for (const delta of [-1, 1]) {
+    const big = doc.replace('List items.', 'x'.repeat(html.MAX_SPEC_HTML_CHARS - doc.length + 11 + delta));
+    assert.equal(compose(big).conflict.reason, 'contract_shape');
+    assert.ok(live.readSpec(big).ok);
+  }
+});
+
+test('access composition recognizes retained policy text only in real user content', () => {
+  const { POLICY } = require('../src/framework2-creation/access');
+  const { compose, paragraph, checkSaved } = require('../src/framework2-creation/spec-contract');
+  const revise = text => compose('revision', live.readSpec(text), live.readSpec);
+  for (const copy of [POLICY, paragraph]) {
+    for (const source of [
+      SPEC.replace('x', copy + '\n\nAnother feature.'),
+      '<article data-spec><h1>Log</h1><section data-spec-tab="user"><p>' + copy
+        + '</p><p>Another feature.</p></section><section data-spec-tab="tech">Store rows.</section></article>',
+    ]) {
+      const revision = revise(source);
+      assert.ok(revision.ok);
+      assert.equal(revision.specMd.split(POLICY).length, 2);
+      assert.ok(revision.specMd.includes('Another feature.'));
+      assert.equal(checkSaved('saved', revision.specMd + '\n' + POLICY, null, live.readSpec).reason, 'contract_shape');
+      assert.equal(checkSaved('retry', revision.specMd, revision.specMd, live.readSpec).reason, 'contract_shape');
+    }
+  }
+  const example = '~~~md\n## Technical implementation\n~~~';
+  const framed = revise(SPEC.replace('x', example));
+  assert.ok(framed.specMd.includes(example));
+  assert.ok(framed.specMd.indexOf(paragraph) > framed.specMd.indexOf(example));
+  for (const invalid of ['## Technical implementation\n## User-facing changes', SPEC + '\n<!--', SPEC + '\n~~~']) {
+    assert.equal(revise(invalid).conflict.reason, 'contract_shape');
+  }
 });

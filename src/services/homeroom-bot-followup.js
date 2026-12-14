@@ -1048,7 +1048,7 @@ function checksFixPrompt({
       '',
     ] : []),
     ...(noPicture ? [
-      'Nothing on screen changes and the change has no picture of what it does, so voters see only what files it touches. Add one with declare_diagram, and change no files: kind "seen" when anything a person could notice changes (a status, a message, a notice or a count), in the change\'s real words; otherwise kind "moment" when the request reports a real incident, using only its own dates, references and durations, and never a made-up one; otherwise kind "steps", a before row and an after row of at most five drawings from the fixed set, each with a caption of one to three words. Plain words, every text 1 to 60 characters.',
+      'Nothing on screen changes and the change has no picture of what it does, so voters see only what files it touches. Add one with declare_diagram, and change no files: kind "seen" when anything a person could notice changes (a status, a message, a notice or a count), in the change\'s real words, with a sentence people read whole (such as a card sentence) as one text of up to 280 characters, never cut into two lines; otherwise kind "moment" when the request reports a real incident, using only its own dates, references and durations, and never a made-up one; otherwise kind "steps", a before row and an after row of at most five drawings from the fixed set, each with a caption of one to three words. Plain words, every text 1 to 60 characters.',
       '',
     ] : []),
     ...(missed.length ? [
