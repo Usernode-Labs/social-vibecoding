@@ -21945,7 +21945,15 @@ html[data-browser-scroller] .dev-ws { min-height: var(--ws-area); }
 #ai-screen .ai-lists .ai-search-key,
 :is(#ai-screen, #dev-board-list) .ai-lists .ai-found-place { display: none; }
 :is(#ai-screen, #dev-board-list) .ai-lists .ai-row-where,
+:is(#ai-screen, #dev-board-list) .ai-lists .ai-row-project-line,
 :is(#ai-screen, #dev-board-list) .ai-lists .ai-found-place-under { display: block; }
+/* #7781: the project's name on a narrow row, in the readable ink of the
+   wide row's project column, on one line whatever its length. */
+:is(#ai-screen, #dev-board-list) .ai-lists .ai-row-project-line {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--one-ink);
+}
+:is(#ai-screen, #dev-board-list) .ai-lists [data-ai-lit] .ai-row-project-line { color: inherit; }
 :is(#ai-screen, #dev-board-list) .ai-lists .ai-row-title {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -21974,6 +21982,7 @@ html[data-browser-scroller] .dev-ws { min-height: var(--ws-area); }
   :is(#ai-screen, #dev-board-list) .ai-lists .ai-row-menu { display: flex; }
   #ai-screen .ai-lists .ai-search-key { display: inline-block; }
   :is(#ai-screen, #dev-board-list) .ai-lists .ai-row-where,
+  :is(#ai-screen, #dev-board-list) .ai-lists .ai-row-project-line,
   :is(#ai-screen, #dev-board-list) .ai-lists .ai-found-place-under { display: none; }
   :is(#ai-screen, #dev-board-list) .ai-lists .ai-row-title {
     display: block;
@@ -40270,8 +40279,8 @@ html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][d
 }
 /* The one small line: its number and how long ago; a private thread, which
    has no number, says who and when. */
-html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list [data-ai-line] .ai-row-where,
-html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-line] .ai-row-where { display: block; }
+html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list [data-ai-line] :is(.ai-row-where, .ai-row-project-line),
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-line] :is(.ai-row-where, .ai-row-project-line) { display: block; }
 html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list [data-ai-line] .ai-row-sub,
 html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-line] .ai-row-sub { display: none; }
 html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list [data-ai-line="private"] .ai-row-sub,
