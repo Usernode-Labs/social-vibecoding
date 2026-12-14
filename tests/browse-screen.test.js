@@ -1833,6 +1833,55 @@ test('_tileFor resolves tiles in the two grids that still HAVE tiles', () => {
   assert.doesNotMatch(body, /#landing-apps/);
 });
 
+test('#3618: _tileFor prefers a matching connected Active-row source, and clears it', () => {
+  // Pull the real _tileFor off the source module in a bare vm, with a DOM
+  // stub good enough for the element/selector checks.
+  const vm = require('node:vm');
+  const fnStart = APP_SRC.indexOf('_tileFor(slug) {');
+  const fnEnd = APP_SRC.indexOf('// The screen the app view is expanding OUT of', fnStart);
+  const snippet = APP_SRC.slice(fnStart, fnEnd);
+  const gridEl = { id: 'grid' };
+  const queries = [];
+  const sandbox = {
+    CSS: { escape: (s) => s },
+    document: {
+      querySelector(sel) { queries.push(sel); return gridEl; },
+    },
+    App: { _appOpenSource: null },
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(`Object.assign(App, { ${snippet} });`, sandbox);
+  const App = sandbox.App;
+
+  const row = { isConnected: true };
+  App._appOpenSource = { slug: 'notes', el: row };
+  assert.equal(App._tileFor('notes'), row, 'the Active row is the zoom source');
+  assert.equal(App._appOpenSource, null, 'read once and cleared');
+  assert.equal(queries.length, 0, 'grid selectors not consulted when the row wins');
+
+  // Detached row: falls through to the grid selectors.
+  App._appOpenSource = { slug: 'notes', el: { isConnected: false } };
+  assert.equal(App._tileFor('notes'), gridEl);
+  assert.equal(App._appOpenSource, null);
+  assert.equal(queries.length, 1);
+
+  // Wrong slug: cleared, falls through.
+  App._appOpenSource = { slug: 'chess', el: row };
+  assert.equal(App._tileFor('notes'), gridEl);
+  assert.equal(App._appOpenSource, null, 'a mismatched record is cleared');
+  assert.match(queries.at(-1), /#app-list \.app-card/);
+  assert.match(queries.at(-1), /#home-featured-list \.app-card/);
+  assert.doesNotMatch(queries.at(-1), /#browse-list|#landing-apps/);
+
+  // No source: grid selectors as before.
+  assert.equal(App._tileFor('notes'), gridEl);
+
+  const app = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'public/js/app.js'), 'utf8');
+  assert.match(app, /_appOpenSource: null,/);
+  assert.match(app, /navigateHome\(opts\) \{\s*App\._appOpenSource = null;/);
+  assert.match(app, /async switchTab\(tab, ref, subTab, options\) \{\s*\/\/[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*App\._appOpenSource = null;/);
+});
+
 test('the browse scroller gets its own pull-to-refresh', () => {
   const fn = APP_SRC.slice(
     APP_SRC.indexOf('_wirePullToRefresh() {'),

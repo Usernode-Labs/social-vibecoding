@@ -4779,6 +4779,9 @@ const App = {
   // zoom types ("fn reveals the incoming screen, after conceals the
   // outgoing one" — usernode-native/v1/native.js).
   _showOnlyScreen(revealId, keepAlso) {
+    // Any screen reveal is a navigation other than an Active-row resume;
+    // never keep a stale resume source around for a later launch.
+    App._appOpenSource = null;
     window.UsernodeBrowserScroll?.capture();
     const keep = keepAlso || [];
     for (const id of App.SCREEN_IDS) {
@@ -6613,7 +6616,19 @@ const App = {
   //
   // Whichever grid the tap came from is the one whose tile is on screen,
   // so a single query across both lands on the right rect.
+  // The rail row a closed app was just resumed from (#3618), read once by
+  // _tileFor so the app grows out of it. Transient, never persisted.
+  _appOpenSource: null,
+
   _tileFor(slug) {
+    // Read and clear the recorded source first, even when it does not match:
+    // any navigation is the one that consumed it, so stale rows are never
+    // reused later.
+    const source = App._appOpenSource;
+    App._appOpenSource = null;
+    if (source && source.slug === slug && source.el && source.el.isConnected) {
+      return source.el;
+    }
     try {
       const sel = CSS.escape(slug);
       return document.querySelector(
@@ -6943,6 +6958,7 @@ const App = {
   // zoom back into the app's tile. Read strictly, because some callers are
   // event listeners and hand an Event through.
   navigateHome(opts) {
+    App._appOpenSource = null;
     const viaTab = !!(opts && opts.viaTab === true);
     // Home is never shown in the side panel: it is the top window's, and
     // going there leaves the app.
@@ -7333,6 +7349,9 @@ const App = {
   // session view, or { kind: 'issue'|'proposal', id } for a forum card
   // to expand. Ignored on the App tab.
   async switchTab(tab, ref, subTab, options) {
+    // A tab switch consumed any pending Active-row source (navigateToApp's
+    // zoom-in has already read it before this runs).
+    App._appOpenSource = null;
     const norm = App._normalizeTab(tab, ref, subTab);
     tab = norm.tab;
     subTab = norm.subTab;

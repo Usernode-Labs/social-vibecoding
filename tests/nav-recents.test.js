@@ -488,33 +488,39 @@ function recentApp(slug, at, extra = {}) {
   return { slug, name: slug[0].toUpperCase() + slug.slice(1), iconUrl: null, iconEmoji: null, at, ...extra };
 }
 
-test('#3074: Active lists the live apps, the one you are in first and marked', () => {
+test('#3074: Active lists the live apps that are not on screen, none marked current', () => {
   const apps = [
     recentApp('notes', '2026-09-20T10:00:00Z', { iconEmoji: '📝' }),
     recentApp('chess', '2026-09-20T09:00:00Z', { iconUrl: '/icons/chess.png' }),
     recentApp('todo', '2026-09-20T08:00:00Z'),
   ];
+  // #3618: the app on screen is expanded on screen and is not in Active.
   const active = buildActive({ live: ['chess', 'notes'], current: 'notes', apps });
-  assert.deepEqual(active.map((i) => [i.label, i.current]), [['Notes', true], ['Chess', false]]);
-  assert.deepEqual(active.map((i) => i.key), ['app:notes', 'app:chess'], 'the keys Recents gives them');
-  assert.equal(active[0].href, '/app/notes');
-  assert.deepEqual(active[1].app, { slug: 'chess', name: 'Chess', iconUrl: '/icons/chess.png', iconEmoji: null },
+  assert.deepEqual(active.map((i) => i.label), ['Chess']);
+  assert.ok(!active.some((i) => 'current' in i), 'no item carries current');
+  assert.deepEqual(active.map((i) => i.key), ['app:chess'], 'the keys Recents gives them');
+  assert.equal(active[0].href, '/app/chess');
+  assert.deepEqual(active[0].app, { slug: 'chess', name: 'Chess', iconUrl: '/icons/chess.png', iconEmoji: null },
     'the name and icon Recents has for it');
 
   // On Home: nothing is current, the kept ones keep the frame store's order.
   assert.deepEqual(buildActive({ live: ['chess', 'notes'], current: null, apps })
-    .map((i) => [i.label, i.current]), [['Chess', false], ['Notes', false]]);
+    .map((i) => i.label), ['Chess', 'Notes']);
+  assert.ok(buildActive({ live: ['chess', 'notes'], current: null, apps })
+    .every((i) => !('current' in i)));
   assert.deepEqual(buildActive({ live: [], current: null, apps }), [], 'nothing running, no section');
 });
 
 test('#3074: an app never left yet is named by what the caller knows, else its slug', () => {
   const known = [{ slug: 'poll', name: 'Poll', iconUrl: null, iconEmoji: '🗳️' }];
-  const [row] = buildActive({ live: ['poll'], current: 'poll', apps: [], known });
+  const [row] = buildActive({ live: ['poll'], current: null, apps: [], known });
   assert.equal(row.label, 'Poll');
   assert.equal(row.app.iconEmoji, '🗳️');
-  const [bare] = buildActive({ live: ['poll'], current: 'poll', apps: [], known: [{ slug: 'poll', name: '' }] });
+  const [bare] = buildActive({ live: ['poll'], current: null, apps: [], known: [{ slug: 'poll', name: '' }] });
   assert.equal(bare.label, 'poll');
   assert.deepEqual(bare.app, { slug: 'poll', name: 'poll', iconUrl: null, iconEmoji: null });
+  assert.deepEqual(buildActive({ live: ['poll'], current: 'poll', apps: [], known }), [],
+    'on screen, so not collapsed into Active');
 });
 
 test('#3074: an active app is not also in Recents, and returns when its frame goes', () => {
@@ -549,12 +555,12 @@ test('#3074: an active app costs Recents no row at the cut', () => {
   assert.ok(!items.some((i) => i.kind === 'app'));
 });
 
-test('#3074: the Active rows are Recents\' rows, the current one lit, and nothing before mount', () => {
+test('#3618: the Active rows are Recents\' rows with a visible Resume pill', () => {
   const { ActiveApps } = loadTsx('frontend/src/features/nav/recents-list.tsx');
   assert.equal(renderToHtml(createElement(ActiveApps, { items: [] })), '', 'no section while nothing runs');
   const items = buildActive({
     live: ['notes', 'chess'],
-    current: 'notes',
+    current: null,
     apps: [recentApp('notes', '2026-09-20T10:00:00Z', { iconEmoji: '📝' }), recentApp('chess', '2026-09-20T09:00:00Z')],
   });
   const html = renderToHtml(createElement(ActiveApps, { items }));
@@ -562,22 +568,84 @@ test('#3074: the Active rows are Recents\' rows, the current one lit, and nothin
   const rows = html.match(/<a class="platform-recent"[^>]*>/g);
   assert.equal(rows.length, 2);
   assert.match(rows[0], /data-recent-key="app:notes"/);
-  assert.match(rows[0], /aria-label="App: Notes, still open"/);
+  assert.match(rows[0], /aria-label="App: Notes, still open, Resume"/);
   assert.match(rows[0], /data-live="true"/);
-  assert.match(rows[0], /aria-current="true"/);
-  assert.match(rows[0], /data-current="true"/);
-  assert.doesNotMatch(rows[1], /aria-current/);
-  assert.match(html, /class="app-live-dot platform-recent-live"/, 'the green dot it carries everywhere');
+  assert.match(rows[0], /data-resume="true"/);
+  assert.doesNotMatch(html, /aria-current|data-current/, 'the app on screen is not listed');
+  assert.match(html, /<span class="platform-recent-resume">Resume<\/span>/);
+  assert.doesNotMatch(html, /app-live-dot platform-recent-live/, 'no green dot on an Active row');
+  assert.doesNotMatch(html, /platform-recent-enter/, 'first render does not animate');
   assert.match(html, /platform-recent-tile/, 'the app\'s own icon');
 
   const list = read('frontend/src/features/nav/recents-list.tsx');
   // Hydration: rows only after mount, the section inside the root and first.
   assert.match(list, /const active = mounted && viewer\s*\n\s*\? buildActive\(/);
   assert.match(list, /aria-labelledby="platform-recents-head"\s*\n\s*>\s*\n\s*<ActiveApps items=\{active\} \/>\s*\n\s*<h2 id="platform-recents-head"/);
-  assert.match(list, /active: active\.map\(\(item\) => item\.app!\.slug\),/);
+  assert.match(list, /active: live,/);
   assert.doesNotMatch(list, /data-close|aria-label="Close/, 'no close button');
+  // Newly added keys animate once, tracked against a ref of seen keys.
+  assert.match(list, /const seen = useRef<Set<string> \| null>\(null\);/);
+  assert.match(list, /platform-recent-enter/);
+  assert.match(list, /window\.setTimeout\(\(\) => setEntering\(new Set\(\)\), 220\)/);
   const live = read('frontend/src/features/app-frame/live-apps.tsx');
   assert.match(live, /export function useCurrentAppSlug\(\): string \| null \{\s*return useStoreState\(appFrameStore\)\.slug \|\| null;/);
+});
+
+test('#3618: Active rows toggle an enter class for one animation, CSS collapses, reduced motion is off', () => {
+  const list = read('frontend/src/features/nav/recents-list.tsx');
+  assert.match(list, /enter=\{entering\.has\(item\.key\)\}/);
+  assert.match(list, /className=\{`platform-recent\$\{enter \? ' platform-recent-enter' : ''\}`\}/);
+  assert.match(list, /event\.animationName !== 'platform-recent-collapse-in'/);
+  const css = read('public/css/app.css');
+  const desktop = css.indexOf('THE SAME FIVE TABS, STANDING UP');
+  const reply = css.indexOf('.platform-recent-resume {');
+  assert.ok(desktop > 0 && reply > desktop, 'the Resume pill is inside the desktop block');
+  assert.match(css.slice(reply), /^\.platform-recent-resume \{[^}]*display: inline-flex;[^}]*height: 22px;[^}]*border: 1px solid var\(--brand-line\);[^}]*background: var\(--brand-tint\);[^}]*color: var\(--brand-ink\);/);
+  assert.match(css, /\.platform-recent-enter \{\s*overflow: hidden;\s*animation: platform-recent-collapse-in 220ms/);
+  assert.match(css, /@keyframes platform-recent-collapse-in \{\s*from \{ height: 0; opacity: 0; \}\s*to\s*\{ height: 34px; opacity: 1; \}/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.platform-recent-enter \{ animation: none; \}/);
+});
+
+test('#3618: pressing an Active row records its source element; Recents rows record nothing', () => {
+  const { onAppClick } = loadTsx('frontend/src/features/nav/recents-list.tsx');
+  const previousWindow = global.window;
+  const order = [];
+  const el = { isConnected: true };
+  const app = {
+    openAppTab(slug) {
+      order.push(['open', slug, app._appOpenSource]);
+    },
+  };
+  global.window = {
+    NavLink: { isNativeClick: (e) => !!(e.metaKey || e.ctrlKey) },
+    App: app,
+  };
+  const press = (active, event = {}) => {
+    let prevented = false;
+    onAppClick({ ...event, currentTarget: el, preventDefault: () => { prevented = true; } }, 'notes', active);
+    return prevented;
+  };
+  try {
+    assert.equal(press(true), true);
+    assert.deepEqual(app._appOpenSource, { slug: 'notes', el });
+    assert.deepEqual(order, [['open', 'notes', { slug: 'notes', el }]], 'recorded before openAppTab');
+    app._appOpenSource = null;
+    order.length = 0;
+    assert.equal(press(false), true);
+    assert.equal(app._appOpenSource, null, 'a Recents row records no source');
+    assert.deepEqual(order, [['open', 'notes', null]]);
+    // A modified click is the browser's, so nothing is recorded or opened.
+    app._appOpenSource = null;
+    order.length = 0;
+    assert.equal(press(true, { metaKey: true }), false);
+    assert.equal(app._appOpenSource, null);
+    assert.deepEqual(order, []);
+  } finally {
+    global.window = previousWindow;
+  }
+  const list = read('frontend/src/features/nav/recents-list.tsx');
+  assert.match(list, /if \(app\) app\._appOpenSource = \{ slug, el: event\.currentTarget \};/);
+  assert.match(list, /onAppClick\(event, item\.app!\.slug, !!resume\)/);
 });
 
 // ── #3096: only the app ON SCREEN is lit ──────────────────────────────
@@ -730,5 +798,5 @@ test('#3555: pressing the row is the hub\'s door turned to the Discussion; a mod
   assert.match(list, /: item\.discussion \? \(event\) => onDiscussionClick\(event, item\.discussion!\.slug\) : undefined\}/,
     'the list presses a channel row through the door');
   assert.match(list, /const platformSlug = usePlatformSlug\(!!viewer\);/, '#general\'s project, as it becomes known');
-  assert.match(list, /active: active\.map\(\(item\) => item\.app!\.slug\),\n\s*platformSlug,\n/);
+  assert.match(list, /active: live,\n\s*platformSlug,\n/);
 });

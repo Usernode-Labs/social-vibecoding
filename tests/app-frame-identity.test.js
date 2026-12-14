@@ -1405,7 +1405,7 @@ test('#2902: the green dot reads the frame store, on Home tiles and Recents rows
   assert.match(grid, /\{live \? <LiveAppDot className="app-card-live-dot" \/> : null\}/);
   const recents = read('frontend/src/features/nav/recents-list.tsx');
   assert.match(recents, /live=\{!!item\.app && live\.includes\(item\.app\.slug\)\}/);
-  assert.match(recents, /\{live \? <LiveAppDot className="platform-recent-live" \/> : null\}/);
+  assert.match(recents, /\{resume\s*\n\s*\? <span className="platform-recent-resume">Resume<\/span>\s*\n\s*: live \? <LiveAppDot className="platform-recent-live" \/> : null\}/);
   const css = read('public/css/app.css');
   assert.match(css, /\.app-launch-host > iframe\[data-kept\] \{[\s\S]{0,200}visibility: hidden;/,
     'a kept frame keeps its box and is hidden by visibility, not display');

@@ -49,18 +49,20 @@
  * untouched, and a timer at the viewer's midnight re-renders the list so a
  * rail left open overnight moves today's rows under Yesterday.
  *
- * ── Active above Recents (#3074) ─────────────────────────────────────
+ * ── Active above Recents (#3074, #3618) ──────────────────────────────
  *
- * The apps running right now, the ones with the green "still open" dot, get
- * a section of their own at the top, with the app on screen highlighted
- * (`aria-current`) — on screen, not merely mounted (#3096): the router's
- * screen says so, since the frame stays mounted behind every other screen. ./recents.ts's buildActive says which and in what order,
- * and buildRecents leaves them out of Recents, so no app is listed twice; an
- * app whose frame goes returns to Recents. They are the same rows, drawn by
- * RecentRow. The section sits INSIDE #platform-recents, before its heading,
- * so the rail's children and the declared checks that walk them are
- * unchanged, and like every row it arrives one commit after mount. There is
- * no close button: a frame goes the way it always has.
+ * The apps running right now, closed and still loaded, get a section of
+ * their own at the top with a visible Resume pill instead of the green
+ * "still open" dot. The app on screen is omitted: leaving it for any
+ * platform screen folds its row into Active with a short collapse, and
+ * pressing Resume grows it back out of that row. ./recents.ts's buildActive
+ * says which and in what order, and buildRecents leaves every live app out
+ * of Recents, so no app is listed twice; an app whose frame goes returns to
+ * Recents. They are the same rows, drawn by RecentRow. The section sits
+ * INSIDE #platform-recents, before its heading, so the rail's children and
+ * the declared checks that walk them are unchanged, and like every row it
+ * arrives one commit after mount. There is no close button: a frame goes the
+ * way it always has.
  *
  * ── A channel opens its project's Discussion tab (#3555) ─────────────
  *
@@ -114,12 +116,24 @@ const KIND_NAMES: Record<RecentKind, string> = {
   agent: 'Agent chat',
 };
 
-function onAppClick(event: MouseEvent<HTMLAnchorElement>, slug: string): void {
+export function onAppClick(
+  event: MouseEvent<HTMLAnchorElement>,
+  slug: string,
+  active = false,
+): void {
   const nav = (window as unknown as {
     NavLink?: { isNativeClick?: (e: unknown) => boolean };
   }).NavLink;
   if (nav?.isNativeClick?.(event)) return;
   event.preventDefault();
+  // #3618: an Active row is where the app grows back out of; App._tileFor
+  // reads and clears this once, so stale rows are never reused.
+  if (active) {
+    const app = (window as unknown as {
+      App?: { _appOpenSource?: unknown };
+    }).App;
+    if (app) app._appOpenSource = { slug, el: event.currentTarget };
+  }
   // The router's "this app, this tab" entry point, which is what the Resume
   // strip used (./parked-strip.tsx): it switches tabs for an app that is
   // still open and navigates for any other.
@@ -167,23 +181,30 @@ function AppTile({ app }: { app: NonNullable<RecentItem['app']> }) {
   );
 }
 
-function RecentRow({ item, live }: { item: RecentItem; live: boolean }) {
+function RecentRow({ item, live, resume, enter }: {
+  item: RecentItem;
+  live: boolean;
+  resume?: boolean;
+  enter?: boolean;
+}) {
   const Glyph = GLYPHS[item.kind];
   const app = item.app && (item.app.iconUrl || item.app.iconEmoji) ? item.app : null;
   const unread = item.unread ? ', unread' : '';
   const loaded = live ? `, ${LIVE_APP_LABEL}` : '';
   const doing = item.activity ? `, ${ACTIVITY_LABEL[item.activity].toLowerCase()}` : '';
+  const resuming = resume ? ', Resume' : '';
   return (
     <a
-      className="platform-recent"
+      className={`platform-recent${enter ? ' platform-recent-enter' : ''}`}
       href={item.href}
       data-recent-kind={item.kind}
       data-recent-key={item.key}
-      aria-label={`${KIND_NAMES[item.kind]}: ${item.label}${loaded}${doing}${unread}`}
+      aria-label={`${KIND_NAMES[item.kind]}: ${item.label}${loaded}${doing}${unread}${resuming}`}
       {...(live ? { 'data-live': 'true' } : null)}
+      {...(resume ? { 'data-resume': 'true' } : null)}
       {...(item.current ? { 'aria-current': 'true' as const, 'data-current': 'true' } : null)}
       onClick={item.app
-        ? (event) => onAppClick(event, item.app!.slug)
+        ? (event) => onAppClick(event, item.app!.slug, !!resume)
         : item.discussion ? (event) => onDiscussionClick(event, item.discussion!.slug) : undefined}
     >
       {/* #2779: an agent session working (a spinner) or finished unseen (a
@@ -194,8 +215,12 @@ function RecentRow({ item, live }: { item: RecentItem; live: boolean }) {
         ? <AgentActivityIcon activity={item.activity} className="platform-recent-glyph" />
         : app ? <AppTile app={app} /> : <Glyph className="platform-recent-glyph" aria-hidden="true" />}
       <span className="platform-recent-label">{item.label}</span>
-      {/* #2902: still loaded — resuming it shows it exactly as it was left. */}
-      {live ? <LiveAppDot className="platform-recent-live" /> : null}
+      {/* #2902: still loaded — resuming it shows it exactly as it was left.
+          #3618: on an Active row the visible Resume pill says the same and
+          is the one action, so the dot gives way to it. */}
+      {resume
+        ? <span className="platform-recent-resume">Resume</span>
+        : live ? <LiveAppDot className="platform-recent-live" /> : null}
       {item.unread ? <span className="platform-recent-dot" aria-hidden="true" /> : null}
     </a>
   );
@@ -264,11 +289,60 @@ export function RecentsByDay({ items, live, showOlder, onToggleOlder, now }: {
  * render it from plain props.
  */
 export function ActiveApps({ items }: { items: RecentItem[] }) {
+  // #3618: which keys have been on screen already. Null until the first
+  // effect, so the prerender/first render and any rows restored with it do
+  // not animate; only a row added after the rail is showing does.
+  const seen = useRef<Set<string> | null>(null);
+  const [entering, setEntering] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    const keys = items.map((item) => item.key);
+    if (seen.current === null) {
+      seen.current = new Set(keys);
+      return undefined;
+    }
+    const fresh = keys.filter((key) => !seen.current!.has(key));
+    // Drop keys that left so one that returns later counts as new again.
+    seen.current = new Set(keys);
+    if (!fresh.length) return undefined;
+    setEntering((current) => {
+      const next = new Set(current);
+      for (const key of fresh) next.add(key);
+      return next;
+    });
+    return undefined;
+  }, [items]);
+
+  // One animation each: cleared when it ends, or after the 220ms keyframe.
+  useEffect(() => {
+    if (!entering.size) return undefined;
+    const timer = window.setTimeout(() => setEntering(new Set()), 220);
+    return () => window.clearTimeout(timer);
+  }, [entering]);
+
   if (!items.length) return null;
   return (
-    <div className="platform-active" role="group" aria-labelledby="platform-active-head">
+    <div
+      className="platform-active"
+      role="group"
+      aria-labelledby="platform-active-head"
+      onAnimationEnd={(event) => {
+        if (event.animationName !== 'platform-recent-collapse-in') return;
+        const key = (event.target as HTMLElement).closest?.('[data-recent-key]')
+          ?.getAttribute('data-recent-key');
+        if (!key) return;
+        setEntering((current) => {
+          if (!current.has(key)) return current;
+          const next = new Set(current);
+          next.delete(key);
+          return next;
+        });
+      }}
+    >
       <h2 id="platform-active-head" className="platform-recents-head">Active</h2>
-      {items.map((item) => <RecentRow key={item.key} item={item} live />)}
+      {items.map((item) => (
+        <RecentRow key={item.key} item={item} live resume enter={entering.has(item.key)} />
+      ))}
     </div>
   );
 }
@@ -355,7 +429,9 @@ export function RecentsList() {
       agents: agentsOn ? (threads as AgentChat[]) : [],
       agentSessions,
       viewerId: Number(window.App?.user?.id) || null,
-      active: active.map((item) => item.app!.slug),
+      // #3618: every live app is left out of Recents — the open one is on
+      // screen, and the Active ones are listed above.
+      active: live,
       platformSlug,
     })
     : [];

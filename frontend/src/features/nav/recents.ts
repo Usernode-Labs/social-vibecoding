@@ -225,23 +225,23 @@ export function buildRecents(input: {
   return pick(items, input.limit);
 }
 
-/* ── ACTIVE (#3074) ────────────────────────────────────────────────────
+/* ── ACTIVE (#3074, #3618) ─────────────────────────────────────────────
  *
- * The apps running right now: the ones with a live frame, which already carry
- * the green "still open" dot (../app-frame/live-apps.tsx). The rail lists them
- * in a section of their own ABOVE Recents, and Recents leaves them out
- * (buildRecents' `active`), so nothing is listed twice. When a frame goes
- * (evicted, rebuilt, sign-out) its app drops out of `live` and so back into
- * Recents, at the time it was left.
+ * The apps running right now that are NOT the app on screen: the ones with a
+ * live frame that the viewer closed, listed in a section of their own ABOVE
+ * Recents. Recents leaves them all out (buildRecents' `active`), so nothing
+ * is listed twice. When a frame goes (evicted, rebuilt, sign-out) its app
+ * drops out of `live` and so back into Recents, at the time it was left.
  *
- * In the frame store's order: the app the viewer is in first (`current`,
- * which the row highlights), then the kept ones, most recently used first.
+ * In the frame store's order, most recently used first. The app on screen
+ * (`current`) is omitted — it is expanded on screen, not collapsed into the
+ * rail — and an Active row is resumed from its Resume pill.
  *
  * The name and icon are Recents' own (./recent-apps-store.js), so an active
- * row is the row the app had in Recents. The app the viewer is in may never
- * have been left, and so not be there yet: `known` is what else the caller
- * has for it (the open app's header record), and the slug is the last resort,
- * which is what the Resume strip falls back to as well. */
+ * row is the row the app had in Recents. An app may never have been left, and
+ * so not be there yet: `known` is what else the caller has for it (the open
+ * app's header record), and the slug is the last resort, which is what the
+ * Resume strip falls back to as well. */
 
 export interface ActiveAppInfo {
   slug: string;
@@ -261,7 +261,8 @@ export function buildActive(input: {
 }): RecentItem[] {
   const items: RecentItem[] = [];
   for (const slug of input.live) {
-    if (!slug || items.some((item) => item.app?.slug === slug)) continue;
+    if (!slug || slug === input.current) continue;
+    if (items.some((item) => item.app?.slug === slug)) continue;
     const found: ActiveAppInfo = input.apps.find((app) => app.slug === slug)
       || (input.known || []).find((app) => app.slug === slug && app.name)
       || { slug };
@@ -274,11 +275,9 @@ export function buildActive(input: {
       at: null,
       unread: false,
       app: { slug, name, iconUrl: found.iconUrl || null, iconEmoji: found.iconEmoji || null },
-      current: slug === input.current,
     });
   }
-  // The app the viewer is in leads, whatever order the caller passed.
-  return items.sort((a, b) => Number(!!b.current) - Number(!!a.current));
+  return items;
 }
 
 /**
