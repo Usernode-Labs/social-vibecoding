@@ -929,11 +929,19 @@
   },
   "communities.liveThisWeek_one": {
     "text": "{{formatted}} change live this week",
-    "description": "This week's line on a community's big card (the Communities page's pinned communities; Featured and Communities to join on Home, the Communities page and the visitor's page), in the link's blue: how many changes to the community's project were voted in and went live in the last seven days. Shown only when there is at least one, after how many were active and a dot when there were any. {{formatted}} is the number with digit grouping; {{count}} selects the plural form."
+    "description": "This week's line on a community's big card (the Communities page's pinned communities; Featured and Communities to join on Home, the Communities page and the visitor's page), in the link's blue: how many changes to the community's project were voted in and went live in the last seven days. Shown only when there is at least one, after how many were active and a dot when there were any. {{formatted}} is the number with digit grouping; {{count}} selects the plural form. A featured community's card says how many people built it instead (communities.collaborators)."
   },
   "communities.liveThisWeek_other": {
     "text": "{{formatted}} changes live this week",
-    "description": "This week's line on a community's big card (the Communities page's pinned communities; Featured and Communities to join on Home, the Communities page and the visitor's page), in the link's blue: how many changes to the community's project were voted in and went live in the last seven days. Shown only when there is at least one, after how many were active and a dot when there were any. {{formatted}} is the number with digit grouping; {{count}} selects the plural form."
+    "description": "This week's line on a community's big card (the Communities page's pinned communities; Featured and Communities to join on Home, the Communities page and the visitor's page), in the link's blue: how many changes to the community's project were voted in and went live in the last seven days. Shown only when there is at least one, after how many were active and a dot when there were any. {{formatted}} is the number with digit grouping; {{count}} selects the plural form. A featured community's card says how many people built it instead (communities.collaborators)."
+  },
+  "communities.collaborators_one": {
+    "text": "{{formatted}} collaborator so far",
+    "description": "Line on a featured community's card (Featured, on the signed-out Home, the signed-in Home and the Communities page), on a line of its own under how much the app is used, after up to three small drawn faces: how many people have built the community's app (its creator, people accepted as builders, and everyone with a change voted in). It takes the place of how many changes went live this week. {{formatted}} is that number written with digit grouping, for example 1,284; {{count}} is the same number, for choosing the plural. A collaborator is somebody who works on the app with others. This form is for exactly one in English, where \"so far\" says more will come; a language whose singular form also covers numbers such as 21 may leave \"so far\" out."
+  },
+  "communities.collaborators_other": {
+    "text": "{{formatted}} collaborators",
+    "description": "Line on a featured community's card (Featured, on the signed-out Home, the signed-in Home and the Communities page), on a line of its own under how much the app is used, after up to three small drawn faces: how many people have built the community's app (its creator, people accepted as builders, and everyone with a change voted in). It takes the place of how many changes went live this week. {{formatted}} is that number written with digit grouping, for example 1,284; {{count}} is the same number, for choosing the plural. A collaborator is somebody who works on the app with others."
   },
   "communities.plays_one": {
     "text": "{{formatted}} play",

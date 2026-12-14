@@ -231,11 +231,12 @@ test('a card says who it is and this week in words: its icon, its name over the 
   const busy = itemOf(html, 'busy');
   // Featured's card is More apps' own (9 Dec 2026; a card of its own in a
   // sideways row before): the landing's community card, at the first row's
-  // larger size on a phone, its name the one link and its week in words at
-  // its foot, a green dot before what went live (#7646).
+  // larger size on a phone, its name the one link and its use in words at
+  // its foot, then who built it in place of what went live (14 Dec 2026).
   assert.match(busy, /<article data-guest-featured="busy" data-guest-lead="" data-cm-size="lead" data-cm-lift=""/);
   assert.match(busy, /<a href="\/app\/busy" [^>]*class="cm-card-name[^"]*">Busy<\/a>/);
-  assert.match(busy, /<span class="cm-card-week" data-cm-week=""><span class="cm-week-in"><span>43 active<\/span><span class="cm-week-live" data-cm-live-dot=""><span class="cm-week-dot" aria-hidden="true"><\/span>6 changes live this week<\/span><\/span><\/span>/);
+  assert.match(busy, /<span class="cm-card-week" data-cm-week=""><span class="cm-week-in"><span>43 active this week<\/span><\/span><span class="cm-card-crew" data-cm-crew="1"><span class="cm-crew-faces" aria-hidden="true"><img class="cm-crew-face" src="\/brand\/groups\/avatar-[a-z0-9]+\.webp" alt="" width="20" height="20" decoding="async" draggable="false"\/><\/span><span class="cm-crew-count">1 collaborator so far<\/span><\/span><\/span>/);
+  assert.doesNotMatch(busy, /changes? live this week|cm-week-live/, 'a featured card no longer says what went live');
   assert.doesNotMatch(html, /home-h-fcard|home-h-fname|data-home-h-live/, 'no second kind of card');
   // A card of More apps (round 1, #7528): the landing's community card, its
   // name the one link, its week in words at its foot, and no Open pill.
@@ -243,13 +244,51 @@ test('a card says who it is and this week in words: its icon, its name over the 
   assert.match(quiet, /<article data-guest-card="quiet"/);
   assert.match(quiet, /class="cm-card-name[^"]*">Quiet<\/a>/);
   assert.match(quiet, /<span class="cm-card-week" data-cm-week=""><span class="cm-week-in"><span>4 active this week<\/span><\/span><\/span>/);
-  assert.doesNotMatch(quiet, /cm-week-dot/, 'a More apps card has no green dot');
+  assert.doesNotMatch(quiet, /cm-card-crew|collaborator/, 'a More apps card does not count who built it');
+  // A More apps card with changes live keeps saying so, as before.
+  const some = itemOf(html, 'some');
+  assert.match(some, /<article data-guest-card="some"/);
+  assert.match(some, /<span class="cm-card-week" data-cm-week=""><span class="cm-week-in"><span>5 active<\/span><span class="cm-week-live">4 changes live this week<\/span><\/span><\/span>/);
   assert.doesNotMatch(quiet, /home-h-open|>Open</);
   // Votes and what changed lately are the project page's, not a card's.
   for (const slug of ['busy', 'some', 'quiet']) {
     const words = text(itemOf(html, slug));
     assert.ok(!words.some((w) => /up for a vote|voted in|Updated|Latest change/.test(w)), `${slug}: ${words}`);
   }
+});
+
+test('a featured card counts who built it: up to three drawn faces and the count, "so far" for one, nothing for none (14 Dec 2026)', () => {
+  const crew = (n) => Array.from({ length: n }, () => ({}));
+  const apps = [
+    { ...FACT_APPS[0], slug: 'many', name: 'Many', featured: true, featured_order: 1, contributors: crew(39), merged_week: 20, plays: 985, hearts: 0, category: 'games' },
+    { ...FACT_APPS[1], slug: 'two', name: 'Two', featured: true, featured_order: 2, contributors: crew(2) },
+    { ...FACT_APPS[1], slug: 'none', name: 'None', featured: true, featured_order: 3, contributors: [], active_users: 0, merged_week: 3 },
+    { ...FACT_APPS[0], slug: 'other', name: 'Other', featured: false, contributors: crew(39), merged_week: 20 },
+  ];
+  const html = renderComponent(DISCOVER, 'GuestDiscover', discoverProps({ apps }));
+  const faces = (card) => [...card.matchAll(/<img class="cm-crew-face" src="\/brand\/groups\/avatar-([a-z0-9]+)\.webp"/g)].map((m) => m[1]);
+  // 39: the use first ("985 plays", no changes), then three faces and the count in words.
+  const many = cardOf(html, 'many');
+  assert.match(many, /<span class="cm-week-in"><span data-cm-plays="985">985 plays<\/span><\/span><span class="cm-card-crew" data-cm-crew="39"><span class="cm-crew-faces" aria-hidden="true">/);
+  assert.match(many, /<span class="cm-crew-count">39 collaborators<\/span>/);
+  assert.equal(message('home:communities.collaborators', { count: 39, formatted: '39' }), '39 collaborators');
+  assert.equal(faces(many).length, 3, 'three faces at most');
+  assert.equal(new Set(faces(many)).size, 3, 'three different faces');
+  assert.doesNotMatch(many, /changes? live this week/);
+  // Two: two faces.
+  const two = cardOf(html, 'two');
+  assert.match(two, /<span class="cm-crew-count">2 collaborators<\/span>/);
+  assert.equal(faces(two).length, 2);
+  // None: the line says nothing, and neither does what went live.
+  const none = cardOf(html, 'none');
+  assert.doesNotMatch(none, /cm-card-crew|collaborator|cm-card-week/);
+  // Not featured: what went live, as before, and no count.
+  const other = cardOf(html, 'other');
+  assert.match(other, /<span class="cm-week-live">20 changes live this week<\/span>/);
+  assert.doesNotMatch(other, /cm-card-crew|collaborator/);
+  // The faces are the drawn portraits, decorative: the words carry the count.
+  for (const f of faces(many)) assert.ok(fs.existsSync(path.join(__dirname, '..', 'public/brand/groups', `avatar-${f}.webp`)), f);
+  assert.doesNotMatch(many, /<img class="cm-crew-face"[^>]*alt="[^"]/, 'no alt text on a face');
 });
 
 test('Featured is rows on the page, its first row larger, More apps a grid of the landing\'s cards eight to a page, with no Build a new app row (#7528)', () => {
@@ -272,7 +311,7 @@ test('Featured is rows on the page, its first row larger, More apps a grid of th
   assert.match(css, /\.home-h-grid\.home-h-strip \{[^}]*grid-auto-flow: column;[^}]*grid-auto-columns: 64%;[^}]*overflow-x: auto;/);
   assert.doesNotMatch(featured, /data-fade-/, 'no blurred edge fade on the row');
   assert.doesNotMatch(read('frontend/src/features/home/open-apps.tsx'), /stripFade|useRailFade\(stripRef\)/, 'the strip does not fade');
-  assert.match(css, /\.cm-week-dot \{[^}]*background: var\(--state-ok\);/);
+  assert.doesNotMatch(css, /\.cm-week-dot\b/, 'the green dot Featured\'s cards had before what went live is gone with it');
   assert.doesNotMatch(css, /\.home-h-(?:rail|arrows?|fcard|fname)\b/);
   // The count and the sort are on More apps' head, the list they are about.
   assert.match(html, /<div class="home-h-listhead"><h3 class="home-h-cap" data-home-join-rest="">More apps<\/h3><span class="home-h-listtools"><span class="home-h-range" data-home-h-range="">1–1 of 1<\/span><\/span><\/div>/);
@@ -882,7 +921,7 @@ test('version H\'s hero heads the signed-out Home: the headline, its sentence, B
   const HOME = 'frontend/src/features/guest/guest-home.tsx';
   const html = renderComponent(HOME, 'GuestHero', { apps: [], month: null, onStart() {} });
   assert.deepEqual(text(html), [
-    'Apps you build together',
+    'Apps the internet builds together',
     message('auth:guest.h.sub'),
     'Build an app',
     'Just for your group?', 'Make it private →',
@@ -890,7 +929,8 @@ test('version H\'s hero heads the signed-out Home: the headline, its sentence, B
     'No account needed',
   ]);
   assert.match(html, /<section data-landing-story="" data-landing-story-compact="" data-guest-h-hero="" class="gh-hero" aria-labelledby="gh-hero-title">/);
-  assert.match(html, /<h1 id="gh-hero-title" class="gh-hero-title">Apps you build together<\/h1>/);
+  assert.match(html, /<h1 id="gh-hero-title" class="gh-hero-title">Apps the internet builds together<\/h1>/);
+  assert.equal(message('auth:guest.h.headline'), 'Apps the internet builds together');
   // Build an app is the one way to make an account here; Explore apps
   // scrolls to Open apps, and the private door is a link.
   assert.match(html, /<button type="button" class="gh-pill gh-pill-sun" data-landing-story-start=""><svg class="gh-pill-plus"[^>]*>.*?<\/svg>Build an app<\/button><a href="\/communities" class="gh-hero-small" data-landing-story-private=""><span class="gh-hero-ask">Just for your group\?<br\/><\/span><u>Make it private →<\/u><\/a>/);
@@ -950,11 +990,14 @@ test('version H\'s hero heads the signed-out Home: the headline, its sentence, B
   assert.doesNotMatch(message('auth:signInSheet.email.lead'), /waitlist/i);
   assert.doesNotMatch(read(LANDING), /<GuestDiscover[^>]*\bwaitlist=/, 'the card that read it is gone');
 
-  // UNDER OPEN APPS: the Wikipedia line, then How it works as its demo (a
-  // drawn window, its caption and four parts; four cards on a phone), which
-  // the bar's and the menu's How it works scroll to.
+  // UNDER OPEN APPS: the tagline, plain (14 Dec 2026: no word highlighted),
+  // then How it works as its demo (a drawn window, its caption and four
+  // parts; four cards on a phone), which the bar's and the menu's How it
+  // works scroll to.
   const how = renderComponent(HOME, 'GuestHow', {});
-  assert.match(how, /<p class="gh-wiki-words">Like Wikipedia, but for <span class="gh-wiki-app">apps<\/span>\.<\/p>/);
+  assert.match(how, /<div class="gh-wiki" role="note"><span class="gh-wiki-line" aria-hidden="true"><\/span><p class="gh-wiki-words">The app library anyone can edit\.<\/p><span class="gh-wiki-line" aria-hidden="true"><\/span><\/div>/);
+  assert.equal(message('auth:guest.h.wiki'), 'The app library anyone can edit.');
+  assert.doesNotMatch(read('public/css/app.css'), /gh-wiki-app|--gh-wiki-mark/, 'the highlight it had is gone with it');
   assert.match(how, /<section id="guest-how" class="gh-how" aria-labelledby="gh-how-title"/);
   assert.match(how, /<a href="\/communities" class="gh-how-link">Private communities work the same way →<\/a>/);
   assert.match(how, /<div class="gh-demo" data-guest-h-demo="">/);

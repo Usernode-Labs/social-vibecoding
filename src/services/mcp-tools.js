@@ -11852,7 +11852,7 @@ function registerTools(server, ctx) {
       ? null
       : toolError('admin_only', 'Featured apps are curated by full platform admins.'));
     // routes/admin-featured-apps.js FEATURED_MAX: the route refuses more.
-    const FEATURED_MAX = 12;
+    const FEATURED_MAX = 14;
     const FEATURED_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
     const FEATURED_WORD_RE = /^[a-z_]{1,32}$/;
     const featuredWord = (v) => (typeof v === 'string' && FEATURED_WORD_RE.test(v) ? v : null);

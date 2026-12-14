@@ -28,7 +28,7 @@ function featuredAppsAdminRoutes(pool) {
   // The self-hosted platform row is excluded on both sides: it is hidden
   // from non-admin listings anyway (see GET /api/apps), so featuring it
   // would be a no-op for everyone the row is meant for.
-  const FEATURED_MAX = 12;
+  const FEATURED_MAX = 14;
 
   // Pure read, with no requireAdminWrite of its own: the router that mounts
   // this decides who reads. Under admin.js's adminMiddleware view-only admins

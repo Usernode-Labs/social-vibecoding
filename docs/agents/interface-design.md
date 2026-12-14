@@ -164,12 +164,12 @@ carry most of them.
   (Browse: four kinds and More; Most active this week: three; How it works
   and Private communities; and at its foot the sign-in corner, the month's
   figures over Sign in and Sign up, which give way on a shorter window as
-  `app.css` says), the hero "Apps you build together" on the soft sky
+  `app.css` says), the hero "Apps the internet builds together" on the soft sky
   with a turning wheel of the apps' cards beside its words from 860px
   (under them where the hero wraps; still under reduced motion), Open apps
   (`features/home/open-apps.tsx`, the kind choice shared with the menu; on
   a phone "Show more apps" in place of the pager, and the people box under
-  it), "Like Wikipedia, but for apps", How it works as a demo
+  it), "The app library anyone can edit", How it works as a demo
   (`guest-demo.tsx`: a drawn window of the app, its caption and four parts;
   four cards on a phone), and the footer (`home-footer.tsx`) with Come build
   with us and the Changelog link. Each moving piece (the wheel, the demo,
@@ -244,7 +244,10 @@ carry most of them.
   sort on its own head and page numbers under it, and on the signed-out Home
   from 1024px Most active this week and the month's figures beside it (the
   directory's own `month`), then the footer (`home-footer.tsx`). A card's
-  week is words at its foot ("3 changes live this week"). These cards keep
+  week is words at its foot ("3 changes live this week"); a featured card
+  says who built it there instead, up to three small drawn faces and "39
+  collaborators" (14 Dec 2026, `CommunityWeek` in
+  `features/communities/card.tsx`). These cards keep
   Home's soft edge on Featured and More apps alike, signed in and signed
   out (one hairline and a short lift, radius 20, `--one-card-edge`; an ink
   outline with a 2px foot from #7528 until 9 Dec 2026). Do not bring the

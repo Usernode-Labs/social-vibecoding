@@ -12240,17 +12240,30 @@ html:root .wip-head-more:active > .wip-fold-pill { box-shadow: none; transform: 
   font-weight: 600;
   color: var(--cm-link);
 }
-/* A small green dot before what went live, on Featured's cards (#7646): the
-   app's existing "ok" green, a mark only, no words of its own. */
-.cm-week-dot {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--state-ok);
-  margin-inline-end: 6px;
-  vertical-align: middle;
+/* Who built it, on Featured's cards in place of what went live (14 Dec
+   2026; card.tsx CommunityWeek `collaborators`): up to three small drawn
+   faces, overlapping and ringed in the card's colour so the overlap reads,
+   then "39 collaborators" in the card's ink. */
+.cm-card-crew {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+  color: var(--cm-ink);
 }
+.cm-week-in + .cm-card-crew { margin-top: 6px; }
+.cm-crew-faces { display: flex; flex: none; }
+.cm-crew-face {
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #4a8fe0;
+  box-shadow: 0 0 0 2px var(--cm-bg);
+}
+.cm-crew-face + .cm-crew-face { margin-inline-start: -6px; }
+.cm-crew-count { min-width: 0; }
 /* FEATURED'S FIRST ROW, LARGER (asked 20 Nov 2026), signed in or out:
    features/communities/card.tsx `useLeadCount` decides how many (one fewer
    than a row of the rest, three at most; the whole width on a phone) and
@@ -37068,8 +37081,8 @@ html:root.dark .home-h-band-logo { filter: invert(0.9); }
    (from 860px, held in place under the bar, the sign-in corner at its
    foot), the hero on the sky, Open apps
    (the signed-in Home's own, ../home/open-apps.tsx, drawn by THE SIGNED-IN
-   HOME, VERSION H above from the same --home-h-* tokens), "Like Wikipedia,
-   but for apps.", How it works and the footer.
+   HOME, VERSION H above from the same --home-h-* tokens), "The app library
+   anyone can edit.", How it works and the footer.
    EVERY VALUE IS A TOKEN, --gh-* (or --home-h-*), declared once for light and
    once for dark; a dark rule names only --dark-* inks (THE DARK INK CEILING). */
 html:root #auth-landing-screen[data-guest-h] {
@@ -37113,7 +37126,6 @@ html:root #auth-landing-screen[data-guest-h] {
   --gh-deck-ink: #121a0e;
   --gh-wiki-line: rgb(18 26 14 / 0.22);
   --gh-wiki-ink: #121a0e;
-  --gh-wiki-mark: #ffee6f;
   --gh-label: #565c53;
   --gh-how-sub: #41483c;
   --gh-how-link: #121a0e;
@@ -37176,7 +37188,6 @@ html:root.dark #auth-landing-screen[data-guest-h] {
   --gh-deck-ink: var(--dark-cream-ink);
   --gh-wiki-line: rgb(255 254 234 / 0.25);
   --gh-wiki-ink: var(--dark-cream-ink);
-  --gh-wiki-mark: transparent;
   --gh-label: rgb(255 254 234 / 0.6);
   --gh-how-sub: rgb(255 254 234 / 0.75);
   --gh-how-link: #9ccbf5;
@@ -37928,7 +37939,7 @@ html:root.dark #auth-landing-screen[data-guest-h] .app-icon-tile[data-icon="emoj
 .home-h-foot-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 10px; }
 html:root #auth-landing-screen[data-guest-h] [data-guest-h] .home-h-foot { margin-top: 0; }
 
-/* "Like Wikipedia, but for apps." between two hairlines. */
+/* "The app library anyone can edit." between two hairlines. */
 .gh-wiki { display: flex; align-items: center; gap: 22px; padding: 6px 0; }
 .gh-wiki-line { flex: 1; height: 1px; background: linear-gradient(90deg, transparent, var(--gh-wiki-line), transparent); }
 .gh-wiki-words {
@@ -37936,8 +37947,6 @@ html:root #auth-landing-screen[data-guest-h] [data-guest-h] .home-h-foot { margi
   font-size: clamp(1.5rem, 2.4vw, 2rem); line-height: 1.2; color: var(--gh-wiki-ink); text-align: center;
 }
 @media (min-width: 640px) { .gh-wiki-words { white-space: nowrap; } }
-.gh-wiki-app { font-style: italic; padding: 0 0.12em; background: linear-gradient(var(--gh-wiki-mark), var(--gh-wiki-mark)) 0 82% / 100% 42% no-repeat; }
-html:root.dark #auth-landing-screen[data-guest-h] .gh-wiki-app { color: var(--dark-sun); }
 
 /* HOW IT WORKS: its label, heading and sentence, then the four steps on the sky. */
 .gh-how { display: flex; flex-direction: column; gap: 18px; }

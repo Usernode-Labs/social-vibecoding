@@ -16,6 +16,9 @@
  *             nothing when both are zero. A line too long for its card wraps
  *             between the two parts. It stands at the card's foot, so every
  *             card of a row has it on the same line.
+ *   Featured  a featured card says who built it in place of what went live
+ *             (14 Dec 2026): under its use, up to three small drawn faces
+ *             and "39 collaborators" (CommunityWeek `collaborators`).
  *
  * THE CARD WITH NO PICTURE (decided 23 Nov 2026, phone review #39, #66,
  * #134, S10) draws its ICON AS THE PICTURE: the band shows the icon large
@@ -86,6 +89,12 @@ export interface CardCommunity {
   plays?: number | null;
   hearts?: number | null;
   played?: boolean;
+  /**
+   * How many people built it: the public directory's contributors, counted
+   * (src/services/contributors.js: its creator, accepted builders and the
+   * authors of merged changes). Featured's cards say it.
+   */
+  collaborators?: number | null;
 }
 
 const count = (n: number | null | undefined) => Math.max(0, Math.floor(Number(n) || 0));
@@ -171,6 +180,27 @@ export function CommunityIcon({ community, eager = false, band = false }: { comm
 }
 
 /**
+ * The drawn faces on Featured's collaborators line: the illustrated
+ * portraits Homeroom already ships (public/brand/groups, flat colour on a
+ * blue ground, the ones ../home/open-apps.tsx PeopleBox draws). Pictures,
+ * not the people who built it, so they say nothing a screen reader needs:
+ * the words beside them carry the count.
+ */
+export const CREW_FACES = ['f1', 'm3', 'f3', 'm4', 'f4'] as const;
+
+/**
+ * The faces a card's collaborators line draws: one for each collaborator, three
+ * at most, taken in turn from a place its slug picks, so the cards of a row do
+ * not all wear the same three.
+ */
+export function crewFaces(key: string, collaborators: number): string[] {
+  let hash = 0;
+  for (let i = 0; i < key.length; i++) hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  const shown = Math.min(3, count(collaborators));
+  return Array.from({ length: shown }, (_, i) => CREW_FACES[(hash + i) % CREW_FACES.length]);
+}
+
+/**
  * The line at the card's foot, in words at every width (phone review S3, 23
  * Nov 2026: a glyph and a bare number needed a legend). This week: "33
  * active", a dot, "5 changes live this week" in the link's blue; "6 active
@@ -185,25 +215,37 @@ export function CommunityIcon({ community, eager = false, band = false }: { comm
  * read as busy says nothing (shownPlays, shownCardHearts), and a card with
  * no plays to show keeps its active count.
  *
+ * FEATURED'S CARDS SAY WHO BUILT IT (14 Dec 2026): `collaborators` takes the
+ * place of what went live. The line keeps what it says about use ("985
+ * plays", or "6 active this week"), and a line of its own under it draws up
+ * to three small overlapping faces (CREW_FACES) and the count in the card's
+ * ink: "39 collaborators", or "1 collaborator so far". Zero says nothing.
+ *
  * A line too long for its card wraps between its parts, and the dot is
  * drawn before each part where a wrapped line's first one is cut off
  * (app.css), so no line starts with it.
  */
-export function CommunityWeek({ active, live, plays, hearts, played = true, liveDot = false }: {
+export function CommunityWeek({ active, live, plays, hearts, played = true, collaborators, faceKey = '' }: {
   active?: number | null;
   live?: number | null;
   plays?: number | null;
   hearts?: number | null;
   played?: boolean;
-  /** A small green dot before what went live (Featured's cards, #7646). */
-  liveDot?: boolean;
+  /**
+   * How many people built it, on Featured's cards, in place of what went
+   * live. Left out on every other card, which says what went live as before.
+   */
+  collaborators?: number | null;
+  /** What picks the collaborators line's faces: the community's slug. */
+  faceKey?: string;
 }) {
   const t = useMessages('home');
+  const crew = collaborators === undefined ? null : count(collaborators);
   const p = shownPlays(plays);
   const h = shownCardHearts(hearts);
   const a = p ? 0 : count(active);
-  const l = count(live);
-  if (!a && !l && !p && !h) return null;
+  const l = crew === null ? count(live) : 0;
+  if (!a && !l && !p && !h && !crew) return null;
   const people = a ? t(l ? 'home:communities.activeShort' : 'home:communities.activeWeek', { count: a, formatted: a.toLocaleString() }) : null;
   const uses = p
     ? played
@@ -213,24 +255,30 @@ export function CommunityWeek({ active, live, plays, hearts, played = true, live
   const changes = l ? t('home:communities.liveThisWeek', { count: l, formatted: l.toLocaleString() }) : null;
   return (
     <span className="cm-card-week" data-cm-week="">
-      <span className="cm-week-in">
-        {h ? (
-          <span className="inline-flex items-center gap-1" data-cm-hearts={String(h)}>
-            <HeartIcon className="h-[13px] w-[13px] shrink-0 fill-current text-rose-600 dark:text-rose-400" aria-hidden="true" />
-            <b className="font-semibold text-[color:var(--cm-ink)]" aria-hidden="true">{h.toLocaleString()}</b>
-            <span className="sr-only">{t('home:communities.hearts', { count: h, formatted: h.toLocaleString() })}</span>
+      {a || l || p || h ? (
+        <span className="cm-week-in">
+          {h ? (
+            <span className="inline-flex items-center gap-1" data-cm-hearts={String(h)}>
+              <HeartIcon className="h-[13px] w-[13px] shrink-0 fill-current text-rose-600 dark:text-rose-400" aria-hidden="true" />
+              <b className="font-semibold text-[color:var(--cm-ink)]" aria-hidden="true">{h.toLocaleString()}</b>
+              <span className="sr-only">{t('home:communities.hearts', { count: h, formatted: h.toLocaleString() })}</span>
+            </span>
+          ) : null}
+          {uses ? <span data-cm-plays={String(p)}>{uses}</span> : null}
+          {people ? <span>{people}</span> : null}
+          {changes ? <span className="cm-week-live">{changes}</span> : null}
+        </span>
+      ) : null}
+      {crew ? (
+        <span className="cm-card-crew" data-cm-crew={String(crew)}>
+          <span className="cm-crew-faces" aria-hidden="true">
+            {crewFaces(faceKey, crew).map((f) => (
+              <img key={f} className="cm-crew-face" src={`/brand/groups/avatar-${f}.webp`} alt="" width={20} height={20} decoding="async" draggable={false} />
+            ))}
           </span>
-        ) : null}
-        {uses ? <span data-cm-plays={String(p)}>{uses}</span> : null}
-        {people ? <span>{people}</span> : null}
-        {changes ? (
-          liveDot ? (
-            <span className="cm-week-live" data-cm-live-dot=""><span className="cm-week-dot" aria-hidden="true" />{changes}</span>
-          ) : (
-            <span className="cm-week-live">{changes}</span>
-          )
-        ) : null}
-      </span>
+          <span className="cm-crew-count">{t('home:communities.collaborators', { count: crew, formatted: crew.toLocaleString() })}</span>
+        </span>
+      ) : null}
     </span>
   );
 }
@@ -279,7 +327,7 @@ function CardId({ community, name, week = false }: { community: CardCommunity; n
  * card with no picture, which has nothing beside its name. `picture` goes
  * over the picture.
  */
-export function CommunityCardContent({ community, eager = false, name, face, faceClass, picture, pictureAttrs, aboutAttrs, liveDot = false }: {
+export function CommunityCardContent({ community, eager = false, name, face, faceClass, picture, pictureAttrs, aboutAttrs, collaborators = false }: {
   community: CardCommunity;
   eager?: boolean;
   name?: ReactNode;
@@ -289,8 +337,8 @@ export function CommunityCardContent({ community, eager = false, name, face, fac
   pictureAttrs?: Record<string, string | undefined>;
   /** Hooks on the sentence (a card on Discover keeps its `data-guest-card-about`). */
   aboutAttrs?: Record<string, string | undefined>;
-  /** A small green dot before what went live (Featured's cards, #7646). */
-  liveDot?: boolean;
+  /** Featured's cards: who built it in place of what went live (CommunityWeek `collaborators`). */
+  collaborators?: boolean;
 }) {
   const about = (community.description || '').trim();
   // Whether the picture is shown: it can stop being, when it does not load.
@@ -318,7 +366,15 @@ export function CommunityCardContent({ community, eager = false, name, face, fac
           <CardId community={community} name={name} />
         </span>
         {about ? <span className="cm-card-desc" data-cm-desc="" {...aboutAttrs}>{about}</span> : null}
-        <CommunityWeek active={community.activeWeek} live={community.liveWeek} plays={community.plays} hearts={community.hearts} played={community.played} liveDot={liveDot} />
+        <CommunityWeek
+          active={community.activeWeek}
+          live={community.liveWeek}
+          plays={community.plays}
+          hearts={community.hearts}
+          played={community.played}
+          collaborators={collaborators ? community.collaborators ?? 0 : undefined}
+          faceKey={community.slug}
+        />
       </span>
     </>
   );
@@ -480,7 +536,7 @@ export function communityFromDirectory(app: {
   slug: string; name: string; icon_url?: string | null; icon_emoji?: string | null; icon_color?: string | null;
   illustration_url?: string | null; illustration_dark_url?: string | null; member_count?: number;
   description?: string | null; active_users?: number; merged_week?: number;
-  plays?: number; hearts?: number; category?: string | null;
+  plays?: number; hearts?: number; category?: string | null; contributors?: unknown[] | null;
 }): CardCommunity {
   return {
     slug: app.slug,
@@ -497,5 +553,6 @@ export function communityFromDirectory(app: {
     plays: app.plays,
     hearts: app.hearts,
     played: app.category === 'games',
+    collaborators: Array.isArray(app.contributors) ? app.contributors.length : null,
   };
 }

@@ -7,7 +7,7 @@
  * figures), the hero, the communities and apps this device pinned (#6433,
  * once it has pinned one), then Open apps, the signed-in Home's own
  * (../home/open-apps.tsx): Featured, More apps a page at a time, Build a new
- * app. Then "Like Wikipedia, but for apps.", How it works and the footer.
+ * app. Then "The app library anyone can edit.", How it works and the footer.
  * The search is the top bar's. A visitor pins an app from the bar while it
  * is open (../auth/landing.tsx), never from a row here. Pins are kept on the
  * device (./device-pins.ts) and move to the account at sign-in.
@@ -193,7 +193,7 @@ export function Card({ app, eager, featured = false, lead = false }: {
       <CommunityCardContent
         community={communityFromDirectory(app)}
         eager={eager}
-        liveDot={featured}
+        collaborators={featured}
         pictureAttrs={{ 'data-guest-card-cover': '' }}
         aboutAttrs={{ 'data-guest-card-about': '' }}
         picture={(shown) => (
