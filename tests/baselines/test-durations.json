@@ -743,7 +743,6 @@
 "tests/dev-issue-comments.test.js":[0.7,1],
 "tests/dev-kanban-buckets.test.js":[0.8,0.8],
 "tests/dev-kanban-filters.test.js":[2.3,0.5],
-"tests/dev-kanban-tabs.test.js":[1.8,0.7],
 "tests/dev-modals-render.test.js":[1.7,0.3],
 "tests/dev-plus-accessible-name.test.js":[0.2,1],
 "tests/dev-plus-menu.test.js":[0.2,1],

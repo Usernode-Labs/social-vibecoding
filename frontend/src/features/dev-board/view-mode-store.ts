@@ -45,8 +45,8 @@ import { useSyncExternalStore } from 'react';
 export const DEV_VIEW_MODE_STORE_KEY = '__usernodeDevViewMode';
 
 /**
- * Mirrors `AppView.VIEW_MODES`; 'workshop' is the fallback for an unknown
- * value.
+ * Mirrors `AppView.VIEW_MODES`, which holds one mode ('workshop'); anything
+ * else is the fallback.
  *
  * THE UI OVERHAUL cut this from four modes to two — 'list' became 'feed' and
  * 'pm' / 'report' were retired — and the Workshop then replaced 'feed' as the
@@ -55,17 +55,12 @@ export const DEV_VIEW_MODE_STORE_KEY = '__usernodeDevViewMode';
  * still resolves; nothing here needs it, because everything that reaches this
  * store has already been through `_setViewMode`.
  *
- * 'kanban' HAS SINCE RETIRED from `AppView.VIEW_MODES` as well: the board's
- * columns are the Workshop's "By stage" pane, which renders the same
- * <DevKanban/> from the same view model, so the standalone Board surface has
- * nothing left that routes to it. The value stays in the union here because
- * ./board-frame.tsx still compares against it to decide what that unreachable
- * surface would draw — narrowing this type is the first step of removing that
- * surface, which is a sweep of its own and not this change. Nothing publishes
- * 'kanban' any more: `_getViewMode()` cannot resolve it, and
- * `RETIRED_VIEW_MODES` maps a stored one onto 'workshop'.
+ * 'kanban' HAS SINCE RETIRED TOO (14 Dec 2026): the board by stage, its
+ * columns and its Board/List switch are gone, and All items is the list. A
+ * stored 'kanban' resolves onto 'workshop' through `RETIRED_VIEW_MODES`, so
+ * nothing here has to know it existed.
  */
-export const DEV_VIEW_MODES = ['workshop', 'kanban'] as const;
+export const DEV_VIEW_MODES = ['workshop'] as const;
 
 export type DevViewMode = (typeof DEV_VIEW_MODES)[number];
 
