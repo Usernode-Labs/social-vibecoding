@@ -390,3 +390,88 @@ test('#3565: only the mark gives the viewport back its bounce, on a phone, and n
   assert.equal(rules.length, 1, rules.map(([, sel]) => sel.trim()).join(' | '));
   assert.match(rules[0][1], /\[data-browser-past-top\]/);
 });
+
+// ── #3566: a drag that starts below the top gives at either end ─────────
+// Home parks about 58px down, at the search bar's height, so a pull down from
+// there reveals the bar and then stopped flat at the top: the mark above is a
+// position, and the page never crossed 64px. The kit arms its own pull only
+// when the finger lands at scrollTop 0 (native.js `onTouchStart`), so a drag
+// that starts below the top can be marked for its whole length.
+
+test('#3566: a touch that starts below the top marks the page until the finger lifts', () => {
+  const { add, html, controller, scroll } = fixture();
+  add('home-screen');
+  controller.sync();
+  scroll(58); // Home, parked at the search bar
+  assert.equal(marked(html), false, 'the position alone is still short of the margin');
+  controller.onTouchStart({ touches: [{}] });
+  assert.equal(marked(html), true, 'the drag began below the top, so it may bounce');
+  scroll(0);
+  assert.equal(marked(html), true, 'and it stays marked as the finger reaches the top');
+  scroll(30);
+  assert.equal(marked(html), true);
+  controller.onTouchEnd({ touches: [] });
+  assert.equal(marked(html), false, 'the lift gives the top edge back to the kit');
+});
+
+test('#3566: a touch that starts at the top leaves the mark off', () => {
+  const { add, html, controller, scroll } = fixture();
+  add('home-screen');
+  controller.sync();
+  controller.onTouchStart({ touches: [{}] });
+  assert.equal(marked(html), false, 'the kit claims a drag that lands at the top');
+  scroll(10);
+  assert.equal(marked(html), false);
+  controller.onTouchEnd({ touches: [] });
+  assert.equal(marked(html), false);
+});
+
+test('#3566: a second finger drops the mark', () => {
+  const { add, html, controller, scroll } = fixture();
+  add('home-screen');
+  controller.sync();
+  scroll(58);
+  controller.onTouchStart({ touches: [{}, {}] });
+  assert.equal(marked(html), false, 'a pinch never marks');
+  controller.onTouchStart({ touches: [{}] });
+  assert.equal(marked(html), true);
+  controller.onTouchStart({ touches: [{}, {}] });
+  assert.equal(marked(html), false, 'a second finger landing mid-gesture drops it');
+  controller.onTouchEnd({ touches: [{}] });
+  assert.equal(marked(html), false, 'and the finger it leaves down does not put it back');
+  controller.onTouchEnd({ touches: [] });
+  assert.equal(marked(html), false);
+});
+
+test('#3566: a page shorter than PAST_TOP_PX is marked at its end', () => {
+  const { add, html, controller, scroll } = fixture();
+  add('home-screen');
+  controller.sync();
+  html.clientHeight = 800;
+  html.scrollHeight = 858; // 58px of travel: the whole range is under the margin
+  scroll(58);
+  assert.equal(marked(html), true, 'the end of a short page bounces');
+  scroll(0);
+  assert.equal(marked(html), false, 'its top still belongs to the kit');
+});
+
+test('#3566: leaving the paged layout clears the gesture mark', () => {
+  const { add, win, html, controller, scroll } = fixture();
+  add('home-screen');
+  controller.sync();
+  scroll(58);
+  controller.onTouchStart({ touches: [{}] });
+  assert.equal(marked(html), true);
+  win.mobile = false;
+  controller.sync();
+  assert.equal(marked(html), false, 'a desktop width is never marked');
+});
+
+test('#3566: the gesture listeners are wired on the document', () => {
+  const src = require('node:fs').readFileSync(
+    require('node:path').join(__dirname, '..', 'frontend/src/lib/browser-scroll.ts'), 'utf8');
+  for (const event of ['touchstart', 'touchend', 'touchcancel']) {
+    assert.match(src, new RegExp(`document\\.addEventListener\\('${event}', controller\\.onTouch`),
+      `${event} drives the gesture mark`);
+  }
+});

@@ -3304,8 +3304,11 @@ html[data-browser-scroller] body {
    own fast/scrolling/ios/overscroll-behavior-on-body.html flips it the other
    way mid-page). `contain` rather than `auto` so Chrome's refresh stays off
    if a flick ever outruns the mark to the top. A pull that starts at the
-   top always meets `none`, exactly as before, and a page with less than
-   64px to scroll keeps `none` everywhere. On Android the bottom edge gets
+   top always meets `none`, exactly as before. The mark is not a pure
+   scroll offset, though (#3566): a drag that STARTS below the top is
+   marked for its whole length, because the kit arms its own pull only when
+   the finger lands at 0, and a page with any scrollable overflow is marked
+   at its end however little it has to scroll. On Android the bottom edge gets
    the system's stretch back, as on any other page. Body takes the value too
    only because the rule it overrides names both; WebKit reads <html>.
 

@@ -147,24 +147,45 @@ export function strandedPan(win: Window, doc: Document, top: number): boolean {
  * Chrome's own refresh off). A drag heading back up loses the mark this far
  * short of the top, more than a finger covers in the frame or two the new
  * style takes to reach the scroll view, so a pull that STARTS at the top
- * always meets `none`. A page with less than this to scroll is never marked.
+ * always meets `none`.
+ *
+ * #3566: a position cannot say where a drag STARTED, so two cases never met
+ * the threshold above: a pull that begins just below the top and arrives at
+ * it (Home parks about 58px down, at its search bar's height), and a page
+ * short enough that its whole range is under this margin. The kit only arms
+ * its pull when the finger lands with the scroller at 0 (native.js
+ * `onTouchStart`), so a drag that starts below the top is never its refresh.
+ * Such a drag marks the page for its whole length, and so does the end of a
+ * page with any scrollable overflow at all.
  */
 export const PAST_TOP_PX = 64;
 
 export function createBrowserScroll(doc: Document, win: Window) {
   let active: HTMLElement | null = null;
   let lastTop = 0;
+  // #3566: this drag started with the page already below its top, so it can
+  // never be the kit's pull-to-refresh, which arms only from an offset of 0.
+  let touchBelowTop = false;
+  const root = () => (doc.scrollingElement || doc.documentElement) as HTMLElement;
+  // A page with any scrollable overflow at all is marked at its end: a short
+  // one never crosses PAST_TOP_PX, and its foot should give the same way.
+  const atBottom = () => {
+    const el = root();
+    const view = el.clientHeight;
+    const total = el.scrollHeight;
+    if (!(view > 0) || !(total > view)) return false;
+    return el.scrollTop + view >= total - 1;
+  };
   // Written only when it changes: this runs on every document scroll.
   const markPastTop = () => {
     const html = doc.documentElement;
-    const past = !!active && lastTop >= PAST_TOP_PX;
+    const past = !!active && (lastTop >= PAST_TOP_PX || touchBelowTop || atBottom());
     if (past === (html.dataset.browserPastTop !== undefined)) return;
     if (past) html.dataset.browserPastTop = '';
     else delete html.dataset.browserPastTop;
   };
   const positions = new Map<string, number>();
   const originalRestoration = win.history?.scrollRestoration;
-  const root = () => (doc.scrollingElement || doc.documentElement) as HTMLElement;
   const preferred = () => (win as Window & { App?: { _revealedScreen?: string } }).App?._revealedScreen;
   const remember = () => {
     // Dev owns per-app feed memory and restores it after the feed loads.
@@ -186,6 +207,11 @@ export function createBrowserScroll(doc: Document, win: Window) {
       if (win.history.scrollRestoration !== restoration) win.history.scrollRestoration = restoration;
     }
     const next = enabled ? pageScroller(doc, preferred()) : null;
+    // Leaving the paged layout drops a drag that was still marked.
+    if (!next && touchBelowTop) {
+      touchBelowTop = false;
+      markPastTop();
+    }
     if (next === active) return;
     const previous = active;
     // lastTop survives layout clamping when a route hides the outgoing page.
@@ -223,6 +249,24 @@ export function createBrowserScroll(doc: Document, win: Window) {
       sync();
       return el && el === active ? root() : el;
     },
+    // #3566: mark the page for the length of a drag that starts below the
+    // top, so it gives at either end. The style reaches WebKit's scroll view
+    // on a later commit, so the mark has to be up before the drag begins and
+    // stay up past the moment the finger reaches the top.
+    onTouchStart(event: TouchEvent) {
+      const fingers = event.touches?.length ?? 0;
+      const next = fingers === 1 && !!active && root().scrollTop > 0;
+      if (next === touchBelowTop) return;
+      touchBelowTop = next;
+      markPastTop();
+    },
+    onTouchEnd(event?: TouchEvent) {
+      // A finger still down (a pinch, or a second finger just lifted) is no
+      // longer the one-finger drag this marks.
+      if ((event?.touches?.length ?? 0) > 0 || !touchBelowTop) return;
+      touchBelowTop = false;
+      markPastTop();
+    },
     onScroll(event: Event) {
       if (event.target === doc && !active) settle();
       else if (event.target === doc && active === pageScroller(doc, preferred())) capture();
@@ -244,6 +288,11 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     attributeFilter: ['class', 'data-app-surface'],
   });
   document.addEventListener('scroll', controller.onScroll, { capture: true, passive: true });
+  // #3566: a drag that starts below the top may give at either end.
+  const touch = { capture: true, passive: true } as const;
+  document.addEventListener('touchstart', controller.onTouchStart, touch);
+  document.addEventListener('touchend', controller.onTouchEnd, touch);
+  document.addEventListener('touchcancel', controller.onTouchEnd, touch);
   window.addEventListener('resize', controller.sync);
   mediaQuery(window, INSTALLED_QUERY).addEventListener('change', controller.sync);
   // The keyboard closing is a visual-viewport resize, and it is the moment a
