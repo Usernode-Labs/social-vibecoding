@@ -1557,7 +1557,7 @@ test('an assigned tables build retains the contract without a spec and stops bef
   assert.doesNotMatch(JSON.stringify(facts), /owner|mine: true/);
   assert.deepEqual(bad.calls.modes, ['scout']);
   assert.deepEqual(bad.calls.promoted, []);
-  const good = buildHarness({ spec: SPEC.replace('\nx\n', '\nTrack loans. Non-members cannot read or write entries. No private rows.\n'),
+  const good = buildHarness({ spec: SPEC.replace('\nx\n', '\nTrack loans.\n## Permissions\nNon-members cannot read or write entries. No private rows or custom permissions.\n## Layout\nShow a list.\n'),
     result: { pushOk: true, ahead: 1, sha: 'a'.repeat(40), lastResultText: 'Only the owner can see loans.' } });
   await live.buildAndPropose({ pool: good.pool, deps: good.deps, ...args });
   const summary = good.calls.queries.find(q => q.params?.[1] === 'Homeroom bot finished building');
