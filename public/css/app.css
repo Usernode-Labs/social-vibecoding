@@ -20031,6 +20031,23 @@ html.un-kb #platform-parked {
     background: var(--lit-tint);
     color: var(--lit-ink);
   }
+  /* A RUNNING APP YOU ARE NOT IN says Resume (#3618): the way back is a word
+     rather than the green dot, as the phone's strip already says it. The
+     accent is the rail's action colour (the votes count's), and it takes the
+     row's end only on a collapsed row, so the current row keeps its dot. */
+  .platform-recent-resume {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--accent-ink);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+  }
   /* Only apps are running and none has been left yet: no RECENTS heading
      over nothing. The heading is the list's last child only then. */
   .platform-recents-head:last-child {

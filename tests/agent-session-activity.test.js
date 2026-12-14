@@ -57,7 +57,8 @@ test('Recents, the mark\'s Continue rows and Messages all draw it', () => {
   const row = read('frontend/src/features/nav/recents-list.tsx');
   assert.match(row, /\{item\.activity\s*\? <AgentActivityIcon activity=\{item\.activity\} className="platform-recent-glyph" \/>\s*: app \? <AppTile app=\{app\} \/> : <Glyph className="platform-recent-glyph" aria-hidden="true" \/>\}/,
     '#3028, #3076: working or finished, the mark takes the icon\'s place');
-  assert.match(row, /aria-label=\{`\$\{KIND_NAMES\[item\.kind\]\}: \$\{item\.label\}\$\{loaded\}\$\{doing\}\$\{unread\}`\}/,
+  // #3618: an Active row that is not current also says ", Resume" at the end.
+  assert.match(row, /aria-label=\{`\$\{KIND_NAMES\[item\.kind\]\}: \$\{item\.label\}\$\{loaded\}\$\{doing\}\$\{unread\}\$\{resumeLabel\}`\}/,
     'and the row\'s name says it');
 
   const messages = read('frontend/src/features/messages/index.tsx');

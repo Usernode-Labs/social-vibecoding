@@ -62,6 +62,15 @@
  * unchanged, and like every row it arrives one commit after mount. There is
  * no close button: a frame goes the way it always has.
  *
+ * ── A running app you are not in says Resume (#3618) ─────────────────
+ *
+ * Closing an app leaves it running, and the rail folds it in under Active;
+ * the green dot alone was the only sign you could go back in. So an Active
+ * row that is not `current` ends in the same Resume pill the phone's strip
+ * draws. It is a span inside the row's anchor, never a button: the whole row
+ * is the target, and a button inside an anchor is invalid markup. The app on
+ * screen keeps its dot, because you are already there.
+ *
  * ── A channel opens its project's Discussion tab (#3555) ─────────────
  *
  * A channel is a tab of its project's page (#3494), so its row lands there,
@@ -167,20 +176,24 @@ function AppTile({ app }: { app: NonNullable<RecentItem['app']> }) {
   );
 }
 
-function RecentRow({ item, live }: { item: RecentItem; live: boolean }) {
+function RecentRow({ item, live, resume = false }: {
+  item: RecentItem; live: boolean; resume?: boolean;
+}) {
   const Glyph = GLYPHS[item.kind];
   const app = item.app && (item.app.iconUrl || item.app.iconEmoji) ? item.app : null;
   const unread = item.unread ? ', unread' : '';
   const loaded = live ? `, ${LIVE_APP_LABEL}` : '';
   const doing = item.activity ? `, ${ACTIVITY_LABEL[item.activity].toLowerCase()}` : '';
+  const resumeLabel = resume ? ', Resume' : '';
   return (
     <a
       className="platform-recent"
       href={item.href}
       data-recent-kind={item.kind}
       data-recent-key={item.key}
-      aria-label={`${KIND_NAMES[item.kind]}: ${item.label}${loaded}${doing}${unread}`}
+      aria-label={`${KIND_NAMES[item.kind]}: ${item.label}${loaded}${doing}${unread}${resumeLabel}`}
       {...(live ? { 'data-live': 'true' } : null)}
+      {...(resume ? { 'data-collapsed': 'true' } : null)}
       {...(item.current ? { 'aria-current': 'true' as const, 'data-current': 'true' } : null)}
       onClick={item.app
         ? (event) => onAppClick(event, item.app!.slug)
@@ -194,8 +207,12 @@ function RecentRow({ item, live }: { item: RecentItem; live: boolean }) {
         ? <AgentActivityIcon activity={item.activity} className="platform-recent-glyph" />
         : app ? <AppTile app={app} /> : <Glyph className="platform-recent-glyph" aria-hidden="true" />}
       <span className="platform-recent-label">{item.label}</span>
-      {/* #2902: still loaded — resuming it shows it exactly as it was left. */}
-      {live ? <LiveAppDot className="platform-recent-live" /> : null}
+      {/* #3618: a running app you are not in carries Resume, the way the
+          phone's strip does; the app on screen keeps the "still open" dot,
+          so a row never carries two marks. */}
+      {resume
+        ? <span className="platform-recent-resume">Resume</span>
+        : live ? <LiveAppDot className="platform-recent-live" /> : null}
       {item.unread ? <span className="platform-recent-dot" aria-hidden="true" /> : null}
     </a>
   );
@@ -268,7 +285,7 @@ export function ActiveApps({ items }: { items: RecentItem[] }) {
   return (
     <div className="platform-active" role="group" aria-labelledby="platform-active-head">
       <h2 id="platform-active-head" className="platform-recents-head">Active</h2>
-      {items.map((item) => <RecentRow key={item.key} item={item} live />)}
+      {items.map((item) => <RecentRow key={item.key} item={item} live resume={!item.current} />)}
     </div>
   );
 }

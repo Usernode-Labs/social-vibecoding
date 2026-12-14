@@ -566,15 +566,28 @@ test('#3074: the Active rows are Recents\' rows, the current one lit, and nothin
   assert.match(rows[0], /data-live="true"/);
   assert.match(rows[0], /aria-current="true"/);
   assert.match(rows[0], /data-current="true"/);
-  assert.doesNotMatch(rows[1], /aria-current/);
-  assert.match(html, /class="app-live-dot platform-recent-live"/, 'the green dot it carries everywhere');
+  assert.match(rows[1], /aria-label="App: Chess, still open, Resume"/);
+  assert.doesNotMatch(rows[1], /aria-current|data-current/);
+  assert.match(html, /class="app-live-dot platform-recent-live"/, 'the app you are in keeps the dot');
   assert.match(html, /platform-recent-tile/, 'the app\'s own icon');
+
+  // #3618: the app you are in has no Resume; the closed one says it.
+  assert.equal((html.match(/<span class="platform-recent-resume">Resume<\/span>/g) || []).length, 1);
+  assert.doesNotMatch(rows[0], /data-collapsed/);
+  const [currentRow, closedRow] = html.split('<a class="platform-recent"').slice(1);
+  assert.doesNotMatch(currentRow, /data-collapsed|platform-recent-resume/);
+  assert.match(closedRow, /data-collapsed="true"/);
+  assert.match(closedRow, /<span class="platform-recent-resume">Resume<\/span>/);
+  assert.doesNotMatch(closedRow, /app-live-dot/, 'a row never carries two end marks');
 
   const list = read('frontend/src/features/nav/recents-list.tsx');
   // Hydration: rows only after mount, the section inside the root and first.
   assert.match(list, /const active = mounted && viewer\s*\n\s*\? buildActive\(/);
   assert.match(list, /aria-labelledby="platform-recents-head"\s*\n\s*>\s*\n\s*<ActiveApps items=\{active\} \/>\s*\n\s*<h2 id="platform-recents-head"/);
   assert.match(list, /active: active\.map\(\(item\) => item\.app!\.slug\),/);
+  assert.match(list, /<RecentRow key=\{item\.key\} item=\{item\} live resume=\{!item\.current\} \/>/,
+    '#3618: every Active row but the one on screen offers Resume');
+  assert.match(list, /const resumeLabel = resume \? ', Resume' : '';/);
   assert.doesNotMatch(list, /data-close|aria-label="Close/, 'no close button');
   const live = read('frontend/src/features/app-frame/live-apps.tsx');
   assert.match(live, /export function useCurrentAppSlug\(\): string \| null \{\s*return useStoreState\(appFrameStore\)\.slug \|\| null;/);
@@ -630,6 +643,19 @@ test('#3074: Active is drawn in the desktop block only, the app you are in lit l
   assert.match(css.slice(at), /^\.platform-active \{[^}]*display: flex;[^}]*flex: none;/);
   assert.match(css, /\.platform-recent\[aria-current="true"\] \{\s*background: var\(--lit-tint\);\s*color: var\(--lit-ink\);\s*\}/);
   assert.match(css, /\.platform-recents-head:last-child \{\s*display: none;\s*\}/, 'no Recents heading over nothing');
+});
+
+test('#3618: the Resume pill is drawn in the desktop rail in its accent', () => {
+  const css = read('public/css/app.css');
+  const desktop = css.indexOf('THE SAME FIVE TABS, STANDING UP');
+  const at = css.indexOf('.platform-recent-resume {');
+  assert.ok(desktop > 0 && at > desktop, 'inside the desktop block; the phone keeps its strip');
+  const rule = css.slice(at, css.indexOf('}', at) + 1);
+  assert.match(rule, /flex: none;/);
+  assert.match(rule, /border-radius: 999px;/);
+  assert.match(rule, /background: var\(--accent\);/);
+  assert.match(rule, /color: var\(--accent-ink\);/);
+  assert.match(rule, /font-size: 11px;/);
 });
 
 // ── #3555: a channel opens its project's Discussion tab ───────────────
