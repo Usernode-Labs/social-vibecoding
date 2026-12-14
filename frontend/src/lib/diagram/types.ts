@@ -23,10 +23,17 @@ export type ChangesDiagram = { version: 1; kind: 'changes'; rows: { op: DiagramO
 export type NumbersDiagram = { version: 1; kind: 'numbers'; unit?: string; rows: { label: string; before: number; after: number }[] };
 export type MermaidDiagram = { version: 1; kind: 'mermaid'; source: string };
 
+/**
+ * One side of a "seen" picture: its title, then either separate `lines` (a
+ * status and its detail, at most two of 60 characters) or one paragraph
+ * `text` (a whole sentence, such as a project's card sentence, up to 280).
+ */
+export type SeenSide = { title: string; lines?: string[]; text?: string };
+
 /** #6832: the three pictures for a change that changes nothing on screen. */
 export type SeenDiagram = {
   version: 1; kind: 'seen'; where: string; look: SeenLook;
-  before: { title: string; lines?: string[] }; after: { title: string; lines?: string[] };
+  before: SeenSide; after: SeenSide;
 };
 export type MomentDiagram = {
   version: 1; kind: 'moment';
@@ -78,9 +85,63 @@ export function isNonePicture(d: unknown): boolean {
 }
 
 const MAX_TEXT = 60;
+/** A seen side's one paragraph: as long as a project's card sentence. */
+const MAX_SEEN_TEXT = 280;
 
 function str(v: unknown, max = MAX_TEXT): string | null {
   return typeof v === 'string' && v.trim() && v.length <= max ? v.trim() : null;
+}
+
+// When a seen side's two lines are one sentence its author cut in two: the
+// first cannot end a sentence (a comma, a semicolon or a dash), or the second
+// starts with a small letter and ends the sentence itself while the first has
+// no stop of its own. A status and its detail stays two lines. The server
+// applies the same rule (src/services/diagram.js `seenBody`). The dashes are
+// U+2010 to U+2015, the en and em dash among them.
+const OPEN_END_RE = /(?:[,;‐-―]|\s-)$/;
+const STOP_END_RE = /[.!?…:]["'”’)\]]*$/;
+const SENTENCE_END_RE = /[.!?…]["'”’)\]]*$/;
+const SMALL_START_RE = /^\p{Ll}/u;
+
+function linesContinue(first: string, second: string): boolean {
+  const a = first.trim();
+  const b = second.trim();
+  if (!a || !b) return false;
+  if (OPEN_END_RE.test(a)) return true;
+  return SMALL_START_RE.test(b) && !STOP_END_RE.test(a) && SENTENCE_END_RE.test(b);
+}
+
+/**
+ * A seen side's words under its title: one paragraph (its `text`, or two
+ * lines that are one sentence), drawn as one paragraph that wraps in its box,
+ * or the separate lines as given.
+ */
+export function seenBody(side: SeenSide): { text: string | null; lines: string[] } {
+  const own = typeof side.text === 'string' ? side.text.replace(/\s+/g, ' ').trim() : '';
+  if (own) return { text: own, lines: [] };
+  const lines = side.lines || [];
+  if (lines.length === 2 && linesContinue(lines[0], lines[1])) {
+    return { text: `${lines[0].trim()} ${lines[1].trim()}`, lines: [] };
+  }
+  return { text: null, lines };
+}
+
+// A part that already ends a sentence, or leaves it open: no full stop after it.
+const SAID_END_RE = /(?:[.!?…:,;‐-―]["'”’)\]]*|\s-)$/;
+
+/**
+ * Parts said one after another: a full stop between two only where the first
+ * has no stop, comma or dash of its own, so a sentence is never stopped in the
+ * middle and never stopped twice. The server's `sayInOrder` is the same.
+ */
+export function sayInOrder(parts: readonly string[]): string {
+  let out = '';
+  for (const raw of parts) {
+    const part = raw.replace(/\s+/g, ' ').trim();
+    if (!part) continue;
+    out = !out ? part : SAID_END_RE.test(out) ? `${out} ${part}` : `${out}. ${part}`;
+  }
+  return out;
 }
 
 function strs(v: unknown, max: number): string[] | null {
@@ -139,12 +200,16 @@ export function readDiagram(v: unknown): DiagramRecord | null {
     case 'seen': {
       const where = str(d.where);
       const look = SEEN_LOOKS.includes(d.look as SeenLook) ? (d.look as SeenLook) : null;
-      const side = (v: unknown) => {
+      const side = (v: unknown): SeenSide | null => {
         if (!v || typeof v !== 'object') return null;
         const s = v as Record<string, unknown>;
         const title = str(s.title);
         const lines = s.lines == null ? [] : strs(s.lines, 2);
-        return title && lines ? { title, ...(lines.length ? { lines } : {}) } : null;
+        const text = s.text == null ? null : str(s.text, MAX_SEEN_TEXT);
+        // A side carries lines or one paragraph, never both (the server
+        // refuses that), and a paragraph that is there must be readable.
+        if (!title || !lines || (s.text != null && !text) || (text && lines.length)) return null;
+        return { title, ...(lines.length ? { lines } : {}), ...(text ? { text } : {}) };
       };
       const before = side(d.before);
       const after = side(d.after);
@@ -238,9 +303,12 @@ export function diagramText(d: DiagramRecord): string {
       label: r.label, before: figure(r.before, d.unit), after: figure(r.after, d.unit),
     })));
     case 'seen': {
-      // Whole sentences joined by one full stop, never two.
-      const said = (side: { title: string; lines?: string[] }) => [side.title, ...(side.lines || [])]
-        .map((part) => part.replace(/[.!]$/, '')).join('. ');
+      // Whole sentences joined by one full stop, never two, and never one in
+      // the middle of a sentence; the message adds the last.
+      const said = (side: SeenSide) => {
+        const body = seenBody(side);
+        return sayInOrder([side.title, ...(body.text ? [body.text] : body.lines)]).replace(/[.!,;:]$/, '');
+      };
       return t('project:diagram.text.seen', { where: d.where, before: said(d.before), after: said(d.after) });
     }
     case 'moment': return t('project:diagram.text.moment', {
