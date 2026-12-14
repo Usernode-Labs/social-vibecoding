@@ -380,6 +380,38 @@ test('a first version\'s timings are recorded where a run report reads them', { 
       assert.equal(measured.events.filter(e => e.kind === 'table_write_ok').length, 1);
       for (const secret of [ok, obs.visit, 'sensitive', url]) assert.ok(!JSON.stringify(measured).includes(secret));
     });
+    const vite = require('../src/framework2-creation/vite-builds');
+    const job = (stage, revision = sha, session = second) => vite.job(pool, id, session, stage, revision);
+    const line = (ms, outcome = 'passed') => `__HR_VITE__ ${crypto.randomUUID()} ${outcome} ${ms} ${'b'.repeat(64)}`;
+    const previewBuild = await job('preview');
+    assert.equal(await job('preview', sha, first), null);
+    assert.equal(await job('release'), null);
+    const firstLine = line(123);
+    await previewBuild('sensitive\n' + firstLine);
+    await (await job('preview'))(firstLine); // replay of the same job
+    await previewBuild(line(10, 'failed'));
+    await previewBuild(firstLine + '\n' + line(500)); // ambiguous
+    await previewBuild('sensitive');
+    await (await job('preview', 'b'.repeat(40)))(line(50));
+    await (await vite.testJob(pool, id, second, sha))(line(60));
+    await observe(second, 'vite_build', null, turn, { ...vite.parse(line(80), 'fix_test'), extra: 'sensitive' });
+    await observe(second, 'vite_build', null, turn, { ...vite.parse(line(80), 'fix_test'), inputs: 'sensitive' });
+    const merge = 'c'.repeat(40);
+    await pool.query("UPDATE chat_sessions SET status='merged',merge_commit_sha=$2 WHERE id=$1", [second, merge]);
+    assert.equal(await job('preview'), null);
+    assert.equal(await job('release', sha), null);
+    await (await job('release', merge, null))(Buffer.from(line(42)));
+    await (await vite.testJob(pool, id, 'main-' + id, merge))(line(7));
+    const measured = (await report.build(pool, { appId: id })).journey;
+    const builds = measured.events.filter(e => e.kind === 'vite_build');
+    assert.equal(builds.length, 7);
+    assert.ok(builds.every(e => e.sessionId === second && e.inputs === 'b'.repeat(64)));
+    assert.equal(builds.find(e => e.stage === 'fix_test').revision, null);
+    assert.equal(measured.viteBuilds.length, 6);
+    assert.deepEqual(measured.viteBuilds.find(g => g.stage === 'preview' && g.revision === sha), {
+      stage: 'preview', revision: sha, inputs: 'b'.repeat(64), count: 2, failed: 1, durationMs: 133,
+    });
+    assert.doesNotMatch(JSON.stringify(measured), /sensitive/);
     // An in-flight writer holds its receipt until commit. Erasure must
     // include it and prevent a previously constructed callback writing later.
     const writer = await pool.connect();
@@ -390,6 +422,8 @@ test('a first version\'s timings are recorded where a run report reads them', { 
       const objection = leftOut.add(pool, { userId: creator.id, reason: 'objected' });
       await writer.query('COMMIT');
       await objection;
+      await previewBuild(line(25));
+      assert.equal(await job('release', merge), null);
       await observe(second, 'proposed', sha);
       await record(observe, second, { ...capture, id: crypto.randomUUID() });
     } finally { writer.release(); }

@@ -467,3 +467,27 @@ test('the host reads a branch mismatch off the turn, and pushes the session bran
   assert.match(host, /workerGitPush\.push\(/);
   assert.doesNotMatch(host, /'git rev-parse HEAD';/, 'the push never reports HEAD as the pushed commit');
 });
+
+test('a measured React turn forwards only bounded Vite records after redirected tests', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vite-turn-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const script = path.join(ROOT, 'worker/start-react-preview.sh');
+  const marker = '__HR_VITE__ 5d67ec38-8125-4f0e-82a3-b5ccc6fc6c5f passed 25 -';
+  // Exit the fake preview immediately. Even a failed preview may be
+  // followed by app test, and the turn's own exit code must survive.
+  fs.writeFileSync(path.join(dir, 'social-vibecoding'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  for (const measured of [true, false]) {
+    const result = spawnSync('sh', ['-c', `
+      . "$1"
+      if [ -n "$HOMEROOM_VITE_OBSERVER" ]; then
+        printf '%s\\n' 'private output' '__HR_VITE__ invalid' "$2" >>"$HOMEROOM_VITE_OBSERVER"
+      fi
+      exit 7
+    `, 'turn', script, marker], {
+      cwd: dir, encoding: 'utf8', env: { PATH: dir + ':' + process.env.PATH, HOMEROOM_VITE_OBSERVER: measured ? 'turn' : '' },
+    });
+    assert.equal(result.status, 7, result.stderr);
+    assert.deepEqual(result.stdout.split('\n').filter(l => l.startsWith('__HR_VITE__')), measured ? [marker] : []);
+    assert.doesNotMatch(result.stdout, /private output/);
+  }
+});

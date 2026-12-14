@@ -10,7 +10,7 @@ const { VARIANT } = require('./eligibility');
 const UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const SHA = /^[a-f0-9]{40}$/i;
 const KINDS = new Set(['allocated', 'worker_ready', 'build_dispatched', 'preview_serving', 'starter_ready',
-  'first_source_edit', 'first_feature_edit', 'revision_pushed', 'review_phase_ended', 'review_capture', 'failed', 'proposed']);
+  'first_source_edit', 'first_feature_edit', 'revision_pushed', 'review_phase_ended', 'review_capture', 'vite_build', 'failed', 'proposed']);
 
 // The same allowlist applies at ingestion and report time. In particular
 // a capture's artifacts, error text and worker job handle never travel here.
@@ -113,7 +113,10 @@ async function forRun(pool, appId, runId) {
       const turnId = UUID.test(attempt) ? attempt : null;
       const capture = kind === 'review_capture' ? captureTiming(timing) : null;
       if (kind === 'review_capture' && !capture) return;
-      const key = [runId, sessionId, turnId, kind, sha, ...(capture ? [capture.id || 'reuse', capture.index] : [])].join(':');
+      const build = kind === 'vite_build' ? require('./vite-builds').valid(timing) : null;
+      if (kind === 'vite_build' && !build) return;
+      const detail = capture ? [capture.id || 'reuse', capture.index] : build ? [build.id] : [];
+      const key = [runId, sessionId, turnId, kind, sha, ...detail].join(':');
       if (seen.has(key)) return;
       seen.add(key);
       try {
@@ -123,7 +126,7 @@ async function forRun(pool, appId, runId) {
              FROM events e JOIN chat_sessions s ON s.app_id = e.app_id
             WHERE e.id = $1 AND s.id = $2 AND e.event_type = 'tables_creation' FOR SHARE OF e
            ON CONFLICT DO NOTHING`,
-          [receipt.id, sessionId, JSON.stringify({ key, kind, runId: Number(runId), turnId, sha, ...(capture ? { capture } : {}) }), new Date()]);
+          [receipt.id, sessionId, JSON.stringify({ key, kind, runId: Number(runId), turnId, sha, ...(capture ? { capture } : {}), ...(build ? { build } : {}) }), new Date()]);
       } catch { seen.delete(key); } // Measurement must never interrupt a build.
     };
   } catch { return null; }

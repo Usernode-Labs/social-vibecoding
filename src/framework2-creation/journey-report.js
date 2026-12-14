@@ -4,6 +4,7 @@
 // events, workflow inputs, review issues, raw metrics or request bodies here.
 const { KINDS, SHA, UUID, captureTiming } = require('./journey');
 const { KINDS: PREVIEW } = require('./preview-journey');
+const vite = require('./vite-builds');
 const { VARIANT } = require('./eligibility');
 const iso = value => value && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
 const sha = value => typeof value === 'string' && SHA.test(value) ? value.toLowerCase() : null;
@@ -29,7 +30,7 @@ function project({ app, runs, stages, sessions, turns, moments, facts, checks })
     if (!at) return;
     const row = { kind, at, runId: run ? Number(run.id) : null, sessionId: session,
       fromRequestMs: ms(at, receivedAt), fromConfirmationMs: ms(at, confirmedAt), ...extra };
-    const key = [kind, row.runId, session, extra.revision, extra.round, extra.checkId, extra.turnId, extra.release, extra.visitId, extra.clientAt, extra.captureId, extra.captureIndex].join(':');
+    const key = [kind, row.runId, session, extra.revision, extra.round, extra.checkId, extra.turnId, extra.release, extra.visitId, extra.clientAt, extra.captureId, extra.captureIndex, extra.buildId].join(':');
     if (!rows.has(key) || rows.get(key).at > at) rows.set(key, row);
   };
   add('request_received', receivedAt, null, null, { clientAt: iso(receipt.metadata.clientAt) });
@@ -71,7 +72,15 @@ function project({ app, runs, stages, sessions, turns, moments, facts, checks })
     const session = Number(fact.session_id);
     const run = attempts.get(session);
     if (!run || Number(m.runId) !== Number(run.id)) continue;
-    if (m.kind === 'review_capture') {
+    if (m.kind === 'vite_build') {
+      const build = vite.valid(m.build);
+      if (!build) continue;
+      const { id, stage, inputs, durationMs, outcome } = build;
+      add(m.kind, fact.created_at, run, session, {
+        revision: sha(m.sha), turnId: UUID.test(m.turnId) ? m.turnId : null,
+        buildId: id, stage, inputs, durationMs, outcome,
+      });
+    } else if (m.kind === 'review_capture') {
       const c = captureTiming(m.capture);
       if (!c) continue;
       // One point per actual execution. A final reuse references the source
@@ -124,7 +133,7 @@ function project({ app, runs, stages, sessions, turns, moments, facts, checks })
   }
   const events = [...rows.values()].sort((a, b) => a.at.localeCompare(b.at) || JSON.stringify(a).localeCompare(JSON.stringify(b)));
   return { id: receipt.metadata.journeyId, appId: Number(app.id), issueNumber: app.issue_number ?? null,
-    confirmedAt, creatorWaitMs, events, clocks, previewVisits: visits(events) };
+    confirmedAt, creatorWaitMs, events, clocks, viteBuilds: vite.summarize(events), previewVisits: visits(events) };
 }
 
 // Server times never subtract a browser clock. Only compare two browser

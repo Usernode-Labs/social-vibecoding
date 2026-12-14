@@ -159,7 +159,7 @@ async function insertRelease(pool, appId, r) {
  * build warned of is recorded as the release's event, with the preview's
  * session (`sessionId`) for a preview's release.
  */
-async function buildRelease(config, pool, { app, source, base, isProduction, sessionId = null, signal = null, compile = undefined }) {
+async function buildRelease(config, pool, { app, source, base, isProduction, sessionId = null, signal = null, compile = undefined, rename = false }) {
   const manifest = manifestOf(source.files);
   if (app.tables_starter === 'react-vite' && manifest.frontend?.starter !== 'react-vite') {
     throw new ReleaseRefused('frontend_starter', 'Keep frontend.starter set to react-vite for this project.');
@@ -174,8 +174,11 @@ async function buildRelease(config, pool, { app, source, base, isProduction, ses
     ...tablesOnly.changeProblems(base?.declarations, declarations)];
   if (problems.length) throw new ReleaseRefused('tables_only', problems.join(' '));
   // The frontend first: stored, and named by its list's hash.
+  const observe = !rename && app.tables_starter === 'react-vite'
+    ? await require('../framework2-creation/vite-builds').job(pool, app.id, sessionId, isProduction ? 'release' : 'preview', source.sha)
+    : null;
   const frontendSource = manifest.frontend?.starter === 'react-vite'
-    ? await require('./react-release').buildReactAssets(config, app, source.sha, signal)
+    ? await require('./react-release').buildReactAssets(config, app, source.sha, signal, observe)
     : source.files;
   const built = await frontendBuild.buildFrontend(frontendSource, { appName: app.name, apiVersion, ...(compile ? { compile } : {}) })
     .catch((err) => { throw err && /^frontend_/.test(String(err.code || '')) ? new ReleaseRefused(err.code, err.message) : err; });
@@ -249,7 +252,7 @@ async function releaseProduction(config, pool, { appId, source = 'main' }, { sig
     const made = await steps.once('build', async () => {
       const commit = source === 'current' && base ? await io.readCommit(config, app, { sha: base.commitSha })
         : await io.readCommit(config, app, { branch: 'main' });
-      return buildRelease(config, pool, { app, source: commit, base, isProduction: true, signal });
+      return buildRelease(config, pool, { app, source: commit, base, isProduction: true, signal, rename: source === 'current' });
     });
     const row = await releaseRow(pool, app.id, made.seq);
     const release = row;
