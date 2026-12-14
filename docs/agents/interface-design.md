@@ -127,6 +127,16 @@ carry most of them.
   A finished progress bar may be green (`--state-ok`, with a green check and
   figure, as a change page's Votes and Testing cards are): there the end is
   the good news, while a bar still moving is drawn in `--lit-ink`.
+- **A phone's running app has no bar: the bell and the H float, in
+  Experimental mode.** Under 768px, while Settings › Experimental ›
+  Advanced mode is on (`html[data-interface-mode="advanced"]`), over a
+  project's running app the bar leaves the flow and only the bell and the
+  Homeroom mark remain, in one tinted pill at the top-trailing corner, over
+  the app, with the ✕ gone (app.css, "ON A PHONE, A RUNNING APP'S BAR IS
+  THE BELL AND THE H"). The way out is the H menu's **Quit app** row, the
+  same close the ✕ performed. On Basic the bar keeps its ✕ and the menu has
+  no Quit row. From 768px, and on every phone page that is not a running
+  app, the bar and its ✕ are unchanged in both modes.
 - **In the dark, light ink stops near APCA Lc 90 and a large light fill
   under Lc 85** (THE DARK INK CEILING, `public/css/app.css`, Dec 2026). On
   a near-black page a light thing is a light source: `#fff`, `#f5f5f7`, the

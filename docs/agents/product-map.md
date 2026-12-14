@@ -7,6 +7,20 @@ invite links, each with the file that draws it. Read it before you change
 any of them. The rules about communities, channels, membership and audience
 are in `AGENTS.md` ("Communities own projects"), which every session loads.
 
+- **A project's running app on a phone is its own screen, with only the
+  bell and the H floating over it, in Experimental mode.** Under 768px with
+  Settings › Experimental › Advanced mode on
+  (`html[data-interface-mode="advanced"]`), the bar steps out of the flow
+  and those two controls shrink into one tinted pill at the top-trailing
+  corner, and the app runs from under the status bar to the tab bar
+  (`#app-view[data-app-surface="app"]`; app.css, "ON A PHONE, A RUNNING
+  APP'S BAR IS THE BELL AND THE H"; the frame drawn without its raised top
+  edge by `features/app-frame/app-frame.tsx`). The way out is the H menu's
+  **Quit app** row (`frontend/src/features/app-context/app-context-sheet.tsx`),
+  which does what the bar's ✕ does. On Basic the bar steps nowhere and keeps
+  its ✕, with no Quit row. From 768px, and on every phone page that is not a
+  running app, the bar and its ✕ stay in both modes.
+
 - **The phone's bar is Home · Communities · Messages · You, and the
   desktop sidebar draws the same order, then Recents and You** (one order on
   every layout since the phone review of 23 Nov 2026; One Home, #6361; the
