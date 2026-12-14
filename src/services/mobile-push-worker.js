@@ -348,6 +348,8 @@ class MobilePushWorker {
               ) AS conversation_sender_blocked,
               cs.session_title, cs.pr_title, cs.branch_name, cs.promoted_at,
               pv.reason AS vote_reason,
+              -- #7758: an app's alert, in the app's own words.
+              alert.title AS alert_title, alert.body AS alert_body,
               policy.category AS push_category,
               COALESCE(preference.enabled, policy.default_enabled, FALSE) AS push_enabled,
               d.environment AS delivery_environment,
@@ -369,6 +371,7 @@ class MobilePushWorker {
          LEFT JOIN chat_sessions cs ON cs.id = n.session_id
          -- #1688: the voter's line, for the vote push's body.
          LEFT JOIN pr_votes pv ON pv.session_id = n.session_id AND pv.user_id = n.source_user_id
+         LEFT JOIN app_alerts alert ON alert.notification_id = n.id
          LEFT JOIN conversations c ON c.id = n.conversation_id
          LEFT JOIN conversation_messages conversation_message
            ON conversation_message.id = n.conversation_message_id
@@ -597,6 +600,8 @@ class MobilePushWorker {
           promotedAt: row.promoted_at,
           detail: row.detail,
           voteReason: row.vote_reason,
+          alertTitle: row.alert_title,
+          alertBody: row.alert_body,
         },
       });
     } catch (err) {

@@ -1311,6 +1311,15 @@ const Notifications = {
       window.location.hash = '#settings/alerts';
       return;
     }
+    // Request 7758: an app's alert opens the app full screen at the page it named,
+    // the way a shared link does (#app/<slug>/full?path=…, read by
+    // App.restoreFromHash, which checks the path again), or the app itself.
+    if (item.kind === 'app_alert') {
+      if (!item.appSlug) return false;
+      Notifications._dismissSheetForNav();
+      window.location.hash = appAlertHref(item);
+      return;
+    }
     // Platform conversations are never routed through an app tab. Prefer the
     // React bridge because it re-renders even when this is the current hash;
     // the hash fallback keeps native exact-notification opens functional
@@ -3076,6 +3085,20 @@ function messageSegments(id, values = {}) {
   return segments;
 }
 
+// Request 7758: where an app's alert opens: the app full screen at the page the
+// app named, as the FINAL fragment-query parameter, or the app itself when
+// it named none or named one the shell would not open (the same rule as
+// App._validateInnerPath).
+function appAlertHref(item) {
+  const slug = encodeURIComponent(item.appSlug);
+  const path = typeof item.alertPath === 'string' ? item.alertPath.trim() : '';
+  const ok = path && path.length <= 512 && path.startsWith('/') && !path.startsWith('//')
+    && !/[\s\\`'"<>]/.test(path)
+    // eslint-disable-next-line no-control-regex
+    && !/[\x00-\x1f\x7f]/.test(path);
+  return ok ? `#app/${slug}/full?path=${path}` : `#app/${slug}`;
+}
+
 function headline(label, subject) {
   return {
     label,
@@ -3400,6 +3423,23 @@ function rowWords(n) {
   if (n.kind === 'test_alert') {
     return { ...base, label: t('notifications:row.testAlert.label'), icon: '🔔',
       segments: [{ t: 'text', v: t('notifications:row.testAlert.body') }] };
+  }
+
+  // Request 7758: an app's own alert ('app_alert', src/services/app-alerts.js), in
+  // the app's own words, which no catalog holds: its title on the kind line,
+  // its line (or the title again) as the subject, the project's tile, and
+  // "Fire Race · by pete" when the app named who sent it.
+  if (n.kind === 'app_alert') {
+    const title = n.alertTitle || n.appName || '';
+    return {
+      ...base,
+      wrap: true,
+      appTile: true,
+      appIconUrl: n.appIconUrl || null,
+      appIconEmoji: n.appIconEmoji || null,
+      by: n.sourceUsername || null,
+      ...headline(title, n.alertBody || title),
+    };
   }
 
   if (CONVERSATION_NOTIF_KINDS.has(n.kind)) {

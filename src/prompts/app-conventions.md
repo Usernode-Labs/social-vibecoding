@@ -2445,7 +2445,8 @@ the platform network):
 ## App-facing platform API — use the pinned v1 base
 
 Server-side app features that read Homeroom data use the private,
-read-only app-platform API. Never hard-code a public platform hostname:
+read-only app-platform API (its one write of an app's own is an alert to
+the project's members: see "Alerts"). Never hard-code a public platform hostname:
 domains can move, and a redirect can turn an expected JSON response into
 HTML. The platform injects both of these reserved locators in production
 and staging containers:
@@ -2753,6 +2754,57 @@ const { members, has_more } = await resp.json();
 - Rate limit: shared with `/users/*` (120/min per app and user). Cache the
   list for a minute rather than asking on every request. `?limit=` defaults
   to 100, at most 200; `has_more` says there are more.
+
+## Alerts: tell members about something now
+
+When something happens in the app that a member should hear about now,
+even with the app closed (an invite to a race, "your turn"), the app's
+server sends an alert. It reaches their bell and their phone like any
+Homeroom notification, with the project's name after the title, and a tap
+opens the app full screen at the page you name.
+
+```js
+const resp = await fetch(`${PLATFORM_API_BASE}/notify`, {
+  method: 'POST',
+  headers: {
+    'x-usernode-app-token': process.env.USERNODE_LLM_PROXY_TOKEN,
+    'content-type': 'application/json',
+  },
+  body: JSON.stringify({
+    to: [12, 40],                  // member ids, or "members" for everyone
+    from: 7,                       // optional: the member who caused it
+    title: 'pete invites you to a race',   // 1-80 characters
+    body: 'Tap to join (60s)',     // optional, up to 140
+    path: '/?invite=123',          // optional: the page a tap opens
+    ttl: 60,                       // seconds, 10-86400, default 600
+  }),
+});
+// 200 { ok: true, sent: 2, skipped: { not_member: 0, muted: 0, rate_limited: 0 } }
+```
+
+- **Members only.** Ids that are not members of the project, or who
+  blocked the app, are skipped as `not_member`. `"members"` is everyone in
+  the group except `from`. `from` must be a member (else `400`). Ids are
+  `members[].id` from `GET /members`.
+- **People can turn it off.** Each person has an "Alerts from the app"
+  switch in the app's Notifications settings; a muted person is skipped as
+  `muted`. On the phone it rides the "App alerts" category, so turning that
+  off keeps the alert in the bell only.
+- **Limits.** At most 5 alerts per person per app an hour (the rest are
+  `rate_limited`), and 500 per app in 24 hours: a call that would pass
+  that is refused whole with `429 { code: 'app_daily_limit' }`, nothing
+  sent. Requests themselves are limited to 30 a minute per app.
+- **The lifetime is the `ttl`.** A phone that was offline does not get the
+  alert after it runs out; it stays in the bell as a record, so decide what
+  an old invite's page shows.
+- **Words are shown as written.** The title and body are yours, never
+  translated. No HTML, no control characters.
+- **Previews send nothing.** A preview holds no app token: send the user
+  token of the request (`x-usernode-user-token`) instead, and the call is
+  checked and answered `{ ok: true, staging: true, sent: 0 }` with a log
+  line, nobody told. Don't gate the call on `USERNODE_ENV`.
+- **Only on a real event a person caused.** Never send from a loop, a
+  timer or a retry: every alert interrupts somebody.
 
 ## A member's own assistant: personal access tokens
 

@@ -59,6 +59,7 @@ const PUSH_CATEGORIES = Object.freeze([
 //   actor     the admin who asked, as who did it conversation  the test conversation
 //   bot       Homeroom bot as who did it        message 'actor' | 'own' message in the conversation
 //   detail    the row's detail, in the form its creator writes
+//   alert     an app alert's own words (app_alerts), written beside the row
 const KINDS = Object.freeze([
   // Someone talking to you, in a project's discussion.
   { kind: 'mention', app: true, chat: 'any', actor: true },
@@ -104,6 +105,8 @@ const KINDS = Object.freeze([
   { kind: 'invite_link_paused', app: true, detail: '0:100' },
   { kind: 'project_opened', app: true },
   { kind: 'first_message', app: true, chat: 'any', actor: true },
+  // #7758: what an app's own server tells its members, its words beside it.
+  { kind: 'app_alert', app: true, actor: true, alert: { title: 'Test alert from the app', body: 'Tap to open the app', path: '/' } },
   { kind: 'app_delete_attempted', app: true, actor: true },
   { kind: 'app_deleted', actor: true, detail: 'Notification test project' },
   // Messages.
@@ -272,6 +275,14 @@ async function send(pool, { userId, kinds, allPushCategories = true } = {}, { ac
       [userId, s.app ? fx.app.id : null, s.chat ? fx.chat[s.chat] || null : null, source, s.kind, s.detail || null,
         s.conversation ? fx.conversationId : null, s.message ? fx.message[s.message] : null]
     );
+    if (s.alert) {
+      // eslint-disable-next-line no-await-in-loop
+      await pool.query(
+        `INSERT INTO app_alerts (notification_id, app_id, title, body, path, expires_at)
+         VALUES ($1, $2, $3, $4, $5, NOW() + INTERVAL '10 minutes')`,
+        [row.id, fx.app.id, s.alert.title, s.alert.body, s.alert.path]
+      );
+    }
     // eslint-disable-next-line no-await-in-loop
     const listed = !!(await hydrateNotification(pool, row.id));
     // eslint-disable-next-line no-await-in-loop

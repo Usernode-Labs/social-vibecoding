@@ -557,6 +557,8 @@ const STAGING_SEEDS = Object.freeze([
   // #5877: the bot's "Ready to try" row about a project, for the bell's
   // leading tile. Needs the capture member (seedCaptureAdminUser).
   stagingSeed('seedStagingBotProjectNotification', async (pool, config) => { await seedStagingBotProjectNotification(pool); }),
+  // #7758: an app's own alert in the fixture member's bell.
+  stagingSeed('seedStagingAppAlert', async (pool, config) => { await seedStagingAppAlert(pool); }),
   // #6371: the one weekly digest row in the bell, which opens This week.
   // Needs the capture member (seedCaptureUser).
   stagingSeed('seedStagingWeeklyDigestRow', async (pool, config) => { await seedStagingWeeklyDigestRow(pool); }),
@@ -13636,6 +13638,37 @@ async function seedStagingVoteCardChat(pool) {
   } catch (err) {
     log.warn('db', 'Staging vote-card chat seeding failed', { message: err.message });
   }
+}
+
+// #7758: an app's own alert ('app_alert', services/app-alerts.js) in the
+// shots' member fixture's bell, so a fresh copy shows the row an app sends.
+// On "Staging demo notes" (seedStagingBotProjectNotification makes it, with
+// usernode-capture in it), from its fixture maker, in obviously fake words.
+// Display data only: nothing reads it to decide anything. Idempotent through
+// an existence check on its words; a no-op outside staging.
+async function seedStagingAppAlert(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  const member = (await pool.query("SELECT id FROM users WHERE username = 'usernode-capture' LIMIT 1")).rows[0];
+  if (!member) return seedSkipped('no user usernode-capture');
+  const app = (await pool.query('SELECT id FROM apps WHERE id = 900112')).rows[0];
+  if (!app) return seedSkipped('no Staging demo notes app');
+  const title = 'Staging sample: an invite to a race';
+  const { rows: had } = await pool.query(
+    `SELECT 1 FROM app_alerts aa JOIN notifications n ON n.id = aa.notification_id
+      WHERE n.user_id = $1 AND aa.app_id = $2 AND aa.title = $3 LIMIT 1`,
+    [member.id, app.id, title]
+  );
+  if (had.length) return;
+  const { rows: [row] } = await pool.query(
+    `INSERT INTO notifications (user_id, app_id, source_user_id, kind)
+     VALUES ($1, $2, 900112, 'app_alert') RETURNING id`,
+    [member.id, app.id]
+  );
+  await pool.query(
+    `INSERT INTO app_alerts (notification_id, app_id, title, body, path, expires_at)
+     VALUES ($1, $2, $3, 'Tap to join (sample data)', '/?invite=sample', NOW() + INTERVAL '10 minutes')`,
+    [row.id, app.id, title]
+  );
 }
 
 // #5877's shots: the Homeroom bot's "Ready to try" row about one project,
