@@ -485,7 +485,9 @@ test('the Workshop lifts the scroll before rewriting the entry, and the thread o
   const effect = workshop.slice(workshop.indexOf('const threadArrival = useThreadArrival()'), workshop.indexOf('// OPEN EDITOR'));
   const lift = effect.indexOf('liftThreadScroll(rootId)');
   assert.ok(lift !== -1 && lift < effect.indexOf('restoreThreadAddress(v.slug);\n    openThreadBeside'), 'lifted while the entry is still the thread\'s');
-  assert.match(read('frontend/src/features/messages/index.tsx'), /useThreadReturn\(scroller, \{ rootId: rootId \|\| null, ready: /);
+  // 14 Dec 2026: the call names the thread's earlier pages too, for a reply
+  // kept on one (tests/read-place.test.js), so it spans lines.
+  assert.match(read('frontend/src/features/messages/index.tsx'), /useThreadReturn\(scroller, \{\s*rootId: rootId \|\| null, ready: /);
 });
 
 // ── 5. A column going because the page goes somewhere (10 Dec 2026) ─────

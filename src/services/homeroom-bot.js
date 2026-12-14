@@ -49,6 +49,7 @@
 const creation = require('../framework2-creation/eligibility');
 const planning = require('../framework2-creation/planning');
 const access = require('../framework2-creation/access');
+const specContract = require('../framework2-creation/spec-contract');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -6833,9 +6834,9 @@ async function runFollowUp(pool, config, {
   let planVersion = null;
   let planRead = null;
   if (moved && parsed?.planChanged) {
-    planRead = live.readSpec(followup.planOutOf(result.lastResultText));
-    const conflict = revisionContext && access.specConflict('revision', planRead.specMd, planRead.specHtml);
-    if (conflict) planRead = { ok: false, error: access.BLOCKED };
+    planRead = live.readSpec(followup.planOutOf(result.lastResultText), { accessStage: revisionContext ? 'revision' : null });
+    if (revisionContext) planRead = specContract.compose('revision', planRead, live.readSpec);
+    const conflict = planRead.conflict;
     if (planRead.ok) {
       planVersion = await look.once('spec', () => live.publishSpec({
         pool, sessions, session, specMd: planRead.specMd, specHtml: planRead.specHtml, model, revised: true,
@@ -8057,13 +8058,15 @@ function autoRetryable(built) {
  * presetSpec). Only once per first version: no run of the request has been
  * retried before. Resolves whether it was claimed; never throws.
  */
-async function claimAutoRetry(pool, { runId, appId, issueNumber, built }) {
+async function claimAutoRetry(pool, { runId, appId, issueNumber, built, memberAccess = false }) {
   try {
     const { rows } = await pool.query(
       `UPDATE homeroom_bot_runs r
           SET build_retry = jsonb_build_object('at', NOW(), 'error', $4::text, 'session_id', $3::int),
               build_session_id = NULL, live_build_waiting_at = NOW(),
-              build_spec_md = COALESCE(r.build_spec_md, $5)
+              build_spec_md = COALESCE(r.build_spec_md, $5),
+              build_spec_html = CASE WHEN $7::text IS NOT NULL AND (r.build_spec_md IS NULL OR r.build_spec_md = $5)
+                                     THEN $7 ELSE r.build_spec_html END
         WHERE r.id = $1 AND r.build_retry IS NULL AND r.build_ok IS NULL AND r.proposal_session_id IS NULL
           AND r.build_session_id IS NOT DISTINCT FROM $3::int
           AND NOT EXISTS (
@@ -8072,7 +8075,7 @@ async function claimAutoRetry(pool, { runId, appId, issueNumber, built }) {
           )
           AND r.issue_number = $6
         RETURNING r.id`,
-      [runId, appId, built.sessionId || null, clip(built.error || 'unknown', MAX_ERROR_CHARS), built.specMd, issueNumber],
+      [runId, appId, built.sessionId || null, clip(built.error || 'unknown', MAX_ERROR_CHARS), built.specMd, issueNumber, memberAccess ? built.specHtml || null : null],
     );
     return rows.length > 0;
   } catch (err) {
@@ -10810,6 +10813,7 @@ async function buildLive({
       const tryKey = first ? 'retry' : 'try';
       const tryArgs = first ? {
         ...buildArgs, presetSpec: first.specMd, onSpec: null,
+        ...(context && first.specHtml ? { presetSpecHtml: first.specHtml } : {}),
         // The same plan as the first try's, under its number.
         presetVersion: Number(first.specVersion) > 0 ? Number(first.specVersion) : (buildArgs.presetVersion ?? null),
         // Its first look was drawn by the first try.
@@ -10817,7 +10821,7 @@ async function buildLive({
       } : buildArgs;
       if (context || plan?.questions?.[0]?.accessId) {
         const approved = context && firstVersion && planning.approved(plan);
-        const conflict = approved && access.specConflict(first ? 'retry' : 'saved', tryArgs.presetSpec, tryArgs.presetSpecHtml);
+        const conflict = approved && specContract.checkSaved(first ? 'retry' : 'saved', tryArgs.presetSpec, tryArgs.presetSpecHtml, live.readSpec);
         if (!approved || conflict) {
           if (conflict) log.info('homeroom-bot', 'Stored specification conflicts with shared access', { runId, accessConflict: conflict });
           built = { ok: false, blocked: access.BLOCKED, error: access.BLOCKED };
@@ -10833,7 +10837,7 @@ async function buildLive({
         break;
       }
       if (!firstVersion || !autoRetryable(built)
-          || !await steps.once('retry_claim', () => claimAutoRetry(pool, { runId, appId: app.id, issueNumber, built }))) break;
+          || !await steps.once('retry_claim', () => claimAutoRetry(pool, { runId, appId: app.id, issueNumber, built, memberAccess: !!context }))) break;
       first = built;
       log.warn('homeroom-bot', 'A first version did not finish; trying once more from its plan', {
         app: app.slug, issueNumber, runId, sessionId: first.sessionId || null, error: first.error,

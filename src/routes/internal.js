@@ -36,7 +36,8 @@ const turnLifecycle = require('../services/turn-lifecycle');
 // one if the build does not.
 const IMPACT_NONE_DIAGRAM_NUDGE = 'Nothing visible changes, so this change needs a picture voters can read without the code. '
   + 'Call declare_diagram with kind "seen" when anything a person could notice changes (a status, message, notice or count), '
-  + 'with the change\'s real words; "moment" when the request reports a real incident, using only its own dates, refs and '
+  + 'with the change\'s real words (a sentence read whole, such as a card sentence, as one text, never cut into lines); '
+  + '"moment" when the request reports a real incident, using only its own dates, refs and '
   + 'durations; or "steps" (a before row and an after row of at most five drawings from the fixed set) otherwise.';
 
 // On-demand-TLS gate for Caddy. Caddy GETs this before issuing a Let's

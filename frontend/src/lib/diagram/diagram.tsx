@@ -20,7 +20,7 @@ import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import { useMessages } from '../i18n/react';
 import { t as translate } from '../i18n/runtime';
-import { DIAGRAM_LABELS, diagramText, figure, type DiagramRecord, type DiagramSource } from './types';
+import { DIAGRAM_LABELS, diagramText, figure, seenBody, type DiagramRecord, type DiagramSource, type SeenSide } from './types';
 import { renderMermaid } from './mermaid';
 import { Scene } from './scene';
 
@@ -142,13 +142,19 @@ function Numbers({ d }: { d: Extract<DiagramRecord, { kind: 'numbers' }> }): Rea
 
 // ── #6832: the three pictures for a change nobody sees ──────────────────
 
-/** One side of a "seen" picture, drawn the way its `look` says. */
-function SeenSide({ side, look, after }: { side: { title: string; lines?: string[] }; look: string; after: boolean }): ReactNode {
-  const lines = side.lines || [];
+/**
+ * One side of a "seen" picture, drawn the way its `look` says. A paragraph
+ * (its `text`, or two lines that are one sentence) is one block that wraps in
+ * the box; separate lines are a row each.
+ */
+function SeenSideBox({ side, look, after }: { side: SeenSide; look: string; after: boolean }): ReactNode {
+  const body = seenBody(side);
   return (
     <div className="dev-ws-diagram-seen-side" data-seen-look={look} data-side={after ? 'after' : 'before'}>
       <div className="dev-ws-diagram-seen-title">{side.title}</div>
-      {lines.map((l, i) => <div key={`${i}-${l}`} className="dev-ws-diagram-seen-line">{l}</div>)}
+      {body.text
+        ? <div className="dev-ws-diagram-seen-line dev-ws-diagram-seen-text">{body.text}</div>
+        : body.lines.map((l, i) => <div key={`${i}-${l}`} className="dev-ws-diagram-seen-line">{l}</div>)}
     </div>
   );
 }
@@ -161,11 +167,11 @@ function Seen({ d }: { d: Extract<DiagramRecord, { kind: 'seen' }> }): ReactNode
       <div className="dev-ws-diagram-seen-sides">
         <div className="dev-ws-diagram-seen-col">
           <div className="dev-ws-diagram-seen-label">{t('project:diagram.seen.before')}</div>
-          <SeenSide side={d.before} look={d.look} after={false} />
+          <SeenSideBox side={d.before} look={d.look} after={false} />
         </div>
         <div className="dev-ws-diagram-seen-col">
           <div className="dev-ws-diagram-seen-label">{t('project:diagram.seen.after')}</div>
-          <SeenSide side={d.after} look={d.look} after />
+          <SeenSideBox side={d.after} look={d.look} after />
         </div>
       </div>
     </div>

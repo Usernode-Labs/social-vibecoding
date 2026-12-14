@@ -1001,6 +1001,12 @@ account for most changes that end up with no shots:
   declare a diagram of it: `flow`, `changes`, `numbers` or `rename`, plain
   words, 1-60 characters a text, e.g.
   `{"version":1,"kind":"flow","before":["Won't mount"],"after":["Moved machine"]}`.
+  A `seen` diagram shows one element before and after in its real words:
+  its `lines` are separate statements (at most two), and a sentence people
+  read whole, such as your app's card sentence (`description` in
+  `dapp.json`), goes on its side as one `text` of up to 280 characters,
+  never cut into two `lines`, e.g.
+  `{"title":"Recipe Box","text":"A shared cookbook that plans a meal for your time, effort and what is in the cupboard."}`.
 
 ### Testing `path:` for the hybrid-routed self-app
 

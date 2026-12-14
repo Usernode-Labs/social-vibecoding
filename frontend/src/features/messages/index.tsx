@@ -101,8 +101,10 @@ import {
   typingUsers,
   useChannelHandles,
   useMessagesSnapshot,
+  returnPlaceSpent,
   type ComposerScope,
 } from './store';
+import { goToPlace, keepConversationRead, placeIn } from './read-place';
 import { typingLine } from './typing-line';
 import { BotWorkingCard, typingBesides, workingBot } from './bot-working';
 import { DesignPane, DesignViewSwitch, isDesignRoot, isDesignThread, setDesignView, useDesignView } from './design-pane';
@@ -1297,6 +1299,23 @@ function ConversationThread({ embedded = false }: { embedded?: boolean } = {}) {
       }
     }
     if (focusId && shownFocus.current === focusId && snap.nextAfter) { previousLast.current = last; return; }
+    // 14 Dec 2026: Back or Forward to where this conversation was being read
+    // (./read-place.ts) opens with that message at the top, at its offset,
+    // once, and holds it there while the rows above settle. Unflashed: it is
+    // the reader's own place, not a link's. A "New" line stays where it is
+    // drawn, below. A message that is gone: the opening below, as a fresh
+    // open has.
+    const back = snap.returnPlace && snap.returnPlace.conversationId === conversationId ? snap.returnPlace : null;
+    if (back && previousLast.current === null) {
+      queueMicrotask(returnPlaceSpent);
+      const row = el.querySelector<HTMLElement>(`[id="messages-message-${back.messageId}"]`);
+      if (row && goToPlace(el, { messageId: back.messageId, offset: back.offset, atEnd: false })) {
+        pinned.current = false;
+        previousLast.current = last;
+        holdLine(el, row);
+        return;
+      }
+    }
     // Unread messages: the conversation opens at the first of them, its
     // "New" line a row or two below the top, instead of at the newest. When
     // everything new fits at the bottom it opens there, following what
@@ -1327,6 +1346,28 @@ function ConversationThread({ embedded = false }: { embedded?: boolean } = {}) {
     }
     previousLast.current = last;
   }, [snap.messages, focusId, snap.nextAfter]);
+
+  // 14 Dec 2026: where this conversation is read, kept in the top window's
+  // history entry a moment after the reader stops scrolling, for Back or
+  // Forward to return to (./read-place.ts). At the end only while the
+  // present is drawn: the foot of a linked window is not the end.
+  const atPresent = useRef(!snap.nextAfter);
+  atPresent.current = !snap.nextAfter;
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || !conversationId) return undefined;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const onScroll = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        const atEnd = atPresent.current && isNearBottom(el);
+        keepConversationRead(conversationId, placeIn(el, atEnd));
+      }, READ_PLACE_KEEP_MS);
+    };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => { if (timer) clearTimeout(timer); el.removeEventListener('scroll', onScroll); };
+  }, [conversationId]);
 
   // The banner over the transcript's top and the jump to the latest over its
   // foot. After the effect above, so they measure where the opening put it.
@@ -1721,6 +1762,9 @@ function writeReplyWidth(px: number): void {
   try { window.localStorage.setItem(REPLY_WIDTH_KEY, String(Math.round(px))); } catch { /* the default next time */ }
 }
 
+/** How long after the reader stops scrolling a conversation's place is kept (./read-place.ts). */
+const READ_PLACE_KEEP_MS = 150;
+
 function ReplyThreadPanel({ alone = false, onBack = null }: {
   /**
    * 31 Oct 2026: open in the column of the Homeroom bot tab, the only place
@@ -1835,8 +1879,13 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
     window.setTimeout(() => setFlashId((id) => (id === wanted ? null : id)), 2400);
   }, [wanted, thread?.messages.length, thread?.loading]);
   // 10 Dec 2026: back from a link out of a Workshop thread, it opens where
-  // it was read (./thread-return.ts).
-  useThreadReturn(scroller, { rootId: rootId || null, ready: !!thread && !thread.loading && !wanted, pinned });
+  // it was read (./thread-return.ts). 14 Dec 2026: any thread with an
+  // address of its own, at the reply that was at the top, reading earlier
+  // pages in when it is not drawn yet.
+  useThreadReturn(scroller, {
+    rootId: rootId || null, ready: !!thread && !thread.loading && !wanted, pinned,
+    loadEarlier: () => (earlierGate.current.nextBefore && !earlierGate.current.loading ? earlierReplies() : Promise.resolve(false)),
+  });
   // #6148: scrolling up near the top of the replies reads the earlier page
   // in, one at a time, as a conversation's top does (#5019), in place of the
   // "Load earlier replies" button that used to stop it. The top is where the

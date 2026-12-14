@@ -375,3 +375,26 @@ test('the run keeps the detail, and the connector shows it whole', () => {
   const src = require('node:fs').readFileSync(require.resolve('../src/services/bench/connector-data'), 'utf8');
   assert.match(src, /error: r\.build_error \? clipText\(r\.build_error, 600\) : null/);
 });
+
+test('an assigned first version carries the composed HTML with its Markdown on both retry paths', async t => {
+  const planning = require('../src/framework2-creation/planning');
+  const contract = require('../src/framework2-creation/spec-contract');
+  const context = { audience: 'solo' };
+  t.mock.method(require('../src/framework2-creation/eligibility'), 'resolve', async () => context);
+  const plan = planning.prepare(context, { questions: [], bullets: ['Log plants.'] });
+  plan.accessDecision = plan.questions[0].accessId;
+  const source = '<article data-spec><h1>Plant log</h1><section data-spec-tab="user"><p>Log plants.</p></section>'
+    + '<section data-spec-tab="tech"><p>Use a table.</p></section></article>';
+  const composed = contract.compose('generated', live.readSpec(source), live.readSpec);
+  assert.ok(composed.ok);
+  const seen = stubLive(t, [{ ...FIRST_FAILED, specMd: composed.specMd, specHtml: composed.specHtml },
+    { ok: true, sessionId: 5002, prNumber: 7, costUsd: 0.5 }]);
+  const { args, queries } = liveArgs();
+  args.plan = plan;
+  args.app = { ...args.app, framework: 2, tables_starter: 'react-vite' };
+  assert.equal(await bot.buildLive(args), 'proposed');
+  assert.equal(seen.builds[1].presetSpec, composed.specMd);
+  assert.equal(seen.builds[1].presetSpecHtml, composed.specHtml);
+  const claim = queries.find(([sql]) => /SET build_retry = jsonb_build_object/.test(sql));
+  assert.equal(claim[1][6], composed.specHtml);
+});
