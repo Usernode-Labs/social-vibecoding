@@ -200,25 +200,51 @@ the bench says otherwise.
   worker writes tells Codex a model makes no parallel tool calls
   (`worker/build-codex-model-catalog.js`), so an unlisted 1214 would have run
   in Codex without them.
-- **Host:** no shortlist yet. On its first day OpenRouter listed two hosts:
-  DeepSeek's own, which the platform's account refuses (above), and
-  Cloudflare, the host 1017's shortlist leaves out. So every 1214 request
-  goes to Cloudflare today, at $0.075/$0.30 per million tokens in and out,
-  and to whichever hosts list it next, by OpenRouter's own choice. The
-  weights are open, so Parasail and InferenceNet can serve it; when they do,
-  repeat the 17 Oct probes (thinking kept across a tool call, the effort
-  levels, tokens a second) before naming them in `PROVIDER_ROUTING_BY_MODEL`.
-  Until then a slow or rate-limited 1214 run says as much about Cloudflare
-  as about the model: read `routed_providers` beside its numbers.
+- **Host:** Parasail and InferenceNet, the same shortlist as 1017
+  (`PROVIDER_ROUTING_BY_MODEL`). On the morning of 14 Dec OpenRouter listed
+  two hosts for 1214: DeepSeek's own, which the platform's
+  account refuses (above), and Cloudflare, the host 1017's shortlist leaves
+  out. With no shortlist, the first bench runs (below) went where
+  OpenRouter's price balancing sent them: mostly Relace's 4-bit endpoint,
+  which listed 1214 during the day, and Cloudflare for the rest, while 1017
+  ran on InferenceNet at 8-bit. Parasail and InferenceNet both listed 1214
+  at 8-bit that evening (Parasail at $0.15/$0.60 per million tokens in and
+  out with cache reads at $0.003, InferenceNet at $0.088/$0.698 and $0.009),
+  so the two snapshots can now be compared on the same hosts at the same
+  precision. **Neither host is probed for 1214 yet:** the 17 Oct probes
+  (thinking kept across a tool call, the effort levels, tokens a second)
+  have not been repeated, and no host states more than 8-bit for either
+  snapshot. Read `routed_providers` beside a 1214 run's numbers.
 - **Compaction, thinking level, sampling:** as 1017. The 786,432-token limit
   applies to every `deepseek/` model, the catalog lists the same efforts
   (low, high, max, and none), and the window is the same 1,048,576 tokens.
-- **Not measured here yet:** anything. DeepSeek's own figures (Terminal-Bench
-  4.1 at 61.1 against 1017's 39.2) are its own. What decided 1017 is the
-  comparison to repeat, with 1017 as the baseline: Core build tasks three
-  times over, Core triage and DM, first versions in the App bench studio on
-  shared plans, the helper calls with thinking off, then a side
-  configuration picked blind beside live builds.
+- **Measured so far, and why it settles nothing:** Core bench runs 346
+  (build) and 347 (triage and DM), 14 Dec, 1017 as the baseline, graded
+  blind, before the shortlist.
+  - Build, the 10 platform tasks: 1214 passed 4 and 1017 passed 2. 1017
+    itself passed 4 of the same ten in run 341 (21 Oct), so two passes is
+    inside what one model moves between runs. Median time 643 s against
+    622 s.
+  - Triage, 21 tasks three times over: 66.7% against 65.1%, and right all
+    three times on 12 tasks each.
+  - 1214 does make parallel tool calls: in three task pairs it made 2.06
+    tool calls a model request against 1.24, with two or more in 56% of
+    requests against 21%. It made about as many requests and 62% more tool
+    calls, so its builds were no shorter, and it used about 1.2 times the
+    tokens.
+  - What the runs could not show. Core's tasks on apps other than the
+    platform (8 of 18 builds, 22 of 43 triage, 3 of 5 DM) could not start:
+    their snapshots pin commits those apps' repositories lost in the move to
+    Homeroom's git host on 26 Oct. The two models ran on different hosts at
+    different precision (above). A run's dollars are the requested model's
+    catalog price times tokens, not what the serving host charged, so the
+    recorded 3.7 times cost per build is not a comparison of bills.
+- **Still to do:** DeepSeek's own figures (Terminal-Bench 4.1 at 61.1
+  against 1017's 39.2) are its own. Repeat the Core build stage on the
+  shared shortlist, then what decided 1017: Core build tasks three times
+  over, Core triage and DM, first versions in the App bench studio on shared
+  plans, the helper calls with thinking off, then a side configuration
+  picked blind beside live builds.
 
 Users do not choose it. The model picker marks the Claude Code models, and the
 OpenRouter settings description says what that mark means. The transcript
