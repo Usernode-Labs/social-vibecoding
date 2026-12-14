@@ -141,6 +141,36 @@ test('only the task\'s own commit, and only that answer, makes it base_missing; 
   assert.equal(built.status, 'base_missing');
 });
 
+test('the code host is asked a second time: a commit that is there after all, or any other answer, stays a platform fault', async () => {
+  const said = { status: 'infra_fail', error: `branch: Commit ${BASE} not found` };
+  const asked = (answer) => {
+    const h = harness();
+    const calls = [];
+    h.deps.github = {
+      async ensureBranchAtSha(owner, repo, branch, sha) { calls.push({ owner, repo, branch, sha }); return answer(sha); },
+    };
+    return { h, calls };
+  };
+  // The fetch that failed once works the second time: the commit was never gone.
+  const there = asked(() => ({ created: true }));
+  assert.equal(await runner.baseMissingOf(ctx(there.h, 'triage'), said), null);
+  assert.deepEqual(there.calls, [{ owner: REPO.owner, repo: REPO.repo, branch: runner.branchFor(TRIAL), sha: BASE }],
+    'asked once more, for the trial\'s own branch at the task\'s own commit');
+  // The second ask fails some other way: not proof either.
+  const down = asked(() => { throw new Error('fetch timed out'); });
+  assert.equal(await runner.baseMissingOf(ctx(down.h, 'triage'), said), null);
+  const another = asked(() => { throw new Error(`Commit ${OTHER} not found`); });
+  assert.equal(await runner.baseMissingOf(ctx(another.h, 'triage'), said), null);
+  // The same answer twice is the outcome.
+  const gone = asked((sha) => { throw new Error(`Commit ${sha} not found`); });
+  assert.equal((await runner.baseMissingOf(ctx(gone.h, 'triage'), said)).status, 'base_missing');
+  assert.equal(gone.calls.length, 1);
+  // With no code host to ask, nothing is concluded.
+  const none = harness();
+  none.deps.github = null;
+  assert.equal(await runner.baseMissingOf(ctx(none, 'triage'), said), null);
+});
+
 test('a trial that could not start is excluded from quality, never graded as a fail', () => {
   assert.equal(graders.finalVerdict({ status: 'base_missing', deterministic: null, grades: [] }), 'excluded');
   assert.equal(graders.finalVerdict({ status: 'base_missing', deterministic: null, grades: [{ grader: 'human', verdict: 'fail', created_at: '2026-12-01', id: 1 }] }), 'excluded');

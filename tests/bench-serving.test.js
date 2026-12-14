@@ -36,6 +36,14 @@ test('a model is its own under a :variant or its canonical date; any other id is
   assert.equal(report.sameModel('Z-AI/GLM-5.3-Flash', GLM), true, 'case aside');
   assert.equal(report.sameModel(GLM, 'z-ai/glm-5.2'), false);
   assert.equal(report.sameModel(GLM, 'z-ai/glm-5.3'), false, 'a sibling model is another model');
+  // A snapshot asked for by month and day, named back with the year: the
+  // catalog's canonical id for deepseek-v4.1-flash-1017 ends in 20261017.
+  const FLASH = 'deepseek/deepseek-v4.1-flash';
+  assert.equal(report.sameModel(`${FLASH}-1017`, `${FLASH}-20261017`), true);
+  assert.equal(report.sameModel(`${FLASH}-1214`, `${FLASH}-2026-12-14`), true);
+  assert.equal(report.sameModel(`${FLASH}-1017`, `${FLASH}-20261214`), false, 'another snapshot is another model');
+  assert.equal(report.sameModel(`${FLASH}-1017`, `${FLASH}-1214`), false);
+  assert.equal(report.sameModel(`${FLASH}-1017`, FLASH), false, 'the undated id is not a snapshot of it');
 });
 
 test('a cell\'s serving counts hosts and model ids per turn, and flags a turn another model answered', () => {

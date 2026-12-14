@@ -216,8 +216,7 @@ the bench says otherwise.
   repeat the 17 Oct probes (thinking kept across a tool call, the effort
   levels, tokens a second) before naming them in `PROVIDER_ROUTING_BY_MODEL`.
   Until then a slow or rate-limited 1214 run says as much about Cloudflare
-  as about the model: read its hosts (the run's `serving`, or a turn's
-  `routed_providers`) beside its numbers.
+  as about the model: read `routed_providers` beside its numbers.
 - **Compaction, thinking level, sampling:** as 1017. The 786,432-token limit
   applies to every `deepseek/` model, the catalog lists the same efforts
   (low, high, max, and none), and the window is the same 1,048,576 tokens.

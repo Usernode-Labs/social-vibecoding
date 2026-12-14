@@ -1603,16 +1603,40 @@ function baseMissingReason({ slug, sha, moved }) {
 }
 
 /**
+ * Whether the code host says a second time that it does not hold `sha`. The
+ * mirror fetches a commit that is on no branch by its id, and a fetch that
+ * fails on the network reads the same as a commit that is not there
+ * (repo-mirror.js ensureMirrorInner logs it and carries on), so one answer is
+ * not proof. This asks again with the trial's own branch, which is what the
+ * stage asked: true only for the same answer about the same commit. A cut
+ * that works this time, or any other error, is false, and the trial stays
+ * the platform fault it was. Never throws.
+ */
+async function stillMissing(ctx, sha) {
+  const github = ctx.deps?.github;
+  if (typeof github?.ensureBranchAtSha !== 'function' || !ctx.repo || !ctx.trial) return false;
+  try {
+    await github.ensureBranchAtSha(ctx.repo.owner, ctx.repo.repo, branchFor(ctx.trial), sha);
+    return false;
+  } catch (err) {
+    return String(err?.message || '').toLowerCase() === `commit ${String(sha).toLowerCase()} not found`;
+  }
+}
+
+/**
  * A stage's patch, as `base_missing` with its reason when its branch could
  * not be cut because the task's own commit is not in the repository; null
- * for anything else (any other platform fault stays one). One read of the
- * app's move, only on that failure. Never throws.
+ * for anything else (any other platform fault stays one). The code host is
+ * asked once more first (stillMissing), so a fetch that failed once is not
+ * recorded as a commit that is gone. One read of the app's move, only on
+ * that failure. Never throws.
  */
 async function baseMissingOf(ctx, out) {
   if (out?.status !== 'infra_fail') return null;
   const m = COMMIT_NOT_FOUND_RE.exec(String(out.error || ''));
   const pinned = pinnedCommitOf(ctx);
   if (!m || !pinned || m[1].toLowerCase() !== String(pinned).toLowerCase()) return null;
+  if (!(await stillMissing(ctx, pinned))) return null;
   let moved = false;
   if (ctx.pool && ctx.app?.id) {
     try {
@@ -1721,6 +1745,7 @@ module.exports = {
   runStage,
   pinnedCommitOf,
   baseMissingReason,
+  stillMissing,
   baseMissingOf,
   budgetsFor,
   STAGE_RUNNERS,

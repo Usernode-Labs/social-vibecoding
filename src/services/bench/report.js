@@ -357,16 +357,25 @@ async function servingTurns(pool, runId) {
 
 /**
  * The model a turn asked for and one a reply named, compared without a
- * `:variant` (`:nitro`, `:free`) or a trailing date (`-20261001`), which
- * OpenRouter adds to a model's canonical id. Any other difference, a renamed
- * id of the same weights included, counts as a different model: the ids are
+ * `:variant` (`:nitro`, `:free`) and without the date OpenRouter's canonical
+ * id ends in: a reply to `vendor/model` may name `vendor/model-20261001`,
+ * and a reply to a dated snapshot asked for by month and day
+ * (`vendor/model-1017`) may name it with the year (`vendor/model-20261017`).
+ * Both are the model that was asked for. Any other difference, a renamed id
+ * of the same weights included, counts as a different model: the ids are
  * shown beside the flag for that reason. Pure.
  */
 function modelStem(id) {
   return String(id).toLowerCase().replace(/:[\w.-]+$/, '').replace(/-(?:\d{8}|\d{4}-\d{2}-\d{2})$/, '');
 }
+// A model id without its variant, and with a trailing full date
+// (`-20261017`, `-2026-10-17`) cut down to its month and day (`-1017`).
+function modelSnapshot(id) {
+  return String(id).toLowerCase().replace(/:[\w.-]+$/, '')
+    .replace(/-\d{4}-?(\d{2})-?(\d{2})$/, '-$1$2');
+}
 function sameModel(requested, routed) {
-  return modelStem(requested) === modelStem(routed);
+  return modelStem(requested) === modelStem(routed) || modelSnapshot(requested) === modelSnapshot(routed);
 }
 
 function namesOf(list, one, re) {

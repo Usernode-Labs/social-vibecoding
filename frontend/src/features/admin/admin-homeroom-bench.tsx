@@ -2045,7 +2045,7 @@ function RunPage({ runId, run, models, canWrite, say, go, onCancel }: {
   const [stage, setStage] = useState<Stage | ''>('');
   const [review, setReview] = useState<Review[] | null>(null);
   // A run in progress is read again whenever the list says it moved.
-  const moving = run ? `${run.status}:${runCounts(run).ran}:${run.spent_usd}` : '';
+  const moving = run ? `${run.status}:${runCounts(run).ran}:${runCounts(run).couldNotStart}:${run.spent_usd}` : '';
   const load = useCallback(async () => {
     try {
       const data = await send(`${BASE}/runs/${runId}/report?slice=${slice}`, 'GET');
