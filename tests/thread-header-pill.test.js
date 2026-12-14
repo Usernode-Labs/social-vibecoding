@@ -692,3 +692,25 @@ test("app.css: on a phone the head's main button wraps onto its own row under th
   assert.match(CSS, /@media \(max-width: 520px\) \{\n  \.dev-status-head-voted \{ max-width: 40%; \}\n\}/);
   assert.doesNotMatch(block.replace(/^[\s\S]*?@media \(max-width: 767\.98px\) \{/, ''), /@media \(min-width: 768px\)/, 'no desktop rule in the phone block');
 });
+
+// A PHONE'S HEAD PUTS ITS WORDS ON THEIR OWN ROW (14 Dec 2026, #7757).
+// Beside the list button, the tile, ⋯ and ✕ the title kept about 150px of a
+// 390px phone ("Leave Ice World by t…"), and a sliver once the phone's text
+// was larger ("Cha…", "Leav Ic…"). Under 520px the small line and the title
+// take a row of their own under the tile, before the button's break (97),
+// and the title may run to three lines. A private thread's head is left be.
+test("app.css: under 520px the head's words take their own row under the tile", () => {
+  const at = CSS.indexOf("/* A PHONE'S HEAD PUTS ITS WORDS ON THEIR OWN ROW");
+  assert.ok(at > 0, 'the narrow-head rule is in app.css');
+  const block = CSS.slice(at, CSS.indexOf('\n}\n', CSS.indexOf('@media (max-width: 520px)', at)) + 2);
+  assert.match(block, /^\/\*[^*]*\*\/\n@media \(max-width: 520px\) \{/, 'it applies to a phone only');
+  const PAGE = 'html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:not(.dev-private-thread):has(.dev-thread-card)';
+  const HEAD = `${PAGE} .dev-request-bar > .messages-thread-header`;
+  assert.ok(block.includes(`${HEAD} { flex-wrap: wrap; }`), 'the head wraps, with or without a main button');
+  assert.ok(block.includes(`${HEAD} > .dev-thread-bar-text { order: 96; flex: 0 0 100%; }`), 'the words take a whole row before the button (97, 98) and the steps (99)');
+  assert.ok(block.includes(`${HEAD} > .dev-thread-bar-tile { margin-inline-end: auto; }`), '⋯ and ✕ keep to the top row\'s end');
+  assert.ok(block.includes(`${PAGE}:not([data-thread-head-tight]) :is(#gc-thread-bar, .dev-request-bar) > .messages-thread-header :is(.messages-thread-name.dev-request-bar-title, .dev-thread-bar-title) { -webkit-line-clamp: 3; }`), 'the open head\'s title may run to three lines');
+  assert.doesNotMatch(block, /container(-type)?:/, 'no container: the ⋯ menu\'s fixed sheet must not be trapped by containment');
+  // The button's own row is #7756's, and comes after the words.
+  assert.ok(at > CSS.indexOf("/* A PHONE'S HEAD PUTS ITS MAIN BUTTON ON ITS OWN ROW"), 'it follows the button rule');
+});

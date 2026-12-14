@@ -31351,6 +31351,23 @@ html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev
   html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request[data-thread-head-tight]:has(.dev-thread-card) .dev-request-bar .messages-thread-header:has(> :is(.dev-status-head-act, [data-head-act], .dev-status-head-voted)) > :is(.dev-status-head-act, [data-head-act] > .dev-status-head-act, .dev-status-head-voted) { margin-top: -7px; }
   html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card) :is(#gc-thread-bar, .dev-request-bar) :is(.messages-thread-name.dev-request-bar-title, .dev-thread-bar-title) { overflow-wrap: anywhere; }
 }
+/* A PHONE'S HEAD PUTS ITS WORDS ON THEIR OWN ROW (14 Dec 2026, #7757).
+   With the button on its own row (above), the small line and the title
+   still shared the top row with the list button, the tile, ⋯ and ✕, which
+   take about 215px. On a 390px phone that left the title some 150px, cut
+   to "Leave Ice World by t…"; with the phone's text made larger it was a
+   sliver ("Cha…", "Leav Ic…", a status tag clipped to "✓ …"). Under 520px
+   the words now take a row of their own under the tile, at the head's whole
+   width (order 96, before the button's break at 97), ⋯ and ✕ keep to the
+   top row's end, and the title may run to three lines (one when the head is
+   tight, as before). A private thread's one-line head keeps its row. On a
+   computer nothing changes. */
+@media (max-width: 520px) {
+  html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:not(.dev-private-thread):has(.dev-thread-card) .dev-request-bar > .messages-thread-header { flex-wrap: wrap; }
+  html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:not(.dev-private-thread):has(.dev-thread-card) .dev-request-bar > .messages-thread-header > .dev-thread-bar-text { order: 96; flex: 0 0 100%; }
+  html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:not(.dev-private-thread):has(.dev-thread-card) .dev-request-bar > .messages-thread-header > .dev-thread-bar-tile { margin-inline-end: auto; }
+  html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:not(.dev-private-thread):has(.dev-thread-card):not([data-thread-head-tight]) :is(#gc-thread-bar, .dev-request-bar) > .messages-thread-header :is(.messages-thread-name.dev-request-bar-title, .dev-thread-bar-title) { -webkit-line-clamp: 3; }
+}
 /* A REQUEST'S FIVE STEPS IN ITS HEAD (8 Dec 2026, request-steps.ts). A
    request's head card draws how far it has come as a private thread with
    Homeroom bot draws it (the "ONE THREAD, EVERY STEP" rules below): Ask ·
