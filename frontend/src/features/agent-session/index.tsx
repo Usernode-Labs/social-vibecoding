@@ -292,14 +292,17 @@ function SessionBar({ session, about, embedded, action }: {
   const active = session?.activeChange || null;
   const count = session?.changes?.length || 0;
   const target = openAppTarget(active, about);
-  // It wraps on both surfaces (#3016). On a phone its five controls are wider
-  // than the screen, and a bar that cannot wrap made the whole conversation
-  // that wide: the right edge of every message and the Send button were off
-  // screen. Changes and the ⋯ sit at the end of whichever row they land on;
-  // from `sm` up everything fits on one, as before. (The Build picker that
-  // started the second row is the composer's "Build with" now, #3078.)
+  // On the screen the bar stays on one line (#3577): the app pill is the only
+  // item that shrinks, its name truncating with an ellipsis, and on the
+  // narrowest phones the change pill leaves out " · PR #N" so the row still
+  // fits. The Messages pane keeps wrapping (#3016) because its title block
+  // shares the bar. (The Build picker that started the second row is the
+  // composer's "Build with" now, #3078.)
   return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-2 border-b border-zinc-200 px-4 py-2 dark:border-zinc-800" data-agent-session-bar>
+    <div
+      className={`flex items-center gap-x-1.5 border-b border-zinc-200 px-3 py-2 dark:border-zinc-800 sm:gap-x-2 sm:px-4 [container-type:inline-size] ${embedded ? 'flex-wrap gap-y-2' : 'flex-nowrap'}`}
+      data-agent-session-bar
+    >
       {embedded ? (
         <div className="mr-auto min-w-0 basis-full sm:basis-auto">
           <h2 className="truncate text-base font-semibold text-zinc-900 dark:text-zinc-100">{session?.title || 'New session'}</h2>
@@ -310,7 +313,7 @@ function SessionBar({ session, about, embedded, action }: {
       ) : null}
       <span
         data-agent-session-focus
-        className="inline-flex min-w-0 max-w-[10rem] items-center gap-1.5 rounded-full border border-violet-200 bg-violet-50 px-2.5 py-1 text-xs font-semibold text-violet-800 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-200"
+        className="inline-flex min-w-0 max-w-[10rem] overflow-hidden items-center gap-1.5 rounded-full border border-violet-200 bg-violet-50 px-2.5 py-1 text-xs font-semibold text-violet-800 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-200"
         title="The app this conversation is about when a request does not name one. The Mayor moves it when you ask."
       >
         {about?.focusApp ? (
@@ -321,13 +324,18 @@ function SessionBar({ session, about, embedded, action }: {
             iconEmoji={about.focusApp.iconEmoji}
           />
         ) : null}
-        <span className="truncate">{about?.focusApp?.name || 'Any app'}</span>
+        <span className="truncate min-w-0">{about?.focusApp?.name || 'Any app'}</span>
       </span>
       <span
         data-agent-session-change-pill
         className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${statusTone(active?.status)}`}
       >
-        {active ? `${changeStatusLabel(active.status, building)}${active.prNumber ? ` · PR #${active.prNumber}` : ''}` : 'No change yet'}
+        {active ? (
+          <>
+            {changeStatusLabel(active.status, building)}
+            {active.prNumber ? <span className="[@container(max-width:21rem)]:hidden">{` · PR #${active.prNumber}`}</span> : null}
+          </>
+        ) : 'No change yet'}
       </span>
       {/* Siblings of the pills, not a group of their own: a declared check
           reads the bar as focus ~ change pill ~ Changes. Where the work is

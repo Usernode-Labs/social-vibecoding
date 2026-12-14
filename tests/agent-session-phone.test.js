@@ -31,9 +31,13 @@ const panel = read('frontend/src/features/agent-session/index.tsx');
 
 test('#3016: the session bar wraps on every surface, and the panel cannot outgrow the screen', () => {
   const bar = panel.slice(panel.indexOf('function SessionBar('), panel.indexOf('function SessionMenu('));
-  assert.match(bar, /<div className="flex flex-wrap items-center gap-x-2 gap-y-2 [^"]*" data-agent-session-bar>/,
-    'wrapping is not the embedded variant\'s alone any more');
-  assert.doesNotMatch(bar, /embedded \? 'flex-wrap' : ''/);
+  assert.match(bar, /<div\s+className=\{`flex items-center gap-x-1\.5 [^`]*sm:gap-x-2 sm:px-4 \[container-type:inline-size\] \$\{embedded \? 'flex-wrap gap-y-2' : 'flex-nowrap'\}`\}\s+data-agent-session-bar/,
+    'the screen bar stays on one line (#3577); only the embedded pane wraps');
+  assert.match(bar, /embedded \? 'flex-wrap gap-y-2' : 'flex-nowrap'/);
+  assert.match(bar, /data-agent-session-focus\s+className="inline-flex min-w-0 max-w-\[10rem\] overflow-hidden /,
+    'the focus pill is the only item that shrinks, and clips its truncated name');
+  assert.match(bar, /<span className="truncate min-w-0">/, 'the app name truncates inside the pill');
+  assert.match(bar, /\[@container\(max-width:21rem\)\]:hidden/, 'the PR suffix drops off on the narrowest phones');
   assert.match(bar, /data-agent-session-change-pill\s+className=\{`inline-flex shrink-0 items-center whitespace-nowrap /,
     'the change pill stays one line');
   // Changes and the ⋯ end whichever row they land on. Build left the bar
