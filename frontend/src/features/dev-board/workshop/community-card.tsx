@@ -104,6 +104,8 @@ type Audience = 'open' | 'invited' | 'solo';
  * the bot is not building one.
  */
 export type HubFirstVersion = {
+  preview_session?: number;
+  preview?: { sessionId: number; sha: string; release: number };
   step: number | null;
   of: number | null;
   /** #4053: its build line for this viewer (homeroom-bot-progress.js
@@ -436,13 +438,14 @@ function AudienceGlyph({ audience }: { audience: Audience }) {
   return <UserGroupIcon className={cls} aria-hidden="true" />;
 }
 
-async function readCommunity(slug: string): Promise<CommunityPayload | null> {
+async function readCommunity(slug: string, inspect: boolean): Promise<CommunityPayload | null> {
   // `?shot=hub-first-week` (./hub-shot.ts): a made-up first week, drawn for
   // the before/after shots in place of the server's answer.
   const shot = hubShot();
   if (shot) return hubShotPayload(slug, shot);
   try {
-    const res = await fetch(`/api/apps/${encodeURIComponent(slug)}/community`);
+    const res = await fetch(`/api/apps/${encodeURIComponent(slug)}/community`, inspect
+      ? { headers: { 'X-Hub-Preview': '1' }, cache: 'no-store' } : undefined);
     if (!res.ok) return null;
     return (await res.json()) as CommunityPayload;
   } catch {
@@ -490,9 +493,17 @@ export function openInviteLinks(): void {
   void ctx.openInvite?.();
 }
 
-export function reloadCommunity(slug: string): Promise<void> {
+export function reloadCommunity(slug: string, inspect = false): Promise<void> {
   if (!slug) return Promise.resolve();
-  const pending = readCommunity(slug).then((next) => {
+  const pending = readCommunity(slug, inspect).then((next) => {
+    // A late discovery must never replace a newer run, release or live card.
+    if (inflight.get(slug) !== pending && (inspect || next?.first_version?.preview_session)) return;
+    if (!next && inspect) {
+      const previous = communities.get(slug);
+      if (previous?.first_version?.preview) {
+        next = { ...previous, first_version: { ...previous.first_version, preview: undefined } };
+      }
+    }
     inflight.delete(slug);
     answeredAt.set(slug, Date.now());
     if (next && next.slug === slug) {

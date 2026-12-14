@@ -1223,3 +1223,19 @@ test('closing the preview ends the wait: a late staging_ready or recheck opens n
   assert.equal(swaps.length, 0);
   assert.equal(statusCalls().length, 1);
 });
+
+test('a Hub click rechecks the offered release without rebuilding or accepting a replacement', async () => {
+  const hubPreview = { sessionId: 7, sha: 'a'.repeat(40), release: 3 };
+  for (const replacement of [null, { sessionId: 8 }, { sha: 'b'.repeat(40) }, { release: 4 }, { verified: false }]) {
+    const requests = [];
+    const { AppView, swaps } = makeAppView(async (path, opts) => {
+      requests.push([path, opts?.method]);
+      return { ok: true, json: async () => ({ ...hubPreview, status: 'ready', verified: true,
+        url: 'https://preview.example', observation: {}, ...replacement }) };
+    });
+    await AppView.ensureStaging(7, null, null, { hubPreview });
+    assert.deepEqual(requests, [[`/api/sessions/7/hub-preview?slug=usernode-2d5619&sha=${hubPreview.sha}&release=3`, undefined]]);
+    assert.equal(swaps.length, replacement ? 0 : 1);
+    if (!replacement) assert.equal(swaps[0].opts.observation.surface, 'hub');
+  }
+});

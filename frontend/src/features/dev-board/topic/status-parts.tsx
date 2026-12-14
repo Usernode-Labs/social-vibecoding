@@ -271,7 +271,7 @@ export function changeButtons(parts: ChangeParts, { slug, open }: { slug: string
   }
   if (parts.preview) {
     const p = parts.preview;
-    out.tryIt = { observation: p, label: translate('project:topic.status.action.tryIt'), act: 'swapToStagingForSession', run: () => call('swapToStagingForSession', [p.sessionId, p.url]) };
+    out.tryIt = { observation: p, label: translate('project:topic.status.action.tryIt'), act: 'swapToStagingForSession', run: () => call('swapToStagingForSession', [p.sessionId, p.url, ...(p.observationSha ? [null, true] : [])]) };
   }
   if (!parts.preview && parts.previewBuilding) {
     const building = parts.previewBuilding;

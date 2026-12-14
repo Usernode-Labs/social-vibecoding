@@ -8176,7 +8176,7 @@ async function firstVersionRows(pool, appIds) {
   const ids = [...new Set(appIds.map(Number).filter((id) => Number.isInteger(id) && id > 0))];
   if (!ids.length) return new Map();
   const { rows } = await pool.query(
-    `SELECT f.app_id, f.user_id, f.status, f.issue_number, f.created_at,
+    `SELECT f.app_id, f.user_id, f.status, f.issue_number, f.created_at, f.creation_variant, a.framework, a.tables_starter,
             f.early_plan, f.early_plan_status, f.answers, f.answered_at,
             a.slug, a.name, a.status AS app_status, a.created_at AS app_created_at,
             u.username,
@@ -8355,6 +8355,10 @@ async function firstVersionStateOf(pool, row, deps = {}) {
   return {
     ...base,
     ...where,
+    ...(forCreator && deps.hub && ['building', 'testing'].includes(where.line)
+      && Number(row.framework) === 2 && row.tables_starter === 'react-vite'
+      && row.creation_variant === require('../framework2-creation/eligibility').VARIANT && times.build_session_id
+      ? { previewSession: Number(times.build_session_id) } : {}),
     question,
     ready,
     ...(plan ? { plan } : {}),
@@ -8375,7 +8379,7 @@ async function firstVersionStateOf(pool, row, deps = {}) {
  * from; where it stands is the work state's, and these say only when.
  */
 const FIRST_VERSION_TIMES_SQL = `
-  SELECT q.reason AS queue_reason, run.id AS run_id, run.created_at AS run_at,
+  SELECT q.reason AS queue_reason, run.id AS run_id, run.created_at AS run_at, run.build_session_id,
          run.live_build_waiting_at AS build_waiting_at,
          run.review_started_at, run.review_round, run.review_max_rounds,
          bs.created_at AS build_started_at, spec.created_at AS spec_at,

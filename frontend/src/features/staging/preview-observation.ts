@@ -1,24 +1,25 @@
 import { useEffect, useRef } from 'react';
 import { sharesUsageAnalytics } from '../../lib/usage-analytics';
 
-type Link = { sessionId: number; observationSha?: string };
-type Visit = { sessionId: number; sha: string; release: number; visit: string };
+type Link = { sessionId: number; observationSha?: string; hubRelease?: number };
+type Visit = { sessionId: number; sha: string; release: number; visit: string; surface?: string };
 
-function send(sessionId: number, kind: string, sha: string, visit?: Visit, proof?: string, time = Date.now()) {
+function send(sessionId: number, kind: string, sha: string, visit?: Partial<Visit>, proof?: string, time = Date.now()) {
   if (!sharesUsageAnalytics() || navigator.webdriver) return;
   void fetch(`/api/sessions/${sessionId}/preview-moment`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ kind, sha, at: new Date(time).toISOString(), release: visit?.release, visit: visit?.visit, proof }),
+    body: JSON.stringify({ kind, sha, at: new Date(time).toISOString(), release: visit?.release, visit: visit?.visit, surface: visit?.surface, proof }),
     keepalive: true,
   }).catch(() => {});
 }
 
 // A mounted action may be in a hidden panel, below the fold or in a
 // background tab. Count it only when both the tab and button are visible.
-export function useWorkshopPreview(link?: Link | null) {
+export function useWorkshopPreview(link?: Link | null, firstLook = false) {
   const ref = useRef<HTMLButtonElement>(null);
   const sha = link?.observationSha;
   const id = link?.sessionId;
+  const release = link?.hubRelease;
   useEffect(() => {
     const button = ref.current;
     if (!id || !sha || !button || !sharesUsageAnalytics() || typeof IntersectionObserver === 'undefined') return;
@@ -29,7 +30,8 @@ export function useWorkshopPreview(link?: Link | null) {
           && getComputedStyle(button).visibility === 'visible') {
         sent = true;
         observer.disconnect();
-        send(id, 'workshop_visible', sha);
+        if (release) send(id, 'hub_visible', sha, { release });
+        else send(id, 'workshop_visible', sha);
       }
     };
     const observer = new IntersectionObserver(([entry]) => {
@@ -43,7 +45,7 @@ export function useWorkshopPreview(link?: Link | null) {
       observer.disconnect();
       document.removeEventListener('visibilitychange', check);
     };
-  }, [id, sha]);
+  }, [id, sha, release, firstLook]);
   return ref;
 }
 

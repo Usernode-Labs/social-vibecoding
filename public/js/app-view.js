@@ -29983,11 +29983,20 @@ const AppView = {
       // demo flag to forward, and must still open the preview it asked for.
       let demo = '';
       try { demo = AppView._demoQS(); } catch { demo = ''; }
-      const endpoint = readOnly
+      const hub = opts?.hubPreview;
+      const endpoint = hub
+        ? `/api/sessions/${sessionId}/hub-preview?slug=${encodeURIComponent(slug)}&sha=${encodeURIComponent(hub.sha)}&release=${encodeURIComponent(hub.release)}`
+        : readOnly
         ? `/api/sessions/${sessionId}/preview-status${demo}`
         : `/api/sessions/${sessionId}/ensure-staging${demo}`;
-      const res = await fetch(endpoint, readOnly ? undefined : { method: 'POST' });
+      const res = await fetch(endpoint, hub ? { cache: 'no-store' } : readOnly ? undefined : { method: 'POST' });
       data = await res.json().catch(() => ({}));
+      if (hub && res.ok) {
+        if (!data.verified || data.status !== 'ready' || data.sessionId !== sessionId
+            || data.sha !== hub.sha || data.release !== hub.release) throw new Error('Preview changed');
+        if (data.observation) data.observation.surface = 'hub';
+      }
+      if (data.observation && opts?.workshopPreview) data.observation.surface = 'workshop';
       // Reopened from its address, by somebody the page could not yet say
       // builds on the project: refused the rebuilding POST, they get the
       // look-only read every reviewer gets.
@@ -30774,12 +30783,12 @@ const AppView = {
   // DOM attributes.
   // `change` ({ title, number }, optional): the change the press was drawn
   // from, so the preview's header names it at once.
-  swapToStagingForSession(sessionId, stagingUrl, change) {
+  swapToStagingForSession(sessionId, stagingUrl, change, workshopPreview = false) {
     // #439: route through ensure-then-open so a vote-panel preview that was
     // torn down (idle GC, lost container) rebuilds on click instead of
     // opening a dead page.
     AppView.ensureStaging(sessionId, stagingUrl, (AppView._sessionTesting || {})[sessionId] || null,
-      change && typeof change === 'object' ? { change } : {});
+      workshopPreview ? { workshopPreview } : change && typeof change === 'object' ? { change } : {});
   },
 
   // #439: pending on-demand-rebuild marker ({ sessionId, testing,
