@@ -10382,6 +10382,18 @@ const AppView = {
   },
   async openTopicInPanel(kind, id, project) {
     if (!kind || !id) return;
+    // 14 Dec 2026: the head card's ⋯ menu, its priority / category / assignee
+    // chips and "How voting works" are opened by DOCUMENT-level click
+    // handlers that these two install once (#1324). They ran only at the top
+    // of renderDevView, which All workshop threads never runs: on a cold load
+    // of that page a thread in its column had a ⋯ that did nothing, until a
+    // project's page had been drawn in the same tab. Every thread host opens
+    // through here, in either view, so installing them here is what makes a
+    // thread's own controls work however it was reached. Same order as there
+    // (_cardMenuInit's rows open the popover _attrInit's dismissers own);
+    // both are guarded by their own flag, so a second call costs nothing.
+    AppView._attrInit();
+    AppView._cardMenuInit();
     // A host's own open says which project (null for AppView's); an open from
     // here on the way to the page (no argument) keeps what the host said.
     if (project !== undefined) AppView._hostProject = project && project.slug ? project : null;
@@ -19775,7 +19787,10 @@ const AppView = {
       icon: 'link',
       title: PlatformI18n.t('changes:proposal.menu.copyLink'),
       act: () => {
-        const slug = (AppView.appData && AppView.appData.slug) || App.currentApp;
+        // 14 Dec 2026: the change's own project (`_topicApp`): in All
+        // workshop threads' column none is loaded, and this copied
+        // `/app/null/…`.
+        const slug = AppView._topicApp().slug;
         // #7407: the clean path, not `#app/…`: a link previewer never sees
         // what follows `#`, so only the path unfurls as this change's card.
         const url = `${window.location.origin}/app/${slug}/dev/proposals/${pr.id}`;
@@ -22522,7 +22537,9 @@ const AppView = {
   // Edit proposal (a card-picture vote only) and Withdraw.
   _govDecisionMenu(row) {
     if (!row) return [];
-    const slug = (AppView.appData && AppView.appData.slug) || App.currentApp;
+    // 14 Dec 2026: the decision's own project (`_topicApp`), as Copy link on
+    // a change's and a request's ⋯ read it.
+    const slug = AppView._topicApp().slug;
     const items = [
       {
         label: PlatformI18n.t('changes:governance.menu.copyLink'),
@@ -23702,7 +23719,12 @@ const AppView = {
     const field = chip.dataset.attrField;
     const targetType = chip.dataset.attrTargetType;
     const targetRef = parseInt(chip.dataset.attrTargetRef, 10);
-    const slug = AppView.appData && AppView.appData.slug;
+    // 14 Dec 2026: the project the chip's thread belongs to (`_topicApp`, the
+    // open thread's own, else AppView's): in All workshop threads' column no
+    // project is loaded, and reading AppView's left the ⋯ menu's priority,
+    // category and assignee rows opening nothing there. The votes it casts
+    // take this slug from `_attrPopover`.
+    const slug = AppView._topicApp().loadedSlug;
     if (!slug || !field || !targetType || !targetRef) return;
 
     // Toggle: clicking the chip that owns the open popover closes it.
@@ -25034,7 +25056,8 @@ const AppView = {
       title: PlatformI18n.t('changes:issue.menu.copyLink'),
       copyLink: true,
       act: () => {
-        const slug = (AppView.appData && AppView.appData.slug) || App.currentApp;
+        // 14 Dec 2026: the request's own project (`_topicApp`), as a change's.
+        const slug = AppView._topicApp().slug;
         const url = `${window.location.origin}/#app/${slug}/dev/issues/${n}`;
         Promise.resolve(PlatformUI.copyText(url)).then((ok) => {
           if (ok && PlatformUI.toast) PlatformUI.toast(PlatformI18n.t('changes:issue.menu.copyLinkDone'));
