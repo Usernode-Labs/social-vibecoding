@@ -292,14 +292,17 @@ function SessionBar({ session, about, embedded, action }: {
   const active = session?.activeChange || null;
   const count = session?.changes?.length || 0;
   const target = openAppTarget(active, about);
-  // It wraps on both surfaces (#3016). On a phone its five controls are wider
-  // than the screen, and a bar that cannot wrap made the whole conversation
-  // that wide: the right edge of every message and the Send button were off
-  // screen. Changes and the ⋯ sit at the end of whichever row they land on;
-  // from `sm` up everything fits on one, as before. (The Build picker that
-  // started the second row is the composer's "Build with" now, #3078.)
+  // It wraps from `sm` up (#3016): in a narrow pane its controls may need a
+  // second row, and a bar that cannot wrap made the whole conversation as
+  // wide as its controls (the right edge of every message and the Send
+  // button off screen). On a phone it stays on one line instead (#3577):
+  // two rows cost the conversation room, so below `sm` the app pill is the
+  // one item that gives up space (it truncates, down to its icon), the
+  // change pill drops the PR number it repeats from the change card and the
+  // Changes list, and the padding is a little tighter. (The Build picker
+  // that started a second row is the composer's "Build with" now, #3078.)
   return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-2 border-b border-zinc-200 px-4 py-2 dark:border-zinc-800" data-agent-session-bar>
+    <div className="flex flex-nowrap sm:flex-wrap items-center gap-x-2 gap-y-2 border-b border-zinc-200 px-4 py-2 dark:border-zinc-800" data-agent-session-bar>
       {embedded ? (
         <div className="mr-auto min-w-0 basis-full sm:basis-auto">
           <h2 className="truncate text-base font-semibold text-zinc-900 dark:text-zinc-100">{session?.title || 'New session'}</h2>
@@ -325,9 +328,16 @@ function SessionBar({ session, about, embedded, action }: {
       </span>
       <span
         data-agent-session-change-pill
-        className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${statusTone(active?.status)}`}
+        className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 sm:px-2.5 py-1 text-xs font-semibold ${statusTone(active?.status)}`}
       >
-        {active ? `${changeStatusLabel(active.status, building)}${active.prNumber ? ` · PR #${active.prNumber}` : ''}` : 'No change yet'}
+        {active ? (
+          <>
+            {changeStatusLabel(active.status, building)}
+            {/* The PR number is on the change card and in Changes; on a phone
+                it is what makes the pill too wide for one row (#3577). */}
+            {active.prNumber ? <span className="hidden sm:inline" data-agent-session-change-pr>{` · PR #${active.prNumber}`}</span> : null}
+          </>
+        ) : 'No change yet'}
       </span>
       {/* Siblings of the pills, not a group of their own: a declared check
           reads the bar as focus ~ change pill ~ Changes. Where the work is
@@ -335,7 +345,7 @@ function SessionBar({ session, about, embedded, action }: {
       <button
         type="button"
         data-agent-session-changes-button
-        className="ml-auto inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-zinc-200 bg-white px-3 py-1 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+        className="ml-auto inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-zinc-200 bg-white px-2.5 sm:px-3 py-1 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
         onClick={() => setDrawerOpen(true)}
         disabled={!session}
         aria-haspopup="dialog"

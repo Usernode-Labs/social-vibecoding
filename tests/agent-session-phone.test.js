@@ -31,13 +31,14 @@ const panel = read('frontend/src/features/agent-session/index.tsx');
 
 test('#3016: the session bar wraps on every surface, and the panel cannot outgrow the screen', () => {
   const bar = panel.slice(panel.indexOf('function SessionBar('), panel.indexOf('function SessionMenu('));
-  assert.match(bar, /<div className="flex flex-wrap items-center gap-x-2 gap-y-2 [^"]*" data-agent-session-bar>/,
-    'wrapping is not the embedded variant\'s alone any more');
+  // #3577: from `sm` up it still wraps; on a phone it is one row.
+  assert.match(bar, /<div className="flex flex-nowrap sm:flex-wrap items-center gap-x-2 gap-y-2 [^"]*" data-agent-session-bar>/,
+    'it wraps in a narrow pane from sm up');
   assert.doesNotMatch(bar, /embedded \? 'flex-wrap' : ''/);
   assert.match(bar, /data-agent-session-change-pill\s+className=\{`inline-flex shrink-0 items-center whitespace-nowrap /,
     'the change pill stays one line');
-  // Changes and the ⋯ end whichever row they land on. Build left the bar
-  // for the composer's "Build with" (#3078).
+  // Changes and the ⋯ end the row. Build left the bar for the composer's
+  // "Build with" (#3078).
   assert.doesNotMatch(bar, /VenuePicker/);
   assert.match(bar, /data-agent-session-changes-button\s+className="ml-auto [^"]*whitespace-nowrap[^"]*"/);
   assert.doesNotMatch(bar, /data-agent-session-changes-button\s+className="[^"]*sm:ml-0/, 'nothing before it to push it right any more');
@@ -45,6 +46,32 @@ test('#3016: the session bar wraps on every surface, and the panel cannot outgro
   assert.match(panel, /<div ref=\{root\} className=\{`relative flex min-h-0 min-w-0 flex-1 /,
     'the panel shrinks below its content, so nothing inside can widen the screen');
   assert.match(panel, /className="relative flex min-h-0 min-w-0 flex-1 flex-col" data-agent-session-chat/);
+});
+
+// #3577: "In agent chat fit top pills on one line". At 390px the bar took
+// two rows — the app pill and "In progress · PR #1" on the first, Changes
+// and ⋯ on the second. Below `sm` it is one row now: the row never wraps,
+// the PR number leaves the pill (the change card and Changes still say it),
+// and the app pill is the item that shrinks, truncating its name to "…".
+// Budget at 390px, 358px of content and 8px gaps: the state pill is about
+// 100px ("In progress"), Changes about 92px, ⋯ 28px and the gaps 24px,
+// which leaves about 110px for the app pill — its icon, padding and a name.
+test('#3577: the phone session bar keeps app, state, Changes and ⋯ on one line', () => {
+  const bar = panel.slice(panel.indexOf('function SessionBar('), panel.indexOf('function SessionMenu('));
+  assert.match(bar, /className="flex flex-nowrap sm:flex-wrap items-center gap-x-2 gap-y-2 /,
+    'no second row below sm, while a narrow pane from sm up may still wrap');
+  // The one item that gives up space: min-w-0 so it may shrink, truncate so
+  // the long name ends in "…" rather than pushing the controls off.
+  assert.match(bar, /data-agent-session-focus\s+className="inline-flex min-w-0 [^"]*"/);
+  assert.match(bar, /data-agent-session-focus[\s\S]*?<span className="truncate">/);
+  // The state pill keeps its short label on one line; the PR number after
+  // it is a child that shows from sm up only.
+  assert.match(bar, /data-agent-session-change-pill\s+className=\{`inline-flex shrink-0 items-center whitespace-nowrap [^`]*px-2 sm:px-2\.5 /);
+  assert.match(bar, /active\.prNumber \? <span className="hidden sm:inline" data-agent-session-change-pr>/,
+    'the pill says the state alone on a phone');
+  // Changes is still the row's action, with a little less padding on a phone.
+  assert.match(bar, /data-agent-session-changes-button\s+className="ml-auto [^"]*whitespace-nowrap[^"]*px-2\.5 sm:px-3 /);
+  assert.match(bar, /Changes · \{count\}/);
 });
 
 test('#3016: an empty message box is sized to its hint, measured without an input event', () => {
