@@ -748,7 +748,7 @@ test('spending profile slots did not evict a still-needed check', () => {
   // from this side too rather than only discovering it in that file.
   const appManifest = require('../src/services/app-manifest');
   const live = appManifest.read(path.join(__dirname, '..')).tests;
-  assert.ok(live.some((t) => t.path === '/?demo=1&challenges=none'),
+  assert.ok(live.some((t) => t.path === '/?demo=1&challenges=none&started=closed'),
     'the #947 challenges-widget zero-state check must still run');
 });
 

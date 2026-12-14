@@ -8112,6 +8112,9 @@ html:root #home-screen .home-main > * { order: 4; }
    line right under it (a search nothing answers) stay first. */
 html:root #home-screen .home-main > :is(#home-apps-section, :has(~ #home-apps-section), #home-apps-section + :not(.home-row)) { order: 0; }
 html:root #home-screen .home-main > .home-row { display: contents; }
+/* Get started, when it is drawn, is the row between Pinned projects and
+   Challenges (features/home/panels/get-started.tsx). */
+html:root #home-screen .home-row > #home-started-section { order: 1; }
 html:root #home-screen .home-row > #home-challenges-section { order: 2; }
 html:root #home-screen #home-join-section:not([hidden]) { display: contents; }
 html:root #home-screen #home-join-section > * {
@@ -8144,6 +8147,11 @@ html:root #home-screen #home-join-section > .home-area-label { margin-top: calc(
    a section as Pinned projects is: its label line on the page, then one
    card. The label brings one card gap of its own above it. */
 html:root .home-row > #home-challenges-section { margin-top: calc(var(--wip-row-gap) - var(--wip-card-gap)); }
+/* GET STARTED is a section as Challenges is, a row above it: a label line
+   on the page, then a card for each of its two groups, or the one card of a
+   finished start (features/home/panels/get-started.tsx; its own parts are
+   after this block, "GET STARTED"). */
+html:root .home-row > #home-started-section { margin-top: calc(var(--wip-row-gap) - var(--wip-card-gap)); }
 /* A pinned project's press area and the search field: inside a card, or a
    field. (The sort menu is not one of them: it is pressed, so it is a pill,
    `.wip-sort`.) Below 768px the project is a tile inside the one card that
@@ -9927,6 +9935,156 @@ html:root #communities-all-section [data-home-join-featured] > h3 {
 /* Discover is a card of the look, and what it says is in the look's inks. */
 html:root #communities-screen :is( .communities-note) { color: var(--wip-ink-muted); }
 /* END OF STANDARD (WIP). */
+
+/* GET STARTED: Home's first steps (features/home/panels/get-started.tsx),
+   in the kit's tokens. The section's place on the page is the look's own
+   (above, in STANDARD (WIP)); these are its parts.
+   The two cards are the kit's posters, but not in its sideways row: there
+   are always exactly two and they are of equal standing, so both are on
+   screen at every width, one under the other on a phone and side by side
+   from 640px, each as wide as half the column (two of the look's columns on
+   a wide screen, so their edges fall on the lines of the cards around). */
+.home-started-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--wip-card-gap);
+}
+@media (min-width: 640px) {
+  .home-started-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.home-started-cards > .wip-poster { width: 100%; }
+/* The picture tile holds a glyph, in the ink, on the tile's own tone. */
+.home-started-glyph { width: 1.75rem; height: 1.75rem; color: var(--wip-ink); }
+/* "2 of 4": a figure, not a pill. Where a group stands is the card's one
+   line and its meter; this only counts. */
+.home-started-count {
+  flex: none;
+  font-size: var(--wip-link-size);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--wip-ink);
+}
+/* The ✕ that closes the section: a small disc, on the heading's line or at
+   the end of the one line's card. Its press area is the kit's 44px
+   (.un-touch-target), larger than the disc. */
+.home-started-close {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: var(--wip-radius-pill);
+  background-color: var(--wip-card-bg);
+  color: var(--wip-ink-muted);
+  box-shadow: inset 0 0 0 1px var(--wip-card-line);
+}
+.home-started-close:hover { color: var(--wip-ink); box-shadow: inset 0 0 0 1px var(--wip-card-line-hover); }
+.home-started-close:focus-visible { outline: 2px solid var(--wip-ink-action); outline-offset: 2px; }
+/* A finished start, in one card: a green tick (the end is the good news),
+   a title over a sentence, and the ✕. */
+.home-started-line {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.875rem 0.875rem 0.875rem 1rem;
+}
+.home-started-line-mark { flex: none; width: 1.25rem; height: 1.25rem; color: var(--wip-ok); }
+.home-started-line-text { flex: 1 1 0; min-width: 0; }
+.home-started-line-title {
+  font-size: var(--one-row-title, 0.9375rem);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--wip-ink);
+}
+.home-started-line-body {
+  margin-top: 0.125rem;
+  font-size: var(--one-row-sub, 0.8125rem);
+  line-height: 1.45;
+  color: var(--wip-ink-muted);
+}
+/* A link inside the sentence: in the look's action ink, which is the
+   page's own ink in some looks, so it is underlined to read as a link. */
+.home-started-link {
+  padding: 0;
+  font-weight: 600;
+  color: var(--wip-ink-action);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.15em;
+}
+.home-started-link:hover { text-decoration-thickness: 2px; }
+.home-started-link:focus-visible { outline: 2px solid var(--wip-ink-action); outline-offset: 2px; border-radius: 0.25rem; }
+/* THE CHECKLIST a group's card opens (get-started-sheet.tsx), in the kit's
+   bottom sheet on a phone and its centred card from 640px. The kit's sheet
+   body is not a scroller, so the steps scroll in a box of their own under
+   the title when a short screen cannot hold them (as Pin to Home's lists
+   do); a drag anywhere else still moves the sheet. */
+.un-sheet:has([data-started-sheet]) { touch-action: pan-y; }
+.un-sheet [data-started-steps] {
+  max-height: calc(100dvh - max(var(--un-safe-inset-top, env(safe-area-inset-top, 0px)), 12px)
+    - var(--un-safe-inset-bottom, env(safe-area-inset-bottom, 0px))
+    - var(--un-kb-inset, 0px) - 11rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+.home-started-sheet-progress {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+.home-started-sheet-progress > .wip-meter {
+  flex: 1 1 0;
+  margin-top: 0;
+  background-color: var(--wip-card-line, var(--app-sheet-line));
+}
+.home-started-sheet-progress > .wip-meter > span { background-color: var(--wip-meter, var(--accent)); }
+.home-started-sheet[data-state="done"] .home-started-sheet-progress > .wip-meter > span { background-color: var(--wip-ok, var(--state-ok)); }
+.home-started-sheet .home-started-count { color: inherit; font-size: 0.8125rem; }
+.home-started-steps { margin-top: 0.5rem; padding-bottom: 0.25rem; }
+.home-started-steps > li {
+  display: flex;
+  gap: 0.75rem;
+  padding-block: 0.875rem;
+}
+.home-started-steps > li + li { box-shadow: inset 0 1px 0 var(--app-sheet-line); }
+/* A step's mark: an empty ring until it is done, then a green disc with a
+   tick. Level with the first line of the step's name. */
+.home-started-tick {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  margin-top: 0.0625rem;
+  border-radius: 9999px;
+  box-shadow: inset 0 0 0 1.5px var(--text-muted);
+  color: var(--wip-cta-ink);
+}
+.home-started-steps > li[data-done="true"] > .home-started-tick {
+  background-color: var(--state-ok);
+  box-shadow: none;
+}
+.home-started-step-name {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.375;
+}
+.home-started-step-text {
+  margin-top: 0.125rem;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+@media (min-width: 768px) {
+  .home-started-step-name { font-size: 0.9375rem; }
+  .home-started-step-text { font-size: 0.8125rem; }
+}
+/* A step that is done steps back: its name in the muted ink. */
+.home-started-steps > li[data-done="true"] .home-started-step-name { color: var(--text-muted); }
 /* ── THE LEFT MENU AND THE TOP BAR (20 Nov 2026: the standard look's too).
    Drawn for Standard (WIP) first, then given to the standard look.
    The menu is a filled panel at every size: a sidebar from 768px, headed by
@@ -12595,6 +12753,10 @@ html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-skel-icon
    communities follow the projects. The placeholder is always set
    (search-hint.ts), so `:placeholder-shown` is exactly an empty box. */
 #home-screen:has(#home-search-input[placeholder]:not([placeholder=""]):not(:placeholder-shown)) #home-challenges-section {
+  display: none;
+}
+/* Get started is not something a search finds either: it steps aside too. */
+#home-screen:has(#home-search-input[placeholder]:not([placeholder=""]):not(:placeholder-shown)) #home-started-section {
   display: none;
 }
 

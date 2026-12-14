@@ -29,7 +29,8 @@ test('Home no longer shows the Recent activity row, its card or its words', () =
   assert.doesNotMatch(island, /NeedsYouCard|needs-you-card/, 'the component is no longer imported or drawn');
   assert.doesNotMatch(island, /home-aside/, 'the aside that held the row is gone');
   assert.doesNotMatch(island, /whenPlatformViewer/, 'the member-only gate went with the card');
-  assert.match(island, /<div id="home-row" className="home-row">\s*<ChallengesSection \/>\s*<\/div>/, 'the row holds only Challenges');
+  // (Get started joined Challenges in the row since; the card did not come back.)
+  assert.match(island, /<div id="home-row" className="home-row">\s*<StartedSection \/>\s*<ChallengesSection \/>\s*<\/div>/, 'the row holds Get started and Challenges, and nothing else');
 
   // The CSS that drew the row, its cards, its placeholders and its aside is
   // gone. The generic card, poster and row parts it shared stay.
@@ -134,7 +135,7 @@ test('each challenge is a card of its own, and the row around them draws none', 
     reward: '500 pts', state: 'new', stateLabel: 'Not started', fill: null, counted: false, earned: null, ...over,
   });
   const view = {
-    key: 'challenges', title: 'Challenges', mode: 'next', heading: 'Next challenges', seeAll: true, note: null,
+    key: 'challenges', title: 'Challenges', mode: 'next', heading: 'Challenges', seeAll: true, note: null,
     rows: [
       row({ id: '11', goal: 'Use apps for 10 minutes', reward: '1,000 pts', state: 'progress', stateLabel: '1/10 Minutes this week', fill: 0.1, counted: true }),
       row({ id: '12', goal: 'Invite someone to Homeroom' }),

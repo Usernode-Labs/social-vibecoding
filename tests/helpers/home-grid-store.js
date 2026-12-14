@@ -83,6 +83,7 @@ function installGridStore(sandbox) {
 /** Mirrors INITIAL_PANELS in frontend/src/features/home/panels-store.ts. */
 const INITIAL_PANELS = {
   painted: false,
+  started: null,
   challenges: null,
 };
 

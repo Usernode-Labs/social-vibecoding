@@ -1,5 +1,5 @@
-// Data for the three fixed home-screen sections: Challenges, Discover and
-// Create app. All are present for every signed-in account (#1801).
+// Data for the fixed home-screen sections: Get started, Challenges, Discover
+// and Create app. All are present for every signed-in account (#1801).
 // GET /api/home-panels returns { registry, hidden: [], panels }.
 // `hidden: []` and `removable: false` keep cached clients compatible during
 // rollout. Legacy users.home_panels_hidden values are no longer read or written.
@@ -10,6 +10,7 @@ const { Router } = require('express');
 const { getPool } = require('../db/pool');
 const log = require('../services/logger');
 const { translatedReads } = require('../services/admin-text-translations');
+const getStarted = require('../services/get-started');
 const { TEMPLATE_JOIN_COLUMNS_SQL } = require('./topochain/challenge-view');
 
 const IS_STAGING = process.env.USERNODE_ENV === 'staging';
@@ -721,6 +722,17 @@ const PANEL_REGISTRY = [
     build: async () => ({}),
     demo: () => ({ demo: true }),
   },
+  // Get started (services/get-started.js): the two groups of first steps,
+  // read from what the account has done. On the page it is above
+  // Challenges; the client places a block by its key, never by its seat
+  // here, so the newest entry goes last and the answer's first entries stay
+  // what every reader of it has always found there.
+  {
+    key: 'started',
+    title: 'Get started',
+    build: getStarted.buildPanel,
+    demo: getStarted.demoPanel,
+  },
 ];
 
 const PANEL_KEYS = new Set(PANEL_REGISTRY.map((p) => p.key));
@@ -761,13 +773,18 @@ function homePanelRoutes() {
       // Staging-only (it rides on `demo`, which is already IS_STAGING-gated)
       // and read-only; an unknown value falls through to the default payload.
       const variant = typeof req.query.challenges === 'string' ? req.query.challenges : '';
+      // ?demo=1&started=new|explore|build|onward|both|closed picks the Get
+      // started section's state the same way (services/get-started.js
+      // demoPanel): a fixture account is in one state, and the checks and
+      // the before & after shots need each of them.
+      const started = typeof req.query.started === 'string' ? req.query.started : '';
       const panels = [];
       for (const panel of PANEL_REGISTRY) {
         if (req.user.privateMember && !PRIVATE_MEMBER_PANELS.has(panel.key)) continue;
         const expanded = expandKey === panel.key;
         try {
           const data = demo && panel.demo
-            ? panel.demo({ expanded, variant, username: req.user.username })
+            ? panel.demo({ expanded, variant, started, username: req.user.username })
             : await panel.build(pool, req.user, { expanded });
           panels.push({ key: panel.key, title: panel.title, ...data });
         } catch (err) {

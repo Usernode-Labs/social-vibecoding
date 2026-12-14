@@ -128,9 +128,10 @@ const CHALLENGES_SKELETON = (
 // is selected on the article itself, which is where the string renderer put
 // it too.
 //
-// THE HEADING NAMES WHAT THE BLOCK HOLDS: "First challenges", "Next
-// challenges", or "Challenges" over its one line (HomePanels.challengesView),
-// with "See all" beside it in every mode but "No challenges right now".
+// THE HEADING IS "Challenges" IN EVERY MODE (HomePanels.challengesView),
+// with "See all" beside it in every mode but "No challenges right now". It
+// was named by a stage, "First challenges" and then "Next challenges", until
+// Get started took the introduction's place (./get-started.tsx).
 //
 // WHY THIS CANNOT MISMATCH HYDRATION. The heading element is the same static
 // `h2.home-area-label` in every state; only its text and its link follow the
@@ -144,7 +145,8 @@ const CHALLENGES_SKELETON = (
 //
 // THE WORDS ARE HELD, NOT GUESSED (#10). The loading state used to SAY
 // "Challenges" and then switch to "Next challenges" or "First challenges"
-// when the view landed, a word change in the middle of the first screen. The
+// when the view landed, a word change in the middle of the first screen
+// (the words are the same in every mode now, and still held with the box). The
 // label keeps its box (so nothing moves) and shows no words until the view
 // says which. (The counter that once rode here was dropped with the season
 // progress; see ./challenges.tsx.)

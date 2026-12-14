@@ -92,6 +92,7 @@ import { openAddAppsSheet } from './add-apps-sheet';
 import { chromeStore } from './chrome-store';
 import { useHomeSearchPlaceholder } from './search-hint';
 import { CreateCompact } from './create-tile';
+import { StartedSection } from './panels/get-started';
 import { ChallengesSection } from './panels/sections';
 import { HomeJoin, HomeMonth } from './home-join';
 import { HomeFooter } from './home-footer';
@@ -263,8 +264,9 @@ export function HomeScreen() {
             block in this column, so nothing takes its place here: Home opens
             on the widget strip and the grid. The Getting started card that
             sat here for a while (communities, stage 5) is gone too (#4635):
-            every new account gets a tour, and the season's First challenges
-            are ordinary cards in the Challenges area below.
+            every new account gets a tour, and its first steps are Get
+            started's, a section of its own further down this column
+            (./panels/get-started.tsx).
         */}
         {/*
             iOS in-app only: the "Homeroom widget" editing strip, mirroring
@@ -422,10 +424,14 @@ export function HomeScreen() {
             want to make?" with the words typed in. Null in the prerender.
         */}
         <HomeSearchMake />
-        {/* Home is one column, and under Pinned projects Challenges follows
-            (app.css, "STANDARD (WIP)"), at every width. The row stays so its
-            `display: contents` and ordering rules keep their markup. */}
+        {/* Home is one column, and under Pinned projects come Get started,
+            for a member who has not finished their first steps (hidden and
+            empty for everybody else, and in the prerender), and then
+            Challenges (app.css, "STANDARD (WIP)"), at every width. The row
+            stays so its `display: contents` and ordering rules keep their
+            markup. */}
         <div id="home-row" className="home-row">
+          <StartedSection />
           <ChallengesSection />
         </div>
         {/*

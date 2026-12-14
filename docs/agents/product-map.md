@@ -166,7 +166,13 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   work's place (`dev-board/workshop/first-change.tsx`).
   **Home is the page of apps and of the communities to join (One Home,
   #6361).** Its sections are **Pinned apps** (`app_favorites`: a tile opens
-  the app; hidden until the first pin), Challenges as a sideways row, then
+  the app; hidden until the first pin), **Get started** for a member who
+  has not finished their first steps (two cards of equal standing, Explore &
+  contribute and Build & collaborate; a card opens its group's checklist, a
+  finished start is one line, and it can be closed:
+  `features/home/panels/get-started.tsx`, `get-started-sheet.tsx`,
+  `HomePanels.startedView`, read from `src/services/get-started.js`),
+  Challenges as a sideways row, then
   **Open apps** (the public directory, version H: **Featured**, what an
   admin featured, as rows on the page, then More apps a page at a time,
   `features/home/open-apps.tsx`, which the signed-out Home draws too; the

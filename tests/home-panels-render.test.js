@@ -430,49 +430,70 @@ test('the rank rule is named on HomePanels, as the tab names its own', () => {
   assert.equal(HP.setupFinished(null), false);
 });
 
-// ── What the block holds, and what it is called (the Semi design) ─────
+// ── What the block holds (the Semi design, then Get started) ──────────
 //
-// 2026-10-16, owner-approved. The block is named by what it holds: "First
-// challenges" while any First challenge (ONBOARDING) is unfinished, "Next
-// challenges" (at most three, furthest along first) once they are done, and
-// "Challenges" over one line when nothing is open. No season, no points
-// total, no counts, no group headers and no deadline anywhere.
+// 2026-10-16, owner-approved: no season, no points total, no counts, no
+// group headers and no deadline anywhere. The block then had a stage,
+// "First challenges" while any First challenge (ONBOARDING) was unfinished
+// and "Next challenges" once they were done. Home's introduction is Get
+// started now (tests/home-get-started.test.js), two groups of equal
+// standing and not a stage to get through, so the block has one name,
+// "Challenges": at most three open ones, or one line when nothing is open.
+// The season's First challenges are the Challenges tab's.
 
 const DONE = { done: true, current: null, target: null };
 const ids = (view) => [...view.rows].map((r) => r.id);
 
-test('First challenges: every one of them while any is unfinished, done ones in place', () => {
+test('First challenges stand back on Home: the block goes straight to the rest, and draws them only when they are all there is', () => {
   const { HP } = makeHomePanels({ slots: [] });
   const first = (id, over = {}) => challenge({ id, label: 'ONBOARDING', display_order: id, goal: `First ${id}`, ...over });
   const view = HP.challengesView(panel({
     challenges: [
-      // The server's sequence is not the admin's: the view puts them back.
       first(3), first(1, { progress: DONE }), first(4), first(2, { progress: DONE }),
       challenge({ id: 5, label: 'WEEKLY', display_order: 5 }),
       challenge({ id: 6, label: 'PERSISTENT', display_order: 6 }),
     ],
   }));
-  assert.equal(view.mode, 'first');
-  assert.equal(view.heading, 'First challenges');
+  assert.equal(view.mode, 'next', 'there is no First stage');
+  assert.equal(view.heading, 'Challenges');
   assert.equal(view.seeAll, true);
   assert.equal(view.note, null);
-  assert.deepEqual(ids(view), ['1', '2', '3', '4'],
-    "the admin's order, the finished ones keeping their seats; nothing else yet");
-  assert.deepEqual([...view.rows].map((r) => r.stateLabel), ['Done', 'Done', 'Not started', 'Not started']);
+  assert.deepEqual(ids(view), ['5', '6'], 'the open ones that are not First challenges');
 
-  // No display_order on every row (the staging demo, an older cache): the
-  // server's sequence, still with the done ones in place.
-  const noOrder = HP.challengesView(panel({
-    challenges: [challenge({ id: 9, label: 'ONBOARDING', progress: DONE }), challenge({ id: 8, label: 'onboarding ' })],
+  // With every First challenge done the block is the same: they changed nothing.
+  const after = HP.challengesView(panel({
+    challenges: [
+      first(1, { progress: DONE }), first(2, { progress: DONE }),
+      challenge({ id: 5, label: 'WEEKLY', display_order: 5 }),
+      challenge({ id: 6, label: 'PERSISTENT', display_order: 6 }),
+    ],
   }));
-  assert.deepEqual(ids(noOrder), ['9', '8']);
+  assert.deepEqual(ids(after), ['5', '6']);
+  assert.equal(after.heading, 'Challenges');
 
-  // An older server's gate summary still decides, as on the tab.
+  // Nothing else open: a season with only First challenges still has
+  // challenges, so the block draws the unfinished ones (never "No
+  // challenges right now" over a tab full of them), under the same name.
+  const only = HP.challengesView(panel({
+    challenges: [first(3), first(1, { progress: DONE }), first(2), challenge({ id: 7, label: 'WEEKLY', display_order: 7, progress: DONE })],
+  }));
+  assert.equal(only.mode, 'next');
+  assert.equal(only.heading, 'Challenges');
+  assert.equal(only.seeAll, true);
+  assert.deepEqual(ids(only), ['2', '3'], 'the unfinished ones, in the admin\'s order');
+  // And with those done too, it is this week's line.
+  const allDone = HP.challengesView(panel({
+    challenges: [first(1, { progress: DONE }), challenge({ id: 7, label: 'WEEKLY', progress: DONE })],
+  }));
+  assert.equal(allDone.mode, 'done');
+
+  // An older server's gate summary changes nothing either.
   const gated = HP.challengesView(panel({
-    onboarding: { unlocked: true },
+    onboarding: { unlocked: false },
     challenges: [first(1), challenge({ id: 5, label: 'WEEKLY' })],
   }));
-  assert.equal(gated.mode, 'next', 'unlocked: past the First challenges');
+  assert.equal(gated.mode, 'next');
+  assert.deepEqual(ids(gated), ['5']);
   for (const gone of ['locked', 'lockedCount', 'lockedNames', 'onboardingNote', 'groups', 'season',
     'summary', 'total', 'allTotal', 'expandable', 'expanded']) {
     assert.equal(gone in view, false, `no ${gone} on the view`);
@@ -480,9 +501,14 @@ test('First challenges: every one of them while any is unfinished, done ones in 
   for (const gone of ['gettingStartedOnHome', 'lockedOnboarding']) {
     assert.equal(gone in HP, false, `HomePanels.${gone} went with the card`);
   }
+  // The two stage headings went with the stage.
+  const catalog = JSON.parse(read('frontend/locales/en/home.json'));
+  assert.equal('challenges.headingFirst' in catalog, false);
+  assert.equal('challenges.headingNext' in catalog, false);
+  assert.doesNotMatch(PANELS_RAW, /mode: 'first'|headingFirst|headingNext/);
 });
 
-test('Next challenges: at most three open ones, in the Challenges tab\'s order whatever the progress (polish N11)', () => {
+test('Challenges: at most three open ones, in the Challenges tab\'s order whatever the progress (polish N11)', () => {
   const { HP } = makeHomePanels({ slots: [] });
   assert.equal(HP.NEXT_SLOTS, 3);
   const counted = (id, current, target, over = {}) => challenge({
@@ -504,7 +530,7 @@ test('Next challenges: at most three open ones, in the Challenges tab\'s order w
     ],
   }));
   assert.equal(view.mode, 'next');
-  assert.equal(view.heading, 'Next challenges');
+  assert.equal(view.heading, 'Challenges');
   assert.equal(view.seeAll, true);
   assert.deepEqual(ids(view), ['2', '6', '3'],
     'This week first, then Always open, in the tab\'s order; '
@@ -797,10 +823,16 @@ test('render: a poster says the challenge\'s state, what it is worth and how far
   })] })] }).html);
   assert.match(counted, /<span class="wip-item-meta">3\/8 Apps tested<\/span>/);
   assert.match(counted, /<span style="width:38%"><\/span>/);
-  // A done one keeps its seat in First challenges and says what was earned.
-  const done = firstCardOf(renderWith({ registry: [], hidden: [], panels: [panel({ challenges: [challenge({
-    label: 'ONBOARDING', progress: { done: true, current: null, target: null }, earned_points: 250,
-  }), challenge({ id: 2, label: 'ONBOARDING' })] })] }).html);
+  // A done one is not drawn on Home at all (the block lists what is left to
+  // do), so the poster's finished shape is rendered from its row: it says
+  // what was earned, on a full meter.
+  const { HP } = makeHomePanels({ slots: [] });
+  const doneRow = HP.challengeRowView(challenge({
+    progress: { done: true, current: null, target: null }, earned_points: 250,
+  }));
+  const done = cardOf(renderToHtml(createElement(loadTsx('frontend/src/features/home/panels/challenges.tsx').ChallengesPanel, {
+    view: { key: 'challenges', title: 'Challenges', mode: 'next', heading: 'Challenges', seeAll: true, note: null, rows: [doneRow] },
+  })));
   assert.match(done, /data-state="done"/);
   assert.match(done, /<span class="wip-item-meta">Done<\/span>/);
   assert.match(done, /<span class="wip-poster-worth wip-poster-worth-ok">250 pts<\/span>/);
@@ -863,17 +895,19 @@ const headingOf = (html) => [...html.matchAll(/<h2 class="home-area-label[\s\S]*
   .map((m) => m[0]).find((h) => !h.includes('home-browse-btn'));
 const SEE_ALL = /<a href="#leaderboard\/challenges" class="wip-head-more" aria-label="See all challenges" title="See all challenges"><span class="wip-head-words">[^<]*<\/span><span class="wip-fold-pill" aria-hidden="true">See all<svg /;
 
-test('render: the heading says First, Next or Challenges, and is the way to See all', () => {
+test('render: the heading says Challenges in every state, and is the way to See all', () => {
   const heading = (challenges) => headingOf(renderWith({
     registry: [], hidden: [], panels: [panel({ challenges })],
   }).host('challenges').innerHTML);
 
+  // A First challenge still to do changes neither the name nor the link.
   const first = heading([challenge({ id: 1, label: 'ONBOARDING' }), challenge({ id: 2, label: 'WEEKLY' })]);
-  assert.match(first, /<span class="min-w-0 flex-1 truncate whitespace-nowrap[^"]*"><a [^>]*><span class="wip-head-words">First challenges<\/span>/);
+  assert.match(first, /<span class="min-w-0 flex-1 truncate whitespace-nowrap[^"]*"><a [^>]*><span class="wip-head-words">Challenges<\/span>/);
   assert.match(first, SEE_ALL, 'the label itself is a real link to the Challenges tab, its pill after it');
+  assert.doesNotMatch(first, /First challenges|Next challenges/);
 
   const next = heading([challenge({ id: 1, label: 'ONBOARDING', progress: DONE }), challenge({ id: 2, label: 'WEEKLY' })]);
-  assert.match(next, />Next challenges<\/span>/);
+  assert.match(next, />Challenges<\/span>/);
   assert.match(next, SEE_ALL);
 
   const allDone = heading([challenge({ id: 2, label: 'WEEKLY', progress: DONE })]);
@@ -888,7 +922,7 @@ test('render: the heading says First, Next or Challenges, and is the way to See 
 test('render: See all replaces "Open challenges" and the in-place toggle', () => {
   const five = Array.from({ length: 5 }, (_, i) => challenge({ id: i + 1 }));
   const { html } = renderWith({ registry: [], hidden: [], panels: [panel({ total: 8, all_total: 9, challenges: five })] });
-  assert.equal((html.match(/data-challenge-id/g) || []).length, 3, 'three Next challenges, whatever the season holds');
+  assert.equal((html.match(/data-challenge-id/g) || []).length, 3, 'three challenges, whatever the season holds');
   assert.match(html, /data-rows="3"/, 'data-rows reports what is DRAWN');
   assert.equal((html.match(/wip-head-more"/g) || []).length, 1, 'one way out, in the heading');
   assert.doesNotMatch(html, /home-panel-lb-browse|Open challenges/, '"Open challenges" is gone');
@@ -920,10 +954,12 @@ test('the heading is the prerender\'s own until the data lands', () => {
   assert.equal(message('home:challenges.heading'), 'Challenges');
 });
 
-// #4635 (evan): no Getting started card on top of Home; a new account's First
-// challenges are ordinary posters in this block. The Semi
-// design names the block by them while any is unfinished.
-test('a new account\'s First challenges are posters under "First challenges", never locked', () => {
+// #4635 (evan): no Getting started card on top of Home, and nothing locked.
+// A new account's First challenges were then posters in this block, under
+// "First challenges". They are the Challenges tab's now: Home's introduction
+// is Get started, and this block shows a new account what everybody else
+// sees, the open challenges that are not First ones.
+test('a new account\'s block is everybody\'s: no First challenges, nothing locked, no gate', () => {
   const first = (id, over = {}) => challenge({ id, label: 'ONBOARDING', display_order: id, goal: `First ${id}`, ...over });
   const p = panel({
     total: 6, done: 1, all_total: 6, all_done: 1,
@@ -940,10 +976,10 @@ test('a new account\'s First challenges are posters under "First challenges", ne
   assert.doesNotMatch(html, /home-challenge-locked/, 'no locked placeholder');
   assert.doesNotMatch(html, /Getting started/, 'the words are gone from Home');
   assert.doesNotMatch(html, /unlock/i, 'nothing is locked, so nothing unlocks');
-  assert.match(headingOf(html), />First challenges<\/span>/);
+  assert.match(headingOf(html), />Challenges<\/span>/);
   const ids = [...html.matchAll(/wip-poster"[^>]*data-challenge-id="(\d+)"/g)].map((m) => m[1]);
-  assert.deepEqual(ids, ['1', '2', '3', '4'], 'all four, in the admin\'s order, the done one in place');
-  assert.match(html, /data-rows="4"/, 'real cards, counted as such');
+  assert.deepEqual(ids, ['5', '6'], 'the open challenges that are not First ones');
+  assert.match(html, /data-rows="2"/, 'real cards, counted as such');
   // Tapping one opens it on the Challenges tab like any other card.
   assert.match(challengesSrc(), /onClick=\{\(\) => panels\(\)\?\.goToChallenge\?\.\(row\.eventId, row\.id\)\}/);
   assert.doesNotMatch(challengesSrc(), /LockedChallengesCard|onboardingNote|view\.locked/);
@@ -1043,10 +1079,11 @@ test('render: stale hidden metadata cannot suppress fixed sections (#1801)', () 
 //
 // #3847 hid this block for an account's first seven days (`firstWeek` on
 // GET /api/auth/me). Evan reversed it after his own first session: a
-// brand-new account expected Challenges on Home, with its First challenges.
-// Since #4635 there is no Getting started card for any account, so the block
-// draws those challenges itself for every one of them, and never a locked
-// card in their place.
+// brand-new account expected Challenges on Home. Since #4635 there is no
+// Getting started card for any account and never a locked card. The block
+// is there for every account, whatever its age; a new account's first steps
+// are Get started's, above it, so the block holds the season's other
+// challenges, and its First ones only when, as here, nothing else is open.
 
 const NEW_ACCOUNT_DATA = () => ({
   registry: [{ key: 'challenges', title: 'Challenges' }, { key: 'discover', title: 'Discover' }],
@@ -1061,7 +1098,7 @@ const NEW_ACCOUNT_DATA = () => ({
   })],
 });
 
-test('a brand-new account sees Challenges, whatever its age, with its First challenges', () => {
+test('a brand-new account sees Challenges, whatever its age', () => {
   // A cached session that still says `showGettingStarted: true` (from before
   // #4635) changes nothing: there is no card to defer to.
   for (const user of [{ id: 7, isAdmin: false, firstWeek: true }, { id: 7, isAdmin: false },
@@ -1069,8 +1106,8 @@ test('a brand-new account sees Challenges, whatever its age, with its First chal
     const out = renderWith(NEW_ACCOUNT_DATA(), { user });
     const host = out.host('challenges');
     assert.ok(!host._classes.has('hidden'), `shown for ${JSON.stringify(user)}`);
-    assert.match(host.innerHTML, /wip-poster"[\s\S]*Try an app/, 'the First challenges, drawn in the block');
-    assert.match(host.innerHTML, /Join a community/, 'done ones under Done');
+    assert.match(host.innerHTML, /wip-poster"[\s\S]*Try an app/, 'the First challenge still to do, drawn in the block');
+    assert.doesNotMatch(host.innerHTML, /Join a community/, 'the finished one is not: the block lists what is left');
     assert.doesNotMatch(host.innerHTML, /home-challenge-locked/, `no locked card for ${JSON.stringify(user)}`);
     assert.doesNotMatch(host.innerHTML, /Getting started/, 'and no gate line under them');
   }
@@ -1164,7 +1201,7 @@ test('the heading and its link are single-line too', () => {
   // counter rides it (the season progress and its points are gone from Home
   // altogether), and the label truncates rather than wraps on a 320px phone.
   const heading = headingOf(html);
-  assert.match(heading, /min-w-0 flex-1 truncate whitespace-nowrap[^"]*"><a [^>]*><span class="wip-head-words">Next challenges<\/span>/);
+  assert.match(heading, /min-w-0 flex-1 truncate whitespace-nowrap[^"]*"><a [^>]*><span class="wip-head-words">Challenges<\/span>/);
   assert.doesNotMatch(heading, /24,300|2 of 9| · /, 'no counter appended to the label');
   assert.match(heading, /<span class="wip-fold-pill" aria-hidden="true">See all<svg /, 'See all is the pill on the same link');
 });
