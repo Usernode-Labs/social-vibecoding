@@ -1179,7 +1179,8 @@ test('#6251: offer_request carries pictures, related requests, where it happened
   const tool = mayor.TOOLS.find((t) => t.function.name === 'offer_request').function;
   assert.deepEqual(Object.keys(tool.parameters.properties).sort(),
     // 4 Dec 2026 (one thread, every step): and its plan, and whether it takes an earlier plan's place.
-    ['attachmentIds', 'context', 'details', 'doneWhen', 'named', 'plan', 'project', 'projects', 'related', 'replacesPlan', 'title', 'undecided']);
+    // #7797: and the language the reply is written in, for the plan card's buttons.
+    ['attachmentIds', 'context', 'details', 'doneWhen', 'language', 'named', 'plan', 'project', 'projects', 'related', 'replacesPlan', 'title', 'undecided']);
   assert.ok(tool.parameters.required.includes('doneWhen'), 'a draft always says what done looks like');
   assert.deepEqual(tool.parameters.properties.related.items.properties.relation.enum,
     ['same', 'part_of', 'depends_on', 'build_together']);
@@ -1851,6 +1852,18 @@ test('the plan card: its buttons, its steps and what its message carries', () =>
   assert.match(mayor.planShown({ name: 'Note board', chosen: true, steps: 1 }),
     /Note board is the project this thread is about, so the card has no Change project link\./);
   assert.doesNotMatch(mayor.planShown({ name: 'Note board', steps: 1 }), /Change project|Wrong project/);
+
+  // #7797: with the plan's labels, the sentence names the same words the card
+  // shows, and the answers the store decides on stay English.
+  const labels = { language: 'fr', build: 'Construire', change: 'Modifier quelque chose', post: 'Juste le publier', editor: 'Y travailler d\'abord dans l\'éditeur' };
+  const worded = mayor.planMeta({ app, name: 'Note board', actionId: 10, title: 'Dark theme', steps: ['One'], editor: true, labels });
+  assert.deepEqual(worded.planOffer.labels, labels);
+  assert.deepEqual(worded.answers, ['Build it', 'Just post it']);
+  assert.deepEqual(worded.actions.map((a) => a.label), ['Build it', 'Just post it']);
+  const told = mayor.planShown({ name: 'Note board', editor: true, steps: 1, labels });
+  assert.match(told, /with Construire, Modifier quelque chose and Juste le publier, and Y travailler d'abord dans l'éditeur\./);
+  assert.match(told, /Nothing is posted until they tap: Construire posts the request and starts the work, Juste le publier posts it/);
+  assert.match(told, /Name the buttons exactly as the card shows them\./);
 });
 
 test('a filed request carries its plan as a numbered list, after its Done when checks', () => {

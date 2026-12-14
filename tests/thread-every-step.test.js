@@ -302,6 +302,14 @@ test('the client reads the plan, the pressed mark, the new outcomes and Nudge fr
   assert.deepEqual(plain(api.normalizePlanOffer({ title: 'Night theme', chosen: 'yes' })), { title: 'Night theme' });
   assert.equal(api.normalizePlanOffer({ steps: ['One'] }), null, 'a plan has a title');
   assert.equal(api.normalizePlanOffer('Night theme'), null);
+  // #7797: the card's answer words in the chat's language, as the server
+  // resolved them; an unknown key or an empty word does not come through.
+  assert.deepEqual(plain(api.normalizePlanOffer({
+    title: 'Night theme', labels: { language: 'fr', build: 'Construire', extra: 'x', notNow: '  ' },
+  })), { title: 'Night theme', labels: { language: 'fr', build: 'Construire' } });
+  assert.deepEqual(plain(api.normalizePlanOffer({ title: 'Night theme', labels: { language: 'not a tag', post: 'Juste le publier' } })),
+    { title: 'Night theme', labels: { post: 'Juste le publier' } }, 'the words still come through without a readable tag');
+  assert.deepEqual(plain(api.normalizePlanOffer({ title: 'Night theme', labels: {} })), { title: 'Night theme' });
   assert.deepEqual(plain(api.normalizePressed({ button: 'build', by: 'words', at: 'x' })), { button: 'build', by: 'words' });
   assert.equal(api.normalizePressed({ button: 'build', by: 'tap' }), null);
   assert.equal(api.normalizePressed({ button: 'launch', by: 'words' }), null);

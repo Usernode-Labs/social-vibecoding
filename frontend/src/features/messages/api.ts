@@ -435,6 +435,21 @@ const OUTCOME_STATES: ReadonlySet<string> = new Set(['done', 'declined', 'failed
 
 const PRESSED_BUTTONS: ReadonlySet<string> = new Set(['build', 'post', 'no', 'start', 'approve', 'editor']);
 
+/** #7797: the plan card's answer words in the chat's language, as the server resolved them, or null. */
+function normalizePlanLabels(input: unknown): BotPlanOffer['labels'] | null {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const row = record(input);
+  const tag = text(pick(row, 'language')).trim().slice(0, 35);
+  const labels: NonNullable<BotPlanOffer['labels']> = {
+    ...(/^[A-Za-z]{2,8}(?:[-_][A-Za-z0-9]{1,8})*$/.test(tag) ? { language: tag } : {}),
+  };
+  for (const key of ['build', 'change', 'post', 'editor', 'joinBuild', 'joinPost', 'notNow'] as const) {
+    const word = text(pick(row, key)).trim().slice(0, 120);
+    if (word) labels[key] = word;
+  }
+  return Object.keys(labels).length ? labels : null;
+}
+
 /** 4 Dec 2026: what a plan card would build, as the server stores it, or null. */
 export function normalizePlanOffer(input: unknown): BotPlanOffer | null {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
@@ -445,9 +460,11 @@ export function normalizePlanOffer(input: unknown): BotPlanOffer | null {
     .filter((step): step is string => typeof step === 'string' && !!step.trim())
     .map((step) => step.trim().slice(0, 300))
     .slice(0, 5);
+  const labels = normalizePlanLabels(pick(row, 'labels'));
   return {
     title,
     ...(steps.length ? { steps } : {}),
+    ...(labels ? { labels } : {}),
     ...(pick(row, 'join') === true ? { join: true } : {}),
     ...(pick(row, 'editor') === true ? { editor: true } : {}),
     ...(pick(row, 'guess') === true ? { guess: true } : {}),
