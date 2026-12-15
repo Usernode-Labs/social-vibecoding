@@ -1031,7 +1031,7 @@ export function AiLists({
               <FiltersButton kind={historyKind} onKind={pickKind} who={assignee} onWho={setAssignee} />
             </div>
             {/* 1 Dec 2026: with one project picked, its Settings & rules at
-                once (../dev-board/settings-pencil.tsx), where the Workshop's is. */}
+                once (../dev-board/settings-pencil.tsx). */}
             {onlyPicked ? <SettingsPencil slug={onlyPicked.slug} name={onlyPicked.name || onlyPicked.slug} showName cog /> : null}
           </>
         )}

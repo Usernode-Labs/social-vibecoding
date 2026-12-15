@@ -36615,8 +36615,8 @@ html[data-ws-preview="three"] body { --dev-ws-side-list-w: 360px !important; }
 
 /* ══ THE HEAD'S PENCIL (1 Dec 2026, features/dev-board/settings-pencil.tsx) ══
    A project's Settings & rules, opened at once from the first line of a
-   list's head, right after its project chip: the new Workshop's List and the
-   Homeroom bot tab with one project picked. A 38px circle with the head's
+   list's head, right after its project chip: the Homeroom bot tab with one
+   project picked (the Workshop's List dropped it, 15 Dec 2026, request 7809). A 38px circle with the head's
    chips' hairline; under a pointer the quiet fill; while its panel (or the
    phone's sheet) is open, the sky tint. Its dropdown hangs from its start
    edge, under it, over the cards. */
