@@ -797,6 +797,12 @@ async function handleAccess(pool, req, res) {
   const { slug, host } = parsed;
   const isProduction = parsed.label === slug;
 
+  // This address has no sign-in path and accepts no ordinary preview identity.
+  if (!isProduction && /--s[0-9]+--v[0-9]+$/.test(parsed.label)) {
+    return require('../framework2-creation/probe-access').answer(pool, res, {
+      host, slug, uri, method, authorization: req.headers.authorization, ws: isWebSocketUpgrade(req.headers),
+    });
+  }
   const vis = await appAccess.getHostVisibility(pool, slug);
   if (!vis) return res.status(404).send('Not found');
   if (vis.suspended) return res.status(403).send('App suspended by moderation');

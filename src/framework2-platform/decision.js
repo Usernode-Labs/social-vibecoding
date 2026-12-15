@@ -246,6 +246,18 @@ async function answer(pool, res, { vis, slug, label, isProduction, uri, ws = fal
     return kind === 'file' ? res.status(404).send('Not found') : sendJson(res, 404, NOT_FOUND);
   }
 
+  return serve(pool, res, { vis, slug, kind, sessionId, release, who, isProduction, cacheApp, visit });
+}
+
+// The probe has already checked its address, attempt and current reservation.
+// It can only use the preview signer and the verifier database.
+function probe(res, { appId, sessionId, release, kind, user }) {
+  if (!['file', 'tables'].includes(kind)) return res.status(404).send('Not found');
+  return serve(null, res, { vis: { appId }, sessionId, release, kind, isProduction: false,
+    who: { user, role: 'member', username: 'probe' + user } });
+}
+
+async function serve(pool, res, { vis, slug, kind, sessionId, release, who, isProduction, cacheApp, visit }) {
   if (visit && sessionId && kind === 'tables' && who.user) {
     const proofs = require('../framework2-creation/preview-journey').writeReceipts(visit, who.user, sessionId, release.seq);
     if (proofs) res.set('X-Usernode-Write-Proofs', proofs);
@@ -291,5 +303,5 @@ async function answer(pool, res, { vis, slug, label, isProduction, uri, ws = fal
 module.exports = {
   POINTER_TTL_MS,
   FRONTEND_UPSTREAM, TABLES_UPSTREAM, CAPTURE_ROLES,
-  releaseOf, roleFor, answer, resetForTest,
+  releaseOf, roleFor, answer, probe, resetForTest,
 };
