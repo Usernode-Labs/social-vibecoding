@@ -10,7 +10,7 @@ const { VARIANT } = require('./eligibility');
 const UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const SHA = /^[a-f0-9]{40}$/i;
 const KINDS = new Set(['allocated', 'worker_ready', 'build_dispatched', 'preview_serving', 'starter_ready',
-  'first_source_edit', 'first_feature_edit', 'revision_pushed', 'review_phase_ended', 'review_capture', 'vite_build', 'failed', 'proposed']);
+  'first_source_edit', 'first_feature_edit', 'checkpoint_saved', 'revision_pushed', 'review_phase_ended', 'review_capture', 'vite_build', 'failed', 'proposed']);
 
 // The same allowlist applies at ingestion and report time. In particular
 // a capture's artifacts, error text and worker job handle never travel here.

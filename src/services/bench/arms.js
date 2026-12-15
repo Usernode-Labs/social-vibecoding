@@ -15,6 +15,14 @@
 // reaches Claude Code turns only, and a Codex turn runs it at xhigh
 // (agent-turn.js). An OpenRouter id never holds an `@`
 // (default-model.js MODEL_ID_RE), so the suffix cannot be part of one.
+//
+// Or a Homeroom bot CONFIGURATION, written `config:<version id>`
+// (services/bot-configs.js): a recipe that names a model for each stage, so
+// what plans a change and what builds it are chosen apart ("Opus plans,
+// DeepSeek builds" against "DeepSeek plans, DeepSeek builds"). Its efforts
+// are its recipe's own, so it takes no `@effort`. The App bench studio has
+// taken such arms since configurations came (studio.js); a core run takes
+// them too (lane.js validateLaunch).
 
 const { EFFORTS } = require('../bot-configs');
 const { MODEL_ID_RE } = require('../default-model');
@@ -47,10 +55,18 @@ function validArm(arm) {
   return MODEL_ID_RE.test(parseArm(arm).model);
 }
 
+const CONFIG_ARM_RE = /^config:\d{1,9}$/;
+
+/** Whether an arm names a bot configuration version (`config:<id>`). Pure. */
+function isConfigArm(arm) {
+  return CONFIG_ARM_RE.test(String(arm ?? '').trim());
+}
+
 module.exports = {
   EFFORTS,
   parseArm,
   armOf,
   modelOf,
   validArm,
+  isConfigArm,
 };

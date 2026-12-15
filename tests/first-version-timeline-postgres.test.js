@@ -242,6 +242,64 @@ test('a first version\'s timings are recorded where a run report reads them', { 
       assert.equal(r.user_id, maker.id);
     }
   });
+  await t.test('only the current approved live first build can save its exact checkpoint once', async () => {
+    const { install } = require('../src/framework2-creation/checkpoint');
+    const { id } = await app('checkpoint', maker);
+    const project = (await pool.query(`UPDATE apps SET framework=2, tables_starter='react-vite',
+      repo_url='https://github.com/example/test' WHERE id=$1 RETURNING *`, [id])).rows[0];
+    await pool.query(`INSERT INTO homeroom_bot_first_versions
+      (app_id,user_id,brief,bot_builds,status,issue_number,creation_contract_version)
+      VALUES ($1,$2,'Tasks',TRUE,'filed',1,2)`, [id, maker.id]);
+    const mainAction = { open: '', fields: [{ label: 'Task', type: 'text' }], submit: 'Add', transition: 'Finish', result: 'Done' };
+    const plan = require('../src/framework2-creation/planning').prepare({ version: 2 },
+      { bullets: ['Tasks'], questions: [], mainAction });
+    plan.access = { version: 2, preset: 'members' };
+    plan.accessDecision = plan.questions[0].accessId;
+    const runId = await run(id, 1, { plan });
+    const session = (await pool.query(`INSERT INTO chat_sessions
+      (app_id,user_id,branch_name,status,session_title,created_from_issue_number)
+      VALUES ($1,$2,'build','active','Tasks',1) RETURNING *`, [id, other.id])).rows[0];
+    const sha = 'a'.repeat(40);
+    let candidate = sha, pushed = 'b'.repeat(40);
+    const events = [], pushes = [];
+    const worker = {
+      async runLiveScript(name, script, opts) {
+        if (opts.files) { assert.match(opts.files[0].content, /nominate/); return ''; }
+        return candidate;
+      },
+      async execPushFromWorker(...args) { pushes.push(args); return { sha: pushed }; },
+    };
+    const ctx = { worker, session, pool, app: project, mainAction, origin: { lane: 'live', runId },
+      containerName: 'worker', steps: { fence() {} }, measure: (...args) => events.push(args) };
+    assert.equal(await install(ctx), null);
+    await pool.query('UPDATE homeroom_bot_runs SET build_session_id=$2, go_ahead_at=NOW() WHERE id=$1', [runId, session.id]);
+    for (const overrides of [{ app: { ...project, framework: 1 } }, { mainAction: null },
+      { origin: { lane: 'shadow', runId } }, { session: { ...session, branch_name: 'other' } },
+      { mainAction: { ...mainAction, submit: 'Something else' } }]) {
+      assert.equal(await install({ ...ctx, ...overrides }), null);
+    }
+    const probe = await install(ctx);
+    assert.match(probe.prompt, /Task/);
+    candidate = 'not a SHA';
+    assert.equal(await probe.watch(), false);
+    assert.equal(pushes.length, 0);
+    candidate = sha;
+    assert.equal(await probe.watch(), false);
+    assert.deepEqual(events, []);
+    assert.deepEqual(pushes[0], [session.id, 'build', { expectedSha: sha, expectedAppId: id,
+      expectedRepoUrl: project.repo_url, expectedUserId: other.id, checkpoint: true }]);
+    pushed = sha;
+    assert.equal(await probe.watch(), true);
+    assert.equal(await install(ctx), null);
+    assert.equal(await probe.watch(), false);
+    assert.equal(pushes.length, 2);
+    assert.deepEqual(events, [[session.id, 'checkpoint_saved', sha]]);
+    const stored = (await pool.query('SELECT plan FROM homeroom_bot_runs WHERE id=$1', [runId])).rows[0].plan;
+    assert.equal(stored.checkpoint.sha, sha);
+    assert.equal(stored.checkpoint.sessionId, session.id);
+    assert.deepEqual(stored.mainAction, mainAction);
+  });
+
   await t.test('measured first builds retain separate retries and revisions until objection', async (t) => {
     const journey = require('../src/framework2-creation/journey');
     const { VARIANT } = require('../src/framework2-creation/eligibility');

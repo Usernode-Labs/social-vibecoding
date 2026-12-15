@@ -241,7 +241,14 @@ function homeroomBenchRoutes(config) {
   // ── Runs (#3654 C) ──────────────────────────────────────────────────
   router.get('/api/admin/homeroom-bot/bench/models', handler('List bench models', async () => {
     const { rows } = await pool.query('SELECT DISTINCT UNNEST(models) AS id FROM bench_runs');
-    return { models: await catalog.listModels(pool, rows.map((r) => r.id)), baseline: catalog.BASELINE };
+    const ids = rows.map((r) => r.id);
+    // A configuration arm (`config:<id>`) is listed by its version's name,
+    // with its recipe in a line, beside the configurations a run can take.
+    const configs = await lane.configArms(pool, ids);
+    const byId = new Map(configs.map((c) => [c.id, c]));
+    const models = (await catalog.listModels(pool, [...new Set([...ids, ...configs.map((c) => c.id)])]))
+      .map((m) => (byId.has(m.id) ? { ...m, label: byId.get(m.id).label, config: byId.get(m.id) } : m));
+    return { models, baseline: catalog.BASELINE };
   }));
 
   router.get('/api/admin/homeroom-bot/bench/runs', handler('List bench runs', async () => ({
@@ -446,7 +453,7 @@ function homeroomBenchRoutes(config) {
     }
     const out = await lane.launchRun(pool, {
       suiteId: b.suiteId, models: b.models, stages: b.stages, repeats: b.repeats, repeatStages: b.repeatStages,
-      capUsd: b.capUsd, concurrency: b.concurrency, note: b.note,
+      capUsd: b.capUsd, concurrency: b.concurrency, note: b.note, sharedPlans: b.sharedPlans,
     }, { actorId: req.user.id });
     if (!out.ok) return out;
     log.info('bench', 'Run launched', {

@@ -6362,7 +6362,7 @@ function githubPushTarget(repoUrl) {
   return { owner: match[1], repo };
 }
 
-async function execPushFromWorker(sessionId, branchName, { expectedRepoUrl, expectedAppId, expectedUserId, expectedSha, rescueSavedCommit = false } = {}) {
+async function execPushFromWorker(sessionId, branchName, { expectedRepoUrl, expectedAppId, expectedUserId, expectedSha, rescueSavedCommit = false, checkpoint = false } = {}) {
   // #1350: a session created but never given a turn has no branch at all,
   // so the push proxy has to name that case separately. Left to fall
   // through, isValidBranchName rejects null and the message advises
@@ -6496,12 +6496,15 @@ async function execPushFromWorker(sessionId, branchName, { expectedRepoUrl, expe
       remoteUrl = `https://github.com/${githubTarget.owner}/${githubTarget.repo}.git`;
     }
     const pushed = await workerGitPush.push({
-      remoteUrl, branchName, token, expectedSha,
+      remoteUrl, branchName, token, expectedSha, ...(checkpoint ? { checkpoint: true } : {}),
       ...(hosted ? { username: gitHost.settings().user, authFetch: true } : {}),
       exportWorker: script => execWorkerCommand(containerName, ['sh', '-c', script], null, {
         timeoutMs: 60000, maxBuffer: workerGitPush.MAX_EXPORT_BYTES,
       }),
     });
+    // A mid-turn snapshot must never acknowledge the final push or clear
+    // saved work that the turn may have recorded while this was in flight.
+    if (checkpoint) return pushed;
     // Updating the worker's tracking ref is credential-free and best effort.
     // A worker acknowledgement failure does not turn a published commit into
     // an unpushed one or cause the recovery path to repeat a successful push.

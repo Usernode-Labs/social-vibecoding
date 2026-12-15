@@ -71,6 +71,7 @@ function verdict(context, parsed) {
   if (parsed.verdict !== 'ready') return parsed;
   const plan = prepare(context, { bullets: parsed.plan?.bullets || parsed.assumptions || [],
     questions: parsed.plan?.questions || [], buildNote: parsed.buildNote, assumptions: parsed.assumptions });
+  if (context.version === VERSION) Object.assign(plan, require('./main-action').property(parsed.plan?.mainAction));
   return { ...parsed, plan, buildNote: plan.buildNote, assumptions: plan.assumptions };
 }
 
