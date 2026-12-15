@@ -89,6 +89,7 @@ import {
 import { VoteSheet, panelOpen, sheetOpen, type SheetState, type Vote } from './vote-sheet';
 import { dirSign } from '../../lib/i18n/direction';
 import { isDesktopWidth } from '../../lib/layout';
+import { withVoteTitles } from '../../lib/vote-title';
 
 const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const OPEN_MS = 380;
@@ -1320,7 +1321,8 @@ export function watchProjectFeed(slug: string, sink: ProjectFeedSink): () => voi
       .then((data) => {
         if (!live || mine !== asked) return;
         landed = true;
-        const all: NeedsFeedItem[] = Array.isArray(data?.items) ? data.items : [];
+        // A vote to close or reopen a request is titled from its data (lib/vote-title.ts).
+        const all: NeedsFeedItem[] = Array.isArray(data?.items) ? withVoteTitles(data.items as NeedsFeedItem[]) : [];
         sink.items(all.filter((it) => it.app && it.app.slug === slug));
       })
       .catch(() => { if (live && mine === asked && !landed) sink.failed(); });

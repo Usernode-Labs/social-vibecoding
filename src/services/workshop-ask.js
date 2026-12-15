@@ -35,6 +35,7 @@ const limits = require('./limits');
 const llm = require('./llm');
 const log = require('./logger');
 const repoRef = require('./repo-ref');
+const { voteTitleText } = require('./vote-title');
 
 // Caps keep one question's prompt bounded. A voter's question is about the
 // shape of a change, not a code review, and an issue body that runs to
@@ -127,7 +128,7 @@ async function resolveSubject(pool, app, target) {
 
   if (target.kind === 'gov') {
     const { rows } = await pool.query(
-      `SELECT id, title, description, kind, status, github_issue_number
+      `SELECT id, title, description, kind, status, github_issue_number, payload
          FROM issues
         WHERE id = $1 AND app_id = $2`,
       [target.ref, app.id]
@@ -138,7 +139,8 @@ async function resolveSubject(pool, app, target) {
       kind: 'gov',
       ref: r.id,
       what: 'A governance proposal, awaiting the group\'s vote',
-      title: clip(r.title, TITLE_MAX),
+      // 15 Dec 2026: a vote to close or reopen a request is named from its data.
+      title: clip(voteTitleText(r.kind, r.payload, r.title), TITLE_MAX),
       // A governance proposal has no diff: its case IS its description, so
       // that is the body rather than a secondary field.
       body: clip(r.description, BODY_MAX),

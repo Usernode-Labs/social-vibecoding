@@ -67,14 +67,18 @@ export interface RequestSpecCard {
  *     comment that carries the plan is that plan's card, and a link-only one
  *     stays as it was written.
  *   - Overnight audit R02 (2 Nov 2026): the platform's record that the
- *     request was filed ("evan created issue: "Dark mode" (#4)", written in
- *     the GitHub era's words and still parsed by the server) leaves too. The
+ *     request was filed ("evan filed request #4: "Dark mode"", or in older
+ *     rows the GitHub era's "evan created issue: "Dark mode" (#4)", both
+ *     still parsed by the server) leaves too. The
  *     root post the page opens on already says who asked, what and when, so
  *     the line only repeated it, in a word the product no longer uses.
  */
-const FILED_LINE = /^\S+ created issue: ".*" \(#\d+\)$/s;
+const FILED_LINE = /^\S+ (?:created issue: ".*" \(#\d+\)|filed request #\d+: ".*")$/s;
 
-/** Whether a row is the platform's "X created issue: …" record of the request being filed. */
+/**
+ * Whether a row is the platform's record of the request being filed: "X filed
+ * request #4: "…"" from 15 Dec 2026, "X created issue: "…" (#4)" before.
+ */
 export function isFiledLine(m: TranscriptMessage): boolean {
   return m.kind === 'system' && FILED_LINE.test((m.systemText || '').trim());
 }

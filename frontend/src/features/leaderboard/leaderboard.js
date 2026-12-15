@@ -859,7 +859,10 @@ const Leaderboard = {
         metaBits.push({ kind: 'italic', text: PlatformI18n.t('leaderboard:kudos.history.currentVote') });
       } else if (it.type === 'proposal_vote') {
         marker = { kind: 'proposal_vote', up: it.vote === 'up' };
-        title = it.issue?.title || PlatformI18n.t('leaderboard:kudos.history.request', { number: it.issue?.number ?? '?' });
+        // A vote to close or reopen a request is named from its data, as
+        // lib/vote-title.ts names it (this file takes no import).
+        title = Leaderboard._voteTitle(it.issue)
+          || PlatformI18n.t('leaderboard:kudos.history.request', { number: it.issue?.number ?? '?' });
         if (it.issue?.kind && it.issue.kind !== 'general') {
           metaBits.push({ kind: 'badge', tone: 'sky', text: Leaderboard._kindLabel(it.issue.kind) });
         }
@@ -890,6 +893,22 @@ const Leaderboard = {
     featured_illustration: 'leaderboard:kudos.history.kind.featuredIllustration',
     thread_move: 'leaderboard:kudos.history.kind.threadMove',
   }),
+
+  // 15 Dec 2026: a vote to close or reopen a request, by the request's number
+  // and title from the vote's data (the server's services/vote-title.js
+  // `voteTitle` facts); any other row, or one without them, by its title.
+  _voteTitle(issue) {
+    if (!issue || !issue.title) return null;
+    const f = issue.voteTitle && typeof issue.voteTitle === 'object' ? issue.voteTitle : null;
+    const number = f ? Number(f.number) : 0;
+    const title = f && typeof f.title === 'string' ? f.title.trim() : '';
+    if (!f || (f.kind !== 'close' && f.kind !== 'reopen') || !Number.isInteger(number) || number <= 0 || !title) {
+      return issue.title;
+    }
+    return f.kind === 'close'
+      ? PlatformI18n.t('changes:governance.title.closeIssue', { number, title })
+      : PlatformI18n.t('changes:governance.title.reopenIssue', { number, title });
+  },
 
   _kindLabel(kind) {
     const key = String(kind || '');

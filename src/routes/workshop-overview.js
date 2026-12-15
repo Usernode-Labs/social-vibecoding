@@ -88,6 +88,7 @@ const communities = require('../services/communities');
 const { draftSessionSql } = require('../services/live-drafts');
 const governance = require('../services/governance');
 const codeMissing = require('../services/code-missing');
+const { voteTitleField } = require('../services/vote-title');
 
 const IS_STAGING = process.env.USERNODE_ENV === 'staging';
 
@@ -1021,7 +1022,9 @@ function pictureFields(row) {
   if (row.kind === 'governance') {
     const decision = decisionFacts(row.decision_kind, row.decision_payload);
     if (decision && decision.kind === 'rename') decision.fromName = row.name || null;
-    return decision ? { decision } : {};
+    // 15 Dec 2026: a vote to close or reopen a request is titled from its
+    // data, whatever words its stored title was filed in (services/vote-title.js).
+    return { ...(decision ? { decision } : {}), ...voteTitleField(row.decision_kind, row.decision_payload) };
   }
   const head = visualHeadForSession(row);
   const diagram = diagramContract.storedDiagram(row.pr_diagram);

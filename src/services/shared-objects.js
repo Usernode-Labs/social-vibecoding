@@ -7,6 +7,8 @@
 const appAccess = require('./app-access');
 const github = require('./github');
 const repoRef = require('./repo-ref');
+const voteTitles = require('./vote-title');
+const { sqlVoteTitleField } = voteTitles;
 
 const MAX_ID = 2147483647;
 const TYPE_ALIASES = new Map([
@@ -290,7 +292,8 @@ async function hydrateOne(pool, user, ref) {
     }
     if (ref.object_type === 'governance_proposal') {
       const { rows } = await pool.query(
-        `SELECT i.id, i.title, i.status, i.kind, i.payload->>'issueNumber' AS issue_number, u.username
+        `SELECT i.id, i.title, i.status, i.kind, i.payload->>'issueNumber' AS issue_number, u.username,
+                ${voteTitles.VOTE_TITLE_SQL} AS vote_title
            FROM issues i LEFT JOIN users u ON u.id = i.created_by
           WHERE i.id = $1 AND i.app_id = $2
             AND i.kind IN ('secret_change', 'rename', 'close_issue', 'reopen_issue', 'maintenance_campaign',
@@ -304,6 +307,9 @@ async function hydrateOne(pool, user, ref) {
       const closeHome = Number.isInteger(closing) && closing > 0 ? closing : null;
       return {
         ...base, proposalId: row.id, title: row.title, state: row.status, author: row.username,
+        // 15 Dec 2026: a vote to close or reopen a request is titled from
+        // its data where the card is drawn (services/vote-title.js).
+        ...sqlVoteTitleField(row.vote_title),
         ...(closeHome ? { issueNumber: closeHome } : {}),
         href: closeHome
           ? `#app/${encodeURIComponent(app.slug)}/dev/issues/${closeHome}`
