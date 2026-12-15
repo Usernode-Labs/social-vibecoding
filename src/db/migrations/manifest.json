@@ -870,6 +870,11 @@
       "id": "first-build-drafts",
       "sha256": "1f185e8b6149ac7d646936d929379c0ee79e6c29fc0ca810d5744721e006bab1",
       "schemaSha256": "9911468963960ed93ba5295238687bbebd3c4323345552094f96ccb559e7074f"
+    },
+    {
+      "id": "verified-first-build-drafts",
+      "sha256": "4b277a0eea304e350183b34c89971cbc4736f4f21e3c52429ab41a93638c51ae",
+      "schemaSha256": "10a4c6b3249440a45c587359e8347137414119324c877825a7f5901738107986"
     }
   ]
 }
