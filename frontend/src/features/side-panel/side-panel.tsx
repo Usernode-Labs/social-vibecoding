@@ -138,8 +138,10 @@ export function SidePanel(): ReactNode {
   // with × at its end (../dev-board/topic/thread-exits.tsx), so beside
   // the bot's list app.css puts this header row away for those two. Undefined
   // at hydration (no route yet), so the prerender's markup is unchanged.
-  // A decision's page keeps this row: its bar is not a pill yet.
-  const ownPill = s.route && /\/dev\/(issues|changes|proposals|sessions)\/\d+/.test(s.route) ? '' : undefined;
+  // 15 Dec 2026: a decision's page leads with the same head card now
+  // (../dev-board/topic/governance-head.tsx), so it steps aside for that too.
+  // A conversation keeps this row.
+  const ownPill = s.route && /\/dev\/(issues|changes|proposals|sessions|governance)\/\d+/.test(s.route) ? '' : undefined;
   return (
     <aside
       id="platform-side-panel"

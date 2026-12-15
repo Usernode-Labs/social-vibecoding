@@ -234,7 +234,7 @@ test('the Workshop: the List, the thread and the preview start on one top line, 
   // the sheetless column's box starts 12px before it, so its cards start the
   // gap after the List's.
   assert.match(css, /@media \(min-width: 768px\) \{\s+body:has\(#dev-workshop > \.dev-ws\[data-ws-tab="all"\]\[data-ws-list-split\]\) \{\s+--dev-ws-list-inset: var\(--list-edge-gap, 16px\);\s+--dev-ws-list-gap: var\(--ws-column-gap\);\s+\}\s+\}/);
-  assert.match(ruleBody(/\nhtml:root \.dev-ws-side:not\(:has\(\.dev-decision\)\) \{([^}]*)\}/), new RegExp(`inset-inline-start: calc\\(var\\(--dev-ws-side-start\\) \\+ var\\(--dev-ws-list-inset\\) \\+ var\\(--dev-ws-side-list-w\\) \\+ var\\(--dev-ws-list-gap\\) - ${gutter}px\\);`), 'the column\'s box reaches back by the cards\' gutter');
+  assert.match(ruleBody(/\nhtml:root \.dev-ws-side \{([^}]*)\}/), new RegExp(`inset-inline-start: calc\\(var\\(--dev-ws-side-start\\) \\+ var\\(--dev-ws-list-inset\\) \\+ var\\(--dev-ws-side-list-w\\) \\+ var\\(--dev-ws-list-gap\\) - ${gutter}px\\);`), 'the column\'s box reaches back by the cards\' gutter');
   // Its grip places itself in the middle of the gap it measures.
   const divider = read('frontend/src/features/dev-board/workshop/side-divider.tsx');
   assert.match(divider, /: \(rtl \? \(l\.left \+ c\.right\) \/ 2 : \(l\.right \+ c\.left\) \/ 2\);/, 'halfway from the List\'s edge to the column\'s card');

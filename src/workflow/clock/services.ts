@@ -889,6 +889,11 @@ export const JOBS: readonly Job[] = Object.freeze([
     name: 'reask-refused', everyMs: MIN, newestOnly: true,
     run: async (_ctx: WorkContext, { pool }: JobDeps) => (await import('../platform.ts')).reaskRefused(pool),
   },
+  {
+    // Repair missed requests without touching the ordinary preview or build.
+    name: 'first-build-drafts', everyMs: 2 * MIN, newestOnly: true,
+    run: (_ctx: WorkContext, { pool }: JobDeps) => legacy('framework2-creation/prepare-draft').reconcile(pool),
+  },
   // ── An admin's fleet jobs ───────────────────────────────────────────
   // Run when an admin asks (Admin › Rollover, Admin › Staging), one at a
   // time across every process; each unit (an app, a preview) is a step of

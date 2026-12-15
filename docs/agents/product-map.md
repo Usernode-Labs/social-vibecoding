@@ -114,7 +114,11 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   (`App._leaveTopicForWorkshop`, `AppView._leaveRowForWorkshop`, the reload
   path) and the panel writes the item's address back in place. Every door
   that asked the dev tab for the item (`AppView.openTopic`, a card, a chip)
-  goes to that address (`App._openTopicInProject`). In either view a thread
+  goes to that address (`App._openTopicInProject`). A request, a change and
+  a decision lead with the same head card and cards under it in either view
+  (`topic/thread-head.tsx`; a decision's is `topic/governance-head.tsx`,
+  15 Dec 2026), and a decision's ⋯ is its list card's rows under Copy link
+  (`AppView._govMenuRows`). In either view a thread
   in a panel is one column, the panel's width up to 880px, centred
   (`app.css`, ONE COLUMN, CENTRED). A thread that cannot be opened says so
   in its place in either view (`features/thread-host/thread-failed.tsx`):

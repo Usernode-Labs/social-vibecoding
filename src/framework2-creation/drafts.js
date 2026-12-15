@@ -49,10 +49,12 @@ async function ready(pool, { appId, creatorId, runId, sessionId, sha, release },
   const params = [appId, creatorId, runId, sessionId, sha, release];
   const { rows: [target] } = await pool.query(`SELECT d.draft_db, d.verify_db, d.ready_at,
       r.plan->'mainAction' AS action
-    FROM current_first_build_drafts d JOIN homeroom_bot_runs r ON r.id=d.run_id
+    FROM current_first_build_drafts d JOIN first_build_drafts owned ON owned.session_id=d.session_id
+    JOIN homeroom_bot_runs r ON r.id=d.run_id
     JOIN releases l ON l.app_id=d.app_id AND l.commit_sha=d.sha
     WHERE d.app_id=$1 AND d.creator_id=$2 AND d.run_id=$3 AND d.session_id=$4 AND d.sha=$5
-      AND l.seq=$6 AND d.current_build`, params);
+      AND l.seq=$6 AND d.current_build
+      AND (owned.preparation_requested_at IS NULL OR (owned.prepared_at IS NOT NULL AND owned.prepared_release=l.seq))`, params);
   if (!target) return false;
   if (target.ready_at) return !!await verified(pool, { appId, creatorId, runId, sessionId, sha, release });
   const action = mainAction.parse(target.action);
@@ -133,4 +135,4 @@ async function sweep(pool, dbm = manager) {
   }
 }
 
-module.exports = { reserve, ready, verified, retire, sweep };
+module.exports = { transaction, reserve, ready, verified, retire, sweep };
