@@ -131,6 +131,44 @@ test('Browse templates: five kinds of group, the first one\'s photograph and row
   assert.match(read(PAGE), /\? ALL_TEMPLATES\.filter\(\(x\) => `\$\{name\(x\.key\)\} \$\{body\(x\.key\)\}`\.toLowerCase\(\)\.includes\(words\)\)\s+: TEMPLATES\[kind\];/);
 });
 
+test('the hero label has words only, with no faces', () => {
+  const html = render();
+  const label = html.match(/<span class="gc-hero-label">([\s\S]*?)<\/span>/);
+  assert.ok(label, 'the hero label renders');
+  assert.equal(label[1], 'Private communities');
+  assert.doesNotMatch(label[0], /cp-face|gc-faces/);
+});
+
+test('an On Homeroom tag links to its real public app when the directory lists it, and stays plain otherwise', () => {
+  const html = render({ apps: [app('homeroom-tier-list')] });
+  const tier = html.slice(html.indexOf('data-guest-groups-template="tier"'), html.indexOf('data-guest-groups-template="findTime"'));
+  assert.match(tier, /<a href="\/app\/homeroom-tier-list" class="gc-tag gc-tag-onHomeroom" data-guest-groups-tag-app="homeroom-tier-list">On Homeroom<\/a>/);
+
+  // Loading, or an app missing from the public directory: plain words, no link.
+  for (const apps of [null, DIRECTORY]) {
+    const plain = render({ apps });
+    assert.doesNotMatch(plain, /data-guest-groups-tag-app/);
+    assert.match(plain, /<span class="gc-tag gc-tag-onHomeroom">On Homeroom<\/span>/);
+  }
+});
+
+test('every live app mapping is an On Homeroom template, read from the source', () => {
+  const { TEMPLATES } = loadTsx(PAGE, STUBS);
+  const source = read(PAGE);
+  const block = source.match(/const LIVE_APP: Record<string, string> = \{([\s\S]*?)\n\};/);
+  assert.ok(block, 'LIVE_APP is declared');
+  const keys = [...block[1].matchAll(/([a-zA-Z]+):\s*'([^']+)'/g)].map((m) => m[1]);
+  const onHomeroom = Object.values(TEMPLATES).flat().filter((t) => t.tag === 'onHomeroom').map((t) => t.key);
+  assert.deepEqual(keys.sort(), onHomeroom.sort());
+});
+
+test('the shared guest frame keeps the menu beside the footer and /communities ends on the brand grass', () => {
+  const css = read('public/css/app.css');
+  assert.match(css, /@media \(min-width: 860px\) \{\s+\.gh-page \{ display: grid; grid-template-columns: 264px minmax\(0, 1fr\); grid-template-rows: 1fr auto; \}\s+\.gh-lay \{ display: contents; \}\s+\.gh-lay > \.gh-menu \{ grid-column: 1; grid-row: 1 \/ -1; \}\s+\.gh-lay > \.gh-main \{ grid-column: 2; grid-row: 1; \}\s+\.gh-page > \.home-h-foot \{ grid-column: 2; grid-row: 2; min-width: 0; \}\s+\}/);
+  assert.match(css, /html:root #guest-groups-footer \.home-h-hill::before \{[^}]*background: var\(--ed-grass\)/);
+  assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{\s+@supports \(animation-timeline: view\(\)\) \{\s+html:root #guest-groups-footer \.home-h-hill::before \{\s+animation: gc-grass-rise linear both; animation-timeline: view\(\); animation-range: entry 0% entry 100%;\s+\}\s+\}\s+\}/);
+});
+
 test('the pictures of made-up apps: one for each kind, hidden from assistive tech, every word from the catalog', () => {
   const src = read(PICTURES);
   const kinds = src.match(/export type PictureKind =([\s\S]*?);/)[1].match(/'([a-z]+)'/g).map((k) => k.slice(1, -1));
