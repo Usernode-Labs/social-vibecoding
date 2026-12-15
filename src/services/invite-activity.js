@@ -49,8 +49,9 @@
 // when nobody is left on it), and "Joined through your invite" says it
 // instead; somebody who signs up or in from the link and joins straight
 // away is only ever that join. A person who opens signed out in two
-// browsers is still two opens for the Journey until one of them signs in
-// or joins: nothing can tell them apart before then.
+// browsers, or twice with the browser closed in between, is still two opens
+// for the Journey until one of them signs in or joins: nothing can tell them
+// apart before then.
 //
 // Everything here is best-effort and never throws: a join, a page view or a
 // message must not fail because telling somebody about it did. The email is
@@ -74,6 +75,14 @@ const HELLO_WITHIN_DAYS = 30;
 // says nothing about where the browser is; it only tells this browser's
 // second open from somebody else's first.
 //
+// It is a SESSION cookie (#6048 item 5): no Max-Age and no Expires, so it
+// goes when the browser is closed. It was kept 90 days. What that costs: a
+// person who opens a link signed out, closes the browser and opens it again
+// counts as two opens, until they sign in or join, as two browsers always
+// have. Somebody signed in is counted by their account and never depended
+// on it. A cookie set before this change runs out on its own date: the
+// server is not sent a cookie's expiry, so it cannot tell an old one apart.
+//
 // BROWSER_COOKIE and SOURCE_COOKIE are bare names. Secure (always in
 // production, else over HTTPS: browser-session-cookies.js
 // requestCookieSecure) each is `__Host-<name>`, Path=/ with no Domain, so an
@@ -81,7 +90,6 @@ const HELLO_WITHIN_DAYS = 30;
 // their own request, and never read the bare name where the prefixed one is
 // due.
 const BROWSER_COOKIE = 'hr_iv';
-const BROWSER_COOKIE_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
 const BROWSER_VALUE_RE = /^[A-Za-z0-9_-]{22,64}$/;
 // The cookie a browser was counted with before an open counted a person
 // once (one per link, valued '1'): that browser has been told about already.
@@ -146,7 +154,6 @@ function ensureBrowser(req, res) {
     httpOnly: true,
     sameSite: 'lax',
     secure,
-    maxAge: BROWSER_COOKIE_MAX_AGE_MS,
     path: '/',
   });
   // The rest of this request reads it as if it had arrived with it.

@@ -86,6 +86,7 @@ const REPORT_TYPE_LABELS = {
   conversation_message: 'Private message',
   request: 'Request',
   change: 'Change',
+  app_post: 'Post in an app',
 };
 
 // The activity mails share one tail: the link that opens the thing, and the

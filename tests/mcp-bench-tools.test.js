@@ -374,7 +374,7 @@ test('get_bench_run hands on aggregates only, even when the platform answer carr
   assert.match(sc.costBasis, /^Dollars are estimates: an agent turn's tokens at the requested model's catalog price, not what the host that served it billed/);
   assert.deepEqual(Object.keys(sc.cells[0]).sort(), [
     'accuracy', 'baseline', 'costPerAttempt', 'costPerSuccess', 'costUsd', 'couldNotStart', 'fail', 'failureReasons', 'graded', 'infraRate',
-    'model', 'moreReasons', 'p50Ms', 'p95Ms', 'paretoFrontier', 'pass', 'passK', 'pendingJudge', 'serving', 'stage', 'statuses',
+    'model', 'moreReasons', 'p50Ms', 'p95Ms', 'paretoFrontier', 'pass', 'passK', 'pendingJudge', 'serving', 'stage', 'stageParts', 'statuses',
     'timeoutRate', 'trials', 'unlabelled',
   ]);
   assert.equal(sc.cells[0].serving, null, 'an answer from before the field: who served is not known');

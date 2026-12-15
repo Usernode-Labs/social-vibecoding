@@ -127,5 +127,64 @@ test('the launcher\'s Effort row: the bot\'s own ticked by default; a preset of 
   assert.match(compared, /data-bench-model="deepseek\/deepseek-v4\.1-flash-1017"><input type="checkbox" class="mt-1" checked=""/);
   assert.match(compared, /data-bench-model="z-ai\/glm-5\.3-flash"><input type="checkbox" class="mt-1"\/>/);
   assert.match(compared, /id="admin-homeroom-bench-launch-summary"[^>]*>Core v1 · 2 arms · Build</);
-  assert.match(compared, /placeholder="vendor\/model, vendor\/model@max"/);
+  assert.match(compared, /placeholder="vendor\/model, vendor\/model@max, config:12"/);
+});
+
+// Dec 2026: a Homeroom bot configuration is an arm of a core run too
+// (`config:<version id>`): its recipe names each stage's model, so what
+// plans a build and what builds it can be compared apart.
+test('a configuration arm: `config:<version id>` and nothing looser, with no effort of its own', () => {
+  for (const ok of ['config:1', 'config:16', ' config:123456789 ']) assert.equal(arms.isConfigArm(ok), true, ok);
+  for (const bad of ['config:', 'config:x', 'config:-1', 'config:1.5', 'config:16@max', 'Config:16', 'config:1234567890', DEEP, '', null]) {
+    assert.equal(arms.isConfigArm(bad), false, String(bad));
+  }
+  assert.equal(arms.validArm('config:16'), false, 'never read as an OpenRouter model id');
+  const { loadTsx } = require('./lib/render-tsx');
+  const front = loadTsx('frontend/src/features/admin/bench-arms.ts');
+  for (const x of ['config:16', 'config:', 'config:16@max', DEEP]) assert.equal(front.isConfigArm(x), arms.isConfigArm(x), `the launcher reads ${x} as the server does`);
+});
+
+test('the launcher lists configurations apart from models: an arm as it is, never multiplied by the efforts ticked', () => {
+  const { Launcher, partOf } = loadBench();
+  const { renderToHtml, createElement } = require('./lib/render-tsx');
+  const suites = [{ id: 5, name: 'Core', version: 1, kind: 'frozen', frozen_at: '2026-10-01', counts: { triage: 44, build: 18 }, total: 62, labelled: 62 }];
+  const launcher = { suiteId: 5, models: [DEEP], stages: ['triage'], repeats: 3, repeatStages: ['triage'], capUsd: 50 };
+  const config = (id, label, role) => ({
+    id: `config:${id}`, label,
+    config: { versionId: id, scope: 'later', scopeLabel: 'Later changes', role, recipeLine: 'triage glm-5.3-flash · spec claude-opus-5.5 · build deepseek-v4.1-flash-1214 · no review' },
+  });
+  const models = [{ id: DEEP, label: 'DeepSeek' }, config(18, 'Opus plans v3', 'current'), config(21, 'Flash plans v1', 'side')];
+  const base = { suites, models, defaults: { capUsd: 50, repeats: 3, maxConcurrency: 8 }, launcher, hiddenChecks: 'x', onLaunched() {}, say() {} };
+
+  const plain = renderToHtml(createElement(Launcher, base));
+  assert.match(plain, /id="admin-homeroom-bench-launch-configs"/);
+  assert.match(plain, /data-bench-config="18"><input type="checkbox" class="mt-1"\/>/, 'listed, and not ticked until a person ticks it');
+  assert.match(plain, /Opus plans v3<\/span><span class="badge-outline ms-1">Later changes, current<\/span>/);
+  assert.match(plain, /spec claude-opus-5\.5 · build deepseek-v4\.1-flash-1214/);
+  assert.doesNotMatch(plain, /data-bench-model="config:18"/, 'never among the models');
+  assert.doesNotMatch(renderToHtml(createElement(Launcher, { ...base, preset: { stages: ['triage'] } })), /id="admin-homeroom-bench-launch-shared-plans"/,
+    'no build stage ticked: no plan to share');
+
+  // Opened for two configurations on builds (Configurations' "Compare on the benchmark" names them so).
+  const compared = renderToHtml(createElement(Launcher, { ...base, preset: { stages: ['build'], models: ['config:18', 'config:21'] } }));
+  assert.match(compared, /id="admin-homeroom-bench-launch-summary"[^>]*>Core v1 · 2 arms · Build</);
+  assert.match(compared, /id="admin-homeroom-bench-launch-shared-plans" checked=""/, 'the arms that plan alike build from one plan, unless unticked');
+  assert.match(compared, /value="config:18, config:21"/);
+
+  // No configuration to offer: the block is not drawn.
+  assert.doesNotMatch(renderToHtml(createElement(Launcher, { ...base, models: [models[0]] })), /admin-homeroom-bench-launch-configs/);
+
+  // A review's calls and fixes read as one part; a part nothing ran is none.
+  const sp = {
+    parts: {
+      spec: { trials: 2, usd: 1, avgUsd: 0.5, avgMs: 300000, inputTokens: 10, outputTokens: 1, models: ['a/p'], shared: 1 },
+      review_reviewer: { trials: 2, usd: 0.3, avgUsd: 0.15, avgMs: null, inputTokens: 0, outputTokens: 0, models: ['a/p'], shared: 0 },
+      review_fixes: { trials: 1, usd: 0.1, avgUsd: 0.1, avgMs: 60000, inputTokens: 5, outputTokens: 1, models: ['a/b'], shared: 0 },
+    },
+    withPlan: { trials: 2, usd: 2, avgUsd: 1 },
+  };
+  assert.equal(partOf(sp, 'spec'), sp.parts.spec);
+  assert.equal(partOf(sp, 'build'), null);
+  assert.deepEqual(partOf(sp, 'review'), { trials: 2, usd: 0.4, avgUsd: 0.2, avgMs: 60000, inputTokens: 5, outputTokens: 1, models: ['a/p', 'a/b'], shared: 0 });
+  assert.equal(partOf(null, 'spec'), null);
 });
