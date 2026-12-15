@@ -57,6 +57,12 @@ function formatSignup(row) {
     linked_user_id: row.linked_user_id != null ? Number(row.linked_user_id) : null,
     linked_username: row.linked_username ?? null,
     has_platform_access: row.has_platform_access ?? null,
+    // The duplicate mark (migration waitlist-duplicate-mark.sql): when an
+    // admin set it, their words, and who they were. All null on a row that
+    // is not marked.
+    duplicate_at: iso(row.duplicate_at),
+    duplicate_note: row.duplicate_note ?? null,
+    duplicate_by_username: row.duplicate_by_username ?? null,
     // The other half of the invite graph. `invited_count` (below, via
     // signals) says how many this row brought in; these two say who
     // brought THIS row in, which is the question an admin looking at a
@@ -133,6 +139,7 @@ function waitlistWhere(query, firstParam = 1) {
   const params = [];
   if (status === 'pending') clauses.push('w.released_at IS NULL');
   else if (status === 'released') clauses.push('w.released_at IS NOT NULL');
+  else if (status === 'duplicate') clauses.push('w.duplicate_at IS NOT NULL');
   if (only === 'confirmed') clauses.push('w.confirmed_at IS NOT NULL');
   else if (only === 'invited') {
     clauses.push('EXISTS (SELECT 1 FROM waitlist_signups c WHERE c.invited_by = w.id)');
@@ -145,6 +152,10 @@ function waitlistWhere(query, firstParam = 1) {
                                WHERE su.id = w.linked_user_id
                                  AND su.username ILIKE ${p} ESCAPE '\\'))`);
   }
+  // A marked duplicate is not waiting: it leaves the Waiting list and its
+  // count until the mark is taken off. Kept last so the clauses an admin's
+  // search composes read in the order the screen applies them.
+  if (status === 'pending') clauses.push('w.duplicate_at IS NULL');
   return { sql: `WHERE ${clauses.join(' AND ')}`, params };
 }
 
@@ -181,6 +192,7 @@ const EXPORT_HEADER = [
   'country', 'city', 'found_us', 'found_us_detail', 'made_url', 'made_note',
   'group_name', 'group_size', 'group_role', 'group_tools', 'group_need',
   'had_loss', 'loss_product', 'loss_kind', 'loss_story', 'followed_claim',
+  'marked_duplicate_at', 'duplicate_note',
 ];
 
 function exportRow(r) {
@@ -228,6 +240,8 @@ function exportRow(r) {
     Array.isArray(loss.kind) ? loss.kind.join('; ') : '',
     loss.story || '',
     a.followed_claim ? 'true' : '',
+    iso(r.duplicate_at) || '',
+    r.duplicate_note || '',
   ];
 }
 
@@ -273,13 +287,16 @@ function formatResolved(entry, signup, account) {
     return {
       input: entry.input,
       email: entry.email,
-      match: signup.released_at ? 'admitted' : 'waiting',
+      // The mark wins over whether the row was admitted: a marked signup is
+      // not one this tool may admit.
+      match: signup.duplicate_at ? 'duplicate' : (signup.released_at ? 'admitted' : 'waiting'),
       signup: {
         id: Number(signup.id),
         email: signup.email,
         submitted_at: iso(signup.submitted_at),
         released_at: iso(signup.released_at),
         confirmed_at: iso(signup.confirmed_at),
+        duplicate_at: iso(signup.duplicate_at),
         linked_username: signup.linked_username ?? null,
         has_platform_access: signup.has_platform_access ?? null,
       },
@@ -364,6 +381,9 @@ function waitlistAdminRoutes(config) {
       const { rows } = await pool.query(
         `SELECT w.id, w.email, w.submitted_at, w.released_at, w.confirmed_at,
                 w.linked_user_id, w.answers, w.invited_by,
+                w.duplicate_at, w.duplicate_note,
+                (SELECT b.username FROM users b WHERE b.id = w.duplicate_by)
+                  AS duplicate_by_username,
                 (SELECT COUNT(*)::int FROM waitlist_signups c WHERE c.invited_by = w.id)
                   AS invited_count,
                 p.email AS invited_by_email,
@@ -419,8 +439,9 @@ function waitlistAdminRoutes(config) {
     try {
       const { rows: totalsRows } = await pool.query(
         `SELECT COUNT(*)::int AS "totalSignups",
-                COUNT(*) FILTER (WHERE released_at IS NULL)::int AS waiting,
+                COUNT(*) FILTER (WHERE released_at IS NULL AND duplicate_at IS NULL)::int AS waiting,
                 COUNT(*) FILTER (WHERE released_at IS NOT NULL)::int AS admitted,
+                COUNT(*) FILTER (WHERE duplicate_at IS NOT NULL)::int AS duplicates,
                 COUNT(*) FILTER (WHERE confirmed_at IS NOT NULL)::int AS confirmed,
                 COUNT(*) FILTER (WHERE linked_user_id IS NOT NULL)::int AS linked
            FROM waitlist_signups w
@@ -453,6 +474,7 @@ function waitlistAdminRoutes(config) {
           totalSignups: totals.totalSignups,
           waiting: totals.waiting,
           admitted: totals.admitted,
+          duplicates: totals.duplicates,
           confirmed: totals.confirmed,
           linked: totals.linked,
           series,
@@ -478,7 +500,7 @@ function waitlistAdminRoutes(config) {
       const where = waitlistWhere(req.query);
       const { rows } = await pool.query(
         `SELECT w.id, w.email, w.submitted_at, w.released_at, w.confirmed_at,
-                w.answers,
+                w.answers, w.duplicate_at, w.duplicate_note,
                 (SELECT COUNT(*)::int FROM waitlist_signups c WHERE c.invited_by = w.id)
                   AS invited_count,
                 p.email AS invited_by_email,
@@ -497,7 +519,7 @@ function waitlistAdminRoutes(config) {
         where.params
       );
 
-      const status = req.query.status === 'pending' || req.query.status === 'released'
+      const status = ['pending', 'released', 'duplicate'].includes(req.query.status)
         ? req.query.status : 'all';
       const day = new Date().toISOString().slice(0, 10);
       res.status(200);
@@ -603,6 +625,7 @@ function waitlistAdminRoutes(config) {
       const { rows: signups } = emails.length
         ? await pool.query(
           `SELECT w.id, w.email, w.submitted_at, w.released_at, w.confirmed_at,
+                  w.duplicate_at,
                   u.username AS linked_username, u.has_platform_access
              FROM waitlist_signups w
              LEFT JOIN users u ON u.id = w.linked_user_id
@@ -665,6 +688,7 @@ function waitlistAdminRoutes(config) {
       const missing = [];
       const failed = [];
       const needsSms = [];
+      const duplicate = [];
       for (const id of ids) {
         try {
           const released = await waitlist.releaseWaitlistSignup(pool, id);
@@ -674,6 +698,10 @@ function waitlistAdminRoutes(config) {
         } catch (err) {
           if (err instanceof waitlist.WaitlistReleaseError && err.code === 'needs_sms') {
             needsSms.push(id);
+            continue;
+          }
+          if (err instanceof waitlist.WaitlistReleaseError && err.code === 'duplicate') {
+            duplicate.push(id);
             continue;
           }
           log.error('topochain-admin', 'bulk release: one entry failed', { signupId: id, message: err.message });
@@ -691,6 +719,7 @@ function waitlistAdminRoutes(config) {
         alreadyAdmitted: already.length,
         missing: missing.length,
         needsSms: needsSms.length,
+        duplicate: duplicate.length,
         failed: failed.length,
         adminId: req.user?.id,
       });
@@ -700,6 +729,7 @@ function waitlistAdminRoutes(config) {
           already_admitted: already,
           not_found: missing,
           needs_sms: needsSms,
+          duplicate,
           failed,
         },
       });
@@ -751,6 +781,64 @@ function waitlistAdminRoutes(config) {
       return ok(res, { data: { deleted: rows.length } });
     } catch (err) {
       log.error('topochain-admin', 'POST /admin/waitlist/bulk-delete failed', { message: err.message });
+      return fail(res, 500, 'Internal server error.');
+    }
+  });
+
+  // ── POST /api/v4/admin/waitlist/mark-duplicate ────────────────────────
+  // Marks one or several signups as duplicates, with an optional note
+  // (migration waitlist-duplicate-mark.sql). A marked signup leaves the
+  // Waiting list and cannot be admitted until the mark is removed. Nothing
+  // is deleted and nothing is sent. Ids that don't parse or don't exist are
+  // left out of `marked`, like bulk-delete. Re-marking rewrites the note,
+  // the admin and the time.
+  router.post('/api/v4/admin/waitlist/mark-duplicate', adminWriteGate, async (req, res) => {
+    try {
+      const raw = Array.isArray(req.body?.ids) ? req.body.ids : [];
+      const ids = [...new Set(raw.map(toIntId).filter((n) => n != null))];
+      if (!ids.length) return fail(res, 422, 'No valid waitlist entry ids given.');
+      if (ids.length > RESOLVE_MAX) {
+        return fail(res, 422, `Mark at most ${RESOLVE_MAX} signups at a time (this has ${ids.length}).`);
+      }
+      const note = req.body?.note;
+      if (note != null && typeof note !== 'string') return fail(res, 400, 'The note must be text.');
+      if (typeof note === 'string'
+        && note.trim().length > waitlist.DUPLICATE_NOTE_MAX) {
+        return fail(res, 400, `Keep the note to ${waitlist.DUPLICATE_NOTE_MAX} characters.`);
+      }
+      const marked = await waitlist.markDuplicates(pool, {
+        ids, note, actorId: req.user?.id ?? null,
+      });
+      log.info('topochain-admin', 'Waitlist entries marked as duplicates', {
+        signupIds: marked, adminId: req.user?.id,
+      });
+      return ok(res, { data: { marked } });
+    } catch (err) {
+      if (err instanceof waitlist.WaitlistDuplicateError) return fail(res, err.status, err.message);
+      log.error('topochain-admin', 'POST /admin/waitlist/mark-duplicate failed', { message: err.message });
+      return fail(res, 500, 'Internal server error.');
+    }
+  });
+
+  // ── POST /api/v4/admin/waitlist/unmark-duplicate ──────────────────────
+  // Takes the mark off one or several signups. A waiting row goes back to
+  // the Waiting list; an admitted one stays admitted. Same id rules as the
+  // mark above, and the same "only the rows that exist" answer.
+  router.post('/api/v4/admin/waitlist/unmark-duplicate', adminWriteGate, async (req, res) => {
+    try {
+      const raw = Array.isArray(req.body?.ids) ? req.body.ids : [];
+      const ids = [...new Set(raw.map(toIntId).filter((n) => n != null))];
+      if (!ids.length) return fail(res, 422, 'No valid waitlist entry ids given.');
+      if (ids.length > RESOLVE_MAX) {
+        return fail(res, 422, `Unmark at most ${RESOLVE_MAX} signups at a time (this has ${ids.length}).`);
+      }
+      const unmarked = await waitlist.unmarkDuplicates(pool, { ids });
+      log.info('topochain-admin', 'Waitlist duplicate marks removed', {
+        signupIds: unmarked, adminId: req.user?.id,
+      });
+      return ok(res, { data: { unmarked } });
+    } catch (err) {
+      log.error('topochain-admin', 'POST /admin/waitlist/unmark-duplicate failed', { message: err.message });
       return fail(res, 500, 'Internal server error.');
     }
   });

@@ -167,6 +167,8 @@ function filterRows(sql) {
   let rows = signupRows.slice();
   if (w.includes('w.released_at IS NULL')) rows = rows.filter((r) => r.released_at == null);
   if (w.includes('w.released_at IS NOT NULL')) rows = rows.filter((r) => r.released_at != null);
+  if (w.includes('w.duplicate_at IS NULL')) rows = rows.filter((r) => r.duplicate_at == null);
+  if (w.includes('w.duplicate_at IS NOT NULL')) rows = rows.filter((r) => r.duplicate_at != null);
   if (w.includes('w.confirmed_at IS NOT NULL')) rows = rows.filter((r) => r.confirmed_at != null);
   if (w.includes('c.invited_by = w.id')) {
     rows = rows.filter((r) => signupRows.some((c) => c.invited_by === r.id));
@@ -429,7 +431,6 @@ test('status and only still narrow the queue, and the total narrows with them', 
   const pending = await get('/api/v4/admin/waitlist?status=pending');
   assert.deepEqual(pending.body.data.map((r) => r.id), [1, 2, 5]);
   assert.equal(pending.body.meta.total, 3);
-
   const released = await get('/api/v4/admin/waitlist?status=released');
   assert.deepEqual(released.body.data.map((r) => r.id), [4, 3]);
   assert.equal(released.body.meta.total, 2);
@@ -445,6 +446,19 @@ test('status and only still narrow the queue, and the total narrows with them', 
 
   const both = await get('/api/v4/admin/waitlist?status=pending&only=confirmed');
   assert.deepEqual(both.body.data.map((r) => r.id), [1, 5]);
+});
+
+test('status=duplicate lists exactly the marked rows, and a row carries who, when and the note', async () => {
+  signupRows[4].duplicate_at = T(-1);
+  signupRows[4].duplicate_note = 'Same person as another signup';
+  signupRows[4].duplicate_by_username = 'full-admin';
+  const dupes = await get('/api/v4/admin/waitlist?status=duplicate');
+  assert.deepEqual(dupes.body.data.map((r) => r.id), [5]);
+  assert.equal(dupes.body.data[0].duplicate_note, 'Same person as another signup');
+  assert.equal(dupes.body.data[0].duplicate_by_username, 'full-admin');
+  assert.match(dupes.body.data[0].duplicate_at, /\+00:00$/);
+  const pending = await get('/api/v4/admin/waitlist?status=pending');
+  assert.deepEqual(pending.body.data.map((r) => r.id), [1, 2], 'a marked row is not waiting');
 });
 
 // ─── The signals block ──────────────────────────────────────────────────
@@ -537,6 +551,7 @@ test('export-csv downloads every signup, newest first, with a dated filename', a
     'country', 'city', 'found_us', 'found_us_detail', 'made_url', 'made_note',
     'group_name', 'group_size', 'group_role', 'group_tools', 'group_need',
     'had_loss', 'loss_product', 'loss_kind', 'loss_story', 'followed_claim',
+    'marked_duplicate_at', 'duplicate_note',
   ].join(','));
 
   const byId = new Map(rows.map((r) => [r.signup_id, r]));

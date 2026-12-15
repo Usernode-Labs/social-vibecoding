@@ -713,6 +713,59 @@ class WaitlistReleaseError extends Error {
 
 const NEEDS_SMS = `This signup joined with a phone number and has no email. It can be admitted once Homeroom can send texts (#${SMS_ISSUE}).`;
 
+// A signup marked as a duplicate (Admin › Waitlist, migration
+// waitlist-duplicate-mark.sql) cannot be admitted until the mark is removed.
+// The mark is a time, a note and the admin who set it — not a status: the
+// row keeps whatever `released_at` it already had.
+const MARKED_DUPLICATE = 'This signup is marked as a duplicate. Unmark it to admit it.';
+const DUPLICATE_NOTE_MAX = 240;
+
+class WaitlistDuplicateError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function cleanDuplicateNote(note) {
+  if (note == null) return null;
+  if (typeof note !== 'string') throw new WaitlistDuplicateError(400, 'The note must be text.');
+  const trimmed = note.trim();
+  if (trimmed.length > DUPLICATE_NOTE_MAX) {
+    throw new WaitlistDuplicateError(400, `Keep the note to ${DUPLICATE_NOTE_MAX} characters.`);
+  }
+  return trimmed || null;
+}
+
+// Mark several signups as duplicates, as `actorId`, with an optional note.
+// Re-marking a row rewrites all three columns, the way re-marking an account
+// invalid rewrites its own. Returns the ids that exist (unknown ids are left
+// out of the answer). Nothing is deleted and nothing is sent.
+async function markDuplicates(pool, { ids, note = null, actorId = null }) {
+  const cleaned = cleanDuplicateNote(note);
+  const { rows } = await pool.query(
+    `UPDATE waitlist_signups
+        SET duplicate_at = NOW(), duplicate_by = $2, duplicate_note = $3
+      WHERE id = ANY($1::bigint[])
+      RETURNING id`,
+    [ids, actorId, cleaned]
+  );
+  return rows.map((r) => Number(r.id));
+}
+
+// Take the mark off several signups. A waiting row goes back to the Waiting
+// list; an admitted one stays admitted. Returns the ids that exist.
+async function unmarkDuplicates(pool, { ids }) {
+  const { rows } = await pool.query(
+    `UPDATE waitlist_signups
+        SET duplicate_at = NULL, duplicate_by = NULL, duplicate_note = NULL
+      WHERE id = ANY($1::bigint[])
+      RETURNING id`,
+    [ids]
+  );
+  return rows.map((r) => Number(r.id));
+}
+
 // Admin release of a waitlist row. Sets released_at (idempotent) and, if
 // an account is already linked (or one exists with the same email),
 // grants it platform access immediately. Returns the updated row or
@@ -720,7 +773,9 @@ const NEEDS_SMS = `This signup joined with a phone number and has no email. It c
 // first release from an idempotent re-release so the caller can send
 // the "you're in" notification exactly once. A phone row (no email) is
 // refused with WaitlistReleaseError 'needs_sms' while phoneReleaseReady()
-// says no; a phone row released before that is a no-op re-release.
+// says no; a phone row released before that is a no-op re-release. A row
+// marked as a duplicate is refused 'duplicate' until the mark is removed,
+// whichever of the two it is.
 async function releaseWaitlistSignup(pool, signupId) {
   const { rows } = await pool.query(
     `WITH prev AS (
@@ -730,6 +785,7 @@ async function releaseWaitlistSignup(pool, signupId) {
         SET released_at = COALESCE(w.released_at, NOW())
       WHERE w.id = $1
         AND (w.email IS NOT NULL OR w.released_at IS NOT NULL OR $2::boolean)
+        AND w.duplicate_at IS NULL
       RETURNING w.id, w.email, w.released_at, w.linked_user_id, w.more_token,
                 (SELECT u.locale FROM users u WHERE u.id = w.linked_user_id OR u.email = w.email
                   ORDER BY (u.id = w.linked_user_id) DESC NULLS LAST LIMIT 1) AS recipient_locale,
@@ -739,10 +795,14 @@ async function releaseWaitlistSignup(pool, signupId) {
   const row = rows[0];
   if (!row) {
     const { rows: held } = await pool.query(
-      'SELECT 1 FROM waitlist_signups WHERE id = $1 AND email IS NULL',
+      'SELECT email, duplicate_at FROM waitlist_signups WHERE id = $1',
       [signupId]
     );
-    if (held.length) throw new WaitlistReleaseError('needs_sms', NEEDS_SMS);
+    if (!held.length) return null;
+    // A marked phone row reports the mark, not the SMS hold: unmarking is
+    // the action an admin can take now.
+    if (held[0].duplicate_at) throw new WaitlistReleaseError('duplicate', MARKED_DUPLICATE);
+    if (held[0].email == null) throw new WaitlistReleaseError('needs_sms', NEEDS_SMS);
     return null;
   }
 
@@ -791,7 +851,11 @@ module.exports = {
   saveAccountAnswers,
   releaseRowsForGrant,
   releaseWaitlistSignup,
+  markDuplicates,
+  unmarkDuplicates,
   WaitlistReleaseError,
+  WaitlistDuplicateError,
+  DUPLICATE_NOTE_MAX,
   SMS_ISSUE,
   phoneReleaseReady,
   sendReleaseText,

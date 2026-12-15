@@ -21132,6 +21132,21 @@ async function seedStagingTopochain(pool, config) {
       [USERS.bpPending]
     );
 
+    // 900501 is marked as a duplicate (Admin › Waitlist's Duplicates filter,
+    // migration waitlist-duplicate-mark.sql): the plain waiting row, so a
+    // reviewer sees it leave Waiting and the figure's count, and come back
+    // when it is unmarked. The note is deliberately fake, like the addresses,
+    // and the mark has no admin behind it, so the details show the date and
+    // the note without inventing a person. COALESCE keeps the shape a reboot
+    // leaves, and an admin who unmarks it is not overwritten within the run.
+    await pool.query(
+      `UPDATE waitlist_signups
+          SET duplicate_at = COALESCE(duplicate_at, NOW()),
+              duplicate_note = COALESCE(duplicate_note, $2)
+        WHERE id = $1`,
+      [900501, 'Same person as another fixture signup']
+    );
+
     // ON CONFLICT DO NOTHING above means an edit to a seeded `answers`
     // literal only lands on a database that has never seen the row. Three
     // fixtures are re-asserted here so a staging DB seeded before this

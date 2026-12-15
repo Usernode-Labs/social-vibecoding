@@ -110,7 +110,7 @@ interface User {
   // 10 Dec 2026: marked invalid (no email but the codes it asks for, no phone
   // alerts), why, the admin's note, and who set it (null: a hard bounce).
   invalid_at?: string | null;
-  invalid_reason?: 'invalid_email' | 'other' | null;
+  invalid_reason?: 'invalid_email' | 'duplicate_account' | 'other' | null;
   invalid_note?: string | null;
   invalid_by_username?: string | null;
 }
@@ -380,7 +380,7 @@ function AppSlotRequest({ user, canWrite, onReload }: { user: User; canWrite: bo
 // "Invalid email" and no admin's name; confirming a new address clears that.
 // A full admin changes it here (POST /api/admin/users/:id/validity): never
 // their own account invalid, though their own valid again; a view-only admin reads it.
-const INVALID_REASONS: ReadonlyArray<readonly [string, string]> = [['invalid_email', 'Invalid email'], ['other', 'Other']];
+const INVALID_REASONS: ReadonlyArray<readonly [string, string]> = [['invalid_email', 'Invalid email'], ['duplicate_account', 'Duplicate account'], ['other', 'Other']];
 const INVALID_LABEL: Record<string, string> = Object.fromEntries(INVALID_REASONS);
 
 function ValidityRow({ user, canWrite, onReload }: { user: User; canWrite: boolean; onReload: () => void }) {

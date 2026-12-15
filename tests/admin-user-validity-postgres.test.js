@@ -94,6 +94,16 @@ test('an admin marks an account invalid and valid again', { timeout: 120000 }, a
     assert.equal((await listed(3)).invalid_at, null);
   });
 
+  await t.test('Duplicate account is a reason like the other two', async () => {
+    const res = await request('POST', '/api/admin/users/3/validity', { invalid: true, reason: 'duplicate_account', note: 'Same person as account 2' });
+    assert.equal(res.status, 200);
+    assert.equal(res.data.invalid_reason, 'duplicate_account');
+    assert.equal(res.data.invalid_note, 'Same person as account 2');
+    const ev = (await eventsOf('user_marked_invalid')).at(-1);
+    assert.equal(ev.user_id, 3);
+    assert.equal(ev.metadata.reason, 'duplicate_account');
+  });
+
   await t.test('a view-only admin is refused', async () => {
     viewer = { ...viewer, canAdminWrite: false, adminReadonly: true };
     try {

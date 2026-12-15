@@ -156,9 +156,9 @@ test('the Access card shows whether the account is invalid, and a full admin can
   assert.match(src, /<ValidityRow user=\{user\} canWrite=\{canWrite\}/);
   assert.match(src, /`\/api\/admin\/users\/\$\{user\.id\}\/validity`/);
   assert.match(src, /invalid_at\?: string \| null/);
-  assert.match(src, /invalid_reason\?: 'invalid_email' \| 'other' \| null/);
-  // "Invalid email" is the first reason offered.
-  assert.match(src, /INVALID_REASONS[^\n]*=\s*\[\s*\['invalid_email', 'Invalid email'\],\s*\['other', 'Other'\]/);
+  assert.match(src, /invalid_reason\?: 'invalid_email' \| 'duplicate_account' \| 'other' \| null/);
+  // "Invalid email" is the first reason offered; Duplicate account came next.
+  assert.match(src, /INVALID_REASONS[^\n]*=\s*\[\s*\['invalid_email', 'Invalid email'\],\s*\['duplicate_account', 'Duplicate account'\],\s*\['other', 'Other'\]/);
   assert.match(src, /Mark invalid/);
   assert.match(src, /Mark valid/);
   assert.match(src, /canWrite && \(user\.invalid_at \|\| !user\.is_self\)/, 'no switch for a view-only admin; on yourself only Mark valid');

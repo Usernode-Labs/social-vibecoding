@@ -850,6 +850,16 @@
       "id": "bench-trial-base-missing",
       "sha256": "2127d4498fd8caed0865e1ac1fa69fab12b29dff1f9f3c96ff9139bfe7192ca9",
       "schemaSha256": "c1b6a4d2f4146b7ccdd0bf94a6f00f0602b0199bf51f42e7bdd39fcdd1ab8cdd"
+    },
+    {
+      "id": "waitlist-duplicate-mark",
+      "sha256": "132f1803e56ea756dff765272c4d5711ecc1891661ac7f12962d026412505d9b",
+      "schemaSha256": "866d1e4fccefaef10b26e2f9511e39be4cb0ab321441f3752bfd3fb5309a769c"
+    },
+    {
+      "id": "user-invalid-duplicate-account",
+      "sha256": "f542d50c00e565946d8f39be12d856955a56f6cec7ae3d95834084cc8b601f19",
+      "schemaSha256": "4407e3641627b42203fe22e50df3cd3e9488e6b730a31ffcfcf6e827c2ca4b05"
     }
   ]
 }

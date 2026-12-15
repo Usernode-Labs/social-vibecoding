@@ -44,7 +44,8 @@ const PER_RUN_QUIET = 50;
 // An admin's test release (services/test-accounts.js sendRelease) is a row
 // nobody is waiting in.
 const WAITING = `w.released_at IS NULL
-  AND NOT EXISTS (SELECT 1 FROM test_waitlist_releases t WHERE t.signup_id = w.id)`;
+  AND NOT EXISTS (SELECT 1 FROM test_waitlist_releases t WHERE t.signup_id = w.id)
+  AND w.duplicate_at IS NULL`;
 
 /** How many people are waiting now: the rows Admin › Waitlist lists as waiting. */
 async function countWaiting(pool) {
@@ -175,7 +176,11 @@ async function admitAllTick(config, pool) {
         }
       }
     } catch (err) {
-      if (err instanceof waitlist.WaitlistReleaseError && err.code === 'needs_sms') held += 1;
+      // A duplicate mark set between the select and the admit is a row this
+      // run must not admit: it is held, not failed, and a later run that
+      // starts after the mark is removed picks it up.
+      if (err instanceof waitlist.WaitlistReleaseError
+        && (err.code === 'needs_sms' || err.code === 'duplicate')) held += 1;
       else {
         failed += 1;
         log.error('waitlist', 'Let them all in: one entry failed', { signupId: id, message: err.message });

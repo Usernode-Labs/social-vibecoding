@@ -11,7 +11,7 @@
 const events = require('./events');
 const log = require('./logger');
 
-const REASONS = Object.freeze(['invalid_email', 'other']);
+const REASONS = Object.freeze(['invalid_email', 'duplicate_account', 'other']);
 const NOTE_MAX = 240;
 
 class ValidityError extends Error {
@@ -47,7 +47,7 @@ function record(pool, type, userId, metadata) {
  */
 async function setValidity(pool, { userId, invalid, reason = null, note = null, actor }) {
   if (typeof invalid !== 'boolean') throw new ValidityError(400, 'Say whether the account is invalid.');
-  if (invalid && !REASONS.includes(reason)) throw new ValidityError(400, 'Choose a reason: Invalid email or Other.');
+  if (invalid && !REASONS.includes(reason)) throw new ValidityError(400, 'Choose a reason: Invalid email, Duplicate account or Other.');
   const cleaned = invalid ? cleanNote(note) : null;
   // Never yourself invalid; yourself valid again is fine (a hard bounce marks
   // an admin's own account too, and the only admin must be able to undo it).

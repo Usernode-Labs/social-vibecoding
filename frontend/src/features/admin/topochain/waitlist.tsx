@@ -55,19 +55,22 @@ import type { WaitlistOptions } from '../../auth/waitlist-shared.tsx';
 // follow the same naming, as do the search box (`admin-topo-wl-search`) and
 // the batch-admit tool (`admin-topo-wl-batch*`) that came after them.
 
-const STATUSES = ['pending', 'released', 'all'] as const;
+const STATUSES = ['pending', 'released', 'duplicate', 'all'] as const;
 type Status = typeof STATUSES[number];
 
 // The labels an admin reads, per queue. The VALUES are the server's and do
-// not move: `pending` / `released` are what `?status=` accepts, so these maps
-// are presentation only. The two queues need different words because the two
-// actions do different things to different subjects.
+// not move: `pending` / `released` / `duplicate` are what `?status=` accepts,
+// so these maps are presentation only. The two queues need different words
+// because the two actions do different things to different subjects. The
+// block-producer queue has no duplicates, so its map is partial: the options
+// a select shows are the keys of the map it is given.
 const WL_STATUS_LABELS: Record<Status, string> = {
   pending: 'Waiting',
   released: 'Admitted',
+  duplicate: 'Duplicates',
   all: 'All',
 };
-const BP_STATUS_LABELS: Record<Status, string> = {
+const BP_STATUS_LABELS: Partial<Record<Status, string>> = {
   pending: 'Waiting',
   released: 'Enabled',
   all: 'All',
@@ -121,6 +124,10 @@ type WaitlistRow = {
   released_at?: string | null;
   linked_username?: string | null;
   has_platform_access?: boolean;
+  /** Marked as a duplicate (Admin › Waitlist): when, by whom, and their note. */
+  duplicate_at?: string | null;
+  duplicate_note?: string | null;
+  duplicate_by_username?: string | null;
   answers?: Answers | null;
   /** Who used this row's invite link to sign up, if anyone. */
   invited_by?: number | null;
@@ -209,17 +216,18 @@ function StatusSelect(
     id: string;
     label: string;
     value: Status;
-    labels: Record<Status, string>;
+    labels: Partial<Record<Status, string>>;
     onChange: (s: Status) => void;
   },
 ) {
-  // Three choices, all in view (26 Nov 2026): it was a select.
+  // Three choices on the block-producer queue, four here: the options come
+  // from the labels the queue gave, in the order it gave them.
   return (
     <Segmented<Status>
       id={id}
       label={label}
       value={value}
-      options={STATUSES.map((v) => ({ value: v, label: labels[v] }))}
+      options={(Object.keys(labels) as Status[]).map((v) => ({ value: v, label: labels[v] as string }))}
       onChange={onChange}
     />
   );
@@ -360,6 +368,20 @@ function inviteMailLine(row: WaitlistRow): string | null {
   return `${m.status}${when}${m.error ? `: ${m.error}` : ''}`;
 }
 
+// The duplicate mark: when an admin set it and, when the account still
+// exists, who. Null on a row that is not marked.
+function duplicateLine(row: WaitlistRow): string | null {
+  if (!row.duplicate_at) return null;
+  return [fmt(row.duplicate_at), row.duplicate_by_username ? `by ${row.duplicate_by_username}` : null]
+    .filter(Boolean).join(', ');
+}
+
+// What the Status badge's hover says: who and when, and the note if any.
+function duplicateTitle(row: WaitlistRow): string {
+  return `Marked as a duplicate${duplicateLine(row) ? ` on ${duplicateLine(row)}` : ''}`
+    + `${row.duplicate_note ? `. Note: ${row.duplicate_note}` : ''}`;
+}
+
 // One reminder's line: when it went, and what its delivery says when that is
 // not plain "sent". Null before it went.
 function reminderLine(m?: ReminderMail | null): string | null {
@@ -439,6 +461,8 @@ function WaitlistDetails({ row, reload, bare }: { row: WaitlistRow; reload?: () 
             ? fmt(row.confirmed_at)
             : 'Never. The link in the join email was not followed.')}
         {detail('Admitted', row.released_at ? fmt(row.released_at) : 'Not yet.')}
+        {detail('Marked duplicate', duplicateLine(row))}
+        {detail('Duplicate note', row.duplicate_note || null)}
         {detail('Admit email', mail)}
         {admitted ? detail('Reminder 1', reminderLine(reminders.first) || 'Not sent.') : null}
         {admitted ? detail('Reminder 2', reminderLine(reminders.last) || 'Not sent.') : null}
@@ -474,14 +498,14 @@ function WaitlistDetails({ row, reload, bare }: { row: WaitlistRow; reload?: () 
 function Queue<T>({
   hostId, title, subtitle, filterId, filterLabel, statusLabels, endpoint, columns,
   rowKey, empty, errorTitle, actions, extra, onlyFilterId, sortId, exportCsv,
-  deleteAction, analytics, panel, search, toolbar, refreshKey, inline, show, details, endless,
+  deleteAction, markAction, analytics, panel, search, toolbar, refreshKey, inline, show, details, endless,
 }: {
   hostId: string;
   title: string;
   subtitle: string;
   filterId: string;
   filterLabel: string;
-  statusLabels: Record<Status, string>;
+  statusLabels: Partial<Record<Status, string>>;
   endpoint: string;
   columns: Column<T>[];
   rowKey: (item: T) => string | number;
@@ -524,6 +548,16 @@ function Queue<T>({
     itemLabel: (item: T) => string;
     confirmTitle: (n: number) => string;
     confirmMessage: (n: number) => string;
+  };
+  /**
+   * Turns on the same row selection for marking duplicates, without a
+   * delete. Under the Duplicates filter the same selection unmarks instead.
+   * `done` clears the selection and reloads the page on screen.
+   */
+  markAction?: {
+    onMark: (ids: Array<string | number>, done: () => void) => void;
+    onUnmark: (ids: Array<string | number>, done: () => void) => void;
+    itemLabel: (item: T) => string;
   };
   /**
    * Renders "Analytics" immediately before Export CSV, set only where a
@@ -680,6 +714,23 @@ function Queue<T>({
 
   const controls = (
           <>
+            {markAction && selected.size > 0 ? (
+              <button
+                id={`${hostId}-bulk-duplicate`}
+                type="button"
+                className={BTN.secondarySm}
+                onClick={() => {
+                  const ids = Array.from(selected);
+                  const done = () => { setSelected(new Set()); load(); };
+                  if (status === 'duplicate') markAction.onUnmark(ids, done);
+                  else markAction.onMark(ids, done);
+                }}
+              >
+                {status === 'duplicate'
+                  ? `Unmark ${selected.size} selected`
+                  : `Mark ${selected.size} selected as duplicate`}
+              </button>
+            ) : null}
             {deleteAction && selected.size > 0 ? (
               <button
                 id={`${hostId}-bulk-delete`}
@@ -806,7 +857,7 @@ function Queue<T>({
               actions={actions ? (it) => actions(it, load) : undefined}
               extra={extra ? (it) => extra(it, load) : undefined}
               details={details ? (it) => details(it, load) : undefined}
-              selection={deleteAction ? {
+              selection={deleteAction || markAction ? {
                 isSelected: (it) => selected.has(rowKey(it)),
                 onToggle: (it, checked) => {
                   setSelected((prev) => {
@@ -819,7 +870,7 @@ function Queue<T>({
                 onToggleAll: (checked) => {
                   setSelected(checked ? new Set(items.map(rowKey)) : new Set());
                 },
-                itemLabel: (it) => `Select ${deleteAction.itemLabel(it)}`,
+                itemLabel: (it) => `Select ${(deleteAction || markAction)!.itemLabel(it)}`,
               } : undefined}
             />
             {endless && meta ? (
@@ -844,6 +895,8 @@ type WaitlistAnalytics = {
   totalSignups: number;
   waiting: number;
   admitted: number;
+  /** Signups marked as duplicates, left out of `waiting`. */
+  duplicates: number;
   confirmed: number;
   linked: number;
   series: { day: string; count: number }[];
@@ -1430,13 +1483,14 @@ function ReminderEmailPanel() {
 type ResolvedEntry = {
   input: string;
   email: string | null;
-  match: 'waiting' | 'admitted' | 'not_found' | 'invalid';
+  match: 'waiting' | 'admitted' | 'duplicate' | 'not_found' | 'invalid';
   signup?: {
     id: number;
     email: string;
     submitted_at?: string | null;
     released_at?: string | null;
     confirmed_at?: string | null;
+    duplicate_at?: string | null;
     linked_username?: string | null;
     has_platform_access?: boolean | null;
   };
@@ -1456,12 +1510,15 @@ type AdmitOutcome = {
   not_found: number[];
   /** Phone rows skipped: they wait on outbound SMS (#4096). */
   needs_sms?: number[];
+  /** Rows skipped because they are marked as duplicates. */
+  duplicate?: number[];
   failed: number[];
 };
 
 const MATCH_BADGE: Record<ResolvedEntry['match'], { tone: string; label: string }> = {
   waiting: { tone: 'amber', label: 'Waiting' },
   admitted: { tone: 'green', label: 'Already admitted' },
+  duplicate: { tone: 'zinc', label: 'Marked duplicate' },
   not_found: { tone: 'zinc', label: 'Not on the waitlist' },
   invalid: { tone: 'zinc', label: 'Not an address' },
 };
@@ -1478,6 +1535,9 @@ function resolvedDetail(e: ResolvedEntry): string {
   }
   const s = e.signup;
   if (!s) return '';
+  if (e.match === 'duplicate') {
+    return `Marked as a duplicate${s.duplicate_at ? ` on ${fmt(s.duplicate_at)}` : ''}. Unmark it in the list to admit it.`;
+  }
   if (e.match === 'admitted') return `Admitted ${fmt(s.released_at)}.`;
   const bits = [
     s.confirmed_at ? 'Confirmed address' : 'Never confirmed their address',
@@ -1518,6 +1578,8 @@ function resolutionSummary(r: Resolution): string {
     `${count('admitted')} already admitted`,
     `${count('not_found')} not on the waitlist`,
   ];
+  const marked = count('duplicate');
+  if (marked) parts.push(`${marked} marked duplicate`);
   const invalid = count('invalid');
   if (invalid) parts.push(`${invalid} not ${invalid === 1 ? 'an address' : 'addresses'}`);
   const aside: string[] = [];
@@ -1534,6 +1596,10 @@ function admitOutcomeLine(o: AdmitOutcome): string {
   if (o.not_found.length) parts.push(`${o.not_found.length} had been deleted from the waitlist.`);
   const sms = o.needs_sms?.length || 0;
   if (sms) parts.push(`${sms} joined by phone and ${sms === 1 ? 'waits' : 'wait'} for texts (#4096).`);
+  const marked = o.duplicate?.length || 0;
+  if (marked) {
+    parts.push(`${marked} marked ${marked === 1 ? 'as a duplicate was' : 'as duplicates were'} not admitted.`);
+  }
   if (o.failed.length) {
     parts.push(`${o.failed.length} could not be admitted; look the list up again and retry.`);
   }
@@ -1722,6 +1788,73 @@ function signupLabel(w: WaitlistRow): string {
   return w.linked_username ? `@${w.linked_username}` : `signup #${w.id}`;
 }
 
+// Mark one or several signups as duplicates, with an optional note. The mark
+// leaves them out of Waiting and blocks admitting them until it is removed
+// (POST …/waitlist/mark-duplicate). It sends nothing and deletes nothing.
+function DuplicatePanel({
+  ids, label, onClose, onMarked,
+}: { ids: number[]; label?: string; onClose: () => void; onMarked: () => void }) {
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const heading = ids.length === 1
+    ? `Mark ${label || `signup #${ids[0]}`} as a duplicate`
+    : `Mark ${ids.length} signups as duplicates`;
+  const submit = async () => {
+    if (!canWrite() || busy || !ids.length) return;
+    setBusy(true);
+    const { ok, data } = await send('POST', '/api/v4/admin/waitlist/mark-duplicate', { ids, note });
+    setBusy(false);
+    if (!ok || !data?.success) {
+      topo()._alert(data?.error || 'Could not mark these signups as duplicates.');
+      return;
+    }
+    onMarked();
+  };
+  return (
+    <div id="admin-topo-wl-duplicate-panel">
+      <Panel
+        title={heading}
+        subtitle="They leave the Waiting list and cannot be admitted until the mark is removed. Nothing is sent to them and nothing is deleted."
+        onClose={onClose}
+        closeLabel="Close the duplicate mark"
+        footer={(
+          <>
+            <button
+              id="admin-topo-wl-duplicate-save"
+              type="button"
+              className={BTN.primarySm}
+              disabled={busy}
+              onClick={submit}
+            >
+              {busy ? 'Marking…' : 'Mark as duplicate'}
+            </button>
+            <button
+              id="admin-topo-wl-duplicate-cancel"
+              type="button"
+              className={BTN.secondarySm}
+              disabled={busy}
+              onClick={onClose}
+            >
+              Cancel
+            </button>
+          </>
+        )}
+      >
+        <Field label="Note (optional)" htmlFor="admin-topo-wl-duplicate-note">
+          <Input
+            id="admin-topo-wl-duplicate-note"
+            type="text"
+            maxLength={240}
+            placeholder="Note (optional)"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+        </Field>
+      </Panel>
+    </div>
+  );
+}
+
 const WAITLIST_COLUMNS: Column<WaitlistRow>[] = [
   {
     // Who it is, in two lines (26 Nov 2026): the address with whether it was
@@ -1765,9 +1898,11 @@ const WAITLIST_COLUMNS: Column<WaitlistRow>[] = [
     // words the action uses. "pending" and "Released <date>" were the old
     // pair, and neither named what an admin was looking at.
     label: 'Status',
-    cell: (w) => (w.released_at
-      ? <span title={`Admitted ${fmt(w.released_at)}`}><Badge tone="mint" label="Admitted" /></span>
-      : <Badge tone="sky" label="Waiting" />),
+    cell: (w) => (w.duplicate_at ? (
+      <span title={duplicateTitle(w)}><Badge tone="zinc" label="Duplicate" /></span>
+    ) : w.released_at ? (
+      <span title={`Admitted ${fmt(w.released_at)}`}><Badge tone="mint" label="Admitted" /></span>
+    ) : <Badge tone="sky" label="Waiting" />),
   },
   {
     // The queue question is "how long has this person been waiting", which an
@@ -1841,7 +1976,9 @@ const BP_COLUMNS: Column<BpRow>[] = [
 // empty of and how to widen it, because "No waitlist entries" under
 // `only=confirmed` was reporting the filter as if it were the database.
 function waitlistEmpty({ status, only, q }: { status: Status; only: Only; q: string }) {
-  const scope = status === 'pending' ? 'waiting' : (status === 'released' ? 'admitted' : 'listed');
+  const scope = status === 'pending'
+    ? 'waiting'
+    : (status === 'released' ? 'admitted' : (status === 'duplicate' ? 'marked duplicate' : 'listed'));
   // The search goes first: it is the narrowing an admin applied last, and
   // the one most likely to be why the view is empty.
   if (q) {
@@ -1866,6 +2003,12 @@ function waitlistEmpty({ status, only, q }: { status: Status; only: Only; q: str
       title: 'Nobody here has brought anyone in',
       body: `No ${scope} signup has had its invite link used. `
         + 'Set the second filter back to Everyone to see the rest.',
+    };
+  }
+  if (status === 'duplicate') {
+    return {
+      title: 'No signup is marked as a duplicate',
+      body: 'Use Mark duplicate on a waiting row, or tick several rows, to set one aside.',
     };
   }
   if (status === 'pending') {
@@ -1938,7 +2081,7 @@ function waitedFor(iso?: string | null): string | null {
  * makes elsewhere; a figure whose read failed or has not come is a dash.
  */
 function WaitlistFigures({ refreshKey, onShow }: { refreshKey: number; onShow: (status: Status) => void }) {
-  const [counts, setCounts] = useState<{ waiting: number; admitted: number } | null>(null);
+  const [counts, setCounts] = useState<{ waiting: number; admitted: number; duplicates: number } | null>(null);
   const [due, setDue] = useState<number | null>(null);
   const [longest, setLongest] = useState<string | null>(null);
   const alive = useRef(true);
@@ -1953,7 +2096,11 @@ function WaitlistFigures({ refreshKey, onShow }: { refreshKey: number; onShow: (
       ]);
       if (!alive.current) return;
       if (analytics.ok && analytics.data?.success) {
-        setCounts({ waiting: analytics.data.data.waiting, admitted: analytics.data.data.admitted });
+        setCounts({
+          waiting: analytics.data.data.waiting,
+          admitted: analytics.data.data.admitted,
+          duplicates: analytics.data.data.duplicates || 0,
+        });
       }
       const d = reminder.ok && reminder.data?.success ? reminder.data.data?.due : null;
       if (d) setDue((Number(d.first) || 0) + (Number(d.last) || 0));
@@ -1965,7 +2112,7 @@ function WaitlistFigures({ refreshKey, onShow }: { refreshKey: number; onShow: (
   }, [refreshKey]);
 
   const figures: Figure[] = [
-    { key: 'waiting', label: 'Waiting', value: counts ? counts.waiting.toLocaleString() : null, tone: 'sky', onClick: () => onShow('pending'), title: 'Show who is waiting' },
+    { key: 'waiting', label: 'Waiting', value: counts ? counts.waiting.toLocaleString() : null, tone: 'sky', onClick: () => onShow('pending'), title: 'Show who is waiting', detail: counts && counts.duplicates > 0 ? `${counts.duplicates.toLocaleString()} duplicates not counted` : undefined },
     { key: 'admitted', label: 'Admitted', value: counts ? counts.admitted.toLocaleString() : null, tone: 'green', onClick: () => onShow('released'), title: 'Show who was admitted' },
     { key: 'due', label: 'Admitted, due a reminder', value: due === null ? null : due.toLocaleString(), tone: 'yellow' },
     { key: 'longest', label: 'Longest wait', value: longest, tone: 'sky' },
@@ -1987,6 +2134,26 @@ function WaitlistScreen() {
   // re-reads the page it is on instead of listing them as still waiting.
   const [refreshKey, setRefreshKey] = useState(0);
   const onBatchAdmitted = useCallback(() => setRefreshKey((k) => k + 1), []);
+  // The duplicate-mark panel: which rows, how to name them, and the queue's
+  // own "clear the selection and reload" once the mark is saved.
+  const [markTarget, setMarkTarget] = useState<
+    { ids: number[]; label?: string; done: () => void } | null
+  >(null);
+  const openMarkDuplicates = useCallback((ids: Array<string | number>, done: () => void) => {
+    setMarkTarget({ ids: ids.map(Number), done });
+  }, []);
+  // One row's "Unmark duplicate", and the bulk one under the Duplicates
+  // filter: no confirmation, the same as "Mark valid" on an account.
+  const unmarkDuplicates = useCallback(async (ids: Array<string | number>, done: () => void) => {
+    if (!canWrite()) return;
+    const { ok, data } = await send('POST', '/api/v4/admin/waitlist/unmark-duplicate', { ids });
+    if (!ok || !data?.success) {
+      topo()._alert(data?.error || 'Could not remove the duplicate mark.');
+      return;
+    }
+    done();
+    setRefreshKey((k) => k + 1);
+  }, []);
 
   // "Admit", not "Release". The route, the column and the mail kind keep
   // their names; this is the only place a person reads the word.
@@ -2091,6 +2258,18 @@ function WaitlistScreen() {
           ) : null}
           panel={showBatch ? (
             <BatchAdmitPanel onClose={() => setShowBatch(false)} onAdmitted={onBatchAdmitted} />
+          ) : markTarget ? (
+            <DuplicatePanel
+              ids={markTarget.ids}
+              label={markTarget.label}
+              onClose={() => setMarkTarget(null)}
+              onMarked={() => {
+                const done = markTarget.done;
+                setMarkTarget(null);
+                done();
+                setRefreshKey((k) => k + 1);
+              }}
+            />
           ) : null}
           exportCsv={write
             ? { id: 'admin-topo-wl-export', path: '/api/v4/admin/waitlist/export-csv' }
@@ -2101,7 +2280,7 @@ function WaitlistScreen() {
           errorTitle="Couldn't load the waitlist"
           actions={write ? (w, reload) => (
             <>
-              {!w.released_at ? (
+              {!w.released_at && !w.duplicate_at ? (
                 <button
                   data-release-wl={w.id}
                   data-email={w.email || undefined}
@@ -2113,11 +2292,32 @@ function WaitlistScreen() {
                   Admit
                 </button>
               ) : null}
-              {!w.released_at && w.needs_sms ? (
+              {!w.released_at && !w.duplicate_at && w.needs_sms ? (
                 <span data-needs-sms-wl={w.id} className="text-xs text-zinc-500 dark:text-zinc-400">
                   Needs SMS (#4096)
                 </span>
               ) : null}
+              {w.duplicate_at ? (
+                <button
+                  data-unmark-wl={w.id}
+                  data-email={w.email || undefined}
+                  type="button"
+                  className={BTN.row}
+                  onClick={() => unmarkDuplicates([w.id], reload)}
+                >
+                  Unmark duplicate
+                </button>
+              ) : (
+                <button
+                  data-duplicate-wl={w.id}
+                  data-email={w.email || undefined}
+                  type="button"
+                  className={BTN.row}
+                  onClick={() => setMarkTarget({ ids: [w.id], label: signupLabel(w), done: reload })}
+                >
+                  Mark duplicate
+                </button>
+              )}
               <button
                 data-delete-wl={w.id}
                 data-email={w.email || undefined}
@@ -2129,6 +2329,11 @@ function WaitlistScreen() {
               </button>
             </>
           ) : undefined}
+          markAction={write ? {
+            onMark: openMarkDuplicates,
+            onUnmark: unmarkDuplicates,
+            itemLabel: (w) => signupLabel(w),
+          } : undefined}
           details={(w, reload) => <WaitlistDetails row={w} reload={reload} bare />}
           deleteAction={write ? {
             bulkPath: '/api/v4/admin/waitlist/bulk-delete',

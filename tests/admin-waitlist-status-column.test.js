@@ -53,3 +53,20 @@ test('a waiting signup is unchanged: an amber badge and no title at all', () => 
     'nothing to hover over on a row that has not been admitted');
   assert.ok(!/Admitted/.test(html), 'and it is never labelled admitted');
 });
+
+test('a marked duplicate says so, and the hover carries when, who and the note', () => {
+  const html = statusCell({
+    id: 3,
+    email: 'dup@d.invalid',
+    released_at: null,
+    duplicate_at: ADMITTED_AT,
+    duplicate_by_username: 'admin-person',
+    duplicate_note: 'Same person',
+  });
+  assert.match(html, />Duplicate</, 'the status reads Duplicate');
+  assert.ok(!/>Waiting/.test(html), 'and not Waiting');
+  assert.match(html, /Marked as a duplicate on .*admin-person.*Same person/);
+  // Marked wins over admitted: it is what the row is now.
+  const admitted = statusCell({ id: 4, email: 'a@d.invalid', released_at: ADMITTED_AT, duplicate_at: ADMITTED_AT });
+  assert.match(admitted, />Duplicate</, 'an admitted marked row still reads Duplicate');
+});

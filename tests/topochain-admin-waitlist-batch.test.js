@@ -305,7 +305,7 @@ test('bulk-release admits each id, mails only the newly admitted, and reports ev
   const res = await call('POST', '/api/v4/admin/waitlist/bulk-release', { ids: [1, '2', 3, 404, 1, 'x'] });
   assert.equal(res.status, 200);
   assert.deepEqual(calls, [1, 2, 3, 404], 'deduped, unparseable ids dropped, order kept');
-  assert.deepEqual(res.body.data, { admitted: [1, 2], already_admitted: [3], not_found: [404], needs_sms: [], failed: [] });
+  assert.deepEqual(res.body.data, { admitted: [1, 2], already_admitted: [3], not_found: [404], needs_sms: [], duplicate: [], failed: [] });
   assert.deepEqual(mailed.map((m) => [m.kind, m.to]).sort(), [
     ['waitlist_released', 'unconfirmed@example.invalid'],
     ['waitlist_released', 'waiting@example.invalid'],
@@ -695,6 +695,33 @@ test('the lookup summary counts every outcome, and says what it dropped', () => 
     + '1 not an address. (1 repeat dropped, 2 words without an @ ignored.)');
 });
 
+test('a marked duplicate is named in the lookup and left out of its counts', () => {
+  const { resolutionSummary, resolvedDetail } = screen;
+  const line = resolutionSummary({
+    entries: [
+      { input: 'a', email: 'a', match: 'waiting' },
+      { input: 'b', email: 'b', match: 'duplicate', signup: { id: 2, email: 'b', duplicate_at: '2026-12-01T10:00:00Z' } },
+    ],
+    skipped: 0,
+    duplicates: 0,
+    admit_max: BULK_ADMIT_MAX,
+  });
+  assert.match(line, /1 waiting · 0 already admitted · 0 not on the waitlist · 1 marked duplicate/);
+  assert.match(resolvedDetail({
+    input: 'b', email: 'b', match: 'duplicate', signup: { id: 2, email: 'b', duplicate_at: '2026-12-01T10:00:00Z' },
+  }), /Marked as a duplicate on .*Unmark it in the list to admit it\./);
+});
+
+test('the admit outcome says how many marked duplicates were not admitted', () => {
+  const { admitOutcomeLine } = screen;
+  assert.equal(admitOutcomeLine({
+    admitted: [1], already_admitted: [], not_found: [], duplicate: [2, 3], failed: [],
+  }), 'Admitted 1 signup. 2 marked as duplicates were not admitted.');
+  assert.equal(admitOutcomeLine({
+    admitted: [], already_admitted: [], not_found: [], duplicate: [2], failed: [],
+  }), 'Admitted 0 signups. 1 marked as a duplicate was not admitted.');
+});
+
 test('the admit outcome names everything that did not simply succeed', () => {
   const { admitOutcomeLine } = screen;
   assert.equal(admitOutcomeLine({ admitted: [1, 2], already_admitted: [], not_found: [], failed: [] }),
@@ -713,4 +740,9 @@ test('an empty search result says it is the search, and how to widen it', () => 
   assert.match(wide.body, /Clear the search to see the rest\.$/);
   // Without a search the old empty states are unchanged.
   assert.equal(waitlistEmpty({ status: 'pending', only: 'any', q: '' }).title, 'Nobody is waiting');
+  const dupe = waitlistEmpty({ status: 'duplicate', only: 'any', q: '' });
+  assert.equal(dupe.title, 'No signup is marked as a duplicate');
+  assert.match(dupe.body, /Mark duplicate on a waiting row/);
+  assert.match(waitlistEmpty({ status: 'duplicate', only: 'any', q: 'zed' }).title,
+    /No marked duplicate signup matches/);
 });
