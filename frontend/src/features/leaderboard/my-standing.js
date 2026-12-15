@@ -134,9 +134,9 @@ export function standingView(state) {
 const MyStanding = {
   _token: 0,
 
-  async load() {
+  async load({ quiet = false } = {}) {
     const token = ++MyStanding._token;
-    if (myStandingStore.get().status === 'idle') myStandingStore.set({ status: 'loading' });
+    if (!quiet && myStandingStore.get().status === 'idle') myStandingStore.set({ status: 'loading' });
     try {
       const ranking = await fetchData('/challenges-api/me/ranking?season_id=active');
       // #6735: always ask the ledger how far ahead of the standings the
@@ -154,6 +154,10 @@ const MyStanding = {
       myStandingStore.set({ status: 'ready', ranking, pending, revealed: readRevealed() });
     } catch (_) {
       if (token !== MyStanding._token) return;
+      // #7803: a live re-check that fails leaves the numbers already on
+      // screen alone; the next update or check tries again. A first read
+      // (or a pull) keeps the old behaviour.
+      if (quiet) return;
       // Signed out (401), no season, or a network fault: the card is an
       // addition to the tab, so it simply is not drawn.
       myStandingStore.set({ status: 'none', ranking: null, pending: 0 });
@@ -175,3 +179,7 @@ const MyStanding = {
 };
 
 export { MyStanding };
+
+// The Leaderboard controller is a classic script and cannot import this
+// module, so the live re-read reaches it the way the panes do (#7803).
+if (typeof window !== 'undefined') window.MyStanding = MyStanding;
