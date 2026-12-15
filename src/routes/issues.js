@@ -2281,10 +2281,16 @@ function issueRoutes(config) {
         chatPrefix = `${req.user.username} proposed reopening request #${payload.issueNumber}: "${payload.issueTitle}"`;
       } else if (kind === 'maintenance_campaign') {
         chatPrefix = `${req.user.username} proposed a maintenance campaign: "${payload.title}"`;
-      } else {
-        chatPrefix = `${req.user.username} created issue: "${title}"`;
       }
-      const createdMsg = `${chatPrefix}${githubIssueNumber ? ` (#${githubIssueNumber})` : ''}`;
+      // 15 Dec 2026: a request's record reads "X filed request #N: "…"", the
+      // words its page uses; older rows say "X created issue: "…" (#N)", and
+      // both readers (story-history.js, request-model.ts FILED_LINE) read
+      // either. A request is only filed with its number (the 503 above).
+      const createdMsg = chatPrefix
+        ? `${chatPrefix}${githubIssueNumber ? ` (#${githubIssueNumber})` : ''}`
+        : (githubIssueNumber
+          ? `${req.user.username} filed request #${githubIssueNumber}: "${title}"`
+          : `${req.user.username} filed a request: "${title}"`);
 
       // #1374: a new issue notified nobody before this. Fanned out to the
       // app's stakeholders and gated on the `new_issues` category, which

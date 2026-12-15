@@ -18,6 +18,7 @@ const limits = require('./limits');
 const llm = require('./llm');
 const log = require('./logger');
 const repoRef = require('./repo-ref');
+const { voteTitleText } = require('./vote-title');
 
 // Caps keep the prompt bounded on huge apps; overflow is disclosed to the
 // model via `truncated` so the narrative can say "and more" honestly.
@@ -115,7 +116,9 @@ async function buildReportInput(pool, app, opts) {
   }));
 
   // Open governance proposals. payload is consulted ONLY for rename (the
-  // new name) — secret_change payloads never leave the server. Only the
+  // new name) and a vote to close or reopen a request (its request's number
+  // and title, services/vote-title.js) — secret_change payloads never leave
+  // the server. Only the
   // governance kinds: the `general` twin a platform-filed request keeps in
   // the table (services/governance-kinds.js) reaches the model through the
   // GitHub board above while the request is open, and the twin stays open
@@ -135,7 +138,7 @@ async function buildReportInput(pool, app, opts) {
     kind: r.kind,
     title: clip(
       r.kind === 'rename' && r.payload && r.payload.newName
-        ? `Rename to ${r.payload.newName}` : r.title,
+        ? `Rename to ${r.payload.newName}` : voteTitleText(r.kind, r.payload, r.title),
       TITLE_MAX
     ),
     by: r.created_by_username || null,

@@ -58,6 +58,7 @@ import type { NeedsFeedItem } from './needs-reel';
 import { ReviewFlow } from '../review-flow/review-flow';
 import { useNeedsSeen } from './needs-seen';
 import { workshopStore } from './workshop-store.js';
+import { withVoteTitles } from '../../lib/vote-title';
 
 // The legacy router reads the DOM on the line after it routes — the ?shot=
 // capture fixtures assert the revealed screen inside the same task — so the
@@ -237,7 +238,8 @@ async function feedFrom(res: Response | null): Promise<{ feed: NeedsFeedItem[]; 
   if (!res || !res.ok) return null;
   const data = await res.json().catch(() => null);
   if (!data || !Array.isArray(data.items)) return null;
-  const feed = stripAnswered(data.items as NeedsFeedItem[]);
+  // A vote to close or reopen a request is titled from its data (lib/vote-title.ts).
+  const feed = stripAnswered(withVoteTitles(data.items as NeedsFeedItem[]));
   return { feed, capped: Number(data.max) > 0 && feed.length >= Number(data.max) };
 }
 

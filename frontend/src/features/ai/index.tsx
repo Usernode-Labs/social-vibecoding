@@ -115,6 +115,8 @@ import type { WorkStatePush } from '../../lib/work-state';
 import { noteOpened, useListVisit } from './use-visit';
 import { openedHistory, openedNeed, openedThread, visitSeen, withOpened, type OpenedEntry } from './visit';
 import { readFixFlag, withFixFlag } from '../../lib/fix-flag';
+import { withVoteTitles } from '../../lib/vote-title';
+import { titledWork } from './desk';
 
 function demoQuery(): string {
   if (typeof window === 'undefined') return '';
@@ -505,34 +507,35 @@ export function AiScreen(): ReactNode {
       if (!live) return;
       const keptWork = drawn.current.work ? null : keptCopy<AiWork>('ai:work');
       const keptNeeds = drawn.current.needs ? null : keptCopy<NeedItem[]>('ai:needs');
-      if (keptWork) setWork(keptWork);
-      if (Array.isArray(keptNeeds)) setNeeds(keptNeeds);
+      // A vote to close or reopen a request is titled from its data (lib/vote-title.ts).
+      if (keptWork) setWork(titledWork(keptWork));
+      if (Array.isArray(keptNeeds)) setNeeds(withVoteTitles(keptNeeds));
     }, KEPT_DRAW_MS);
     // Each list as it lands; the read that left one with nothing to draw is handed on.
     const paths = threadListPaths(!!qs);
     const workDone = readJson<AiWork>(paths.work, init).then((read) => {
       if (!live) return null;
       if (read.data) {
-        setWork(read.data);
+        setWork(titledWork(read.data));
         keepCopy('ai:work', read.data);
         return null;
       }
       if (drawn.current.work) return null;
       const kept = keptCopy<AiWork>('ai:work');
-      if (kept) setWork(kept);
+      if (kept) setWork(titledWork(kept));
       return kept ? null : read;
     });
     const needsDone = readJson<{ items?: NeedItem[] }>(paths.needs, init).then((read) => {
       if (!live) return null;
       if (read.data) {
         const items = Array.isArray(read.data.items) ? read.data.items : [];
-        setNeeds(items);
+        setNeeds(withVoteTitles(items));
         keepCopy('ai:needs', items);
         return null;
       }
       if (drawn.current.needs) return null;
       const kept = keptCopy<NeedItem[]>('ai:needs');
-      if (Array.isArray(kept)) setNeeds(kept);
+      if (Array.isArray(kept)) setNeeds(withVoteTitles(kept));
       return Array.isArray(kept) ? null : read;
     });
     void Promise.all([workDone, needsDone]).then((reads) => {

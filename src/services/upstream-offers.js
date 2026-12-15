@@ -1337,7 +1337,7 @@ async function fitUpdate({ config, pool, versionId, user, deps: given } = {}) {
     } catch (err) {
       log.warn('upstream-offers', 'Recording the fit request failed', { app: version.slug, number, err: err.message });
     }
-    await Promise.resolve(deps.ws.sendSystemMessage(pool, version.id, `${user.username} created issue: "${title}" (#${number})`,
+    await Promise.resolve(deps.ws.sendSystemMessage(pool, version.id, `${user.username} filed request #${number}: "${title}"`,
       'system', null, { type: 'issue', ref: number })).catch(() => {});
     try { deps.ws.pushIssueUpdate({ action: 'created', appSlug: version.slug, appId: version.id, issueId, kind: 'general' }); } catch { /* repaired by the next read */ }
   }
