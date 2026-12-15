@@ -9,13 +9,19 @@
  * shell's other hosts (its `#gc-thread-back` held the full page's
  * "‹ Workshop" chip until stage 6):
  *
- *   - `#gc-thread-bar`: the sheet's header, "Rename #N" (the kind in words
- *     and its number), its status pill, and the ⋯ disc. Its rows are the
- *     card menu's (`AppView._registerCardMenu`: Copy link, and Withdraw for
- *     its proposer), so the disc carries `data-card-menu`.
+ *   - `#gc-thread-bar`: the head card a request's and a change's page lead
+ *     with (./thread-head.tsx `ThreadHeadCard`, 15 Dec 2026): the project's
+ *     tile, "Rename #N" (the kind in words and its number) with its status
+ *     pill, the vote's title, the project's name, the ⋯ disc and, in a
+ *     panel, ×. Its rows are the card menu's (`AppView._govDecisionMenu`:
+ *     Copy link, then the rows the vote's card in the list offers), so the
+ *     disc carries `data-card-menu`. A decision draws no five steps under
+ *     it: it is never planned or built, and its Votes card says where the
+ *     vote stands and how it ended.
  *
- * Then, in the root post: who proposed it and when, the vote's title, what
- * it does in plain words, and its Votes card (`./thread-changes.tsx`
+ * Then the root post, the card a request's and a change's page show under
+ * the head (`.dev-thread-card`): the vote's title, what it does in plain
+ * words, who proposed it and when, and its Votes card (`./thread-changes.tsx`
  * GovVote) with the votes cast under it in the voters' own words. The
  * replies follow in `#gc-thread-messages`, the proposal's own governance
  * thread.
@@ -34,7 +40,8 @@ import { ChangeTag, IllustrationPreviewRow } from '../card/dev-card';
 import type { StatusPillState } from '../card/model';
 import { Roster } from './topic-head';
 import { CardMenuButton } from './thread-menu-host';
-import { ThreadHeader } from './thread-head';
+import { ThreadHeadCard } from './thread-head';
+import { ThreadBarTile, threadProjectName } from './thread-card';
 import { ThreadRootPost } from './thread-root';
 import { ThreadExits, ThreadShowList } from './thread-exits';
 import { governanceView, outcomeLine, type GovernanceView } from './governance-model';
@@ -60,29 +67,21 @@ function endedPill(g: GovernanceView, t: (id: string) => string): StatusPillStat
 export function GovernanceBar({ g }: { g: GovernanceView }): ReactNode {
   const t = useMessages('project');
   const pill = g.votes.open ? (g.pill as StatusPillState | null) : endedPill(g, translate);
+  const project = threadProjectName();
   return (
-    <ThreadHeader
+    <ThreadHeadCard
       lead={<ThreadShowList />}
-      text={(
-        <>
-          <div className="flex min-w-0 items-center gap-2">
-            <div className="messages-thread-kicker min-w-0" data-gov-kicker="">{t(g.kicker.id, g.kicker.values)}</div>
-            {pill ? <span className="shrink-0" data-gov-status={pill.key}><ChangeTag s={pill} /></span> : null}
-          </div>
-          <div className="messages-thread-name line-clamp-2 dev-request-bar-title" data-gov-bar-title={g.id}>{g.title}</div>
-        </>
+      tile={<ThreadBarTile />}
+      line={(
+        <div className="flex min-w-0 items-center gap-2">
+          <div className="messages-thread-kicker min-w-0" data-gov-kicker="">{t(g.kicker.id, g.kicker.values)}</div>
+          {pill ? <span className="shrink-0" data-gov-status={pill.key}><ChangeTag s={pill} /></span> : null}
+        </div>
       )}
-      // 1 Dec 2026: in the Workshop's panel the bar ends in ↗ and × as a
-      // request's and a change's pill does (./thread-exits.tsx), where the
-      // Homeroom bot tab's column has its ⋯ and ×, instead of the panel's own
-      // bar over the page. app.css shows them only in a panel, and the column
-      // draws its own head over a decision, so it shows neither.
-      actions={(
-        <>
-          {g.menuKey ? <CardMenuButton menuKey={g.menuKey} label={t('project:topic.decision.bar.more')} /> : null}
-          <ThreadExits />
-        </>
-      )}
+      title={<div className="messages-thread-name line-clamp-2 dev-request-bar-title" data-gov-bar-title={g.id}>{g.title}</div>}
+      sub={project ? <div className="messages-thread-sub">{project}</div> : null}
+      menu={g.menuKey ? <CardMenuButton menuKey={g.menuKey} label={t('project:topic.decision.bar.more')} /> : null}
+      exits={<ThreadExits />}
     />
   );
 }
@@ -190,13 +189,19 @@ export function GovernanceHead({ row, view = null }: { row: any; view?: Governan
   return (
     <>
       {bar ? createPortal(<GovernanceBar g={g} />, bar) : null}
-      <ThreadRootPost attrs={{ 'data-gov-root': g.id }} author={who}>
+      <ThreadRootPost className="dev-thread-card" attrs={{ 'data-gov-root': g.id, 'data-thread-card': 'decision' }} author={who}>
         <div className="messages-message-head">
           <span className="messages-message-author">{who}</span>
           {g.atText ? <time dateTime={g.at || undefined}>{g.atText}</time> : null}
         </div>
         <h1 className="dev-request-title" data-gov-title={g.id}>{g.title}</h1>
         <GovernanceWhat g={g} />
+        {/* The card puts the author row away (app.css), as a request's
+            does, so who proposed it and when are said under its words. */}
+        <p className="dev-thread-by" data-thread-by="proposer">
+          <span>{t('project:topic.decision.card.proposedBy', { name: who })}</span>
+          {g.atText ? <time dateTime={g.at || undefined}>{g.atText}</time> : null}
+        </p>
         <GovVote g={g} />
         {g.roster ? <div className="dev-topic-roster"><Roster r={g.roster} /></div> : null}
       </ThreadRootPost>

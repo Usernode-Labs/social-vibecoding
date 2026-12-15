@@ -91,7 +91,9 @@ test('with the List snapped away, its column starts where the list did: no rule 
     'the column starts the Workshop\'s inset in, its box 12px out of that');
 
   const rivals = all.filter((p) => !p.text.includes('[data-ws-list-closed]'));
-  assert.ok(rivals.some((p) => p.text === 'html:root .dev-ws-side:not(:has(.dev-decision))'),
+  // 15 Dec 2026: `html:root .dev-ws-side` (0,2,1), with no decision left
+  // out of it any more; it was `…:not(:has(.dev-decision))` (0,3,1).
+  assert.ok(rivals.some((p) => p.text === 'html:root .dev-ws-side'),
     'THE WORKSHOP\'S PANEL DRAWS NO SHEET is among the rules it must win against');
   for (const rival of rivals) {
     // The empty box carries both classes, so every rival reaches it; the

@@ -246,7 +246,7 @@ test('on a phone the chat over the Workshop stops at the Resume strip and the ta
   assert.equal(decl('*, ::before, ::after', '--platform-foot'), 'max(var(--platform-tabs-h, 0px), var(--platform-safe-bottom, 0px))');
   assert.equal(decl('.platform-safe-scroll', 'padding-bottom'), 'var(--platform-foot)');
   assert.equal(decl('.platform-safe-bar', 'padding-bottom'), 'calc(0.5rem + var(--platform-foot))');
-  assert.equal(decl('html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:is([data-thread-page="request"], [data-thread-page="change"], [data-thread-page="private"]):has(.dev-thread-card)', '--foot-clear'),
+  assert.equal(decl('html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:is([data-thread-page="request"], [data-thread-page="change"], [data-thread-page="decision"], [data-thread-page="private"]):has(.dev-thread-card)', '--foot-clear'),
     'var(--platform-foot)', 'a thread\'s foot, declared inside the column');
 
   // And nothing else that places the column's foot on a phone outweighs it.
@@ -346,7 +346,7 @@ test('from 768px to 1179px the Workshop\'s column rests its reply box on its car
   // which ends 12px plus its clearance inside the card.
   const px = (v) => { const m = /^(\d+(?:\.\d+)?)px$/.exec(String(v).trim()); assert.ok(m, `${v} is a length`); return Number(m[1]); };
   const gap = px(value(rules('html:root')[0], '--ws-card-gap-foot'));
-  const THREAD = 'html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:is([data-thread-page="request"], [data-thread-page="change"], [data-thread-page="private"]):has(.dev-thread-card)';
+  const THREAD = 'html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:is([data-thread-page="request"], [data-thread-page="change"], [data-thread-page="decision"], [data-thread-page="private"]):has(.dev-thread-card)';
   const threadVars = all.find((r) => r.selector === THREAD && !inMedia(r) && value(r, '--foot-clear'));
   assert.equal(value(threadVars, '--foot-clear'), 'var(--platform-foot)');
   const foot = all.find((r) => r.selector === `${THREAD} .dev-request-sheet > :is(.messages-composer, .platform-safe-bar)` && !inMedia(r) && value(r, 'margin-bottom'));
@@ -484,7 +484,7 @@ test('the reply box keeps the platform\'s shapes: the replies card\'s foot, or t
   const T = `${COLUMN}:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread))`;
   const foot = rules(`${T} .dev-request .messages-composer.messages-composer-thread`)[0];
   assert.equal(value(foot, 'border-radius'), '0 0 var(--ws-kard-r) var(--ws-kard-r)');
-  const alone = rules(`${T} .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(#gc-thread-messages:empty):not(:has(#gc-thread-next:not(:empty))) .dev-request-sheet > .messages-composer.messages-composer-thread`)[0];
+  const alone = rules(`${T} .dev-request:is([data-thread-page="request"], [data-thread-page="change"], [data-thread-page="decision"]):has(#gc-thread-messages:empty):not(:has(#gc-thread-next:not(:empty))) .dev-request-sheet > .messages-composer.messages-composer-thread`)[0];
   assert.ok(alone, 'the box with no replies over it');
   assert.equal(value(alone, 'border-radius'), 'var(--ws-kard-r)');
   // Nothing in the block pins or re-spaces the box: where it stands, what
@@ -531,12 +531,12 @@ test('what scrolls up runs down to the message box\'s line: the band over it is 
   assert.equal(value(fill, 'background'), 'var(--foot-fill)');
   assert.equal(value(fill, 'pointer-events'), 'none');
   // With no replies the box is the whole card, filled from its top line.
-  const alone = rules(`${T} .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(#gc-thread-messages:empty) .dev-request-sheet > .messages-composer::before`)[0];
+  const alone = rules(`${T} .dev-request:is([data-thread-page="request"], [data-thread-page="change"], [data-thread-page="decision"]):has(#gc-thread-messages:empty) .dev-request-sheet > .messages-composer::before`)[0];
   assert.ok(alone, 'the whole card with no replies');
   assert.equal(value(alone, 'top'), '1px');
   // Where the box stands apart as a card of its own it is filled whole, and
   // opens over the range the platform joins the two on.
-  const timed = rules(`${T} #dev-topic-thread .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(.dev-thread-card):has(#gc-thread-messages:not(:empty)) .dev-request-sheet > .messages-composer::before`)[0];
+  const timed = rules(`${T} #dev-topic-thread .dev-request:is([data-thread-page="request"], [data-thread-page="change"], [data-thread-page="decision"]):has(.dev-thread-card):has(#gc-thread-messages:not(:empty)) .dev-request-sheet > .messages-composer::before`)[0];
   assert.ok(timed, 'the fill on the replies\' timeline');
   assert.equal(timed.parent.type, 'atrule');
   assert.equal(timed.parent.name, 'supports');
