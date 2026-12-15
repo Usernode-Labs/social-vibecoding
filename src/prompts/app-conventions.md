@@ -2729,6 +2729,30 @@ The directory never returns the platform's own accounts (the
 as the Homeroom bot), so a handle like `usernode-capture-admin` is
 `found: false`.
 
+## Reporting a post
+
+An app where people post things other people see gives each post a
+**Report** button. It opens Homeroom's own form, over the app:
+
+```js
+try {
+  await usernode.reportContent({ id: post.id, text: post.text, author: post.username });
+} catch (err) {
+  // err.code: 'sign_in_required' | 'busy' | 'unavailable_here' | 'invalid_content'
+}
+```
+
+- `id` is the app's own id for the post: a string of at most 200 characters,
+  stable and the same for everybody. `text` is its words (the first 4,000
+  characters are kept) and `author` the name shown on it.
+- Homeroom's moderators get the report, so the app builds no form, keeps no
+  list of reports and needs no moderator of its own.
+- The app is told only that the form opened (`{ opened: true }`), never
+  whether a report was sent. Do not show "Reported", and do not hide the
+  post for other people because of it.
+- Leave the button off the viewer's own posts. A preview, and an app opened
+  outside Homeroom, reject with `unavailable_here`.
+
 ## Members: who is in this project
 
 "Everyone in the group" (a chore rota, a turn order, a "who's coming"
@@ -4570,9 +4594,9 @@ that invites them.
 
 **User-posted content.** An app may let people post text and images, comment
 and reply. It must not be built for sharing the forbidden content above, or
-display content the platform's moderation has hidden. Homeroom gives apps no
-way to take a report of a post yet: until it does, an app needs no report
-button.
+display content the platform's moderation has hidden. Every post
+other people can see has a **Report** button that calls
+`usernode.reportContent()` ("Reporting a post"); the app builds no form.
 
 **When a request asks for something forbidden:** the Mayor and scouts say
 plainly that it goes against Homeroom's content rules, name the category, and

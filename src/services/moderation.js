@@ -9,7 +9,7 @@ const REMOVED = 'Removed by moderation';
 // preserve_evidence so the retention purge below keeps its evidence.
 const CHILD_SAFETY = 'child_safety';
 const REASONS = new Set([CHILD_SAFETY, 'spam', 'scam', 'harassment', 'hate', 'threats', 'sexual_content', 'impersonation', 'unsafe_avatar', 'unsafe_content', 'other']);
-const TYPES = new Set(['app', 'user', 'app_message', 'conversation_message', 'request', 'change']);
+const TYPES = new Set(['app', 'user', 'app_message', 'conversation_message', 'request', 'change', 'app_post']);
 // What a signed-out notice can name (#6049 item 3): what anybody can open.
 const GUEST_TYPES = new Set(['app', 'user', 'request', 'change']);
 const STATUSES = new Set(['new', 'in_review', 'resolved', 'dismissed']);
@@ -23,6 +23,10 @@ const ACTIONS = {
   // own tools, then resolves the case, or dismisses it.
   request: [],
   change: [],
+  // #7788: Homeroom does not hold a post made inside an app, so it cannot
+  // hide one. The moderator writes to the project, or suspends the app on the
+  // app's own case.
+  app_post: [],
 };
 class ModerationError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -103,6 +107,7 @@ async function resolveTarget(db, user, type, key, lock = false, { guest = false 
       evidence: { username: row.username, ...(published ? { displayName: row.display_name, bio: row.bio } : {}) }, files: avatars.rows };
   }
   if (type === 'request' || type === 'change') return resolveWork(db, user, type, key, lock);
+  if (type === 'app_post') return resolveAppPost(db, user, key, lock);
   const messageId = id(key);
   if (!messageId) fail(404, 'Target unavailable');
   const conversation = type === 'conversation_message';
@@ -181,7 +186,35 @@ async function resolveWork(db, user, type, key, lock) {
       title: row.title || '', content: String(row.body || '').slice(0, 20000) },
     files: [] };
 }
+// #7788: a post made inside an app, as the app described it through
+// usernode.reportContent: { app: '<slug>', postId, text, author }. Homeroom
+// cannot read the post, so the words and the author's name are the app's own
+// claim: they are evidence, shown as such, and the case names no account (a
+// name an app sends must not put a person's account on a case). Anybody who
+// can open the app may report a post in it.
+const POST_TEXT_MAX = 4000;
+const POST_REF_MAX = 200;
+const POST_AUTHOR_MAX = 100;
+const CONTROL = /[\x00-\x08\x0b\x0c\x0e-\x1f]/g;
+async function resolveAppPost(db, user, key, lock) {
+  const slug = typeof key?.app === 'string' ? key.app : '';
+  const postRef = typeof key?.postId === 'string' ? key.postId.trim() : '';
+  if (!slug || !postRef || postRef.length > POST_REF_MAX || /[\x00-\x1f]/.test(postRef)) fail(404, 'Target unavailable');
+  const words = (value, max) => (typeof value === 'string' ? value.replace(CONTROL, '').trim().slice(0, max) : '');
+  const { rows } = await db.query(
+    `SELECT ${appAccess.ACCESS_COLUMNS}, name FROM apps WHERE slug = $1 ${lock ? 'FOR SHARE' : ''}`, [slug]);
+  const app = rows[0];
+  if (!app || !(await appAccess.checkAppAccess(db, app, user, 'view'))) fail(404, 'Target unavailable');
+  await db.query('INSERT INTO moderation_app_posts (app_id, post_ref) VALUES ($1,$2) ON CONFLICT DO NOTHING', [app.id, postRef]);
+  const post = (await db.query('SELECT id FROM moderation_app_posts WHERE app_id = $1 AND post_ref = $2', [app.id, postRef])).rows[0];
+  const project = app.name || app.slug;
+  return { id: post.id, userId: null, label: `Post in ${project}`,
+    evidence: { fromApp: true, location: project, slug: app.slug, postId: postRef,
+      postAuthor: words(key.author, POST_AUTHOR_MAX) || null, content: words(key.text, POST_TEXT_MAX) },
+    files: [] };
+}
 function blockActions(type, target, userId) {
+  if (type === 'app_post') return { blockUserId: null, blockAppSlug: null };
   if (type === 'app') return { blockUserId: null, blockAppSlug: target.blockAppSlug || null };
   return { blockAppSlug: null, blockUserId: target.userId !== userId ? target.userId : null,
     blockUsername: type === 'user' ? target.evidence.username : target.evidence.author };
@@ -588,6 +621,7 @@ async function reviewState(db, c) {
   else if (c.target_type === 'user') result = await db.query('SELECT id, username, profile_disabled_at, participation_restricted_at FROM users WHERE id = $1', [c.target_id]);
   else if (c.target_type === 'request') result = await db.query('SELECT r.id, r.number, r.state, a.slug FROM requests r JOIN apps a ON a.id = r.app_id WHERE r.id = $1', [c.target_id]);
   else if (c.target_type === 'change') result = await db.query('SELECT s.id, s.pr_number AS number, s.status AS state, a.slug FROM chat_sessions s JOIN apps a ON a.id = s.app_id WHERE s.id = $1', [c.target_id]);
+  else if (c.target_type === 'app_post') result = await db.query('SELECT p.id, p.post_ref, a.slug, a.name FROM moderation_app_posts p JOIN apps a ON a.id = p.app_id WHERE p.id = $1', [c.target_id]);
   else result = await db.query(`SELECT id, moderation_hidden_at FROM ${c.target_type === 'app_message' ? 'chat_messages' : 'conversation_messages'} WHERE id = $1`, [c.target_id]);
   const target = result.rows[0] || null;
   // Read the full audit, not the paginated history shown in the console. Notes,

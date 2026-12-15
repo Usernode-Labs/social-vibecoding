@@ -2091,6 +2091,13 @@
     {
       "source": "src/services/moderation.js",
       "kind": "structural-template",
+      "fingerprint": "e4a2a6803fe388f9ec1f",
+      "count": 1,
+      "preview": "`SELECT ${appAccess.ACCESS_COLUMNS}, name FROM apps WHERE slug = $1 ${lock ? 'FOR SHARE' : ''}`"
+    },
+    {
+      "source": "src/services/moderation.js",
+      "kind": "structural-template",
       "fingerprint": "f9f00f4fe6e3ca37acc6",
       "count": 1,
       "preview": "`UPDATE apps SET moderation_suspended_at = ${action === 'suspend_app' ? 'NOW()' : 'NULL'} WHERE id = $1 AND self_hosted IS NOT TRUE AND moderation_suspended_at "

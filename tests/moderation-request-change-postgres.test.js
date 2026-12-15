@@ -105,6 +105,6 @@ test('Report is a row of a request\'s and a change\'s ⋯, and the queue names b
   assert.equal(message('dialogs:report.title.change'),'Report change');
   const admin = read('frontend/src/features/admin/admin-moderation.tsx');
   assert.match(admin,/request: 'Request', change: 'Change'/);
-  assert.match(admin,/'conversation_message','request','change'\]\.map/,'the Target filter');
+  assert.match(admin,/'conversation_message','request','change','app_post'\]\.map/,'the Target filter');
   assert.match(admin,/`#app\/\$\{t\.slug\}\/dev\/issues\/\$\{Number\(t\.number\)\}`/,'a link built here, not taken from the report');
 });
