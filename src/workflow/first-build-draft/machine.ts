@@ -4,9 +4,10 @@ import { NONE, appendEvent, defineMachine, ok, reject } from '../kernel/index.ts
 import type { Json, Outcome, Queryable } from '../kernel/index.ts';
 
 export const MACHINE = 'first-build-draft';
+export const VERIFY = 'draft.verify';
 export const WORK = 'draft.prepare';
 type Request = { appId: number; sessionId: number; runId: number; sha: string };
-type State = { name: typeof NONE | 'queued' | 'done' | 'failed'; data: Json };
+type State = { name: typeof NONE | 'queued' | 'verifying' | 'done' | 'failed'; data: Json };
 const key = (id: number) => 'session:' + id;
 
 function request(p: any): Request {
@@ -34,9 +35,20 @@ export function firstBuildDraft() {
     authorize: { Requested: (e, matches) => matches && e.source.kind === 'system' && e.source.name === MACHINE
       ? ok() : reject('invalid_draft_request') },
     transitions: {
-      [NONE]: { Requested: { to: (_s, e) => ({ next: { name: 'queued', data: null },
+      [NONE]: { Requested: { to: (_s, e) => ({ next: { name: 'queued', data: request(e.payload) },
         work: [{ kind: WORK, key: 'prepare', input: request(e.payload) }] }) } },
       queued: {
+        Requested: { ignore: 'already_requested' },
+        // Already queued work from the previous deployment has no request.
+        WorkSucceeded: { to: (s, e): Outcome<State> => {
+          const result = e.payload.result;
+          if (!s.data || !result?.release) return { next: { name: 'done', data: result ?? null } };
+          return { next: { name: 'verifying', data: null }, work: [{ kind: VERIFY, key: 'verify',
+            input: { ...request(s.data), release: result.release } }] };
+        } },
+        WorkFailed: failed, WorkExhausted: failed,
+      },
+      verifying: {
         Requested: { ignore: 'already_requested' },
         WorkSucceeded: { to: (_s, e) => ({ next: { name: 'done', data: e.payload.result ?? null } }) },
         WorkFailed: failed, WorkExhausted: failed,

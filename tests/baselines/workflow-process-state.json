@@ -411,6 +411,7 @@
       "services | uses src/services/process-role.js:runsWorkflow": "a pure role check refusing the operation outside a workflow process"
     },
     "first-build-draft": {
+      "services | uses src/framework2-creation/verify-draft.js:verify": "launches a bounded browser job for one prepared release. The database owns the expiring attempt, verification outcome and revocation. A takeover replaces all credentials and repeats the probe.",
       "services | uses src/framework2-creation/prepare-draft.js:prepare": "builds a pinned commit and applies its declarations to two reserved preview databases. The release sequence and preparation time live on the reservation, completed database steps live in the work checkpoint, and retries read those records under lock. No process state."
     },
     "framework2-release": {
