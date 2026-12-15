@@ -50,7 +50,7 @@ test('the switch: neither side is chosen on open; picking one fills it; "Still y
     'neither side is highlighted until the voter picks one');
   assert.match(html, /<button type="button" class="dev-vote-switch-opt dev-vote-switch-no" aria-pressed="false"[^>]*>[\s\S]*?No<span class="dev-vote-n">0\/3<\/span><\/button>/);
   assert.doesNotMatch(html, /data-vote-reason|dev-vote-reason-box|dev-vote-reason-label|dev-vote-why/, 'the box and the No answers wait for a side');
-  assert.match(html, /<button type="button" class="dev-vote-reason-send" disabled="">Vote<\/button>/,
+  assert.match(html, /<button type="button" class="dev-vote-reason-send dev-vote-reason-send-null" disabled="">Vote<\/button>/,
     'the send is dimmed and reads Vote until a side is picked');
   const onYes = picker({ side: 'yes' });
   assert.match(onYes, /<button type="button" class="dev-vote-switch-opt dev-vote-switch-yes" aria-pressed="true"[^>]*data-act="castVote"[^>]*>[\s\S]*?Yes<span class="dev-vote-n">2\/3<\/span><\/button>/);

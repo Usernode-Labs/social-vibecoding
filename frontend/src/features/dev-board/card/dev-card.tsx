@@ -1234,10 +1234,10 @@ export function VotePicker({
         <button type="button" className="dev-vote-reason-cancel" onClick={onCancel}>{tc('core:common.cancel')}</button>
         <button
           type="button"
-          className={`dev-vote-reason-send${side ? ` dev-vote-reason-send-${side}` : ''}`}
+          className={`dev-vote-reason-send dev-vote-reason-send-${side}`}
           // The line is optional on a Yes. A No needs its answer first. A
           // decision's side already chosen is kept, not sent again.
-          disabled={side === null || (withLine && noOn && !noChoice) || (!!taken && side === taken)}
+          disabled={(withLine && !yesOn && !noChoice) || (!!taken && side === taken)}
           onMouseDown={(event) => event.preventDefault()}
           onClick={onSend}
         >
