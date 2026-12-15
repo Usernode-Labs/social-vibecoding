@@ -119,7 +119,7 @@ export function NotifyLine() {
         </button>
       ) : email ? (
         <>
-          {t('notifications:ask.line.emailLive')}{' '}
+          {`${t('notifications:ask.line.emailLive')} `}
           {phone && links[0] ? (
             <a
               href={links[0].url}
