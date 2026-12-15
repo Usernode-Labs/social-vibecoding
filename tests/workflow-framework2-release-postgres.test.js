@@ -152,7 +152,11 @@ test('framework2-release against the full PostgreSQL schema', { timeout: 240000 
   };
   const ok = (answer) => ({ maxAttempts: 2, backoffMs: () => 0, async run() { return answer; } });
   const previewReal = previewServices({ config, pool });
+  const draft = require('../src/workflow/first-build-draft/machine.ts');
+  const draftWork = require('../src/workflow/first-build-draft/services.ts').draftServices({ config, pool });
+  draftWork[draft.WORK].backoffMs = () => 0;
   const services = {
+    ...draftWork,
     [f2.WORK.release]: releaseHandler,
     [f2.WORK.preview]: real[f2.WORK.preview],
     'github.closeIssue': ok({ ok: true }), 'github.reopenIssue': ok({ ok: true }), 'governance.checkTarget': ok({ ok: true }),
@@ -164,7 +168,7 @@ test('framework2-release against the full PostgreSQL schema', { timeout: 240000 
     [PREVIEW_WORK.retire]: previewReal[PREVIEW_WORK.retire],
     [PREVIEW_WORK.retireAttempt]: previewReal[PREVIEW_WORK.retireAttempt],
   };
-  const rt = createRuntime({ pool, machines: [releaseMachine, delivery, governance, previews], pollMs: 50, publish: async () => {}, services });
+  const rt = createRuntime({ pool, machines: [releaseMachine, delivery, governance, previews, draft.firstBuildDraft()], pollMs: 50, publish: async () => {}, services });
   runtimes.push(rt);
   const settle = async () => {
     for (let i = 0; i < 200; i++) {
@@ -361,6 +365,116 @@ test('framework2-release against the full PostgreSQL schema', { timeout: 240000 
     assert.deepEqual(await rolesOf(twin), [], 'the copy\'s five roles went with it');
     const after = (await pool.query('SELECT release_seq, wasm_twin, staging_url FROM chat_sessions WHERE id = $1', [s.id])).rows[0];
     assert.deepEqual([after.release_seq, after.wasm_twin, after.staging_url], [null, null, null]);
+  });
+
+  await t.test('a saved first build resumes on two isolated databases without publishing', async t => {
+    const preparation = require('../src/framework2-creation/prepare-draft');
+    const project = await app();
+    const appId = project.id;
+    const sha = crypto.randomBytes(20).toString('hex');
+    await pool.query('UPDATE users SET has_platform_access=true WHERE id=$1', [owner.id]);
+    await pool.query("UPDATE apps SET tables_starter='react-vite' WHERE id=$1", [appId]);
+    await pool.query("INSERT INTO app_collaborators(app_id,user_id,status) VALUES ($1,$2,'member') ON CONFLICT DO NOTHING", [appId, owner.id]);
+    await pool.query(`INSERT INTO homeroom_bot_first_versions
+      (app_id,user_id,brief,bot_builds,status,issue_number,creation_contract_version)
+      VALUES ($1,$2,'Tasks',true,'filed',1,2)`, [appId, owner.id]);
+    const sessionId = (await pool.query(`INSERT INTO chat_sessions
+      (app_id,user_id,status,branch_name,created_from_issue_number) VALUES ($1,$2,'active','draft',1) RETURNING id`,
+    [appId, owner.id])).rows[0].id;
+    const runId = (await pool.query(`INSERT INTO homeroom_bot_runs
+      (app_id,issue_number,mode,verdict,build_session_id,go_ahead_at) VALUES ($1,1,'live','ready',$2,now()) RETURNING id`,
+    [appId, sessionId])).rows[0].id;
+    const key = { appId, runId, sessionId, sha };
+    const plan = require('../src/framework2-creation/planning').prepare({ version: 2 }, { bullets: ['Tasks'], questions: [],
+      mainAction: { open: '', fields: [{ label: 'Task', type: 'text' }], submit: 'Add', transition: '', result: '' } });
+    plan.access = { version: 2, preset: 'members' };
+    plan.accessDecision = plan.questions[0].accessId;
+    plan.checkpoint = { runId, sessionId, sha };
+    await pool.query('UPDATE homeroom_bot_runs SET plan=$2 WHERE id=$1', [runId, plan]);
+    assert.deepEqual(await preparation.reconcile(pool), { requested: 0 }, 'leave old checkpoints alone');
+    const drafts = require('../src/framework2-creation/drafts');
+    await assert.rejects(drafts.transaction(pool, async db => {
+      assert.equal(await preparation.request(db, key), true);
+      throw new Error('checkpoint rolled back');
+    }), /checkpoint rolled back/);
+    // Simulate a committed reservation without an event.
+    assert.ok(await drafts.reserve(pool, key));
+    await pool.query('UPDATE first_build_drafts SET preparation_requested_at=now() WHERE session_id=$1', [sessionId]);
+    assert.equal(await preparation.request(pool, key), false);
+    const owned = async () => (await pool.query('SELECT * FROM first_build_drafts WHERE session_id=$1', [sessionId])).rows[0];
+    const { draft_db, verify_db } = await owned();
+    appDbs.add(draft_db);
+    appDbs.add(verify_db);
+    // Replace just the server boundary with the disposable PostgreSQL cluster.
+    const create = dbManager.createFramework2Database;
+    const apply = dbManager.applyFramework2Schema;
+    const created = [];
+    t.mock.method(dbManager, 'previewServerConfigured', () => true);
+    t.mock.method(dbManager, 'previewServerDraining', () => false);
+    t.mock.method(dbManager, 'createFramework2Database', async (db, opts) => {
+      assert.equal(opts.server, dbManager.PREVIEW_SERVER);
+      created.push(db);
+      await create(db);
+      if (created.length === 1) {
+        assert.equal(await drafts.ready(pool, pending, () => assert.fail('premature verifier')), false);
+        throw new Error('interrupted after creation');
+      }
+    });
+    t.mock.method(dbManager, 'applyFramework2Schema', (db, options, opts) => {
+      assert.equal(opts.server, dbManager.PREVIEW_SERVER);
+      return apply(db, options);
+    });
+    COMMITS.set(sha, require('../src/services/app-creator').starterFiles(await appRow(project)));
+    let builds = 0;
+    t.mock.method(require('../src/framework2-platform/react-release'), 'buildReactAssets', async (_config, a, head) => {
+      assert.equal(head, sha);
+      builds++;
+      return [{ path: 'public/index.html', content: Buffer.from(page('<div id="root"></div>')) }];
+    });
+    assert.deepEqual(await preparation.reconcile(pool), { requested: 1 });
+    assert.deepEqual(await preparation.reconcile(pool), { requested: 0 });
+    await draft.enqueue(pool, key);
+    const pending = { ...key, creatorId: owner.id, release: 1 };
+    assert.equal(await drafts.ready(pool, pending, () => assert.fail('premature verifier')), false);
+    await settle();
+    const d = await owned();
+    assert.deepEqual(created, [verify_db, verify_db, draft_db]);
+    assert.equal(builds, 1);
+    assert.equal((await releases(project)).length, 1);
+    assert.ok(d.prepared_at && d.prepared_release);
+    assert.equal(d.ready_at, null);
+    assert.equal(d.verified_at, null);
+    assert.equal((await appRow(project)).current_release, null);
+    assert.deepEqual((await pool.query('SELECT release_seq,wasm_twin FROM chat_sessions WHERE id=$1', [sessionId])).rows[0],
+      { release_seq: null, wasm_twin: null });
+    await inDb(verify_db, c => c.query("INSERT INTO entries (text, owner_id) VALUES ('probe', 1)"));
+    assert.equal(await inDb(draft_db, async c => (await c.query('SELECT * FROM entries')).rowCount), 0);
+    assert.deepEqual(await preparation.prepare(config, pool, key, { fence() {} }), { release: d.prepared_release });
+    assert.equal(builds, 1);
+    await pool.query("UPDATE chat_sessions SET status='archived' WHERE id=$1", [sessionId]);
+    assert.deepEqual(await preparation.prepare(config, pool, key, { fence() {} }), { stale: true });
+    assert.ok((await owned()).retired_at);
+
+    // The next eligible session cannot fall back to the primary server.
+    const next = (await pool.query(`INSERT INTO chat_sessions
+      (app_id,user_id,status,branch_name,created_from_issue_number) VALUES ($1,$2,'active','later',1) RETURNING id`,
+    [appId, owner.id])).rows[0];
+    const later = { ...key, sessionId: next.id };
+    plan.checkpoint.sessionId = next.id;
+    await pool.query('UPDATE homeroom_bot_runs SET plan=$2,build_session_id=$3 WHERE id=$1', [runId, plan, next.id]);
+    assert.equal(await preparation.request(pool, later), true);
+    const offline = t.mock.method(dbManager, 'previewServerDraining', () => true);
+    await assert.rejects(preparation.prepare(config, pool, later, { fence() {}, triesLeft: 1 }), /unavailable/);
+    offline.mock.restore();
+    assert.equal(builds, 1);
+    COMMITS.set(sha, [{ path: 'dapp.json', content: '{}' }]);
+    await settle();
+    const rejected = (await pool.query('SELECT * FROM first_build_drafts WHERE session_id=$1', [next.id])).rows[0];
+    assert.ok(rejected.retired_at);
+    assert.equal(rejected.prepared_at, null);
+    assert.equal((await releases(project)).length, 1);
+    assert.equal(created.length, 3);
+    COMMITS.delete(sha);
   });
 
   await t.test('a React project previews an additive edit and keeps published rows on promotion', async (t) => {
