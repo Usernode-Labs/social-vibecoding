@@ -860,6 +860,11 @@
       "id": "user-invalid-duplicate",
       "sha256": "68a719d221f3bcc02ca75ebe330b02b7de7c84f49aee370ad854e22b3fd17996",
       "schemaSha256": "c86a87a434145a0357f769bcdd23159ebd8256ecd536d4664b3fe5e7319b14ed"
+    },
+    {
+      "id": "first-build-drafts",
+      "sha256": "1f185e8b6149ac7d646936d929379c0ee79e6c29fc0ca810d5744721e006bab1",
+      "schemaSha256": "28677c583b9bf6abfe25afb283fb15ba4f6ec31235350a16fc58a9151a6eb1a3"
     }
   ]
 }
