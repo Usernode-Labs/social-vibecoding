@@ -23,8 +23,23 @@ function assignment(app) {
   return reactTables(app) ? VARIANT : null;
 }
 
+// A template revision, never a rollout setting. Earlier projects must
+// keep their original files and guidance even after a setup retry.
+const RECOVERY_GUIDE = 2;
+
 function usesReactGuide(row) {
-  return row?.guidance_version === 1 && version(row) === VERSION && reactTables(row);
+  return [1, RECOVERY_GUIDE].includes(row?.guidance_version) && version(row) === VERSION && reactTables(row);
+}
+
+async function usesRecoveryStarter(pool, app) {
+  if (!reactTables(app) || app.self_hosted) return false;
+  const { rowCount } = await pool.query(
+    `SELECT 1 FROM homeroom_bot_first_versions f JOIN apps a ON a.id = f.app_id
+      WHERE f.app_id = $1 AND f.user_id = a.created_by AND f.bot_builds
+        AND f.creation_contract_version = $2 AND f.guidance_version = $3
+        AND a.framework = 2 AND a.tables_starter = 'react-vite' AND NOT a.self_hosted`,
+    [app.id, VERSION, RECOVERY_GUIDE]);
+  return rowCount === 1;
 }
 
 async function resolve(pool, app, issueNumber = null) {
@@ -71,4 +86,4 @@ async function currentRun(pool, runId, question) {
   return !!run && current(pool, run.app_id, run.issue_number, question);
 }
 
-module.exports = { VERSION, version, usesReactGuide, VARIANT, assignment, resolve, resolveStored, priorCard, current, currentRun };
+module.exports = { VERSION, RECOVERY_GUIDE, usesRecoveryStarter, version, usesReactGuide, VARIANT, assignment, resolve, resolveStored, priorCard, current, currentRun };

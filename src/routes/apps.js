@@ -1761,6 +1761,16 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
             if (recorded && fromThread) await homeroomBotDm.recordIdeaThread(db, { app: appRow, user: req.user, thread: fromThread });
             firstRecorded = !!recorded;
           });
+          // Setup can seed the repository as soon as this transaction commits.
+          // If recording a design or thread rolled back the savepoint, preserve
+          // the brief and its starter assignment before releasing setup.
+          if (framework === 2 && !firstRecorded) {
+            await optional('first_brief', 'First brief deferred until after commit', async () => {
+              firstRecorded = !!await homeroomBotDm.recordFirstBrief(db, {
+                app: appRow, user: req.user, brief: req.body.brief,
+              });
+            });
+          }
           if (framework === 2 && firstRecorded) {
             await optional('creation_timing', 'Creation timing unavailable', () =>
               require('../framework2-creation/journey').begin(db, appRow, req.user, receivedAt, req.body.submittedAt));

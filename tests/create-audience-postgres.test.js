@@ -213,6 +213,8 @@ test('creating a project for someone, against the full schema', { timeout: 18000
     assert.equal(emptyProject.template, null);
     assert.equal(emptyProject.framework, 2);
     const files = require('../src/services/app-creator').starterFiles(emptyProject);
+    assert.deepEqual(await require('../src/services/app-creator').creationStarter(pool, emptyProject), files,
+      'the unassigned React starter stays unchanged');
     const manifest = JSON.parse(files.find(f => f.path === 'dapp.json').content);
     assert.equal(manifest.frontend.starter, 'react-vite');
     assert.ok(manifest.tables.entries);
@@ -287,7 +289,17 @@ test('creating a project for someone, against the full schema', { timeout: 18000
     const dm = require('../src/services/homeroom-bot-dm');
     const args = { app: project, user: viewer, brief };
     assert.equal((await resolve(pool, project)).reactGuide, true);
+    const { starterFiles, creationStarter } = require('../src/services/app-creator');
+    const starter = await creationStarter(pool, project);
+    assert.ok(starter.find(f => f.path === 'src/routes/__root.tsx').content.includes(require('../src/framework2-creation/access').POLICY));
+    assert.deepEqual(await creationStarter(pool, project), starter, 'setup retries after pilot revocation use the same files');
+    await pool.query('UPDATE homeroom_bot_first_versions SET bot_builds = FALSE WHERE app_id = $1', [project.id]);
+    assert.deepEqual(await creationStarter(pool, project), starterFiles(project));
+    await pool.query('UPDATE homeroom_bot_first_versions SET bot_builds = TRUE, guidance_version = 1 WHERE app_id = $1', [project.id]);
+    assert.equal((await resolve(pool, project)).reactGuide, true);
+    assert.deepEqual(await creationStarter(pool, project), starterFiles(project), 'the prior prompt version keeps its starter');
     await pool.query('UPDATE homeroom_bot_first_versions SET guidance_version = NULL WHERE app_id = $1', [project.id]);
+    assert.deepEqual(await creationStarter(pool, project), starterFiles(project));
     await dm.startFirstVersion(pool, config, args);
     assert.equal((await resolve(pool, project)).reactGuide, undefined, 'older v2 first versions keep their original prompts');
     // An older project can already have an unassigned first version.
@@ -329,13 +341,17 @@ test('creating a project for someone, against the full schema', { timeout: 18000
     viewer = { ...user, hasPlatformAccess: true, isAdmin: false, canAdminWrite: false };
     const dm = require('../src/services/homeroom-bot-dm');
     const record = t.mock.method(dm, 'recordFirstVersion', async () => { throw new Error('simulate savepoint failure'); });
+    const fallback = t.mock.method(dm, 'recordFirstBrief');
     const reply = await create({ name: 'Fallback shelf', audience: 'solo', framework: 2, brief: 'Track book loans' });
     assert.equal(reply.status, 201, JSON.stringify(reply.data));
     assert.equal(record.mock.callCount(), 1);
+    assert.equal(fallback.mock.callCount(), 1);
+    assert.notEqual(fallback.mock.calls[0].arguments[0], pool, 'recover on the creation transaction before setup');
     const project = await made(reply.data.app.id);
     const { resolve, VARIANT } = require('../src/framework2-creation/eligibility');
     assert.equal((await resolve(pool, project)).variant, VARIANT);
     assert.equal((await resolve(pool, project)).reactGuide, true);
+    assert.equal(await require('../src/framework2-creation/eligibility').usesRecoveryStarter(pool, project), true);
     assert.ok((await require('../src/services/run-report').build(pool, { appId: project.id })).journey);
   });
 

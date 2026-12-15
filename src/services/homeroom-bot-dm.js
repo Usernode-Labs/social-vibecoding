@@ -7431,26 +7431,16 @@ function firstVersionStartedText({ name, hello = false, earlyPlan = false, fromD
 // The first request owed, written in the route's transaction (`db`) with
 // the project, so its making (src/workflow/app-creation/) finds it once its
 // setup ends. startFirstVersion, after the commit, says so.
-async function recordFirstVersion(db, pool, config, { app, user, brief, design = null, plan = null }) {
-  const text = normalizeBrief(brief);
-  if (!text || !app?.id || !user?.id) return false;
-  // Read on the caller's transaction connection, never another from the pool
-  // while it holds one (a full pool would wait on itself).
-  const settings = await settingsModule().readSettings(db);
-  const botBuilds = await botWorksFor(db, settings, user);
-  const variant = botBuilds ? creation.assignment(app) : null;
-  const { rows } = await db.query(
-    `INSERT INTO homeroom_bot_first_versions (app_id, user_id, brief, bot_builds, creation_variant, creation_contract_version, guidance_version)
-     VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $5::text IS NOT NULL THEN 1 END)
-     ON CONFLICT (app_id) DO NOTHING
-     RETURNING app_id`,
-    [app.id, user.id, text, botBuilds, variant, variant ? creation.VERSION : null],
-  );
-  if (rows.length && design?.design) await recordDesignFirstVersion(db, { app, design, botBuilds });
+async function recordFirstVersion(db, pool, config, request) {
+  const recorded = await recordFirstBrief(db, request);
+  if (recorded && request.design?.design) {
+    await recordDesignFirstVersion(db, { ...request, botBuilds: recorded.bot_builds });
+  }
   // #7838: a project made from a confirmed Create plan roadmap has its early
   // plan written now, ready and asking none of the bot's own questions, so
   // the bot builds straight from the plan (as a design-made project does).
-  if (rows.length && !design?.design && plan && botBuilds) {
+  const { app, design = null, plan = null } = request;
+  if (recorded && !design?.design && plan && recorded.bot_builds) {
     const projectPlan = require('./project-plan');
     const context = await creation.resolve(db, app);
     const early = planning.prepare(context, projectPlan.confirmedPlan(plan));
@@ -7461,7 +7451,25 @@ async function recordFirstVersion(db, pool, config, { app, user, brief, design =
       [app.id, JSON.stringify(early)],
     );
   }
-  return rows.length > 0;
+  return !!recorded;
+}
+
+async function recordFirstBrief(db, { app, user, brief }) {
+  const text = normalizeBrief(brief);
+  if (!text || !app?.id || !user?.id) return false;
+  // Read on the caller's transaction connection, never another from the pool
+  // while it holds one (a full pool would wait on itself).
+  const settings = await settingsModule().readSettings(db);
+  const botBuilds = await botWorksFor(db, settings, user);
+  const variant = botBuilds ? creation.assignment(app) : null;
+  const { rows } = await db.query(
+    `INSERT INTO homeroom_bot_first_versions (app_id, user_id, brief, bot_builds, creation_variant, creation_contract_version, guidance_version)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     ON CONFLICT (app_id) DO NOTHING
+     RETURNING app_id, bot_builds`,
+    [app.id, user.id, text, botBuilds, variant, variant ? creation.VERSION : null, variant ? creation.RECOVERY_GUIDE : null],
+  );
+  return rows[0];
 }
 
 // ── A project from a design (threads, one loop: C2.4) ─────────────────────
@@ -7753,9 +7761,9 @@ async function startFirstVersion(pool, config, { app, user, brief, earlyPlan = f
   const variant = bot ? creation.assignment(app) : null;
   await pool.query(
     `INSERT INTO homeroom_bot_first_versions (app_id, user_id, brief, bot_builds, creation_variant, creation_contract_version, guidance_version)
-     VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $5::text IS NOT NULL THEN 1 END)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
      ON CONFLICT (app_id) DO NOTHING`,
-    [app.id, user.id, text, !!bot, variant, variant ? creation.VERSION : null],
+    [app.id, user.id, text, !!bot, variant, variant ? creation.VERSION : null, variant ? creation.RECOVERY_GUIDE : null],
   );
   if (bot && earlyPlan) await require('./first-version-plan').startEarlyPlan(pool, { app, user, brief: text, config, bot });
   if (!bot) {
@@ -8763,6 +8771,7 @@ module.exports = {
   setFirstVersionNotify,
   fileFirstRequest,
   recordFirstVersion,
+  recordFirstBrief,
   firstVersionApproval,
   firstVersionState,
   firstVersionStates,
