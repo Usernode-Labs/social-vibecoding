@@ -120,7 +120,7 @@ test('a card\'s foot: a heart and its count, then the plays where "N active" sto
   assert.equal(communityFromDirectory({ ...row, category: 'tools' }).played, false);
 });
 
-test('the directory sorts by most played and most hearts, and Communities to join offers both', () => {
+test('the directory sorts by most played and most hearts; the Communities page\'s list offers Home\'s three sorts', () => {
   const { sortApps, SORTS } = loadTsx(DATA);
   const apps = [
     { slug: 'a', name: 'A', plays: 100, hearts: 9 },
@@ -131,10 +131,11 @@ test('the directory sorts by most played and most hearts, and Communities to joi
   assert.ok(SORTS.includes('played') && SORTS.includes('hearts'));
   assert.deepEqual(sortApps(apps, 'played').map((a) => a.slug), ['b', 'a', 'd', 'c'], 'ties keep the directory\'s order');
   assert.deepEqual(sortApps(apps, 'hearts').map((a) => a.slug), ['c', 'a', 'd', 'b']);
-  const { JOIN_SORTS } = loadTsx('frontend/src/features/home/communities-to-join.tsx');
-  assert.deepEqual([...JOIN_SORTS], ['new', 'popular', 'trending', 'played', 'hearts', 'name']);
-  assert.equal(message('home:join.sort.played'), 'Most played');
-  assert.equal(message('home:join.sort.hearts'), 'Most hearts');
+  // Communities to join offered six sorts, these two among them, until its
+  // list became Home's (15 Dec 2026, features/home/more-list.tsx): Most
+  // active, New and Most built this week, on both pages.
+  assert.equal(loadTsx('frontend/src/features/home/communities-to-join.tsx').JOIN_SORTS, undefined);
+  assert.deepEqual([...loadTsx('frontend/src/features/home/more-list.tsx').OPEN_SORTS], ['trending', 'new', 'week']);
 });
 
 test('a visitor\'s heart opens the sign-in sheet titled for it, and counts as a way a sign-up began', () => {

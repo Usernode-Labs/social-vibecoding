@@ -264,8 +264,13 @@ carry most of them.
   sideways row back, or draw a featured app with a card of its own. One
   block of `public/css/app.css` ("THE
   SIGNED-IN HOME, VERSION H") draws it from `--home-h-*` tokens, in light
-  and dark. The Communities page keeps Communities to join until
-  its own turn; the signed-out Home wears version H too (above). From 768px the top bar is version H's full-width
+  and dark. More apps is one list wherever a page draws it
+  (`features/home/more-list.tsx` `MoreList`, 15 Dec 2026): the Communities
+  page's More communities is the same component, and the list carries the
+  tokens it reads and its sort pill on its own scope (`[data-more-list]`),
+  never a page's id, so change its head, sorts, paging, states or cards'
+  look there, once. The Communities page keeps the rest of Communities to
+  join (its heading, kinds and Featured) until their own turn; the signed-out Home wears version H too (above). From 768px the top bar is version H's full-width
   sky band (`--wip-nav-bg: #3090e1`) on every signed-in screen: the logotype,
   then the bell and the menu, and no search or New project (8 Dec 2026):
   search stays on Home and on the Communities page. Home's search row is

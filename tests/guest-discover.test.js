@@ -313,13 +313,15 @@ test('Featured is rows on the page, its first row larger, More apps a grid of th
   assert.doesNotMatch(read('frontend/src/features/home/open-apps.tsx'), /stripFade|useRailFade\(stripRef\)/, 'the strip does not fade');
   assert.doesNotMatch(css, /\.cm-week-dot\b/, 'the green dot Featured\'s cards had before what went live is gone with it');
   assert.doesNotMatch(css, /\.home-h-(?:rail|arrows?|fcard|fname)\b/);
-  // The count and the sort are on More apps' head, the list they are about.
-  assert.match(html, /<div class="home-h-listhead"><h3 class="home-h-cap" data-home-join-rest="">More apps<\/h3><span class="home-h-listtools"><span class="home-h-range" data-home-h-range="">1–1 of 1<\/span><\/span><\/div>/);
-  assert.match(open, /<span className="home-h-range" data-home-h-range="">\{range\}<\/span>\s+\{list\.length > 1 \? sortMenu : null\}/);
+  // The count and the sort are on More apps' head, the list they are about:
+  // the list every page with one draws (more-list.tsx, 15 Dec 2026).
+  assert.match(html, /<div class="min-w-0" data-more-list=""><div class="home-h-listhead"><h3 class="home-h-cap" data-home-join-rest="">More apps<\/h3><span class="home-h-listtools"><span class="home-h-range" data-home-h-range="">1–1 of 1<\/span><\/span><\/div>/);
+  const list = read('frontend/src/features/home/more-list.tsx');
+  assert.match(list, /<span className="home-h-range" data-home-h-range="">\{range\}<\/span>\s+\{list\.length > 1 \? sortMenu : null\}/);
   assert.match(html, /<ul class="cm-grid home-h-grid" data-cm-grid="join" data-home-h-list="">/);
   assert.doesNotMatch(html, /data-home-h-make|Build a new app/, 'the Build a new app row is gone');
   assert.match(html, /<h2[^>]*>(?:(?!<\/h2>).)*Discover more apps/, 'the heading reads Discover more apps');
-  assert.equal(loadTsx('frontend/src/features/home/open-apps.tsx').OPEN_PAGE, 8);
+  assert.equal(loadTsx('frontend/src/features/home/more-list.tsx').OPEN_PAGE, 8);
   // Its aside (the people, then Most active) is under More apps on a phone;
   // from 860px the menu holds them and app.css hides it there.
   assert.match(html, /class="home-h-split"/);
@@ -487,7 +489,7 @@ const MANY = Array.from({ length: 20 }, (_, i) => ({
   created_at: ago(200), requires_login: i % 2 !== 0, guest_ready: false, url: `https://a${i + 1}.example`, contributors: [],
 }));
 
-test('Featured is the first strip of Communities to join, signed in or out: the chosen kind of it, none while searching, and the rest under a More communities heading', () => {
+test('Featured is the first strip of Communities to join, signed in or out: the chosen kind of it, none while searching, and the rest under a More communities head', () => {
   // As the visitor's landing draws it: the signed-in pages (Home, the
   // Communities page) name Featured their own way since 20 Nov 2026, and
   // since the other looks went (26 Nov 2026) the landing is the one place
@@ -551,15 +553,15 @@ test('Featured is the first strip of Communities to join, signed in or out: the 
   assert.ok(headingAt > html.indexOf('data-guest-featured="game-corner"'), 'after Featured');
   assert.ok(headingAt < html.indexOf('<article data-guest-card="'), 'before the rest');
   // A chosen kind cannot be reached through the static renderer (its chip is
-  // internal state), so pin the source: the heading stays inside the
-  // list.length branch, and the non-search list leaves the featured slugs
-  // out (they follow the kind, like Featured does).
-  assert.match(read(JOIN), /: restLabel \? \(\s*<h3 className=\{`\$\{SMALL_CAPS_LABEL\} px-1 pb-2`\} data-home-join-rest="">\{t\('home:join\.more'\)\}<\/h3>/, 'the heading is not limited to a chosen kind');
+  // internal state), so pin the source: the list is Home's More apps list
+  // (more-list.tsx, 15 Dec 2026), named More communities whatever the kind,
+  // and handed the kind's communities less the featured ones drawn (they
+  // follow the kind, like Featured does); it sorts, searches and pages them.
   const src = read(JOIN);
-  // The label is drawn whenever something is featured, but under Standard (WIP), which draws Featured apart from this list.
-  assert.match(src, /const restLabel = featured\.length > 0 && !wip;/);
-  assert.match(src, /\(query \? joinOrder\(pool, sort\) : sortApps\(pool, sort\)\.filter\(\(a\) => !lead\.has\(a\.slug\)\)\)/, 'the non-search list leaves out what Featured shows');
-  assert.match(src, /return rankCommunities\(\s+\(query \? joinOrder\(pool, sort\)/, 'the search list is ranked by the shared rule, after the sort (#7021)');
+  assert.match(src, /<MoreList\s+apps=\{rest\}[\s\S]*?label=\{t\('home:join\.more'\)\}/, 'the head says More communities under every kind');
+  assert.match(src, /return pool\.filter\(\(a\) => !lead\.has\(a\.slug\) && \(!kind \|\| a\.category === kind\)\);/, 'the list leaves out what Featured shows');
+  assert.doesNotMatch(src, /restLabel|joinOrder|JOIN_SORTS|sortMenu/, 'no list, sort or label of its own');
+  assert.match(read('frontend/src/features/home/more-list.tsx'), /rankCommunities\(sortOpen\(apps \|\| \[\], sort\), query, \{ description: true \}\)/, 'the search is ranked by the shared rule, after the sort (#7021)');
   // The kind chips fade at whichever edge has more chips, the AI page's own
   // rail, and a chosen kind names itself in Featured's heading (#6660).
   assert.match(src, /<FadeRail role="group" aria-label=\{ta\('auth:guest\.categories\.label'\)\}/);
@@ -572,13 +574,14 @@ test('Featured is the first strip of Communities to join, signed in or out: the 
   // A community already on this Home is in neither.
   const mine = draw({ exclude: new Set(['todo-list']) });
   assert.deepEqual(featuredOf(mine), ['game-corner']);
-  // Searching: no strip; the matches are the grid, featured first, and no
-  // heading over them.
+  // Searching: no strip; the matches are the list, in its sort as Home's
+  // search draws them (featured first until 15 Dec 2026), under a head that
+  // says what was searched for.
   const found = draw({ query: 'o' });
   assert.deepEqual(featuredOf(found), []);
-  assert.deepEqual(cardsOf(found), ['todo-list', 'game-corner', 'fresh-one']);
+  assert.deepEqual(cardsOf(found), ['game-corner', 'todo-list', 'fresh-one']);
   assert.doesNotMatch(found, /data-home-join-featured/);
-  assert.doesNotMatch(found, /data-home-join-rest/, 'one grid while searching, no heading');
+  assert.match(found, new RegExp(`data-home-join-rest="">${message('home:open.results', { query: 'o' })}</h3>`), 'the head says what was searched for');
   // Signed out the same strip, with its own label id (the landing and Home
   // share a document); a visitor's cards have no buttons at all (#6433).
   const guest = draw({ signedIn: false });
@@ -586,21 +589,19 @@ test('Featured is the first strip of Communities to join, signed in or out: the 
   assert.match(guest, /id="guest-join-featured-label"/);
   assert.match(guest, /data-home-join-rest="">More communities<\/h3>/);
   assert.doesNotMatch(guest, /data-home-pin=|data-home-join=|data-guest-card-footer/);
-  // Nothing featured: no strip, and the grid is everything, with no heading.
+  // Nothing featured: no strip, and the list is everything, under its head.
   const none = draw({ apps: APPS.map((a) => ({ ...a, featured: false })) });
   assert.doesNotMatch(none, /data-home-join-featured/);
-  assert.doesNotMatch(none, /data-home-join-rest/, 'nothing featured: one grid, no heading');
+  assert.match(none, /data-home-join-rest="">More communities<\/h3>/, 'nothing featured: the list keeps its head');
   assert.deepEqual(cardsOf(none), ['game-corner', 'todo-list', 'fresh-one']);
   // Every community of the kind is featured (a kind like Food & drink today
   // cannot be chosen through the static renderer, so this draws the same
-  // state): Featured alone, with no heading, no cards and no empty line.
+  // state): Featured, then the list's own empty line, as Home's list says it.
   const onlyFeatured = draw({ apps: APPS.filter((a) => a.featured) });
   assert.match(onlyFeatured, /data-home-join-featured/);
-  assert.doesNotMatch(onlyFeatured, /data-home-join-rest/, 'nothing left to head');
-  assert.deepEqual(cardsOf(onlyFeatured), [], 'Featured is the only group');
-  assert.doesNotMatch(onlyFeatured, /data-home-join-end/);
-  assert.doesNotMatch(onlyFeatured, new RegExp(message('home:join.allJoined').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
-  assert.doesNotMatch(onlyFeatured, new RegExp(message('home:join.empty').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  assert.deepEqual(cardsOf(onlyFeatured), [], 'Featured is the only group of cards');
+  assert.doesNotMatch(onlyFeatured, /data-home-h-range|data-home-join-sort=/, 'no count and no sort over nothing');
+  assert.match(onlyFeatured, new RegExp(`<p class="home-h-none">${message('home:join.allJoined').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/'/g, '&#x27;')}</p>`));
 });
 
 test('More apps is the rest, most active first, eight to a page with the page\'s numbers', () => {

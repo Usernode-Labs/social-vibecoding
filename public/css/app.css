@@ -7865,18 +7865,17 @@ html:root:where([data-motion="reduce"]) a.wip-row { transition: none; }
 .wip-skel-pill { width: 3rem; height: 1.5rem; border-radius: var(--wip-radius-pill); }
 /* A card's placeholder: a picture's 16:10 and the three lines of words under it. */
 .wip-skel-card { height: auto; padding-bottom: calc(62.5% + 4.5rem); border-radius: var(--wip-card-radius); }
-/* A filter line: the choices at its start (they scroll sideways when they
-   do not fit) and one menu at its end, close over the list they filter. */
+/* A filter line: the choices (they scroll sideways when they do not fit),
+   close over the list they filter. The list's sort is on the list's own
+   head (features/home/more-list.tsx), not on this line (15 Dec 2026). */
 .wip-filterbar {
   display: flex;
   align-items: center;
   gap: var(--wip-card-gap);
   padding-bottom: 0.625rem;
 }
-/* Its menu is one of the line's own, at the line's end (`.wip-sort`, next). */
-html:root .wip-filterbar > .wip-sort { margin-inline-start: auto; }
-/* The sort menu, wherever it is drawn (the filter line, or a line of its own
-   over a search's results): a chip's height, shape and type, on the card's
+/* The sort menu (the list's head, features/home/more-list.tsx, whose own
+   rule sizes it there): a chip's height, shape and type, on the card's
    colour under a hairline, with our own chevron at its end where the
    browser drew its arrow. It is a <select> still, so the open list is the
    browser's own; a select takes no ::after, so the chevron is an icon beside
@@ -7913,15 +7912,6 @@ html:root .wip-sort > select:focus-visible { outline: 2px solid currentColor; ou
   height: 1rem;
   margin-top: -0.5rem;
   pointer-events: none;
-}
-/* On a phone the menu takes a line of its own, under the choices (phone
-   review, 23 Nov 2026): side by side, the menu left the choices about 217px,
-   two of them fit and the third was cut to "So" against it. The choices get
-   the whole line, and fade at the edge where there are more. Up to 480px:
-   the folded Duo is 466 wide with 382 to use. */
-@media (max-width: 479.98px) {
-  html:root .wip-filterbar { flex-wrap: wrap; row-gap: 0.5rem; }
-  html:root .wip-filterbar > :first-child { flex: 1 1 100%; }
 }
 /* The search row: a short field, then the filled action at its end, the
    same distance from the header as from the first label. */
@@ -9918,7 +9908,6 @@ html:root #communities-all-section > [data-home-join-featured] {
   padding-bottom: 0;
 }
 html:root #communities-screen #communities-all-section > .home-area-label { padding-top: var(--wip-row-gap); }
-html:root #communities-all-section select { border-radius: var(--wip-radius-inner); }
 html:root #communities-all-section [data-home-join-featured] > h3 {
   font-family: var(--wip-label-font);
   font-size: var(--wip-label-size);
@@ -36827,8 +36816,12 @@ html:root #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"][data-ws-
    in sentence case, not small caps, and its page is the website's cream. It
    keeps the rest: a card's live line is words, led by H's still green dot.
    EVERY VALUE IS A TOKEN, --home-h-*, declared once for light and once for
-   dark; a dark rule names only --dark-* inks (THE DARK INK CEILING). */
-html:root :is(#home-screen, #auth-landing-screen[data-guest-h] [data-guest-h]) {
+   dark; a dark rule names only --dark-* inks (THE DARK INK CEILING). They
+   are declared on More apps' own list too (`[data-more-list]`,
+   features/home/more-list.tsx), so the list carries what it reads wherever
+   it is drawn: the Communities page's More communities is the same list
+   (15 Dec 2026). The page's cream ground is the two Homes' alone (next). */
+html:root :is(#home-screen, #auth-landing-screen[data-guest-h] [data-guest-h], [data-more-list]) {
   --home-h-paper: #fffeea;
   --home-h-ink: #15140f;
   --home-h-soft: #45443a;
@@ -36869,6 +36862,9 @@ html:root :is(#home-screen, #auth-landing-screen[data-guest-h] [data-guest-h]) {
   --home-h-sort-line: rgb(0 0 0 / 0.14);
   --home-h-serif: 'Source Serif 4', Georgia, 'Times New Roman', serif;
   --home-h-card-serif: 'Young Serif', Georgia, 'Times New Roman', serif;
+  color: var(--home-h-ink);
+}
+html:root :is(#home-screen, #auth-landing-screen[data-guest-h] [data-guest-h]) {
   background-color: var(--home-h-paper);
   background-image: radial-gradient(var(--home-h-dots) 0.7px, transparent 1px), radial-gradient(var(--home-h-dots-2) 0.6px, transparent 0.9px), var(--home-h-wash);
   /* One size and place per layer: the two grains, then the wash's five gradients. */
@@ -36876,9 +36872,8 @@ html:root :is(#home-screen, #auth-landing-screen[data-guest-h] [data-guest-h]) {
   background-position: 0 0, 3px 5px, 0 0, 0 0, 0 0, 0 0, 0 0;
   background-repeat: repeat, repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat;
   background-attachment: fixed;
-  color: var(--home-h-ink);
 }
-html:root.dark :is(#home-screen, #auth-landing-screen[data-guest-h] [data-guest-h]) {
+html:root.dark :is(#home-screen, #auth-landing-screen[data-guest-h] [data-guest-h], [data-more-list]) {
   --home-h-paper: #131318;
   --home-h-ink: var(--dark-cream-ink);
   --home-h-soft: #d9d8c6;
@@ -36927,8 +36922,9 @@ html:root #home-screen .home-area-label .wip-head-words {
   text-decoration: none;
   color: var(--home-h-ink);
 }
-/* Home's cards (Pinned apps, Challenges): white on the cream, 22px, one hairline. */
-html:root #home-screen .wip-card {
+/* Home's cards (Pinned apps, Challenges, and the list's failed block, which
+   keeps it wherever the list is drawn): white on the cream, 22px, one hairline. */
+html:root :is(#home-screen, [data-more-list]) .wip-card {
   background-color: var(--home-h-card);
   border-radius: 22px;
   box-shadow: inset 0 0 0 1px var(--home-h-line), 0 1px 3px rgb(21 20 15 / 0.06);
@@ -36975,6 +36971,16 @@ html:root #home-screen #home-new-project-top {
    alone, so it sits on it. It keeps its size and moves under the label,
    at the line's end, when both don't fit (#7539's rule, on this row now). */
 .home-h-listtools { display: flex; align-items: center; gap: 12px; flex: none; margin-inline-start: auto; }
+/* The sort is the platform's own sort pill (.wip-sort: white, fully round,
+   one hairline, its chevron), 36px tall (round 1, #7528; a grey box
+   before), at the list's head wherever the list is drawn (`[data-more-list]`:
+   both Homes, and the Communities page since 15 Dec 2026). */
+html:root [data-more-list] .wip-sort > select {
+  height: 36px; min-height: 36px; border-radius: 9999px; padding-inline: 18px 40px;
+  background-color: var(--home-h-sort-bg); box-shadow: inset 0 0 0 1px var(--home-h-sort-line);
+  font-size: 0.9375rem; font-weight: 500; color: inherit;
+}
+html:root [data-more-list] .wip-sort { color: var(--home-h-ink); }
 .home-h-cap {
   margin: 0; font-size: 0.71875rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
   color: var(--home-h-mut);
@@ -37551,8 +37557,6 @@ html:root #auth-landing-screen .gh-menu .home-h-active-name { font-size: 0.90625
   /* Review of 8 Dec 2026: a finger's minimum on this screen. The small line
      keeps what it draws and grows its box to 44px. */
   .gh-hero-small { min-height: 44px; display: inline-flex; align-items: center; }
-  /* The sort above Open apps is a finger's target too. */
-  html:root #auth-landing-screen[data-guest-h] [data-guest-h] .wip-sort > select { height: 44px; min-height: 44px; }
 }
 /* THE WHEEL (guest-home.tsx GuestWheel), from 860px: the apps' cards on a
    large wheel's rim, placed each frame by the component; faded at both ends,
@@ -37987,18 +37991,12 @@ html:root[dir="rtl"] .gc-tcard-use svg { transform: scaleX(-1); }
   overflow-wrap: anywhere; font-size: 0.8125rem; line-height: 1.15; font-weight: 600; color: var(--home-h-ink);
 }
 
-/* Discover more apps, as the signed-in Home draws it: a serif heading, the sort pill, H's chips. */
+/* Discover more apps, as the signed-in Home draws it: a serif heading and H's chips (the sort pill is the list's own, .home-h-listtools). */
 html:root #auth-landing-screen[data-guest-h] [data-guest-h] [data-home-join-section] > .home-area-label > span:first-child {
   font-family: var(--gh-serif); font-size: 1.875rem; line-height: 1.05; font-weight: 440; letter-spacing: -0.025em;
   text-transform: none; color: var(--home-h-ink);
 }
 html:root #auth-landing-screen[data-guest-h] [data-guest-h] [data-home-join-section] > .home-area-label { padding-top: 0; }
-html:root #auth-landing-screen[data-guest-h] [data-guest-h] .wip-sort { color: var(--home-h-ink); }
-html:root #auth-landing-screen[data-guest-h] [data-guest-h] .wip-sort > select {
-  height: 36px; min-height: 36px; border-radius: 9999px; padding-inline: 18px 40px;
-  background-color: var(--home-h-sort-bg); box-shadow: inset 0 0 0 1px var(--home-h-sort-line);
-  font-size: 0.9375rem; font-weight: 500; color: inherit;
-}
 /* A kind chip is a finger's target on a phone (and from 860px the menu holds
    them instead): 44px tall, its words and look unchanged. */
 html:root #auth-landing-screen[data-guest-h] [data-guest-h] [data-home-join-kind] {
@@ -38805,15 +38803,6 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
 }
 /* Pinned projects says nothing until something is pinned. */
 html:root #home-screen #home-apps-section:not(:has(#app-list > *)) { display: none; }
-/* The sort is the platform's own sort pill (.wip-sort: white, fully round,
-   one hairline, its chevron), 36px tall (round 1, #7528; a grey box
-   before), at More apps' head. The signed-out Home's is the same, below. */
-html:root #home-screen #home-join-section .wip-sort > select {
-  height: 36px; min-height: 36px; border-radius: 9999px; padding-inline: 18px 40px;
-  background-color: var(--home-h-sort-bg); box-shadow: inset 0 0 0 1px var(--home-h-sort-line);
-  font-size: 0.9375rem; font-weight: 500; color: inherit;
-}
-html:root #home-screen #home-join-section .wip-sort { color: var(--home-h-ink); }
 /* An emoji tile in the dark is a cream tile: some emoji (♟️) are drawn in black and vanish on a dark one. */
 html:root.dark #home-screen .app-icon-tile[data-icon="emoji"] { background: var(--dark-cream-fill); }
 /* Open apps' kind chips, as H draws them: a thin ink outline, the one picked filled in ink. */

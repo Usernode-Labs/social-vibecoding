@@ -1,8 +1,10 @@
 /**
- * COMMUNITIES TO JOIN (One Home, #6361): the bottom of Home, signed in or
- * out. It is the signed-out directory's picture card (features/guest Card,
- * GuestCover), so the page a visitor browses before signing up is the page
- * they land on after. A card is the same either way (#6609): its picture,
+ * COMMUNITIES TO JOIN: the foot of the Communities page
+ * (../communities/index.tsx); the bottom of Home, signed in or out, from One
+ * Home (#6361) until Home drew Open apps (./open-apps.tsx). It is the
+ * signed-out directory's picture card (features/guest Card, GuestCover), so
+ * the page a visitor browses before signing up is the page they land on
+ * after. A card is the same either way (#6609): its picture,
  * one count, its name and its sentence, with no footer and no Join. The
  * whole card opens the project's page, where Join already sits next to what
  * the community is about; joining there takes the community off this list
@@ -23,42 +25,32 @@
  * FEATURED_MAX of them, so the grid ends on a full row; a featured
  * community past it is not hidden, it joins the list below (#7229).
  * Featured is the first group of the section, of the chosen kind, and left
- * out while a search is typed (its matches are the grid, featured first).
+ * out while a search is typed (its matches are the list).
  * Its heading names the chosen kind ("Featured in Games") so the group reads
- * as that kind's. Then the rest under "More communities" whenever Featured
- * is shown, under All or
- * a chosen kind (#6584, #6597): every community of the kind that Featured
- * does not already show, in the sort picked beside that heading (New,
- * Popular, Most active, Most played, Most hearts or A to Z; most active
- * until somebody picks another),
- * so no
- * community appears twice. The heading tells the rest apart from Featured;
- * when every community of the kind is featured there is nothing left and
- * it is not drawn. No heading while searching, or with nothing featured:
- * then there is one grid, and the sort sits on its own line above it. More
- * load as the reader reaches the end (an IntersectionObserver on the last
- * card's sentinel, inside Home's own scroller), with two
- * placeholder cards while they come. The directory is
- * GET /api/public/apps, which answers every public project at once today,
- * so "more" pages through it here.
+ * as that kind's. Then MORE COMMUNITIES (#6584, #6597): every community of
+ * the kind that Featured does not already show, so no community appears
+ * twice, drawn by the list Home draws as More apps (./more-list.tsx
+ * MoreList, 15 Dec 2026: "with code reuse, in case things change in the
+ * future"). Its head says "More communities" ("Results for …" while a search
+ * is typed), how many and which ("1–8 of 132"), and the sort in the round
+ * sort pill (Most active, New, Most built this week; six sorts in a menu on
+ * the filter line before); its grid is Home's cards, eight to a page with
+ * the page numbers under it (more loaded as the reader scrolled before); its
+ * placeholders, its failed block with Try again and its empty lines are
+ * Home's. The directory is GET /api/public/apps, which answers every public
+ * project at once today, so the pages page through it here.
  */
-import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, useMemo, useState } from 'react';
 
 import { Chip, FadeRail } from '@/components/ui/chip';
-import { ChevronDownIcon } from '@/components/ui/icons';
-import { Select } from '@/components/ui/select';
 
 import { useMessages } from '../../lib/i18n/react';
-import { AppsLoadError } from '../apps/load-error';
 import { CommunityCardSkeleton, LEAD_MAX, useLeadCount } from '../communities/card';
 import { Card, SMALL_CAPS_LABEL } from '../guest/guest-discover';
-import { featuredApps, presentCategories, sortApps, type GuestApp, type GuestSort } from '../guest/guest-data';
+import { featuredApps, presentCategories, type GuestApp } from '../guest/guest-data';
+import { MoreList } from './more-list';
 import { SectionHeading } from './panels/ui';
-import { rankCommunities } from './use-home-query';
-import { WipCard } from './wip-kit';
-
-/** How many cards a page brings. */
-export const JOIN_PAGE = 8;
+import { matchesQuery } from './use-home-query';
 
 /** How many times the directory is tried again after its first failure. */
 export const DIRECTORY_RETRIES = 2;
@@ -74,18 +66,8 @@ export const DIRECTORY_RETRY_DELAY_MS = 2000;
  */
 export const FEATURED_MAX = 6;
 
-/** The sorts the "More communities" control offers, in the order it shows them. */
-export const JOIN_SORTS = ['new', 'popular', 'trending', 'played', 'hearts', 'name'] as const;
-export type JoinSort = (typeof JOIN_SORTS)[number];
-
-/** The cards' grid (app.css `.cm-grid`), and the larger first row's. */
+/** Featured's grids (app.css `.cm-grid`): the larger first row's, and the rest's. */
 const GRID = 'cm-grid px-1';
-
-export function joinOrder(apps: readonly GuestApp[], sort: GuestSort = 'trending'): GuestApp[] {
-  const featured = featuredApps(apps);
-  const first = new Set(featured.map((a) => a.slug));
-  return [...featured, ...sortApps(apps, sort).filter((a) => !first.has(a.slug))];
-}
 
 export function CommunitiesToJoin({ apps, failed = false, exclude, signedIn, query, onRetry, headingAction, emptyLine, ids }: {
   /** The public directory, or null while it loads. */
@@ -101,7 +83,7 @@ export function CommunitiesToJoin({ apps, failed = false, exclude, signedIn, que
   onRetry?: () => void;
   /** A control at the end of the heading's row: the visitor's search button (../guest/guest-discover.tsx). */
   headingAction?: ReactNode;
-  /** Drawn when a search matches nothing. Home's own search answers that itself; the visitor's page has only this list, and was left blank. */
+  /** Drawn in the section's place when a search matches nothing. Without it the section is not drawn: the Communities page says so itself. */
   emptyLine?: ReactNode;
   /** The section's and its Featured label's ids where it is drawn a second time in the document (the Communities page): Home's own stay Home's. */
   ids?: { section: string; featured: string };
@@ -113,10 +95,6 @@ export function CommunitiesToJoin({ apps, failed = false, exclude, signedIn, que
   // draws this same list, and keeps the plain drawing of it.
   const wip = signedIn;
   const [kind, setKind] = useState<string | null>(null);
-  const [sort, setSort] = useState<JoinSort>('trending');
-  const [shown, setShown] = useState(JOIN_PAGE);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const sentinel = useRef<HTMLDivElement | null>(null);
 
   const pool = useMemo(() => (apps || []).filter((a) => !exclude.has(a.slug)), [apps, exclude]);
   const kinds = useMemo(() => presentCategories(pool), [pool]);
@@ -143,75 +121,22 @@ export function CommunitiesToJoin({ apps, failed = false, exclude, signedIn, que
   // 2026, the Duo unfolded sideways). Its picture is a band (app.css).
   const lone = lead.length === 1 && leadCount > 1;
   const shownLeadStyle = lone ? ({ ['--cm-lead-cols' as string]: '1' } as CSSProperties) : leadStyle;
-  const list = useMemo(() => {
-    // Searching keeps the join order (featured first); otherwise this is the
-    // rest, in the chosen sort, the featured ones left out because Featured
-    // already shows them (#6597). When every community of the kind is
-    // featured, nothing is left and the list is empty.
+  // More communities: every community of the kind that Featured does not
+  // already show (#6597), less what is already yours; the list sorts,
+  // searches and pages it (./more-list.tsx). While a search is typed
+  // Featured is left out, so its matches are all in the list.
+  const rest = useMemo(() => {
+    if (!apps) return null;
     const lead = new Set(featured.map((a) => a.slug));
-    // Ranked last, never sorted after: the join order (featured, then the
-    // chosen sort) is what ties keep, and a later sort would undo the lead
-    // (#7021, guest-data.ts says the same).
-    return rankCommunities(
-      (query ? joinOrder(pool, sort) : sortApps(pool, sort).filter((a) => !lead.has(a.slug)))
-        .filter((a) => !kind || a.category === kind),
-      query,
-      { description: true },
-    );
-  }, [pool, kind, query, sort, featured]);
-  useEffect(() => { setShown(JOIN_PAGE); }, [kind, query, sort]);
-  const more = list.length > shown;
-  // "More communities" names the rest under Featured. Standard (WIP) draws
-  // Featured as a row of Home's own, away from this list, so the list is
-  // simply Communities to join and takes no second label.
-  const restLabel = featured.length > 0 && !wip;
-  // Standard (WIP): the filters are one line, the kinds at its start and the
-  // sort at its end, right over the list (app.css `.wip-filterbar`).
+    return pool.filter((a) => !lead.has(a.slug) && (!kind || a.category === kind));
+  }, [apps, pool, kind, featured]);
+  // Standard (WIP): the kinds are one line right over the list (app.css
+  // `.wip-filterbar`); the sort is the list's own, on its head.
   const oneLine = wip && !query && kinds.length > 0;
 
-  useEffect(() => {
-    const el = sentinel.current;
-    if (!el || !more || typeof IntersectionObserver === 'undefined') return undefined;
-    // The scroller the list is in: Home's own signed in, the landing's
-    // (#auth-landing-scroll) signed out. An observer rooted on a box that
-    // does not hold the cards never fires, which left a visitor with the
-    // first page alone, the featured ones.
-    const root = scrollParent(el);
-    let timer = 0;
-    const io = new IntersectionObserver((entries) => {
-      if (!entries.some((e) => e.isIntersecting) || timer) return;
-      setLoadingMore(true);
-      // A beat, so the placeholders read as "more on the way" rather than a flash.
-      timer = window.setTimeout(() => { timer = 0; setShown((n) => n + JOIN_PAGE); setLoadingMore(false); }, 250);
-    }, { root, rootMargin: '0px 0px 600px 0px' });
-    io.observe(el);
-    return () => { io.disconnect(); if (timer) window.clearTimeout(timer); };
-  }, [more, shown]);
-
-  if (query && !list.length) return emptyLine ?? null;
-  // The sort is a menu drawn as one of the chips beside it (app.css
-  // `.wip-sort`): a pill of a chip's height and type, with our own chevron
-  // at its end in place of the browser's arrow. It is still a <select>, so
-  // the open list is the browser's or the phone's own.
-  const sortMenu = (
-    <span className="wip-sort" data-home-join-sort-box="">
-      <Select
-        variant="plain"
-        className="w-auto min-h-11"
-        aria-label={t('home:join.sort.label')}
-        data-home-join-sort=""
-        value={sort}
-        onChange={(e) => setSort(e.target.value as JoinSort)}
-      >
-        {JOIN_SORTS.map((s) => (
-          <option key={s} value={s}>
-            {s === 'trending' ? t('home:join.sort.active') : t(`home:join.sort.${s}`)}
-          </option>
-        ))}
-      </Select>
-      <ChevronDownIcon className="wip-sort-mark" aria-hidden="true" />
-    </span>
-  );
+  // A search with nothing to join (none match, or the directory is not in)
+  // draws no section: the page says so.
+  if (query && !rest?.some((a) => matchesQuery(query, a.name, a.slug, a.description))) return emptyLine ?? null;
   // Nothing drawn on a card depends on being signed in (#6609): a member and
   // a visitor get the same card, and Join is the project page's.
   const heading = signedIn ? t('home:join.heading') : t('home:join.headingSignedOut');
@@ -236,20 +161,17 @@ export function CommunitiesToJoin({ apps, failed = false, exclude, signedIn, que
             </Chip>
           ))}
         </FadeRail>
-        {oneLine && list.length > 1 ? sortMenu : null}
         </div>
       ) : holdFeatured ? (
         // The filter line's place, held while the directory is read (27 Nov
-        // 2026): the line's own box with a chip's and the menu's shapes in
-        // it, so it is the line's height at every width (two lines under
-        // 480px, as the real one wraps) and the cards under it do not drop
-        // by it when the kinds land.
+        // 2026): the line's own box with two chips' shapes in it, so it is
+        // the line's height and the cards under it do not drop by it when
+        // the kinds land.
         <div className="wip-filterbar animate-pulse" data-loading="" aria-hidden="true">
           <span className="flex min-w-0 flex-1 gap-2">
             <span className="h-11 w-16 shrink-0 rounded-full bg-zinc-200/70 dark:bg-zinc-800/70" />
             <span className="h-11 w-24 shrink-0 rounded-full bg-zinc-200/70 dark:bg-zinc-800/70" />
           </span>
-          <span className="ms-auto h-11 w-24 shrink-0 rounded-full bg-zinc-200/70 dark:bg-zinc-800/70" />
         </div>
       ) : null}
       {holdFeatured ? (
@@ -313,92 +235,19 @@ export function CommunitiesToJoin({ apps, failed = false, exclude, signedIn, que
           ) : null}
         </div>
       ) : null}
-      {failed ? (
-        // #6354 review: a request that failed must say so and offer to try
-        // again, rather than leaving the loading placeholders up forever.
-        // It is a card of Home's own (WipCard: the plane colour, the card
-        // radius, one inset hairline, in both looks), drawn inside with the
-        // shared error block every failed load uses (#7284,
-        // apps/load-error.tsx): the warning glyph, what happened, that
-        // trying again is safe, then Try again in the standard accent pill.
-        <WipCard data-home-join-failed="">
-          <AppsLoadError
-            title={t('home:join.failed')}
-            detail={t('home:join.failedDetail')}
-            retryLabel={t('home:join.retry')}
-            retryAttrs={{ 'data-home-join-retry': '' }}
-            onRetry={onRetry}
-          />
-        </WipCard>
-      ) : !apps ? (
-        <div className={GRID} data-cm-grid="join" aria-label={ta('auth:guest.loading')}>
-          {[0, 1, 2, 3].map((i) => <CommunityCardSkeleton key={i} />)}
-        </div>
-      ) : list.length ? (
-        <>
-        {/* Featured above, so the rest gets a heading of its own: without it
-            every card reads as featured (#6434, #6584). It is not drawn when
-            nothing is left (every community of the kind is featured, #6597).
-            A search leaves Featured out, and then there is one grid with no
-            heading, and the sort sits on its own line above it. The sort is
-            drawn only when there are two cards it could order. */}
-        {oneLine ? null : list.length > 1 ? (
-          <div className={`flex items-center gap-2 px-1 pb-2${restLabel ? '' : ' justify-end'}`}>
-            {restLabel ? <h3 className={`${SMALL_CAPS_LABEL} flex-1`} data-home-join-rest="">{t('home:join.more')}</h3> : null}
-            {sortMenu}
-          </div>
-        ) : restLabel ? (
-          <h3 className={`${SMALL_CAPS_LABEL} px-1 pb-2`} data-home-join-rest="">{t('home:join.more')}</h3>
-        ) : null}
-        <div className={GRID} data-cm-grid="join">
-          {list.slice(0, shown).map((app, i) => (
-            <Card
-              key={app.slug}
-              app={app}
-              eager={i < 4}
-            />
-          ))}
-        </div>
-        </>
-      ) : featured.length ? null : !pool.length && !kind && !query ? (
-        // A visitor's empty directory is a deliberate state, not a missing
-        // list (#7399): centered at body size, with a line pointing on.
-        <div data-guest-empty-all="" className="flex flex-col items-center gap-1.5 px-4 py-10 text-center">
-          <p className="text-[15px] text-zinc-600 dark:text-zinc-300">{t('home:join.empty')}</p>
-          {signedIn ? null : (
-            <p className="text-sm text-zinc-500 dark:text-zinc-400">{t('home:join.emptyExplore')}</p>
-          )}
-        </div>
-      ) : (
-        <p className="py-4 text-[14px] text-zinc-500 dark:text-zinc-400">
-          {t('home:join.allJoined')}
-        </p>
-      )}
-      {more ? (
-        <>
-          {loadingMore ? (
-            <div className={`${GRID} pt-3 animate-pulse`} data-cm-grid="join" aria-label={t('home:join.loadingMore')}>
-              {[0, 1].map((i) => <CommunityCardSkeleton key={i} />)}
-            </div>
-          ) : null}
-          <div ref={sentinel} className="h-px" data-home-join-more="" />
-        </>
-      ) : list.length > JOIN_PAGE ? (
-        <p className="px-2 pt-5 text-center text-[13px] text-zinc-500 dark:text-zinc-400" data-home-join-end="">
-          {kind ? t('home:join.endKind') : t('home:join.end')}
-        </p>
-      ) : null}
+      {/* More communities: Home's More apps list (./more-list.tsx), so the
+          two pages' lists are one list. */}
+      <MoreList
+        apps={rest}
+        failed={failed}
+        query={query}
+        label={t('home:join.more')}
+        kind={kind}
+        onShowAll={() => setKind(null)}
+        onRetry={onRetry}
+      />
     </section>
   );
-}
-
-/** The nearest ancestor that scrolls, or null (the viewport). */
-export function scrollParent(el: Element | null): Element | null {
-  for (let node = el?.parentElement || null; node; node = node.parentElement) {
-    const y = getComputedStyle(node).overflowY;
-    if (y === 'auto' || y === 'scroll') return node;
-  }
-  return null;
 }
 
 /** One try at the public directory: its list, or null if it could not be read. */
