@@ -205,6 +205,11 @@ test('#3977: the picker\'s sides read Approve and Don\'t approve, with the note,
   assert.match(picked, /role="radio" aria-checked="true" class="dev-vote-why-opt" data-vote-why="approach"/);
   assert.match(picked, /<button type="button" class="dev-vote-reason-send dev-vote-reason-send-no">Don’t approve<\/button>/,
     'an answer sends it');
+  const neither = picker({ side: null });
+  assert.match(neither, /dev-vote-switch-yes" aria-pressed="false" data-act="castVote">[\s\S]*?Approve<\/button>/, 'neither side is chosen on open');
+  assert.match(neither, /dev-vote-switch-no" aria-pressed="false" data-act="castVote">[\s\S]*?Don’t approve<\/button>/);
+  assert.match(neither, /<button type="button" class="dev-vote-reason-send" disabled="">Send<\/button>/, 'the dimmed button reads Send');
+  assert.doesNotMatch(neither, /data-vote-reason|dev-vote-reason-box|dev-vote-reason-label|dev-vote-why/, 'the box waits for a side');
   const group = picker({ approve: false, solo: false });
   assert.match(group, />Your vote<\/div>/);
   assert.match(group, /Yes<span class="dev-vote-n">0\/1<\/span>/, 'a group keeps its words and tallies');

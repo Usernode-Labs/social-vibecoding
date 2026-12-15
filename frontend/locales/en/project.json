@@ -4495,6 +4495,14 @@
     "text": "What would you want to change?",
     "description": "Placeholder in the vote picker's text box when No is chosen. \"Change\" is a verb: what the person would alter about the proposal."
   },
+  "card.vote.picker.sendPick": {
+    "text": "Vote",
+    "description": "Dimmed button at the bottom of the vote picker before Yes or No is chosen. \"Vote\" is a verb."
+  },
+  "card.vote.picker.sendPickApproval": {
+    "text": "Send",
+    "description": "Dimmed button at the bottom of the approval picker on a project that is just the person's, before Approve or Don't approve is chosen."
+  },
   "card.vote.picker.sendYes": {
     "text": "Vote yes",
     "description": "Button at the bottom of the vote picker when Yes is chosen: sends a Yes vote. \"Vote\" is a verb."

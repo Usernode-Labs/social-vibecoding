@@ -1,10 +1,11 @@
 'use strict';
 
 // The vote picker is ONE panel (dev-card.tsx VoteButton / VotePicker): a
-// two-way switch across the top with Yes on by default, the line box under
-// it from the start, and Cancel beside the one button that reads "Vote yes"
-// or "Vote no" with the switch. The same panel is the anchored popover on
-// desktop and a kit bottom sheet on touch (#1688 follow-ups).
+// two-way switch across the top with neither side chosen on open, the line
+// box under it once a side is picked, and Cancel beside the one button that
+// reads "Vote", then "Vote yes" or "Vote no" with the switch. The same panel
+// is the anchored popover on desktop and a kit bottom sheet on touch (#1688
+// follow-ups).
 //
 //   1. the panel: the "Your vote" header, the switch and its tallies,
 //      "Still yes" / "Not this time"
@@ -35,28 +36,35 @@ const no = { key: 'no', cls: 'gc-vote-btn gc-vote-btn-no', title: 'No', label: '
 const tally = (a) => a.tally || '';
 const noop = () => {};
 const picker = (over) => renderComponent(CARD, 'VotePicker', {
-  yes, no, prior: null, side: 'yes', line: '', reasonId: 'dev-vote-reason-7', tally, withLine: true,
+  yes, no, prior: null, side: null, line: '', reasonId: 'dev-vote-reason-7', tally, withLine: true,
   onSide: noop, onLine: noop, onBoxKey: noop, onCancel: noop, onSend: noop, ...(over || {}),
 });
 
 // ── 1. The panel ──────────────────────────────────────────────────────
 
-test('the switch: Yes on by default with its tally, No beside it; "Still yes" / "Not this time" on a prior Yes', () => {
+test('the switch: neither side is chosen on open; picking one fills it; "Still yes" / "Not this time" on a prior Yes', () => {
   const html = picker();
   assert.match(html, /<div class="dev-vote-switch-label" id="dev-vote-reason-7-head">Your vote<\/div><div class="dev-vote-switch" role="group" aria-labelledby="dev-vote-reason-7-head">/,
     'the "Your vote" header, then the switch it names');
-  assert.match(html, /<button type="button" class="dev-vote-switch-opt dev-vote-switch-yes" aria-pressed="true"[^>]*data-act="castVote"[^>]*>[\s\S]*?Yes<span class="dev-vote-n">2\/3<\/span><\/button>/);
+  assert.match(html, /<button type="button" class="dev-vote-switch-opt dev-vote-switch-yes" aria-pressed="false"[^>]*data-act="castVote"[^>]*>[\s\S]*?Yes<span class="dev-vote-n">2\/3<\/span><\/button>/,
+    'neither side is highlighted until the voter picks one');
   assert.match(html, /<button type="button" class="dev-vote-switch-opt dev-vote-switch-no" aria-pressed="false"[^>]*>[\s\S]*?No<span class="dev-vote-n">0\/3<\/span><\/button>/);
+  assert.doesNotMatch(html, /data-vote-reason|dev-vote-reason-box|dev-vote-reason-label|dev-vote-why/, 'the box and the No answers wait for a side');
+  assert.match(html, /<button type="button" class="dev-vote-reason-send" disabled="">Vote<\/button>/,
+    'the send is dimmed and reads Vote until a side is picked');
+  const onYes = picker({ side: 'yes' });
+  assert.match(onYes, /<button type="button" class="dev-vote-switch-opt dev-vote-switch-yes" aria-pressed="true"[^>]*data-act="castVote"[^>]*>[\s\S]*?Yes<span class="dev-vote-n">2\/3<\/span><\/button>/);
+  assert.match(onYes, /<button type="button" class="dev-vote-switch-opt dev-vote-switch-no" aria-pressed="false"[^>]*>[\s\S]*?No<span class="dev-vote-n">0\/3<\/span><\/button>/);
   const flipped = picker({ side: 'no' });
   assert.match(flipped, /dev-vote-switch-yes" aria-pressed="false"/);
   assert.match(flipped, /dev-vote-switch-no" aria-pressed="true"/);
-  const prior = picker({ prior: 'yes' });
+  const prior = picker({ prior: 'yes', side: 'yes' });
   assert.match(prior, />Still yes<span/);
   assert.match(prior, />Not this time<span/);
 });
 
-test('the box is there from the start and its words follow the switch; a No asks why before it can be sent', () => {
-  const onYes = picker();
+test('the box appears once a side is picked and its words follow the switch; a No asks why before it can be sent', () => {
+  const onYes = picker({ side: 'yes' });
   assert.match(onYes, /<div class="dev-vote-reason" data-vote-reason="yes">/);
   assert.match(onYes, /<label class="dev-vote-reason-label" for="dev-vote-reason-7">Add a line for the group, if you like\.<\/label>/);
   assert.match(onYes, /<textarea id="dev-vote-reason-7" class="dev-vote-reason-box" rows="2" maxLength="280" placeholder="What do you like about it\?"/);
@@ -88,7 +96,7 @@ test('#22: on a project that is just yours the Yes line is a note; the No side i
   // "Add a line for the group" spoke to a group that a solo project does not
   // have. Only the Yes side's optional line changes: No keeps its words, and
   // now its line is optional too.
-  const onYes = picker({ solo: true });
+  const onYes = picker({ solo: true, side: 'yes' });
   assert.match(onYes, /<label class="dev-vote-reason-label" for="dev-vote-reason-7">Add a note, if you like\.<\/label>/);
   assert.doesNotMatch(onYes, /for the group/);
   assert.match(onYes, /placeholder="What do you like about it\?"/, 'the box itself is the same');
@@ -99,7 +107,7 @@ test('#22: on a project that is just yours the Yes line is a note; the No side i
   assert.match(onNo, /placeholder="What would you want to change\?"/);
   assert.match(onNo, /class="dev-vote-reason-send dev-vote-reason-send-no" disabled="">Vote no<\/button>/,
     'a No waits for its answer');
-  assert.match(picker({ solo: false }), /Add a line for the group, if you like\./, 'a group keeps its wording');
+  assert.match(picker({ solo: false, side: 'yes' }), /Add a line for the group, if you like\./, 'a group keeps its wording');
   // The card's button reads it off the Yes spec, which app-view.js marks
   // from the app's own record.
   const fn = SRC.slice(SRC.indexOf('export function VoteButton('), SRC.indexOf('export function VotePicker('));
@@ -112,7 +120,7 @@ test('#22: on a project that is just yours the Yes line is a note; the No side i
 // staging demo's Just you project reads as public.
 test('an approval\'s Yes line is a note whatever `solo` says; its No side is the same', () => {
   for (const solo of [false, undefined]) {
-    const onYes = picker({ approve: true, solo });
+    const onYes = picker({ approve: true, solo, side: 'yes' });
     assert.match(onYes, /<label class="dev-vote-reason-label" for="dev-vote-reason-7">Add a note, if you like\.<\/label>/, String(solo));
     assert.doesNotMatch(onYes, /for the group/, String(solo));
     const onNo = picker({ approve: true, solo, side: 'no' });
@@ -120,14 +128,14 @@ test('an approval\'s Yes line is a note whatever `solo` says; its No side is the
     assert.match(onNo, /class="dev-vote-reason-send dev-vote-reason-send-no" disabled="">Don’t approve<\/button>/,
       'Don’t approve is a No, so it asks for a reason too');
   }
-  assert.match(picker({ approve: false, solo: false }), /Add a line for the group, if you like\./, 'a group vote keeps its wording');
+  assert.match(picker({ approve: false, solo: false, side: 'yes' }), /Add a line for the group, if you like\./, 'a group vote keeps its wording');
 });
 
 test('withLine false: the switch and the button only, and the send is never off', () => {
   // #2603 left no caller passing false — every vote the group casts carries
   // a line now — but the panel still draws without the box for anything
   // demoted into this button that is not a vote.
-  const html = picker({ withLine: false });
+  const html = picker({ withLine: false, side: 'yes' });
   assert.doesNotMatch(html, /dev-vote-reason-box|dev-vote-reason-label|dev-vote-why/);
   assert.match(html, /class="dev-vote-reason-send dev-vote-reason-send-yes">Vote yes<\/button>/);
   const noSide = picker({ withLine: false, side: 'no' });
@@ -145,7 +153,7 @@ test('#2603: a governance vote takes the same panel, and its line lands in castI
   assert.match(fn, /const positional = VOTE_ARITY\[a\.act\.fn\] \?\? 3;\s*while \(args\.length < positional\) args\.push\(null\);/,
     'the slots are padded per function, so the bag always lands last');
   const gov = { key: 'yes', cls: 'gc-vote-btn gc-vote-btn-yes', title: 'Yes', label: 'Yes (1/2)', tally: '1/2', act: { fn: 'castIssueVote', args: [11, 'up'] } };
-  const html = picker({ yes: gov, reasonId: 'dev-vote-reason-11' });
+  const html = picker({ yes: gov, reasonId: 'dev-vote-reason-11', side: 'yes' });
   assert.match(html, /<textarea id="dev-vote-reason-11" class="dev-vote-reason-box"/,
     'the same box, keyed by the issue id');
   assert.match(html, /data-act="castIssueVote"/);
@@ -153,13 +161,13 @@ test('#2603: a governance vote takes the same panel, and its line lands in castI
 
 // ── 2. The two homes ──────────────────────────────────────────────────
 
-test('VoteButton draws the panel once for both homes, opens on Yes, and sends one call with the line', () => {
+test('VoteButton draws the panel once for both homes, opens on neither side, and sends one call with the line', () => {
   const fn = SRC.slice(SRC.indexOf('export function VoteButton('), SRC.indexOf('export function VotePicker('));
   assert.equal((fn.match(/<VotePicker\b/g) || []).length, 1, 'one VotePicker element');
   assert.equal((fn.match(/\{picker\}/g) || []).length, 2, 'rendered into the popover and into the sheet');
-  assert.match(fn, /createPortal\(\s*<div\s+ref=\{popRef\}\s+className="dev-vote-pop"\s+role="dialog"\s+aria-label=\{heading\}\s+data-side=\{side\}\s+data-vote-look=\{voteLook\}/,
+  assert.match(fn, /createPortal\(\s*<div\s+ref=\{popRef\}\s+className="dev-vote-pop"\s+role="dialog"\s+aria-label=\{heading\}\s+data-side=\{side \?\? undefined\}\s+data-vote-look=\{voteLook\}/,
     'desktop: the anchored popover, a dialog now that it holds a form');
-  assert.match(fn, /createPortal\(\s*<div className="dev-vote-sheet" role="dialog" aria-label=\{heading\} data-vote-sheet="" data-side=\{side\} data-vote-look=\{voteLook\}>\s*\{picker\}\s*<\/div>,\s*sheetEl,/,
+  assert.match(fn, /createPortal\(\s*<div className="dev-vote-sheet" role="dialog" aria-label=\{heading\} data-vote-sheet="" data-side=\{side \?\? undefined\} data-vote-look=\{voteLook\}>\s*\{picker\}\s*<\/div>,\s*sheetEl,/,
     'touch: the same panel inside the kit sheet\'s content element');
   // One look for the portaled picker wherever its button stands: the change
   // page bar's (app.css, THE THREAD PAGE), never a page's own.
@@ -171,9 +179,9 @@ test('VoteButton draws the panel once for both homes, opens on Yes, and sends on
   assert.deepEqual([message('project:card.vote.dialog.approval'), message('project:card.vote.dialog.vote')], ['Your approval', 'Your vote']);
   assert.match(fn, /aria-haspopup="dialog"/, 'the face says what it opens');
   // 10 Dec 2026: the status card's Approve and Ask for changes open it on their own side (`face`).
-  assert.match(fn, /const startSide = \(\): 'yes' \| 'no' => \(face \? face\.side : \(mine === 'no' \? 'no' : 'yes'\)\);/, 'Yes by default; a viewer who voted No starts from No');
+  assert.match(fn, /const startSide = \(\): 'yes' \| 'no' \| null => \(face \? face\.side : mine\);/, 'neither side by default; a viewer who voted starts from their side and a face starts from its own');
   assert.match(fn, /if \(open \|\| sheetRef\.current\) \{ shut\(\); return; \}\s*setSide\(startSide\(\)\);\s*setLine\(''\);/, 'reset on every open');
-  assert.match(fn, /if \(!isVote\) \{ send\(spec, null\); return; \}/, 'anything that is not a vote sends no reason');
+  assert.match(fn, /if \(side === null\) return;\s*const spec = side === 'yes' \? yes : no;\s*if \(!isVote\) \{ send\(spec, null\); return; \}/, 'a null side submits nothing; anything that is not a vote sends no reason');
   assert.match(fn, /if \(side === 'no'\) \{\s*if \(!noChoice\) return;\s*send\(no, composeNoReason\(/, 'a No is held back until an answer is picked');
   assert.match(fn, /send\(spec, trimmed \|\| null\);/, 'a Yes sends with its optional line, null for none');
   assert.match(fn, /if \(!isVote\) \{ call\(a\.act\); return; \}/, 'anything that is not a vote is the spec\'s own call');
@@ -211,7 +219,7 @@ test('#7101: pressing Yes where the yes is recorded shows the note and sends not
   assert.match(fn, /const recordedYes = isVote && yes\.act\?\.fn === 'castVote' && mine === 'yes';/,
     'a recorded yes is a castVote on the row, not a governance vote');
   assert.match(fn, /t\('project:card\.vote\.alreadyYes'\)/, 'the note the app shows');
-  assert.match(fn, /const submit = \(\) => \{\s*if \(!isVote\) \{ send\(spec, null\); return; \}\s*if \(side === 'yes' && recordedYes\) \{ noteAlready\(\); return; \}/,
+  assert.match(fn, /const submit = \(\) => \{\s*if \(side === null\) return;\s*const spec = side === 'yes' \? yes : no;\s*if \(!isVote\) \{ send\(spec, null\); return; \}\s*if \(side === 'yes' && recordedYes\) \{ noteAlready\(\); return; \}/,
     'the picker\'s Vote yes takes the guard before it sends');
   assert.match(fn, /const send = \(a: ActionSpec, reason: string \| null\) => \{\s*if \(a === yes && recordedYes\) \{ noteAlready\(\); return; \}/,
     'the action sheet\'s approval row does too');
