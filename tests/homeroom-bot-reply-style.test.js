@@ -4,13 +4,13 @@
 // (10 Dec 2026, services/homeroom-bot-style.js). Pinned here, without a
 // database:
 //
-//   1. Only 'simple' is simple; anything else, and any account that is not an
-//      admin, is today's answers. A failed read is today's answers too.
-//   2. The DM's and the thread voice's prompts are unchanged by default, and
-//      in 'simple' drop the rules that ask for long, laid-out answers and end
-//      with the simple rules.
-//   3. The switch: admins only (the route refuses anybody else), its words
-//      are catalog entries, and it draws nothing before the server answers.
+//   1. Short answers are the default for everyone. Only a stored 'detailed'
+//      brings back today's answers; a failed or missing read stays short.
+//   2. The DM's and the thread voice's prompt builders keep detailed answers
+//      when given no style or 'detailed', and in 'simple' drop the rules that
+//      ask for long, laid-out answers and end with the simple rules.
+//   3. The switch is for everyone, its words are catalog entries, and it
+//      draws nothing before the server answers.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -30,20 +30,36 @@ const LONG_RULE = 'take the room it needs';
 const HTML_RULE = 'also goes in the reply tool\'s html field';
 const SIMPLE_HEAD = 'HOW YOU WRITE TO THIS PERSON';
 
-test('1. only an admin who chose simple gets simple answers', async () => {
+test('1. short answers are the default for everyone', async () => {
   assert.equal(style.normalize('simple'), 'simple');
   for (const v of [null, undefined, '', 'detailed', 'SIMPLE', 'wordy', 1]) assert.equal(style.normalize(v), 'detailed');
-  assert.equal(style.styleOfRow({ bot_reply_style: 'simple', is_admin: true }), 'simple');
-  assert.equal(style.styleOfRow({ bot_reply_style: 'simple', is_admin: false }), 'detailed');
-  assert.equal(style.styleOfRow({ bot_reply_style: null, is_admin: true }), 'detailed');
-  assert.equal(style.styleOfRow(undefined), 'detailed');
+
+  assert.equal(style.storedStyle('detailed'), 'detailed');
+  for (const v of [null, undefined, '', 'simple', 'wordy']) assert.equal(style.storedStyle(v), 'simple');
+  assert.equal(style.styleOfRow({ bot_reply_style: null, is_admin: false }), 'simple');
+  assert.equal(style.styleOfRow({ bot_reply_style: 'detailed', is_admin: false }), 'detailed');
+  assert.equal(style.styleOfRow({ bot_reply_style: 'detailed', is_admin: true }), 'detailed');
+  assert.equal(style.styleOfRow(undefined), 'simple');
 
   const db = (rows) => ({ query: async () => ({ rows }) });
-  assert.equal(await style.styleFor(db([{ bot_reply_style: 'simple', is_admin: true }]), 7), 'simple');
-  assert.equal(await style.styleFor(db([{ bot_reply_style: 'simple', is_admin: false }]), 7), 'detailed');
-  assert.equal(await style.styleFor({ query: async () => { throw new Error('down'); } }, 7), 'detailed');
-  assert.equal(await style.styleFor(db([]), null), 'detailed');
+  assert.equal(await style.styleFor(db([{ bot_reply_style: null, is_admin: false }]), 7), 'simple');
+  assert.equal(await style.styleFor(db([{ bot_reply_style: 'detailed', is_admin: false }]), 7), 'detailed');
+  assert.equal(await style.styleFor({ query: async () => { throw new Error('down'); } }, 7), 'simple');
+  assert.equal(await style.styleFor(db([]), null), 'simple');
   assert.equal(await style.styleFor(null, 7, { replyStyle: 'simple' }), 'simple');
+  assert.equal(await style.styleFor(null, 7, { replyStyle: 'detailed' }), 'detailed');
+
+  assert.deepEqual(await style.readSettings(db([{ bot_reply_style: null }]), 7), { style: 'simple' });
+  assert.deepEqual(await style.readSettings(db([{ bot_reply_style: 'detailed' }]), 7), { style: 'detailed' });
+  let savedParams = null;
+  const saved = await style.saveSettings({
+    query: async (sql, params) => {
+      savedParams = params;
+      return { rows: [{ bot_reply_style: params[1] }], sql };
+    },
+  }, 7, { style: 'detailed' });
+  assert.deepEqual(savedParams, [7, 'detailed']);
+  assert.deepEqual(saved, { style: 'detailed' });
 
   assert.deepEqual(style.parseUpdate({ style: 'simple' }), { ok: true, value: { style: 'simple' } });
   assert.equal(style.parseUpdate({ style: 'loud' }).ok, false);
@@ -85,23 +101,32 @@ test('2b. the thread voice prompt: unchanged by default, short and plain in simp
   assert.ok(!/\n\n\n/.test(simple), 'no stray blank lines');
 });
 
-test('3. the switch is admins only, on the account, and drawn from the catalog', () => {
+test('3. the switch is for everyone, on the account, and drawn from the catalog', () => {
   const routes = read('src/routes/auth.js');
-  const get = routes.slice(routes.indexOf("router.get('/api/me/bot-style'"));
-  const post = routes.slice(routes.indexOf("router.post('/api/me/bot-style'"));
+  const getAt = routes.indexOf("router.get('/api/me/bot-style'");
+  const postAt = routes.indexOf("router.post('/api/me/bot-style'", getAt);
+  const get = routes.slice(getAt, postAt);
+  const post = routes.slice(postAt, routes.indexOf('\n  // #4938', postAt));
   assert.ok(routes.includes("router.get('/api/me/bot-style'"));
-  assert.match(get.slice(0, 400), /if \(!req\.user\.isAdmin\) return res\.status\(403\)/);
-  assert.match(post.slice(0, 400), /sameOriginBrowserOnly/);
-  assert.match(post.slice(0, 400), /if \(!req\.user\.isAdmin\) return res\.status\(403\)/);
+  assert.doesNotMatch(get, /isAdmin/);
+  assert.doesNotMatch(post, /isAdmin/);
+  assert.match(get, /if \(!req\.user\) return res\.status\(401\)/);
+  assert.match(post, /sameOriginBrowserOnly/);
+  assert.match(post, /if \(!req\.user\) return res\.status\(401\)/);
 
-  for (const id of ['label', 'simple', 'detailed', 'adminsOnly', 'saveFailed']) {
+  for (const id of ['label', 'simple', 'detailed', 'account', 'saveFailed']) {
     assert.ok(catalog(`settings:experimental.botStyle.${id}`), `catalog has experimental.botStyle.${id}`);
   }
+  assert.throws(() => catalog('settings:experimental.botStyle.adminsOnly'));
   assert.equal(catalog('settings:experimental.botStyle.label'), 'Short, simple answers from Homeroom bot');
   assert.match(catalog('settings:experimental.botStyle.simple'), /one short line/);
+  assert.equal(catalog('settings:experimental.botStyle.account'), 'It follows your account on every device.');
 
   const html = renderComponent('frontend/src/features/settings/bot-style-control.tsx', 'BotStyleControl');
   assert.equal(html, '', 'nothing before the server says who this is');
+  const control = read('frontend/src/features/settings/bot-style-control.tsx');
+  assert.ok(control.includes("experimental.botStyle.account"));
+  assert.ok(!control.includes('adminsOnly'));
   assert.ok(read('frontend/src/features/settings/sections/experimental.tsx').includes('<BotStyleControl />'));
 
   const migration = read('src/db/migrations/homeroom-bot-reply-style.sql');
