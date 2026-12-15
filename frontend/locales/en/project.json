@@ -4920,28 +4920,28 @@
     "description": "Small line under the Hearts number in the Usage sheet a project's members open from its settings: how many hearts were given in the time span. {{count}} is that number."
   },
   "usage.time.label": {
-    "text": "Time per visit",
+    "text": "Time spent",
     "description": "Label over a length of time in the Usage sheet a project's members open from its settings: how long a person used the app on a day they used it, on average."
   },
   "usage.time.minutes_one": {
     "text": "{{count}} min",
-    "description": "The length of time under \"Time per visit\" in the Usage sheet a project's members open from its settings. {{count}} is a whole number of minutes; \"min\" is short for minutes."
+    "description": "The length of time under \"Time spent\" in the Usage sheet a project's members open from its settings. {{count}} is a whole number of minutes; \"min\" is short for minutes."
   },
   "usage.time.minutes_other": {
     "text": "{{count}} min",
-    "description": "The length of time under \"Time per visit\" in the Usage sheet a project's members open from its settings. {{count}} is a whole number of minutes; \"min\" is short for minutes."
+    "description": "The length of time under \"Time spent\" in the Usage sheet a project's members open from its settings. {{count}} is a whole number of minutes; \"min\" is short for minutes."
   },
   "usage.time.short": {
     "text": "Under a minute",
-    "description": "Shown under \"Time per visit\" in the Usage sheet a project's members open from its settings in place of a number of minutes when the average is less than half a minute."
+    "description": "Shown under \"Time spent\" in the Usage sheet a project's members open from its settings in place of a number of minutes when the average is less than half a minute."
   },
   "usage.time.note": {
     "text": "Average for a signed-in person, per day",
-    "description": "Small line under the Time per visit figure in the Usage sheet a project's members open from its settings, saying how it is counted."
+    "description": "Small line under the Time spent figure in the Usage sheet a project's members open from its settings, saying how it is counted."
   },
   "usage.time.few": {
     "text": "Shown once 5 signed-in people have used it",
-    "description": "Small line under \"Time per visit\" in the Usage sheet a project's members open from its settings when too few people used the app to show an average without pointing at one person."
+    "description": "Small line under \"Time spent\" in the Usage sheet a project's members open from its settings when too few people used the app to show an average without pointing at one person."
   },
   "usage.trend.up_one": {
     "text": "Up from {{count}} play in the {{days}} days before.",
