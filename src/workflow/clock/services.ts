@@ -244,6 +244,14 @@ export const JOBS: readonly Job[] = Object.freeze([
     run: (_ctx: WorkContext, { pool }: JobDeps) => legacy('services/ip-retention').purgeExpiredIps(pool),
   },
   {
+    // #6049: an on-chain account's secret key stored plain, encrypted from a
+    // day after the build that reads both was first deployed
+    // (services/topochain/account-secret.js encryptStored).
+    name: 'account-secret-encryption', everyMs: HOUR, newestOnly: true,
+    run: (ctx: WorkContext, { pool, config }: JobDeps) =>
+      legacy('services/topochain/account-secret').encryptStored(pool, config, { shouldStop: stopped(ctx) }),
+  },
+  {
     name: 'framework2-kept-retention', everyMs: 24 * HOUR, leaseMs: 30 * MIN,
     run: (ctx: WorkContext, { pool }: JobDeps) => legacy('framework2-platform/maintenance').expireKept(pool, stopped(ctx)),
   },

@@ -860,6 +860,11 @@
       "id": "user-invalid-duplicate",
       "sha256": "68a719d221f3bcc02ca75ebe330b02b7de7c84f49aee370ad854e22b3fd17996",
       "schemaSha256": "c86a87a434145a0357f769bcdd23159ebd8256ecd536d4664b3fe5e7319b14ed"
+    },
+    {
+      "id": "onchain-account-secret-text",
+      "sha256": "366a34ec860b63313657179e290a5f0184f30c3e6812f04db2a624c68e2b2382",
+      "schemaSha256": "fbd7173c24c7daf795963579bb4b841184c8d47e4146df1140fead3a1630fed3"
     }
   ]
 }

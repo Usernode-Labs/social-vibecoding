@@ -12,6 +12,7 @@ const { getPool } = require('../../../db/pool');
 const log = require('../../../services/logger');
 const { adminWriteGate } = require('./auth');
 const { toIntId, toBool, toNumber } = require('./util');
+const { openAccountSecret, sealAccountSecret, writesEncrypted } = require('../../../services/topochain/account-secret');
 const {
   ok, fail, iso, paginate, meta, ValidationError,
 } = require('../helpers');
@@ -312,9 +313,14 @@ function onchainAccountsAdminRoutes(config) {
         });
       }
 
+      // #6049: stored in the envelope once every process can read one
+      // (services/topochain/account-secret.js); a plain key until then, which
+      // the clock encrypts.
+      const sealed = !!config?.dataEncryptionKey && await writesEncrypted(client);
       await client.query('BEGIN');
       try {
         for (const acc of validated) {
+          const secretKey = sealed ? sealAccountSecret(acc.secretKey, config.dataEncryptionKey) : acc.secretKey;
           // Collision-retry loop (belt-and-suspenders — see
           // generateRegistrationCode's own comment on how unlikely this
           // branch actually is).
@@ -330,7 +336,7 @@ function onchainAccountsAdminRoutes(config) {
                (amount, identity_uid, address, public_key, secret_key, tier, description,
                 registration_code, season_event_id, season_id, user_id, is_used, created_at, updated_at)
              VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NULL,$9,NULL,FALSE,NOW(),NOW())`,
-            [acc.amount, acc.identityUid, acc.address, acc.publicKey, acc.secretKey, acc.tier, acc.description,
+            [acc.amount, acc.identityUid, acc.address, acc.publicKey, secretKey, acc.tier, acc.description,
               code, seasonId]
           );
         }
@@ -369,7 +375,7 @@ function onchainAccountsAdminRoutes(config) {
       if (!rows.length) return fail(res, 404, 'Account not found.');
 
       const account = formatAccount(rows[0]);
-      if (withSecret) account.secret_key = rows[0].secret_key;
+      if (withSecret) account.secret_key = openAccountSecret(rows[0].secret_key, config?.dataEncryptionKey);
       return ok(res, { data: account });
     } catch (err) {
       log.error('topochain-admin', 'GET /admin/onchain-accounts/:id failed', { message: err.message });
