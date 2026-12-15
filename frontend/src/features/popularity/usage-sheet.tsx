@@ -11,9 +11,12 @@
  *   four cells   Plays (one per person per day), People (accounts that
  *                used it), Came back (of them, on more than one day) and
  *                Hearts (all of them, with how many are new).
+ *   the time     under them, how long people used it on a day they did, on
+ *                average, once three accounts are behind the figure.
  *   the days     one bar a day, oldest first, as tall as that day's plays
  *                against the busiest day. The bars are a picture: a screen
- *                reader gets the same days as a list of words.
+ *                reader gets the same days as a list of words. Over them, in
+ *                words, whether plays went up or down on the days before.
  *
  * Drawn the way the ⋯'s other pop-ups are (../versions/updates-sheet.tsx):
  * portalled to <body> and handed to the kit as a modal, existing only while
@@ -38,6 +41,10 @@ export interface Usage {
   returning: number;
   hearts: number;
   newHearts: number;
+  /** The plays of the window just before, as long again. */
+  previousPlays: number;
+  /** Average seconds an account used it on a day it did; null while too few did. */
+  visitSeconds: number | null;
 }
 
 export const USAGE_WINDOWS = ['7', '30'] as const;
@@ -59,6 +66,8 @@ export function usageFrom(body: unknown): Usage | null {
     returning: count(b.returning),
     hearts: count(b.hearts),
     newHearts: count(b.newHearts),
+    previousPlays: count(b.previousPlays),
+    visitSeconds: count(b.visitSeconds) || null,
   };
 }
 
@@ -90,22 +99,36 @@ export function barHeight(plays: number, most: number): number {
   return Math.max(4, Math.round((plays / most) * 100));
 }
 
+/** Which way plays went on the window before: the message, less its prefix. */
+export function trendKey(plays: number, previous: number): 'first' | 'up' | 'down' | 'same' {
+  if (!previous) return 'first';
+  if (plays > previous) return 'up';
+  return plays < previous ? 'down' : 'same';
+}
+
+const TRENDS = {
+  up: 'project:usage.trend.up',
+  down: 'project:usage.trend.down',
+  same: 'project:usage.trend.same',
+} as const;
+
 const CELLS = 'grid grid-cols-2 overflow-hidden rounded-[20px] shadow-[inset_0_0_0_1px_var(--app-sheet-line)]';
 const CELL = 'flex min-w-0 flex-col gap-0.5 px-4 py-3';
 const CELL_START = 'shadow-[inset_0_1px_0_var(--app-sheet-line)]';
 const CELL_END = 'shadow-[inset_1px_0_0_var(--app-sheet-line)]';
+const CELL_WIDE = 'col-span-2 shadow-[inset_0_1px_0_var(--app-sheet-line)]';
 const CELL_LAST = 'shadow-[inset_1px_1px_0_var(--app-sheet-line)]';
 const LABEL = 'text-xs font-semibold leading-4 tracking-[0.02em] text-zinc-500 dark:text-zinc-400';
 const NUMBER = 'text-[1.625rem] font-bold leading-9 tracking-[-0.01em] tabular-nums text-zinc-900 dark:text-zinc-100';
 const NOTE = 'text-xs leading-4 text-zinc-500 dark:text-zinc-400';
 
 function Cell({ label, value, note, edge, ...data }: {
-  label: string; value: number; note: string; edge: string;
+  label: string; value: number | string; note: string; edge: string;
 } & { [key: `data-${string}`]: string | undefined }) {
   return (
     <div {...data} className={`${CELL} ${edge}`}>
       <span className={LABEL}>{label}</span>
-      <span className={NUMBER}>{value.toLocaleString()}</span>
+      <span className={NUMBER}>{typeof value === 'number' ? value.toLocaleString() : value}</span>
       <span className={NOTE}>{note}</span>
     </div>
   );
@@ -132,6 +155,12 @@ export function UsageSheet({ slug, name, onClose }: { slug: string; name: string
   const most = usage ? usage.daily.reduce((top, d) => Math.max(top, d.plays), 0) : 0;
   const first = usage && usage.daily.length ? usage.daily[0].day : '';
   const last = usage && usage.daily.length ? usage.daily[usage.daily.length - 1].day : '';
+  const visitTime = (seconds: number | null): string => {
+    if (!seconds) return '–';
+    const minutes = Math.round(seconds / 60);
+    return minutes ? t('project:usage.time.minutes', { count: minutes }) : t('project:usage.time.short');
+  };
+  const trend = usage ? trendKey(usage.plays, usage.previousPlays) : 'first';
   const title = t('project:usage.title', { project: name });
   return (
     <div ref={root} className="rounded-2xl bg-white dark:bg-zinc-900 mb-5">
@@ -156,7 +185,21 @@ export function UsageSheet({ slug, name, onClose }: { slug: string; name: string
                 <Cell data-usage-people={String(usage.people)} edge={CELL_END} label={t('project:usage.people.label')} value={usage.people} note={t('project:usage.people.note')} />
                 <Cell data-usage-returning={String(usage.returning)} edge={CELL_START} label={t('project:usage.returning.label')} value={usage.returning} note={t('project:usage.returning.note')} />
                 <Cell data-usage-hearts={String(usage.hearts)} edge={CELL_LAST} label={t('project:usage.hearts.label')} value={usage.hearts} note={t('project:usage.hearts.note', { count: usage.newHearts })} />
+                <Cell
+                  data-usage-time={String(usage.visitSeconds ?? '')}
+                  edge={CELL_WIDE}
+                  label={t('project:usage.time.label')}
+                  value={visitTime(usage.visitSeconds)}
+                  note={usage.visitSeconds ? t('project:usage.time.note') : t('project:usage.time.few')}
+                />
               </div>
+              {usage.plays || usage.previousPlays ? (
+                <p className="text-sm text-zinc-700 dark:text-zinc-300" data-usage-trend={trend}>
+                  {trend === 'first'
+                    ? (days === '30' ? t('project:usage.trend.first.month') : t('project:usage.trend.first.week'))
+                    : t(TRENDS[trend], { count: usage.previousPlays, days: usage.days })}
+                </p>
+              ) : null}
               {most ? (
                 <div data-usage-days={String(usage.daily.length)}>
                   <h3 className={LABEL}>{t('project:usage.days.title')}</h3>

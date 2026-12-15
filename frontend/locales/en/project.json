@@ -4919,6 +4919,62 @@
     "text": "{{count}} new",
     "description": "Small line under the Hearts number in the Usage sheet a project's members open from its settings: how many hearts were given in the time span. {{count}} is that number."
   },
+  "usage.time.label": {
+    "text": "Time per visit",
+    "description": "Label over a length of time in the Usage sheet a project's members open from its settings: how long a person used the app on a day they used it, on average."
+  },
+  "usage.time.minutes_one": {
+    "text": "{{count}} min",
+    "description": "The length of time under \"Time per visit\" in the Usage sheet a project's members open from its settings. {{count}} is a whole number of minutes; \"min\" is short for minutes."
+  },
+  "usage.time.minutes_other": {
+    "text": "{{count}} min",
+    "description": "The length of time under \"Time per visit\" in the Usage sheet a project's members open from its settings. {{count}} is a whole number of minutes; \"min\" is short for minutes."
+  },
+  "usage.time.short": {
+    "text": "Under a minute",
+    "description": "Shown under \"Time per visit\" in the Usage sheet a project's members open from its settings in place of a number of minutes when the average is less than half a minute."
+  },
+  "usage.time.note": {
+    "text": "Average for a signed-in person, per day",
+    "description": "Small line under the Time per visit figure in the Usage sheet a project's members open from its settings, saying how it is counted."
+  },
+  "usage.time.few": {
+    "text": "Shown once 3 signed-in people have used it",
+    "description": "Small line under \"Time per visit\" in the Usage sheet a project's members open from its settings when too few people used the app to show an average without pointing at one person."
+  },
+  "usage.trend.up_one": {
+    "text": "Up from {{count}} play in the {{days}} days before.",
+    "description": "Sentence over the row of bars in the Usage sheet a project's members open from its settings: the app had more plays in this time span than in the one just before it, of the same length. {{count}} is how many plays that earlier span had and {{days}} its length, 7 or 30."
+  },
+  "usage.trend.up_other": {
+    "text": "Up from {{count}} plays in the {{days}} days before.",
+    "description": "Sentence over the row of bars in the Usage sheet a project's members open from its settings: the app had more plays in this time span than in the one just before it, of the same length. {{count}} is how many plays that earlier span had and {{days}} its length, 7 or 30."
+  },
+  "usage.trend.down_one": {
+    "text": "Down from {{count}} play in the {{days}} days before.",
+    "description": "Sentence over the row of bars in the Usage sheet a project's members open from its settings: the app had fewer plays in this time span than in the one just before it, of the same length. {{count}} is how many plays that earlier span had and {{days}} its length, 7 or 30."
+  },
+  "usage.trend.down_other": {
+    "text": "Down from {{count}} plays in the {{days}} days before.",
+    "description": "Sentence over the row of bars in the Usage sheet a project's members open from its settings: the app had fewer plays in this time span than in the one just before it, of the same length. {{count}} is how many plays that earlier span had and {{days}} its length, 7 or 30."
+  },
+  "usage.trend.same_one": {
+    "text": "The same as the {{days}} days before: {{count}} play.",
+    "description": "Sentence over the row of bars in the Usage sheet a project's members open from its settings: the app had as many plays in this time span as in the one just before it, of the same length. {{count}} is how many plays that earlier span had and {{days}} its length, 7 or 30."
+  },
+  "usage.trend.same_other": {
+    "text": "The same as the {{days}} days before: {{count}} plays.",
+    "description": "Sentence over the row of bars in the Usage sheet a project's members open from its settings: the app had as many plays in this time span as in the one just before it, of the same length. {{count}} is how many plays that earlier span had and {{days}} its length, 7 or 30."
+  },
+  "usage.trend.first.week": {
+    "text": "No plays in the 7 days before.",
+    "description": "Sentence over the row of bars in the Usage sheet a project's members open from its settings: nobody used the app in the 7 days before the last 7 days."
+  },
+  "usage.trend.first.month": {
+    "text": "No plays in the 30 days before.",
+    "description": "Sentence over the row of bars in the Usage sheet a project's members open from its settings: nobody used the app in the 30 days before the last 30 days."
+  },
   "usage.days.title": {
     "text": "Plays each day",
     "description": "Heading over the row of bars in the Usage sheet a project's members open from its settings, one bar for each day of the time span."
