@@ -135,8 +135,8 @@ export interface DevActionsRowProps {
   /**
    * THE HEAD'S PENCIL (1 Dec 2026, ./settings-pencil.tsx): this menu drawn
    * as Settings & rules alone, for the project named here, from a round
-   * pencil on the first line of a list's head (the new Workshop's List, the
-   * Homeroom bot tab with one project picked). The rows are this menu's own;
+   * pencil on the first line of a list's head (the Homeroom bot tab with one
+   * project picked). The rows are this menu's own;
    * the first list is not drawn, and the panel's back closes it. React drives
    * it, not `_wirePlusMenu`: the panel goes to <body> in a fixed holder under
    * the pencil, its ids are taken off as it mounts (the hub's ⋯ keeps
@@ -157,7 +157,7 @@ export interface SettingsDirect {
   showName?: boolean;
   /** Do a row's act, by its `data-plus` key, for the rows `_wirePlusMenu` binds on the ⋯. */
   run: (key: string) => void;
-  /** Draw the button as a cog rather than the pencil (9 Dec 2026: the Workshop list's head card). */
+  /** Draw the button as a cog rather than the pencil (9 Dec 2026: the Homeroom bot tab's head card). */
   cog?: boolean;
 }
 

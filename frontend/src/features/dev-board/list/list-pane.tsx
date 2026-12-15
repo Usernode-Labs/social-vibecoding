@@ -7,7 +7,7 @@
  *   ┌ [▣] Homeroom ⌄                      ← Back to Hub ┐  the title line
  *   │ [              + New chat              ]          │  (ListHeadHero)
  *   │ [ 🔍 Search requests, changes…         ]          │  the controls
- *   │ Yours only        [Board | List]  ⚙              │
+ *   │ Yours only        [Board | List]                  │
  *   ├────────────────────────────────────────────────────┤
  *   │ NEEDS YOU · 2 …                                    │  the body
  *
