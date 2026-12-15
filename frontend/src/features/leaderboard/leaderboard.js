@@ -62,6 +62,7 @@
 // ./section-store.ts — see that file's header for why this module publishes
 // through `window` rather than importing it.
 const LEADERBOARD_SECTION_STORE_KEY = '__usernodeLeaderboardSection';
+const STANDINGS_RECHECK_MS = 20000;
 
 // #5249: whether kudos is parked. ./kudos.js publishes `window.Kudos` only
 // while it is not (./kudos-parked.ts), and this file takes no import (see
@@ -90,6 +91,8 @@ const Leaderboard = {
   // through `?.set(...)`.
   _store: null,
   _open: false,
+  _standingsUpdateRunning: false,
+  _standingsRecheckTimer: null,
   // Top-level section of the Leaderboard screen. 'kudos' is everything
   // this module renders itself; 'topochain' and 'challenges' defer to the
   // TopochainLeaderboard / TopochainChallenges modules in the sibling
@@ -133,6 +136,7 @@ const Leaderboard = {
       Leaderboard._render();
       Leaderboard._load();
     }
+    Leaderboard._startStandingsRecheck();
     // The drawer's kudos badge tells the user how many kudos they have
     // left; the Leaderboard screen is exactly where they're most likely to
     // want to give kudos, so refresh on mount so the badge tone is
@@ -142,6 +146,7 @@ const Leaderboard = {
 
   close() {
     Leaderboard._open = false;
+    Leaderboard._stopStandingsRecheck();
     // The two Topochain panes and the event bar are guests in this screen —
     // tear them down with us so their `_open` guards stop in-flight fetches
     // from painting into a hidden pane, and re-mount on the next visit to
@@ -159,6 +164,52 @@ const Leaderboard = {
     Leaderboard._topoMounted = false;
     Leaderboard._challengesMounted = false;
     Leaderboard._eventBarMounted = false;
+  },
+
+  // A live message and a fallback tick can arrive together; one refresh at a
+  // time is enough, and a burst of points shares the latest rebuilt standings.
+  applyStandingsUpdate() {
+    if (!Leaderboard._open || Leaderboard._standingsUpdateRunning) return Promise.resolve();
+    const section = Leaderboard.section;
+    if (section !== 'topochain' && section !== 'challenges' && section !== 'challenge-history') {
+      return Promise.resolve();
+    }
+    Leaderboard._standingsUpdateRunning = true;
+    const run = async () => {
+      if (section === 'topochain') {
+        if (window.TopochainLeaderboard?.loadLeaderboard) {
+          await window.TopochainLeaderboard.loadLeaderboard({ quiet: true });
+        }
+        return;
+      }
+      const reads = [];
+      if (window.MyStanding?.load) reads.push(window.MyStanding.load({ quiet: true }));
+      if (window.TopochainChallenges?.loadChallenges) {
+        reads.push(window.TopochainChallenges.loadChallenges({ fresh: true }));
+      }
+      await Promise.all(reads);
+    };
+    return run().catch(() => {}).finally(() => {
+      Leaderboard._standingsUpdateRunning = false;
+    });
+  },
+
+  // Fallback while the screen is open and the live connection is unavailable.
+  // A hidden tab does not poll; a live socket makes this interval a no-op.
+  _startStandingsRecheck() {
+    if (Leaderboard._standingsRecheckTimer != null || typeof setInterval !== 'function') return;
+    Leaderboard._standingsRecheckTimer = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      if (window.App?.eventsWs?.readyState === 1) return;
+      Leaderboard.applyStandingsUpdate();
+    }, STANDINGS_RECHECK_MS);
+  },
+
+  _stopStandingsRecheck() {
+    if (Leaderboard._standingsRecheckTimer != null && typeof clearInterval === 'function') {
+      clearInterval(Leaderboard._standingsRecheckTimer);
+    }
+    Leaderboard._standingsRecheckTimer = null;
   },
 
   // ── Section (Kudos | Topochain | Challenges) ─────────────────────
@@ -973,3 +1024,5 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
     if (Leaderboard._open && Leaderboard.section === 'kudos') Leaderboard._render();
   });
 }
+
+export { STANDINGS_RECHECK_MS };
