@@ -542,8 +542,8 @@ test('the made screen asks once, for a project the Homeroom bot is building', ()
   assert.equal(src.split('askForPingWhileBotBuilds(').length - 1, 1, 'exactly one call site');
   // botBuilds is the POST's answer: the bot's chat, which it has only when it builds.
   assert.match(src, /const botBuilds = made\.conversationId != null;/);
-  assert.match(src, /useEffect\(\(\) => \{ if \(botBuilds\) askForPingWhileBotBuilds\(\); \}, \[botBuilds\]\);/,
-    'once per made screen, and only when the bot builds it (D10)');
+  assert.match(src, /useEffect\(\(\) => \{ if \(fromCreate && botBuilds\) askForPingWhileBotBuilds\(\); \}, \[fromCreate, botBuilds\]\);/,
+    'once per made screen from Create, and only when the bot builds it (D10); the first session shows NotifyLine');
   assert.equal(require('node:fs').existsSync(require('node:path').join(__dirname, '..', 'frontend/src/features/dialogs/create-app.tsx')), false,
     'the retired dialog is not a second call site');
 });

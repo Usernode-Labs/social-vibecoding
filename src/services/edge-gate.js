@@ -797,6 +797,11 @@ async function handleAccess(pool, req, res) {
   const { slug, host } = parsed;
   const isProduction = parsed.label === slug;
 
+  if (!isProduction && /--s[0-9]+--d[0-9]+$/.test(parsed.label)) {
+    return require('../framework2-creation/creator-draft').answer(pool, req, res, {
+      host, slug, uri, method, ws: isWebSocketUpgrade(req.headers),
+    });
+  }
   // This address has no sign-in path and accepts no ordinary preview identity.
   if (!isProduction && /--s[0-9]+--v[0-9]+$/.test(parsed.label)) {
     return require('../framework2-creation/probe-access').answer(pool, res, {

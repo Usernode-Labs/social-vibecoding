@@ -334,7 +334,7 @@ export function useSketch(slug: string | null): Sketch {
  * build line only when the screen has one to say (a project Homeroom bot
  * does not build).
  */
-export function SketchCard({ made, sketch, line, note = null, lineWords = null, lineNote = null, band = null, bandClassName, bandCorner = null }: {
+export function SketchCard({ made, sketch, line, note = null, lineWords = null, lineNote = null, band = null, bandClassName, bandCorner = null, bandOnly = true }: {
   made: Made;
   sketch: Sketch;
   /** Where its first version is (./build-line.tsx), or none for a project Homeroom bot does not build. */
@@ -352,6 +352,8 @@ export function SketchCard({ made, sketch, line, note = null, lineWords = null, 
   band?: ReactNode;
   bandClassName?: string;
   bandCorner?: ReactNode;
+  /** Whether the band is alone in the card; the first session's keeps the name under it. */
+  bandOnly?: boolean;
 }) {
   const t = useMessages('onboarding');
   const card = sketch.card;
@@ -371,9 +373,9 @@ export function SketchCard({ made, sketch, line, note = null, lineWords = null, 
         lineNote={lineNote}
         band={band}
         bandClassName={bandClassName}
-        bandOnly
+        bandOnly={bandOnly}
         bandCorner={bandCorner}
-        cornerRoom
+        cornerRoom={bandOnly}
       />
       {note ? <p data-first-session-note="" className="px-1 pt-2.5 text-[13px] leading-snug text-zinc-500 dark:text-zinc-400">{note}</p> : null}
     </div>

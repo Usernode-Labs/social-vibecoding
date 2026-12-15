@@ -76,6 +76,7 @@ async function verify(config, pool, key, steps, signal) {
       if (!cleanBinding) throw new Error('Draft database does not match the clean release');
       return { ...input, attempt, cleanBinding, actionPassed: true, accessible: true, persisted: true, shared: true };
     });
+    if (passed) await require('./creator-draft').measure(pool, key, target.slug).catch(() => {});
     return { verified: passed };
   } finally {
     await pool.query(`UPDATE first_build_drafts SET probe_writer=NULL, probe_reader=NULL, probe_until=NULL,

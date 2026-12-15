@@ -95,6 +95,91 @@ test('first-build draft ownership, revocation and cleanup', { timeout: 180000 },
   for (const wrong of [{ appId: 0 }, { creatorId: 0 }, { sessionId: 0 }, { runId: 0 }, { sha: 'b'.repeat(40) }, { release: 2 }]) {
     assert.equal(await drafts.verified(pool, { ...first, ...wrong }), null);
   }
+  // Exercise the same gate as a real frame, including the login and single
+  // redemption in PostgreSQL. The verifier and normal preview have no grant.
+  const delivery = require('../src/framework2-creation/creator-draft');
+  const events = require('../src/framework2-creation/creator-delivery');
+  const edge = require('../src/services/edge-gate');
+  const login = crypto.randomBytes(32).toString('hex');
+  const pem = () => crypto.generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' });
+  process.env.EDGE_JWT_SECRET = crypto.randomBytes(48).toString('hex');
+  process.env.FRONTEND_PASS_KEY = pem();
+  process.env.WASM_PASS_KEY = pem();
+  const signIn = () => pool.query("INSERT INTO sessions(token,user_id,expires_at) VALUES ($1,$2,now()+interval '1 hour')",
+    [login, creator.id]);
+  await signIn();
+  function response() {
+    return {
+      code: 200, headers: {}, set(k, v) { this.headers[k] = v; return this; },
+      status(code) { this.code = code; return this; }, sendStatus(code) { this.code = code; return this; },
+      cookie(k, v, options) { this.cookies = { [k]: v }; this.options = options; },
+      redirect(code) { this.code = code; return this; }, send() { return this; }, json(body) { this.body = body; return this; },
+    };
+  }
+  const open = (key, user = creator) => delivery.launch(pool, {
+    user, params: { id: key.sessionId }, query: {}, body: { ...key, kind: 'open' },
+    headers: { 'sec-fetch-site': 'same-origin', cookie: 'session=' + login },
+  }, response());
+  const host = delivery.hostname('tasks', first.sessionId, first.release);
+  const access = (cookies, uri = '/', method = 'GET', headers = {}) => edge.handleAccess(pool, { cookies,
+    headers: { 'x-forwarded-host': host, 'x-forwarded-method': method, 'x-forwarded-uri': uri,
+      'x-usernode-gate': 'draft-v1', origin: 'https://' + host, ...headers },
+  }, response());
+  assert.deepEqual(await delivery.discover(pool, app.id, creator.id), { sessionId: first.sessionId, release: 1, sha: first.sha });
+  assert.equal(await delivery.discover(pool, app.id, creator.id + 1), null);
+  assert.equal((await open(first, { id: creator.id + 1, is_admin: true })).code, 404);
+  assert.equal((await open({ ...first, release: 2 })).code, 404);
+  const launch = await open(first);
+  assert.equal(launch.body.visit, null);
+  assert.equal(launch.body.url, 'https://' + host + '/_homeroom/draft-start');
+  const redeem = () => access({}, '/_homeroom/draft-start', 'POST', { authorization: 'DraftLaunch ' + launch.body.grant });
+  const grant = await redeem();
+  assert.equal(grant.code, 303);
+  assert.equal(grant.options.partitioned, true);
+  assert.equal((await redeem()).code, 404);
+  const cookies = grant.cookies;
+  assert.equal((await access({}, '/', 'GET', { 'x-usernode-token': 'preview' })).code, 404);
+  assert.equal((await access(cookies)).code, 200);
+  for (const other of [delivery.hostname('tasks', first.sessionId, 2), delivery.hostname('tasks', first.sessionId + 1, 1),
+    delivery.hostname('other', first.sessionId, 1)]) {
+    assert.equal((await access(cookies, '/', 'GET', { 'x-forwarded-host': other })).code, 404);
+  }
+  const path = '/_homeroom/v1/t/tasks';
+  assert.equal((await access(cookies, path, 'POST', { origin: 'https://other.invalid' })).code, 404);
+  assert.equal((await access(cookies, '/sw.js', 'GET', { 'service-worker': 'script' })).code, 404);
+  assert.equal((await access(cookies, '/_homeroom/v1/f/other')).code, 404);
+  for (const [uri, method] of [[path, 'GET'], [path, 'POST'], ['/_homeroom/v1/live', 'GET']]) {
+    const result = await access(cookies, uri, method);
+    const claims = JSON.parse(Buffer.from(result.headers['X-Usernode-Pass'].split('.')[0], 'base64url'));
+    assert.equal(claims.db, owned.draft_db);
+    assert.equal(claims.role, 'admin');
+  }
+  await pool.query(`INSERT INTO events(app_id,user_id,event_type,metadata)
+    VALUES ($1,$2,'tables_creation','{"key":"request"}')`, [app.id, creator.id]);
+  let measured = false;
+  await delivery.measure(pool, first, 'tasks', async (url, options) => {
+    assert.equal(url, 'https://' + host + '/?un-observe=1');
+    const headers = options.headers;
+    assert.equal((await access({}, '/?un-observe=1', options.method, headers)).code, 200);
+    assert.equal((await access({}, '/?un-observe=1', 'GET', headers)).code, 404);
+    assert.equal((await access({}, path, 'HEAD', headers)).code, 404);
+    measured = true;
+    return new Response(null, { headers: { 'server-timing': 'hr-release;desc="1"' } });
+  });
+  assert.equal(measured, true);
+  assert.equal((await pool.query("SELECT 1 FROM events WHERE metadata->>'kind'='creator_servable'")).rowCount, 1);
+  const { visit } = (await open(first)).body;
+  const d = await drafts.verified(pool, first);
+  const write = await access(cookies, path, 'POST', { 'x-homeroom-visit': visit });
+  const proof = write.headers['X-Usernode-Write-Proofs'].split('.')[0];
+  await events.observe(pool, d, { event: 'write_ok', visit, proof: 'made-up' });
+  const count = async () => (await pool.query("SELECT 1 FROM events WHERE metadata->>'kind'='creator_write_ok'")).rowCount;
+  assert.equal(await count(), 0);
+  await events.observe(pool, d, { event: 'write_ok', visit, proof });
+  assert.equal(await count(), 1);
+  await pool.query('DELETE FROM sessions WHERE token=$1', [login]);
+  assert.equal((await access(cookies)).code, 404);
+  await signIn();
   const original = await current(first);
   assert.equal(await drafts.ready(pool, first), true);
   assert.deepEqual(await current(first), original);
@@ -141,12 +226,15 @@ test('first-build draft ownership, revocation and cleanup', { timeout: 180000 },
   assert.ok(await drafts.verified(pool, first));
   assert.ok(await current(first));
   assert.deepEqual(await Promise.all([drafts.ready(pool, second, pass), drafts.ready(pool, second, pass)]), [true, true]);
+  assert.equal((await access(cookies)).code, 404);
   assert.equal(await current(first), undefined);
   assert.equal(await drafts.ready(pool, first), false);
   await pool.query("UPDATE chat_sessions SET status='merged', merged_at=now() WHERE id=$1", [second.sessionId]);
   assert.ok(await current(second));
+  assert.equal((await open(second)).code, 200);
   await pool.query("UPDATE chat_sessions SET merged_at=now()-interval '16 minutes' WHERE id=$1", [second.sessionId]);
   assert.equal(await current(second), undefined);
+  assert.equal((await open(second)).code, 404);
   await drafts.sweep(pool, { ...preview, dropDatabase: async () => { throw new Error('temporary outage'); } });
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM first_build_drafts WHERE cleaned_at IS NULL')).rows[0].n, 2);
   await Promise.all([drafts.sweep(pool, preview), drafts.sweep(pool, preview)]);

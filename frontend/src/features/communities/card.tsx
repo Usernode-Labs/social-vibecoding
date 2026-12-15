@@ -1,8 +1,10 @@
 /**
  * A COMMUNITY'S CARD ("New, lighter", approved 20 Nov 2026), wherever a
- * community is drawn as a card: the Communities page's Pinned (here), and
- * Featured and Communities to join on Home, the Communities page and the
- * visitor's landing (../guest/guest-discover.tsx `Card`).
+ * community is drawn as a card: Featured and Communities to join on Home,
+ * the Communities page and the visitor's landing
+ * (../guest/guest-discover.tsx `Card`). The Communities page's own Pinned
+ * and Joined are drawn from its parts, their own way (THE COMMUNITIES
+ * PAGE'S OWN CARDS, below).
  *
  *   picture   first, edge to edge, 16:9, cover, not shaded: the picture its
  *             group chose (its dark twin in the dark theme).
@@ -53,6 +55,30 @@
  * community is "16 members" alone, and the second line is drawn only when
  * something went live. No faces, no description. A narrow card wraps the
  * first line between its two facts, never inside one.
+ *
+ * THE COMMUNITIES PAGE'S OWN CARDS (option A, approved 15 Dec 2026), its
+ * Pinned and Joined (CommunityPageCard); Featured, Communities to join and
+ * the visitor's landing keep the card above.
+ *
+ *   a pin     a COVER (CommunityCoverContent): its picture first, edge to
+ *             edge and 16:9, and its icon always on the band's lower-left
+ *             corner, inside it, on a white outline (the card's ground in
+ *             the dark). With no picture, or one that does not load, the
+ *             band is the wash above and the icon is drawn a second time
+ *             as its mark: large, faint, turned a little, bleeding off the
+ *             band's right edge, for the eye alone. Under the band every
+ *             line starts on one left edge: the name (the votes waiting on
+ *             you a tag at its row's end, the row as tall with or without
+ *             one), then one line of facts, "293 members, 11 active this
+ *             week" (the members alone for a quiet week, and on a phone),
+ *             then what it says it is on one line, when it says anything.
+ *             What went live is not drawn on it.
+ *   a joined  the same head with the picture taken off: from 768px the icon
+ *             beside the same name row and facts (which a narrow row
+ *             wraps between its two facts, never inside one), no chevron,
+ *             nothing about what went live; on a phone a row of one list
+ *             card, its icon, its name over its week and a chevron (the
+ *             compact card, above).
  *
  * Everything here is markup with fixed class names; the sizes, inks, edges
  * and corners are app.css's (`.cm-card`, "A COMMUNITY'S CARD"), read from
@@ -136,7 +162,10 @@ export type PictureOverlay = ReactNode | ((picture: boolean) => ReactNode);
  * finds, a "New" pill, a preview loop that plays over the picture. `face`
  * is drawn on the band's icon (a count, the edit discs) and `faceClass`
  * moves it, as they are on the small icon of a card with a picture;
- * `onPicture` hears whether the picture is the one shown.
+ * `onPicture` hears whether the picture is the one shown. `mark`: the
+ * Communities page's cover, whose icon stands on the band's corner either
+ * way (the caller's `children`), so a band with no picture draws the icon
+ * again as its faint mark instead of in its middle.
  */
 export function CommunityPicture({ community, eager = false, attrs, children, face, faceClass, onPicture, mark = false }: {
   community: CardCommunity;
@@ -192,8 +221,9 @@ export function CommunityPicture({ community, eager = false, attrs, children, fa
 /**
  * The community's own icon: its image, else its emoji or its initial on a
  * white tile. `band`: the large one a card with no picture draws as its
- * picture. `mark`: the faint one a band with no picture draws across its
- * end edge, for the eye alone (the header's ONE SHAPE, PICTURE OR NOT).
+ * picture. `mark`: the faint one a band or cover with no picture draws across
+ * its end edge, for the eye alone (the header's ONE SHAPE, PICTURE OR NOT, and
+ * THE COMMUNITIES PAGE'S OWN CARDS).
  */
 export function CommunityIcon({ community, eager = false, band = false, mark = false }: { community: CardCommunity; eager?: boolean; band?: boolean; mark?: boolean }) {
   const app = { slug: community.slug, name: community.name, icon_url: community.iconUrl || null, icon_emoji: community.iconEmoji || null };
@@ -313,15 +343,15 @@ export function CommunityWeek({ active, live, plays, hearts, played = true, coll
 /**
  * The name over how many members, beside the icon (or alone, on a card with
  * no picture). `name` replaces the plain name (a card whose name is its
- * link). `week` is the compact card's: the members line says who was active
- * this week too, and a second line what went live (see the header). A zero
- * says nothing.
+ * link). `active`: the members line says who was active this week too (the
+ * compact card's and the cover's); `live`: a second line says what went
+ * live (the compact card's on a phone). See the header. A zero says nothing.
  */
-function CardId({ community, name, week = false }: { community: CardCommunity; name?: ReactNode; week?: boolean }) {
+function CardId({ community, name, active: sayActive = false, live: sayLive = false }: { community: CardCommunity; name?: ReactNode; active?: boolean; live?: boolean }) {
   const t = useMessages('home');
   const members = count(community.members);
-  const active = week ? count(community.activeWeek) : 0;
-  const live = week ? count(community.liveWeek) : 0;
+  const active = sayActive ? count(community.activeWeek) : 0;
+  const live = sayLive ? count(community.liveWeek) : 0;
   const membersText = t('home:communities.members', { count: members, formatted: members.toLocaleString() });
   return (
     <span className="cm-card-id">
@@ -418,13 +448,19 @@ export function CommunityCardContent({ community, eager = false, name, face, fac
   );
 }
 
-/** The compact card's insides: the icon beside the name and its week (the members, who was active, what went live), no picture. */
-export function CommunityCardCompactContent({ community, name, face, faceClass }: {
+/**
+ * The compact card's insides: the icon beside the name and its week (the
+ * members, who was active, what went live), no picture. `live: false`
+ * leaves out what went live: the Communities page's Joined from 768px,
+ * whose rows say the members and who was active alone (the header).
+ */
+export function CommunityCardCompactContent({ community, name, face, faceClass, live = true }: {
   community: CardCommunity;
   /** Replaces the plain name (the name with the votes waiting as a tag beside it). */
   name?: ReactNode;
   face?: ReactNode;
   faceClass?: string;
+  live?: boolean;
 }) {
   return (
     <span className="cm-card-head">
@@ -432,19 +468,53 @@ export function CommunityCardCompactContent({ community, name, face, faceClass }
         <CommunityIcon community={community} />
         {face}
       </span>
-      <CardId community={community} name={name} week />
+      <CardId community={community} name={name} active live={live} />
     </span>
   );
 }
 
 /**
+ * A pin's COVER on the Communities page (the header's THE COMMUNITIES
+ * PAGE'S OWN CARDS): the picture, or its wash and the icon's faint mark,
+ * with the icon (and `face`: the edit discs, moved by `faceClass`) on the
+ * band's lower-left corner either way; then, on one left edge, the name
+ * row, one line of facts and what it says it is. `active`: the facts say
+ * who was active this week after the members (from 768px; a phone's cover
+ * has room for the members alone).
+ */
+export function CommunityCoverContent({ community, name, face, faceClass, active = true }: {
+  community: CardCommunity;
+  /** Replaces the plain name (the name with the votes waiting as a tag beside it). */
+  name?: ReactNode;
+  face?: ReactNode;
+  faceClass?: string;
+  active?: boolean;
+}) {
+  const about = (community.description || '').trim();
+  return (
+    <>
+      <CommunityPicture community={community} mark>
+        <span className={faceClass ? `cm-card-face ${faceClass}` : 'cm-card-face'}>
+          <CommunityIcon community={community} />
+          {face}
+        </span>
+      </CommunityPicture>
+      <span className="cm-card-body">
+        <CardId community={community} name={name} active={active} />
+        {about ? <span className="cm-card-desc" data-cm-desc="">{about}</span> : null}
+      </span>
+    </>
+  );
+}
+
+/**
  * A community on the Communities page as a card (../communities/index.tsx):
- * the big card for one you pinned, the compact one for one you joined. It
- * is the tile it replaces in all it does: one link to the community's hub
- * (the door rule), its `data-home-community` hooks, the votes waiting on
- * the icon's corner with their words for a screen reader, and, while the
- * page is edited, the − that unpins it (the icon wiggles) or the + that
- * pins it.
+ * the cover for one you pinned, the compact card for one you joined (the
+ * header's THE COMMUNITIES PAGE'S OWN CARDS). It is the tile it replaces in
+ * all it does: one link to the community's hub (the door rule), its
+ * `data-home-community` hooks, the votes waiting on the icon's corner with
+ * their words for a screen reader, and, while the page is edited, the −
+ * that unpins it (the icon wiggles) or the + that pins it.
  *
  * `voteTag` (the standard look, ONE LOOK of 25 Nov 2026): the votes waiting
  * are a tag beside the name, in words ("2 to vote"), not a count on the
@@ -461,6 +531,8 @@ export function CommunityPageCard({ community, votes, editing, compact = false, 
 }) {
   const t = useMessages('home');
   const tc = useMessages('communities');
+  // From 768px a cover's facts say who was active too, and a joined row says no more than its cover would.
+  const wide = useMinWidth(WIDTH.desktop);
   const { slug, name } = community;
   const tagged = voteTag && votes > 0 && !editing;
   const named = tagged ? (
@@ -505,8 +577,8 @@ export function CommunityPageCard({ community, votes, editing, compact = false, 
       onClick={(event) => { if (editing) { event.preventDefault(); return; } openHub(event, slug); }}
     >
       {compact
-        ? <CommunityCardCompactContent community={community} name={named} face={face} faceClass={faceClass} />
-        : <CommunityCardContent community={community} name={named} face={face} faceClass={faceClass} />}
+        ? <CommunityCardCompactContent community={community} name={named} face={face} faceClass={faceClass} live={!wide} />
+        : <CommunityCoverContent community={community} name={named} face={face} faceClass={faceClass} active={wide} />}
       {votes > 0 && !tagged ? <span className="sr-only">{tc('communities:row.toVote', { count: votes })}</span> : null}
     </a>
   );
@@ -517,7 +589,8 @@ export function CommunityPageCard({ community, votes, editing, compact = false, 
  * its picture's shape and about as tall as its words, so the page does not
  * move when the cards land. `lead` holds the larger card's place, and
  * `compact` the compact card's: no picture, an icon's square beside two
- * lines (the Communities page's Joined).
+ * lines (the Communities page's Joined). The Communities page's cover is
+ * held by the plain one, its band and its words' height set by app.css.
  */
 export function CommunityCardSkeleton({ lead = false, compact = false }: { lead?: boolean; compact?: boolean }) {
   if (compact) {
