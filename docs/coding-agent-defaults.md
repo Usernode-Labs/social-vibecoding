@@ -5,9 +5,65 @@ so the next person who wants to change one starts from what was already
 checked: the default OpenRouter model (#2819), and the design guidance every
 coding agent builds with (#2817).
 
-## Default coding model: DeepSeek V4.1 Flash 1017 (decided 2026-10-19)
+## Default coding model: DeepSeek V4.1 Flash 1214 (decided 2026-12-15)
 
-`deepseek/deepseek-v4.1-flash-1017` replaces GLM 5.3 Flash as the default
+`deepseek/deepseek-v4.1-flash-1214` replaces the 1017 snapshot as the default
+OpenRouter coding model, the short helper calls' model, and the triage,
+build and follow-up model of both Homeroom bot configurations (first
+versions and later changes; their plans and a first version's review stay on
+Opus 5.5). It runs in Claude Code on the same Parasail and InferenceNet
+shortlist as 1017. The admin settings and the two configurations were
+switched on 15 Dec 2026; the fallback in `src/config.js`, `dapp.json` and
+`.env.example` follow them. 1017 keeps its harness and its hosts, so a
+session or a retired configuration that names it still runs.
+
+What decided it, on the Homeroom bot bench's Core suite (graded blind, both
+snapshots in Claude Code, 1017 as the baseline). Only the 10 build tasks on
+the Homeroom repository could start (see the 1214 section below):
+
+| | DeepSeek V4.1 Flash 1214 | DeepSeek V4.1 Flash 1017 |
+|---|---|---|
+| Build tasks passed, run 346 (1214 mostly on a 4-bit host) | 4 of 10 | 2 of 10 |
+| Build tasks passed, run 348 (both on the 8-bit shortlist) | 6 of 10 | 4 of 10 |
+| Pairs where only one passed, both runs | 5 | 1 |
+| Run 348: model calls a build | 134 | 172 |
+| Run 348: median time a build | 644 s | 764 s |
+| Run 348: estimated cost a build, at catalog prices | $0.143 | $0.049 |
+| Run 348: cost a build at InferenceNet's list prices | about $0.19 | about $0.21 |
+| Triage accuracy, run 347 (63 trials each) | 66.7% | 65.1% |
+
+It is a decision on a lead, not on a settled difference. Run 348's paired
+difference is +20 points with a 95% interval of 0 to +50, resampling its ten
+tasks, which are all on one repository; a 5 to 1 split of disagreeing pairs
+happens about one time in five between equal models; and the two runs reuse
+the same ten tasks. Four of the ten failed for 1214 in both runs. What made
+the lead enough: it points the same way on two sets of hosts, 1214 did less
+work a build on the 8-bit hosts (22% fewer model calls, 16% fewer output
+tokens), and it costs about the same to run.
+
+What it costs. The recorded dollars use each model's catalog price whatever
+host served it ($0.15/$0.003/$0.60 per million tokens in, cached and out for
+1214, $0.026/$0.0013/$0.26 for 1017), so a 1214 build is recorded at about
+2.9 times a 1017 build, and budgets, caps and a person's weekly building
+time read that estimate. What OpenRouter said it billed in run 348 matched
+InferenceNet's list price for both snapshots ($0.088/$0.009/$0.698), at
+which 1017's builds cost about 4.4 times their recorded estimate and a 1214
+build slightly less than a 1017 build. The estimate, not the bill, is what
+went up.
+
+Not tested before the switch: first versions (no App bench studio run),
+follow-ups, the helper calls, and the DM stage (2 of 5 tasks ran, 1 of 2
+against 2 of 2). Neither host is probed for 1214, and in run 348 about 1% of
+its requests (14 of 1,341) left the shortlist for Relace's 4-bit endpoint.
+Triage's slowest answers were slower in run 347 (95th percentile 209 s
+against 126 s), measured before the shortlist. To go back, set the platform
+default, the helper model and the stage models to 1017 in the bot's settings
+and make configuration versions 14 (later changes) and 16 (first versions)
+current again.
+
+## Before 2026-12-15: DeepSeek V4.1 Flash 1017 (decided 2026-10-19)
+
+`deepseek/deepseek-v4.1-flash-1017` replaced GLM 5.3 Flash as the default
 OpenRouter coding model. It is the model a change with no model of its own
 is built on, and the one the Homeroom bot's chat replies use, which read the
 same default. It runs in Claude Code (`OPENROUTER_MODEL_HARNESSES`) on its
@@ -196,10 +252,9 @@ defaults. Its other settings follow DeepSeek's own documentation:
 
 ### DeepSeek V4.1 Flash 1214 (14 Dec 2026)
 
-`deepseek/deepseek-v4.1-flash-1214` went up on OpenRouter on 14 Dec 2026. It
-is set up to be compared with 1017, and is not a default: the platform
-default, the Homeroom bot's stages and its configurations stay on 1017 until
-the bench says otherwise.
+`deepseek/deepseek-v4.1-flash-1214` went up on OpenRouter on 14 Dec 2026 and
+became the default on 15 Dec (the section at the top has the decision). This
+section is how it is set up and what each run measured.
 
 - **Harness:** Claude Code, as 1017. DeepSeek measured its coding scores
   there again, and says its gain is parallel tool calls: about the same
@@ -225,9 +280,8 @@ the bench says otherwise.
 - **Compaction, thinking level, sampling:** as 1017. The 786,432-token limit
   applies to every `deepseek/` model, the catalog lists the same efforts
   (low, high, max, and none), and the window is the same 1,048,576 tokens.
-- **Measured so far, and why it settles nothing:** Core bench runs 346
-  (build) and 347 (triage and DM), 14 Dec, 1017 as the baseline, graded
-  blind, before the shortlist.
+- **Measured before the shortlist:** Core bench runs 346 (build) and 347
+  (triage and DM), 14 Dec, 1017 as the baseline, graded blind.
   - Build, the 10 platform tasks: 1214 passed 4 and 1017 passed 2. 1017
     itself passed 4 of the same ten in run 341 (21 Oct), so two passes is
     inside what one model moves between runs. Median time 643 s against
@@ -246,12 +300,33 @@ the bench says otherwise.
     different precision (above). A run's dollars are the requested model's
     catalog price times tokens, not what the serving host charged, so the
     recorded 3.7 times cost per build is not a comparison of bills.
+- **Measured on the shared shortlist:** Core bench run 348 (build), 14 Dec,
+  graded blind by a judge that applied each diff and ran the suites.
+  - The 10 platform tasks: 1214 passed 6 and 1017 passed 4. Paired, +20
+    points with a 95% interval of 0 to +50 (resampling tasks). Across runs
+    346 and 348, 1214 passed 10 of 20 and 1017 passed 6 of 20.
+  - Hosts: 1017 on InferenceNet for every turn. 1214 on InferenceNet for
+    every turn and Parasail on 5 of 20; 14 of its 1,341 requests, in three
+    turns, left the shortlist for Relace. Every reply that named a model
+    named the one asked for, some by its dated id
+    (`deepseek/deepseek-v4.1-flash-20261214`).
+  - Work a build: 1214 made 134 model calls against 172, read 10.5M cached
+    input tokens against 14.2M, 0.44M uncached against 0.27M (96.0% of its
+    input came from the cache against 98.1%), and wrote 76K output tokens
+    against 90K. Its plans took a third fewer calls. A request took longer
+    on these hosts (about 138 output tokens a second against 183), so the
+    median build was 644 s against 764 s and the slowest about level.
+  - Cost: recorded at $0.143 a build against $0.049, each at its catalog
+    price. OpenRouter's billed figures, on the 10 turns that carried one,
+    matched InferenceNet's list price: $0.776 for two 1017 builds recorded
+    at $0.169, $0.927 for three 1214 builds recorded at $0.702.
 - **Still to do:** DeepSeek's own figures (Terminal-Bench 4.1 at 61.1
-  against 1017's 39.2) are its own. Repeat the Core build stage on the
-  shared shortlist, then what decided 1017: Core build tasks three times
-  over, Core triage and DM, first versions in the App bench studio on shared
-  plans, the helper calls with thinking off, then a side configuration
-  picked blind beside live builds.
+  against 1017's 39.2) are its own. What decided 1017 and was not repeated
+  for 1214: Core build tasks three times over, Core DM, first versions in
+  the App bench studio on shared plans, the helper calls with thinking off,
+  and a side configuration picked blind beside live builds. Probe Parasail
+  and InferenceNet for 1214 as on 17 Oct, and find why a few of its requests
+  leave the shortlist.
 
 Users do not choose it. The model picker marks the Claude Code models, and the
 OpenRouter settings description says what that mark means. The transcript
