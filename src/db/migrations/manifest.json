@@ -882,9 +882,14 @@
       "schemaSha256": "01c86a01b73f5431bcb9b8f6d3be1ba92732137f9a3830d5c9f40c43c335adee"
     },
     {
+      "id": "first-build-verification",
+      "sha256": "de635f7e89bb6c719f03e8be713f045019aa74fdab5af2ea1332b09a065b6a54",
+      "schemaSha256": "58868bf93821d8b47ccf21f4906022508c4819a0801d86c9329127730775e5de"
+    },
+    {
       "id": "app-copying-allowed",
       "sha256": "053a7721f9d8f743d060810eb068607461b8c304a71bc669a85d86e3f3ae84b1",
-      "schemaSha256": "c143684d582a433e6f5341d1c035906d03c6c9bbf765567651abd8ab424d29d5"
+      "schemaSha256": "8b9017c4ec3b5ced421e9ba04b593ee682f8c85a2900248b4aeef982b057b44b"
     }
   ]
 }

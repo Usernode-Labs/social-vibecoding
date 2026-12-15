@@ -569,3 +569,18 @@ test('the worker can start the tables SDK without a browser parent or window.loc
   const sdk = homeroomFor('http://localhost');
   assert.equal(typeof sdk.table('entries').create, 'function');
 });
+
+test('verification requests always recheck access and never forward the probe credential', async t => {
+  const go = await ownGate(t);
+  const host = 'notes--s52--v3.apps.test';
+  const headers = { authorization: 'DraftProbe ' + 'a'.repeat(64), 'sec-fetch-site': 'same-origin' };
+  for (const path of ['/app.js', '/_homeroom/v1/t/items']) {
+    for (let i = 0; i < 2; i++) {
+      const response = await go({ host, path, headers });
+      assert.equal(response.status, 200);
+      assert.equal(response.headers['cache-control'], 'no-store');
+    }
+  }
+  assert.equal(state.asks.filter(a => a.host === host).length, 4);
+  assert.equal(state.tables.at(-1).headers.authorization, undefined);
+});
