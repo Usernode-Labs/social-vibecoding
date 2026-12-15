@@ -948,7 +948,7 @@ test('WP1: a build whose request was answered or closed while it ran is not prop
   // The check is the step right before the proposal is prepared and put up.
   const fn = LIVE_SRC.slice(LIVE_SRC.indexOf('async function buildAndPropose('));
   const check = fn.indexOf("const skipped = await skipNow('built');");
-  const turn = fn.indexOf("let { routed, stopped } = await runBuildTurn({ prompt, budgetMs: turnBudgetMs, commitMsg, progress, key: 'build' });");
+  const turn = fn.indexOf("let { routed, stopped } = await runBuildTurn({ prompt, budgetMs: turnBudgetMs, commitMsg, progress, key: 'build' })");
   assert.ok(turn > -1 && check > turn, 'after the build turn');
   const prepared = fn.indexOf('await prepareProposal({');
   const promoted = fn.indexOf("const promoted = await steps.once('promoted', async () => {");
@@ -1712,4 +1712,30 @@ test('member voting copy cannot inherit builder or spec privacy promises', async
     assert.doesNotMatch(value, /Only the owner|will not see/);
   }
   assert.equal(live.buildDescription({ text, spec }).description, claim);
+});
+
+test('only a planned live first build gets the probe and cannot infer completion from its branch', async t => {
+  const durable = require('../src/services/durable-turn');
+  const turn = t.mock.method(durable, 'runTurn');
+  for (const lane of ['live', 'shadow']) {
+    const h = buildHarness({ spec: SPEC });
+    h.deps.github = { getBranchSha: async () => 'a'.repeat(40) };
+    const query = h.pool.query;
+    h.pool.query = (sql, params) => /WITH claim AS/.test(sql) ? Promise.resolve({ rowCount: 1 }) : query(sql, params);
+    const files = [];
+    h.deps.worker.runLiveScript = async (_, script, opts) => {
+      if (opts.files) files.push(...opts.files);
+      else throw new Error('observer unavailable');
+    };
+    h.deps.worker.execPushFromWorker = async () => assert.fail('no candidate');
+    const mainAction = { open: '', fields: [{ label: 'Task', type: 'text' }], submit: 'Add', transition: '', result: '' };
+    const result = await live.buildAndPropose({ ...BUILD_ARGS, memberAccess: true, structuredAccess: true,
+      firstVersion: true, origin: { lane, runId: 20 }, mainAction, pool: h.pool, deps: h.deps,
+      app: { ...APP, framework: 2, tables_starter: 'react-vite' } });
+    assert.ok(result.ok, result.error);
+    assert.equal(files.length, lane === 'live' ? 1 : 0);
+    assert.equal(h.calls.exec.opts.prompt.includes('first-action.cjs'), lane === 'live');
+    const build = turn.mock.calls.filter(call => call.arguments[1] === 'build').at(-1);
+    assert.equal(typeof build.arguments[2].head === 'function', lane !== 'live');
+  }
 });

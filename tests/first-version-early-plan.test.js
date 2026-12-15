@@ -144,6 +144,26 @@ test('the plan is asked of the configuration\'s triage model through the helper 
   assert.equal(calls[0].schema, fvPlan.PLAN_SCHEMA);
   assert.equal(calls[0].validate, fvPlan.usableAnswer, 'a GLM answer the parse refuses goes to Haiku');
   assert.deepEqual(spent, [[7, 0.4]]);
+  const action = { open: '', fields: [{ label: 'Question', type: 'text' }], submit: 'Save', transition: '', result: '' };
+  const generateFirstVersionPlan = async args => {
+    assert.ok(args.schema.required.includes('main_action'));
+    assert.match(args.system, /main_action/);
+    return { text: JSON.stringify({ ...REPLY, main_action: action }) };
+  };
+  const current = await fvPlan.makePlan(pool, {
+    app: { id: 3, name: 'Club Votes' }, user: { id: 7 }, brief: 'Polls', context: { version: 2 },
+    deps: { ...deps, llm: { ...deps.llm, generateFirstVersionPlan } },
+  });
+  assert.deepEqual(current.plan?.mainAction, action);
+  const row = { early_plan: current.plan, creation_contract_version: 2 };
+  assert.deepEqual(fvPlan.planOf(row).mainAction, action);
+  assert.equal(fvPlan.planOf({ ...row, creation_contract_version: null }).mainAction, undefined);
+  assert.equal(fvPlan.PLAN_SCHEMA.properties.main_action, undefined);
+  const { parse } = require('../src/framework2-creation/main-action');
+  for (const invalid of [{ fields: [] }, { fields: action.fields.concat(action.fields) },
+    { transition: 'Close' }, { result: 'Closed' }, { submit: 'x\ny' }, { open: 'x'.repeat(65) }]) {
+    assert.equal(parse({ ...action, ...invalid }), null);
+  }
   // Too slow: no plan, and the triage plans it.
   const slow = await fvPlan.makePlan(pool, {
     app: { id: 3, name: 'Club Votes' }, user: { id: 7 }, brief: 'Polls',
@@ -295,7 +315,7 @@ test('the bot builds from the plan at Make it with no triage turn, and goes ahea
   // A plan someone asked to change, a restart's read, or a request already planned is the triage's.
   assert.match(src, /if \(item\.reason === 'plan_change' \|\| item\.reason === RESTART_REASON \|\| item\.reason === READ_AGAIN_REASON\) return null;/);
   // The run: a ready verdict with the plan's lines and choices and its build note.
-  assert.match(src, /plan: \{ bullets: p\.bullets, questions: p\.questions \}, complicated: false, platform: false,/);
+  assert.match(src, /plan: \{ bullets: p\.bullets, questions: p\.questions, \.\.\.mainAction\.property\(p\.mainAction\) \}, complicated: false, platform: false,/);
   // Decided: a quiet card, and Build it done for them.
   assert.match(src, /\.\.\.\(decidedNow \? \{ quietPlan: true \} : \{\}\),/);
   assert.match(src, /return sendRunPlan\(pool, \{ runId, app, issueNumber, plan, bot, deps, quiet: parsed\?\.quietPlan === true \}\);/);

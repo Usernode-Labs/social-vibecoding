@@ -862,9 +862,14 @@
       "schemaSha256": "c86a87a434145a0357f769bcdd23159ebd8256ecd536d4664b3fe5e7319b14ed"
     },
     {
+      "id": "moderation-app-post-targets",
+      "sha256": "023a8e04454ca0e1851be22355609b5b4cc51ba31568cb3708d96738bcf6084e",
+      "schemaSha256": "3cb252ceebf5c89a989387ace6fd1b2d8b2dd777235dcfd45886d03105daa964"
+    },
+    {
       "id": "onchain-account-secret-text",
       "sha256": "366a34ec860b63313657179e290a5f0184f30c3e6812f04db2a624c68e2b2382",
-      "schemaSha256": "fbd7173c24c7daf795963579bb4b841184c8d47e4146df1140fead3a1630fed3"
+      "schemaSha256": "39a3f9ab1ab1504ee8870db83b1a137ba7363e85edaefd4c2324fec2acb8a276"
     }
   ]
 }

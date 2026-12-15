@@ -97,14 +97,19 @@ function validateLaunch(body) {
   const suites = require('./suites');
   const suiteId = Number(body.suiteId);
   if (!Number.isInteger(suiteId) || suiteId <= 0) return httpError(400, 'Pick a suite');
-  // Each an arm: a model, or a model at an effort of its own
-  // (`vendor/model@max`, services/bench/arms.js), as written once.
+  // Each an arm: a model, a model at an effort of its own
+  // (`vendor/model@max`), or a bot configuration (`config:<version id>`:
+  // its recipe's model for each stage), as written once
+  // (services/bench/arms.js).
   const models = [...new Set((Array.isArray(body.models) ? body.models : [])
     .map((m) => arms.parseArm(m).arm).filter(Boolean))];
   if (!models.length) return httpError(400, 'Pick at least one model');
   if (models.length > MAX_MODELS) return httpError(400, `At most ${MAX_MODELS} models in one run`);
-  const bad = models.find((m) => !arms.validArm(m));
-  if (bad) return httpError(400, `${bad} is not an OpenRouter model id, or one at an effort (vendor/model@${arms.EFFORTS.join(', @')})`);
+  const bad = models.find((m) => !arms.validArm(m) && !arms.isConfigArm(m));
+  if (bad) {
+    return httpError(400, `${bad} is not an OpenRouter model id, one at an effort (vendor/model@${arms.EFFORTS.join(', @')}), or a configuration (config:<version id>)`);
+  }
+  if (body.sharedPlans != null && typeof body.sharedPlans !== 'boolean') return httpError(400, 'sharedPlans is true or false');
   const stages = [...new Set(Array.isArray(body.stages) ? body.stages : [])];
   if (!stages.length || stages.some((s) => !suites.TASK_STAGES.includes(s))) {
     return httpError(400, `stages must be some of ${suites.TASK_STAGES.join(', ')}`);
@@ -135,6 +140,9 @@ function validateLaunch(body) {
   return {
     ok: true, suiteId, models, stages, repeats, capUsd: Math.round(capUsd * 100) / 100, concurrency, baseline, repeatStages,
     note: body.note ? String(body.note).slice(0, 500) : null,
+    // A build's plan is written once for the arms that plan alike
+    // (runner.js sharedLaterPlan), unless the launch says not to.
+    sharedPlans: body.sharedPlans !== false,
   };
 }
 
@@ -178,6 +186,41 @@ function launcherDefaults({ suites: all = [], coreSuiteId = null } = {}) {
   };
 }
 
+/**
+ * The Homeroom bot configurations a core run can take as arms
+ * (`config:<version id>`, bench/arms.js): every version that builds live or
+ * beside it (current and side, first versions' and later changes'), and
+ * the ones `ids` name (a past run's arm, retired since), each with the name
+ * people know it by and its recipe in a line. A version whose recipe no
+ * longer validates is left out: it could not run. Never throws.
+ */
+async function configArms(pool, ids = []) {
+  const botConfigs = require('../bot-configs');
+  const found = new Map();
+  const add = (v) => { if (v && botConfigs.recipeOf(v.recipe)) found.set(Number(v.id), v); };
+  try {
+    for (const scope of botConfigs.SCOPES) {
+      // eslint-disable-next-line no-await-in-loop
+      for (const v of await botConfigs.listVersions(pool, scope)) if (v.role === 'current' || v.role === 'side') add(v);
+    }
+    for (const id of [...new Set(ids.map((x) => botConfigs.configIdOfModel(x)).filter(Boolean))]) {
+      // eslint-disable-next-line no-await-in-loop
+      if (!found.has(id)) add(await botConfigs.versionById(pool, id));
+    }
+  } catch (err) {
+    log.warn('bench', 'Could not list the configurations a run can take', { err: err.message });
+  }
+  return [...found.values()].map((v) => ({
+    id: `config:${v.id}`,
+    label: `${v.label || v.key} v${v.version}`,
+    versionId: Number(v.id),
+    scope: v.scope,
+    scopeLabel: botConfigs.SCOPE_LABELS[v.scope] || v.scope,
+    role: v.role,
+    recipeLine: v.recipeLine,
+  }));
+}
+
 /** What each (model, stage) already cost per trial, for the estimates. */
 async function costHistory(pool) {
   const { rows } = await pool.query(
@@ -211,9 +254,25 @@ async function planRun(pool, body = {}) {
     [v.suiteId, v.stages],
   );
   if (!tasks.length) return httpError(409, 'The suite has no tasks at those stages');
-  const models = await catalog.listModels(pool, v.models);
+  // A configuration arm (`config:<id>`): its recipe, read before anything
+  // is planned, and priced each turn at its own model's price.
+  const recipes = new Map();
+  for (const id of v.models.filter((m) => arms.isConfigArm(m))) {
+    const botConfigs = require('../bot-configs');
+    // eslint-disable-next-line no-await-in-loop
+    const version = await botConfigs.versionById(pool, botConfigs.configIdOfModel(id));
+    const recipe = version ? botConfigs.recipeOf(version.recipe) : null;
+    if (!recipe) return httpError(404, `No configuration version ${botConfigs.configIdOfModel(id)} with a recipe that still validates`);
+    recipes.set(id, recipe);
+  }
+  const models = await catalog.listModels(pool, [
+    ...v.models.filter((m) => !recipes.has(m)),
+    ...[...recipes.values()].flatMap((r) => catalog.recipeModelIds(r)),
+  ]);
   const history = await costHistory(pool);
-  const calibration = catalog.costCalibration(v.models.map((id) => catalog.modelInfo(models, id)), history);
+  const calibration = catalog.costCalibration(
+    v.models.filter((m) => !recipes.has(m)).map((id) => catalog.modelInfo(models, id)), history,
+  );
 
   // `est` is the pessimistic figure the cap is scheduled against; `likely`
   // is what the trial will probably cost, for the preview (#3710); `range`
@@ -227,13 +286,21 @@ async function planRun(pool, body = {}) {
     // whatever models the run compares.
     const runsOn = task.stage === 'capture' ? [v.baseline] : v.models;
     for (const id of runsOn) {
+      const recipe = recipes.get(id) || null;
       const info = catalog.modelInfo(models, id);
+      // A configuration's trial is not applicable when the model of any of
+      // its turns at this stage cannot take the task.
+      const cannot = () => (recipe
+        ? catalog.recipeStageTurns(recipe, task.stage)
+          .map(([m]) => catalog.notApplicableReason(catalog.modelInfo(models, m), task.stage, task.tags?.prompt_chars)).find(Boolean) || null
+        : catalog.notApplicableReason(info, task.stage, task.tags?.prompt_chars));
       const reason = dmSim.noAnswerReason(task) || taste.notRunnableReason(task)
-        || (task.stage === 'capture' ? null : catalog.notApplicableReason(info, task.stage, task.tags?.prompt_chars));
+        || (task.stage === 'capture' ? null : cannot());
       const past = history.get(`${id}|${task.stage}`) || [];
-      const est = catalog.estimateTrialCost(info, task.stage, past);
-      const probable = catalog.likelyTrialCost(info, task.stage, past, calibration);
-      const range = catalog.costRange(info, task.stage, history, calibration);
+      const priced = recipe ? catalog.recipeTrialCost(models, recipe, task.stage, past, calibration) : null;
+      const est = priced ? priced.est : catalog.estimateTrialCost(info, task.stage, past);
+      const probable = priced ? priced.likely : catalog.likelyTrialCost(info, task.stage, past, calibration);
+      const range = priced ? priced.range : catalog.costRange(info, task.stage, history, calibration);
       for (let attempt = 1; attempt <= attempts; attempt += 1) {
         plan.task.push(task.id);
         plan.stage.push(task.stage);
@@ -484,10 +551,10 @@ async function launchRun(pool, body = {}, { actorId = null } = {}) {
   try {
     await client.query('BEGIN');
     const { rows: [run] } = await client.query(
-      `INSERT INTO bench_runs (suite_id, models, baseline_model, stages, repeats, cap_usd, concurrency, note, started_by)
-       VALUES ($1, $2::text[], $3, $4::text[], $5, $6, $7, $8, $9)
+      `INSERT INTO bench_runs (suite_id, models, baseline_model, stages, repeats, cap_usd, concurrency, note, started_by, shared_plans)
+       VALUES ($1, $2::text[], $3, $4::text[], $5, $6, $7, $8, $9, $10)
        RETURNING *`,
-      [v.suiteId, v.models, v.baseline, v.stages, v.repeats, v.capUsd, v.concurrency, v.note, actorId],
+      [v.suiteId, v.models, v.baseline, v.stages, v.repeats, v.capUsd, v.concurrency, v.note, actorId, v.sharedPlans],
     );
     await client.query(
       `INSERT INTO bench_trials (run_id, task_id, model, attempt, status, error, est_cost_usd, item_token, finished_at)
@@ -604,6 +671,10 @@ async function loadTrialContext(pool, trialId) {
   return row || null;
 }
 
+// A core run's kind (bench_runs.kind's default): a suite's tasks on the arms
+// it was launched with, as the console's launcher and launch_bench_run make.
+const CORE_RUN_KIND = 'suite';
+
 // The studio's `today` preset (services/bench/studio.js): the live bot's own
 // model for each stage, read when the trial runs.
 const TODAY = 'today';
@@ -667,8 +738,28 @@ async function studioContext(pool, config, row, settings) {
   // A run that shares its plans (bench/shared-plans.js): which of its
   // brief's plans this trial builds from, the attempt it was launched as
   // (a rerun keeps its trial's).
-  if (row.run_shared_plans && row.stage === 'first_version' && !row.reference_label) {
+  if (row.run_shared_plans && row.run_kind === 'studio' && row.stage === 'first_version' && !row.reference_label) {
     out.sharedPlan = { key: Number(row.plan_key) || Number(row.attempt) || 1 };
+  }
+  // A core run's build trials share a plan with the arms that plan as they
+  // do (runner.js sharedLaterPlan): its key says how this arm plans, so two
+  // arms that plan differently never meet on one. Never a side build, which
+  // shares the live build's own plan (runner.js livePlanFor).
+  if (row.run_shared_plans && row.run_kind === CORE_RUN_KIND && row.stage === 'build' && !row.bot_config_version_id) {
+    const arm = arms.parseArm(row.model);
+    const planned = runner.planningOf({
+      model: recipe ? recipe.models.spec : arm.model,
+      // The effort its spec turn really runs at: the recipe's, else the one
+      // a live build gives that model (medium for an Anthropic one).
+      effort: recipe
+        ? botConfigs.stageEffort(recipe, 'spec') || require('../homeroom-bot-live').recipeSpecEffort(recipe.models.spec)
+        : arm.effort,
+      clockMs: recipe ? botConfigs.stageClockMs(recipe, 'spec') : null,
+      pack: out.pack?.id || null,
+      tweaks: recipe ? botConfigs.tweaksOf(recipe) : [],
+      harness: recipe ? out.harnessOf(recipe.models.spec, config) : 'auto',
+    });
+    out.sharedPlan = { key: runner.planKey(planned, Number(row.attempt) || 1), planning: planned };
   }
   return out;
 }
@@ -824,7 +915,10 @@ async function executeTrial(pool, config, trialRow, deps = {}) {
     // A core run's arm may name an effort (`vendor/model@max`): the trial
     // runs its model, every turn at that effort (runner.turnEffort).
     const arm = arms.parseArm(row.model);
-    const model = studio.stageModels ? studio.stageModels.build : arm.model;
+    // A configuration's trial runs the model its recipe names for the
+    // trial's stage (runner.stageModelOf): its triage model reads a triage
+    // or a DM task, its spec model writes a spec task's plan.
+    const model = studio.stageModels ? runner.stageModelOf(studio.stageModels, row.stage) : arm.model;
     // The skills it reached for and the looks it took, kept as they change,
     // and carried on with the trial after a restart.
     const seen = steps.get('watch') || null;
@@ -1263,6 +1357,7 @@ module.exports = {
   validateLaunch,
   attemptsFor,
   launcherDefaults,
+  configArms,
   planRun,
   estimateRun,
   cannotStartOf,

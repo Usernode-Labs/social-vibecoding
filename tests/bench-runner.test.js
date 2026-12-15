@@ -564,3 +564,95 @@ test('launch validation: an arm may name an effort, written once, and anything e
     assert.match(out.error, /vendor\/model@minimal, @low, @medium, @high, @xhigh, @max/);
   }
 });
+
+// ── A configuration as an arm of a core run (Dec 2026) ───────────────────
+// `config:<version id>`: its recipe's model for each stage, so what plans a
+// build and what builds it are two choices that can be compared apart.
+
+test('a configuration arm runs each stage on the model its recipe names for it', () => {
+  const models = { triage: 'a/triage', spec: 'a/spec', build: 'a/build', followup: 'a/followup' };
+  assert.deepEqual(['triage', 'dm', 'spec', 'build', 'followup', 'checks_fix', 'first_version'].map((st) => runner.stageModelOf(models, st)),
+    ['a/triage', 'a/triage', 'a/spec', 'a/build', 'a/followup', 'a/followup', 'a/build']);
+  const bare = { triage: 'a/triage', spec: 'a/spec', build: 'a/build' };
+  assert.equal(runner.stageModelOf(bare, 'followup'), 'a/build', 'no follow-up model of its own: its build model, as live');
+  assert.equal(runner.stageModelOf(bare, 'checks_fix'), 'a/build');
+});
+
+test('a configuration arm\'s build: its spec model plans in the CLI a live build gives it, its build model builds, and nothing reviews', async (t) => {
+  spySideEffects(t);
+  const realBuild = live.buildAndPropose;
+  const seen = [];
+  live.buildAndPropose = async (a) => { seen.push(a); return { ok: false, error: 'stop here' }; };
+  t.after(() => { live.buildAndPropose = realBuild; });
+  const OPUS = 'anthropic/claude-opus-5.5';
+  const config = {
+    model: 'd/builder', stageModels: { triage: 'g/triage', spec: OPUS, build: 'd/builder' },
+    harnessOf: live.recipeHarness, reviewer: { model: OPUS, maxRounds: 2, budgetMinutes: 20 },
+  };
+  await runner.runStage(ctx(harness(), 'build', config));
+  assert.equal(seen[0].model, 'd/builder');
+  assert.equal(seen[0].specModel, OPUS, 'the plan is its spec model\'s');
+  assert.equal(seen[0].harnessOf, live.recipeHarness, 'each in the CLI a live build of the recipe runs it in');
+  assert.equal(seen[0].review, undefined, 'a later change has no review, whatever the recipe\'s reviewer');
+  assert.equal(seen[0].propose, false);
+
+  // One model for both: no spec model apart, as a model arm.
+  await runner.runStage(ctx(harness(), 'build', { model: 'd/builder', stageModels: { triage: 'g/triage', spec: 'd/builder', build: 'd/builder' } }));
+  assert.equal(seen[1].specModel, undefined);
+  // A model arm is untouched: its own spec, its own build.
+  await runner.runStage(ctx(harness(), 'build'));
+  assert.equal(seen[2].model, 'qwen/qwen3.8-flash');
+  assert.equal(seen[2].specModel, undefined);
+});
+
+test('a configuration arm\'s spec trial is written in its spec model\'s CLI, at the effort a live build gives it', async (t) => {
+  spySideEffects(t);
+  const realDraft = live.draftSpec;
+  const seen = [];
+  live.draftSpec = async (a) => { seen.push(a); return { ok: false, error: 'stop here' }; };
+  t.after(() => { live.draftSpec = realDraft; });
+  const OPUS = 'anthropic/claude-opus-5.5';
+  await runner.runStage(ctx(harness(), 'spec', { model: OPUS, stageModels: { triage: 'g/t', spec: OPUS, build: 'd/b' }, harnessOf: live.recipeHarness, guidance: { spec: 'Keep it to one screen.' } }));
+  assert.equal(seen[0].harness, 'claude');
+  assert.equal(seen[0].reasoningEffort, 'medium', 'an Anthropic spec with no effort named: medium, as live');
+  assert.equal(seen[0].guidance, 'Keep it to one screen.');
+  await runner.runStage(ctx(harness(), 'spec', { model: OPUS, stageModels: { triage: 'g/t', spec: OPUS, build: 'd/b' }, harnessOf: live.recipeHarness, efforts: { spec: 'low' } }));
+  assert.equal(seen[1].reasoningEffort, 'low', 'the recipe\'s own effort wins');
+  // A model arm: no harness named, the platform's own choice, as before.
+  await runner.runStage(ctx(harness(), 'spec'));
+  assert.equal('harness' in seen[2], false);
+  assert.equal('reasoningEffort' in seen[2], false);
+});
+
+test('the plan arms share is keyed by how they plan: the same planning and attempt meet, anything else never does', () => {
+  const opus = { model: 'anthropic/claude-opus-5.5', effort: null, clockMs: null, pack: null, tweaks: [], harness: 'claude' };
+  const key = runner.planKey(opus, 1);
+  assert.ok(Number.isInteger(key) && key > 0 && key < 2 ** 31, 'fits bench_shared_plans.plan_key');
+  assert.equal(runner.planKey({ ...opus }, 1), key, 'the same planning, the same plan');
+  assert.equal(runner.planKey(runner.planningOf({ model: opus.model, harness: 'claude', tweaks: [] }), 1), key);
+  assert.equal(runner.planKey({ ...opus, tweaks: ['b', 'a'] }, 1), runner.planKey({ ...opus, tweaks: ['a', 'b'] }, 1), 'tweaks in any order');
+  const others = [
+    runner.planKey(opus, 2),
+    runner.planKey({ ...opus, model: 'google/gemini-4-neon' }, 1),
+    runner.planKey({ ...opus, effort: 'low' }, 1),
+    runner.planKey({ ...opus, clockMs: 300000 }, 1),
+    runner.planKey({ ...opus, pack: 4 }, 1),
+    runner.planKey({ ...opus, tweaks: ['lean_plan'] }, 1),
+    runner.planKey({ ...opus, harness: 'auto' }, 1),
+  ];
+  assert.equal(new Set([key, ...others]).size, others.length + 1, 'another attempt, model, effort, clock, pack, tweak or CLI is another plan');
+});
+
+test('launch validation: a configuration is an arm, and sharedPlans is on unless the launch says not to', () => {
+  const ok = lane.validateLaunch({ suiteId: 1, models: ['config:12', ' config:12 ', 'a/b', 'config:7'], stages: ['build'] });
+  assert.equal(ok.ok, true);
+  assert.deepEqual(ok.models, ['config:12', 'a/b', 'config:7']);
+  assert.equal(ok.sharedPlans, true);
+  assert.equal(lane.validateLaunch({ suiteId: 1, models: ['config:12'], stages: ['build'], sharedPlans: false }).sharedPlans, false);
+  assert.match(lane.validateLaunch({ suiteId: 1, models: ['config:12'], stages: ['build'], sharedPlans: 'yes' }).error, /sharedPlans is true or false/);
+  for (const bad of ['config:', 'config:x', 'config:12@max', 'config:-1']) {
+    const out = lane.validateLaunch({ suiteId: 1, models: [bad], stages: ['build'] });
+    assert.equal(out.ok, false, bad);
+    assert.match(out.error, /or a configuration \(config:<version id>\)/);
+  }
+});
