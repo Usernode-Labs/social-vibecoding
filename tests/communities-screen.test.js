@@ -199,7 +199,7 @@ test('Standard (WIP) draws the page as Home is: its ground, the community cards,
   assert.doesNotMatch(css, /html:root #communities-screen \{[^}]*background-color/);
   const first = renderComponent(PAGE, 'CommunitiesScreen', {});
   assert.doesNotMatch(first, /communities-discover-section|communities-needs-tile|communities-new-community/, 'the first render is the kit page: no Discover card, no tiles');
-  // A pin is the big card and a joined community the compact card at every width (./communities-card.test.js holds the card).
+  // A pin is the cover and a joined community the compact card at every width (./communities-card.test.js holds the cards).
   // One look (25 Nov 2026): a pin is the card on a phone too, its colour band over its name.
   assert.match(page, /<div className=\{CARDS\} data-cm-grid="pinned">/);
   assert.match(page, /<div className=\{CARDS\} data-cm-grid="joined">/);
@@ -244,15 +244,17 @@ test('Pinned: the community cards wrap onto rows, four where four fit, nothing s
   assert.match(css, /@media \(min-width: 1280px\) \{\s*\.cm-grid\[data-cm-grid="joined"\] \{ grid-template-columns: repeat\(3, minmax\(0, 1fr\)\); \}\s*\}/);
   // On the Communities page itself (6 Dec 2026) Pinned covers and Joined rows
   // take the shared card grid from 768px: as many across as fit, up to four,
-  // like Communities to join, and a Joined row's facts wrap instead of clipping.
+  // like Communities to join. Since option A (15 Dec 2026) a Joined row is
+  // 68px at every card width: its name and its facts are one line each,
+  // ending in an ellipsis on a narrow card, so the names of a row line up.
   const oneLook = css.slice(css.indexOf('ONE LOOK · THE COMMUNITY CARD AS A COVER AND A ROW'), css.indexOf('END ONE LOOK · THE COMMUNITY CARD AS A COVER AND A ROW'));
   const shared = String.raw`repeat\(auto-fill, minmax\(max\(var\(--cm-card-min\), \(100% - \(var\(--cm-cols\) - 1\) \* var\(--cm-gap\)\) \/ var\(--cm-cols\)\), 1fr\)\);\s*gap: var\(--cm-gap\);`;
   for (const grid of ['pinned', 'joined']) {
     assert.match(oneLook, new RegExp(`html:root #communities-screen \\.cm-grid\\[data-cm-grid="${grid}"\\] \\{\\s*grid-template-columns: ${shared}`), `${grid} takes the shared card grid from 768px`);
     assert.doesNotMatch(oneLook, new RegExp(`\\.cm-grid\\[data-cm-grid="${grid}"\\][^{}]*\\{[^{}]*repeat\\(2, minmax\\(0, 1fr\\)\\); gap: 20px`), `${grid} is not forced to two wide columns`);
   }
-  assert.doesNotMatch(oneLook, /\.cm-grid\[data-cm-grid="joined"\] \.cm-card-id \{[^}]*white-space: nowrap/, 'a joined row\'s facts wrap instead of clipping');
-  assert.match(oneLook, /\.cm-grid\[data-cm-grid="joined"\] \.cm-card-name \{[^}]*white-space: nowrap/, 'the name stays one line with its ellipsis');
+  assert.match(oneLook, /\.cm-grid\[data-cm-grid="joined"\] \.cm-card \.cm-card-name \{[^}]*white-space: nowrap; text-overflow: ellipsis;/, 'the name stays one line with its ellipsis');
+  assert.match(oneLook, /\.cm-grid\[data-cm-grid="joined"\] \.cm-card \.cm-card-members \{[^}]*white-space: nowrap; text-overflow: ellipsis;/, 'and its facts, one line under it');
   // A pin is the card at every width (One look, 25 Nov 2026): the small tiles
   // the brand look drew under 1280px went with it (26 Nov 2026).
   assert.doesNotMatch(css, /\.communities-grid/, 'no small tiles');
@@ -293,7 +295,7 @@ const JOINED_COUNTED = [
   { slug: 'orchard', name: 'Orchard', icon_emoji: '🍎', is_member: true, member_count: 34 },
 ];
 
-test('from 768px a pin is the big card and a joined community the compact card, with the tiles\' hooks, votes and edit discs', () => {
+test('from 768px a pin is the cover and a joined community the compact card, with the tiles\' hooks, votes and edit discs', () => {
   const html = withCards(1440, { ready: true, pins: PICTURED, joined: JOINED_COUNTED, owed: { tide: 2, orchard: 1 } },
     (mod) => renderToHtml(createElement(mod.CommunitiesScreen, {})));
   const pinned = section(html, 'communities-pinned-section');
@@ -301,17 +303,20 @@ test('from 768px a pin is the big card and a joined community the compact card, 
   assert.doesNotMatch(pinned, /communities-grid/, 'no tiles beside the cards');
   // One link to the hub, with the tile's hooks, the picture first.
   assert.match(pinned, /<a href="\/app\/tide\/workshop" class="cm-card" data-home-community="tide" data-home-community-pinned=""><span class="cm-card-pic"><img src="\/app-illustrations\/aaaa" alt="" loading="lazy" decoding="async" draggable="false" class="cm-card-img dark:hidden"\/><img src="\/app-illustrations\/bbbb"/);
-  // The name, with the votes waiting as a tag beside it (One look, 25 Nov 2026), over the members, what it is, and this week on one line.
-  assert.match(pinned, new RegExp(`<span class="cm-card-name-row"><span class="cm-card-name">Tide Table</span><span data-state-tag="needs" class="one-tag one-tag-strong cm-card-votes" data-home-community-votes="2">${message('communities:row.toVote', { count: 2 })}</span></span><span class="cm-card-members" data-cm-members="">93 members</span>`));
+  // The name, with the votes waiting as a tag at its row's end (One look, 25 Nov 2026), over one line of facts
+  // (the members and who was active) and what it is (option A, 15 Dec 2026). What went live is not drawn there.
+  assert.match(pinned, new RegExp(`<span class="cm-card-body"><span class="cm-card-id"><span class="cm-card-name-row"><span class="cm-card-name">Tide Table</span><span data-state-tag="needs" class="one-tag one-tag-strong cm-card-votes" data-home-community-votes="2">${message('communities:row.toVote', { count: 2 })}</span></span><span class="cm-card-members" data-cm-members=""><span class="cm-card-fact">93 members,</span> <span class="cm-card-fact">33 active this week</span></span></span>`));
   assert.match(pinned, /<span class="cm-card-desc" data-cm-desc="">Tides for the bay\.<\/span>/);
-  assert.match(pinned, /<span class="cm-week-in"><span>33 active<\/span><span class="cm-week-live">5 changes live this week<\/span><\/span>/);
+  assert.doesNotMatch(pinned, /cm-card-week|cm-week-in|changes live this week/);
   // The tag's words are the votes' words for a screen reader too: no count on the icon's corner, no second copy.
-  assert.match(pinned, /<span class="cm-card-face"><span class="cm-card-icon" data-icon="emoji" aria-hidden="true"><span class="text-3xl leading-none" aria-hidden="true">🌊<\/span><\/span><\/span>/, 'the icon alone, no count on its corner');
+  // The icon stands on the band's corner, inside it, after the picture.
+  assert.match(pinned, /class="cm-card-img hidden dark:block"\/><span class="cm-card-face"><span class="cm-card-icon" data-icon="emoji" aria-hidden="true"><span class="text-3xl leading-none" aria-hidden="true">🌊<\/span><\/span><\/span><\/span>/, 'the icon alone, no count on its corner');
   assert.doesNotMatch(pinned, new RegExp(`<span class="sr-only">${message('communities:row.toVote', { count: 2 })}</span>`));
-  // A pin with no picture draws its icon as the picture, on its tint (an emoji); with no week, it says nothing; with no activity yet, its joined count or no line at all.
+  // A pin with no picture keeps its tint (an emoji), draws its icon again as the band's faint mark and on the
+  // band's corner as a pin with a picture does; with no week, it says nothing; with no activity yet, its joined count or no line at all.
   const garden = pinned.slice(pinned.indexOf('data-home-community="garden"'));
-  assert.match(garden, /^data-home-community="garden" data-home-community-pinned=""><span class="cm-card-pic" data-cm-band="tint" data-cm-tint="[1-5]"><span class="cm-band-face"><span class="cm-band-icon" data-icon="emoji" aria-hidden="true">/);
-  assert.match(garden, /<span class="cm-card-body" data-cm-bare=""><span class="cm-card-head"><span class="cm-card-id"><span class="cm-card-name">Garden Club<\/span>/, 'nothing beside the name');
+  assert.match(garden, /^data-home-community="garden" data-home-community-pinned=""><span class="cm-card-pic" data-cm-band="tint" data-cm-tint="[1-5]"><span class="cm-band-mark" data-icon="emoji" aria-hidden="true">[\s\S]*?<\/span><span class="cm-card-face"><span class="cm-card-icon" data-icon="emoji" aria-hidden="true">/);
+  assert.match(garden, /<span class="cm-card-body"><span class="cm-card-id"><span class="cm-card-name">Garden Club<\/span>/, 'the name on the same edge as a pictured pin\'s');
   assert.doesNotMatch(garden, /cm-card-week|cm-card-members|cm-card-desc/);
 
   const joined = section(html, 'communities-joined-section');
@@ -322,7 +327,7 @@ test('from 768px a pin is the big card and a joined community the compact card, 
   assert.doesNotMatch(joined, /cm-card-pic|cm-card-week|cm-card-desc|cm-card-live/, 'no picture, no sentence, no week yet');
 });
 
-test('a joined community\'s compact card says its week once it is read: its members and who was active, then what went live', () => {
+test('a joined community\'s compact card says its week once it is read: its members and who was active, then, on a phone, what went live', () => {
   for (const wide of [1440, 393]) {
     const html = withCards(wide, { ready: true, pins: PICTURED, joined: JOINED_COUNTED, owed: {} }, (mod) => {
       mod.homePinsActivityStore.set({ ready: true, bySlug: {
@@ -333,7 +338,10 @@ test('a joined community\'s compact card says its week once it is read: its memb
     });
     const orchard = section(html, 'communities-joined-section');
     // The members are the joined list's own count; the week is the activity read's.
-    assert.match(orchard, /<span class="cm-card-name">Orchard<\/span><span class="cm-card-members" data-cm-members=""><span class="cm-card-fact">34 members,<\/span> <span class="cm-card-fact">6 active this week<\/span><\/span><span class="cm-card-live" data-cm-live="">[\s\S]*?<span class="cm-card-fact">2 changes live this week<\/span><\/span>/, `at ${wide}px`);
+    assert.match(orchard, /<span class="cm-card-name">Orchard<\/span><span class="cm-card-members" data-cm-members=""><span class="cm-card-fact">34 members,<\/span> <span class="cm-card-fact">6 active this week<\/span><\/span>/, `at ${wide}px`);
+    // A phone's row says what went live under them; from 768px a row is the cover's head and says no more than it (option A, 15 Dec 2026).
+    if (wide < 768) assert.match(orchard, /<span class="cm-card-fact">6 active this week<\/span><\/span><span class="cm-card-live" data-cm-live="">[\s\S]*?<span class="cm-card-fact">2 changes live this week<\/span><\/span>/);
+    else assert.doesNotMatch(orchard, /cm-card-live|changes live/);
     assert.doesNotMatch(orchard, /cm-card-desc|Apples|cm-card-week|ann/, 'no description and no faces on the compact card');
   }
 });
@@ -345,7 +353,9 @@ test('under 768px the standard look draws the same cards: a pin\'s colour band o
   // One look: the phone draws the card a desktop does (its picture, or its icon on its band), not the small tile.
   assert.match(pinned, /<div class="cm-grid" data-cm-grid="pinned">/);
   assert.doesNotMatch(pinned, /communities-grid/, 'no tiles');
-  assert.match(pinned, /data-home-community="garden" data-home-community-pinned=""><span class="cm-card-pic" data-cm-band="tint" data-cm-tint="[1-5]"><span class="cm-band-face"><span class="cm-band-icon" data-icon="emoji"/, 'no picture: the icon on its band');
+  assert.match(pinned, /data-home-community="garden" data-home-community-pinned=""><span class="cm-card-pic" data-cm-band="tint" data-cm-tint="[1-5]"><span class="cm-band-mark" data-icon="emoji"[\s\S]*?<\/span><span class="cm-card-face"><span class="cm-card-icon" data-icon="emoji"/, 'no picture: its band\'s mark, and its icon on the corner');
+  // A phone's cover says its members alone (no week, no description: app.css hides the sentence there).
+  assert.match(pinned, /data-home-community="tide"[\s\S]*?<span class="cm-card-members" data-cm-members="">93 members<\/span>/);
   // The one tag (@/components/ui/state-tag) in its needs-you state: votes waiting on you.
   assert.match(pinned, new RegExp(`<span data-state-tag="needs" class="one-tag one-tag-strong cm-card-votes" data-home-community-votes="2">${message('communities:row.toVote', { count: 2 })}</span>`), 'the votes waiting, a tag');
   assert.doesNotMatch(read('frontend/src/features/home/pinned-communities.tsx'), /CommunityEmblem|CommunityApps|CommunityDetail/, 'no emblem, no row of apps, no faces');
@@ -447,8 +457,10 @@ test('the placeholders are the cards\' own size, and still', () => {
   assert.match(rule('html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card-skel::after'), /content: none;/);
   const wide = css.slice(css.indexOf("WHILE THE PAGE'S FIRST READ IS ON ITS WAY"));
   const from768 = wide.slice(wide.indexOf('@media (min-width: 768px)'), wide.indexOf('END ONE LOOK · THE COMMUNITY CARD AS A COVER AND A ROW'));
-  assert.match(from768, /\.cm-card-skel \.cm-card-skel-body \{ height: 61\.75px; \}/);
-  assert.match(from768, /> \.cm-card-skel \{ min-height: 64px; \}/);
+  // From 768px (option A, 15 Dec 2026): a pin's 16:9 band over 88px of words, a joined row 68px with its 44px icon.
+  assert.match(from768, /\.cm-card-skel \.cm-card-skel-body \{ height: 88px; \}/);
+  assert.match(from768, /> \.cm-card-skel \{ min-height: 68px; \}/);
+  assert.match(from768, /\.cm-card-skel-icon \{ width: 44px; height: 44px; border-radius: 12px; \}/);
   // Nothing in a placeholder card moves, so there is nothing to stop for reduced motion.
   for (const line of css.split('\n').filter((l) => /cm-card-skel/.test(l))) {
     assert.doesNotMatch(line, /animation|transition/, line);
