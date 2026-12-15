@@ -885,6 +885,11 @@
       "id": "first-build-verification",
       "sha256": "de635f7e89bb6c719f03e8be713f045019aa74fdab5af2ea1332b09a065b6a54",
       "schemaSha256": "58868bf93821d8b47ccf21f4906022508c4819a0801d86c9329127730775e5de"
+    },
+    {
+      "id": "bench-runs-recorded-plans",
+      "sha256": "a8ac78b180298686c93eceef5fd11e3418ad81ef09064b6cde971e6f8e40b513",
+      "schemaSha256": "cf695ff96240404dbe0aeacc0a5cd90757514a15a9e5267e7b36143b0c83cf93"
     }
   ]
 }

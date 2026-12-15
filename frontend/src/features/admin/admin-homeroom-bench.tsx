@@ -162,6 +162,10 @@ export interface StagePart {
 export interface StageParts {
   parts: Record<string, StagePart>;
   withPlan: { trials: number; usd: number; avgUsd: number } | null;
+  // In a run launched to build from recorded plans: the trials that built
+  // from their task's recorded plan, and how many of those plans have a
+  // cost on record (counted under the plan and in `withPlan`).
+  recordedPlans?: { trials: number; priced: number };
 }
 // The hosts and the model ids OpenRouter's replies named for a cell's agent
 // turns, each with how many turns named it, and whether a reply named a model
@@ -410,6 +414,19 @@ export function intervalWords(p: Pick<Paired, 'low' | 'high' | 'method' | 'n'>):
   if (p.low == null || p.high == null) return 'not yet';
   const range = `${Math.round(p.low * 100)} to ${Math.round(p.high * 100)}`;
   return p.method === 'tasks' ? `${range}, by task` : `${range}, by app`;
+}
+
+/**
+ * What the Plan cell says of the trials that built from their task's
+ * recorded plan (report.js stageParts `recordedPlans`), and whether that
+ * plan's cost is counted. Pure.
+ */
+export function recordedPlansLine(kept: { trials: number; priced: number }): string {
+  const unpriced = kept.trials - kept.priced;
+  const line = `${plural(kept.trials, 'trial')} built from the recorded build's plan`;
+  if (unpriced <= 0) return `${line}, at what that build paid for it`;
+  if (!kept.priced) return `${line}, which has no cost on record`;
+  return `${line}; ${unpriced} of those plans ${unpriced === 1 ? 'has' : 'have'} no cost on record`;
 }
 
 /**
@@ -1391,6 +1408,10 @@ export function Launcher({ suites, models, defaults, launcher, hiddenChecks, pre
   // Whether the arms that plan a build alike build from one plan (lane.js
   // validateLaunch sharedPlans): on, as the server's own default.
   const [sharedPlans, setSharedPlans] = useState(true);
+  // Whether a configuration that plans as a task's recorded build did builds
+  // from that build's own plan (lane.js validateLaunch recordedPlans): off,
+  // as the server's own default.
+  const [recordedPlans, setRecordedPlans] = useState(false);
   const [estimate, setEstimate] = useState<Estimate | null>(null);
   const [estimateError, setEstimateError] = useState('');
   const [launching, setLaunching] = useState(false);
@@ -1422,7 +1443,7 @@ export function Launcher({ suites, models, defaults, launcher, hiddenChecks, pre
     // A first version is built `repeats` times too (#3737): the taste eval
     // reads each brief's spread, not one build.
     repeatStages: [...(repeatAll ? REPEATED : (launcher?.repeatStages || ['triage'])), ...(stages.includes('first_version') ? ['first_version'] : [])],
-    ...(stages.includes('build') ? { sharedPlans } : {}),
+    ...(stages.includes('build') ? { sharedPlans, ...(recordedPlans ? { recordedPlans } : {}) } : {}),
   };
   const bodyKey = JSON.stringify({ ...body, capUsd: 0 });
 
@@ -1615,6 +1636,17 @@ export function Launcher({ suites, models, defaults, launcher, hiddenChecks, pre
                   </label>
                   <p className={`${AdminUI.muted} mt-1`}>
                     A build&apos;s plan is written once for the arms with the same spec model, effort, clock and pack, so they differ only in what builds, and the results count the plan&apos;s cost for each. Off, every trial writes its own.
+                  </p>
+                </div>
+              ) : null}
+              {stages.includes('build') ? (
+                <div>
+                  <label className="flex items-center gap-1.5 text-sm">
+                    <input type="checkbox" id="admin-homeroom-bench-launch-recorded-plans" checked={recordedPlans} onChange={(e) => setRecordedPlans(e.target.checked)} />
+                    <span>Build from each task&apos;s recorded plan</span>
+                  </label>
+                  <p className={`${AdminUI.muted} mt-1`} id="admin-homeroom-bench-launch-recorded-plans-note">
+                    A configuration that plans as a task&apos;s recorded build did (the same spec model, effort, clock, pack and tweaks) builds from the plan that build built from. No new plan is written or paid for, and runs launched weeks apart build from the same plans. A model on its own, a configuration that plans differently, and a task whose build kept no plan get a plan as above. The estimate still prices a plan for every build.
                   </p>
                 </div>
               ) : null}
@@ -2357,12 +2389,16 @@ function RunPage({ runId, run, models, canWrite, say, go, onCancel }: {
                     const sp = row.stageParts as StageParts;
                     const part = (key: string) => {
                       const p = partOf(sp, key);
-                      if (!p) return <td className={DENSE_TD} data-bench-part={`${row.stage}:${row.model}:${key}`}>none</td>;
+                      const kept = key === 'spec' && sp.recordedPlans
+                        ? <span className={`${AdminUI.muted} block`} data-bench-recorded-plans={`${row.stage}:${row.model}`}>{recordedPlansLine(sp.recordedPlans)}</span>
+                        : null;
+                      if (!p) return <td className={DENSE_TD} data-bench-part={`${row.stage}:${row.model}:${key}`}>{kept || 'none'}</td>;
                       return (
                         <td className={DENSE_TD} data-bench-part={`${row.stage}:${row.model}:${key}`}>
                           {`${usd(p.avgUsd, 3)}${p.avgMs != null ? ` in ${duration(p.avgMs)}` : ''}`}
                           <span className={`${AdminUI.muted} block break-words`}>{p.models.map((id) => name(id)).join(', ')}</span>
                           {p.shared ? <span className={`${AdminUI.muted} block`}>{`${p.shared} of ${plural(p.trials, 'trial')} built from another trial's plan`}</span> : null}
+                          {kept}
                         </td>
                       );
                     };

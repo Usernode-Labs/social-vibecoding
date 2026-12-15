@@ -110,6 +110,7 @@ function validateLaunch(body) {
     return httpError(400, `${bad} is not an OpenRouter model id, one at an effort (vendor/model@${arms.EFFORTS.join(', @')}), or a configuration (config:<version id>)`);
   }
   if (body.sharedPlans != null && typeof body.sharedPlans !== 'boolean') return httpError(400, 'sharedPlans is true or false');
+  if (body.recordedPlans != null && typeof body.recordedPlans !== 'boolean') return httpError(400, 'recordedPlans is true or false');
   const stages = [...new Set(Array.isArray(body.stages) ? body.stages : [])];
   if (!stages.length || stages.some((s) => !suites.TASK_STAGES.includes(s))) {
     return httpError(400, `stages must be some of ${suites.TASK_STAGES.join(', ')}`);
@@ -141,8 +142,12 @@ function validateLaunch(body) {
     ok: true, suiteId, models, stages, repeats, capUsd: Math.round(capUsd * 100) / 100, concurrency, baseline, repeatStages,
     note: body.note ? String(body.note).slice(0, 500) : null,
     // A build's plan is written once for the arms that plan alike
-    // (runner.js sharedLaterPlan), unless the launch says not to.
+    // (runner.js sharedLaterBuild), unless the launch says not to.
     sharedPlans: body.sharedPlans !== false,
+    // A build task's own plan, the one its recorded build built from, is
+    // built from again by the arms that plan as that build did
+    // (runner.js recordedPlanFor), only when the launch asks.
+    recordedPlans: body.recordedPlans === true,
   };
 }
 
@@ -551,10 +556,10 @@ async function launchRun(pool, body = {}, { actorId = null } = {}) {
   try {
     await client.query('BEGIN');
     const { rows: [run] } = await client.query(
-      `INSERT INTO bench_runs (suite_id, models, baseline_model, stages, repeats, cap_usd, concurrency, note, started_by, shared_plans)
-       VALUES ($1, $2::text[], $3, $4::text[], $5, $6, $7, $8, $9, $10)
+      `INSERT INTO bench_runs (suite_id, models, baseline_model, stages, repeats, cap_usd, concurrency, note, started_by, shared_plans, recorded_plans)
+       VALUES ($1, $2::text[], $3, $4::text[], $5, $6, $7, $8, $9, $10, $11)
        RETURNING *`,
-      [v.suiteId, v.models, v.baseline, v.stages, v.repeats, v.capUsd, v.concurrency, v.note, actorId, v.sharedPlans],
+      [v.suiteId, v.models, v.baseline, v.stages, v.repeats, v.capUsd, v.concurrency, v.note, actorId, v.sharedPlans, v.recordedPlans],
     );
     await client.query(
       `INSERT INTO bench_trials (run_id, task_id, model, attempt, status, error, est_cost_usd, item_token, finished_at)
@@ -658,9 +663,10 @@ function liveDeps(deps = {}) {
 
 async function loadTrialContext(pool, trialId) {
   const { rows: [row] } = await pool.query(
-    `SELECT tr.*, t.stage, t.snapshot_id, t.reference, t.tags, t.issue_number AS task_issue,
+    `SELECT tr.*, t.stage, t.snapshot_id, t.reference, t.tags, t.issue_number AS task_issue, t.source_run_id AS task_source_run,
             a.id AS app_id, a.slug AS app_slug, a.name AS app_name, a.repo_url, a.self_hosted,
-            r.baseline_model AS run_baseline, r.kind AS run_kind, r.shared_plans AS run_shared_plans
+            r.baseline_model AS run_baseline, r.kind AS run_kind, r.shared_plans AS run_shared_plans,
+            r.recorded_plans AS run_recorded_plans
        FROM bench_trials tr
        JOIN bench_tasks t ON t.id = tr.task_id
        JOIN bench_runs r ON r.id = tr.run_id
@@ -742,7 +748,7 @@ async function studioContext(pool, config, row, settings) {
     out.sharedPlan = { key: Number(row.plan_key) || Number(row.attempt) || 1 };
   }
   // A core run's build trials share a plan with the arms that plan as they
-  // do (runner.js sharedLaterPlan): its key says how this arm plans, so two
+  // do (runner.js sharedLaterBuild): its key says how this arm plans, so two
   // arms that plan differently never meet on one. Never a side build, which
   // shares the live build's own plan (runner.js livePlanFor).
   if (row.run_shared_plans && row.run_kind === CORE_RUN_KIND && row.stage === 'build' && !row.bot_config_version_id) {
@@ -760,6 +766,15 @@ async function studioContext(pool, config, row, settings) {
       harness: recipe ? out.harnessOf(recipe.models.spec, config) : 'auto',
     });
     out.sharedPlan = { key: runner.planKey(planned, Number(row.attempt) || 1), planning: planned };
+  }
+  // A core run that builds from recorded plans: a configuration's build
+  // trial of a task made from a recorded build takes that build's own plan
+  // when its recipe plans as the build did (runner.js recordedPlanFor),
+  // before it would share or write one. A model arm has no recipe to compare
+  // and plans for itself; a side build takes its live build's plan already.
+  if (row.run_recorded_plans && row.run_kind === CORE_RUN_KIND && row.stage === 'build' && !row.bot_config_version_id
+    && recipe && Number(row.task_source_run) > 0) {
+    out.recordedPlan = { botRunId: Number(row.task_source_run), versionId: version.id };
   }
   return out;
 }

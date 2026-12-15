@@ -589,7 +589,8 @@ test('the independent browser requires a shared persisted change on the same row
   t.after(() => browser.close());
   const { exercise } = require('../worker/verify-first-build.cjs');
   const action = { open: '', fields: [{ label: 'Task', type: 'text' }], submit: 'Add', transition: 'Finish', result: 'Done' };
-  const html = `<label>Task<input></label><button>Add</button><article></article>
+  const html = `<script src="/usernode-bridge/v1/bridge.js"></script>
+    <label>Task<input></label><button>Add</button><article></article>
     <script>
     const path = '/_homeroom/v1/t/entries';
     const row = document.querySelector('article');
@@ -608,7 +609,13 @@ test('the independent browser requires a shared persisted change on the same row
     });
     </script>`;
   let record, fake = false;
+  const assets = [];
   const server = require('node:http').createServer(async (req, res) => {
+    if (req.url === '/usernode-bridge/v1/bridge.js') {
+      assets.push(req.headers.authorization);
+      res.setHeader('Content-Type', 'text/javascript');
+      return res.end('');
+    }
     const reader = req.headers.authorization === 'DraftProbe second';
     if (!reader && req.headers.authorization !== 'DraftProbe first') { res.writeHead(403); return res.end(); }
     if (req.url === '/') {
@@ -627,7 +634,12 @@ test('the independent browser requires a shared persisted change on the same row
   const spec = { url: 'http://127.0.0.1:' + server.address().port + '/', action, writer: 'first', reader: 'second' };
   await exercise(browser, { ...spec, action: { ...action, transition: '', result: '' } });
   record = null;
-  await exercise(browser, spec);
+  const stages = [];
+  await exercise(browser, spec, stage => stages.push(stage));
+  assert.deepEqual(stages, ['navigation', 'form', 'create', 'navigation', 'reload', 'transition',
+    'navigation', 'result', 'navigation', 'sharing']);
+  assert.equal(assets.length, 7);
+  assert.ok(assets.every(value => value === undefined));
   record = null;
   fake = true;
   await assert.rejects(exercise(browser, spec), /Missing shared read/);
