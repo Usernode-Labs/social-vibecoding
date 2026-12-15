@@ -1707,6 +1707,26 @@
     "text": "No messages yet.",
     "description": "Second line of the Discussion row in the \"For you\" card on a project's hub, when nobody has said anything in the project's channel yet. The row opens the channel."
   },
+  "hub.draft.notice": {
+    "text": "This draft hasn’t been reviewed. Anything you enter here is temporary and won’t carry over to the live app.",
+    "description": "Warning above the project creator’s temporary draft in the Hub."
+  },
+  "hub.draft.try": {
+    "text": "Try draft",
+    "description": "Button to open the first working draft in the Hub."
+  },
+  "hub.draft.close": {
+    "text": "Close draft",
+    "description": "Button to close the temporary draft in the Hub."
+  },
+  "hub.draft.failed": {
+    "text": "This draft couldn’t open. Try again or check the project’s progress.",
+    "description": "Shown if the temporary draft is unavailable or the browser blocks access."
+  },
+  "hub.draft.title": {
+    "text": "Temporary draft",
+    "description": "Accessible title of the frame containing the creator’s first draft."
+  },
   "hub.firstVersion.review": {
     "text": "Review the plan",
     "description": "Main button on the first-version card of a project's Hub, for the person who started the project: opens their chat with Homeroom bot, where the plan for the first version waits for their go-ahead."

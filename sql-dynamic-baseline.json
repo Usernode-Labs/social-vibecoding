@@ -108,6 +108,13 @@
       "preview": "text"
     },
     {
+      "source": "src/framework2-creation/creator-draft.js",
+      "kind": "structural-template",
+      "fingerprint": "c475e5bbdadf90cf2e98",
+      "count": 1,
+      "preview": "`SELECT d.*, a.slug, u.username, l.frontend_hash, l.declarations_hash, l.oldest_api_version, l.spa FROM verified_first_build_drafts d JOIN apps a ON a.id=d.app_"
+    },
+    {
       "source": "src/framework2-platform/frontend-reader-role.js",
       "kind": "runtime-expression",
       "fingerprint": "96c1fb05c4f66e1d6284",
@@ -271,13 +278,6 @@
     {
       "source": "src/routes/apps.js",
       "kind": "structural-template",
-      "fingerprint": "44238c4405afcb5607ce",
-      "count": 1,
-      "preview": "`SELECT ${appAccess.ACCESS_COLUMNS}, name, repo_url, LEFT(manifest_snapshot->>'description', 280) AS description, LEFT(manifest_snapshot->>'charter', 600) AS ch"
-    },
-    {
-      "source": "src/routes/apps.js",
-      "kind": "structural-template",
       "fingerprint": "4848ee7c9c4a5b91ede7",
       "count": 1,
       "preview": "` SELECT ${appAccess.appListColumnList('a')}, COALESCE(msg_counts.cnt, 0) AS message_count, COALESCE(activity.total_seconds, 0) AS total_seconds, COALESCE(au.cn"
@@ -309,6 +309,13 @@
       "fingerprint": "8dc36094433f87d5b732",
       "count": 1,
       "preview": "`RELEASE SAVEPOINT ${name}`"
+    },
+    {
+      "source": "src/routes/apps.js",
+      "kind": "structural-template",
+      "fingerprint": "c28fd4dd747faa78cf4a",
+      "count": 1,
+      "preview": "`SELECT ${appAccess.ACCESS_COLUMNS}, name, repo_url, framework, tables_starter, LEFT(manifest_snapshot->>'description', 280) AS description, LEFT(manifest_snaps"
     },
     {
       "source": "src/routes/apps.js",
