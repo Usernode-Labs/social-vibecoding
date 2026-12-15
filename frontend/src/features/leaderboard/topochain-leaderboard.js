@@ -216,16 +216,8 @@ const TopochainLeaderboard = {
 
   // ── Data loading ─────────────────────────────────────────────────────
 
-  async loadLeaderboard() {
-    // Every call starts a new walk over the whole board. Bumping the token
-    // first means an older walk still in flight can never append its rows to
-    // this one's list — an event switch or a chip flip drops it mid-way.
-    const seq = (TopochainLeaderboard._loadSeq += 1);
-    TopochainLeaderboard._loading = true;
-    TopochainLeaderboard._error = null;
-    TopochainLeaderboard._empty = null;
-    TopochainLeaderboard._renderBody();
-
+  // #7803: the params every page of the whole board is read with.
+  _boardParams() {
     const params = new URLSearchParams();
     const eventId = TopochainLeaderboard._eventId();
     if (eventId != null) {
@@ -237,6 +229,41 @@ const TopochainLeaderboard = {
     if (TopochainLeaderboard._showNonPodium) {
       params.set('include_non_podium', '1');
     }
+    return params;
+  },
+
+  // #7803: the identity a row keeps across a rebuild, so an open drill row
+  // can be matched to its fresh object rather than to an index.
+  _rowKey(row) {
+    if (!row) return null;
+    if (row.row_ref != null) return `ref:${row.row_ref}`;
+    if (row.wallet_address) return `wallet:${row.wallet_address}`;
+    if (row.bech32m) return `bech32m:${row.bech32m}`;
+    if (row.discord) return `discord:${row.discord}`;
+    return null;
+  },
+
+  async loadLeaderboard({ quiet = false } = {}) {
+    // A quiet re-read only exists for a board already on screen: it swaps
+    // every page in at once and keeps the rows (and the open drill) there if
+    // anything fails. With no board up yet, or a walk already running, the
+    // normal path below is what to take (or, mid-walk, simply to leave be).
+    if (quiet && TopochainLeaderboard._open) {
+      if (TopochainLeaderboard._loading) return;
+      if (TopochainLeaderboard._data && !TopochainLeaderboard._error) {
+        return TopochainLeaderboard._reloadQuietly();
+      }
+    }
+    // Every call starts a new walk over the whole board. Bumping the token
+    // first means an older walk still in flight can never append its rows to
+    // this one's list — an event switch or a chip flip drops it mid-way.
+    const seq = (TopochainLeaderboard._loadSeq += 1);
+    TopochainLeaderboard._loading = true;
+    TopochainLeaderboard._error = null;
+    TopochainLeaderboard._empty = null;
+    TopochainLeaderboard._renderBody();
+
+    const params = TopochainLeaderboard._boardParams();
 
     const fetchPage = (page) => {
       const p = new URLSearchParams(params);
@@ -281,8 +308,8 @@ const TopochainLeaderboard = {
     // board is appended under it as each page arrives.
     TopochainLeaderboard._renderBody();
     // The tally lands in a second pass so the table never waits on it. Read
-    // the event id back through _eventId() rather than reusing the local
-    // above: on the FIRST load that local is null and the id we want is the
+    // the event id back through _eventId() rather than from the params
+    // above: on the FIRST load that read was null and the id we want is the
     // one the server just resolved and fed into the picker silently.
     TopochainLeaderboard._loadChallengeCounts(TopochainLeaderboard._eventId());
 
@@ -309,6 +336,59 @@ const TopochainLeaderboard = {
       TopochainLeaderboard._renderBody();
     }
     TopochainLeaderboard._loading = false;
+  },
+
+  // #7803: read every page into a local list and swap it in at once, so the
+  // rows on screen never empty or flash a loading state. A failure leaves
+  // them exactly as they are: no error, no banner, and the next update or
+  // check tries again.
+  async _reloadQuietly() {
+    const seq = (TopochainLeaderboard._loadSeq += 1);
+    const params = TopochainLeaderboard._boardParams();
+    const fetchPage = (page) => {
+      const p = new URLSearchParams(params);
+      p.set('page', String(page));
+      return TopochainLeaderboard.fetchJson(`/api/v4/leaderboard?${p.toString()}`);
+    };
+
+    const first = await fetchPage(1);
+    if (!TopochainLeaderboard._open
+        || seq !== TopochainLeaderboard._loadSeq
+        || !(first.ok && first.data?.success && Array.isArray(first.data.data?.leaderboard))) return;
+    const fresh = first.data.data;
+    const rows = fresh.leaderboard.slice();
+    const totalPages = Math.min(
+      Math.max(Number(first.data.meta?.total_pages) || 1, 1),
+      TopochainLeaderboard._maxPages,
+    );
+    for (let page = 2; page <= totalPages; page += 1) {
+      const next = await fetchPage(page);
+      if (!TopochainLeaderboard._open
+          || seq !== TopochainLeaderboard._loadSeq
+          || !(next.ok && next.data?.success && Array.isArray(next.data.data?.leaderboard))) return;
+      rows.push(...next.data.data.leaderboard);
+    }
+    if (!TopochainLeaderboard._open || seq !== TopochainLeaderboard._loadSeq) return;
+
+    TopochainLeaderboard._data = { ...fresh, leaderboard: rows };
+    TopochainLeaderboard._meta = first.data.meta || null;
+    TopochainLeaderboard._error = null;
+    TopochainLeaderboard._renderBody();
+
+    // The open drill row is NOT reset. Its user is matched by identity and
+    // its row object swapped for the fresh one, so its numbers move with the
+    // table's.
+    const open = TopochainLeaderboard._drillRow;
+    const key = TopochainLeaderboard._rowKey(open);
+    if (key) {
+      const freshRow = rows.find((r) => TopochainLeaderboard._rowKey(r) === key)
+        || (TopochainLeaderboard._rowKey(TopochainLeaderboard._data.viewer_row) === key
+          ? TopochainLeaderboard._data.viewer_row : null);
+      if (freshRow) {
+        TopochainLeaderboard._drillRow = freshRow;
+        TopochainLeaderboard._renderDrill();
+      }
+    }
   },
 
   // The selected event's challenge tally, for the cross-link above the table

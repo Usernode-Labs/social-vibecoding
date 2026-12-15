@@ -105,6 +105,12 @@ const Leaderboard = {
   _topoMounted: false,
   _challengesMounted: false,
   _eventBarMounted: false,
+  // #7803: how often an open screen re-checks the standings when the live
+  // connection is unavailable. The live `standings_update` is the fast
+  // path; this only covers a dropped socket.
+  STANDINGS_RECHECK_MS: 20000,
+  _standingsTimer: null,
+  _standingsApplying: false,
   sub: 'prs',           // 'prs' | 'users' | 'history'
   window: 'all',         // 'all' | 'week'
   // (#60) Profile drill-in from the Top-users tab. Non-null = the
@@ -129,6 +135,7 @@ const Leaderboard = {
     Leaderboard._renderSectionTabs();
     Leaderboard._applySection();
     Leaderboard._syncTitle();
+    Leaderboard._startStandingsRecheck();
     if (Leaderboard.section === 'kudos') {
       Leaderboard._render();
       Leaderboard._load();
@@ -142,6 +149,7 @@ const Leaderboard = {
 
   close() {
     Leaderboard._open = false;
+    Leaderboard._stopStandingsRecheck();
     // The two Topochain panes and the event bar are guests in this screen —
     // tear them down with us so their `_open` guards stop in-flight fetches
     // from painting into a hidden pane, and re-mount on the next visit to
@@ -274,6 +282,50 @@ const Leaderboard = {
         console.error('[leaderboard] section listener failed', err);
       }
     }
+  },
+
+  // A standings rebuild finished (#7803): re-read the pane on screen in
+  // place. The message carries no numbers, so every open screen asks its own
+  // reads again. A second message while one is running is dropped; the read
+  // already in flight will show the rebuild it landed after.
+  applyStandingsUpdate() {
+    if (!Leaderboard._open || Leaderboard._standingsApplying) return;
+    if (Leaderboard.section === 'topochain') {
+      if (!window.TopochainLeaderboard?.loadLeaderboard) return;
+      Leaderboard._standingsApplying = true;
+      Promise.resolve(window.TopochainLeaderboard.loadLeaderboard({ quiet: true }))
+        .catch(() => {})
+        .finally(() => { Leaderboard._standingsApplying = false; });
+      return;
+    }
+    if (Leaderboard.section !== 'challenges' && Leaderboard.section !== 'challenge-history') return;
+    const reads = [];
+    if (window.MyStanding?.load) reads.push(window.MyStanding.load({ quiet: true }));
+    if (window.TopochainChallenges?.loadChallenges) {
+      reads.push(window.TopochainChallenges.loadChallenges({ fresh: true }));
+    }
+    if (!reads.length) return;
+    Leaderboard._standingsApplying = true;
+    Promise.allSettled(reads).finally(() => { Leaderboard._standingsApplying = false; });
+  },
+
+  // The live message is the fast path. While the socket is down, an open
+  // screen asks again on a slow beat so the numbers still catch up, and
+  // never while the browser tab is hidden.
+  _startStandingsRecheck() {
+    Leaderboard._stopStandingsRecheck();
+    if (typeof setInterval !== 'function') return;
+    Leaderboard._standingsTimer = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+      if (window.App?.eventsWs?.readyState === 1) return;
+      Leaderboard.applyStandingsUpdate();
+    }, Leaderboard.STANDINGS_RECHECK_MS);
+  },
+
+  _stopStandingsRecheck() {
+    if (Leaderboard._standingsTimer == null) return;
+    if (typeof clearInterval === 'function') clearInterval(Leaderboard._standingsTimer);
+    Leaderboard._standingsTimer = null;
   },
 
   // Re-fetch every cached pane (or just the active one) and re-render.
