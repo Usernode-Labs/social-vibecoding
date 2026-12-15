@@ -35,6 +35,8 @@
 
 const aiWork = require('./ai-work');
 const conversations = require('./conversations');
+const voteTitles = require('./vote-title');
+const { sqlVoteTitleField } = voteTitles;
 
 /** A shorter query matches too much to be an answer (the board search's floor, routes/issues.js). */
 const MIN_CHARS = 2;
@@ -260,6 +262,10 @@ SELECT m.id, m.user_id, m.content, m.created_at, m.thread_type, m.thread_ref,
                                 FROM chat_sessions cs WHERE cs.id = m.thread_ref AND cs.app_id = m.app_id)
          WHEN 'governance' THEN (SELECT g.title FROM issues g WHERE g.id = m.thread_ref AND g.app_id = m.app_id)
        END AS thread_title,
+       -- 15 Dec 2026: a vote to close or reopen a request is named from its data.
+       CASE WHEN m.thread_type = 'governance'
+            THEN (SELECT ${voteTitles.VOTE_TITLE_SQL} FROM issues i WHERE i.id = m.thread_ref AND i.app_id = m.app_id)
+       END AS vote_title,
        (SELECT cs.pr_number FROM chat_sessions cs
          WHERE m.thread_type = 'session' AND cs.id = m.thread_ref AND cs.app_id = m.app_id) AS pr_number
   FROM chat_messages m
@@ -286,6 +292,7 @@ function shapeProjectHit(row, q, userId) {
     ref,
     prNumber: row.pr_number == null ? null : Number(row.pr_number),
     threadTitle: row.thread_title || null,
+    ...sqlVoteTitleField(row.vote_title),
     who: row.username || null,
     mine: userId != null && Number(row.user_id) === Number(userId),
     snippet,

@@ -262,6 +262,10 @@ const STAGING_SEEDS = Object.freeze([
   // #6990's shots: a request with an open vote to close it, so the Votes
   // card that now shows a saved vote at once has a state to show.
   stagingSeed('seedStagingCloseVote', async (pool, config) => { await seedStagingCloseVote(pool); }),
+  // 15 Dec 2026's shots: an open vote to close a request stored in the older
+  // words ("Close issue #9161: …"), which every list now names from its data.
+  // Obviously fake, staging only.
+  stagingSeed('seedStagingOldWordsCloseVote', async (pool, config) => { await seedStagingOldWordsCloseVote(pool); }),
   // 1 Dec 2026's shots: a request closed by vote while a change started for
   // it was still open, which goes on in its own thread. Obviously fake,
   // staging only.
@@ -2824,6 +2828,90 @@ async function seedStagingCloseVote(pool) {
   } catch (err) {
     await tx.query('ROLLBACK');
     log.warn('db', 'Staging close-vote seeding failed', { message: err.message });
+  } finally { tx.release(); }
+}
+
+// 15 Dec 2026's shots (a vote to close a request is named from its data,
+// whatever words its stored title was filed in): a fresh staging copy has no
+// open vote whose stored title is in the older words, so before and after
+// both read "Close request". This seeds one small project of its own,
+// obviously fake: anyone may take part in it, the shots' member fixture
+// (usernode-capture) has joined it and filed its one request, and a fake
+// person's open vote to close that request is stored as
+// `Close issue #9161: "…"`, its payload naming the request's number and
+// title as every such vote's does. The member owes that vote in a thread of
+// their own, so it is in their Needs you on All workshop threads and on the
+// project's Workshop. Nothing here is a signal the code reads to decide
+// anything. Idempotent by slug, request number and the vote's target;
+// strictly a no-op outside staging.
+async function seedStagingOldWordsCloseVote(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  const tx = await pool.connect();
+  try {
+    await tx.query('BEGIN');
+    const member = (await tx.query(
+      "SELECT id FROM users WHERE username = 'usernode-capture' LIMIT 1")).rows[0];
+    if (!member) { await tx.query('ROLLBACK'); return; }
+    const author = (await tx.query(
+      `INSERT INTO users (username, password, has_platform_access)
+       VALUES ('staging-demo-old-words-voter', 'staging-demo-not-a-login', TRUE)
+       ON CONFLICT (username) DO UPDATE SET username = EXCLUDED.username
+       RETURNING id`)).rows[0];
+    // A repository address, obviously fake, as seedStagingCloseVote's
+    // project has: the request's own page resolves its project by it.
+    await tx.query(
+      `INSERT INTO apps (name, slug, repo_url, status, created_by, view_visibility, collab_visibility)
+       SELECT 'Staging demo: a vote in older words', 'staging-demo-old-words-vote',
+              'https://github.com/staging-demo/staging-demo-old-words-vote', 'running', $1, 'public', 'public'
+        WHERE NOT EXISTS (SELECT 1 FROM apps WHERE slug = 'staging-demo-old-words-vote')`,
+      [author.id]);
+    const app = (await tx.query(
+      "SELECT id, community_id FROM apps WHERE slug = 'staging-demo-old-words-vote'")).rows[0];
+    if (!app) { await tx.query('ROLLBACK'); return; }
+    if (app.community_id) {
+      await tx.query(
+        `INSERT INTO community_members (community_id, user_id, source) VALUES ($1, $2, 'joined')
+         ON CONFLICT DO NOTHING`, [app.community_id, member.id]);
+    }
+    const number = 9161;
+    const title = 'Staging demo: a request whose vote to close was filed in older words';
+    await tx.query(
+      `INSERT INTO requests (app_id, number, title, body, created_by, created_at, updated_at)
+       SELECT $1, $2, $3, 'Staging demo: obviously fake. A vote to close this request is open, stored in the words votes were filed in before 15 Dec 2026.', $4, NOW() - INTERVAL '3 days', NOW() - INTERVAL '2 days'
+        WHERE NOT EXISTS (SELECT 1 FROM requests WHERE app_id = $1 AND number = $2)`,
+      [app.id, number, title, member.id],
+    );
+    const thread = (await tx.query(
+      `INSERT INTO threads (app_id, number)
+       SELECT $1, $2
+        WHERE NOT EXISTS (SELECT 1 FROM threads WHERE app_id = $1 AND number = $2)
+       RETURNING id`,
+      [app.id, number],
+    )).rows[0];
+    if (thread) {
+      await tx.query(
+        'UPDATE requests SET thread_id = $1 WHERE app_id = $2 AND number = $3 AND thread_id IS NULL',
+        [thread.id, app.id, number],
+      );
+    }
+    await tx.query(
+      `INSERT INTO issues (app_id, title, description, kind, payload, created_by, status, thread_id, created_at)
+       SELECT $1, $2, 'Staging demo: obviously fake.', 'close_issue', $3::jsonb, $4, 'open', t.id, NOW() - INTERVAL '1 day'
+         FROM threads t
+        WHERE t.app_id = $1 AND t.number = $5
+          AND NOT EXISTS (
+            SELECT 1 FROM issues i
+             WHERE i.app_id = $1 AND i.kind = 'close_issue' AND i.payload->>'issueNumber' = $5::text)`,
+      [app.id, `Close issue #${number}: "${title}"`, JSON.stringify({
+        issueNumber: number,
+        issueTitle: title,
+        reason: 'Staging demo: the search page already covers this.',
+      }), author.id, number],
+    );
+    await tx.query('COMMIT');
+  } catch (err) {
+    await tx.query('ROLLBACK');
+    log.warn('db', 'Staging old-words close-vote seeding failed', { message: err.message });
   } finally { tx.release(); }
 }
 

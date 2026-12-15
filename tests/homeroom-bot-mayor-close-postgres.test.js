@@ -224,9 +224,9 @@ test('#4525: an offer to open a vote on closing a request, decided by its tap', 
     assert.equal(vote.payload.reason, 'It was done already in #4417.');
     assert.equal(vote.payload.issueTitle, 'Richer synth tones');
     assert.ok(systemMessages.some((m) => m.thread?.type === 'governance' && m.thread.ref
-      && /proposed closing issue #6/.test(m.content)), 'a line on the project\'s vote list');
+      && /proposed closing request #6/.test(m.content)), 'a line on the project\'s vote list');
     assert.ok(systemMessages.some((m) => m.thread?.type === 'issue' && m.thread.ref === 6
-      && /proposed closing issue #6/.test(m.content)), 'a line on the request\'s discussion');
+      && /proposed closing request #6/.test(m.content)), 'a line on the request\'s discussion');
     const decided = await pool.query('SELECT status FROM bot_cards WHERE id = $1', [action.id]);
     assert.equal(decided.rows[0].status, 'done');
     const outcome = await outcomeOf(offered);

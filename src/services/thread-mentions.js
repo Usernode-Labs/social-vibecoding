@@ -35,6 +35,8 @@
 // needsYou), and while the row stands the thread is in no other list.
 
 const aiWork = require('./ai-work');
+const voteTitles = require('./vote-title');
+const { threadVoteTitleField } = voteTitles;
 
 // How long an @ can start a row, in days (Evan's number).
 const NAMED_DAYS = 7;
@@ -48,6 +50,8 @@ SELECT * FROM (
 SELECT DISTINCT ON (x.thread_id)
        x.thread_id AS id, x.at, x.message_id, x.by_id, u.username AS by_username,
        t.app_id, t.number, t.kind, t.title AS thread_title,
+       -- 15 Dec 2026: a vote to reopen a request names its thread from its data.
+       ${voteTitles.THREAD_VOTE_TITLE_SQL} AS vote_title,
        a.slug, a.name, a.icon_emoji, a.icon_image_id, a.repo_url,
        req.id AS request_id, req.title AS request_title,
        ch.id AS change_id, ch.pr_number, ch.title AS change_title,
@@ -133,6 +137,7 @@ function shapeNamed(row, botId = null) {
     number,
     kind: row.change_id && row.request_id == null ? 'change' : row.kind,
     title: row.request_title || row.change_title || row.thread_title || null,
+    ...threadVoteTitleField(row),
     app: aiWork.appOf(row),
     change: row.change_id ? { id: Number(row.change_id), number: row.pr_number == null ? null : Number(row.pr_number) } : null,
     href: aiWork.hrefOf(row),

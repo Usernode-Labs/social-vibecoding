@@ -45,6 +45,7 @@ import { ThreadBallot } from './thread-ballot';
 import { useThreadMenu, type ThreadMenuRow } from './thread-menu';
 import { seedPrefetchedChange } from './topic-head';
 import { threadApp } from './thread-app';
+import { withVoteTitles } from '../../../lib/vote-title';
 
 function openTopic(open: { kind: string; id: number }): void {
   const av = typeof window !== 'undefined' ? (window as any).AppView : null;
@@ -332,7 +333,7 @@ export function useThreadPayload(slug: string | null, number: number | null, thr
   // #6604: a read another module started before this page mounted (the
   // topic's own open, prefetchThread) is already the page's first read, so
   // its answer is here on the first render rather than a moment later.
-  const peeked = peekThread(path);
+  const peeked = titledPayload(peekThread(path));
   const [data, setData] = useState<ThreadPayload | null>(peeked);
   // Read again after a move changed the thread (./thread-moves.tsx).
   const [revision, setRevision] = useState(0);
@@ -375,7 +376,7 @@ export function useThreadPayload(slug: string | null, number: number | null, thr
           for (const item of json.items) {
             if (item && item.type === 'change' && Number.isInteger(Number(item.id))) ids.add(Number(item.id));
           }
-          setData(json);
+          setData(titledPayload(json));
         } else if (!again) setData(null);
       });
     const pathname = path.split('?')[0];
@@ -386,6 +387,16 @@ export function useThreadPayload(slug: string | null, number: number | null, thr
     return () => { live = false; unwatch(); };
   }, [path, revision, slug]);
   return { data, setData, reread: () => setRevision((n) => n + 1), loading };
+}
+
+/**
+ * The thread with each vote to close or reopen a request titled from its data
+ * (lib/vote-title.ts), whatever words its stored title was filed in.
+ */
+function titledPayload(json: ThreadPayload | null): ThreadPayload | null {
+  if (!json || !Array.isArray(json.items)) return json;
+  const items = withVoteTitles(json.items);
+  return items === json.items ? json : { ...json, items };
 }
 
 export function ThreadItems({ slug, number = null, asChange = false, threadId = null, here, payload, items, onChanged, menuKey }: {

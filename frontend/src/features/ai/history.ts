@@ -34,6 +34,7 @@ import type { SinceWeek } from '../dev-board/workshop/workshop';
 import type { HistoryKind } from './filter-address';
 import type { AiApp, Phrase } from './model';
 import { inZone, zonedDay } from '../../lib/time-zone';
+import { withVoteTitles } from '../../lib/vote-title';
 
 export interface HistoryRow {
   key: string;
@@ -196,7 +197,8 @@ export function useHistory({ showing, signedIn, projects, kind, demo }: {
       if (!res.ok) return null;
       const body = await res.json() as Partial<HistoryPage>;
       if (mine !== seq.current) return null;
-      return { rows: Array.isArray(body.rows) ? body.rows : [], next: typeof body.next === 'string' ? body.next : null };
+      // A decided vote to reopen a request is named from its data (lib/vote-title.ts).
+      return { rows: Array.isArray(body.rows) ? withVoteTitles(body.rows) : [], next: typeof body.next === 'string' ? body.next : null };
     } catch {
       return null;
     }
@@ -380,7 +382,7 @@ export function useHistoryWeek({ startMs, signedIn, projects, kind, demo }: {
         if (!asked) return;
         const said = body && typeof body === 'object' ? body as { rows?: unknown; partial?: unknown } : null;
         setState(said
-          ? { rows: Array.isArray(said.rows) ? said.rows as HistoryRow[] : [], loading: false, failed: false, partial: said.partial === true }
+          ? { rows: Array.isArray(said.rows) ? withVoteTitles(said.rows as HistoryRow[]) : [], loading: false, failed: false, partial: said.partial === true }
           : { rows: [], loading: false, failed: true, partial: false });
       });
     return () => { asked = false; };

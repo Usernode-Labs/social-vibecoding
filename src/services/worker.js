@@ -139,7 +139,9 @@ const WORKER_JWT_TTL_MS = platformJwt.WORKER_TTL_S * 1000;
 // v15 refreshes warm workers so the Codex model catalog compacts a thread at
 // 200k tokens instead of 90% of a long model window.
 // v16 permits authenticated Git reads of private Forgejo projects.
-const WORKER_BOOTSTRAP_ENV_VERSION = 'v16';
+// v17 installs pi and DeepSeek's harness. An older container's runner does
+// not read AGENT_HARNESS and would run such a turn in Codex without saying so.
+const WORKER_BOOTSTRAP_ENV_VERSION = 'v17';
 
 // Mint the auth token the worker container uses to call back into the
 // platform's internal API. Scoped to a single session id; the
@@ -188,7 +190,10 @@ function mintShotsJwt(sessionId, runId) {
 // #3296 split the OpenRouter backend by harness. The flags below keep their
 // historical meaning and add the new case alongside them:
 //   isClaude            claude_code: Claude Code on Anthropic (proxy or BYOK)
-//   isCodex             codex_openrouter run by the Codex CLI
+//   isCodex             codex_openrouter run under the Codex runner's
+//                       contract: the Codex CLI, or pi or DeepSeek's harness
+//                       where a configuration names one (registry.js
+//                       RECIPE_ONLY_HARNESSES); `harness` says which
 //   isClaudeOpenRouter  codex_openrouter run by Claude Code, through the
 //                       worker-local Messages adapter (worker/claude-
 //                       openrouter-request.js) that holds the user's key
@@ -204,7 +209,7 @@ function resolveTurnBackend(agentBackend, agentHarness = null) {
     backend,
     harness,
     isOpenRouter,
-    isCodex: isOpenRouter && harness === 'codex',
+    isCodex: isOpenRouter && harness !== 'claude',
     isClaudeOpenRouter: isOpenRouter && harness === 'claude',
     isClaude: backend === 'claude_code',
     runsClaude: !isOpenRouter || harness === 'claude',
@@ -1559,7 +1564,10 @@ function observeCodingProviderTiming(event, onProgress, state) {
         ? `Waiting on a command for ${seconds}s${latest.label ? `: ${latest.label}` : ''}${more}`
         : `Waiting on ${latest.label} for ${seconds}s${more}`);
     } else if (event.activeRequests === 0) {
-      onProgress(`Codex has been silent for ${seconds}s with no command or model request open`);
+      // Named for the CLI that is quiet: pi and DeepSeek's harness report
+      // through the same event (worker/harness-openrouter-request.js).
+      const cli = registry.HARNESS_LABELS[state.agentHarness] || 'Codex';
+      onProgress(`${cli} has been silent for ${seconds}s with no command or model request open`);
     }
     return;
   }
@@ -4256,6 +4264,9 @@ async function execInWorker(sessionId, {
   }
   if (isCodex) {
     safeEnv.AGENT_BACKEND = 'codex_openrouter';
+    // Which CLI run-codex-agent.sh starts: Codex itself, or pi or DeepSeek's
+    // harness through worker/harness-openrouter-request.js.
+    safeEnv.AGENT_HARNESS = resolvedHarness || 'codex';
     safeEnv.AGENT_MODEL = agentModel || '';
     safeEnv.AGENT_REASONING_EFFORT = agentReasoningEffort || '';
     safeEnv.AGENT_MODEL_NAME = agentModelMetadata?.name || agentModel || '';
@@ -6059,7 +6070,12 @@ async function listOrphanWorkers() {
 // Without the codex terms, long Codex turns look idle (watchdog abandons)
 // and Stop appends a fake marker without killing the process.
 // #3296 adds the Claude-over-OpenRouter request adapter that wraps claude.
-const TURN_PROC_RE = '(^|[ /])(claude|run-cc\\.sh|codex|run-codex-agent\\.sh|codex-openrouter-request\\.js|claude-openrouter-request\\.js)( |$)';
+// pi and DeepSeek's harness run under their own adapter. dsh is matched by
+// its entry file, which its launcher execs. pi is matched by the path it is
+// started from (`/usr/local/bin/pi`) and, because it renames its process
+// once it is up, by a command line that is `pi` and nothing else: `^pi`,
+// never the bare word wherever it appears.
+const TURN_PROC_RE = '(^|[ /])(claude|run-cc\\.sh|codex|run-codex-agent\\.sh|codex-openrouter-request\\.js|claude-openrouter-request\\.js|harness-openrouter-request\\.js|bin/pi|^pi|dsh/lib/bin\\.js)( |$)';
 // What a stop ends besides the turn processes: the shots browser servers
 // (write-shots-mcp-config.js: the observer wrapping each Playwright MCP
 // server, the shots bridge) and the origin proxy run-cc.sh starts. The

@@ -1739,3 +1739,94 @@ test('only a planned live first build gets the probe and cannot infer completion
     assert.equal(typeof build.arguments[2].head === 'function', lane !== 'live');
   }
 });
+
+// test:changed: when src/framework2-creation/guidance.js (first-version prompt assembly)
+test('React first-version plan and filing preserve the brief without assigning project artwork', async () => {
+  const { usesReactGuide } = require('../src/framework2-creation/eligibility');
+  const row = { framework: 2, tables_starter: 'react-vite', creation_contract_version: 2, guidance_version: 1 };
+  assert.equal(usesReactGuide(row), true);
+  for (const change of [{ framework: 1 }, { tables_starter: null }, { creation_contract_version: null },
+    { guidance_version: null }, { guidance_version: 99 }]) assert.equal(usesReactGuide({ ...row, ...change }), false);
+  const dm = require('../src/services/homeroom-bot-dm');
+  const input = { name: 'Market', username: 'alice', brief: 'Include a custom orchard illustration.' };
+  assert.match(dm.firstVersionIssue(input).body, /brand\/icon/);
+  const { body } = dm.firstVersionIssue({ ...input, reactGuide: true });
+  assert.ok(body.includes(input.brief));
+  assert.doesNotMatch(body, /brand\//);
+  const context = { version: 2, reactGuide: true };
+  const fallback = require('../src/services/homeroom-bot').triagePromptFor({
+    firstVersion: true, seed: body, issueNumber: 1, creationContext: context,
+  });
+  let early;
+  await require('../src/services/first-version-plan').makePlan({ query: async () => ({ rows: [] }) }, {
+    app: APP, user: BOT, brief: input.brief, context,
+    deps: { botConfigs: { currentVersion: async () => null },
+      bot: { projectMembers: async () => [], starterOfApp: async () => null },
+      llm: { generateFirstVersionPlan: async ({ system }) => { early = system; return { text: '{}' }; } } },
+  });
+  for (const prompt of [early, fallback]) {
+    assert.match(prompt, /React\/Vite tables starter/);
+    assert.match(prompt, /main_action/);
+    assert.doesNotMatch(prompt, /frontend-design|server\.js|app dev --port/);
+  }
+});
+
+test('React first-version guidance matches the starter and defers sample data until after the checkpoint', () => {
+  const files = require('../src/framework2/starter').starterFiles();
+  const skill = require('../src/services/design-skill');
+  const review = require('../src/services/bot-review');
+  const followup = require('../src/services/homeroom-bot-followup');
+  const opts = { seed: 'Ask', firstVersion: true, framework: 2, tablesStarter: 'react-vite',
+    buildNote: 'Plan', reviewed: true, appChecks: true, reactGuide: true,
+    guidance: skill.NUDGE + '\n\nPreserve this custom guidance.' };
+  const build = live.buildPrompt({ ...opts, checkpointPrompt: 'CHECKPOINT COMMAND' });
+  assert.ok(build.indexOf('CHECKPOINT COMMAND') > 0 && build.indexOf('CHECKPOINT COMMAND') < build.indexOf('?demo=1'));
+  assert.match(build, /isolated in-memory/);
+  assert.match(build, /data-usernode-demo-note/);
+  assert.doesNotMatch(live.buildPrompt({ ...opts, appChecks: false }), /usernode-app-check/);
+  assert.match(live.buildPrompt({ ...opts, tweaks: ['lean_turns'] }), /Do not run them yourself/);
+  assert.match(build, /signed-in browser checks/);
+  assert.match(build, /Preserve this custom guidance/);
+  for (const path of ['src/routes/index.tsx', 'src/routes/example.tsx', 'src/styles.css', 'src/tables.ts', 'tests/project.test.js', 'dapp.json']) {
+    assert.ok(files.some(f => f.path === path) && build.includes(path), path);
+  }
+  const tables = files.find(f => f.path === 'src/tables.ts').content;
+  for (const name of ['table', 'useLiveRows']) assert.ok(tables.includes('export function ' + name + '<') && build.includes(name + '()'));
+  const legacy = /frontend-design|btn-primary|brand\/|server\.js|app dev --port|## Design|v1\/images/;
+  for (const html of [false, true]) {
+    for (const tweaks of [[], ['lean_plan']]) {
+      const prompt = live.specPrompt({ ...opts, html, tweaks });
+      assert.doesNotMatch(prompt, legacy);
+      assert.match(prompt, /read-only/);
+      assert.match(prompt, /read=members, write=members/);
+      assert.match(prompt, /Preserve this custom guidance/);
+      assert.equal(prompt.includes('usernode-screen'), html);
+      assert.doesNotMatch(prompt, /app test|INLOOP_PORT/);
+    }
+  }
+  for (const prompt of [build, review.fixPrompt(opts), live.revisionDesignText(opts), followup.checksFixPrompt(opts)]) {
+    assert.doesNotMatch(prompt, legacy);
+    assert.match(prompt, /src\/tables.ts/);
+    assert.match(prompt, /INLOOP_PORT/);
+    assert.match(prompt, /social-vibecoding app test/);
+  }
+  assert.match(review.reviewerSystemPrompt(null, true, true), /Default project artwork/);
+  assert.doesNotMatch(followup.followUpPrompt({ ...opts, canRevise: false, design: live.revisionDesignText(opts) }), /INLOOP_PORT/);
+  assert.match(live.buildPrompt({ ...opts, reactGuide: false }), /brand\/icon/);
+});
+
+test('the stored guide follows generated and supplied specs on live first versions only', async () => {
+  const args = { ...BUILD_ARGS, firstVersion: true, memberAccess: true, structuredAccess: true, reactGuide: true,
+    origin: { lane: 'live', runId: 17 }, app: { ...APP, framework: 2, tables_starter: 'react-vite' } };
+  for (const patch of [{}, { presetSpec: SPEC }, { reactGuide: false }, { origin: { lane: 'bench' } },
+    { firstVersion: false }, { app: APP }]) {
+    const h = buildHarness({ spec: SPEC });
+    const result = await live.buildAndPropose({ ...args, ...patch, pool: h.pool, deps: h.deps });
+    assert.ok(result.ok, result.error);
+    const enabled = !Object.keys(patch).length || !!patch.presetSpec;
+    const prompt = h.calls.exec.opts.prompt;
+    assert.equal(prompt.includes('REACT TABLES FIRST VERSION'), enabled);
+    assert.ok(prompt.includes(require('../src/framework2-creation/spec-contract').paragraph));
+    if (!patch.presetSpec) assert.equal(h.calls.writer.includes('REACT TABLES FIRST VERSION'), enabled);
+  }
+});

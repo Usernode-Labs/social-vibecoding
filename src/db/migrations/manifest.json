@@ -892,9 +892,14 @@
       "schemaSha256": "cf695ff96240404dbe0aeacc0a5cd90757514a15a9e5267e7b36143b0c83cf93"
     },
     {
+      "id": "first-version-guidance",
+      "sha256": "bd22678446a237d3d2c2add3115312e9b9465bcc3ce4718a85f6ba1e07e6801b",
+      "schemaSha256": "6c91c7341a47ea1fb014e292d56b84291f30ea40b3ac3572364fa6279112b3a2"
+    },
+    {
       "id": "onchain-account-secret-text",
       "sha256": "366a34ec860b63313657179e290a5f0184f30c3e6812f04db2a624c68e2b2382",
-      "schemaSha256": "a56fb06154359c5a44b1798c328152e5d2201463857f50c59dc49a9437fc5e22"
+      "schemaSha256": "f792e9b6b202a9198b199aafc53d9c1797b13cadfe019c762daea1150f1d2471"
     }
   ]
 }

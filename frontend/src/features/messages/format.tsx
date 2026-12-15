@@ -3,6 +3,7 @@ import { createContext, useContext, useMemo, useState, type MouseEvent } from 'r
 import { matchRanges } from '../ai/search';
 import { useMessages } from '../../lib/i18n/react';
 import { t as translate } from '../../lib/i18n/runtime';
+import { voteTitle } from '../../lib/vote-title';
 import { messageStamp } from '../../lib/timestamp';
 import { swatchFor } from '../../lib/community-color';
 import { PersonAvatar } from '@/components/ui/feed';
@@ -230,7 +231,7 @@ export function pendingObjectLabel(
   if (card && card.available && card.title) {
     const project = card.subtitle && card.subtitle !== card.title ? card.subtitle : null;
     const state = object.type === 'app' ? null : card.state;
-    return dotText([kind, card.title, project, state]);
+    return dotText([kind, voteTitle(card.voteTitle, card.title), project, state]);
   }
   const number = object.type === 'issue' ? object.issueNumber : object.type === 'governance' ? object.proposalId : null;
   const named = object.title || (number ? `#${number}` : (object.type === 'spec' && object.version ? `v${object.version}` : null));
@@ -324,7 +325,7 @@ export function ObjectCard({ object, compact = false, onOpen }: {
       <ObjectIcon object={object} />
       <div className="min-w-0 flex-1">
         <div className="text-xs uppercase tracking-wide text-zinc-500 dark:text-zinc-400 font-semibold">{objectEyebrow(object)}</div>
-        <div className="text-base font-semibold text-zinc-900 dark:text-zinc-100 truncate">{object.title || t('messages:object.untitled')}</div>
+        <div className="text-base font-semibold text-zinc-900 dark:text-zinc-100 truncate">{object.title ? voteTitle(object.voteTitle, object.title) : t('messages:object.untitled')}</div>
         {!compact && (object.subtitle || object.state || object.author) ? (
           <div className="text-sm text-zinc-500 dark:text-zinc-400 truncate">
             {dotText([cardProjectWords(object, home), object.state, object.author ? t('messages:object.byAuthor', { author: object.author }) : null])}

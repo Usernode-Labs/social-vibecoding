@@ -713,7 +713,7 @@ async function studioContext(pool, config, row, settings) {
   if (namedId && !recipe) throw new Error('the trial\'s configuration version is gone');
   if (recipe) {
     out.stageModels = { ...recipe.models };
-    out.harnessOf = require('../homeroom-bot-live').recipeHarness;
+    out.harnessOf = require('../homeroom-bot-live').harnessOfRecipe(recipe);
     out.configVersionId = version.id;
     if (botConfigs.reviews(recipe)) out.reviewer = recipe.reviewer;
     // Its build-speed tweaks, which a first version's build applies.
@@ -763,7 +763,7 @@ async function studioContext(pool, config, row, settings) {
       clockMs: recipe ? botConfigs.stageClockMs(recipe, 'spec') : null,
       pack: out.pack?.id || null,
       tweaks: recipe ? botConfigs.tweaksOf(recipe) : [],
-      harness: recipe ? out.harnessOf(recipe.models.spec, config) : 'auto',
+      harness: recipe ? out.harnessOf(recipe.models.spec, config, 'spec') : 'auto',
     });
     out.sharedPlan = { key: runner.planKey(planned, Number(row.attempt) || 1), planning: planned };
   }

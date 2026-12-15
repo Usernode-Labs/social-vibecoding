@@ -17,6 +17,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { useMessages } from '../../../lib/i18n/react';
 import { getDateLocale } from '../../../lib/i18n/runtime';
+import { voteTitle } from '../../../lib/vote-title';
 import type { FoundLine } from '../../ai/lines';
 import { SEARCH_MIN, SEARCH_WAIT, cleanQuery, foundDay, markParts } from '../../ai/search';
 
@@ -63,7 +64,8 @@ export function cleanProjectFound(body: unknown, q: string): ProjectFound {
       kind: row.kind as ProjectHit['kind'],
       ref,
       prNumber: id(row.prNumber),
-      threadTitle: typeof row.threadTitle === 'string' && row.threadTitle ? row.threadTitle : null,
+      // A vote to close or reopen a request is named from its data (lib/vote-title.ts).
+      threadTitle: typeof row.threadTitle === 'string' && row.threadTitle ? voteTitle(row.voteTitle, row.threadTitle) : null,
       who: typeof row.who === 'string' && row.who ? row.who : null,
       mine: row.mine === true,
       snippet: row.snippet,

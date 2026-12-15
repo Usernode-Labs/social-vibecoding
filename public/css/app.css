@@ -18962,6 +18962,7 @@ html:root.dark:not([data-app-tone="light"]) {
 .dev-vote-reason-send-yes { background: var(--accent); color: var(--accent-ink); }
 .dev-vote-reason-send-no { background: var(--state-blocked-bg); color: var(--state-blocked); }
 .dev-vote-reason-send:disabled { opacity: 0.5; cursor: default; }
+.dev-vote-reason-send:not(.dev-vote-reason-send-yes):not(.dev-vote-reason-send-no) { background: var(--bg-tertiary); color: var(--text-muted); }
 /* A No says why: four short answers in a wrapping row under the switch. The
    picked one takes the No side's tint, nothing else moves, and the vote
    button stays off until one is picked. */

@@ -54,6 +54,15 @@ export const RECIPE_STAGES: { key: RecipeStage; label: string }[] = [
 // bot-configs.js EFFORTS (bench-arms.ts); blank is the deployment's own.
 export { EFFORTS };
 export const MAX_CLOCK_MINUTES = 180;
+// The CLIs a recipe may name for a stage (agents/registry.js
+// OPENROUTER_HARNESSES and HARNESS_LABELS); blank is the platform's choice
+// for the stage's model.
+export const HARNESSES: { key: string; label: string }[] = [
+  { key: 'codex', label: 'Codex' },
+  { key: 'claude', label: 'Claude Code' },
+  { key: 'pi', label: 'pi' },
+  { key: 'dsh', label: 'DeepSeek Harness' },
+];
 
 export interface Recipe {
   models: { triage: string; spec: string; build: string; followup?: string };
@@ -64,6 +73,8 @@ export interface Recipe {
   // Per stage, where it names one: the reasoning effort, and the clock in minutes.
   effort?: Partial<Record<RecipeStage, string>>;
   clocks?: Partial<Record<RecipeStage, number>>;
+  // And the CLI its turns run in, where it names one.
+  harness?: Partial<Record<RecipeStage, string>>;
 }
 
 /** The stages a scope's recipe decides. Pure. */
@@ -213,13 +224,14 @@ export function benchText(b: BenchOfVersion | null | undefined): string {
 
 // ── A new side version, from a copy of one ─────────────────────────────────
 
-/** The form's fields: a model per stage, and an effort and clock per stage ('' is the default). */
+/** The form's fields: a model per stage, and an effort, a clock and a CLI per stage ('' is the default). */
 export interface Draft {
   scope: Scope;
   label: string;
   models: Record<RecipeStage, string>;
   effort: Record<RecipeStage, string>;
   clocks: Record<RecipeStage, string>;
+  harness: Record<RecipeStage, string>;
   // Carried over from the version it was copied from, as they are.
   base: Pick<Recipe, 'reviewer' | 'pack' | 'tweaks'>;
   from: string;
@@ -241,6 +253,7 @@ export function draftFrom(v: BotConfigVersion, change: { stage: RecipeStage; mod
     models: each((st) => (r.models as Record<string, string | undefined>)[st] || ''),
     effort: each((st) => r.effort?.[st] || ''),
     clocks: each((st) => (r.clocks?.[st] ? String(r.clocks[st]) : '')),
+    harness: each((st) => r.harness?.[st] || ''),
     base: { reviewer: r.reviewer, pack: r.pack, ...(r.tweaks?.length ? { tweaks: r.tweaks } : {}) },
     from: `${v.label} v${v.version}`,
   };
@@ -257,6 +270,7 @@ export function recipeOfDraft(d: Draft): { recipe: Recipe | null; error: string 
   const models: Recipe['models'] = { triage: '', spec: '', build: '' };
   const effort: Partial<Record<RecipeStage, string>> = {};
   const clocks: Partial<Record<RecipeStage, number>> = {};
+  const harness: Partial<Record<RecipeStage, string>> = {};
   for (const st of stages) {
     const id = String(d.models[st.key] || '').trim();
     if (st.key === 'followup') {
@@ -267,6 +281,7 @@ export function recipeOfDraft(d: Draft): { recipe: Recipe | null; error: string 
       models[st.key as 'triage' | 'spec' | 'build'] = id;
     }
     if (d.effort[st.key]) effort[st.key] = d.effort[st.key];
+    if (d.harness[st.key]) harness[st.key] = d.harness[st.key];
     const raw = String(d.clocks[st.key] || '').trim();
     if (raw) {
       const n = Number(raw);
@@ -282,6 +297,7 @@ export function recipeOfDraft(d: Draft): { recipe: Recipe | null; error: string 
       models, ...d.base,
       ...(Object.keys(effort).length ? { effort } : {}),
       ...(Object.keys(clocks).length ? { clocks } : {}),
+      ...(Object.keys(harness).length ? { harness } : {}),
     },
     error: null,
   };
@@ -290,7 +306,7 @@ export function recipeOfDraft(d: Draft): { recipe: Recipe | null; error: string 
 export function DraftForm({ draft, busy, onChange, onSave, onCancel }: {
   draft: Draft; busy: boolean; onChange: (d: Draft) => void; onSave: () => void; onCancel: () => void;
 }) {
-  const set = (part: 'models' | 'effort' | 'clocks', st: RecipeStage, value: string) => onChange({ ...draft, [part]: { ...draft[part], [st]: value } });
+  const set = (part: 'models' | 'effort' | 'clocks' | 'harness', st: RecipeStage, value: string) => onChange({ ...draft, [part]: { ...draft[part], [st]: value } });
   const kept = [
     draft.base.reviewer ? `review ${draft.base.reviewer.model.split('/').pop()} ×${draft.base.reviewer.maxRounds} in ${draft.base.reviewer.budgetMinutes} min` : 'no review',
     draft.base.pack ? `pack ${draft.base.pack}` : '',
@@ -309,11 +325,12 @@ export function DraftForm({ draft, busy, onChange, onSave, onCancel }: {
       <input id="admin-bot-configs-draft-label" className={`${AdminUI.input} mb-3`} value={draft.label} maxLength={80}
         onChange={(e) => onChange({ ...draft, label: e.target.value })} />
       <div className={TABLE.wrap}>
-        <table className={`${TABLE.table} min-w-[40rem]`}>
+        <table className={`${TABLE.table} min-w-[48rem]`}>
           <thead className={TABLE.thead}>
             <tr>
               <th className={TABLE.th}>Stage</th>
               <th className={TABLE.th}>Model</th>
+              <th className={TABLE.th}>Runs in</th>
               <th className={TABLE.th}>Effort</th>
               <th className={TABLE.th}>Clock (min)</th>
             </tr>
@@ -326,6 +343,14 @@ export function DraftForm({ draft, busy, onChange, onSave, onCancel }: {
                   <input className={`${AdminUI.input} font-mono text-xs`} value={draft.models[st.key]} spellCheck={false}
                     placeholder={st.key === 'followup' ? 'the per-stage setting' : 'vendor/model'} aria-label={`${st.label} model`}
                     onChange={(e) => set('models', st.key, e.target.value.trim())} />
+                </td>
+                <td className={TABLE.td}>
+                  <select className={AdminUI.select} value={draft.harness[st.key]} aria-label={`${st.label} runs in`}
+                    data-draft-harness={st.key}
+                    onChange={(e) => set('harness', st.key, e.target.value)}>
+                    <option value="">Default</option>
+                    {HARNESSES.map((h) => <option key={h.key} value={h.key}>{h.label}</option>)}
+                  </select>
                 </td>
                 <td className={TABLE.td}>
                   <select className={AdminUI.select} value={draft.effort[st.key]} aria-label={`${st.label} effort`}
@@ -345,7 +370,7 @@ export function DraftForm({ draft, busy, onChange, onSave, onCancel }: {
         </table>
       </div>
       <p className={`${AdminUI.muted} mt-2`} id="admin-bot-configs-draft-kept">
-        {`Kept as they are: ${kept}. Effort max reaches Claude Code turns only; a Codex turn runs it at xhigh. A blank effort is the deployment's (an Anthropic plan at medium), and a blank clock the default. It is built beside every ${draft.scope === 'later' ? 'later change' : 'live first version'} within the side builds' weekly budget, and builds nothing live until it is made current.`}
+        {`Kept as they are: ${kept}. Runs in names the coding tool a stage's turns use; Default is the platform's choice for the model. Effort max reaches Claude Code turns only; any other tool runs it at xhigh. A blank effort is the deployment's (an Anthropic plan at medium), and a blank clock the default. It is built beside every ${draft.scope === 'later' ? 'later change' : 'live first version'} within the side builds' weekly budget, and builds nothing live until it is made current.`}
       </p>
       <div className="flex gap-2 mt-3">
         <button type="submit" className={AdminUI.btn.primarySm} disabled={busy} id="admin-bot-configs-draft-save">Save as a side version</button>
@@ -360,8 +385,11 @@ export function DraftForm({ draft, busy, onChange, onSave, onCancel }: {
  * studio arms (this version and the current one), or for a later change the
  * launcher on the stages the two run differently, in a model or in an
  * effort, with each one's arm there (`vendor/model@effort` for an effort,
- * bench-arms.ts); null when they differ only in clocks or what the bench
- * does not run (a later change is then compared by its blind pairs). Pure.
+ * bench-arms.ts), or, when a stage differs in the coding tool it runs in,
+ * with the two configurations themselves as the arms (`config:<id>`: no
+ * model arm can name a tool); null when they differ only in clocks or what
+ * the bench does not run (a later change is then compared by its blind
+ * pairs). Pure.
  */
 export function benchRequestFor(v: BotConfigVersion, current: BotConfigVersion | null):
   | { view: 'studio'; models: string }
@@ -376,9 +404,14 @@ export function benchRequestFor(v: BotConfigVersion, current: BotConfigVersion |
   };
   // The benchmark's own stage for each (a follow-up's fix is its checks fix).
   const benchStage: Record<RecipeStage, string> = { triage: 'triage', spec: 'spec', build: 'build', followup: 'checks_fix' };
+  const toolAt = (r: Recipe, st: RecipeStage) => r.harness?.[st] || '';
   const differ = RECIPE_STAGES.map((st) => st.key)
-    .filter((st) => armAt(v.recipe, st) && armAt(current.recipe, st) && armAt(v.recipe, st) !== armAt(current.recipe, st));
+    .filter((st) => armAt(v.recipe, st) && armAt(current.recipe, st)
+      && (armAt(v.recipe, st) !== armAt(current.recipe, st) || toolAt(v.recipe, st) !== toolAt(current.recipe, st)));
   if (!differ.length) return null;
+  if (differ.some((st) => toolAt(v.recipe, st) !== toolAt(current.recipe, st))) {
+    return { view: 'launch', preset: { stages: differ.map((st) => benchStage[st]), models: [`config:${v.id}`, `config:${current.id}`] } };
+  }
   const models = [...new Set(differ.flatMap((st) => [armAt(v.recipe, st), armAt(current.recipe, st)]))];
   return { view: 'launch', preset: { stages: differ.map((st) => benchStage[st]), models } };
 }
@@ -712,7 +745,7 @@ function BotConfigsSection({ onOpenBenchmark, asked = null }: {
     const current = (payload?.versions || []).find((x) => x.role === 'current') || null;
     const request = benchRequestFor(v, current);
     if (!request) {
-      console_()._alert('These two run the same models at the same efforts wherever the benchmark runs one, so it cannot tell them apart. Their blind pairs on live builds compare them.');
+      console_()._alert('These two run the same models in the same tools at the same efforts wherever the benchmark runs one, so it cannot tell them apart. Their blind pairs on live builds compare them.');
       return;
     }
     requestBenchLaunch(request as BenchRequest);

@@ -34,6 +34,8 @@
 // read), `project` narrows to one project, `kind` to one of the four.
 
 const aiWork = require('./ai-work');
+const voteTitles = require('./vote-title');
+const { threadVoteTitleField } = voteTitles;
 
 const LIMIT_MAX = 60;
 // The kinds a `?kind=` narrows to: the four chips. A `thread` row is All's.
@@ -45,7 +47,9 @@ const KINDS = new Set(['change', 'request', 'vote', 'solo']);
 const HISTORY_THREADS_SQL = `
 WITH mine AS (${aiWork.threadsInSql('$1', { named: true })})
 SELECT * FROM (
-SELECT t.id, t.app_id, mine.own, mine.wrote, t.number, t.kind, t.title AS thread_title, t.closed_at,
+SELECT t.id, t.app_id, mine.own, mine.wrote, t.number, t.kind, t.title AS thread_title,
+       -- 15 Dec 2026: a vote to reopen a request names its thread from its data.
+       ${voteTitles.THREAD_VOTE_TITLE_SQL} AS vote_title, t.closed_at,
        a.slug, a.name, a.icon_emoji, a.icon_image_id, a.repo_url,
        ($3::boolean OR a.view_visibility = 'public' OR me.user_id IS NOT NULL) AS visible,
        req.id AS request_id, req.title AS request_title, req.state AS request_state,
@@ -244,6 +248,7 @@ function pastOf(row, viewerId, botId = null) {
     threadId: Number(row.id),
     number: past.decision ? null : number,
     title: row.request_title || row.change_title || row.thread_title || null,
+    ...threadVoteTitleField(row),
     app: aiWork.appOf(row),
     href: aiWork.hrefOf(row),
     at: iso(row.at),

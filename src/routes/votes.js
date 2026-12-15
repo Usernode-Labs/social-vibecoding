@@ -1752,7 +1752,7 @@ function stagingMockCompletedCloseIssues() {
     id,
     kind: 'close_issue',
     status: 'closed',
-    title: '[Mock] Close issue #900003: "Topic cards overflow on narrow phones"',
+    title: '[Mock] Close request #900003: "Topic cards overflow on narrow phones"',
     description: '[Mock] Fixed by the responsive rework — the buttons wrap now.',
     payload: {
       issueNumber: 900003,
