@@ -48,6 +48,7 @@
 
 const creation = require('../framework2-creation/eligibility');
 const planning = require('../framework2-creation/planning');
+const mainAction = require('../framework2-creation/main-action');
 const access = require('../framework2-creation/access');
 const specContract = require('../framework2-creation/spec-contract');
 const fs = require('fs');
@@ -1721,6 +1722,7 @@ function plainVerdict(v, { overlapCandidates = [], issueNumber = null } = {}) {
     questionDefault: plain(v.questionDefault),
     questionAnswers: Array.isArray(v.questionAnswers) ? v.questionAnswers.map(plain) : v.questionAnswers,
     plan: v.plan ? {
+      ...mainAction.property(v.plan.mainAction),
       bullets: v.plan.bullets.map(plain),
       questions: v.plan.questions.map((q) => ({ question: plain(q.question), answers: q.answers.map(plain) })),
     } : v.plan,
@@ -1735,7 +1737,7 @@ function plainVerdict(v, { overlapCandidates = [], issueNumber = null } = {}) {
 }
 
 function parseVerdict(text, opts = {}) {
-  return plainVerdict(readVerdict(text), opts);
+  return plainVerdict(readVerdict(text, opts.mainAction === true), opts);
 }
 
 // How much of a reply whose verdict could not be read is kept on its run:
@@ -1850,7 +1852,7 @@ function jsonObjectSpans(raw) {
   return spans.map(({ start, end }) => raw.slice(start, end));
 }
 
-function readVerdict(text) {
+function readVerdict(text, actions = false) {
   const candidates = jsonObjectSpans(String(text || ''));
   for (const candidate of candidates) {
     let obj;
@@ -1884,7 +1886,7 @@ function readVerdict(text) {
     let plan = null;
     if (verdict === 'ready') {
       const bullets = planBullets(obj.plan);
-      if (bullets.length) plan = { bullets, questions: planQuestions(obj.choices) };
+      if (bullets.length) plan = { bullets, questions: planQuestions(obj.choices), ...(actions ? mainAction.property(obj.main_action) : {}) };
     } else if (verdict === 'question') {
       const first = planQuestion({ question: clip(obj.question, PLAN_QUESTION_MAX), answers: questionAnswers });
       const second = planQuestion(obj.second_question);
@@ -3103,6 +3105,7 @@ function triagePromptFor({
     firstVersion ? membersNote(members) : null,
     firstVersion ? planChangeNote(planChange) : null,
     creationContext ? planning.guidance('plan', creationContext.version === creation.VERSION) : null,
+    creationContext?.version === creation.VERSION ? mainAction.guidance : null,
     deciderNote(decider),
     goAheadNote(goAhead),
     replanNote(replan),
@@ -4571,7 +4574,7 @@ async function planFromEarly(pool, config, {
     const decidedNow = fvPlan.decided(row);
     const v = {
       verdict: 'ready', determined: true, missingFact: null, buildNote: p.buildNote, reason: null,
-      plan: { bullets: p.bullets, questions: p.questions }, complicated: false, platform: false,
+      plan: { bullets: p.bullets, questions: p.questions, ...mainAction.property(p.mainAction) }, complicated: false, platform: false,
       // Decided already: the chat's plan card is news, not a question.
       ...(decidedNow ? { quietPlan: true } : {}),
       // Its timeline has the plan from Make it already (first-version-timeline.js).
@@ -5551,7 +5554,7 @@ async function runTriage(pool, config, {
     return recordFailure(code, { sessionId: session.id }, { infra: INFRA_ERRORS.has(code) || code.startsWith('dispatch:'), turn: result });
   }
   const text = String(result.lastResultText || '');
-  let parsed = parseVerdict(text, { overlapCandidates, issueNumber });
+  let parsed = parseVerdict(text, { overlapCandidates, issueNumber, mainAction: creationContext?.version === creation.VERSION });
   if (!parsed) {
     const body = clip(text.slice(-300), 300);
     if (!body) {
@@ -5619,7 +5622,7 @@ async function runTriage(pool, config, {
       usage.inputTokens = addKnown(usage.inputTokens, spent.inputTokens);
       usage.outputTokens = addKnown(usage.outputTokens, spent.outputTokens);
       repairText = repair.routed?.result?.lastResultText || null;
-      parsed = repair.stopped || repair.routed?.error ? null : parseVerdict(repairText, { overlapCandidates, issueNumber });
+      parsed = repair.stopped || repair.routed?.error ? null : parseVerdict(repairText, { overlapCandidates, issueNumber, mainAction: creationContext?.version === creation.VERSION });
       log.info('homeroom-bot', parsed ? 'Triage verdict recovered by asking for its JSON block' : 'Asking for the JSON block did not recover a verdict', {
         app: app.slug, issueNumber, verdict: parsed?.verdict || null, costUsd: spent.costUsd,
         stopped: repair.stopped || null, error: repair.routed?.error || null,
@@ -9564,7 +9567,7 @@ const PLAN_WAIT_DAYS = 7;
 /** Pure (B6): the plan a first version is shown: the read's, else its assumptions as bullets. */
 function planFor(parsed) {
   if (parsed?.plan?.bullets?.length) {
-    return { bullets: parsed.plan.bullets, questions: Array.isArray(parsed.plan.questions) ? parsed.plan.questions : [] };
+    return { ...mainAction.property(parsed.plan.mainAction), bullets: parsed.plan.bullets, questions: Array.isArray(parsed.plan.questions) ? parsed.plan.questions : [] };
   }
   const bullets = planBullets(parsed?.assumptions || []);
   return { bullets: bullets.length ? bullets : ['A first version of what you described, kept to its core'], questions: [] };
@@ -10694,7 +10697,9 @@ async function buildLive({
     const buildArgs = {
       pool, config, bot, app, repo, issueNumber, issue, seed, buildNote,
       ...(context ? { memberAccess: true } : {}),
-      ...(firstVersion && context?.version === creation.VERSION ? { structuredAccess: true } : {}),
+      ...(firstVersion && context?.version === creation.VERSION ? {
+        structuredAccess: true, ...mainAction.property(plan?.mainAction),
+      } : {}),
       ...(measure ? { measure } : {}),
       ...recipeBudgets(app, config, turnBudgetMs, { firstVersion, recipe }), model, specModel, deps, onSpec, proposalCeiling,
       platformRepo: isPlatformRepo(app, config), presetSpec,
