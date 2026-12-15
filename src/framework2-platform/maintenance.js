@@ -16,6 +16,9 @@ async function databases(pool, appId = null) {
      UNION ALL
      SELECT a.id, a.slug, s.id, s.wasm_twin->>'db' FROM apps a JOIN chat_sessions s ON s.app_id = a.id
        WHERE a.framework = 2 AND s.release_seq IS NOT NULL AND ($1::integer IS NULL OR a.id = $1)
+     UNION ALL
+     SELECT app_id, NULL, session_id, draft_db FROM first_build_drafts
+       WHERE cleaned_at IS NULL AND ready_at IS NOT NULL AND ($1::integer IS NULL OR app_id = $1)
      ORDER BY id, session NULLS FIRST`, [appId]);
   return rows.map(({ id, slug, session, twin }) => {
     const db = session == null ? production.productionDb(slug) : twin;
