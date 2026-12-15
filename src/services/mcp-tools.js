@@ -8407,6 +8407,8 @@ function registerTools(server, ctx) {
               inputTokens: z.number(), outputTokens: z.number(), models: z.array(z.string()), shared: z.number(),
             })),
             withPlan: z.object({ trials: z.number(), usd: z.number(), avgUsd: z.number() }).nullable(),
+            recordedPlans: z.object({ trials: z.number(), priced: z.number() }).optional()
+              .describe('In a run launched with recordedPlans: the trials built from their task\'s recorded plan, and how many of those plans have a cost on record (what the recorded build paid, counted under spec and in withPlan).'),
           }).nullable(),
           paretoFrontier: z.boolean(),
           failureReasons: z.array(z.object({ status: z.string(), reason: z.string(), count: z.number() })),
@@ -8487,7 +8489,12 @@ function registerTools(server, ctx) {
         }
         if (!Object.keys(parts).length) return null;
         const w = v.withPlan && typeof v.withPlan === 'object' ? v.withPlan : null;
-        return { parts, withPlan: w ? { trials: num(w.trials), usd: num(w.usd), avgUsd: num(w.avgUsd) } : null };
+        const kept = v.recordedPlans && typeof v.recordedPlans === 'object' && num(v.recordedPlans.trials) > 0 ? v.recordedPlans : null;
+        return {
+          parts,
+          withPlan: w ? { trials: num(w.trials), usd: num(w.usd), avgUsd: num(w.avgUsd) } : null,
+          ...(kept ? { recordedPlans: { trials: num(kept.trials), priced: num(kept.priced) } } : {}),
+        };
       };
       const cells = (Array.isArray(b.cells) ? b.cells : []).map((c) => ({
         stage: String(c.stage || ''),
@@ -8602,6 +8609,8 @@ function registerTools(server, ctx) {
         confirmLargeCap: z.boolean().optional().describe(`True only after the person confirmed a cap over $${BENCH_CONFIRM_CAP_USD}.`),
         concurrency: z.number().int().min(1).max(2).optional().describe('Trials at once, 1 (default) or 2.'),
         sharedPlans: z.boolean().optional().describe('Whether the arms that plan a build alike (the same spec model, CLI, effort, clock and pack) build from one plan, written once per task (default true). Each such arm is then compared on the same plan, and get_bench_run counts the plan\'s cost for every arm that built from it. False has every trial write its own.'),
+        // Added after clients cached the tool list, so it takes "true" as text too.
+        recordedPlans: textBoolean().optional().describe('Whether a build task\'s configuration arms build from the plan its recorded build built from, instead of a new one (default false). Only an arm whose recipe plans as that build did takes it (the same spec model, effort, clock, pack and tweaks); a model arm, an arm that plans differently, and a task whose build kept no plan write or share a plan as without it. Runs launched apart then build the same tasks from the same plans, and no plan is paid for again: get_bench_run counts what the recorded build paid for it (stageParts.recordedPlans). The estimate still prices a plan for every build.'),
         note: z.string().optional().describe(`Why this run, at most ${MAX_BENCH_NOTE_CHARS} characters.`),
       },
       outputSchema: {
@@ -8616,11 +8625,12 @@ function registerTools(server, ctx) {
           tasks: z.number(), trials: z.number(), estimateUsd: z.number(),
           apps: z.array(z.object({ slug: z.string(), tasks: z.number() })), reason: z.string().nullable(),
         }).nullable(),
+        recordedPlans: z.boolean().optional(),
         costBasis: z.string(),
         nextStep: z.string(),
       },
       annotations: writeAnnotations,
-    }, async ({ suiteId, models, stages, repeats, repeatStages, capUsd, confirmLargeCap, concurrency, sharedPlans, note }) => {
+    }, async ({ suiteId, models, stages, repeats, repeatStages, capUsd, confirmLargeCap, concurrency, sharedPlans, recordedPlans, note }) => {
       const guard = scopeGuard(WRITE_SCOPE) || benchAdminOnly();
       if (guard) return guard;
       if (typeof capUsd !== 'number' || !Number.isFinite(capUsd) || capUsd <= 0) {
@@ -8640,6 +8650,7 @@ function registerTools(server, ctx) {
       const r = await callPlatform(baseUrl, accessToken, 'POST', '/api/bot-bench/runs', {
         suiteId, models, stages, repeats, repeatStages, capUsd, confirmLargeCap: confirmLargeCap === true, concurrency, note: noteText,
         ...(typeof sharedPlans === 'boolean' ? { sharedPlans } : {}),
+        ...(typeof recordedPlans === 'boolean' ? { recordedPlans } : {}),
       });
       if (!r.ok) return benchRunRefusal(r, 'suite');
       const b = r.body || {};
@@ -8668,8 +8679,11 @@ function registerTools(server, ctx) {
         estimateUsd,
         suiteFrozen: !!b.suiteFrozen,
         cannotStart,
+        // Said back only when the run took it, so a launch that asked for
+        // recorded plans and reads none here did not get them.
+        ...(run.recordedPlans === true ? { recordedPlans: true } : {}),
         costBasis: BENCH_COST_BASIS,
-        nextStep: `Launched run ${num(run.id)}: ${trials} trials, about $${estimateUsd} at catalog prices against a cap of $${num(run.capUsd) || capUsd}.${notStarting} Tell the person. Follow it with list_bench_runs; cancel it with cancel_bench_run only if they ask.`,
+        nextStep: `Launched run ${num(run.id)}: ${trials} trials, about $${estimateUsd} at catalog prices against a cap of $${num(run.capUsd) || capUsd}.${run.recordedPlans === true ? ' Its configuration arms build from each task\'s recorded plan where they plan as that build did.' : ''}${notStarting} Tell the person. Follow it with list_bench_runs; cancel it with cancel_bench_run only if they ask.`,
       });
     });
 
