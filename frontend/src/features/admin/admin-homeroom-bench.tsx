@@ -661,7 +661,8 @@ export function ParetoChart({ points, models }: { points: Point[]; models: Model
 const REPEATED: Stage[] = ['triage', 'dm', 'followup', 'checks_fix'];
 
 /**
- * Core v1, the default suite: whether it is made yet, what was skipped and
+ * Core, the default suite (the definition the server names: services/bench/
+ * core.js coreStatus): whether it is made yet, what was skipped and
  * why, how far labelling has got, and Freeze once every task has its
  * reference. Pure over its props; the area loads the status.
  */
@@ -718,7 +719,7 @@ export function CorePanel({ status, canWrite, onMaterialize, onFreeze }: {
           {`${suite.labelled} of ${suite.total} labelled.`}
           {suite.frozen_at ? ' Frozen: results on it compare.'
             : allLabelled ? ' Every task has its reference; freeze it to start comparing results.'
-              : ' To label the rest, ask an admin\'s Claude session with the Homeroom connector to label the Core v1 tasks (list_bench_grading_queue, kind label).'}
+              : ` To label the rest, ask an admin's Claude session with the Homeroom connector to label the ${name} tasks (list_bench_grading_queue, kind label).`}
         </p>
       ) : null}
       {canWrite ? (
