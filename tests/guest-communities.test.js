@@ -314,6 +314,47 @@ test('its look: every --gc- token used is declared for light and for dark, and t
   assert.doesNotMatch(css, /\.site-stars|\.wg-item|\.gr-photo/);
 });
 
+test('the hero sticker has its words and no faces', () => {
+  const html = render();
+  const label = html.match(/<span class="gc-hero-label">([\s\S]*?)<\/span>/);
+  assert.ok(label);
+  assert.doesNotMatch(label[0], /cp-face|gc-faces/);
+  assert.equal(text(label[1]).join(' '), 'Private communities');
+  assert.doesNotMatch(read('public/css/app.css'), /\.gc-hero-label \.cp-face/);
+});
+
+test('On Homeroom stickers link to a real public app while the directory lists it, and stay plain text otherwise', () => {
+  const live = render({ apps: [...DIRECTORY, app('homeroom-tier-list')] });
+  assert.match(live, /<a href="\/app\/homeroom-tier-list" class="gc-tag gc-tag-onHomeroom" data-guest-groups-tag-app="homeroom-tier-list">On Homeroom<\/a>/);
+  // Without a directory, or without the slug, every tag is a plain span.
+  for (const html of [render({ apps: null }), render({ apps: DIRECTORY }), render()]) {
+    assert.doesNotMatch(html, /data-guest-groups-tag-app/);
+    assert.match(html, /<span class="gc-tag gc-tag-onHomeroom">On Homeroom<\/span>/);
+  }
+  // Every key in LIVE_APP is an On Homeroom template in the source.
+  const { TEMPLATES } = loadTsx(PAGE, STUBS);
+  const src = read(PAGE);
+  const map = src.match(/const LIVE_APP: Record<string, string> = \{([\s\S]*?)\};/);
+  assert.ok(map);
+  const keys = [...map[1].matchAll(/^\s*([a-zA-Z]+):/gm)].map((m) => m[1]);
+  const on = Object.values(TEMPLATES).flat().filter((t) => t.tag === 'onHomeroom').map((t) => t.key);
+  assert.deepEqual([...keys].sort(), [...on].sort());
+});
+
+test('the layout keeps the Browse menu to the footer and the /communities footer ends on the brand grass', () => {
+  const css = read('public/css/app.css');
+  const layout = css.match(/@media \(min-width: 860px\) \{[^{]*\.gh-menu \{[\s\S]*?\n  \}/);
+  assert.ok(layout);
+  assert.match(css, /\.gh-page \{ display: grid; grid-template-columns: 264px minmax\(0, 1fr\); grid-template-rows: 1fr auto; \}/);
+  assert.match(css, /\.gh-lay \{ display: contents; \}/);
+  assert.match(css, /\.gh-lay > \.gh-menu \{ grid-column: 1; grid-row: 1 \/ -1; \}/);
+  assert.match(css, /\.gh-lay > \.gh-main \{ grid-column: 2; grid-row: 1; \}/);
+  assert.match(css, /\.gh-page > \.home-h-foot \{ grid-column: 2; grid-row: 2; min-width: 0; \}/);
+  assert.match(css, /#guest-groups-footer \.home-h-hill::before \{[^}]*background: var\(--ed-grass\) center bottom \/ 100% auto no-repeat;/);
+  assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{\s+@supports \(animation-timeline: view\(\)\) \{\s+html:root #guest-groups-footer \.home-h-hill::before \{\s+animation: gc-grass-rise linear both;/);
+  assert.match(css, /a\.gc-tag:hover \{ text-decoration: underline; \}/);
+});
+
 test('its pictures: each one drawn is shipped, each one shipped is drawn, and the README says where it came from', () => {
   const src = read(PAGE);
   const css = read('public/css/app.css');
