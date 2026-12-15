@@ -1778,9 +1778,11 @@ test('#7626: an item opened beside the Board stands on a solid sheet', () => {
   // after the transparent rule, whose inner `!important` transparent
   // backgrounds still leave the cards their own fills.
   const stripped = CSS.replace(/\/\*[\s\S]*?\*\//g, ' ');
-  const transparent = stripped.indexOf('html:root .dev-ws-side:not(:has(.dev-decision)) {');
+  // 15 Dec 2026: a decision's page is cards too, so neither rule leaves it
+  // out any more (governance-head.tsx).
+  const transparent = stripped.indexOf('html:root .dev-ws-side {');
   assert.ok(transparent >= 0, 'the transparent rule is where the sheet is taken away');
-  const MADE = 'html:root body:has(.dev-ws-has-board):where(:has(.dev-kanban-col)) > .dev-ws-side:where(:not(:has(.dev-decision))) {';
+  const MADE = 'html:root body:has(.dev-ws-has-board):where(:has(.dev-kanban-col)) > .dev-ws-side {';
   const made = stripped.indexOf(MADE);
   assert.ok(made > transparent, 'the board sheet rule comes after the transparent one, so it wins');
   const rule = stripped.slice(made, stripped.indexOf('}', made));
@@ -1788,13 +1790,13 @@ test('#7626: an item opened beside the Board stands on a solid sheet', () => {
   // were. dev-ws-has-board is on the whole All-items stage page, List view
   // included, so the board itself (.dev-kanban-col) is what the rule asks for.
   assert.match(MADE, /\.dev-ws-has-board.*\.dev-kanban-col/, 'the Board, not the List beside it');
-  assert.match(rule, /:not\(:has\(\.dev-decision\)\)/, 'a decision keeps the sheet it already had');
+  assert.doesNotMatch(MADE, /dev-decision/, 'a decision stands on it as a request does');
   assert.match(rule, /background-color: var\(--ws-card-fill/, 'white in light, the dark card in dark');
   assert.doesNotMatch(rule, /background-color: transparent/);
   assert.match(rule, /border-radius: 20px;/, 'the rounded sheet the List draws');
   assert.match(rule, /inset-inline-end: 24px;/, 'back to the standard 24px inset, not the widened 12px one');
   // The cards keep their own fills: the panel's ground shows only between them.
-  assert.match(stripped, /html:root \.dev-ws-side:not\(:has\(\.dev-decision\)\) :is\(\.dev-ws-side-body, \.dev-ws-side-page, \.dev-request-sheet\) \{ background: transparent !important; \}/);
+  assert.match(stripped, /html:root \.dev-ws-side :is\(\.dev-ws-side-body, \.dev-ws-side-page, \.dev-request-sheet\) \{ background: transparent !important; \}/);
 });
 
 test('#4480: a panel that goes closes only its own item, and keeps another\'s thread', () => {

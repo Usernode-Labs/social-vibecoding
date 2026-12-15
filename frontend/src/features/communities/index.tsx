@@ -31,15 +31,18 @@
  *                        search field, as New project is on Home.
  *   Communities to join  the public directory (../home/communities-to-join).
  *
- * THE COMMUNITY CARD (./card.tsx, approved 20 Nov 2026). A community you
- * pinned is the big card: its picture, its icon, its name over how many
- * members, what it says it is and this week on one line (the pins' own
- * picture, GET /api/me/home-pins; the rest from GET
- * /api/me/home-pins/activity). One you joined is the compact card, its icon
- * beside its name and its week: the members (the joined list's own count)
- * and who was active, then what went live, from the same activity read,
- * one to a line on a phone, and from 768px as many across as the shared card
- * grid fits (up to four), like Communities to join.
+ * THE COMMUNITY CARDS (./card.tsx, option A of 15 Dec 2026). A community
+ * you pinned is a cover: its 16:9 picture (or its colour's wash) with its
+ * icon on the band's lower-left corner, then its name, one line of facts
+ * (its members and, from 768px, who was active this week) and, from
+ * 768px, what it says it is (the pins' own picture, GET /api/me/home-pins;
+ * the rest from GET /api/me/home-pins/activity). One you joined is the
+ * compact card: from 768px the cover's head with the picture taken off,
+ * its icon beside the same name and facts, as many across as the shared
+ * card grid fits (up to four), like Communities to join; on a phone a row
+ * of one list card, its name over its members and who was active, then
+ * what went live (the members are the joined list's own count, the week
+ * the same activity read's).
  *
  * ── The island rules it keeps ──────────────────────────────────────────
  *

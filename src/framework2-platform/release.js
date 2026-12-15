@@ -134,20 +134,18 @@ async function currentRelease(pool, appId) {
 // so a release and what its build warned of are recorded together.
 async function insertRelease(pool, appId, r) {
   const values = [appId, r.sha, r.frontendHash, JSON.stringify(r.declarations), r.declHash, r.apiVersion, r.oldest, r.spa];
-  for (let tries = 0; ; tries += 1) {
-    try {
-      const { rows: [row] } = await pool.query(
-          `INSERT INTO releases (app_id, seq, commit_sha, frontend_hash, declarations, declarations_hash,
-                                 api_version, oldest_api_version, spa)
-           SELECT $1, COALESCE(MAX(seq), 0) + 1, $2, $3, $4::jsonb, $5, $6, $7, $8 FROM releases WHERE app_id = $1
-           RETURNING seq`,
-          values);
-      return Number(row.seq);
-    } catch (err) {
-      if (err && err.code === '23505' && tries < 5) continue;
-      throw err;
-    }
+  // A draft records the sequence in the same transaction. A collision
+  // must leave that transaction usable for the next attempt.
+  for (let tries = 0; tries < 6; tries += 1) {
+    const { rows: [row] } = await pool.query(
+        `INSERT INTO releases (app_id, seq, commit_sha, frontend_hash, declarations, declarations_hash,
+                               api_version, oldest_api_version, spa)
+         SELECT $1, COALESCE(MAX(seq), 0) + 1, $2, $3, $4::jsonb, $5, $6, $7, $8 FROM releases WHERE app_id = $1
+         ON CONFLICT (app_id, seq) DO NOTHING RETURNING seq`,
+        values);
+    if (row) return Number(row.seq);
   }
+  throw new Error('Concurrent releases exhausted sequence retries');
 }
 
 // ── Building a release ─────────────────────────────────────────────────
@@ -159,7 +157,7 @@ async function insertRelease(pool, appId, r) {
  * build warned of is recorded as the release's event, with the preview's
  * session (`sessionId`) for a preview's release.
  */
-async function buildRelease(config, pool, { app, source, base, isProduction, sessionId = null, signal = null, compile = undefined, rename = false }) {
+async function buildRelease(config, pool, { app, source, base, isProduction, sessionId = null, signal = null, compile = undefined, rename = false, recordDraft = null }) {
   const manifest = manifestOf(source.files);
   if (app.tables_starter === 'react-vite' && manifest.frontend?.starter !== 'react-vite') {
     throw new ReleaseRefused('frontend_starter', 'Keep frontend.starter set to react-vite for this project.');
@@ -175,7 +173,7 @@ async function buildRelease(config, pool, { app, source, base, isProduction, ses
   if (problems.length) throw new ReleaseRefused('tables_only', problems.join(' '));
   // The frontend first: stored, and named by its list's hash.
   const observe = !rename && app.tables_starter === 'react-vite'
-    ? await require('../framework2-creation/vite-builds').job(pool, app.id, sessionId, isProduction ? 'release' : 'preview', source.sha)
+    ? await require('../framework2-creation/vite-builds').job(pool, app.id, sessionId, recordDraft ? 'draft' : isProduction ? 'release' : 'preview', source.sha)
     : null;
   const frontendSource = manifest.frontend?.starter === 'react-vite'
     ? await require('./react-release').buildReactAssets(config, app, source.sha, signal, observe)
@@ -183,9 +181,10 @@ async function buildRelease(config, pool, { app, source, base, isProduction, ses
   const built = await frontendBuild.buildFrontend(frontendSource, { appName: app.name, apiVersion, ...(compile ? { compile } : {}) })
     .catch((err) => { throw err && /^frontend_/.test(String(err.code || '')) ? new ReleaseRefused(err.code, err.message) : err; });
   const stored = await frontendBuild.storeBuild(pool, app.id, built);
-  const seq = await insertRelease(pool, app.id, {
+  const insert = db => insertRelease(db, app.id, {
     sha: source.sha, frontendHash: stored.sha256, declarations, declHash, apiVersion, oldest, spa,
   });
+  const seq = recordDraft ? await recordDraft(insert) : await insert(pool);
   return { seq, sha: source.sha, declHash };
 }
 

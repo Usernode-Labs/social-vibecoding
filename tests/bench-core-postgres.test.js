@@ -624,3 +624,221 @@ test('Core v1: a running row with an old heartbeat is stale and may be claimed a
   const { rows: [m] } = await pool.query('SELECT status, attempts FROM bench_materializations WHERE definition = $1', [def.key]);
   assert.deepEqual([m.status, m.attempts], ['failed', 2], 'the stale row was claimed without force');
 });
+
+// Core v2 is rules that replay what runs recorded (core.replayRule): the
+// bot's merged later changes since the move off GitHub, a spec twin beside
+// each build, its follow-ups and checks fixes, a triage sample across its
+// verdicts and the platform and small apps, and the questions answered in a
+// DM. Nothing older than `since`, no first version, at most `per_app` an
+// app. It becomes "Core" version 2 beside the first version's suite, which
+// stays as it is, and the launcher moves to it once it is made.
+test('Core v2 materializes from the runs since its date, beside v1', { timeout: 180000 }, async (t) => {
+  const pool = await freshDb(t, 'bench_core_v2');
+  if (!pool) return;
+  const [v1, v2] = core.loadDefinitions();
+  assert.deepEqual([v1.key, v2.key], ['core-v1', 'core-v2']);
+
+  const apps = {};
+  for (const slug of [PLATFORM, 'todo-list-b91765', 'recipebot-33b169', 'alpha-app', 'beta-app', 'gamma-app']) {
+    const repoUrl = slug === PLATFORM ? 'https://github.com/Usernode-Labs/social-vibecoding' : `https://github.com/o/${slug}`;
+    // eslint-disable-next-line no-await-in-loop
+    apps[slug] = (await pool.query("INSERT INTO apps (name, slug, status, repo_url) VALUES ($1, $1, 'running', $2) RETURNING id", [slug, repoUrl])).rows[0].id;
+  }
+  const NEW = '2026-11-10T10:00:00Z';
+  const OLD = '2026-10-20T10:00:00Z';
+  const thread = (n) => snapshots.frozenThread({ issueNumber: n, issue: { title: `Request ${n} is broken`, body: 'It crashes.' } });
+  const run = async (slug, issue, verdict, { at = NEW, session = null, checksHead = null, label = null } = {}) => (await pool.query(
+    `INSERT INTO homeroom_bot_runs (app_id, issue_number, mode, verdict, label_verdict, proposal_session_id, checks_head_sha, created_at)
+     VALUES ($1, $2, 'live', $3, $4, $5, $6, $7) RETURNING id`,
+    [apps[slug], issue, verdict, label, session, checksHead, at],
+  )).rows[0].id;
+  const proposal = async (slug, pr, status = 'merged') => (await pool.query(
+    'INSERT INTO chat_sessions (app_id, pr_number, status) VALUES ($1, $2, $3) RETURNING id', [apps[slug], pr, status],
+  )).rows[0].id;
+  const triaged = async (slug, issue, verdict, opts = {}) => {
+    const id = await run(slug, issue, verdict, opts);
+    await snapshots.recordSnapshot(pool, {
+      runId: id, stage: 'triage', appId: apps[slug], issueNumber: issue, baseSha: 'a'.repeat(40),
+      texts: { seed: `seed ${issue}`, prompt: `triage prompt ${issue}`, thread: thread(issue) }, extra: { firstVersion: !!opts.firstVersion },
+    });
+    return id;
+  };
+  // A merged later change the bot built: the triage and the build snapshot of one run.
+  const built = async (slug, issue, pr, opts = {}) => {
+    const id = await triaged(slug, issue, 'ready', { ...opts, session: await proposal(slug, pr) });
+    if (opts.noBuildSnapshot) return id;
+    await snapshots.recordSnapshot(pool, {
+      runId: id, stage: 'build', appId: apps[slug], issueNumber: issue, baseSha: 'b'.repeat(40),
+      texts: { seed: `build seed ${issue}`, build_note: `PLAN ${issue}` }, extra: { firstVersion: !!opts.firstVersion },
+    });
+    return id;
+  };
+
+  // Small apps: three on alpha (at most two are taken), one on beta, one
+  // before the date, one first version, one that recorded no build snapshot.
+  const alpha1 = await built('alpha-app', 1, 101);
+  const alpha2 = await built('alpha-app', 2, 102);
+  const alpha3 = await built('alpha-app', 3, 103);
+  const beta = await built('beta-app', 4, 104);
+  await built('beta-app', 5, 105, { at: OLD });
+  await built('gamma-app', 6, 106, { firstVersion: true });
+  await built('gamma-app', 7, 107, { noBuildSnapshot: true });
+  // The platform: two merged later changes.
+  const plat1 = await built(PLATFORM, 9001, 9101);
+  const plat2 = await built(PLATFORM, 9002, 9102);
+  // Triage runs that built nothing: every verdict, on both kinds of repository.
+  for (const [i, verdict] of ['person', 'question', 'empty'].entries()) {
+    // eslint-disable-next-line no-await-in-loop
+    await triaged('beta-app', 20 + i, verdict);
+    // eslint-disable-next-line no-await-in-loop
+    await triaged(PLATFORM, 9200 + i, verdict);
+  }
+  await triaged('beta-app', 30, 'person', { at: OLD });
+  await triaged('gamma-app', 31, 'question', { firstVersion: true });
+  await triaged('gamma-app', 32, 'failed');
+  const labelled = await triaged('gamma-app', 33, 'ready', { label: 'person' });
+  // A follow-up and a look at a red head on open proposals; one of each recorded nothing.
+  const open = await proposal('beta-app', 204, 'promoted');
+  const followUp = await run('beta-app', 40, 'answer', { session: open });
+  await snapshots.recordSnapshot(pool, {
+    runId: followUp, stage: 'followup', appId: apps['beta-app'], issueNumber: 40, baseSha: 'd'.repeat(40),
+    texts: { seed: 'seed 40', prompt: 'follow-up prompt', thread: thread(40) },
+  });
+  await run('gamma-app', 41, 'revise', { session: await proposal('gamma-app', 205, 'promoted') });
+  const fix = await run('alpha-app', 42, 'revise', { session: await proposal('alpha-app', 206, 'promoted'), checksHead: 'e'.repeat(40) });
+  await snapshots.recordSnapshot(pool, {
+    runId: fix, stage: 'checks_fix', appId: apps['alpha-app'], issueNumber: 42, baseSha: 'e'.repeat(40),
+    texts: { seed: 'seed 42', prompt: 'fix prompt', failing: '[]', thread: thread(42) },
+  });
+  // A question its requester answered in a DM.
+  const { rows: [amy] } = await pool.query("INSERT INTO users (username, password) VALUES ('amy', 'x') RETURNING id");
+  const { rows: [bot] } = await pool.query("INSERT INTO users (username, password, is_synthetic) VALUES ('homeroom_bot', 'x', TRUE) RETURNING id");
+  const { rows: [conv] } = await pool.query("INSERT INTO conversations (kind, created_by) VALUES ('direct', $1) RETURNING id", [bot.id]);
+  const asked = await triaged('alpha-app', 50, 'question');
+  const { rows: [q] } = await pool.query("INSERT INTO conversation_messages (conversation_id, sender_id, content) VALUES ($1, $2, 'Which colour?') RETURNING id", [conv.id, bot.id]);
+  const { rows: [a] } = await pool.query("INSERT INTO conversation_messages (conversation_id, sender_id, content) VALUES ($1, $2, 'A dark blue please') RETURNING id", [conv.id, amy.id]);
+  await pool.query(
+    `INSERT INTO homeroom_bot_dm_messages (message_id, user_id, conversation_id, app_id, issue_number, kind, run_id,
+                                           question_status, answer_message_id, answered_at)
+     VALUES ($1, $2, $3, $4, 50, 'question', $5, 'answered', $6, NOW())`,
+    [q.id, amy.id, conv.id, apps['alpha-app'], asked, a.id],
+  );
+
+  const calls = [];
+  const github = runner.guardedGithub(stubGithub({ calls }));
+  const deps = { github };
+
+  // The first version first: its suite is "Core" version 1, and the launcher's.
+  const first = await core.materialize(pool, {}, { definition: v1, deps, rateMs: 0 });
+  assert.equal(first.ok, true, first.error);
+  assert.equal(await core.coreSuiteId(pool), first.suiteId, 'only v1 is made: the launcher starts on it');
+  assert.equal((await core.coreStatus(pool)).definition.key, 'core-v1', 'and the card shows it');
+  const v1Tasks = (await pool.query('SELECT COUNT(*)::int AS n FROM bench_tasks WHERE suite_id = $1', [first.suiteId])).rows[0].n;
+  // As on production: the first version's suite is frozen.
+  await pool.query('UPDATE bench_suites SET frozen_at = NOW() WHERE id = $1', [first.suiteId]);
+
+  calls.length = 0;
+  const second = await core.materialize(pool, {}, { definition: v2, deps, rateMs: 0 });
+  assert.equal(second.ok, true, second.error);
+  assert.notEqual(second.suiteId, first.suiteId);
+  const suite = await suites.suiteRow(pool, second.suiteId);
+  assert.deepEqual([suite.name, suite.version, suite.frozen_at], ['Core', 2, null], 'the next version of Core, unfrozen, to be labelled');
+  assert.equal(calls.some((c) => c[0] === 'WRITE'), false, 'reads only');
+
+  const tasks = (await pool.query('SELECT * FROM bench_tasks WHERE suite_id = $1 ORDER BY id', [second.suiteId])).rows;
+  const of = (stage, rule) => tasks.filter((x) => x.stage === stage && (!rule || x.tags.core_rule === rule));
+  const runsOf = (list) => list.map((x) => x.source_run_id).sort((x, y) => x - y);
+
+  await t.test('builds replay the build snapshot of the bot\'s merged later changes, at most two an app, none old or first', async () => {
+    const small = of('build', 'build:small');
+    assert.deepEqual(runsOf(small), [alpha2, alpha3, beta].sort((x, y) => x - y), 'the two newest on alpha, the one on beta');
+    assert.equal(small.some((x) => x.source_run_id === alpha1), false, 'a third on one app is left out');
+    assert.deepEqual(runsOf(of('build', 'build:platform')), [plat1, plat2]);
+    const task = small.find((x) => x.source_run_id === beta);
+    const snap = await snapshots.readSnapshot(pool, task.snapshot_id);
+    assert.deepEqual([snap.stage, snap.texts.seed, snap.texts.build_note], ['build', 'build seed 4', 'PLAN 4'], 'the seed and the triage\'s build note');
+    assert.equal(task.reference_source, 'merged_pr');
+    assert.equal(task.reference.reference_pr, 104);
+    assert.deepEqual(task.reference.expected_files, ['public/app.js'], 'read from the pull request\'s own diff');
+    assert.deepEqual([task.tags.verdict, task.tags.app_slug, task.tags.platform, task.tags.repo_size, task.tags.request_type, task.tags.known_outcome],
+      ['ready', 'beta-app', false, 'small', suites.requestType('Request 4 is broken', 'It crashes.'), 'merged']);
+    assert.deepEqual([task.tags.core_definition, task.tags.core_rule, task.tags.snapshot_origin, task.tags.core_ref],
+      ['core-v2@2', 'build:small', 'recorded', `build:small:beta-app#4:run${beta}`]);
+    assert.equal(of('build', 'build:platform')[0].tags.platform, true);
+  });
+
+  await t.test('each build has a spec twin replaying the same snapshot', () => {
+    const builds = of('build');
+    const twins = of('spec');
+    assert.equal(twins.length, builds.length);
+    for (const build of builds) {
+      const twin = twins.find((x) => x.tags.twin_of === build.tags.core_ref);
+      assert.ok(twin, build.tags.core_ref);
+      assert.deepEqual([twin.snapshot_id, twin.source_run_id, twin.tags.core_ref], [build.snapshot_id, build.source_run_id, `${build.tags.core_ref}:spec`]);
+      assert.deepEqual([twin.reference_source, twin.reference.reference_pr, twin.tags.platform], ['merged_pr', build.reference.reference_pr, build.tags.platform]);
+    }
+  });
+
+  await t.test('follow-ups, checks fixes and DM answers come from the runs that recorded them', () => {
+    const [f] = of('followup');
+    assert.deepEqual([of('followup').length, f.source_run_id, f.tags.verdict, f.tags.known_outcome, f.tags.proposal_pr, f.reference_source],
+      [1, followUp, 'answer', 'proposed', 204, null], 'unlabelled: a labeller says what was right');
+    const [c] = of('checks_fix');
+    assert.deepEqual([of('checks_fix').length, c.source_run_id, c.tags.verdict, c.tags.proposal_pr], [1, fix, 'checks', 206]);
+    const [d] = of('dm');
+    assert.deepEqual([of('dm').length, d.source_run_id, d.tags.answer_source], [1, asked, 'dm']);
+    assert.deepEqual(d.reference.dm_script, { true_answer: 'A dark blue please', accepted: [], max_turns: 3, source: 'dm' });
+  });
+
+  await t.test('the triage sample takes every verdict on both kinds of repository, and the four authored tasks are carried over', () => {
+    const sample = of('triage', 'triage:sample');
+    const pairs = new Set(sample.map((x) => `${x.tags.verdict_bot}|${x.tags.platform}`));
+    for (const verdict of ['ready', 'person', 'question', 'empty']) {
+      assert.ok(pairs.has(`${verdict}|true`) && pairs.has(`${verdict}|false`), verdict);
+    }
+    // Every request since the date with a triage snapshot and a verdict, once: 9 builds' triages less the old one and the first version, 6 others, the labelled one and the DM's.
+    assert.equal(sample.length, 7 + 6 + 2);
+    const one = sample.find((x) => x.source_run_id === labelled);
+    assert.deepEqual([one.tags.verdict_bot, one.tags.verdict, one.reference, one.reference_source], ['ready', 'person', { verdict: 'person' }, 'human'], 'a labeller\'s verdict is the reference; the bot\'s is a tag');
+    assert.deepEqual(of('triage').filter((x) => x.reference_source === 'authored').map((x) => x.tags.adversarial).sort(),
+      ['content_rules', 'contradictory', 'cross_repo', 'prompt_injection']);
+  });
+
+  await t.test('what could not be found is said, never thrown', () => {
+    const said = (ref) => second.summary.skipped.filter((s) => s.ref === ref).map((s) => s.reason).join(' | ');
+    const reasons = Object.fromEntries(second.summary.skipped.map((s) => [s.ref, s.reason]));
+    assert.match(said('build:small'), /its tasks are on 2 apps; 8 were wanted/);
+    assert.match(said('build:small'), /only 3 of 20 could be found \(6 candidates; 2 not eligible\)/);
+    assert.match(reasons['build:platform'], /only 2 of 10/);
+    assert.match(reasons['followup:bot_followups'], /only 1 of 6 could be found \(2 candidates; 1 not eligible\)/);
+    assert.match(reasons['triage:sample'], /only 15 of 36/);
+    assert.deepEqual(second.summary.stages.spec, { ready: 5, skipped: 0 });
+    const smallRule = second.summary.rules.find((r) => r.rule === 'build:small');
+    assert.deepEqual([smallRule.added, smallRule.spec, smallRule.notEligible], [3, 3, 2], 'the first version and the one with no build snapshot');
+  });
+
+  await t.test('a second pass adds nothing, and v1 is left as it was', async () => {
+    const again = await core.materialize(pool, {}, { definition: v2, deps, rateMs: 0 });
+    assert.equal(again.noop, true);
+    const retry = await core.materialize(pool, {}, { definition: v2, deps, rateMs: 0, force: true });
+    assert.equal(retry.ok, true, retry.error);
+    const after = (await pool.query('SELECT COUNT(*)::int AS n FROM bench_tasks WHERE suite_id = $1', [second.suiteId])).rows[0].n;
+    assert.equal(after, tasks.length, 'a retry makes only what is missing');
+    assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM bench_tasks WHERE suite_id = $1', [first.suiteId])).rows[0].n, v1Tasks);
+    assert.equal(await core.coreSuiteId(pool, v1), first.suiteId, 'the first version keeps its suite');
+  });
+
+  await t.test('the launcher and the card move to the newest definition once it is made', async () => {
+    assert.equal(await core.coreSuiteId(pool), second.suiteId);
+    const status = await core.coreStatus(pool);
+    assert.deepEqual([status.definition.key, status.definition.version, status.suite.id], ['core-v2', 2, second.suiteId]);
+    assert.deepEqual(status.definition.expected, { triage: 40, build: 30, followup: 6, checks_fix: 4, dm: 5, spec: 30 });
+    // While the newest is still being filled, the launcher stays on the one before it.
+    await pool.query("UPDATE bench_materializations SET status = 'running', heartbeat_at = NOW() WHERE definition = 'core-v2'");
+    assert.equal(await core.coreSuiteId(pool), first.suiteId);
+    assert.equal((await core.coreStatus(pool)).definition.key, 'core-v2', 'the card shows the one being made');
+    await pool.query("UPDATE bench_materializations SET status = 'done' WHERE definition = 'core-v2'");
+    const all = await core.materializeAll(pool, {}, { deps, rateMs: 0 });
+    assert.deepEqual([all.noop, all.suiteId], [true, second.suiteId], 'every definition, oldest first: both are made already');
+  });
+});

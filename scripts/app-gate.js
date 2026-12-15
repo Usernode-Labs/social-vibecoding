@@ -284,6 +284,11 @@ function sendVersionedPage(upRes, res, status, headers, version) {
 // caches visibility for 10s itself, so this adds no staleness it does not
 // already have. Anything else is always asked.
 const ANON_CACHE_MS = 5000;
+function verificationHost(req) {
+  return /^DraftProbe /.test(String(req.headers.authorization || ''))
+    && /^[a-z0-9-]+--s[0-9]+--v[0-9]+\./i.test(String(req.headers.host || ''));
+}
+
 function anonymousRead(req) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return false;
   if (hasGateCookie(req.headers.cookie)) return false;
@@ -499,6 +504,7 @@ function createGate({
   // the platform whatever is kept (a new-framework app's release may have
   // moved since: see serveFile).
   async function decide(req, { fresh = false } = {}) {
+    if (verificationHost(req)) return { decision: await askFresh(req), cached: false };
     const cacheable = anonymousRead(req);
     const host = String(req.headers.host || '').toLowerCase();
     const kind = framework2.kindOf(req.url);
@@ -885,6 +891,7 @@ function createGate({
   // What a robot is told about an answer: an app host's rule for a file, and
   // never a page for an API answer.
   function withRobots(req, headers, api) {
+    if (verificationHost(req)) headers['cache-control'] = 'no-store';
     const rule = searchRobots.appHostRobots({ host: req.headers.host, url: req.url }) || (api ? 'noindex' : null);
     if (rule) headers['x-robots-tag'] = searchRobots.withRobots(headers['x-robots-tag'], rule);
     return headers;

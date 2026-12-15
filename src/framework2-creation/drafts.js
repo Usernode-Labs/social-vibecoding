@@ -2,6 +2,7 @@
 
 // Internal lifecycle only. No worker, route or provisioner can start a draft
 // here. The caller must independently verify the release before marking ready.
+const mainAction = require('./main-action');
 const manager = require('../services/db-manager');
 
 async function transaction(pool, fn) {
@@ -32,23 +33,60 @@ async function reserve(pool, { runId, sessionId, sha }) {
   });
 }
 
-async function ready(pool, { runId, sessionId, sha, release }) {
+// Internal lookup only. The future request gate must supply the authenticated
+// creator and check its own grant. Never expose the verifier database.
+async function verified(pool, { appId, creatorId, runId, sessionId, sha, release }) {
+  const { rows } = await pool.query(`SELECT * FROM verified_first_build_drafts
+    WHERE app_id=$1 AND creator_id=$2 AND run_id=$3 AND session_id=$4 AND sha=$5 AND release_seq=$6`,
+  [appId, creatorId, runId, sessionId, sha, release]);
+  return rows[0] || null;
+}
+
+// Only a trusted server verifier may supply the probe. A checkpoint, a
+// release row or a worker's success flag is insufficient. Never hold locks
+// over browser work. Recheck the frozen action and ownership on completion.
+async function ready(pool, { appId, creatorId, runId, sessionId, sha, release }, probe) {
+  const params = [appId, creatorId, runId, sessionId, sha, release];
+  const { rows: [target] } = await pool.query(`SELECT d.draft_db, d.verify_db, d.ready_at,
+      r.plan->'mainAction' AS action
+    FROM current_first_build_drafts d JOIN first_build_drafts owned ON owned.session_id=d.session_id
+    JOIN homeroom_bot_runs r ON r.id=d.run_id
+    JOIN releases l ON l.app_id=d.app_id AND l.commit_sha=d.sha
+    WHERE d.app_id=$1 AND d.creator_id=$2 AND d.run_id=$3 AND d.session_id=$4 AND d.sha=$5
+      AND l.seq=$6 AND d.current_build
+      AND (owned.preparation_requested_at IS NULL OR (owned.prepared_at IS NOT NULL AND owned.prepared_release=l.seq))`, params);
+  if (!target) return false;
+  if (target.ready_at) return !!await verified(pool, { appId, creatorId, runId, sessionId, sha, release });
+  const action = mainAction.parse(target.action);
+  if (!action || typeof probe !== 'function') return false;
+  const binding = { appId, creatorId, runId, sessionId, sha, release,
+    draftDb: target.draft_db, verifyDb: target.verify_db };
+  const report = await probe({ ...binding, action });
+  if (!report || !Object.entries(binding).every(([key, value]) => report[key] === value)
+      || report.actionPassed !== true || report.persisted !== true || report.shared !== true
+      || report.accessible !== true || report.cleanBinding !== true) return false;
+
   return transaction(pool, async db => {
-    // Serialize replacements for this app. A stale or failed build never
-    // removes the last good release. Recheck after acquiring the lock.
-    const { rows: [app] } = await db.query(`SELECT a.id FROM apps a JOIN first_build_drafts d ON d.app_id = a.id
-      WHERE d.session_id = $1 FOR UPDATE OF a`, [sessionId]);
-    if (!app) return false;
-    const { rows: [candidate] } = await db.query(`SELECT d.ready_at, d.release_seq
-      FROM current_first_build_drafts d JOIN first_build_drafts owned ON owned.session_id = d.session_id
-      JOIN releases l ON l.app_id = d.app_id AND l.commit_sha = d.sha
-      WHERE d.run_id = $1 AND d.session_id = $2 AND d.sha = $3 AND l.seq = $4 AND d.current_build
-      FOR UPDATE OF owned`, [runId, sessionId, sha, release]);
+    await db.query('SELECT id FROM apps WHERE id=$1 FOR UPDATE', [appId]);
+    // Lock the previous and incoming drafts in the same order as revocation,
+    // then read a fresh snapshot in case we waited for an access change.
+    await db.query(`SELECT session_id FROM first_build_drafts
+      WHERE app_id=$1 AND retired_at IS NULL AND cleaned_at IS NULL
+      ORDER BY session_id FOR UPDATE`, [appId]);
+    const { rows: [candidate] } = await db.query(`SELECT owned.ready_at, owned.verified_at, owned.release_seq
+      FROM current_first_build_drafts d JOIN first_build_drafts owned ON owned.session_id=d.session_id
+      JOIN homeroom_bot_runs r ON r.id=d.run_id
+      JOIN releases l ON l.app_id=d.app_id AND l.commit_sha=d.sha
+      WHERE d.app_id=$1 AND d.creator_id=$2 AND d.run_id=$3 AND d.session_id=$4 AND d.sha=$5
+        AND l.seq=$6 AND d.current_build AND r.plan->'mainAction'=$7::jsonb AND owned.retired_at IS NULL
+        AND (owned.preparation_requested_at IS NULL OR
+          (owned.prepared_release=l.seq AND owned.probe_writer=$8 AND owned.probe_until>clock_timestamp()))`,
+    [...params, target.action, report.attempt || null]);
     if (!candidate) return false;
-    if (candidate.ready_at) return candidate.release_seq === release;
+    if (candidate.ready_at) return !!candidate.verified_at && candidate.release_seq === release;
     await db.query(`UPDATE first_build_drafts SET retired_at = now()
-      WHERE app_id = $1 AND ready_at IS NOT NULL AND retired_at IS NULL`, [app.id]);
-    await db.query(`UPDATE first_build_drafts SET ready_at = now(), release_seq = $2
+      WHERE app_id = $1 AND ready_at IS NOT NULL AND retired_at IS NULL`, [appId]);
+    await db.query(`UPDATE first_build_drafts SET ready_at = now(), verified_at = now(), release_seq = $2
       WHERE session_id = $1`, [sessionId, release]);
     return true;
   });
@@ -100,4 +138,4 @@ async function sweep(pool, dbm = manager) {
   }
 }
 
-module.exports = { reserve, ready, retire, sweep };
+module.exports = { transaction, reserve, ready, verified, retire, sweep };

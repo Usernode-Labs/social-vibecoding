@@ -70,6 +70,6 @@ test('the air under the newest message is inside the scroller', () => {
   assert.match(CSS, /\n  html\.platform-kb-open \.platform-safe-scroll \{\n    padding-bottom: 0 !important;/);
   // A request's and a change's stream add nothing under it: the 12px is
   // the scroller's.
-  const stream = rule('#dev-topic-thread #gc-thread-messages:is([data-language="request"], [data-language="change"]) {');
+  const stream = rule('#dev-topic-thread #gc-thread-messages:is([data-language="request"], [data-language="change"], [data-language="decision"]) {');
   assert.match(stream, /\n  padding: 0;/);
 });

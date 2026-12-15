@@ -278,6 +278,7 @@ test('a first version\'s timings are recorded where a run report reads them', { 
       { mainAction: { ...mainAction, submit: 'Something else' } }]) {
       assert.equal(await install({ ...ctx, ...overrides }), null);
     }
+    await pool.query("INSERT INTO app_collaborators(app_id,user_id,status) VALUES ($1,$2,'member') ON CONFLICT DO NOTHING", [id, maker.id]);
     const probe = await install(ctx);
     assert.match(probe.prompt, /Task/);
     candidate = 'not a SHA';
@@ -298,6 +299,9 @@ test('a first version\'s timings are recorded where a run report reads them', { 
     assert.equal(stored.checkpoint.sha, sha);
     assert.equal(stored.checkpoint.sessionId, session.id);
     assert.deepEqual(stored.mainAction, mainAction);
+    const requests = await pool.query("SELECT payload FROM wf_events WHERE machine='first-build-draft'");
+    assert.deepEqual(requests.rows, [{ payload: { appId: id, runId, sessionId: session.id, sha } }]);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM first_build_drafts')).rows[0].n, 1);
   });
 
   await t.test('measured first builds retain separate retries and revisions until objection', async (t) => {
@@ -555,6 +559,7 @@ test('a first version\'s timings are recorded where a run report reads them', { 
     const job = (stage, revision = sha, session = second) => vite.job(pool, id, session, stage, revision);
     const line = (ms, outcome = 'passed') => `__HR_VITE__ ${crypto.randomUUID()} ${outcome} ${ms} ${'b'.repeat(64)}`;
     const previewBuild = await job('preview');
+    await (await job('draft'))(line(97));
     assert.equal(await job('preview', sha, first), null);
     assert.equal(await job('release'), null);
     const firstLine = line(123);
@@ -575,10 +580,11 @@ test('a first version\'s timings are recorded where a run report reads them', { 
     await (await vite.testJob(pool, id, 'main-' + id, merge))(line(7));
     const measured = (await report.build(pool, { appId: id })).journey;
     const builds = measured.events.filter(e => e.kind === 'vite_build');
-    assert.equal(builds.length, 7);
+    assert.equal(builds.length, 8);
     assert.ok(builds.every(e => e.sessionId === second && e.inputs === 'b'.repeat(64)));
     assert.equal(builds.find(e => e.stage === 'fix_test').revision, null);
-    assert.equal(measured.viteBuilds.length, 6);
+    assert.equal(measured.viteBuilds.length, 7);
+    assert.equal(measured.viteBuilds.find(g => g.stage === 'draft').durationMs, 97);
     assert.deepEqual(measured.viteBuilds.find(g => g.stage === 'preview' && g.revision === sha), {
       stage: 'preview', revision: sha, inputs: 'b'.repeat(64), count: 2, failed: 1, durationMs: 133,
     });

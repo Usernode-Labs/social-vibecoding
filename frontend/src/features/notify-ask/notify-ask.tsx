@@ -36,9 +36,10 @@ import type { NotifyMoment } from './decide';
  * per moment (claimAsk). Each answer is the account's
  * (POST /api/me/notification-asks), so a Not now holds on every device.
  *
- * The made screen's ask in the app stays the modal it was
- * (NativeChrome.askForPing, ../dialogs/ping-ask.ts): `app_building` draws
- * this card only in a browser.
+ * On the made screen opened from Create, the ask in the app stays the modal
+ * it was (NativeChrome.askForPing, ../dialogs/ping-ask.ts): `app_building`
+ * draws this card only in a browser there. On the first session the same
+ * ask is the one-line NotifyLine (./notify-line.tsx), in the building state.
  */
 
 type Phase = 'hidden' | 'app' | 'web' | 'asking' | 'on' | 'off' | 'unsure';

@@ -77,10 +77,11 @@ test('the made screen\'s hand-off: a running app opens full screen with the tip 
   assert.ok(hand.length > 400, 'the hand-off is found');
   // From Create: the hub, as before, and nothing owed.
   assert.match(hand, /if \(fromCreate\) \{\s+leaveDoor\(true\);\s+enterScreen\('hub', made\.slug\);\s+return;\s+\}/);
-  assert.ok(hand.indexOf('if (fromCreate)') < hand.indexOf('oweTip'), 'Create returns before anything is owed');
+  assert.ok(hand.indexOf('if (fromCreate)') < hand.indexOf('homeAfterMade(made)'), 'Create returns before anything is owed');
   // Not live yet: the tip waits for it to be live, the walk runs now on
   // Home, told to the server card by card (moments).
-  assert.match(hand, /if \(firstVersion !== null\) \{\s+if \(uid != null\) oweTip\(uid, \{ slug, name, who: 'maker', live: true \}\);[\s\S]*?enterScreen\('home', slug\);\s+if \(uid != null && !claimWalk\(uid\)\) \{ setMode\(\{ kind: 'none' \}\); return; \}\s+legacy\(\)\.App\?\._noteHomeWalk\?\.\('reached'\);\s+setMode\(\{ kind: 'tour', info: \{ slug, name \}, path: 'walk', moments: true \}\);\s+return;\s+\}/);
+  assert.match(hand, /if \(firstVersion !== null\) \{\s+homeAfterMade\(made\);\s+return;\s+\}/);
+  assert.match(src, /const homeAfterMade = \(target: Made\) => \{[\s\S]*?if \(uid != null\) oweTip\(uid, \{ slug, name, who: 'maker', live: true \}\);[\s\S]*?enterScreen\('home', slug\);\s+if \(uid != null && !claimWalk\(uid\)\) \{ setMode\(\{ kind: 'none' \}\); return; \}\s+legacy\(\)\.App\?\._noteHomeWalk\?\.\('reached'\);\s+setMode\(\{ kind: 'tour', info: \{ slug, name \}, path: 'walk', moments: true \}\);/);
   // Running: the tip and the walk owed, and the app itself, full screen.
   assert.match(hand, /if \(uid != null\) \{\s+oweTip\(uid, \{ slug, name, who: 'maker' \}\);\s+if \(oweWalk\(uid, \{ slug, name, maker: true \}\)\) legacy\(\)\.App\?\._noteHomeWalk\?\.\('owed'\);\s+\}\s+setOwing\(\(n\) => n \+ 1\);\s+setMode\(\{ kind: 'none' \}\);\s+enterScreen\('app', slug\);/);
   assert.doesNotMatch(hand, /path: 'maker'|enterScreen\('home', made\.slug\);\s+setMode\(\{ kind: 'tour'/);

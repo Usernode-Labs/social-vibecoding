@@ -31,7 +31,7 @@ test('first-build draft ownership, revocation and cleanup', { timeout: 180000 },
   const { rows: [creator] } = await pool.query(`INSERT INTO users (username,password,has_platform_access)
     VALUES ('maker','x',true) RETURNING id`);
   const { rows: [app] } = await pool.query(`INSERT INTO apps (name,slug,status,created_by,framework,tables_starter)
-    VALUES ('Tasks','tasks','running',$1,2,'react-vite') RETURNING id,community_id`, [creator.id]);
+    VALUES ('Tasks','tasks','running',$1,2,'react-vite') RETURNING id`, [creator.id]);
   await pool.query("INSERT INTO app_collaborators(app_id,user_id,status) VALUES ($1,$2,'member') ON CONFLICT DO NOTHING",
     [app.id, creator.id]);
   await pool.query(`INSERT INTO homeroom_bot_first_versions
@@ -39,21 +39,28 @@ test('first-build draft ownership, revocation and cleanup', { timeout: 180000 },
     VALUES ($1,$2,'Tasks',true,'filed',1,2)`, [app.id, creator.id]);
   const hash = 'f'.repeat(64);
   await pool.query("INSERT INTO frontend_lists(app_id,sha256,files) VALUES ($1,$2,'{}')", [app.id, hash]);
-  async function candidate(release) {
-    const sha = String(release).repeat(40);
+  const action = { open: '', fields: [{ label: 'Task', type: 'text' }], submit: 'Add', transition: 'Finish', result: 'Done' };
+  function pass(input) {
+    assert.deepEqual(input.action, action);
+    return { ...input, actionPassed: true, persisted: true, shared: true, accessible: true, cleanBinding: true };
+  }
+  async function candidate(release, previous) {
+    const sha = release.toString(16).padStart(40, '0');
     const { rows: [s] } = await pool.query(`INSERT INTO chat_sessions
       (app_id,user_id,branch_name,status,session_title,created_from_issue_number)
       VALUES ($1,$2,$3,'active','Tasks',1) RETURNING id`, [app.id, creator.id, 'branch' + release]);
-    const { rows: [run] } = await pool.query(`INSERT INTO homeroom_bot_runs
+    const { rows: [run] } = previous
+      ? await pool.query('UPDATE homeroom_bot_runs SET build_session_id=$1 WHERE id=$2 RETURNING id', [s.id, previous.runId])
+      : await pool.query(`INSERT INTO homeroom_bot_runs
       (app_id,issue_number,mode,verdict,build_session_id,go_ahead_at)
       VALUES ($1,1,'live','ready',$2,now()) RETURNING id`, [app.id, s.id]);
     const key = { runId: run.id, sessionId: s.id, sha };
-    const plan = { accessDecision: 'members:tap', access: { version: 2, preset: 'members' },
+    const plan = { mainAction: action, accessDecision: 'members:tap', access: { version: 2, preset: 'members' },
       questions: [{ accessId: 'members:tap' }], checkpoint: key };
     await pool.query('UPDATE homeroom_bot_runs SET plan=$2 WHERE id=$1', [run.id, plan]);
     await pool.query(`INSERT INTO releases(app_id,seq,commit_sha,frontend_hash,declarations_hash,api_version,oldest_api_version)
       VALUES ($1,$2,$3,$4,$4,1,1)`, [app.id, release, sha, hash]);
-    return { ...key, release };
+    return { ...key, release, appId: app.id, creatorId: creator.id };
   }
   const current = async key => (await pool.query('SELECT * FROM current_first_build_drafts WHERE session_id=$1',
     [key.sessionId])).rows[0];
@@ -74,7 +81,20 @@ test('first-build draft ownership, revocation and cleanup', { timeout: 180000 },
   assert.deepEqual(owned, retry);
   assert.notEqual(owned.draft_db, owned.verify_db);
   for (const db of [owned.draft_db, owned.verify_db]) assert.ok(require('../src/services/wasm-previews').isTwinDb(db));
-  assert.equal(await drafts.ready(pool, first), true);
+  assert.equal(await drafts.verified(pool, first), null);
+  assert.equal(await drafts.ready(pool, first), false);
+  assert.equal(await drafts.ready(pool, first, () => true), false);
+  await assert.rejects(drafts.ready(pool, first, async () => { throw new Error('probe failed'); }), /probe failed/);
+  for (const mismatch of [{ sha: 'f'.repeat(40) }, { release: 2 }, { sessionId: 0 }, { draftDb: owned.verify_db },
+    { actionPassed: false }, { shared: false }, { persisted: false }, { accessible: false }, { cleanBinding: false }]) {
+    assert.equal(await drafts.ready(pool, first, input => ({ ...pass(input), ...mismatch })), false);
+    assert.equal(await drafts.verified(pool, first), null);
+  }
+  assert.equal(await drafts.ready(pool, first, pass), true);
+  assert.equal((await drafts.verified(pool, first)).draft_db, owned.draft_db);
+  for (const wrong of [{ appId: 0 }, { creatorId: 0 }, { sessionId: 0 }, { runId: 0 }, { sha: 'b'.repeat(40) }, { release: 2 }]) {
+    assert.equal(await drafts.verified(pool, { ...first, ...wrong }), null);
+  }
   const original = await current(first);
   assert.equal(await drafts.ready(pool, first), true);
   assert.deepEqual(await current(first), original);
@@ -87,17 +107,40 @@ test('first-build draft ownership, revocation and cleanup', { timeout: 180000 },
   assert.ok(visits.includes(owned.draft_db));
   assert.ok(!visits.includes(owned.verify_db));
 
-  await pool.query(`UPDATE homeroom_bot_runs SET build_retry=jsonb_build_object('session_id', build_session_id),
-    build_session_id=NULL, plan=plan-'checkpoint' WHERE id=$1`, [first.runId]);
-  assert.equal((await current(first)).current_build, false);
-  assert.equal(await drafts.ready(pool, first), false);
+  // A real failure closes the session BEFORE claimAutoRetry moves the run.
+  const { createRuntime } = require('../src/workflow/kernel/index.ts');
+  const { proposal, sessionKey, WORK } = require('../src/workflow/proposal/machine.ts');
+  const machine = proposal({ idleMs: 300000, exemptFixtures: false, reviewCheckMs: 3600000,
+    staleNotifyMs: 604800000, staleGraceMs: 259200000 });
+  const rt = createRuntime({ pool, machines: [machine], pollMs: 50, publish: async () => {},
+    services: Object.fromEntries(Object.values(WORK).map(k => [k, async () => {}])) });
+  try {
+    await rt.append(machine, sessionKey(first.sessionId), { type: 'Close',
+      payload: { sessionId: first.sessionId, from: 'active', reason: 'bot-failed' } },
+    { requestKey: 'draft-close', source: { kind: 'system' }, appId: app.id });
+    await rt.drain();
+  } finally { await rt.stop(); }
+  assert.deepEqual((await pool.query('SELECT status,close_reason FROM chat_sessions WHERE id=$1', [first.sessionId])).rows[0],
+    { status: 'archived', close_reason: 'bot-failed' });
+  assert.equal(await drafts.verified(pool, first), null);
   await drafts.sweep(pool, preview);
   assert.deepEqual(dropped, [owned.verify_db]);
-  const second = await candidate(2);
+  assert.equal(await require('../src/services/homeroom-bot').claimAutoRetry(pool, {
+    runId: first.runId, appId: app.id, issueNumber: 1, memberAccess: true,
+    built: { sessionId: first.sessionId, error: 'build failed', specMd: 'Tasks' },
+  }), true);
+  assert.equal((await current(first)).current_build, false);
+  assert.equal(await drafts.ready(pool, first, pass), false);
+  assert.ok(await drafts.verified(pool, first));
+  await drafts.sweep(pool, preview);
+  assert.deepEqual(dropped, [owned.verify_db]);
+  const second = await candidate(2, first);
   const next = await drafts.reserve(pool, second);
-  assert.equal(await drafts.ready(pool, { ...second, release: 1 }), false);
+  assert.equal(await drafts.ready(pool, { ...second, release: 1 }, pass), false);
+  assert.equal(await drafts.ready(pool, second, () => false), false);
+  assert.ok(await drafts.verified(pool, first));
   assert.ok(await current(first));
-  assert.equal(await drafts.ready(pool, second), true);
+  assert.deepEqual(await Promise.all([drafts.ready(pool, second, pass), drafts.ready(pool, second, pass)]), [true, true]);
   assert.equal(await current(first), undefined);
   assert.equal(await drafts.ready(pool, first), false);
   await pool.query("UPDATE chat_sessions SET status='merged', merged_at=now() WHERE id=$1", [second.sessionId]);
@@ -111,7 +154,7 @@ test('first-build draft ownership, revocation and cleanup', { timeout: 180000 },
   assert.equal((await pool.query('SELECT * FROM releases')).rowCount, 2);
   const third = await candidate(3);
   await drafts.reserve(pool, third);
-  assert.ok(await drafts.ready(pool, third));
+  assert.ok(await drafts.ready(pool, third, pass));
   await pool.query("UPDATE first_build_drafts SET ready_at=now()-interval '61 minutes' WHERE session_id=$1", [third.sessionId]);
   assert.equal(await current(third), undefined);
   const fourth = await candidate(4);
@@ -120,20 +163,70 @@ test('first-build draft ownership, revocation and cleanup', { timeout: 180000 },
   assert.equal(await drafts.reserve(pool, fourth), null);
   const fifth = await candidate(5);
   const last = await drafts.reserve(pool, fifth);
-  assert.ok(await drafts.ready(pool, fifth));
+  assert.ok(await drafts.ready(pool, fifth, pass));
   await pool.query('INSERT INTO user_app_blocks (user_id,app_id) VALUES ($1,$2)', [creator.id, app.id]);
   assert.equal(await current(fifth), undefined);
+  await pool.query('DELETE FROM user_app_blocks WHERE app_id=$1', [app.id]);
+  assert.equal(await drafts.verified(pool, fifth), null);
   await pool.query('DELETE FROM chat_sessions WHERE id=$1', [fifth.sessionId]);
   await drafts.sweep(pool, preview);
   assert.ok(dropped.includes(last.draft_db));
   const sixth = await candidate(6);
-  await pool.query('DELETE FROM user_app_blocks WHERE app_id=$1', [app.id]);
   assert.ok(await drafts.reserve(pool, sixth));
   await pool.query("UPDATE chat_sessions SET status='archived' WHERE id=$1", [sixth.sessionId]);
   assert.equal(await current(sixth), undefined);
-  assert.equal(await drafts.ready(pool, sixth), false);
+  assert.equal(await drafts.ready(pool, sixth, pass), false);
   const seventh = await candidate(7);
   assert.ok(await drafts.reserve(pool, seventh));
   await pool.query("UPDATE first_build_drafts SET reserved_at=now()-interval '61 minutes' WHERE session_id=$1", [seventh.sessionId]);
-  assert.equal(await drafts.ready(pool, seventh), false);
+  assert.equal(await drafts.ready(pool, seventh, pass), false);
+
+  const { rows: [community] } = await pool.query('SELECT community_id FROM apps WHERE id=$1', [app.id]);
+  async function leaveAndRejoin() {
+    await pool.query('DELETE FROM community_members WHERE community_id=$1 AND user_id=$2', [community.community_id, creator.id]);
+    await pool.query('INSERT INTO community_members(community_id,user_id) VALUES ($1,$2)', [community.community_id, creator.id]);
+  }
+  const eighth = await candidate(8);
+  assert.ok(await drafts.reserve(pool, eighth));
+  assert.equal(await drafts.ready(pool, eighth, async input => {
+    await leaveAndRejoin();
+    return pass(input);
+  }), false);
+  assert.equal(await drafts.reserve(pool, eighth), null);
+  const changed = await candidate(9);
+  assert.ok(await drafts.reserve(pool, changed));
+  assert.equal(await drafts.ready(pool, changed, async input => {
+    await pool.query("UPDATE homeroom_bot_runs SET plan=plan-'mainAction' WHERE id=$1", [changed.runId]);
+    return pass(input);
+  }), false);
+  assert.equal(await drafts.ready(pool, changed, pass), false);
+  await pool.query("UPDATE chat_sessions SET status='archived',close_reason='bot-failed' WHERE id=$1", [changed.sessionId]);
+  assert.equal(await current(changed), undefined);
+
+  let seq = 10;
+  for (const revokeAndRestore of [
+    leaveAndRejoin,
+    async key => {
+      await pool.query('UPDATE homeroom_bot_runs SET build_ok=false WHERE id=$1', [key.runId]);
+      await pool.query('UPDATE homeroom_bot_runs SET build_ok=NULL WHERE id=$1', [key.runId]);
+    },
+    async () => {
+      await pool.query("UPDATE apps SET view_visibility='private',collab_visibility='private' WHERE id=$1", [app.id]);
+      await pool.query('DELETE FROM app_collaborators WHERE app_id=$1 AND user_id=$2', [app.id, creator.id]);
+      await pool.query("INSERT INTO app_collaborators(app_id,user_id,status) VALUES ($1,$2,'member')", [app.id, creator.id]);
+    },
+    () => pool.query('UPDATE users SET has_platform_access=false; UPDATE users SET has_platform_access=true'),
+    () => pool.query('UPDATE apps SET moderation_suspended_at=now(); UPDATE apps SET moderation_suspended_at=NULL'),
+    async key => {
+      await pool.query("UPDATE chat_sessions SET status='archived' WHERE id=$1", [key.sessionId]);
+      await pool.query("UPDATE chat_sessions SET status='active' WHERE id=$1", [key.sessionId]);
+    },
+  ]) {
+    const key = await candidate(seq++);
+    assert.ok(await drafts.reserve(pool, key));
+    assert.ok(await drafts.ready(pool, key, pass));
+    await revokeAndRestore(key);
+    assert.equal(await drafts.verified(pool, key), null);
+    assert.equal(await current(key), undefined);
+  }
 });

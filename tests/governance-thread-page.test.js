@@ -16,6 +16,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { loadTsx, renderComponent } = require('./lib/render-tsx');
+const { message } = require('./lib/platform-i18n');
 
 const MODEL = 'frontend/src/features/dev-board/topic/governance-model.ts';
 const HEAD = 'frontend/src/features/dev-board/topic/governance-head.tsx';
@@ -74,15 +75,26 @@ test('each kind says what it does in its own words, with its number in the bar',
     'project:topic.decision.bar.illustration', 'illustration', /data-illustration-side="current"[\s\S]*data-illustration-side="proposed"/],
   ];
   for (const [kind, r, kickerId, content, contentMatch] of cases) {
-    const v = view(r);
+    const v = view(r, { atText: 'Nov 6' });
     assert.equal(v.kicker.id, kickerId, `${kind}: the bar names the kind`);
     assert.deepEqual(v.kicker.values, { number: r.id }, `${kind}: with its number, the one in its address`);
     assert.equal(v.content.kind, content, `${kind}: the root post's content`);
     const bar = renderComponent(HEAD, 'GovernanceBar', { g: v });
     assert.match(bar, /data-gov-kicker=""/, `${kind}: the bar's kicker`);
     assert.match(bar, /data-gov-status="vote"/, `${kind}: its status beside the kicker`);
+    // 15 Dec 2026: the head card a request's and a change's page lead with
+    // (thread-head.tsx ThreadHeadCard): the kicker and its pill, the title,
+    // then ⋯ and ×, and no five steps under it.
+    assert.match(bar, /<header class="messages-thread-header">/, `${kind}: the head card's header`);
+    assert.match(bar, /class="min-w-0 flex-1 dev-thread-bar-text"><div class="flex min-w-0 items-center gap-2"><div class="messages-thread-kicker min-w-0" data-gov-kicker="">/, `${kind}: the small line first`);
+    assert.match(bar, new RegExp(`<div class="messages-thread-name line-clamp-2 dev-request-bar-title" data-gov-bar-title="${r.id}">`), `${kind}: then the title`);
+    assert.match(bar, /data-thread-exit="close"/, `${kind}: its ×`);
+    assert.doesNotMatch(bar, /dev-thread-head-steps/, `${kind}: no five steps`);
     const head = renderComponent(HEAD, 'GovernanceHead', { row: r, view: v });
-    assert.match(head, new RegExp(`<article class="messages-message dev-request-root" data-gov-root="${r.id}">`), `${kind}: the vote is the root post`);
+    // 15 Dec 2026: the card a request's and a change's page show under the
+    // head, with who proposed it and when under its words.
+    assert.match(head, new RegExp(`<article class="messages-message dev-request-root dev-thread-card" data-gov-root="${r.id}" data-thread-card="decision">`), `${kind}: the vote is the root post, the page's card`);
+    assert.ok(head.toLowerCase().includes(`<p class="dev-thread-by" data-thread-by="proposer"><span>${message('project:topic.decision.card.proposedBy', { name: 'mira' })}</span><time datetime="2026-11-06t09:00:00z">nov 6</time></p>`.toLowerCase()), `${kind}: who proposed it, and when`);
     assert.match(head, contentMatch, `${kind}: the root post says what it does`);
     assert.match(head, new RegExp(`data-gov-vote="${r.id}"`), `${kind}: its Votes card`);
     assert.match(head, /data-done="false"/, `${kind}: an open vote offers one`);
