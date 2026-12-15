@@ -1754,7 +1754,8 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
         if (owesFirstVersion) {
           await optional('first_version', 'Homeroom bot first version not owed', async () => {
             const recorded = await homeroomBotDm.recordFirstVersion(db, pool, config, {
-              app: appRow, user: req.user, brief: req.body.brief, design: fromDesign, plan: confirmedRoadmap,
+              app: appRow, user: req.user, brief: req.body.brief, design: fromDesign,
+              plan: confirmedRoadmap,
             });
             // #6784: an idea thread's link, both ways, in the same savepoint
             // and only once the first-version row is written.
@@ -1852,7 +1853,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
             // Its plan is written now, for the made screen to ask its
             // questions while the project is set up (first-version-plan.js).
             // A design's was written with the project, from the design.
-            earlyPlan: MAKE_ORIGINS.has(req.body.from) || !!fromDesign || !!fromThread || !!confirmedRoadmap,
+            earlyPlan: MAKE_ORIGINS.has(req.body.from) || !!fromDesign || !!fromThread,
             fromDesign: !!fromDesign,
             fromPlan: !!confirmedRoadmap,
           });
