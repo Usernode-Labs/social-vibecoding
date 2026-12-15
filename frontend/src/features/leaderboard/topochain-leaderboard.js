@@ -216,16 +216,7 @@ const TopochainLeaderboard = {
 
   // ── Data loading ─────────────────────────────────────────────────────
 
-  async loadLeaderboard() {
-    // Every call starts a new walk over the whole board. Bumping the token
-    // first means an older walk still in flight can never append its rows to
-    // this one's list — an event switch or a chip flip drops it mid-way.
-    const seq = (TopochainLeaderboard._loadSeq += 1);
-    TopochainLeaderboard._loading = true;
-    TopochainLeaderboard._error = null;
-    TopochainLeaderboard._empty = null;
-    TopochainLeaderboard._renderBody();
-
+  _leaderboardParams() {
     const params = new URLSearchParams();
     const eventId = TopochainLeaderboard._eventId();
     if (eventId != null) {
@@ -237,6 +228,39 @@ const TopochainLeaderboard = {
     if (TopochainLeaderboard._showNonPodium) {
       params.set('include_non_podium', '1');
     }
+    return params;
+  },
+
+  // The same person as two board payloads describe them: the server-issued
+  // row_ref when there is one, otherwise the wallet or handle a drill can be
+  // matched on.
+  _sameRowUser(a, b) {
+    if (!a || !b) return false;
+    if (a.row_ref || b.row_ref) return !!a.row_ref && a.row_ref === b.row_ref;
+    for (const key of ['bech32m', 'wallet_address', 'discord', 'identifier', 'username']) {
+      if (a[key] && b[key]) return a[key] === b[key];
+    }
+    return !!(a.is_viewer && b.is_viewer);
+  },
+
+  async loadLeaderboard({ quiet = false } = {}) {
+    if (quiet) {
+      if (TopochainLeaderboard._loading) return;
+      if (TopochainLeaderboard._data && !TopochainLeaderboard._error) {
+        await TopochainLeaderboard._quietReload();
+        return;
+      }
+    }
+    // Every call starts a new walk over the whole board. Bumping the token
+    // first means an older walk still in flight can never append its rows to
+    // this one's list — an event switch or a chip flip drops it mid-way.
+    const seq = (TopochainLeaderboard._loadSeq += 1);
+    TopochainLeaderboard._loading = true;
+    TopochainLeaderboard._error = null;
+    TopochainLeaderboard._empty = null;
+    TopochainLeaderboard._renderBody();
+
+    const params = TopochainLeaderboard._leaderboardParams();
 
     const fetchPage = (page) => {
       const p = new URLSearchParams(params);
@@ -309,6 +333,52 @@ const TopochainLeaderboard = {
       TopochainLeaderboard._renderBody();
     }
     TopochainLeaderboard._loading = false;
+  },
+
+  // A live standings announcement while rows are already on screen: walk the
+  // whole board again into a local list and swap it in only once every page
+  // arrived. A failure leaves the rows on screen alone — no error, no blank
+  // board. The open drill keeps its place; if its person is still on the
+  // board its row object is swapped for the fresh one so its numbers move.
+  async _quietReload() {
+    const seq = (TopochainLeaderboard._loadSeq += 1);
+    const params = TopochainLeaderboard._leaderboardParams();
+    const fetchPage = (page) => {
+      const p = new URLSearchParams(params);
+      p.set('page', String(page));
+      return TopochainLeaderboard.fetchJson(`/api/v4/leaderboard?${p.toString()}`);
+    };
+    try {
+      const first = await fetchPage(1);
+      if (!TopochainLeaderboard._open || seq !== TopochainLeaderboard._loadSeq) return;
+      if (!(first.ok && first.data?.success && Array.isArray(first.data.data?.leaderboard))) return;
+      let rows = first.data.data.leaderboard.slice();
+      const totalPages = Math.min(
+        Math.max(Number(first.data.meta?.total_pages) || 1, 1),
+        TopochainLeaderboard._maxPages,
+      );
+      for (let page = 2; page <= totalPages; page += 1) {
+        const next = await fetchPage(page);
+        if (!TopochainLeaderboard._open || seq !== TopochainLeaderboard._loadSeq) return;
+        if (!(next.ok && next.data?.success && Array.isArray(next.data.data?.leaderboard))) return;
+        rows = rows.concat(next.data.data.leaderboard);
+      }
+      TopochainLeaderboard._data = { ...first.data.data, leaderboard: rows };
+      TopochainLeaderboard._meta = first.data.meta || null;
+      const open = TopochainLeaderboard._drillRow;
+      if (open) {
+        const candidates = rows.slice();
+        if (TopochainLeaderboard._data.viewer_row) candidates.push(TopochainLeaderboard._data.viewer_row);
+        const fresh = candidates.find((r) => TopochainLeaderboard._sameRowUser(r, open));
+        if (fresh) {
+          TopochainLeaderboard._drillRow = fresh;
+          TopochainLeaderboard._renderDrill();
+        }
+      }
+      TopochainLeaderboard._renderBody();
+    } catch (_) {
+      // Keep what is on screen; a live re-read never paints an error.
+    }
   },
 
   // The selected event's challenge tally, for the cross-link above the table

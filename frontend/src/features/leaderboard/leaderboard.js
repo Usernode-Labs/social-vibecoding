@@ -62,6 +62,9 @@
 // ./section-store.ts — see that file's header for why this module publishes
 // through `window` rather than importing it.
 const LEADERBOARD_SECTION_STORE_KEY = '__usernodeLeaderboardSection';
+// With the live socket down, an open leaderboard still re-reads on its own
+// at this cadence (only while the tab is visible).
+const STANDINGS_RECHECK_MS = 20000;
 
 // #5249: whether kudos is parked. ./kudos.js publishes `window.Kudos` only
 // while it is not (./kudos-parked.ts), and this file takes no import (see
@@ -121,11 +124,14 @@ const Leaderboard = {
   _cache: new Map(),
   _loadingKey: null,
   _moreLoading: false,
+  _standingsRefreshRunning: false,
+  _standingsRecheckTimer: null,
 
   isOpen() { return Leaderboard._open; },
 
   async open() {
     Leaderboard._open = true;
+    Leaderboard._startStandingsRecheck();
     Leaderboard._renderSectionTabs();
     Leaderboard._applySection();
     Leaderboard._syncTitle();
@@ -142,6 +148,7 @@ const Leaderboard = {
 
   close() {
     Leaderboard._open = false;
+    Leaderboard._clearStandingsRecheck();
     // The two Topochain panes and the event bar are guests in this screen —
     // tear them down with us so their `_open` guards stop in-flight fetches
     // from painting into a hidden pane, and re-mount on the next visit to
@@ -297,6 +304,64 @@ const Leaderboard = {
     const k = Leaderboard._key(Leaderboard.sub, Leaderboard.window);
     Leaderboard._cache.delete(k);
     Leaderboard._load();
+  },
+
+  // ── Live standings announcements ────────────────────────────────────
+
+  // A standings rebuild happened. Re-read the board the viewer is looking at
+  // quietly — never more than one re-read at a time, and never on Kudos.
+  async applyStandingsUpdate() {
+    if (!Leaderboard._open || Leaderboard._standingsRefreshRunning) return;
+    const section = Leaderboard.section;
+    if (section !== 'topochain' && section !== 'challenges' && section !== 'challenge-history') return;
+    Leaderboard._standingsRefreshRunning = true;
+    try {
+      if (section === 'topochain') {
+        const topo = (typeof TopochainLeaderboard !== 'undefined' && TopochainLeaderboard)
+          || (typeof window !== 'undefined' ? window.TopochainLeaderboard : null);
+        if (topo && typeof topo.loadLeaderboard === 'function') {
+          await topo.loadLeaderboard({ quiet: true });
+        }
+        return;
+      }
+      const standing = (typeof MyStanding !== 'undefined' && MyStanding)
+        || (typeof window !== 'undefined' ? window.MyStanding : null);
+      const challenges = (typeof TopochainChallenges !== 'undefined' && TopochainChallenges)
+        || (typeof window !== 'undefined' ? window.TopochainChallenges : null);
+      const jobs = [];
+      if (standing && typeof standing.load === 'function') jobs.push(standing.load({ quiet: true }));
+      if (challenges && typeof challenges.loadChallenges === 'function') {
+        jobs.push(challenges.loadChallenges({ fresh: true }));
+      }
+      await Promise.all(jobs);
+    } catch (_) {
+      // A live update is a best-effort refresh; it never surfaces an error.
+    } finally {
+      Leaderboard._standingsRefreshRunning = false;
+    }
+  },
+
+  _startStandingsRecheck() {
+    Leaderboard._clearStandingsRecheck();
+    const host = typeof window !== 'undefined' && typeof window.setInterval === 'function'
+      ? window
+      : (typeof setInterval === 'function' ? { setInterval } : null);
+    if (!host) return;
+    Leaderboard._standingsRecheckTimer = host.setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible'
+          && window.App?.eventsWs?.readyState !== 1) {
+        void Leaderboard.applyStandingsUpdate();
+      }
+    }, STANDINGS_RECHECK_MS);
+  },
+
+  _clearStandingsRecheck() {
+    if (Leaderboard._standingsRecheckTimer == null) return;
+    const host = typeof window !== 'undefined' && typeof window.clearInterval === 'function'
+      ? window
+      : (typeof clearInterval === 'function' ? { clearInterval } : null);
+    if (host) host.clearInterval(Leaderboard._standingsRecheckTimer);
+    Leaderboard._standingsRecheckTimer = null;
   },
 
   // Drop the cached history panes so the next look at the tab reflects
@@ -946,6 +1011,8 @@ const Leaderboard = {
     });
   },
 };
+
+Leaderboard.STANDINGS_RECHECK_MS = STANDINGS_RECHECK_MS;
 
 // The file's escapeHtml/escapeAttr pair retired with the strings in #1191
 // slice 6 conversion 6. There is no markup left here to escape: every method

@@ -134,9 +134,9 @@ export function standingView(state) {
 const MyStanding = {
   _token: 0,
 
-  async load() {
+  async load({ quiet = false } = {}) {
     const token = ++MyStanding._token;
-    if (myStandingStore.get().status === 'idle') myStandingStore.set({ status: 'loading' });
+    if (!quiet && myStandingStore.get().status === 'idle') myStandingStore.set({ status: 'loading' });
     try {
       const ranking = await fetchData('/challenges-api/me/ranking?season_id=active');
       // #6735: always ask the ledger how far ahead of the standings the
@@ -154,6 +154,9 @@ const MyStanding = {
       myStandingStore.set({ status: 'ready', ranking, pending, revealed: readRevealed() });
     } catch (_) {
       if (token !== MyStanding._token) return;
+      // A quiet re-read on an open screen leaves what is already drawn
+      // alone: one failed poll is not the card saying there is no standing.
+      if (quiet) return;
       // Signed out (401), no season, or a network fault: the card is an
       // addition to the tab, so it simply is not drawn.
       myStandingStore.set({ status: 'none', ranking: null, pending: 0 });
@@ -173,5 +176,9 @@ const MyStanding = {
     }
   },
 };
+
+// Published for the classic leaderboard controller's live re-read (it takes
+// no imports, see ./kudos-pane-store.js).
+if (typeof window !== 'undefined') window.MyStanding = MyStanding;
 
 export { MyStanding };
