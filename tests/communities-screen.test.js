@@ -244,9 +244,10 @@ test('Pinned: the community cards wrap onto rows, four where four fit, nothing s
   assert.match(css, /@media \(min-width: 1280px\) \{\s*\.cm-grid\[data-cm-grid="joined"\] \{ grid-template-columns: repeat\(3, minmax\(0, 1fr\)\); \}\s*\}/);
   // On the Communities page itself (6 Dec 2026) Pinned covers and Joined rows
   // take the shared card grid from 768px: as many across as fit, up to four,
-  // like Communities to join. Since option A (15 Dec 2026) a Joined row is
-  // 68px at every card width: its name and its facts are one line each,
-  // ending in an ellipsis on a narrow card, so the names of a row line up.
+  // like Communities to join, and a Joined row's facts wrap between
+  // themselves instead of clipping. Since option A (15 Dec 2026) a row's
+  // icon and words stand at its top, so the names of a grid row line up
+  // when one of its cards wraps.
   const oneLook = css.slice(css.indexOf('ONE LOOK · THE COMMUNITY CARD AS A COVER AND A ROW'), css.indexOf('END ONE LOOK · THE COMMUNITY CARD AS A COVER AND A ROW'));
   const shared = String.raw`repeat\(auto-fill, minmax\(max\(var\(--cm-card-min\), \(100% - \(var\(--cm-cols\) - 1\) \* var\(--cm-gap\)\) \/ var\(--cm-cols\)\), 1fr\)\);\s*gap: var\(--cm-gap\);`;
   for (const grid of ['pinned', 'joined']) {
@@ -254,7 +255,9 @@ test('Pinned: the community cards wrap onto rows, four where four fit, nothing s
     assert.doesNotMatch(oneLook, new RegExp(`\\.cm-grid\\[data-cm-grid="${grid}"\\][^{}]*\\{[^{}]*repeat\\(2, minmax\\(0, 1fr\\)\\); gap: 20px`), `${grid} is not forced to two wide columns`);
   }
   assert.match(oneLook, /\.cm-grid\[data-cm-grid="joined"\] \.cm-card \.cm-card-name \{[^}]*white-space: nowrap; text-overflow: ellipsis;/, 'the name stays one line with its ellipsis');
-  assert.match(oneLook, /\.cm-grid\[data-cm-grid="joined"\] \.cm-card \.cm-card-members \{[^}]*white-space: nowrap; text-overflow: ellipsis;/, 'and its facts, one line under it');
+  assert.match(oneLook, /\.cm-grid\[data-cm-grid="joined"\] \.cm-card \.cm-card-members \{ white-space: normal; \}/, 'a joined row\'s facts wrap instead of clipping');
+  assert.doesNotMatch(oneLook, /\.cm-grid\[data-cm-grid="joined"\] \.cm-card \.cm-card-members \{[^}]*white-space: nowrap/);
+  assert.match(oneLook, /\.cm-grid\[data-cm-grid="joined"\] > \.cm-card > \.cm-card-head \{ align-items: flex-start; \}/, 'the names of a grid row line up');
   // A pin is the card at every width (One look, 25 Nov 2026): the small tiles
   // the brand look drew under 1280px went with it (26 Nov 2026).
   assert.doesNotMatch(css, /\.communities-grid/, 'no small tiles');

@@ -12758,8 +12758,15 @@ html:root #communities-screen .cm-grid[data-cm-grid="joined"] :is(.cm-card-membe
      Dec 2026): 12px 14px round it, a 44px icon with 12px corners on its
      hairline, then the cover's name row over its facts (PINNED AND JOINED,
      below). No chevron, and nothing about what went live (card.tsx draws
-     no second line there): about 68px tall. */
+     no second line there): 68px tall where its facts fit on one line. Its
+     icon and words stand at the row's top, so where one card of a row
+     wraps its facts (below) and the row grows to its height, every name of
+     the row still stands on the same line. */
   html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card { padding: 12px 14px; }
+  html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card:not(.cm-card-skel),
+  html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card > .cm-card-head { align-items: flex-start; }
+  /* Its words take the row's width, so the tag ends the name's row as it does on a cover. */
+  html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-head > .cm-card-id { flex: 1 1 auto; }
   html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card::after { content: none; }
   html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-icon {
     width: 44px;
@@ -12770,13 +12777,7 @@ html:root #communities-screen .cm-grid[data-cm-grid="joined"] :is(.cm-card-membe
   /* PINNED AND JOINED share one head: the name's row 22px tall with or
      without its tag (the shared tag, 24px, stands centred on it, so the
      names of a row line up whichever of them waits on you), the name 15px
-     at 600 on one line, then the facts 13px on 18px in the second ink, on
-     one line too. Four across on a 1440px screen a joined row has about
-     185px for its words, short of "18 members, 3 active this week", so a
-     line too long for its card ends in an ellipsis: every card of a row
-     keeps its one line and its height (a pin about 88px of words under its
-     band, a joined row 68px) rather than one card growing a second line.
-     (On a phone a joined row still wraps between its two facts.) */
+     at 600 on one line, then the facts 13px on 18px in the second ink. */
   html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card .cm-card-id,
   html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card .cm-card-id { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-top: 0; }
   html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card .cm-card-id > :is(.cm-card-name, .cm-card-name-row),
@@ -12784,9 +12785,16 @@ html:root #communities-screen .cm-grid[data-cm-grid="joined"] :is(.cm-card-membe
   html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card .cm-card-name,
   html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card .cm-card-name { display: block; overflow: hidden; color: var(--one-ink); font-size: 15px; font-weight: 600; line-height: 22px; white-space: nowrap; text-overflow: ellipsis; }
   html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card .cm-card-members,
-  html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card .cm-card-members { overflow: hidden; color: var(--one-ink-2); font-size: 13px; line-height: 18px; white-space: nowrap; text-overflow: ellipsis; }
-  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card .cm-card-members > .cm-card-fact,
-  html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card .cm-card-members > .cm-card-fact { display: inline; }
+  html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card .cm-card-members { color: var(--one-ink-2); font-size: 13px; line-height: 18px; }
+  /* A cover's facts are one line, which its width holds ("1,284 members, 87
+     active this week" in a 269px card), ending in an ellipsis if ever not. */
+  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card .cm-card-members { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card .cm-card-members > .cm-card-fact { display: inline; }
+  /* A joined row's wrap between its two facts and never inside one (the
+     compact card's rule, 6 Dec 2026): four across on a 1440px screen a row
+     has about 185px for its words, short of "18 members, 3 active this
+     week", so "18 members," has its line and "3 active this week" the next. */
+  html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card .cm-card-members { white-space: normal; }
 }
 
 /* WHILE THE PAGE'S FIRST READ IS ON ITS WAY (11 Dec 2026,
@@ -12798,7 +12806,10 @@ html:root #communities-screen .cm-grid[data-cm-grid="joined"] :is(.cm-card-membe
    it is, option A of 15 Dec 2026; a row of covers is as tall as its tallest,
    and a pin that says nothing about itself stands in a row that does). A
    joined community's row is 62px on a phone and, from 768px, 68px with its
-   44px icon. The row's placeholder has no chevron: nothing there opens yet. */
+   44px icon: a row as it lands, its members alone on one line until the
+   week is read (a row whose facts then wrap grows by their second line, as
+   the compact card always has). The row's placeholder has no chevron:
+   nothing there opens yet. */
 html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card-skel .cm-card-skel-body { height: 62.75px; }
 html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card-skel { gap: 12px; min-height: 62px; }
 html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card-skel::after { content: none; }

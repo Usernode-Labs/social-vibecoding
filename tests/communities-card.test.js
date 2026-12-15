@@ -290,10 +290,17 @@ test('the cover\'s measures: 16:9, a 44px icon 12px in from the band\'s corner o
   assert.match(mark, /opacity: 0\.2;\s*transform: translateY\(-50%\) rotate\(-10deg\);/);
   // The name and its facts take their own height: the sentence is under them, not at the foot.
   assert.match(look, /\.cm-grid\[data-cm-grid="pinned"\] \.cm-card-body > \.cm-card-id \{ flex: none; \}/);
-  // Pinned and Joined share one head from 768px: a 22px name row, 15px names, 13px facts on one line.
+  // Pinned and Joined share one head from 768px: a 22px name row, 15px names over 13px facts.
   assert.match(wide, /\.cm-grid\[data-cm-grid="joined"\] \.cm-card \.cm-card-id > :is\(\.cm-card-name, \.cm-card-name-row\) \{ height: 22px; \}/);
   assert.match(wide, /\.cm-grid\[data-cm-grid="joined"\] \.cm-card \.cm-card-name \{[^}]*font-size: 15px; font-weight: 600; line-height: 22px; white-space: nowrap;/);
-  assert.match(wide, /\.cm-grid\[data-cm-grid="joined"\] \.cm-card \.cm-card-members \{[^}]*font-size: 13px; line-height: 18px; white-space: nowrap; text-overflow: ellipsis;/);
+  assert.match(wide, /\.cm-grid\[data-cm-grid="joined"\] \.cm-card \.cm-card-members \{ color: var\(--one-ink-2\); font-size: 13px; line-height: 18px; \}/);
+  // A cover's facts are one line, which its width holds; a joined row's wrap between its two facts, never inside one.
+  assert.match(at(`${pin} .cm-card .cm-card-members`, wide), /overflow: hidden; white-space: nowrap; text-overflow: ellipsis;/);
+  assert.match(wide, /\.cm-grid\[data-cm-grid="joined"\] \.cm-card \.cm-card-members \{ white-space: normal; \}/);
+  assert.doesNotMatch(wide, /\.cm-grid\[data-cm-grid="joined"\] \.cm-card \.cm-card-members > \.cm-card-fact/, 'each fact stays whole');
+  // Its words take the row's width (the tag ends the name's row), and stand at the row's top so a grid row's names line up.
+  assert.match(wide, /\.cm-grid\[data-cm-grid="joined"\] \.cm-card-head > \.cm-card-id \{ flex: 1 1 auto; \}/);
+  assert.match(wide, /\.cm-grid\[data-cm-grid="joined"\] > \.cm-card > \.cm-card-head \{ align-items: flex-start; \}/);
   // A joined row from 768px: 44px icon, 12px corners, no chevron.
   assert.match(wide, /\.cm-grid\[data-cm-grid="joined"\] > \.cm-card::after \{ content: none; \}/);
   assert.match(wide, /\.cm-grid\[data-cm-grid="joined"\] \.cm-card-icon \{\s*width: 44px;\s*height: 44px;\s*border-radius: 12px;/);

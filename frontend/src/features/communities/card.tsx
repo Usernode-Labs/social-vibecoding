@@ -60,9 +60,11 @@
  *             then what it says it is on one line, when it says anything.
  *             What went live is not drawn on it.
  *   a joined  the same head with the picture taken off: from 768px the icon
- *             beside the same name row and facts line, no chevron, no
- *             second line; on a phone a row of one list card, its icon, its
- *             name over its week and a chevron (the compact card, above).
+ *             beside the same name row and facts (which a narrow row
+ *             wraps between its two facts, never inside one), no chevron,
+ *             nothing about what went live; on a phone a row of one list
+ *             card, its icon, its name over its week and a chevron (the
+ *             compact card, above).
  *
  * Everything here is markup with fixed class names; the sizes, inks, edges
  * and corners are app.css's (`.cm-card`, "A COMMUNITY'S CARD"), read from
