@@ -115,7 +115,7 @@ test('writer credentials belong to the conductor while the shared Secret carries
   assert.match(missing.error, /gitHostReadToken is required/);
 });
 
-test('only the dedicated conductor gets the Cilium HTTPS path to the app gate', { skip }, () => {
+test('only the dedicated conductor gets the app gate backend for public HTTPS checks', { skip }, () => {
   const yaml = require('yaml');
   const name = 'social-vibecoding-conductor-https';
   const { docs, error } = render(['--set-string', 'platform.web.serviceAccountName=social-platform-web']);
@@ -127,10 +127,21 @@ test('only the dedicated conductor gets the Cilium HTTPS path to the app gate', 
     'app.kubernetes.io/component': 'platform',
     'social.usernode.io/process-role': 'conductor',
   };
-  assert.deepEqual(rule.spec, {
+  const expected = namespace => ({
     endpointSelector: { matchLabels },
-    egress: [{ toEntities: ['ingress', 'host', 'remote-node'], toPorts: [{ ports: [{ port: '443', protocol: 'TCP' }] }] }],
+    egress: [{
+      toEndpoints: [{ matchLabels: {
+        'io.kubernetes.pod.namespace': namespace,
+        'app.kubernetes.io/managed-by': 'social-vibecoding-app-gate',
+        'app.kubernetes.io/name': 'usernode-app-gate',
+      } }],
+      toPorts: [{ ports: [{ port: '3000', protocol: 'TCP' }] }],
+    }],
   });
+  assert.deepEqual(rule.spec, expected('social-apps'));
+  const custom = render(['--set-string', 'networkPolicy.appNamespace=custom-apps']);
+  assert.ifError(custom.error);
+  assert.deepEqual(yaml.parse(doc(custom.docs, 'CiliumNetworkPolicy', name)).spec, expected('custom-apps'));
   const selected = docs.filter(d => /^kind: Deployment$/m.test(d)).map(d => yaml.parse(d))
     .filter(d => Object.entries(matchLabels).every(([key, value]) => d.spec.template.metadata.labels[key] === value));
   assert.deepEqual(selected.map(d => d.metadata.name), ['social-vibecoding-conductor']);
