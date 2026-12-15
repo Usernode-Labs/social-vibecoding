@@ -67,21 +67,24 @@ test('the three states, and what stands under the project in each', () => {
   // Wired: the screen draws from the parts.
   assert.match(CODE, /const screen = screenOf\(\{ checking, asking: !!asked && !stalled, stalled: !!stalled \}\);\s+const \{ ownLine, setupCard, firstLook \} = madeParts\(screen, firstLookHere\);/);
   assert.match(CODE, /const firstLookHere = firstLookHereFor\(\{ botBuilds, imported, readyMade, entry \}\);/);
-  assert.match(CODE, /<SketchCard made=\{made\} sketch=\{sketch\} line=\{ownLine \? line : null\}/);
-  assert.match(CODE, /\{settingUp && setupCard \? <SetupProgress /);
-  assert.match(CODE, /\{ranInPlace && setupCard \? <SetupProgress /);
+  assert.match(CODE, /<SketchCard\s+made=\{made\}\s+sketch=\{sketch\}/);
+  assert.match(CODE, /\{fromCreate && settingUp && setupCard \? <SetupProgress /);
+  assert.match(CODE, /\{fromCreate && ranInPlace && setupCard \? <SetupProgress /);
 });
 
 test('checking: the project, then one spinner over the checking line, and nothing else under way', () => {
   const html = draw();
-  const { CheckingLine, CHECKING_LINE } = made;
+  const { CheckingLine, CHECKING_LINE, WAY_ON_CHECKING } = made;
   assert.equal(message(CHECKING_LINE), 'Checking whether Homeroom bot needs to ask you anything first.');
+  // The first session says the shorter line (ONE WAY ON); Create keeps the long one.
+  assert.equal(message(WAY_ON_CHECKING), 'Checking for questions');
+  assert.match(html, />Checking for questions<\/p>/);
   // One spinner on the screen, the checking line's.
   assert.equal((html.match(/animate-spin/g) || []).length, 1, 'one spinner');
   assert.doesNotMatch(html, /data-progress-ring-spinning/, 'no setup ring');
   assert.doesNotMatch(html, /data-build-line=|Homeroom bot is planning it/, 'no planning line');
   assert.doesNotMatch(html, /data-made-setup|Setting up its storage|Usually about a minute\./, 'no setup card');
-  assert.doesNotMatch(html, /data-made-first-look/, 'no first look card yet');
+  assert.doesNotMatch(html, /data-made-first-look="/, 'no first look card yet');
   assert.doesNotMatch(html, /Share invite|Invite people later/);
   // Under the project, in the buttons' place.
   assert.ok(html.indexOf('data-featured-card=') < html.indexOf('data-first-session-checking=""'));
@@ -117,7 +120,7 @@ test('run seven: while it checks or asks, the project stands at the top, the spi
   assert.ok(html.indexOf('data-featured-card=') < html.indexOf('data-first-session-checking=""'));
   // The questions take the checking line's place, after the same body.
   const footer = CODE.slice(CODE.indexOf('data-first-session-made-body'));
-  assert.ok(footer.indexOf('<QuickQuestions ') < footer.indexOf('<CheckingLine />'), 'one slot, the questions or the line');
+  assert.ok(footer.indexOf('<QuickQuestions ') < footer.indexOf('<CheckingLine '), 'one slot, the questions or the line');
 });
 
 test('questions: the project, then the questions and Submit, with no planning line and no setup card', () => {
@@ -127,9 +130,9 @@ test('questions: the project, then the questions and Submit, with no planning li
   assert.match(CODE, /\{asked && !stalled \? \(\s+<QuickQuestions /);
   // The plain card's row goes too (a project with no sketch).
   assert.match(CODE, /const rowHidden = settingUp \|\| ranInPlace \|\| !ownLine;/);
-  assert.match(CODE, /\{rowHidden \? null : \(\s+<div data-first-session-build-row=""/);
+  assert.match(CODE, /\{fromCreate && !rowHidden \? \(\s+<div data-first-session-build-row=""/);
   // The first look card is the invite ask's, never over the questions.
-  assert.match(CODE, /\{firstLook \? <FirstLookCard src=\{lookShown\} name=\{made\.name\} progress=\{lookProgress\} onBroken=\{setBrokenLook\} phone=\{!lookInCard\} onOpen=\{\(\) => onOpenChat\(made\.conversationId\)\} \/> : null\}/);
+  assert.match(CODE, /\{fromCreate && firstLook \? <FirstLookCard src=\{lookShown\} name=\{made\.name\} progress=\{lookProgress\} onBroken=\{setBrokenLook\} phone=\{!lookInCard\} onOpen=\{\(\) => onOpenChat\(made\.conversationId\)\} \/> : null\}/);
 });
 
 test('after Submit: one card carries the first look and the setup, under the project card, which stays as it is', () => {
@@ -201,7 +204,7 @@ test('after Submit: one card carries the first look and the setup, under the pro
   // that stood under the project is gone (ownLine). The invite line and its
   // buttons follow, Invite people later off until the app runs.
   const body = CODE.slice(CODE.indexOf('data-first-session-made-body'), CODE.indexOf('data-first-session-hint='));
-  assert.ok(body.indexOf('<SketchCard made=') < body.indexOf('<FirstLookCard '), 'under the project');
+  assert.ok(body.indexOf('<SketchCard') < body.indexOf('<FirstLookCard '), 'under the project');
   assert.ok(body.indexOf('<FirstLookCard ') < body.indexOf('<QuickQuestions '), 'before the footer');
   assert.match(CODE, /data-first-session-continue="" onClick=\{\(\) => onContinue\(true, stage\)\} disabled=\{holds\}/);
 });
@@ -237,5 +240,5 @@ test('the moments are told as they were', () => {
   assert.match(CODE, /const planningShown = line === 'planning';\s+useEffect\(\(\) => \{\s+if \(planningShown\) noteMoment\(made\.slug, 'planning_shown', \{\}, \{ once: true \}\);/);
   assert.match(CODE, /noteMoment\(made\.slug, 'questions_shown', \{ count: questionsShown \}, \{ once: true \}\);/);
   assert.match(CODE, /noteMoment\(made\.slug, 'submit_tapped', \{ count: answers\.length \}\);/);
-  assert.match(CODE, /if \(inviteShown\) noteMoment\(made\.slug, 'invite_shown', askedHere \? \{ how: 'after_questions' \} : \{\}, \{ once: true \}\);/);
+  assert.match(CODE, /if \(fromCreate && inviteShown\) noteMoment\(made\.slug, 'invite_shown', askedHere \? \{ how: 'after_questions' \} : \{\}, \{ once: true \}\);/);
 });

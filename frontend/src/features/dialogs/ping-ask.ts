@@ -18,6 +18,9 @@
  * instead (../notify-ask/notify-ask.tsx, "Get the app to hear when it's
  * ready"). This module is only the made screen's door to the native ask, so
  * the screen stays one call away from the legacy global and never awaits it.
+ *
+ * Called from the made screen opened from Create only; the first session's
+ * app_building ask is the one-line NotifyLine (../notify-ask/notify-line.tsx).
  */
 
 import { planAsk, recordAsk } from '../notify-ask/ask-state';

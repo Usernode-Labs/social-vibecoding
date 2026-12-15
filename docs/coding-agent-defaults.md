@@ -422,6 +422,25 @@ beside the model ids (`services/bench/arms.js`; the launcher lists them, and
   builder alone, and the run pays for that plan once. Arms that plan
   differently never share. `sharedPlans: false` on the launch has every
   trial write its own.
+- **A run can build from each task's recorded plan** (`recordedPlans: true`
+  on the launch, "Build from each task's recorded plan" under More settings;
+  off unless asked; `runner.js` `recordedPlanFor`). A build task is a real
+  build replayed, and the plan that build built from is kept on its build
+  session: the spec it wrote, or its copy of the plan its requester approved
+  or a person posted. A configuration arm whose recipe plans as that build
+  did (`bot-configs.js` `plansAlike`: the same spec model, effort, clock,
+  pack and tweaks; the build's own recipe is its run's configuration, or,
+  for a run from before runs named one, its build snapshot's spec model)
+  builds from that plan with no spec turn. So no plan is written or paid
+  for, and two runs launched weeks apart build the same tasks from the same
+  plans, which a shared plan (one per run) cannot give. A model arm, an arm
+  that plans differently, and a task whose build kept no plan get a plan as
+  above, and each trial says which it was (`parsed.recordedPlan`: `used`,
+  and `why` when not). The results count what the recorded build paid for
+  the plan under the arm's plan and its "attempt, plan included"
+  (`stageParts.recordedPlans`: the trials built from one, and how many of
+  those plans have a cost on record). The launch estimate still prices a
+  plan for every build, so it is an upper bound.
 - **The results say what each part cost and took** (`report.js`
   `stageParts`; "What each part cost" on a run's page, `stageParts` in
   `get_bench_run`): the plan, the build and a review, in dollars and time

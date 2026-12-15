@@ -127,10 +127,10 @@ test('the made screen tells each moment where it happens, never changing what it
   assert.match(made, /const planningShown = line === 'planning';\s+useEffect\(\(\) => \{\s+if \(planningShown\) noteMoment\(made\.slug, 'planning_shown', \{\}, \{ once: true \}\);/);
   assert.match(made, /const questionsShown = asked && !stalled \? asked\.length : 0;/);
   assert.match(made, /noteMoment\(made\.slug, 'questions_shown', \{ count: questionsShown \}, \{ once: true \}\);/);
-  assert.match(made, /const inviteShown = !questionsShown;\s+useEffect\(\(\) => \{\s+if \(inviteShown\) noteMoment\(made\.slug, 'invite_shown', askedHere \? \{ how: 'after_questions' \} : \{\}, \{ once: true \}\);/);
+  assert.match(made, /const inviteShown = !questionsShown;\s+useEffect\(\(\) => \{\s+if \(fromCreate && inviteShown\) noteMoment\(made\.slug, 'invite_shown', askedHere \? \{ how: 'after_questions' \} : \{\}, \{ once: true \}\);/);
   assert.match(made, /if \(answering\) return;\s+noteMoment\(made\.slug, 'submit_tapped', \{ count: answers\.length \}\);/);
-  assert.match(made, /if \(inviting\) noteMoment\(made\.slug, 'share_invite_tapped', sentRef\.current \? \{ how: 'again' \} : \{\}\);/);
-  assert.match(made, /if \(sentHow\) noteMoment\(made\.slug, 'invite_sent', \{ how: sentHow \}\);/);
+  assert.match(made, /if \(fromCreate && inviting\) noteMoment\(made\.slug, 'share_invite_tapped', sentRef\.current \? \{ how: 'again' \} : \{\}\);/);
+  assert.match(made, /if \(fromCreate && sentHow\) noteMoment\(made\.slug, 'invite_sent', \{ how: sentHow \}\);/);
   // The buttons are as they were.
   assert.match(made, /onClick=\{\(\) => onContinue\(true, stage\)\}/);
   assert.match(made, /onSent=\{\(how\) => setSentHow\(how\)\}/);

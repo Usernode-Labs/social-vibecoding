@@ -51,7 +51,8 @@ export function useWorkshopPreview(link?: Link | null, firstLook = false) {
 
 // Only the current frame receives the private reply port. A load by itself
 // proves neither paint nor a successful table operation.
-export function observePreview(frame: HTMLIFrameElement, url: string, visit: Visit, current: () => boolean) {
+export function observePreview(frame: HTMLIFrameElement, url: string, visit: Visit, current: () => boolean,
+  report?: (kind: string, proof?: string) => void) {
   if (!sharesUsageAnalytics() || navigator.webdriver) return;
   const seen = new Set<string>();
   const origin = new URL(url).origin;
@@ -64,7 +65,10 @@ export function observePreview(frame: HTMLIFrameElement, url: string, visit: Vis
     frame.removeEventListener('error', failed);
   };
   const failed = () => {
-    if (current()) send(visit.sessionId, 'preview_failed', visit.sha, visit);
+    if (current()) {
+      if (report) report('preview_failed');
+      else send(visit.sessionId, 'preview_failed', visit.sha, visit);
+    }
     stop();
   };
   const receive = ({ data }: MessageEvent) => {
@@ -74,10 +78,12 @@ export function observePreview(frame: HTMLIFrameElement, url: string, visit: Vis
     if (kind === 'preview_painted') {
       if (document.visibilityState !== 'visible' || !frame.getClientRects().length
           || !Number.isFinite(data.at) || data.at < opened || data.at > Date.now() + 100) return;
-      send(visit.sessionId, kind, visit.sha, visit, undefined, data.at);
+      if (report) report(kind);
+      else send(visit.sessionId, kind, visit.sha, visit, undefined, data.at);
     } else {
       if (typeof data.proof !== 'string' || !/^[\w-]{43}$/.test(data.proof)) return;
-      send(visit.sessionId, kind, visit.sha, visit, data.proof);
+      if (report) report(kind, data.proof);
+      else send(visit.sessionId, kind, visit.sha, visit, data.proof);
     }
     seen.add(kind);
   };
@@ -95,6 +101,7 @@ export function observePreview(frame: HTMLIFrameElement, url: string, visit: Vis
   const timer = setTimeout(stop, 30 * 60 * 1000);
   window.addEventListener('message', connect);
   frame.addEventListener('error', failed, { once: true });
-  send(visit.sessionId, 'preview_opened', visit.sha, visit, undefined, opened);
+  if (report) report('preview_opened');
+  else send(visit.sessionId, 'preview_opened', visit.sha, visit, undefined, opened);
   return stop;
 }

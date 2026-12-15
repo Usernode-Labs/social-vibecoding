@@ -971,9 +971,12 @@ function planKey(planning, attempt = 1) {
  * build of it gets, and builds on its build model, so what plans and what
  * builds are compared apart. No review: a later change has none, whatever
  * the recipe's reviewer. In a run that shares its plans (the default), the
- * arms that plan alike build from one spec (sharedLaterBuild).
+ * arms that plan alike build from one spec (sharedLaterBuild). In a run that
+ * builds from recorded plans, a configuration arm that plans as the task's
+ * recorded build did builds from that build's own plan (recordedPlanFor),
+ * and says so (`parsed.recordedPlan`).
  */
-function replayBuildStage(ctx) {
+async function replayBuildStage(ctx) {
   const models = ctx.stageModels || null;
   const own = models ? {
     model: models.build,
@@ -981,7 +984,58 @@ function replayBuildStage(ctx) {
     reviewer: null,
   } : {};
   const next = { ...ctx, ...own };
-  return ctx.sharedPlan?.planning ? sharedLaterBuild(next) : buildStage(next);
+  // In a run that builds from recorded plans, the plan its task's recorded
+  // build built from comes first (recordedPlanFor); a trial that cannot take
+  // it says why and plans as it would have.
+  const recorded = await recordedPlanFor(next);
+  const noted = (out, recordedPlan) => ({ ...out, parsed: { ...(out.parsed || {}), recordedPlan } });
+  if (recorded?.spec) {
+    const { spec, cost } = recorded;
+    try { ctx.onStep?.('build'); } catch { /* a watcher never stops a trial */ }
+    const built = await buildStage({
+      ...next, presetSpec: spec.specMd, ...(spec.specHtml ? { presetSpecHtml: spec.specHtml } : {}),
+    });
+    return noted(built, {
+      used: true, botRunId: Number(ctx.recordedPlan.botRunId), sessionId: spec.sessionId, version: spec.version,
+      ...(cost ? { cost } : {}),
+    });
+  }
+  const built = await (ctx.sharedPlan?.planning ? sharedLaterBuild(next) : buildStage(next));
+  return recorded ? noted(built, { used: false, why: recorded.why }) : built;
+}
+
+/**
+ * The plan a build task's RECORDED build built from, for a trial of a run
+ * launched to build from recorded plans (lane.js validateLaunch
+ * `recordedPlans`) whose configuration plans as that build did
+ * (bot-configs.js recordedPlanState). Which plan is decided once, as a
+ * durable step, so a restart builds from the same one. Resolves null for a
+ * trial the option does not apply to (the lane names no recorded build: a
+ * model arm, another kind of run, a task not made from a run);
+ * { spec: { sessionId, version, specMd, specHtml }, cost } to build from,
+ * `cost` what the plan cost its own build when that is known
+ * (report.js stageParts counts it for the arm); or { why } when the trial
+ * writes or shares its plan instead: its recipe plans differently, the
+ * build kept no plan, or it could not be read.
+ */
+async function recordedPlanFor(ctx) {
+  const { pool, recordedPlan } = ctx;
+  if (!recordedPlan?.botRunId || !recordedPlan?.versionId) return null;
+  const configs = require('../bot-configs');
+  const found = await stepsOf(ctx).once('recorded_plan', async () => {
+    try {
+      const state = await configs.recordedPlanState(pool, recordedPlan);
+      return state.spec ? { spec: state.spec } : { own: state.why || 'its recorded build kept no plan' };
+    } catch (err) {
+      durableSteps.rethrowStop(err, 'recorded plan');
+      log.warn('bench', 'Could not read the recorded build\'s plan; the trial plans for itself', { trialId: ctx.trial?.id, err: err.message });
+      return { own: 'its recorded build\'s plan could not be read' };
+    }
+  });
+  if (!found.spec) return { why: found.own };
+  const text = await configs.liveSpecText(pool, found.spec).catch(() => null);
+  if (!text) return { why: 'its recorded build\'s plan is gone' };
+  return { spec: { ...found.spec, ...text }, cost: await configs.recordedPlanCost(pool, found.spec.sessionId) };
 }
 
 /**
@@ -1905,6 +1959,7 @@ module.exports = {
   sideBuildStage,
   laterSideBuildStage,
   replayBuildStage,
+  recordedPlanFor,
   sharedLaterBuild,
   stageModelOf,
   planningOf,

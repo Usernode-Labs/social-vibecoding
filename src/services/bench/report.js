@@ -104,7 +104,8 @@ async function runTrials(pool, runId) {
             CASE WHEN tk.stage IN ('first_version', 'capture') THEN sn.extra->>'appName' END AS taste_app_name,
             tr.context_pack_id, tr.reference_label, p.name AS pack_name, p.version AS pack_version,
             CASE WHEN jsonb_typeof(tr.parsed->'costParts') = 'object' THEN tr.parsed->'costParts' END AS cost_parts,
-            CASE WHEN jsonb_typeof(tr.parsed->'sharedPlan') = 'object' THEN tr.parsed->'sharedPlan' END AS shared_plan
+            CASE WHEN jsonb_typeof(tr.parsed->'sharedPlan') = 'object' THEN tr.parsed->'sharedPlan' END AS shared_plan,
+            CASE WHEN jsonb_typeof(tr.parsed->'recordedPlan') = 'object' THEN tr.parsed->'recordedPlan' END AS recorded_plan
        FROM bench_trials tr
        JOIN bench_tasks tk ON tk.id = tr.task_id
        LEFT JOIN apps a ON a.id = tk.app_id
@@ -397,10 +398,15 @@ async function partTimes(pool, runId) {
  * avgMs (over the trials whose turns' times are known, else null),
  * inputTokens, outputTokens, models, shared (the trials whose part is
  * another trial's plan) }, and `withPlan`: { trials, usd, avgUsd }, each
- * trial's own cost plus the plan it built from but did not pay for. Null
- * when no trial of the cell kept its parts (a triage, a run from before
- * they were kept). `byId` is every trial of the run by id, for the maker of
- * a shared plan; `turnMs` is partTimes' map. Pure.
+ * trial's own cost plus the plan it built from but did not pay for: another
+ * trial's, or the plan its task's recorded build built from, at what that
+ * build paid for it (runner.js recordedPlanFor). With any trial built from
+ * a recorded plan, `recordedPlans` too: { trials, priced }, how many were,
+ * and how many of those plans have a cost on record (the rest were approved
+ * or posted before their build, so `withPlan` counts nothing for them).
+ * Null when no trial of the cell kept its parts (a triage, a run from
+ * before they were kept). `byId` is every trial of the run by id, for the
+ * maker of a shared plan; `turnMs` is partTimes' map. Pure.
  */
 function stageParts(trials, byId = new Map(), turnMs = new Map()) {
   const parts = {};
@@ -421,6 +427,7 @@ function stageParts(trials, byId = new Map(), turnMs = new Map()) {
   let withPlanUsd = 0;
   let withPlanTrials = 0;
   let any = false;
+  const recorded = { trials: 0, priced: 0 };
   for (const t of trials) {
     const own = t.cost_parts && typeof t.cost_parts === 'object' ? t.cost_parts : null;
     let borrowed = 0;
@@ -434,6 +441,17 @@ function stageParts(trials, byId = new Map(), turnMs = new Map()) {
       const maker = byId.get(Number(plan.makerTrialId));
       const spec = maker && maker.cost_parts ? maker.cost_parts.spec : null;
       if (spec) { any = true; borrowed = add('spec', spec, { shared: true }); }
+    }
+    // Built from the plan its task's recorded build built from: what that
+    // build paid for it, where its ledger says.
+    const kept = t.recorded_plan;
+    if (kept && kept.used === true && !(own && own.spec)) {
+      recorded.trials += 1;
+      if (kept.cost && Number.isFinite(Number(kept.cost.usd))) {
+        any = true;
+        recorded.priced += 1;
+        borrowed = add('spec', kept.cost);
+      }
     }
     if (Number.isFinite(t.cost_usd)) { withPlanUsd += t.cost_usd + borrowed; withPlanTrials += 1; }
   }
@@ -453,6 +471,7 @@ function stageParts(trials, byId = new Map(), turnMs = new Map()) {
   return {
     parts: out,
     withPlan: withPlanTrials ? { trials: withPlanTrials, usd: round(withPlanUsd), avgUsd: round(withPlanUsd / withPlanTrials) } : null,
+    ...(recorded.trials ? { recordedPlans: recorded } : {}),
   };
 }
 

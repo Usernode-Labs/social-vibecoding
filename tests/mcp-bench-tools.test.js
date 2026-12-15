@@ -438,6 +438,42 @@ test('launch_bench_run: no cap is refused, a cap over $100 needs confirmLargeCap
   const refused = await launch({ ...LAUNCH, models: ['not a model'] });
   assert.equal(refused.structuredContent.code, 'invalid_request');
   assert.match(refused.structuredContent.message, /not an OpenRouter model id/);
+  assert.equal(Object.hasOwn(ok.structuredContent, 'recordedPlans'), false, 'said back only when the run took it');
+});
+
+// A launch that builds from each task's recorded plan. A client whose copy
+// of the tool list predates the field sends `true` as text (as run 194's
+// did for launch_bench_studio's sharedPlans), so the schema takes the text
+// and still advertises a boolean; and the launch says back that the run
+// took it, so a session can tell when it did not.
+test('launch_bench_run takes recordedPlans, as a boolean or its text, passes it on, and says back that the run took it', async (t) => {
+  const { normalizeObjectSchema, safeParse } = require('@modelcontextprotocol/sdk/server/zod-compat.js');
+  const { toJsonSchemaCompat } = require('@modelcontextprotocol/sdk/server/zod-json-schema-compat.js');
+  const { specs, handlers } = register({ user: { ...ADMIN } });
+  const schema = normalizeObjectSchema(specs.get('launch_bench_run').inputSchema);
+  const parse = (args) => safeParse(schema, { ...LAUNCH, ...args });
+  for (const [sent, got] of [[true, true], [false, false], ['true', true], ['false', false]]) {
+    const r = parse({ recordedPlans: sent });
+    assert.equal(r.success, true, JSON.stringify(sent));
+    assert.equal(r.data.recordedPlans, got);
+  }
+  assert.equal(parse({}).data.recordedPlans, undefined, 'optional');
+  assert.equal(parse({ recordedPlans: 'yes' }).success, false);
+  const listed = toJsonSchemaCompat(schema, { strictUnions: true, pipeStrategy: 'input' });
+  assert.equal(listed.properties.recordedPlans.type, 'boolean', 'advertised as a boolean');
+  assert.match(listed.properties.recordedPlans.description, /the plan its recorded build built from/);
+
+  const calls = stubFetch(t, (_url, init) => {
+    const body = JSON.parse(init.body);
+    return { body: { ok: true, run: { id: 14, status: 'queued', capUsd: body.capUsd, ...(body.recordedPlans === true ? { recordedPlans: true } : {}) }, trials: 4, notApplicable: 0, estimateUsd: 2, suiteFrozen: true } };
+  });
+  const out = (await handlers.get('launch_bench_run')({ ...parse({ recordedPlans: 'true' }).data })).structuredContent;
+  assert.equal(calls[0].body.recordedPlans, true);
+  assert.equal(out.recordedPlans, true);
+  assert.match(out.nextStep, /build from each task's recorded plan where they plan as that build did/);
+  const plain = (await handlers.get('launch_bench_run')({ ...LAUNCH })).structuredContent;
+  assert.equal(Object.hasOwn(calls[1].body, 'recordedPlans'), false, 'left out unless the launch says');
+  assert.equal(Object.hasOwn(plain, 'recordedPlans'), false);
 });
 
 test('a launch says which tasks will not start before anything is spent, and a run says what its comparison rests on', async (t) => {
@@ -547,4 +583,25 @@ test('regrade_bench_run: the run graded again, and what waits for the judge says
   assert.equal((await regrade({ runId: 9 })).structuredContent.code, 'no_access');
   assert.equal((await regrade({ runId: 0 })).structuredContent.code, 'invalid_request');
   assert.equal(calls.length, 3, 'an invalid id never reaches the platform');
+});
+
+// A run launched with recordedPlans: how many of a cell's trials built from
+// their task's recorded plan, and how many of those plans have a cost on
+// record, reach the session as two numbers and nothing else.
+test('get_bench_run hands on a cell\'s recorded plans as two counts, and leaves the field out where no trial built from one', async (t) => {
+  const part = { trials: 2, usd: 1.2, avgUsd: 0.6, avgMs: null, inputTokens: 10, outputTokens: 1, models: ['anthropic/claude-opus-5.5'], shared: 0 };
+  const cell = (model, extra) => ({
+    stage: 'build', model, trials: 3, statuses: { ok: 3 },
+    stageParts: { parts: { spec: part }, withPlan: { trials: 3, usd: 1.5, avgUsd: 0.5 }, ...extra },
+  });
+  stubFetch(t, () => ({ body: {
+    run: { id: 21, status: 'done', capUsd: 30, spentUsd: 2, models: ['config:18', 'config:19'], stages: ['build'] }, trials: 6, statuses: { ok: 6 },
+    pendingJudge: 0, slice: { key: 'verdict', groups: [] }, agreement: null, paired: [],
+    cells: [cell('config:18', { recordedPlans: { trials: 2, priced: 1, sessionId: 4242 } }), cell('config:19', {})],
+  } }));
+  const { handlers } = register({ user: { ...ADMIN } });
+  const sc = (await handlers.get('get_bench_run')({ runId: 21 })).structuredContent;
+  assert.deepEqual(sc.cells[0].stageParts.recordedPlans, { trials: 2, priced: 1 });
+  assert.equal(Object.hasOwn(sc.cells[1].stageParts, 'recordedPlans'), false);
+  assert.ok(!JSON.stringify(sc).includes('4242'));
 });

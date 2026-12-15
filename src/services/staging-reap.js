@@ -511,6 +511,8 @@ async function leftovers(config, { after = null, limit = Infinity } = {}) {
   if (!after && dbManager.previewServerConfigured?.()) {
     try { await require('../framework2-creation/drafts').sweep(getPool(config)); }
     catch (err) { log.warn('staging-reap', 'Draft cleanup failed', { err: err.message }); }
+    try { await require('../framework2-creation/draft-routes').sweep(config, getPool(config)); }
+    catch { log.warn('staging-reap', 'Draft routing cleanup failed'); }
   }
   try {
     const items = await inventory(config, { includeRouting: true });
