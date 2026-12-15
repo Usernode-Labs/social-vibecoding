@@ -389,7 +389,7 @@ test('the pages draw it over the reply box, pass the shortcut to their heads, an
     /const oneTap = !!yes\.approve && yes\.act\?\.fn === 'castVote';/);
   assert.match(read(`${TOPIC}/status-parts.tsx`),
     /translate\(oneTap \? 'project:topic\.status\.action\.approve' : 'project:topic\.status\.action\.vote'\)/);
-  assert.match(read('frontend/src/features/dev-board/card/dev-card.tsx'), /const startSide = \(\): 'yes' \| 'no' => \(face \? face\.side : \(mine === 'no' \? 'no' : 'yes'\)\);/);
+  assert.match(read('frontend/src/features/dev-board/card/dev-card.tsx'), /const startSide = \(\): 'yes' \| 'no' \| null => \(face \? face\.side : mine\);/);
   // #7681: Ask for changes is the ⋯ row's press (the private chat with
   // Homeroom bot), never the vote picker's No side.
   const partsSrc = read(`${TOPIC}/status-parts.tsx`);
