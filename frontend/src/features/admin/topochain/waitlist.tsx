@@ -1791,7 +1791,7 @@ function MarkDuplicatePanel({ rows, onClose, onDone }: {
         title={n === 1 ? `Mark ${signupLabel(rows[0])} as a duplicate?` : `Mark ${n} signups as duplicates?`}
         subtitle={`${n === 1 ? 'It leaves' : 'They leave'} the Waiting list and cannot be admitted while marked. Nobody is told, and the mark can be taken off.`}
         onClose={onClose}
-        closeLabel="Close without marking"
+        closeLabel="Close the mark as duplicate panel"
         footer={(
           <>
             <button id="admin-topo-wl-duplicate-save" type="button" className={BTN.primary} disabled={busy} onClick={save}>
