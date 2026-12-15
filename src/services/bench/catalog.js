@@ -238,7 +238,53 @@ function estimateRecipeCost(models, recipe, { triage = true } = {}) {
 /** Every model id a recipe names, for listModels. Pure. */
 function recipeModelIds(recipe) {
   const m = recipe?.models || {};
-  return [m.triage, m.spec, m.build, recipe?.reviewer?.model].filter((id) => typeof id === 'string' && id);
+  return [m.triage, m.spec, m.build, m.followup, recipe?.reviewer?.model].filter((id) => typeof id === 'string' && id);
+}
+
+/**
+ * The turns one core trial of a configuration's recipe takes at `stage`,
+ * each as [model id, the stage whose token budget prices it]: a triage or a
+ * DM conversation on its triage model, a spec on its spec model, a build as
+ * its spec turn and then its build turn, a follow-up or a checks fix on its
+ * follow-up model (its build model when it names none). Pure.
+ */
+function recipeStageTurns(recipe, stage) {
+  const m = recipe?.models || {};
+  if (stage === 'triage' || stage === 'dm') return [[m.triage, stage]];
+  if (stage === 'spec') return [[m.spec, 'spec']];
+  if (stage === 'build') return [[m.spec, 'spec'], [m.build, 'build']];
+  if (stage === 'followup' || stage === 'checks_fix') return [[m.followup || m.build, stage]];
+  return [[m.build, stage]];
+}
+
+/**
+ * What one core trial of a configuration arm (`config:<id>`, bench/arms.js)
+ * at `stage` is expected to cost: { est, likely, range }, as
+ * estimateTrialCost, likelyTrialCost and costRange answer for a model. Its
+ * own trials at the stage when there are MIN_HISTORY of them (`past`);
+ * else each of its turns at its own model's price (recipeStageTurns), a
+ * first version as estimateRecipeCost prices it, scaled for `likely` by
+ * what the token budget has proved to overstate. Pure.
+ */
+function recipeTrialCost(models, recipe, stage, past = [], calibration = null) {
+  const costs = past.filter((c) => Number.isFinite(c) && c >= 0).sort((a, b) => a - b);
+  if (costs.length >= MIN_HISTORY) {
+    const high = costs[Math.min(costs.length - 1, Math.ceil(0.9 * costs.length) - 1)];
+    return { est: high, likely: median(costs), range: { low: median(costs), high, basis: 'own', from: stage } };
+  }
+  if (!TOKEN_BUDGET[stage] && FALLBACK_USD[stage] === 0) return { est: 0, likely: 0, range: { low: 0, high: 0, basis: 'none', from: null } };
+  let priced = true;
+  const est = stage === 'first_version'
+    ? estimateRecipeCost(models, recipe)
+    : recipeStageTurns(recipe, stage).reduce((sum, [id, st]) => {
+      const budget = budgetTrialCost(modelInfo(models, id), st);
+      if (budget == null) priced = false;
+      return sum + (budget ?? FALLBACK_USD[st] ?? 1);
+    }, 0);
+  const cal = calibration?.byStage?.[stage] || calibration?.any;
+  const likely = priced && cal ? Math.min(est, est * cal.ratio) : est;
+  const all = [...costs, likely, est].sort((a, b) => a - b);
+  return { est, likely, range: { low: all[0], high: all[all.length - 1], basis: costs.length ? 'own' : priced ? 'price' : 'fixed', from: costs.length ? stage : null } };
 }
 
 function median(sorted) {
@@ -376,6 +422,8 @@ module.exports = {
   reviewCallCost,
   estimateRecipeCost,
   recipeModelIds,
+  recipeStageTurns,
+  recipeTrialCost,
   costCalibration,
   likelyTrialCost,
   COMPARABLE_STAGE,

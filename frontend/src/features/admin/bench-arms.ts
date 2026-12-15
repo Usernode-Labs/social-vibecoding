@@ -13,6 +13,15 @@ function isEffort(x: string): x is Effort {
   return (EFFORTS as readonly string[]).includes(x);
 }
 
+/**
+ * Whether an arm is a Homeroom bot configuration (`config:<version id>`,
+ * services/bench/arms.js isConfigArm): its recipe names the model, the
+ * effort and the clock of each stage, so it takes no effort of its own. Pure.
+ */
+export function isConfigArm(arm: string): boolean {
+  return /^config:\d{1,9}$/.test(String(arm ?? '').trim());
+}
+
 /** An arm's model and its effort (null for none). Pure. */
 export function parseArm(arm: string): { model: string; effort: Effort | null } {
   const s = String(arm ?? '').trim();

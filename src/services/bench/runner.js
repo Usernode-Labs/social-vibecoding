@@ -661,7 +661,12 @@ async function specStage(ctx) {
     telemetryComponent: TELEMETRY,
     // #3737: a first version's spec decides its look, as the live one does.
     firstVersion: !!snapshot.extra?.firstVersion,
-    ...(effort ? { reasoningEffort: effort } : {}),
+    // A configuration's spec turn (a `config:<id>` arm): the CLI its
+    // recipe's spec model runs in and the effort a live build of it gets
+    // (buildAndPropose's own rule), and its pack's guidance for the spec.
+    ...(ctx.harnessOf ? { harness: ctx.harnessOf(model, config), reasoningEffort: effort || live.recipeSpecEffort(model) }
+      : effort ? { reasoningEffort: effort } : {}),
+    ...(ctx.guidance?.spec ? { guidance: ctx.guidance.spec } : {}),
   }));
   const out = { session_id: session.id, base_sha: base, build_branch: branch, cost_usd: spec.costUsd ?? null, session };
   if (spec.stopped) return { ...out, status: 'timeout', error: spec.error };
@@ -895,9 +900,135 @@ async function sideBuildStage(ctx) {
   return { ...out, capture: shot.capture };
 }
 
-/** A BUILD task's trial (a recorded build replayed on a candidate model): its spec and build turns (buildStage). */
+/**
+ * The model a configuration's trial runs at `stage` (lane.executeTrial),
+ * from its recipe's models: its triage model reads a triage task and a DM
+ * conversation, its spec model writes a spec task's plan, its follow-up
+ * model (its build model when it names none) answers a follow-up and fixes
+ * failing checks, and its build model builds (a build's spec turn takes the
+ * spec model apart: replayBuildStage, firstVersionStage). Pure.
+ */
+function stageModelOf(stageModels, stage) {
+  const m = stageModels || {};
+  if (stage === 'triage' || stage === 'dm') return m.triage || m.build;
+  if (stage === 'spec') return m.spec || m.build;
+  if (stage === 'followup' || stage === 'checks_fix') return m.followup || m.build;
+  return m.build;
+}
+
+/**
+ * How an arm of a core run plans a build: what writes its spec and how.
+ * Two arms whose answers are equal would write the same plan, so they build
+ * from one (sharedLaterBuild), as a later change's side build takes the
+ * live build's (bot-configs.js plansAlike). Pure.
+ */
+function planningOf({ model, effort = null, clockMs = null, pack = null, tweaks = [], harness = 'auto' } = {}) {
+  return {
+    model: String(model || ''),
+    effort: effort || null,
+    clockMs: Number(clockMs) > 0 ? Number(clockMs) : null,
+    pack: pack == null ? null : Number(pack),
+    tweaks: [...(Array.isArray(tweaks) ? tweaks : [])].map(String).sort(),
+    harness: harness || 'auto',
+  };
+}
+
+/**
+ * The key of the plan a build trial shares (bench_shared_plans.plan_key, an
+ * integer): its planning (planningOf) and its attempt, hashed, so the arms
+ * of a run that plan alike meet on one row per task and attempt, and arms
+ * that plan differently never do. Positive, under 2^31. Pure.
+ */
+function planKey(planning, attempt = 1) {
+  const p = planningOf(planning);
+  const text = JSON.stringify([p.model, p.effort, p.clockMs, p.pack, p.tweaks, p.harness, Number(attempt) || 1]);
+  return (crypto.createHash('sha256').update(text).digest().readUInt32BE(0) % 2147483646) + 1;
+}
+
+/**
+ * A BUILD task's trial (a recorded build replayed by a candidate): its spec
+ * and build turns (buildStage). A model arm writes its own spec and builds
+ * from it. A configuration arm (`config:<id>`, bench/arms.js) writes the
+ * spec on its recipe's spec model, in the CLI and at the effort a live
+ * build of it gets, and builds on its build model, so what plans and what
+ * builds are compared apart. No review: a later change has none, whatever
+ * the recipe's reviewer. In a run that shares its plans (the default), the
+ * arms that plan alike build from one spec (sharedLaterBuild).
+ */
 function replayBuildStage(ctx) {
-  return buildStage(ctx);
+  const models = ctx.stageModels || null;
+  const own = models ? {
+    model: models.build,
+    specModel: models.spec && models.spec !== models.build ? models.spec : null,
+    reviewer: null,
+  } : {};
+  const next = { ...ctx, ...own };
+  return ctx.sharedPlan?.planning ? sharedLaterBuild(next) : buildStage(next);
+}
+
+/**
+ * A build trial of a core run that shares its plans. The first trial of a
+ * task to need a plan written this way (its key, planKey) claims it and
+ * builds as any trial does, handing its spec over the moment it is written
+ * (buildAndPropose's onSpec); the others wait for that spec and build from
+ * it as a kept plan (presetSpec, the way a live build goes on from a plan
+ * its requester approved), with no spec turn of their own. So two arms
+ * that differ only in what builds are compared on one plan, and the run
+ * pays for it once. A maker that ends with no spec to hand over (its spec
+ * turn failed or found the request impossible) marks the plan failed, and
+ * the next trial that needs it writes its own. Each trial says which plan
+ * it built from (`parsed.sharedPlan`: the plan, whether it made it, and its
+ * maker's trial), which is where the report reads the plan's cost for a
+ * trial that did not pay for it (report.js stageParts).
+ */
+async function sharedLaterBuild(ctx) {
+  const { pool, trial, task } = ctx;
+  const steps = stepsOf(ctx);
+  const key = ctx.sharedPlan.key;
+  const where = { runId: trial.run_id, taskId: task?.id, packId: null, key };
+  const which = (id, made, makerTrialId) => ({ id, key, made, makerTrialId: makerTrialId ?? null });
+  const withPlan = (out, sharedPlan) => ({ ...out, parsed: { ...(out.parsed || {}), sharedPlan } });
+  let role = await steps.once('shared_plan', () => sharedPlans.claim(pool, { ...where, trialId: trial.id }));
+  for (;;) {
+    if (role.role === 'maker') {
+      const id = role.id;
+      // eslint-disable-next-line no-await-in-loop
+      const built = await buildStage({
+        ...ctx,
+        onSpec: async ({ specMd, specHtml }) => sharedPlans.saveSpec(pool, id, { specMd, specHtml }),
+      });
+      // Still `making`: no spec was handed over, so nobody waits for one.
+      // eslint-disable-next-line no-await-in-loop
+      const row = await sharedPlans.readById(pool, id).catch(() => null);
+      // eslint-disable-next-line no-await-in-loop
+      if (row && row.status === 'making') await sharedPlans.saveFailed(pool, id, built.error || 'its maker wrote no spec');
+      return withPlan(built, which(id, true, trial.id));
+    }
+    // eslint-disable-next-line no-await-in-loop
+    const got = role.role === 'ready'
+      ? { row: await sharedPlans.readById(pool, role.id) }
+      // eslint-disable-next-line no-await-in-loop
+      : await sharedPlans.waitFor(pool, role.id, { trialId: trial.id, stopped: ctx.skipCheck || null, ...(ctx.deps?.sharedPlanWait || {}) });
+    if (got.take) {
+      role = { role: 'maker', id: role.id };
+      // eslint-disable-next-line no-await-in-loop
+      await steps.set('shared_plan', role);
+      continue;
+    }
+    if (!got.row || !got.row.specMd) {
+      return {
+        status: got.stopped ? 'cancelled' : 'infra_fail', error: `shared plan: ${got.error || 'it has no spec'}`,
+        parsed: { built: false, sharedPlan: which(role.id, false) },
+      };
+    }
+    const { row } = got;
+    try { ctx.onStep?.('build'); } catch { /* a watcher never stops a trial */ }
+    // eslint-disable-next-line no-await-in-loop
+    const built = await buildStage({
+      ...ctx, presetSpec: row.specMd, ...(row.specHtml ? { presetSpecHtml: row.specHtml } : {}),
+    });
+    return withPlan(built, which(row.id, false, row.makerTrialId));
+  }
 }
 
 /**
@@ -1754,6 +1885,10 @@ module.exports = {
   sideBuildStage,
   laterSideBuildStage,
   replayBuildStage,
+  sharedLaterBuild,
+  stageModelOf,
+  planningOf,
+  planKey,
   reviewerCost,
   firstVersionModels,
   referenceStage,
