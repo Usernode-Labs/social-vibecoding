@@ -454,8 +454,91 @@ different spec model, and launch a Core run on the build stage with those
 versions as its arms. What this does not do yet: the judge still grades a
 build on its own rubric and never two plans side by side, a build trial's
 hidden checks do not run, and Core v1's build tasks are from September, half
-of them no longer startable. A configuration cannot name the CLI a model
-runs in either; that stays `OPENROUTER_MODEL_HARNESSES` and the rule above.
+of them no longer startable.
+
+## Which CLI a stage runs in: pi and DeepSeek's harness (Dec 2026)
+
+A configuration can name the CLI each stage's turns run in
+(`recipe.harness`, per stage: `codex`, `claude`, `pi` or `dsh`; "Runs in" on
+the configuration form; `save_bot_config`). A stage that names none keeps the
+platform's choice for its model, so nothing changes harness until a saved
+version says so. The reason is the comparison: the same model scores very
+differently from one CLI to another, and "1214 builds in Codex" against
+"1214 builds in pi" is now two side versions and one Core run.
+
+- **Only a recipe can name pi or dsh** (`registry.RECIPE_ONLY_HARNESSES`).
+  `OPENROUTER_MODEL_HARNESSES` and the admin per-model map still take
+  `codex` and `claude` alone, so neither can become a model's default by a
+  setting. The operator's switch still wins: a recipe that names Claude Code
+  while the map sends nothing there runs the platform's choice
+  (`homeroom-bot-live.js` `harnessOfRecipe`).
+- **Both run under the Codex runner and its contract**
+  (`worker/run-codex-agent.sh`, `AGENT_HARNESS`): the same checkout, scout
+  restore, commit, result line and `agent_retry_fresh`. The CLI is started by
+  `worker/harness-openrouter-request.js`, which writes its events as the
+  journal lines `codex-openrouter.js` already reads, so the host has one
+  reader.
+- **The CLI never holds the OpenRouter key.** The runner takes the key out of
+  its own environment and hands it to the wrapper alone; the wrapper's
+  listener on 127.0.0.1 gives the CLI a one-turn token, accepts only the
+  turn's model on the chat-completions route, caps the reply, adds the
+  provider shortlist and `data_collection: "deny"`
+  (`openrouter-privacy.js`), and reports usage, route and refusals. The
+  narrow grants a build already has (`WORKER_JWT`, `HOMEROOM_MCP_TOKEN`)
+  reach the MCP bridges by environment name and are written into no config
+  file.
+- **Usage is the run's own** (`registry.usageScopeForHarness` is `run` for
+  both, as for Claude Code): the wrapper sums each request's usage into the
+  final `turn.completed`.
+- **Effort `max` is Claude Code's alone.** Any other CLI runs it at `xhigh`,
+  the most OpenRouter's chat API takes (`agent-turn.js`).
+- **Both are told a 222,222-token window** (`HARNESS_CONTEXT_WINDOW_CAP`), so
+  their own compaction starts near the 200k where Codex's does and a long
+  build's requests cost alike.
+- **Pins and what is switched off.** `worker/Dockerfile` pins
+  `@earendil-works/pi-coding-agent` (`PI_VERSION`); `worker/dsh/package.json`
+  pins `@deepseek-ai/dsh`. Both are installed with `--ignore-scripts`. pi
+  runs with `PI_OFFLINE=1`. dsh runs with `DSH_TELEMETRY_MODE=DISABLED`, its
+  session-log upload to DeepSeek off (`session-log-deepseek`) and its title
+  model disabled, on a route of ours rather than its built-in OpenRouter one
+  (which refuses a model its own list lacks). With those set, a system-call
+  trace of a turn showed it connect to the local listener and nothing else.
+  Re-run that trace before raising either pin.
+- **dsh runs on Node 22, and three of its dependencies are overridden.** The
+  release declares Node 24; the image policy allows Node 22 alone
+  (`tests/security-update.test.js`), so it runs on the image's own. Its
+  shell, read, write, edit, patch, glob and grep tools, its MCP client,
+  resume, refusals and retries were each exercised there against a stand-in
+  endpoint, and the image build fails if the pinned release stops starting.
+  The release also ships `tar` 7 and the MCP client and server libraries at
+  2.2, each with open advisories (the tar and server ones rated high, which
+  the image scan blocks): the manifest's `overrides` move them to fixed
+  releases. What stays is one moderate advisory in `fflate`, under a
+  LibreOffice kit no turn loads. Check `npm audit` in that folder again
+  before raising the pin, and drop an override once the release carries the
+  fix itself.
+- **`npm audit` does not see everything the image scan does.** dsh also
+  ships desktop-control helpers for Windows and macOS (`native` under
+  `dsh-cua-animations` and `dsh-cua-windows`): C# and Swift sources and
+  Windows .NET binaries. Their lockfile and DLLs name `System.Text.Json`
+  11.0.0, which has two high-severity advisories with a fix, and the pull
+  request's image scan (trivy on the image and on its syft SBOM,
+  `scripts/check-image-security.sh`) blocks those. Nothing on Linux loads
+  the helpers, so the image build removes both directories. Before raising
+  the pin, run those two scans on the installed tree, not `npm audit` alone.
+- **What they add to the worker image.** pi is about 170 MB installed and
+  dsh about 610 MB, after the image build removes the LibreOffice dsh
+  bundles for office documents (another 240 MB; no build opens one). dsh's
+  other optional packages stay: its native bindings are among them, and it
+  does not start without them.
+- **A resumed turn needs the CLI's saved conversation on this worker**
+  (`PI_HARNESS_HOME`, `DSH_HARNESS_HOME`, under the worker's persistent
+  home). When it is gone the wrapper exits 86 before any request and the
+  runner asks for a fresh attempt, as it does for a missing Codex thread.
+
+What has not been done: neither CLI has run a real model turn on the
+platform. Everything above was exercised against a stand-in endpoint, so the
+first real turn should be a small Core run with one arm per CLI.
 
 ## Design guidance for every coding agent (#2817)
 

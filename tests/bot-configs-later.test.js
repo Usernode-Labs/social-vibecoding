@@ -140,7 +140,8 @@ test('a later live build is built by the current later version: its models, its 
   assert.deepEqual(seen.firstAsked, [], 'the first versions\' configuration is not read for it');
   assert.equal(a.model, GLM, 'the later recipe\'s build model, not the stage setting');
   assert.equal(a.specModel, OPUS, 'the later recipe\'s spec model');
-  assert.equal(a.harnessOf, live.recipeHarness, 'an Anthropic model runs in Claude Code');
+  assert.equal(a.harnessOf(OPUS, {}, 'spec'), 'claude', 'an Anthropic model runs in Claude Code');
+  assert.equal(a.harnessOf(GLM, {}, 'build'), 'auto', 'and a stage the recipe names no CLI for keeps the platform\'s choice');
   assert.equal(live.recipeHarness(OPUS, {}), 'claude');
   assert.equal(live.recipeSpecEffort(OPUS), 'medium', 'its spec\'s effort, as a first version\'s Opus spec has it');
   assert.equal(a.review, null, 'no review and no capture for a later change');
