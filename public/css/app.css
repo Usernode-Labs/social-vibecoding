@@ -11993,11 +11993,12 @@ html:root .wip-head-more:active > .wip-fold-pill { box-shadow: none; transform: 
   object-fit: cover;
 }
 .cm-band-icon > span:not(.app-icon-wait) { font-size: inherit; }
-/* A COVER'S MARK (the Communities page's pins with no picture, 15 Dec 2026;
-   card.tsx `CommunityIcon` `mark`, its size set where it is drawn, ONE
-   LOOK's PINNED): the icon again, large and a fifth as strong, turned a
-   little, centred on the band's height and bleeding off its end edge, under
-   the icon on the band's corner. For the eye alone: nothing to read in it. */
+/* A BAND'S MARK (a card or cover with no picture whose icon stands on the
+   band's corner either way, 15 Dec 2026; card.tsx `CommunityIcon` `mark`, its
+   size set where it is drawn, ONE SHAPE, PICTURE OR NOT, and the Communities
+   page's pins, ONE LOOK's PINNED): the icon again, large and a fifth as
+   strong, turned a little, centred on the band's height and bleeding off its
+   end edge. For the eye alone: nothing to read in it. */
 .cm-band-mark {
   position: absolute;
   top: 50%;
@@ -12241,6 +12242,43 @@ html:root .wip-head-more:active > .wip-fold-pill { box-shadow: none; transform: 
   }
   .cm-card[data-cm-size="lead"] .cm-card-name { font-size: 17px; line-height: 21px; }
 }
+/* ONE SHAPE, PICTURE OR NOT (option G, 15 Dec 2026; card.tsx
+   CommunityCardContent `mark`, the directory's cards: Featured and More apps
+   on both Homes, and the Communities page's More communities). A card with
+   no picture is drawn as one with a picture: the icon stands on the band's
+   corner beside the name exactly as it does on a picture (56px, 14px
+   corners, 14px over the band, its light ring), and the name, the members,
+   what it says it is and the foot are the picture card's. The band keeps
+   its wash and draws the icon again as its mark (`.cm-band-mark`, above),
+   sized to the band, which is a size container for it: the mark about nine
+   tenths of the band's height (51.5% of its width at 16:9; 156px on a card
+   about 303px wide, four across at 1440px), its corners about a fifth of
+   it, a seventh of it bleeding off the end edge, turned the other way where
+   the page reads right to left. A lone featured card's band is a strip (3:1,
+   at most 15rem), so its mark is taken from that height. On a wash the
+   icon's light ring gets the band icon's soft drop under it, so a white
+   tile does not dissolve into a pale wash; and under the pointer the mark
+   grows a little, as a picture does. */
+.cm-card-pic[data-cm-mark][data-cm-band] { container-type: inline-size; }
+.cm-card-pic[data-cm-mark] > .cm-band-mark {
+  --cm-mark: 51.5cqi;
+  --cm-mark-bleed: calc(var(--cm-mark) * 0.14);
+  transform: translateY(-50%) rotate(calc(-10deg * var(--rtl-sign, 1)));
+}
+.cm-grid[data-cm-grid="lead"][data-cm-lone] .cm-card-pic[data-cm-mark] > .cm-band-mark { --cm-mark: min(30.5cqi, 13.75rem); }
+.cm-card-pic[data-cm-mark][data-cm-band] + .cm-card-body .cm-card-icon {
+  box-shadow: 0 0 0 1.5px var(--cm-icon-outline), var(--cm-band-icon-shadow);
+}
+@media (hover: hover) {
+  .cm-card[data-cm-lift] .cm-band-mark { transition: scale 300ms ease-out; }
+  .cm-card[data-cm-lift]:hover .cm-band-mark { scale: 1.04; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cm-card[data-cm-lift] .cm-band-mark { transition: none; }
+  .cm-card[data-cm-lift]:hover .cm-band-mark { scale: none; }
+}
+:where(html[data-motion="reduce"]) .cm-card[data-cm-lift] .cm-band-mark { transition: none; }
+:where(html[data-motion="reduce"]) .cm-card[data-cm-lift]:hover .cm-band-mark { scale: none; }
 /* A card that lifts off the page under the pointer (Discover's: the card
    rises by its own classes, ../guest/guest-discover.tsx), onto a shadow,
    its picture growing a little; still for anyone who asks for less motion. */
@@ -12262,6 +12300,15 @@ html:root .wip-head-more:active > .wip-fold-pill { box-shadow: none; transform: 
 .cm-card-skel[data-cm-size="lead"] .cm-card-skel-body { height: 150px; }
 @media (max-width: 639.98px) {
   .cm-grid[data-cm-grid="join"] .cm-card-skel-body { height: 110px; }
+}
+/* More apps' placeholders (the directory's grid, `.home-h-grid`, on both
+   Homes) are the size of the cards that land since option G (15 Dec 2026):
+   a one-line name over its members, two lines of what it is, then its use
+   and, under it, the collaborators line: 181px of words under the band,
+   177px on a phone's two across. */
+.home-h-grid .cm-card-skel-body { height: 181px; }
+@media (max-width: 639.98px) {
+  .home-h-grid[data-cm-grid="join"] .cm-card-skel-body { height: 177px; }
 }
 /* The compact card's placeholder: an icon's square beside two lines, in the
    picture's own ground. Still: nothing in a placeholder card moves. */
