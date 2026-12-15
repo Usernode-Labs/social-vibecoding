@@ -83,6 +83,11 @@ function leaderboardSectionStore() {
   return store;
 }
 
+// How often the open Leaderboard re-checks the standings when the live events
+// socket is down — the fallback for `standings_update`.
+const STANDINGS_RECHECK_MS = 20000;
+export { STANDINGS_RECHECK_MS };
+
 const Leaderboard = {
   // ./kudos-pane-store.js, planted by ./mount.ts rather than imported — see
   // that store's header for why this file takes no import. Null during the
@@ -121,11 +126,14 @@ const Leaderboard = {
   _cache: new Map(),
   _loadingKey: null,
   _moreLoading: false,
+  _standingsTimer: null,
+  _standingsUpdateRunning: false,
 
   isOpen() { return Leaderboard._open; },
 
   async open() {
     Leaderboard._open = true;
+    Leaderboard._startStandingsRecheck();
     Leaderboard._renderSectionTabs();
     Leaderboard._applySection();
     Leaderboard._syncTitle();
@@ -142,6 +150,7 @@ const Leaderboard = {
 
   close() {
     Leaderboard._open = false;
+    Leaderboard._stopStandingsRecheck();
     // The two Topochain panes and the event bar are guests in this screen —
     // tear them down with us so their `_open` guards stop in-flight fetches
     // from painting into a hidden pane, and re-mount on the next visit to
@@ -297,6 +306,53 @@ const Leaderboard = {
     const k = Leaderboard._key(Leaderboard.sub, Leaderboard.window);
     Leaderboard._cache.delete(k);
     Leaderboard._load();
+  },
+
+  // A rebuild of the standings landed: re-read whichever numbers the open
+  // tab shows, in place, without a spinner or a reload. One refresh at a
+  // time, so a message, a fallback tick and a pull cannot stack. Kudos already
+  // updates live on its own.
+  async applyStandingsUpdate() {
+    if (!Leaderboard._open) return;
+    if (Leaderboard._standingsUpdateRunning) return;
+    const section = Leaderboard.section;
+    if (section === 'kudos') return;
+    if (section !== 'topochain' && section !== 'challenges' && section !== 'challenge-history') return;
+    Leaderboard._standingsUpdateRunning = true;
+    try {
+      if (section === 'topochain') {
+        await window.TopochainLeaderboard?.loadLeaderboard({ quiet: true });
+      } else {
+        await Promise.all([
+          window.MyStanding?.load({ quiet: true }),
+          window.TopochainChallenges?.loadChallenges({ fresh: true }),
+        ]);
+      }
+    } catch (_) {
+      // A background re-check never shows an error: the panes keep what is on
+      // screen and the next update or fallback tick tries again.
+    } finally {
+      Leaderboard._standingsUpdateRunning = false;
+    }
+  },
+
+  // While the live events socket is down, an open screen checks again every
+  // STANDINGS_RECHECK_MS — only while the tab is visible.
+  _startStandingsRecheck() {
+    Leaderboard._stopStandingsRecheck();
+    if (typeof setInterval !== 'function') return;
+    Leaderboard._standingsTimer = setInterval(() => {
+      if (!Leaderboard._open) return;
+      if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+      if (window.App?.eventsWs?.readyState === 1) return;
+      void Leaderboard.applyStandingsUpdate();
+    }, STANDINGS_RECHECK_MS);
+  },
+
+  _stopStandingsRecheck() {
+    if (Leaderboard._standingsTimer == null) return;
+    if (typeof clearInterval === 'function') clearInterval(Leaderboard._standingsTimer);
+    Leaderboard._standingsTimer = null;
   },
 
   // Drop the cached history panes so the next look at the tab reflects

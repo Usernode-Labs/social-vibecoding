@@ -216,7 +216,16 @@ const TopochainLeaderboard = {
 
   // ── Data loading ─────────────────────────────────────────────────────
 
-  async loadLeaderboard() {
+  async loadLeaderboard({ quiet = false } = {}) {
+    // A quiet reload is for a board already on screen: it walks the same pages
+    // into a local list and swaps them in once, so a failure or a slow page
+    // never empties the table or flashes a loading state. With nothing loaded
+    // yet, or a walk already running, fall back to the normal path or return.
+    if (quiet && TopochainLeaderboard._loading) return;
+    if (quiet && TopochainLeaderboard._data && !TopochainLeaderboard._error) {
+      return TopochainLeaderboard._reloadInPlace();
+    }
+
     // Every call starts a new walk over the whole board. Bumping the token
     // first means an older walk still in flight can never append its rows to
     // this one's list — an event switch or a chip flip drops it mid-way.
@@ -226,23 +235,8 @@ const TopochainLeaderboard = {
     TopochainLeaderboard._empty = null;
     TopochainLeaderboard._renderBody();
 
-    const params = new URLSearchParams();
-    const eventId = TopochainLeaderboard._eventId();
-    if (eventId != null) {
-      params.set('season_event_id', String(eventId));
-    }
-    params.set('per_page', String(TopochainLeaderboard._perPage));
-    // #3887: the chip's ask. The server filters by default, so the param
-    // only goes out when the viewer chose to see the excluded rows.
-    if (TopochainLeaderboard._showNonPodium) {
-      params.set('include_non_podium', '1');
-    }
-
-    const fetchPage = (page) => {
-      const p = new URLSearchParams(params);
-      p.set('page', String(page));
-      return TopochainLeaderboard.fetchJson(`/api/v4/leaderboard?${p.toString()}`);
-    };
+    const params = TopochainLeaderboard._leaderboardParams();
+    const fetchPage = (page) => TopochainLeaderboard._fetchLeaderboardPage(params, page);
 
     const { status, ok, data } = await fetchPage(1);
     if (!TopochainLeaderboard._open || seq !== TopochainLeaderboard._loadSeq) return;
@@ -309,6 +303,99 @@ const TopochainLeaderboard = {
       TopochainLeaderboard._renderBody();
     }
     TopochainLeaderboard._loading = false;
+  },
+
+  // The shared query for one walk (normal or quiet): the selected event, the
+  // page size, and #3887's non-podium ask when the viewer chose it.
+  _leaderboardParams() {
+    const params = new URLSearchParams();
+    const eventId = TopochainLeaderboard._eventId();
+    if (eventId != null) {
+      params.set('season_event_id', String(eventId));
+    }
+    params.set('per_page', String(TopochainLeaderboard._perPage));
+    if (TopochainLeaderboard._showNonPodium) {
+      params.set('include_non_podium', '1');
+    }
+    return params;
+  },
+
+  _fetchLeaderboardPage(params, page) {
+    const p = new URLSearchParams(params);
+    p.set('page', String(page));
+    return TopochainLeaderboard.fetchJson(`/api/v4/leaderboard?${p.toString()}`);
+  },
+
+  // A quiet reload of the board already on screen. Every page lands in a local
+  // list first; only when the whole board is in does it replace _data/_meta
+  // in one step. Any failure leaves the rows, the open drill row and the
+  // error state exactly as they were.
+  async _reloadInPlace() {
+    const seq = (TopochainLeaderboard._loadSeq += 1);
+    TopochainLeaderboard._loading = true;
+    const params = TopochainLeaderboard._leaderboardParams();
+    const fetchPage = (page) => TopochainLeaderboard._fetchLeaderboardPage(params, page);
+
+    const first = await fetchPage(1);
+    if (seq !== TopochainLeaderboard._loadSeq) return;
+    if (!TopochainLeaderboard._open) {
+      TopochainLeaderboard._loading = false;
+      return;
+    }
+    if (!(first.ok && first.data?.success && Array.isArray(first.data.data?.leaderboard))) {
+      TopochainLeaderboard._loading = false;
+      return;
+    }
+
+    const payload = first.data.data;
+    const rows = payload.leaderboard.slice();
+    const totalPages = Math.min(
+      Math.max(Number(first.data.meta?.total_pages) || 1, 1),
+      TopochainLeaderboard._maxPages,
+    );
+    for (let page = 2; page <= totalPages; page += 1) {
+      const next = await fetchPage(page);
+      if (seq !== TopochainLeaderboard._loadSeq) return;
+      if (!TopochainLeaderboard._open) {
+        TopochainLeaderboard._loading = false;
+        return;
+      }
+      if (!(next.ok && next.data?.success && Array.isArray(next.data.data?.leaderboard))) {
+        TopochainLeaderboard._loading = false;
+        return;
+      }
+      rows.push(...next.data.data.leaderboard);
+    }
+
+    TopochainLeaderboard._data = { ...payload, leaderboard: rows };
+    TopochainLeaderboard._meta = first.data.meta || null;
+    TopochainLeaderboard._loading = false;
+    TopochainLeaderboard._renderBody();
+
+    // The drill row stays open across a quiet reload; when its person is
+    // still on the board, point it at the fresh row so its numbers move too.
+    const open = TopochainLeaderboard._drillRow;
+    if (open) {
+      const fresh = rows.find((r) => TopochainLeaderboard._sameRow(open, r))
+        || (payload.viewer_row && TopochainLeaderboard._sameRow(open, payload.viewer_row)
+          ? payload.viewer_row : null);
+      if (fresh) {
+        TopochainLeaderboard._drillRow = fresh;
+        TopochainLeaderboard._renderDrill();
+      }
+    }
+  },
+
+  // Whether two board rows describe the same participant. `row_ref` is the
+  // server's stable handle for a row (#5807); the masked identifier and wallet
+  // forms are its fallbacks, and a viewer's own row is always itself.
+  _sameRow(a, b) {
+    if (!a || !b) return false;
+    if (a.row_ref && b.row_ref) return a.row_ref === b.row_ref;
+    for (const key of ['wallet_address', 'bech32m', 'discord', 'identifier']) {
+      if (a[key] && b[key]) return a[key] === b[key];
+    }
+    return !!(a.is_viewer && b.is_viewer);
   },
 
   // The selected event's challenge tally, for the cross-link above the table
