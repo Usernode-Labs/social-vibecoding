@@ -2583,6 +2583,7 @@
 "tests/waitlist-connect-status-page.test.js":[1,0.7],
 "tests/waitlist-copy-length.test.js":[0.2,0.8],
 "tests/waitlist-country-migration.test.js":[0.8,0.6],
+"tests/waitlist-duplicates-postgres.test.js":[0.1,1],
 "tests/waitlist-empty-submit.test.js":[0.4,0.5],
 "tests/waitlist-field-primitives.test.js":[0.7,0.5],
 "tests/waitlist-focus-outline.test.js":[0.3,0.7],
