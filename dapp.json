@@ -4685,7 +4685,7 @@
     {
       "name": "Experimental offers the interface mode switch, and New Workshop's, off by default (30 Nov 2026)",
       "path": "/?demo=1#settings/experimental",
-      "expectSelector": "#settings-experimental-section:not(:has([data-new-workshop])) [data-interface-mode] input[type=\"checkbox\"]",
+      "expectSelector": "#settings-experimental-section:not(:has([data-new-workshop])):has([data-interface-mode] input[type=\"checkbox\"]):has([data-bot-style=\"simple\"] input[type=\"checkbox\"]:checked)",
       "expectText": "Advanced mode",
       "id": "settings-interface-mode",
       "visual": true,
