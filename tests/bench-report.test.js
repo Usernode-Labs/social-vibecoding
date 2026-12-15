@@ -246,6 +246,20 @@ test('a cell\'s parts: what the plan, the build and a review each cost and took,
   const lone = report.stageParts([waiter(7, 0.2, 'x')], new Map(), new Map());
   assert.equal(lone.parts.spec, undefined);
   assert.deepEqual(lone.withPlan, { trials: 1, usd: 0.2, avgUsd: 0.2 });
+  // Built from the plan its task's recorded build built from (a run
+  // launched with recordedPlans): that plan at what the recorded build paid
+  // for it, where its ledger said, and how many trials built from one.
+  const kept = (id, cost) => ({
+    id, cost_usd: 0.1, cost_parts: { build: part(0.1, 'b/builder', `r${id}`) }, shared_plan: null,
+    recorded_plan: { used: true, botRunId: 40 + id, sessionId: 900 + id, version: 1, ...(cost ? { cost } : {}) },
+  });
+  const wroteItsOwn = { id: 12, cost_usd: 0.6, cost_parts: { spec: part(0.5, 'a/planner', 'r12s'), build: part(0.1, 'b/builder', 'r12') }, recorded_plan: { used: false, why: 'its recorded build kept no plan' } };
+  const replayed = report.stageParts([kept(10, { usd: 0.7, model: 'a/planner', inputTokens: 2000, outputTokens: 200 }), kept(11, null), wroteItsOwn]);
+  assert.deepEqual(replayed.recordedPlans, { trials: 2, priced: 1 });
+  assert.deepEqual(replayed.parts.spec, { trials: 2, usd: 1.2, avgUsd: 0.6, avgMs: null, inputTokens: 2000, outputTokens: 200, models: ['a/planner'], shared: 0 },
+    'the recorded plan and the one a trial wrote; a plan with no cost on record is not counted');
+  assert.deepEqual(replayed.withPlan, { trials: 3, usd: 1.5, avgUsd: 0.5 });
+  assert.equal(Object.hasOwn(makers, 'recordedPlans'), false, 'said only where a trial built from one');
   // A part name the report does not know is dropped, never passed on.
   assert.deepEqual(Object.keys(report.stageParts([{ id: 8, cost_usd: 0.1, cost_parts: { build: part(0.1, 'a/b', 'y'), trial_secret: part(9, 'z', 'q') } }]).parts), ['build']);
 });

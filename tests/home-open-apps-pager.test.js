@@ -2,11 +2,13 @@
 
 // The More apps pager on Home keeps its page numbers on one row (#7518).
 // It used to draw a button per page, and with nine pages the row wrapped onto
-// a second line on a phone (the issue's screenshot). frontend/src/features/
-// home/open-apps.tsx now draws pageWindow(pages, at, near) instead: the first
-// and last page and the page you are on with a neighbour each side, or the
-// current page alone under 480px, with "…" where pages are skipped. The CSS
-// row no longer wraps.
+// a second line on a phone (the issue's screenshot). The list draws
+// pageWindow(pages, at, near) instead: the first and last page and the page
+// you are on with a neighbour each side, or the current page alone under
+// 480px, with "…" where pages are skipped. The CSS row no longer wraps. The
+// list is frontend/src/features/home/more-list.tsx since 15 Dec 2026, which
+// Home's More apps (open-apps.tsx) and the Communities page's More
+// communities both draw.
 //
 // Run with: node --test tests/home-open-apps-pager.test.js
 
@@ -15,16 +17,18 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { loadTsx } = require('./lib/render-tsx');
+const { createElement, loadTsx, renderToHtml } = require('./lib/render-tsx');
+const { message } = require('./lib/platform-i18n');
 
 const ROOT = path.join(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
-const SOURCE = read('frontend/src/features/home/open-apps.tsx');
+const SOURCE = read('frontend/src/features/home/more-list.tsx');
+const OPEN = read('frontend/src/features/home/open-apps.tsx');
 const CSS = read('public/css/app.css');
 
 let mod = null;
 const pageWindow = (...args) => {
-  mod = mod || loadTsx('frontend/src/features/home/open-apps.tsx');
+  mod = mod || loadTsx('frontend/src/features/home/more-list.tsx');
   return mod.pageWindow(...args);
 };
 
@@ -154,6 +158,54 @@ test('a card of Discover more apps keeps Home\'s soft edge, on Featured and on M
   assert.match(grid, /--cm-edge-on:\s*inset 0 0 0 1px var\(--one-hair-on\), var\(--one-lift\)/);
   assert.match(CSS, /\n\.home-h-gitem > \.cm-card \{ flex: 1 1 auto; \}/, 'no outline of its own');
   assert.doesNotMatch(CSS, /home-h-card-edge/, 'the ink edge is gone, token and all');
-  // Both of Featured's grids and More apps' are the one class, so they cannot differ.
-  assert.equal((SOURCE.match(/className="cm-grid home-h-grid"/g) || []).length, 5);
+  // Both of Featured's grids and More apps' are the one class, so they cannot differ:
+  // Featured's three (open-apps.tsx) and the list's two (more-list.tsx).
+  assert.equal((OPEN.match(/className="cm-grid home-h-grid"/g) || []).length, 3);
+  assert.equal((SOURCE.match(/className="cm-grid home-h-grid"/g) || []).length, 2);
+});
+
+test('Home\'s More apps and the Communities page\'s More communities are one list (15 Dec 2026)', () => {
+  // Asked for "with code reuse, in case things change in the future": both
+  // pages render the one component (more-list.tsx), each naming its list,
+  // and neither draws a grid, a pager or a sort of its own.
+  const JOIN = read('frontend/src/features/home/communities-to-join.tsx');
+  assert.match(OPEN, /<MoreList\s/);
+  assert.match(JOIN, /<MoreList\s/);
+  assert.match(OPEN, /label=\{kind \? ta\(`auth:guest\.category\.\$\{kind\}`\) : t\('home:open\.more'\)\}/);
+  assert.match(JOIN, /label=\{t\('home:join\.more'\)\}/);
+  for (const [name, src] of [['open-apps.tsx', OPEN], ['communities-to-join.tsx', JOIN]]) {
+    assert.doesNotMatch(src, /data-home-h-pages|data-home-h-list|data-home-join-sort=|pageWindow\(|IntersectionObserver|data-home-join-more|data-home-join-end/,
+      `${name} draws no list of its own`);
+  }
+  // The list carries its look by its own scope, wherever it is mounted: the
+  // --home-h-* tokens it reads (the cream ground stays the two Homes')...
+  assert.match(CSS, /html:root :is\(#home-screen, #auth-landing-screen\[data-guest-h\] \[data-guest-h\], \[data-more-list\]\) \{\s*--home-h-paper:/);
+  assert.match(CSS, /html:root\.dark :is\(#home-screen, #auth-landing-screen\[data-guest-h\] \[data-guest-h\], \[data-more-list\]\) \{\s*--home-h-paper:/);
+  const ground = CSS.match(/html:root :is\(#home-screen, #auth-landing-screen\[data-guest-h\] \[data-guest-h\]\) \{([^}]*)\}/);
+  assert.ok(ground && /background-color: var\(--home-h-paper\)/.test(ground[1]), 'the cream ground is the pages\' alone');
+  // ...its sort pill and its failed block's card...
+  assert.match(CSS, /html:root \[data-more-list\] \.wip-sort > select \{[^}]*height: 36px; min-height: 36px; border-radius: 9999px;/);
+  assert.match(CSS, /html:root \[data-more-list\] \.wip-sort \{ color: var\(--home-h-ink\); \}/);
+  assert.match(CSS, /html:root :is\(#home-screen, \[data-more-list\]\) \.wip-card \{/);
+  // ...and no page keeps a copy of any of it.
+  assert.doesNotMatch(CSS, /#home-join-section \.wip-sort|\[data-guest-h\] \.wip-sort|#communities-all-section select|\.wip-filterbar > \.wip-sort/);
+
+  // Drawn on the Communities page: Home's head, its three sorts, eight cards
+  // to a page and the page numbers, less what is already yours.
+  const { CommunitiesToJoin } = loadTsx('frontend/src/features/home/communities-to-join.tsx');
+  const apps = Array.from({ length: 20 }, (_, i) => ({
+    slug: `c${i}`, name: `Community ${i}`, description: null, category: null, featured: false,
+    active_users: 20 - i, member_count: 1, created_at: '2026-06-01T00:00:00.000Z',
+  }));
+  const html = renderToHtml(createElement(CommunitiesToJoin, {
+    apps, exclude: new Set(['c0']), signedIn: true, query: '',
+    ids: { section: 'communities-all-section', featured: 'communities-all-featured-label' },
+  }));
+  assert.match(html, new RegExp('<div class="min-w-0" data-more-list=""><div class="home-h-listhead"><h3 class="home-h-cap" data-home-join-rest="">'
+    + `${message('home:join.more')}</h3><span class="home-h-listtools"><span class="home-h-range" data-home-h-range="">1–8 of 19</span><span class="wip-sort" data-home-join-sort-box="">`));
+  assert.match(html, /<option value="trending"[^>]*>Most active<\/option><option value="new"[^>]*>New<\/option><option value="week"[^>]*>Most built this week<\/option><\/select>/);
+  assert.equal((html.match(/data-home-join-sort=""/g) || []).length, 1, 'one sort, the list\'s');
+  assert.deepEqual([...html.matchAll(/data-home-h-row="([^"]+)"/g)].map((m) => m[1]), ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8']);
+  assert.match(html, /<nav class="home-h-pages" aria-label="[^"]+" data-home-h-pages="">/);
+  assert.doesNotMatch(html, /data-home-join-more|data-home-join-end/, 'no endless scroll, no end line');
 });

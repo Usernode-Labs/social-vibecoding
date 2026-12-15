@@ -207,3 +207,74 @@ test('routing deletion refuses missing identities, foreign objects and unsupport
   await assert.rejects(kubernetes.deletePreviewRoutingResource(config, 'deployment', metadata), /Unknown preview routing kind/);
   assert.equal(deleted, false);
 });
+
+test('checkpoint routes own both exact TLS names outside normal preview cleanup', async t => {
+  const routing = require('../src/framework2-creation/draft-routes');
+  const cfg = { appRuntime: 'kubernetes', kubernetes: { ...config.kubernetes, appGate: 'on',
+    ingressClassName: 'cilium', appTlsSecretName: 'existing-tls' } };
+  const key = { appId: 31, sessionId: 54, release: 2 };
+  const verifier = require('../src/framework2-creation/probe-access').hostname('notes', 54, 2);
+  const creator = require('../src/framework2-creation/creator-draft').hostname('notes', 54, 2);
+  const spec = { url: 'https://' + verifier + '/', writer: 'private' };
+  const missing = Object.assign(new Error('not found'), { code: 404 });
+  let route, attempts = 0, deleted;
+  const networking = {
+    async readNamespacedIngress() { if (!route) throw missing; return route; },
+    async createNamespacedIngress({ body }) {
+      route = body;
+      Object.assign(route.metadata, { uid: 'first', resourceVersion: '2' });
+    },
+    async replaceNamespacedIngress({ body }) { assert.equal(body.metadata.resourceVersion, '2'); },
+    async listNamespacedIngress({ labelSelector }) {
+      assert.equal(labelSelector, 'app.kubernetes.io/managed-by=' + route.metadata.labels['app.kubernetes.io/managed-by']);
+      return { items: [route] };
+    },
+    async deleteNamespacedIngress(args) { deleted = args; },
+  };
+  kubernetes._setClientsForTest({ networking });
+  t.after(() => kubernetes._setClientsForTest(null));
+  const get = async (url, options) => {
+    assert.equal(options.redirect, 'error');
+    if (url === spec.url + '?un-observe=1') {
+      assert.equal(options.headers.authorization, 'DraftProbe private');
+      if (++attempts === 1) throw new Error('TLS propagation');
+      return new Response(null, { headers: { 'server-timing': 'hr-release;desc="2"' } });
+    }
+    assert.equal(url, 'https://' + creator + '/_homeroom/draft-start');
+    assert.equal(options.headers.authorization, undefined);
+    return new Response(null, { headers: { 'content-security-policy': "default-src 'none'", 'content-type': 'text/html' } });
+  };
+  const ensure = fetcher => routing.ensure(cfg, key, 'notes', spec, undefined, fetcher, async () => {});
+  await routing.ensure({ appRuntime: 'docker' }, key, 'notes', spec);
+  assert.equal(route, undefined);
+  await ensure(get);
+  assert.equal(attempts, 2);
+  assert.equal(route.metadata.labels['social.usernode.io/environment'], 'draft');
+  assert.deepEqual(route.spec.tls, [{ hosts: [verifier, creator], secretName: 'existing-tls' }]);
+  assert.deepEqual(route.spec.rules.map(r => r.host), [verifier, creator]);
+  for (const rule of route.spec.rules) {
+    assert.equal(rule.http.paths.find(p => p.path === '/').backend.service.name, 'usernode-app-gate');
+    assert.equal(rule.http.paths.find(p => p.path === '/usernode-bridge/').backend.service.name, 'usernode-platform-assets');
+  }
+  assert.ok(!JSON.stringify(route).includes(spec.writer));
+  await assert.rejects(ensure(async () => new Response(null, { headers: { 'server-timing': 'hr-release;desc="1"' } })),
+    /verifier route unavailable/);
+  await assert.rejects(ensure((url, opts) => url.includes('--d2.') ? new Response(null, { status: 404 }) : get(url, opts)),
+    /creator route unavailable/);
+  await kubernetes.sweepDraftIngresses(cfg, async () => true);
+  assert.equal(deleted, undefined, 'merge grace');
+  const owned = structuredClone(route);
+  route.metadata.labels['social.usernode.io/session-id'] = '55';
+  await assert.rejects(ensure(get), /ingress provisioning failed/);
+  await kubernetes.sweepDraftIngresses(cfg, async () => false);
+  assert.equal(deleted, undefined, 'foreign route');
+  route = owned;
+  const remove = networking.deleteNamespacedIngress;
+  networking.deleteNamespacedIngress = async () => { throw Object.assign(new Error('changed'), { code: 409 }); };
+  await assert.rejects(kubernetes.sweepDraftIngresses(cfg, async () => false), /cleanup incomplete/);
+  networking.deleteNamespacedIngress = remove;
+  route.metadata.resourceVersion = '3';
+  await kubernetes.sweepDraftIngresses(cfg, async () => false);
+  assert.equal(deleted.name, route.metadata.name);
+  assert.deepEqual(deleted.body.preconditions, { uid: 'first', resourceVersion: '3' });
+});

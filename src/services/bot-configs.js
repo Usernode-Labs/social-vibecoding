@@ -1086,6 +1086,66 @@ async function liveSpecText(pool, { sessionId, version }) {
 }
 
 /**
+ * Where a benchmark trial stands with the plan its task's RECORDED build
+ * built from (services/bench/runner.js recordedPlanFor): the first spec
+ * version on that build's own session, which is the spec its build wrote,
+ * or its copy of the plan its requester approved or a person posted
+ * (homeroom-bot-live.js publishSpec keepVersion). The trial takes it only
+ * when its configuration plans as that build did (plansAlike), so an arm
+ * that names Opus for its plan is never measured on another model's. What
+ * planned the build is its run's configuration; a run from before runs
+ * named one says it on its build snapshot (its spec and build model), which
+ * is read as a recipe with no pack, tweaks, effort or clock of its own.
+ * Resolves { spec: { sessionId, version } }, or { why } when the trial
+ * writes or shares a plan as it would have. Throws only on a database error.
+ */
+async function recordedPlanState(pool, { botRunId, versionId }) {
+  const { rows: [r] } = await pool.query(
+    `SELECT bv.recipe AS built_recipe, av.recipe AS arm_recipe, sn.extra AS built_extra,
+            s.session_id, s.version
+       FROM homeroom_bot_runs r
+       JOIN bot_config_versions av ON av.id = $2
+       LEFT JOIN bot_config_versions bv ON bv.id = r.bot_config_version_id
+       LEFT JOIN homeroom_bot_run_snapshots sn ON sn.run_id = r.id AND sn.stage = 'build'
+       LEFT JOIN LATERAL (
+         SELECT session_id, version FROM chat_session_specs
+          WHERE session_id = r.build_session_id ORDER BY version ASC LIMIT 1
+       ) s ON TRUE
+      WHERE r.id = $1`,
+    [Number(botRunId), Number(versionId)],
+  );
+  if (!r) return { why: 'its recorded build is gone' };
+  const extra = r.built_extra && typeof r.built_extra === 'object' ? r.built_extra : {};
+  const built = recipeOf(r.built_recipe) || recipeOf({
+    models: { triage: extra.model, spec: extra.specModel || extra.model, build: extra.model },
+    reviewer: null, pack: null,
+  });
+  if (!built) return { why: 'its recorded build does not say what planned it' };
+  if (!plansAlike(built, r.arm_recipe)) return { why: 'its configuration plans differently from the recorded build' };
+  if (r.session_id == null) return { why: 'its recorded build kept no plan' };
+  return { spec: { sessionId: Number(r.session_id), version: Number(r.version) } };
+}
+
+/**
+ * What writing a recorded plan cost, read off its build session's ledger
+ * (stage-costs.js ledgerParts): { usd, model, inputTokens, outputTokens },
+ * or null when that session ran no spec turn (the plan was approved or
+ * posted before the build, and paid for elsewhere). Never throws.
+ */
+async function recordedPlanCost(pool, sessionId) {
+  try {
+    const spec = (await stageCosts.ledgerParts(pool, Number(sessionId))).parts.spec;
+    if (!spec || !Number.isFinite(Number(spec.usd))) return null;
+    return {
+      usd: Number(spec.usd), model: spec.model || null,
+      inputTokens: Number(spec.inputTokens) || 0, outputTokens: Number(spec.outputTokens) || 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * A side build's trial is over (services/bench/lane.js recordTrial): its
  * result, with the live run's triage added, and the pairs it completes.
  * A side that built from its live build's spec (`parsed.livePlan`) paid
@@ -2295,6 +2355,8 @@ module.exports = {
   LIVE_SPEC_POLL_MS,
   liveSpecState,
   liveSpecText,
+  recordedPlanState,
+  recordedPlanCost,
   exclusionOf,
   laterExclusionOf,
   IDENTICAL_REASON,

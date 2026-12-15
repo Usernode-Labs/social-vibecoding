@@ -53,7 +53,7 @@ test('C3: who, then the community, then the app, then one line over two buttons'
   const html = draw();
   // Run five: a project the bot builds checks for questions first, in the
   // buttons' place; one it does not build shows them from the start.
-  const buttons = draw({ made: { ...MADE, conversationId: null } });
+  const buttons = draw({ entry: 'create', made: { ...MADE, conversationId: null } });
   // Run six: one thing going on while it checks, the checking line under
   // the project, with no build line and no setup card beside it.
   assert.doesNotMatch(html, /data-build-line=|data-made-setup/);
@@ -66,11 +66,17 @@ test('C3: who, then the community, then the app, then one line over two buttons'
     assert.ok(i >= 0, needle);
     return i;
   };
+  const atIn = (source, needle) => {
+    const i = source.indexOf(needle);
+    assert.ok(i >= 0, needle);
+    return i;
+  };
   // The Homeroom logo bar first, as on the story, the invite page and the
   // make screen (owner, 7 October 2026), then the people row 16px under it.
-  assert.ok(at('data-first-session-made-top=""') < at('data-first-session-people="1"'));
+  assert.ok(at('data-first-session-made-top=""') < at('data-featured-card='));
+  assert.ok(atIn(buttons, 'data-first-session-made-top=""') < atIn(buttons, 'data-first-session-people="1"'));
   // (#6801: the bar holds still for Create's ✕, which only Create draws.)
-  assert.match(CODE, /<div data-first-session-made-top="" className="relative flex h-\[max\(52px,calc\(env\(safe-area-inset-top\)\+32px\)\)\] shrink-0 items-center justify-center pt-\[env\(safe-area-inset-top\)\]">\s+\{closeButton\}\s+<Wordmark className="h-6 w-auto text-zinc-950 dark:text-white" \/>/);
+  assert.match(CODE, /<div data-first-session-made-top="" className="relative flex h-\[max\(52px,calc\(env\(safe-area-inset-top\)\+32px\)\)\] shrink-0 items-center justify-center pt-\[env\(safe-area-inset-top\)\]">\s+\{closeButton\}\s+\{logoHome \? \(/);
   assert.match(CODE, /max-w-sm grow flex-col px-6 pb-\[max\(36px,env\(safe-area-inset-bottom\)\)\]">/);
   // The faces and the heading over the thumbnail, one block centred in the
   // room between the bar and the line over the buttons. The name is the
@@ -80,13 +86,19 @@ test('C3: who, then the community, then the app, then one line over two buttons'
   assert.equal(made.madeBodyClass('invite'), 'flex grow flex-col justify-center gap-4 py-4');
   assert.match(html, /<div data-first-session-made-body="" class="flex flex-col gap-4 py-4">/);
   assert.match(buttons, /<div data-first-session-made-body="" class="flex grow flex-col justify-center gap-4 py-4">/, 'the invite ask, centred');
-  assert.ok(at('data-first-session-made-body=""') < at('data-first-session-people="1"'));
-  assert.ok(at('data-first-session-people="1"') < at('<h1 id="first-session-made-title"'));
-  assert.ok(at('<h1 id="first-session-made-title"') < at('data-featured-card='));
-  assert.ok(at('data-featured-card=') < at('data-first-session-checking=""'));
-  assert.match(html, /<h1 id="first-session-made-title" class="text-\[15px\] font-normal leading-5 text-zinc-600 dark:text-zinc-400">Your new community<\/h1>/);
-  assert.equal((html.match(/>Plant Pal</g) || []).length, 1, 'the name once, on the thumbnail');
+  // From Create the faces and the heading stand over the thumbnail.
+  assert.ok(buttons.indexOf('data-first-session-made-body=""') < buttons.indexOf('data-first-session-people="1"'));
+  assert.ok(buttons.indexOf('data-first-session-people="1"') < buttons.indexOf('<h1 id="first-session-made-title"'));
+  assert.ok(buttons.indexOf('<h1 id="first-session-made-title"') < buttons.indexOf('data-featured-card='));
+  assert.match(buttons, /<h1 id="first-session-made-title" class="text-\[15px\] font-normal leading-5 text-zinc-600 dark:text-zinc-400">Your new community<\/h1>/);
+  // ONE WAY ON: the first session has no faces or community heading, only the name
+  // its dialog is labelled by, and the larger picture.
   assert.match(html, /role="dialog" aria-labelledby="first-session-made-title" data-first-session-made=""/);
+  assert.match(html, /<h1 id="first-session-made-title" class="sr-only">Plant Pal<\/h1>/);
+  assert.doesNotMatch(html, /data-first-session-people=|Your new community|data-first-session-card-switch/);
+  assert.match(html, /h-\[400px\]/);
+  assert.ok(html.indexOf('<h1 id="first-session-made-title"') < html.indexOf('data-featured-card='));
+  assert.ok(html.indexOf('data-featured-card=') < html.indexOf('data-first-session-checking=""'));
   // Nothing else: no note under the card, no plan, no old invite heading.
   assert.doesNotMatch(html, /Homeroom is making|Needs you|Go to chat|Invite people to Plant Pal|They can follow along|data-first-session-note|Share again|Start the tour|Go to app/);
   // Invite people later goes on with nothing sent, once the app runs.
@@ -136,11 +148,10 @@ test('#4900: the way on is off until the app runs, for every first-session proje
   assert.match(CODE, /if \(waits && appStatus === 'running'\) \(window as \{ Home\?: \{ load\?: \(\) => void \} \}\)\.Home\?\.load\?\.\(\);/);
 
   // Drawn as it opens, nothing read yet: on the first session the way on is
-  // off and says where it goes; Share invite is on.
+  // off and says it is getting ready; Share invite is gone.
   const first = draw({ made: { ...MADE, conversationId: null } });
-  assert.match(first, /<button type="button" data-first-session-continue="" disabled="" class="[^"]*disabled:opacity-60[^"]*">Invite people later<\/button>/);
-  assert.doesNotMatch(first, /<button[^>]*disabled=""[^>]*>Share invite<\/button>/);
-  assert.match(first, />Share invite<\/button>/);
+  assert.match(first, /<button type="button" data-first-session-continue="" data-way-on="off" disabled="" class="[^"]*disabled:opacity-60[^"]*">Getting it ready…<\/button>/);
+  assert.doesNotMatch(first, /Share invite|Invite people later/);
   // From Create, a project the bot builds goes to its hub at once, with no card.
   assert.doesNotMatch(draw({ entry: 'create' }), /data-made-setup/);
   const create = draw({ entry: 'create', made: { ...MADE, conversationId: null } });
@@ -188,19 +199,18 @@ test('#4900: a card under the project says how far its setup has got, in words, 
   // The plane's card, 20px, one hairline, as the other cards under the project.
   assert.match(third, /class="flex h-\[84px\] items-center gap-3 rounded-\[20px\] bg-white py-3 ps-3 pe-4 shadow-\[inset_0_0_0_1px_var\(--app-sheet-line\)\] dark:bg-zinc-900"/);
 
-  // On the made screen: under the project, over the line and the buttons.
-  // (A project Homeroom bot builds from its description has its setup's
-  // progress in the first look card instead, from the invite ask on: run
-  // six, tests/first-session-one-thing.test.js.)
-  const html = draw({ made: { ...MADE, conversationId: null } });
+  // On the made screen from Create: under the project, over the buttons.
+  // (The first session shows no setup card: its status line says how far it is.)
+  const html = draw({ entry: 'create', made: { ...MADE, conversationId: null, readyMade: true, exampleScreen: '/example.png' } });
   const at = (needle) => { const i = html.indexOf(needle); assert.ok(i >= 0, needle); return i; };
-  assert.ok(at('data-featured-card=') < at('data-made-setup="started"'));
+  assert.ok(at('data-first-session-card="app"') < at('data-made-setup="started"'));
   assert.ok(at('data-made-setup="started"') < at('data-first-session-hint=""'));
-  assert.match(CODE, /\{settingUp && setupCard \? <SetupProgress step=\{setupStep\} slow=\{slow\} waitedOut=\{waitedOut\} \/> : null\}/);
+  assert.doesNotMatch(draw({ made: { ...MADE, conversationId: null } }), /data-made-setup/);
+  assert.match(CODE, /\{fromCreate && settingUp && setupCard \? <SetupProgress step=\{setupStep\} slow=\{slow\} waitedOut=\{waitedOut\} \/> : null\}/);
   // A plain card's own "Setting it up…" gives way to it while it shows, and
   // once it has run, to the same card in its place (READY IN PLACE).
   assert.match(CODE, /const rowHidden = settingUp \|\| ranInPlace \|\| !ownLine;/);
-  assert.match(CODE, /\{rowHidden \? null : \(\s+<div data-first-session-build-row="" className="mt-4 flex h-5 max-w-full items-center gap-2 text-\[14px\] leading-5 text-zinc-600 dark:text-zinc-300">/);
+  assert.match(CODE, /\{fromCreate && !rowHidden \? \(\s+<div data-first-session-build-row="" className="mt-4 flex h-5 max-w-full items-center gap-2 text-\[14px\] leading-5 text-zinc-600 dark:text-zinc-300">/);
 });
 
 test('READY IN PLACE: once the app runs its setup card stays where it was, so nothing over or under it moves (onboarding run two)', () => {
@@ -230,7 +240,7 @@ test('READY IN PLACE: once the app runs its setup card stays where it was, so no
   // Only once it has shown here, and never over a setup that stopped.
   assert.match(CODE, /useEffect\(\(\) => \{ if \(settingUp\) setSetupShown\(true\); \}, \[settingUp\]\);/);
   assert.match(CODE, /const ranInPlace = setupShown && !settingUp && !stalled;/);
-  assert.match(CODE, /\{ranInPlace && setupCard \? <SetupProgress step=\{setupStep\} slow=\{slow\} waitedOut=\{waitedOut\} done=\{\{ line: card \? t\(SETUP_SET_UP\) : plainLine, busy, finished \}\} \/> : null\}/);
+  assert.match(CODE, /\{fromCreate && ranInPlace && setupCard \? <SetupProgress step=\{setupStep\} slow=\{slow\} waitedOut=\{waitedOut\} done=\{\{ line: card \? t\(SETUP_SET_UP\) : plainLine, busy, finished \}\} \/> : null\}/);
 });
 
 test('C4: the sheet is titled with the community, a small caps label over the invite as they will see it', () => {

@@ -887,9 +887,14 @@
       "schemaSha256": "58868bf93821d8b47ccf21f4906022508c4819a0801d86c9329127730775e5de"
     },
     {
+      "id": "bench-runs-recorded-plans",
+      "sha256": "a8ac78b180298686c93eceef5fd11e3418ad81ef09064b6cde971e6f8e40b513",
+      "schemaSha256": "cf695ff96240404dbe0aeacc0a5cd90757514a15a9e5267e7b36143b0c83cf93"
+    },
+    {
       "id": "app-copying-allowed",
       "sha256": "053a7721f9d8f743d060810eb068607461b8c304a71bc669a85d86e3f3ae84b1",
-      "schemaSha256": "8b9017c4ec3b5ced421e9ba04b593ee682f8c85a2900248b4aeef982b057b44b"
+      "schemaSha256": "19f6f3ad3e9f2d3e417b954ba18b6249e6f77ee9d49ca914b6aa0c31724f2a78"
     }
   ]
 }

@@ -4,6 +4,7 @@
 // events, workflow inputs, review issues, raw metrics or request bodies here.
 const { KINDS, SHA, UUID, captureTiming } = require('./journey');
 const { KINDS: PREVIEW } = require('./preview-journey');
+const { KINDS: DELIVERY } = require('./creator-delivery');
 const vite = require('./vite-builds');
 const { version } = require('./eligibility');
 const iso = value => value && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
@@ -94,6 +95,9 @@ function project({ app, runs, stages, sessions, turns, moments, facts, checks })
         && sha(m.sha) && Number.isSafeInteger(m.release) && m.release > 0 && UUID.test(m.checkId)) {
       add(m.kind, fact.created_at, run, session, { revision: sha(m.sha), release: m.release, checkId: m.checkId,
         ...(m.kind === 'draft_published' ? { verificationStartedAt: iso(m.measuredAt) } : {}) });
+    } else if (DELIVERY.has(m.kind) && sha(m.sha) && Number.isSafeInteger(m.release) && m.release > 0) {
+      add(m.kind, fact.created_at, run, session, { revision: sha(m.sha), release: m.release,
+        visitId: UUID.test(m.visitId) ? m.visitId : null });
     } else if (PREVIEW.has(m.kind) && sha(m.sha) && (Number.isSafeInteger(m.release) || (m.release === null && m.kind === 'preview_unavailable'))) {
       add(m.kind, fact.created_at, run, session, { revision: sha(m.sha), release: m.release,
         ...(m.kind === 'preview_opened' && ['hub', 'workshop'].includes(m.surface) ? { surface: m.surface } : {}),
@@ -144,6 +148,9 @@ function project({ app, runs, stages, sessions, turns, moments, facts, checks })
   const same = (a, b) => a.runId === b.runId && a.sessionId === b.sessionId
     && a.revision === b.revision && a.release === b.release;
   for (const e of events) {
+    if (e.kind === 'creator_visible') {
+      e.readyToVisibleMs = ms(e.at, events.find(r => r.kind === 'creator_servable' && same(r, e))?.at);
+    }
     if (e.kind !== 'hub_visible') continue;
     const ready = events.find(r => r.kind === 'draft_servable' && same(r, e));
     e.readyToVisibleMs = ms(e.at, ready?.at);

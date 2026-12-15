@@ -4549,7 +4549,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
     try {
       const showSelfHosted = !!req.user?.isAdmin || !!config.selfAppPublicVoting;
       const { rows: appRows } = await pool.query(
-        `SELECT ${appAccess.ACCESS_COLUMNS}, name, repo_url,
+        `SELECT ${appAccess.ACCESS_COLUMNS}, name, repo_url, framework, tables_starter,
                 LEFT(manifest_snapshot->>'description', 280) AS description,
                 LEFT(manifest_snapshot->>'charter', 600) AS charter,
                 (NOT self_hosted AND created_at > NOW() - INTERVAL '7 days') AS first_week,
@@ -4746,6 +4746,13 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
           log.warn('apps', 'Could not read the first version for the hub', { slug: app.slug, message: err.message });
         }
       }
+      let creatorDraft = null;
+      if (app.framework === 2 && app.tables_starter === 'react-vite' && membership?.is_creator
+          && membership.is_member && !app.self_hosted && !req.query.demo && !IS_STAGING) {
+        creatorDraft = await require('../framework2-creation/creator-draft')
+          .discover(pool, app.id, req.user.id).catch(() => null);
+        if (creatorDraft) res.set('Cache-Control', 'no-store');
+      }
       // AN INVITE LINK IS OUT (#4045, 8 Oct 2026): the viewer has a live one
       // for a project that is still just theirs, and it went out (copied,
       // shared or used; audit D03), so the hub draws their face with open
@@ -4868,6 +4875,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
         // Since when the app itself has been live, for Recently live's card
         // of the app while no change has gone live yet (the query above).
         live_since: app.self_hosted || !app.live_since ? null : new Date(app.live_since).toISOString(),
+        ...(creatorDraft ? { creator_draft: creatorDraft } : {}),
         first_version: firstVersion,
         ...membership,
         members,

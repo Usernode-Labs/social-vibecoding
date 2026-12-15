@@ -650,6 +650,10 @@ test('launch validation: a configuration is an arm, and sharedPlans is on unless
   assert.equal(ok.sharedPlans, true);
   assert.equal(lane.validateLaunch({ suiteId: 1, models: ['config:12'], stages: ['build'], sharedPlans: false }).sharedPlans, false);
   assert.match(lane.validateLaunch({ suiteId: 1, models: ['config:12'], stages: ['build'], sharedPlans: 'yes' }).error, /sharedPlans is true or false/);
+  // A task's recorded plan is built from only when the launch asks.
+  assert.equal(ok.recordedPlans, false);
+  assert.equal(lane.validateLaunch({ suiteId: 1, models: ['config:12'], stages: ['build'], recordedPlans: true }).recordedPlans, true);
+  assert.match(lane.validateLaunch({ suiteId: 1, models: ['config:12'], stages: ['build'], recordedPlans: 'true' }).error, /recordedPlans is true or false/);
   for (const bad of ['config:', 'config:x', 'config:12@max', 'config:-1']) {
     const out = lane.validateLaunch({ suiteId: 1, models: [bad], stages: ['build'] });
     assert.equal(out.ok, false, bad);

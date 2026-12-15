@@ -1081,27 +1081,27 @@
   },
   "communities.activeWeek_one": {
     "text": "{{formatted}} active this week",
-    "description": "This week's line on a community's big card (the Communities page's pinned communities; Featured and Communities to join on Home, the Communities page and the visitor's page), when no change went live: how many people took part in the community in the last seven days (talked in its channel, started a change or voted). {{formatted}} is the number with digit grouping; {{count}} selects the plural form."
+    "description": "This week's line on a community's big card (Featured and Communities to join on Home, the Communities page and the visitor's page; the Communities page's own pinned communities do not say it), when no change went live: how many people took part in the community in the last seven days (talked in its channel, started a change or voted). {{formatted}} is the number with digit grouping; {{count}} selects the plural form."
   },
   "communities.activeWeek_other": {
     "text": "{{formatted}} active this week",
-    "description": "This week's line on a community's big card (the Communities page's pinned communities; Featured and Communities to join on Home, the Communities page and the visitor's page), when no change went live: how many people took part in the community in the last seven days (talked in its channel, started a change or voted). {{formatted}} is the number with digit grouping; {{count}} selects the plural form."
+    "description": "This week's line on a community's big card (Featured and Communities to join on Home, the Communities page and the visitor's page; the Communities page's own pinned communities do not say it), when no change went live: how many people took part in the community in the last seven days (talked in its channel, started a change or voted). {{formatted}} is the number with digit grouping; {{count}} selects the plural form."
   },
   "communities.activeShort_one": {
     "text": "{{formatted}} active",
-    "description": "First half of this week's line on a community's big card (the Communities page's pinned communities; Featured and Communities to join on Home, the Communities page and the visitor's page), when changes also went live: how many people took part in the community in the last seven days. The second half (communities.liveThisWeek) follows it after a dot, so this one leaves out \"this week\". {{formatted}} is the number with digit grouping; {{count}} selects the plural form."
+    "description": "First half of this week's line on a community's big card (Featured and Communities to join on Home, the Communities page and the visitor's page; the Communities page's own pinned communities do not say it), when changes also went live: how many people took part in the community in the last seven days. The second half (communities.liveThisWeek) follows it after a dot, so this one leaves out \"this week\". {{formatted}} is the number with digit grouping; {{count}} selects the plural form."
   },
   "communities.activeShort_other": {
     "text": "{{formatted}} active",
-    "description": "First half of this week's line on a community's big card (the Communities page's pinned communities; Featured and Communities to join on Home, the Communities page and the visitor's page), when changes also went live: how many people took part in the community in the last seven days. The second half (communities.liveThisWeek) follows it after a dot, so this one leaves out \"this week\". {{formatted}} is the number with digit grouping; {{count}} selects the plural form."
+    "description": "First half of this week's line on a community's big card (Featured and Communities to join on Home, the Communities page and the visitor's page; the Communities page's own pinned communities do not say it), when changes also went live: how many people took part in the community in the last seven days. The second half (communities.liveThisWeek) follows it after a dot, so this one leaves out \"this week\". {{formatted}} is the number with digit grouping; {{count}} selects the plural form."
   },
   "communities.liveThisWeek_one": {
     "text": "{{formatted}} change live this week",
-    "description": "This week's line on a community's big card (the Communities page's pinned communities; Featured and Communities to join on Home, the Communities page and the visitor's page), in the link's blue: how many changes to the community's project were voted in and went live in the last seven days. Shown only when there is at least one, after how many were active and a dot when there were any. {{formatted}} is the number with digit grouping; {{count}} selects the plural form. A featured community's card says how many people built it instead (communities.collaborators)."
+    "description": "This week's line on a community's big card (Featured and Communities to join on Home, the Communities page and the visitor's page; the Communities page's own pinned communities do not say it), in the link's blue: how many changes to the community's project were voted in and went live in the last seven days. Shown only when there is at least one, after how many were active and a dot when there were any. {{formatted}} is the number with digit grouping; {{count}} selects the plural form. A featured community's card says how many people built it instead (communities.collaborators)."
   },
   "communities.liveThisWeek_other": {
     "text": "{{formatted}} changes live this week",
-    "description": "This week's line on a community's big card (the Communities page's pinned communities; Featured and Communities to join on Home, the Communities page and the visitor's page), in the link's blue: how many changes to the community's project were voted in and went live in the last seven days. Shown only when there is at least one, after how many were active and a dot when there were any. {{formatted}} is the number with digit grouping; {{count}} selects the plural form. A featured community's card says how many people built it instead (communities.collaborators)."
+    "description": "This week's line on a community's big card (Featured and Communities to join on Home, the Communities page and the visitor's page; the Communities page's own pinned communities do not say it), in the link's blue: how many changes to the community's project were voted in and went live in the last seven days. Shown only when there is at least one, after how many were active and a dot when there were any. {{formatted}} is the number with digit grouping; {{count}} selects the plural form. A featured community's card says how many people built it instead (communities.collaborators)."
   },
   "communities.collaborators_one": {
     "text": "{{formatted}} collaborator so far",
@@ -1113,27 +1113,27 @@
   },
   "communities.plays_one": {
     "text": "{{formatted}} play",
-    "description": "Part of the line at the foot on a community's big card (the Communities page's pinned communities; Featured and Communities to join on Home, the Communities page and the visitor's page): how many times the community's app, a game, was played, counting one per person per day. It follows how many hearts the app has, after a dot, and comes before how many changes went live this week. Shown only from 20 up. {{formatted}} is the number with digit grouping; {{count}} is the same number and only selects the plural form."
+    "description": "Part of the line at the foot on a community's big card (Featured and Communities to join on Home, the Communities page and the visitor's page; the Communities page's own pinned communities do not say it): how many times the community's app, a game, was played, counting one per person per day. It follows how many hearts the app has, after a dot, and comes before how many changes went live this week. Shown only from 20 up. {{formatted}} is the number with digit grouping; {{count}} is the same number and only selects the plural form."
   },
   "communities.plays_other": {
     "text": "{{formatted}} plays",
-    "description": "Part of the line at the foot on a community's big card (the Communities page's pinned communities; Featured and Communities to join on Home, the Communities page and the visitor's page): how many times the community's app, a game, was played, counting one per person per day. It follows how many hearts the app has, after a dot, and comes before how many changes went live this week. Shown only from 20 up. {{formatted}} is the number with digit grouping; {{count}} is the same number and only selects the plural form."
+    "description": "Part of the line at the foot on a community's big card (Featured and Communities to join on Home, the Communities page and the visitor's page; the Communities page's own pinned communities do not say it): how many times the community's app, a game, was played, counting one per person per day. It follows how many hearts the app has, after a dot, and comes before how many changes went live this week. Shown only from 20 up. {{formatted}} is the number with digit grouping; {{count}} is the same number and only selects the plural form."
   },
   "communities.opens_one": {
     "text": "{{formatted}} open",
-    "description": "Part of the line at the foot on a community's big card (the Communities page's pinned communities; Featured and Communities to join on Home, the Communities page and the visitor's page): how many times the community's app, which is not a game, was opened, counting one per person per day. \"Open\" is a noun here: one opening of the app. It follows how many hearts the app has, after a dot, and comes before how many changes went live this week. Shown only from 20 up. {{formatted}} is the number with digit grouping; {{count}} is the same number and only selects the plural form."
+    "description": "Part of the line at the foot on a community's big card (Featured and Communities to join on Home, the Communities page and the visitor's page; the Communities page's own pinned communities do not say it): how many times the community's app, which is not a game, was opened, counting one per person per day. \"Open\" is a noun here: one opening of the app. It follows how many hearts the app has, after a dot, and comes before how many changes went live this week. Shown only from 20 up. {{formatted}} is the number with digit grouping; {{count}} is the same number and only selects the plural form."
   },
   "communities.opens_other": {
     "text": "{{formatted}} opens",
-    "description": "Part of the line at the foot on a community's big card (the Communities page's pinned communities; Featured and Communities to join on Home, the Communities page and the visitor's page): how many times the community's app, which is not a game, was opened, counting one per person per day. \"Opens\" is a plural noun here: openings of the app. It follows how many hearts the app has, after a dot, and comes before how many changes went live this week. Shown only from 20 up. {{formatted}} is the number with digit grouping; {{count}} is the same number and only selects the plural form."
+    "description": "Part of the line at the foot on a community's big card (Featured and Communities to join on Home, the Communities page and the visitor's page; the Communities page's own pinned communities do not say it): how many times the community's app, which is not a game, was opened, counting one per person per day. \"Opens\" is a plural noun here: openings of the app. It follows how many hearts the app has, after a dot, and comes before how many changes went live this week. Shown only from 20 up. {{formatted}} is the number with digit grouping; {{count}} is the same number and only selects the plural form."
   },
   "communities.hearts_one": {
     "text": "{{formatted}} heart",
-    "description": "Read by a screen reader in place of a heart glyph and a number, in the line at the foot on a community's big card (the Communities page's pinned communities; Featured and Communities to join on Home, the Communities page and the visitor's page): how many accounts gave the community's app a heart, the way a person likes something. Shown only from 10 up. {{formatted}} is the number with digit grouping; {{count}} is the same number and only selects the plural form."
+    "description": "Read by a screen reader in place of a heart glyph and a number, in the line at the foot on a community's big card (Featured and Communities to join on Home, the Communities page and the visitor's page; the Communities page's own pinned communities do not say it): how many accounts gave the community's app a heart, the way a person likes something. Shown only from 10 up. {{formatted}} is the number with digit grouping; {{count}} is the same number and only selects the plural form."
   },
   "communities.hearts_other": {
     "text": "{{formatted}} hearts",
-    "description": "Read by a screen reader in place of a heart glyph and a number, in the line at the foot on a community's big card (the Communities page's pinned communities; Featured and Communities to join on Home, the Communities page and the visitor's page): how many accounts gave the community's app a heart, the way a person likes something. Shown only from 10 up. {{formatted}} is the number with digit grouping; {{count}} is the same number and only selects the plural form."
+    "description": "Read by a screen reader in place of a heart glyph and a number, in the line at the foot on a community's big card (Featured and Communities to join on Home, the Communities page and the visitor's page; the Communities page's own pinned communities do not say it): how many accounts gave the community's app a heart, the way a person likes something. Shown only from 10 up. {{formatted}} is the number with digit grouping; {{count}} is the same number and only selects the plural form."
   },
   "popularity.labelPlays": {
     "text": "Plays and hearts",
@@ -1169,19 +1169,19 @@
   },
   "communities.compactMembersActive_one": {
     "text": "<0>{{members}},</0> <1>{{formatted}} active this week</1>",
-    "description": "Line under a community's name on its compact card (the Communities page's Joined list), in grey: how many people are in the community, then how many took part in it in the last seven days (talked in its channel, started a change or voted). Shown only when somebody took part; otherwise the line is the member count alone. {{members}} is the member count already worded, for example \"34 members\" (communities.members). <0> and <1> each hold one of the two facts, which a narrow card keeps whole and puts on two lines rather than break one: keep each tag round its fact, with this language's own joining punctuation inside <0>. {{formatted}} is the number active with digit grouping; {{count}} is the same number and only selects the plural form."
+    "description": "Line under a community's name on the Communities page's own cards (a pinned community's cover, and a row of its Joined list), in grey: how many people are in the community, then how many took part in it in the last seven days (talked in its channel, started a change or voted). Shown only when somebody took part; otherwise the line is the member count alone. {{members}} is the member count already worded, for example \"34 members\" (communities.members). <0> and <1> each hold one of the two facts, which a narrow row keeps whole and puts on two lines rather than break one (a pinned community's cover, wide enough for both, keeps them on one line): keep each tag round its fact, with this language's own joining punctuation inside <0>. {{formatted}} is the number active with digit grouping; {{count}} is the same number and only selects the plural form."
   },
   "communities.compactMembersActive_other": {
     "text": "<0>{{members}},</0> <1>{{formatted}} active this week</1>",
-    "description": "Line under a community's name on its compact card (the Communities page's Joined list), in grey: how many people are in the community, then how many took part in it in the last seven days (talked in its channel, started a change or voted). Shown only when somebody took part; otherwise the line is the member count alone. {{members}} is the member count already worded, for example \"34 members\" (communities.members). <0> and <1> each hold one of the two facts, which a narrow card keeps whole and puts on two lines rather than break one: keep each tag round its fact, with this language's own joining punctuation inside <0>. {{formatted}} is the number active with digit grouping; {{count}} is the same number and only selects the plural form."
+    "description": "Line under a community's name on the Communities page's own cards (a pinned community's cover, and a row of its Joined list), in grey: how many people are in the community, then how many took part in it in the last seven days (talked in its channel, started a change or voted). Shown only when somebody took part; otherwise the line is the member count alone. {{members}} is the member count already worded, for example \"34 members\" (communities.members). <0> and <1> each hold one of the two facts, which a narrow row keeps whole and puts on two lines rather than break one (a pinned community's cover, wide enough for both, keeps them on one line): keep each tag round its fact, with this language's own joining punctuation inside <0>. {{formatted}} is the number active with digit grouping; {{count}} is the same number and only selects the plural form."
   },
   "communities.compactLive_one": {
     "text": "{{formatted}} change live this week",
-    "description": "Second line under a community's name on its compact card (the Communities page's Joined list), after a tick, in the link's blue: how many changes to the community's project were voted in and went live in the last seven days. Shown only when there is at least one. {{formatted}} is the number with digit grouping; {{count}} is the same number and only selects the plural form."
+    "description": "Second line under a community's name on its compact card (the Communities page's Joined list, on a phone), after a tick, in the link's blue: how many changes to the community's project were voted in and went live in the last seven days. Shown only when there is at least one. {{formatted}} is the number with digit grouping; {{count}} is the same number and only selects the plural form."
   },
   "communities.compactLive_other": {
     "text": "{{formatted}} changes live this week",
-    "description": "Second line under a community's name on its compact card (the Communities page's Joined list), after a tick, in the link's blue: how many changes to the community's project were voted in and went live in the last seven days. Shown only when there is at least one. {{formatted}} is the number with digit grouping; {{count}} is the same number and only selects the plural form."
+    "description": "Second line under a community's name on its compact card (the Communities page's Joined list, on a phone), after a tick, in the link's blue: how many changes to the community's project were voted in and went live in the last seven days. Shown only when there is at least one. {{formatted}} is the number with digit grouping; {{count}} is the same number and only selects the plural form."
   },
   "join.heading": {
     "text": "Communities to join",
@@ -1201,7 +1201,7 @@
   },
   "join.more": {
     "text": "More communities",
-    "description": "Small heading over the community cards after Featured in Communities to join on Home (signed in or out): every community of the chosen kind that Featured does not show, in the chosen order. Not shown while searching, with nothing featured, or when every community of the kind is featured."
+    "description": "Small heading at the start of the list of communities to join on the Communities page, under Featured: every community of the chosen kind that Featured does not show and the viewer is not in, eight to a page. While a search is typed the list is headed by what was searched for instead."
   },
   "join.sort.label": {
     "text": "Sort communities",
@@ -1211,25 +1211,9 @@
     "text": "New",
     "description": "One choice of the sort menu in Communities to join on Home: the most recently made communities first."
   },
-  "join.sort.popular": {
-    "text": "Popular",
-    "description": "One choice of the sort menu in Communities to join on Home: the communities with the most members first."
-  },
   "join.sort.active": {
     "text": "Most active",
     "description": "One choice of the sort menu in Communities to join on Home: the communities with the most people active lately first. It is the starting order."
-  },
-  "join.sort.played": {
-    "text": "Most played",
-    "description": "One choice of the sort menu in Communities to join on Home: the communities whose app was played or opened the most times first."
-  },
-  "join.sort.hearts": {
-    "text": "Most hearts",
-    "description": "One choice of the sort menu in Communities to join on Home: the communities whose app was given the most hearts first. A heart is an account saying it likes the app."
-  },
-  "join.sort.name": {
-    "text": "A to Z",
-    "description": "One choice of the sort menu in Communities to join on Home: the communities in alphabetical order by name."
   },
   "join.members_one": {
     "text": "{{count}} member",
@@ -1243,14 +1227,6 @@
     "text": "You're in every community of this kind.",
     "description": "Line in Communities to join when the chosen kind has no community the viewer is not already in."
   },
-  "join.empty": {
-    "text": "No communities yet.",
-    "description": "Line in Communities to join when there are no public communities at all to list, signed in or out."
-  },
-  "join.emptyExplore": {
-    "text": "Explore apps above to see what people are building.",
-    "description": "Second line under \"No communities yet.\" on the signed-out Home, pointing a visitor to the Explore apps button above the list."
-  },
   "join.failed": {
     "text": "Couldn't load communities.",
     "description": "Line in Communities to join when the public directory could not be read."
@@ -1262,18 +1238,6 @@
   "join.retry": {
     "text": "Try again",
     "description": "Button under the line that says the communities could not be loaded. Reads the directory once more."
-  },
-  "join.loadingMore": {
-    "text": "Loading more communities",
-    "description": "Accessible name of the placeholder cards shown while the next communities load at the end of the list."
-  },
-  "join.end": {
-    "text": "That's every public community.",
-    "description": "Line under the last card in Communities to join."
-  },
-  "join.endKind": {
-    "text": "That's every public community of this kind.",
-    "description": "Line under the last card in Communities to join when a kind is chosen."
   },
   "membership.joinedPinned": {
     "text": "Joined {{community}} · pinned to Communities",
@@ -1325,7 +1289,7 @@
   },
   "open.results": {
     "text": "Results for “{{query}}”",
-    "description": "Small heading over the list in Home's Open apps section (version H, the signed-in Home's directory of public communities) while a search is typed; query is what the person typed."
+    "description": "Small heading over the list of communities while a search is typed, in Home's Open apps section (version H, the signed-in Home's directory of public communities) and on the Communities page; query is what the person typed."
   },
   "open.range": {
     "text": "{{from}}–{{to}} of {{total}}",

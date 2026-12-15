@@ -1949,7 +1949,7 @@
   },
   "row.inviteNudge.ask": {
     "text": "It's better with your people: invite one or two friends? They can use it straight away and help shape it.",
-    "description": "Second line of a notification from Homeroom bot to somebody new to a project, under a line saying what they first did there. \"It\" is the project. Tapping the row opens the project's page, where the Invite button is."
+    "description": "Second line of a notification from Homeroom bot to somebody new to a project, under a line saying what they first did there. \"It\" is the project. Tapping the row opens the project's page, where Invite is: a button in the banner, or the first row under its three dots."
   },
   "ask.invite_sent.title": {
     "text": "Hear when they join?",
@@ -2558,5 +2558,9 @@
   "row.limit.botBudget.full.body": {
     "text": "The bot stopped building, and screenshots, sync with main and apps' AI features stopped with it. They start again on {{day}}, or once the budget is raised.",
     "description": "Second line of the \"weekly budget is used up\" notification to an administrator. {{day}} is the name of the day the weekly budget starts again, such as Monday. The bot's key also pays for before and after screenshots of changes, for syncing a change with main, and for the AI features of people's apps, so they stop too."
+  },
+  "ask.line.emailLive": {
+    "text": "We’ll email you when it’s live.",
+    "description": "First app's build screen in a browser, before the Get the app link, when Homeroom will email the maker once the first version is live."
   }
 }

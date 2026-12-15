@@ -3242,6 +3242,12 @@ function sessionRoutes(config) {
   const { loadPreviewSession, mayOpenPreview, inspectPreview } = previewAccess(pool, config);
 
   // A Hub click is pinned to the offered revision. No wake or rebuild.
+  router.post('/api/sessions/:id/creator-draft', sameOriginBrowserOnly, async (req, res) => {
+    try {
+      return await require('../framework2-creation/creator-draft').launch(pool, req, res);
+    } catch { return res.sendStatus(503); }
+  });
+
   router.get('/api/sessions/:id/hub-preview', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     try {

@@ -1,8 +1,17 @@
 'use strict';
 
-// #3654 Core v1: the DEFAULT benchmark suite, materialized from a checked-in
-// definition (suites/core-v1.json) so an admin only picks "Core v1" and
-// presses Run.
+// #3654 Core: the DEFAULT benchmark suites, each materialized from a
+// checked-in definition so an admin only picks "Core" and presses Run.
+//
+// There is more than one definition (DEFINITION_FILES, oldest first):
+// suites/core-v1.json, the first version, and suites/core-v2.json, drawn
+// from the runs since Homeroom moved off GitHub. Each is materialized into a
+// suite of its own (createSuite gives the second "Core" the next version
+// number), keyed by its own key and version, so an older definition's suite
+// stays as it is, frozen, with its runs readable. The launcher starts on
+// the newest definition's suite once that is made (coreSuiteId), and the
+// Benchmark area's card shows the newest one that has been started
+// (coreStatus). docs/bench-core-suites.md says what each holds.
 //
 // The definition lists tasks by stable references, never by private text:
 // a stage, an app's slug, a request (or pull request, or proposal) number,
@@ -16,6 +25,18 @@
 //              proposals on small apps, one per app, falling back to
 //              successful shadow builds whose request is closed now) and
 //              "bot_followups, limit 3". Resolved at materialize time.
+//
+// Core v2 is rules almost throughout (only its four authored tasks are
+// written out), and its rules REPLAY WHAT A RUN RECORDED rather than import
+// a pull request (replayRule, resolveFromRun): the bot's own merged later
+// changes since a date, each with the seed and the triage's build note its
+// live build read, a spec task beside each build ("also_spec") replaying the
+// same snapshot, its follow-ups and checks fixes, a triage sample spread
+// across its verdicts and the platform and small apps, and the questions a
+// requester answered in a DM. A rule may say `since`, `per_app`,
+// `exclude_platform` or `only_platform`; a first version is never taken. A
+// definition may also carry its own `ranges` (what its stages must add up
+// to), which default to STAGE_RANGES.
 //
 // Materializing (materialize below) is idempotent and never fatal:
 //
@@ -46,10 +67,10 @@
 // only when an admin presses Freeze, and suites.freezeSuite refuses while any
 // task has no reference. Freezing is never automatic.
 //
-// On boot: the leader materializes it in the background, on production and
-// on staging alike, only when GitHub is configured (staging's own "Staging
-// demo" suite is untouched either way). BENCH_CORE_MATERIALIZE=off turns
-// the boot pass off.
+// On boot: the leader materializes every definition in the background,
+// oldest first, on production and on staging alike, only when GitHub is
+// configured (staging's own "Staging demo" suite is untouched either way).
+// BENCH_CORE_MATERIALIZE=off turns the boot pass off.
 
 const fs = require('fs');
 const path = require('path');
@@ -58,11 +79,21 @@ const log = require('../logger');
 const suites = require('./suites');
 const backfill = require('./backfill');
 
-const DEFINITION_FILE = path.join(__dirname, 'suites', 'core-v1.json');
+// The definitions, oldest first. DEFINITION_FILE is the first version's,
+// which loadDefinition() reads when no file is named.
+const DEFINITION_FILES = Object.freeze(['core-v1.json', 'core-v2.json'].map((f) => path.join(__dirname, 'suites', f)));
+const DEFINITION_FILE = DEFINITION_FILES[0];
+// `replay`: the rule always replays what a run recorded (replayRule). The
+// first version's two rules do when a definition says "source":
+// "run_snapshot"; without it they work as Core v1 was made.
 const RULES = Object.freeze({
-  merged_bot_proposals: { stage: 'build', fallbacks: ['shadow_builds_closed_issue'] },
-  bot_followups: { stage: 'followup', fallbacks: [] },
+  merged_bot_proposals: { stage: 'build', fallbacks: ['shadow_builds_closed_issue'], sources: ['run_snapshot'] },
+  bot_followups: { stage: 'followup', fallbacks: [], sources: ['run_snapshot'] },
+  bot_checks_fixes: { stage: 'checks_fix', fallbacks: [], replay: true },
+  bot_dm_answers: { stage: 'dm', fallbacks: [], replay: true },
+  triage_sample: { stage: 'triage', fallbacks: [], replay: true, maxLimit: 50 },
 });
+const MAX_RULE_LIMIT = 20;
 const VERDICTS = Object.freeze(['question', 'ready', 'person', 'empty']);
 // What a DM spec may say about an answer nobody gave: script it when the
 // requester never answered (the only value so far).
@@ -72,10 +103,12 @@ const SCRIPTED_ANSWER = Object.freeze(['if_unanswered']);
 const LATER_ENTRIES = 8;
 const LATER_ENTRY_CHARS = 600;
 // What a definition must add up to, per stage (static tasks plus dynamic
-// limits): the first version's shape (suites.TARGETS) with some room.
+// limits): the first version's shape (suites.TARGETS) with some room. A
+// definition's own `ranges` replace these stage by stage (rangesOf).
 const STAGE_RANGES = Object.freeze({
   triage: [40, 50],
   build: [15, 25],
+  spec: [0, 0], // only a build rule's "also_spec" makes spec tasks
   followups: [3, 8], // followup + checks_fix
   dm: [3, 8],
 });
@@ -86,6 +119,8 @@ const DEFAULT_RATE_MS = 1000;
 const HEARTBEAT_MS = 30 * 1000;
 const STALE_RUNNING_MINUTES = 10;
 const MAX_CANDIDATES = 500;
+// A triage sample is drawn from more runs than a rule that takes the newest.
+const MAX_SAMPLE_CANDIDATES = 2000;
 const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
 const SHA_RE = /^[0-9a-f]{40}$/;
 
@@ -93,6 +128,29 @@ let inProcess = null;
 
 function loadDefinition(file = DEFINITION_FILE) {
   return JSON.parse(fs.readFileSync(file, 'utf8'));
+}
+
+/** Every definition, oldest first. */
+function loadDefinitions() {
+  return DEFINITION_FILES.map((file) => loadDefinition(file));
+}
+
+function validRange(range) {
+  const whole = (n) => Number.isInteger(n) && n >= 0;
+  return Array.isArray(range) && range.length === 2 && whole(range[0]) && whole(range[1]) && range[0] <= range[1];
+}
+
+/** What a definition's stages must add up to: its own `ranges` over STAGE_RANGES. */
+function rangesOf(def) {
+  const own = def?.ranges && typeof def.ranges === 'object' && !Array.isArray(def.ranges) ? def.ranges : {};
+  const out = { ...STAGE_RANGES };
+  for (const [stage, range] of Object.entries(own)) if (STAGE_RANGES[stage] && validRange(range)) out[stage] = range;
+  return out;
+}
+
+/** Whether a dynamic rule replays what runs recorded (replayRule). */
+function replays(r) {
+  return !!RULES[r?.rule]?.replay || r?.source === 'run_snapshot';
 }
 
 function posInt(v) {
@@ -104,7 +162,7 @@ function posInt(v) {
  * app, and either a request at a moment (issue_number + as_of), a merged
  * pull request, a proposal, or inline text with an authored reference; no
  * ref or task identity appears twice; and the counts per stage are inside
- * STAGE_RANGES. Resolves { ok, errors, counts }.
+ * the definition's ranges (rangesOf). Resolves { ok, errors, counts }.
  */
 function validateDefinition(def) {
   const errors = [];
@@ -115,6 +173,16 @@ function validateDefinition(def) {
   if (!posInt(def.version)) errors.push('version must be a positive integer');
   if (!suites.SUITE_KINDS.includes(def.kind)) errors.push('kind must be frozen or rotating');
   if (!Array.isArray(def.tasks)) errors.push('tasks must be a list');
+  if (def.ranges != null) {
+    if (typeof def.ranges !== 'object' || Array.isArray(def.ranges)) errors.push('ranges must be an object');
+    else {
+      for (const [stage, range] of Object.entries(def.ranges)) {
+        if (!STAGE_RANGES[stage]) errors.push(`ranges: unknown stage ${stage}`);
+        else if (!validRange(range)) errors.push(`ranges.${stage} must be [fewest, most]`);
+      }
+    }
+  }
+  const ranges = rangesOf(def);
   const refs = new Set();
   const identities = new Set();
   for (const [i, t] of (def.tasks || []).entries()) {
@@ -171,15 +239,31 @@ function validateDefinition(def) {
     if (typeof r.ref !== 'string' || !r.ref || refs.has(r.ref)) errors.push(`${at}: no ref, or a duplicate one`);
     refs.add(r.ref);
     if (r.stage !== rule.stage) errors.push(`${at}: rule ${r.rule} makes ${rule.stage} tasks`);
-    if (!posInt(r.limit) || r.limit > 20) errors.push(`${at}: limit must be 1 to 20`);
-    if (r.fallback != null && !rule.fallbacks.includes(r.fallback)) errors.push(`${at}: unknown fallback`);
-    if (posInt(r.limit)) counts[rule.stage] += r.limit;
+    const most = rule.maxLimit || MAX_RULE_LIMIT;
+    if (!posInt(r.limit) || r.limit > most) errors.push(`${at}: limit must be 1 to ${most}`);
+    if (r.fallback != null && (!rule.fallbacks.includes(r.fallback) || replays(r))) errors.push(`${at}: unknown fallback`);
+    if (r.source != null && !(rule.sources || []).includes(r.source)) errors.push(`${at}: unknown source`);
+    if (r.since != null && (!ISO_RE.test(r.since) || Number.isNaN(Date.parse(r.since)))) errors.push(`${at}: since is not an ISO timestamp`);
+    for (const key of ['per_app', 'min_apps', 'seed']) {
+      if (r[key] != null && !posInt(r[key])) errors.push(`${at}: ${key} must be a positive integer`);
+    }
+    if (r.exclude_platform && r.only_platform) errors.push(`${at}: exclude_platform and only_platform leave nothing`);
+    // What only a rule that replays runs reads: without it they would be ignored.
+    if (!replays(r) && ['since', 'per_app', 'min_apps', 'seed', 'only_platform', 'also_spec'].some((key) => r[key] != null)) {
+      errors.push(`${at}: since, per_app, min_apps, seed, only_platform and also_spec need a rule that replays run snapshots`);
+    }
+    if (r.also_spec && rule.stage !== 'build') errors.push(`${at}: only a build rule has spec twins`);
+    if (posInt(r.limit)) {
+      counts[rule.stage] += r.limit;
+      if (r.also_spec) counts.spec += r.limit;
+    }
   }
   const inRange = (n, [lo, hi]) => n >= lo && n <= hi;
-  if (!inRange(counts.triage, STAGE_RANGES.triage)) errors.push(`triage has ${counts.triage} tasks; expected ${STAGE_RANGES.triage.join(' to ')}`);
-  if (!inRange(counts.build, STAGE_RANGES.build)) errors.push(`build has ${counts.build} tasks; expected ${STAGE_RANGES.build.join(' to ')}`);
-  if (!inRange(counts.followup + counts.checks_fix, STAGE_RANGES.followups)) errors.push(`follow-ups and check fixes have ${counts.followup + counts.checks_fix}; expected ${STAGE_RANGES.followups.join(' to ')}`);
-  if (!inRange(counts.dm, STAGE_RANGES.dm)) errors.push(`dm has ${counts.dm} tasks; expected ${STAGE_RANGES.dm.join(' to ')}`);
+  if (!inRange(counts.triage, ranges.triage)) errors.push(`triage has ${counts.triage} tasks; expected ${ranges.triage.join(' to ')}`);
+  if (!inRange(counts.build, ranges.build)) errors.push(`build has ${counts.build} tasks; expected ${ranges.build.join(' to ')}`);
+  if (!inRange(counts.spec, ranges.spec)) errors.push(`spec has ${counts.spec} tasks; expected ${ranges.spec.join(' to ')}`);
+  if (!inRange(counts.followup + counts.checks_fix, ranges.followups)) errors.push(`follow-ups and check fixes have ${counts.followup + counts.checks_fix}; expected ${ranges.followups.join(' to ')}`);
+  if (!inRange(counts.dm, ranges.dm)) errors.push(`dm has ${counts.dm} tasks; expected ${ranges.dm.join(' to ')}`);
   return { ok: !errors.length, errors, counts };
 }
 
@@ -240,6 +324,60 @@ async function botFollowups(pool) {
         AND r.verdict IN ('answer', 'revise', 'question')
       ORDER BY r.id DESC
       LIMIT ${MAX_CANDIDATES}`,
+  );
+  return rows;
+}
+
+// The snapshot each replaying rule reads, and which runs it draws from (the
+// CASE below, one branch a rule).
+const REPLAY_SNAPSHOT = Object.freeze({
+  merged_bot_proposals: 'build',
+  bot_followups: 'followup',
+  bot_checks_fixes: 'checks_fix',
+  bot_dm_answers: 'triage',
+  triage_sample: 'triage',
+});
+
+/**
+ * The runs a replaying rule could take, newest first, from `rule.since` on:
+ * the bot's merged proposals (the run that built one), its follow-ups, its
+ * looks at a red head, the questions a requester answered in a DM, or every
+ * triage that reached a verdict. Each says whether it recorded the snapshot
+ * to replay (`snapshot_id`) and whether its request was a project's first
+ * version, by the snapshot or the requester's row.
+ */
+async function replayCandidates(pool, rule) {
+  const { rows } = await pool.query(
+    `SELECT r.id AS run_id, r.app_id, r.issue_number, r.verdict, r.build_ok, r.proposal_session_id, r.created_at,
+            a.slug AS app_slug, a.repo_url, ps.status AS proposal_status, ps.pr_number,
+            sn.id AS snapshot_id,
+            (COALESCE(sn.extra->>'firstVersion', '') = 'true' OR EXISTS (
+               SELECT 1 FROM homeroom_bot_requesters q
+                WHERE q.app_id = r.app_id AND q.issue_number = r.issue_number AND q.first_version)) AS first_version
+       FROM homeroom_bot_runs r
+       JOIN apps a ON a.id = r.app_id
+       LEFT JOIN chat_sessions ps ON ps.id = r.proposal_session_id
+       LEFT JOIN homeroom_bot_run_snapshots sn ON sn.run_id = r.id AND sn.stage = $3
+      WHERE ($2::timestamptz IS NULL OR r.created_at >= $2::timestamptz)
+        AND CASE $1::text
+              WHEN 'merged_bot_proposals' THEN
+                ps.status = 'merged' AND ps.pr_number IS NOT NULL AND r.verdict = 'ready' AND r.checks_head_sha IS NULL
+              WHEN 'bot_followups' THEN
+                r.proposal_session_id IS NOT NULL AND r.checks_head_sha IS NULL
+                AND r.verdict IN ('answer', 'revise', 'question')
+              WHEN 'bot_checks_fixes' THEN
+                r.proposal_session_id IS NOT NULL AND r.checks_head_sha IS NOT NULL
+              WHEN 'bot_dm_answers' THEN
+                r.verdict = 'question' AND EXISTS (
+                  SELECT 1 FROM homeroom_bot_dm_messages d
+                   WHERE d.run_id = r.id AND d.answered_at IS NOT NULL AND d.answer_message_id IS NOT NULL)
+              WHEN 'triage_sample' THEN
+                r.verdict IN ('ready', 'person', 'question', 'empty')
+              ELSE FALSE
+            END
+      ORDER BY r.id DESC
+      LIMIT $4`,
+    [rule.rule, rule.since || null, REPLAY_SNAPSHOT[rule.rule], rule.rule === 'triage_sample' ? MAX_SAMPLE_CANDIDATES : MAX_CANDIDATES],
   );
   return rows;
 }
@@ -607,8 +745,52 @@ async function resolveRecordedRun(ctx, spec, app, stage) {
   return { ok: true, task, github: false };
 }
 
-/** One task of the definition: resolved and inserted, or the reason it was not. Never throws. */
-async function materializeOne(ctx, spec) {
+/**
+ * A task that replays what a run recorded for its stage (a spec task reads
+ * the build's snapshot and a DM task the triage's: suites.SNAPSHOT_STAGE),
+ * with the tags and the starting reference the run itself gives
+ * (suites.startingTask): a labelled verdict, the merged proposal of a build
+ * and of its spec twin, the requester's own DM answer. Everything else is
+ * left for a labeller. Reads nothing from GitHub.
+ */
+async function resolveFromRun(ctx, spec, app) {
+  const { pool } = ctx;
+  const snapshots = require('../homeroom-bot-snapshots');
+  const facts = await suites.runFacts(pool, spec.source_run_id);
+  if (!facts || facts.app_id !== app.id) return skipped(`run ${spec.source_run_id} is gone`);
+  const snapStage = suites.SNAPSHOT_STAGE[spec.stage];
+  const snapshot = await snapshots.snapshotForRun(pool, facts.id, snapStage);
+  if (!snapshot) return skipped(`run ${facts.id} recorded no ${snapStage} snapshot`);
+  if (spec.stage === 'dm' && !facts.answer_text) return skipped(`nobody answered run ${facts.id}'s question in a DM`);
+  const start = suites.startingTask(spec.stage, facts, snapshot, ctx.config);
+  // A build's snapshot holds no thread: the request is in the triage's.
+  const issue = snapshot.thread?.issue
+    || (snapStage === 'triage' ? null : (await snapshots.snapshotForRun(pool, facts.id, 'triage'))?.thread?.issue)
+    || null;
+  const tags = baseTags(ctx, spec, app, {
+    verdict: spec.stage === 'checks_fix' ? 'checks' : start.tags.verdict,
+    request_type: issue ? suites.requestType(issue.title, issue.body) : null,
+    known_outcome: start.tags.known_outcome,
+    prompt_chars: snapshot.texts?.prompt?.length || snapshot.texts?.seed?.length || null,
+    snapshot_origin: 'recorded',
+    ...((spec.stage === 'followup' || spec.stage === 'checks_fix') && facts.proposal_pr ? { proposal_pr: facts.proposal_pr } : {}),
+    ...(spec.stage === 'dm' ? { answer_source: 'dm' } : {}),
+  });
+  const reference = spec.stage === 'dm'
+    ? { dm_script: { ...start.reference.dm_script, true_answer: String(facts.answer_text).slice(0, 2000), source: 'dm' } }
+    : start.reference;
+  const task = await suites.insertTask(pool, {
+    suiteId: ctx.suite.id, stage: spec.stage, sourceRunId: facts.id, snapshotId: snapshot.id,
+    appId: app.id, issueNumber: facts.issue_number, tags, reference, referenceSource: start.source,
+  });
+  return { ok: true, task, github: false };
+}
+
+/**
+ * One task of the definition: resolved and inserted, or the reason it was
+ * not. `fromRun`: a replaying rule's pick (resolveFromRun). Never throws.
+ */
+async function materializeOne(ctx, spec, { fromRun = false } = {}) {
   await beat(ctx);
   if (await hasRef(ctx.pool, ctx.suite.id, spec.ref)) return { ok: true, existed: true };
   let out;
@@ -619,6 +801,7 @@ async function materializeOne(ctx, spec) {
     } else {
       const repo = require('../homeroom-bot').parseRepo(app.repo_url);
       if (!repo) out = skipped(`${app.slug} has no repository`);
+      else if (fromRun) out = await resolveFromRun(ctx, spec, app);
       else if (spec.stage === 'triage') out = await resolveTriage(ctx, spec, app, repo);
       else if (spec.stage === 'dm') out = await resolveDm(ctx, spec, app, repo);
       else if (spec.stage === 'build') out = await resolveBuildFromPr(ctx, spec, app);
@@ -634,9 +817,10 @@ async function materializeOne(ctx, spec) {
   return out;
 }
 
-async function ruleTasks(pool, suiteId, ruleRef) {
+/** The apps of a rule's tasks so far, one entry a task (a build rule's spec twins are not counted). */
+async function ruleTasks(pool, suiteId, ruleRef, stage) {
   const { rows } = await pool.query(
-    "SELECT app_id FROM bench_tasks WHERE suite_id = $1 AND tags->>'core_rule' = $2", [suiteId, ruleRef],
+    "SELECT app_id FROM bench_tasks WHERE suite_id = $1 AND tags->>'core_rule' = $2 AND stage = $3", [suiteId, ruleRef, stage],
   );
   return rows.map((r) => r.app_id);
 }
@@ -649,7 +833,7 @@ function isPlatformRow(ctx, row) {
 async function materializeRule(ctx, rule) {
   const { pool } = ctx;
   const notes = { rule: rule.ref, candidates: 0, added: 0, fallback: 0, notEligible: 0 };
-  const used = await ruleTasks(pool, ctx.suite.id, rule.ref);
+  const used = await ruleTasks(pool, ctx.suite.id, rule.ref, rule.stage);
   let room = rule.limit - used.length;
   const exclude = new Set(used);
   const take = async (spec, appId) => {
@@ -657,7 +841,9 @@ async function materializeRule(ctx, rule) {
     if (out.ok && !out.existed) { room -= 1; notes.added += 1; exclude.add(appId); }
     return out;
   };
-  if (rule.rule === 'merged_bot_proposals') {
+  if (replays(rule)) {
+    room = await replayRule(ctx, rule, notes, used);
+  } else if (rule.rule === 'merged_bot_proposals') {
     const rows = (await mergedBotProposals(pool)).filter((r) => !(rule.exclude_platform && isPlatformRow(ctx, r)));
     notes.candidates = rows.length;
     // Distinct apps in order; a pick that cannot be imported gives way to
@@ -703,6 +889,94 @@ async function materializeRule(ctx, rule) {
     });
   }
   return notes;
+}
+
+/**
+ * A rule that replays what runs recorded (replays()): its candidates newest
+ * first, one a request, at most `per_app` an app (one, unless the rule says
+ * more), each a task from the run's own snapshot (resolveFromRun). A triage
+ * sample is drawn in turn from every (bot verdict, platform or small app)
+ * pair instead, so a rare verdict is not drowned (suites.stratifiedSample,
+ * the same sample for the same seed and runs). A candidate that cannot be
+ * made gives way to the next. Resolves how many are still missing.
+ */
+async function replayRule(ctx, rule, notes, used) {
+  const platform = (r) => isPlatformRow(ctx, r);
+  const all = (await replayCandidates(ctx.pool, rule))
+    .filter((r) => !(rule.exclude_platform && platform(r)) && !(rule.only_platform && !platform(r)));
+  notes.candidates = all.length;
+  const eligible = all.filter((r) => r.snapshot_id && !r.first_version);
+  notes.notEligible = all.length - eligible.length;
+  const requests = new Set();
+  let rows = eligible.filter((r) => {
+    const key = `${r.app_id}#${r.issue_number}`;
+    if (requests.has(key)) return false;
+    requests.add(key);
+    return true;
+  });
+  if (rule.rule === 'triage_sample') {
+    const candidates = rows.map((r) => ({
+      id: r.run_id,
+      row: r,
+      tags: { verdict: r.verdict, repo_size: platform(r) ? 'large' : 'small', app_slug: r.app_slug, known_outcome: suites.knownOutcome(r) },
+    }));
+    rows = suites.stratifiedSample(candidates, candidates.length, { keys: ['verdict', 'repo_size'], seed: rule.seed || 1 })
+      .map((c) => c.row);
+  }
+  // One an app unless the rule says more; a sample, or a rule on the
+  // platform alone (one app), has no such limit of its own.
+  const most = rule.per_app || (rule.rule === 'triage_sample' || rule.only_platform ? Infinity : 1);
+  const perApp = new Map();
+  for (const appId of used) perApp.set(appId, (perApp.get(appId) || 0) + 1);
+  let room = rule.limit - used.length;
+  for (const r of rows) {
+    if (room <= 0) break;
+    if ((perApp.get(r.app_id) || 0) >= most) continue;
+    // eslint-disable-next-line no-await-in-loop
+    const out = await materializeOne(ctx, {
+      ref: `${rule.ref}:${r.app_slug}#${r.issue_number}:run${r.run_id}`, stage: rule.stage, app_slug: r.app_slug,
+      source_run_id: r.run_id, issue_number: r.issue_number,
+      tags: { verdict_bot: r.verdict, platform: platform(r), core_rule: rule.ref },
+    }, { fromRun: true });
+    if (out.ok && !out.existed) {
+      room -= 1;
+      notes.added += 1;
+      perApp.set(r.app_id, (perApp.get(r.app_id) || 0) + 1);
+    }
+  }
+  if (rule.also_spec) notes.spec = await specTwins(ctx, rule);
+  if (rule.min_apps && perApp.size < rule.min_apps) {
+    // A note on the rule, not a task that was skipped: no stage.
+    ctx.skipped.push({ ref: rule.ref, stage: null, app: null, reason: `its tasks are on ${perApp.size} apps; ${rule.min_apps} were wanted` });
+  }
+  return room;
+}
+
+/**
+ * A spec task beside each of a build rule's tasks ("also_spec"), replaying
+ * the same build snapshot: what the spec turn of that build read. Every pass
+ * makes the twins that are missing, so one that failed is tried again.
+ * Resolves how many it added.
+ */
+async function specTwins(ctx, rule) {
+  const { rows } = await ctx.pool.query(
+    `SELECT t.source_run_id, t.issue_number, t.tags->>'core_ref' AS ref, t.tags->'platform' AS platform, a.slug AS app_slug
+       FROM bench_tasks t JOIN apps a ON a.id = t.app_id
+      WHERE t.suite_id = $1 AND t.stage = 'build' AND t.tags->>'core_rule' = $2 AND t.source_run_id IS NOT NULL
+      ORDER BY t.id`,
+    [ctx.suite.id, rule.ref],
+  );
+  let added = 0;
+  for (const build of rows) {
+    // eslint-disable-next-line no-await-in-loop
+    const out = await materializeOne(ctx, {
+      ref: `${build.ref}:spec`, stage: 'spec', app_slug: build.app_slug,
+      source_run_id: build.source_run_id, issue_number: build.issue_number,
+      tags: { verdict_bot: 'ready', platform: build.platform === true, core_rule: rule.ref, twin_of: build.ref },
+    }, { fromRun: true });
+    if (out.ok && !out.existed) added += 1;
+  }
+  return added;
 }
 
 /** A fallback build task from a shadow build, when its request is closed now. */
@@ -932,6 +1206,12 @@ async function materialize(pool, config = {}, {
         // eslint-disable-next-line no-await-in-loop
         rules.push(await materializeRule(ctx, rule));
       }
+      // A build task replayed from a run starts with its merged pull
+      // request's number alone: its files and checks are read from that pull
+      // request's own diff here (only the tasks never read: a retry has
+      // just re-read the rest).
+      const filled = await repairUnrepaired(pool, suite.id, { ...deps, github }, ctx.rateMs);
+      if (filled) references = references ? { ...references, filled } : filled;
       // An authored reference that changed since the tasks were made (a
       // retried pass can meet tasks stored by an older definition).
       // eslint-disable-next-line no-await-in-loop
@@ -974,14 +1254,38 @@ async function statusRow(pool, definition) {
   return rows[0] || null;
 }
 
-/** The Core suite's id, when it has been made. */
-async function coreSuiteId(pool, definition = loadDefinition()) {
-  const row = await statusRow(pool, definition);
-  return row?.suite_id || null;
+/** Every definition's row, newest definition first: [{ definition, row }]. */
+async function statusRows(pool) {
+  const out = [];
+  for (const definition of loadDefinitions().reverse()) {
+    // eslint-disable-next-line no-await-in-loop
+    out.push({ definition, row: await statusRow(pool, definition) });
+  }
+  return out;
 }
 
-/** What the Benchmark area shows of Core: the definition, the materialization, the suite's labels. */
-async function coreStatus(pool, { definition = loadDefinition() } = {}) {
+/**
+ * The Core suite's id, when it has been made: a definition's own, or, with
+ * none named, the one the launcher starts on. That is the newest
+ * definition's suite once it is made (done); until then an older
+ * definition's, so the default never points at a suite still being filled.
+ */
+async function coreSuiteId(pool, definition = null) {
+  if (definition) return (await statusRow(pool, definition))?.suite_id || null;
+  const rows = (await statusRows(pool)).map((x) => x.row).filter((row) => row?.suite_id);
+  return (rows.find((row) => row.status === 'done') || rows[0])?.suite_id || null;
+}
+
+/**
+ * What the Benchmark area shows of Core: the definition, the materialization,
+ * the suite's labels. With no definition named: the newest one that has been
+ * started, or the newest when none has.
+ */
+async function coreStatus(pool, { definition = null } = {}) {
+  if (!definition) {
+    const all = await statusRows(pool);
+    definition = (all.find((x) => x.row) || all[0]).definition;
+  }
   const v = validateDefinition(definition);
   const row = await statusRow(pool, definition);
   let suite = null;
@@ -1012,10 +1316,29 @@ async function coreStatus(pool, { definition = loadDefinition() } = {}) {
   };
 }
 
-/** Start a materialization in the background (one per process); resolves at once. */
+/**
+ * Every definition, oldest first, one after the other. `force` (an admin's
+ * retry) is the newest definition's only: an older definition's suite stays
+ * as it is. Resolves the newest definition's outcome.
+ */
+async function materializeAll(pool, config, opts = {}) {
+  const definitions = loadDefinitions();
+  let out = null;
+  for (const [i, definition] of definitions.entries()) {
+    // eslint-disable-next-line no-await-in-loop
+    out = await materialize(pool, config, { ...opts, definition, force: !!opts.force && i === definitions.length - 1 });
+  }
+  return out;
+}
+
+/**
+ * Start a materialization in the background (one per process); resolves at
+ * once. One definition when `opts.definition` names it, otherwise all of
+ * them (materializeAll).
+ */
 function materializeInBackground(pool, config, opts = {}) {
   if (inProcess) return { ok: false, status: 409, error: 'Core is already being materialized' };
-  inProcess = materialize(pool, config, opts)
+  inProcess = (opts.definition ? materialize(pool, config, opts) : materializeAll(pool, config, opts))
     .catch((err) => ({ ok: false, error: err.message }))
     .finally(() => { inProcess = null; });
   return { ok: true, started: true, promise: inProcess };
@@ -1030,14 +1353,18 @@ function bootEnabled(env = process.env) {
 
 module.exports = {
   DEFINITION_FILE,
+  DEFINITION_FILES,
   RULES,
   STAGE_RANGES,
   SCRIPTED_ANSWER,
   STALE_RUNNING_MINUTES,
   loadDefinition,
+  loadDefinitions,
+  rangesOf,
   validateDefinition,
   pickDistinctApps,
   materialize,
+  materializeAll,
   materializeOne,
   repairAuthoredReferences,
   coreStatus,
