@@ -64,6 +64,16 @@ function leaderboardAdminRoutes(config) {
         }));
       const aggregated = events.filter((e) => !e.skipped).length;
 
+      // An operator rebuild is a standings rebuild too: open Leaderboard
+      // screens re-read quietly, exactly as they do after a scorer refresh.
+      if (aggregated > 0) {
+        try {
+          require('../../../services/ws').pushStandingsUpdate({ at: new Date().toISOString() });
+        } catch (err) {
+          log.debug('topochain-admin', 'Standings update announcement failed', { err: err.message });
+        }
+      }
+
       return ok(res, {
         data: { events },
         message: `Leaderboard aggregated for ${aggregated} event(s).`,

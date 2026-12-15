@@ -137,7 +137,7 @@ test('the controller sends every Kudos sub-view to Challenges and keeps a person
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
-  vm.runInContext(src, sandbox);
+  vm.runInContext(src.replace(/^export .*$/gm, ''), sandbox);
   const L = sandbox.Leaderboard;
   L._setSub('prs');
   assert.equal(L.section, 'challenges', 'Top changes lands on Challenges');

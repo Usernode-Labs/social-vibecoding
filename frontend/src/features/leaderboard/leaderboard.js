@@ -62,6 +62,8 @@
 // ./section-store.ts — see that file's header for why this module publishes
 // through `window` rather than importing it.
 const LEADERBOARD_SECTION_STORE_KEY = '__usernodeLeaderboardSection';
+// How often an open Leaderboard re-checks while the live connection is down.
+const STANDINGS_RECHECK_MS = 20000;
 
 // #5249: whether kudos is parked. ./kudos.js publishes `window.Kudos` only
 // while it is not (./kudos-parked.ts), and this file takes no import (see
@@ -121,6 +123,8 @@ const Leaderboard = {
   _cache: new Map(),
   _loadingKey: null,
   _moreLoading: false,
+  _standingsUpdateRunning: false,
+  _standingsRecheckTimer: null,
 
   isOpen() { return Leaderboard._open; },
 
@@ -129,6 +133,7 @@ const Leaderboard = {
     Leaderboard._renderSectionTabs();
     Leaderboard._applySection();
     Leaderboard._syncTitle();
+    Leaderboard._startStandingsRecheck();
     if (Leaderboard.section === 'kudos') {
       Leaderboard._render();
       Leaderboard._load();
@@ -142,6 +147,7 @@ const Leaderboard = {
 
   close() {
     Leaderboard._open = false;
+    Leaderboard._stopStandingsRecheck();
     // The two Topochain panes and the event bar are guests in this screen —
     // tear them down with us so their `_open` guards stop in-flight fetches
     // from painting into a hidden pane, and re-mount on the next visit to
@@ -273,6 +279,45 @@ const Leaderboard = {
       } catch (err) {
         console.error('[leaderboard] section listener failed', err);
       }
+    }
+  },
+
+  _startStandingsRecheck() {
+    if (Leaderboard._standingsRecheckTimer) clearInterval(Leaderboard._standingsRecheckTimer);
+    Leaderboard._standingsRecheckTimer = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+      if (typeof window !== 'undefined' && window.App?.eventsWs?.readyState === 1) return;
+      void Leaderboard.applyStandingsUpdate();
+    }, STANDINGS_RECHECK_MS);
+  },
+
+  _stopStandingsRecheck() {
+    if (Leaderboard._standingsRecheckTimer) clearInterval(Leaderboard._standingsRecheckTimer);
+    Leaderboard._standingsRecheckTimer = null;
+  },
+
+  // A standings rebuild landed: re-read the open Topochain pane in place,
+  // keeping its rows up and leaving Kudos (already live) untouched.
+  async applyStandingsUpdate() {
+    if (!Leaderboard._open || Leaderboard._standingsUpdateRunning) return;
+    const section = Leaderboard.section;
+    if (section !== 'topochain' && section !== 'challenges' && section !== 'challenge-history') return;
+    Leaderboard._standingsUpdateRunning = true;
+    try {
+      if (section === 'topochain') {
+        await window.TopochainLeaderboard?.loadLeaderboard?.({ quiet: true });
+        return;
+      }
+      const standing = (typeof MyStanding !== 'undefined' && MyStanding)
+        || (typeof window !== 'undefined' && window.MyStanding) || null;
+      const tasks = [];
+      if (standing && typeof standing.load === 'function') tasks.push(standing.load({ quiet: true }));
+      if (window.TopochainChallenges?.loadChallenges) {
+        tasks.push(window.TopochainChallenges.loadChallenges({ fresh: true }));
+      }
+      await Promise.all(tasks);
+    } finally {
+      Leaderboard._standingsUpdateRunning = false;
     }
   },
 
@@ -965,6 +1010,8 @@ const Leaderboard = {
 // frontend/scripts/build-shell.mjs evaluates the island's whole module graph
 // in Node, where there is no window.
 if (typeof window !== 'undefined') window.Leaderboard = Leaderboard;
+
+export { STANDINGS_RECHECK_MS };
 
 // The Kudos tab's views hold their words, so a new language builds them again
 // from what is already loaded.
