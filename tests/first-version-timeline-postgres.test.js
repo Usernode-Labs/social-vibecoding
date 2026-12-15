@@ -279,7 +279,12 @@ test('a first version\'s timings are recorded where a run report reads them', { 
       assert.equal(await install({ ...ctx, ...overrides }), null);
     }
     await pool.query("INSERT INTO app_collaborators(app_id,user_id,status) VALUES ($1,$2,'member') ON CONFLICT DO NOTHING", [id, maker.id]);
+    const prior = await install(ctx);
+    assert.doesNotMatch(prior.prompt, /useLiveRows/);
+    prior.stop();
+    await pool.query('UPDATE homeroom_bot_first_versions SET guidance_version = 2 WHERE app_id = $1', [id]);
     const probe = await install(ctx);
+    assert.match(probe.prompt, /useLiveRows/);
     assert.match(probe.prompt, /Task/);
     candidate = 'not a SHA';
     assert.equal(await probe.watch(), false);

@@ -556,7 +556,14 @@ test('main action requires a successful table write and a persisted row and stat
         or: () => page,
         filter({ hasText }) { assert.ok(saved && hasText === saved); return page; },
         waitFor: async () => { if (failure === 'row') throw new Error('row missing'); },
-        getByText(text) {
+        getByText(text, options) {
+          if (text === 'Members notice') {
+            assert.equal(options.exact, true);
+            return { waitFor: async ({ state }) => {
+              assert.equal(state, 'visible');
+              if (failure === 'notice') throw new Error('missing');
+            } };
+          }
           assert.equal(text, 'Done');
           return { isVisible: async () => false, waitFor: async () => {
             if (failure === 'status') throw new Error('status missing');
@@ -570,10 +577,11 @@ test('main action requires a successful table write and a persisted row and stat
       };
       return { newPage: async () => page, close: async () => { closed++; } };
     } };
-    try { await exercise(browser, url, action); } finally { assert.equal(closed, contexts); }
+    try { await exercise(browser, url, action, failure ? 'Members notice' : undefined); } finally { assert.equal(closed, contexts); }
     assert.equal(contexts, 3);
   };
   await run();
+  await assert.rejects(run('notice'), /sharing notice visible exactly once/);
   await assert.rejects(run('write'), /write failed/);
   await assert.rejects(run('row'), /row missing/);
   await assert.rejects(run('status'), /status missing/);
@@ -643,4 +651,64 @@ test('the independent browser requires a shared persisted change on the same row
   record = null;
   fake = true;
   await assert.rejects(exercise(browser, spec), /Missing shared read/);
+});
+
+// test:changed: when src/framework2-creation/recovery (the generated hook and example)
+test('the recovery starter shares a stream on retry, clears failed reads and stops on unmount', () => {
+  const starter = require('../src/framework2/starter');
+  const files = starter.starterFiles();
+  const content = path => files.find(f => f.path === path).content;
+  const original = content('src/tables.ts');
+  require('../src/framework2-creation/starter').addRecovery(files);
+  const notice = require('../src/framework2-creation/access').POLICY;
+  assert.equal(content('src/routes/__root.tsx').split(notice).length, 2);
+  assert.match(content('src/routes/example.tsx'), /role="status">No entries/);
+  assert.match(content('src/routes/example.tsx'), /retry\(\);\s+input.current\?\.focus\(\)/);
+  assert.match(content('CLAUDE.md'), /single visible member access notice/);
+  assert.equal(starter.starterFiles().find(f => f.path === 'src/tables.ts').content, original);
+
+  // Execute the generated TypeScript with a controlled effect lifetime. The
+  // bridge ignores replies to stopped listeners and closes on the last stop.
+  const ts = require('typescript');
+  const js = ts.transpileModule(content('src/tables.ts'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  let state = null, cleanup, openings = 0;
+  const listeners = new Set();
+  const bridge = { live(query, receive, fail) {
+    if (!listeners.size) openings++;
+    const listener = { receive, fail };
+    listeners.add(listener);
+    return () => assert.ok(listeners.delete(listener));
+  } };
+  const react = {
+    useState: () => [state, value => { state = value; }],
+    useEffect: start => { if (!cleanup) cleanup = start(); },
+  };
+  const exports = {};
+  require('node:vm').runInNewContext(js, {
+    exports, require(name) { assert.equal(name, 'react'); return react; },
+    window: { homeroom: { table: () => bridge } },
+  });
+  const read = () => exports.useLiveRows('entries');
+  assert.equal(read().loading, true);
+  const [first] = listeners;
+  first.receive([{ id: 1 }]);
+  assert.equal(read().rows[0].id, 1);
+  first.fail(new Error('offline'));
+  assert.equal(read().rows.length, 0);
+  assert.equal(read().error.message, 'offline');
+  const retry = read().retry;
+  retry();
+  assert.equal(read().loading, true);
+  assert.equal(listeners.has(first), false);
+  assert.equal(listeners.size, 1);
+  assert.equal(openings, 1);
+  const [second] = listeners;
+  second.receive([{ id: 2 }]);
+  assert.equal(read().rows[0].id, 2);
+  assert.equal(read().error, null);
+  cleanup();
+  retry();
+  assert.equal(listeners.size, 0);
 });
