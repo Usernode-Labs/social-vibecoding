@@ -99,12 +99,7 @@ const PLAN_SCHEMA = Object.freeze({
 
 // The first-version note's rules (homeroom-bot.js FIRST_VERSION_NOTE), for
 // a call that reads the description rather than the repository.
-const PLAN_SYSTEM = [
-  'You plan the first version of a new app on Homeroom, where small groups of people (friends, a club, a household)',
-  'make apps together. Its creator just made the project and described what it should do, in their own words. The',
-  'app starts from Homeroom\'s starter template: one placeholder screen on Homeroom\'s design kit, with a light and a',
-  'dark look that follow the viewer\'s Homeroom theme. A spec writer and a builder work from your plan; its creator',
-  'sees it first.',
+const PLAN_RULES = [
   '',
   'Respond with ONLY a JSON object, no prose before or after:',
   '{"plan": ["a line"], "choices": [{"question": "a question", "answers": ["the suggested answer", "another"]}],',
@@ -149,6 +144,23 @@ const PLAN_SYSTEM = [
   '  joining later; never around people made up for an example.',
   '- Plain words: no markdown inside strings and no em dashes (use a comma, a colon or a full stop).',
 ].join('\n');
+
+function planSystem(reactGuide) {
+  const starter = reactGuide ? [
+    'app uses React and follows the viewer’s light and dark theme. Its creator sees the plan before the spec and build.',
+    require('../framework2-creation/guidance').plan,
+  ] : [
+    'app starts from Homeroom\'s starter template: one placeholder screen on Homeroom\'s design kit, with a light and a',
+    'dark look that follow the viewer\'s Homeroom theme. A spec writer and a builder work from your plan; its creator',
+    'sees it first.',
+  ];
+  return [
+    'You plan the first version of a new app on Homeroom, where small groups of people (friends, a club, a household)',
+    'make apps together. Its creator just made the project and described what it should do, in their own words. The',
+    ...starter, PLAN_RULES,
+  ].join('\n');
+}
+const PLAN_SYSTEM = planSystem(false);
 
 function oneLine(value, max) {
   return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '';
@@ -351,7 +363,7 @@ async function makePlan(pool, { app, user, brief, fromThread = false, context = 
     ]);
     const actions = context?.version === creation.VERSION;
     const call = llm.generateFirstVersionPlan({
-      system: context ? PLAN_SYSTEM + '\n' + planning.guidance('plan', actions)
+      system: context ? planSystem(context.reactGuide) + '\n' + planning.guidance('plan', actions)
         + (actions ? '\n' + mainAction.guidance : '') : PLAN_SYSTEM,
       user: planUserPrompt({ name: app.name || app.slug, brief, starter, maker, members, locale: maker.locale, fromThread }),
       model,
