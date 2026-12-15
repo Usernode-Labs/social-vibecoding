@@ -22379,8 +22379,9 @@ const AppView = {
 
   // #6440: the ⋯ on a governance vote's own page (topic/governance-head.tsx).
   // Everything a person can do with the vote that is not the vote itself:
-  // its link, and — for the person who proposed it, while it is open —
-  // Edit proposal (a card-picture vote only) and Withdraw.
+  // its link, then the rows its card in the list offers (_govMenuRows): for
+  // an admin, Admin merge and View campaign; for the person who proposed it,
+  // while it is open, Edit proposal (a card-picture vote only) and Withdraw.
   _govDecisionMenu(row) {
     if (!row) return [];
     // 14 Dec 2026: the decision's own project (`_topicApp`), as Copy link on
@@ -22399,25 +22400,77 @@ const AppView = {
         },
       },
     ];
-    const mine = !!(App.user && row.created_by === App.user.id);
-    if (mine && row.status === 'open') {
-      if (row.kind === 'featured_illustration') {
-        items.push({
+    // 15 Dec 2026: then the rows the vote's card in the list offers, read
+    // for the vote's own project (`_topicApp`): Admin merge and View
+    // campaign for an admin, Edit and Withdraw for its proposer.
+    items.push(...AppView._govMenuRows(row, { readOnly: AppView._topicApp().readOnly }));
+    return items;
+  },
+
+  // The rows behind ⋯ for one governance vote, wherever it is shown: its
+  // card in the list (_govCardModel) and its own page's head
+  // (_govDecisionMenu, after Copy link), so the two offer the same rows
+  // under the same rules (15 Dec 2026; the page's own list had drifted to
+  // Edit and Withdraw alone, without the admin rows or the read-only rule).
+  // `readOnly` is the project's the vote is shown for: AppView's on its
+  // board, the thread's own (`_topicApp`) on its page. Settled votes offer
+  // none of the vote's actions; a busy apply keeps them, disabled.
+  _govMenuRows(issue, { readOnly = false, applyState } = {}) {
+    if (!issue) return [];
+    const settled = !!issue.status && issue.status !== 'open';
+    const ro = !!readOnly || settled;
+    const apply = applyState !== undefined ? applyState : (settled ? null : AppView._govApplyState(issue));
+    const busy = !!(apply && apply.busy);
+    const isCloseIssue = issue.kind === 'close_issue';
+    const isCampaign = issue.kind === 'maintenance_campaign';
+    // #2086: a featured-illustration proposal force-applies like the rest.
+    const isIllustration = issue.kind === 'featured_illustration';
+    const menu = [];
+    if (!ro && (issue.kind === 'secret_change' || isCloseIssue || isCampaign || isIllustration)
+        && App.user?.canAdminWrite) {
+      menu.push({
+        label: PlatformI18n.t('changes:governance.menu.adminMerge'),
+        icon: 'merge',
+        title: busy ? (apply.title || apply.label) : PlatformI18n.t('changes:governance.menu.adminMergeTitle'),
+        disabled: busy,
+        danger: true,
+        act: () => AppView.castIssueAdminApply(issue.id),
+      });
+    }
+    // An applied campaign proposal links to its live dashboard (fan-out
+    // progress, per-app PRs, retry, merge-all-green) on /admin. Admin-only:
+    // /admin is admin-gated.
+    if (isCampaign && issue.payload && issue.payload.campaignId && App.user?.canAdminWrite) {
+      menu.push({
+        label: PlatformI18n.t('changes:governance.menu.viewCampaign'),
+        icon: 'campaign',
+        title: PlatformI18n.t('changes:governance.menu.viewCampaignTitle'),
+        act: () => window.open(`/admin#campaign-${issue.payload.campaignId}`, '_blank', 'noopener'),
+      });
+    }
+    // mine: the viewer created this governance proposal, so they may
+    // withdraw it (creator-scoped POST /api/issues/:id/close).
+    if (!ro && !!(App.user && issue.created_by === App.user.id)) {
+      // #6601: a card-picture vote's author may replace its pictures while
+      // it waits, instead of withdrawing it and uploading everything again.
+      if (isIllustration && issue.status === 'open') {
+        menu.push({
           label: PlatformI18n.t('changes:governance.menu.edit'),
           icon: 'edit',
           title: PlatformI18n.t('changes:governance.menu.editTitle'),
           act: () => AppView._editWaitingIllustration(),
         });
       }
-      items.push({
+      menu.push({
         label: PlatformI18n.t('changes:governance.menu.withdraw'),
         icon: 'withdraw',
-        title: PlatformI18n.t('changes:governance.menu.withdrawTitle'),
+        title: busy ? (apply.title || apply.label) : PlatformI18n.t('changes:governance.menu.withdrawTitle'),
+        disabled: busy,
         danger: true,
-        act: () => AppView.withdrawGovProposal(row.id),
+        act: () => AppView.withdrawGovProposal(issue.id),
       });
     }
-    return items;
+    return menu;
   },
 
   // One governance card (env-var change, or a legacy rename row still open
@@ -22532,55 +22585,10 @@ const AppView = {
       },
     ];
 
-    // Admin merge, View campaign and Withdraw are the demoted three.
-    const isCampaign = issue.kind === 'maintenance_campaign';
-    // #2086: a featured-illustration proposal force-applies like the rest.
+    // Admin merge, View campaign, Edit and Withdraw are the demoted rows,
+    // the ones the vote's own page offers under Copy link too (15 Dec 2026).
+    const menu = AppView._govMenuRows(issue, { readOnly: AppView.readOnly, applyState });
     const isIllustration = issue.kind === 'featured_illustration';
-    const menu = [];
-    if (!ro && (issue.kind === 'secret_change' || isCloseIssue || isCampaign || isIllustration)
-        && App.user?.canAdminWrite) {
-      menu.push({
-        label: PlatformI18n.t('changes:governance.menu.adminMerge'),
-        icon: 'merge',
-        title: busy ? (applyState.title || applyState.label) : PlatformI18n.t('changes:governance.menu.adminMergeTitle'),
-        disabled: busy,
-        danger: true,
-        act: () => AppView.castIssueAdminApply(issue.id),
-      });
-    }
-    // An applied campaign proposal links to its live dashboard (fan-out
-    // progress, per-app PRs, retry, merge-all-green) on /admin. Admin-only:
-    // /admin is admin-gated.
-    if (isCampaign && issue.payload && issue.payload.campaignId && App.user?.canAdminWrite) {
-      menu.push({
-        label: PlatformI18n.t('changes:governance.menu.viewCampaign'),
-        icon: 'campaign',
-        title: PlatformI18n.t('changes:governance.menu.viewCampaignTitle'),
-        act: () => window.open(`/admin#campaign-${issue.payload.campaignId}`, '_blank', 'noopener'),
-      });
-    }
-    // mine: the viewer created this governance proposal, so they may
-    // withdraw it (creator-scoped POST /api/issues/:id/close).
-    if (!ro && !!(App.user && issue.created_by === App.user.id)) {
-      // #6601: a card-picture vote's author may replace its pictures while
-      // it waits, instead of withdrawing it and uploading everything again.
-      if (isIllustration && issue.status === 'open') {
-        menu.push({
-          label: PlatformI18n.t('changes:governance.menu.edit'),
-          icon: 'edit',
-          title: PlatformI18n.t('changes:governance.menu.editTitle'),
-          act: () => AppView._editWaitingIllustration(),
-        });
-      }
-      menu.push({
-        label: PlatformI18n.t('changes:governance.menu.withdraw'),
-        icon: 'withdraw',
-        title: busy ? (applyState.title || applyState.label) : PlatformI18n.t('changes:governance.menu.withdrawTitle'),
-        disabled: busy,
-        danger: true,
-        act: () => AppView.withdrawGovProposal(issue.id),
-      });
-    }
 
     // Chat-reference highlighting hook: twins carry github_issue_number;
     // close-issue proposals have no twin, so their TARGET number stands in.
@@ -23062,6 +23070,20 @@ const AppView = {
       return;
     }
     await AppView._loadDevFeed();
+    await AppView._rereadOpenDecision(issueId);
+  },
+
+  // 15 Dec 2026: after a write to a vote (Withdraw, Admin merge), its own
+  // page, when that is what is open, reads the vote again from the vote's
+  // own project (`_topicApp`, _fetchGovProposalById) and repaints. The
+  // board's reads after those writes read AppView's project, which on All
+  // workshop threads is none at all, so the open page went on saying the
+  // vote was open after it had been withdrawn.
+  async _rereadOpenDecision(issueId) {
+    const t = AppView._devTopic;
+    if (!t || t.kind !== 'gov' || Number(t.id) !== Number(issueId)) return;
+    const row = await AppView._fetchGovProposalById(t.id);
+    if (row && AppView._devTopic === t) AppView._renderTopicHead();
   },
 
   // ── "Propose to close" an issue ──────────────────────────────────────
@@ -24100,6 +24122,7 @@ const AppView = {
         PlatformUI.toast(PlatformI18n.errorText(data) || PlatformI18n.t('changes:governance.adminApply.failedHttp', { status: resp.status }));
       }
       AppView.refreshDevData('vote');
+      void AppView._rereadOpenDecision(issueId);
     } catch (err) {
       PlatformUI.toast(PlatformI18n.t('changes:governance.adminApply.failedWith', { error: _plainErrorText(err) }));
     } finally {

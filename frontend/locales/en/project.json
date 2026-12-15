@@ -6755,6 +6755,10 @@
     "text": "It would close the request <0>#{{number}}</0> {{title}}.",
     "description": "Line under a vote to close a request, naming the request it would close. {{number}} is the request's number and {{title}} its title; <0></0> sets the number in bold. A request is what people file asking for work; never say issue."
   },
+  "topic.decision.card.proposedBy": {
+    "text": "Proposed by {{name}}",
+    "description": "Small line under what a vote on a project's decision page does (a rename, a secret change, a new card picture): who proposed the vote. {{name}} is their username. The time it was proposed follows it on the same line."
+  },
   "topic.decision.votes.label": {
     "text": "Votes",
     "description": "Accessible name of the card on a governance vote's page that shows the tally and offers Yes and No."
