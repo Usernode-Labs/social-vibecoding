@@ -863,6 +863,8 @@ module.exports = {
   deleteSuite,
   listTasks,
   taskRow,
+  runFacts,
+  knownOutcome,
   startingTask,
   addTaskFromRun,
   insertTask,
