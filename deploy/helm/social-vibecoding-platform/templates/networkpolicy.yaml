@@ -316,5 +316,29 @@ spec:
             - {port: "3000", protocol: TCP}
   egress:
     - toEntities: [kube-apiserver]
+{{- if and .Values.platform.conductor.enabled (eq (default "on" .Values.config.appGate) "on") }}
+---
+# Public preview checks loop back through Cilium. The public IP rule above
+# does not cover the ingress proxy or the local and remote node identities
+# seen on this path. Keep this separate from the shared web Pod policy.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: {{ include "social-vibecoding-platform.fullname" . }}-conductor-https
+  labels:
+    {{- include "social-vibecoding-platform.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+spec:
+  endpointSelector:
+    matchLabels:
+      {{- include "social-vibecoding-platform.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: platform
+      social.usernode.io/process-role: conductor
+  egress:
+    - toEntities: [ingress, host, remote-node]
+      toPorts:
+        - ports: [{port: "443", protocol: TCP}]
+{{- end }}
 {{- end }}
 {{- end }}
