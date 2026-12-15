@@ -2,6 +2,7 @@
 
 const creation = require('../framework2-creation/eligibility');
 const planning = require('../framework2-creation/planning');
+const mainAction = require('../framework2-creation/main-action');
 
 
 /**
@@ -348,11 +349,13 @@ async function makePlan(pool, { app, user, brief, fromThread = false, context = 
       bot.projectMembers(pool, app).catch(() => null),
       bot.starterOfApp(pool, app.id).catch(() => null),
     ]);
+    const actions = context?.version === creation.VERSION;
     const call = llm.generateFirstVersionPlan({
-      system: context ? PLAN_SYSTEM + '\n' + planning.guidance('plan', context.version === creation.VERSION) : PLAN_SYSTEM,
+      system: context ? PLAN_SYSTEM + '\n' + planning.guidance('plan', actions)
+        + (actions ? '\n' + mainAction.guidance : '') : PLAN_SYSTEM,
       user: planUserPrompt({ name: app.name || app.slug, brief, starter, maker, members, locale: maker.locale, fromThread }),
       model,
-      schema: PLAN_SCHEMA,
+      schema: actions ? mainAction.withAction(PLAN_SCHEMA) : PLAN_SCHEMA,
       validate: usableAnswer,
       maxTokens: PLAN_MAX_TOKENS,
       telemetryContext: { pool, appId: app.id },
@@ -365,7 +368,9 @@ async function makePlan(pool, { app, user, brief, fromThread = false, context = 
     }
     await recordSpend(reply);
     model = reply.model || model;
-    const plan = planning.prepare(context, parsePlanReply(reply.text));
+    const read = readPlanReply(reply.text);
+    const plan = planning.prepare(context, read.plan);
+    if (actions && plan) Object.assign(plan, mainAction.property(read.obj?.main_action));
     // A reply it cannot use keeps its shape (never its words) for the row.
     return plan ? { plan, model, error: null }
       : { plan: null, model, error: 'unusable_reply', shape: replyShape(reply.text, reply.reply) };
@@ -537,6 +542,7 @@ function planOf(row) {
   const p = row && row.early_plan;
   if (!p || typeof p !== 'object' || !Array.isArray(p.bullets) || !p.bullets.length || typeof p.buildNote !== 'string') return null;
   return {
+    ...(creation.version(row) === creation.VERSION ? mainAction.property(p.mainAction) : {}),
     bullets: p.bullets.filter((b) => typeof b === 'string' && b),
     questions: (Array.isArray(p.questions) ? p.questions : [])
       .filter((q) => q && typeof q.question === 'string' && Array.isArray(q.answers) && q.answers.length >= 2)

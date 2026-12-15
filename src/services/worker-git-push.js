@@ -22,7 +22,7 @@ function quote(value) {
   return `'${String(value).replace(/'/g, `'"'"'`)}'`;
 }
 
-function buildExportScript({ branchName, workspace = '/home/node/workspace' }) {
+function buildExportScript({ branchName, checkpoint = false, workspace = '/home/node/workspace' }) {
   return [
     'set -eu',
     `BRANCH=${quote(branchName)}`,
@@ -30,6 +30,8 @@ function buildExportScript({ branchName, workspace = '/home/node/workspace' }) {
     // Preserve the heal for an agent that committed on a descendant branch.
     // An unrelated HEAD must never replace the session's own branch.
     'cur=$(git symbolic-ref --quiet --short HEAD || true)',
+    // A mid-turn export is read-only. Never heal an active checkout.
+    ...(checkpoint ? ['[ "$cur" = "$BRANCH" ] || exit 1'] : []),
     'if [ "$cur" != "$BRANCH" ] && git rev-parse --quiet --verify "refs/heads/$BRANCH" >/dev/null && git merge-base --is-ancestor "refs/heads/$BRANCH" HEAD; then',
     '  git branch --force "$BRANCH" HEAD >&2',
     'fi',
@@ -135,10 +137,10 @@ async function push(options) {
   return pushQueue.run(`${remoteUrl}\0${branchName}`, () => publish(options));
 }
 
-async function publish({ remoteUrl, branchName, token, exportWorker, expectedSha = null, username = 'x-access-token', authFetch = false }) {
+async function publish({ remoteUrl, branchName, token, exportWorker, checkpoint = false, expectedSha = null, username = 'x-access-token', authFetch = false }) {
   let dir;
   try {
-    const exported = await exportWorker(buildExportScript({ branchName }));
+    const exported = await exportWorker(buildExportScript({ branchName, checkpoint }));
     const { sha, bundle, prerequisites, pack } = parseExport(exported.stdout, branchName);
     if (expectedSha && sha !== expectedSha) throw Object.assign(new Error('Worker commit changed before publication'), { code: 'commit_changed', permanent: true });
     if (pack) await validatePackBudget(pack);
