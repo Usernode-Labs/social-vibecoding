@@ -226,7 +226,7 @@ function cardOf(html, slug) {
   return html.slice(at, html.indexOf('</article>', at));
 }
 
-test('a card says who it is and this week in words: its icon, its name over the members, its sentence, and what went live', () => {
+test('a card says who it is in words: its icon, its name over the members, its sentence, its use and who built it', () => {
   const html = renderComponent(DISCOVER, 'GuestDiscover', discoverProps({ apps: FACT_APPS.map((a, i) => ({ ...a, featured: i === 0, featured_order: 1 })) }));
   const busy = itemOf(html, 'busy');
   // Featured's card is More apps' own (9 Dec 2026; a card of its own in a
@@ -239,16 +239,17 @@ test('a card says who it is and this week in words: its icon, its name over the 
   assert.doesNotMatch(busy, /changes? live this week|cm-week-live/, 'a featured card no longer says what went live');
   assert.doesNotMatch(html, /home-h-fcard|home-h-fname|data-home-h-live/, 'no second kind of card');
   // A card of More apps (round 1, #7528): the landing's community card, its
-  // name the one link, its week in words at its foot, and no Open pill.
+  // name the one link, and no Open pill. Its foot is Featured's (option G,
+  // 15 Dec 2026): its use, then who built it, in place of what went live.
   const quiet = itemOf(html, 'quiet');
   assert.match(quiet, /<article data-guest-card="quiet"/);
   assert.match(quiet, /class="cm-card-name[^"]*">Quiet<\/a>/);
-  assert.match(quiet, /<span class="cm-card-week" data-cm-week=""><span class="cm-week-in"><span>4 active this week<\/span><\/span><\/span>/);
-  assert.doesNotMatch(quiet, /cm-card-crew|collaborator/, 'a More apps card does not count who built it');
-  // A More apps card with changes live keeps saying so, as before.
+  assert.match(quiet, /<span class="cm-card-week" data-cm-week=""><span class="cm-week-in"><span>4 active this week<\/span><\/span><span class="cm-card-crew" data-cm-crew="1">[\s\S]*?<span class="cm-crew-count">1 collaborator so far<\/span><\/span><\/span>/);
+  // A More apps card with changes live no longer says so: who built it stands there.
   const some = itemOf(html, 'some');
   assert.match(some, /<article data-guest-card="some"/);
-  assert.match(some, /<span class="cm-card-week" data-cm-week=""><span class="cm-week-in"><span>5 active<\/span><span class="cm-week-live">4 changes live this week<\/span><\/span><\/span>/);
+  assert.match(some, /<span class="cm-card-week" data-cm-week=""><span class="cm-week-in"><span>5 active this week<\/span><\/span><span class="cm-card-crew" data-cm-crew="1">/);
+  assert.doesNotMatch(some, /changes? live this week|cm-week-live/, 'a More apps card no longer says what went live');
   assert.doesNotMatch(quiet, /home-h-open|>Open</);
   // Votes and what changed lately are the project page's, not a card's.
   for (const slug of ['busy', 'some', 'quiet']) {
@@ -257,7 +258,7 @@ test('a card says who it is and this week in words: its icon, its name over the 
   }
 });
 
-test('a featured card counts who built it: up to three drawn faces and the count, "so far" for one, nothing for none (14 Dec 2026)', () => {
+test('every card counts who built it, Featured\'s and More apps\': up to three drawn faces and the count, "so far" for one, nothing for none (14 and 15 Dec 2026)', () => {
   const crew = (n) => Array.from({ length: n }, () => ({}));
   const apps = [
     { ...FACT_APPS[0], slug: 'many', name: 'Many', featured: true, featured_order: 1, contributors: crew(39), merged_week: 20, plays: 985, hearts: 0, category: 'games' },
@@ -282,10 +283,12 @@ test('a featured card counts who built it: up to three drawn faces and the count
   // None: the line says nothing, and neither does what went live.
   const none = cardOf(html, 'none');
   assert.doesNotMatch(none, /cm-card-crew|collaborator|cm-card-week/);
-  // Not featured: what went live, as before, and no count.
+  // Not featured, a card of More apps (option G, 15 Dec 2026): the same foot, its use and who built it.
   const other = cardOf(html, 'other');
-  assert.match(other, /<span class="cm-week-live">20 changes live this week<\/span>/);
-  assert.doesNotMatch(other, /cm-card-crew|collaborator/);
+  assert.match(other, /<span class="cm-card-crew" data-cm-crew="39">/);
+  assert.match(other, /<span class="cm-crew-count">39 collaborators<\/span>/);
+  assert.equal(faces(other).length, 3);
+  assert.doesNotMatch(other, /changes? live this week|cm-week-live/);
   // The faces are the drawn portraits, decorative: the words carry the count.
   for (const f of faces(many)) assert.ok(fs.existsSync(path.join(__dirname, '..', 'public/brand/groups', `avatar-${f}.webp`)), f);
   assert.doesNotMatch(many, /<img class="cm-crew-face"[^>]*alt="[^"]/, 'no alt text on a face');
@@ -341,6 +344,52 @@ test('a project\'s picture that cannot load falls back to the card with no pictu
   assert.match(body, /\) : \(\s*<span className=\{faceClass \? `cm-band-face \$\{faceClass\}` : 'cm-band-face'\}>\s*<CommunityIcon community=\{community\} eager=\{eager\} band \/>/, 'its icon, as the picture');
   // A preview loop plays only over a picture that is shown.
   assert.match(read(DISCOVER), /\{shown && app\.preview_url \? <CardPreview src=\{app\.preview_url\} \/> : null\}/);
+  // The directory's cards fall back to the one shape (option G): the wash with the icon's mark.
+  assert.match(body, /\) : mark \? \(\s*<CommunityIcon community=\{community\} eager=\{eager\} mark \/>/, 'its icon again, as the band\'s mark');
+});
+
+// Option G (15 Dec 2026): Featured and More apps draw a card with no picture
+// as one with a picture, on both Homes: the icon on the band's corner beside
+// the name, and the band's wash with the icon drawn again as its faint mark.
+// The Communities page's Featured covers keep the icon in the band's middle.
+test('a card with no picture is the same shape as one with a picture, on Featured and More apps (option G)', () => {
+  const apps = [
+    { ...FACT_APPS[0], slug: 'bare-lead', name: 'Bare Lead', icon_emoji: '🔥', featured: true, featured_order: 1 },
+    { ...FACT_APPS[1], slug: 'pictured', name: 'Pictured', icon_emoji: '🎲', illustration_url: '/brand/communities/club.webp', featured: true, featured_order: 2 },
+    { ...FACT_APPS[2], slug: 'bare-more', name: 'Bare More', icon_emoji: null, preview_url: '/illustrations/card-previews/sample.mp4' },
+  ];
+  const html = renderComponent(DISCOVER, 'GuestDiscover', discoverProps({ apps }));
+  for (const slug of ['bare-lead', 'bare-more']) {
+    const card = cardOf(html, slug);
+    // The band: its wash, marked for app.css, the icon again as its mark, for the eye alone; nothing in its middle.
+    assert.match(card, /<span class="cm-card-pic" data-cm-band="(?:tint|wash|wait)"[^>]* data-guest-card-cover="" data-cm-mark=""><span class="cm-band-mark" data-icon="(?:emoji|letter)" aria-hidden="true">/, slug);
+    assert.doesNotMatch(card, /cm-band-face|cm-band-icon|data-cm-bare/, `${slug}: no icon in the band's middle, something beside the name`);
+    // Beside the name: the picture card's own icon, then the name and the members.
+    assert.match(card, /<span class="cm-card-body"><span class="cm-card-head"><span class="cm-card-face"><span class="cm-card-icon" data-icon="(?:emoji|letter)" aria-hidden="true">/, slug);
+    assert.equal((card.match(/data-icon="[^"]+" aria-hidden="true"/g) || []).length, 2, `${slug}: the icon twice, both for the eye`);
+    assert.doesNotMatch(card, /<img[^>]*alt="[^"]/, `${slug}: the mark adds no second name`);
+    assert.match(card, /<span class="cm-card-crew" data-cm-crew="1">/, `${slug}: the foot says who built it`);
+  }
+  // No preview loop over a wash: it plays only over a picture that is shown.
+  assert.doesNotMatch(cardOf(html, 'bare-more'), /data-card-preview|<video/);
+  const previewed = renderComponent(DISCOVER, 'GuestDiscover', discoverProps({ apps: [{ ...apps[2], illustration_url: '/brand/communities/club.webp' }] }));
+  assert.match(cardOf(previewed, 'bare-more'), /data-card-preview=""/, 'the same card with a picture has its loop');
+  // A card with a picture keeps its picture and its icon on the picture's edge: no mark.
+  const pictured = cardOf(html, 'pictured');
+  assert.match(pictured, /<img src="\/brand\/communities\/club\.webp"/);
+  assert.doesNotMatch(pictured, /cm-band-mark|data-cm-band|data-cm-bare/);
+  assert.match(pictured, /<span class="cm-card-face"><span class="cm-card-icon" data-icon="emoji"/);
+  // The Communities page's Featured covers keep the card with no picture (`bandIcon`); its list below is the directory's.
+  const { CommunitiesToJoin } = loadTsx(JOIN);
+  const { renderToHtml, createElement } = require('./lib/render-tsx');
+  const page = renderToHtml(createElement(CommunitiesToJoin, { apps, failed: false, exclude: new Set(), signedIn: true, query: '', onRetry() {} }));
+  const cover = cardOf(page, 'bare-lead');
+  assert.match(cover, /<span class="cm-band-face"><span class="cm-band-icon" data-icon="emoji" aria-hidden="true">/);
+  assert.match(cover, /<span class="cm-card-body" data-cm-bare="">/);
+  assert.doesNotMatch(cover, /cm-band-mark|data-cm-mark/);
+  assert.match(cardOf(page, 'bare-more'), /<span class="cm-band-mark" data-icon="letter" aria-hidden="true">B<\/span>/);
+  assert.match(read(JOIN), /<Card app=\{app\} eager=\{i < LEAD_MAX\} featured lead=\{i < lead\.length\} bandIcon \/>/);
+  assert.match(read(JOIN), /<Card app=\{app\} eager=\{false\} featured bandIcon \/>/);
 });
 
 test('a visitor\'s card has no buttons at all: Try it, Join and Pin are the project page\'s (#6433), and a waitlisted account still sees every project', () => {

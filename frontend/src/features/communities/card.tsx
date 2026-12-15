@@ -16,9 +16,12 @@
  *             nothing when both are zero. A line too long for its card wraps
  *             between the two parts. It stands at the card's foot, so every
  *             card of a row has it on the same line.
- *   Featured  a featured card says who built it in place of what went live
- *             (14 Dec 2026): under its use, up to three small drawn faces
- *             and "39 collaborators" (CommunityWeek `collaborators`).
+ *   Discover  the directory's cards (../guest/guest-discover.tsx `Card`:
+ *             Featured and More apps on both Homes, and the Communities
+ *             page's lists) say who built it in place of what went live
+ *             (Featured 14 Dec 2026, More apps 15 Dec 2026): under its use,
+ *             up to three small drawn faces and "39 collaborators"
+ *             (CommunityWeek `collaborators`).
  *
  * THE CARD WITH NO PICTURE (decided 23 Nov 2026, phone review #39, #66,
  * #134, S10) draws its ICON AS THE PICTURE: the band shows the icon large
@@ -30,6 +33,17 @@
  * left edge, the members under it, and the rest as above. A picture that
  * does not load falls back to this card. No stock background is drawn on
  * any card.
+ *
+ * ONE SHAPE, PICTURE OR NOT (option G, 15 Dec 2026; CommunityCardContent
+ * `mark`): the directory's cards on both Homes, Featured and More apps, draw
+ * a card with no picture as one with a picture. The band keeps its wash and
+ * draws the icon a second time as its mark, large and faint, turned a
+ * little and bleeding off the band's end edge, for the eye alone; the icon
+ * stands on the band's lower corner beside the name, as it does on a
+ * picture; and the name, the members, what it says it is and the foot sit
+ * where a picture card's do. A picture that does not load falls back to
+ * this shape there. The Communities page's own cards and its Featured keep
+ * the card with no picture above.
  *
  * THE COMPACT CARD is the same card with its picture taken off: the icon
  * smaller beside the name, and under the name its week in two plain lines
@@ -92,7 +106,7 @@ export interface CardCommunity {
   /**
    * How many people built it: the public directory's contributors, counted
    * (src/services/contributors.js: its creator, accepted builders and the
-   * authors of merged changes). Featured's cards say it.
+   * authors of merged changes). The directory's cards say it.
    */
   collaborators?: number | null;
 }
@@ -113,15 +127,18 @@ function cardPictureWidth(): number {
 export type PictureOverlay = ReactNode | ((picture: boolean) => ReactNode);
 
 /**
- * The card's picture, or, where it has none or it does not load, its icon
- * as the picture on its wash (the card with no picture, in the header).
+ * The card's picture, or, where it has none or it does not load, its wash
+ * with the icon on it: in its middle, as the picture (the card with no
+ * picture, in the header), or, with `mark`, again as the band's faint mark,
+ * for a card whose icon stands on the band's corner either way (ONE SHAPE,
+ * PICTURE OR NOT, in the header).
  * `attrs` and `children` are the caller's: the hooks a card-to-page morph
  * finds, a "New" pill, a preview loop that plays over the picture. `face`
  * is drawn on the band's icon (a count, the edit discs) and `faceClass`
  * moves it, as they are on the small icon of a card with a picture;
  * `onPicture` hears whether the picture is the one shown.
  */
-export function CommunityPicture({ community, eager = false, attrs, children, face, faceClass, onPicture }: {
+export function CommunityPicture({ community, eager = false, attrs, children, face, faceClass, onPicture, mark = false }: {
   community: CardCommunity;
   eager?: boolean;
   attrs?: Record<string, string | undefined>;
@@ -129,6 +146,7 @@ export function CommunityPicture({ community, eager = false, attrs, children, fa
   face?: ReactNode;
   faceClass?: string;
   onPicture?: (picture: boolean) => void;
+  mark?: boolean;
 }) {
   // Asked for at the card's size, not the whole stored file (up to 1 MB).
   const width = cardPictureWidth();
@@ -158,6 +176,8 @@ export function CommunityPicture({ community, eager = false, attrs, children, fa
             <img src={dark} alt="" loading={eager ? 'eager' : 'lazy'} decoding={eager ? undefined : 'async'} draggable={false} onError={() => setFailed(true)} className="cm-card-img hidden dark:block" />
           ) : null}
         </>
+      ) : mark ? (
+        <CommunityIcon community={community} eager={eager} mark />
       ) : (
         <span className={faceClass ? `cm-band-face ${faceClass}` : 'cm-band-face'}>
           <CommunityIcon community={community} eager={eager} band />
@@ -169,11 +189,16 @@ export function CommunityPicture({ community, eager = false, attrs, children, fa
   );
 }
 
-/** The community's own icon: its image, else its emoji or its initial on a white tile. `band`: the large one a card with no picture draws as its picture. */
-export function CommunityIcon({ community, eager = false, band = false }: { community: CardCommunity; eager?: boolean; band?: boolean }) {
+/**
+ * The community's own icon: its image, else its emoji or its initial on a
+ * white tile. `band`: the large one a card with no picture draws as its
+ * picture. `mark`: the faint one a band with no picture draws across its
+ * end edge, for the eye alone (the header's ONE SHAPE, PICTURE OR NOT).
+ */
+export function CommunityIcon({ community, eager = false, band = false, mark = false }: { community: CardCommunity; eager?: boolean; band?: boolean; mark?: boolean }) {
   const app = { slug: community.slug, name: community.name, icon_url: community.iconUrl || null, icon_emoji: community.iconEmoji || null };
   return (
-    <span className={band ? 'cm-band-icon' : 'cm-card-icon'} data-icon={appIconKind(app)} aria-hidden="true">
+    <span className={mark ? 'cm-band-mark' : band ? 'cm-band-icon' : 'cm-card-icon'} data-icon={appIconKind(app)} aria-hidden="true">
       <AppIconContent app={app} eager={eager} />
     </span>
   );
@@ -215,11 +240,12 @@ export function crewFaces(key: string, collaborators: number): string[] {
  * read as busy says nothing (shownPlays, shownCardHearts), and a card with
  * no plays to show keeps its active count.
  *
- * FEATURED'S CARDS SAY WHO BUILT IT (14 Dec 2026): `collaborators` takes the
- * place of what went live. The line keeps what it says about use ("985
- * plays", or "6 active this week"), and a line of its own under it draws up
- * to three small overlapping faces (CREW_FACES) and the count in the card's
- * ink: "39 collaborators", or "1 collaborator so far". Zero says nothing.
+ * THE DIRECTORY'S CARDS SAY WHO BUILT IT (Featured's 14 Dec 2026, More
+ * apps' 15 Dec 2026): `collaborators` takes the place of what went live. The
+ * line keeps what it says about use ("985 plays", or "6 active this week"),
+ * and a line of its own under it draws up to three small overlapping faces
+ * (CREW_FACES) and the count in the card's ink: "39 collaborators", or "1
+ * collaborator so far". Zero says nothing.
  *
  * A line too long for its card wraps between its parts, and the dot is
  * drawn before each part where a wrapped line's first one is cut off
@@ -232,8 +258,9 @@ export function CommunityWeek({ active, live, plays, hearts, played = true, coll
   hearts?: number | null;
   played?: boolean;
   /**
-   * How many people built it, on Featured's cards, in place of what went
-   * live. Left out on every other card, which says what went live as before.
+   * How many people built it, on the directory's cards (Featured and More
+   * apps), in place of what went live. Left out on the Communities page's
+   * own cards, which say what went live as before.
    */
   collaborators?: number | null;
   /** What picks the collaborators line's faces: the community's slug. */
@@ -326,8 +353,14 @@ function CardId({ community, name, week = false }: { community: CardCommunity; n
  * edit wiggle): the small icon under a picture, or the band's icon on a
  * card with no picture, which has nothing beside its name. `picture` goes
  * over the picture.
+ *
+ * `mark` (the directory's cards, option G of 15 Dec 2026; the header's ONE
+ * SHAPE, PICTURE OR NOT): a card with no picture is drawn as one with a
+ * picture, the small icon beside the name and `face` on it, and its band
+ * draws the icon again as its mark. The band carries `data-cm-mark` for
+ * app.css, which sizes the mark to the band.
  */
-export function CommunityCardContent({ community, eager = false, name, face, faceClass, picture, pictureAttrs, aboutAttrs, collaborators = false }: {
+export function CommunityCardContent({ community, eager = false, name, face, faceClass, picture, pictureAttrs, aboutAttrs, collaborators = false, mark = false }: {
   community: CardCommunity;
   eager?: boolean;
   name?: ReactNode;
@@ -337,27 +370,32 @@ export function CommunityCardContent({ community, eager = false, name, face, fac
   pictureAttrs?: Record<string, string | undefined>;
   /** Hooks on the sentence (a card on Discover keeps its `data-guest-card-about`). */
   aboutAttrs?: Record<string, string | undefined>;
-  /** Featured's cards: who built it in place of what went live (CommunityWeek `collaborators`). */
+  /** The directory's cards: who built it in place of what went live (CommunityWeek `collaborators`). */
   collaborators?: boolean;
+  /** One shape, picture or not: the icon beside the name either way, and the band's mark where there is no picture. */
+  mark?: boolean;
 }) {
   const about = (community.description || '').trim();
   // Whether the picture is shown: it can stop being, when it does not load.
   const [shown, setShown] = useState(!!community.pictureUrl);
+  // The small icon stands beside the name over a picture, and over a mark.
+  const beside = shown || mark;
   return (
     <>
       <CommunityPicture
         community={community}
         eager={eager}
-        attrs={pictureAttrs}
-        face={shown ? undefined : face}
+        attrs={mark ? { ...pictureAttrs, 'data-cm-mark': '' } : pictureAttrs}
+        face={beside ? undefined : face}
         faceClass={faceClass}
         onPicture={setShown}
+        mark={mark}
       >
         {picture}
       </CommunityPicture>
-      <span className="cm-card-body" data-cm-bare={shown ? undefined : ''}>
+      <span className="cm-card-body" data-cm-bare={beside ? undefined : ''}>
         <span className="cm-card-head">
-          {shown ? (
+          {beside ? (
             <span className={faceClass ? `cm-card-face ${faceClass}` : 'cm-card-face'}>
               <CommunityIcon community={community} eager={eager} />
               {face}

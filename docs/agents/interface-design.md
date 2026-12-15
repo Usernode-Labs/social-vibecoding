@@ -254,10 +254,14 @@ carry most of them.
   sort on its own head and page numbers under it, and on the signed-out Home
   from 1024px Most active this week and the month's figures beside it (the
   directory's own `month`), then the footer (`home-footer.tsx`). A card's
-  week is words at its foot ("3 changes live this week"); a featured card
-  says who built it there instead, up to three small drawn faces and "39
-  collaborators" (14 Dec 2026, `CommunityWeek` in
-  `features/communities/card.tsx`). These cards keep
+  foot says its use in words ("985 plays", "6 active this week") and, on a
+  line under it, who built it, up to three small drawn faces and "39
+  collaborators", in place of what went live (Featured 14 Dec 2026, More
+  apps 15 Dec 2026; `CommunityWeek` in `features/communities/card.tsx`). A
+  card with no picture is the same shape as one with a picture (option G,
+  15 Dec 2026): the icon on the band's corner beside the name, and the
+  band's wash with the icon drawn again large and faint across its end
+  edge (`CommunityCardContent` `mark`, `.cm-band-mark`). These cards keep
   Home's soft edge on Featured and More apps alike, signed in and signed
   out (one hairline and a short lift, radius 20, `--one-card-edge`; an ink
   outline with a 2px foot from #7528 until 9 Dec 2026). Do not bring the

@@ -5,7 +5,9 @@
 // same name). The big card is a 16:9 picture, the real icon standing mostly
 // below it, the name over the members, two lines of what it is and this
 // week in words at its foot; with no picture its icon is the picture, on a
-// wash of the icon's colour (23 Nov 2026); the compact
+// wash of the icon's colour (23 Nov 2026), or, on the directory's cards
+// (option G, 15 Dec 2026), the same shape as one with a picture: the icon
+// beside the name and drawn again as the band's faint mark; the compact
 // card is the same with the picture taken off, its week in two plain lines
 // under the name (the Joined list, approved 23 Nov 2026).
 
@@ -88,6 +90,69 @@ test('no picture: the icon is the picture, large in the band on its wash, and no
   assert.match(editing, /<span class="cm-band-face animate-\[home-wiggle/, 'the band\'s icon wiggles');
   // A picture that does not load falls back to this card (the component's own state).
   assert.match(read(CARD), /onError=\{\(\) => setFailed\(true\)\}/);
+});
+
+test('one shape, picture or not (option G, 15 Dec 2026): `mark` keeps the icon beside the name and draws it again as the band\'s mark', () => {
+  const bare = { ...TIDE, pictureUrl: null, pictureDarkUrl: null };
+  const html = draw('CommunityCardContent', { community: bare, mark: true });
+  // The band: its wash (waiting on the icon's colour in a prerender), marked for app.css, the icon again as its mark.
+  assert.match(html, /^<span class="cm-card-pic" data-cm-band="wait" data-cm-mark=""><span class="cm-band-mark" data-icon="image" aria-hidden="true">/);
+  assert.doesNotMatch(html, /cm-band-face|cm-band-icon|data-cm-bare/, 'nothing in the band\'s middle');
+  // Beside the name: the picture card's icon, the name, the members; then what it is and the foot, as on a picture.
+  const order = ['cm-band-mark', 'cm-card-body', 'cm-card-face', 'cm-card-icon', 'cm-card-name', 'cm-card-members', 'cm-card-desc', 'cm-card-week'];
+  let last = -1;
+  for (const part of order) {
+    const at = html.indexOf(part);
+    assert.ok(at > last, `${part} comes after what is before it`);
+    last = at;
+  }
+  assert.match(html, /<span class="cm-card-body"><span class="cm-card-head"><span class="cm-card-face"><span class="cm-card-icon" data-icon="image" aria-hidden="true">/);
+  assert.equal((html.match(/data-icon=/g) || []).length, 2, 'the icon twice, both for the eye');
+  // An emoji or a letter is its mark too, on its tint.
+  const { bandTint } = loadTsx('frontend/src/lib/community-color.ts');
+  const emoji = draw('CommunityCardContent', { community: { ...bare, slug: 'oath', iconUrl: null, iconEmoji: '🔥' }, mark: true });
+  assert.match(emoji, new RegExp(`^<span class="cm-card-pic" data-cm-band="tint" data-cm-tint="${bandTint('oath')}" data-cm-mark=""><span class="cm-band-mark" data-icon="emoji" aria-hidden="true">`));
+  const letter = draw('CommunityCardContent', { community: { ...bare, slug: 'zed', name: 'Zed', iconUrl: null, iconEmoji: null }, mark: true });
+  assert.match(letter, /<span class="cm-band-mark" data-icon="letter" aria-hidden="true">Z<\/span>/);
+  // The caller's hooks stay on the band, and `face` goes on the icon beside the name.
+  const hooked = draw('CommunityCardContent', { community: bare, mark: true, pictureAttrs: { 'data-guest-card-cover': '' }, face: createElement('i', { 'data-face': '' }) });
+  assert.match(hooked, /data-guest-card-cover="" data-cm-mark="">/);
+  assert.match(hooked, /<span class="cm-card-face"><span class="cm-card-icon"[^>]*>[\s\S]*?<\/span><i data-face=""><\/i><\/span>/);
+  // With a picture shown, `mark` changes nothing but the band's hook.
+  const pictured = draw('CommunityCardContent', { community: TIDE, mark: true });
+  assert.equal(pictured.replace(' data-cm-mark=""', ''), draw('CommunityCardContent', { community: TIDE }));
+  // Left out, a card with no picture is drawn as before, and the Communities page's own cards never carry the directory's hook.
+  assert.doesNotMatch(draw('CommunityCardContent', { community: bare }), /cm-band-mark|data-cm-mark/);
+  assert.doesNotMatch(draw('CommunityPageCard', { community: bare, votes: 0, editing: false }), /data-cm-mark/);
+  // A picture that does not load falls back to this shape too: the same `beside` decides both.
+  const src = read(CARD);
+  assert.match(src, /const beside = shown \|\| mark;/);
+  assert.match(src, /<span className="cm-card-body" data-cm-bare=\{beside \? undefined : ''\}>/);
+});
+
+test('the mark\'s measures: sized to its band, faint, turned, bleeding off the end edge, mirrored right to left (option G)', () => {
+  const mark = rule('.cm-band-mark');
+  assert.match(mark, /position: absolute;\s*top: 50%;\s*inset-inline-end: calc\(var\(--cm-mark-bleed, 20px\) \* -1\);/);
+  assert.match(mark, /width: var\(--cm-mark, 150px\);\s*height: var\(--cm-mark, 150px\);/);
+  assert.match(mark, /border-radius: calc\(var\(--cm-mark, 150px\) \* 0\.22\);\s*opacity: 0\.2;/);
+  assert.match(mark, /font-size: calc\(var\(--cm-mark, 150px\) \* 0\.62\);/);
+  assert.match(mark, /pointer-events: none;/);
+  assert.match(block, /\.cm-band-mark > img \{[^}]*object-fit: cover;/);
+  // The directory's band is a size container, and the mark is about nine tenths of its 16:9 height.
+  assert.match(block, /\.cm-card-pic\[data-cm-mark\]\[data-cm-band\] \{ container-type: inline-size; \}/);
+  const sized = rule('.cm-card-pic[data-cm-mark] > .cm-band-mark');
+  assert.match(sized, /--cm-mark: 51\.5cqi;\s*--cm-mark-bleed: calc\(var\(--cm-mark\) \* 0\.14\);/);
+  assert.match(sized, /transform: translateY\(-50%\) rotate\(calc\(-10deg \* var\(--rtl-sign, 1\)\)\);/, 'turned the other way right to left');
+  assert.match(block, /\.cm-grid\[data-cm-grid="lead"\]\[data-cm-lone\] \.cm-card-pic\[data-cm-mark\] > \.cm-band-mark \{ --cm-mark: min\(30\.5cqi, 13\.75rem\); \}/, 'a lone card\'s strip of a band');
+  // On a wash the icon beside the name keeps its light ring and takes the band icon's soft drop.
+  assert.match(rule('.cm-card-pic[data-cm-mark][data-cm-band] + .cm-card-body .cm-card-icon'), /box-shadow: 0 0 0 1\.5px var\(--cm-icon-outline\), var\(--cm-band-icon-shadow\);/);
+  // Under the pointer it grows a little, as a picture does, and holds still when asked.
+  assert.match(block, /@media \(hover: hover\) \{\s*\.cm-card\[data-cm-lift\] \.cm-band-mark \{ transition: scale 300ms ease-out; \}\s*\.cm-card\[data-cm-lift\]:hover \.cm-band-mark \{ scale: 1\.04; \}\s*\}/);
+  assert.match(block, /@media \(prefers-reduced-motion: reduce\) \{\s*\.cm-card\[data-cm-lift\] \.cm-band-mark \{ transition: none; \}\s*\.cm-card\[data-cm-lift\]:hover \.cm-band-mark \{ scale: none; \}\s*\}/);
+  assert.match(block, /:where\(html\[data-motion="reduce"\]\) \.cm-card\[data-cm-lift\]:hover \.cm-band-mark \{ scale: none; \}/);
+  // More apps' placeholders are the size of what lands: 181px of words, 177px on a phone.
+  assert.match(block, /\.home-h-grid \.cm-card-skel-body \{ height: 181px; \}/);
+  assert.match(block, /@media \(max-width: 639\.98px\) \{\s*\.home-h-grid\[data-cm-grid="join"\] \.cm-card-skel-body \{ height: 177px; \}\s*\}/);
 });
 
 test('the band\'s wash: the icon\'s main colour, read once, not a blur; a brand tint where it has little colour', () => {

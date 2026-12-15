@@ -11,7 +11,10 @@
  * Every card is the community card (../communities/card.tsx, approved 20
  * Nov 2026: "use this style everywhere"), on its grid: four across where
  * four fit (`.cm-grid`, the Communities page's Pinned columns), two across
- * on a phone.
+ * on a phone. Featured's covers keep the card with no picture, its icon in
+ * the band's middle (`Card` `bandIcon`); the rest are the directory's card
+ * as Home draws it, one shape with a picture or without (option G, 15 Dec
+ * 2026).
  *
  * Kind chips over the cards, fading at whichever edge has more chips past it
  * so the row is never just cut off (the same rail as the AI page's project
@@ -292,7 +295,7 @@ export function CommunitiesToJoin({ apps, failed = false, exclude, signedIn, que
           >
             {firstGrid.map((app, i) => (
               <div key={app.slug} role="listitem" className="flex min-w-0 [&>article]:flex-1">
-                <Card app={app} eager={i < LEAD_MAX} featured lead={i < lead.length} />
+                <Card app={app} eager={i < LEAD_MAX} featured lead={i < lead.length} bandIcon />
               </div>
             ))}
           </div>
@@ -306,7 +309,7 @@ export function CommunitiesToJoin({ apps, failed = false, exclude, signedIn, que
             >
               {featured.slice(lead.length).map((app) => (
                 <div key={app.slug} role="listitem" className="flex min-w-0 [&>article]:flex-1">
-                  <Card app={app} eager={false} featured />
+                  <Card app={app} eager={false} featured bandIcon />
                 </div>
               ))}
             </div>
