@@ -36,9 +36,11 @@ async function browser(config, sessionId, spec, signal) {
       ? await require('../services/kubernetes').runUnitSuiteJob(config, options)
       : await require('../services/docker').runOneShot(name, options);
     return result.stdout.trim() === 'VERIFIED ' + spec.challenge;
-  } catch {
+  } catch (err) {
+    signal?.throwIfAborted();
     // Never persist job arguments, logs, credentials or app content.
-    throw new Error('Draft browser check failed');
+    const failure = /^FAILED (startup|navigation|form|create|reload|transition|result|sharing)$/.exec(String(err?.stdout || '').trim());
+    throw new Error('Draft browser check failed at ' + (failure?.[1] || 'job'));
   }
 }
 
@@ -69,6 +71,8 @@ async function verify(config, pool, key, steps, signal) {
       steps.fence();
       const spec = { url: 'https://' + access.hostname(target.slug, sessionId, release) + '/',
         action: input.action, writer, reader, challenge: crypto.randomUUID() };
+      await require('./draft-routes').ensure(config, key, target.slug, spec, signal);
+      steps.fence();
       if (!await browser(config, sessionId, spec, signal)) throw new Error('Unconfirmed draft check');
       steps.fence();
       const cleanBinding = await clean(input.draftDb, release, target.declarations_hash, target.declarations);

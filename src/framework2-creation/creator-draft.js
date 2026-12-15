@@ -154,4 +154,4 @@ async function answer(pool, req, res, { host, slug, uri, method, ws }) {
   return decision.creatorDraft(res, d, kind, req.headers['x-homeroom-visit']);
 }
 
-module.exports = { answer, discover, launch, hostname, measure };
+module.exports = { START, answer, discover, launch, hostname, measure };
