@@ -395,3 +395,44 @@ test('?shot=challenge-detail opens the first unfinished card', () => {
   plain.pane._renderGrid();
   assert.deepEqual(none, [], 'without the param a real user’s grid opens nothing');
 });
+
+// #7806: point challenges are paused, so a challenge's page opens only on
+// the screenshot address. A card tap and a plain deep link still show the
+// paused tab, and the page that opens is the challenge the address names,
+// never a different unfinished card.
+test('paused, the screenshot address opens a challenge page and nothing else does', () => {
+  const shot = loadPane({
+    search: '?shot=challenge-detail',
+    challenges: [ch(3, 'PERSISTENT'), ch(4, 'WEEKLY')],
+  });
+  shot.pane.paused = true;
+  shot.pane._renderGrid();
+  assert.ok(shot.store.get().detail, 'the screenshot address opens a page while paused');
+  assert.equal(shot.store.get().detail.key, '3', 'the first unfinished card');
+
+  const link = loadPane({ challenges: [ch(3, 'PERSISTENT'), ch(4, 'WEEKLY')] });
+  link.pane.paused = true;
+  link.pane.openFromHash(10, 4);
+  link.pane._renderGrid();
+  assert.equal(link.store.get().detail, null, 'a plain deep link stays on the paused tab');
+
+  const tap = loadPane({ challenges: [ch(3, 'PERSISTENT')] });
+  tap.pane.paused = true;
+  tap.pane._openIdx(0);
+  assert.equal(tap.store.get().detail, null, 'a card tap stays on the paused tab');
+});
+
+test('paused, a screenshot address naming a challenge opens that one, not the first unfinished card', () => {
+  const { pane, store } = loadPane({
+    search: '?shot=challenge-detail',
+    challenges: [ch(3, 'PERSISTENT'), ch(4, 'WEEKLY')],
+  });
+  pane.paused = true;
+  const opened = [];
+  const real = pane.openChallengeDetail;
+  pane.openChallengeDetail = (c) => { opened.push(c.id); real.call(pane, c); };
+  pane.openFromHash(10, 4);
+  pane._renderGrid();
+  assert.deepEqual(opened, [4], 'only the named challenge opens');
+  assert.equal(store.get().detail.key, '4');
+});

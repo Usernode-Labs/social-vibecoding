@@ -1400,9 +1400,9 @@ test('both #981 checks are declared and the reader keeps them', () => {
 });
 
 test('the challenge-detail screenshot deep link is scoped to its one param', () => {
-  const fn = chJs.slice(chJs.indexOf('  _maybeShot(ordered) {'), chJs.indexOf('  // ── Challenge detail overlay'));
-  assert.ok(fn.length > 0, '_maybeShot located');
-  assert.match(fn, /shot !== 'challenge-detail'/,
+  const fn = chJs.slice(chJs.indexOf('  _shotAddress() {'), chJs.indexOf('  // ── Challenge detail page'));
+  assert.ok(fn.length > 0, '_shotAddress and _maybeShot located');
+  assert.match(fn, /get\('shot'\) === 'challenge-detail'/,
     "a real user's grid never auto-opens an overlay");
   assert.match(fn, /_shotFired/, 'and it fires at most once per page load');
 });
