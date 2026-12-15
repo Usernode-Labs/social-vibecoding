@@ -964,9 +964,9 @@
     {
       "source": "src/routes/topochain/admin/waitlist.js",
       "kind": "structural-template",
-      "fingerprint": "467be03234670d53569c",
+      "fingerprint": "28c3050f5da776343ff1",
       "count": 1,
-      "preview": "`SELECT w.id, w.email, w.submitted_at, w.released_at, w.confirmed_at, w.answers, (SELECT COUNT(*)::int FROM waitlist_signups c WHERE c.invited_by = w.id) AS inv"
+      "preview": "`SELECT w.id, w.email, w.submitted_at, w.released_at, w.confirmed_at, w.duplicate_at, w.answers, (SELECT COUNT(*)::int FROM waitlist_signups c WHERE c.invited_b"
     },
     {
       "source": "src/routes/topochain/admin/waitlist.js",
@@ -978,9 +978,9 @@
     {
       "source": "src/routes/topochain/admin/waitlist.js",
       "kind": "structural-template",
-      "fingerprint": "ad2240cde06db324e5f5",
+      "fingerprint": "ab9ae1a0fc9c04a230d3",
       "count": 1,
-      "preview": "`SELECT w.id, w.email, w.submitted_at, w.released_at, w.confirmed_at, w.linked_user_id, w.answers, w.invited_by, (SELECT COUNT(*)::int FROM waitlist_signups c W"
+      "preview": "`SELECT w.id, w.email, w.submitted_at, w.released_at, w.confirmed_at, w.linked_user_id, w.answers, w.invited_by, w.duplicate_at, w.duplicate_note, (SELECT du.us"
     },
     {
       "source": "src/routes/topochain/ingest.js",

@@ -54,6 +54,12 @@ function formatSignup(row) {
     // in its mail — it was never proved able to receive mail at all, which
     // is worth seeing before releasing the row.
     confirmed_at: iso(row.confirmed_at),
+    // An admin's mark that this is somebody already waiting, or already in,
+    // under another address. A marked row is not waiting and cannot be
+    // admitted (services/waitlist.js setDuplicate).
+    duplicate: row.duplicate_at
+      ? { at: iso(row.duplicate_at), by: row.duplicate_by_username ?? null, note: row.duplicate_note ?? null }
+      : null,
     linked_user_id: row.linked_user_id != null ? Number(row.linked_user_id) : null,
     linked_username: row.linked_username ?? null,
     has_platform_access: row.has_platform_access ?? null,
@@ -131,7 +137,10 @@ function waitlistWhere(query, firstParam = 1) {
   const q = typeof query.q === 'string' ? query.q.trim().slice(0, SEARCH_MAX) : '';
   const clauses = [NOT_TEST_RELEASE];
   const params = [];
-  if (status === 'pending') clauses.push('w.released_at IS NULL');
+  // Waiting is everyone not let in yet, less the signups marked as
+  // duplicates, which have a list of their own.
+  if (status === 'pending') clauses.push('w.duplicate_at IS NULL', 'w.released_at IS NULL');
+  else if (status === 'duplicate') clauses.push('w.duplicate_at IS NOT NULL');
   else if (status === 'released') clauses.push('w.released_at IS NOT NULL');
   if (only === 'confirmed') clauses.push('w.confirmed_at IS NOT NULL');
   else if (only === 'invited') {
@@ -195,7 +204,7 @@ function exportRow(r) {
   return [
     Number(r.id),
     r.email,
-    r.released_at ? 'admitted' : 'waiting',
+    r.released_at ? 'admitted' : (r.duplicate_at ? 'duplicate' : 'waiting'),
     iso(r.submitted_at),
     iso(r.confirmed_at),
     iso(r.released_at),
@@ -248,6 +257,8 @@ const BULK_ADMIT_MAX = 100;
 // hundred of them finish well inside a request timeout, few enough that the
 // provider sees a trickle rather than a burst.
 const BULK_MAIL_CONCURRENCY = 5;
+// Marking sends nothing, so it is bounded like the lookup.
+const MARK_MAX = 500;
 
 // Run `fn` over `items` with at most `limit` calls in flight.
 async function eachLimit(items, limit, fn) {
@@ -263,7 +274,7 @@ async function eachLimit(items, limit, fn) {
 }
 
 // One resolved row of a pasted list, in paste order. `match` is what the
-// address turned out to be: `waiting` / `admitted` (a waitlist row, whose
+// address turned out to be: `waiting` / `duplicate` / `admitted` (a waitlist row, whose
 // fields ride along as `signup`), `not_found` (no row — `account` then says
 // whether a Homeroom account has the address anyway), or `invalid` (the
 // join form's own rule rejects it).
@@ -273,7 +284,7 @@ function formatResolved(entry, signup, account) {
     return {
       input: entry.input,
       email: entry.email,
-      match: signup.released_at ? 'admitted' : 'waiting',
+      match: signup.released_at ? 'admitted' : (signup.duplicate_at ? 'duplicate' : 'waiting'),
       signup: {
         id: Number(signup.id),
         email: signup.email,
@@ -364,6 +375,8 @@ function waitlistAdminRoutes(config) {
       const { rows } = await pool.query(
         `SELECT w.id, w.email, w.submitted_at, w.released_at, w.confirmed_at,
                 w.linked_user_id, w.answers, w.invited_by,
+                w.duplicate_at, w.duplicate_note,
+                (SELECT du.username FROM users du WHERE du.id = w.duplicate_by) AS duplicate_by_username,
                 (SELECT COUNT(*)::int FROM waitlist_signups c WHERE c.invited_by = w.id)
                   AS invited_count,
                 p.email AS invited_by_email,
@@ -419,7 +432,8 @@ function waitlistAdminRoutes(config) {
     try {
       const { rows: totalsRows } = await pool.query(
         `SELECT COUNT(*)::int AS "totalSignups",
-                COUNT(*) FILTER (WHERE released_at IS NULL)::int AS waiting,
+                COUNT(*) FILTER (WHERE released_at IS NULL AND duplicate_at IS NULL)::int AS waiting,
+                COUNT(*) FILTER (WHERE duplicate_at IS NOT NULL)::int AS duplicates,
                 COUNT(*) FILTER (WHERE released_at IS NOT NULL)::int AS admitted,
                 COUNT(*) FILTER (WHERE confirmed_at IS NOT NULL)::int AS confirmed,
                 COUNT(*) FILTER (WHERE linked_user_id IS NOT NULL)::int AS linked
@@ -452,6 +466,7 @@ function waitlistAdminRoutes(config) {
         data: {
           totalSignups: totals.totalSignups,
           waiting: totals.waiting,
+          duplicates: totals.duplicates,
           admitted: totals.admitted,
           confirmed: totals.confirmed,
           linked: totals.linked,
@@ -478,7 +493,7 @@ function waitlistAdminRoutes(config) {
       const where = waitlistWhere(req.query);
       const { rows } = await pool.query(
         `SELECT w.id, w.email, w.submitted_at, w.released_at, w.confirmed_at,
-                w.answers,
+                w.duplicate_at, w.answers,
                 (SELECT COUNT(*)::int FROM waitlist_signups c WHERE c.invited_by = w.id)
                   AS invited_count,
                 p.email AS invited_by_email,
@@ -497,7 +512,7 @@ function waitlistAdminRoutes(config) {
         where.params
       );
 
-      const status = req.query.status === 'pending' || req.query.status === 'released'
+      const status = ['pending', 'duplicate', 'released'].includes(req.query.status)
         ? req.query.status : 'all';
       const day = new Date().toISOString().slice(0, 10);
       res.status(200);
@@ -602,7 +617,7 @@ function waitlistAdminRoutes(config) {
       const emails = entries.map((e) => e.email).filter(Boolean);
       const { rows: signups } = emails.length
         ? await pool.query(
-          `SELECT w.id, w.email, w.submitted_at, w.released_at, w.confirmed_at,
+          `SELECT w.id, w.email, w.submitted_at, w.released_at, w.confirmed_at, w.duplicate_at,
                   u.username AS linked_username, u.has_platform_access
              FROM waitlist_signups w
              LEFT JOIN users u ON u.id = w.linked_user_id
@@ -650,7 +665,8 @@ function waitlistAdminRoutes(config) {
   // One row failing does not abandon the rest: the rows before it are
   // already admitted, and stopping there would leave them admitted but
   // unmailed. A phone row (no email) is held until Homeroom can send texts
-  // (#4096): it is skipped and counted in `needs_sms`, not failed.
+  // (#4096): it is skipped and counted in `needs_sms`, not failed. One
+  // marked as a duplicate is skipped the same way, in `duplicates`.
   router.post('/api/v4/admin/waitlist/bulk-release', adminWriteGate, async (req, res) => {
     try {
       const raw = Array.isArray(req.body?.ids) ? req.body.ids : [];
@@ -665,6 +681,7 @@ function waitlistAdminRoutes(config) {
       const missing = [];
       const failed = [];
       const needsSms = [];
+      const duplicates = [];
       for (const id of ids) {
         try {
           const released = await waitlist.releaseWaitlistSignup(pool, id);
@@ -674,6 +691,10 @@ function waitlistAdminRoutes(config) {
         } catch (err) {
           if (err instanceof waitlist.WaitlistReleaseError && err.code === 'needs_sms') {
             needsSms.push(id);
+            continue;
+          }
+          if (err instanceof waitlist.WaitlistReleaseError && err.code === 'duplicate') {
+            duplicates.push(id);
             continue;
           }
           log.error('topochain-admin', 'bulk release: one entry failed', { signupId: id, message: err.message });
@@ -691,6 +712,7 @@ function waitlistAdminRoutes(config) {
         alreadyAdmitted: already.length,
         missing: missing.length,
         needsSms: needsSms.length,
+        duplicates: duplicates.length,
         failed: failed.length,
         adminId: req.user?.id,
       });
@@ -700,11 +722,44 @@ function waitlistAdminRoutes(config) {
           already_admitted: already,
           not_found: missing,
           needs_sms: needsSms,
+          duplicates,
           failed,
         },
       });
     } catch (err) {
       log.error('topochain-admin', 'POST /admin/waitlist/bulk-release failed', { message: err.message });
+      return fail(res, 500, 'Internal server error.');
+    }
+  });
+
+  // ── POST /api/v4/admin/waitlist/mark-duplicate ────────────────────────
+  // `{ ids, duplicate: true, note? }` marks signups as duplicates and
+  // `{ ids, duplicate: false }` takes the mark off; one row and a selection
+  // are the same call. Nobody is told and nothing is deleted. Ids that don't
+  // parse or don't exist are skipped; the response lists what changed.
+  router.post('/api/v4/admin/waitlist/mark-duplicate', adminWriteGate, async (req, res) => {
+    try {
+      const raw = Array.isArray(req.body?.ids) ? req.body.ids : [];
+      const ids = [...new Set(raw.map(toIntId).filter((n) => n != null))];
+      if (!ids.length) return fail(res, 422, 'No valid waitlist entry ids given.');
+      if (ids.length > MARK_MAX) {
+        return fail(res, 422, `Mark at most ${MARK_MAX} signups at a time (this has ${ids.length}).`);
+      }
+      const { duplicate } = req.body;
+      if (typeof duplicate !== 'boolean') return fail(res, 422, 'Say whether these are duplicates.');
+      const { note: given } = req.body;
+      if (given != null && typeof given !== 'string') return fail(res, 422, 'The note must be text.');
+      const note = (duplicate && given && given.trim()) || null;
+      if (note && note.length > waitlist.DUPLICATE_NOTE_MAX) {
+        return fail(res, 422, `Keep the note to ${waitlist.DUPLICATE_NOTE_MAX} characters.`);
+      }
+      const changed = await waitlist.setDuplicate(pool, { ids, duplicate, note, actorId: req.user?.id ?? null });
+      log.info('topochain-admin', duplicate ? 'Waitlist entries marked duplicate' : 'Waitlist duplicate marks removed', {
+        signupIds: changed, adminId: req.user?.id,
+      });
+      return ok(res, { data: { changed } });
+    } catch (err) {
+      log.error('topochain-admin', 'POST /admin/waitlist/mark-duplicate failed', { message: err.message });
       return fail(res, 500, 'Internal server error.');
     }
   });

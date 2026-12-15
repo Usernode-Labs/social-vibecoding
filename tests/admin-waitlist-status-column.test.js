@@ -53,3 +53,23 @@ test('a waiting signup is unchanged: an amber badge and no title at all', () => 
     'nothing to hover over on a row that has not been admitted');
   assert.ok(!/Admitted/.test(html), 'and it is never labelled admitted');
 });
+
+test('a signup marked as a duplicate says so in place of Waiting, with who and why on hover', () => {
+  const duplicate = { at: ADMITTED_AT, by: 'mod', note: 'same as a@b.invalid' };
+  const html = statusCell({ id: 3, email: 'e@f.invalid', released_at: null, duplicate });
+  assert.match(html, />Duplicate</);
+  assert.ok(!/Waiting/.test(html));
+  assert.match(html, /title="Marked [^"]+ by mod: same as a@b\.invalid"/);
+  const both = statusCell({ id: 4, email: 'g@h.invalid', released_at: ADMITTED_AT, duplicate });
+  assert.match(both, />Admitted</);
+  assert.match(both, />Duplicate</, 'a mark on somebody already in shows beside it');
+});
+
+test('the batch tools name the duplicates they leave out', () => {
+  const { admitOutcomeLine, resolvedDetail, waitlistEmpty } = loadTsx(ENTRY);
+  assert.match(admitOutcomeLine({ admitted: [1], already_admitted: [], not_found: [], duplicates: [2, 3], failed: [] }),
+    /2 are marked as duplicates and were left out\./);
+  assert.match(resolvedDetail({ match: 'duplicate', input: 'a', email: 'a@b.invalid', signup: { id: 1, email: 'a@b.invalid' } }),
+    /Marked as a duplicate/);
+  assert.equal(waitlistEmpty({ status: 'duplicate', only: 'any', q: '' }).title, 'No signup is marked as a duplicate');
+});

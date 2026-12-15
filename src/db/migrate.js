@@ -21132,6 +21132,16 @@ async function seedStagingTopochain(pool, config) {
       [USERS.bpPending]
     );
 
+    // 900508: a signup marked as a duplicate, for the Duplicates filter.
+    await pool.query(
+      `INSERT INTO waitlist_signups
+         (id, email, submitted_at, confirmed_at, invited_by, duplicate_at, duplicate_note)
+       VALUES (900508, 'staging-demo-topochain-waitlist-1b@example.invalid',
+               NOW() - INTERVAL '29 days', NOW() - INTERVAL '29 days', 900500,
+               NOW() - INTERVAL '2 days', 'Staging demo: the same person as waitlist-1.')
+       ON CONFLICT (id) DO NOTHING`
+    );
+
     // ON CONFLICT DO NOTHING above means an edit to a seeded `answers`
     // literal only lands on a database that has never seen the row. Three
     // fixtures are re-asserted here so a staging DB seeded before this
