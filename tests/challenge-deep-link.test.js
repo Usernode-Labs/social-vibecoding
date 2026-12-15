@@ -882,7 +882,7 @@ test('without an event id there is no address to push, and the page still opens'
   assert.equal(pane._detailHash, null);
 });
 
-test('the page descriptor: title, points, artwork, a clean rail, the action and What counts', () => {
+test('the page descriptor: title, points, artwork, a clean rail, the action and To complete this challenge', () => {
   const ch = {
     id: 5, completed: false,
     effective: { schedule_end: inHours(71) },
@@ -893,10 +893,11 @@ test('the page descriptor: title, points, artwork, a clean rail, the action and 
   pane.openChallengeDetail(ch);
   const d = store.get().detail;
   assert.equal(d.goal, 'Join block production');
-  assert.equal(d.requirements, 'A node reachable all week.', 'the requirements, under What counts');
+  assert.equal(d.description, 'Run a node.', 'the organisers’ description, above the task line');
+  assert.equal(d.requirements, 'A node reachable all week.', 'the requirements, under To complete this challenge');
   assert.deepEqual([d.state, d.stateLabel, d.fill, d.counted], ['new', 'Not started', 0, false]);
   assert.deepEqual({ ...d.amount }, { text: '2000 pts', earned: false }, 'nothing scored yet: the reward on offer');
-  for (const retired of ['eyebrow', 'deadline', 'ends', 'cadence', 'description', 'scoring', 'participants',
+  for (const retired of ['eyebrow', 'deadline', 'ends', 'cadence', 'scoring', 'participants',
     'pointsTotal', 'moreLabel', 'entries', 'label', 'mineNote', 'rewardLogic', 'totals', 'chip']) {
     assert.equal(retired in d, false, `${retired} retired from the descriptor`);
   }
@@ -910,6 +911,27 @@ test('the page descriptor: title, points, artwork, a clean rail, the action and 
   pane._renderDetailOverlay();
   assert.deepEqual({ ...store.get().detail.amount }, { text: '720 pts', earned: true },
     'finished: what was earned, drawn in emerald, without the word');
+});
+
+test('#7802: a description equal to the task, or blank, gives no description', () => {
+  const ch = {
+    id: 5, completed: false,
+    effective: { schedule_end: inHours(71) },
+    card_preview: { label: 'ONBOARDING', goal: 'Join block production', task: 'Run a node.', reward: '2000' },
+    detail_modal: { description: 'Run a node.', requirements: 'A node reachable all week.' },
+  };
+  const { pane, store } = loadPane({ challenges: [ch], eventId: 900500 });
+  pane.openChallengeDetail(ch);
+  assert.equal(store.get().detail.description, null, 'the task line already says it');
+
+  const blank = {
+    ...ch,
+    id: 6,
+    detail_modal: { description: '   \n  ', requirements: 'A node reachable all week.' },
+  };
+  const second = loadPane({ challenges: [blank], eventId: 900500 });
+  second.pane.openChallengeDetail(blank);
+  assert.equal(second.store.get().detail.description, null, 'a blank description gives null');
 });
 
 test('opening a page reads no participants and no profile', () => {
