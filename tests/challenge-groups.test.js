@@ -395,3 +395,55 @@ test('?shot=challenge-detail opens the first unfinished card', () => {
   plain.pane._renderGrid();
   assert.deepEqual(none, [], 'without the param a real user’s grid opens nothing');
 });
+
+test('while paused, the screenshot address still opens a challenge page', () => {
+  const { pane, store } = loadPane({
+    search: '?shot=challenge-detail',
+    challenges: [ch(3, 'WEEKLY')],
+  });
+  pane.paused = true;
+  pane._renderGrid();
+  assert.equal(pane._detailChallenge?.id, 3, 'the real openChallengeDetail opens the card');
+  assert.equal(store.get().detail?.key, '3');
+  assert.equal(store.get().detail?.goal, 'Challenge 3');
+});
+
+test('while paused, a plain challenge address stays shut on the paused card', () => {
+  const { pane, store } = loadPane({ challenges: [ch(3, 'WEEKLY')] });
+  pane.paused = true;
+  pane.openFromHash(10, 3);
+  pane._renderGrid();
+  assert.equal(pane._detailChallenge, null);
+  assert.equal(store.get().detail, null);
+});
+
+test('while paused, a card tap opens nothing', () => {
+  const { pane, store } = loadPane({ challenges: [ch(3, 'WEEKLY')] });
+  pane.paused = true;
+  pane._pushDetailHash = () => {};
+  pane._openIdx(0);
+  assert.equal(pane._detailChallenge, null);
+  assert.equal(store.get().detail, null);
+});
+
+test('while paused, the screenshot address naming a challenge opens that one only', () => {
+  const { pane, store } = loadPane({
+    search: '?shot=challenge-detail',
+    challenges: [ch(3, 'WEEKLY'), ch(4, 'WEEKLY')],
+  });
+  pane.paused = true;
+  const opened = [];
+  const real = pane.openChallengeDetail;
+  pane.openChallengeDetail = function (challenge) {
+    opened.push(challenge && challenge.id);
+    return real.call(pane, challenge);
+  };
+  pane._open = false;
+  pane.openFromHash(10, 4);
+  pane._open = true;
+  pane._renderGrid();
+  assert.deepEqual(opened, [4], 'the named challenge opens, not the first unfinished card first');
+  assert.equal(pane._detailChallenge?.id, 4);
+  assert.equal(store.get().detail?.key, '4');
+  assert.equal(pane._shotFired, true);
+});
