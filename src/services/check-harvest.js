@@ -62,11 +62,12 @@ function joinCaptures(results) {
 
 // A run's unit-suite shards, collected, read as one Job: the outputs joined
 // as the live run joins them (unit-suite.joinUnitShardOutputs). A shard
-// that failed or ran out of time makes the suite red, whatever the others
-// say or whether they could be read at all: a missing shard cannot make it
-// pass. Short of that, part of a suite is not the suite: null, no row, when
-// a shard is missing, and one gone or aborted is the suite's state. It
-// succeeded only if every shard did.
+// stopped for time or memory after tests started carries shardKilled so the
+// suite reads as could not finish; another failed shard makes it red,
+// whatever the others say or whether they could be read at all. A missing
+// shard cannot make it pass. Short of that, part of a suite is not the suite:
+// null, no row, when a shard is missing, and one gone or aborted is the
+// suite's state. It succeeded only if every shard did.
 function joinUnitResults(results, expectedShards = 1) {
   const list = (results || []).filter(Boolean);
   if (list.length <= 1 && expectedShards <= 1) return list[0] || null;
@@ -76,6 +77,14 @@ function joinUnitResults(results, expectedShards = 1) {
   const neverRan = list.find((r) => r.state !== 'succeeded' && !String(r.stdout || '').trim()
     && require('./check-pod-start').podStartCause(r.podStart));
   if (neverRan) return { ...neverRan, shardNotRun: true };
+  const shardKilled = expectedShards > 1 || list.length > 1
+    ? require('./unit-suite').killedShardOutcome(list.map((r, i) => ({
+      k: i + 1,
+      killed: r.state === 'timeout' || (r.state !== 'succeeded' && r.timedOut === true),
+      stderr: r.stderr,
+      exitCode: r.exitCode,
+    })), expectedShards)
+    : null;
   const red = list.filter((r) => r.state === 'failed' || r.state === 'timeout');
   if (list.length < expectedShards && !red.length) return null;
   const worst = ['gone', 'aborted'].find((state) => list.some((r) => r.state === state));
@@ -93,6 +102,7 @@ function joinUnitResults(results, expectedShards = 1) {
     stderr: joined.stderr,
     timedOut: list.some((r) => r.timedOut),
     exitCode: failed ? failed.exitCode : (uncovered ? 1 : 0),
+    ...(shardKilled ? { shardKilled } : {}),
   };
 }
 
@@ -170,7 +180,8 @@ async function collectForWorkflow(config, pool, { runKey, session, app, signal }
     unitOutcome = await unitSuite.outcomeFromLog({
       pool, appId: app.id, framework: app.framework, sessionId, succeeded: unit.state === 'succeeded',
       stdout: unit.stdout, stderr: unit.stderr, timedOut: unit.timedOut || unit.state === 'timeout',
-      exitCode: unit.exitCode, graduated, tracker: unitTracker, timings: unit.timings || null,
+      exitCode: unit.exitCode, graduated, tracker: unitTracker, shardKilled: unit.shardKilled || null,
+      timings: unit.timings || null,
     });
   }
   // A suite that blocks merges and cannot be read is one only a fresh run

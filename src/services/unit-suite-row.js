@@ -82,11 +82,12 @@ function notRunDetail(r) {
 }
 
 // The words a not-run row's sentence opens with, one per way the suite did
-// not get going (services/unit-suite.js notRunOutcome writes them).
+// not finish or get going (services/unit-suite.js writes them).
 const NOT_RUN_LEAD = Object.freeze({
   start: 'The unit suite could not start',
   run: 'The unit suite could not run',
   setup: 'The unit suite stopped before any test ran',
+  finish: 'The unit suite could not finish',
 });
 
 // A not-run row that is the platform's fault and nothing else: the runner
