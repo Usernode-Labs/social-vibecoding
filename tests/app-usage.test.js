@@ -44,7 +44,7 @@ test('the figures: plays added up from the days, people, who came back, hearts',
         rows: [{
           daily: [{ day: '2026-12-09', plays: '3' }, { day: '2026-12-10', plays: 0 }, { day: '2026-12-11', plays: 5 }, { plays: 9 }],
           people: '4', returning: '2', hearts: '11', new_hearts: '1',
-          previous_plays: '5', timed_people: '3', visit_seconds: '187.4',
+          previous_plays: '5', timed_people: '5', visit_seconds: '187.4',
         }],
       };
     },
@@ -60,13 +60,13 @@ test('the figures: plays added up from the days, people, who came back, hearts',
   assert.doesNotMatch(JSON.stringify(found), /user|name/i, 'counts only: nobody is named');
 });
 
-test('the average time waits for three people, so it never points at one', () => {
+test('the average time waits for five people, so it never points at one', () => {
   const row = (timed_people, visit_seconds) => usage.shape({ daily: [], timed_people, visit_seconds }, 7).visitSeconds;
-  assert.equal(usage.MIN_PEOPLE_FOR_TIME, 3);
+  assert.equal(usage.MIN_PEOPLE_FOR_TIME, 5);
   assert.equal(row(0, null), null);
-  assert.equal(row(2, 600), null);
-  assert.equal(row(3, 600), 600);
-  assert.equal(row(3, null), null);
+  assert.equal(row(4, 600), null);
+  assert.equal(row(5, 600), 600);
+  assert.equal(row(5, null), null);
 });
 
 test('one read a minute per app and window', async () => {
@@ -133,5 +133,5 @@ test('the sheet says which way plays went, and the time once there is one', () =
   assert.match(sheet, /note=\{usage\.visitSeconds \? t\('project:usage\.time\.note'\) : t\('project:usage\.time\.few'\)\}/);
   assert.equal(message('project:usage.trend.up_other'), 'Up from {{count}} plays in the {{days}} days before.');
   assert.equal(message('project:usage.trend.first.week'), 'No plays in the 7 days before.');
-  assert.equal(message('project:usage.time.few'), 'Shown once 3 signed-in people have used it');
+  assert.equal(message('project:usage.time.few'), 'Shown once 5 signed-in people have used it');
 });

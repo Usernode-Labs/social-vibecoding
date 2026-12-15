@@ -21,8 +21,8 @@
 //   visitSeconds  how long an account used the app on a day it used it, on
 //              average: its day's engaged seconds (app_activity). Null until
 //              MIN_PEOPLE_FOR_TIME accounts are behind it: an average over
-//              one or two people is nearly one person's own time, and the
-//              sheet names nobody. A visitor's time is never recorded.
+//              a few people says nearly what one of them did, and the sheet
+//              names nobody. A visitor's time is never recorded.
 //
 // Counts only: no account is named, and a visitor is nobody at all. Days
 // are the server's (UTC), as the tables keep them.
@@ -31,7 +31,7 @@ const WINDOWS = Object.freeze([7, 30]);
 const DEFAULT_DAYS = 7;
 const CACHE_MS = 60 * 1000;
 const CACHE_MAX = 500;
-const MIN_PEOPLE_FOR_TIME = 3;
+const MIN_PEOPLE_FOR_TIME = 5;
 
 const cache = new Map();
 const toCount = (value) => Math.max(0, parseInt(value, 10) || 0);

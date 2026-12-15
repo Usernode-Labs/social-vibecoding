@@ -12,7 +12,7 @@
  *                used it), Came back (of them, on more than one day) and
  *                Hearts (all of them, with how many are new).
  *   the time     under them, how long people used it on a day they did, on
- *                average, once three accounts are behind the figure.
+ *                average, once five accounts are behind the figure.
  *   the days     one bar a day, oldest first, as tall as that day's plays
  *                against the busiest day. The bars are a picture: a screen
  *                reader gets the same days as a list of words. Over them, in

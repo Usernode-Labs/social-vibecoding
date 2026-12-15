@@ -4940,7 +4940,7 @@
     "description": "Small line under the Time per visit figure in the Usage sheet a project's members open from its settings, saying how it is counted."
   },
   "usage.time.few": {
-    "text": "Shown once 3 signed-in people have used it",
+    "text": "Shown once 5 signed-in people have used it",
     "description": "Small line under \"Time per visit\" in the Usage sheet a project's members open from its settings when too few people used the app to show an average without pointing at one person."
   },
   "usage.trend.up_one": {
