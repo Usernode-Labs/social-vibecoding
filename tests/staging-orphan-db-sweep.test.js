@@ -84,6 +84,7 @@ function loadReap() {
   stub(ids.pool, {
     getPool: () => ({
       query: async (sql, params) => {
+        if (/SELECT draft_db, verify_db/.test(sql)) return { rows: fx.drafts || [] };
         if (/pg_database/.test(sql)) return { rows: fx.dbRows };
         // The recheck of one session / one database just before its drop.
         if (params && /staging_url IS NOT NULL/.test(sql)) {
@@ -322,4 +323,15 @@ test('the preview-orphan-dbs clock runs the sweep on its interval, and 0 switche
     if (savedInterval === undefined) delete process.env.STAGING_ORPHAN_DB_SWEEP_INTERVAL_MS;
     else process.env.STAGING_ORPHAN_DB_SWEEP_INTERVAL_MS = savedInterval;
   }
+});
+
+test('only the two reserved draft databases survive the preview orphan census', async () => {
+  const reap = loadReap();
+  const draft = 'app__d1_staging_s9_aaaaaa_w';
+  const verify = 'app__v1_staging_s9_aaaaaa_w';
+  const orphan = 'app_a_staging_s9_aaaaaa_w';
+  fx.drafts = [{ draft_db: draft, verify_db: verify }];
+  fx.previewServer = { dbNames: [draft, verify, orphan] };
+  await reap.sweepOrphanDbs({});
+  assert.deepEqual(fx.dropped, [orphan]);
 });
