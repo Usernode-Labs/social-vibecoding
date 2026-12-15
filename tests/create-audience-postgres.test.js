@@ -273,6 +273,7 @@ test('creating a project for someone, against the full schema', { timeout: 18000
     const project = await made(selected.data.app.id);
     assert.equal(await variant(project.id), VARIANT, 'the pilot grant and selection are sufficient');
     assert.equal((await resolve(pool, project)).version, 2);
+    assert.equal((await resolve(pool, project)).reactGuide, true);
     await pool.query('UPDATE homeroom_bot_first_versions SET creation_variant = NULL WHERE app_id = $1', [project.id]);
     const report = require('../src/services/run-report');
     assert.equal((await report.build(pool, { appId: ordinary.data.app.id })).journey, undefined);
@@ -285,6 +286,10 @@ test('creating a project for someone, against the full schema', { timeout: 18000
     assert.equal((await resolve(pool, project)).variant, VARIANT, 'revocation preserves in-flight assignment');
     const dm = require('../src/services/homeroom-bot-dm');
     const args = { app: project, user: viewer, brief };
+    assert.equal((await resolve(pool, project)).reactGuide, true);
+    await pool.query('UPDATE homeroom_bot_first_versions SET guidance_version = NULL WHERE app_id = $1', [project.id]);
+    await dm.startFirstVersion(pool, config, args);
+    assert.equal((await resolve(pool, project)).reactGuide, undefined, 'older v2 first versions keep their original prompts');
     // An older project can already have an unassigned first version.
     await pool.query('UPDATE homeroom_bot_first_versions SET creation_variant = NULL, creation_contract_version = NULL WHERE app_id = $1', [project.id]);
     assert.equal(await dm.recordFirstVersion(pool, pool, config, args), false);
@@ -330,6 +335,7 @@ test('creating a project for someone, against the full schema', { timeout: 18000
     const project = await made(reply.data.app.id);
     const { resolve, VARIANT } = require('../src/framework2-creation/eligibility');
     assert.equal((await resolve(pool, project)).variant, VARIANT);
+    assert.equal((await resolve(pool, project)).reactGuide, true);
     assert.ok((await require('../src/services/run-report').build(pool, { appId: project.id })).journey);
   });
 

@@ -47,6 +47,7 @@
 // never costs a person a slot.
 
 const creation = require('../framework2-creation/eligibility');
+const guide = require('../framework2-creation/guidance');
 const planning = require('../framework2-creation/planning');
 const mainAction = require('../framework2-creation/main-action');
 const access = require('../framework2-creation/access');
@@ -3104,6 +3105,7 @@ function triagePromptFor({
     sameReports ? require('./homeroom-bot-same-report').sameReportNote(sameReports) : null,
     require('./homeroom-bot-overlap').overlapNote(overlapCandidates) || null,
     firstVersion ? firstVersionNote(starter) : null,
+    creationContext?.reactGuide ? guide.plan : null,
     firstVersion ? membersNote(members) : null,
     firstVersion ? planChangeNote(planChange) : null,
     creationContext ? planning.guidance('plan', creationContext.version === creation.VERSION) : null,
@@ -3112,7 +3114,7 @@ function triagePromptFor({
     goAheadNote(goAhead),
     replanNote(replan),
     live.guidanceLines(guidance).join('\n').trim() || null,
-    triageReference({ readsImages }), triageClosing(issueNumber),
+    creationContext?.reactGuide ? guide.design : triageReference({ readsImages }), triageClosing(issueNumber),
   ].filter(Boolean).join('\n\n');
 }
 
@@ -6611,8 +6613,9 @@ async function runFollowUp(pool, config, {
   const spec = basis.spec;
   // #3767: a revision gets the design guidance and the browser check its
   // build had (#3748), read for what the turn's model can see.
+  const revisionContext = await creation.resolve(pool, app, issueNumber);
   const design = canRevise
-    ? live.revisionDesignText({ readsImages: await live.buildSeesImages({ pool, config, userId: bot.id, model }) })
+    ? live.revisionDesignText({ reactGuide: revisionContext?.reactGuide, readsImages: await live.buildSeesImages({ pool, config, userId: bot.id, model }) })
     : '';
   // #4572: a person writing on a change whose checks fail is shown them
   // too, so the reply can fix them (followup.failingNowLines). Whether or
@@ -6624,7 +6627,6 @@ async function runFollowUp(pool, config, {
   const requester = await (deps.dm || require('./homeroom-bot-dm'))
     .requesterOf(pool, app.id, issueNumber).catch(() => null);
   const locale = requester?.locale || null;
-  const revisionContext = await creation.resolve(pool, app, issueNumber);
   const prompt = followup.followUpPrompt({
     seed: revisionContext ? access.guidance('followup', revisionContext.version === creation.VERSION) + '\n' + seed : seed, proposalBlock, spec, prNumber: session.pr_number, replies, canRevise, design, checks: failingNow,
     // #4612: how an updated plan is written, when the revision changes
@@ -7603,7 +7605,8 @@ async function runChecksFix(pool, config, {
     .catch(() => ({ mainChanges: [], openOverlaps: [], firstTry: false }));
   const fixContext = await creation.resolve(pool, app, issueNumber);
   const prompt = followup.checksFixPrompt({
-    seed: fixContext ? access.guidance('build') + '\n' + seed : seed, proposalBlock, prNumber, failing, total, broken, skipped, noPicture, locale: requester?.locale || null,
+    seed: fixContext ? access.guidance('build') + '\n' + seed : seed,
+    reactGuide: fixContext?.reactGuide, proposalBlock, prNumber, failing, total, broken, skipped, noPicture, locale: requester?.locale || null,
     mainChanges: overlap.mainChanges, openOverlaps: overlap.openOverlaps, firstTry: overlap.firstTry,
   });
   snapshot = {
@@ -10703,7 +10706,7 @@ async function buildLive({
       pool, config, bot, app, repo, issueNumber, issue, seed, buildNote,
       ...(context ? { memberAccess: true } : {}),
       ...(firstVersion && context?.version === creation.VERSION ? {
-        structuredAccess: true, ...mainAction.property(plan?.mainAction),
+        structuredAccess: true, ...(context.reactGuide ? { reactGuide: true } : {}), ...mainAction.property(plan?.mainAction),
       } : {}),
       ...(measure ? { measure } : {}),
       ...recipeBudgets(app, config, turnBudgetMs, { firstVersion, recipe }), model, specModel, deps, onSpec, proposalCeiling,

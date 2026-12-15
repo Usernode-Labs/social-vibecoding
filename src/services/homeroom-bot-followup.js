@@ -974,7 +974,7 @@ function overlapBlocks({ mainChanges = [], openOverlaps = [], firstTry = false }
  * app's own text, so it is framed as data.
  */
 function checksFixPrompt({
-  seed, proposalBlock = '', prNumber = null, failing = [], total = 0, broken = [], skipped = [], noPicture = false, locale = null,
+  reactGuide = false, seed, proposalBlock = '', prNumber = null, failing = [], total = 0, broken = [], skipped = [], noPicture = false, locale = null,
   mainChanges = [], openOverlaps = [], firstTry = false,
 }) {
   void prNumber;
@@ -1004,8 +1004,10 @@ function checksFixPrompt({
   // #6778: what main and the project's other open changes did to the same
   // files, said as data beside the failing checks.
   const overlap = overlapBlocks({ mainChanges, openOverlaps, firstTry });
+  const guide = require('../framework2-creation/guidance');
   return [
     seed,
+    ...(reactGuide && !onlyPicture ? [guide.project, guide.preview, guide.tests] : []),
     '',
     proposalBlock,
     '',

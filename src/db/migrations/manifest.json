@@ -890,6 +890,11 @@
       "id": "bench-runs-recorded-plans",
       "sha256": "a8ac78b180298686c93eceef5fd11e3418ad81ef09064b6cde971e6f8e40b513",
       "schemaSha256": "cf695ff96240404dbe0aeacc0a5cd90757514a15a9e5267e7b36143b0c83cf93"
+    },
+    {
+      "id": "first-version-guidance",
+      "sha256": "bd22678446a237d3d2c2add3115312e9b9465bcc3ce4718a85f6ba1e07e6801b",
+      "schemaSha256": "6c91c7341a47ea1fb014e292d56b84291f30ea40b3ac3572364fa6279112b3a2"
     }
   ]
 }
