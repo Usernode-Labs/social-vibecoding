@@ -199,8 +199,10 @@ const CONTROL = /[\x00-\x08\x0b\x0c\x0e-\x1f]/g;
 async function resolveAppPost(db, user, key, lock) {
   const slug = typeof key?.app === 'string' ? key.app : '';
   const postRef = typeof key?.postId === 'string' ? key.postId.trim() : '';
-  if (!slug || !postRef || postRef.length > POST_REF_MAX || /[\x00-\x1f]/.test(postRef)) fail(404, 'Target unavailable');
-  const words = (value, max) => (typeof value === 'string' ? value.replace(CONTROL, '').trim().slice(0, max) : '');
+  if (!slug || !postRef || postRef.length > POST_REF_MAX || !postRef.isWellFormed() || /[\x00-\x1f]/.test(postRef)) fail(404, 'Target unavailable');
+  // Well-formed after the cut: half an emoji is JSON PostgreSQL refuses, so a
+  // post written to be cut there could otherwise never be reported.
+  const words = (value, max) => (typeof value === 'string' ? value.replace(CONTROL, '').trim().slice(0, max).toWellFormed() : '');
   const { rows } = await db.query(
     `SELECT ${appAccess.ACCESS_COLUMNS}, name FROM apps WHERE slug = $1 ${lock ? 'FOR SHARE' : ''}`, [slug]);
   const app = rows[0];

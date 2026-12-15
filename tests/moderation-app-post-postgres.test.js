@@ -38,7 +38,7 @@ test('a post inside an app can be reported by whoever can open the app (PostgreS
     await assert.rejects(report(null, post), { status: 401 });
     await assert.rejects(report(alice, { ...post, app: 'closed-app' }), { status: 404 }, 'an app the reporter cannot open');
     for (const bad of ['open-app', null, {}, { app: 'open-app' }, { ...post, postId: '' }, { ...post, postId: 5 },
-      { ...post, postId: 'x'.repeat(201) }, { ...post, postId: 'a\nb' }, { ...post, app: 'missing' }, { ...post, app: ['open-app'] }]) {
+      { ...post, postId: 'x'.repeat(201) }, { ...post, postId: 'a\nb' }, { ...post, postId: 'a\ud83d' }, { ...post, app: 'missing' }, { ...post, app: ['open-app'] }]) {
       await assert.rejects(report(alice, bad), { status: 404 }, JSON.stringify(bad));
     }
     assert.equal((await pool.query('SELECT 1 FROM moderation_app_posts')).rowCount, 0, 'a refused report leaves nothing');
@@ -59,7 +59,11 @@ test('a post inside an app can be reported by whoever can open the app (PostgreS
       postAuthor: 'moderator', content: 'Reported words' });
     assert.equal(evidence[1].content.length, 4000);
 
-    await report(alice, { ...post, postId: 'p-2' });
+    // An emoji across each limit, and a broken one sent as it is: still filed.
+    const cut = await report(alice, { ...post, postId: 'p-2', text: `${'x'.repeat(3999)}😀`, author: `${'y'.repeat(99)}😀` });
+    const kept = (await pool.query('SELECT evidence FROM moderation_reports WHERE id = $1', [cut.id])).rows[0].evidence;
+    assert.deepEqual([kept.content, kept.postAuthor], [`${'x'.repeat(3999)}\ufffd`, `${'y'.repeat(99)}\ufffd`]);
+    assert.equal((await report(bob, { ...post, postId: 'p-2', text: 'broken \ud83d here' })).received, true);
     assert.equal((await pool.query('SELECT 1 FROM moderation_cases')).rowCount, 2, 'another post, another case');
 
     const state = await moderation.reviewState(pool, c);
