@@ -877,9 +877,14 @@
       "schemaSha256": "10a4c6b3249440a45c587359e8347137414119324c877825a7f5901738107986"
     },
     {
+      "id": "prepare-first-build-drafts",
+      "sha256": "33119117763a31fb3f92f79c26acaade8746f9e117b5a68bcd5db1e1696c953c",
+      "schemaSha256": "01c86a01b73f5431bcb9b8f6d3be1ba92732137f9a3830d5c9f40c43c335adee"
+    },
+    {
       "id": "app-copying-allowed",
       "sha256": "053a7721f9d8f743d060810eb068607461b8c304a71bc669a85d86e3f3ae84b1",
-      "schemaSha256": "8c9f3e68becd6cfcf0e3b38985f6b35ab0f477e392be321fa19c602645eb28ad"
+      "schemaSha256": "c143684d582a433e6f5341d1c035906d03c6c9bbf765567651abd8ab424d29d5"
     }
   ]
 }

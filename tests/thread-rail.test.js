@@ -370,9 +370,13 @@ test('the stylesheet: beside the card on a wide page, a folded pile on a narrow 
   const cards = block.slice(block.indexOf('/* IN A PANEL TOO'), block.indexOf('/* WIDE: two columns.'));
   assert.ok(cards.length > 0, 'the cards have their own part of the block');
   const panel = 'html:root :is(.dev-ws-side, .side-panel-thread, .gc-tab-body:has(> .gc-spec-side-panel-open)) #dev-topic-thread .dev-request:has(.dev-request-rail:not(:empty))';
+  // 15 Dec 2026: a decision's page has no timeline and is the same cards, so
+  // the cards' paint names it beside the timeline's test (governance-head.tsx).
+  const decisionToo = panel.replace('.dev-request:has(.dev-request-rail:not(:empty))', '.dev-request:is(:has(.dev-request-rail:not(:empty)), [data-thread-page="decision"])');
+  assert.ok(cards.includes(`${decisionToo} :is(#gc-thread-head, #gc-thread-messages, .dev-request-rail),`), 'a decision\'s page is painted as the same cards');
   for (const line of cards.split('\n').filter((l) => /^html/.test(l))) {
     const reader = 'html:root .gc-tab-body:has(> .gc-spec-side-panel-open) .dev-request:has(.dev-request-rail:not(:empty)) .dev-request-sheet';
-    assert.ok(line.startsWith(panel) || line.startsWith(reader) || line.startsWith('html:root .side-panel-thread .dev-thread-kicker')
+    assert.ok(line.startsWith(panel) || line.startsWith(decisionToo) || line.startsWith(reader) || line.startsWith('html:root .side-panel-thread .dev-thread-kicker')
       || line.startsWith('html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread'),
       `scoped as the wide layout is, or to a side panel: ${line.slice(0, 80)}`);
   }

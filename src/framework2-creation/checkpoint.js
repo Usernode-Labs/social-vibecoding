@@ -62,7 +62,14 @@ async function publish(ctx, sha) {
     checkpoint: true,
   });
   steps.fence();
-  if (pushed?.sha !== sha || !await eligible(pool, ctx, sha)) return false;
+  if (pushed?.sha !== sha) return false;
+  const saved = await require('./drafts').transaction(pool, async db => {
+    if (!await eligible(db, ctx, sha)) return false;
+    steps.fence();
+    await require('./prepare-draft').request(db, { appId: app.id, sessionId: session.id, runId: ctx.runId, sha });
+    return true;
+  });
+  if (!saved) return false;
   if (measure) await measure(session.id, 'checkpoint_saved', sha);
   return true;
 }
