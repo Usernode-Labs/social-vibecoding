@@ -927,8 +927,9 @@ async function laterRecipe(pool) {
 
 /**
  * What a recipe gives one stage's turn: its model (else `fallback`), its
- * reasoning effort (null: the deployment's) and its clock in ms (null:
- * `fallbackMs`). Pure.
+ * reasoning effort (null: the deployment's), its clock in ms (null:
+ * `fallbackMs`) and the CLI it names for the stage (null: the platform's
+ * choice for the model). Pure.
  */
 function recipeStage(recipe, stage, { fallback = null, fallbackMs = null } = {}) {
   const r = recipe ? botConfigs().recipeOf(recipe) : null;
@@ -936,6 +937,7 @@ function recipeStage(recipe, stage, { fallback = null, fallbackMs = null } = {})
     model: (r && r.models[stage]) || fallback,
     effort: r ? botConfigs().stageEffort(r, stage) : null,
     clockMs: (r && botConfigs().stageClockMs(r, stage)) || fallbackMs,
+    harness: r ? botConfigs().stageHarness(r, stage) : null,
   };
 }
 
@@ -4878,13 +4880,14 @@ async function runTriage(pool, config, {
       // (#3264), while it is still up for a vote.
       if (open.status === 'promoted') {
         followUpTurn = true;
-        // The later changes' configuration's follow-ups: model, effort, clock.
+        // The later changes' configuration's follow-ups: model, effort,
+        // clock, and the CLI when it names one.
         const f = recipeStage(await laterRecipe(pool), 'followup', {
           fallback: stageModel(settings, config, 'followup'), fallbackMs: turnBudgetMs,
         });
         return runFollowUp(pool, config, {
           bot, app, repo, item, issue, proposal: open, runMode,
-          model: f.model, reasoningEffort: f.effort,
+          model: f.model, reasoningEffort: f.effort, harness: f.harness,
           turnBudgetMs: followUpBudgetMs(app, config, f.clockMs), startedMs,
           recordFailure,
           deps: {
@@ -5109,7 +5112,7 @@ async function runTriage(pool, config, {
       model = t.model;
       triageEffort = t.effort;
       triageBudgetMs = t.clockMs;
-      triageHarness = live.recipeHarness(model, config);
+      triageHarness = live.harnessOfRecipe(version.recipe)(model, config, 'triage');
       triageGuidance = (await botConfigs().recipeGuidance(pool, version.recipe))?.triage || null;
     }
   } else {
@@ -5119,7 +5122,7 @@ async function runTriage(pool, config, {
       model = t.model;
       triageEffort = t.effort;
       triageBudgetMs = t.clockMs;
-      triageHarness = live.recipeHarness(model, config);
+      triageHarness = live.harnessOfRecipe(recipe)(model, config, 'triage');
     }
   }
   // A project made from a game starter: its plan is the creator's game
@@ -6277,8 +6280,9 @@ async function runFollowUp(pool, config, {
   bot, app, repo, item, issue, proposal, runMode, model, turnBudgetMs, startedMs,
   recordFailure, deps,
   // The effort the later changes' configuration gives follow-ups, or null
-  // for the deployment's (runTriage, recipeStage).
-  reasoningEffort = null,
+  // for the deployment's (runTriage, recipeStage); and the CLI it names for
+  // them, or null for the platform's choice.
+  reasoningEffort = null, harness = null,
 }) {
   const { github, threadContext, sessions, limits, managedOpenRouter, agentTurn } = deps;
   const issueNumber = Number(item.issue_number);
@@ -6587,7 +6591,7 @@ async function runFollowUp(pool, config, {
     return runChecksFix(pool, config, {
       bot, app, repo, item: left.length ? { ...item, thread_seen_at: since.sinceAt || null } : item,
       issue, session, checks, canRevise, basis, mode, runMode, model, turnBudgetMs, startedMs,
-      recordFailure, lastRun, seedReadAt, comments, issueThread, proposalThread, botLogin, deps, reasoningEffort,
+      recordFailure, lastRun, seedReadAt, comments, issueThread, proposalThread, botLogin, deps, reasoningEffort, harness,
     });
   }
   // A fix still due after this turn (it answered, or its change did not
@@ -6651,7 +6655,7 @@ async function runFollowUp(pool, config, {
 
   turn = await followup.runFollowUpTurn({
     pool, config, bot, repo, session, prompt, mode, issueNumber, turnBudgetMs, model, deps: { github, ...deps },
-    reasoningEffort,
+    reasoningEffort, harness,
     steps: look.steps, owner: look.owner, key: 'reply',
     // #4610: once the turn is really going ahead, the person hears so. An
     // ask was told so by the voice when it was queued.
@@ -7254,6 +7258,7 @@ async function queueChecksFix(pool, { sessionId, head = null, again = null } = {
 async function runChecksFix(pool, config, {
   bot, app, repo, item, issue, session, checks, canRevise, basis = null, mode, runMode, model, turnBudgetMs, startedMs,
   recordFailure, lastRun, seedReadAt, comments, issueThread, proposalThread, botLogin, deps, reasoningEffort = null,
+  harness = null,
 }) {
   const { github, threadContext, sessions, limits, managedOpenRouter, agentTurn } = deps;
   const issueNumber = Number(item.issue_number);
@@ -7620,7 +7625,7 @@ async function runChecksFix(pool, config, {
   turn = await followup.runFollowUpTurn({
     // `mode` is runFollowUp's: a build turn, since revisions remain.
     pool, config, bot, repo, session, prompt, mode, issueNumber, turnBudgetMs, model, deps: { github, ...deps },
-    reasoningEffort,
+    reasoningEffort, harness,
     onStart,
     steps: look.steps, owner: look.owner, key: 'checks',
     // A fix round's own message, which the reconcile reads back to know
@@ -10066,7 +10071,7 @@ async function planBeforeBuilding({
       skipCheck: () => whyNotBuild(pool, { runId, botId: bot.id, appId: app.id, issueNumber, github, repo }),
       origin: { lane: 'live', runId },
       ...(harnessed ? {
-        harnessOf: live.recipeHarness, specGuidance: guidance?.spec || null,
+        harnessOf: live.harnessOfRecipe(recipe), specGuidance: guidance?.spec || null,
         efforts: { spec: botConfigs().stageEffort(recipe, 'spec'), build: null },
       } : {}),
     }));
@@ -10824,7 +10829,7 @@ async function buildLive({
         };
       })() : {}),
       ...(version ? {
-        harnessOf: live.recipeHarness,
+        harnessOf: live.harnessOfRecipe(recipe),
         // The effort its configuration gives the spec and the build (and
         // the review's fixes, which are build turns), where it names one.
         efforts: { spec: botConfigs().stageEffort(recipe, 'spec'), build: botConfigs().stageEffort(recipe, 'build') },

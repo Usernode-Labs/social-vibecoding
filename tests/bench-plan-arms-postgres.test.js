@@ -159,7 +159,11 @@ test('configurations as arms of a core run, against the full PostgreSQL schema',
   await t.test('the lane hands a trial its recipe\'s models, and a build the plan it shares: one key for the arms that plan alike', async () => {
     const a = await contextOf(trialOf(opusA, 'build').id);
     assert.deepEqual(a.stageModels, { triage: HELPER, spec: OPUS, build: BUILDER_A, followup: HELPER });
-    assert.equal(a.harnessOf, live.recipeHarness);
+    // The recipe's own rule for each stage's CLI: with none named, the
+    // model's (live.recipeHarness), as a live build of it runs.
+    assert.equal(a.harnessOf(OPUS, null, 'spec'), live.recipeHarness(OPUS, null));
+    assert.equal(a.harnessOf(BUILDER_A, null, 'build'), live.recipeHarness(BUILDER_A, null));
+    assert.equal(a.harnessOf.named('build'), null);
     assert.deepEqual(a.sharedPlan.planning, { model: OPUS, effort: 'medium', clockMs: null, pack: null, tweaks: [], harness: 'claude' },
       'in Claude Code at medium effort, as a live build\'s Opus plan');
     const b = await contextOf(trialOf(opusB, 'build').id);

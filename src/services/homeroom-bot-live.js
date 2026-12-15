@@ -4192,6 +4192,29 @@ function recipeHarness(model, config = null) {
   return /^anthropic\//i.test(String(model || '')) ? 'claude' : 'auto';
 }
 
+/**
+ * Which CLI runs each stage's turn under one recipe: the one the recipe
+ * names for the stage (bot-configs.js recipe.harness: Codex, Claude Code,
+ * pi or DeepSeek's harness), else recipeHarness's choice for the stage's
+ * model. Resolves the function buildAndPropose takes as `harnessOf`:
+ * (model, config, stage). The operator's switch still wins over a recipe
+ * that names Claude Code. Pure.
+ */
+function harnessOfRecipe(recipe) {
+  const named = (stage, config = null) => {
+    const harness = stage ? require('./bot-configs').stageHarness(recipe, stage) : null;
+    const map = config?.openrouterModelHarnesses;
+    if (harness === 'claude' && map && typeof map === 'object' && !Object.values(map).includes('claude')) return null;
+    return harness;
+  };
+  const of = (model, config = null, stage = null) => named(stage, config) || recipeHarness(model, config);
+  // The CLI the recipe names for a stage and nothing else: null where it
+  // names none. A follow-up asks this way, since with none named it keeps
+  // the platform's own choice (homeroom-bot-followup.js runFollowUpTurn).
+  of.named = named;
+  return of;
+}
+
 // The reasoning effort a configuration's spec turn runs at when its model
 // is an Anthropic one (Opus 5.5 writes the spec) and its recipe names none
 // (recipe.effort.spec): 'medium', not the session's own
@@ -5616,7 +5639,7 @@ async function buildAndPropose({
       repairCard: !!planOnly,
       ...(telemetry ? { telemetryComponent: telemetry } : {}),
       ...(harnessOf ? {
-        harness: harnessOf(specModel || model, config),
+        harness: harnessOf(specModel || model, config, 'spec'),
         reasoningEffort: (efforts && efforts.spec) || recipeSpecEffort(specModel || model),
       } : {}),
     })));
@@ -5746,7 +5769,7 @@ async function buildAndPropose({
     : null;
 
   if (onStage) { try { await onStage('build'); } catch { /* a watcher never stops a build */ } }
-  const buildHarness = harnessOf ? harnessOf(model, config) : 'auto';
+  const buildHarness = harnessOf ? harnessOf(model, config, 'build') : 'auto';
   // Claude Code loads the repository's CLAUDE.md into the turn itself.
   const claudeMdLoaded = buildHarness === 'claude'
     || (buildHarness === 'auto' && require('../agents/registry').openRouterHarnessForModel(model, config) === 'claude');
@@ -6602,6 +6625,7 @@ module.exports = {
   captureBuildState,
   BATCH_STEPS_LINES,
   recipeHarness,
+  harnessOfRecipe,
   recipeSpecEffort,
   RECIPE_SPEC_EFFORT,
   browserLines,

@@ -270,7 +270,8 @@ async function resolveCodexRuntimeContext({
     || session.agent_reasoning_effort
     || defaultReasoningEffortForModel(catalogModel, config);
   // 'max' is Claude Code's level alone (a bot configuration may name it,
-  // bot-configs.js EFFORTS); Codex's scale tops out at 'xhigh'.
+  // bot-configs.js EFFORTS); Codex's scale tops out at 'xhigh', and so does
+  // the OpenRouter chat API pi and DeepSeek's harness speak.
   const requestedReasoningEffort = asked === 'max' && agentHarness !== 'claude' ? 'xhigh' : asked;
 
   // A saved thread belongs to the CLI that wrote it: a Codex thread id means
@@ -1099,10 +1100,10 @@ function usageTotalFromResult(result) {
 // source 'stream'). Either way the request in flight at the stop is left
 // out or counted short.
 // Inputs are already totalled the way OpenRouter bills them (cached reads
-// a subset). Claude harness only: a Codex turn's totals are a thread's
+// a subset). Not for Codex: a Codex turn's totals are a thread's
 // running total, which a per-turn sum would corrupt.
 function streamedUsageFloor(r) {
-  if (registry.resolveOpenRouterHarness(r.agentHarness) !== 'claude') return null;
+  if (registry.usageScopeForHarness(r.agentHarness) !== 'run') return null;
   const relay = r.relayUsage;
   const count = (n) => (Number.isSafeInteger(n) && n >= 0 ? n : null);
   if (!relay || !(count(relay.requests) > 0)) return null;
@@ -1115,13 +1116,16 @@ function streamedUsageFloor(r) {
     cacheWriteInputTokens: count(relay.cacheWriteInputTokens),
     outputTokens: output,
     reasoningOutputTokens: null,
-    source: relay.source === 'requests' ? 'requests' : 'stream',
+    // pi's and DeepSeek's harness's sums are of finished requests alone
+    // (worker/harness-openrouter-request.js): there is no streamed floor.
+    source: relay.source === 'requests' || registry.resolveOpenRouterHarness(r.agentHarness) !== 'claude'
+      ? 'requests' : 'stream',
   };
 }
 
 // What a harness's reported usage totals cover; see completeCodexAttempt.
 function usageScopeForHarness(harness) {
-  return registry.resolveOpenRouterHarness(harness) === 'claude' ? 'run' : 'thread';
+  return registry.usageScopeForHarness(harness);
 }
 
 // Classify a thrown dispatch error into a terminal status + code (plan 7.2).

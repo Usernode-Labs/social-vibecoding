@@ -1,0 +1,14 @@
+{
+  "name": "homeroom-worker-dsh",
+  "version": "1.0.0",
+  "private": true,
+  "description": "DeepSeek's harness (dsh) as the worker image installs it: one pinned release, with the dependencies that release ships at versions with open high-severity advisories moved to fixed ones. See docs/coding-agent-defaults.md.",
+  "dependencies": {
+    "@deepseek-ai/dsh": "0.3.0-rc.2"
+  },
+  "overrides": {
+    "tar": "8.1.8",
+    "@modelcontextprotocol/server": "2.5.0",
+    "@modelcontextprotocol/client": "2.5.0"
+  }
+}
