@@ -154,6 +154,7 @@ test('framework2-release against the full PostgreSQL schema', { timeout: 240000 
   const previewReal = previewServices({ config, pool });
   const draft = require('../src/workflow/first-build-draft/machine.ts');
   const draftWork = require('../src/workflow/first-build-draft/services.ts').draftServices({ config, pool });
+  draftWork[draft.VERIFY].backoffMs = () => 0;
   draftWork[draft.WORK].backoffMs = () => 0;
   const services = {
     ...draftWork,
@@ -434,6 +435,47 @@ test('framework2-release against the full PostgreSQL schema', { timeout: 240000 
     assert.deepEqual(await preparation.reconcile(pool), { requested: 1 });
     assert.deepEqual(await preparation.reconcile(pool), { requested: 0 });
     await draft.enqueue(pool, key);
+    const gate = require('../src/services/edge-gate');
+    const verifier = require('../src/framework2-creation/verify-draft');
+    const access = async (spec, token, method = 'GET', host = new URL(spec.url).host, uri = '/_homeroom/v1/t/entries') => {
+      const headers = {};
+      const res = { set(k, v) { headers[k] = v; }, status(n) { this.code = n; return this; }, send() {} };
+      await gate.handleAccess(pool, { headers: { 'x-forwarded-host': host, 'x-forwarded-method': method,
+        'x-forwarded-uri': uri, 'x-usernode-gate': 'kubernetes', authorization: 'DraftProbe ' + token } }, res);
+      return { status: res.code, pass: headers['X-Usernode-Pass'] };
+    };
+    const keys = crypto.generateKeyPairSync('ed25519');
+    const pem = keys.privateKey.export({ type: 'pkcs8', format: 'pem' });
+    process.env.WASM_PASS_KEY = process.env.FRONTEND_PASS_KEY = pem;
+    const adminCall = dbManager.withAdminClient;
+    t.mock.method(dbManager, 'withAdminClient', (db, fn, options) => {
+      assert.equal(db, draft_db);
+      assert.equal(options.server, dbManager.PREVIEW_SERVER);
+      return adminCall(db, fn);
+    });
+    const jobs = [];
+    const seen = [];
+    t.mock.method(require('../src/services/docker'), 'runOneShot', async (_name, options) => {
+      const spec = JSON.parse(options.env.DRAFT_PROBE);
+      jobs.push(spec);
+      if (jobs.length === 1) return { stdout: 'VERIFIED wrong' };
+      const host = new URL(spec.url).host;
+      for (const bearer of [jobs[0].writer, '0'.repeat(64)]) seen.push((await access(spec, bearer)).status);
+      seen.push((await access(spec, spec.reader, 'POST')).status);
+      seen.push((await access(spec, spec.writer, 'GET', host.replace('--s' + sessionId, '--s99999'))).status);
+      await pool.query("UPDATE first_build_drafts SET probe_until=now()-interval '1 second' WHERE session_id=$1", [sessionId]);
+      seen.push((await access(spec, spec.writer)).status);
+      await pool.query("UPDATE first_build_drafts SET probe_until=now()+interval '1 minute' WHERE session_id=$1", [sessionId]);
+      seen.push((await access(spec, spec.writer, 'GET', host.replace('--v1.', '--v2.'))).status);
+      seen.push((await access(spec, spec.writer, 'GET', host, '/_homeroom/v1/live')).status);
+      seen.push((await access(spec, spec.writer, 'GET', host, '/')).status);
+      for (const token of [spec.writer, spec.reader]) {
+        const result = await access(spec, token);
+        seen.push(JSON.parse(Buffer.from(result.pass.split('.')[0], 'base64url')));
+      }
+      await inDb(verify_db, c => c.query("INSERT INTO entries (text, owner_id) VALUES ('probe', 1)"));
+      return { stdout: 'VERIFIED ' + spec.challenge };
+    });
     const pending = { ...key, creatorId: owner.id, release: 1 };
     assert.equal(await drafts.ready(pool, pending, () => assert.fail('premature verifier')), false);
     await settle();
@@ -442,14 +484,21 @@ test('framework2-release against the full PostgreSQL schema', { timeout: 240000 
     assert.equal(builds, 1);
     assert.equal((await releases(project)).length, 1);
     assert.ok(d.prepared_at && d.prepared_release);
-    assert.equal(d.ready_at, null);
-    assert.equal(d.verified_at, null);
+    assert.equal(jobs.length, 2);
+    assert.deepEqual(seen.slice(0, 8), [404, 404, 404, 404, 404, 404, 404, 200]);
+    assert.deepEqual(seen.slice(8).map(p => [p.db, p.role, p.user]), [[verify_db, 'member', 1], [verify_db, 'member', 2]]);
+    assert.ok(d.ready_at && d.verified_at && d.probe_finished_at);
+    assert.equal(d.probe_writer, null);
+    assert.equal((await access(jobs[1], jobs[1].reader)).status, 404);
+    assert.ok(await drafts.verified(pool, pending));
     assert.equal((await appRow(project)).current_release, null);
     assert.deepEqual((await pool.query('SELECT release_seq,wasm_twin FROM chat_sessions WHERE id=$1', [sessionId])).rows[0],
       { release_seq: null, wasm_twin: null });
-    await inDb(verify_db, c => c.query("INSERT INTO entries (text, owner_id) VALUES ('probe', 1)"));
     assert.equal(await inDb(draft_db, async c => (await c.query('SELECT * FROM entries')).rowCount), 0);
-    assert.deepEqual(await preparation.prepare(config, pool, key, { fence() {} }), { release: d.prepared_release });
+    const [stored] = await releases(project);
+    await inDb(draft_db, c => c.query("INSERT INTO entries (text, owner_id) VALUES ('dirty', 1)"));
+    assert.equal(await verifier.clean(draft_db, d.prepared_release, stored.declarations_hash, stored.declarations), false);
+    assert.equal(await verifier.clean(draft_db, d.prepared_release + 1, stored.declarations_hash, stored.declarations), false);
     assert.equal(builds, 1);
     await pool.query("UPDATE chat_sessions SET status='archived' WHERE id=$1", [sessionId]);
     assert.deepEqual(await preparation.prepare(config, pool, key, { fence() {} }), { stale: true });
