@@ -10,7 +10,8 @@
 //     for one (tests/home-panels-api.test.js holds the route);
 //   * the Challenges tab says "Point challenges are paused for now" in place
 //     of the cards, under the reader's standing, and opens no challenge's
-//     page;
+//     page from a card or a plain link (only the screenshot address opens
+//     one, for before/after shots);
 //   * History and Standings are untouched: what was earned is still shown.
 // Nothing is deleted. The dormant screens are still tested with the switch
 // off: the pane's suites never set the store's `paused`, and the route's
@@ -144,7 +145,7 @@ test('paused, the controller says so to the pane and opens no challenge’s page
   assert.equal(state.mounted, true);
   assert.equal(state.paused, true, 'published with `mounted`, before anything has loaded');
   pane.openChallengeDetail(challenge);
-  assert.equal(pane._detailChallenge, null, 'a card’s address, a deep link or the shot link opens nothing');
+  assert.equal(pane._detailChallenge, null, 'a card’s address or a plain deep link opens nothing');
   assert.equal(state.detail, null);
 
   // Off, which is also what a controller nobody planted the switch on reads.

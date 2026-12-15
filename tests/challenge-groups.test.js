@@ -395,3 +395,54 @@ test('?shot=challenge-detail opens the first unfinished card', () => {
   plain.pane._renderGrid();
   assert.deepEqual(none, [], 'without the param a real user’s grid opens nothing');
 });
+
+test('paused, the screenshot address still opens the first unfinished challenge page', () => {
+  const { pane, store } = loadPane({
+    search: '?shot=challenge-detail',
+    challenges: [ch(3, 'PERSISTENT'), ch(4, 'ONBOARDING', DONE), ch(5, 'WEEKLY')],
+  });
+  pane.paused = true;
+  pane._renderGrid();
+  assert.ok(store.get().detail, 'the real openChallengeDetail sets the page descriptor');
+  assert.equal(pane._detailChallenge.id, 3, 'the first unfinished card');
+});
+
+test('paused, a plain challenge deep link stays on the paused card', () => {
+  const { pane, store } = loadPane({ challenges: [ch(3, 'PERSISTENT')] });
+  pane.paused = true;
+  pane.openFromHash(10, 3);
+  pane._renderGrid();
+  assert.equal(store.get().detail, null);
+  assert.equal(pane._detailChallenge, null);
+});
+
+test('paused, a card tap opens no page', () => {
+  const { pane, store } = loadPane({ challenges: [ch(3, 'PERSISTENT')] });
+  pane.paused = true;
+  pane._pushDetailHash = () => {};
+  pane._openIdx(0);
+  assert.equal(store.get().detail, null);
+  assert.equal(pane._detailChallenge, null);
+});
+
+test('paused, the screenshot address naming a challenge opens only that challenge', () => {
+  const { pane, store } = loadPane({
+    search: '?shot=challenge-detail',
+    challenges: [ch(3, 'PERSISTENT'), ch(4, 'WEEKLY')],
+  });
+  pane.paused = true;
+  const opened = [];
+  const realOpen = pane.openChallengeDetail;
+  pane.openChallengeDetail = (c) => {
+    opened.push(c.id);
+    return realOpen.call(pane, c);
+  };
+  pane._open = false;
+  pane.openFromHash(10, 4);
+  assert.ok(pane._pendingDeepLink, 'held until the pane paints');
+  pane._open = true;
+  pane._renderGrid();
+  assert.deepEqual(opened, [4], 'the named challenge, never the first unfinished one first');
+  assert.equal(pane._detailChallenge.id, 4);
+  assert.ok(store.get().detail);
+});
