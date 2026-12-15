@@ -73,7 +73,6 @@ import { useSidebarRows } from '../../nav/sidebar-rows';
 import type { StagedObject } from '../../messages/types';
 import { devKanbanStore, devWorkshopStore, govVoteSavedStore, voteSavedStore } from '../card/cards-store';
 import { DevActionsRow, DevPlusMenu } from '../actions-row';
-import { SettingsPencil } from '../settings-pencil';
 import { useDevActions } from '../actions-store';
 import { callAppView } from '../card/fold';
 import type { DevCardModel, DevKanbanView, DevWorkshopView, ListRow, WorkshopTheme } from '../card/model';
@@ -2934,12 +2933,9 @@ export function DevWorkshop(): ReactNode {
                     iconEmoji={own ? app.iconEmoji : null}
                   />
                 ) : null}
-                {/* 1 Dec 2026: the pencil, right after the switch: this
-                    project's Settings & rules, opened at once
-                    (../settings-pencil.tsx). The List only. */}
-                {group === 'stage' && listView && slug && signedInViewer() ? (
-                  <SettingsPencil slug={slug} name={projectName} cog />
-                ) : null}
+                {/* 15 Dec 2026: the head's pencil is gone from the List
+                    (request 7809). Settings & rules stays on the project
+                    hub's ⋯ menu. */}
                 {/* 1 Dec 2026: the head is the list's one box: Board/List and the switch, then New chat at the end
                     of the same line (app.css `.dev-ws-newchat`), the search,
                     Filters and Yours on the line under it, over the cards. */}
