@@ -5,13 +5,11 @@ import { useWindowEvent } from '../../lib/legacy-dom';
 
 /**
  * Settings › Experimental: "Short, simple answers from Homeroom bot"
- * (10 Dec 2026). Off by default; on, Homeroom bot answers this account in a
+ * (10 Dec 2026). On by default; on, Homeroom bot answers this account in a
  * one short line and the next step (src/services/homeroom-bot-style.js).
  *
- * Admins only while it is tried. The server decides: GET /api/me/bot-style
- * answers 403 for anybody else, and this control then draws nothing. It is
- * kept on the ACCOUNT, not the device, because the bot's words are written
- * on the server.
+ * Shown to everyone, and kept on the ACCOUNT, not the device, because the
+ * bot's words are written on the server.
  *
  * Stateful and owned entirely by React; settings.js never binds inside it.
  * The initial render is empty (the prerender cannot know the account), and
@@ -103,7 +101,7 @@ export function BotStyleControl() {
           : t('settings:experimental.botStyle.detailed')}
       </p>
       <p className="text-xs text-zinc-500 dark:text-zinc-500 mt-2 leading-relaxed">
-        {t('settings:experimental.botStyle.adminsOnly')}
+        {t('settings:experimental.botStyle.account')}
       </p>
       {failed && <p role="alert" className="text-xs text-red-600 dark:text-red-400 mt-2">
         {t('settings:experimental.botStyle.saveFailed')}
