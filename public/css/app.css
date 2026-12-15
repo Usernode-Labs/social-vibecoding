@@ -12200,6 +12200,38 @@ html:root .wip-head-more:active > .wip-fold-pill { box-shadow: none; transform: 
   object-fit: cover;
 }
 .cm-band-icon > span:not(.app-icon-wait) { font-size: inherit; }
+/* A COVER'S MARK (the Communities page's pins with no picture, 15 Dec 2026;
+   card.tsx `CommunityIcon` `mark`, its size set where it is drawn, ONE
+   LOOK's PINNED): the icon again, large and a fifth as strong, turned a
+   little, centred on the band's height and bleeding off its end edge, under
+   the icon on the band's corner. For the eye alone: nothing to read in it. */
+.cm-band-mark {
+  position: absolute;
+  top: 50%;
+  inset-inline-end: calc(var(--cm-mark-bleed, 20px) * -1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--cm-mark, 150px);
+  height: var(--cm-mark, 150px);
+  overflow: hidden;
+  border-radius: calc(var(--cm-mark, 150px) * 0.22);
+  opacity: 0.2;
+  transform: translateY(-50%) rotate(-10deg);
+  font-size: calc(var(--cm-mark, 150px) * 0.62);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--cm-ink);
+  pointer-events: none;
+}
+.cm-band-mark > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  object-fit: cover;
+}
+.cm-band-mark > span:not(.app-icon-wait) { font-size: inherit; }
 .cm-card-img {
   position: absolute;
   inset: 0;
@@ -12492,16 +12524,18 @@ html:root .wip-head-more:active > .wip-fold-pill { box-shadow: none; transform: 
 /* ── ONE LOOK · THE COMMUNITY CARD AS A COVER AND A ROW (design review, 25 Nov
    2026; the area "HOME, COMMUNITIES, YOU, SETTINGS AND CHALLENGES" at the foot
    of this file). In the standard look, on Home and the Communities page:
-   Featured and a pinned community are covers (the colour band with the icon
-   in its middle, then the name and one line), and on a phone the joined
-   communities are rows of one list card. Here, in the card's own block,
-   because only this block names the card's parts. ── */
-/* A cover: the community's colour band with its icon in the middle, then its
-   name and one line. Featured is one grid of them, two across on a phone and
-   three on a desktop (features/home/communities-to-join.tsx draws every
-   featured community in it). Pinned covers are two across on a phone and,
-   from 768px, take the shared card grid (up to four to a row, like
-   Communities to join). */
+   Featured is covers (the colour band with the icon in its middle, then the
+   name and one line); the Communities page's pinned communities are covers
+   of their own (option A, 15 Dec 2026: a 16:9 band with the icon on its
+   lower-left corner, then every line on one left edge; PINNED, below), and
+   its joined communities are rows (on a phone of one list card). Here, in
+   the card's own block, because only this block names the card's parts. ── */
+/* A cover: Featured's is the community's colour band with its icon in the
+   middle, then its name and one line. Featured is one grid of them, two
+   across on a phone and three on a desktop
+   (features/home/communities-to-join.tsx draws every featured community in
+   it). Pinned covers are two across on a phone and, from 768px, take the
+   shared card grid (up to four to a row, like Communities to join). */
 html:root :is(#home-screen, #communities-screen) [data-home-join-featured] .cm-grid[data-cm-grid="lead"],
 html:root #communities-screen .cm-grid[data-cm-grid="pinned"] {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -12514,17 +12548,17 @@ html:root #communities-screen .cm-grid[data-cm-grid="pinned"] {
     gap: var(--cm-gap);
   }
 }
-html:root :is(#home-screen, #communities-screen) :is([data-home-join-featured] .cm-grid[data-cm-grid="lead"], .cm-grid[data-cm-grid="pinned"]) {
+html:root :is(#home-screen, #communities-screen) [data-home-join-featured] .cm-grid[data-cm-grid="lead"] {
   --cm-band-icon: 44px;
   --cm-band-icon-radius: 12px;
   --cm-band-icon-shadow: 0 8px 16px -10px rgb(18 26 14 / 0.45);
 }
-html:root :is(#home-screen, #communities-screen) :is([data-home-join-featured] .cm-grid, .cm-grid[data-cm-grid="pinned"]) .cm-card .cm-card-pic {
+html:root :is(#home-screen, #communities-screen) [data-home-join-featured] .cm-grid .cm-card .cm-card-pic {
   height: 76px;
   max-height: none;
   aspect-ratio: auto;
 }
-html:root :is(#home-screen, #communities-screen) :is([data-home-join-featured] .cm-grid, .cm-grid[data-cm-grid="pinned"]) .cm-card .cm-band-icon {
+html:root :is(#home-screen, #communities-screen) [data-home-join-featured] .cm-grid .cm-card .cm-band-icon {
   --cm-band-icon: 44px;
   --cm-band-icon-radius: 12px;
   font-size: 22px;
@@ -12534,10 +12568,10 @@ html:root :is(#home-screen, #communities-screen) :is([data-home-join-featured] .
 html:root :is(#home-screen, #communities-screen) .cm-card :is(.cm-band-icon, .cm-card-icon) { color: var(--one-ink-2); }
 html:root :is(#home-screen, #communities-screen) .cm-card :is(.cm-band-icon, .cm-card-icon) > span { color: var(--one-ink); }
 html:root :is(#home-screen, #communities-screen) :is([data-home-join-featured] .cm-grid, .cm-grid[data-cm-grid="pinned"]) .cm-card .cm-card-body { gap: 3px; padding: 10px 12px 12px; }
-html:root :is(#home-screen, #communities-screen) :is([data-home-join-featured] .cm-grid, .cm-grid[data-cm-grid="pinned"]) .cm-card .cm-card-head { gap: 10px; }
+html:root :is(#home-screen, #communities-screen) [data-home-join-featured] .cm-grid .cm-card .cm-card-head { gap: 10px; }
 html:root :is(#home-screen, #communities-screen) :is([data-home-join-featured] .cm-grid, .cm-grid[data-cm-grid="pinned"]) .cm-card .cm-card-id { flex: 1 1 auto; gap: 3px; padding-top: 0; }
-html:root :is(#home-screen, #communities-screen) :is([data-home-join-featured] .cm-grid, .cm-grid[data-cm-grid="pinned"]) .cm-card .cm-card-face { margin-top: -20px; }
-html:root :is(#home-screen, #communities-screen) :is([data-home-join-featured] .cm-grid, .cm-grid[data-cm-grid="pinned"]) .cm-card .cm-card-icon { width: 40px; height: 40px; border-radius: 11px; font-size: 20px; }
+html:root :is(#home-screen, #communities-screen) [data-home-join-featured] .cm-grid .cm-card .cm-card-face { margin-top: -20px; }
+html:root :is(#home-screen, #communities-screen) [data-home-join-featured] .cm-grid .cm-card .cm-card-icon { width: 40px; height: 40px; border-radius: 11px; font-size: 20px; }
 html:root :is(#home-screen, #communities-screen) :is([data-home-join-featured] .cm-grid, .cm-grid[data-cm-grid="pinned"]) .cm-card .cm-card-name {
   display: block;
   min-height: 0;
@@ -12556,8 +12590,49 @@ html:root #communities-screen .cm-card-name-row { display: flex; align-items: ce
 html:root #communities-screen .cm-card-name-row > .cm-card-name { flex: 0 1 auto; min-width: 0; }
 html:root #communities-screen .cm-card-name-row > .one-tag { flex: none; }
 /* (The count on a card's icon, which the tag replaces, wore the look's yellow count; the tag is the shared one, in its needs-you state.) */
+/* PINNED (option A, 15 Dec 2026; features/communities/card.tsx
+   `CommunityCoverContent`): the band is 16:9 at every width, the base card's
+   (it was a fixed 76px, 96px from 768px, which cut a picture to a slit), and
+   the icon stands on its lower-left corner, inside it, on a white outline
+   and a soft shadow, the same with a picture or without. Without one the
+   band keeps its wash (THE CARD WITH NO PICTURE) and draws the icon again as
+   its mark (`.cm-band-mark`): large, a fifth as strong, turned a little,
+   centred on the band's height and bleeding off its right edge. In the dark
+   the outline is the card's own ground, so the icon reads as cut out of the
+   card rather than ringed in light. A size down on a phone, where a cover is
+   about 170px wide. */
+html:root #communities-screen .cm-grid[data-cm-grid="pinned"] {
+  --cm-cover-icon: 36px;
+  --cm-cover-icon-radius: 10px;
+  --cm-cover-inset: 10px;
+  --cm-cover-ring: #ffffff;
+  --cm-cover-drop: rgb(18 26 14 / 0.35);
+  --cm-mark: 84px;
+  --cm-mark-bleed: 12px;
+}
+html:root.dark #communities-screen .cm-grid[data-cm-grid="pinned"] {
+  --cm-cover-ring: var(--cm-bg);
+  --cm-cover-drop: rgb(0 0 0 / 0.55);
+}
+html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card-pic > .cm-card-face {
+  position: absolute;
+  inset-inline-start: var(--cm-cover-inset);
+  bottom: var(--cm-cover-inset);
+  margin-top: 0;
+}
+html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card-pic .cm-card-icon {
+  width: var(--cm-cover-icon);
+  height: var(--cm-cover-icon);
+  border-radius: var(--cm-cover-icon-radius);
+  box-shadow: 0 0 0 2px var(--cm-cover-ring), 0 4px 10px -2px var(--cm-cover-drop);
+  font-size: calc(var(--cm-cover-icon) / 2);
+}
+/* Under the band every line starts on the body's own left edge, nothing
+   beside the name, and the name and its facts take only their own height:
+   what it says it is stands right under them, never at the card's foot. */
+html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card-body > .cm-card-id { flex: none; }
 /* On a phone a pin is the cover alone, its name and members; from 768px it
-   says what the community is and its week too, under them. */
+   says what the community is too, under them. */
 @media (max-width: 767.98px) {
   html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card :is(.cm-card-desc, .cm-card-week) { display: none; }
   /* A phone's cover has no room for the name and the tag on one line: the
@@ -12587,10 +12662,19 @@ html:root #communities-screen .cm-card-name-row > .one-tag { flex: none; }
   }
 }
 @media (min-width: 768px) {
-  html:root :is(#home-screen, #communities-screen) :is([data-home-join-featured] .cm-grid, .cm-grid[data-cm-grid="pinned"]) .cm-card .cm-card-pic { height: 96px; }
-  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card .cm-card-desc { margin-top: 4px; color: var(--one-ink); font-size: 13px; line-height: 18px; -webkit-line-clamp: 1; line-clamp: 1; }
-  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card .cm-card-week { padding-top: 2px; color: var(--one-ink-2); font-size: 13px; line-height: 18px; }
-  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card .cm-week-live { color: inherit; font-weight: 400; }
+  html:root :is(#home-screen, #communities-screen) [data-home-join-featured] .cm-grid .cm-card .cm-card-pic { height: 96px; }
+  /* A cover's icon 44px, 12px in from the band's edges, and its mark 150px, bleeding 20px off the right. */
+  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] {
+    --cm-cover-icon: 44px;
+    --cm-cover-icon-radius: 12px;
+    --cm-cover-inset: 12px;
+    --cm-mark: 150px;
+    --cm-mark-bleed: 20px;
+  }
+  /* The words: 12px under the band and 14px in, the name's row, the facts,
+     then what it says it is on one line, each line 2px under the last. */
+  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card .cm-card-body { gap: 2px; padding: 12px 14px 14px; }
+  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card .cm-card-desc { display: block; margin-top: 0; overflow: hidden; color: var(--one-ink); font-size: 13px; line-height: 18px; white-space: nowrap; text-overflow: ellipsis; }
 }
 /* Featured's label and covers start at the page's gutter, as Joined's do. */
 html:root #communities-screen #communities-all-section > [data-home-join-featured] > :is(h3, [data-cm-grid]) { padding-inline: 0; }
@@ -12670,29 +12754,70 @@ html:root #communities-screen .cm-grid[data-cm-grid="joined"] :is(.cm-card-membe
     grid-template-columns: repeat(auto-fill, minmax(max(var(--cm-card-min), (100% - (var(--cm-cols) - 1) * var(--cm-gap)) / var(--cm-cols)), 1fr));
     gap: var(--cm-gap);
   }
+  /* There a card is a pin's head with the picture taken off (option A, 15
+     Dec 2026): 12px 14px round it, a 44px icon with 12px corners on its
+     hairline, then the cover's name row over its facts (PINNED AND JOINED,
+     below). No chevron, and nothing about what went live (card.tsx draws
+     no second line there): 68px tall where its facts fit on one line. Its
+     icon and words stand at the row's top, so where one card of a row
+     wraps its facts (below) and the row grows to its height, every name of
+     the row still stands on the same line. */
   html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card { padding: 12px 14px; }
-  /* There a card is one row: its name over its facts, what went live after a dot. The facts wrap between themselves when the row is narrow. */
-  html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-id { display: block; overflow: hidden; color: var(--one-ink-2); font: var(--one-row-sub); }
-  html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-name { display: block; margin-bottom: 2px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  html:root #communities-screen .cm-grid[data-cm-grid="joined"] :is(.cm-card-members, .cm-card-live) { display: inline; }
-  html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-live::before { content: "\00B7"; content: "\00B7" / ""; margin-inline: 0.3em; }
-  html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-live-tick { display: none; }
+  html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card:not(.cm-card-skel),
+  html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card > .cm-card-head { align-items: flex-start; }
+  /* Its words take the row's width, so the tag ends the name's row as it does on a cover. */
+  html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-head > .cm-card-id { flex: 1 1 auto; }
+  html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card::after { content: none; }
+  html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    font-size: 22px;
+  }
+  /* PINNED AND JOINED share one head: the name's row 22px tall with or
+     without its tag (the shared tag, 24px, stands centred on it, so the
+     names of a row line up whichever of them waits on you), the name 15px
+     at 600 on one line, then the facts 13px on 18px in the second ink. */
+  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card .cm-card-id,
+  html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card .cm-card-id { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-top: 0; }
+  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card .cm-card-id > :is(.cm-card-name, .cm-card-name-row),
+  html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card .cm-card-id > :is(.cm-card-name, .cm-card-name-row) { height: 22px; }
+  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card .cm-card-name,
+  html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card .cm-card-name { display: block; overflow: hidden; color: var(--one-ink); font-size: 15px; font-weight: 600; line-height: 22px; white-space: nowrap; text-overflow: ellipsis; }
+  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card .cm-card-members,
+  html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card .cm-card-members { color: var(--one-ink-2); font-size: 13px; line-height: 18px; }
+  /* A cover's facts are one line, which its width holds ("1,284 members, 87
+     active this week" in a 269px card), ending in an ellipsis if ever not. */
+  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card .cm-card-members { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card .cm-card-members > .cm-card-fact { display: inline; }
+  /* A joined row's wrap between its two facts and never inside one (the
+     compact card's rule, 6 Dec 2026): four across on a 1440px screen a row
+     has about 185px for its words, short of "18 members, 3 active this
+     week", so "18 members," has its line and "3 active this week" the next. */
+  html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card .cm-card-members { white-space: normal; }
 }
 
 /* WHILE THE PAGE'S FIRST READ IS ON ITS WAY (11 Dec 2026,
    features/communities/index.tsx) Pinned and Joined hold their place with
    placeholders of their cards' own size, so nothing moves when the cards
-   land. A pin's words stand 62.75px under its band on a phone and 61.75px
-   from 768px (the same cover Featured's placeholder holds, above); a joined
-   community's row is 62px on a phone and 64px from 768px. The row's
-   placeholder has no chevron: nothing there opens yet. */
+   land. A pin's placeholder is its 16:9 band (the base card's, as the
+   cover's is) over its words: 62.75px of them on a phone (its name over its
+   members) and 88px from 768px (the name's row, the facts and what it says
+   it is, option A of 15 Dec 2026; a row of covers is as tall as its tallest,
+   and a pin that says nothing about itself stands in a row that does). A
+   joined community's row is 62px on a phone and, from 768px, 68px with its
+   44px icon: a row as it lands, its members alone on one line until the
+   week is read (a row whose facts then wrap grows by their second line, as
+   the compact card always has). The row's placeholder has no chevron:
+   nothing there opens yet. */
 html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card-skel .cm-card-skel-body { height: 62.75px; }
 html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card-skel { gap: 12px; min-height: 62px; }
 html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card-skel::after { content: none; }
 html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-skel-icon { width: 32px; height: 32px; border-radius: 9px; }
 @media (min-width: 768px) {
-  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card-skel .cm-card-skel-body { height: 61.75px; }
-  html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card-skel { min-height: 64px; }
+  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card-skel .cm-card-skel-body { height: 88px; }
+  html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card-skel { min-height: 68px; }
+  html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-skel-icon { width: 44px; height: 44px; border-radius: 12px; }
 }
 
 /* ── END ONE LOOK · THE COMMUNITY CARD AS A COVER AND A ROW ── */
