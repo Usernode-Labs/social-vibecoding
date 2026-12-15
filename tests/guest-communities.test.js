@@ -131,6 +131,50 @@ test('Browse templates: five kinds of group, the first one\'s photograph and row
   assert.match(read(PAGE), /\? ALL_TEMPLATES\.filter\(\(x\) => `\$\{name\(x\.key\)\} \$\{body\(x\.key\)\}`\.toLowerCase\(\)\.includes\(words\)\)\s+: TEMPLATES\[kind\];/);
 });
 
+test('the hero sticker keeps its words and loses its faces', () => {
+  const html = render();
+  const label = html.match(/<span class="gc-hero-label">([\s\S]*?)<\/span>/);
+  assert.ok(label, 'the label is there');
+  assert.equal(label[1].trim(), message('auth:guest.groups.label'));
+  assert.doesNotMatch(label[1], /gc-faces|cp-face|Face/);
+  const css = read('public/css/app.css');
+  assert.match(css, /\.gc-hero-label \{[^}]*padding: 0 15px;/);
+  assert.doesNotMatch(css, /\.gc-hero-label \.cp-face/);
+});
+
+test('On Homeroom tags link to a real public app of that kind, and stay plain words without one', () => {
+  const withApp = render({ apps: [...DIRECTORY, app('homeroom-tier-list')] });
+  const card = (html, key) => {
+    const start = html.indexOf(`data-guest-groups-template="${key}"`);
+    const next = html.indexOf('data-guest-groups-template=', start + 1);
+    return html.slice(start, next > 0 ? next : undefined);
+  };
+  const tier = card(withApp, 'tier');
+  assert.match(tier, new RegExp(`<a href="/app/homeroom-tier-list" class="gc-tag gc-tag-onHomeroom" data-guest-groups-tag-app="homeroom-tier-list">${message('auth:guest.groups.templates.tag.onHomeroom')}<\/a>`));
+  // The directory absent, or missing the app's slug: plain text, no link.
+  for (const html of [render(), render({ apps: DIRECTORY })]) {
+    assert.doesNotMatch(html, /data-guest-groups-tag-app=/);
+    assert.doesNotMatch(html, /<a [^>]*class="gc-tag/);
+    assert.match(card(html, 'tier'), new RegExp(`<span class="gc-tag gc-tag-onHomeroom">${message('auth:guest.groups.templates.tag.onHomeroom')}<\/span>`));
+  }
+  // Every live-app key names an On Homeroom template, and every such template has one.
+  const { TEMPLATES } = loadTsx(PAGE, STUBS);
+  const src = read(PAGE);
+  const map = src.match(/const LIVE_APP: Record<string, string> = \{([\s\S]*?)\};/);
+  assert.ok(map, 'LIVE_APP is declared');
+  const keys = new Set([...map[1].matchAll(/(\w+): '([^']+)'/g)].map((m) => m[1]));
+  const tagged = new Set(Object.values(TEMPLATES).flat().filter((t) => t.tag === 'onHomeroom').map((t) => t.key));
+  assert.deepEqual([...keys].sort(), [...tagged].sort());
+});
+
+test('the layout and grass: the menu spans the whole page, and the footer ends on the brand grass', () => {
+  const css = read('public/css/app.css');
+  assert.match(css, /@media \(min-width: 860px\) \{\s+\.gh-page \{ display: grid; grid-template-columns: 264px minmax\(0, 1fr\); grid-template-rows: 1fr auto; \}\s+\.gh-lay \{ display: contents; \}\s+\.gh-lay > \.gh-menu \{ grid-column: 1; grid-row: 1 \/ -1; \}\s+\.gh-lay > \.gh-main \{ grid-column: 2; grid-row: 1; \}\s+\.gh-page > \.home-h-foot \{ grid-column: 2; grid-row: 2; min-width: 0; \}\s+\}/);
+  assert.match(css, /html:root #guest-groups-footer \.home-h-hill \{ height: auto; aspect-ratio: 1000 \/ 515; margin-top: 0; \}/);
+  assert.match(css, /html:root #guest-groups-footer \.home-h-hill::before \{[^}]*background: var\(--ed-grass\) center bottom \/ 100% auto no-repeat;/);
+  assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{\s+@supports \(animation-timeline: view\(\)\) \{\s+html:root #guest-groups-footer \.home-h-hill::before \{\s+animation: gc-grass-rise linear both; animation-timeline: view\(\); animation-range: entry 0% entry 100%;/);
+});
+
 test('the pictures of made-up apps: one for each kind, hidden from assistive tech, every word from the catalog', () => {
   const src = read(PICTURES);
   const kinds = src.match(/export type PictureKind =([\s\S]*?);/)[1].match(/'([a-z]+)'/g).map((k) => k.slice(1, -1));
