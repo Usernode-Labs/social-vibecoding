@@ -7429,7 +7429,15 @@ function firstVersionStartedText({ name, hello = false, earlyPlan = false, fromD
 // The first request owed, written in the route's transaction (`db`) with
 // the project, so its making (src/workflow/app-creation/) finds it once its
 // setup ends. startFirstVersion, after the commit, says so.
-async function recordFirstVersion(db, pool, config, { app, user, brief, design = null }) {
+async function recordFirstVersion(db, pool, config, request) {
+  const recorded = await recordFirstBrief(db, request);
+  if (recorded && request.design?.design) {
+    await recordDesignFirstVersion(db, { ...request, botBuilds: recorded.bot_builds });
+  }
+  return !!recorded;
+}
+
+async function recordFirstBrief(db, { app, user, brief }) {
   const text = normalizeBrief(brief);
   if (!text || !app?.id || !user?.id) return false;
   // Read on the caller's transaction connection, never another from the pool
@@ -7439,13 +7447,12 @@ async function recordFirstVersion(db, pool, config, { app, user, brief, design =
   const variant = botBuilds ? creation.assignment(app) : null;
   const { rows } = await db.query(
     `INSERT INTO homeroom_bot_first_versions (app_id, user_id, brief, bot_builds, creation_variant, creation_contract_version, guidance_version)
-     VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $5::text IS NOT NULL THEN 1 END)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
      ON CONFLICT (app_id) DO NOTHING
-     RETURNING app_id`,
-    [app.id, user.id, text, botBuilds, variant, variant ? creation.VERSION : null],
+     RETURNING app_id, bot_builds`,
+    [app.id, user.id, text, botBuilds, variant, variant ? creation.VERSION : null, variant ? creation.RECOVERY_GUIDE : null],
   );
-  if (rows.length && design?.design) await recordDesignFirstVersion(db, { app, design, botBuilds });
-  return rows.length > 0;
+  return rows[0];
 }
 
 // ── A project from a design (threads, one loop: C2.4) ─────────────────────
@@ -7737,9 +7744,9 @@ async function startFirstVersion(pool, config, { app, user, brief, earlyPlan = f
   const variant = bot ? creation.assignment(app) : null;
   await pool.query(
     `INSERT INTO homeroom_bot_first_versions (app_id, user_id, brief, bot_builds, creation_variant, creation_contract_version, guidance_version)
-     VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $5::text IS NOT NULL THEN 1 END)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
      ON CONFLICT (app_id) DO NOTHING`,
-    [app.id, user.id, text, !!bot, variant, variant ? creation.VERSION : null],
+    [app.id, user.id, text, !!bot, variant, variant ? creation.VERSION : null, variant ? creation.RECOVERY_GUIDE : null],
   );
   if (bot && earlyPlan) await require('./first-version-plan').startEarlyPlan(pool, { app, user, brief: text, config, bot });
   if (!bot) {
@@ -8747,6 +8754,7 @@ module.exports = {
   setFirstVersionNotify,
   fileFirstRequest,
   recordFirstVersion,
+  recordFirstBrief,
   firstVersionApproval,
   firstVersionState,
   firstVersionStates,

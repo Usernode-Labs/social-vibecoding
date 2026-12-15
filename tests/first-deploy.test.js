@@ -91,7 +91,7 @@ stub(ids.stagingEnv, {});
 stub(ids.events, { emit: () => {} });
 stub(ids.buildRetentionGuard, { withResourceUse: (config, classifier, resource, fn) => fn(), withBuildUse: (c, fn) => fn() });
 stub(ids.ws, { pushAppCreationPhase: (p) => fx.phases.push(p.phase) });
-stub(ids.appCreator, { starterFiles: () => [{ path: 'Dockerfile', content: 'FROM node:22-alpine\n' }, { path: 'dapp.json', content: '{}\n' }] });
+stub(ids.appCreator, { creationStarter: async () => [{ path: 'Dockerfile', content: 'FROM node:22-alpine\n' }, { path: 'dapp.json', content: '{}\n' }] });
 stub(ids.appSketch, { readSketch: async () => null });
 stub(ids.starterImages, {
   imageFor: async (config, pool, args) => { fx.imageForCalls.push(args); return fx.prebuilt; },
