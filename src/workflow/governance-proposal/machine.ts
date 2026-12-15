@@ -115,14 +115,21 @@ export interface MachineDeps {
 }
 
 // ── Copy ────────────────────────────────────────────────────────────────
+//
+// 15 Dec 2026: the lines a person reads call a request a request, as the
+// rest of the platform does: "Request #N closed by group vote", "close
+// proposal for request #N". Lines written before say "Issue"; every reader
+// of them matches what is still true of both (services/story-history.js
+// reads "closed by group vote" and "proposed closing"). The comment posted ON
+// GitHub keeps the words it had: there the request is a GitHub issue.
 
 function voteSubject(issue: Issue): string {
   const p = issue.payload;
   switch (issue.kind) {
     case 'rename': return `rename proposal "${p.newName || issue.title}"`;
     case 'secret_change': return `secret ${p.action === 'delete' ? 'removal' : 'change'} "${p.key || issue.title}"`;
-    case 'close_issue': return `close proposal for issue #${p.issueNumber || '?'}`;
-    case 'reopen_issue': return `reopen proposal for issue #${p.issueNumber || '?'}`;
+    case 'close_issue': return `close proposal for request #${p.issueNumber || '?'}`;
+    case 'reopen_issue': return `reopen proposal for request #${p.issueNumber || '?'}`;
     case 'maintenance_campaign': return `maintenance campaign "${p.title || issue.title}"`;
     case 'featured_illustration':
       return p.remove ? 'the proposal to remove the featured illustration' : 'the proposed featured illustration';
@@ -133,7 +140,7 @@ function voteSubject(issue: Issue): string {
 
 const REFUSALS = new Map([
   ['missing_new_name', 'it names no new name.'],
-  ['missing_issue_number', 'it names no issue to close.'],
+  ['missing_issue_number', 'it names no request to close.'],
   ['missing_instructions', 'it has no instructions.'],
   ['no_image', 'it names no image.'],
   ['image_unavailable', 'the proposed image is no longer available.'],
@@ -151,8 +158,8 @@ function appliedLine(issue: Issue, how: string, campaignTitle: string): string {
     case 'rename': return `App renamed from "${issue.app.name}" to "${String(p.newName).trim()}" ${how}`;
     case 'featured_illustration':
       return p.proposed ? `Featured illustration changed ${how}` : `Featured illustration removed ${how}`;
-    case 'close_issue': return `Issue #${p.issueNumber} closed ${how}`;
-    case 'reopen_issue': return `Issue #${p.issueNumber} reopened ${how}`;
+    case 'close_issue': return `Request #${p.issueNumber} closed ${how}`;
+    case 'reopen_issue': return `Request #${p.issueNumber} reopened ${how}`;
     case 'thread_move': return `${issue.title}: done ${how}`;
     case 'maintenance_campaign':
       return `Maintenance campaign "${campaignTitle}" approved ${how}. `
@@ -232,7 +239,7 @@ function apply(
     // filed on and every other request still open in the thread.
     const others = (issue.threadRequests || []).filter((m) => m !== n);
     writes.push(chat(event, issue, line, { type: 'issue', ref: n }));
-    for (const m of others) writes.push(chat(event, issue, `Issue #${m} closed with #${n} ${how}`, { type: 'issue', ref: m }));
+    for (const m of others) writes.push(chat(event, issue, `Request #${m} closed with #${n} ${how}`, { type: 'issue', ref: m }));
     if (issue.app.repo) {
       let comment = by ? `Closed by admin override (${by.admin}) on Homeroom.` : `Closed by group vote (${tally.upCount}/${tally.required}) on Homeroom.`;
       const reason = typeof p.reason === 'string' ? p.reason.trim() : '';
@@ -335,8 +342,8 @@ function decide(
 function supersede(issue: Issue, event: Event<any>, ctx: TransitionContext, cause: { kind: string; prNumber?: number }) {
   const n = issue.payload.issueNumber;
   const line = cause.kind === 'pr-merge'
-    ? `Close proposal for issue #${n} resolved automatically: PR #${cause.prNumber} closed the issue`
-    : `Close proposal for issue #${n} resolved automatically: the issue was closed on GitHub`;
+    ? `Close proposal for request #${n} resolved automatically: PR #${cause.prNumber} closed the request`
+    : `Close proposal for request #${n} resolved automatically: the request was closed on GitHub`;
   return close('superseded', issue, event, ctx,
     { supersededAt: ctx.now.toISOString(), supersededBy: cause.kind === 'pr-merge' ? `pr-merge:#${cause.prNumber}` : 'github-close' },
     { writes: [chat(event, issue, line, governanceThread(issue))] });

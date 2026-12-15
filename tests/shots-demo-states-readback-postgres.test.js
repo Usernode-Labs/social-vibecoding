@@ -795,7 +795,7 @@ test('Your work and change progress read back', { timeout: 180000 }, async (t) =
   const { rows: closeLines } = await pool.query(
     `SELECT thread_type, thread_ref, msg_type, content FROM chat_messages
       WHERE (thread_type = 'governance' AND thread_ref = $1)
-         OR (thread_type = 'issue' AND thread_ref = $2 AND content LIKE 'staging-demo-general-lin proposed closing issue%')
+         OR (thread_type = 'issue' AND thread_ref = $2 AND content LIKE 'staging-demo-general-lin proposed closing request%')
       ORDER BY thread_type`,
     [demoStates.IDS.closeVote, 900001]
   );
@@ -804,7 +804,7 @@ test('Your work and change progress read back', { timeout: 180000 }, async (t) =
     ['issue', 900001, 'system'],
   ]);
   assert.ok(closeLines.every((row) => row.content
-    === 'staging-demo-general-lin proposed closing issue #900001: "[Mock] Dark mode toggle resets after refresh"'));
+    === 'staging-demo-general-lin proposed closing request #900001: "[Mock] Dark mode toggle resets after refresh"'));
 
   // 2 Dec 2026 (#7380): a request Homeroom bot filed and handed back to a
   // person to decide, on a project of somebody else's the member is in. Its

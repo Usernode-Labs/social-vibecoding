@@ -2171,13 +2171,13 @@ test('proposing to close a request that is not open is refused, and says which i
   // The route re-checks GitHub itself; its 404 says which request and why,
   // not the generic "app or proposal" line.
   const raced = connector((method) => (method === 'POST'
-    ? { __http: { ok: false, status: 404, body: { error: "Issue #12 isn't an open issue on this repo." } } }
+    ? { __http: { ok: false, status: 404, body: { error: "Request #12 isn't an open request in this project." } } }
     : boardWith(null)()), claimScopes);
   try {
     const res = await raced.handlers.get('propose_close_request')({ slug: 'recipe-box', number: 12, reason: 'Done.' });
     assert.equal(res.isError, true);
     assert.equal(res.structuredContent.code, 'no_access');
-    assert.match(res.structuredContent.message, /Issue #12 isn't an open issue/);
+    assert.match(res.structuredContent.message, /Request #12 isn't an open request/);
   } finally {
     raced.restore();
   }
@@ -2185,7 +2185,7 @@ test('proposing to close a request that is not open is refused, and says which i
 
 test('one close proposal per request: a second comes back as already_proposed', async () => {
   const { handlers, restore } = connector((method) => (method === 'POST'
-    ? { __http: { ok: false, status: 409, body: { error: 'A close proposal for issue #12 is already open' } } }
+    ? { __http: { ok: false, status: 409, body: { error: 'A vote to close request #12 is already open' } } }
     : boardWith(null)()), claimScopes);
   try {
     const res = await handlers.get('propose_close_request')({ slug: 'recipe-box', number: 12, reason: 'Done.' });

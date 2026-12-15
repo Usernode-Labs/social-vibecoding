@@ -408,6 +408,8 @@ test('_proposalEvent: the server\'s two merge wordings and every vote row are ev
   );
   for (const text of [
     'Issue #2307 closed by admin override (dfk)',
+    // 15 Dec 2026: and as it is written from then on.
+    'Request #2307 closed by admin override (dfk)',
     'PR #2334: Turn off the check reached the vote threshold but has 1 test failing. Merge is blocked until checks pass.',
     'cyrcle_0 withdrew PR #2348: The asset-route check skips the platform’s own app',
     'main’s unit suite is green again after PR #2356 merged (0f390ac). Merges resume.',

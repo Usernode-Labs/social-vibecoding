@@ -290,7 +290,7 @@ test('create general issue fails without local writes when GitHub create fails',
     }, res);
 
     assert.equal(res.statusCode, 503);
-    assert.match(res.body.error, /no local issue was created/i);
+    assert.match(res.body.error, /the request wasn't filed/i);
     assert.ok(!pool.issued(/INSERT INTO issues/));
     assert.equal(spies.systemMessages.length, 0);
     assert.equal(spies.issueUpdates.length, 0);
@@ -353,7 +353,8 @@ test('create: happy path files a vote-only proposal, no GitHub twin', async () =
     assert.equal(payload.issueNumber, 42);
     assert.equal(payload.issueTitle, 'Dark mode resets');
     assert.equal(payload.reason, 'Already fixed.', 'reason trimmed');
-    assert.match(ins.params[2], /^Close issue #42: "Dark mode resets"/, 'auto title');
+    // 15 Dec 2026: a vote's title says "request", as the pages do.
+    assert.match(ins.params[2], /^Close request #42: "Dark mode resets"/, 'auto title');
     assert.equal(ins.params[3], 'Already fixed.', 'description = reason');
 
     // No twin created.
@@ -361,7 +362,7 @@ test('create: happy path files a vote-only proposal, no GitHub twin', async () =
 
     // The governance thread and the target issue's thread; no channel line.
     assert.equal(spies.systemMessages.length, 2);
-    assert.match(spies.systemMessages[0][2], /proposed closing issue #42/);
+    assert.match(spies.systemMessages[0][2], /proposed closing request #42/);
     assert.deepEqual(spies.systemMessages[0][5], { type: 'governance', ref: 61 });
     assert.deepEqual(spies.systemMessages[1][5], { type: 'issue', ref: 42 });
 
@@ -474,12 +475,12 @@ test('create: a closed target files a vote-only reopen proposal (#6000)', async 
     assert.equal(payload.issueNumber, 42);
     assert.equal(payload.issueTitle, 'Dark mode resets');
     assert.equal(payload.reason, 'Closed by mistake.', 'reason trimmed');
-    assert.match(ins.params[2], /^Reopen issue #42: "Dark mode resets"/, 'auto title');
+    assert.match(ins.params[2], /^Reopen request #42: "Dark mode resets"/, 'auto title');
     assert.equal(ins.params[3], 'Closed by mistake.', 'description = reason');
 
     assert.equal(spies.ghCalls.filter((c) => c.type === 'createIssue').length, 0, 'no twin');
     assert.equal(spies.systemMessages.length, 2);
-    assert.match(spies.systemMessages[0][2], /proposed reopening issue #42/);
+    assert.match(spies.systemMessages[0][2], /proposed reopening request #42/);
     assert.deepEqual(spies.systemMessages[0][5], { type: 'governance', ref: 62 });
     assert.deepEqual(spies.systemMessages[1][5], { type: 'issue', ref: 42 });
     assert.deepEqual(spies.filed, [[62, 9]], 'enrolled with the governance machine');

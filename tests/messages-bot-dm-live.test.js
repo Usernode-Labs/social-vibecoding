@@ -769,8 +769,9 @@ test('when GitHub cannot answer, a request card takes the title Homeroom holds f
     },
   };
   const cards = await sharedObjects.hydrateForMessages(pool, { id: 3, isAdmin: false }, [10, 11]);
-  assert.equal(cards.get(10)[0].title, 'Fix missing needs-you area on needs-you page', 'not "Issue #4752"');
-  assert.equal(cards.get(11)[0].title, 'Issue #4753', 'nothing held: its number');
+  assert.equal(cards.get(10)[0].title, 'Fix missing needs-you area on needs-you page', 'not "Request #4752"');
+  // 15 Dec 2026: named as the page names it, "Request", not "Issue".
+  assert.equal(cards.get(11)[0].title, 'Request #4753', 'nothing held: its number');
   assert.deepEqual(asked.sort(), [4752, 4753]);
 });
 
