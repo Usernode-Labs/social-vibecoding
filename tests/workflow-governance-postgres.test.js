@@ -254,7 +254,7 @@ test('governance-proposal machine against the full PostgreSQL schema', { timeout
     assert.equal(ghWork.input.marker, `homeroom-governance:${issueKey(reopen.id)}:reopen`);
     assert.deepEqual((await pool.query(
       `SELECT content FROM chat_messages WHERE thread_type = 'issue' AND thread_ref = 84`)).rows.map((r) => r.content),
-    ['Issue #84 reopened by group vote (1/1)']);
+    ['Request #84 reopened by group vote (1/1)']);
   });
 
   await t.test('a close vote asks for the bot\'s proposals on the closed request as durable work', async () => {
