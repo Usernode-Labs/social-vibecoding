@@ -37092,6 +37092,8 @@ html:root #guest-groups-footer .home-h-hill::before {
     }
   }
 }
+/* Reduce motion setting (#6510): the grass simply shows, where it stands. */
+html:root:where([data-motion="reduce"]) #guest-groups-footer .home-h-hill::before { animation: none; }
 @keyframes gc-grass-rise { from { transform: translateY(80px); opacity: 0; } to { transform: none; opacity: 1; } }
 html:root.dark .home-h-band { background: #2f5627; color: var(--dark-cream-ink); }
 .home-h-band-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; }
