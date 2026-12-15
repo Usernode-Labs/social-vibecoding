@@ -26,7 +26,8 @@ import { useEffect, useState } from 'react';
 
 import { govVoteSavedStore, voteSavedStore } from '../dev-board/card/cards-store';
 import { FRESH } from '../../lib/live-reads';
-import { inProgress, needsYou, upNext, type AiWork, type NeedItem, type Phrase } from './model';
+import { withVoteTitles } from '../../lib/vote-title';
+import { inProgress, needsYou, upNext, type AiThread, type AiWork, type NeedItem, type Phrase } from './model';
 
 export interface DeskSummary {
   /** The lists have been read (until then the row says nothing of counts). */
@@ -152,8 +153,9 @@ export function readDesk(now = Date.now(), { fresh = false }: { fresh?: boolean 
     json<AiWork>(`/api/ai/work${qs}`, init),
     json<{ items?: NeedItem[] }>(`/api/workshop/needs-feed?in=threads${qs ? '&demo=1' : ''}`, init),
   ]).then(([work, feed]) => ({
-    work: work.data,
-    needs: feed.data ? (Array.isArray(feed.data.items) ? feed.data.items : []) : null,
+    work: titledWork(work.data),
+    // A vote to close or reopen a request is titled from its data (lib/vote-title.ts).
+    needs: feed.data ? (Array.isArray(feed.data.items) ? withVoteTitles(feed.data.items) : []) : null,
     failed: deskFailure([work, feed]),
   }));
   kept = { at: now, read };
@@ -199,4 +201,22 @@ export function useDesk(slug: string | null | undefined): DeskSummary {
     return () => { live = false; };
   }, [slug]);
   return summary;
+}
+
+/**
+ * The thread lists with a vote to reopen a request named from its data
+ * (lib/vote-title.ts): its thread's own title is a copy of the vote's stored
+ * one, in the words it was filed in.
+ */
+export function titledWork(work: AiWork | null): AiWork | null {
+  if (!work) return work;
+  const lists = (rows: AiThread[] | undefined) => (Array.isArray(rows) ? withVoteTitles(rows) : rows);
+  return {
+    ...work,
+    needs: lists(work.needs),
+    next: lists(work.next) || [],
+    waiting: lists(work.waiting) || [],
+    live: lists(work.live) || [],
+    named: Array.isArray(work.named) ? withVoteTitles(work.named) : work.named,
+  };
 }

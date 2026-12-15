@@ -7985,7 +7985,7 @@ async function fileFirstRequest(pool, config, appId, { steps, last = false, deps
       }
     });
     await steps.once('announce', async () => {
-      await ws.sendSystemMessage(pool, row.app_id, `${username} created issue: "${title}" (#${issueNumber})`,
+      await ws.sendSystemMessage(pool, row.app_id, `${username} filed request #${issueNumber}: "${title}"`,
         'system', null, { type: 'issue', ref: issueNumber }).catch(() => {});
       ws.pushIssueUpdate({ action: 'created', appSlug: row.slug, appId: row.app_id, issueId, kind: 'general' });
       // #3952: the people the creator's description names with @. Never rejects.

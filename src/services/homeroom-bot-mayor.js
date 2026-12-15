@@ -8583,7 +8583,7 @@ async function fileRequest(pool, config, {
     try {
       notifications.notifyIssueFiled?.(pool, { appId: app.id, issueNumber, authorId: user.id, text: `${title}\n\n${body}` });
     } catch {}
-    await ws.sendSystemMessage(pool, app.id, `${user.username} created issue: "${title}" (#${issueNumber})`,
+    await ws.sendSystemMessage(pool, app.id, `${user.username} filed request #${issueNumber}: "${title}"`,
       'system', null, { type: 'issue', ref: issueNumber }).catch(() => {});
     ws.pushIssueUpdate?.({ action: 'created', appSlug: app.slug, appId: app.id, issueId, kind: 'general' });
   }

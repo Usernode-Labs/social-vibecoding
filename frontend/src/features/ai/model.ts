@@ -270,6 +270,11 @@ export interface NeedItem {
    * kind it is, and for a vote to close a request, the request's number.
    */
   decision?: { kind?: string | null; issueNumber?: number | null } | null;
+  /**
+   * 15 Dec 2026: a vote to close or reopen a request is titled from these
+   * facts (lib/vote-title.ts), which the feed's reader draws into `title`.
+   */
+  voteTitle?: unknown;
   /** Who proposed it, by username: Homeroom bot's own changes hold its slots. */
   author?: string | null;
   /** 1 Dec 2026: a change's before & after shots, as the feed serializes them (shotsPicture reads its after still). */

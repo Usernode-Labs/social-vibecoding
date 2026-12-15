@@ -68,7 +68,9 @@ function stepOf(row) {
   }
   if (row.msg_type === 'system' || !row.user_id) {
     if (NOISE_RES.some((re) => re.test(text))) return null;
-    const asked = /^(\S+) created issue:/.exec(text);
+    // 15 Dec 2026: "X filed request #N: …" from then on; older rows say
+    // "X created issue: … (#N)".
+    const asked = /^(\S+) (?:created issue:|filed (?:a )?request\b)/.exec(text);
     if (asked) return { at, kind: 'asked', actor: asked[1] };
     // 15 Dec 2026: "request" from then on; older lines say "issue".
     const closing = /^(\S+) proposed closing (?:request|issue)\b/.exec(text);

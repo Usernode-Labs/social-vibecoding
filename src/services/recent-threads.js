@@ -39,6 +39,8 @@
 // was written from.
 
 const aiWork = require('./ai-work');
+const voteTitles = require('./vote-title');
+const { threadVoteTitleField } = voteTitles;
 
 // A thread that was merged away is answered by the thread it became. Kept in
 // one place so the participation set and the row's own read cannot disagree.
@@ -97,6 +99,8 @@ mine AS (
 )
 SELECT * FROM (
   SELECT t.id, t.kind, t.number, t.title, t.created_at,
+         -- 15 Dec 2026: a vote to reopen a request names its thread from its data.
+         ${voteTitles.THREAD_VOTE_TITLE_SQL} AS vote_title,
          a.slug, a.name AS app_name, a.icon_emoji, a.icon_image_id,
          req.number AS request_number, req.title AS request_title,
          ch.pr_number, ch.title AS change_title,
@@ -179,6 +183,7 @@ function serialize(row) {
     kind,
     number,
     title: row.request_title || row.change_title || row.title || '',
+    ...threadVoteTitleField(row),
     appSlug: row.slug,
     appName: row.app_name,
     appIconEmoji: row.icon_emoji || null,

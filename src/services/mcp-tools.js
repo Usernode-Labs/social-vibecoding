@@ -310,6 +310,7 @@ const ACTING_TOOLS = Object.freeze([
 const MAX_CONVENTIONS_CHARS = 32 * 1024;
 
 const { neutralizeEnvelope } = require('./untrusted-envelope');
+const { voteTitleTextOf } = require('./vote-title');
 
 // #4345. A positive integer id that also takes its digits as text. A client
 // whose copy of the tool list predates a field has no type for it and sends
@@ -2562,7 +2563,8 @@ function shapeBotThreadCard(o) {
     type,
     available: true,
     project: typeof card.appSlug === 'string' && SLUG_RE.test(card.appSlug) ? card.appSlug : null,
-    title: card.title ? untrusted(card.title, MAX_TITLE_CHARS) : null,
+    // 15 Dec 2026: a vote to close or reopen a request is named from its data.
+    title: card.title ? untrusted(voteTitleTextOf(card.voteTitle, card.title), MAX_TITLE_CHARS) : null,
     ...(positiveId(card.issueNumber) ? { requestNumber: positiveId(card.issueNumber) } : {}),
     ...(positiveId(card.sessionId) ? { changeId: positiveId(card.sessionId) } : {}),
     ...(positiveId(card.prNumber) ? { prNumber: positiveId(card.prNumber) } : {}),
