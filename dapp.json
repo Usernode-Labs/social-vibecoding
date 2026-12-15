@@ -667,7 +667,7 @@
       "key": "OPENROUTER_DEFAULT_CODEX_MODEL",
       "group": "AI & coding agents",
       "required": false,
-      "default": "deepseek/deepseek-v4.1-flash-1017",
+      "default": "deepseek/deepseek-v4.1-flash-1214",
       "description": "The deployment's default OpenRouter model for new coding-agent sessions and the Homeroom bot's chat replies. An admin's choice in Admin → Homeroom bot → Settings → Models, which wins over this variable, changes it with no deploy. The Kubernetes deploy does not apply this panel's value, so there the default is src/config.js's unless the admin setting is stored."
     },
     {
@@ -681,7 +681,7 @@
       "key": "OPENROUTER_RECOMMENDED_MODELS",
       "group": "AI & coding agents",
       "required": false,
-      "default": "deepseek/deepseek-v4.1-flash-1017,z-ai/glm-5.3-flash",
+      "default": "deepseek/deepseek-v4.1-flash-1214,z-ai/glm-5.3-flash",
       "description": "Comma-separated exact OpenRouter model ids the platform's OpenRouter model catalog marks Recommended, in this order. Set none to remove all platform recommendations."
     },
     {
@@ -3417,7 +3417,7 @@
     {
       "name": "Admin Waitlist is a first-class menu section (#1179): its figures, its tabs, and its settings loaded as switch rows",
       "path": "/#admin/waitlist",
-      "expectSelector": "#admin-topo-content:has(#admin-topo-wl-figures [data-figure=\"waiting\"]):has(#admin-topo-wl-tabs [role=\"tab\"][aria-selected=\"true\"]):has(#admin-topo-wl-switch .adm-setting-title):has(#admin-topo-wl-story .adm-setting-title):has(#admin-topo-wl-search)",
+      "expectSelector": "#admin-topo-content:has(#admin-topo-wl-figures [data-figure=\"waiting\"]):has(#admin-topo-wl-tabs [role=\"tab\"][aria-selected=\"true\"]):has(#admin-topo-wl-switch .adm-setting-title):has(#admin-topo-wl-story .adm-setting-title):has(#admin-topo-wl-search):has(#admin-topo-wl-status [data-value=\"duplicate\"])",
       "expectText": "Longest wait"
     },
     {

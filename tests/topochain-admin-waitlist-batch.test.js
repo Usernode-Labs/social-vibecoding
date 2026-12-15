@@ -305,7 +305,7 @@ test('bulk-release admits each id, mails only the newly admitted, and reports ev
   const res = await call('POST', '/api/v4/admin/waitlist/bulk-release', { ids: [1, '2', 3, 404, 1, 'x'] });
   assert.equal(res.status, 200);
   assert.deepEqual(calls, [1, 2, 3, 404], 'deduped, unparseable ids dropped, order kept');
-  assert.deepEqual(res.body.data, { admitted: [1, 2], already_admitted: [3], not_found: [404], needs_sms: [], failed: [] });
+  assert.deepEqual(res.body.data, { admitted: [1, 2], already_admitted: [3], not_found: [404], needs_sms: [], duplicates: [], failed: [] });
   assert.deepEqual(mailed.map((m) => [m.kind, m.to]).sort(), [
     ['waitlist_released', 'unconfirmed@example.invalid'],
     ['waitlist_released', 'waiting@example.invalid'],

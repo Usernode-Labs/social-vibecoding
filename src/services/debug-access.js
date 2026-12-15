@@ -245,6 +245,7 @@ const DENIED_COLUMNS = {
     'via',           // the invite link's copied/shared tag (#6540)
   ],
   waitlist_signups: [
+    'duplicate_note',           // an admin's note on why a signup is a duplicate
     'ip',         // submitter IP — same treatment as users.waitlist_ip
     'more_token', // stage-2 survey capability — editing rights over the signup's answers
     'invite_code', // shareable capability — anyone holding it is attributed as this signup's invitee

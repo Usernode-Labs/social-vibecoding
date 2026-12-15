@@ -147,6 +147,10 @@ function makePool(state) {
     if (sql.includes('SELECT 1 FROM waitlist_signups WHERE id = $1 AND email IS NULL')) {
       return { rows: [] };
     }
+    // ...then whether it is marked as a duplicate; the fake store has none.
+    if (sql.includes('SELECT 1 FROM waitlist_signups WHERE id = $1 AND duplicate_at IS NOT NULL')) {
+      return { rows: [] };
+    }
 
     if (sql.includes('SELECT id FROM users WHERE email = $1')) {
       const [email] = params;

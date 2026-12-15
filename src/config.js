@@ -427,12 +427,13 @@ function load() {
     // one emergency switch. The deploy workflow still writes the verified-
     // identity variable; nothing reads it, exactly as with
     // OPENROUTER_MANAGED_DAILY_LIMIT_USD.
-    // DeepSeek V4.1 Flash 1017 replaced GLM 5.3 Flash on 2026-10-19 (Homeroom
-    // bot bench runs 210-217 and App bench run 216);
+    // DeepSeek V4.1 Flash 1214 replaced the 1017 snapshot on 2026-12-15
+    // (Homeroom bot bench runs 346 to 348), which had replaced GLM 5.3 Flash
+    // on 2026-10-19 (runs 210-217 and App bench run 216);
     // docs/coding-agent-defaults.md has the evidence. Production takes its
-    // value from the deploy (the Platform variables panel, else the
-    // workflow's repository variable), not from this fallback.
-    openrouterDefaultCodexModel: process.env.OPENROUTER_DEFAULT_CODEX_MODEL || 'deepseek/deepseek-v4.1-flash-1017',
+    // value from the admin setting (services/default-model.js) where one is
+    // stored, else from the deploy, not from this fallback.
+    openrouterDefaultCodexModel: process.env.OPENROUTER_DEFAULT_CODEX_MODEL || 'deepseek/deepseek-v4.1-flash-1214',
     // #3296: which CLI runs each OpenRouter model — `claude` (Claude Code
     // against OpenRouter's Anthropic-compatible endpoint) or `codex`. GLM 5.3
     // Flash does better in Claude Code and DeepSeek v4.1 Flash in Codex;
@@ -459,13 +460,15 @@ function load() {
     // #2569 cut this from five to two. The picker is one flat list of five
     // starting models now, and the other three are Anthropic's, so five
     // curated OpenRouter ids made a list of eight that nobody asked for.
-    // DeepSeek V4.1 Flash 1017 leads because openrouterDefaultCodexModel
-    // above is 1017, and GLM 5.3 Flash, the default before it, follows; the
-    // list order is what the picker shows after it.
+    // DeepSeek V4.1 Flash 1214 leads because openrouterDefaultCodexModel
+    // above is 1214, and GLM 5.3 Flash follows; the list order is what the
+    // picker shows after it. The 1017 snapshot it replaced on 2026-12-15
+    // keeps its harness and its hosts, so a session that names it still
+    // runs, but a new account no longer starts with it.
     openrouterRecommendedModels: (() => {
       const configured = process.env.OPENROUTER_RECOMMENDED_MODELS === undefined
         ? [
-          'deepseek/deepseek-v4.1-flash-1017',
+          'deepseek/deepseek-v4.1-flash-1214',
           'z-ai/glm-5.3-flash',
         ].join(',')
         : String(process.env.OPENROUTER_RECOMMENDED_MODELS);

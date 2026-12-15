@@ -713,6 +713,33 @@ class WaitlistReleaseError extends Error {
 
 const NEEDS_SMS = `This signup joined with a phone number and has no email. It can be admitted once Homeroom can send texts (#${SMS_ISSUE}).`;
 
+const IS_DUPLICATE = 'This signup is marked as a duplicate. Take the mark off first if it should be admitted.';
+
+// The longest note an admin can leave with a duplicate mark (the column's width).
+const DUPLICATE_NOTE_MAX = 240;
+
+// Mark signups as duplicates, or take the mark off. Marking a row already
+// marked replaces who, when and the note. Ids that do not exist are skipped;
+// returns the ids that were changed.
+async function setDuplicate(pool, { ids, duplicate, note = null, actorId = null }) {
+  const { rows } = duplicate
+    ? await pool.query(
+      `UPDATE waitlist_signups
+          SET duplicate_at = NOW(), duplicate_by = $2, duplicate_note = $3
+        WHERE id = ANY($1::bigint[])
+        RETURNING id`,
+      [ids, actorId, note]
+    )
+    : await pool.query(
+      `UPDATE waitlist_signups
+          SET duplicate_at = NULL, duplicate_by = NULL, duplicate_note = NULL
+        WHERE id = ANY($1::bigint[]) AND duplicate_at IS NOT NULL
+        RETURNING id`,
+      [ids]
+    );
+  return rows.map((r) => Number(r.id));
+}
+
 // Admin release of a waitlist row. Sets released_at (idempotent) and, if
 // an account is already linked (or one exists with the same email),
 // grants it platform access immediately. Returns the updated row or
@@ -720,7 +747,9 @@ const NEEDS_SMS = `This signup joined with a phone number and has no email. It c
 // first release from an idempotent re-release so the caller can send
 // the "you're in" notification exactly once. A phone row (no email) is
 // refused with WaitlistReleaseError 'needs_sms' while phoneReleaseReady()
-// says no; a phone row released before that is a no-op re-release.
+// says no; a phone row released before that is a no-op re-release. A row
+// marked as a duplicate is refused the same way ('duplicate') until the
+// mark is taken off, so no path that admits people can let one in.
 async function releaseWaitlistSignup(pool, signupId) {
   const { rows } = await pool.query(
     `WITH prev AS (
@@ -730,6 +759,7 @@ async function releaseWaitlistSignup(pool, signupId) {
         SET released_at = COALESCE(w.released_at, NOW())
       WHERE w.id = $1
         AND (w.email IS NOT NULL OR w.released_at IS NOT NULL OR $2::boolean)
+        AND (w.duplicate_at IS NULL OR w.released_at IS NOT NULL)
       RETURNING w.id, w.email, w.released_at, w.linked_user_id, w.more_token,
                 (SELECT u.locale FROM users u WHERE u.id = w.linked_user_id OR u.email = w.email
                   ORDER BY (u.id = w.linked_user_id) DESC NULLS LAST LIMIT 1) AS recipient_locale,
@@ -743,6 +773,11 @@ async function releaseWaitlistSignup(pool, signupId) {
       [signupId]
     );
     if (held.length) throw new WaitlistReleaseError('needs_sms', NEEDS_SMS);
+    const { rows: marked } = await pool.query(
+      'SELECT 1 FROM waitlist_signups WHERE id = $1 AND duplicate_at IS NOT NULL',
+      [signupId]
+    );
+    if (marked.length) throw new WaitlistReleaseError('duplicate', IS_DUPLICATE);
     return null;
   }
 
@@ -791,6 +826,8 @@ module.exports = {
   saveAccountAnswers,
   releaseRowsForGrant,
   releaseWaitlistSignup,
+  setDuplicate,
+  DUPLICATE_NOTE_MAX,
   WaitlistReleaseError,
   SMS_ISSUE,
   phoneReleaseReady,
