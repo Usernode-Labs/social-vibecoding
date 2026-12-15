@@ -8,8 +8,8 @@
 // fake suite, run and set of trials, named "Staging demo", so a reviewer
 // sees every part of the screen: a frozen suite with tasks at three stages,
 // a finished run on four models (one of them not applicable to triage), the
-// results table with pass^3, costs and a paired difference against the
-// baseline, a Pareto frontier, judge grades with one person's override, a
+// results table with pass^3, costs, what each build's plan and build cost,
+// and a paired difference against the baseline, a Pareto frontier, judge grades with one person's override, a
 // few items still waiting for the judge, and one build task that could not
 // start (its commit is not in the repository: bench/runner.js
 // baseMissingOf), so the run says what its comparison rests on.
@@ -181,6 +181,17 @@ async function seedStagingBench(pool) {
           const ran = status !== 'not_applicable' && status !== 'base_missing';
           const cost = !ran ? null : Math.round((model[task.stage] || 0) * (0.7 + rand() * 0.6) * 10000) / 10000;
           spent += cost || 0;
+          // What a build's plan and its build each cost (report.js
+          // stageParts), the plan the dearer part, as a live change's is:
+          // the run's page shows "What each part cost". No number is drawn
+          // for it, so every trial keeps the figures it had.
+          if (task.stage === 'build' && parsed && cost != null) {
+            const plan = Math.round(cost * 0.7 * 10000) / 10000;
+            parsed.costParts = {
+              spec: { usd: plan, model: model.id, inputTokens: Math.round(plan * 3_000_000), outputTokens: Math.round(plan * 40_000) },
+              build: { usd: Math.round((cost - plan) * 10000) / 10000, model: model.id, inputTokens: Math.round((cost - plan) * 5_000_000), outputTokens: Math.round((cost - plan) * 90_000) },
+            };
+          }
           const trial = { status, parsed, build_commits: commits, checks: task.reference.hidden_checks ? { ran: false, total: 1, reason: 'Staging demo: hidden checks are not run yet' } : null };
           const det = status === 'ok' ? graders.deterministicGrade({
             stage: task.stage, trial, reference: task.reference,

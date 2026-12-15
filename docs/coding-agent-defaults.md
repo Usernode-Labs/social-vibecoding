@@ -396,6 +396,48 @@ each thread (`agent_turns.metadata.harness`). A turn whose harness differs
 from its saved thread's starts a fresh agent context instead of asking one
 CLI to resume the other's thread. The branch and the conversation are kept.
 
+## Comparing what plans and what builds (Dec 2026)
+
+Every Core build run before this had one model write its own plan and then
+build from it, so no run said what the Opus plan buys, and the plan is where
+most of a later change's money goes (about 85% of the recorded average: the
+spec and the plan a requester approved, on Opus 5.5). A Core run now takes a
+**Homeroom bot configuration as an arm**, written `config:<version id>`
+beside the model ids (`services/bench/arms.js`; the launcher lists them, and
+`launch_bench_run` takes them):
+
+- Its trials run each stage on the model its recipe names: a triage or a DM
+  on its triage model, a spec task on its spec model, a build as its spec
+  model's plan and then its build model's build, a follow-up or a checks fix
+  on its follow-up model (its build model when it names none). The plan is
+  written in the CLI and at the effort a live build of that recipe gets
+  (`homeroom-bot-live.js` `recipeHarness`, `recipeSpecEffort`), and a later
+  change has no review, whatever the recipe's reviewer.
+- **The arms that plan alike build from one plan** (`runner.js`
+  `sharedLaterBuild`): the same spec model, CLI, effort, clock, pack and
+  tweaks. The first trial of a task to need that plan writes it and builds;
+  the others build from its spec with no spec turn of their own, the way a
+  live build goes on from a plan its requester approved. So "Opus plans,
+  1214 builds" against "Opus plans, another model builds" differ by the
+  builder alone, and the run pays for that plan once. Arms that plan
+  differently never share. `sharedPlans: false` on the launch has every
+  trial write its own.
+- **The results say what each part cost and took** (`report.js`
+  `stageParts`; "What each part cost" on a run's page, `stageParts` in
+  `get_bench_run`): the plan, the build and a review, in dollars and time
+  per trial, with the model that ran each. A trial that built from another
+  trial's plan counts that plan under its own, so every arm reads as what
+  one build of it costs, plan included.
+
+To compare planners, save one side version per candidate under Homeroom bot,
+Configurations (later changes), each with the same build model and a
+different spec model, and launch a Core run on the build stage with those
+versions as its arms. What this does not do yet: the judge still grades a
+build on its own rubric and never two plans side by side, a build trial's
+hidden checks do not run, and Core v1's build tasks are from September, half
+of them no longer startable. A configuration cannot name the CLI a model
+runs in either; that stays `OPENROUTER_MODEL_HARNESSES` and the rule above.
+
 ## Design guidance for every coding agent (#2817)
 
 Every Homeroom bot build and revision carries `src/prompts/design-guidance.md`

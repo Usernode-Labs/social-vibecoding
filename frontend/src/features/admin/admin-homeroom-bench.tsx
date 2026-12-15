@@ -5,7 +5,7 @@ import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 
 import { AdminUI } from './admin-console.js';
 import { StudioPage } from './admin-bench-studio';
-import { EFFORTS, armsGrid, armsOf, parseArm } from './bench-arms';
+import { EFFORTS, armsGrid, armsOf, isConfigArm, parseArm } from './bench-arms';
 
 // The Homeroom bot console's Benchmark area (#admin/homeroom-bot/benchmark),
 // #3654. Rendered by admin-homeroom-bot.tsx under its Benchmark tab, so it
@@ -124,6 +124,9 @@ interface TasteTrial {
 interface Model {
   id: string; label: string; role: string | null; stages: string[] | null; contextTokens: number | null;
   inputPerMillion: number | null; outputPerMillion: number | null; inCatalog: boolean;
+  // A Homeroom bot configuration a run can take as an arm (`config:<id>`,
+  // services/bench/lane.js configArms): whose it is and its recipe in a line.
+  config?: { versionId: number; scope: string; scopeLabel: string; role: string; recipeLine: string } | null;
 }
 export type BenchModel = Model;
 interface Run {
@@ -142,7 +145,23 @@ interface Row {
   baseMissing?: number; baseMissingTasks?: number;
   // Who served the cell's turns (report.js servingOf); null when the ledger could not be read.
   serving?: Serving | null;
+  // What each part of the cell's trials cost and took (report.js stageParts);
+  // null for a stage that keeps no parts.
+  stageParts?: StageParts | null;
   taste?: TasteCell;
+}
+// A cell's trials by part (the plan, the build, a review's calls and
+// fixes): dollars in total and per trial, the average time where the turns'
+// times are known, the models that ran it, and `shared`, the trials that
+// built from a plan another trial of the run wrote, whose cost and time are
+// counted here too. `withPlan` is the cost per trial with that plan added.
+export interface StagePart {
+  trials: number; usd: number; avgUsd: number; avgMs: number | null;
+  inputTokens: number; outputTokens: number; models: string[]; shared: number;
+}
+export interface StageParts {
+  parts: Record<string, StagePart>;
+  withPlan: { trials: number; usd: number; avgUsd: number } | null;
 }
 // The hosts and the model ids OpenRouter's replies named for a cell's agent
 // turns, each with how many turns named it, and whether a reply named a model
@@ -391,6 +410,30 @@ export function intervalWords(p: Pick<Paired, 'low' | 'high' | 'method' | 'n'>):
   if (p.low == null || p.high == null) return 'not yet';
   const range = `${Math.round(p.low * 100)} to ${Math.round(p.high * 100)}`;
   return p.method === 'tasks' ? `${range}, by task` : `${range}, by app`;
+}
+
+/**
+ * One part of a cell's trials (report.js stageParts), or null when no trial
+ * ran it. `review` is a review's reviewer calls and its fixes together:
+ * their dollars and time added, over the trials that were reviewed. Pure.
+ */
+export function partOf(sp: StageParts | null | undefined, key: string): StagePart | null {
+  const parts = sp?.parts || {};
+  if (key !== 'review') return parts[key] || null;
+  const calls = parts.review_reviewer || null;
+  const fixes = parts.review_fixes || null;
+  if (!calls && !fixes) return null;
+  const trials = Math.max(calls?.trials || 0, fixes?.trials || 0);
+  const usdSum = (calls?.usd || 0) + (fixes?.usd || 0);
+  const ms = (calls?.avgMs ?? 0) + (fixes?.avgMs ?? 0);
+  return {
+    trials, usd: usdSum, avgUsd: trials ? usdSum / trials : 0,
+    avgMs: calls?.avgMs == null && fixes?.avgMs == null ? null : ms,
+    inputTokens: (calls?.inputTokens || 0) + (fixes?.inputTokens || 0),
+    outputTokens: (calls?.outputTokens || 0) + (fixes?.outputTokens || 0),
+    models: [...new Set([...(calls?.models || []), ...(fixes?.models || [])])],
+    shared: 0,
+  };
 }
 
 /**
@@ -1344,6 +1387,9 @@ export function Launcher({ suites, models, defaults, launcher, hiddenChecks, pre
   const [cap, setCap] = useState(String(launcher?.capUsd ?? defaults.capUsd));
   const [capByHand, setCapByHand] = useState(false);
   const [concurrency, setConcurrency] = useState(String(defaults.maxConcurrency));
+  // Whether the arms that plan a build alike build from one plan (lane.js
+  // validateLaunch sharedPlans): on, as the server's own default.
+  const [sharedPlans, setSharedPlans] = useState(true);
   const [estimate, setEstimate] = useState<Estimate | null>(null);
   const [estimateError, setEstimateError] = useState('');
   const [launching, setLaunching] = useState(false);
@@ -1357,18 +1403,25 @@ export function Launcher({ suites, models, defaults, launcher, hiddenChecks, pre
   // arm typed with its effort (`vendor/model@max`) as it is.
   const typed = extra.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
   const effortsTicked = EFFORT_CHOICES.filter((e) => efforts[e]);
+  // A configuration (`config:<id>`) is an arm as it is: its recipe names
+  // each stage's effort, so the efforts ticked never multiply it.
+  const ticked = Object.keys(chosen).filter((k) => chosen[k]);
   const modelIds = [...new Set([
-    ...armsOf([...Object.keys(chosen).filter((k) => chosen[k]), ...typed.filter((id) => !parseArm(id).effort)], effortsTicked),
+    ...armsOf([...ticked.filter((id) => !isConfigArm(id)), ...typed.filter((id) => !parseArm(id).effort && !isConfigArm(id))], effortsTicked),
     ...typed.filter((id) => parseArm(id).effort),
+    ...ticked.filter(isConfigArm), ...typed.filter(isConfigArm),
   ])];
   const atEfforts = modelIds.some((id) => parseArm(id).effort);
-  const everything = !stagesPicked && !extra.trim() && !atEfforts && (launcher?.models || []).every((id) => chosen[id]);
+  const withConfigs = modelIds.some(isConfigArm);
+  const everything = !stagesPicked && !extra.trim() && !atEfforts && !withConfigs && (launcher?.models || []).every((id) => chosen[id]);
+  const configs = models.filter((m) => m.config && isConfigArm(m.id));
   const body = {
     suiteId: Number(suiteId), models: modelIds, stages,
     repeats: Number(repeats), capUsd: Number(cap), concurrency: Number(concurrency),
     // A first version is built `repeats` times too (#3737): the taste eval
     // reads each brief's spread, not one build.
     repeatStages: [...(repeatAll ? REPEATED : (launcher?.repeatStages || ['triage'])), ...(stages.includes('first_version') ? ['first_version'] : [])],
+    ...(stages.includes('build') ? { sharedPlans } : {}),
   };
   const bodyKey = JSON.stringify({ ...body, capUsd: 0 });
 
@@ -1463,7 +1516,7 @@ export function Launcher({ suites, models, defaults, launcher, hiddenChecks, pre
         <fieldset>
           <legend className={LEGEND}>3. Models</legend>
           <div className="mt-2 space-y-2" id="admin-homeroom-bench-models">
-            {models.filter((m) => !parseArm(m.id).effort).map((m) => (
+            {models.filter((m) => !parseArm(m.id).effort && !isConfigArm(m.id)).map((m) => (
               <label key={m.id} className="flex items-start gap-2 text-sm" data-bench-model={m.id}>
                 <input type="checkbox" className="mt-1" checked={!!chosen[m.id]} onChange={(e) => setChosen({ ...chosen, [m.id]: e.target.checked })} />
                 <span className="min-w-0">
@@ -1481,6 +1534,26 @@ export function Launcher({ suites, models, defaults, launcher, hiddenChecks, pre
               </label>
             ))}
           </div>
+          {configs.length ? (
+            <div className="mt-3" id="admin-homeroom-bench-launch-configs">
+              <p className={AdminUI.label}>Configurations</p>
+              <div className="mt-1 space-y-2">
+                {configs.map((m) => (
+                  <label key={m.id} className="flex items-start gap-2 text-sm" data-bench-config={m.config!.versionId}>
+                    <input type="checkbox" className="mt-1" checked={!!chosen[m.id]} onChange={(e) => setChosen({ ...chosen, [m.id]: e.target.checked })} />
+                    <span className="min-w-0">
+                      <span className="font-medium">{m.label}</span>
+                      <span className={`${AdminUI.badge.outline} ms-1`}>{`${m.config!.scopeLabel}, ${m.config!.role}`}</span>
+                      <span className={`${AdminUI.muted} block break-words`}>{m.config!.recipeLine}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+              <p className={`${AdminUI.muted} mt-1`}>
+                A configuration runs each stage on the model its recipe names: a build&apos;s plan on its spec model, the build on its build model. Two that differ only in what plans, or only in what builds, are compared on that alone. The efforts below do not apply to one: its recipe names its own. A later change has no review, whatever the recipe says.
+              </p>
+            </div>
+          ) : null}
           <div className="mt-3" id="admin-homeroom-bench-launch-efforts">
             <p className={AdminUI.label}>Effort</p>
             <div className="flex flex-wrap gap-2 mt-1">
@@ -1533,9 +1606,20 @@ export function Launcher({ suites, models, defaults, launcher, hiddenChecks, pre
                 <input type="checkbox" id="admin-homeroom-bench-launch-repeat-all" checked={repeatAll} onChange={(e) => setRepeatAll(e.target.checked)} />
                 <span>Repeat DM and follow-ups too</span>
               </label>
+              {stages.includes('build') ? (
+                <div>
+                  <label className="flex items-center gap-1.5 text-sm">
+                    <input type="checkbox" id="admin-homeroom-bench-launch-shared-plans" checked={sharedPlans} onChange={(e) => setSharedPlans(e.target.checked)} />
+                    <span>Arms that plan alike build from one plan</span>
+                  </label>
+                  <p className={`${AdminUI.muted} mt-1`}>
+                    A build&apos;s plan is written once for the arms with the same spec model, effort, clock and pack, so they differ only in what builds, and the results count the plan&apos;s cost for each. Off, every trial writes its own.
+                  </p>
+                </div>
+              ) : null}
               <div>
                 <label className={`${AdminUI.label} block`} htmlFor="admin-homeroom-bench-launch-extra">Other OpenRouter models</label>
-                <input id="admin-homeroom-bench-launch-extra" className={`${AdminUI.input} mt-1`} value={extra} placeholder="vendor/model, vendor/model@max"
+                <input id="admin-homeroom-bench-launch-extra" className={`${AdminUI.input} mt-1`} value={extra} placeholder="vendor/model, vendor/model@max, config:12"
                   onChange={(e) => setExtra(e.target.value)} />
               </div>
               <p className={AdminUI.muted}>The bench waits while the bot&apos;s live builds use every build slot.</p>
@@ -1549,7 +1633,7 @@ export function Launcher({ suites, models, defaults, launcher, hiddenChecks, pre
         <h3 className="text-sm font-semibold">This run</h3>
         <p className="text-sm" id="admin-homeroom-bench-launch-summary">
           {suite ? `${suite.name} v${suite.version}${suite.frozen_at ? '' : ' (not frozen)'}` : 'No suite yet'}
-          {` · ${modelIds.length} ${atEfforts ? 'arm' : 'model'}${modelIds.length === 1 ? '' : 's'} · ${stageWords || 'no stage picked'}`}
+          {` · ${modelIds.length} ${atEfforts || withConfigs ? 'arm' : 'model'}${modelIds.length === 1 ? '' : 's'} · ${stageWords || 'no stage picked'}`}
         </p>
         <div className="grid grid-cols-2 gap-2" id="admin-homeroom-bench-estimate">
           {[
@@ -2097,6 +2181,7 @@ function RunPage({ runId, run, models, canWrite, say, go, onCancel }: {
   const sections: [string, string][] = [
     ...(taste ? [['admin-homeroom-bench-taste-side', 'Side by side'], ['admin-homeroom-bench-taste-criteria', 'Criteria'], ['admin-homeroom-bench-taste-checks', 'Automatic checks']] as [string, string][] : []),
     ['admin-homeroom-bench-results', 'By stage and model'],
+    ...(report.rows.some((row) => row.stageParts) ? [['admin-homeroom-bench-parts', 'What each part cost']] as [string, string][] : []),
     ['admin-homeroom-bench-baseline', 'Against the baseline'],
     ['admin-homeroom-bench-chart', 'Cost against quality'],
     ['admin-homeroom-bench-slices-section', 'Slices'],
@@ -2253,6 +2338,54 @@ function RunPage({ runId, run, models, canWrite, say, go, onCancel }: {
             </table>
           </div>
         </Section>
+
+        {report.rows.some((row) => row.stageParts) ? (
+          <Section id="admin-homeroom-bench-parts" title="What each part cost"
+            note="A build is a plan and then a build, and a first version a review after them. Each part's cost and time is an average over the trials that ran it, with the model that ran it. Where arms built from one plan, each counts that plan here, whichever trial wrote it, so an arm reads as what one build of it costs.">
+            <div className={SCROLL}>
+              <table className={`${AdminUI.table} min-w-[40rem]`} id="admin-homeroom-bench-parts-table">
+                <thead className={AdminUI.thead}>
+                  <tr>
+                    {['Stage and model', 'Plan', 'Build', 'Review', 'An attempt, plan included'].map((h) => (
+                      <th className={DENSE_TH} key={h}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {report.rows.filter((row) => row.stageParts).map((row) => {
+                    const sp = row.stageParts as StageParts;
+                    const part = (key: string) => {
+                      const p = partOf(sp, key);
+                      if (!p) return <td className={DENSE_TD} data-bench-part={`${row.stage}:${row.model}:${key}`}>none</td>;
+                      return (
+                        <td className={DENSE_TD} data-bench-part={`${row.stage}:${row.model}:${key}`}>
+                          {`${usd(p.avgUsd, 3)}${p.avgMs != null ? ` in ${duration(p.avgMs)}` : ''}`}
+                          <span className={`${AdminUI.muted} block break-words`}>{p.models.map((id) => name(id)).join(', ')}</span>
+                          {p.shared ? <span className={`${AdminUI.muted} block`}>{`${p.shared} of ${plural(p.trials, 'trial')} built from another trial's plan`}</span> : null}
+                        </td>
+                      );
+                    };
+                    return (
+                      <tr className={AdminUI.trHover} key={`${row.stage}-${row.model}`} data-bench-parts-row={`${row.stage}:${row.model}`}>
+                        <td className={DENSE_TD}>
+                          <span className="font-medium">{name(row.model)}</span>
+                          <span className={`${AdminUI.muted} block`}>{STAGE_LABEL[row.stage]}</span>
+                        </td>
+                        {part('spec')}
+                        {part('build')}
+                        {part('review')}
+                        <td className={DENSE_TD}>
+                          {sp.withPlan ? usd(sp.withPlan.avgUsd, 3) : 'not yet'}
+                          <span className={`${AdminUI.muted} block`}>{sp.withPlan ? `over ${plural(sp.withPlan.trials, 'trial')}` : ''}</span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </Section>
+        ) : null}
 
         <Section id="admin-homeroom-bench-baseline" title="Against the baseline"
           note="Each task scored on both models (the mean of its attempts). The interval resamples apps, so one busy app cannot make it look surer than it is; with fewer than five apps it resamples tasks instead, which can, and with fewer than five tasks there is none. Each row says which.">
