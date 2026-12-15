@@ -798,6 +798,12 @@ test('the image pins both CLIs, on its own Node, and copies the wrapper beside t
   // only the bundled LibreOffice goes, and the download cache with it.
   assert.doesNotMatch(dockerfile, /--omit=optional/);
   assert.match(dockerfile, /rm -rf \/opt\/dsh\/node_modules\/@deepseek-ai\/libreoffice-kit-linux-\* \\$/m);
+  // So do its Windows and macOS desktop-control helpers: their lockfile and
+  // DLLs name a System.Text.Json release the image scan blocks, and both
+  // must be gone before the build checks that the CLI still starts.
+  const helpers = dockerfile.indexOf('rm -rf /opt/dsh/node_modules/@deepseek-ai/dsh-cua-animations/native /opt/dsh/node_modules/@deepseek-ai/dsh-cua-windows/native \\\n');
+  assert.ok(helpers > 0, 'the Windows and macOS helper sources and binaries are left out of the image');
+  assert.ok(helpers < dockerfile.indexOf('DSH_HOME=/tmp/dsh-version-check dsh --version'), 'before the start check');
   assert.equal((dockerfile.match(/npm cache clean --force/g) || []).length >= 2, true);
   assert.match(dockerfile, /exec node \/opt\/dsh\/node_modules\/@deepseek-ai\/dsh\/lib\/bin\.js "\$@"/);
   assert.match(dockerfile, /DSH_TELEMETRY_MODE=DISABLED DSH_HOME=\/tmp\/dsh-version-check dsh --version/,

@@ -498,6 +498,15 @@ differently from one CLI to another, and "1214 builds in Codex" against
   LibreOffice kit no turn loads. Check `npm audit` in that folder again
   before raising the pin, and drop an override once the release carries the
   fix itself.
+- **`npm audit` does not see everything the image scan does.** dsh also
+  ships desktop-control helpers for Windows and macOS (`native` under
+  `dsh-cua-animations` and `dsh-cua-windows`): C# and Swift sources and
+  Windows .NET binaries. Their lockfile and DLLs name `System.Text.Json`
+  11.0.0, which has two high-severity advisories with a fix, and the pull
+  request's image scan (trivy on the image and on its syft SBOM,
+  `scripts/check-image-security.sh`) blocks those. Nothing on Linux loads
+  the helpers, so the image build removes both directories. Before raising
+  the pin, run those two scans on the installed tree, not `npm audit` alone.
 - **What they add to the worker image.** pi is about 170 MB installed and
   dsh about 610 MB, after the image build removes the LibreOffice dsh
   bundles for office documents (another 240 MB; no build opens one). dsh's

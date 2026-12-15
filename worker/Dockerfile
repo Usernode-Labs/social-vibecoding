@@ -196,13 +196,19 @@ RUN npm install -g --ignore-scripts --no-audit --no-fund "@earendil-works/pi-cod
 # no longer starts. The launcher puts `dsh` on PATH; the process it becomes
 # is named by its entry file, which is what worker.js TURN_PROC_RE looks for.
 # The LibreOffice it bundles for its office-document tool (about 240 MB) is
-# removed: no build opens one, and the rest runs without it. Its other
+# removed: no build opens one, and the rest runs without it. So are the
+# desktop-control helpers it ships for Windows and macOS (`native` under
+# dsh-cua-animations and dsh-cua-windows: C# and Swift sources and Windows
+# .NET binaries). Nothing on Linux loads them, and they name a
+# System.Text.Json release with high-severity advisories, which the image
+# scan reads from their lockfile and their DLLs and blocks. Its other
 # optional packages stay, because its native bindings are among them.
 COPY worker/dsh/package.json /opt/dsh/package.json
 RUN cd /opt/dsh \
   && npm install --ignore-scripts --no-audit --no-fund \
   && npm cache clean --force \
   && rm -rf /opt/dsh/node_modules/@deepseek-ai/libreoffice-kit-linux-* \
+  && rm -rf /opt/dsh/node_modules/@deepseek-ai/dsh-cua-animations/native /opt/dsh/node_modules/@deepseek-ai/dsh-cua-windows/native \
   && printf '%s\n' '#!/bin/sh' 'exec node /opt/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js "$@"' > /usr/local/bin/dsh \
   && chmod 755 /usr/local/bin/dsh \
   && DSH_TELEMETRY_MODE=DISABLED DSH_HOME=/tmp/dsh-version-check dsh --version \
