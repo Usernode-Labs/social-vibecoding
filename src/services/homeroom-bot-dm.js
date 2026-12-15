@@ -7438,8 +7438,8 @@ async function recordFirstVersion(db, pool, config, { app, user, brief, design =
   const botBuilds = await botWorksFor(db, settings, user);
   const variant = botBuilds ? creation.assignment(app) : null;
   const { rows } = await db.query(
-    `INSERT INTO homeroom_bot_first_versions (app_id, user_id, brief, bot_builds, creation_variant, creation_contract_version)
-     VALUES ($1, $2, $3, $4, $5, $6)
+    `INSERT INTO homeroom_bot_first_versions (app_id, user_id, brief, bot_builds, creation_variant, creation_contract_version, guidance_version)
+     VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $5::text IS NOT NULL THEN 1 END)
      ON CONFLICT (app_id) DO NOTHING
      RETURNING app_id`,
     [app.id, user.id, text, botBuilds, variant, variant ? creation.VERSION : null],
@@ -7736,8 +7736,8 @@ async function startFirstVersion(pool, config, { app, user, brief, earlyPlan = f
   const bot = (await botWorksFor(pool, settings, user)) ? await settingsModule().ensureBotUser(pool, config) : null;
   const variant = bot ? creation.assignment(app) : null;
   await pool.query(
-    `INSERT INTO homeroom_bot_first_versions (app_id, user_id, brief, bot_builds, creation_variant, creation_contract_version)
-     VALUES ($1, $2, $3, $4, $5, $6)
+    `INSERT INTO homeroom_bot_first_versions (app_id, user_id, brief, bot_builds, creation_variant, creation_contract_version, guidance_version)
+     VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $5::text IS NOT NULL THEN 1 END)
      ON CONFLICT (app_id) DO NOTHING`,
     [app.id, user.id, text, !!bot, variant, variant ? creation.VERSION : null],
   );
@@ -7825,7 +7825,7 @@ async function setFirstVersionNotify(pool, { appSlug, userId, on }) {
  * Pure. Shared with the benchmark's taste eval (services/bench/taste.js),
  * whose first-version trials are given the same request the bot reads.
  */
-function firstVersionIssue({ name, username, brief, botBuilds = true, card = null }) {
+function firstVersionIssue({ reactGuide = false, name, username, brief, botBuilds = true, card = null }) {
   return {
     title: clip(`First version of ${name}`, 200),
     body: [
@@ -7845,7 +7845,7 @@ function firstVersionIssue({ name, username, brief, botBuilds = true, card = nul
           + ' colours. Build from the description; where the two differ, the description wins.',
         '',
       ] : []),
-      ...(botBuilds ? [
+      ...(botBuilds && !reactGuide ? [
         // #7118: with the first version, the bot makes the app's own logo
         // and card picture, so its tile and its card are its own from the
         // first deploy rather than a plain emoji tile.
@@ -7896,6 +7896,7 @@ async function fileFirstRequest(pool, config, appId, { steps, last = false, deps
   if (isStaging() && !deps.allowStaging) return { skipped: 'staging' };
   const { rows: [row] } = await pool.query(
     `SELECT f.app_id, f.user_id, f.brief, f.bot_builds, f.status, f.design_thread_id, f.design_version, f.design_artifact_id,
+            f.creation_contract_version, f.guidance_version, a.framework, a.tables_starter,
             a.slug, a.name, a.repo_url
        FROM homeroom_bot_first_versions f JOIN apps a ON a.id = f.app_id
       WHERE f.app_id = $1`,
@@ -7914,7 +7915,7 @@ async function fileFirstRequest(pool, config, appId, { steps, last = false, deps
   const sketchRow = await appSketch.readSketch(pool, row.app_id).catch(() => null);
   const cardRow = sketchRow && sketchRow.status === 'ready' ? appSketch.cardOf(sketchRow.design) : null;
   const card = cardRow ? { ...cardRow, committed: !!sketchRow.committed_at } : null;
-  const { title, body } = firstVersionIssue({ name, username, brief: row.brief, botBuilds, card });
+  const { title, body } = firstVersionIssue({ name, username, brief: row.brief, botBuilds, card, reactGuide: creation.usesReactGuide(row) });
   try {
     // Claimed once, from waiting, or from a filing this work's own try left.
     await steps.once('claim', async () => {
@@ -7984,7 +7985,7 @@ async function fileFirstRequest(pool, config, appId, { steps, last = false, deps
       }
     });
     await steps.once('announce', async () => {
-      await ws.sendSystemMessage(pool, row.app_id, `${username} created issue: "${title}" (#${issueNumber})`,
+      await ws.sendSystemMessage(pool, row.app_id, `${username} filed request #${issueNumber}: "${title}"`,
         'system', null, { type: 'issue', ref: issueNumber }).catch(() => {});
       ws.pushIssueUpdate({ action: 'created', appSlug: row.slug, appId: row.app_id, issueId, kind: 'general' });
       // #3952: the people the creator's description names with @. Never rejects.

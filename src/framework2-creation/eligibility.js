@@ -23,6 +23,10 @@ function assignment(app) {
   return reactTables(app) ? VARIANT : null;
 }
 
+function usesReactGuide(row) {
+  return row?.guidance_version === 1 && version(row) === VERSION && reactTables(row);
+}
+
 async function resolve(pool, app, issueNumber = null) {
   if (!reactTables(app)) return null;
   return resolveStored(pool, app.id, issueNumber);
@@ -32,14 +36,14 @@ async function resolve(pool, app, issueNumber = null) {
 // actual app, including when its first design precedes the issue link.
 async function resolveStored(pool, appId, issueNumber, firstDesign = false) {
   const { rows: [row] } = await pool.query(
-    `SELECT f.user_id, f.creation_variant, f.creation_contract_version, a.framework, a.tables_starter
+    `SELECT f.user_id, f.creation_variant, f.creation_contract_version, f.guidance_version, a.framework, a.tables_starter
        FROM homeroom_bot_first_versions f JOIN apps a ON a.id = f.app_id
       WHERE f.app_id = $1 AND f.bot_builds AND COALESCE(f.creation_contract_version = 2, f.creation_variant = $2)
         AND ($3::int IS NULL OR f.issue_number = $3 OR ($4 AND f.issue_number IS NULL))`,
     [appId, VARIANT, issueNumber, firstDesign]);
   if (!row || !reactTables(row)) return null;
   const membership = await require('../services/communities').getMembership(pool, { id: appId }, row.user_id);
-  return { variant: VARIANT, version: version(row), audience: membership?.is_member ? membership.audience : 'invited' };
+  return { variant: VARIANT, version: version(row), ...(usesReactGuide(row) ? { reactGuide: true } : {}), audience: membership?.is_member ? membership.audience : 'invited' };
 }
 
 // A worker from the preceding release can issue this same policy without
@@ -67,4 +71,4 @@ async function currentRun(pool, runId, question) {
   return !!run && current(pool, run.app_id, run.issue_number, question);
 }
 
-module.exports = { VERSION, version, VARIANT, assignment, resolve, resolveStored, priorCard, current, currentRun };
+module.exports = { VERSION, version, usesReactGuide, VARIANT, assignment, resolve, resolveStored, priorCard, current, currentRun };

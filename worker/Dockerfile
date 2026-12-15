@@ -175,6 +175,44 @@ USER root
 # aligned with the JSONL event shapes src/agents/codex-openrouter.js parses.
 ARG CODEX_VERSION=0.146.0
 RUN npm install -g @openai/codex@${CODEX_VERSION}
+
+# ── pi and DeepSeek's harness (codex_openrouter backend) ──────────────
+# Two more CLIs a bot configuration can name for a stage (bot-configs.js
+# recipe.harness). Neither runs unless one does. Both go through
+# harness-openrouter-request.js, which keeps the OpenRouter key out of them,
+# points them at its own listener and switches their telemetry off; neither
+# is given another endpoint. PINNED: keep each aligned with the JSON events
+# that file translates. No install script of either, or of anything either
+# depends on, runs.
+ARG PI_VERSION=1.10.0
+RUN npm install -g --ignore-scripts --no-audit --no-fund "@earendil-works/pi-coding-agent@${PI_VERSION}" \
+  && npm cache clean --force \
+  && PI_OFFLINE=1 pi --version
+# DeepSeek's harness (dsh). Its release and the three dependencies moved off
+# versions with open advisories are in worker/dsh/package.json. It declares
+# Node 24 and is run here on the image's own Node 22, the only runtime the
+# image policy allows (tests/security-update.test.js): every path the wrapper
+# uses was exercised on it, and the last line fails the build if a later pin
+# no longer starts. The launcher puts `dsh` on PATH; the process it becomes
+# is named by its entry file, which is what worker.js TURN_PROC_RE looks for.
+# The LibreOffice it bundles for its office-document tool (about 240 MB) is
+# removed: no build opens one, and the rest runs without it. So are the
+# desktop-control helpers it ships for Windows and macOS (`native` under
+# dsh-cua-animations and dsh-cua-windows: C# and Swift sources and Windows
+# .NET binaries). Nothing on Linux loads them, and they name a
+# System.Text.Json release with high-severity advisories, which the image
+# scan reads from their lockfile and their DLLs and blocks. Its other
+# optional packages stay, because its native bindings are among them.
+COPY worker/dsh/package.json /opt/dsh/package.json
+RUN cd /opt/dsh \
+  && npm install --ignore-scripts --no-audit --no-fund \
+  && npm cache clean --force \
+  && rm -rf /opt/dsh/node_modules/@deepseek-ai/libreoffice-kit-linux-* \
+  && rm -rf /opt/dsh/node_modules/@deepseek-ai/dsh-cua-animations/native /opt/dsh/node_modules/@deepseek-ai/dsh-cua-windows/native \
+  && printf '%s\n' '#!/bin/sh' 'exec node /opt/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js "$@"' > /usr/local/bin/dsh \
+  && chmod 755 /usr/local/bin/dsh \
+  && DSH_TELEMETRY_MODE=DISABLED DSH_HOME=/tmp/dsh-version-check dsh --version \
+  && rm -rf /tmp/dsh-version-check
 RUN npm install -g @modelcontextprotocol/sdk@1.32.2 zod@3.25.76 cross-spawn@7.1.2 \
   && node -e "const fs=require('fs'),path=require('path');const roots=['/usr/local/lib/node_modules/@modelcontextprotocol/sdk','/usr/local/lib/node_modules/cross-spawn'];const found=[];const walk=(dir)=>{if(!fs.existsSync(dir))return;const pkg=path.join(dir,'package.json');if(fs.existsSync(pkg)){try{const j=JSON.parse(fs.readFileSync(pkg,'utf8'));if(j.name==='cross-spawn')found.push({dir:dir,version:j.version});}catch(e){}}const nm=path.join(dir,'node_modules');if(fs.existsSync(nm)){for(const name of fs.readdirSync(nm)){const sub=name.charAt(0)==='@'?fs.readdirSync(path.join(nm,name)).map((n)=>path.join(nm,name,n)):[path.join(nm,name)];for(const s of sub){if(fs.existsSync(s)&&fs.statSync(s).isDirectory())walk(s);}}}};for(const root of roots)walk(root);if(!found.length){console.error('cross-spawn not found under the installed MCP SDK or global modules');process.exit(1);}for(const item of found){const parts=item.version.split('.').map(Number);const ok=parts[0]>7||(parts[0]===7&&parts[1]>=1);console.log('cross-spawn '+item.version+' at '+item.dir+(ok?' (ok)':' (too old)'));if(!ok)process.exitCode=1;}if(process.exitCode)process.exit(process.exitCode);"
 
@@ -265,6 +303,10 @@ COPY worker/codex-openrouter-request.js /usr/local/bin/codex-openrouter-request.
 # #3296: the same per-invocation, worker-local adapter for an OpenRouter turn
 # that Claude Code runs. It holds that turn's key; claude gets a local token.
 COPY worker/claude-openrouter-request.js /usr/local/bin/claude-openrouter-request.js
+# The same again for a turn pi or DeepSeek's harness runs: it holds the
+# turn's key, and requires the Codex adapter's routing rules and the model
+# catalog builder from beside it.
+COPY worker/harness-openrouter-request.js /usr/local/bin/harness-openrouter-request.js
 # run-cc.sh asks it whether a Homeroom bot turn failed although claude
 # exited 0 (DISCARD_FAILED_TURN); the platform reads the same definition.
 COPY worker/agent-api-failure.js /usr/local/bin/agent-api-failure.js

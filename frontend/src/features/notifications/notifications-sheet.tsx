@@ -140,6 +140,7 @@ import { CardHistory, ProjectStack, foldLive, foldStories, type CardPlace, type 
 import { dayNumber } from '../../lib/time-zone';
 import { agoStamp } from '../../lib/timestamp';
 import { PHONE_QUERY } from '../../lib/layout';
+import { withVoteTitles } from '../../lib/vote-title';
 
 type ScreenRowView = NotificationRowView & {
   /** The unelided instant for the `<time>`'s title (#1808, stampFields). */
@@ -1819,7 +1820,8 @@ export function NotificationsSheetView({ sheet }: {
       if (!res.ok) throw new Error(String(res.status));
       const data = await res.json();
       if (!sheetOpenRef.current) return;
-      const rows: RecentThread[] = Array.isArray(data.threads) ? data.threads : [];
+      // A vote to reopen a request is named from its data (lib/vote-title.ts).
+      const rows: RecentThread[] = Array.isArray(data.threads) ? withVoteTitles(data.threads as RecentThread[]) : [];
       setThreads((previous) => (cursor ? [...(previous || []), ...rows] : rows));
       setThreadsHasMore(!!data.hasMore);
       setThreadsNext(data && data.nextBefore && typeof data.nextBefore.lastAt === 'string'

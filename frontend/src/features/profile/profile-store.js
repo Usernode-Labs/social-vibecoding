@@ -51,6 +51,7 @@
 import { createStore } from '../../lib/plain-store.js';
 import { changeHref } from '../../lib/change-href';
 import { getDateLocale, t } from '../../lib/i18n/runtime';
+import { voteTitle as namedVote } from '../../lib/vote-title';
 import { getTimeZone } from '../../lib/time-zone';
 import { agoStamp } from '../../lib/timestamp';
 import { KUDOS_PARKED } from '../leaderboard/kudos-parked';
@@ -678,7 +679,8 @@ function voteTitle(item) {
       : (pr.number ? t('profile:votes.title.change', { number: Number(pr.number) }) : t('profile:votes.title.aChange'));
   }
   const issue = item.issue || {};
-  return issue.title ? String(issue.title) : t('profile:votes.title.decision');
+  // A vote to close or reopen a request is named from its data (lib/vote-title.ts).
+  return issue.title ? namedVote(issue.voteTitle, String(issue.title)) : t('profile:votes.title.decision');
 }
 
 /** The opt-in public profile's owner controls (#582). */

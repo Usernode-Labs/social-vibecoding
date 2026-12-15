@@ -316,5 +316,33 @@ spec:
             - {port: "3000", protocol: TCP}
   egress:
     - toEntities: [kube-apiserver]
+{{- if and .Values.platform.conductor.enabled (eq (default "on" .Values.config.appGate) "on") }}
+---
+# Cilium checks public HTTPS requests against the final backend after TLS
+# termination. Only the conductor needs the app gate's HTTP listener for
+# readiness. Keep the resource name to replace the old node rule in place.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: {{ include "social-vibecoding-platform.fullname" . }}-conductor-https
+  labels:
+    {{- include "social-vibecoding-platform.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+spec:
+  endpointSelector:
+    matchLabels:
+      {{- include "social-vibecoding-platform.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: platform
+      social.usernode.io/process-role: conductor
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: {{ required "networkPolicy.appNamespace is required" .Values.networkPolicy.appNamespace | quote }}
+            app.kubernetes.io/managed-by: social-vibecoding-app-gate
+            app.kubernetes.io/name: usernode-app-gate
+      toPorts:
+        - ports: [{port: "3000", protocol: TCP}]
+{{- end }}
 {{- end }}
 {{- end }}

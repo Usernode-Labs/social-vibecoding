@@ -888,6 +888,8 @@ export interface SharedObjectCard extends Omit<SharedObjectReference, 'type'> {
   iconUrl?: string | null;
   /** An app's or a community's emoji icon, for one with no image. */
   iconEmoji?: string | null;
+  /** 15 Dec 2026: a vote to close or reopen a request is titled from these facts (lib/vote-title.ts). */
+  voteTitle?: unknown;
 }
 
 export interface ConversationMessage {

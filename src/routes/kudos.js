@@ -10,6 +10,8 @@ const { avatarUrlFor } = require('../services/avatar-url');
 const { sameOriginBrowserOnly } = require('../middleware/same-site-browser');
 const { kudosParked, refuseParked } = require('../services/kudos-parked');
 const { voteCastArms } = require('../services/my-votes-sql');
+const voteTitles = require('../services/vote-title');
+const { sqlVoteTitleField } = voteTitles;
 const {
   WEEKLY_KUDOS_LIMIT,
   WEEKLY_BOUNTY_LIMIT,
@@ -648,6 +650,22 @@ function kudosRoutes(config) {
         }
         return item;
       });
+      // 15 Dec 2026: a vote to close or reopen a request is titled from its
+      // data where it is drawn (services/vote-title.js), whatever words its
+      // stored title was filed in. One read for the page's decisions.
+      const decisionIds = [...new Set(items
+        .filter((it) => it.type === 'proposal_vote' && it.issue && Number(it.issue.id) > 0)
+        .map((it) => Number(it.issue.id)))];
+      if (decisionIds.length) {
+        const { rows: titled } = await pool.query(
+          `SELECT i.id, ${voteTitles.VOTE_TITLE_SQL} AS vote_title FROM issues i WHERE i.id = ANY($1::int[])`,
+          [decisionIds]);
+        const factsOf = new Map(titled.map((t) => [Number(t.id), sqlVoteTitleField(t.vote_title)]));
+        for (const it of items) {
+          if (it.type !== 'proposal_vote' || !it.issue) continue;
+          Object.assign(it.issue, factsOf.get(Number(it.issue.id)) || {});
+        }
+      }
       const nextBefore = rows.length === limit
         ? rows[rows.length - 1].created_at
         : null;

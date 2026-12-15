@@ -232,6 +232,17 @@ function makeHistoryPool(seed = {}) {
       out.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
       return { rows: out.slice(0, limit) };
     }
+    // 15 Dec 2026: the page's decisions' vote-title facts, one read
+    // (services/vote-title.js VOTE_TITLE_SQL), from each issue's payload.
+    if (/AS vote_title FROM issues i WHERE i\.id = ANY\(\$1::int\[\]\)/.test(s)) {
+      const { voteTitleFacts } = require('../src/services/vote-title');
+      return {
+        rows: (params[0] || []).map((id) => {
+          const issue = state.issues.get(Number(id));
+          return issue ? { id: issue.id, vote_title: voteTitleFacts(issue.kind, issue.payload) } : null;
+        }).filter(Boolean),
+      };
+    }
     throw new Error(`unhandled mock SQL: ${s.slice(0, 80)}`);
   }
 
@@ -527,6 +538,29 @@ test('a standing vote with no cast event of its own still shows, once', async ()
       ['pv:1', 'pr_vote', 'yes'],
       ['iv:1', 'proposal_vote', 'up'],
     ]);
+  } finally {
+    await close();
+  }
+});
+
+// 15 Dec 2026: a vote to close a request, stored in the words votes were
+// filed in before that day, carries the facts Your votes names it from
+// (services/vote-title.js); another kind carries none.
+test('a vote to close a request carries the facts it is named from; a rename carries none', async () => {
+  const pool = seedPool();
+  pool.state.issues.set(6, {
+    id: 6, app_id: 1, github_issue_number: null, title: 'Close issue #42: "Old filter"', kind: 'close_issue', status: 'open',
+    payload: { issueNumber: 42, issueTitle: 'Old filter' },
+  });
+  pool.state.issueVotes.push({ issue_id: 6, user_id: 1, vote: 'up', created_at: t(0) });
+  const { baseUrl, close } = await startTestServer(pool);
+  try {
+    const data = await (await fetch(`${baseUrl}/api/me/history?type=votes`)).json();
+    const close6 = data.items.find((i) => i.type === 'proposal_vote' && i.issue && i.issue.id === 6);
+    assert.equal(close6.issue.title, 'Close issue #42: "Old filter"', 'the stored title travels as it was');
+    assert.deepEqual(close6.issue.voteTitle, { kind: 'close', number: 42, title: 'Old filter' });
+    const rename = data.items.find((i) => i.type === 'proposal_vote' && i.issue && i.issue.id === 5);
+    assert.ok(rename && !('voteTitle' in rename.issue));
   } finally {
     await close();
   }

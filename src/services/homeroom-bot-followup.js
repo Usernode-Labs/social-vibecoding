@@ -974,7 +974,7 @@ function overlapBlocks({ mainChanges = [], openOverlaps = [], firstTry = false }
  * app's own text, so it is framed as data.
  */
 function checksFixPrompt({
-  seed, proposalBlock = '', prNumber = null, failing = [], total = 0, broken = [], skipped = [], noPicture = false, locale = null,
+  reactGuide = false, seed, proposalBlock = '', prNumber = null, failing = [], total = 0, broken = [], skipped = [], noPicture = false, locale = null,
   mainChanges = [], openOverlaps = [], firstTry = false,
 }) {
   void prNumber;
@@ -1004,8 +1004,10 @@ function checksFixPrompt({
   // #6778: what main and the project's other open changes did to the same
   // files, said as data beside the failing checks.
   const overlap = overlapBlocks({ mainChanges, openOverlaps, firstTry });
+  const guide = require('../framework2-creation/guidance');
   return [
     seed,
+    ...(reactGuide && !onlyPicture ? [guide.project, guide.preview, guide.tests] : []),
     '',
     proposalBlock,
     '',
@@ -1429,8 +1431,9 @@ async function runFollowUpTurn({
   pool, config, bot, repo, session, prompt, mode, issueNumber, turnBudgetMs, model, deps,
   commitMsg = null, onStart = null, steps = null, owner = null, key = 'followup',
   // The effort the later changes' configuration gives follow-ups, or null
-  // for the session's own (bot-configs.js recipe.effort.followup).
-  reasoningEffort = null,
+  // for the session's own (bot-configs.js recipe.effort.followup); and the
+  // CLI it names for them (recipe.harness), or null for the platform's.
+  reasoningEffort = null, harness = null,
 }) {
   const { worker, sessions, agentTurn } = deps;
   const durableTurn = deps.durableTurn || require('./durable-turn');
@@ -1537,8 +1540,9 @@ async function runFollowUpTurn({
           pool, session, userId: bot.id, model, resumeThreadId: null, config,
           // The platform's per-model choice of CLI, as the bot's build makes
           // it (#3296). The saved thread is cleared above, so a proposal built
-          // in the other CLI is never resumed across the switch.
-          harness: 'auto',
+          // in the other CLI is never resumed across the switch. A
+          // configuration that names a CLI for follow-ups has it instead.
+          harness: harness || 'auto',
           ...(reasoningEffort ? { reasoningEffort } : {}),
         }),
         dispatchOnce: async (ctx) => {

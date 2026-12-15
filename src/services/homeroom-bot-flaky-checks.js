@@ -695,7 +695,7 @@ async function findOrFile(pool, { board, test, bot, sync = {}, deps = {} }) {
     [board.id, number, title, body, JSON.stringify({ fileKey: `flaky-check:${testKey(test)}`.slice(0, 300) }), bot?.id || null],
   );
   const ws = deps.ws || require('./ws');
-  await Promise.resolve(ws.sendSystemMessage(pool, board.id, `${bot?.username || 'homeroom_bot'} created issue: "${title}" (#${number})`,
+  await Promise.resolve(ws.sendSystemMessage(pool, board.id, `${bot?.username || 'homeroom_bot'} filed request #${number}: "${title}"`,
     'system', null, { type: 'issue', ref: number })).catch(() => {});
   try { ws.pushIssueUpdate?.({ action: 'created', appSlug: board.slug, appId: board.id, issueId: issue?.id, kind: 'general' }); } catch {}
   log.info('homeroom-bot-flaky', 'Filed a flaky check on Homeroom\'s board', { number, test: test.name });

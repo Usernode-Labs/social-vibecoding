@@ -2868,7 +2868,7 @@ const STATES = [
       await client.query(
         `INSERT INTO issues (id, app_id, title, description, kind, created_by, status, payload, created_at)
          VALUES ($1, $2, $3, $4, 'close_issue', $5, 'open', $6::jsonb, NOW() - INTERVAL '40 minutes')`,
-        [IDS.closeVote, ctx.appId, `Close issue #${number}: "${title}"`.slice(0, 512), reason, proposer.id,
+        [IDS.closeVote, ctx.appId, `Close request #${number}: "${title}"`.slice(0, 512), reason, proposer.id,
           JSON.stringify({ issueNumber: number, issueTitle: title, reason })]
       );
       await client.query(
@@ -2879,7 +2879,7 @@ const STATES = [
       );
       // As sendSystemMessage posts it: the governance line under the vote,
       // and the request's own thread so the request's followers see it.
-      const content = `${proposer.username} proposed closing issue #${number}: "${title}"`;
+      const content = `${proposer.username} proposed closing request #${number}: "${title}"`;
       await client.query(
         `INSERT INTO chat_messages (app_id, content, msg_type, thread_type, thread_ref, created_at)
          VALUES ($1, $2, 'system', 'governance', $3, NOW() - INTERVAL '40 minutes'),
@@ -2936,7 +2936,7 @@ const STATES = [
       await client.query(
         `INSERT INTO issues (id, app_id, title, description, kind, created_by, status, payload, created_at)
          VALUES ($1, $2, $3, $4, 'close_issue', $5, 'open', $6::jsonb, NOW() - INTERVAL '40 minutes')`,
-        [IDS.closeVoteNeeds, ctx.appId, `Close issue #${number}: "${title}"`.slice(0, 512), reason, proposer.id,
+        [IDS.closeVoteNeeds, ctx.appId, `Close request #${number}: "${title}"`.slice(0, 512), reason, proposer.id,
           JSON.stringify({ issueNumber: number, issueTitle: title, reason })]
       );
       await client.query(
@@ -2947,7 +2947,7 @@ const STATES = [
       );
       // As sendSystemMessage posts it: the governance line under the vote,
       // and the request's own thread so the request's followers see it.
-      const content = `${proposer.username} proposed closing issue #${number}: "${title}"`;
+      const content = `${proposer.username} proposed closing request #${number}: "${title}"`;
       await client.query(
         `INSERT INTO chat_messages (app_id, content, msg_type, thread_type, thread_ref, created_at)
          VALUES ($1, $2, 'system', 'governance', $3, NOW() - INTERVAL '40 minutes'),

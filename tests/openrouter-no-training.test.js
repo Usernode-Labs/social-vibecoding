@@ -231,6 +231,7 @@ const SENDERS = new Map([
   ['src/services/bot-pictures.js', 'POST /chat/completions for Homeroom bot\'s pictures (an image-output model)'],
   ['worker/codex-openrouter-request.js', 'POST /responses for every Codex coding turn'],
   ['worker/claude-openrouter-request.js', 'POST /messages and /messages/count_tokens for every Claude Code OpenRouter turn'],
+  ['worker/harness-openrouter-request.js', 'POST /chat/completions for every pi and DeepSeek harness coding turn'],
   ['src/services/openrouter-messages.js', 'POST /messages for llm.js\'s Claude calls; its requestBody is the body both relays forward (task 2275)'],
 ]);
 
@@ -257,7 +258,7 @@ const NOT_SENDERS = new Map([
   ['src/services/small-change.js', 'sends through openrouter.js'],
   ['src/services/worker.js', 'hands the base to the worker, whose listeners send'],
   ['worker/run-cc.sh', 'starts claude only through worker/claude-openrouter-request.js'],
-  ['worker/run-codex-agent.sh', 'starts codex only through worker/codex-openrouter-request.js'],
+  ['worker/run-codex-agent.sh', 'starts codex only through worker/codex-openrouter-request.js, and pi or dsh only through worker/harness-openrouter-request.js'],
 ]);
 
 function listFiles() {
@@ -295,12 +296,45 @@ test('the coding CLIs reach OpenRouter only through the listeners that deny it',
   const codexRunner = fs.readFileSync(path.join(ROOT, 'worker/run-codex-agent.sh'), 'utf8');
   const starts = codexRunner.match(/^\s*start_codex .*$/gm) || [];
   assert.ok(starts.length > 0);
-  for (const line of starts) assert.match(line, /start_codex node "\$CODEX_REQUEST_WRAPPER"/, line.trim());
+  for (const line of starts) assert.match(line, /start_codex (?:node "\$CODEX_REQUEST_WRAPPER"|run_harness$)/, line.trim());
+  // pi and dsh: the one thing run_harness starts is their listener's file,
+  // and it alone is handed the key.
+  assert.match(codexRunner, /^run_harness\(\) \{\n(?:\s*#.*\n)*\s*OPENROUTER_API_KEY="\$HARNESS_TURN_KEY" node "\$HARNESS_REQUEST_WRAPPER"\n\}$/m);
+  assert.match(codexRunner, /^HARNESS_REQUEST_WRAPPER="\$\(dirname "\$0"\)\/harness-openrouter-request\.js"$/m);
   const claudeRunner = fs.readFileSync(path.join(ROOT, 'worker/run-cc.sh'), 'utf8');
   assert.match(claudeRunner, /if \[ "\$AGENT_PROVIDER" = "openrouter" \]; then\n\s*OPENROUTER_API_KEY="\$OPENROUTER_TURN_KEY" node "\$\(dirname "\$0"\)\/claude-openrouter-request\.js"/);
   // The worker image copies the helper beside the listeners that require it.
   const dockerfile = fs.readFileSync(path.join(ROOT, 'worker/Dockerfile'), 'utf8');
   assert.match(dockerfile, /^COPY worker\/openrouter-privacy\.js \/usr\/local\/bin\/openrouter-privacy\.js$/m);
+  assert.match(dockerfile, /^COPY worker\/harness-openrouter-request\.js \/usr\/local\/bin\/harness-openrouter-request\.js$/m);
+});
+
+test('a pi or DeepSeek harness coding turn\'s listener denies it, over an "allow", on the request and its resend', async (t) => {
+  const { startChatAdapter } = require('../worker/harness-openrouter-request');
+  const model = 'deepseek/deepseek-v4.1-flash-1214';
+  const sent = [];
+  const adapter = await startChatAdapter({
+    baseUrl: 'https://openrouter.example/api/v1', apiKey: 'k', model, localToken: 'local-token', maxOutputTokens: 32000,
+    providerShortlist: ['parasail'],
+    fetchImpl: async (url, init) => {
+      sent.push({ url, body: JSON.parse(init.body) });
+      if (sent.length === 1) return new Response('{"error":{"message":"busy","code":503}}', { status: 503 });
+      return new Response('{"id":"gen-1","choices":[{"message":{"role":"assistant","content":"ok"}}],"usage":{"prompt_tokens":3,"completion_tokens":1}}',
+        { status: 200, headers: { 'content-type': 'application/json' } });
+    },
+  });
+  t.after(() => adapter.close());
+  const post = (provider) => fetch(`${adapter.baseUrl}/chat/completions`, {
+    method: 'POST', headers: { authorization: 'Bearer local-token', 'content-type': 'application/json' },
+    body: JSON.stringify({ model, messages: [], ...(provider ? { provider } : {}) }),
+  });
+  assert.equal((await post({ data_collection: 'allow' })).status, 200);
+  assert.equal((await post(null)).status, 200);
+  assert.equal(sent.length, 3, 'the request, its resend without the shortlist, and a second request');
+  sent.forEach((s, i) => {
+    assert.match(s.url, /\/chat\/completions$/);
+    assertDenied(s.body, `harness send ${i + 1}`);
+  });
 });
 
 // Task 2275: the platform's Claude calls and both relays (the worker's and

@@ -299,6 +299,20 @@ function turnEffort(ctx, stage) {
   return ctx?.effort || ctx?.efforts?.[key] || null;
 }
 
+/**
+ * The CLI a trial's turn at `stage` runs in: its configuration's choice for
+ * the stage (a `config:<id>` arm, through the lane's studioContext), as the
+ * live bot makes it, else 'auto', the platform's choice for the model. A
+ * follow-up or a checks fix runs in the CLI its configuration names for
+ * follow-ups and otherwise keeps 'auto', as the live one does. Pure.
+ */
+function turnHarness(ctx, stage, model) {
+  const key = stage === 'checks_fix' ? 'followup' : stage;
+  if (!ctx?.harnessOf) return 'auto';
+  if (key === 'followup') return (ctx.harnessOf.named && ctx.harnessOf.named('followup', ctx.config)) || 'auto';
+  return ctx.harnessOf(model, ctx.config, key);
+}
+
 async function openSession(pool, config, { user, app, model, branch, title, owner = null, step = null, effort = null }) {
   const { rows } = await pool.query(
     `INSERT INTO chat_sessions (app_id, user_id, branch_name, status, is_headless, linked_issues,
@@ -376,6 +390,8 @@ async function runTurn({
   key = 'turn', steps = durableSteps.none(),
   // The turn's own effort (turnEffort) over the session's; null runs it at the session's.
   reasoningEffort = null,
+  // The CLI the turn runs in (turnHarness); 'auto' is the platform's choice.
+  harness = 'auto',
 }) {
   const { worker, sessions, agentTurn } = deps;
   // The trial's session takes its slot for the turn (the proposal machine;
@@ -415,8 +431,9 @@ async function runTurn({
     owner: extra.owner || null,
     resolveRuntime: () => agentTurn.resolveCodexRuntimeContext({
       pool, session, userId: user.id, model, resumeThreadId: null, config,
-      // As the bot's own turns ask for it (#3296).
-      harness: 'auto',
+      // As the bot's own turns ask for it (#3296), or the CLI the trial's
+      // configuration names for this stage.
+      harness: harness || 'auto',
       ...(reasoningEffort ? { reasoningEffort } : {}),
     }),
     dispatchOnce: async (ctx) => {
@@ -628,6 +645,7 @@ async function triageStage(ctx) {
     pool, config, user, session, repo, mode: 'scout', model, budgetMs: budgets.turnMs, deps, onActivity: ctx.onActivity,
     prompt: (runtime) => triagePrompt(snapshot, seed, require('../prompts').runtimeReadsImages(runtime), guidance),
     key: ctx.turnKey || 'triage', steps: stepsOf(ctx), reasoningEffort: turnEffort(ctx, 'triage'),
+    harness: turnHarness(ctx, 'triage', model),
   });
   const out = { session_id: session.id, base_sha: base, build_branch: branch, ...turnFields(turn), session };
   return triageResult({ turn, out, prompt: turn.prompt || triagePrompt(snapshot, seed, false, guidance), snapshot });
@@ -664,7 +682,7 @@ async function specStage(ctx) {
     // A configuration's spec turn (a `config:<id>` arm): the CLI its
     // recipe's spec model runs in and the effort a live build of it gets
     // (buildAndPropose's own rule), and its pack's guidance for the spec.
-    ...(ctx.harnessOf ? { harness: ctx.harnessOf(model, config), reasoningEffort: effort || live.recipeSpecEffort(model) }
+    ...(ctx.harnessOf ? { harness: ctx.harnessOf(model, config, 'spec'), reasoningEffort: effort || live.recipeSpecEffort(model) }
       : effort ? { reasoningEffort: effort } : {}),
     ...(ctx.guidance?.spec ? { guidance: ctx.guidance.spec } : {}),
   }));
@@ -1275,6 +1293,7 @@ async function followupStage(ctx, kind) {
     // Its lines in the studio's watch, as a triage's are.
     onActivity: ctx.onActivity,
     key: kind, steps: stepsOf(ctx), reasoningEffort: turnEffort(ctx, kind),
+    harness: turnHarness(ctx, kind, model),
   });
   const out = { session_id: session.id, base_sha: base, build_branch: branch, session, ...turnFields(turn) };
   return followupResult({ turn, out, mode, base, branch, repo, deps });
@@ -1922,6 +1941,7 @@ module.exports = {
   openSession,
   trialSession,
   turnEffort,
+  turnHarness,
   runTurn,
   turnStatus,
   sessionUsage,

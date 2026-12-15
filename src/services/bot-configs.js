@@ -87,6 +87,7 @@ const log = require('./logger');
 const stageCosts = require('./stage-costs');
 const repoRef = require('./repo-ref');
 const { num } = require('./bot-review');
+const registry = require('../agents/registry');
 
 const GLM = 'z-ai/glm-5.3-flash';
 const OPUS = 'anthropic/claude-opus-5.5';
@@ -108,6 +109,12 @@ const EFFORT_STAGES = Object.freeze(['triage', 'spec', 'build', 'followup']);
 // turn asked for it runs at 'xhigh' (agent-turn.js).
 const EFFORTS = Object.freeze(['minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
 const CLOCK_STAGES = Object.freeze(['triage', 'spec', 'build', 'followup']);
+// Which CLI runs a stage's turns (Dec 2026), optional like the rest: Codex,
+// Claude Code, pi or DeepSeek's harness (agents/registry.js
+// OPENROUTER_HARNESSES). A stage a recipe does not name keeps the
+// platform's choice for its model (homeroom-bot-live.js recipeHarness).
+const HARNESS_STAGES = Object.freeze(['triage', 'spec', 'build', 'followup']);
+const HARNESSES = registry.OPENROUTER_HARNESSES;
 const MAX_CLOCK_MINUTES = 180;
 const KEY_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const MAX_ROUNDS = 5;
@@ -279,7 +286,7 @@ function badScope() {
 function validateRecipe(raw) {
   const re = modelIdRe();
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return httpError(400, 'recipe must be an object');
-  const extra = Object.keys(raw).filter((k) => !['models', 'reviewer', 'pack', 'tweaks', 'effort', 'clocks'].includes(k));
+  const extra = Object.keys(raw).filter((k) => !['models', 'reviewer', 'pack', 'tweaks', 'effort', 'clocks', 'harness'].includes(k));
   if (extra.length) return httpError(400, `recipe has unknown keys: ${extra.join(', ')}`);
   const m = raw.models;
   if (!m || typeof m !== 'object' || Array.isArray(m)) return httpError(400, 'recipe.models must name a model for triage, spec and build');
@@ -320,6 +327,10 @@ function validateRecipe(raw) {
   if (!effort.ok) return effort;
   const clocks = perStage(raw.clocks, 'clocks', CLOCK_STAGES, minutesOf);
   if (!clocks.ok) return clocks;
+  const harnessNamed = (v) => (typeof v === 'string' && HARNESSES.includes(v.trim()) ? v.trim() : undefined);
+  harnessNamed.rule = `must be one of ${HARNESSES.join(', ')}`;
+  const harness = perStage(raw.harness, 'harness', HARNESS_STAGES, harnessNamed);
+  if (!harness.ok) return harness;
   let reviewer = null;
   if (raw.reviewer != null) {
     const r = raw.reviewer;
@@ -364,8 +375,27 @@ function validateRecipe(raw) {
     recipe: {
       models, reviewer, pack, ...(tweaks.length ? { tweaks } : {}),
       ...(effort.out ? { effort: effort.out } : {}), ...(clocks.out ? { clocks: clocks.out } : {}),
+      ...(harness.out ? { harness: harness.out } : {}),
     },
   };
+}
+
+/**
+ * The CLI a recipe names for `stage`'s turns, or null for the platform's
+ * choice for the stage's model. A follow-up is the build's own work carried
+ * on, so with none named for it and the build's model as its own, it runs in
+ * the CLI the build names: a recipe that says "1214 builds in pi" means its
+ * fixes too. A follow-up on another model keeps the platform's choice.
+ * Pure.
+ */
+function stageHarness(recipe, stage) {
+  const r = recipeOf(recipe);
+  if (!r || !r.harness) return null;
+  if (r.harness[stage]) return r.harness[stage];
+  if (stage === FOLLOWUP_STAGE && r.harness.build && (!r.models.followup || r.models.followup === r.models.build)) {
+    return r.harness.build;
+  }
+  return null;
 }
 
 /** The effort a recipe gives `stage`'s turns, or null for the deployment's. Pure. */
@@ -407,6 +437,10 @@ function recipeLine(recipe) {
   if (r.tweaks?.length) parts.push(`tweaks ${r.tweaks.join(', ')}`);
   if (r.effort) parts.push(`effort ${EFFORT_STAGES.filter((st) => r.effort[st]).map((st) => `${st} ${r.effort[st]}`).join(', ')}`);
   if (r.clocks) parts.push(`clocks ${CLOCK_STAGES.filter((st) => r.clocks[st]).map((st) => `${st} ${r.clocks[st]} min`).join(', ')}`);
+  if (r.harness) {
+    parts.push(`in ${HARNESS_STAGES.filter((st) => r.harness[st])
+      .map((st) => `${st} ${registry.HARNESS_LABELS[r.harness[st]] || r.harness[st]}`).join(', ')}`);
+  }
   return parts.join(' · ');
 }
 
@@ -424,7 +458,8 @@ function derivableFrom(current, side) {
   if (!c || !s || s.reviewer !== null) return false;
   return STAGES.every((st) => c.models[st] === s.models[st]) && (c.pack || null) === (s.pack || null)
     && tweaksOf(c).join(',') === tweaksOf(s).join(',')
-    && STAGES.every((st) => stageEffort(c, st) === stageEffort(s, st) && stageClockMs(c, st) === stageClockMs(s, st));
+    && STAGES.every((st) => stageEffort(c, st) === stageEffort(s, st) && stageClockMs(c, st) === stageClockMs(s, st)
+      && stageHarness(c, st) === stageHarness(s, st));
 }
 
 /**
@@ -441,7 +476,8 @@ function plansAlike(current, side) {
   if (!c || !s) return false;
   return c.models.spec === s.models.spec && (c.pack || null) === (s.pack || null)
     && tweaksOf(c).join(',') === tweaksOf(s).join(',')
-    && stageEffort(c, 'spec') === stageEffort(s, 'spec') && stageClockMs(c, 'spec') === stageClockMs(s, 'spec');
+    && stageEffort(c, 'spec') === stageEffort(s, 'spec') && stageClockMs(c, 'spec') === stageClockMs(s, 'spec')
+    && stageHarness(c, 'spec') === stageHarness(s, 'spec');
 }
 
 /**
@@ -2343,6 +2379,9 @@ module.exports = {
   benchOfVersions,
   stageEffort,
   stageClockMs,
+  stageHarness,
+  HARNESSES,
+  HARNESS_STAGES,
   EFFORTS,
   EFFORT_STAGES,
   CLOCK_STAGES,
