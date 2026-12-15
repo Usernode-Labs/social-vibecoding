@@ -362,6 +362,27 @@ test('a visitor\'s card has no buttons at all: Try it, Join and Pin are the proj
   assert.doesNotMatch(signedIn, /data-guest-h-how-section|data-guest-h-foot-join/);
 });
 
+test('a signed-in card can report its app', () => {
+  const src = read(DISCOVER);
+  const at = src.indexOf('function CardReport(');
+  assert.ok(at > 0, 'CardReport is drawn by the card');
+  const body = src.slice(at, src.indexOf('\n/**', at + 10));
+  assert.match(body, /openReport\(\{ targetType: 'app', target: app\.slug/);
+  assert.match(body, /data-guest-card-report=\{app\.slug\}/);
+  assert.match(body, /z-\[2\]/);
+  assert.match(body, /event\.stopPropagation\(\)/);
+  // The first render (and a visitor's card, and the prerender) has no flag.
+  const html = renderComponent(DISCOVER, 'GuestDiscover', discoverProps());
+  assert.doesNotMatch(html, /data-guest-card-report/);
+  const { CommunitiesToJoin } = loadTsx(JOIN);
+  const { renderToHtml, createElement } = require('./lib/render-tsx');
+  const signedIn = renderToHtml(createElement(CommunitiesToJoin, {
+    apps: APPS, exclude: new Set(), signedIn: true, query: '',
+  }));
+  assert.doesNotMatch(signedIn, /data-guest-card-report/, 'drawn only after mount');
+  assert.equal(message('auth:guest.card.report', { name: 'X' }), 'Report X');
+});
+
 test('signed out with nothing pinned: no suggested apps and no hint line; Pinned apps is not drawn (#6433)', () => {
   const { renderToHtml, createElement } = require('./lib/render-tsx');
   const pins = loadTsx('frontend/src/features/guest/device-pins.ts');

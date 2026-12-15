@@ -21,9 +21,12 @@
  *
  * THE WHOLE CARD IS ONE LINK to the project's read-only page
  * (./guest-project.tsx), whose band leads with Try it, then Join, then the
- * community. A card has no buttons of its own (#6433): a visitor's card is
+ * community. A visitor's card has no buttons of its own (#6433): a card is
  * its picture, name and sentence, and what a card can do is on the page
- * behind it. There is no Try it and no Pin or Join on one. The name is the link and
+ * behind it. There is no Try it and no Pin or Join on one. Once mounted
+ * signed in, a card carries a small report flag in its picture's top end
+ * corner (CardReport); the first render and a visitor's card carry none.
+ * The name is the link and
  * stretches over the card, so a tap anywhere opens it, a screen reader meets
  * one link per card, and the keyboard's focus ring goes round the whole
  * card. Its href is the clean `/app/<slug>` a search engine can follow
@@ -52,9 +55,10 @@
 
 import { type AnchorHTMLAttributes, type MouseEvent, type ReactNode, useEffect, useMemo, useState } from 'react';
 
-import { ArrowRightShortIcon } from '@/components/ui/icons';
+import { ArrowRightShortIcon, FlagIcon } from '@/components/ui/icons';
 import { cn } from '@/lib/utils';
 
+import { openReport } from '../dialogs/report';
 import { useMessages } from '../../lib/i18n/react';
 import { AppsLoadError, InlineError } from '../apps/load-error';
 import { matchesSearch } from '../../lib/search-rank.js';
@@ -165,6 +169,41 @@ export function ProjectLink({ slug, children, ...rest }: { slug: string; childre
 const CARD_MOTION = 'cm-card group transition-[transform,box-shadow] duration-150 ease-out hover:-translate-y-1 active:scale-[0.97] active:duration-75 has-[a:focus-visible]:outline has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-[3px] has-[a:focus-visible]:outline-violet-600 motion-reduce:transition-none motion-reduce:hover:translate-y-0 motion-reduce:active:scale-100 dark:has-[a:focus-visible]:outline-violet-400';
 
 /**
+ * The small flag on a card's picture (signed in only) that opens the usual
+ * Report app form for it, without opening the project. Drawn after mount
+ * once the shell knows somebody is signed in, so the first render and a
+ * visitor's card keep today's markup (#6433, #6609). It sits above the
+ * stretched link's `z-[1]`, never inside the link.
+ */
+function CardReport({ app }: { app: GuestApp }) {
+  const t = useMessages('auth');
+  const [signedIn, setSignedIn] = useState(false);
+  useEffect(() => {
+    const read = () => setSignedIn(!!(window as any).App?.user);
+    read();
+    document.addEventListener('sv:session', read);
+    return () => document.removeEventListener('sv:session', read);
+  }, []);
+  if (!signedIn) return null;
+  return (
+    <button
+      type="button"
+      data-guest-card-report={app.slug}
+      aria-label={t('auth:guest.card.report', { name: app.name })}
+      title={t('auth:guest.card.report', { name: app.name })}
+      className="un-touch-target absolute top-2 end-2 z-[2] flex h-8 w-8 items-center justify-center rounded-full bg-white/95 text-zinc-900 shadow-[0_2px_8px_rgba(0,0,0,0.2)] transition-opacity [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-violet-600 motion-reduce:transition-none"
+      onClick={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        openReport({ targetType: 'app', target: app.slug, label: app.name || app.slug });
+      }}
+    >
+      <FlagIcon className="h-4 w-4" aria-hidden="true" />
+    </button>
+  );
+}
+
+/**
  * A card: the community card (../communities/card.tsx). Its name is its one
  * link, stretched over the whole card, so the picture, the words and the
  * gaps between them all open the project's page, and nothing is a link
@@ -204,6 +243,7 @@ export function Card({ app, eager, featured = false, lead = false }: {
                 {t('auth:guest.card.new')}
               </span>
             ) : null}
+            <CardReport app={app} />
             <span
               aria-hidden="true"
               className="absolute bottom-2 end-2 flex h-8 w-8 translate-x-[calc(-0.5rem*var(--rtl-sign,1))] items-center justify-center rounded-full bg-white/95 text-zinc-900 opacity-0 shadow-[0_2px_8px_rgba(0,0,0,0.2)] transition duration-150 ease-out group-hover:translate-x-0 group-hover:opacity-100 group-has-[a:focus-visible]:translate-x-0 group-has-[a:focus-visible]:opacity-100 motion-reduce:transition-none"
