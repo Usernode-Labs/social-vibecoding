@@ -244,10 +244,10 @@ async function hydrateOne(pool, user, ref) {
       if (!result.issue && !isTransientIssueRead(result)) return unavailable(ref);
       if (!result.issue) {
         // GitHub could not answer just now: the title Homeroom already holds
-        // for the request beats "Issue #N".
+        // for the request beats "Request #N".
         const known = await storedIssueTitle(pool, app.id, ref.object_ref);
         return {
-          ...base, issueNumber: ref.object_ref, title: known || `Issue #${ref.object_ref}`,
+          ...base, issueNumber: ref.object_ref, title: known || `Request #${ref.object_ref}`,
           state: null, author: null,
           href: `#app/${encodeURIComponent(app.slug)}/dev/issues/${ref.object_ref}`,
         };

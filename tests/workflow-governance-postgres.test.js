@@ -145,18 +145,18 @@ test('governance-proposal machine against the full PostgreSQL schema', { timeout
     // The same side again retracts, and needs no line.
     assert.equal((await vote(i, v1, 'down')).result, 'accepted');
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM issue_votes WHERE issue_id = $1', [i.id])).rows[0].n, 0);
-    assert.deepEqual(await lines(i), [`${v1.username} voted down on close proposal for issue #7`],
+    assert.deepEqual(await lines(i), [`${v1.username} voted down on close proposal for request #7`],
       'the lineless No\'s line has no quote');
     // A line is still accepted, and quoted.
     assert.equal((await vote(i, v1, 'down', 'not yet')).result, 'accepted');
     assert.equal((await vote(i, v1, 'down')).result, 'accepted', 'the same side again retracts');
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM issue_votes WHERE issue_id = $1', [i.id])).rows[0].n, 0);
     assert.deepEqual(await lines(i), [
-      `${v1.username} voted down on close proposal for issue #7`,
-      `${v1.username} voted down on close proposal for issue #7: “not yet”`,
+      `${v1.username} voted down on close proposal for request #7`,
+      `${v1.username} voted down on close proposal for request #7: “not yet”`,
     ]);
     assert.ok(pushed.some((p) => p.kind === 'room' && p.routing.appId === a.id && p.data.type === 'chat'
-      && p.data.content === `${v1.username} voted down on close proposal for issue #7: “not yet”` && p.data.thread.type === 'governance'),
+      && p.data.content === `${v1.username} voted down on close proposal for request #7: “not yet”` && p.data.thread.type === 'governance'),
     'the vote line, to the app\'s room');
     // The Workshop's board-change kick rides the vote's own push: every web
     // process that relays it re-places the cards (no post-commit notifier).
@@ -196,7 +196,7 @@ test('governance-proposal machine against the full PostgreSQL schema', { timeout
     assert.match(ghWork.input.comment, /Closed by group vote \(1\/1\) on Homeroom\.\n\n.*'s reason: Done elsewhere/);
     assert.deepEqual((await pool.query(
       `SELECT content FROM chat_messages WHERE thread_type = 'issue' AND thread_ref = 42`)).rows.map((r) => r.content),
-    ['Issue #42 closed by group vote (1/1)']);
+    ['Request #42 closed by group vote (1/1)']);
     // maintenance_campaign: the campaign row, and its id in the audit payload.
     const c = await issue(a, author, 'maintenance_campaign', { title: 'Bump', instructions: 'Bump deps' });
     await file(c);

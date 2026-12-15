@@ -381,10 +381,10 @@ async function proposeClose(pool, { app, user, issueNumber, issueTitle, reason, 
   const { rows: [row] } = await pool.query(
     `INSERT INTO issues (app_id, github_issue_number, title, description, kind, payload, created_by)
      VALUES ($1, NULL, $2, $3, 'close_issue', $4, $5) RETURNING id`,
-    [app.id, `Close issue #${n}: "${title}"`.slice(0, 512), payload.reason, JSON.stringify(payload), user.id],
+    [app.id, `Close request #${n}: "${title}"`.slice(0, 512), payload.reason, JSON.stringify(payload), user.id],
   );
   const id = Number(row.id);
-  const said = `${user.username} proposed closing issue #${n}: "${title}"`;
+  const said = `${user.username} proposed closing request #${n}: "${title}"`;
   // Step 4: Homeroom's lines, each one post (bot-post.js), once per proposal.
   await movedLine(pool, { app, thread: { type: 'governance', ref: id }, kind: 'close_proposed', words: said, version: `close-${id}`, deps });
   await movedLine(pool, { app, thread: { type: 'issue', ref: n }, kind: 'close_proposed', words: said, version: `close-${id}`, deps });

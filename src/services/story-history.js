@@ -70,7 +70,8 @@ function stepOf(row) {
     if (NOISE_RES.some((re) => re.test(text))) return null;
     const asked = /^(\S+) created issue:/.exec(text);
     if (asked) return { at, kind: 'asked', actor: asked[1] };
-    const closing = /^(\S+) proposed closing issue/.exec(text);
+    // 15 Dec 2026: "request" from then on; older lines say "issue".
+    const closing = /^(\S+) proposed closing (?:request|issue)\b/.exec(text);
     if (closing) return { at, kind: 'close_proposed', actor: closing[1] };
     if (/closed by group vote/i.test(text)) return { at, kind: 'closed' };
     if (/\bwithdrew\b|\bwas withdrawn\b/i.test(text)) return { at, kind: 'withdrawn' };

@@ -22134,14 +22134,38 @@ const AppView = {
     featured_illustration: { now: 'changes:governance.apply.illustration', slow: 'changes:governance.apply.illustrationSlow' },
   },
   _govApplyLabel(kind, targetIssueNumber, slow) {
+    // 15 Dec 2026: a request's close or reopen names GitHub, slow, only
+    // where it is carried out there (_govOnGithub), as the dialogs do.
+    const github = !!slow && AppView._govOnGithub(kind);
     if (kind === 'close_issue' && targetIssueNumber) {
-      return slow
-        ? PlatformI18n.t('changes:governance.apply.closingIssueNumberSlow', { number: targetIssueNumber })
-        : PlatformI18n.t('changes:governance.apply.closingIssueNumber', { number: targetIssueNumber });
+      if (!slow) return PlatformI18n.t('changes:governance.apply.closingIssueNumber', { number: targetIssueNumber });
+      return github
+        ? PlatformI18n.t('changes:governance.apply.closingIssueNumberSlowGithub', { number: targetIssueNumber })
+        : PlatformI18n.t('changes:governance.apply.closingIssueNumberSlow', { number: targetIssueNumber });
+    }
+    if (github) {
+      return kind === 'close_issue'
+        ? PlatformI18n.t('changes:governance.apply.closingIssueSlowGithub')
+        : PlatformI18n.t('changes:governance.apply.reopeningIssueSlowGithub');
     }
     const ids = Object.prototype.hasOwnProperty.call(AppView.GOV_APPLY_LABEL_IDS, kind) ? AppView.GOV_APPLY_LABEL_IDS[kind] : null;
     if (ids) return PlatformI18n.t(slow ? ids.slow : ids.now);
     return slow ? PlatformI18n.t('changes:governance.apply.otherSlow') : PlatformI18n.t('changes:governance.apply.other');
+  },
+
+  // 15 Dec 2026: whether carrying out this vote happens on GitHub too: a
+  // request's close or reopen, on a project whose requests are GitHub issues
+  // (_requestsOnGithub; the governance machine's `app.repo`). Its chip,
+  // tooltip and the admin's close-now dialog name GitHub only then.
+  _govOnGithub(kind) {
+    return (kind === 'close_issue' || kind === 'reopen_issue') && AppView._requestsOnGithub();
+  },
+
+  // The tooltip of the "Closing the request…" chip, for the vote's project.
+  _govCloseTitle() {
+    return AppView._requestsOnGithub()
+      ? PlatformI18n.t('changes:governance.applying.closeTitleGithub')
+      : PlatformI18n.t('changes:governance.applying.closeTitle');
   },
 
   // The local (actor-side) descriptor for one proposal, or null.
@@ -22173,13 +22197,19 @@ const AppView = {
       return {
         spinner: true, tone: 'amber', busy: true,
         label: AppView._govApplyLabel(st.kind, st.targetIssueNumber, true),
-        title: PlatformI18n.t('changes:governance.slow.title'),
+        // 15 Dec 2026: a request's close or reopen says what it waits on in
+        // its own words; every other kind keeps the tooltip it had.
+        title: st.kind === 'close_issue' || st.kind === 'reopen_issue'
+          ? (AppView._govOnGithub(st.kind)
+            ? PlatformI18n.t('changes:governance.slow.requestTitleGithub')
+            : PlatformI18n.t('changes:governance.slow.requestTitle'))
+          : PlatformI18n.t('changes:governance.slow.title'),
       };
     }
     return {
       spinner: true, tone: 'amber', busy: true, label,
       title: issue.kind === 'close_issue'
-        ? PlatformI18n.t('changes:governance.applying.closeTitle')
+        ? AppView._govCloseTitle()
         : PlatformI18n.t('changes:governance.applying.title'),
     };
   },
@@ -22259,7 +22289,7 @@ const AppView = {
     return {
       spinner: true, tone: 'amber', busy: true, label,
       title: issue.kind === 'close_issue'
-        ? PlatformI18n.t('changes:governance.applying.closeTitle')
+        ? AppView._govCloseTitle()
         : PlatformI18n.t('changes:governance.applying.title'),
     };
   },
@@ -24099,8 +24129,11 @@ const AppView = {
           : isIllustration
             ? PlatformI18n.t('changes:governance.adminApply.illustrationTitle')
             : PlatformI18n.t('changes:governance.adminApply.envVarTitle'),
+      // 15 Dec 2026: "here and on GitHub" only where it is closed there too.
       message: isCloseIssue
-        ? PlatformI18n.t('changes:governance.adminApply.closeMessage')
+        ? (AppView._requestsOnGithub()
+          ? PlatformI18n.t('changes:governance.adminApply.closeMessageGithub')
+          : PlatformI18n.t('changes:governance.adminApply.closeMessage'))
         : isCampaign
           ? PlatformI18n.t('changes:governance.adminApply.campaignMessage')
           : isIllustration

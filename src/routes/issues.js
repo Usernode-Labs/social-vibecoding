@@ -787,7 +787,7 @@ function stagingMockGovernance() {
     // governance card AND the target issue row's disabled "Close
     // proposed" button state.
     mk(9100072, 'close_issue',
-      '[Mock] Close issue #900001: "Dark mode toggle resets after refresh"',
+      '[Mock] Close request #900001: "Dark mode toggle resets after refresh"',
       {
         issueNumber: 900001,
         issueTitle: 'Dark mode toggle resets after refresh',
@@ -815,15 +815,15 @@ function stagingMockGovernance() {
     //   9100074 — 30s ago  → inside the 120s grace → spinner, "Closing issue #900011…"
     //   9100075 — 10m ago  → past the grace        → "Close pending — will retry automatically"
     mk(9100074, 'close_issue',
-      '[Mock] Close issue #900011: "Close vote passed — issue is being closed"',
+      '[Mock] Close request #900011: "Close vote passed — request is being closed"',
       {
         issueNumber: 900011,
-        issueTitle: 'Close vote passed — issue is being closed',
+        issueTitle: 'Close vote passed — request is being closed',
         reason: 'Fixed by the theme rework — closing.',
       }, 5, 2, 0,
       { required: 2, windowEndsAt: secsAgo(30) }),
     mk(9100075, 'close_issue',
-      '[Mock] Close issue #900012: "Close vote passed a while ago — retry pending"',
+      '[Mock] Close request #900012: "Close vote passed a while ago — retry pending"',
       {
         issueNumber: 900012,
         issueTitle: 'Close vote passed a while ago — retry pending',
@@ -1068,7 +1068,7 @@ function stagingMockIssueComments(number) {
     ...stampLadder(),
     {
       author: 'staging-tester',
-      body: `[Mock] Staging stand-in for issue #${n}: the live thread came back `
+      body: `[Mock] Staging stand-in for request #${n}: the live thread came back `
         + 'empty or unreachable from this preview container, so this is what the '
         + 'comment section renders instead.',
       createdAt: hoursAgo(26),
@@ -1976,13 +1976,13 @@ function issueRoutes(config) {
         const ghResult = await github.fetchPublicIssues(parsed.owner, parsed.repo);
         if (ghResult.note) {
           return res.status(422).json({
-            error: "Couldn't confirm this issue is open right now. Try again in a moment.",
+            error: "Couldn't confirm this request is open right now. Try again in a moment.",
           });
         }
         const target = (ghResult.issues || []).find((i) => i.number === issueNumber);
         if (!target) {
           return res.status(404).json({
-            error: `Issue #${issueNumber} isn't an open issue on this repo.`,
+            error: `Request #${issueNumber} isn't an open request in this project.`,
           });
         }
 
@@ -1996,7 +1996,7 @@ function issueRoutes(config) {
         );
         if (dupRows.length) {
           return res.status(409).json({
-            error: `A close proposal for issue #${issueNumber} is already open`,
+            error: `A vote to close request #${issueNumber} is already open`,
           });
         }
 
@@ -2005,7 +2005,10 @@ function issueRoutes(config) {
         // and would make the withdraw route close the target issue.
         const issueTitle = String(target.title || '').slice(0, 300);
         payload = { issueNumber, issueTitle, reason: reason || null };
-        title = `Close issue #${issueNumber}: "${issueTitle}"`.slice(0, 512);
+        // 15 Dec 2026: "request", as every page says. Older votes keep the
+        // title they were filed with; nothing reads it for the number, which
+        // is in the payload.
+        title = `Close request #${issueNumber}: "${issueTitle}"`.slice(0, 512);
         description = reason || null;
       } else if (kind === 'reopen_issue') {
         // #6000: a closed request the group is asked to bring back. The
@@ -2035,21 +2038,21 @@ function issueRoutes(config) {
         } catch (err) {
           if (err?.status === 404) {
             return res.status(404).json({
-              error: `Issue #${issueNumber} isn't an issue on this repo.`,
+              error: `Request #${issueNumber} isn't a request in this project.`,
             });
           }
           return res.status(422).json({
-            error: "Couldn't confirm this issue is closed right now. Try again in a moment.",
+            error: "Couldn't confirm this request is closed right now. Try again in a moment.",
           });
         }
         if (!target || target.pull_request) {
           return res.status(404).json({
-            error: `Issue #${issueNumber} isn't an issue on this repo.`,
+            error: `Request #${issueNumber} isn't a request in this project.`,
           });
         }
         if (target.state !== 'closed') {
           return res.status(409).json({
-            error: `Issue #${issueNumber} is already open`,
+            error: `Request #${issueNumber} is already open`,
           });
         }
 
@@ -2062,13 +2065,13 @@ function issueRoutes(config) {
         );
         if (dupRows.length) {
           return res.status(409).json({
-            error: `A reopen proposal for issue #${issueNumber} is already open`,
+            error: `A vote to reopen request #${issueNumber} is already open`,
           });
         }
 
         const issueTitle = String(target.title || '').slice(0, 300);
         payload = { issueNumber, issueTitle, reason: reason || null };
-        title = `Reopen issue #${issueNumber}: "${issueTitle}"`.slice(0, 512);
+        title = `Reopen request #${issueNumber}: "${issueTitle}"`.slice(0, 512);
         description = reason || null;
       } else if (kind === 'maintenance_campaign') {
         // Fleet maintenance (#853): only proposable on the self-hosted
@@ -2199,7 +2202,7 @@ function issueRoutes(config) {
         } catch (err) {
           log.warn('issues', 'GitHub issue creation failed', { err: err.message });
           return res.status(503).json({
-            error: 'GitHub issue creation failed; no local issue was created.',
+            error: "Couldn't create the request's GitHub issue, so the request wasn't filed.",
           });
         }
       }
@@ -2273,9 +2276,9 @@ function issueRoutes(config) {
           ? `${req.user.username} proposed removing secret ${payload.key}`
           : `${req.user.username} proposed setting secret ${payload.key}`;
       } else if (kind === 'close_issue') {
-        chatPrefix = `${req.user.username} proposed closing issue #${payload.issueNumber}: "${payload.issueTitle}"`;
+        chatPrefix = `${req.user.username} proposed closing request #${payload.issueNumber}: "${payload.issueTitle}"`;
       } else if (kind === 'reopen_issue') {
-        chatPrefix = `${req.user.username} proposed reopening issue #${payload.issueNumber}: "${payload.issueTitle}"`;
+        chatPrefix = `${req.user.username} proposed reopening request #${payload.issueNumber}: "${payload.issueTitle}"`;
       } else if (kind === 'maintenance_campaign') {
         chatPrefix = `${req.user.username} proposed a maintenance campaign: "${payload.title}"`;
       } else {
@@ -3486,13 +3489,13 @@ function issueRoutes(config) {
       const ghResult = await github.fetchPublicIssues(parsed.owner, parsed.repo);
       if (ghResult.note) {
         return res.status(422).json({
-          error: "Couldn't confirm this issue is open right now. Try again in a moment.",
+          error: "Couldn't confirm this request is open right now. Try again in a moment.",
         });
       }
       const target = (ghResult.issues || []).find((i) => i.number === issueNumber);
       if (!target) {
         return res.status(404).json({
-          error: `Issue #${issueNumber} isn't an open issue on this repo.`,
+          error: `Request #${issueNumber} isn't an open request in this project.`,
         });
       }
 
@@ -3500,7 +3503,7 @@ function issueRoutes(config) {
         pool, app.id, parsed, issueNumber, req.user, target.body
       );
       if (!isAuthor) {
-        return res.status(403).json({ error: "Only the issue's author can edit its title" });
+        return res.status(403).json({ error: "Only the request's author can edit its title" });
       }
 
       const oldTitle = String(target.title || '');
@@ -3590,13 +3593,13 @@ function issueRoutes(config) {
       const ghResult = await github.fetchPublicIssues(parsed.owner, parsed.repo);
       if (ghResult.note) {
         return res.status(422).json({
-          error: "Couldn't confirm this issue is open right now. Try again in a moment.",
+          error: "Couldn't confirm this request is open right now. Try again in a moment.",
         });
       }
       const target = (ghResult.issues || []).find((i) => i.number === issueNumber);
       if (!target) {
         return res.status(404).json({
-          error: `Issue #${issueNumber} isn't an open issue on this repo.`,
+          error: `Request #${issueNumber} isn't an open request in this project.`,
         });
       }
 
@@ -3604,7 +3607,7 @@ function issueRoutes(config) {
         pool, app.id, parsed, issueNumber, req.user, target.body
       );
       if (!isAuthor) {
-        return res.status(403).json({ error: "Only the issue's author can edit its body" });
+        return res.status(403).json({ error: "Only the request's author can edit its body" });
       }
 
       const oldBody = String(target.body || '');
@@ -3698,13 +3701,13 @@ function issueRoutes(config) {
         // 'rate limited' / 'issues unavailable' / 'fetch failed' — no
         // positive confirmation the issue is open.
         return res.status(422).json({
-          error: "Couldn't confirm this issue is open right now. Try again in a moment.",
+          error: "Couldn't confirm this request is open right now. Try again in a moment.",
         });
       }
       const isOpen = (ghResult.issues || []).some((i) => i.number === issueNumber);
       if (!isOpen) {
         return res.status(404).json({
-          error: `Issue #${issueNumber} isn't an open issue on this repo.`,
+          error: `Request #${issueNumber} isn't an open request in this project.`,
         });
       }
 
@@ -3779,13 +3782,13 @@ function issueRoutes(config) {
       const ghResult = await github.fetchPublicIssues(parsed.owner, parsed.repo);
       if (ghResult.note) {
         return res.status(422).json({
-          error: "Couldn't confirm this issue is open right now. Try again in a moment.",
+          error: "Couldn't confirm this request is open right now. Try again in a moment.",
         });
       }
       const isOpen = (ghResult.issues || []).some((i) => i.number === issueNumber);
       if (!isOpen) {
         return res.status(404).json({
-          error: `Issue #${issueNumber} isn't an open issue on this repo.`,
+          error: `Request #${issueNumber} isn't an open request in this project.`,
         });
       }
 
