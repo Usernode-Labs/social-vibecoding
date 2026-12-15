@@ -133,6 +133,20 @@ import { reducedMotion } from '../../lib/reduced-motion';
  * rule line everywhere. The rule line's ⓘ says in a tip what happens next
  * (../who-decides/make-rule.tsx).
  *
+ * CREATE PLAN (#7838): for a project Homeroom bot builds from Create or the
+ * first session (Custom, no thread idea), the big button reads "Create plan"
+ * instead of "Make it". Pressing it asks the bot for suggestions in five
+ * groups (purpose, audience, core features, look and feel, ideas the maker may
+ * not have thought of), or draws a fixed translated list when AI is
+ * unavailable; the maker taps any chips that fit, writes their own wishes,
+ * and presses "Write my plan" for an editable five-part roadmap (scope, core
+ * features, look and feel, build order, what you'll have). "Confirm plan"
+ * shows "Plan confirmed." and only then reveals "Make it", which sends the
+ * confirmed plan with POST /api/apps so the bot builds straight from it.
+ * Instant apps, imports and ideas from a private thread skip these stages.
+ * Changing the idea throws the suggestions and plan away; from Create the
+ * picks and plan are kept with the form.
+ *
  * PHONE REVIEW (23 Nov 2026, iPhone 17 and iPhone Duo):
  *   - UNDER THE ✕, NOT CUT BESIDE IT (#9). From Create the ✕ stood in a 48px
  *     band above a scroller that clipped at the band's foot, so a heading
@@ -171,6 +185,10 @@ import { DEFAULT_PRESET, type PresetKey } from '../who-decides/model';
 import { AppAllowance, useAppAllowance } from '../dialogs/app-allowance';
 import { deviceTimeZone, postCreateApp } from '../dialogs/post-create-app';
 import { descriptionOf, firstChoice, FRONT, MORE, OWN, readyMadeOf, sentence, starterOf, suggestedName, type Template } from './examples';
+import {
+  emptyPicks, emptyRoadmap, planIsEmpty, PlanPicks, PlanReview,
+  type PlanOptions, type PlanRoadmap,
+} from './plan-step';
 import { ImportForm, type RepoManifest } from './import-repo';
 import { MoreSheet } from './more-sheet';
 import { ExampleMark } from './example-mark';
@@ -395,6 +413,7 @@ export function clearOfHeading(top: number, headTop: number, headBottom: number,
  * Only Create's: the first session's screen is answered once. It is kept
  * with whose it is, and opens only for them.
  */
+type Stage = 'form' | 'picks' | 'roadmap' | 'confirmed';
 type MakeDraft = {
   brief: string;
   name: string;
@@ -406,7 +425,49 @@ type MakeDraft = {
   rule: PresetKey;
   /** Your own idea was picked in the sheet, not only written in the box (S7). */
   ideaChosen?: boolean;
+  /** #7838: where the Create plan step was left, with its suggestions, picks and plan. */
+  stage?: Stage;
+  options?: PlanOptions | null;
+  picks?: PlanOptions;
+  own?: string;
+  roadmap?: PlanRoadmap | null;
 };
+
+/** Only what the plan step needs from a server reply, cleaned. */
+function clientOptions(raw: unknown): PlanOptions | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const src = raw as Record<string, unknown>;
+  const out = emptyPicks();
+  for (const key of ['purpose', 'audience', 'features', 'look', 'ideas'] as const) {
+    const list = Array.isArray(src[key]) ? (src[key] as unknown[]) : [];
+    out[key] = list
+      .filter((x): x is string => typeof x === 'string' && !!x.trim())
+      .map((x) => x.trim().slice(0, 60))
+      .filter((x, i, all) => all.indexOf(x) === i)
+      .slice(0, key === 'ideas' ? 4 : 6);
+  }
+  return out;
+}
+
+function clientRoadmap(raw: unknown): PlanRoadmap | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const src = raw as Record<string, unknown>;
+  const text = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\r\n?/g, '\n').trim().slice(0, max) : '');
+  const lines = (v: unknown, maxCount: number) => {
+    const list = Array.isArray(v) ? v : typeof v === 'string' ? v.split(/\r?\n/) : [];
+    return list
+      .filter((x): x is string => typeof x === 'string' && !!x.trim())
+      .map((x) => x.trim().slice(0, 160))
+      .slice(0, maxCount);
+  };
+  return {
+    scope: text(src.scope, 600),
+    features: lines(src.features, 10),
+    look: text(src.look, 400),
+    steps: lines(src.steps, 8),
+    result: text(src.result, 400),
+  };
+}
 let keptDraft: (MakeDraft & { who: string }) | null = null;
 
 /**
@@ -562,6 +623,14 @@ export function MakeScreen({
   // "Write it yourself": the sentence it put in the plain box. The template
   // stays picked until they change those words.
   const [written, setWritten] = useState<string | null>(draft ? draft.written : null);
+  // #7838: Create plan's stage, suggestions, picks, own words and roadmap.
+  const [stage, setStage] = useState<Stage>(draft?.stage || 'form');
+  const [options, setOptions] = useState<PlanOptions | null | undefined>(draft ? draft.options : undefined);
+  const [planPicks, setPlanPicks] = useState<PlanOptions>(() => draft?.picks || emptyPicks());
+  const [own, setOwn] = useState(draft?.own || '');
+  const [roadmap, setRoadmap] = useState<PlanRoadmap | null>(draft?.roadmap || null);
+  const planSeq = useRef(0);
+  const planBusyRef = useRef(false);
   // A name they typed: from then on a choice no longer suggests one. A name
   // handed in (#6781) counts as typed from the start.
   const [nameTyped, setNameTyped] = useState(draft ? draft.nameTyped : !!handedName);
@@ -585,7 +654,7 @@ export function MakeScreen({
   const [rule, setRule] = useState<PresetKey>(draft ? draft.rule : DEFAULT_PRESET);
   // Kept when the screen goes, unless it went because the project was made.
   const formRef = useRef<MakeDraft | null>(null);
-  formRef.current = fromCreate ? { brief, name, nameTyped, picked, choice, words, written, rule, ideaChosen } : null;
+  formRef.current = fromCreate ? { brief, name, nameTyped, picked, choice, words, written, rule, ideaChosen, stage, options, picks: planPicks, own, roadmap } : null;
   const madeRef = useRef(false);
   const whoRef = useRef(who);
   whoRef.current = who;
@@ -759,6 +828,28 @@ export function MakeScreen({
   const offerTables = canCreateTablesProjects && !ready && !starter;
   const [useTables, setUseTables] = useState(false);
   const speed = makeSpeed(picked, choice, written, brief);
+  // #7838: Homeroom bot builds this project from the screen (Custom, no plan
+  // already agreed in a private thread), so Create plan comes before Make it.
+  const plans = speed === 'custom' && !threadRootId && mode === 'make';
+  const planStage = plans && stage !== 'form';
+  // A plan belongs to the idea it was made for: changing it throws the
+  // suggestions and plan away and starts again from the form.
+  const resetPlan = useCallback(() => {
+    planSeq.current++;
+    planBusyRef.current = false;
+    setBusy(false);
+    setStage('form');
+    setOptions(undefined);
+    setPlanPicks(emptyPicks());
+    setOwn('');
+    setRoadmap(null);
+  }, []);
+  useEffect(() => { if (!plans && stage !== 'form') setStage('form'); }, [plans, stage]);
+  useEffect(() => {
+    if (stage === 'form') return;
+    const scroller = scrollerRef.current;
+    if (scroller) scroller.scrollTop = 0;
+  }, [stage]);
   /*
    * #7471: a name from the description, as the feedback dialog fills its
    * title. Asked only for someone's own idea, never over a name they typed
@@ -815,6 +906,7 @@ export function MakeScreen({
       mountedRef.current = false;
       if (suggestTimer.current != null) window.clearTimeout(suggestTimer.current);
       suggestSeq.current++;
+      planSeq.current++;
     };
   }, []);
   // Leaving the description asks at once, the "type it → name appears → Make
@@ -831,6 +923,7 @@ export function MakeScreen({
 
   const pickTemplate = useCallback((t: Template) => {
     if (picked === t && written === null) return;
+    resetPlan();
     // A reply still on its way is for the idea that was on screen, not this.
     suggestSeq.current++;
     setSuggesting(false);
@@ -844,10 +937,11 @@ export function MakeScreen({
     setError(null);
     setMissing(null);
     if (first === OWN) focusSoon(wordsField);
-  }, [picked, written, nameTyped]);
+  }, [picked, written, nameTyped, resetPlan]);
 
   const pickIdea = useCallback(() => {
     if (picked === OWN_IDEA && ideaChosen) return;
+    resetPlan();
     // As a template pick: whatever was being named is no longer on screen.
     suggestSeq.current++;
     setSuggesting(false);
@@ -862,18 +956,20 @@ export function MakeScreen({
     setError(null);
     setMissing(null);
     focusSoon(() => briefRef.current);
-  }, [picked, ideaChosen, nameTyped]);
+  }, [picked, ideaChosen, nameTyped, resetPlan]);
 
   const pickChoice = useCallback((key: string) => {
     if (!template) return;
+    resetPlan();
     setChoice(key);
     if (!nameTyped) setName(suggestedName(template, key, words));
     setError(null);
     setMissing(null);
     if (key === OWN || template.finish) focusSoon(wordsField);
-  }, [template, nameTyped, words]);
+  }, [template, nameTyped, words, resetPlan]);
 
   const changeWords = (next: string) => {
+    resetPlan();
     setWords(next);
     if (template && !nameTyped) setName(suggestedName(template, choice, next));
     setError(null);
@@ -882,11 +978,12 @@ export function MakeScreen({
 
   const writeOut = useCallback(() => {
     if (!said) return;
+    resetPlan();
     setWritten(said.text);
     setBrief(said.text);
     setMissing(null);
     focusSoon(() => briefRef.current);
-  }, [said]);
+  }, [said, resetPlan]);
 
   const toName = (e: ReactKeyboardEvent<HTMLElement>) => {
     // Return goes on to the name, as the key says; Shift+Return is a new line.
@@ -913,6 +1010,8 @@ export function MakeScreen({
         ...(offerTables && useTables ? { framework: 2, ...(sharesUsageAnalytics() ? { submittedAt: new Date().toISOString() } : {}) } : {}),
         audience,
         ...(ready ? { template: ready.template } : { brief: text.trim(), ...(starter ? { template: starter.template } : {}) }),
+        // #7838: the plan the maker confirmed at Create plan.
+        ...(stage === 'confirmed' && roadmap ? { plan: roadmap } : {}),
         // #6784: the thread the plan was agreed in, never with a ready-made
         // app (which has no brief to build from, and no thread to make).
         ...(threadRootId && !ready ? { thread: { rootId: threadRootId } } : {}),
@@ -948,7 +1047,108 @@ export function MakeScreen({
       makingRef.current = false;
       setBusy(false);
     }
-  }, [dictating, busy, templated, said, text, name, example, choice, ready, starter, offerTables, useTables, audience, threadRootId, rule, entry, onMade]);
+  }, [dictating, busy, templated, said, text, name, example, choice, ready, starter, offerTables, useTables, stage, roadmap, audience, threadRootId, rule, entry, onMade]);
+  // #7838: from the form, ask for suggestions and move to the picks step.
+  const startPlan = useCallback(async () => {
+    if (dictating || busy || planBusyRef.current) return;
+    const gap: Missing = templated && said?.blank ? 'blank' : missingAnswer(text, name);
+    if (gap) {
+      setMissing(gap);
+      (gap === 'name' ? nameRef.current : templated ? wordsField() : briefRef.current)?.focus({ preventScroll: true });
+      return;
+    }
+    planBusyRef.current = true;
+    const seq = ++planSeq.current;
+    setBusy(true);
+    setError(null);
+    setMissing(null);
+    try {
+      const res = await fetch('/api/apps/plan-options', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ brief: text.trim().slice(0, BRIEF_MAX), name: name.trim().slice(0, 120) }),
+      });
+      let data: { options?: unknown; source?: unknown } = {};
+      try { data = (res.ok ? await res.json() : {}) as typeof data; } catch { data = {}; }
+      if (seq !== planSeq.current || !mountedRef.current) return;
+      const parsed = res.ok && data.source === 'model' ? clientOptions(data.options) : null;
+      if (parsed) setOptions(parsed);
+      else {
+        setOptions(null);
+        if (!res.ok) setError(translate('onboarding:firstSession.plan.error.options'));
+      }
+      setStage('picks');
+    } catch {
+      if (seq === planSeq.current && mountedRef.current) {
+        setOptions(null);
+        setError(translate('onboarding:firstSession.plan.error.options'));
+        setStage('picks');
+      }
+    } finally {
+      if (seq === planSeq.current) { planBusyRef.current = false; setBusy(false); }
+    }
+  }, [dictating, busy, templated, said, text, name]);
+
+  // #7838: the picks and own words become an editable roadmap.
+  const writePlan = useCallback(async () => {
+    if (dictating || busy || planBusyRef.current) return;
+    planBusyRef.current = true;
+    const seq = ++planSeq.current;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/apps/plan-roadmap', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          brief: text.trim().slice(0, BRIEF_MAX),
+          name: name.trim().slice(0, 120),
+          picks: planPicks,
+          own: own.trim().slice(0, 2000),
+        }),
+      });
+      let data: { roadmap?: unknown; source?: unknown } = {};
+      try { data = (res.ok ? await res.json() : {}) as typeof data; } catch { data = {}; }
+      if (seq !== planSeq.current || !mountedRef.current) return;
+      if (!res.ok) {
+        setError(translate('onboarding:firstSession.plan.error.roadmap'));
+        return;
+      }
+      if (data.roadmap === null) {
+        setRoadmap(emptyRoadmap());
+        setStage('roadmap');
+        return;
+      }
+      const parsed = clientRoadmap(data.roadmap);
+      if (!parsed) {
+        setError(translate('onboarding:firstSession.plan.error.roadmap'));
+        return;
+      }
+      setRoadmap(parsed);
+      setStage('roadmap');
+    } catch {
+      if (seq === planSeq.current && mountedRef.current) setError(translate('onboarding:firstSession.plan.error.roadmap'));
+    } finally {
+      if (seq === planSeq.current) { planBusyRef.current = false; setBusy(false); }
+    }
+  }, [dictating, busy, text, name, planPicks, own]);
+
+  const togglePick = useCallback((group: keyof PlanOptions, value: string) => {
+    setPlanPicks((prev) => {
+      const list = prev[group];
+      return { ...prev, [group]: list.includes(value) ? list.filter((x) => x !== value) : [...list, value] };
+    });
+    setError(null);
+  }, []);
+
+  const changeIdea = useCallback(() => {
+    resetPlan();
+    setMissing(null);
+    focusSoon(() => briefRef.current);
+  }, [resetPlan]);
+
   const needed = neededLine(missing, text, !!template?.finish);
   // The chips under the sentence: Your own… last, or first for the game.
   const ownChip = { key: OWN, label: 'onboarding:firstSession.make.ownChip' };
@@ -1040,17 +1240,143 @@ export function MakeScreen({
         ) : (
         <form
           className={`mx-auto flex w-full max-w-sm grow flex-col px-4 pb-[max(34px,env(safe-area-inset-bottom))] md:max-w-xl ${motion}`}
-          onSubmit={(e) => { e.preventDefault(); void make(); }}
+          onSubmit={(e) => { e.preventDefault(); if (plans) void startPlan(); else void make(); }}
         >
           <div className="text-center">
-            <h1 id="first-session-make-title" className="mt-2.5 text-balance text-[30px] font-extrabold leading-[34px]">{makeTitle(entry, who)}</h1>
+            <h1 id="first-session-make-title" className="mt-2.5 text-balance text-[30px] font-extrabold leading-[34px]">
+              {planStage
+                ? (stage === 'picks'
+                  ? t('onboarding:firstSession.plan.title', { name: name.trim() })
+                  : t('onboarding:firstSession.plan.roadmap.title'))
+                : makeTitle(entry, who)}
+            </h1>
+            {planStage ? (
+              <p className="mt-2.5 text-pretty text-[16px] leading-[22px] text-zinc-500 dark:text-zinc-400">
+                {stage === 'picks'
+                  ? t('onboarding:firstSession.plan.line')
+                  : t('onboarding:firstSession.plan.roadmap.line')}
+              </p>
+            ) : null}
             {/* #5266: the first session's, not New project's: someone who has
                 just come in has not seen this screen before. Props only, so
                 the prerender and the hydration say the same. */}
-            {fromCreate ? null : (
+            {!planStage && !fromCreate ? (
               <p data-make-welcome="" className="mt-2.5 text-pretty text-[16px] leading-[22px] text-zinc-500 dark:text-zinc-400">{t('onboarding:firstSession.make.welcome')}</p>
-            )}
+            ) : null}
           </div>
+          {planStage ? (
+            stage === 'picks' ? (
+              <>
+                <div className="mt-4 rounded-2xl bg-white px-4 py-3 shadow-[inset_0_0_0_1px_var(--app-sheet-line)] dark:bg-zinc-900">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className={LABEL}>{t('onboarding:firstSession.make.briefLabel')}</span>
+                    <button
+                      type="button"
+                      data-make-change-idea=""
+                      onClick={changeIdea}
+                      className="shrink-0 text-[13px] font-medium text-violet-700 hover:underline dark:text-violet-400"
+                    >
+                      {t('onboarding:firstSession.plan.changeIdea')}
+                    </button>
+                  </div>
+                  <p className="pt-1 text-[15px] leading-[21px] text-zinc-900 dark:text-zinc-100">{text.trim()}</p>
+                </div>
+                <PlanPicks
+                  options={options ?? null}
+                  picks={planPicks}
+                  onToggle={togglePick}
+                  own={own}
+                  onOwn={(next) => { setOwn(next); setError(null); }}
+                  busy={busy}
+                />
+                {allowance}
+                {error ? <p role="alert" className="mt-3 text-[14px] text-red-700 dark:text-red-400">{error}</p> : null}
+                <Button
+                  type="button"
+                  data-make-submit=""
+                  disabled={dictating || busy || quotaBlocks}
+                  layout="full"
+                  variant="pillAccent"
+                  size="pillLg"
+                  ink="solidLate"
+                  className="mt-6 flex items-center justify-center disabled:opacity-50"
+                  onClick={() => void writePlan()}
+                >
+                  {busy ? t('onboarding:firstSession.plan.writing') : t('onboarding:firstSession.plan.write')}
+                </Button>
+              </>
+            ) : stage === 'roadmap' && roadmap ? (
+              <>
+                <PlanReview roadmap={roadmap} onChange={(next) => { setRoadmap(next); setError(null); }} />
+                <p className="mt-3 text-center">
+                  <button
+                    type="button"
+                    data-make-back-options=""
+                    disabled={busy}
+                    onClick={() => { setError(null); setStage('picks'); }}
+                    className="text-[13px] font-medium text-violet-700 hover:underline disabled:opacity-50 dark:text-violet-400"
+                  >
+                    {t('onboarding:firstSession.plan.backToOptions')}
+                  </button>
+                </p>
+                {allowance}
+                {error ? <p role="alert" className="mt-3 text-[14px] text-red-700 dark:text-red-400">{error}</p> : null}
+                <Button
+                  type="button"
+                  data-make-submit=""
+                  disabled={busy || quotaBlocks || planIsEmpty(roadmap)}
+                  layout="full"
+                  variant="pillAccent"
+                  size="pillLg"
+                  ink="solidLate"
+                  className="mt-6 flex items-center justify-center disabled:opacity-50"
+                  onClick={() => { setError(null); setStage('confirmed'); }}
+                >
+                  {t('onboarding:firstSession.plan.confirm')}
+                </Button>
+              </>
+            ) : (
+              <>
+                {roadmap ? <PlanReview roadmap={roadmap} onChange={() => {}} readOnly /> : null}
+                {allowance}
+                {error ? <p role="alert" className="mt-3 text-[14px] text-red-700 dark:text-red-400">{error}</p> : null}
+                <p className="mt-4 flex items-center justify-center gap-2 px-1 text-[14px] leading-[1.4] text-zinc-600 dark:text-zinc-300">
+                  <span aria-hidden="true">✓</span>
+                  <span>
+                    <RichMessage
+                      id="onboarding:firstSession.plan.confirmed"
+                      components={[<b className="font-semibold text-zinc-900 dark:text-zinc-100" />]}
+                    />
+                  </span>
+                </p>
+                <Button
+                  type="button"
+                  data-make-submit=""
+                  disabled={dictating || busy || quotaBlocks}
+                  layout="full"
+                  variant="pillAccent"
+                  size="pillLg"
+                  ink="solidLate"
+                  className="mt-4 flex items-center justify-center disabled:opacity-50"
+                  onClick={() => void make()}
+                >
+                  {busy ? t('onboarding:firstSession.make.making') : t('onboarding:firstSession.make.submit')}
+                </Button>
+                <p className="mt-3 text-center">
+                  <button
+                    type="button"
+                    data-make-edit-plan=""
+                    disabled={busy}
+                    onClick={() => { setError(null); setStage('roadmap'); }}
+                    className="text-[13px] font-medium text-violet-700 hover:underline disabled:opacity-50 dark:text-violet-400"
+                  >
+                    {t('onboarding:firstSession.plan.edit')}
+                  </button>
+                </p>
+              </>
+            )
+          ) : (
+          <>
           <p className="mt-6 pb-2 text-[13px] text-zinc-500 dark:text-zinc-400">{t('onboarding:firstSession.make.startFromIdea')}</p>
           <div className="grid grid-cols-2 gap-2" role="group" aria-label={t('onboarding:firstSession.make.ideasLabel')}>
             {FRONT.map((example) => {
@@ -1195,6 +1521,7 @@ export function MakeScreen({
                       }
                       setError(null);
                       setMissing(null);
+                      resetPlan();
                     }}
                     onKeyDown={toName}
                     onBlur={flushName}
@@ -1211,6 +1538,7 @@ export function MakeScreen({
                 <SpeakButton scope={`make:${mode}:${template?.key || 'idea'}:${written === null ? choice : 'written'}`} disabled={busy || mode !== 'make'} onBusyChange={setDictating}
                   getText={() => templated ? words : brief} maxLength={templated ? template?.finish ? BRIEF_MAX - 200 : 60 : BRIEF_MAX}
                   onText={(next) => {
+                    resetPlan();
                     if (templated) { setChoice(OWN); changeWords(next); if (template && !nameTyped) setName(suggestedName(template, OWN, next)); }
                     else { setBrief(next); setPicked(OWN_IDEA); setWritten(null); setError(null); setMissing(null); }
                   }} />
@@ -1297,7 +1625,9 @@ export function MakeScreen({
             ink="solidLate"
             className="mt-6 flex items-center justify-center disabled:opacity-50"
           >
-            {busy ? t('onboarding:firstSession.make.making') : t('onboarding:firstSession.make.submit')}
+            {busy
+              ? t(plans ? 'onboarding:firstSession.make.planning' : 'onboarding:firstSession.make.making')
+              : t(plans ? 'onboarding:firstSession.make.createPlan' : 'onboarding:firstSession.make.submit')}
           </Button>
           {fromCreate ? (
             // Small, under Make it: the one other way to start a project.
@@ -1318,6 +1648,8 @@ export function MakeScreen({
                 components={[<button type="button" onClick={onLookAround} className="font-medium text-violet-700 hover:underline dark:text-violet-400" />]}
               />
             </p>
+          )}
+          </>
           )}
           {/* HELD WHILE IT MAKES (onboarding run two): pressed with the keys up,
               the keys went down, the scroller grew past what it could scroll,

@@ -7397,7 +7397,7 @@ function normalizeBrief(raw) {
  * from here, and that it tells them here once it is live. Made anywhere else
  * (a connector's create), the plan still comes here as a card with Build it.
  */
-function firstVersionStartedText({ name, hello = false, earlyPlan = false, fromDesign = false, off = false }) {
+function firstVersionStartedText({ name, hello = false, earlyPlan = false, fromDesign = false, fromPlan = false, off = false }) {
   const head = hello
     ? `${MAKER_HELLO}\n\n**${name}**\n\nI'm setting up ${name} now.`
     : `**${name}**\n\nThanks! I'm setting up ${name} now.`;
@@ -7405,7 +7405,9 @@ function firstVersionStartedText({ name, hello = false, earlyPlan = false, fromD
   // screens are drawn already: the first version is built from them.
   const next = fromDesign
     ? 'Your artifact is its plan: I\'ll build the first version from it and tell you here when it\'s live.'
-    : earlyPlan
+    : fromPlan
+      ? 'Your confirmed plan is its plan: I\'ll build the first version from it and tell you here when it\'s live.'
+      : earlyPlan
     ? 'I\'ll draw its screens, build the first version and tell you here when it\'s live.'
     : 'Once it\'s ready I\'ll send you my plan here first, then build its first version and tell you here when it\'s live.';
   const paused = off ? '\n\nI\'m switched off right now, so this waits until I\'m back on.' : '';
@@ -7429,7 +7431,7 @@ function firstVersionStartedText({ name, hello = false, earlyPlan = false, fromD
 // The first request owed, written in the route's transaction (`db`) with
 // the project, so its making (src/workflow/app-creation/) finds it once its
 // setup ends. startFirstVersion, after the commit, says so.
-async function recordFirstVersion(db, pool, config, { app, user, brief, design = null }) {
+async function recordFirstVersion(db, pool, config, { app, user, brief, design = null, plan = null }) {
   const text = normalizeBrief(brief);
   if (!text || !app?.id || !user?.id) return false;
   // Read on the caller's transaction connection, never another from the pool
@@ -7445,6 +7447,20 @@ async function recordFirstVersion(db, pool, config, { app, user, brief, design =
     [app.id, user.id, text, botBuilds, variant, variant ? creation.VERSION : null],
   );
   if (rows.length && design?.design) await recordDesignFirstVersion(db, { app, design, botBuilds });
+  // #7838: a project made from a confirmed Create plan roadmap has its early
+  // plan written now, ready and asking none of the bot's own questions, so
+  // the bot builds straight from the plan (as a design-made project does).
+  if (rows.length && !design?.design && plan && botBuilds) {
+    const projectPlan = require('./project-plan');
+    const context = await creation.resolve(db, app);
+    const early = planning.prepare(context, projectPlan.confirmedPlan(plan));
+    await db.query(
+      `UPDATE homeroom_bot_first_versions
+          SET early_plan = $2::jsonb, early_plan_status = 'ready', early_plan_at = NOW()
+        WHERE app_id = $1`,
+      [app.id, JSON.stringify(early)],
+    );
+  }
   return rows.length > 0;
 }
 
@@ -7729,7 +7745,7 @@ async function noteThreadSource(pool, config, { app, user, thread }) {
   }
 }
 
-async function startFirstVersion(pool, config, { app, user, brief, earlyPlan = false, fromDesign = false }) {
+async function startFirstVersion(pool, config, { app, user, brief, earlyPlan = false, fromDesign = false, fromPlan = false }) {
   const text = normalizeBrief(brief);
   if (!text || !app?.id || !user?.id) return null;
   const settings = await settingsModule().readSettings(pool);
@@ -7760,11 +7776,11 @@ async function startFirstVersion(pool, config, { app, user, brief, earlyPlan = f
     bot,
     userId: user.id,
     idempotencyKey: `hrbot-create-${app.id}`,
-    content: firstVersionStartedText({ name, hello: false, earlyPlan, fromDesign, off: settings.mode === 'off' }),
+    content: firstVersionStartedText({ name, hello: false, earlyPlan, fromDesign, fromPlan, off: settings.mode === 'off' }),
     metadata: plain,
     hello: {
       kind: 'maker',
-      content: firstVersionStartedText({ name, hello: true, earlyPlan, fromDesign, off: settings.mode === 'off' }),
+      content: firstVersionStartedText({ name, hello: true, earlyPlan, fromDesign, fromPlan, off: settings.mode === 'off' }),
       metadata: { ...plain, hello: MAKER_HELLO, actions: promptActions(MAKER_PROMPTS), status: 'open' },
     },
   });

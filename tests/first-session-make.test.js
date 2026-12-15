@@ -1405,3 +1405,114 @@ test('#7471: a name is suggested from the description as they type it', () => {
   assert.match(src, /suggesting && !template && !name[\s\S]{0,120}t\('onboarding:firstSession\.make\.nameSuggesting'\)/);
   assert.equal(message('onboarding:firstSession.make.nameSuggesting'), 'Thinking of a name…');
 });
+
+// #7838: Create plan before Make it.
+test('#7838: Custom shows Create plan and no Make it; Instant, import and a thread idea keep Make it', () => {
+  const base = { who: 'Jordan', onMade() {}, onLookAround() {} };
+  const custom = renderComponent(`${DIR}/make.tsx`, 'MakeScreen', {
+    ...base, idea: 'A shared map of our favorite swimming spots', name: 'Swimming Spots Map',
+  });
+  assert.match(custom, /data-make-submit=""/);
+  assert.ok(custom.includes(message('onboarding:firstSession.make.createPlan')), 'the button reads Create plan');
+  assert.ok(!custom.includes(`>${message('onboarding:firstSession.make.submit')}<`), 'Make it is not offered yet');
+  assert.ok(!custom.includes('data-make-plan-picks'), 'the picks step is not drawn before Create plan');
+
+  // Nothing picked or typed yet: the original Make it still stands.
+  const blank = renderComponent(`${DIR}/make.tsx`, 'MakeScreen', base);
+  assert.ok(blank.includes(message('onboarding:firstSession.make.submit')));
+
+  // A thread idea already has its plan: Make it stays.
+  const thread = renderComponent(`${DIR}/make.tsx`, 'MakeScreen', {
+    ...base, idea: 'A shared map of our favorite swimming spots', name: 'Swimming Spots Map', threadRootId: 12,
+  });
+  assert.ok(thread.includes(message('onboarding:firstSession.make.submit')));
+  assert.ok(!thread.includes(message('onboarding:firstSession.make.createPlan')));
+
+  // Import from Create keeps its own form, with no plan step.
+  const imp = renderComponent(`${DIR}/make.tsx`, 'MakeScreen', { ...base, entry: 'create', startImport: true });
+  assert.ok(!imp.includes(message('onboarding:firstSession.make.createPlan')));
+  assert.ok(!imp.includes('data-make-plan-picks'));
+
+  const src = read(`${DIR}/make.tsx`);
+  assert.match(src, /const plans = speed === 'custom' && !threadRootId && mode === 'make';/);
+  assert.match(src, /\.\.\.\(stage === 'confirmed' && roadmap \? \{ plan: roadmap \} : \{\}\),/);
+  assert.match(src, /fetch\('\/api\/apps\/plan-options', \{/);
+  assert.match(src, /fetch\('\/api\/apps\/plan-roadmap', \{/);
+  assert.match(src, /\(stage === 'picks'\s+\? t\('onboarding:firstSession\.plan\.title'/);
+  assert.match(src, /data-make-submit=""/);
+  assert.match(src, /planIsEmpty\(roadmap\)/);
+  assert.match(src, /id="onboarding:firstSession\.plan\.confirmed"/);
+  assert.match(src, /onboarding:firstSession\.make\.planning/);
+});
+
+test('#7838: plan step helpers, fallback options and catalog ids', () => {
+  const step = loadTsx(`${DIR}/plan-step.tsx`, { stubs: { '../../lib/i18n/react': ENGLISH_HOOK } });
+  assert.equal(step.roadmapToText(['one', 'two']), 'one\ntwo');
+  assert.deepEqual(step.roadmapFromText(' one \n\n two \n'), ['one', 'two']);
+  assert.equal(step.planIsEmpty(step.emptyRoadmap()), true);
+  assert.equal(step.planIsEmpty({ ...step.emptyRoadmap(), scope: 'A map.' }), false);
+  assert.equal(step.planIsEmpty({ ...step.emptyRoadmap(), features: ['Pins'] }), false);
+  assert.deepEqual(step.planGroups.map((g) => g.key), ['purpose', 'audience', 'features', 'look', 'ideas']);
+
+  const ids = [
+    'onboarding:firstSession.make.createPlan',
+    'onboarding:firstSession.make.planning',
+    'onboarding:firstSession.plan.title',
+    'onboarding:firstSession.plan.line',
+    'onboarding:firstSession.plan.addOwn',
+    'onboarding:firstSession.plan.addOwnLabel',
+    'onboarding:firstSession.plan.changeIdea',
+    'onboarding:firstSession.plan.write',
+    'onboarding:firstSession.plan.writing',
+    'onboarding:firstSession.plan.roadmap.title',
+    'onboarding:firstSession.plan.roadmap.line',
+    'onboarding:firstSession.plan.roadmap.scope',
+    'onboarding:firstSession.plan.roadmap.features',
+    'onboarding:firstSession.plan.roadmap.look',
+    'onboarding:firstSession.plan.roadmap.steps',
+    'onboarding:firstSession.plan.roadmap.result',
+    'onboarding:firstSession.plan.roadmap.perLine',
+    'onboarding:firstSession.plan.backToOptions',
+    'onboarding:firstSession.plan.confirm',
+    'onboarding:firstSession.plan.confirmed',
+    'onboarding:firstSession.plan.edit',
+    'onboarding:firstSession.plan.error.options',
+    'onboarding:firstSession.plan.error.roadmap',
+    ...step.planGroups.map((g) => g.label),
+    ...Object.values(step.FALLBACK_OPTIONS).flat(),
+  ];
+  for (const id of ids) {
+    const text = message(id);
+    assert.ok(text, `missing catalog entry ${id}`);
+    assert.doesNotMatch(text, /—/, id);
+  }
+  assert.equal(message('onboarding:firstSession.plan.group.ideas'), 'Ideas you may not have thought of');
+  assert.equal(message('onboarding:firstSession.plan.confirmed'), '<0>Plan confirmed.</0> Homeroom bot builds from it.');
+  assert.equal(message('onboarding:firstSession.plan.fallback.look.1'), 'Clean and simple');
+
+  const picksHtml = renderComponent(`${DIR}/plan-step.tsx`, 'PlanPicks', {
+    options: null, picks: step.emptyPicks(), onToggle() {}, own: '', onOwn() {},
+  }, { stubs: { '../../lib/i18n/react': ENGLISH_HOOK } });
+  assert.match(picksHtml, /data-make-plan-picks=""/);
+  assert.ok(picksHtml.includes('Clean and simple'), 'the fixed translated options are drawn');
+  assert.ok(picksHtml.includes('Add your own…'));
+  assert.match(picksHtml, /aria-pressed="false"/);
+
+  const roadmap = { scope: 'A map.', features: ['Pins on a map', 'Photos'], look: 'Blue.', steps: ['Pins on a map'], result: 'See spots.' };
+  const reviewHtml = renderComponent(`${DIR}/plan-step.tsx`, 'PlanReview', { roadmap, onChange() {} }, {
+    stubs: { '../../lib/i18n/react': ENGLISH_HOOK },
+  });
+  assert.match(reviewHtml, /data-make-plan-review=""/);
+  assert.ok(reviewHtml.includes('Core features'));
+  assert.ok(reviewHtml.includes('one per line'));
+  assert.ok(reviewHtml.includes('Pins on a map'));
+  assert.ok(reviewHtml.includes('What you&#x27;ll have') || reviewHtml.includes("What you'll have"));
+
+  // An empty model reply (declined topic) draws no groups, only Add your own.
+  const emptyHtml = renderComponent(`${DIR}/plan-step.tsx`, 'PlanPicks', {
+    options: step.emptyPicks(), picks: step.emptyPicks(), onToggle() {}, own: '', onOwn() {},
+  }, { stubs: { '../../lib/i18n/react': ENGLISH_HOOK } });
+  assert.match(emptyHtml, /data-make-plan-picks=""/);
+  assert.ok(emptyHtml.includes('Add your own…'));
+  assert.ok(!emptyHtml.includes('Clean and simple'));
+});
