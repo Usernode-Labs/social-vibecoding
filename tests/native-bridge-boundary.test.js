@@ -480,7 +480,8 @@ test('page readiness is an explicit top-frame privileged handshake', async () =>
 });
 
 test('delayed valid readiness does not time out at the short probe budget',
-  async () => {
+  async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
     const loaded = loadBridge({
       capabilities: [
         'privilegedBridgeCapability',
@@ -491,16 +492,23 @@ test('delayed valid readiness does not time out at the short probe budget',
       delayedMethods: { markPrivilegedBridgeReady: 6000 },
     });
 
-    assert.deepEqual(
-      await loaded.sandbox.usernode.markPrivilegedBridgeReady(),
-      { ready: true }
-    );
-    assert.equal(
-      loaded.nativePosts.filter(
-        (post) => post.method === 'markPrivilegedBridgeReady'
-      ).length,
-      1
-    );
+    try {
+      const pending = loaded.sandbox.usernode.markPrivilegedBridgeReady();
+      await new Promise((resolve) => setImmediate(resolve));
+      t.mock.timers.tick(10);
+      await new Promise((resolve) => setImmediate(resolve));
+      t.mock.timers.tick(30);
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.deepEqual(await pending, { ready: true });
+      assert.equal(
+        loaded.nativePosts.filter(
+          (post) => post.method === 'markPrivilegedBridgeReady'
+        ).length,
+        1
+      );
+    } finally {
+      t.mock.timers.reset();
+    }
   });
 
 test('inconclusive readiness probes retry but old builds remain conclusive',
