@@ -136,21 +136,22 @@ test('the request card keeps the design its plan was made from, so its door is d
   assert.equal(fn({}), null);
 });
 
-test('a decision keeps its sheet beside the Workshop list, and its bar replaces the panel\'s', () => {
-  assert.match(CSS, /html:root \.dev-ws-side:not\(:has\(\.dev-decision\)\) \{\s+background: transparent;/);
-  assert.match(CSS, /html:root \.dev-ws-side:not\(:has\(\.dev-decision\)\) :is\(\.dev-ws-side-body, \.dev-ws-side-page, \.dev-request-sheet\) \{ background: transparent !important; \}/);
-  assert.match(CSS, /html:root \.dev-ws-side:has\(\.dev-thread-card, \.dev-decision\) > \.dev-ws-side-bar \{ display: none; \}/);
-  // No rule makes every panel transparent any more.
-  assert.doesNotMatch(CSS, /html:root \.dev-ws-side \{\s+background: transparent;/);
+// 15 Dec 2026: a decision's page is cards, as a request's and a change's
+// are (governance-head.tsx), so it no longer keeps a sheet of its own beside
+// the Workshop's list: every page there lies on the Workshop's ground.
+test('a decision lies on the Workshop\'s ground beside the list as a request does, and its head card replaces the panel\'s bar', () => {
+  assert.match(CSS, /html:root \.dev-ws-side \{\s+background: transparent;/);
+  assert.match(CSS, /html:root \.dev-ws-side :is\(\.dev-ws-side-body, \.dev-ws-side-page, \.dev-request-sheet\) \{ background: transparent !important; \}/);
+  assert.match(CSS, /html:root \.dev-ws-side:has\(\.dev-thread-card\) > \.dev-ws-side-bar \{ display: none; \}/);
+  assert.doesNotMatch(CSS, /:has\(\.dev-decision\)/, 'no rule sets a decision\'s page apart');
 });
 
-test('a decision\'s bar ends in ↗ and ×, after its ⋯, as a request\'s pill does', () => {
+test('a decision\'s head is the head card a request\'s and a change\'s are, its × after its ⋯', () => {
   assert.match(GOV, /import \{ ThreadExits, ThreadShowList \} from '\.\/thread-exits';/);
   const bar = GOV.slice(GOV.indexOf('export function GovernanceBar'), GOV.indexOf('/** What the vote does'));
-  // Dec 2026: the bar is the thread's header frame (./thread-head.tsx ThreadHeader).
-  assert.match(bar, /<ThreadHeader\s+lead=\{<ThreadShowList \/>\}\s+text=\{\(/);
-  assert.ok(bar.indexOf('<ThreadExits />') > bar.indexOf('<CardMenuButton menuKey={g.menuKey}'), 'the discs come after ⋯');
-  assert.match(bar, /<ThreadExits \/>\s*<\/>\s*\)\}\s*\/>/, 'and end the bar');
+  assert.match(bar, /<ThreadHeadCard\s+lead=\{<ThreadShowList \/>\}\s+tile=\{<ThreadBarTile \/>\}/);
+  assert.match(bar, /menu=\{g\.menuKey \? <CardMenuButton menuKey=\{g\.menuKey\}[^}]*\} \/> : null\}\s+exits=\{<ThreadExits \/>\}\s+\/>/, 'the discs come after ⋯ and end the head');
+  assert.doesNotMatch(bar, /below=/, 'no five steps: a decision is never planned or built');
 });
 
 test('the head\'s topic is the item\'s own: the board\'s placement stays on the board', () => {

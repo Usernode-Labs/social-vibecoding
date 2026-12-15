@@ -1,7 +1,7 @@
 'use strict';
 
 const { VARIANT } = require('./eligibility');
-const stages = new Set(['build_test', 'fix_test', 'staging_test', 'preview', 'release', 'release_test']);
+const stages = new Set(['build_test', 'fix_test', 'draft', 'staging_test', 'preview', 'release', 'release_test']);
 const marker = /^__HR_VITE__ (\S+) (\S+) (\d{1,8}) (\S+)$/;
 
 // Job output is untrusted. Only the platform chooses the stage and commit.
@@ -24,7 +24,7 @@ function valid(b) {
 // Release jobs have no session argument. Only the actual merge of the
 // measured first-version session qualifies. Renames are excluded by caller.
 async function job(pool, appId, sessionId, stage, sha) {
-  if (!['staging_test', 'preview', 'release', 'release_test'].includes(stage) || !/^[a-f0-9]{40}$/.test(sha)) return null;
+  if (!['draft', 'staging_test', 'preview', 'release', 'release_test'].includes(stage) || !/^[a-f0-9]{40}$/.test(sha)) return null;
   try {
     const { rows: [row] } = await pool.query(
       `SELECT r.id, s.id AS session_id

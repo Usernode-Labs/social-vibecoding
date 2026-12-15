@@ -536,6 +536,36 @@ test('gov: Admin merge / View campaign / Withdraw by role', () => {
   assert.equal(menuKeyOf(rename), null);
 });
 
+// 15 Dec 2026: a vote's own page (governance-head.tsx) offers the rows its
+// card in the list offers, under Copy link, from the one list both read
+// (_govMenuRows); its page read only Edit and Withdraw, and no admin row.
+test('gov: the vote\'s own page offers its card\'s rows under Copy link, by the same rules', () => {
+  const AppView = makeAppView({ admin: true });
+  AppView._topicApp = () => ({ slug: 'alpha', readOnly: false });
+  const card = (row) => menuLabels(AppView, govCardHtml(AppView, row));
+  // Rows made in the script's own realm, read into this one.
+  const page = (row) => Array.from(AppView._govDecisionMenu(row), (r) => r.label);
+  const copy = 'Copy link';
+  for (const row of [
+    GOV({ created_by: ME }),
+    GOV({ kind: 'maintenance_campaign', payload: { campaignId: 3 } }),
+    GOV({ kind: 'featured_illustration', created_by: ME, payload: { proposed: { url: '/p.png' } } }),
+    GOV({ kind: 'maintenance_campaign', status: 'closed', payload: { campaignId: 3, appliedAt: '2026-12-01T00:00:00Z' } }),
+  ]) {
+    assert.deepEqual(page(row), [copy, ...card(row)], `${row.kind} ${row.status}: the card's rows under Copy link`);
+  }
+  assert.deepEqual(page(GOV({ created_by: ME })), [copy, 'Admin merge', 'Withdraw']);
+  // A rename is not admin-appliable: somebody else's offers its link alone.
+  assert.deepEqual(page(GOV({ kind: 'rename', payload: { newName: 'X' } })), [copy]);
+  // Read for the vote's own project: where the viewer cannot take part
+  // there, its page offers the link alone, as its card would.
+  AppView._topicApp = () => ({ slug: 'alpha', readOnly: true });
+  assert.deepEqual(page(GOV({ created_by: ME })), [copy]);
+  const src = SRC.slice(SRC.indexOf('  _govDecisionMenu(row) {'), SRC.indexOf('\n  },', SRC.indexOf('  _govDecisionMenu(row) {')));
+  assert.match(src, /items\.push\(\.\.\.AppView\._govMenuRows\(row, \{ readOnly: AppView\._topicApp\(\)\.readOnly \}\)\);/);
+  assert.match(SRC, /const menu = AppView\._govMenuRows\(issue, \{ readOnly: AppView\.readOnly, applyState \}\);/, 'the card reads the same list');
+});
+
 test('own session: visibility, discussion and Archive', () => {
   const AppView = makeAppView();
   AppView._sharedById = { 51: { id: 51, chat_count: 2 } };
