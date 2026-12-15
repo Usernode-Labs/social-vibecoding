@@ -1,3 +1,4 @@
+// test:changed: when deploy/helm/social-vibecoding-platform/templates/networkpolicy.yaml (conductor egress)
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { execFileSync, spawnSync } = require('node:child_process');
@@ -112,4 +113,33 @@ test('writer credentials belong to the conductor while the shared Secret carries
   assert.match(doc(unsplit.docs, 'Secret', 'social-vibecoding'), /GIT_HOST_TOKEN: "test-writer-token"/);
   const missing = render(['--set-string', 'config.gitHost.url=https://git.example.test']);
   assert.match(missing.error, /gitHostReadToken is required/);
+});
+
+test('only the dedicated conductor gets the Cilium HTTPS path to the app gate', { skip }, () => {
+  const yaml = require('yaml');
+  const name = 'social-vibecoding-conductor-https';
+  const { docs, error } = render(['--set-string', 'platform.web.serviceAccountName=social-platform-web']);
+  assert.ifError(error);
+  const rule = yaml.parse(doc(docs, 'CiliumNetworkPolicy', name));
+  const matchLabels = {
+    'app.kubernetes.io/name': 'social-vibecoding-platform',
+    'app.kubernetes.io/instance': 'web-identity-test',
+    'app.kubernetes.io/component': 'platform',
+    'social.usernode.io/process-role': 'conductor',
+  };
+  assert.deepEqual(rule.spec, {
+    endpointSelector: { matchLabels },
+    egress: [{ toEntities: ['ingress', 'host', 'remote-node'], toPorts: [{ ports: [{ port: '443', protocol: 'TCP' }] }] }],
+  });
+  const selected = docs.filter(d => /^kind: Deployment$/m.test(d)).map(d => yaml.parse(d))
+    .filter(d => Object.entries(matchLabels).every(([key, value]) => d.spec.template.metadata.labels[key] === value));
+  assert.deepEqual(selected.map(d => d.metadata.name), ['social-vibecoding-conductor']);
+  const shared = yaml.parse(doc(docs, 'CiliumNetworkPolicy', 'social-vibecoding-kube-apiserver'));
+  assert.deepEqual(shared.spec.egress, [{ toEntities: ['kube-apiserver'] }]);
+  for (const setting of ['platform.conductor.enabled=false', 'networkPolicy.enabled=false',
+    'networkPolicy.ciliumApiServerEgress=false', 'config.appGate=off', 'platform.enabled=false']) {
+    const result = render(['--set', setting]);
+    assert.ifError(result.error);
+    assert.equal(doc(result.docs, 'CiliumNetworkPolicy', name), undefined, setting);
+  }
 });
