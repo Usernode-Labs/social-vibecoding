@@ -1222,6 +1222,18 @@ const LEDGER_AHEAD_SQL = `
 // counts it rather than a later batch.
 const REFRESH_OVERLAP_MS = 60_000;
 
+// #7803: a rebuild just rewrote the standings, so open Leaderboard screens
+// read them again. Required lazily: ws.js is a large module and the scorer
+// does not otherwise depend on it, and a load cycle here would be a real one.
+// Never throws — the points were counted whatever happens on the way out.
+function announceStandings() {
+  try {
+    require('../ws').pushStandingsUpdate({ at: new Date().toISOString() });
+  } catch (err) {
+    log.debug('challenge-scorer', 'standings update announcement failed', { err: err.message });
+  }
+}
+
 async function maybeAggregate(pool, { hours, now = Date.now() }) {
   if (!(hours > 0)) return null;
   const { rows } = await pool.query(LAST_AGGREGATE_SQL);
@@ -1229,6 +1241,7 @@ async function maybeAggregate(pool, { hours, now = Date.now() }) {
   const { buildSnapshots } = require('./snapshot-builder');
   if (last == null || now - last.getTime() >= hours * 3600000) {
     const result = await buildSnapshots(pool);
+    announceStandings();
     return { events: result.events.length };
   }
   const fresh = rows[0].fresh ? new Date(rows[0].fresh) : last;
@@ -1242,9 +1255,11 @@ async function maybeAggregate(pool, { hours, now = Date.now() }) {
     const { rows: ahead } = await pool.query(LEDGER_AHEAD_SQL);
     if (!ahead[0] || ahead[0].ahead !== true) return null;
     const result = await buildSnapshots(pool, { now: last });
+    announceStandings();
     return { events: result.events.length, refreshed: true, reason: 'ledger_ahead' };
   }
   const result = await buildSnapshots(pool, { now: last });
+  announceStandings();
   return { events: result.events.length, refreshed: true };
 }
 

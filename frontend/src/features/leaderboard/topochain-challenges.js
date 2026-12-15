@@ -92,9 +92,11 @@ const TopochainChallenges = {
 
   // Whether point challenges are paused (./challenges-paused.ts), planted by
   // ./mount.ts with the store. Paused, the tab draws its one "paused" card
-  // (./challenges-pane.tsx) and no challenge's page opens: not from a deep
-  // link, not from the screenshot address. The season still loads, because
-  // History lists what earned the viewer's points from the same rows.
+  // (./challenges-pane.tsx) and no challenge's page opens from a card tap or
+  // an ordinary deep link. The screenshot address (?shot=challenge-detail) is
+  // the one exception, so before & after captures can still show a page. The
+  // season still loads, because History lists what earned the viewer's points
+  // from the same rows.
   paused: false,
 
   _open: false,
@@ -1121,24 +1123,38 @@ const TopochainChallenges = {
     TopochainChallenges._pushDetailHash(challenge);
   },
 
+  // True when the address carries the screenshot deep link
+  // (`?shot=challenge-detail`, read from the query before the "#" the router
+  // uses). Scoped to that one param value so a real user's grid never
+  // auto-opens a page. Pure UI state — no writes, no env gate.
+  _shotAddress() {
+    try {
+      return new URLSearchParams(location.search).get('shot') === 'challenge-detail';
+    } catch (err) {
+      return false;
+    }
+  },
+
   // Screenshot-state deep link (`?shot=challenge-detail`): the detail page
-  // is interaction-gated, so before/after captures and the declared dapp.json
-  // check can't reach it by URL alone. Opens one card once, right after the
-  // grid first paints: the first UNFINISHED card when the event has one
-  // (#981), which is the better capture either way. Done sorts last, so the
-  // first unfinished card is `ordered[0]` whenever there is one; it is still
-  // looked up rather than assumed. Scoped to that one param value so a real
-  // user's grid never auto-opens a page. Pure UI state — no writes, no env
-  // gate.
+  // is interaction-gated, so before/after captures can't reach it by URL
+  // alone. Opens one card once, right after the grid first paints: the first
+  // UNFINISHED card when the event has one (#981), which is the better
+  // capture either way. Done sorts last, so the first unfinished card is
+  // `ordered[0]` whenever there is one; it is still looked up rather than
+  // assumed. Paused, this is the one way a page opens; a card tap and a plain
+  // deep link still show the paused tab.
   _maybeShot(ordered) {
     if (TopochainChallenges._shotFired) return;
     if (!ordered.length) return;
-    let shot = null;
-    try {
-      shot = new URLSearchParams(location.search).get('shot');
-    } catch (err) { /* ignore */ }
-    if (shot !== 'challenge-detail') return;
+    if (!TopochainChallenges._shotAddress()) return;
     TopochainChallenges._shotFired = true;
+    // The hash names a challenge: _maybeDeepLink runs right after this and
+    // opens it, so opening the first unfinished card here would show a
+    // different challenge and then replace it.
+    if (TopochainChallenges._pendingDeepLink) return;
+    // A page already opened from that link (the router resolved it before the
+    // grid painted) stays.
+    if (TopochainChallenges._detailChallenge) return;
     TopochainChallenges.openChallengeDetail(
       ordered.find((c) => !TopochainChallenges._isDone(c)) || ordered[0]
     );
@@ -1214,7 +1230,9 @@ const TopochainChallenges = {
   openChallengeDetail(challenge) {
     if (!challenge) return;
     // Paused: the tab has no cards, so there is no page behind one either.
-    if (TopochainChallenges.paused) return;
+    // The screenshot address is the exception, so a change to a challenge's
+    // page can still be captured on both copies.
+    if (TopochainChallenges.paused && !TopochainChallenges._shotAddress()) return;
     // Already the open page. A card tap opens the page and then pushes its
     // address, and the router answers that push (twice: popstate and
     // hashchange) by resolving the same challenge again; without this each
@@ -1965,17 +1983,27 @@ const TopochainChallenges = {
       : null;
 
     // The Semi design (2026-10-16): the title, the points, the artwork, the
-    // rail, the action and "What counts" — no category eyebrow, deadline,
-    // description, Scoring or participants. The organiser's task line is back
-    // on the page (#6592): it is the one sentence saying what to do to start
-    // and finish, which the page left people guessing at. Cards keep it out.
+    // rail, the action and the requirements — no category eyebrow, deadline,
+    // Scoring or participants. The organiser's task line is back on the page
+    // (#6592): it is the one sentence saying what to do to start and finish,
+    // which the page left people guessing at. Their full description is back
+    // too (#7802), above that line, so the steps they wrote read as steps.
+    // Cards keep both out.
+    const task = cp.task && str(cp.task).trim() ? str(cp.task).trim() : null;
+    // The organiser's own description, as stored (an override already resolved
+    // server-side into detail_modal.description). Null when blank, and when it
+    // says exactly what the task line says, so it is not printed twice.
+    const description = str(dm.description).trim();
     return {
       key: str(challenge.id),
       goal: str(cp.goal || ''),
+      // #7802: the organiser's full description, its own line breaks kept by
+      // the page, right above the one-line task.
+      description: description && description !== task ? description : null,
       // The organiser's own what-to-do line, as stored (an override already
       // resolved server-side into card_preview.task). Null when blank, so a
       // challenge without one draws no extra line.
-      task: cp.task && str(cp.task).trim() ? str(cp.task).trim() : null,
+      task,
       amount,
       // Under the points: what the rule counts, when the requirements cannot
       // say it (a proposal counts once it is put to the vote; nothing past a

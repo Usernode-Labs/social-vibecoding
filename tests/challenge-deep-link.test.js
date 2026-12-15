@@ -893,13 +893,20 @@ test('the page descriptor: title, points, artwork, a clean rail, the action and 
   pane.openChallengeDetail(ch);
   const d = store.get().detail;
   assert.equal(d.goal, 'Join block production');
-  assert.equal(d.requirements, 'A node reachable all week.', 'the requirements, under What counts');
+  assert.equal(d.description, 'Run a node.', 'the organiser’s full description, above the task line');
+  assert.equal(d.requirements, 'A node reachable all week.', 'the requirements, under To complete this challenge');
   assert.deepEqual([d.state, d.stateLabel, d.fill, d.counted], ['new', 'Not started', 0, false]);
   assert.deepEqual({ ...d.amount }, { text: '2000 pts', earned: false }, 'nothing scored yet: the reward on offer');
-  for (const retired of ['eyebrow', 'deadline', 'ends', 'cadence', 'description', 'scoring', 'participants',
+  for (const retired of ['eyebrow', 'deadline', 'ends', 'cadence', 'scoring', 'participants',
     'pointsTotal', 'moreLabel', 'entries', 'label', 'mineNote', 'rewardLogic', 'totals', 'chip']) {
     assert.equal(retired in d, false, `${retired} retired from the descriptor`);
   }
+
+  // A description that says exactly what the task line says is not printed
+  // twice (#7802): only the task line shows.
+  ch.detail_modal.description = ch.card_preview.task;
+  pane._renderDetailOverlay();
+  assert.equal(store.get().detail.description, null);
 
   pane._mine = new Map([[5, { id: 5, activities_total: 720, activities: rows(3, 240) }]]);
   pane._renderDetailOverlay();
