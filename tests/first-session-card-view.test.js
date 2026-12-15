@@ -39,7 +39,7 @@ const BOT = { slug: 'plant-pal', name: 'Plant Pal', emoji: '🪴', description: 
 const LOOK = '/api/apps/plant-pal/first-version/screens/first_look/0?v=3';
 const DRAWN = '/api/apps/plant-pal/first-version/first-look/drawn?v=3';
 
-const draw = (m) => renderToHtml(createElement(made.MadeScreen, { made: m, me: 'maya', onContinue() {}, onOpenChat() {} }));
+const draw = (m, entry = 'first-session') => renderToHtml(createElement(made.MadeScreen, { made: m, entry, me: 'maya', onContinue() {}, onOpenChat() {} }));
 const switchOf = (value) => createElement(made.CardViewSwitch, { value, onChange() {} });
 
 test('a picture of the app is a ready-made app\'s example or the first look; an import has none', () => {
@@ -65,11 +65,11 @@ test('the card starts on App whenever there is a picture, and a side somebody pi
   assert.equal(cardViewOf(null, 'app'), 'invite', 'a picture that went away takes the App side with it');
   // A first look that arrives later turns an untouched card to App.
   assert.match(MADE_SRC, /const \[pickedView, setPickedView\] = useState<CardView \| null>\(null\);\n\s+const view = cardViewOf\(picture, pickedView\);/);
-  assert.match(MADE_SRC, /const viewSwitch = picture \? <CardViewSwitch value=\{view\} onChange=\{setPickedView\} \/> : null;/);
+  assert.match(MADE_SRC, /const viewSwitch = fromCreate && picture \? <CardViewSwitch value=\{view\} onChange=\{setPickedView\} \/> : null;/);
 });
 
 test('a ready-made app\'s card opens on its example: the phone, "Example", no note, and the switch on App', () => {
-  const html = draw(READY);
+  const html = draw(READY, 'create');
   assert.match(html, /<div data-first-session-card="app" class="relative flex flex-col items-center overflow-hidden rounded-\[20px\]/);
   assert.match(html, /<div role="group" aria-label="Show the invite or the app" data-first-session-card-switch="app" class="flex rounded-full bg-black\/55 p-0\.5 text-\[12px\] font-semibold leading-4">/);
   assert.match(html, /<button type="button" data-card-view="invite" aria-current="false" class="[^"]*text-white">Invite<\/button>/);
@@ -125,7 +125,7 @@ test('Invite is today\'s card: the icon tile, the name and the description, with
   for (const html of [card({ corner: switchOf('invite') }, note), card({ corner: switchOf('app'), band: createElement('span', null, 'x') }, note)]) {
     assert.match(html, /h-\[264px\]"[^]*<\/div><p>The note<\/p><\/div>$/, 'the note right after the 264px top');
   }
-  assert.match(MADE_SRC, /<PlainCard made=\{made\} tile=\{tile\} emoji=\{sketch\.card\?\.emoji \|\| made\.emoji \|\| null\} band=\{appScreen\} corner=\{viewSwitch\}>/);
+  assert.match(MADE_SRC, /<PlainCard\s+made=\{made\}\s+tile=\{tile\}\s+emoji=\{sketch\.card\?\.emoji \|\| made\.emoji \|\| null\}/);
 });
 
 test('no picture, no switch: an import, a ready-made app without one, and a project the bot builds before its first look', () => {
@@ -202,8 +202,8 @@ test('one picture at a time: while the card shows the first look, the first look
   // Only while the App side shows the first look: on Invite, or with a
   // ready-made app's example, the first look card draws its phone.
   assert.match(MADE_SRC, /const lookInCard = !!appScreen && !!picture && !picture\.example;/);
-  assert.match(MADE_SRC, /<FirstLookCard src=\{lookShown\} name=\{made\.name\} progress=\{lookProgress\} onBroken=\{setBrokenLook\} phone=\{!lookInCard\} onOpen=\{\(\) => onOpenChat\(made\.conversationId\)\} \/>/);
-  assert.match(MADE_SRC, /const appScreen = picture && view === 'app'\n/);
+  assert.match(MADE_SRC, /\{fromCreate && firstLook \? <FirstLookCard src=\{lookShown\} name=\{made\.name\} progress=\{lookProgress\} onBroken=\{setBrokenLook\} phone=\{!lookInCard\} onOpen=\{\(\) => onOpenChat\(made\.conversationId\)\} \/>/);
+  assert.match(MADE_SRC, /const appScreen = fromCreate && picture && view === 'app'\n/);
 });
 
 test('tapping the first look opens the maker\'s chat with Homeroom bot (#5618)', () => {

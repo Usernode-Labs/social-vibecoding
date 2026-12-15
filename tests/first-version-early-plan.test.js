@@ -389,7 +389,7 @@ test('the questions: the heading, the line, each question with its suggested ans
 test('the made screen: the questions in place of the invite line until answered, then today\'s screen with the bot building', () => {
   const src = read(MADE);
   const ask = src.indexOf('{asked && !stalled ? (');
-  assert.ok(ask > src.indexOf('<SketchCard made='), 'under the project');
+  assert.ok(ask > src.indexOf('<SketchCard'), 'under the project');
   assert.ok(ask < src.indexOf('data-first-session-hint='), 'in place of the invite line and its buttons');
   assert.match(src, /const asked = answered \? null : askedQuestions\(fv\);/);
   assert.match(src, /const res = await fetch\(answersUrl\(made\.slug\), \{\s+method: 'POST',/);
@@ -404,7 +404,7 @@ test('the made screen: the questions in place of the invite line until answered,
   assert.doesNotMatch(html, /data-first-session-questions/, 'nothing asked before a plan is read');
   // Run five: before the first read, no invite buttons to skip the questions
   // with. Run six: one spinner over the line, and nothing else under way.
-  assert.match(html, /<div role="status" data-first-session-checking=""[^>]*><svg[^>]*animate-spin[^>]*>[\s\S]*?<\/svg><p>Checking whether Homeroom bot needs to ask you anything first\.<\/p><\/div>/);
+  assert.match(html, /<div role="status" data-first-session-checking=""[^>]*><svg[^>]*animate-spin[^>]*>[\s\S]*?<\/svg><p>Checking for questions<\/p><\/div>/);
   assert.doesNotMatch(html, />Share invite<\/button>/);
   assert.doesNotMatch(html, /Invite people later/);
 });
@@ -425,18 +425,29 @@ test('run five, 1b: no invite buttons while the plan may still ask something, fo
   assert.equal(checksForQuestions({ early: { status: 'pending' } }, { ...bot, waited: true }), false, 'still pending after a minute: the invite buttons');
   assert.equal(checksForQuestions(null, { ...bot, read: false, waited: true }), false);
   assert.equal(checksForQuestions(null, { ...bot, makesPlan: false, read: false }), false, 'an import, a ready-made app, or nothing for the bot to build');
-  // A project the bot does not build opens on its invite buttons, as before.
+  // From Create, a project the bot does not build opens on its invite buttons,
+  // as before.
   const html = renderToHtml(createElement(MadeScreen, {
     made: { slug: 'club-votes', name: 'Club Votes', emoji: null, description: null, example: null, conversationId: null },
-    me: 'evan', onContinue() {}, onOpenChat() {},
+    me: 'evan', entry: 'create', onContinue() {}, onOpenChat() {},
   }));
   assert.match(html, />Share invite<\/button>/);
   assert.doesNotMatch(html, /data-first-session-checking/);
   const imported = renderToHtml(createElement(MadeScreen, {
     made: { slug: 'club-votes', name: 'Club Votes', emoji: null, description: null, example: null, conversationId: 12, imported: true },
-    me: 'evan', onContinue() {}, onOpenChat() {},
+    me: 'evan', entry: 'create', onContinue() {}, onOpenChat() {},
   }));
   assert.match(imported, />Share invite<\/button>/);
+  // On the first session neither shows the invite: its one way on instead.
+  for (const m of [
+    { slug: 'club-votes', name: 'Club Votes', emoji: null, description: null, example: null, conversationId: null },
+    { slug: 'club-votes', name: 'Club Votes', emoji: null, description: null, example: null, conversationId: 12, imported: true },
+  ]) {
+    const first = renderToHtml(createElement(MadeScreen, { made: m, me: 'evan', onContinue() {}, onOpenChat() {} }));
+    assert.doesNotMatch(first, /Share invite|Invite people later|data-first-session-checking/);
+    assert.match(first, /data-first-session-status=/);
+    assert.match(first, /data-first-session-continue="" data-way-on="off"/);
+  }
   // Wired: questions first, then the line, then the buttons.
   const src = read(MADE);
   const questions = src.indexOf('{asked && !stalled ? (');

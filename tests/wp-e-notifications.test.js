@@ -149,7 +149,7 @@ test('no invite surface says the maker sees a join; the made screen promises no 
   assert.equal(buildNote(true), 'Homeroom is making your app. It will message you when the first version is ready to try, or if it has any questions.');
   assert.equal(buildNote(false), 'You or anyone you invite can build it from there.');
   const made = read('frontend/src/features/first-session/made.tsx');
-  assert.match(made, /useEffect\(\(\) => \{ if \(botBuilds\) askForPingWhileBotBuilds\(\); \}, \[botBuilds\]\);/);
+  assert.match(made, /useEffect\(\(\) => \{ if \(fromCreate && botBuilds\) askForPingWhileBotBuilds\(\); \}, \[fromCreate, botBuilds\]\);/);
   assert.doesNotMatch(read('src/routes/apps.js'), /typicalMinutes: await botDm\.typicalMinutesCached\(pool\)/);
 });
 
