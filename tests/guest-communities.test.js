@@ -328,3 +328,61 @@ test('its pictures: each one drawn is shipped, each one shipped is drawn, and th
     assert.ok(bytes < 260 * 1024, `${dir}: ${bytes} bytes of pictures`);
   }
 });
+
+test('On Homeroom stickers: a real app while the directory lists it, plain words otherwise, and no faces in the hero', () => {
+  const src = read(PAGE);
+  // The hero sticker is its words alone: no faces span and no face picture.
+  const label = render().match(/<span class="gc-hero-label">([\s\S]*?)<\/span>/);
+  assert.ok(label, 'the hero label is one span');
+  assert.equal(label[1], 'Private communities');
+  assert.doesNotMatch(label[0], /gc-faces|cp-face/);
+
+  // An On Homeroom sticker links to its app when today's directory lists it.
+  const listed = render({ apps: [app('homeroom-tier-list'), app('homeroom-find-a-time')] });
+  assert.match(listed, /<a href="\/app\/homeroom-tier-list" class="gc-tag gc-tag-onHomeroom" data-guest-groups-tag-app="homeroom-tier-list">On Homeroom<\/a>/);
+  assert.match(listed, /<a href="\/app\/homeroom-find-a-time" class="gc-tag gc-tag-onHomeroom" data-guest-groups-tag-app="homeroom-find-a-time">On Homeroom<\/a>/);
+  assert.equal([...listed.matchAll(/data-guest-groups-tag-app=/g)].length, 2);
+  // A sticker whose app the directory does not list stays plain words.
+  const tierCard = listed.slice(listed.indexOf('data-guest-groups-template="tier"'), listed.indexOf('data-guest-groups-template="findTime"'));
+  assert.match(tierCard, /<a href="\/app\/homeroom-tier-list"/);
+  const splitCard = listed.slice(listed.indexOf('data-guest-groups-template="splitBill"'), listed.indexOf('data-guest-groups-template="potluck"'));
+  assert.match(splitCard, /<span class="gc-tag gc-tag-onHomeroom">On Homeroom<\/span>/);
+  assert.doesNotMatch(splitCard, /data-guest-groups-tag-app/);
+
+  // While the directory loads, or without the slug, every tag is a span.
+  for (const apps of [null, [], [app('something-else')]]) {
+    const html = render({ apps });
+    assert.doesNotMatch(html, /data-guest-groups-tag-app=/, String(apps));
+    assert.match(html, /<span class="gc-tag gc-tag-onHomeroom">On Homeroom<\/span>/);
+  }
+
+  // Every mapping is an On Homeroom template's key.
+  const { TEMPLATES } = loadTsx(PAGE, STUBS);
+  const onHomeroom = new Set(Object.values(TEMPLATES).flat().filter((t) => t.tag === 'onHomeroom').map((t) => t.key));
+  const map = src.match(/const LIVE_APP: Record<string, string> = \{([\s\S]*?)\n\};/);
+  assert.ok(map, 'LIVE_APP is one table');
+  const keys = [...map[1].matchAll(/(\w+): '[a-z0-9-]+'/g)].map((m) => m[1]);
+  assert.equal(keys.length, 16);
+  for (const key of keys) assert.ok(onHomeroom.has(key), `${key} is an On Homeroom template`);
+});
+
+test('its foot: the menu spans the page and the /communities hill is the brand grass, rising with motion only', () => {
+  const css = read('public/css/app.css');
+  assert.match(css, /@media \(min-width: 860px\) \{\s+\.gh-page \{ display: grid; grid-template-columns: 264px minmax\(0, 1fr\); grid-template-rows: 1fr auto; \}\s+\.gh-lay \{ display: contents; \}\s+\.gh-lay > \.gh-menu \{ grid-column: 1; grid-row: 1 \/ -1; \}\s+\.gh-lay > \.gh-main \{ grid-column: 2; grid-row: 1; \}\s+\.gh-page > \.home-h-foot \{ grid-column: 2; grid-row: 2; min-width: 0; \}\s+\}/);
+  // The sticky menu keeps its hold under the bar.
+  assert.match(css, /\.gh-menu \{\s+display: flex; flex-direction: column; flex: 0 0 264px;[^}]*position: sticky; top: 0;/);
+  // The foot's hill is the brand grass picture, full width.
+  assert.match(css, /html:root #guest-groups-footer \.home-h-hill \{ height: auto; aspect-ratio: 1000 \/ 515; margin-top: 0; \}/);
+  assert.match(css, /html:root #guest-groups-footer \.home-h-hill > img \{ display: none; \}/);
+  assert.match(css, /html:root #guest-groups-footer \.home-h-hill::before \{[^}]*background: var\(--ed-grass\) center bottom \/ 100% auto no-repeat;/);
+  // It rises as it enters view, only when motion is welcome.
+  assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{\s+@supports \(animation-timeline: view\(\)\) \{\s+html:root #guest-groups-footer \.home-h-hill::before \{\s+animation: gc-grass-rise linear both; animation-timeline: view\(\); animation-range: entry 0% entry 100%;/);
+  assert.match(css, /@keyframes gc-grass-rise \{ from \{ transform: translateY\(80px\); opacity: 0; \} to \{ transform: none; opacity: 1; \} \}/);
+  // The sticker link looks like the sticker, underlined on hover, ringed for the keyboard.
+  assert.match(css, /a\.gc-tag \{ text-decoration: none; \}/);
+  assert.match(css, /a\.gc-tag:hover \{ text-decoration: underline; \}/);
+  assert.match(css, /a\.gc-tag:focus-visible \{ outline: 2px solid currentColor; outline-offset: 2px; \}/);
+  // The hero pill no longer makes room for faces.
+  assert.match(css, /\.gc-hero-label \{[^}]*padding: 0 15px;/);
+  assert.doesNotMatch(css, /\.gc-hero-label \.cp-face/);
+});
