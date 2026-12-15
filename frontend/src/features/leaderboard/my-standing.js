@@ -181,5 +181,5 @@ const MyStanding = {
 export { MyStanding };
 
 // The Leaderboard controller is a classic script and cannot import this
-// module, so the live re-read reaches it the way the panes do (#7803).
+// module, so the live re-read reaches it the way the panes do (request 7803).
 if (typeof window !== 'undefined') window.MyStanding = MyStanding;
