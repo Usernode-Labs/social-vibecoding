@@ -32434,6 +32434,44 @@ const AppView = {
     }
   },
 
+  // ── Reporting a post made inside an app (#7788) ────────────────────
+  //
+  // The bridge's usernode.reportContent() posts a `__usernode_report`
+  // message. The form is Homeroom's own (features/dialogs/report.tsx): the
+  // app only says which post it is and what it says, and the project is
+  // read off the frame, never off the message. The answer says the form
+  // opened and nothing more, so an app never learns who reported what.
+
+  handleReportBridgeMessage(e) {
+    const data = e.data;
+    if (!data || !data.id || data.__usernode_report !== 'open') return;
+    const frameId = AppView.ownedFrameFor(e.source);
+    if (frameId !== 'app-iframe' && frameId !== 'staging-iframe') return;
+    const bridge = AppView._bridgeRequest(e, frameId);
+    if (!bridge || !bridge.slug) return;
+    const reply = (code) => bridge.post({
+      __usernode_report: 'response', id: data.id,
+      error: code ? PlatformI18n.t('changes:bridge.reportUnavailable') : null, code: code || null,
+    });
+    const text = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
+    const postId = text(data.postId, 201);
+    if (!postId || postId.length > 200) { reply('invalid_content'); return; }
+    // A preview's posts are sample data: no moderator should read them.
+    if (frameId === 'staging-iframe') { reply('unavailable_here'); return; }
+    if (typeof App === 'undefined' || !App.user?.id) { reply('sign_in_required'); return; }
+    const dialog = window.UsernodeReact?.dialogs?.report;
+    const root = document.getElementById('report-modal');
+    if (!dialog || !root) { reply('unavailable_here'); return; }
+    if (dialog.isOpen?.()) { reply('busy'); return; }
+    const words = text(data.text, 4000);
+    dialog.open({
+      targetType: 'app_post',
+      target: { app: bridge.slug, postId, text: words, author: text(data.author, 100) },
+      label: words.length > 200 ? `${words.slice(0, 199).trimEnd()}…` : words,
+    });
+    reply(null);
+  },
+
   // ── App file storage relay (#752) ───────────────────────────────────
   //
   // The bridge's usernode.uploadFile()/deleteFile()/getStorageUsage()
@@ -32976,6 +33014,8 @@ if (typeof window !== 'undefined') {
     try { AppView.handleOfflineCacheMessage(e); } catch {}
     // #752: file-storage relay (uploadFile/deleteFile/getStorageUsage).
     try { AppView.handleStorageBridgeMessage(e); } catch {}
+    // #7788: usernode.reportContent(), a post made inside an app.
+    try { AppView.handleReportBridgeMessage(e); } catch {}
     // #1195: user-directory relay (lookupUser/searchUsers).
     try { AppView.handleDirectoryBridgeMessage(e); } catch {}
     // #757: usernode.getUserLocale() reads from the app iframe.
