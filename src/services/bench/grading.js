@@ -247,7 +247,20 @@ function diffView(trial) {
 /** The model ids a scrub must cover: the catalog's and every run's. */
 async function modelVocabulary(pool) {
   const { rows } = await pool.query('SELECT DISTINCT UNNEST(models) AS id FROM bench_runs');
-  return [...new Set([...catalog.CANDIDATES.map((c) => c.id), ...rows.map((r) => r.id)])];
+  const ids = new Set([...catalog.CANDIDATES.map((c) => c.id), ...rows.map((r) => r.id)]);
+  // A configuration arm (`config:<id>`) names no model, and its recipe's
+  // may be none of the catalog's: theirs too. A version that cannot be read
+  // adds nothing, and the scrub's known names still stand.
+  const botConfigs = require('../bot-configs');
+  for (const id of rows.map((r) => botConfigs.configIdOfModel(r.id)).filter(Boolean)) {
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      const version = await botConfigs.versionById(pool, id);
+      const recipe = version ? botConfigs.recipeOf(version.recipe) : null;
+      for (const m of recipe ? catalog.recipeModelIds(recipe) : []) ids.add(m);
+    } catch { /* the known names still cover it */ }
+  }
+  return [...ids];
 }
 
 /** What a task asks, from its snapshot: the request and the stage's own inputs. */

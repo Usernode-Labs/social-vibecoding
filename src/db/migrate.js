@@ -752,6 +752,8 @@ const STAGING_SEEDS = Object.freeze([
   // The hub's Discussion (26 Nov 2026): two fake private projects with
   // posts to draw, one of them folded into "Earlier discussion".
   stagingSeed('seedStagingDiscussion', async (pool, config) => { await seedStagingDiscussion(pool); }),
+  // #7788: one reported post inside that project's app, for the Moderation queue.
+  stagingSeed('seedStagingAppPostReport', async (pool, config) => { await seedStagingAppPostReport(pool); }),
   // #7230's shots: the hub's faces, Top contributors and Discussion authors
   // show profile pictures. The Book Club has people active this week but no
   // contributions, so its Top contributors card would be missing; two
@@ -10428,6 +10430,38 @@ async function seedStagingModerationCase(pool) {
     log.info('db', 'Staging moderation case seeded');
   } catch (err) {
     log.warn('db', 'Staging moderation case seeding failed', { message: err.message });
+  }
+}
+
+// #7788: a post made inside an app, as usernode.reportContent files one, so
+// the Moderation queue has a case of that kind to open: a post in the
+// Discussion seed's Book Club, reported by the moderation seed's fake
+// reporter. Idempotent by the case's own key; a strict no-op outside staging.
+async function seedStagingAppPostReport(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  try {
+    const post = (await pool.query(
+      `INSERT INTO moderation_app_posts (app_id, post_ref)
+       SELECT id, 'staging-demo-post-1' FROM apps WHERE slug = 'staging-demo-discussion'
+       ON CONFLICT (app_id, post_ref) DO UPDATE SET post_ref = EXCLUDED.post_ref
+       RETURNING id`)).rows[0];
+    if (!post) return seedSkipped('no staging-demo-discussion');
+    const added = (await pool.query(
+      `INSERT INTO moderation_cases (target_type, target_id, target_label, status)
+       VALUES ('app_post', $1, 'Post in Staging demo: Book Club', 'new')
+       ON CONFLICT (target_type, target_id) DO NOTHING RETURNING id, cycle`, [post.id])).rows[0];
+    if (added) {
+      await pool.query(
+        `INSERT INTO moderation_reports (case_id, cycle, reporter_user_id, reason, detail, evidence)
+         VALUES ($1, $2, 900321, 'spam', 'Staging fixture: a fake report of a post inside an app.', $3)`,
+        [added.id, added.cycle, JSON.stringify({
+          fromApp: true, location: 'Staging demo: Book Club', slug: 'staging-demo-discussion',
+          postId: 'staging-demo-post-1', postAuthor: 'staging-demo-bookseller',
+          content: 'Staging demo: cheap books, click here, click here, click here.',
+        })]);
+    }
+  } catch (err) {
+    log.warn('db', 'Staging app post report seeding failed', { message: err.message });
   }
 }
 

@@ -114,7 +114,7 @@ const BOOT_ORDER = [
   'seedStagingTopochain', 'seedStagingInviteChallengeStatuses', 'seedStagingFirstChallenges',
   'seedStagingCountedCredit', 'seedStagingChallengeItems', 'seedStagingWeekApps', 'seedStagingProfileCustomization', 'seedStagingProfileProjects',
   'seedStagingBotBuiltDeleteApp', 'seedStagingPhoneFailures', 'seedStagingPlatformMail', 'seedStagingPinnedCommunities',
-  'seedStagingEmojiThreadRequest', 'seedStagingDiscussion', 'seedStagingHubContributors',
+  'seedStagingEmojiThreadRequest', 'seedStagingDiscussion', 'seedStagingAppPostReport', 'seedStagingHubContributors',
   'seedStagingGuestProjectPage', 'seedStagingGuestDiscussion', 'seedStagingHeartsAndPlays',
   'seedStagingFeaturedCommunity',
   'seedStagingClosedRequestWaiting', 'seedStagingInviteLinkJoined',

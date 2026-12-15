@@ -162,9 +162,9 @@ test('the browser an open came from: a random HttpOnly cookie, kept only as its 
   // Over HTTPS only this host can set it (tests/protected-cookie-names.test.js).
   assert.equal(set[0].name, '__Host-hr_iv');
   assert.match(set[0].value, /^[A-Za-z0-9_-]{32}$/, 'random, and nothing about the browser or where it is');
-  const { maxAge, ...rest } = set[0].opts;
-  assert.deepEqual(rest, { httpOnly: true, sameSite: 'lax', secure: true, path: '/' });
-  assert.ok(maxAge >= 30 * 24 * 60 * 60 * 1000, 'kept for as long as a link is likely to be opened again');
+  // #6048 item 5: a session cookie. Either of maxAge or expires would keep it
+  // after the browser is closed, so the options are compared whole.
+  assert.deepEqual(set[0].opts, { httpOnly: true, sameSite: 'lax', secure: true, path: '/' });
   assert.match(key, /^[0-9a-f]{64}$/);
   assert.ok(!key.includes(set[0].value), 'the database keeps a hash, never the cookie');
   // The same browser next time: the same person, and no new cookie.

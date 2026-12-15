@@ -6533,6 +6533,79 @@
   })();
   /* __USERNODE_STORAGE_END__ */
 
+  // Reporting a post (#7788) — additive within v1.
+  //
+  // usernode.reportContent({ id, text, author }) opens Homeroom's own report
+  // form over the app, for one post somebody made inside it. `id` is the
+  // app's own id for the post and is required; `text` is the post's words
+  // and `author` the name the app shows on it. The person picks a reason
+  // there and Homeroom's moderators get the report.
+  //
+  // Resolves { opened: true } once the form is up. It never says whether a
+  // report was sent, or by whom: an app must not be able to tell the person
+  // it is about. Rejects with err.code: `invalid_content` (no id),
+  // `sign_in_required`, `busy` (a form is already open) or
+  // `unavailable_here` (a preview, or no Homeroom around the app). An app
+  // served outside Homeroom hides its Report button.
+  /* __USERNODE_REPORT_BEGIN__ */
+  (function () {
+    var _REP_TIMEOUT_MS = 15000;
+    var _repPending = {};
+
+    function reportError(message, code) {
+      var err = new Error(message);
+      err.code = code;
+      return err;
+    }
+
+    window.addEventListener("message", function (e) {
+      if (e.source !== window.parent) return;
+      var data = e.data;
+      if (!data || data.__usernode_report !== "response" || !data.id) return;
+      var entry = _repPending[data.id];
+      if (!entry) return;
+      delete _repPending[data.id];
+      clearTimeout(entry.timer);
+      if (data.error) entry.reject(reportError(data.error, data.code || "unavailable_here"));
+      else entry.resolve({ opened: true });
+    });
+
+    if (typeof window.usernode.reportContent !== "function") {
+      window.usernode.reportContent = function reportContent(content) {
+        content = content || {};
+        var postId = String(content.id == null ? "" : content.id).trim();
+        if (!postId || postId.length > 200) {
+          return Promise.reject(reportError(
+            "reportContent expects the post's id (at most 200 characters).", "invalid_content"));
+        }
+        if (window === window.parent) {
+          return Promise.reject(reportError(
+            "Reporting a post needs Homeroom around the app.", "unavailable_here"));
+        }
+        return new Promise(function (resolve, reject) {
+          var id = "report-" + String(Date.now()) + "-" +
+            Math.random().toString(16).slice(2);
+          _repPending[id] = {
+            resolve: resolve,
+            reject: reject,
+            timer: setTimeout(function () {
+              delete _repPending[id];
+              reject(reportError("Homeroom did not answer.", "unavailable_here"));
+            }, _REP_TIMEOUT_MS),
+          };
+          window.parent.postMessage({
+            __usernode_report: "open",
+            id: id,
+            postId: postId,
+            text: String(content.text == null ? "" : content.text).slice(0, 4000),
+            author: String(content.author == null ? "" : content.author).slice(0, 100),
+          }, "*");
+        });
+      };
+    }
+  })();
+  /* __USERNODE_REPORT_END__ */
+
   // User directory (#1195) — additive within v1.
   //
   // usernode.lookupUser(handle) answers "does this Usernode handle

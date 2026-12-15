@@ -9,7 +9,9 @@ import { arrowStep } from '../../lib/i18n/direction';
 import { useMessages } from '../../lib/i18n/react';
 import { useDialog } from './use-dialog';
 
-export type ReportTarget = { targetType: 'app' | 'user' | 'app_message' | 'conversation_message' | 'request' | 'change'; target: string | number; label: string; userId?: number };
+/** A post made inside an app, as the app described it (usernode.reportContent, #7788). */
+export type AppPost = { app: string; postId: string; text: string; author: string };
+export type ReportTarget = { targetType: 'app' | 'user' | 'app_message' | 'conversation_message' | 'request' | 'change' | 'app_post'; target: string | number | AppPost; label: string; userId?: number };
 export function openReport(target: ReportTarget) {
   (window as any).UsernodeReact?.dialogs?.report?.open(target);
 }
@@ -153,8 +155,8 @@ export function ReportDialog() {
   return <DialogRoot id="report-modal" ref={dialog.rootRef} {...dialog.backdropProps}>
     <DialogCard>
       {target ? <>
-      <h2 className="text-lg font-bold">{receipt ? t('dialogs:report.title.received') : target?.targetType === 'app' ? t('dialogs:report.title.app') : target?.targetType === 'user' ? t('dialogs:report.title.user') : target?.targetType === 'request' ? t('dialogs:report.title.request') : target?.targetType === 'change' ? t('dialogs:report.title.change') : t('dialogs:report.title.message')}</h2>
-      <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{target?.label}</p>
+      <h2 className="text-lg font-bold">{receipt ? t('dialogs:report.title.received') : target?.targetType === 'app' ? t('dialogs:report.title.app') : target?.targetType === 'user' ? t('dialogs:report.title.user') : target?.targetType === 'request' ? t('dialogs:report.title.request') : target?.targetType === 'change' ? t('dialogs:report.title.change') : target?.targetType === 'app_post' ? t('dialogs:report.title.appPost') : t('dialogs:report.title.message')}</h2>
+      <p className="mt-1 break-words text-sm text-zinc-500 dark:text-zinc-400">{target?.label}</p>
       {receipt ? <div className="mt-4 space-y-4">
         <p role="status">{t('dialogs:report.received', { number: receipt })}</p>
         {blockAction?.appSlug ? <p className="text-sm text-zinc-500 dark:text-zinc-400">{t('dialogs:report.blockAppNote')}</p> : null}
@@ -164,6 +166,7 @@ export function ReportDialog() {
         </div>
       </div> : <form className="mt-4 space-y-4" onSubmit={submit}>
         {target?.targetType === 'conversation_message' ? <p className="text-sm">{t('dialogs:report.privateMessageNote')}</p> : null}
+        {target?.targetType === 'app_post' ? <p className="text-sm">{t('dialogs:report.appPostNote')}</p> : null}
         <div>
           <SectionHeader className="px-1 pb-2" id="report-reason-label">{t('dialogs:report.reason.label')}</SectionHeader>
           <ReasonList

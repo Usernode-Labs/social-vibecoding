@@ -19,6 +19,10 @@
     "text": "Report change",
     "description": "Heading of the report dialog when the thing being reported to the moderators is a change (a proposal) to a project. \"Report\" is a verb."
   },
+  "report.title.appPost": {
+    "text": "Report post",
+    "description": "Heading of the report dialog when the thing being reported to the moderators is something a person posted inside an app. \"Report\" is a verb."
+  },
   "report.title.received": {
     "text": "Report received",
     "description": "Heading of the report dialog after the report was sent. \"Report\" is a noun here: the moderators now have it."
@@ -46,6 +50,10 @@
   "report.block.userDone": {
     "text": "@{{username}} blocked",
     "description": "Text of the same button after the person was blocked; the button is then disabled. {{username}} is their username; keep the @ before it."
+  },
+  "report.appPostNote": {
+    "text": "Homeroom’s moderators will get this post’s text from the app, and the name shown on it.",
+    "description": "Note in the report dialog when the reported thing is a post made inside an app: says what the moderators will be able to read."
   },
   "report.privateMessageNote": {
     "text": "Moderators will receive this message and its attachments. Your other private messages are not included.",

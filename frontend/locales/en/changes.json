@@ -7931,6 +7931,10 @@
     "text": "Network error talking to the platform.",
     "description": "Error handed back to an embedded app, which may show it to its user, when a request for the app's stored files or for the member directory could not reach Homeroom's server. \"The platform\" is Homeroom."
   },
+  "bridge.reportUnavailable": {
+    "text": "This post cannot be reported here right now.",
+    "description": "Error handed back to an embedded app, which may show it to its user, when the person pressed Report on a post inside the app and Homeroom could not open its report form: they are signed out, a form is already open, or the app is a preview."
+  },
   "bridge.directoryLookupFailed": {
     "text": "Directory lookup failed. Try again in a moment.",
     "description": "Error handed back to an embedded app, which may show it to its user, when looking up a member in Homeroom's directory failed and the server gave no reason. {{status}} is the HTTP status code, a number."

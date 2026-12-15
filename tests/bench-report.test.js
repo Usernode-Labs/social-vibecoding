@@ -205,3 +205,47 @@ test('failure reasons group without naming a trial', () => {
   assert.equal(out.moreReasons, 0);
   assert.deepEqual(CONNECTOR_SLICE_KEYS, SLICE_KEYS.filter((k) => k !== 'app_slug'));
 });
+
+// Dec 2026: what each part of a build cost and took, per stage and arm.
+test('a cell\'s parts: what the plan, the build and a review each cost and took, and a shared plan counted for every arm that built from it', () => {
+  const part = (usd, model, turnId, tokens = {}) => ({ usd, model, turnIds: [turnId], ...tokens });
+  // Trial 1 wrote the plan and built; trials 2 and 3 built from its plan.
+  const maker = {
+    id: 1, cost_usd: 0.6,
+    cost_parts: { spec: part(0.5, 'a/planner', 'AAA1', { inputTokens: 1000, outputTokens: 100 }), build: part(0.1, 'a/builder', 'bbb1', { inputTokens: 400, outputTokens: 40 }) },
+    shared_plan: { id: 9, key: 77, made: true, makerTrialId: 1 },
+  };
+  const waiter = (id, usd, turn) => ({
+    id, cost_usd: usd, cost_parts: { build: part(usd, 'b/builder', turn) },
+    shared_plan: { id: 9, key: 77, made: false, makerTrialId: 1 },
+  });
+  const all = [maker, waiter(2, 0.2, 'ccc2'), waiter(3, 0.3, 'ddd3')];
+  const byId = new Map(all.map((t) => [t.id, t]));
+  const turnMs = new Map([['aaa1', 300000], ['bbb1', 60000], ['ccc2', 90000]]);
+
+  const makers = report.stageParts([maker], byId, turnMs);
+  assert.deepEqual(makers.parts.spec, { trials: 1, usd: 0.5, avgUsd: 0.5, avgMs: 300000, inputTokens: 1000, outputTokens: 100, models: ['a/planner'], shared: 0 });
+  assert.deepEqual(makers.parts.build, { trials: 1, usd: 0.1, avgUsd: 0.1, avgMs: 60000, inputTokens: 400, outputTokens: 40, models: ['a/builder'], shared: 0 });
+  assert.deepEqual(makers.withPlan, { trials: 1, usd: 0.6, avgUsd: 0.6 }, 'its own cost holds its plan already');
+
+  const waiters = report.stageParts([all[1], all[2]], byId, turnMs);
+  assert.deepEqual(waiters.parts.spec, { trials: 2, usd: 1, avgUsd: 0.5, avgMs: 300000, inputTokens: 2000, outputTokens: 200, models: ['a/planner'], shared: 2 },
+    'the plan each built from, at what its maker paid and took');
+  assert.equal(waiters.parts.build.avgUsd, 0.25);
+  assert.equal(waiters.parts.build.avgMs, 90000, 'averaged over the trials whose turns\' times are known');
+  assert.deepEqual(waiters.withPlan, { trials: 2, usd: 1.5, avgUsd: 0.75 }, 'what one build of the arm costs, plan included');
+
+  // A review's reviewer calls and its fixes are parts of their own.
+  const reviewed = report.stageParts([{ id: 5, cost_usd: 1, cost_parts: { spec: part(0.6, 'a/planner', 'e'), build: part(0.2, 'a/builder', 'f'), review_reviewer: { usd: 0.15, model: 'a/planner' }, review_fixes: part(0.05, 'a/builder', 'g') } }]);
+  assert.deepEqual(Object.keys(reviewed.parts), ['spec', 'build', 'review_reviewer', 'review_fixes']);
+  assert.equal(reviewed.parts.review_reviewer.avgMs, null, 'a reviewer\'s calls are no agent turn: no time');
+
+  // Nothing kept: a triage, or a trial from before parts were kept.
+  assert.equal(report.stageParts([{ id: 6, cost_usd: 0.01, cost_parts: null, shared_plan: null }]), null);
+  // A waiter whose maker kept no parts counts only what it paid itself.
+  const lone = report.stageParts([waiter(7, 0.2, 'x')], new Map(), new Map());
+  assert.equal(lone.parts.spec, undefined);
+  assert.deepEqual(lone.withPlan, { trials: 1, usd: 0.2, avgUsd: 0.2 });
+  // A part name the report does not know is dropped, never passed on.
+  assert.deepEqual(Object.keys(report.stageParts([{ id: 8, cost_usd: 0.1, cost_parts: { build: part(0.1, 'a/b', 'y'), trial_secret: part(9, 'z', 'q') } }]).parts), ['build']);
+});
