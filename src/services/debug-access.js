@@ -253,6 +253,7 @@ const DENIED_COLUMNS = {
     'utm_source',     // the landing URL's utm_source (#6540)
     'utm_campaign',   // the landing URL's utm_campaign (#6540)
     'ref',            // the landing URL's ref (#6540)
+    'duplicate_note', // an admin's note on why a signup is a duplicate, tagged staging:private
   ],
 };
 

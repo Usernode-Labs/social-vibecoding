@@ -21033,6 +21033,26 @@ async function seedStagingTopochain(pool, config) {
         WHERE os = 'android' AND is_active = TRUE`
     );
 
+    // 900501 carries the waitlist duplicate mark (Admin › Waitlist's
+    // Duplicates filter, migration waitlist-duplicate-mark.sql): the plain
+    // waiting row, so a reviewer sees it leave Waiting and the figure's
+    // count, and come back when it is unmarked. The note is deliberately
+    // fake, like the addresses, and no admin is behind the mark, so the
+    // details show the date and the note without inventing a person.
+    //
+    // The row's own duplicate columns in the INSERT below set it on a virgin
+    // database. This UPDATE re-asserts it on a staging database seeded before
+    // this change, where that INSERT's ON CONFLICT DO NOTHING leaves the
+    // existing row alone. Running first, it matches nothing on a virgin
+    // database.
+    await pool.query(
+      `UPDATE waitlist_signups
+          SET duplicate_at = COALESCE(duplicate_at, NOW()),
+              duplicate_note = COALESCE(duplicate_note, $2)
+        WHERE id = $1`,
+      [900501, 'Same person as another fixture signup']
+    );
+
     // ─── Waitlist signups (7) ──────────────────────────────────────────
     // The admin console's Waitlist screen reads `waitlist_signups`
     // directly, and in a staging clone that table is emptied along with
@@ -21086,33 +21106,34 @@ async function seedStagingTopochain(pool, config) {
     // the same skipped_staging path as every other fixture.
     await pool.query(
       `INSERT INTO waitlist_signups
-         (id, email, submitted_at, ip, answers, released_at, linked_user_id,
-          confirmed_at, invited_by)
+         (id, email, submitted_at, duplicate_at, duplicate_note, ip, answers,
+          released_at, linked_user_id, confirmed_at, invited_by)
        VALUES
          (900500, 'staging-demo-topochain-waitlist-1@example.invalid',
-          NOW() - INTERVAL '30 days', NULL,
+          NOW() - INTERVAL '30 days', NULL, NULL, NULL,
           '{"made_url": "https://staging-demo.example.invalid/what-i-made", "made_note": "Staging demo build note.", "country": "UY", "discovery": {"source": "friend", "detail": "Staging demo: heard about it at lunch."}, "group": {"name": "Staging demo crew", "size": "lt10", "role": "organizer", "tools": ["groupchat", "spreadsheet"], "need": "Staging demo group need."}, "loss": {"had": "yes", "product": "Staging demo defunct tool", "kind": ["shutdown"], "story": "Staging demo loss story."}, "handles": {"farcaster": "staging-demo"}, "followed_claim": true}'::jsonb,
           NULL, NULL, NOW() - INTERVAL '29 days', NULL),
          (900501, 'staging-demo-topochain-waitlist-2@example.invalid',
-          NOW() - INTERVAL '18 days', NULL, NULL, NULL, NULL, NULL, NULL),
+          NOW() - INTERVAL '18 days', NOW(), 'Same person as another fixture signup',
+          NULL, NULL, NULL, NULL, NULL, NULL),
          (900502, 'staging-demo-topochain-waitlist-3@example.invalid',
-          NOW() - INTERVAL '40 days', NULL,
+          NOW() - INTERVAL '40 days', NULL, NULL, NULL,
           '{"made_url": "https://staging-demo.example.invalid/admitted", "country": "PT", "discovery": {"source": "podcast"}, "handles": {"telegram": "staging-demo-admitted"}}'::jsonb,
           NOW() - INTERVAL '20 days', $1, NOW() - INTERVAL '39 days', NULL),
          (900503, 'staging-demo-topochain-waitlist-4@example.invalid',
-          NOW() - INTERVAL '25 days', NULL,
+          NOW() - INTERVAL '25 days', NULL, NULL, NULL,
           '{"country": "X-LA", "made_note": "Staging demo legacy region answer."}'::jsonb,
           NULL, NULL, NOW() - INTERVAL '24 days', NULL),
          (900504, 'staging-demo-topochain-waitlist-5@example.invalid',
-          NOW() - INTERVAL '12 days', NULL,
+          NOW() - INTERVAL '12 days', NULL, NULL, NULL,
           '{"country": "UY", "discovery": {"source": "friend"}, "made_note": "Staging demo: came in through someone else."}'::jsonb,
           NULL, NULL, NOW() - INTERVAL '12 days', 900500),
          (900505, 'staging-demo-topochain-waitlist-6@example.invalid',
-          NOW() - INTERVAL '11 days', NULL,
+          NOW() - INTERVAL '11 days', NULL, NULL, NULL,
           '{"country": "UY", "discovery": {"source": "friend"}, "admit_together": true, "made_note": "Staging demo: wants to come in with the others."}'::jsonb,
           NULL, NULL, NULL, 900500),
          (900506, 'staging-demo-topochain-waitlist-7@example.invalid',
-          NOW() - INTERVAL '9 days', NULL,
+          NOW() - INTERVAL '9 days', NULL, NULL, NULL,
           '{"role": "Validator", "chain": "Testnet", "why": "Staging demo answer in the retired shape."}'::jsonb,
           NULL, NULL, NOW() - INTERVAL '9 days', NULL)
        ON CONFLICT (id) DO NOTHING`,
@@ -21130,21 +21151,6 @@ async function seedStagingTopochain(pool, config) {
        VALUES (900507, NULL, NOW() - INTERVAL '5 days', $1, NOW() - INTERVAL '5 days', NULL)
        ON CONFLICT (id) DO NOTHING`,
       [USERS.bpPending]
-    );
-
-    // 900501 is marked as a duplicate (Admin › Waitlist's Duplicates filter,
-    // migration waitlist-duplicate-mark.sql): the plain waiting row, so a
-    // reviewer sees it leave Waiting and the figure's count, and come back
-    // when it is unmarked. The note is deliberately fake, like the addresses,
-    // and the mark has no admin behind it, so the details show the date and
-    // the note without inventing a person. COALESCE keeps the shape a reboot
-    // leaves, and an admin who unmarks it is not overwritten within the run.
-    await pool.query(
-      `UPDATE waitlist_signups
-          SET duplicate_at = COALESCE(duplicate_at, NOW()),
-              duplicate_note = COALESCE(duplicate_note, $2)
-        WHERE id = $1`,
-      [900501, 'Same person as another fixture signup']
     );
 
     // ON CONFLICT DO NOTHING above means an edit to a seeded `answers`

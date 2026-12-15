@@ -142,10 +142,13 @@ function makePool(state) {
       };
     }
 
-    // A release that matched nothing asks whether the id is a phone row
-    // (#4223), held until SMS; the fake store has none.
-    if (sql.includes('SELECT 1 FROM waitlist_signups WHERE id = $1 AND email IS NULL')) {
-      return { rows: [] };
+    // A release that matched nothing asks why (#4223, and the duplicate mark):
+    // the id does not exist, it is a phone row held until SMS, or an admin
+    // marked it as a duplicate. The fake store has no phone rows.
+    if (sql.includes('SELECT email, duplicate_at FROM waitlist_signups WHERE id = $1')) {
+      const [id] = params;
+      const s = [...state.signups.values()].find((r) => r.id === id);
+      return { rows: s ? [{ email: s.email, duplicate_at: s.duplicate_at ?? null }] : [] };
     }
 
     if (sql.includes('SELECT id FROM users WHERE email = $1')) {
