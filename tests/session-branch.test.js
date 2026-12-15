@@ -578,3 +578,57 @@ test('main action requires a successful table write and a persisted row and stat
   await assert.rejects(run('row'), /row missing/);
   await assert.rejects(run('status'), /status missing/);
 });
+
+test('the independent browser requires a shared persisted change on the same row', async t => {
+  let chromium;
+  try { ({ chromium } = require('playwright')); } catch {
+    try { ({ chromium } = require('playwright-core')); } catch { return t.skip('Playwright unavailable'); }
+  }
+  if (!fs.existsSync(chromium.executablePath())) return t.skip('Chromium unavailable');
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const { exercise } = require('../worker/verify-first-build.cjs');
+  const action = { open: '', fields: [{ label: 'Task', type: 'text' }], submit: 'Add', transition: 'Finish', result: 'Done' };
+  const html = `<label>Task<input></label><button>Add</button><article></article>
+    <script>
+    const path = '/_homeroom/v1/t/entries';
+    const row = document.querySelector('article');
+    document.querySelector('button').onclick = () => fetch(path, { method: 'POST',
+      body: JSON.stringify({ text: document.querySelector('input').value }) });
+    fetch(path).then(r => r.json()).then(({rows}) => {
+      if (!rows.length) return;
+      row.textContent = rows[0].text;
+      if (rows[0].done) row.insertAdjacentHTML('beforeend', '<span>Done</span>');
+      else {
+        const finish = document.createElement('button');
+        finish.textContent = 'Finish';
+        finish.onclick = () => fetch(path + '/1', { method: 'PATCH', body: '{"done":true}' });
+        row.append(finish);
+      }
+    });
+    </script>`;
+  let record, fake = false;
+  const server = require('node:http').createServer(async (req, res) => {
+    const reader = req.headers.authorization === 'DraftProbe second';
+    if (!reader && req.headers.authorization !== 'DraftProbe first') { res.writeHead(403); return res.end(); }
+    if (req.url === '/') {
+      res.setHeader('Content-Type', 'text/html');
+      return res.end(reader && fake ? html.replace('if (rows[0].done)', 'if (true)') : html);
+    }
+    res.setHeader('Content-Type', 'application/json');
+    if (req.method === 'GET') return res.end(JSON.stringify({ rows: record ? [{ ...record, done: fake && reader ? false : record.done }] : [] }));
+    let input = '';
+    for await (const chunk of req) input += chunk;
+    record = { id: 1, done: false, ...record, ...JSON.parse(input) };
+    res.end(JSON.stringify(record));
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const spec = { url: 'http://127.0.0.1:' + server.address().port + '/', action, writer: 'first', reader: 'second' };
+  await exercise(browser, { ...spec, action: { ...action, transition: '', result: '' } });
+  record = null;
+  await exercise(browser, spec);
+  record = null;
+  fake = true;
+  await assert.rejects(exercise(browser, spec), /Missing shared read/);
+});

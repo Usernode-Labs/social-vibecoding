@@ -78,7 +78,10 @@ async function ready(pool, { appId, creatorId, runId, sessionId, sha, release },
       JOIN homeroom_bot_runs r ON r.id=d.run_id
       JOIN releases l ON l.app_id=d.app_id AND l.commit_sha=d.sha
       WHERE d.app_id=$1 AND d.creator_id=$2 AND d.run_id=$3 AND d.session_id=$4 AND d.sha=$5
-        AND l.seq=$6 AND d.current_build AND r.plan->'mainAction'=$7::jsonb AND owned.retired_at IS NULL`, [...params, target.action]);
+        AND l.seq=$6 AND d.current_build AND r.plan->'mainAction'=$7::jsonb AND owned.retired_at IS NULL
+        AND (owned.preparation_requested_at IS NULL OR
+          (owned.prepared_release=l.seq AND owned.probe_writer=$8 AND owned.probe_until>clock_timestamp()))`,
+    [...params, target.action, report.attempt || null]);
     if (!candidate) return false;
     if (candidate.ready_at) return !!candidate.verified_at && candidate.release_seq === release;
     await db.query(`UPDATE first_build_drafts SET retired_at = now()
