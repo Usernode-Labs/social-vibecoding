@@ -480,7 +480,14 @@ test('page readiness is an explicit top-frame privileged handshake', async () =>
 });
 
 test('delayed valid readiness does not time out at the short probe budget',
-  async () => {
+  async (t) => {
+    // The sandbox scales every delay down to thousandths of a second; on the
+    // real clock a busy machine could stall long enough for the readiness
+    // timer to become overdue before the delayed answer was queued, so the
+    // two raced. A virtual clock makes the 6ms answer land before the 20ms
+    // budget every time. Enable it BEFORE loadBridge: the sandbox captures
+    // clearTimeout by value and looks setTimeout up on call.
+    t.mock.timers.enable({ apis: ['setTimeout'] });
     const loaded = loadBridge({
       capabilities: [
         'privilegedBridgeCapability',
@@ -491,16 +498,29 @@ test('delayed valid readiness does not time out at the short probe budget',
       delayedMethods: { markPrivilegedBridgeReady: 6000 },
     });
 
-    assert.deepEqual(
-      await loaded.sandbox.usernode.markPrivilegedBridgeReady(),
-      { ready: true }
-    );
-    assert.equal(
-      loaded.nativePosts.filter(
-        (post) => post.method === 'markPrivilegedBridgeReady'
-      ).length,
-      1
-    );
+    try {
+      const pending = loaded.sandbox.usernode.markPrivilegedBridgeReady();
+      // getBridgeInfo answers synchronously; flush its microtasks so the
+      // capability call posts and both timers are armed.
+      await new Promise((resolve) => setImmediate(resolve));
+      // Past the 6ms answer, short of the 20ms readiness budget.
+      t.mock.timers.tick(10);
+      await new Promise((resolve) => setImmediate(resolve));
+      // Well past the budget: a readiness timer that was not cleared, or a
+      // 4ms probe budget used for readiness, would have rejected by now.
+      t.mock.timers.tick(30);
+      await new Promise((resolve) => setImmediate(resolve));
+
+      assert.deepEqual(await pending, { ready: true });
+      assert.equal(
+        loaded.nativePosts.filter(
+          (post) => post.method === 'markPrivilegedBridgeReady'
+        ).length,
+        1
+      );
+    } finally {
+      t.mock.timers.reset();
+    }
   });
 
 test('inconclusive readiness probes retry but old builds remain conclusive',
