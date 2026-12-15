@@ -318,9 +318,9 @@ spec:
     - toEntities: [kube-apiserver]
 {{- if and .Values.platform.conductor.enabled (eq (default "on" .Values.config.appGate) "on") }}
 ---
-# Public preview checks loop back through Cilium. The public IP rule above
-# does not cover the ingress proxy or the local and remote node identities
-# seen on this path. Keep this separate from the shared web Pod policy.
+# Cilium checks public HTTPS requests against the final backend after TLS
+# termination. Only the conductor needs the app gate's HTTP listener for
+# readiness. Keep the resource name to replace the old node rule in place.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -336,9 +336,13 @@ spec:
       app.kubernetes.io/component: platform
       social.usernode.io/process-role: conductor
   egress:
-    - toEntities: [ingress, host, remote-node]
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: {{ required "networkPolicy.appNamespace is required" .Values.networkPolicy.appNamespace | quote }}
+            app.kubernetes.io/managed-by: social-vibecoding-app-gate
+            app.kubernetes.io/name: usernode-app-gate
       toPorts:
-        - ports: [{port: "443", protocol: TCP}]
+        - ports: [{port: "3000", protocol: TCP}]
 {{- end }}
 {{- end }}
 {{- end }}
