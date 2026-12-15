@@ -165,6 +165,86 @@ test('a shard that failed makes a failed suite carrying every shard\'s output; o
   assert.equal(err2.shardNotRun, true);
 });
 
+test('a shard killed for memory after its tests started makes the suite one that could not finish', async () => {
+  const oom = Object.assign(new Error('exit 137'), { killed: true, code: 137,
+    stderr: 'BackoffLimitExceeded: OOMKilled', stdout: shardOutput('/tmp/tmp.2') });
+  const { runJob } = shardRunner({ 2: oom });
+  const err = await unitSuite.runUnitSuiteShards({}, {
+    sessionId: 7, options, shards: 3, tracker: unitSuite.makeUnitSuiteTracker(null), runJob,
+  }).catch((e) => e);
+  assert.equal(err.shardNotRun, true);
+  assert.match(err.shardKilled.detail, /^The unit suite could not finish: shard 2 of 3 ran out of memory\./);
+  assert.match(err.shardKilled.reason, /OOMKilled/);
+
+  const outcome = await unitSuite.outcomeFromLog({
+    pool: null, appId: 1, sessionId: 7, succeeded: false,
+    stdout: err.stdout, stderr: err.stderr, timedOut: true, graduated: true,
+    tracker: unitSuite.makeUnitSuiteTracker(null), shardNotRun: true, shardKilled: err.shardKilled,
+  });
+  assert.equal(outcome.row.couldNotRun, true);
+  assert.equal(outcome.history, null, 'not recorded as a failure of the change');
+  assert.equal(outcome.notRun, err.shardKilled.detail);
+  assert.doesNotMatch(outcome.row.failureReason, /did not say which files|Suite run exceeded/);
+});
+
+test('a shard killed for time, or several killed shards, name each shard and its cause', async () => {
+  const deadline = Object.assign(new Error('exit 1'), { killed: true, code: 1,
+    stderr: 'DeadlineExceeded', stdout: shardOutput('/tmp/tmp.2') });
+  const err = await unitSuite.runUnitSuiteShards({}, {
+    sessionId: 7, options, shards: 3, tracker: unitSuite.makeUnitSuiteTracker(null),
+    runJob: shardRunner({ 2: deadline }).runJob,
+  }).catch((e) => e);
+  assert.equal(err.shardKilled.detail, 'The unit suite could not finish: shard 2 of 3 ran out of time (600s).');
+
+  const one = Object.assign(new Error('exit 137'), { killed: true, code: 137,
+    stderr: 'BackoffLimitExceeded: OOMKilled', stdout: shardOutput('/tmp/tmp.2') });
+  const two = Object.assign(new Error('exit 1'), { killed: true, code: 1,
+    stderr: 'DeadlineExceeded', stdout: shardOutput('/tmp/tmp.4') });
+  const multi = await unitSuite.runUnitSuiteShards({}, {
+    sessionId: 7, options, shards: 5, tracker: unitSuite.makeUnitSuiteTracker(null),
+    runJob: shardRunner({ 2: one, 4: two }).runJob,
+  }).catch((e) => e);
+  assert.equal(multi.shardKilled.detail,
+    'The unit suite could not finish: shards 2 and 4 of 5 were stopped: shard 2 ran out of memory, shard 4 ran out of time (600s).');
+});
+
+test('all shards passing but missing a file-count line is still a coverage failure', async () => {
+  const withLine = `${shardOutput('/tmp/tmp.1')}\n# shard 1/2: ran 3 of 3 planned files (6 in all, plan abcdef012345)`;
+  const err = await unitSuite.runUnitSuiteShards({}, {
+    sessionId: 7, options, shards: 2, tracker: unitSuite.makeUnitSuiteTracker(null),
+    runJob: shardRunner({ 1: withLine }).runJob,
+  }).catch((e) => e);
+  assert.equal(err.code, 1);
+  assert.match(err.message, /did not say which files they ran/);
+  assert.equal(err.shardKilled, undefined);
+});
+
+test('maybeRunUnitSuite reads a split suite with an OOMKilled shard as could not finish', async (t) => {
+  const github = require('../src/services/github');
+  const history = require('../src/services/check-history');
+  t.mock.method(github, 'isEnabled', () => true);
+  t.mock.method(github, 'getCloneUrl', async () => 'https://example.test/repo');
+  t.mock.method(history, 'loadGraduated', async () => new Set());
+  t.mock.method(github, 'getFileContent', async () => JSON.stringify({
+    scripts: { test: 'node --test', 'test:shard': 'node --test --test-shard=$TEST_SHARD' },
+  }));
+  t.mock.method(kubernetes, 'runUnitSuiteJob', async (config, opts) => {
+    const shard = Number(opts.env.TEST_SHARD.split('/')[0]);
+    if (shard === 2) {
+      throw Object.assign(new Error('exit 137'), { killed: true, code: 137,
+        stderr: 'BackoffLimitExceeded: OOMKilled', stdout: shardOutput('/tmp/tmp.2') });
+    }
+    return { stdout: shardOutput(`/tmp/tmp.${shard}`) };
+  });
+  const outcome = await unitSuite.maybeRunUnitSuite({
+    config: { workerRuntime: 'kubernetes' }, pool: { query: async () => ({ rows: [] }) },
+    appId: 1, sessionId: 9, repoOwner: 'o', repoName: 'r', ref: 'a'.repeat(40),
+  });
+  assert.equal(outcome.row.couldNotRun, true);
+  assert.equal(outcome.history, null);
+  assert.equal(outcome.notRun, 'The unit suite could not finish: shard 2 of 5 ran out of memory.');
+});
+
 test('maybeRunUnitSuite splits a repo with test:shard on Kubernetes, and reads it as one suite', async (t) => {
   const github = require('../src/services/github');
   const history = require('../src/services/check-history');
@@ -410,6 +490,27 @@ test('the harvest joins a run\'s unit shards, and a missing shard is no suite at
   const redShard = { state: 'failed', stdout: shardOutput('/tmp/tmp.B', { failures: [['x', 'tests/x.test.js']] }), stderr: '', exitCode: 1 };
   assert.equal(checkHarvest.joinUnitResults([ok('/tmp/tmp.A'), redShard], 3).state, 'failed', 'a shard missing beside a red one');
   assert.equal(checkHarvest.joinUnitResults([redShard, { state: 'gone', stdout: '' }], 2).state, 'failed', 'a shard gone beside a red one');
+});
+
+test('the harvest reads a timed-out shard as killed, and the outcome as could not finish', async () => {
+  const ok = (root) => ({ state: 'succeeded', stdout: shardOutput(root), stderr: '', exitCode: 0, timedOut: false });
+  const partial = [`${ROOT_SENTINEL}=/tmp/tmp.B`, SETUP_DONE_SENTINEL, 'ok 1 - a'].join('\n');
+  const joined = checkHarvest.joinUnitResults([
+    ok('/tmp/tmp.A'),
+    { state: 'timeout', timedOut: true, stdout: partial, stderr: 'DeadlineExceeded', exitCode: null },
+    ok('/tmp/tmp.C'),
+  ], 3);
+  assert.ok(joined.shardKilled);
+  assert.match(joined.shardKilled.detail, /^The unit suite could not finish: shard 2 of 3 ran out of time \(600s\)\./);
+  const outcome = await unitSuite.outcomeFromLog({
+    pool: null, appId: 1, sessionId: 9, succeeded: false,
+    stdout: joined.stdout, stderr: joined.stderr, timedOut: joined.timedOut, exitCode: joined.exitCode,
+    graduated: true, tracker: unitSuite.makeUnitSuiteTracker(null),
+    shardNotRun: !!joined.shardNotRun, shardKilled: joined.shardKilled,
+  });
+  assert.equal(outcome.row.couldNotRun, true);
+  assert.equal(outcome.history, null);
+  assert.equal(outcome.notRun, joined.shardKilled.detail);
 });
 
 // ── Where each shard's time goes ─────────────────────────────────────────

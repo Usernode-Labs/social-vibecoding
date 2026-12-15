@@ -1521,8 +1521,9 @@ async function storeExpectedTests(pool, appId, total) {
 // with its last line, so the list can grow.
 function readFailure({
   sessionId = null, stdout, stderr, error = null, timedOut = false, runtime, reachedTests = false,
-  exitCode = undefined, fallback, podStart = error?.podStart ?? null,
+  exitCode = undefined, fallback, podStart = error?.podStart ?? null, shardKilled = null,
 }) {
+  if (shardKilled) return { reason: shardKilled.reason, unitDetails: null, notRun: shardKilled, setupFailed: false };
   const setup = notRunOutcome({ stdout, stderr, error, timedOut, runtime, reachedTests, exitCode, podStart });
   if (setup?.unrecognised) {
     log.warn('unit-suite', 'Unrecognised install failure, read as the platform\'s', {
@@ -1669,6 +1670,7 @@ async function maybeRunUnitSuite({ config, pool, appId, framework = 1, sessionId
       stderr: err.stderr, error: err, timedOut, runtime,
       reachedTests: err.shardNotRun ? false : tracker.reachedTests(),
       fallback: String(err.message || (tables ? 'app test failed' : 'npm test failed')).slice(0, FAILURE_DETAIL_MAX),
+      shardKilled: err.shardKilled || null,
     }));
   }
   if (observeBuild && require('./unit-suite-reuse').checkedOutCommit(resultStdout.split('\n'), HEAD_SENTINEL) === buildSha) {
@@ -1850,6 +1852,30 @@ async function suiteApplies({ repoOwner, repoName, ref, framework = 1 }) {
   }
 }
 
+// One shard of a split suite stopped for time or memory after its tests had
+// started: the suite never completed, so it could not run to a verdict. A
+// shard counts as out of memory when its failure says OOMKilled or its
+// container exited 137 (SIGKILL); otherwise it ran out of time. `shards` holds
+// one entry per settled shard: { k, killed, stderr, exitCode }, k 1-based.
+function killedShardOutcome(shards, total) {
+  const killed = (shards || []).filter((s) => s && s.killed);
+  if (!killed.length) return null;
+  const causeOf = (s) => (/OOMKilled/.test(String(s.stderr || '')) || s.exitCode === 137)
+    ? 'ran out of memory'
+    : `ran out of time (${Math.round(UNIT_SUITE_TIMEOUT_MS / 1000)}s)`;
+  const ks = killed.map((s) => s.k);
+  const names = ks.length === 1 ? `${ks[0]}`
+    : ks.length === 2 ? `${ks[0]} and ${ks[1]}`
+      : `${ks.slice(0, -1).join(', ')} and ${ks[ks.length - 1]}`;
+  const cause = killed.length === 1
+    ? `shard ${killed[0].k} of ${total} ${causeOf(killed[0])}`
+    : `shards ${names} of ${total} were stopped: ${killed.map((s) => `shard ${s.k} ${causeOf(s)}`).join(', ')}`;
+  const detail = notRunSentence(NOT_RUN_LEAD.finish, cause);
+  const raws = [...new Set(killed.map((s) => plainText(s.stderr, NOT_RUN_RAW_MAX)).filter(Boolean))];
+  const reason = clipChars(raws.length ? `${detail} | ${raws.join(' | ')}` : detail, FAILURE_DETAIL_MAX);
+  return { detail, reason };
+}
+
 // The suite as `shards` Jobs at once (see UNIT_SUITE_SHARDS above), each
 // with TEST_SHARD=k/n. Resolves `{ stdout, stderr }` joined as one Job's
 // would be when every shard passed; otherwise throws as one failed Job
@@ -1903,6 +1929,21 @@ async function runUnitSuiteShards(config, {
     if (setup) throw Object.assign(err, { shardNotRun: true, timings });
   }
   const joined = joinUnitShardOutputs(parts);
+  // A shard stopped for time or memory after its tests had started: the
+  // suite never completed, so it could not run to a verdict, whatever the
+  // other shards printed.
+  const killedShards = settled.map((r, i) => ({ r, k: i + 1 }))
+    .filter(({ r }) => r.status === 'rejected')
+    .map(({ r, k }) => {
+      const e = r.reason || {};
+      return { k, killed: e.killed === true, stderr: e.stderr || '', exitCode: e.code };
+    });
+  const shardKilled = killedShardOutcome(killedShards, shards);
+  if (shardKilled) {
+    throw Object.assign(new Error(shardKilled.detail), {
+      stdout: joined.stdout, stderr: joined.stderr, shardNotRun: true, shardKilled, timings,
+    });
+  }
   const first = failed[0];
   const err = Object.assign(new Error(first.message || 'npm test failed'), {
     stdout: joined.stdout, stderr: joined.stderr, code: first.code,
@@ -2001,7 +2042,7 @@ function shapeOutcome({ framework = 1, passed, reason, graduated, summary, unitD
 // runUnitSuiteShards does.
 async function outcomeFromLog({
   pool, appId, framework = 1, sessionId, succeeded, stdout, stderr = '', timedOut = false, exitCode = undefined,
-  graduated = false, tracker = null, podStart = null, shardNotRun = false, timings = null,
+  graduated = false, tracker = null, podStart = null, shardNotRun = false, shardKilled = null, timings = null,
 }) {
   // An adopted job may have already reported this invocation. The worker
   // UUID deduplicates the same log across early, live and harvested paths.
@@ -2024,6 +2065,7 @@ async function outcomeFromLog({
     sessionId, stdout, stderr, timedOut, runtime: 'kubernetes', exitCode, podStart,
     reachedTests: !shardNotRun && typeof t.reachedTests === 'function' && t.reachedTests(),
     fallback: `${Number(framework) === 2 ? 'app test' : 'npm test'} ${timedOut ? 'timed out' : 'failed'}`,
+    shardKilled,
   });
   const finalSnap = t.finish(passed, { notRun: !!(notRun || setupFailed) });
   const summary = finalSnap.summary || null;
@@ -2074,7 +2116,8 @@ async function collectUnitSuite({ config, pool, appId, framework = 1, sessionId,
   const outcome = await outcomeFromLog({
     pool, appId, framework, sessionId, succeeded: unit.state === 'succeeded',
     stdout: unit.stdout, stderr: unit.stderr, timedOut: unit.timedOut || unit.state === 'timeout',
-    exitCode: unit.exitCode, graduated, tracker, podStart: unit.podStart || null, shardNotRun: !!unit.shardNotRun,
+    exitCode: unit.exitCode, graduated, tracker, podStart: unit.podStart || null,
+    shardNotRun: !!unit.shardNotRun, shardKilled: unit.shardKilled || null,
     timings: readTimings(results),
   });
   report();
@@ -2099,6 +2142,7 @@ module.exports = {
   failureOutcomeParts,
   notRunOutcome,
   notRunSentence,
+  killedShardOutcome,
   runnerCause,
   installFault,
   INSTALL_FAILURES,
