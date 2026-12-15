@@ -145,7 +145,7 @@ test('a configuration arm: `config:<version id>` and nothing looser, with no eff
 });
 
 test('the launcher lists configurations apart from models: an arm as it is, never multiplied by the efforts ticked', () => {
-  const { Launcher, partOf } = loadBench();
+  const { Launcher, partOf, recordedPlansLine } = loadBench();
   const { renderToHtml, createElement } = require('./lib/render-tsx');
   const suites = [{ id: 5, name: 'Core', version: 1, kind: 'frozen', frozen_at: '2026-10-01', counts: { triage: 44, build: 18 }, total: 62, labelled: 62 }];
   const launcher = { suiteId: 5, models: [DEEP], stages: ['triage'], repeats: 3, repeatStages: ['triage'], capUsd: 50 };
@@ -170,6 +170,11 @@ test('the launcher lists configurations apart from models: an arm as it is, neve
   assert.match(compared, /id="admin-homeroom-bench-launch-summary"[^>]*>Core v1 · 2 arms · Build</);
   assert.match(compared, /id="admin-homeroom-bench-launch-shared-plans" checked=""/, 'the arms that plan alike build from one plan, unless unticked');
   assert.match(compared, /value="config:18, config:21"/);
+  // And a task's recorded plan is built from only when ticked (lane.js validateLaunch recordedPlans).
+  assert.match(compared, /id="admin-homeroom-bench-launch-recorded-plans"\/><span>Build from each task&#x27;s recorded plan<\/span>/, 'offered with a build stage, and not ticked');
+  assert.match(compared, /id="admin-homeroom-bench-launch-recorded-plans-note">A configuration that plans as a task&#x27;s recorded build did/);
+  assert.doesNotMatch(renderToHtml(createElement(Launcher, { ...base, preset: { stages: ['triage'] } })), /id="admin-homeroom-bench-launch-recorded-plans"/,
+    'no build stage ticked: no plan to build from');
 
   // No configuration to offer: the block is not drawn.
   assert.doesNotMatch(renderToHtml(createElement(Launcher, { ...base, models: [models[0]] })), /admin-homeroom-bench-launch-configs/);
@@ -187,4 +192,8 @@ test('the launcher lists configurations apart from models: an arm as it is, neve
   assert.equal(partOf(sp, 'build'), null);
   assert.deepEqual(partOf(sp, 'review'), { trials: 2, usd: 0.4, avgUsd: 0.2, avgMs: 60000, inputTokens: 5, outputTokens: 1, models: ['a/p', 'a/b'], shared: 0 });
   assert.equal(partOf(null, 'spec'), null);
+  // What the Plan cell says of the trials built from their task's recorded plan.
+  assert.equal(recordedPlansLine({ trials: 3, priced: 3 }), '3 trials built from the recorded build\'s plan, at what that build paid for it');
+  assert.equal(recordedPlansLine({ trials: 1, priced: 0 }), '1 trial built from the recorded build\'s plan, which has no cost on record');
+  assert.equal(recordedPlansLine({ trials: 5, priced: 4 }), '5 trials built from the recorded build\'s plan; 1 of those plans has no cost on record');
 });

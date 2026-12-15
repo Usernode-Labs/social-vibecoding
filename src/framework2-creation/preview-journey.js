@@ -17,6 +17,10 @@ function mac(...parts) {
     .update(JSON.stringify(['preview-observation-v1', ...parts])).digest('base64url');
 }
 
+function visitToken(id, time, user, session, release, purpose = []) {
+  return [id, time, mac(id, time, user, session, release, ...purpose)].join('.');
+}
+
 function matches(value, expected) {
   return typeof value === 'string' && /^[\w-]{43}$/.test(value)
     && timingSafeEqual(Buffer.from(value), Buffer.from(expected));
@@ -24,11 +28,11 @@ function matches(value, expected) {
 
 // Only the platform and gate see both possible receipts. The gate returns
 // the one selected by the table service's HTTP status. No request data.
-function writeReceipts(visit, user, session, release) {
+function writeReceipts(visit, user, session, release, purpose = []) {
   if (!process.env.EDGE_JWT_SECRET || !user || !session || typeof visit !== 'string') return null;
   const [id, time, tag, extra] = visit.split('.');
   if (extra !== undefined || !UUID.test(id) || !/^\d{13}$/.test(time)
-      || Date.now() - Number(time) > TTL || !matches(tag, mac(id, time, user, session, release))) return null;
+      || Date.now() - Number(time) > TTL || !matches(tag, mac(id, time, user, session, release, ...purpose))) return null;
   return WRITES.map(kind => mac(visit, kind)).join('.');
 }
 
@@ -107,11 +111,11 @@ async function prepare(pool, req, session, result) {
   if (!await measured(pool, session.app_id, req.user.id, session.id)) return;
   const id = randomUUID();
   const time = String(Date.now());
-  const tag = mac(id, time, req.user.id, session.id, ref.release);
+  const visit = visitToken(id, time, req.user.id, session.id, ref.release);
   // A readiness poll is not a visit. Only the shell that starts navigation
   // will send preview_opened with this id.
   await record(pool, session, req.user, ref, 'preview_ready');
-  result.observation = { sessionId: session.id, ...ref, visit: [id, time, tag].join('.') };
+  result.observation = { sessionId: session.id, ...ref, visit };
 }
 
 async function observe(pool, req, session, allowed, inspect) {
@@ -143,4 +147,4 @@ async function observe(pool, req, session, allowed, inspect) {
   return record(pool, session, req.user, ref, body.kind, { at, visitId, surface });
 }
 
-module.exports = { revision, available, measured, prepare, observe, writeReceipts, KINDS };
+module.exports = { revision, available, measured, prepare, observe, writeReceipts, visitToken, KINDS };

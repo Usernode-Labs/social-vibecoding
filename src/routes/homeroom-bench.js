@@ -453,7 +453,7 @@ function homeroomBenchRoutes(config) {
     }
     const out = await lane.launchRun(pool, {
       suiteId: b.suiteId, models: b.models, stages: b.stages, repeats: b.repeats, repeatStages: b.repeatStages,
-      capUsd: b.capUsd, concurrency: b.concurrency, note: b.note, sharedPlans: b.sharedPlans,
+      capUsd: b.capUsd, concurrency: b.concurrency, note: b.note, sharedPlans: b.sharedPlans, recordedPlans: b.recordedPlans,
     }, { actorId: req.user.id });
     if (!out.ok) return out;
     log.info('bench', 'Run launched', {
@@ -461,7 +461,10 @@ function homeroomBenchRoutes(config) {
     });
     return {
       ok: true,
-      run: { id: out.run.id, status: out.run.status, capUsd: Number(out.run.cap_usd), suiteId: out.run.suite_id, models: out.run.models, stages: out.run.stages, repeats: out.run.repeats },
+      run: {
+        id: out.run.id, status: out.run.status, capUsd: Number(out.run.cap_usd), suiteId: out.run.suite_id, models: out.run.models, stages: out.run.stages, repeats: out.run.repeats,
+        ...(out.run.recorded_plans === true ? { recordedPlans: true } : {}),
+      },
       trials: out.trials,
       notApplicable: out.notApplicable,
       estimateUsd: out.estimateUsd,

@@ -130,6 +130,7 @@ test('framework2-release against the full PostgreSQL schema', { timeout: 240000 
       if (!ingresses.has(name)) throw Object.assign(new Error('missing ingress'), { code: 404 });
       return ingresses.get(name);
     },
+    async listNamespacedIngress() { return { items: [...ingresses.values()] }; },
     async deleteNamespacedIngress({ name }) { ingresses.delete(name); },
     async createNamespacedIngress({ body }) { ingresses.set(body.metadata.name, body); },
     async replaceNamespacedIngress({ body }) { ingresses.set(body.metadata.name, body); },
@@ -455,6 +456,25 @@ test('framework2-release against the full PostgreSQL schema', { timeout: 240000 
     });
     const jobs = [];
     const seen = [];
+    const routeChecks = [];
+    t.mock.method(globalThis, 'fetch', async (url, options) => {
+      const { host, pathname, search } = new URL(url);
+      const ingress = [...ingresses.values()].find(i => i.spec.rules.some(r => r.host === host));
+      assert.ok(ingress);
+      Object.assign(ingress.metadata, { uid: 'owned', resourceVersion: '1' });
+      const headers = new Headers();
+      const res = { set(k, v) { headers.set(k, v); }, type() { return this; }, status(n) { this.code = n; return this; }, send() {} };
+      const probe = host.includes('--v');
+      if (!probe) assert.equal(options.headers.authorization, undefined);
+      await gate.handleAccess(pool, { headers: { 'x-forwarded-host': host, 'x-forwarded-method': 'GET',
+        'x-forwarded-uri': pathname + search, 'x-usernode-gate': probe ? 'kubernetes' : 'draft-v1',
+        authorization: options.headers.authorization } }, res);
+      assert.equal(res.code, 200);
+      if (probe) headers.set('server-timing', 'hr-release;desc="' + headers.get('x-usernode-release') + '"');
+      else headers.set('content-type', 'text/html');
+      routeChecks.push(host);
+      return { headers, status: res.code };
+    });
     t.mock.method(require('../src/services/docker'), 'runOneShot', async (_name, options) => {
       const spec = JSON.parse(options.env.DRAFT_PROBE);
       jobs.push(spec);
@@ -485,6 +505,11 @@ test('framework2-release against the full PostgreSQL schema', { timeout: 240000 
     assert.equal((await releases(project)).length, 1);
     assert.ok(d.prepared_at && d.prepared_release);
     assert.equal(jobs.length, 2);
+    assert.equal(routeChecks.length, 4);
+    const routing = require('../src/framework2-creation/draft-routes');
+    const routeName = 'sv-checkpoint-' + appId + '-s' + sessionId + '-r' + d.prepared_release;
+    await routing.sweep(config, pool);
+    assert.ok(ingresses.has(routeName));
     assert.deepEqual(seen.slice(0, 8), [404, 404, 404, 404, 404, 404, 404, 200]);
     assert.deepEqual(seen.slice(8).map(p => [p.db, p.role, p.user]), [[verify_db, 'member', 1], [verify_db, 'member', 2]]);
     assert.ok(d.ready_at && d.verified_at && d.probe_finished_at);
@@ -504,6 +529,8 @@ test('framework2-release against the full PostgreSQL schema', { timeout: 240000 
     assert.deepEqual(await preparation.prepare(config, pool, key, { fence() {} }), { stale: true });
     assert.ok((await owned()).retired_at);
 
+    await routing.sweep(config, pool);
+    assert.ok(!ingresses.has(routeName));
     // The next eligible session cannot fall back to the primary server.
     const next = (await pool.query(`INSERT INTO chat_sessions
       (app_id,user_id,status,branch_name,created_from_issue_number) VALUES ($1,$2,'active','later',1) RETURNING id`,

@@ -197,3 +197,18 @@ test('in the First version card\'s place, under the hero, and no second card aft
   // (request 7430).
   assert.match(lander, /import \{\s*FirstVersionCard, ForYouCard, FromVersionsCard, HubSkeleton, PopularityCard, RecentlyLive, TopicsCard, UpdateCard, CharterCard, hubAlone, owesVote,\s*\} from '\.\/hub-cards';/);
 });
+
+test('the creator can find the temporary draft during build and after merge, without opening it', () => {
+  const { CreatorDraftCard } = loadTsx('frontend/src/features/dev-board/workshop/creator-draft.tsx');
+  const data = { ...community(building()), is_creator: true, creator_draft: { sessionId: 12, sha: 'a'.repeat(40), release: 4 } };
+  const render = changes => renderToHtml(createElement(CreatorDraftCard, { slug: data.slug, data: { ...data, ...changes } }));
+  for (const first_version of [building(), building({ line: 'live' }), null]) {
+    const html = render({ first_version });
+    assert.ok(html.includes(message('project:hub.draft.notice')));
+    assert.ok(html.includes(message('project:hub.draft.try')));
+    assert.doesNotMatch(html, /iframe|https:|aaaaaaaa/);
+  }
+  for (const changed of [{ is_creator: false }, { is_member: false }, { slug: 'another' }, { creator_draft: null }]) {
+    assert.equal(render(changed), '');
+  }
+});
