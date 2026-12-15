@@ -239,6 +239,7 @@ export type CommunityPayload = {
       first ran), for Recently live's card of the app while none of its
       changes has gone live yet. Null when it has never run. */
   live_since?: string | null;
+  creator_draft?: import('./creator-draft').DraftRef;
   first_version?: HubFirstVersion | null;
   member_count: number;
   is_member: boolean;
@@ -501,7 +502,7 @@ export function reloadCommunity(slug: string, inspect = false): Promise<void> {
   if (!slug) return Promise.resolve();
   const pending = readCommunity(slug, inspect).then((next) => {
     // A late discovery must never replace a newer run, release or live card.
-    if (inflight.get(slug) !== pending && (inspect || next?.first_version?.preview_session)) return;
+    if (inflight.get(slug) !== pending && (inspect || next?.creator_draft || next?.first_version?.preview_session)) return;
     if (!next && inspect) {
       const previous = communities.get(slug);
       if (previous?.first_version?.preview) {

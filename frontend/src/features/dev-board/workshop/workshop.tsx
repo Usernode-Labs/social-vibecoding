@@ -38,6 +38,7 @@
  */
 
 import { Fragment, useCallback, useEffect, useId, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { CreatorDraftCard } from './creator-draft';
 import { reducedMotion } from '../../../lib/reduced-motion';
 
 import { Button } from '@/components/ui/button';
@@ -2649,6 +2650,7 @@ export function DevWorkshop(): ReactNode {
       {slug ? (
         <FirstVersionCard slug={slug} data={community} emoji={app.iconEmoji || null} onSeePlan={() => openTab('plan')} />
       ) : null}
+      {slug && community?.creator_draft && <CreatorDraftCard slug={slug} data={community} />}
       {/* ── A version's update from its original (docs/plans/versions.md) ──
           Under the hero, on a version whose original has changed and whose
           change nobody has looked at yet ("Update from Tier list", See the

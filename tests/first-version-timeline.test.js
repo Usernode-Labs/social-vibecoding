@@ -230,6 +230,10 @@ test('server verification is independent of browser discovery and bound to the r
   const ready = fact('draft_servable', 1200);
   const observed = fact('preview_ready', 14000);
   const visible = fact('hub_visible', 14100);
+  const creator = run(ready, fact('creator_ready', 900), fact('creator_servable', 1100), fact('creator_visible', 1800));
+  assert.equal(creator.events.find(e => e.kind === 'creator_visible').readyToVisibleMs, 700);
+  assert.equal(creator.draftWindows[0].readyToVisibleMs, null);
+  assert.equal(run(ready, fact('creator_visible', 1800)).events.find(e => e.kind === 'creator_visible').readyToVisibleMs, null);
   const absent = run(ready).draftWindows[0];
   assert.equal(absent.confirmationToServableMs, 1200);
   assert.equal(absent.publicationToVerificationMs, 200);
