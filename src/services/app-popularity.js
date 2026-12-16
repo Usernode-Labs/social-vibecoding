@@ -19,8 +19,8 @@
 // The source is ui-telemetry.js anonymousSource: a keyed hash of the
 // address's network and the day. It names nobody, changes every day and is
 // kept only to refuse a second count; pruneMarks deletes it two days on. A
-// visit to an app's own address, outside Homeroom, is not counted at all:
-// only an app opened here is.
+// visit to an app's own address, outside Homeroom, is not a play: those are
+// counted apart (direct-visits.js).
 //
 // A HEART is an account saying it likes an app. Any signed-in account that
 // can see the app can give one and take it back, a member or not. It is not

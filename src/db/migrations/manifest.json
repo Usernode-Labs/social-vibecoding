@@ -900,6 +900,11 @@
       "id": "first-version-spec-format",
       "sha256": "d114834bd42785ff4413f55a75b756a102cd6669a972afb150c9bf09fdde6c1c",
       "schemaSha256": "b7b631ac1d371774dc74c4af347fcda2b2b68e3d585f72ac257897534e30cbb6"
+    },
+    {
+      "id": "app-direct-visits",
+      "sha256": "dcff007afe53fc684cf69f6b98abcb0b91cac5f4be58488b270d5fe6b7db1e7a",
+      "schemaSha256": "d3d5a3e965a50d64ba9abf2c7d0bcccab1c6fd808760fd1370d55cb88a69bf55"
     }
   ]
 }

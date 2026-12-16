@@ -13,6 +13,10 @@
  * members' (and an admin's): anybody else who can see it is told so with
  * 403. The platform's own project has no app to use and answers the empty
  * shape, as an app nobody has used does.
+ *
+ * With them, `direct`: the people who opened the app by its own address
+ * instead of inside Homeroom (services/direct-visits.js), as
+ * { visits, pages: [{ path, visits }], from: [{ site, visits }] }.
  */
 
 const { Router } = require('express');
@@ -21,6 +25,7 @@ const log = require('../services/logger');
 const appAccess = require('../services/app-access');
 const communities = require('../services/communities');
 const appUsage = require('../services/app-usage');
+const directVisits = require('../services/direct-visits');
 
 function appUsageRoutes(config) {
   const router = Router();
@@ -39,7 +44,11 @@ function appUsageRoutes(config) {
       }
       const days = appUsage.windowDays(req.query.days);
       if (app.self_hosted) return res.json(appUsage.empty(days));
-      return res.json(await appUsage.forApp(pool, app.id, days));
+      const [usage, direct] = await Promise.all([
+        appUsage.forApp(pool, app.id, days),
+        directVisits.forApp(pool, app.id, days),
+      ]);
+      return res.json({ ...usage, direct });
     } catch (err) {
       log.error('app-usage', 'Failed to read usage', { slug: req.params.slug, message: err.message });
       return res.status(500).json({ error: 'Internal server error' });
