@@ -1964,18 +1964,28 @@ const TopochainChallenges = {
         TopochainChallenges._bpState, TopochainChallenges._bpEnv(), TopochainChallenges._bpRequesting)
       : null;
 
-    // The Semi design (2026-10-16): the title, the points, the artwork, the
-    // rail, the action and "What counts" — no category eyebrow, deadline,
-    // description, Scoring or participants. The organiser's task line is back
-    // on the page (#6592): it is the one sentence saying what to do to start
-    // and finish, which the page left people guessing at. Cards keep it out.
+    // The Semi design (2026-10-16) left out the category eyebrow, deadline,
+    // description, Scoring and participants. The description is back (#7802),
+    // under the rail and above the task line: it is the organiser's own words
+    // on what to do, with line breaks kept. The organiser's task line is back
+    // too (#6592): it is the one sentence saying what to do to start and
+    // finish. Cards keep both out.
+    const task = cp.task && str(cp.task).trim() ? str(cp.task).trim() : null;
+    // The organiser's longer description (detail_modal.description, overrides
+    // already resolved server-side). Null when blank, and dropped when it is
+    // word for word the task line, so the same sentence never shows twice.
+    const descriptionText = str(dm.description).trim();
+    const description = descriptionText && descriptionText !== task ? descriptionText : null;
     return {
       key: str(challenge.id),
       goal: str(cp.goal || ''),
       // The organiser's own what-to-do line, as stored (an override already
       // resolved server-side into card_preview.task). Null when blank, so a
       // challenge without one draws no extra line.
-      task: cp.task && str(cp.task).trim() ? str(cp.task).trim() : null,
+      task,
+      // Under the rail, above the task line. Null when blank or the same as
+      // the task line, so nothing extra is drawn.
+      description,
       amount,
       // Under the points: what the rule counts, when the requirements cannot
       // say it (a proposal counts once it is put to the vote; nothing past a
