@@ -275,6 +275,21 @@ export interface BotPlanOffer {
    * offer to change it. Never with `guess`.
    */
   chosen?: boolean;
+  /**
+   * #7797: the answer buttons in the language the bot is replying in, with
+   * the language tag for their `lang` attribute. Missing words fall back to
+   * the screen's own language.
+   */
+  labels?: {
+    language?: string;
+    build?: string;
+    change?: string;
+    post?: string;
+    editor?: string;
+    joinBuild?: string;
+    joinPost?: string;
+    notNow?: string;
+  };
 }
 
 /** 4 Dec 2026: the button a person's typed words pressed. */

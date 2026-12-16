@@ -152,3 +152,64 @@ test('#7044: the plan card\'s Build it wears the sun pill', () => {
     'a reader who asked for less motion keeps it still');
   assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, ''), /\[data-skin/, 'one look: nothing is drawn under another');
 });
+
+
+test('#7797: the plan card\'s answer buttons speak the chat\'s language', () => {
+  const { BotPlanOfferCard } = loadTsx('frontend/src/features/messages/bot-plan-offer.tsx');
+  const labels = {
+    language: 'fr',
+    build: 'Construire',
+    change: 'Modifier quelque chose',
+    post: 'Juste le publier',
+    editor: "Y travailler d'abord dans l'éditeur",
+    joinBuild: 'Rejoindre et construire',
+    joinPost: 'Rejoindre et juste publier',
+    notNow: 'Pas maintenant',
+  };
+  const message = (planOffer, meta = {}) => ({
+    id: 1, conversationId: 41, sender: { id: 2, username: 'homeroom_bot', bot: true },
+    createdAt: '2026-12-14T10:00:00Z',
+    content: 'Voici le plan pour la fiche candidat. Tape sur Construire pour que je la construise.\n\n**Elections 2027** · new request: Une fiche par candidat\n\nDétails.',
+    metadata: {
+      homeroomBot: {
+        kind: 'confirm', status: 'open', appSlug: 'elections-2027', appName: 'Elections 2027', actionId: 7,
+        planOffer, ...meta,
+      },
+    },
+    reactions: [], attachments: [], objects: [],
+  });
+  const draw = (msg) => renderToHtml(createElement(BotPlanOfferCard, { message: msg, conversationId: 41 }));
+
+  const open = draw(message({ title: 'Une fiche par candidat', steps: ['Étape une'], editor: true, labels }));
+  assert.match(open, /<span lang="fr">Construire<\/span>/);
+  assert.match(open, /<span lang="fr">Modifier quelque chose<\/span>/);
+  assert.match(open, /<span lang="fr">Juste le publier<\/span>/);
+  assert.match(open, /<span lang="fr">Y travailler d&#x27;abord dans l&#x27;éditeur<\/span>/);
+  assert.match(open, /<p class="bot-plan-eyebrow">Here is what I would build<\/p>/, 'the heading stays as it is');
+  assert.doesNotMatch(open, /<span lang="fr">Change project<\/span>/);
+
+  const join = draw(message({ title: 'Une fiche par candidat', join: true, labels }));
+  assert.match(join, /<span lang="fr">Rejoindre et construire<\/span>/);
+  assert.match(join, /<span lang="fr">Rejoindre et juste publier<\/span>/);
+  assert.match(join, /<span lang="fr">Pas maintenant<\/span>/);
+
+  const posted = draw(message({ title: 'Une fiche par candidat', labels }, {
+    status: 'answered', outcome: { state: 'posted', issueNumber: 12, text: 'Posted.' },
+  }));
+  assert.match(posted, /data-plan-offer="start"[^>]*><span lang="fr">Construire<\/span>/);
+
+  const plain = draw(message({ title: 'Une fiche par candidat', editor: true }));
+  assert.match(plain, /<span>Build it<\/span>/, 'without labels, the interface language as today');
+  assert.doesNotMatch(plain, /lang=/);
+
+  const { normalizePlanOffer } = loadTsx('frontend/src/features/messages/api.ts');
+  assert.deepEqual(normalizePlanOffer({ title: 'Une fiche', labels: { ...labels, extra: 'x' } }), { title: 'Une fiche', labels });
+  assert.equal(normalizePlanOffer({ title: 'Une fiche', labels: 'fr' }).labels, undefined);
+
+  const source = read('frontend/src/features/messages/bot-plan-offer.tsx');
+  assert.match(source, /const label = \(key: keyof NonNullable<BotPlanOffer\['labels'\]>, id: string\) => plan\.labels\?\.\[key\] \|\| t\(id\);/);
+  for (const key of ['build', 'change', 'post', 'editor', 'joinBuild', 'joinPost', 'notNow']) {
+    assert.match(source, new RegExp(`label\\('${key}', 'messages:planOffer\\.${key}'`), key);
+  }
+  assert.match(source, /const heading = t\('messages:planOffer\.heading'\);/);
+});

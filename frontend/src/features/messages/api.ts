@@ -445,6 +445,19 @@ export function normalizePlanOffer(input: unknown): BotPlanOffer | null {
     .filter((step): step is string => typeof step === 'string' && !!step.trim())
     .map((step) => step.trim().slice(0, 300))
     .slice(0, 5);
+  const rawLabels = pick(row, 'labels');
+  const labelRow = rawLabels && typeof rawLabels === 'object' && !Array.isArray(rawLabels) ? record(rawLabels) : null;
+  const labelText = (key: string) => (labelRow ? text(pick(labelRow, key)).trim().slice(0, 120) : '');
+  const labels = labelRow ? {
+    ...(labelText('language') ? { language: labelText('language') } : {}),
+    ...(labelText('build') ? { build: labelText('build') } : {}),
+    ...(labelText('change') ? { change: labelText('change') } : {}),
+    ...(labelText('post') ? { post: labelText('post') } : {}),
+    ...(labelText('editor') ? { editor: labelText('editor') } : {}),
+    ...(labelText('joinBuild') ? { joinBuild: labelText('joinBuild') } : {}),
+    ...(labelText('joinPost') ? { joinPost: labelText('joinPost') } : {}),
+    ...(labelText('notNow') ? { notNow: labelText('notNow') } : {}),
+  } : null;
   return {
     title,
     ...(steps.length ? { steps } : {}),
@@ -452,6 +465,7 @@ export function normalizePlanOffer(input: unknown): BotPlanOffer | null {
     ...(pick(row, 'editor') === true ? { editor: true } : {}),
     ...(pick(row, 'guess') === true ? { guess: true } : {}),
     ...(pick(row, 'chosen') === true && pick(row, 'guess') !== true ? { chosen: true } : {}),
+    ...(labels && Object.keys(labels).length ? { labels } : {}),
   };
 }
 
