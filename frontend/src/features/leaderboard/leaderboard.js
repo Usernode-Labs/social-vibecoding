@@ -74,6 +74,10 @@ function kudosParked() {
   return !(typeof window !== 'undefined' && window.Kudos);
 }
 
+// How often an open Leaderboard checks for new standings when the events
+// socket is not open (a fallback for a missed or unavailable live update).
+const STANDINGS_FALLBACK_MS = 20_000;
+
 function leaderboardSectionStore() {
   let store = window[LEADERBOARD_SECTION_STORE_KEY];
   if (!store) {
@@ -90,6 +94,8 @@ const Leaderboard = {
   // through `?.set(...)`.
   _store: null,
   _open: false,
+  // Interval id for the 20 second fallback re-check while the screen is open.
+  _standingsFallbackTimer: null,
   // Top-level section of the Leaderboard screen. 'kudos' is everything
   // this module renders itself; 'topochain' and 'challenges' defer to the
   // TopochainLeaderboard / TopochainChallenges modules in the sibling
@@ -129,6 +135,7 @@ const Leaderboard = {
     Leaderboard._renderSectionTabs();
     Leaderboard._applySection();
     Leaderboard._syncTitle();
+    Leaderboard._startStandingsFallback();
     if (Leaderboard.section === 'kudos') {
       Leaderboard._render();
       Leaderboard._load();
@@ -142,6 +149,10 @@ const Leaderboard = {
 
   close() {
     Leaderboard._open = false;
+    if (Leaderboard._standingsFallbackTimer) {
+      clearInterval(Leaderboard._standingsFallbackTimer);
+      Leaderboard._standingsFallbackTimer = null;
+    }
     // The two Topochain panes and the event bar are guests in this screen —
     // tear them down with us so their `_open` guards stop in-flight fetches
     // from painting into a hidden pane, and re-mount on the next visit to
@@ -297,6 +308,36 @@ const Leaderboard = {
     const k = Leaderboard._key(Leaderboard.sub, Leaderboard.window);
     Leaderboard._cache.delete(k);
     Leaderboard._load();
+  },
+
+  // Re-read the open Leaderboard tab in place when new points have been
+  // counted into the standings. Called on `standings_update` WS events, on a
+  // reconnect resync, and by the fallback timer when the socket is down.
+  refreshStandings() {
+    if (!Leaderboard._open) return;
+    if (Leaderboard.section === 'topochain') {
+      window.TopochainLeaderboard?.loadLeaderboard?.();
+      return;
+    }
+    if (Leaderboard.section === 'challenges' || Leaderboard.section === 'challenge-history') {
+      window.TopochainChallenges?.loadChallenges?.({ fresh: true });
+      window.UsernodeReact?.myStanding?.load?.();
+    }
+  },
+
+  // A quiet re-check every 20 seconds as a fallback for a missed live event
+  // while the events socket is not open. Skipped while the tab is hidden.
+  _startStandingsFallback() {
+    if (Leaderboard._standingsFallbackTimer) clearInterval(Leaderboard._standingsFallbackTimer);
+    Leaderboard._standingsFallbackTimer = null;
+    // Absent in the SSG prerender pass and in a bare vm harness.
+    if (typeof setInterval !== 'function') return;
+    Leaderboard._standingsFallbackTimer = setInterval(() => {
+      if (!Leaderboard._open) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (window.App?.eventsWs?.readyState === 1) return;
+      Leaderboard.refreshStandings();
+    }, STANDINGS_FALLBACK_MS);
   },
 
   // Drop the cached history panes so the next look at the tab reflects

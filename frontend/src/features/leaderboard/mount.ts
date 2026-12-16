@@ -29,6 +29,7 @@ import { kudosPaneStore } from './kudos-pane-store.js';
 import { topochainStandingsStore } from './topochain-standings-store.js';
 import { topochainChallengesStore } from './topochain-challenges-store.js';
 import { CHALLENGES_PAUSED } from './challenges-paused';
+import { MyStanding } from './my-standing.js';
 
 kudosPaneStore.setFlush(flushSync);
 topochainStandingsStore.setFlush(flushSync);
@@ -55,4 +56,5 @@ if (typeof window !== 'undefined') {
   bridge.kudosPane = host.Leaderboard;
   bridge.topochainStandings = host.TopochainLeaderboard;
   bridge.topochainChallenges = host.TopochainChallenges;
+  bridge.myStanding = MyStanding;
 }

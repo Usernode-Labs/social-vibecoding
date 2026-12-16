@@ -77,7 +77,7 @@ test('the card reads "#3 of 12 ranked", inside the grid (polish N11: ranked, bes
   // and how soon the standings catch up.
   const updateNote = message('leaderboard:standing.updateNote');
   assert.equal(updateNote,
-    'Your place updates within a minute of new points being counted, so it can move even when you did nothing.');
+    'Your place updates live when new points are counted, so it can move even when you did nothing.');
   assert.ok(html.indexOf(updateNote) > html.indexOf(pointsNote), 'after the points note');
   assert.ok(html.indexOf(updateNote) < html.indexOf('Token allocation'), 'before the token block');
   assert.doesNotMatch(html, /Season 3|taking part|pts · you|Standings update|Points by event|<details/,
@@ -201,6 +201,42 @@ test('the ledger is read for every viewer with a season, and the gap to the rank
     const noSeason = await run({ ...RANKING, season_id: null });
     assert.deepEqual(noSeason, ['/challenges-api/me/ranking?season_id=active'],
       'no season to scope a ledger read to');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('a second load refreshes rank, points behind and pending while staying ready', async () => {
+  const { MyStanding, myStandingStore } = loadTsx(STANDING);
+  const realFetch = globalThis.fetch;
+  let call = 0;
+  const statusDuring = [];
+  globalThis.fetch = async (url) => {
+    if (url.includes('/me/ranking')) {
+      statusDuring.push(myStandingStore.get().status);
+      const ranking = call === 0
+        ? { ...RANKING, season_id: 4, rank: 4, next_rank: 3, points_to_next: 12, total_points: 1250 }
+        : { ...RANKING, season_id: 4, rank: 3, next_rank: 2, points_to_next: 30, total_points: 1500 };
+      return { ok: true, status: 200, json: async () => ({ success: true, data: ranking }) };
+    }
+    const challenges = call === 0
+      ? [{ activities_total: 1500 }]
+      : [{ activities_total: 1500 }];
+    return { ok: true, status: 200, json: async () => ({ success: true, data: challenges }) };
+  };
+  try {
+    await MyStanding.load();
+    assert.equal(myStandingStore.get().status, 'ready');
+    assert.equal(myStandingStore.get().ranking.rank, 4);
+    assert.equal(myStandingStore.get().pending, 250);
+    call = 1;
+    await MyStanding.load();
+    assert.equal(statusDuring[1], 'ready', 'a refresh keeps the current card up while it re-reads');
+    assert.equal(myStandingStore.get().status, 'ready');
+    assert.equal(myStandingStore.get().ranking.rank, 3);
+    assert.equal(myStandingStore.get().ranking.next_rank, 2);
+    assert.equal(myStandingStore.get().ranking.points_to_next, 30);
+    assert.equal(myStandingStore.get().pending, 0, 'points the standings now count are no longer pending');
   } finally {
     globalThis.fetch = realFetch;
   }

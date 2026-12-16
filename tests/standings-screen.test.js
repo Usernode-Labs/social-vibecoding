@@ -490,6 +490,24 @@ test('the event bar is hidden on Kudos and shown on the two event tabs', () => {
     'Kudos has no event dimension, so the bar is hidden there');
 });
 
+test('standings live updates route by tab, with a 20 second fallback timer', () => {
+  assert.match(lbJs, /const STANDINGS_FALLBACK_MS = 20_000;/);
+  assert.match(lbJs, /_standingsFallbackTimer: null,/);
+  const refresh = lbJs.slice(lbJs.indexOf('  refreshStandings() {'), lbJs.indexOf('  _startStandingsFallback() {'));
+  assert.match(refresh, /if \(!Leaderboard\._open\) return;/);
+  assert.match(refresh, /TopochainLeaderboard\?\.loadLeaderboard\?\.\(\)/);
+  assert.match(refresh, /TopochainChallenges\?\.loadChallenges\?\.\(\{ fresh: true \}\)/);
+  assert.match(refresh, /UsernodeReact\?\.myStanding\?\.load\?\.\(\)/);
+  const fallback = lbJs.slice(lbJs.indexOf('  _startStandingsFallback() {'), lbJs.indexOf('  // Drop the cached history panes'));
+  assert.match(fallback, /document\.visibilityState === 'hidden'/);
+  assert.match(fallback, /window\.App\?\.eventsWs\?\.readyState === 1/);
+  assert.match(fallback, /Leaderboard\.refreshStandings\(\)/);
+  const close = lbJs.slice(lbJs.indexOf('  close() {'), lbJs.indexOf('  // ── Section'));
+  assert.match(close, /clearInterval\(Leaderboard\._standingsFallbackTimer\)/);
+  const open = lbJs.slice(lbJs.indexOf('  async open() {'), lbJs.indexOf('  close() {'));
+  assert.match(open, /Leaderboard\._startStandingsFallback\(\)/);
+});
+
 test('the panes keep separate data state', () => {
   // Kudos events cannot change Topochain standings — refresh() must bail.
   const refresh = lbJs.slice(lbJs.indexOf('  refresh() {'), lbJs.indexOf('  invalidateHistory()'));

@@ -3546,6 +3546,11 @@ const App = {
             // to Kudos so app.js stays thin.
             if (window.Kudos) Kudos.applyLiveUpdate(data);
             break;
+          case 'standings_update':
+            // New points were counted into the standings: an open
+            // Leaderboard re-reads its current tab in place.
+            if (window.Leaderboard?.isOpen?.()) window.Leaderboard.refreshStandings?.();
+            break;
           case 'session_event':
             App.handleSessionEvent(data);
             break;
@@ -3796,6 +3801,9 @@ const App = {
     // rosters, every loaded chat stream. The lines above are the screens not
     // moved there yet; a screen that moves takes its line out of this list.
     window.UsernodeReact?.liveReads?.resync?.('reconnect');
+    // Standings rebuilt while the socket was down: an open Leaderboard
+    // re-reads the tab it is showing once.
+    if (window.Leaderboard?.isOpen?.()) window.Leaderboard.refreshStandings?.();
     if (App.currentApp && typeof AppView !== 'undefined' && AppView.appData) {
       // Re-fetch tab-specific state. We don't blow away the DOM —
       // these helpers update in place — so scroll positions, drafts,

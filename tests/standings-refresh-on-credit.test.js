@@ -29,6 +29,14 @@ const path = require('node:path');
     },
   } };
 }
+// The broadcast each successful rebuild makes to open Leaderboard screens.
+const standingsUpdates = [];
+{
+  const wsPath = require.resolve('../src/services/ws');
+  require.cache[wsPath] = { id: wsPath, filename: wsPath, loaded: true, exports: {
+    pushStandingsUpdate: (payload) => { standingsUpdates.push(payload); },
+  } };
+}
 const scorer = require('../src/services/topochain/challenge-scorer');
 const { CHALLENGE_SCORER_LOCK } = require('../src/services/advisory-locks');
 
@@ -138,6 +146,58 @@ test('a failure is logged, never thrown', async (t) => {
   };
   assert.equal(await scorer.refreshStandingsNow(pool, ON), null);
   assert.deepEqual(pool.unlocks, [[CHALLENGE_SCORER_LOCK, 0]], 'the lock is still given back');
+});
+
+function runOncePool(opts = {}) {
+  const pool = standingsPool(opts);
+  const base = pool.query;
+  pool.query = async (sql, params) => {
+    if (sql.includes('INSERT INTO challenge_scorer_runs')) return { rows: [{ id: 1 }] };
+    if (sql.includes('UPDATE challenge_scorer_runs')) return { rows: [] };
+    if (sql === scorer.RULE_CHALLENGES_SQL) return { rows: [] };
+    return base(sql, params);
+  };
+  return pool;
+}
+
+test('a successful rebuild broadcasts standings_update once; no rebuild sends nothing', async (t) => {
+  scorer.resetStandingsRefresh();
+  t.after(() => scorer.resetStandingsRefresh());
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+  standingsUpdates.length = 0;
+  assert.deepEqual(await scorer.refreshStandingsNow(standingsPool(), ON), { events: 0, refreshed: true });
+  assert.deepEqual(standingsUpdates, [{ type: 'standings_update' }], 'one content-free event after a refresh');
+
+  standingsUpdates.length = 0;
+  assert.deepEqual(await scorer.refreshStandingsNow(standingsPool({ newer: false }), ON), null);
+  assert.equal(standingsUpdates.length, 0, 'nothing newer, no rebuild, no event');
+
+  standingsUpdates.length = 0;
+  assert.deepEqual(await scorer.refreshStandingsNow(standingsPool({ locked: true }), ON), { busy: true });
+  await settle();
+  assert.equal(standingsUpdates.length, 0, 'busy lock: no rebuild, no event');
+
+  standingsUpdates.length = 0;
+  const failing = standingsPool();
+  const builder = require('../src/services/topochain/snapshot-builder');
+  const realBuild = builder.buildSnapshots;
+  builder.buildSnapshots = async () => { throw new Error('builder failed'); };
+  try {
+    assert.equal(await scorer.refreshStandingsNow(failing, ON), null);
+  } finally {
+    builder.buildSnapshots = realBuild;
+  }
+  assert.equal(standingsUpdates.length, 0, 'a failed rebuild sends nothing');
+
+  standingsUpdates.length = 0;
+  assert.equal(await scorer.maybeAggregate(standingsPool(), { hours: 0 }), null);
+  assert.equal(standingsUpdates.length, 0, 'hours 0 is a no-op');
+
+  standingsUpdates.length = 0;
+  const ran = await scorer.runOnce(runOncePool(), { trigger: 'schedule', config: ON });
+  assert.deepEqual(ran.aggregated, { events: 0, refreshed: true });
+  assert.deepEqual(standingsUpdates, [{ type: 'standings_update' }], 'a scheduled run that rebuilt broadcasts once');
 });
 
 test('every ledger writer outside a scheduled pass asks for the standings after it writes', () => {
