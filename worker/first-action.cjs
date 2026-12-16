@@ -7,7 +7,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 
-async function exercise(browser, url, action) {
+async function exercise(browser, url, action, notice) {
   const marker = 'Check ' + randomUUID().slice(0, 8);
   const button = (scope, name) => scope.getByRole('button', { name, exact: true });
   const row = page => page.getByRole('listitem').or(page.getByRole('row')).or(page.getByRole('article'))
@@ -36,6 +36,13 @@ async function exercise(browser, url, action) {
     } finally { await context.close(); }
   };
   await visit(async page => {
+    if (notice) {
+      try {
+        await page.getByText(notice, { exact: true }).waitFor({ state: 'visible' });
+      } catch {
+        throw new Error('Keep the starter sharing notice visible exactly once on the home page.');
+      }
+    }
     if (action.open) await button(page, action.open).click();
     for (const [i, field] of action.fields.entries()) {
       const value = field.type === 'date' ? '2030-01-01' : field.type === 'number' ? '2' : i ? 'Example' : marker;
@@ -53,7 +60,7 @@ async function exercise(browser, url, action) {
   if (action.transition) await visit(page => row(page).getByText(action.result, { exact: true }).waitFor());
 }
 
-async function check(dir, action) {
+async function check(dir, action, notice) {
   const maintenance = new URL(process.env.INLOOP_DATABASE_URL || 'postgres://postgres:postgres@127.0.0.1:5432/postgres');
   maintenance.pathname = '/postgres';
   const env = { ...process.env, INLOOP_DATABASE_URL: maintenance.href };
@@ -77,14 +84,14 @@ async function check(dir, action) {
       });
     });
     browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--no-sandbox'] });
-    await exercise(browser, url, action);
+    await exercise(browser, url, action, notice);
   } finally {
     host.kill('SIGTERM');
     if (browser) await browser.close();
   }
 }
 
-async function nominate({ branch, receipt, action }, validate = check) {
+async function nominate({ branch, receipt, action, notice }, validate = check) {
   const git = (...args) => execFileSync('git', args, { encoding: 'utf8', timeout: 15000 }).trim();
   if (fs.existsSync(receipt)) return;
   if (git('branch', '--show-current') !== branch) throw new Error('Wrong build branch');
@@ -93,7 +100,7 @@ async function nominate({ branch, receipt, action }, validate = check) {
   const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'first-action-'));
   try {
     git('checkout-index', '--all', '--prefix=' + dir + '/');
-    await validate(dir, action);
+    await validate(dir, action, notice);
     if (git('write-tree') !== tree || git('branch', '--show-current') !== branch) throw new Error('Staged files changed');
     git('commit', '-m', 'Implement the first working action');
     const sha = git('rev-parse', 'HEAD');

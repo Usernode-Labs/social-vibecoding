@@ -10706,7 +10706,8 @@ async function buildLive({
       pool, config, bot, app, repo, issueNumber, issue, seed, buildNote,
       ...(context ? { memberAccess: true } : {}),
       ...(firstVersion && context?.version === creation.VERSION ? {
-        structuredAccess: true, ...(context.reactGuide ? { reactGuide: true } : {}), ...mainAction.property(plan?.mainAction),
+        structuredAccess: true, ...(context.reactGuide ? { reactGuide: true } : {}),
+        ...(context.compactSpec ? { compactSpec: true } : {}), ...mainAction.property(plan?.mainAction),
       } : {}),
       ...(measure ? { measure } : {}),
       ...recipeBudgets(app, config, turnBudgetMs, { firstVersion, recipe }), model, specModel, deps, onSpec, proposalCeiling,

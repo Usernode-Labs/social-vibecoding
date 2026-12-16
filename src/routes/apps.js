@@ -254,6 +254,14 @@ async function liveDomainsFor(pool, appIds) {
 // Catalog samples are stored rows; all app APIs use the same identity.
 const stagingApps = require('../services/staging-apps');
 
+// A present list replaces drawing-specific polling. Empty means progress
+// only, e.g. while a decision is pending. Never send private answers here.
+function creatorProgress(state, mine) {
+  if (!mine || !state.compactSpec || state.ready || state.stopped) return {};
+  const plan = state.chosenPlan || (state.early?.answered ? state.early : null);
+  return { planSummary: sharedPlan(plan)?.bullets || [] };
+}
+
 /**
  * The first version Homeroom bot is building, as a project's hub says it
  * (GET /api/apps/:slug/community `first_version`): the same state the App
@@ -311,6 +319,7 @@ function hubFirstVersion(state, viewerId, { member = false } = {}) {
     ready,
     mine,
     creator: state.creator || null,
+    ...creatorProgress(state, mine),
     waits_on: mine && !ready ? (state.plan ? 'plan' : state.question ? 'question' : null) : null,
     conversation_id: mine ? (Number(state.conversationId) || null) : null,
     // Its plan, for its maker, when it was said in a private thread of theirs
@@ -1671,6 +1680,16 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
             if (recorded && fromThread) await homeroomBotDm.recordIdeaThread(db, { app: appRow, user: req.user, thread: fromThread });
             firstRecorded = !!recorded;
           });
+          // Setup can seed the repository as soon as this transaction commits.
+          // If recording a design or thread rolled back the savepoint, preserve
+          // the brief and its starter assignment before releasing setup.
+          if (framework === 2 && !firstRecorded) {
+            await optional('first_brief', 'First brief deferred until after commit', async () => {
+              firstRecorded = !!await homeroomBotDm.recordFirstBrief(db, {
+                app: appRow, user: req.user, brief: req.body.brief,
+              });
+            });
+          }
           if (framework === 2 && firstRecorded) {
             await optional('creation_timing', 'Creation timing unavailable', () =>
               require('../framework2-creation/journey').begin(db, appRow, req.user, receivedAt, req.body.submittedAt));
@@ -2124,6 +2143,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
               ...(mine && state.plan ? { plan: state.plan } : {}),
               // 13 Oct 2026: its plan from Make it, for its creator's made
               // screen to ask its questions (first-version-plan.js).
+              ...creatorProgress(state, mine),
               ...(mine && state.early ? { early: state.early } : {}),
               // N4: the stage named, with when it began, and the steps.
               ...(state.phase ? { phase: state.phase } : {}),

@@ -247,6 +247,7 @@ export function stepsOf(value) {
     out.push({
       key: s.key,
       state: s.state,
+      ...(s.key === 'screens' && s.compactSpec === true ? { compactSpec: true } : {}),
       ...(Number.isInteger(s.minutes) && s.minutes >= 0 ? { minutes: s.minutes } : {}),
       ...(typeof s.since === 'string' && !Number.isNaN(Date.parse(s.since)) ? { since: s.since } : {}),
     });

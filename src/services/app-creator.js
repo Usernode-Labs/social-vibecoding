@@ -88,6 +88,15 @@ function starterFiles(row, { repoUrl = null, sketch = null, category = null } = 
   return Number(row.framework) === 2 ? require('../framework2/starter').starterFiles(files, row.name) : files;
 }
 
+// Shared by repository creation and installs that materialize the starter directly.
+async function creationStarter(pool, row, options) {
+  const files = starterFiles(row, options);
+  if (Number(row.framework) === 2 && await require('../framework2-creation/eligibility').usesRecoveryStarter(pool, row)) {
+    require('../framework2-creation/starter').addRecovery(files);
+  }
+  return files;
+}
+
 const initMessage = (name) => `Initialize ${name} from Homeroom template`;
 
 // A step that failed says which part of creation it was, for the record
@@ -193,7 +202,7 @@ async function seedStarter(config, pool, row, sketch, ctx, category = null) {
       // repoUrl makes the template name this repo as the app's canonical one
       // (.claude/homeroom-canonical-repo, read by the freshness check). No
       // database URL: none goes into a repository.
-      const files = starterFiles(row, { repoUrl, sketch, category });
+      const files = await creationStarter(pool, row, { repoUrl, sketch, category });
       // An adopted repository's head is read, never guessed: a read that fails
       // fails the setup (Retry makes it again), rather than push the commit
       // twice.
@@ -378,4 +387,4 @@ async function copyFork(config, pool, row) {
   }
 }
 
-module.exports = { setUp, starterFiles, governanceOf, descriptionOf, templateOf, reportPhase };
+module.exports = { setUp, starterFiles, creationStarter, governanceOf, descriptionOf, templateOf, reportPhase };

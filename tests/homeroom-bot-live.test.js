@@ -1830,3 +1830,41 @@ test('the stored guide follows generated and supplied specs on live first versio
     if (!patch.presetSpec) assert.equal(h.calls.writer.includes('REACT TABLES FIRST VERSION'), enabled);
   }
 });
+
+test('compact first specs keep approved choices and reuse the Markdown contract only on the assigned live path', async () => {
+  const args = { ...BUILD_ARGS, firstVersion: true, memberAccess: true, structuredAccess: true, reactGuide: true, compactSpec: true,
+    origin: { lane: 'live', runId: 17 }, app: { ...APP, framework: 2, tables_starter: 'react-vite' } };
+  const action = { open: '', fields: [{ label: 'Item name', type: 'text' }], submit: 'Add item', transition: '', result: '' };
+  args.mainAction = action;
+  for (const choice of ['Add milk with a quantity', 'Claim a dish', 'Mark returned with a navy and gold layout']) {
+    const h = buildHarness({ spec: SPEC.replace('\nx\n', '\n' + choice + '\n') });
+    const result = await live.buildAndPropose({ ...args, buildNote: choice, pool: h.pool, deps: h.deps });
+    assert.ok(result.ok, result.error);
+    assert.ok(h.calls.writer.includes(choice));
+    assert.ok(h.calls.writer.includes(JSON.stringify(action)));
+    assert.ok(h.calls.exec.opts.prompt.includes(JSON.stringify(action)));
+    assert.match(h.calls.writer, /compact Markdown spec/);
+    assert.doesNotMatch(h.calls.writer, /FIRST VERSION SCREENS|data-screens|you must run it/);
+    const prompt = h.calls.exec.opts.prompt;
+    assert.ok(prompt.includes(choice));
+    assert.ok(prompt.includes(require('../src/framework2-creation/spec-contract').paragraph));
+    assert.doesNotMatch(prompt, /spec drawings|the spec wins/);
+  }
+  for (const patch of [{ compactSpec: false }, { reactGuide: false }, { firstVersion: false },
+    { origin: { lane: 'bench' } }, { app: APP }, { structuredAccess: false }]) {
+    const h = buildHarness({ spec: SPEC });
+    await live.buildAndPropose({ ...args, ...patch, pool: h.pool, deps: h.deps });
+    assert.doesNotMatch(h.calls.writer, /compact Markdown spec/);
+  }
+  for (const spec of ['# Incomplete', SPEC + '\n### Screen markup\n', SPEC + '\n## Unrelated', SPEC.replace('\nx\n', '\n\n')]) {
+    const h = buildHarness({ spec });
+    const result = await live.buildAndPropose({ ...args, pool: h.pool, deps: h.deps });
+    assert.equal(result.retrySpec, true, spec);
+    assert.equal(result.error, 'contract_shape');
+  }
+  const h = buildHarness();
+  const result = await live.buildAndPropose({ ...args, presetSpec: '# Prior plan\nKeep these choices.', pool: h.pool, deps: h.deps });
+  assert.ok(result.ok, result.error);
+  assert.ok(!h.calls.writer);
+  assert.match(h.calls.exec.opts.prompt, /Keep these choices/);
+});

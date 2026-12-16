@@ -5,15 +5,16 @@
 // evidence from an untrusted worker, never permission to serve the result.
 const fs = require('node:fs');
 const path = require('node:path');
-const { assignment, VERSION } = require('./eligibility');
+const { assignment, VERSION, RECOVERY_GUIDE } = require('./eligibility');
 const { parse } = require('./main-action');
 const { SHA } = require('./journey');
 
 const command = '/tmp/usernode-live/first-action.cjs';
 
-function instructions(action) {
+function instructions(action, notice) {
   return [
     'First implement this planned main action, its shared-access disclosure and project tests. Defer optional polish.',
+    ...(notice ? ['Keep the single visible sharing notice supplied in src/routes/__root.tsx on the home page. Use retry from useLiveRows for failed reads without remounting the form.'] : []),
     'Use these exact accessible names as data, only where consistent with the approved choices and shared access:',
     JSON.stringify(action),
     'On the home page show each saved name in one list item, table row or article. Keep any transition button and resulting status inside that row.',
@@ -25,9 +26,9 @@ function instructions(action) {
 
 async function eligible(pool, { runId, session, action, app }, sha = null) {
   // Re-evaluate the claim at receipt time as well as before a push.
-  const { rowCount } = await pool.query(`
+  const { rowCount, rows } = await pool.query(`
     WITH claim AS (
-    SELECT r.id, cs.id AS session_id FROM homeroom_bot_runs r
+    SELECT r.id, cs.id AS session_id, f.guidance_version FROM homeroom_bot_runs r
       JOIN chat_sessions cs ON cs.id = r.build_session_id JOIN apps a ON a.id = cs.app_id
       JOIN homeroom_bot_first_versions f ON f.app_id = a.id AND f.user_id = a.created_by
      WHERE r.id = $1 AND r.app_id = $2 AND r.issue_number = f.issue_number AND r.mode = 'live'
@@ -48,9 +49,9 @@ async function eligible(pool, { runId, session, action, app }, sha = null) {
          SET plan = jsonb_set(r.plan, '{checkpoint}', jsonb_build_object(
            'runId', r.id, 'sessionId', c.session_id, 'sha', $5::text, 'at', clock_timestamp()))
         FROM claim c WHERE c.id = r.id AND $5::text IS NOT NULL
-    ) SELECT id FROM claim`,
+    ) SELECT id, guidance_version FROM claim`,
   [runId, app.id, session.id, action, sha, session.branch_name, session.user_id, app.repo_url, VERSION]);
-  return rowCount === 1;
+  return rowCount === 1 ? { notice: rows?.[0]?.guidance_version === RECOVERY_GUIDE } : null;
 }
 
 async function publish(ctx, sha) {
@@ -81,11 +82,13 @@ async function install({ worker, containerName, session, app, origin, mainAction
       || !session.branch_name || !session.user_id || !app.repo_url || !containerName
       || !worker.runLiveScript || !worker.execPushFromWorker) return null;
   const ctx = { worker, app, session, runId: origin.runId, action, pool, steps, measure };
-  if (!await eligible(pool, ctx)) return null;
+  const claim = await eligible(pool, ctx);
+  if (!claim) return null;
+  const notice = claim.notice ? require('./access').POLICY : undefined;
   steps.fence();
   const receipt = '/tmp/usernode-live/main-' + session.id + '-' + origin.runId;
   const source = fs.readFileSync(path.join(__dirname, '../../worker/first-action.cjs'), 'utf8');
-  const args = JSON.stringify({ action, branch: session.branch_name, receipt });
+  const args = JSON.stringify({ action, notice, branch: session.branch_name, receipt });
   await worker.runLiveScript(containerName, 'true', { files: [{ path: command, content:
     source + '\nnominate(' + args + ').catch(e => { console.error(e.message); process.exitCode = 1; });\n' }] });
   let active = true;
@@ -99,7 +102,7 @@ async function install({ worker, containerName, session, app, origin, mainAction
       if (out) return publish(ctx, out);
     }
   };
-  return { prompt: instructions(action), watch, stop() { active = false; } };
+  return { prompt: instructions(action, notice), watch, stop() { active = false; } };
 }
 
 module.exports = { install, publish };

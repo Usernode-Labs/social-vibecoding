@@ -40,7 +40,7 @@ import { soFarNote, useNow } from '../first-session/build-line';
 import { PHASE_WORDS, STEP_WORDS, phaseOf, stepsOf } from '../first-session/build-line-words.js';
 import { type FirstVersionEstimate, stepOverrunNote } from './first-version-eta';
 
-export type FirstVersionStep = { key: keyof typeof STEP_WORDS; state: 'done' | 'now' | 'next'; minutes?: number; since?: string };
+export type FirstVersionStep = { key: keyof typeof STEP_WORDS; compactSpec?: boolean; state: 'done' | 'now' | 'next'; minutes?: number; since?: string };
 
 /**
  * Pure: the line under one step's title, in the language on screen, at
@@ -97,7 +97,7 @@ export function FirstVersionSteps({ steps: raw, phase = null, caption = null, es
             inset="text"
             chevron={false}
             leading={<Marker state={step.state} />}
-            title={t(STEP_WORDS[step.key])}
+            title={step.compactSpec ? t('onboarding:buildLine.step.details') : t(STEP_WORDS[step.key])}
             titleClassName={TITLE[step.state]}
             subtitle={stepNote(step, now, { phase, caption, estimate })}
             {...(step.state === 'now' ? { 'aria-current': 'step' as const } : {})}
