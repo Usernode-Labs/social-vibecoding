@@ -34,6 +34,24 @@ test('every demo state is a ready-made state with a name, in the same order, for
   }
 });
 
+test('the proposal challenge demo state opens its page by the shot link', async () => {
+  const id = 'shots-demo-proposal-challenge-v1';
+  const index = demoStates.STATE_IDS.indexOf(id);
+  assert.ok(index !== -1, 'the demo state is listed');
+  const state = readyStates.READY_STATES.find((each) => each.id === id);
+  assert.ok(state, 'and has a ready-made description');
+  assert.ok(state.name.length > 10 && state.name.length < 90, state.name);
+  assert.match(state.name, /shot link/i, 'its name says the page opens by the shot link');
+  assert.deepEqual(state.personas, ['member', 'read_only_admin', 'full_admin']);
+  const result = await demoStates.STATES[index].install({
+    query: async () => ({ rows: [], rowCount: 0 }),
+  });
+  const page = result.shows.find((show) => show.path.includes('?shot=challenge-detail'));
+  assert.ok(page, 'the page path carries the shot flag');
+  assert.equal(page.path, '/#leaderboard/challenges/900501/990865?shot=challenge-detail');
+  assert.match(page.state, /paused/i);
+});
+
 // #7512: Home's list of communities failing to load is not a demo row (a
 // broken directory would break every change's Home shots) but a read the
 // shots agent fails itself, on a change that declares it.

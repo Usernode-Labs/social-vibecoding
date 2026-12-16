@@ -1400,10 +1400,15 @@ test('both #981 checks are declared and the reader keeps them', () => {
 });
 
 test('the challenge-detail screenshot deep link is scoped to its one param', () => {
-  const fn = chJs.slice(chJs.indexOf('  _maybeShot(ordered) {'), chJs.indexOf('  // ── Challenge detail overlay'));
+  const fn = chJs.slice(chJs.indexOf('  _maybeShot(ordered) {'),
+    chJs.indexOf('  // ── Challenge deep link (#982)'));
   assert.ok(fn.length > 0, '_maybeShot located');
-  assert.match(fn, /shot !== 'challenge-detail'/,
-    "a real user's grid never auto-opens an overlay");
+  const link = chJs.slice(chJs.indexOf('  _shotLink() {'), chJs.indexOf('  _hashChallengeTarget() {'));
+  assert.ok(link.length > 0, '_shotLink located');
+  assert.match(link, /get\('shot'\) === 'challenge-detail'/,
+    "only that one param value counts, so a real user's grid never auto-opens an overlay");
+  assert.match(link, /location\.hash/, 'and the flag is read from the hash fragment query too');
+  assert.match(fn, /_shotLink\(\)/, 'the grid opener goes through the scoped guard');
   assert.match(fn, /_shotFired/, 'and it fires at most once per page load');
 });
 
