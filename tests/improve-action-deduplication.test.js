@@ -33,6 +33,10 @@ const { DevActionsRow, DevPlusMenu } = loadTsx('frontend/src/features/dev-board/
 const BASE = {
   selfHosted: false, readOnly: false, canCollaborate: true, showsMembers: true,
   cardCls: '', cardHoverCls: '',
+  // #7801: the app's payload says this viewer may make their own version,
+  // which is what keeps the menu's last row present for the row-count checks
+  // below. Who may copy is tested in tests/app-copying.test.js.
+  illustrationApp: { can_copy: true },
 };
 const board = (props = {}) => renderToHtml(createElement(DevActionsRow, { ...BASE, ...props }));
 const actions = (html) => [...html.matchAll(/<button data-plus="([^"]+)"/g)].map((m) => m[1]);

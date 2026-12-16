@@ -110,6 +110,9 @@ const NON_SECRET_APP_COLUMNS = [
   // Offline apps (services/offline-cache-refusals.js): the build whose page
   // was found not to open at the cacheable address. A commit sha.
   'offline_cache_off_sha',
+  // Whether anyone who can see the app may copy it (#7801). The maker's own
+  // switch; the fork route and accessFlags read it.
+  'copying_allowed',
 ];
 
 // ── #6794: what the apps LIST reads ────────────────────────────────────
