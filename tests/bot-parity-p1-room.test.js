@@ -59,7 +59,7 @@ test('a turn has room: sixteen rounds, long answers, a longer clock, on the same
 });
 
 test('the prompt: short for small talk, room when they ask for analysis, options or detail', () => {
-  const prompt = mayor.systemPrompt({ username: 'evan' });
+  const prompt = mayor.systemPrompt({ username: 'evan', style: 'detailed' });
   assert.doesNotMatch(prompt, /120 words/);
   assert.ok(prompt.includes('- Keep small talk and quick answers short: a few sentences. When they ask for analysis, options, a plan, a\n'
     + '  comparison or detail, take the room it needs: a longer answer laid out with short headings, lists or a\n'

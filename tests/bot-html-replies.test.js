@@ -73,7 +73,7 @@ test('the reply tool takes the answer laid out, in the colour names the chat set
   const set = [...frame.matchAll(/\['(--[a-z0-9-]+)', '--[a-z0-9-]+', '[^']+'\]/g)].map((m) => m[1]);
   assert.deepEqual(named, set);
 
-  const prompt = mayor.systemPrompt({ username: 'evan' });
+  const prompt = mayor.systemPrompt({ username: 'evan', style: 'detailed' });
   assert.ok(prompt.includes('- Any reply longer than two short lines also goes in the reply tool\'s html field, laid out as its description\n'
     + '  says, beside the same words in text.'));
   assert.doesNotMatch(prompt.slice(0, prompt.indexOf('PLATFORM RULES')), /—/);

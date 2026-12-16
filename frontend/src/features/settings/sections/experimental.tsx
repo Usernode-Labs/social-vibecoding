@@ -7,9 +7,9 @@ import { InterfaceModeControl } from '../interface-mode-control';
 
 /**
  * Experimental: Advanced mode (./interface-mode-control.tsx), a switch kept
- * on the DEVICE, and, for admins only, Short, simple answers from Homeroom
- * bot (../bot-style-control.tsx, 10 Dec 2026), kept on the ACCOUNT. That one
- * draws nothing until the server says the person is an admin.
+ * on the DEVICE, and Short, simple answers from Homeroom bot
+ * (../bot-style-control.tsx, 10 Dec 2026), on by default for everyone and
+ * kept on the ACCOUNT. That one draws nothing until the server answers.
  *
  * New Workshop used to be a switch here too (30 Nov 2026: a project's
  * Workshop as its list, with cards and one Yours). It is everyone's since
