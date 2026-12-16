@@ -88,6 +88,7 @@ const TopochainLeaderboard = {
   _data: null,
   _meta: null,
   _loading: false,
+  _refreshQueued: false,
   _error: null,
   // Neutral "there is nothing here" copy, distinct from _error (which
   // paints red). Set when the server has no public events at all.
@@ -184,6 +185,7 @@ const TopochainLeaderboard = {
     TopochainLeaderboard._open = false;
     TopochainLeaderboard._drillRow = null;
     TopochainLeaderboard._challengeCounts = { total: 0, done: null };
+    TopochainLeaderboard._refreshQueued = false;
     if (TopochainLeaderboard._unsub) {
       TopochainLeaderboard._unsub();
       TopochainLeaderboard._unsub = null;
@@ -216,16 +218,8 @@ const TopochainLeaderboard = {
 
   // ── Data loading ─────────────────────────────────────────────────────
 
-  async loadLeaderboard() {
-    // Every call starts a new walk over the whole board. Bumping the token
-    // first means an older walk still in flight can never append its rows to
-    // this one's list — an event switch or a chip flip drops it mid-way.
-    const seq = (TopochainLeaderboard._loadSeq += 1);
-    TopochainLeaderboard._loading = true;
-    TopochainLeaderboard._error = null;
-    TopochainLeaderboard._empty = null;
-    TopochainLeaderboard._renderBody();
-
+  // The board query for the current event and chip state.
+  _params() {
     const params = new URLSearchParams();
     const eventId = TopochainLeaderboard._eventId();
     if (eventId != null) {
@@ -237,6 +231,78 @@ const TopochainLeaderboard = {
     if (TopochainLeaderboard._showNonPodium) {
       params.set('include_non_podium', '1');
     }
+    return params;
+  },
+
+  // A quiet re-read of the board already on screen: walks every page into a
+  // local list and swaps it in only after the last one lands, so the table
+  // never blanks or jumps. A failed page keeps the shown rows.
+  async refresh() {
+    if (!TopochainLeaderboard._open) return;
+    if (TopochainLeaderboard._loading) {
+      TopochainLeaderboard._refreshQueued = true;
+      return;
+    }
+    if (!TopochainLeaderboard._data) {
+      return TopochainLeaderboard.loadLeaderboard();
+    }
+    const seq = (TopochainLeaderboard._loadSeq += 1);
+    const params = TopochainLeaderboard._params();
+    const fetchPage = (page) => {
+      const p = new URLSearchParams(params);
+      p.set('page', String(page));
+      return TopochainLeaderboard.fetchJson(`/api/v4/leaderboard?${p.toString()}`);
+    };
+    const first = await fetchPage(1);
+    if (!TopochainLeaderboard._open || seq !== TopochainLeaderboard._loadSeq) return;
+    if (!(first.ok && first.data?.success && Array.isArray(first.data.data?.leaderboard))) return;
+    const nextData = first.data.data;
+    const nextMeta = first.data.meta || null;
+    const rows = nextData.leaderboard.slice();
+    const totalPages = Math.min(
+      Math.max(Number(nextMeta?.total_pages) || 1, 1),
+      TopochainLeaderboard._maxPages,
+    );
+    for (let page = 2; page <= totalPages; page += 1) {
+      const next = await fetchPage(page);
+      if (!TopochainLeaderboard._open || seq !== TopochainLeaderboard._loadSeq) return;
+      if (!(next.ok && next.data?.success && Array.isArray(next.data.data?.leaderboard))) return;
+      rows.push(...next.data.data.leaderboard);
+    }
+    nextData.leaderboard = rows;
+    const oldDrill = TopochainLeaderboard._drillRow;
+    TopochainLeaderboard._data = nextData;
+    TopochainLeaderboard._meta = nextMeta;
+    if (oldDrill) {
+      const match = rows.findIndex((r) => r && (
+        (oldDrill.row_ref != null && r.row_ref === oldDrill.row_ref)
+        || (oldDrill.bech32m != null && r.bech32m === oldDrill.bech32m)
+        || (oldDrill.discord != null && r.discord === oldDrill.discord)
+      ));
+      if (match === -1) {
+        TopochainLeaderboard._drillRow = null;
+      } else {
+        Object.assign(oldDrill, rows[match]);
+        rows[match] = oldDrill;
+        TopochainLeaderboard._drillRow = oldDrill;
+      }
+    }
+    TopochainLeaderboard._renderBody();
+    TopochainLeaderboard._renderDrill();
+    TopochainLeaderboard._loadChallengeCounts(TopochainLeaderboard._eventId());
+  },
+
+  async loadLeaderboard() {
+    // Every call starts a new walk over the whole board. Bumping the token
+    // first means an older walk still in flight can never append its rows to
+    // this one's list — an event switch or a chip flip drops it mid-way.
+    const seq = (TopochainLeaderboard._loadSeq += 1);
+    TopochainLeaderboard._loading = true;
+    TopochainLeaderboard._error = null;
+    TopochainLeaderboard._empty = null;
+    TopochainLeaderboard._renderBody();
+
+    const params = TopochainLeaderboard._params();
 
     const fetchPage = (page) => {
       const p = new URLSearchParams(params);
@@ -309,6 +375,10 @@ const TopochainLeaderboard = {
       TopochainLeaderboard._renderBody();
     }
     TopochainLeaderboard._loading = false;
+    if (TopochainLeaderboard._refreshQueued) {
+      TopochainLeaderboard._refreshQueued = false;
+      void TopochainLeaderboard.refresh();
+    }
   },
 
   // The selected event's challenge tally, for the cross-link above the table

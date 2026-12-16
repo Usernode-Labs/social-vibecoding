@@ -61,6 +61,10 @@ function loadLeaderboard(App, { hash = '#leaderboard/challenges', detail = null,
     document: { getElementById: el },
     console,
     fetch: async () => ({ ok: true, json: async () => ({ items: [] }) }),
+    setInterval: () => 0,
+    clearInterval: () => {},
+    setTimeout: () => 0,
+    clearTimeout: () => {},
   };
   if (kudos) ctx.Kudos = {};
   ctx.window = ctx;

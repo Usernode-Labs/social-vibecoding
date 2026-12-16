@@ -1222,6 +1222,20 @@ const LEDGER_AHEAD_SQL = `
 // counts it rather than a later batch.
 const REFRESH_OVERLAP_MS = 60_000;
 
+// Tell open Leaderboards that the standings were rebuilt. Best-effort: the
+// rebuild itself succeeded, and a socket failure must never change what
+// maybeAggregate returns. Lazily required so tests and scripts that load the
+// scorer alone do not pull in the WebSocket layer.
+function announceStandings(result) {
+  if (!result || !Array.isArray(result.events)) return;
+  if (!result.events.some((e) => !e.skipped)) return;
+  try {
+    require('../ws').pushStandingsUpdate();
+  } catch (err) {
+    log.warn('challenge-scorer', 'Announcing updated standings failed', { err: err.message });
+  }
+}
+
 async function maybeAggregate(pool, { hours, now = Date.now() }) {
   if (!(hours > 0)) return null;
   const { rows } = await pool.query(LAST_AGGREGATE_SQL);
@@ -1229,6 +1243,7 @@ async function maybeAggregate(pool, { hours, now = Date.now() }) {
   const { buildSnapshots } = require('./snapshot-builder');
   if (last == null || now - last.getTime() >= hours * 3600000) {
     const result = await buildSnapshots(pool);
+    announceStandings(result);
     return { events: result.events.length };
   }
   const fresh = rows[0].fresh ? new Date(rows[0].fresh) : last;
@@ -1242,9 +1257,11 @@ async function maybeAggregate(pool, { hours, now = Date.now() }) {
     const { rows: ahead } = await pool.query(LEDGER_AHEAD_SQL);
     if (!ahead[0] || ahead[0].ahead !== true) return null;
     const result = await buildSnapshots(pool, { now: last });
+    announceStandings(result);
     return { events: result.events.length, refreshed: true, reason: 'ledger_ahead' };
   }
   const result = await buildSnapshots(pool, { now: last });
+  announceStandings(result);
   return { events: result.events.length, refreshed: true };
 }
 
@@ -1260,7 +1277,9 @@ async function maybeAggregate(pool, { hours, now = Date.now() }) {
 // So each of those writers calls refreshStandingsSoon after it commits. It
 // never rebuilds on the request: it queues one maybeAggregate a moment later,
 // which rewrites the latest snapshot in place only when the ledger is ahead
-// of it, exactly as the schedule's check does. The cost stays bounded:
+// of it, exactly as the schedule's check does. Every rebuild maybeAggregate
+// makes is announced to open Leaderboards as `standings_update`, so the
+// numbers move on screen without a reload. The cost stays bounded:
 //
 //   - one queued refresh per process at a time, so a burst of credits is one
 //     rebuild, not one each;

@@ -77,7 +77,7 @@ test('the card reads "#3 of 12 ranked", inside the grid (polish N11: ranked, bes
   // and how soon the standings catch up.
   const updateNote = message('leaderboard:standing.updateNote');
   assert.equal(updateNote,
-    'Your place updates within a minute of new points being counted, so it can move even when you did nothing.');
+    'Your place updates live as new points are counted, so it can move even when you did nothing.');
   assert.ok(html.indexOf(updateNote) > html.indexOf(pointsNote), 'after the points note');
   assert.ok(html.indexOf(updateNote) < html.indexOf('Token allocation'), 'before the token block');
   assert.doesNotMatch(html, /Season 3|taking part|pts · you|Standings update|Points by event|<details/,
@@ -204,4 +204,42 @@ test('the ledger is read for every viewer with a season, and the gap to the rank
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+
+test('a standings recount reloads the card, and the effect watches and cleans up', async () => {
+  const mod = loadTsx(STANDING);
+  assert.equal(mod.STANDINGS_UPDATED_EVENT, 'homeroom:standings-updated');
+  assert.equal(typeof mod.watchStandingsUpdates, 'function');
+
+  // No document (the SSG prerender): watching is a safe no-op.
+  const realDoc = globalThis.document;
+  delete globalThis.document;
+  let off = mod.watchStandingsUpdates();
+  assert.equal(typeof off, 'function');
+  off();
+
+  const handlers = new Map();
+  globalThis.document = {
+    addEventListener(type, fn) { handlers.set(type, fn); },
+    removeEventListener(type, fn) { if (handlers.get(type) === fn) handlers.delete(type); },
+  };
+  const realLoad = mod.MyStanding.load;
+  let loads = 0;
+  mod.MyStanding.load = () => { loads += 1; };
+  try {
+    off = mod.watchStandingsUpdates();
+    assert.ok(handlers.has('homeroom:standings-updated'), 'listens for a recount');
+    handlers.get('homeroom:standings-updated')();
+    assert.equal(loads, 1, 'a recount re-reads the standing');
+    off();
+    assert.equal(handlers.has('homeroom:standings-updated'), false, 'the effect cleanup removes it');
+  } finally {
+    mod.MyStanding.load = realLoad;
+    if (realDoc === undefined) delete globalThis.document; else globalThis.document = realDoc;
+  }
+
+  const tsx = read('frontend/src/features/leaderboard/your-standing.tsx');
+  assert.match(tsx, /useEffect\(\(\) => \{ void MyStanding\.load\(\); return watchStandingsUpdates\(\); \}, \[\]\)/,
+    'mount loads once and subscribes for recount updates');
 });

@@ -26,6 +26,7 @@ import { t } from '../../lib/i18n/runtime';
 import { tokenView } from '../profile/profile-store.js';
 
 export const REVEAL_KEY = 'sv:profile_tokens_revealed';
+export const STANDINGS_UPDATED_EVENT = 'homeroom:standings-updated';
 
 export const myStandingStore = createStore({
   /** 'idle' | 'loading' | 'ready' | 'none' — `none` is signed out or no season. */
@@ -173,5 +174,21 @@ const MyStanding = {
     }
   },
 };
+
+// Re-read the standing whenever the standings are recounted while the card is
+// on screen. Returns the remover for the component's effect cleanup. Guarded
+// for the SSG prerender pass, where there is no document.
+export function watchStandingsUpdates() {
+  if (typeof document === 'undefined' || typeof document.addEventListener !== 'function') {
+    return () => {};
+  }
+  const listener = () => { void MyStanding.load(); };
+  document.addEventListener(STANDINGS_UPDATED_EVENT, listener);
+  return () => {
+    if (typeof document.removeEventListener === 'function') {
+      document.removeEventListener(STANDINGS_UPDATED_EVENT, listener);
+    }
+  };
+}
 
 export { MyStanding };

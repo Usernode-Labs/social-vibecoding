@@ -7,8 +7,9 @@
  * standings", and this is the standing. The Semi design (2026-10-16) took the
  * season name, the update note and the points by event off it; the points
  * the viewer earned are on the summary line under it. #5473 brought the
- * update note back, shorter and with the right timing: people could not tell
- * why their rank moved with no activity of their own.
+ * update note back, shorter: people could not tell why their rank moved with
+ * no activity of their own. It now says the place updates live, and a
+ * standings recount event reloads the card while it is on screen.
  * ./my-standing.js holds the reads and every decision; this file draws them.
  *
  * Rendered inside #tc-se-grid, so it steps aside with the grid while a
@@ -22,7 +23,7 @@ import { useEffect, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { RichMessage, useMessages } from '../../lib/i18n/react';
 import { useStoreState } from '../../lib/use-store-state';
-import { MyStanding, myStandingStore, standingView } from './my-standing.js';
+import { MyStanding, myStandingStore, standingView, watchStandingsUpdates } from './my-standing.js';
 
 type TokenView =
   | { gated: true }
@@ -90,8 +91,8 @@ export function YourStanding(): ReactNode {
   // Subscribed before the view is built: its lines are read as it is.
   const t = useMessages('leaderboard');
   // Every open of the tab re-reads: one small me-scoped read, and a figure
-  // that moves with every snapshot.
-  useEffect(() => { void MyStanding.load(); }, []);
+  // that moves with every snapshot. Standings recounts re-read it in place.
+  useEffect(() => { void MyStanding.load(); return watchStandingsUpdates(); }, []);
   const view = standingView(state) as StandingView | null;
   if (!view) return null;
   return (

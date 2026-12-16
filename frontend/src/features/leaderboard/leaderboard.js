@@ -121,6 +121,12 @@ const Leaderboard = {
   _cache: new Map(),
   _loadingKey: null,
   _moreLoading: false,
+  // Coalesced live standings re-read state: one pending timer, one fallback
+  // poll while open, and whether an update arrived while the tab was hidden.
+  _standingsRefreshTimer: null,
+  _standingsInterval: null,
+  _standingsVisibilityListener: null,
+  _standingsStale: false,
 
   isOpen() { return Leaderboard._open; },
 
@@ -129,6 +135,23 @@ const Leaderboard = {
     Leaderboard._renderSectionTabs();
     Leaderboard._applySection();
     Leaderboard._syncTitle();
+    // While the screen is open and the live connection is down, check for
+    // new standings every 20 seconds. Coming back to a hidden tab re-reads
+    // once if a live update arrived while it was away.
+    if (Leaderboard._standingsInterval) clearInterval(Leaderboard._standingsInterval);
+    Leaderboard._standingsInterval = setInterval(() => {
+      if (window.App?.eventsWs && App.eventsWs.readyState === 1) return;
+      Leaderboard.applyStandingsUpdate();
+    }, 20000);
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function'
+        && !Leaderboard._standingsVisibilityListener) {
+      Leaderboard._standingsVisibilityListener = () => {
+        if (document.visibilityState === 'hidden') return;
+        if (!Leaderboard._standingsStale) return;
+        Leaderboard._rereadStandings();
+      };
+      document.addEventListener('visibilitychange', Leaderboard._standingsVisibilityListener);
+    }
     if (Leaderboard.section === 'kudos') {
       Leaderboard._render();
       Leaderboard._load();
@@ -142,6 +165,21 @@ const Leaderboard = {
 
   close() {
     Leaderboard._open = false;
+    if (Leaderboard._standingsInterval) {
+      clearInterval(Leaderboard._standingsInterval);
+      Leaderboard._standingsInterval = null;
+    }
+    if (Leaderboard._standingsRefreshTimer) {
+      clearTimeout(Leaderboard._standingsRefreshTimer);
+      Leaderboard._standingsRefreshTimer = null;
+    }
+    if (Leaderboard._standingsVisibilityListener) {
+      if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+        document.removeEventListener('visibilitychange', Leaderboard._standingsVisibilityListener);
+      }
+      Leaderboard._standingsVisibilityListener = null;
+    }
+    Leaderboard._standingsStale = false;
     // The two Topochain panes and the event bar are guests in this screen —
     // tear them down with us so their `_open` guards stop in-flight fetches
     // from painting into a hidden pane, and re-mount on the next visit to
@@ -272,6 +310,39 @@ const Leaderboard = {
         listener();
       } catch (err) {
         console.error('[leaderboard] section listener failed', err);
+      }
+    }
+  },
+
+  // Standings were rebuilt. Coalesce a burst of events into one re-read a
+  // short random moment later, so every open screen doesn't ask at once.
+  applyStandingsUpdate() {
+    if (!Leaderboard._open) return;
+    if (Leaderboard.section === 'kudos') return;
+    if (Leaderboard._standingsRefreshTimer) return;
+    Leaderboard._standingsRefreshTimer = setTimeout(() => {
+      Leaderboard._standingsRefreshTimer = null;
+      Leaderboard._rereadStandings();
+    }, 500 + Math.random() * 1500);
+  },
+
+  // Re-read the open Topochain-domain pane in place. A hidden tab only marks
+  // itself stale; visibilitychange runs this once when the viewer returns.
+  _rereadStandings() {
+    if (!Leaderboard._open || Leaderboard.section === 'kudos') return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      Leaderboard._standingsStale = true;
+      return;
+    }
+    Leaderboard._standingsStale = false;
+    if (Leaderboard.section === 'topochain') {
+      window.TopochainLeaderboard?.refresh?.();
+      return;
+    }
+    if (Leaderboard.section === 'challenges') {
+      window.TopochainChallenges?.loadChallenges?.({ fresh: true });
+      if (typeof document !== 'undefined' && typeof document.dispatchEvent === 'function') {
+        document.dispatchEvent(new CustomEvent('homeroom:standings-updated'));
       }
     }
   },
