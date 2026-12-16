@@ -122,8 +122,10 @@ function runtimeModelMetadataForModel(model, requestedModelId) {
 // level the model does advertise rather than sending a level it never
 // offered. Most models publish no list at all (the capability is a boolean),
 // in which case the default goes through untouched and the Codex runner
-// installs it as a supported level. This clamp applies ONLY to the platform
-// default: a user who chose an effort in Settings gets exactly that.
+// installs it as a supported level. Whatever level is asked, the platform
+// default or a user's choice, is then held to that published list by
+// effortOnPublishedList below: a level the model never offered is not one
+// it can run at.
 function defaultReasoningEffortForModel(catalogModel, config = {}) {
   const configured = config.openrouterDefaultCodexReasoning || null;
   if (!configured) return null;
@@ -134,6 +136,32 @@ function defaultReasoningEffortForModel(catalogModel, config = {}) {
   return advertised.reduce((best, effort) => (
     REASONING_EFFORT_ORDER.indexOf(effort) > REASONING_EFFORT_ORDER.indexOf(best) ? effort : best
   ), advertised[0]);
+}
+
+// The effort scale a model's published list is read against, weakest first.
+// 'max' sits above 'xhigh': Claude Code can send it, the other tools cannot.
+const PUBLISHED_EFFORT_SCALE = Object.freeze([...REASONING_EFFORT_ORDER, 'max']);
+
+// The level a turn is sent at, given the one asked for. When OpenRouter
+// publishes the model's own effort list and the asked level is not on it,
+// the turn runs at the strongest listed level not above the asked one (the
+// weakest listed level when none is that low), never at a level the model
+// never offered: DeepSeek v4.1 Flash 1214 lists max, high and low, so a
+// session's 'xhigh' runs at 'high', its own default and what DeepSeek's API
+// maps 'xhigh' to. A model with no published list gets the asked level
+// untouched. `harness` other than 'claude' never moves up to 'max'.
+function effortOnPublishedList(asked, catalogModel, harness) {
+  if (!asked) return asked;
+  const scale = harness === 'claude' ? PUBLISHED_EFFORT_SCALE : REASONING_EFFORT_ORDER;
+  const rank = scale.indexOf(asked);
+  if (rank < 0) return asked;
+  const listed = Array.isArray(catalogModel?.reasoningEfforts)
+    ? catalogModel.reasoningEfforts.filter((effort) => scale.includes(effort))
+    : [];
+  if (!listed.length || listed.includes(asked)) return asked;
+  const byRank = [...new Set(listed)].sort((a, b) => scale.indexOf(a) - scale.indexOf(b));
+  const below = byRank.filter((effort) => scale.indexOf(effort) <= rank);
+  return below.length ? below[below.length - 1] : byRank[0];
 }
 
 // Which CLI wrote an OpenRouter thread, read back from the attempt ledger
@@ -272,7 +300,13 @@ async function resolveCodexRuntimeContext({
   // 'max' is Claude Code's level alone (a bot configuration may name it,
   // bot-configs.js EFFORTS); Codex's scale tops out at 'xhigh', and so does
   // the OpenRouter chat API pi and DeepSeek's harness speak.
-  const requestedReasoningEffort = asked === 'max' && agentHarness !== 'claude' ? 'xhigh' : asked;
+  // Either is then held to the model's published list, so a session that
+  // stored 'xhigh' runs at a level the model offers.
+  const requestedReasoningEffort = effortOnPublishedList(
+    asked === 'max' && agentHarness !== 'claude' ? 'xhigh' : asked,
+    catalogModel,
+    agentHarness,
+  );
 
   // A saved thread belongs to the CLI that wrote it: a Codex thread id means
   // nothing to `claude --resume`, and the reverse. When the harness for this
