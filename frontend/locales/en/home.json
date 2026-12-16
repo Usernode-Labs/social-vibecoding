@@ -1332,11 +1332,11 @@
     "description": "Small heading over the communities with the most people active in the last seven days (five beside the list in Home's Open apps section, version H, the signed-in Home's directory of public communities; three in the signed-out Home's Browse menu)."
   },
   "open.people_one": {
-    "text": "{{n}} person has built here",
+    "text": "{{n}} person has been building here",
     "description": "Big line of the people box (above the Homeroom logo in the signed-in Home's footer, and in the signed-out Home's Browse menu): how many people have ever made a change that went live in a public community on Homeroom, all time. Singular."
   },
   "open.people_other": {
-    "text": "{{n}} people have built here",
+    "text": "{{n}} people have been building here",
     "description": "Big line of the people box (above the Homeroom logo in the signed-in Home's footer, and in the signed-out Home's Browse menu): how many people have ever made a change that went live in a public community on Homeroom, all time. Plural."
   },
   "open.changes_one": {

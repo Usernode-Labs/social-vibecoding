@@ -1,5 +1,5 @@
 'use strict';
-// The people box ("312 people have built here" over "992 changes voted in
+// The people box ("312 people have been building here" over "992 changes voted in
 // this month") draws four illustrated portraits from public/brand/groups
 // (screen review, 9 Dec 2026). Each one it names must be a file Homeroom
 // serves, or the box shows a broken image. It counts people over all time and
@@ -33,18 +33,18 @@ test('the people box leads with everyone who has built here, then the month\'s c
   const html = box({ changes: 992, contributors: 15, allTimeContributors: 287 });
   assert.ok(html.includes(`<b class="home-h-people-big">${message('home:open.people', { count: 287, n: '287' })}</b>`));
   assert.ok(html.includes(`<span class="home-h-row-sub">${message('home:open.changes', { count: 992, n: '992' })}</span>`));
-  assert.equal(message('home:open.people', { count: 287, n: '287' }), '287 people have built here');
+  assert.equal(message('home:open.people', { count: 287, n: '287' }), '287 people have been building here');
   assert.equal(message('home:open.changes', { count: 992, n: '992' }), '992 changes voted in this month');
   assert.doesNotMatch(html, /\b15\b/, 'the month\'s people are not the headline');
   // Thousands are grouped.
-  assert.ok(box({ changes: 1099, contributors: 15, allTimeContributors: 1284 }).includes('1,284 people have built here'));
-  // Nothing until more than one person has built here, or from a server that does not count them.
+  assert.ok(box({ changes: 1099, contributors: 15, allTimeContributors: 1284 }).includes('1,284 people have been building here'));
+  // Nothing until more than one person has been building here, or from a server that does not count them.
   assert.equal(box({ changes: 992, contributors: 15, allTimeContributors: 1 }), '');
   assert.equal(box({ changes: 992, contributors: 15, allTimeContributors: 0 }), '');
   assert.equal(box(null), '');
   // A month with no change in it says nothing about the month.
   const quiet = box({ changes: 0, contributors: 0, allTimeContributors: 40 });
-  assert.ok(quiet.includes('40 people have built here'));
+  assert.ok(quiet.includes('40 people have been building here'));
   assert.doesNotMatch(quiet, /home-h-row-sub/);
 });
 
