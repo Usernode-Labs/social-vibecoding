@@ -452,9 +452,9 @@ export function DevPlusMenu({
   // whether it shares what it makes (../versions/updates-sheet.tsx).
   const versionOf = selfHosted ? null : versionOfApp(illustrationApp);
   // #7801: whether this viewer may make their own version — the maker and
-  // the app's admins always may, everyone else only while the maker's switch
-  // is on. `can_copy` is the server's answer; an older payload lacks it, so
-  // the row stays hidden until the app reloads.
+  // the app's admins always may, everyone else unless the maker switched
+  // copying off. `can_copy` is the server's answer; an older payload lacks
+  // it, so the row stays hidden until the app reloads.
   const canCopy = !selfHosted && (appData ?? illustrationApp)?.can_copy === true;
   /*
       #2478 — ONE string for the "+" button's tooltip and its accessible

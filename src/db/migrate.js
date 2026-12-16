@@ -796,6 +796,10 @@ const STAGING_SEEDS = Object.freeze([
   // runs after every seed it reads (the capture user, the bot, the demo
   // app). Obviously fake, idempotent, staging only.
   stagingSeed('seedStagingPlanCardInChatLanguage', async (pool, config) => { await seedStagingPlanCardInChatLanguage(pool); }),
+  // #7801's shots: a fake public project whose maker switched copying off,
+  // so a visitor sees no Make your own. Obviously fake, idempotent, staging
+  // only.
+  stagingSeed('seedStagingCopyingOffApp', async (pool, config) => { await seedStagingCopyingOffApp(pool); }),
   // #4803: feedback is private in clones and GitHub writes are unavailable.
   stagingSeed('seedStagingFeedback', async (pool, config) => { await require('../services/staging-feedback').seedStagingFeedback(pool, config); }),
 ]);
@@ -1030,6 +1034,35 @@ async function seedStagingBotBuiltDeleteApp(pool) {
       [APP_ID, member.id]);
   } catch (err) {
     log.warn('db', 'Staging bot-built delete seeding failed', { message: err.message });
+  }
+}
+
+// #7801's shots: an obviously fake public project made by a fake account
+// (never the shots' member) whose copying is switched off, so a visitor sees
+// no Make your own. It exists on both copies; on a build whose apps table has
+// copying_allowed (#7801) the seed turns copying off, and on main the row has
+// no such column and copies were always allowed.
+async function seedStagingCopyingOffApp(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  const APP_ID = 900850;
+  const SLUG = 'staging-demo-copy-off';
+  try {
+    const owner = (await pool.query(
+      "SELECT id FROM users WHERE username = 'staging-demo-user' LIMIT 1")).rows[0];
+    if (!owner) return seedSkipped('no staging-demo-user');
+    await pool.query(
+      `INSERT INTO apps (id, name, slug, status, collab_visibility, view_visibility, created_by, icon_emoji)
+       VALUES ($1, 'Staging demo copy-off app', $2, 'running', 'public', 'public', $3, '🎁')
+       ON CONFLICT (id) DO NOTHING`,
+      [APP_ID, SLUG, owner.id]);
+    const copyingColumn = await pool.query(
+      `SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'apps' AND column_name = 'copying_allowed' LIMIT 1`);
+    if (copyingColumn.rows.length) {
+      await pool.query('UPDATE apps SET copying_allowed = FALSE WHERE id = $1', [APP_ID]);
+    }
+  } catch (err) {
+    log.warn('db', 'Staging copying-off app seed failed', { message: err.message });
   }
 }
 
@@ -23161,6 +23194,7 @@ module.exports = {
   seedStagingVisuals, seedStagingGalleryProposals,
   // #7396's shots: the closed request Needs you used to list.
   seedStagingClosedRequestWaiting,
+  seedStagingCopyingOffApp,
   // A test seam: preview-projects-source-repo.test.js counts what a preview's
   // sample apps leave room for under the limit it runs with.
   seedStagingAppCapApps,

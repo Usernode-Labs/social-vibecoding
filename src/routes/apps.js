@@ -211,7 +211,7 @@ function accessFlags(app, user, isCollaborator, adminAppIds = null, contributorC
     can_collaborate: isAdmin || app.collab_visibility !== 'private' || !!isCollaborator,
     can_manage: canAdminWrite || (user?.id != null && app.created_by === user.id) || isAppAdmin,
     // #7801: who may make their own version. The maker and the app's admins
-    // always can; everyone else only while the maker's switch is on.
+    // always can; everyone else unless the maker has switched copying off.
     can_copy: !core && (canManage || !!app.copying_allowed),
     can_toggle_copy: !core && canManage,
     // All reporting entry points use the same server-derived eligibility.
@@ -1901,7 +1901,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
         return res.status(404).json({ error: 'App not found' });
       }
       // #7801: only the maker, the app's admins and platform admins may copy
-      // an app, unless the maker has switched copies on. The self-hosted app
+      // an app whose maker has switched copies off. The self-hosted app
       // keeps its own refusal below.
       if (!sourceApp.self_hosted && !sourceApp.copying_allowed
           && !(await appAdmins.canManageApp(pool, sourceApp, req.user))) {

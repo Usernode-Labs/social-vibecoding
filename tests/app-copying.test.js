@@ -1,5 +1,6 @@
-// #7801: only an app's maker (and its admins) may copy it unless the maker
-// switches copying on. Covers the fork route's gate, the maker's copying
+// #7801: anyone who can see an app may copy it by default, until its maker
+// (or an admin) switches copying off; then only the maker and the app's
+// admins may copy it. Covers the fork route's gate, the maker's copying
 // route, and the accessFlags pair the menus read. Route-level, stubbed the
 // way tests/app-fork-retry-route.test.js is.
 
@@ -130,7 +131,7 @@ function app(overrides = {}) {
     self_hosted: false,
     collab_visibility: 'public',
     view_visibility: 'public',
-    copying_allowed: false,
+    copying_allowed: true,
     ...overrides,
   };
 }
@@ -162,7 +163,19 @@ test.beforeEach(() => {
   inserted = null;
 });
 
-test('a visitor cannot copy an app whose maker has not allowed it', async () => {
+test('a visitor can copy an app by default', async () => {
+  const server = await startServer();
+  try {
+    const { res } = await post(server, '/api/apps/pancake-planner/fork', { name: 'My Pancakes' });
+    assert.equal(res.status, 201);
+    assert.ok(inserted, 'the copy is inserted');
+  } finally {
+    server.close();
+  }
+});
+
+test('a visitor cannot copy an app whose maker switched copying off', async () => {
+  sourceApp.copying_allowed = false;
   const server = await startServer();
   try {
     const { res, body } = await post(server, '/api/apps/pancake-planner/fork', { name: 'My Pancakes' });
@@ -175,21 +188,9 @@ test('a visitor cannot copy an app whose maker has not allowed it', async () => 
   }
 });
 
-test('a visitor can copy an app whose maker switched copying on', async () => {
-  sourceApp.copying_allowed = true;
-  const server = await startServer();
-  try {
-    const { res } = await post(server, '/api/apps/pancake-planner/fork', { name: 'My Pancakes' });
-    assert.equal(res.status, 201);
-    assert.ok(inserted, 'the copy is inserted');
-  } finally {
-    server.close();
-  }
-});
-
 test('the maker, an app admin and a platform admin can copy with copying off', async () => {
   for (const user of [{ id: 9, username: 'maker' }, { id: 5, username: 'app-admin' }, { id: 5, username: 'admin', canAdminWrite: true }]) {
-    sourceApp = app();
+    sourceApp = app({ copying_allowed: false });
     currentUser = user;
     appAdminIds = user.username === 'app-admin' ? [5] : [];
     inserted = null;
@@ -241,9 +242,9 @@ test('the copying route rejects a body that is not a boolean', async () => {
 test('the copying route refuses someone who does not manage the app', async () => {
   const server = await startServer();
   try {
-    const { res } = await post(server, '/api/apps/pancake-planner/copying', { allowed: true });
+    const { res } = await post(server, '/api/apps/pancake-planner/copying', { allowed: false });
     assert.equal(res.status, 403);
-    assert.equal(sourceApp.copying_allowed, false);
+    assert.equal(sourceApp.copying_allowed, true);
   } finally {
     server.close();
   }
@@ -254,25 +255,25 @@ test('the copying route refuses the platform\'s own app', async () => {
   currentUser = { id: 9, username: 'maker' };
   const server = await startServer();
   try {
-    const { res } = await post(server, '/api/apps/pancake-planner/copying', { allowed: true });
+    const { res } = await post(server, '/api/apps/pancake-planner/copying', { allowed: false });
     assert.equal(res.status, 403);
-    assert.equal(sourceApp.copying_allowed, false);
+    assert.equal(sourceApp.copying_allowed, true);
   } finally {
     server.close();
   }
 });
 
-test('the maker\'s copying route turns copying on and off', async () => {
+test('the maker\'s copying route turns copying off and back on', async () => {
   currentUser = { id: 9, username: 'maker' };
   const server = await startServer();
   try {
-    let { res, body } = await post(server, '/api/apps/pancake-planner/copying', { allowed: true });
+    let { res, body } = await post(server, '/api/apps/pancake-planner/copying', { allowed: false });
     assert.equal(res.status, 200);
-    assert.deepEqual(body, { ok: true, copying_allowed: true });
-    assert.equal(sourceApp.copying_allowed, true);
-    ({ res, body } = await post(server, '/api/apps/pancake-planner/copying', { allowed: false }));
-    assert.equal(res.status, 200);
+    assert.deepEqual(body, { ok: true, copying_allowed: false });
     assert.equal(sourceApp.copying_allowed, false);
+    ({ res, body } = await post(server, '/api/apps/pancake-planner/copying', { allowed: true }));
+    assert.equal(res.status, 200);
+    assert.equal(sourceApp.copying_allowed, true);
   } finally {
     server.close();
   }
@@ -282,8 +283,8 @@ test('accessFlags tells the menus who may copy and who may toggle it', () => {
   const maker = { id: 9 };
   const visitor = { id: 5 };
   const admin = { id: 5, canAdminWrite: true };
-  const off = app();
-  const on = app({ copying_allowed: true });
+  const off = app({ copying_allowed: false });
+  const on = app();
 
   assert.deepEqual(
     (({ can_copy, can_toggle_copy }) => ({ can_copy, can_toggle_copy }))(accessFlags(off, maker, false)),

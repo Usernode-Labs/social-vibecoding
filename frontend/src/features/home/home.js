@@ -3995,10 +3995,10 @@ const Home = {
     }
     // Fork, which people see as "Make your own" (their own version of the
     // app, docs/plans/versions.md). #7801: only while the viewer may copy
-    // it — the maker, the app's admins and platform admins always may;
-    // everyone else only while the maker's switch is on (`can_copy` is the
-    // server's answer). Hidden for the platform self-app, which has no
-    // per-app repo/DB/container to copy.
+    // it — by default everyone may, until the maker switches copying off;
+    // the maker, the app's admins and platform admins always may
+    // (`can_copy` is the server's answer). Hidden for the platform self-app,
+    // which has no per-app repo/DB/container to copy.
     // Reuses the same dialog + POST /api/apps/:slug/fork flow as the
     // Workshop "+" menu. `sub` is the line a row with room for one shows
     // under the label (About, Discover); the popover shows it as a tooltip.
