@@ -49,7 +49,7 @@ test('every reply tool that takes the copy describes it the one way, and the voi
   assert.equal(designReply.html.description, replyHtml.REPLY_HTML_DESCRIPTION);
   assert.equal(require('../src/services/design-bot').TOOLS.some((t) => t.function.name === 'reply'), false);
 
-  const prompt = voice.systemPrompt({ app: { slug: 'x', name: 'X' }, place: { type: 'issue', ref: 1 }, tools: voice.toolsFor({ type: 'issue', ref: 1 }, {}) });
+  const prompt = voice.systemPrompt({ app: { slug: 'x', name: 'X' }, place: { type: 'issue', ref: 1 }, tools: voice.toolsFor({ type: 'issue', ref: 1 }, {}), style: 'detailed' });
   assert.ok(prompt.includes('- Keep a reply under 100 words unless they ask for detail. No headings in text.'));
   assert.ok(prompt.includes('- Any reply longer than two short lines also goes in the reply tool\'s html field, laid out as its description\n'
     + '  says, beside the same words in text. Everybody in this thread reads it.'));
