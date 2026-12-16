@@ -40,7 +40,7 @@
  *   * where the page asks for it (`aside`, the signed-out Home), beside it
  *     from 1024px, under it before: Most active this week (the five
  *     communities with the most people active, from the whole directory)
- *     and the people box, "312 people have built here" over "1,099 changes
+ *     and the people box, "312 people have been building here" over "1,099 changes
  *     voted in this month", which ride the directory's own answer
  *     (publicMonthActivity). Its faces are illustrated portraits, not people.
  *     The signed-in Home has neither beside it since #7528: the people box
@@ -96,7 +96,7 @@ export function mostActive(apps: readonly GuestApp[], n = MOST_ACTIVE): GuestApp
 const FACES = ['f1', 'm3', 'f4', 'm4'];
 
 /**
- * The people box: four drawn people over "312 people have built here" and
+ * The people box: four drawn people over "312 people have been building here" and
  * "1,099 changes voted in this month". Everyone who ever made a change that
  * went live in a public community, then the month's changes: a month's
  * people (15 in December 2026) undersold the place beside a month's changes

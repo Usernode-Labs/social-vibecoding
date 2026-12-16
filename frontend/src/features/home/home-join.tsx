@@ -85,7 +85,7 @@ export function HomeJoin() {
 }
 
 /**
- * The people box in Home's footer: "312 people have built here" over "987
+ * The people box in Home's footer: "312 people have been building here" over "987
  * changes voted in this month", centred above the logotype
  * (./home-footer.tsx). The figures ride the public directory's answer, which
  * HomeJoin reads the first time Home is shown; this waits on the same round
