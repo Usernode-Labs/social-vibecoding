@@ -148,9 +148,9 @@ const TopochainLeaderboard = {
   // Safe fetch+parse, ported from admin-console.js's fetchJson: never
   // throws, returns { status, ok, data } with data === null on anything
   // that isn't a clean JSON 2xx.
-  async fetchJson(url) {
+  async fetchJson(url, init) {
     try {
-      const res = await fetch(url);
+      const res = await fetch(url, init);
       const ct = res.headers.get('content-type') || '';
       if (!ct.includes('application/json')) {
         return { status: res.status, ok: res.ok, data: null };
@@ -216,15 +216,23 @@ const TopochainLeaderboard = {
 
   // ── Data loading ─────────────────────────────────────────────────────
 
-  async loadLeaderboard() {
+  // Quiet re-read in place for a live update: no skeleton, no error state
+  // over existing rows, and an open row keeps its details if it moved.
+  refreshStandings() {
+    return TopochainLeaderboard.loadLeaderboard({ quiet: true });
+  },
+
+  async loadLeaderboard({ quiet = false } = {}) {
     // Every call starts a new walk over the whole board. Bumping the token
     // first means an older walk still in flight can never append its rows to
     // this one's list — an event switch or a chip flip drops it mid-way.
     const seq = (TopochainLeaderboard._loadSeq += 1);
-    TopochainLeaderboard._loading = true;
-    TopochainLeaderboard._error = null;
-    TopochainLeaderboard._empty = null;
-    TopochainLeaderboard._renderBody();
+    if (!quiet) {
+      TopochainLeaderboard._loading = true;
+      TopochainLeaderboard._error = null;
+      TopochainLeaderboard._empty = null;
+      TopochainLeaderboard._renderBody();
+    }
 
     const params = new URLSearchParams();
     const eventId = TopochainLeaderboard._eventId();
@@ -238,16 +246,18 @@ const TopochainLeaderboard = {
       params.set('include_non_podium', '1');
     }
 
+    const init = quiet ? { cache: 'no-cache' } : undefined;
     const fetchPage = (page) => {
       const p = new URLSearchParams(params);
       p.set('page', String(page));
-      return TopochainLeaderboard.fetchJson(`/api/v4/leaderboard?${p.toString()}`);
+      return TopochainLeaderboard.fetchJson(`/api/v4/leaderboard?${p.toString()}`, init);
     };
 
     const { status, ok, data } = await fetchPage(1);
     if (!TopochainLeaderboard._open || seq !== TopochainLeaderboard._loadSeq) return;
 
     if (!(ok && data?.success)) {
+      if (quiet) return;
       TopochainLeaderboard._loading = false;
       TopochainLeaderboard._data = null;
       TopochainLeaderboard._meta = null;
@@ -263,6 +273,43 @@ const TopochainLeaderboard = {
           || PlatformI18n.t('leaderboard:standings.loadFailed');
       }
       TopochainLeaderboard._renderBody();
+      return;
+    }
+
+    const totalPages = Math.min(
+      Math.max(Number(data.meta?.total_pages) || 1, 1),
+      TopochainLeaderboard._maxPages,
+    );
+
+    if (quiet) {
+      const nextData = data.data;
+      const rows = Array.isArray(nextData?.leaderboard) ? nextData.leaderboard.slice() : [];
+      for (let page = 2; page <= totalPages; page += 1) {
+        const next = await fetchPage(page);
+        if (!TopochainLeaderboard._open || seq !== TopochainLeaderboard._loadSeq) return;
+        if (!(next.ok && next.data?.success && Array.isArray(next.data.data?.leaderboard))) return;
+        rows.push(...next.data.data.leaderboard);
+      }
+      TopochainLeaderboard._data = { ...nextData, leaderboard: rows };
+      TopochainLeaderboard._meta = data.meta || null;
+      TopochainLeaderboard._loading = false;
+      TopochainLeaderboard._error = null;
+      TopochainLeaderboard._empty = null;
+      if (nextData?.event?.id != null && window.TopochainEventContext?.select) {
+        TopochainEventContext.select(nextData.event.id, { silent: true });
+      }
+      const openDrill = TopochainLeaderboard._drillRow;
+      if (openDrill) {
+        const candidates = rows.concat(nextData?.viewer_row ? [nextData.viewer_row] : []);
+        let match = null;
+        if (openDrill.row_ref) match = candidates.find((r) => r && r.row_ref === openDrill.row_ref) || null;
+        if (!match && openDrill.is_viewer) match = candidates.find((r) => r && r.is_viewer) || null;
+        if (!match && openDrill.username) match = candidates.find((r) => r && r.username === openDrill.username) || null;
+        TopochainLeaderboard._drillRow = match || null;
+        TopochainLeaderboard._renderDrill();
+      }
+      TopochainLeaderboard._renderBody();
+      TopochainLeaderboard._loadChallengeCounts(TopochainLeaderboard._eventId());
       return;
     }
 
@@ -286,10 +333,6 @@ const TopochainLeaderboard = {
     // one the server just resolved and fed into the picker silently.
     TopochainLeaderboard._loadChallengeCounts(TopochainLeaderboard._eventId());
 
-    const totalPages = Math.min(
-      Math.max(Number(data.meta?.total_pages) || 1, 1),
-      TopochainLeaderboard._maxPages,
-    );
     for (let page = 2; page <= totalPages; page += 1) {
       const next = await fetchPage(page);
       if (!TopochainLeaderboard._open || seq !== TopochainLeaderboard._loadSeq) return;

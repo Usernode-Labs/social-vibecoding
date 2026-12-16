@@ -3546,6 +3546,9 @@ const App = {
             // to Kudos so app.js stays thin.
             if (window.Kudos) Kudos.applyLiveUpdate(data);
             break;
+          case 'standings_update':
+            window.Leaderboard?.refreshStandings?.();
+            break;
           case 'session_event':
             App.handleSessionEvent(data);
             break;

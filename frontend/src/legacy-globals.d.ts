@@ -287,6 +287,11 @@ declare global {
         /** The Messages screen, or a room embedded in its community's page, is on screen. */
         showing(): boolean;
       };
+      /** features/leaderboard/my-standing.js: the viewer's standing card. */
+      myStanding?: {
+        load?(): Promise<void> | void;
+        [key: string]: unknown;
+      };
       /** lib/live-reads.ts (#4177): re-read what is on screen after a gap. */
       liveReads?: {
         watch(

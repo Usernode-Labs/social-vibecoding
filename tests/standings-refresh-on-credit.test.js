@@ -157,3 +157,86 @@ test('every ledger writer outside a scheduled pass asks for the standings after 
   assert.ok(insert > 0);
   assert.ok(partner.indexOf('refreshStandingsSoon(pool, config)', insert) > insert, 'the partner API, after its insert');
 });
+
+// ── Live standings broadcast after a rebuild ──────────────────────────
+// One rebuild that wrote at least one non-skipped event announces the new
+// standings; skipped-only rebuilds and no-rebuild checks stay silent, and a
+// failing broadcast never fails the scoring pass.
+function withBroadcastStub({ events = [{ season_event_id: 1, name: 'Season', users: 2 }], throws = false } = {}) {
+  const builderPath = require.resolve('../src/services/topochain/snapshot-builder');
+  const wsPath = require.resolve('../src/services/ws');
+  const builder = require(builderPath);
+  const realBuild = builder.buildSnapshots;
+  const hadWs = require.cache[wsPath];
+  let pushes = 0;
+  builder.buildSnapshots = async () => ({ events });
+  require.cache[wsPath] = {
+    id: wsPath,
+    filename: wsPath,
+    loaded: true,
+    exports: {
+      pushStandingsUpdate: () => {
+        pushes += 1;
+        if (throws) throw new Error('socket closed');
+      },
+    },
+  };
+  return {
+    pushes: () => pushes,
+    restore() {
+      builder.buildSnapshots = realBuild;
+      if (hadWs) require.cache[wsPath] = hadWs;
+      else delete require.cache[wsPath];
+    },
+  };
+}
+
+test('a rebuild with a non-skipped event broadcasts one standings update', async (t) => {
+  scorer.resetStandingsRefresh();
+  t.after(() => scorer.resetStandingsRefresh());
+  const stub = withBroadcastStub();
+  t.after(() => stub.restore());
+  const out = await scorer.maybeAggregate(standingsPool({ newer: true }), { hours: 6 });
+  assert.deepEqual(out, { events: 1, refreshed: true });
+  assert.equal(stub.pushes(), 1);
+});
+
+test('no rebuild and a skipped-only rebuild never broadcast', async (t) => {
+  scorer.resetStandingsRefresh();
+  t.after(() => scorer.resetStandingsRefresh());
+  const none = withBroadcastStub({ events: [] });
+  const noRebuild = await scorer.maybeAggregate(standingsPool({ newer: false }), { hours: 6 });
+  assert.equal(noRebuild, null);
+  assert.equal(none.pushes(), 0);
+  none.restore();
+
+  const skipped = withBroadcastStub({ events: [{ season_event_id: 1, name: 'Old', skipped: 'ended' }] });
+  t.after(() => skipped.restore());
+  const out = await scorer.maybeAggregate(standingsPool({ newer: true }), { hours: 6 });
+  assert.deepEqual(out, { events: 1, refreshed: true });
+  assert.equal(skipped.pushes(), 0);
+});
+
+test('a burst of credits is one queued refresh and one standings broadcast', async (t) => {
+  scorer.resetStandingsRefresh();
+  t.after(() => scorer.resetStandingsRefresh());
+  const stub = withBroadcastStub();
+  t.after(() => stub.restore());
+  const pool = standingsPool({ newer: true });
+  assert.equal(scorer.refreshStandingsSoon(pool, ON, { delayMs: 0 }), true);
+  assert.equal(scorer.refreshStandingsSoon(pool, ON, { delayMs: 0 }), false);
+  assert.equal(scorer.refreshStandingsSoon(pool, ON, { delayMs: 0 }), false);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  await scorer.standingsRefresh.running;
+  assert.equal(stub.pushes(), 1);
+});
+
+test('a throwing broadcast does not fail maybeAggregate', async (t) => {
+  scorer.resetStandingsRefresh();
+  t.after(() => scorer.resetStandingsRefresh());
+  const stub = withBroadcastStub({ throws: true });
+  t.after(() => stub.restore());
+  const out = await scorer.maybeAggregate(standingsPool({ newer: true }), { hours: 6 });
+  assert.deepEqual(out, { events: 1, refreshed: true });
+  assert.equal(stub.pushes(), 1);
+});

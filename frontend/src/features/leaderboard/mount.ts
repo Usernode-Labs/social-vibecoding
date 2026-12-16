@@ -25,6 +25,7 @@ import { flushSync } from 'react-dom';
 import './leaderboard.js';
 import './topochain-leaderboard.js';
 import './topochain-challenges.js';
+import { MyStanding } from './my-standing.js';
 import { kudosPaneStore } from './kudos-pane-store.js';
 import { topochainStandingsStore } from './topochain-standings-store.js';
 import { topochainChallengesStore } from './topochain-challenges-store.js';
@@ -55,4 +56,5 @@ if (typeof window !== 'undefined') {
   bridge.kudosPane = host.Leaderboard;
   bridge.topochainStandings = host.TopochainLeaderboard;
   bridge.topochainChallenges = host.TopochainChallenges;
+  bridge.myStanding = MyStanding;
 }

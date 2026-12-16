@@ -90,6 +90,9 @@ const Leaderboard = {
   // through `?.set(...)`.
   _store: null,
   _open: false,
+  STANDINGS_RECHECK_MS: 20000,
+  _standingsTimer: null,
+  _standingsSocketWasLive: true,
   // Top-level section of the Leaderboard screen. 'kudos' is everything
   // this module renders itself; 'topochain' and 'challenges' defer to the
   // TopochainLeaderboard / TopochainChallenges modules in the sibling
@@ -133,6 +136,7 @@ const Leaderboard = {
       Leaderboard._render();
       Leaderboard._load();
     }
+    Leaderboard._startStandingsRecheck();
     // The drawer's kudos badge tells the user how many kudos they have
     // left; the Leaderboard screen is exactly where they're most likely to
     // want to give kudos, so refresh on mount so the badge tone is
@@ -142,6 +146,10 @@ const Leaderboard = {
 
   close() {
     Leaderboard._open = false;
+    if (Leaderboard._standingsTimer && typeof clearInterval === 'function') {
+      clearInterval(Leaderboard._standingsTimer);
+    }
+    Leaderboard._standingsTimer = null;
     // The two Topochain panes and the event bar are guests in this screen —
     // tear them down with us so their `_open` guards stop in-flight fetches
     // from painting into a hidden pane, and re-mount on the next visit to
@@ -297,6 +305,48 @@ const Leaderboard = {
     const k = Leaderboard._key(Leaderboard.sub, Leaderboard.window);
     Leaderboard._cache.delete(k);
     Leaderboard._load();
+  },
+
+  // Live standings updates: a standings_update frame (or a quiet fallback
+  // tick while the events socket is down) re-reads only the open pane.
+  refreshStandings() {
+    if (!Leaderboard._open) return;
+    if (Leaderboard.section === 'topochain') {
+      window.TopochainLeaderboard?.refreshStandings?.();
+    } else if (Leaderboard.section === 'challenges' || Leaderboard.section === 'challenge-history') {
+      window.TopochainChallenges?.loadChallenges?.({ fresh: true });
+      window.UsernodeReact?.myStanding?.load?.();
+    }
+  },
+
+  _standingsSocketLive() {
+    const socket = window.App && window.App.eventsWs;
+    return !!socket && socket.readyState === 1;
+  },
+
+  _startStandingsRecheck() {
+    if (Leaderboard._standingsTimer && typeof clearInterval === 'function') {
+      clearInterval(Leaderboard._standingsTimer);
+    }
+    Leaderboard._standingsTimer = null;
+    if (typeof setInterval !== 'function') return;
+    Leaderboard._standingsSocketWasLive = Leaderboard._standingsSocketLive();
+    Leaderboard._standingsTimer = setInterval(() => {
+      if (!Leaderboard._open) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      const live = Leaderboard._standingsSocketLive();
+      if (!live) {
+        Leaderboard._standingsSocketWasLive = false;
+        Leaderboard.refreshStandings();
+        return;
+      }
+      if (!Leaderboard._standingsSocketWasLive) {
+        Leaderboard._standingsSocketWasLive = true;
+        Leaderboard.refreshStandings();
+        return;
+      }
+      Leaderboard._standingsSocketWasLive = true;
+    }, Leaderboard.STANDINGS_RECHECK_MS);
   },
 
   // Drop the cached history panes so the next look at the tab reflects

@@ -1222,6 +1222,16 @@ const LEDGER_AHEAD_SQL = `
 // counts it rather than a later batch.
 const REFRESH_OVERLAP_MS = 60_000;
 
+function announceStandings(result) {
+  const events = Array.isArray(result && result.events) ? result.events : [];
+  if (!events.some((event) => event && !event.skipped)) return;
+  try {
+    require('../ws').pushStandingsUpdate();
+  } catch (err) {
+    log.warn('challenge-scorer', 'Standings update broadcast failed', { err: err.message });
+  }
+}
+
 async function maybeAggregate(pool, { hours, now = Date.now() }) {
   if (!(hours > 0)) return null;
   const { rows } = await pool.query(LAST_AGGREGATE_SQL);
@@ -1229,6 +1239,7 @@ async function maybeAggregate(pool, { hours, now = Date.now() }) {
   const { buildSnapshots } = require('./snapshot-builder');
   if (last == null || now - last.getTime() >= hours * 3600000) {
     const result = await buildSnapshots(pool);
+    announceStandings(result);
     return { events: result.events.length };
   }
   const fresh = rows[0].fresh ? new Date(rows[0].fresh) : last;
@@ -1242,9 +1253,11 @@ async function maybeAggregate(pool, { hours, now = Date.now() }) {
     const { rows: ahead } = await pool.query(LEDGER_AHEAD_SQL);
     if (!ahead[0] || ahead[0].ahead !== true) return null;
     const result = await buildSnapshots(pool, { now: last });
+    announceStandings(result);
     return { events: result.events.length, refreshed: true, reason: 'ledger_ahead' };
   }
   const result = await buildSnapshots(pool, { now: last });
+  announceStandings(result);
   return { events: result.events.length, refreshed: true };
 }
 

@@ -1610,3 +1610,40 @@ test('the Kudos ranked lists say ranks move when other people act (#4782)', () =
     more: null,
   }).includes(note), 'My history is not a ranking and carries no note');
 });
+
+// ─── Live standings updates ─────────────────────────────────────────────
+test('a standings_update frame refreshes the open leaderboard pane in place', () => {
+  assert.match(appJs, /case 'standings_update':\s*\n\s*window\.Leaderboard\?\.refreshStandings\?\.\(\);/,
+    'app.js routes the frame to the leaderboard controller');
+  const refresh = lbJs.slice(lbJs.indexOf('  refreshStandings() {'), lbJs.indexOf('  _standingsSocketLive()'));
+  assert.match(refresh, /Leaderboard\.section === 'topochain'[\s\S]*?TopochainLeaderboard\?\.refreshStandings\?\.\(\)/,
+    'Standings re-reads the standings controller');
+  assert.match(refresh, /Leaderboard\.section === 'challenges' \|\| Leaderboard\.section === 'challenge-history'[\s\S]*?loadChallenges\?\.\(\{ fresh: true \}\)/,
+    'Challenges and History re-read the challenge list');
+  assert.match(refresh, /myStanding\?\.load\?\.\(\)/, 'and the viewer standing');
+  assert.ok(!/section === 'kudos'[\s\S]*?loadChallenges/.test(refresh), 'Kudos is untouched');
+});
+
+test('the leaderboard re-checks quietly while the events socket is down', () => {
+  assert.match(lbJs, /STANDINGS_RECHECK_MS: 20000/);
+  const open = lbJs.slice(lbJs.indexOf('  async open() {'), lbJs.indexOf('  close() {'));
+  assert.match(open, /Leaderboard\._startStandingsRecheck\(\)/, 'the timer starts on open');
+  const close = lbJs.slice(lbJs.indexOf('  close() {'), lbJs.indexOf('  // ── Section'));
+  assert.match(close, /clearInterval\(Leaderboard\._standingsTimer\)/, 'and clears on close');
+  const timer = lbJs.slice(lbJs.indexOf('  _standingsSocketLive() {'), lbJs.indexOf('  // Drop the cached history panes'));
+  assert.match(timer, /readyState === 1/, 'it checks whether the events socket is open');
+  assert.match(timer, /setInterval\([\s\S]*?Leaderboard\.STANDINGS_RECHECK_MS\)/);
+  assert.match(timer, /document\.visibilityState === 'hidden'/, 'hidden tabs are skipped');
+  assert.match(timer, /!Leaderboard\._standingsSocketWasLive[\s\S]*?refreshStandings\(\)/, 'one refresh after a reconnect');
+});
+
+test('the standings controller quiet refresh never shows a skeleton or error over rows', () => {
+  const refresh = topoJs.slice(topoJs.indexOf('  refreshStandings() {'), topoJs.indexOf('  async loadLeaderboard('));
+  assert.match(refresh, /loadLeaderboard\(\{ quiet: true \}\)/);
+  assert.match(topoJs, /fetchJson\(url, init\)[\s\S]*?fetch\(url, init\)/);
+  assert.match(topoJs, /const init = quiet \? \{ cache: 'no-cache' \} : undefined;/);
+  const quiet = topoJs.slice(topoJs.indexOf('if (quiet) {\n      const nextData'), topoJs.indexOf('    TopochainLeaderboard._data = data.data;'));
+  assert.match(quiet, /row_ref/, 'an open row is remapped by its row reference');
+  assert.match(quiet, /is_viewer/, 'then the viewer row');
+  assert.match(quiet, /username/, 'then its name');
+});

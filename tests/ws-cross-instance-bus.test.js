@@ -413,3 +413,62 @@ test('a workflow push over the NOTIFY budget becomes the same nudge, to the same
   assert.ok(Buffer.byteLength(big, 'utf8') < 8000);
   assert.deepEqual(JSON.parse(big), { i: bus.WORKFLOW_SENDER, k: 'scoped', r: { appId: 3, appSlug: 'x' }, o: 1 });
 });
+
+// ── Live standings updates ─────────────────────────────────────────────
+const WS = require('../src/services/ws');
+
+function loadGlobalHelpers() {
+  const deliverStart = WS_SRC.indexOf('function deliverGlobal(');
+  const broadcastStart = WS_SRC.indexOf('function broadcastGlobal(');
+  const broadcastEnd = WS_SRC.indexOf('// ── Session events, routed by session', broadcastStart);
+  assert.ok(deliverStart > 0 && broadcastStart > deliverStart && broadcastEnd > broadcastStart);
+  const deliverSrc = WS_SRC.slice(deliverStart, broadcastStart);
+  const broadcastSrc = WS_SRC.slice(broadcastStart, broadcastEnd);
+  const sent = [];
+  const published = [];
+  const clients = new Set([{ id: 1 }, { id: 2 }]);
+  const ctx = {
+    globalClients: clients,
+    writeToEventsClient: (client, payload) => { sent.push([client.id, payload]); return true; },
+    platformVersionPayload: (sha, reason) => ({ type: 'platform_version', sha, reason }),
+    deliverGlobalScoped: () => 1,
+    broadcastGlobalScoped: () => {},
+    broadcastSessionEvent: () => {},
+    positiveSessionId: () => null,
+    wsBus: { publish: (...args) => published.push(args) },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(
+    `${deliverSrc}\n${broadcastSrc}\nthis.deliverGlobal = deliverGlobal; this.broadcastGlobal = broadcastGlobal;`,
+    ctx
+  );
+  return { deliverGlobal: ctx.deliverGlobal, broadcastGlobal: ctx.broadcastGlobal, sent, published };
+}
+
+test('pushStandingsUpdate is exported and broadcasts the content-free global type', () => {
+  assert.equal(typeof WS.pushStandingsUpdate, 'function');
+  const helper = loadGlobalHelpers();
+  helper.broadcastGlobal({ type: 'standings_update' });
+  assert.deepEqual(helper.published, [['global', null, { type: 'standings_update' }]]);
+  assert.deepEqual(helper.sent.map(([, payload]) => JSON.parse(payload)),
+    [{ type: 'standings_update' }, { type: 'standings_update' }]);
+  const start = WS_SRC.indexOf('function pushStandingsUpdate(');
+  const body = WS_SRC.slice(start, WS_SRC.indexOf('\n}', start));
+  assert.match(body, /broadcastGlobal\(\{ type: 'standings_update' \}\)/);
+});
+
+test('deliverGlobal sends only the standings type, ignoring extra fields', () => {
+  const helper = loadGlobalHelpers();
+  const count = helper.deliverGlobal({ type: 'standings_update', rank: 3, username: 'someone' });
+  assert.equal(count, 2);
+  assert.deepEqual(helper.sent.map(([, payload]) => payload),
+    [JSON.stringify({ type: 'standings_update' }), JSON.stringify({ type: 'standings_update' })]);
+});
+
+test('an unknown global type is still dropped', () => {
+  const helper = loadGlobalHelpers();
+  assert.equal(helper.deliverGlobal({ type: 'not_a_global_type' }), 0);
+  assert.deepEqual(helper.sent, []);
+  helper.broadcastGlobal({ type: 'not_a_global_type' });
+  assert.deepEqual(helper.published, []);
+});

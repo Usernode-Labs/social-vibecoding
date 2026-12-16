@@ -41,7 +41,7 @@ function readRevealed() {
 }
 
 async function fetchData(path) {
-  const res = await fetch(path, { credentials: 'same-origin' });
+  const res = await fetch(path, { credentials: 'same-origin', cache: 'no-cache' });
   if (!res.ok) {
     const err = new Error(`HTTP ${res.status}`);
     err.status = res.status;
