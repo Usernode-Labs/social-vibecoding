@@ -27,7 +27,7 @@ test('the window is 7 or 30 days, and anything else is 7', () => {
 
 test('an app with nothing recorded answers the empty shape, never an error', async () => {
   usage._clearCache();
-  assert.deepEqual(usage.empty(7), { days: 7, daily: [], plays: 0, people: 0, returning: 0, hearts: 0, newHearts: 0 });
+  assert.deepEqual(usage.empty(7), { days: 7, daily: [], plays: 0, people: 0, returning: 0, hearts: 0, newHearts: 0, previousPlays: 0, visitSeconds: null });
   assert.deepEqual(usage.shape(undefined, 30), usage.empty(30));
   const none = { query: async () => ({ rows: [] }) };
   assert.deepEqual(await usage.forApp(none, 5, '7'), usage.empty(7));
@@ -44,6 +44,7 @@ test('the figures: plays added up from the days, people, who came back, hearts',
         rows: [{
           daily: [{ day: '2026-12-09', plays: '3' }, { day: '2026-12-10', plays: 0 }, { day: '2026-12-11', plays: 5 }, { plays: 9 }],
           people: '4', returning: '2', hearts: '11', new_hearts: '1',
+          previous_plays: '5', timed_people: '5', visit_seconds: '187.4',
         }],
       };
     },
@@ -53,9 +54,19 @@ test('the figures: plays added up from the days, people, who came back, hearts',
     days: 30,
     daily: [{ day: '2026-12-09', plays: 3 }, { day: '2026-12-10', plays: 0 }, { day: '2026-12-11', plays: 5 }],
     plays: 8, people: 4, returning: 2, hearts: 11, newHearts: 1,
+    previousPlays: 5, visitSeconds: 187,
   });
   assert.deepEqual(seen[0][1], [12, 30]);
   assert.doesNotMatch(JSON.stringify(found), /user|name/i, 'counts only: nobody is named');
+});
+
+test('the average time waits for five people, so it never points at one', () => {
+  const row = (timed_people, visit_seconds) => usage.shape({ daily: [], timed_people, visit_seconds }, 7).visitSeconds;
+  assert.equal(usage.MIN_PEOPLE_FOR_TIME, 5);
+  assert.equal(row(0, null), null);
+  assert.equal(row(4, 600), null);
+  assert.equal(row(5, 600), 600);
+  assert.equal(row(5, null), null);
 });
 
 test('one read a minute per app and window', async () => {
@@ -78,9 +89,10 @@ test('the query reads only what hearts and plays already keep, without test acco
     ['app_activity', 'app_hearts', 'app_visitor_plays', 'days', 'member', 'per_user', 'users'].sort());
   assert.match(sql, /generate_series\(CURRENT_DATE - \(\$2::int - 1\), CURRENT_DATE, interval '1 day'\)/, 'every day of the window, the empty ones too');
   assert.match(sql, /aa\.date > CURRENT_DATE - \$2::int/);
-  assert.equal((sql.match(/is_synthetic IS NOT TRUE/g) || []).length, 3);
+  assert.equal((sql.match(/is_synthetic IS NOT TRUE/g) || []).length, 4);
   assert.match(sql, /FROM per_user WHERE days_used > 1\) AS returning/);
-  assert.doesNotMatch(sql, /username|email|seconds_spent/);
+  assert.doesNotMatch(sql, /username|email/);
+  assert.match(sql, /pa\.date > CURRENT_DATE - 2 \* \$2::int\s+AND pa\.date <= CURRENT_DATE - \$2::int/, 'the window before ends where this one starts');
 });
 
 test('the route: signed in, able to see the project, and a member of it', () => {
@@ -112,4 +124,14 @@ test('the sheet draws the days as bars for the eye and as words for a screen rea
   assert.doesNotMatch(sheet, /gray-|indigo-/);
   assert.equal(message('project:usage.lead'), 'Counts only. Nobody is named.');
   assert.equal(message('project:usage.none.week'), 'Nobody used it in the last 7 days.');
+});
+
+test('the sheet says which way plays went, and the time once there is one', () => {
+  const sheet = read('frontend/src/features/popularity/usage-sheet.tsx');
+  assert.match(sheet, /if \(!previous\) return 'first';\s*if \(plays > previous\) return 'up';\s*return plays < previous \? 'down' : 'same';/);
+  assert.match(sheet, /\{usage\.plays \|\| usage\.previousPlays \? \(/, 'an app nobody used in either span has no trend');
+  assert.match(sheet, /note=\{usage\.visitSeconds \? t\('project:usage\.time\.note'\) : t\('project:usage\.time\.few'\)\}/);
+  assert.equal(message('project:usage.trend.up_other'), 'Up from {{count}} plays in the {{days}} days before.');
+  assert.equal(message('project:usage.trend.first.week'), 'No plays in the 7 days before.');
+  assert.equal(message('project:usage.time.few'), 'Shown once 5 signed-in people have used it');
 });
