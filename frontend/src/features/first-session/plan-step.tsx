@@ -157,8 +157,8 @@ function PreviewArt({ kind }: { kind: PreviewKind }) {
       art = (
         <span className="flex h-7 w-9 items-center justify-center rounded-md bg-white dark:bg-zinc-900">
           <span className="relative h-5 w-5">
-            <span className="absolute left-0.5 top-0.5 h-3 w-3 rounded-full border-2 border-violet-500 dark:border-violet-400" />
-            <span className="absolute bottom-0.5 right-0.5 h-0.5 w-2 -rotate-45 rounded-full bg-violet-500 dark:bg-violet-400" />
+            <span className="absolute start-0.5 top-0.5 h-3 w-3 rounded-full border-2 border-violet-500 dark:border-violet-400" />
+            <span className="absolute bottom-0.5 end-0.5 h-0.5 w-2 -rotate-45 rounded-full bg-violet-500 dark:bg-violet-400" />
           </span>
         </span>
       );
@@ -167,9 +167,9 @@ function PreviewArt({ kind }: { kind: PreviewKind }) {
       art = (
         <span className="flex h-7 w-9 items-center justify-center rounded-md bg-white dark:bg-zinc-900">
           <span className="relative h-5 w-7 overflow-hidden rounded bg-violet-200 dark:bg-violet-900">
-            <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-violet-500 dark:bg-violet-400" />
-            <span className="absolute -bottom-1 left-1 h-3 w-3 rotate-45 rounded-sm bg-violet-500 dark:bg-violet-400" />
-            <span className="absolute -bottom-1 left-4 h-3 w-3 rotate-45 rounded-sm bg-violet-500 dark:bg-violet-400" />
+            <span className="absolute end-1 top-1 h-1.5 w-1.5 rounded-full bg-violet-500 dark:bg-violet-400" />
+            <span className="absolute -bottom-1 start-1 h-3 w-3 rotate-45 rounded-sm bg-violet-500 dark:bg-violet-400" />
+            <span className="absolute -bottom-1 start-4 h-3 w-3 rotate-45 rounded-sm bg-violet-500 dark:bg-violet-400" />
           </span>
         </span>
       );
@@ -178,10 +178,10 @@ function PreviewArt({ kind }: { kind: PreviewKind }) {
       art = (
         <span className="flex h-7 w-9 items-center justify-center rounded-md bg-white dark:bg-zinc-900">
           <span className="relative h-5 w-7">
-            <span className="absolute left-2 top-2 h-px w-3 bg-zinc-300 dark:bg-zinc-600" />
-            <span className="absolute left-0.5 top-1.5 h-2 w-2 rounded-full bg-violet-500 dark:bg-violet-400" />
-            <span className="absolute right-0.5 top-0 h-1.5 w-1.5 rounded-full bg-violet-200 dark:bg-violet-900" />
-            <span className="absolute bottom-0 right-0.5 h-1.5 w-1.5 rounded-full bg-violet-200 dark:bg-violet-900" />
+            <span className="absolute start-2 top-2 h-px w-3 bg-zinc-300 dark:bg-zinc-600" />
+            <span className="absolute start-0.5 top-1.5 h-2 w-2 rounded-full bg-violet-500 dark:bg-violet-400" />
+            <span className="absolute end-0.5 top-0 h-1.5 w-1.5 rounded-full bg-violet-200 dark:bg-violet-900" />
+            <span className="absolute bottom-0 end-0.5 h-1.5 w-1.5 rounded-full bg-violet-200 dark:bg-violet-900" />
           </span>
         </span>
       );
