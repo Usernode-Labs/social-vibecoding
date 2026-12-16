@@ -65,8 +65,8 @@ const headerHtml = (props, label) => renderToHtml(createElement(SectionHeader, p
 
 // ── Half A: the six sites ──────────────────────────────────────────────
 
-test('the challenge detail page’s What counts label IS field’s SectionHeading', () => {
-  // What counts sits tight above the block it names, flush on the screen's
+test('the challenge detail page’s What to do and What completes this challenge labels ARE field’s SectionHeading', () => {
+  // Both labels sit tight above the block they name, flush on the screen's
   // own surface — no gutter, no card, so not the grouped-list label. (Scoring
   // and the participants line went with the Semi design, 2026-10-16.)
   const Pane = loadTsx('frontend/src/features/leaderboard/challenges-pane.tsx');
@@ -74,11 +74,18 @@ test('the challenge detail page’s What counts label IS field’s SectionHeadin
     key: '5', amount: null, goal: 'Join block production',
     illustration: null, illustrationTone: null, state: 'progress',
     stateLabel: '180/500 blocks', fill: 0.36, counted: true, cta: null,
+    description: 'Run a node that produces blocks.',
     requirements: 'A node reachable all week.',
   };
   const html = renderToHtml(createElement(Pane.DetailPage, { view }));
-  assert.ok(html.includes(headingHtml({ title: 'What counts' })),
-    '“What counts” no longer renders through SectionHeading');
+  const instructions = message('leaderboard:challenges.detail.instructions');
+  const requirements = message('leaderboard:challenges.detail.requirements');
+  assert.equal(instructions, 'What to do');
+  assert.equal(requirements, 'What completes this challenge');
+  assert.ok(html.includes(headingHtml({ title: instructions })),
+    '“What to do” no longer renders through SectionHeading');
+  assert.ok(html.includes(headingHtml({ title: requirements })),
+    '“What completes this challenge” no longer renders through SectionHeading');
   assert.doesNotMatch(html, /Scoring|Participants/);
 });
 

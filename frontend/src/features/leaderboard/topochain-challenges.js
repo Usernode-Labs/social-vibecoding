@@ -1934,6 +1934,8 @@ const TopochainChallenges = {
     const str = TopochainChallenges.str;
     const dm = challenge.detail_modal || {};
     const cp = challenge.card_preview || {};
+    const description = str(dm.description).trim();
+    const requirements = str(dm.requirements).trim();
 
     // Under the title, the card's points: what the viewer earned on a
     // finished challenge (emerald), their points so far on an open one they
@@ -1976,6 +1978,9 @@ const TopochainChallenges = {
       // resolved server-side into card_preview.task). Null when blank, so a
       // challenge without one draws no extra line.
       task: cp.task && str(cp.task).trim() ? str(cp.task).trim() : null,
+      // The organiser's written instructions, keeping their line breaks and
+      // no section when blank.
+      description: description || null,
       amount,
       // Under the points: what the rule counts, when the requirements cannot
       // say it (a proposal counts once it is put to the vote; nothing past a
@@ -2049,7 +2054,7 @@ const TopochainChallenges = {
       // an href: the pane builds the one address a change has.
       credits: TopochainChallenges._creditsOf(mine),
       creditsWeekly: TopochainChallenges._isWeekly(challenge),
-      requirements: dm.requirements ? str(dm.requirements) : null,
+      requirements: requirements || null,
     };
   },
 };

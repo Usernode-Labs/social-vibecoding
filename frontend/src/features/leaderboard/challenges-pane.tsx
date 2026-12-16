@@ -161,6 +161,9 @@ type DetailView = {
   // The organiser's what-to-do line (#6592), under the rail: what to do to
   // start and finish. Null when the challenge has none, so no line is drawn.
   task?: string | null;
+  // The organiser's step-by-step instructions, above the task line. Null
+  // when blank, so no section is drawn.
+  description?: string | null;
   // The points under the title: earned (emerald), so far, or on offer.
   amount: { text: string; earned: boolean; pending?: boolean } | null;
   // #3253/#3248: under the points, what the scoring rule counts (a proposal
@@ -208,7 +211,7 @@ type DetailView = {
   // or proposals for the period and how each stands.
   items?: ItemsView | null;
   blockProduction?: BlockProductionView | null;
-  // The organiser's requirements, under "What counts".
+  // The organiser's requirements, under "What completes this challenge".
   requirements: string | null;
 };
 
@@ -253,13 +256,14 @@ const PAGE = 'mx-auto w-full max-w-lg';
 const PAGE_BODY = 'flex flex-col gap-3.5 pb-8';
 const PAGE_TITLE = 'text-[1.625rem] font-semibold leading-tight tracking-tight text-balance text-zinc-900 dark:text-zinc-100';
 const PROSE = 'text-sm text-zinc-600 dark:text-zinc-400';
+const PROSE_LINES = 'text-sm text-zinc-600 dark:text-zinc-400 whitespace-pre-line';
 const NOTE = 'text-[0.8125rem] text-zinc-500 dark:text-zinc-400';
 // The artwork well: the registry's tone class sets `--tint-art` for both
 // themes, so the one background reads it in either.
 const WELL = 'flex h-56 w-full items-center justify-center rounded-2xl bg-[var(--tint-art)]';
 // The detail page's own section label is @/components/ui/field's
 // SectionHeading — the platform's heading for "a label tight above the block
-// it names", which is what "What counts" is. Not grouped-list's
+// it names", which is what "What to do" and "What completes this challenge" are. Not grouped-list's
 // SectionHeader (the grid's group labels): that one is the label over a card
 // group, and this page has no cards — its section sits flush on the screen's
 // own surface.
@@ -636,10 +640,11 @@ function ArtworkWell({ slug, tone }: { slug: string | null; tone: string | null 
 // The page, below the platform header that carries the way back: the title,
 // its points ("500 pts", "320 pts so far", emerald once earned) and what the
 // rule counts, then a line on what points are for whenever points show, the
-// artwork well, the clean rail, the organiser's task line, the action, then
-// "What counts". The Semi design (2026-10-16) left out the category eyebrow,
-// the deadline, the description, Scoring and the participants list (with the
-// profile overlay it opened); the task line it left out too is back (#6592),
+// artwork well, the clean rail, the organiser's written instructions under
+// "What to do", the task line, the action, then "What completes this challenge".
+// The Semi design (2026-10-16) left out the category eyebrow,
+// the deadline, Scoring and the participants list (with the
+// profile overlay it opened); the description and the task line it left out too are back,
 // because it is what tells people how to start and finish. The scheduled
 // count's times are back too, in plain words under the rail (#6895): a
 // challenge counted on a schedule says how often, when it last counted and
@@ -648,6 +653,8 @@ function ArtworkWell({ slug, tone }: { slug: string | null; tone: string | null 
 // "Next: …" hint under the action is deliberately absent (owner decision).
 export function DetailPage({ view }: { view: DetailView }): ReactNode {
   const t = useMessages('leaderboard');
+  const description = view.description ? view.description.trim() : null;
+  const requirements = view.requirements ? view.requirements.trim() : null;
   return (
     <>
       <div className="flex flex-col gap-1.5">
@@ -678,6 +685,13 @@ export function DetailPage({ view }: { view: DetailView }): ReactNode {
       {/* #7394: on a Use apps challenge that is Not started, which app time
           counts, in the same small grey note right under the count line. */}
       {view.useAppsNote ? <p className={NOTE} data-challenge-use-apps>{view.useAppsNote}</p> : null}
+      {/* The organiser's written instructions, keeping their line breaks. */}
+      {description ? (
+        <section className="flex flex-col">
+          <SectionHeading title={t('leaderboard:challenges.detail.instructions')} />
+          <p className={PROSE_LINES} data-challenge-description>{description}</p>
+        </section>
+      ) : null}
       {/* #6592: the organiser's one-line task — what to do to start and
           finish — right under the rail. It is their own words, so no heading
           and no label: the same plain prose the notes below it use. */}
@@ -712,7 +726,7 @@ export function DetailPage({ view }: { view: DetailView }): ReactNode {
           the viewer's own records beside the count. */}
       {view.invites ? <InviteList view={view.invites} /> : null}
       <CreditList credits={view.credits} weekly={view.creditsWeekly} />
-      {view.requirements ? <PageSection heading={t('leaderboard:challenges.detail.requirements')}>{view.requirements}</PageSection> : null}
+      {requirements ? <PageSection heading={t('leaderboard:challenges.detail.requirements')}>{requirements}</PageSection> : null}
     </>
   );
 }

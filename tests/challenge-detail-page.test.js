@@ -4,9 +4,11 @@
 // the platform header, which is its nav bar (the chevron up to the grid and
 // the word "Challenge", set by the controller). Since the Semi design
 // (2026-10-16) it holds, in this order: the title, its points, the artwork,
-// the rail, the organiser's task line, the action and "What counts" — no
-// category eyebrow, deadline, description, Scoring or participants. The task
-// line came back (#6592): it says what to do to start and finish. So did the
+// the rail, the organiser's written instructions under "What to do", the task
+// line, the action and "What completes this challenge" — no category eyebrow,
+// deadline, Scoring or participants. The task line came back (#6592): it says
+// what to do to start and finish. So did the description and the completion
+// requirements heading. The
 // time of the next count, in plain words under the rail (#6895): a challenge
 // counted on a schedule says when progress was last counted and when the next
 // count is due, or that it is due now. The render half asserts that order and
@@ -48,12 +50,13 @@ const VIEW = {
 
 const render = (view) => renderToHtml(createElement(Pane.DetailPage, { view }));
 
-test('the page reads: title, points, artwork, rail, action, What counts', () => {
+test('the page reads: title, points, artwork, rail, action, What completes this challenge', () => {
   const html = render(VIEW);
+  const requirements = message('leaderboard:challenges.detail.requirements');
   const order = [
     '<h2', '>720 pts so far<',
     'src="/illustrations/challenges/block-production.svg"', 'role="progressbar"', 'href="https://example.com/node"',
-    '>What counts<', 'A node reachable all week',
+    `>${requirements}<`, 'A node reachable all week',
   ];
   let at = -1;
   for (const needle of order) {
@@ -67,8 +70,9 @@ test('the page reads: title, points, artwork, rail, action, What counts', () => 
     'no back control of its own: the platform header carries the way back');
 });
 
-test('the page leaves out the eyebrow, time, description, Scoring and participants', () => {
-  // Handed every field the page used to draw, it draws none of them.
+test('the page leaves out the eyebrow, time, Scoring and participants, and draws the description', () => {
+  // Handed every retired field, it draws none of them; the description is no
+  // longer retired and shows under What to do.
   const html = render({
     ...VIEW, eyebrow: 'ONBOARDING', deadline: '3d left', ends: 'ends Mon 12 Oct, 02:00', cadence: 'next count 9:37',
     description: 'Run a node that produces blocks.',
@@ -76,27 +80,32 @@ test('the page leaves out the eyebrow, time, description, Scoring and participan
     pointsTotal: '12,800 pts between them', moreLabel: 'Show all 34 →',
     entries: { kind: 'list', hasMore: true, rows: [{ key: '1|0', userId: 1, name: 'Iso Nakamura', nonPodium: false, points: '2,000 pts' }] },
   });
-  for (const gone of ['ONBOARDING', '3d left', 'ends Mon', 'next count', 'Run a node', 'Scoring',
+  for (const gone of ['ONBOARDING', '3d left', 'ends Mon', 'next count', 'Scoring',
     'Participants', 'between them', 'Iso Nakamura', 'tc-se-breakdown-more', 'tc-se-entry', 'uppercase']) {
     assert.ok(!html.includes(gone), `no ${gone}`);
   }
+  assert.ok(html.includes('Run a node that produces blocks.'), 'the description is drawn');
+  assert.ok(html.includes(`>${message('leaderboard:challenges.detail.instructions')}<`),
+    'under What to do');
+  assert.ok(html.includes(`<p class="text-sm text-zinc-600 dark:text-zinc-400 whitespace-pre-line" data-challenge-description="true">Run a node that produces blocks.</p>`),
+    'as prose that keeps line breaks');
   for (const gone of ['EntriesSkeleton', 'function Entries', 'ProfileBody', 'tc-se-profile-overlay', '_moreBreakdown',
     'openUserProfile', 'EYEBROW']) {
     assert.ok(!src.includes(gone), `${gone} is gone from the pane`);
   }
 });
 
-test('the task line sits under the rail, before the action and What counts (#6592)', () => {
+test('the task line sits under the rail, before the action and What completes this challenge (#6592)', () => {
   const task = 'Open any app somebody else made and use it for 10 minutes in total.';
   const html = render({ ...VIEW, task });
   const at = html.indexOf('<p class="text-sm text-zinc-600 dark:text-zinc-400" data-challenge-task="true">');
   assert.ok(at !== -1, 'the task is plain prose, with no heading and no box');
   const rail = html.indexOf('role="progressbar"');
   const cta = html.indexOf('href="https://example.com/node"');
-  const counts = html.indexOf('>What counts<');
+  const counts = html.indexOf(`>${message('leaderboard:challenges.detail.requirements')}<`);
   assert.ok(at > rail, 'after the progress rail');
   assert.ok(at < cta, 'before the action');
-  assert.ok(at < counts, 'before What counts');
+  assert.ok(at < counts, 'before What completes this challenge');
   assert.ok(html.includes(`>${task}<`), 'the organiser’s words exactly as written');
 });
 
@@ -126,7 +135,40 @@ test('optional parts drop out cleanly', () => {
   });
   assert.doesNotMatch(html, /<a /, 'a scheme-rejected action is text, never an anchor');
   assert.match(html, /\(link unavailable\)/);
-  assert.doesNotMatch(html, /What counts|text-amber-800|<img|h-56/);
+  assert.doesNotMatch(html, /What completes this challenge|text-amber-800|<img|h-56/);
+});
+
+test('the description sits under What to do, above the task line and action, keeping line breaks', () => {
+  const description = 'Open any app another person made and use it for ten minutes in total.\n\n1. Pick an app.\n2. Spend ten minutes in it.';
+  const task = 'Try one of this week’s apps for ten seconds.';
+  const html = render({ ...VIEW, description, task });
+  const instructions = message('leaderboard:challenges.detail.instructions');
+  assert.equal(instructions, 'What to do');
+  const heading = html.indexOf(`>${instructions}<`);
+  const body = html.indexOf('data-challenge-description');
+  const rail = html.indexOf('role="progressbar"');
+  const taskAt = html.indexOf('data-challenge-task');
+  const cta = html.indexOf('href="https://example.com/node"');
+  assert.ok(heading > rail, 'below the rail');
+  assert.ok(body > heading, 'the prose sits under its heading');
+  assert.ok(body < taskAt, 'above the task line');
+  assert.ok(taskAt < cta, 'the task line stays above the action');
+  assert.ok(html.includes('whitespace-pre-line'), 'line breaks are kept');
+  assert.ok(html.includes(description), 'the organiser’s words, with their line breaks');
+});
+
+test('no description section when the description is missing, blank or whitespace only', () => {
+  for (const description of [undefined, null, '', '   ', '\n\t ']) {
+    const html = render({ ...VIEW, description });
+    assert.doesNotMatch(html, /data-challenge-description/, `no section for ${JSON.stringify(description)}`);
+    assert.ok(!html.includes(`>${message('leaderboard:challenges.detail.instructions')}<`),
+      'and no What to do heading');
+  }
+  for (const requirements of ['', '   ']) {
+    const html = render({ ...VIEW, requirements });
+    assert.ok(!html.includes(`>${message('leaderboard:challenges.detail.requirements')}<`),
+      'blank requirements draw no section or heading');
+  }
 });
 
 test('the artwork well: only for a registry illustration, on its tone, and dropped if it fails to load', () => {
@@ -249,11 +291,11 @@ test('the invite note sits directly under the rail, on an invite challenge only'
   assert.doesNotMatch(render(VIEW), /data-tc-invites|An invite counts when|Your invites/);
 });
 
-test('the invite list reads as a section before What counts, one row a person', () => {
+test('the invite list reads as a section before What completes this challenge, one row a person', () => {
   const html = render(INVITES_VIEW);
   const list = html.indexOf('data-tc-invites');
-  const whats = html.indexOf('>What counts<');
-  assert.ok(list > 0 && whats > list, 'the list stands before What counts');
+  const whats = html.indexOf(`>${message('leaderboard:challenges.detail.requirements')}<`);
+  assert.ok(list > 0 && whats > list, 'the list stands before What completes this challenge');
   assert.match(html, /Your invites/);
   // The rows in order, each the person's name over their reason.
   const rows = ['@evan', '@ocank14', '@snait', 'Someone you invited'];
@@ -315,7 +357,7 @@ const CREDITS = [
   { text: 'Accepted proposal', points: 300, at: null, precision: null, change: null },
 ];
 
-test('#3247: What counted sits between the action and What counts, and links each change it can show', () => {
+test('#3247: What counted sits between the action and What completes this challenge, and links each change it can show', () => {
   const html = render({ ...VIEW, credits: CREDITS });
   assert.ok(html.includes(`>${message('leaderboard:challenges.detail.counted')}<`));
   assert.ok(html.indexOf('Set up your node') < html.indexOf('tc-se-detail-credits'));
@@ -367,10 +409,10 @@ test('#7152: the report list stands above See your feedback and What counted', (
   const html = render(ITEMS_VIEW);
   const list = html.indexOf('data-tc-items');
   const link = html.indexOf('tc-se-feedback-mine');
-  const whats = html.indexOf('>What counts<');
+  const whats = html.indexOf(`>${message('leaderboard:challenges.detail.requirements')}<`);
   assert.ok(list > 0, 'the list is drawn');
   assert.ok(list < link, 'above See your feedback');
-  assert.ok(list < whats, 'above What counts');
+  assert.ok(list < whats, 'above What completes this challenge');
   assert.match(html, />Your reports this week</, 'the weekly heading');
   let at = list;
   for (const title of ['Map won’t zoom on phones', 'Search skips accented names', 'Add dark mode']) {
