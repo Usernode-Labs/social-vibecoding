@@ -40,8 +40,12 @@ const LEGAL = [
  * (../guest/guest-home.tsx): its own id, so the two footers are never one id
  * twice in the document, its own buttons under the motto in place of Build
  * an app, and the changelog's link before the legal ones.
+ *
+ * `hill` is what stands in place of the CSS green hill at the foot when a
+ * page has its own (the page about private communities passes its grass,
+ * ../guest/guest-grass.tsx). Without it the hill is today's, unchanged.
  */
-export function HomeFooter({ id = 'home-footer', actions, small, people }: { id?: string; actions?: ReactNode; small?: ReactNode; people?: ReactNode } = {}) {
+export function HomeFooter({ id = 'home-footer', actions, small, people, hill }: { id?: string; actions?: ReactNode; small?: ReactNode; people?: ReactNode; hill?: ReactNode } = {}) {
   const t = useMessages('home');
   const grid = useStoreState(gridStore);
   const canCreate = Boolean(grid.ready && grid.create);
@@ -57,9 +61,11 @@ export function HomeFooter({ id = 'home-footer', actions, small, people }: { id?
           </button>
         ) : null}
       </div>
-      <div className="home-h-hill" aria-hidden="true">
-        <img src="/brand/landing-people.webp" alt="" width="572" height="410" loading="lazy" />
-      </div>
+      {hill !== undefined ? hill : (
+        <div className="home-h-hill" aria-hidden="true">
+          <img src="/brand/landing-people.webp" alt="" width="572" height="410" loading="lazy" />
+        </div>
+      )}
       <div className="home-h-band">
         <div className="home-h-band-row home-h-band-top">
           <img className="home-h-band-logo" src="/brand/homeroom-logotype-black.png" alt="" width="108" height="28" loading="lazy" />

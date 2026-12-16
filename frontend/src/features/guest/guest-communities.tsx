@@ -19,7 +19,8 @@
  * GuestMenu), the page in Home's column, and Home's footer. Top to bottom:
  *   - the hero on H's sky: the headline, Start a community and "or start
  *     from a template", and from 860px a wheel of the apps groups make,
- *     each with what a group did in it (Home's wheel, useWheelTurn);
+ *     each with what a group did in it (Home's wheel, useWheelTurn), and a
+ *     Private communities pill with its words and no faces;
  *   - Browse templates: a kind of group picks its photograph and its row of
  *     templates, and a search looks through all of them;
  *   - Communities on Homeroom: the first six of the platform's featured
@@ -33,13 +34,15 @@
  *   - Who decides: "Nothing ships until your group says yes", the four
  *     approval rules to pick from;
  *   - Bring your group: one sentence about what the group needs.
+ * The page ends on onhomeroom.com's grass (GuestGrass) in place of Home's
+ * CSS hill, with the four people sitting on it.
  *
  * EVERY GROUP, PERSON AND NUMBER ON IT IS MADE UP (the design's own note),
  * BUT THE COMMUNITIES: the wheel's groups and the supper club in the
  * walk-through are made up; Communities on Homeroom are real (above).
- * Templates tagged On Homeroom are kinds of app that run on Homeroom today;
- * the rest are ideas. Its people's handles are constants here, never an
- * account's.
+ * Templates tagged On Homeroom each link to a real app of that kind (EXAMPLES,
+ * from the public directory); the rest are ideas. Its people's handles are
+ * constants here, never an account's.
  *
  * ONE WAY IN: every Start, Use template and Use as template
  * opens the landing's own start sheet (`onStart`, noted as 'groups'), and
@@ -97,6 +100,7 @@ import { featuredApps, projectPath, type GuestApp } from './guest-data';
 import { GuestIcon } from './guest-discover';
 import { MotionToggle } from './guest-demo';
 import { GuestFooterActions, GuestMenu, scrollToPart, useWheelTurn, type MenuAccount, type WheelShape } from './guest-home';
+import { GuestGrass } from './guest-grass';
 
 /** The ids the page's own links scroll to. */
 export const GROUPS_TEMPLATES_ID = 'guest-groups-templates';
@@ -477,6 +481,30 @@ export const TEMPLATES: Record<KindKey, Template[]> = {
 };
 const ALL_TEMPLATES = Object.values(TEMPLATES).flat();
 
+/**
+ * A real app of that kind for each template tagged On Homeroom: Homeroom's
+ * own original where one exists, otherwise a public app that does that job.
+ * Its keys are exactly those tagged onHomeroom (held by tests/guest-communities.test.js).
+ */
+export const EXAMPLES: Record<string, string> = {
+  tier: 'homeroom-tier-list',
+  findTime: 'homeroom-find-a-time',
+  bookClub: 'homeroom-find-a-time',
+  potluck: 'homeroom-potluck-planner',
+  streetPotluck: 'homeroom-potluck-planner',
+  studyTimer: 'homeroom-study-timer',
+  signUp: 'homeroom-signup-sheet',
+  volunteers: 'homeroom-signup-sheet',
+  clubPoll: 'homeroom-group-poll',
+  teamPoll: 'homeroom-group-poll',
+  townPoll: 'homeroom-group-poll',
+  miles: 'homeroom-group-challenge',
+  toolLibrary: 'homeroom-lending-library',
+  splitBill: 'split-bill-315f1e',
+  noticeBoard: 'event-board-147eb3',
+  fund: 'kas-komunitas-6c1025',
+};
+
 /** The hero's wheel: a template, the made-up group using it (`names.*`), its size, a face, and what the group did (`wheel.note.*`). */
 const WHEEL: { tpl: string; group: string; count: number; face: Parameters<typeof Face>[0]['who']; note: string }[] = [
   { tpl: 'potluck', group: 'supper', count: 12, face: 'f1', note: 'supper' },
@@ -549,7 +577,7 @@ function CommunityWheel() {
 }
 
 /** A template's card: its picture, name, line, tag, and Use template. */
-function TemplateCard({ item, onUse }: { item: Template; onUse: () => void }) {
+function TemplateCard({ item, onUse, example }: { item: Template; onUse: () => void; example?: GuestApp }) {
   const t = useMessages('auth');
   const w = (part: string) => t(`auth:guest.groups.tpl.${item.key}.${part}` as 'auth:guest.groups.tpl.trip.name');
   const tag = item.tag === 'remix'
@@ -562,7 +590,17 @@ function TemplateCard({ item, onUse }: { item: Template; onUse: () => void }) {
         <h3>{w('name')}</h3>
         <p>{w('body')}</p>
         <span className="gc-tcard-foot">
-          <span className={`gc-tag gc-tag-${item.tag}`}>{tag}</span>
+          {item.tag === 'onHomeroom' && example ? (
+            <a
+              href={projectPath(example.slug)}
+              className="gc-tag gc-tag-onHomeroom"
+              data-guest-groups-example={example.slug}
+              aria-label={t('auth:guest.groups.templates.tag.open', { name: example.name })}
+              title={t('auth:guest.groups.templates.tag.open', { name: example.name })}
+            >{tag}</a>
+          ) : (
+            <span className={`gc-tag gc-tag-${item.tag}`}>{tag}</span>
+          )}
           <button type="button" className="gc-tcard-use" data-guest-groups-start="" onClick={onUse}>
             {t('auth:guest.groups.templates.use')}<ArrowRightShortIcon aria-hidden="true" />
           </button>
@@ -605,6 +643,7 @@ export function GuestCommunities({ waitlist, onStart, apps = null, month = null,
 
   // The featured communities, as Home's wheel takes them (guest-home wheelApps).
   const communities = featuredApps(apps || []).slice(0, COMMUNITIES_MAX);
+  const bySlug = new Map((apps || []).map((a) => [a.slug, a]));
   const shown = words
     ? ALL_TEMPLATES.filter((x) => `${name(x.key)} ${body(x.key)}`.toLowerCase().includes(words))
     : TEMPLATES[kind];
@@ -632,7 +671,6 @@ export function GuestCommunities({ waitlist, onStart, apps = null, month = null,
             <section className="gc-hero" data-guest-groups-hero="" aria-labelledby="gc-hero-title">
               <div className="gc-hero-words">
                 <span className="gc-hero-label">
-                  <span className="gc-faces"><Face who="kai" /><Face who="zoe" /></span>
                   {t('auth:guest.groups.label')}
                 </span>
                 <h1 id="gc-hero-title" className="gc-hero-title">{t('auth:guest.groups.title')}</h1>
@@ -698,7 +736,7 @@ export function GuestCommunities({ waitlist, onStart, apps = null, month = null,
                     </span>
                   </div>
                   <ul ref={rail} className="gc-rail">
-                    {shown.map((item) => <TemplateCard key={item.key} item={item} onUse={start} />)}
+                    {shown.map((item) => <TemplateCard key={item.key} item={item} onUse={start} example={EXAMPLES[item.key] ? bySlug.get(EXAMPLES[item.key]) : undefined} />)}
                   </ul>
                 </div>
               </div>
@@ -841,6 +879,7 @@ export function GuestCommunities({ waitlist, onStart, apps = null, month = null,
       </div>
       <HomeFooter
         id="guest-groups-footer"
+        hill={<GuestGrass />}
         actions={signedIn ? undefined : <GuestFooterActions onStart={start} />}
         small={<a href={CHANGELOG_PATH} data-landing-story-changelog="">{t('auth:guest.h.changelog')}</a>}
       />

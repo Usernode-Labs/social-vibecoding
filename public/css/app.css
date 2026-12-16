@@ -37385,7 +37385,9 @@ html:root #auth-landing-screen[data-guest-h] [data-guest-h] #guest-open-apps { p
    it has), its corner always at the foot. It scrolled with the page before,
    because held in place its foot was out of reach on a short window; now
    what is above the corner gives way instead (the rules under the corner's),
-   and scrolls by itself on a window shorter than that. */
+   and scrolls by itself on a window shorter than that. From 860px the page
+   is a grid whose menu spans both rows, so it is held for the whole page,
+   footer included (the grid rules just below). */
 .gh-menu { display: none; }
 @media (min-width: 860px) {
   .gh-menu {
@@ -37394,6 +37396,17 @@ html:root #auth-landing-screen[data-guest-h] [data-guest-h] #guest-open-apps { p
     container: gh-menu / size;
     background: var(--gh-menu-bg); border-inline-end: 1px solid var(--gh-menu-line);
   }
+}
+/* THE PAGE AS A GRID, from 860px: the menu spans both rows so its sticky box
+   is the whole page and it stays held beside Home's footer too; the footer
+   sits in the page's column in row 2. Under 860px the menu is hidden and the
+   page stays a flex column. */
+@media (min-width: 860px) {
+  .gh-page { display: grid; grid-template-columns: 264px minmax(0, 1fr); grid-template-rows: 1fr auto; }
+  .gh-lay { display: contents; }
+  .gh-page .gh-menu { grid-column: 1; grid-row: 1 / -1; }
+  .gh-page .gh-main { grid-column: 2; grid-row: 1; }
+  .gh-page > .home-h-foot { grid-column: 2; grid-row: 2; min-width: 0; }
 }
 .gh-menu-in {
   flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box;
@@ -37605,6 +37618,7 @@ html:root #auth-landing-screen[data-guest-h] [data-guest-groups] {
   --gc-tag-remix-ink: #883388;
   --gc-tag-live: #e1f1dd;
   --gc-tag-live-ink: #15803d;
+  --gc-grass-dim: none;
 }
 html:root.dark #auth-landing-screen[data-guest-h] [data-guest-groups] {
   --gc-ink: var(--dark-cream-ink);
@@ -37632,6 +37646,7 @@ html:root.dark #auth-landing-screen[data-guest-h] [data-guest-groups] {
   --gc-tag-remix-ink: #c2b1d8;
   --gc-tag-live: rgb(95 196 125 / 0.14);
   --gc-tag-live-ink: #93dba6;
+  --gc-grass-dim: brightness(0.72) saturate(0.85);
 }
 html:root.dark #auth-landing-screen[data-guest-h] [data-guest-groups] :is(.gc-hero-sub strong, mark) { color: var(--dark-sun); }
 
@@ -37645,7 +37660,7 @@ html:root.dark #auth-landing-screen[data-guest-h] [data-guest-groups] :is(.gc-he
 .gc-sec-head-col p { margin: 0; font-size: 1rem; color: var(--gc-soft); }
 .gc-link { padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .gc-link-quiet { font-weight: 500; color: var(--gc-soft); }
-.gc-link:focus-visible, .gc-kind:focus-visible, .gc-round:focus-visible, .gc-join:focus-visible, .gc-tcard-use:focus-visible, .gc-rule-opt:focus-visible, .gc-need-go:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.gc-link:focus-visible, .gc-kind:focus-visible, .gc-round:focus-visible, .gc-join:focus-visible, .gc-tcard-use:focus-visible, .gc-rule-opt:focus-visible, .gc-need-go:focus-visible, a.gc-tag:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Faces: the made-up people (public/brand/groups/avatar-*.webp). */
 .cp-face { display: inline-block; width: 26px; height: 26px; flex: none; border-radius: 50%; background: #e5e4d5 center / cover no-repeat; box-shadow: 0 0 0 2px #ffffff; }
@@ -37673,10 +37688,9 @@ html:root.dark #auth-landing-screen[data-guest-h] [data-guest-groups] :is(.gc-he
   display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 14px;
 }
 .gc-hero-label {
-  display: inline-flex; align-items: center; gap: 9px; min-height: 36px; padding: 0 15px 0 6px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 9px; min-height: 36px; padding: 0 15px; border-radius: 999px;
   background: var(--gh-stat-bg); color: var(--gh-stat-ink); box-shadow: var(--gh-stat-edge); font-size: 0.875rem; font-weight: 600;
 }
-.gc-hero-label .cp-face { width: 24px; height: 24px; }
 .gc-hero-title { margin: 0; max-width: 11em; font-family: var(--gh-serif); font-weight: 440; letter-spacing: -0.025em; font-size: clamp(2rem, 3.6vw, 3rem); line-height: 1.03; text-wrap: balance; }
 .gc-hero-sub { margin: 0; max-width: 460px; font-size: 1.0625rem; line-height: 1.45; }
 .gc-hero-sub strong { font-weight: 600; }
@@ -37761,10 +37775,24 @@ html:root.dark #auth-landing-screen[data-guest-h] [data-guest-groups] :is(.gc-he
 .gc-tag { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 12px; font-size: 0.75rem; font-weight: 500; background: var(--gc-tag); color: var(--gc-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .gc-tag-onHomeroom { background: var(--gc-tag-live); color: var(--gc-tag-live-ink); }
 .gc-tag-remix { background: var(--gc-tag-remix); color: var(--gc-tag-remix-ink); }
+a.gc-tag { text-decoration: none; cursor: pointer; }
+a.gc-tag:hover { text-decoration: underline; text-underline-offset: 2px; }
 .gc-tcard-use { display: inline-flex; align-items: center; gap: 2px; min-height: 36px; padding: 0 4px; border: 0; background: none; color: var(--gc-on); font: inherit; font-size: 0.875rem; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .gc-tcard-use svg { width: 16px; height: 16px; }
 .gc-tcard-use svg, .gc-round svg { flex: none; }
 html:root[dir="rtl"] .gc-tcard-use svg { transform: scaleX(-1); }
+
+/* THE WEBSITE'S GRASS at the foot of the page (guest-grass.tsx): the hill
+   picture, the same size as on onhomeroom.com, with a WebGL ripple on a fine
+   pointer (hidden until it is live) and the four people sitting on it. */
+.gc-grass { position: relative; aspect-ratio: 2048 / 1070; max-height: 800px; overflow: hidden; filter: var(--gc-grass-dim); }
+.gc-grass-pic, .gc-grass-ripple { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center bottom; }
+.gc-grass-ripple { display: none; }
+.gc-grass[data-live] .gc-grass-ripple { display: block; }
+.gc-grass[data-live] .gc-grass-pic { visibility: hidden; }
+.gc-grass-people { position: absolute; inset-inline-start: 50%; top: 52%; width: min(572px, 56%); height: auto; transform: translate(-50%, -50%); z-index: 1; pointer-events: none; }
+[dir="rtl"] .gc-grass-people { transform: translate(50%, -50%); }
+@media (max-width: 809.98px) { .gc-grass-people { width: 48%; } }
 
 /* COMMUNITIES ON HOMEROOM: the platform's featured ones, six at most. */
 .gc-comms { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; grid-template-columns: minmax(0, 1fr); }

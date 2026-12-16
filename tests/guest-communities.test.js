@@ -328,3 +328,55 @@ test('its pictures: each one drawn is shipped, each one shipped is drawn, and th
     assert.ok(bytes < 260 * 1024, `${dir}: ${bytes} bytes of pictures`);
   }
 });
+
+test('the hero pill says Private communities without faces', () => {
+  const html = render();
+  const label = html.match(/<span class="gc-hero-label">([\s\S]*?)<\/span>/);
+  assert.ok(label, 'the hero label is drawn');
+  assert.match(label[0], /Private communities/);
+  assert.doesNotMatch(label[0], /cp-face|gc-faces/);
+  assert.match(read('public/css/app.css'), /\.gc-hero-label \{[^}]*padding: 0 15px;/);
+  assert.doesNotMatch(read('public/css/app.css'), /\.gc-hero-label \.cp-face/);
+});
+
+test('On Homeroom stickers link to a real app of that kind when the directory has it; otherwise they stay plain text', () => {
+  const { EXAMPLES, TEMPLATES } = loadTsx(PAGE, STUBS);
+  const onHomeroom = Object.values(TEMPLATES).flat().filter((t) => t.tag === 'onHomeroom').map((t) => t.key).sort();
+  assert.deepEqual(Object.keys(EXAMPLES).sort(), onHomeroom, 'EXAMPLES names exactly the On Homeroom templates');
+  const linked = render({ apps: [app('homeroom-tier-list', { name: 'Tier list' })] });
+  assert.match(linked, /<a href="\/app\/homeroom-tier-list" class="gc-tag gc-tag-onHomeroom" data-guest-groups-example="homeroom-tier-list" aria-label="On Homeroom: open Tier list" title="On Homeroom: open Tier list">On Homeroom<\/a>/);
+  assert.equal(message('auth:guest.groups.templates.tag.open', { name: 'Tier list' }), 'On Homeroom: open Tier list');
+  // Without the directory, or without that slug, the tag stays a span.
+  assert.match(render(), /<span class="gc-tag gc-tag-onHomeroom">On Homeroom<\/span>/);
+  assert.match(render({ apps: [app('something-else')] }), /<span class="gc-tag gc-tag-onHomeroom">On Homeroom<\/span>/);
+  // Template and Remix tags never link.
+  assert.doesNotMatch(linked, /class="gc-tag gc-tag-(?:template|remix)"[^>]*data-guest-groups-example/);
+  assert.doesNotMatch(linked, /<a [^>]*class="gc-tag gc-tag-template"/);
+  assert.match(read(PAGE), /item\.tag === 'onHomeroom' && example/);
+  const css = read('public/css/app.css');
+  assert.match(css, /a\.gc-tag \{ text-decoration: none; cursor: pointer; \}/);
+  assert.match(css, /a\.gc-tag:hover \{ text-decoration: underline; text-underline-offset: 2px; \}/);
+  assert.match(css, /a\.gc-tag:focus-visible \{ outline: 2px solid var\(--accent\);/);
+});
+
+test('the foot of the page is onhomeroom.com\'s grass: the picture, its people, the ripple gated on motion and pointer, and the CSS', () => {
+  const html = render();
+  const foot = html.slice(html.indexOf('id="guest-groups-footer"'));
+  assert.match(foot, /<div class="gc-grass" data-guest-groups-grass="" aria-hidden="true">/);
+  assert.match(foot, /<img class="gc-grass-pic" src="\/brand\/site\/grass-hill\.webp" alt="" width="2048" height="1070" loading="lazy" draggable="false"\/>/);
+  assert.match(foot, /<canvas class="gc-grass-ripple"><\/canvas>/);
+  assert.match(foot, /<img class="gc-grass-people" src="\/brand\/landing-people\.webp" alt="" width="572" height="410" loading="lazy"\/>/);
+  assert.doesNotMatch(foot, /home-h-hill/);
+  const grass = read('frontend/src/features/guest/guest-grass.tsx');
+  assert.match(grass, /reducedMotion\(\)/);
+  assert.match(grass, /\(min-width: 810px\) and \(hover: hover\) and \(pointer: fine\)/);
+  assert.match(grass, /export const GRASS_SRC = '\/brand\/site\/grass-hill\.webp';/);
+  const file = path.join(ROOT, 'public/brand/site/grass-hill.webp');
+  assert.ok(fs.existsSync(file), 'grass-hill.webp ships');
+  assert.ok(fs.statSync(file).size < 450 * 1024, 'under 450 KB');
+  assert.ok(read('public/brand/README.md').includes('site/grass-hill.webp'));
+  const css = read('public/css/app.css');
+  assert.match(css, /\.gc-grass \{ position: relative; aspect-ratio: 2048 \/ 1070; max-height: 800px; overflow: hidden; filter: var\(--gc-grass-dim\); \}/);
+  assert.match(css, /--gc-grass-dim: none;/);
+  assert.match(css, /--gc-grass-dim: brightness\(0\.72\) saturate\(0\.85\);/);
+});

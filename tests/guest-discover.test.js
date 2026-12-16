@@ -1368,6 +1368,9 @@ test('the Browse menu is held in place, folds its kinds behind More and ends on 
   const h0 = css.indexOf('/* ── THE SIGNED-OUT HOME, VERSION H');
   const h = css.slice(h0, css.indexOf('/* ──', h0 + 10));
   assert.match(h, /@media \(min-width: 860px\) \{\s+\.gh-menu \{\s+display: flex; flex-direction: column; flex: 0 0 264px; box-sizing: border-box;\s+position: sticky; top: 0; align-self: flex-start; height: var\(--gh-menu-h, calc\(100dvh - 48px\)\);\s+container: gh-menu \/ size;/);
+  // The menu's sticky box is the whole page: from 860px a grid spanning both
+  // rows, with Home's footer in the page's column in row 2.
+  assert.match(h, /@media \(min-width: 860px\) \{\s+\.gh-page \{ display: grid; grid-template-columns: 264px minmax\(0, 1fr\); grid-template-rows: 1fr auto; \}\s+\.gh-lay \{ display: contents; \}\s+\.gh-page \.gh-menu \{ grid-column: 1; grid-row: 1 \/ -1; \}\s+\.gh-page \.gh-main \{ grid-column: 2; grid-row: 1; \}\s+\.gh-page > \.home-h-foot \{ grid-column: 2; grid-row: 2; min-width: 0; \}\s+\}/);
   assert.match(h, /\.gh-menu-in \{\s+flex: 1 1 auto; min-height: 0; overflow-y: auto;/);
   assert.match(h, /\.gh-menu-corner \{\s+flex: none;/);
   assert.match(read(HOME), /el\.style\.setProperty\('--gh-menu-h', `\$\{box\.clientHeight\}px`\)/);

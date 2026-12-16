@@ -269,3 +269,16 @@ live there.
 
 They are decoration beside words that read without them, and nothing in the
 shell loads them.
+
+## The website's grass (16 Dec 2026)
+
+The grass hill at the foot of the signed-out page about private communities
+(`/communities`, `frontend/src/features/guest/guest-grass.tsx`), in place of
+Home's CSS hill: onhomeroom.com's own grass picture, as the website serves it.
+
+| File | What it is | Dimensions | Size |
+| --- | --- | --- | --- |
+| `site/grass-hill.webp` | the grass hill at the foot of onhomeroom.com, fetched once from `https://framerusercontent.com/images/SUblKG7ManR3H5Amt5soJ2KLdo.png?scale-down-to=2048&width=2400&height=1254&format=webp` on 16 Dec 2026 and committed unmodified | 2048 × 1070, lossy WebP with alpha | 402 KB |
+
+It is decoration (empty `alt`) and not in `SHELL_ASSETS`, like the communities
+pictures.
