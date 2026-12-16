@@ -47,13 +47,13 @@ test('direct visits add up per app, day and key (PostgreSQL)',
       socket: { remoteAddress: '10.0.0.1' },
     }, { appId: app, host: 'direct-app.example', uri, key: 'k' });
 
-    for (const ip of ['203.0.113.1', '203.0.113.2', '203.0.113.3']) await open(ip, '/', 'https://news.example/a');
+    for (const ip of ['203.0.113.1', '203.0.113.2', '203.0.113.3', '203.0.113.5', '203.0.113.6']) await open(ip, '/', 'https://news.example/a');
     await open('203.0.113.1', '/b/ferritin');
     // Another process, with a memory of its own, sees the same person.
     visits._resetForTest();
     await open('203.0.113.1', '/');
     assert.deepEqual(await visits.forApp(pool, app, 7), {
-      visits: 3, pages: [{ path: '/', visits: 4 }], from: [{ site: 'news.example', visits: 3 }],
+      visits: 5, pages: [{ path: '/', visits: 6 }], from: [{ site: 'news.example', visits: 5 }],
     });
 
     await pool.query(
@@ -64,9 +64,9 @@ test('direct visits add up per app, day and key (PostgreSQL)',
     const keys = async (key) => (await pool.query(
       "SELECT visits FROM app_direct_visits WHERE app_id = $1 AND kind = 'page' AND key = $2", [app, key])).rows;
     assert.deepEqual(await keys('/one-too-many'), [], 'no room for a new page');
-    assert.deepEqual(await keys('/'), [{ visits: 5 }], 'a page already kept still counts');
+    assert.deepEqual(await keys('/'), [{ visits: 7 }], 'a page already kept still counts');
 
     await pool.query('UPDATE app_direct_visits SET day = CURRENT_DATE - 7 WHERE app_id = $1', [app]);
     assert.equal((await visits.forApp(pool, app, 7)).visits, 0, 'outside the last 7 days');
-    assert.equal((await visits.forApp(pool, app, 30)).visits, 4);
+    assert.equal((await visits.forApp(pool, app, 30)).visits, 6);
   });

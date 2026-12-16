@@ -86,12 +86,19 @@ test('a failed count never reaches the page', async () => {
 
 test('the sheet names a page only once several people opened it', async () => {
   const rows = [
-    { kind: 'visit', key: '', visits: '9' }, { kind: 'page', key: '/', visits: '7' },
-    { kind: 'page', key: '/letter/ana', visits: '2' }, { kind: 'from', key: 'news.example', visits: '1' },
+    { kind: 'visit', key: '', visits: '9', busiest: '9' }, { kind: 'page', key: '/', visits: '7', busiest: '5' },
+    { kind: 'page', key: '/letter/ana', visits: '12', busiest: '2' },
+    { kind: 'from', key: 'news.example', visits: '6', busiest: '6' }, { kind: 'from', key: 'wiki.family.example', visits: '7', busiest: '1' },
   ];
   assert.deepEqual(await visits.forApp({ query: async () => ({ rows }) }, 5, 7), {
-    visits: 9, pages: [{ path: '/', visits: 7 }], from: [{ site: 'news.example', visits: 1 }],
+    visits: 9, pages: [{ path: '/', visits: 7 }], from: [{ site: 'news.example', visits: 6 }],
   });
+});
+
+test('a very long address is cut before it is read', () => {
+  const started = Date.now();
+  assert.ok(visits.pageOf(`/${'/'.repeat(500_000)}x`).length <= 120);
+  assert.ok(Date.now() - started < 100);
 });
 
 test('counted at the gate, on an app’s production address, and shown apart from plays', () => {

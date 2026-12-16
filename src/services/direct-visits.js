@@ -29,12 +29,15 @@ const { clientIp, normalizeIp } = require('./client-ip');
 const log = require('./logger');
 
 const MAX_KEYS = 200;      // distinct pages (or sites) kept per app per day
+const MAX_URI = 500;
 const MAX_PATH = 120;
 const MAX_SEEN = 50_000;
 const TOP = 5;
-// A page is named in the sheet once it was opened this often, so a link one
-// person was sent is never shown to the project's members.
-const MIN_PAGE_VISITS = 3;
+// A page or a site is named in the sheet once this many opened it on ONE day,
+// so neither a link one person was sent nor the private site it was on is
+// shown to the project's members. One day, not the window's sum: a person is
+// told apart only within a day, so their visits on five days would add up.
+const MIN_NAMED_VISITS = 5;
 
 const BOT = /bot\b|crawl|spider|slurp|preview|facebookexternalhit|headless|lighthouse|monitor|curl|python|wget/i;
 const SECRET_PART = /^(?:\d{4,}|[0-9a-f]{12,}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|(?=.*\d)(?=.*[A-Z])[\w-]{12,}|.*(?:@|%40).*|.{60,})$/;
@@ -43,12 +46,15 @@ const toCount = (value) => Math.max(0, parseInt(value, 10) || 0);
 
 /** The page a request opens, as it is counted; null for a file or a platform path. */
 function pageOf(uri) {
-  let path = String(uri || '/').split(/[?#]/)[0] || '/';
+  // Cut before anything reads it: the address is whatever the visitor sent.
+  let path = String(uri || '/').slice(0, MAX_URI).split(/[?#]/)[0] || '/';
   if (!path.startsWith('/')) return null;
   if (/^\/(?:__|usernode-|api\/)/.test(path)) return null;
   path = path.split('/').map((part) => (SECRET_PART.test(part) ? '*' : part)).join('/');
   if (/\.[a-z0-9]{1,8}$/i.test(path) && !/\.html?$/i.test(path)) return null;
-  if (path.length > 1) path = path.replace(/\/+$/, '') || '/';
+  let end = path.length;
+  while (end > 1 && path[end - 1] === '/') end -= 1;
+  path = path.slice(0, end);
   return path.slice(0, MAX_PATH);
 }
 
@@ -132,7 +138,7 @@ function note(pool, req, visit) {
 }
 
 const READ_SQL = `
-  SELECT kind, key, SUM(visits) AS visits
+  SELECT kind, key, SUM(visits) AS visits, MAX(visits) AS busiest
     FROM app_direct_visits
    WHERE app_id = $1 AND day > CURRENT_DATE - $2::int AND day <= CURRENT_DATE
    GROUP BY kind, key
@@ -141,16 +147,17 @@ const READ_SQL = `
 /** What a project's Usage sheet shows of them over the last `days` days. */
 async function forApp(pool, appId, days) {
   const { rows } = await pool.query(READ_SQL, [appId, days]);
-  const of = (kind) => rows.filter((r) => r.kind === kind).map((r) => ({ key: r.key, visits: toCount(r.visits) }));
+  const of = (kind) => rows.filter((r) => r.kind === kind).map((r) => ({ key: r.key, visits: toCount(r.visits), busiest: toCount(r.busiest) }));
+  const named = (kind) => of(kind).filter((r) => r.busiest >= MIN_NAMED_VISITS).slice(0, TOP);
   return {
     visits: of('visit').reduce((sum, r) => sum + r.visits, 0),
-    pages: of('page').filter((r) => r.visits >= MIN_PAGE_VISITS).slice(0, TOP).map((r) => ({ path: r.key, visits: r.visits })),
-    from: of('from').slice(0, TOP).map((r) => ({ site: r.key, visits: r.visits })),
+    pages: named('page').map((r) => ({ path: r.key, visits: r.visits })),
+    from: named('from').map((r) => ({ site: r.key, visits: r.visits })),
   };
 }
 
 module.exports = {
-  MAX_KEYS, MIN_PAGE_VISITS, TOP,
+  MAX_KEYS, MIN_NAMED_VISITS, TOP,
   pageOf, siteOf, visitorIp, record, note, forApp,
   _resetForTest: () => { seenDay = ''; seen = new Set(); },
 };
