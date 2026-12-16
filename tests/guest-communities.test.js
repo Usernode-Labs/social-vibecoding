@@ -72,11 +72,98 @@ test('its frame is the signed-out Home\'s: the Browse menu with this page as its
   assert.match(read(HOME), /aria-current=\{here === 'communities' \? 'page' : undefined\}/);
   assert.match(read('public/css/app.css'), /\.gh-row:is\(\[aria-pressed="true"\], \[aria-current="page"\]\) \{/);
   // Home's footer, with the changelog's link.
+  const lay = html.indexOf('<div class="gh-lay">');
+  const footer = html.indexOf('<footer id="guest-groups-footer"');
+  const grass = html.indexOf('<div class="gc-grass"');
+  assert.ok(lay > 0 && footer > lay, 'the footer is inside the shared layout');
+  assert.ok(grass > footer, 'the grass follows the footer inside the shared layout');
   assert.match(html, /id="guest-groups-footer"/);
   assert.match(html, /data-landing-story-changelog=""/);
   // A waiting account is signed in: no sign-in corner and no footer actions.
   const signedIn = render({ signedIn: true, account: { waitlist: true, onSignIn() {}, onSignUp() {} } });
   assert.ok(signedIn.length < html.length);
+});
+
+test('the grass ends the page: the brand picture follows the footer, full shape, with reduced motion off', () => {
+  const html = render();
+  const footerEnd = html.indexOf('</footer>', html.indexOf('<footer id="guest-groups-footer"'));
+  const grass = html.indexOf('<div class="gc-grass" aria-hidden="true" data-guest-groups-grass="">');
+  assert.ok(footerEnd > 0 && grass > footerEnd, 'the grass follows the footer');
+  const grassHtml = html.slice(grass, html.indexOf('</div>', grass) + 6);
+  assert.match(grassHtml, /<img src="\/brand\/editorial\/grass-cut\.webp" alt="" width="1000" height="516" loading="lazy"\/>/);
+  assert.ok(grassHtml.length > 0 && grass > html.indexOf('<div class="gh-lay">'), 'inside the shared layout');
+  const afterGrass = html.slice(grass);
+  assert.equal(afterGrass.slice(afterGrass.indexOf('</div>') + 6), '</div></div>', 'nothing follows the grass inside the shared layout');
+  const css = read('public/css/app.css');
+  assert.match(css, /\.gc-grass \{ overflow: hidden; pointer-events: none; \}/);
+  assert.match(css, /\.gc-grass img \{ display: block; width: 100%; height: auto; transform-origin: 50% 100%; animation: gc-grass-sway /);
+  assert.match(css, /@keyframes gc-grass-sway \{\s+from \{ transform: translateX\(-0\.8%\) rotate\(-0\.6deg\); \}\s+to \{ transform: translateX\(0\.8%\) rotate\(0\.6deg\); \}\s+\}/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s+\.gc-grass img \{ animation: none; \}\s+\}/);
+  assert.match(css, /html:root\[data-motion="reduce"\] \.gc-grass img \{ animation: none; \}/);
+});
+
+test('the Private communities sticker keeps its words and pill, without the row of faces', () => {
+  const html = render();
+  const label = html.slice(html.indexOf('<span class="gc-hero-label">'), html.indexOf('</span>', html.indexOf('<span class="gc-hero-label">')) + 7);
+  assert.equal(label, `<span class="gc-hero-label">${message('auth:guest.groups.label')}</span>`);
+  assert.doesNotMatch(label, /gc-faces|cp-face/);
+  const css = read('public/css/app.css');
+  assert.match(css, /\.gc-hero-label \{\s+display: inline-flex; align-items: center; gap: 9px; min-height: 36px; padding: 0 15px; border-radius: 999px;/);
+  assert.doesNotMatch(css, /\.gc-hero-label \.cp-face/);
+  // The shared face styles stay for the page's other rows of people.
+  assert.match(css, /\.gc-faces, \.cp-faces \{ display: inline-flex; \}/);
+});
+
+test('each On Homeroom sticker on a template card links to its app when the public directory has it', () => {
+  const { TEMPLATES } = loadTsx(PAGE, STUBS);
+  const expected = {
+    tier: 'homeroom-tier-list',
+    findTime: 'homeroom-find-a-time',
+    splitBill: 'split-bill-315f1e',
+    potluck: 'homeroom-potluck-planner',
+    studyTimer: 'homeroom-study-timer',
+    signUp: 'homeroom-signup-sheet',
+    clubPoll: 'homeroom-group-poll',
+    miles: 'homeroom-group-challenge',
+    bookClub: 'homeroom-find-a-time',
+    volunteers: 'homeroom-signup-sheet',
+    teamPoll: 'homeroom-group-poll',
+    toolLibrary: 'homeroom-lending-library',
+    streetPotluck: 'homeroom-potluck-planner',
+    noticeBoard: undefined,
+    fund: 'kas-komunitas-6c1025',
+    townPoll: 'homeroom-group-poll',
+  };
+  const all = Object.values(TEMPLATES).flat();
+  for (const t of all) {
+    if (t.tag === 'onHomeroom') assert.equal(t.app, expected[t.key], `${t.key}'s app`);
+    else assert.equal(t.app, undefined, `${t.key} (${t.tag}) is not linked`);
+  }
+  assert.deepEqual(all.filter((t) => t.tag === 'onHomeroom').map((t) => t.key).sort(), Object.keys(expected).sort());
+
+  const friends = ['homeroom-tier-list', 'homeroom-find-a-time', 'split-bill-315f1e', 'homeroom-potluck-planner'];
+  const html = render({ apps: friends.map((slug) => app(slug)) });
+  const linked = [...html.matchAll(/<a class="gc-tag gc-tag-onHomeroom" href="([^"]+)">On Homeroom<\/a>/g)].map((m) => m[1]);
+  assert.deepEqual(linked, ['/app/homeroom-tier-list', '/app/homeroom-find-a-time', '/app/split-bill-315f1e', '/app/homeroom-potluck-planner']);
+  assert.doesNotMatch(html, /<a class="gc-tag gc-tag-(?:template|remix)"/, 'only On Homeroom stickers link');
+
+  // Loading, failed or missing from the directory: the pill stays plain text.
+  for (const apps of [null, [], [app('someone-else')]]) {
+    const plain = render({ apps });
+    assert.equal([...plain.matchAll(/<a class="gc-tag/g)].length, 0);
+    assert.equal([...plain.matchAll(/<span class="gc-tag gc-tag-onHomeroom">On Homeroom<\/span>/g)].length, 4);
+  }
+  const css = read('public/css/app.css');
+  assert.match(css, /a\.gc-tag-onHomeroom \{ text-decoration: none; \}/);
+  assert.match(css, /a\.gc-tag-onHomeroom:hover \{ text-decoration: underline; text-underline-offset: 2px; \}/);
+  assert.match(css, /a\.gc-tag-onHomeroom:focus-visible \{ outline: 2px solid var\(--accent\); outline-offset: 2px; \}/);
+
+  // Fresh staging copies seed a public app for each mapped slug, so the links
+  // are visible in before & after shots; Notice board has no app to seed.
+  const seed = read('src/db/migrate.js');
+  for (const slug of new Set(Object.values(expected).filter(Boolean))) {
+    assert.ok(seed.includes(`'${slug}'`), `${slug} is seeded into the staging public directory`);
+  }
 });
 
 test('the page, top to bottom: the hero, Browse templates, the communities, the green, How it works, the rules, and Bring your group', () => {

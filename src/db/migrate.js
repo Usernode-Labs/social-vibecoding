@@ -12668,6 +12668,41 @@ async function seedStagingLandingDirectory(pool) {
       [OPEN_APP_ID, GATED_APP_ID, GUEST_READY_APP_ID]
     );
 
+    // The signed-out communities page links a template's On Homeroom sticker
+    // to the matching live app in the public directory. A fresh staging copy
+    // has none of those apps, so the stickers would stay plain text in both
+    // before and after shots. Seed obviously fake public apps under the live
+    // slugs, keeping Notice board out: it has no matching app. ON CONFLICT DO
+    // NOTHING lets a real app with one of these slugs win.
+    await pool.query(
+      `INSERT INTO apps
+         (id, name, slug, status, view_visibility, created_by,
+          icon_emoji, last_deploy_at, anon_shell, anon_shell_checked_at)
+       VALUES
+         (900240, '[Mock] Tier list', 'homeroom-tier-list',
+          'running', 'public', $1, '🏆', NOW() - INTERVAL '2 days', 'gated', NOW() + INTERVAL '1 year'),
+         (900241, '[Mock] Find a time', 'homeroom-find-a-time',
+          'running', 'public', $1, '📅', NOW() - INTERVAL '2 days', 'gated', NOW() + INTERVAL '1 year'),
+         (900242, '[Mock] Split the bill', 'split-bill-315f1e',
+          'running', 'public', $1, '🧾', NOW() - INTERVAL '2 days', 'gated', NOW() + INTERVAL '1 year'),
+         (900243, '[Mock] Potluck planner', 'homeroom-potluck-planner',
+          'running', 'public', $1, '🥘', NOW() - INTERVAL '2 days', 'gated', NOW() + INTERVAL '1 year'),
+         (900244, '[Mock] Study timer', 'homeroom-study-timer',
+          'running', 'public', $1, '⏱️', NOW() - INTERVAL '2 days', 'gated', NOW() + INTERVAL '1 year'),
+         (900245, '[Mock] Sign-up sheet', 'homeroom-signup-sheet',
+          'running', 'public', $1, '📋', NOW() - INTERVAL '2 days', 'gated', NOW() + INTERVAL '1 year'),
+         (900246, '[Mock] Group poll', 'homeroom-group-poll',
+          'running', 'public', $1, '📊', NOW() - INTERVAL '2 days', 'gated', NOW() + INTERVAL '1 year'),
+         (900247, '[Mock] Group challenge', 'homeroom-group-challenge',
+          'running', 'public', $1, '🏃', NOW() - INTERVAL '2 days', 'gated', NOW() + INTERVAL '1 year'),
+         (900248, '[Mock] Tool library', 'homeroom-lending-library',
+          'running', 'public', $1, '🧰', NOW() - INTERVAL '2 days', 'gated', NOW() + INTERVAL '1 year'),
+         (900249, '[Mock] Kas komunitas', 'kas-komunitas-6c1025',
+          'running', 'public', $1, '💰', NOW() - INTERVAL '2 days', 'gated', NOW() + INTERVAL '1 year')
+       ON CONFLICT DO NOTHING`,
+      [OWNER_ID]
+    );
+
     // Active-users badge: the public list counts distinct users with a
     // >=60s session in the recent window, so give the open tile three and
     // the gated tile one.

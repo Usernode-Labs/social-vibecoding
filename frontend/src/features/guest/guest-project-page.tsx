@@ -43,12 +43,12 @@ export function GuestProjectPage({ apps, month, onKind, onHow, onStart, account 
             <GuestProject {...project} />
           </div>
         </div>
+        <HomeFooter
+          id="guest-project-footer"
+          actions={project.signedIn ? undefined : <GuestFooterActions onStart={onStart} />}
+          small={<a href={CHANGELOG_PATH} data-landing-story-changelog="">{t('auth:guest.h.changelog')}</a>}
+        />
       </div>
-      <HomeFooter
-        id="guest-project-footer"
-        actions={project.signedIn ? undefined : <GuestFooterActions onStart={onStart} />}
-        small={<a href={CHANGELOG_PATH} data-landing-story-changelog="">{t('auth:guest.h.changelog')}</a>}
-      />
     </div>
   );
 }

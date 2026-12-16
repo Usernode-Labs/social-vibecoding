@@ -49,7 +49,12 @@ test('the project page stands in Home\'s frame: the Browse menu, the page in the
   const col = html.indexOf('class="gh-col"');
   assert.ok(col > 0, 'the column');
   assert.ok(html.indexOf('data-guest-project="game-corner"') > col, 'the page in the column');
+  const lay = html.indexOf('<div class="gh-lay">');
+  const footer = html.indexOf('<footer id="guest-project-footer"');
+  assert.ok(lay > 0 && footer > lay, 'the footer is inside the shared layout');
+  assert.ok(html.endsWith('</footer></div></div>'));
   assert.match(html, /id="guest-project-footer"/);
+  assert.match(read('public/css/app.css'), /\.gh-lay > \.gh-menu \{ grid-column: 1; grid-row: 1 \/ -1; \}/);
   assert.match(html, /data-guest-h-foot-join/);
   const waiting = renderComponent(PAGE, 'GuestProjectPage', pageProps({ signedIn: true }));
   assert.doesNotMatch(waiting, /data-guest-h-foot-join/);

@@ -37369,8 +37369,8 @@ html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] [da
 
 /* THE PAGE: the menu and the column side by side, the footer across both. */
 .gh-page { display: flex; flex-direction: column; min-height: 100%; font-family: var(--gh-font); color: var(--home-h-ink); letter-spacing: -0.005em; }
-.gh-lay { display: flex; flex: 1 0 auto; min-width: 0; }
-.gh-main { flex: 1 1 0; min-width: 0; box-sizing: border-box; padding: 16px 16px 40px; }
+.gh-lay { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1 0 auto; min-width: 0; }
+.gh-main { min-width: 0; box-sizing: border-box; padding: 16px 16px 40px; }
 .gh-col { max-width: 1160px; margin-inline: auto; display: flex; flex-direction: column; gap: 32px; }
 @media (min-width: 768px) {
   .gh-main { padding: 20px clamp(16px, 3vw, 36px) 56px; }
@@ -37394,6 +37394,16 @@ html:root #auth-landing-screen[data-guest-h] [data-guest-h] #guest-open-apps { p
     container: gh-menu / size;
     background: var(--gh-menu-bg); border-inline-end: 1px solid var(--gh-menu-line);
   }
+}
+/* The menu and the page share one grid from 860px: the menu spans every
+   row, so it stays beside the column, the footer and the grass all the way
+   down to the bottom of the page. */
+@media (min-width: 860px) {
+  .gh-lay { grid-template-columns: 264px minmax(0, 1fr); grid-template-rows: 1fr auto auto; }
+  .gh-lay > .gh-menu { grid-column: 1; grid-row: 1 / -1; }
+  .gh-lay > .gh-main { grid-column: 2; grid-row: 1; }
+  .gh-lay > .home-h-foot { grid-column: 2; grid-row: 2; margin-top: 0; }
+  .gh-lay > .gc-grass { grid-column: 2; grid-row: 3; }
 }
 .gh-menu-in {
   flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box;
@@ -37673,10 +37683,9 @@ html:root.dark #auth-landing-screen[data-guest-h] [data-guest-groups] :is(.gc-he
   display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 14px;
 }
 .gc-hero-label {
-  display: inline-flex; align-items: center; gap: 9px; min-height: 36px; padding: 0 15px 0 6px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 9px; min-height: 36px; padding: 0 15px; border-radius: 999px;
   background: var(--gh-stat-bg); color: var(--gh-stat-ink); box-shadow: var(--gh-stat-edge); font-size: 0.875rem; font-weight: 600;
 }
-.gc-hero-label .cp-face { width: 24px; height: 24px; }
 .gc-hero-title { margin: 0; max-width: 11em; font-family: var(--gh-serif); font-weight: 440; letter-spacing: -0.025em; font-size: clamp(2rem, 3.6vw, 3rem); line-height: 1.03; text-wrap: balance; }
 .gc-hero-sub { margin: 0; max-width: 460px; font-size: 1.0625rem; line-height: 1.45; }
 .gc-hero-sub strong { font-weight: 600; }
@@ -37761,6 +37770,9 @@ html:root.dark #auth-landing-screen[data-guest-h] [data-guest-groups] :is(.gc-he
 .gc-tag { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 12px; font-size: 0.75rem; font-weight: 500; background: var(--gc-tag); color: var(--gc-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .gc-tag-onHomeroom { background: var(--gc-tag-live); color: var(--gc-tag-live-ink); }
 .gc-tag-remix { background: var(--gc-tag-remix); color: var(--gc-tag-remix-ink); }
+a.gc-tag-onHomeroom { text-decoration: none; }
+a.gc-tag-onHomeroom:hover { text-decoration: underline; text-underline-offset: 2px; }
+a.gc-tag-onHomeroom:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .gc-tcard-use { display: inline-flex; align-items: center; gap: 2px; min-height: 36px; padding: 0 4px; border: 0; background: none; color: var(--gc-on); font: inherit; font-size: 0.875rem; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .gc-tcard-use svg { width: 16px; height: 16px; }
 .gc-tcard-use svg, .gc-round svg { flex: none; }
@@ -37834,6 +37846,19 @@ html:root[dir="rtl"] .gc-tcard-use svg { transform: scaleX(-1); }
 @media (min-width: 1000px) { .gc-close { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; } }
 .gc-close-words { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
 .gc-close-words p { margin: 0; max-width: 440px; font-size: 1.0625rem; line-height: 1.5; color: var(--gc-soft); }
+
+/* THE GRASS at the very bottom, under Home's footer: Homeroom's own picture,
+   full shape and colour, swaying slowly; still when motion is reduced. */
+.gc-grass { overflow: hidden; pointer-events: none; }
+.gc-grass img { display: block; width: 100%; height: auto; transform-origin: 50% 100%; animation: gc-grass-sway 9s ease-in-out infinite alternate; }
+@keyframes gc-grass-sway {
+  from { transform: translateX(-0.8%) rotate(-0.6deg); }
+  to { transform: translateX(0.8%) rotate(0.6deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gc-grass img { animation: none; }
+}
+html:root[data-motion="reduce"] .gc-grass img { animation: none; }
 .gc-need { display: flex; flex-direction: column; gap: 10px; }
 .gc-need label { font-size: 0.9375rem; font-weight: 600; }
 .gc-need-row { display: flex; flex-wrap: wrap; gap: 8px; }

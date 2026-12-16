@@ -1313,6 +1313,14 @@ test('the website\'s look is the private page\'s and the bar\'s: repainted by it
   assert.match(read(DISCOVER), /data-guest-h=""/);
 });
 
+test('the signed-out Home shares the guest frame: the footer sits inside the menu-column grid', () => {
+  const html = renderComponent(DISCOVER, 'GuestDiscover', discoverProps());
+  assert.match(html, /<div data-guest-discover="" data-guest-h="" class="gh-page"><div class="gh-lay"><aside class="gh-menu" data-guest-h-menu="">/);
+  const footer = html.indexOf('<footer id="guest-footer"');
+  assert.ok(footer > html.indexOf('<div class="gh-lay">'));
+  assert.ok(html.endsWith('</footer></div></div>'));
+});
+
 test('the Browse menu is held in place, folds its kinds behind More and ends on the sign-in corner', () => {
   const HOME = 'frontend/src/features/guest/guest-home.tsx';
   const { menuKinds, MENU_KINDS, MENU_ACTIVE } = loadTsx(HOME);
@@ -1375,6 +1383,10 @@ test('the Browse menu is held in place, folds its kinds behind More and ends on 
   assert.match(h, /@container gh-menu \(max-height: 779\.98px\) \{\s+\.gh-menu-corner \.home-h-people \{ display: none; \}\s+\.gh-menu-corner \.gh-menu-corner-line \{ display: block; \}\s+\}/);
   assert.match(h, /@container gh-menu \(max-height: 683\.98px\) \{\s+\.gh-menu-in > \.gh-menu-active \{ display: none; \}\s+\}/);
   assert.match(h, /\.gh-menu-corner:not\(:has\(\.home-h-people\)\) \.gh-menu-corner-line \{ display: block; \}/);
+  // The shared layout: the menu spans every row of the page's grid, so it
+  // stays beside the column, the footer and the grass to the bottom.
+  assert.match(h, /\.gh-lay \{ display: grid; grid-template-columns: minmax\(0, 1fr\); flex: 1 0 auto; min-width: 0; \}/);
+  assert.match(h, /@media \(min-width: 860px\) \{\s+\.gh-lay \{ grid-template-columns: 264px minmax\(0, 1fr\); grid-template-rows: 1fr auto auto; \}\s+\.gh-lay > \.gh-menu \{ grid-column: 1; grid-row: 1 \/ -1; \}\s+\.gh-lay > \.gh-main \{ grid-column: 2; grid-row: 1; \}\s+\.gh-lay > \.home-h-foot \{ grid-column: 2; grid-row: 2; margin-top: 0; \}\s+\.gh-lay > \.gc-grass \{ grid-column: 2; grid-row: 3; \}\s+\}/);
 });
 
 test('a search leads with the community named what was typed, the loose matches still under it (#7021)', () => {

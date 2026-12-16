@@ -419,12 +419,12 @@ export function GuestDiscover({ apps, failed, hero, onRetry, signedIn = false, o
             {signedIn ? null : <GuestHow />}
           </div>
         </div>
+        <HomeFooter
+          id="guest-footer"
+          actions={signedIn ? undefined : <GuestFooterActions onStart={start} />}
+          small={<a href={CHANGELOG_PATH} data-landing-story-changelog="">{t('auth:guest.h.changelog')}</a>}
+        />
       </div>
-      <HomeFooter
-        id="guest-footer"
-        actions={signedIn ? undefined : <GuestFooterActions onStart={start} />}
-        small={<a href={CHANGELOG_PATH} data-landing-story-changelog="">{t('auth:guest.h.changelog')}</a>}
-      />
     </div>
   );
 }
