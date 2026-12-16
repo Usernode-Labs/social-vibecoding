@@ -1172,12 +1172,12 @@
     "description": "Line under the Make it button on a new member's first screen. <0>…</0> is a link that skips making a project and shows a short tour of Home instead."
   },
   "firstSession.make.createPlan": {
-    "text": "Create plan",
-    "description": "Main button on the \"What do you want to make?\" screen for a project Homeroom bot builds: opens suggestions to pick from so a plan can be written before Make it. \"Make it\" is the button that follows."
+    "text": "Create plan (advanced)",
+    "description": "Quiet link under the Make it button on the \"What do you want to make?\" screen for a project Homeroom bot builds: an advanced option that opens suggestions to pick from so a plan can be written and confirmed before the project is built. Make it is still the main button."
   },
   "firstSession.make.planning": {
     "text": "Thinking of options…",
-    "description": "Text of the main button on the \"What do you want to make?\" screen while suggestions for the new project's plan are being made from the member's description. Keep the ellipsis."
+    "description": "Text of the Create plan link under the Make it button on the \"What do you want to make?\" screen while suggestions for the new project's plan are being made from the member's description. Keep the ellipsis."
   },
   "firstSession.plan.title": {
     "text": "Plan {{name}}",
@@ -1265,7 +1265,7 @@
   },
   "firstSession.plan.confirm": {
     "text": "Confirm plan",
-    "description": "Main button on the screen where a member reviews a new project's plan: confirms the plan, after which Make it is offered."
+    "description": "Main button on the screen where a member reviews a new project's plan: confirms the plan and shows Make it to build from it."
   },
   "firstSession.plan.confirmed": {
     "text": "<0>Plan confirmed.</0> Homeroom bot builds from it.",

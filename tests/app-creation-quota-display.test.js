@@ -132,7 +132,7 @@ test('the make screen loads and renders the quota without reset copy', () => {
   // #6842: the screen reads the reason too, so the pale button's line names
   // the limit that actually applies.
   assert.match(source, /const \{ blocked: quotaBlocks, reason: quotaReason, canCreateTablesProjects \} = useAppAllowance\(\);/);
-  assert.match(source, /disabled=\{dictating \|\| busy \|\| quotaBlocks\}/,
+  assert.match(source, /disabled=\{dictating \|\| busy \|\| !!planBusy \|\| quotaBlocks\}/,
     'the visible at-limit screen must not offer a submit the server will refuse');
   assert.match(source, /blocked=\{quotaBlocks\}/);
   assert.match(read('frontend/src/features/first-session/import-repo.tsx'), /disabled=\{busy \|\| blocked\}/);

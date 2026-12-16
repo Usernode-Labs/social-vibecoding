@@ -495,7 +495,7 @@ test('"Make it" waits while making or dictating: a press with an answer missing 
   const src = read(`${DIR}/make.tsx`);
   // Pale while making, dictating, or at the allowance's limit (the server would refuse
   // it), never for a missing answer.
-  assert.match(src, /disabled=\{dictating \|\| busy \|\| quotaBlocks\}/, 'never disabled for a missing answer');
+  assert.match(src, /disabled=\{dictating \|\| busy \|\| !!planBusy \|\| quotaBlocks\}/, 'never disabled for a missing answer');
   assert.doesNotMatch(src, /disabled=\{!valid/);
   // (preventScroll since 5 Oct 2026: the keyboard surface reveals the field, with Make it.)
   // The caret goes to what is missing: the name, a template's blank, or the plain box.
@@ -1391,7 +1391,7 @@ test('#7471: a name is suggested from the description as they type it', () => {
   assert.match(src, /fetch\('\/api\/apps\/suggest-name', \{/);
   assert.match(src, /body: JSON\.stringify\(\{ brief: briefText\.slice\(0, BRIEF_MAX\) \}\)/);
   // Never for a picked template, a name they typed, or while it is making.
-  assert.match(src, /if \(mode !== 'make' \|\| templated \|\| nameTyped \|\| busy\) return;/);
+  assert.match(src, /if \(mode !== 'make' \|\| templated \|\| nameTyped \|\| busy \|\| planBusyRef\.current\) return;/);
   assert.match(src, /if \(briefText\.length < BRIEF_MIN \|\| briefText === lastNamedFor\.current\) return;/);
   assert.match(src, /if \(suggestCount\.current >= NAME_SUGGEST_MAX\) return;/);
   // A reply that landed after a newer ask, a typed name or a template pick
@@ -1406,22 +1406,24 @@ test('#7471: a name is suggested from the description as they type it', () => {
   assert.equal(message('onboarding:firstSession.make.nameSuggesting'), 'Thinking of a name…');
 });
 
-// #7838: Create plan before Make it.
-test('#7838: Custom shows Create plan and no Make it; Instant, import and a thread idea keep Make it', () => {
+// #7838: an optional Create plan advanced step beside the direct Make it.
+test('#7838: Custom keeps Make it and offers Create plan (advanced); a thread idea and import keep their flow', () => {
   const base = { who: 'Jordan', onMade() {}, onLookAround() {} };
   const custom = renderComponent(`${DIR}/make.tsx`, 'MakeScreen', {
     ...base, idea: 'A shared map of our favorite swimming spots', name: 'Swimming Spots Map',
   });
   assert.match(custom, /data-make-submit=""/);
-  assert.ok(custom.includes(message('onboarding:firstSession.make.createPlan')), 'the button reads Create plan');
-  assert.ok(!custom.includes(`>${message('onboarding:firstSession.make.submit')}<`), 'Make it is not offered yet');
-  assert.ok(!custom.includes('data-make-plan-picks'), 'the picks step is not drawn before Create plan');
+  assert.ok(custom.includes(`>${message('onboarding:firstSession.make.submit')}<`), 'Make it is still the main button');
+  assert.ok(custom.includes(message('onboarding:firstSession.make.createPlan')), 'the advanced Create plan link is offered');
+  assert.match(custom, /data-make-plan-open=""/);
+  assert.ok(!custom.includes('data-make-plan-picks'), 'the picks step is not drawn before choosing Create plan');
 
-  // Nothing picked or typed yet: the original Make it still stands.
+  // Nothing picked or typed yet: the original Make it still stands, with no plan link.
   const blank = renderComponent(`${DIR}/make.tsx`, 'MakeScreen', base);
   assert.ok(blank.includes(message('onboarding:firstSession.make.submit')));
+  assert.ok(!blank.includes(message('onboarding:firstSession.make.createPlan')));
 
-  // A thread idea already has its plan: Make it stays.
+  // A thread idea already has its plan: Make it stays, no plan link.
   const thread = renderComponent(`${DIR}/make.tsx`, 'MakeScreen', {
     ...base, idea: 'A shared map of our favorite swimming spots', name: 'Swimming Spots Map', threadRootId: 12,
   });
@@ -1435,10 +1437,12 @@ test('#7838: Custom shows Create plan and no Make it; Instant, import and a thre
 
   const src = read(`${DIR}/make.tsx`);
   assert.match(src, /const plans = speed === 'custom' && !threadRootId && mode === 'make';/);
+  assert.match(src, /onSubmit=\{\(e\) => \{ e\.preventDefault\(\); void make\(\); \}\}/);
   assert.match(src, /\.\.\.\(stage === 'confirmed' && roadmap \? \{ plan: roadmap \} : \{\}\),/);
   assert.match(src, /fetch\('\/api\/apps\/plan-options', \{/);
   assert.match(src, /fetch\('\/api\/apps\/plan-roadmap', \{/);
   assert.match(src, /\(stage === 'picks'\s+\? t\('onboarding:firstSession\.plan\.title'/);
+  assert.match(src, /data-make-plan-open=""/);
   assert.match(src, /data-make-submit=""/);
   assert.match(src, /planIsEmpty\(roadmap\)/);
   assert.match(src, /id="onboarding:firstSession\.plan\.confirmed"/);
@@ -1453,6 +1457,11 @@ test('#7838: plan step helpers, fallback options and catalog ids', () => {
   assert.equal(step.planIsEmpty({ ...step.emptyRoadmap(), scope: 'A map.' }), false);
   assert.equal(step.planIsEmpty({ ...step.emptyRoadmap(), features: ['Pins'] }), false);
   assert.deepEqual(step.planGroups.map((g) => g.key), ['purpose', 'audience', 'features', 'look', 'ideas']);
+  // Every option gets a small example preview next to its text.
+  assert.equal(step.previewKind('look', 'Clean and simple'), 'clean');
+  assert.equal(step.previewKind('features', 'A calendar', 4), 'calendar');
+  assert.equal(step.previewKind('ideas', 'Photos on entries'), 'photo');
+  assert.equal(step.previewKind('purpose', 'Something in another language', 1), 'calendar');
 
   const ids = [
     'onboarding:firstSession.make.createPlan',
@@ -1489,6 +1498,7 @@ test('#7838: plan step helpers, fallback options and catalog ids', () => {
   assert.equal(message('onboarding:firstSession.plan.group.ideas'), 'Ideas you may not have thought of');
   assert.equal(message('onboarding:firstSession.plan.confirmed'), '<0>Plan confirmed.</0> Homeroom bot builds from it.');
   assert.equal(message('onboarding:firstSession.plan.fallback.look.1'), 'Clean and simple');
+  assert.equal(message('onboarding:firstSession.make.createPlan'), 'Create plan (advanced)');
 
   const picksHtml = renderComponent(`${DIR}/plan-step.tsx`, 'PlanPicks', {
     options: null, picks: step.emptyPicks(), onToggle() {}, own: '', onOwn() {},
@@ -1497,6 +1507,9 @@ test('#7838: plan step helpers, fallback options and catalog ids', () => {
   assert.ok(picksHtml.includes('Clean and simple'), 'the fixed translated options are drawn');
   assert.ok(picksHtml.includes('Add your own…'));
   assert.match(picksHtml, /aria-pressed="false"/);
+  assert.equal((picksHtml.match(/data-plan-preview="/g) || []).length, 21, 'each suggested option has an example preview');
+  assert.ok(picksHtml.includes('data-plan-preview="clean"'));
+  assert.ok(picksHtml.includes('data-plan-preview="map"'));
 
   const roadmap = { scope: 'A map.', features: ['Pins on a map', 'Photos'], look: 'Blue.', steps: ['Pins on a map'], result: 'See spots.' };
   const reviewHtml = renderComponent(`${DIR}/plan-step.tsx`, 'PlanReview', { roadmap, onChange() {} }, {

@@ -133,19 +133,21 @@ import { reducedMotion } from '../../lib/reduced-motion';
  * rule line everywhere. The rule line's ⓘ says in a tip what happens next
  * (../who-decides/make-rule.tsx).
  *
- * CREATE PLAN (#7838): for a project Homeroom bot builds from Create or the
- * first session (Custom, no thread idea), the big button reads "Create plan"
- * instead of "Make it". Pressing it asks the bot for suggestions in five
- * groups (purpose, audience, core features, look and feel, ideas the maker may
- * not have thought of), or draws a fixed translated list when AI is
- * unavailable; the maker taps any chips that fit, writes their own wishes,
- * and presses "Write my plan" for an editable five-part roadmap (scope, core
- * features, look and feel, build order, what you'll have). "Confirm plan"
- * shows "Plan confirmed." and only then reveals "Make it", which sends the
- * confirmed plan with POST /api/apps so the bot builds straight from it.
- * Instant apps, imports and ideas from a private thread skip these stages.
- * Changing the idea throws the suggestions and plan away; from Create the
- * picks and plan are kept with the form.
+ * CREATE PLAN (#7838, revised): the make screen's basic flow is unchanged:
+ * once the idea and name are in, "Make it" starts the build directly. For a
+ * project Homeroom bot builds from Create or the first session (Custom, no
+ * thread idea), a quiet "Create plan (advanced)" link under it offers the
+ * planning path instead: it asks the bot for suggestions in five groups
+ * (purpose, audience, core features, look and feel, ideas the maker may not
+ * have thought of), or shows a fixed translated list when AI is unavailable.
+ * Every suggested option carries a small example preview beside its text.
+ * The maker taps any that fit, writes their own wishes, and presses "Write
+ * my plan" for an editable five-part roadmap (scope, core features, look and
+ * feel, build order, what you'll have), then "Confirm plan" before "Make it"
+ * appears and sends the confirmed plan with POST /api/apps so the bot builds
+ * straight from it. Instant apps, imports and ideas from a private thread
+ * keep Make it with no plan link. Changing the idea throws the suggestions
+ * and plan away; from Create the picks and plan are kept with the form.
  *
  * PHONE REVIEW (23 Nov 2026, iPhone 17 and iPhone Duo):
  *   - UNDER THE ✕, NOT CUT BESIDE IT (#9). From Create the ✕ stood in a 48px
@@ -629,6 +631,10 @@ export function MakeScreen({
   const [planPicks, setPlanPicks] = useState<PlanOptions>(() => draft?.picks || emptyPicks());
   const [own, setOwn] = useState(draft?.own || '');
   const [roadmap, setRoadmap] = useState<PlanRoadmap | null>(draft?.roadmap || null);
+  // Asking for options or writing the plan is not "making it": the main
+  // button keeps its own busy state so it never reads "Making it…" while the
+  // advanced plan flow is loading.
+  const [planBusy, setPlanBusy] = useState<'options' | 'roadmap' | null>(null);
   const planSeq = useRef(0);
   const planBusyRef = useRef(false);
   // A name they typed: from then on a choice no longer suggests one. A name
@@ -829,7 +835,8 @@ export function MakeScreen({
   const [useTables, setUseTables] = useState(false);
   const speed = makeSpeed(picked, choice, written, brief);
   // #7838: Homeroom bot builds this project from the screen (Custom, no plan
-  // already agreed in a private thread), so Create plan comes before Make it.
+  // already agreed in a private thread), so the Create plan advanced link is
+  // offered under Make it.
   const plans = speed === 'custom' && !threadRootId && mode === 'make';
   const planStage = plans && stage !== 'form';
   // A plan belongs to the idea it was made for: changing it throws the
@@ -837,7 +844,7 @@ export function MakeScreen({
   const resetPlan = useCallback(() => {
     planSeq.current++;
     planBusyRef.current = false;
-    setBusy(false);
+    setPlanBusy(null);
     setStage('form');
     setOptions(undefined);
     setPlanPicks(emptyPicks());
@@ -860,7 +867,7 @@ export function MakeScreen({
    */
   const suggestName = useCallback(async () => {
     const briefText = brief.trim();
-    if (mode !== 'make' || templated || nameTyped || busy) return;
+    if (mode !== 'make' || templated || nameTyped || busy || planBusyRef.current) return;
     if (briefText.length < BRIEF_MIN || briefText === lastNamedFor.current) return;
     if (suggestCount.current >= NAME_SUGGEST_MAX) return;
     suggestCount.current++;
@@ -1059,7 +1066,7 @@ export function MakeScreen({
     }
     planBusyRef.current = true;
     const seq = ++planSeq.current;
-    setBusy(true);
+    setPlanBusy('options');
     setError(null);
     setMissing(null);
     try {
@@ -1086,7 +1093,7 @@ export function MakeScreen({
         setStage('picks');
       }
     } finally {
-      if (seq === planSeq.current) { planBusyRef.current = false; setBusy(false); }
+      if (seq === planSeq.current) { planBusyRef.current = false; setPlanBusy(null); }
     }
   }, [dictating, busy, templated, said, text, name]);
 
@@ -1095,7 +1102,7 @@ export function MakeScreen({
     if (dictating || busy || planBusyRef.current) return;
     planBusyRef.current = true;
     const seq = ++planSeq.current;
-    setBusy(true);
+    setPlanBusy('roadmap');
     setError(null);
     try {
       const res = await fetch('/api/apps/plan-roadmap', {
@@ -1131,7 +1138,7 @@ export function MakeScreen({
     } catch {
       if (seq === planSeq.current && mountedRef.current) setError(translate('onboarding:firstSession.plan.error.roadmap'));
     } finally {
-      if (seq === planSeq.current) { planBusyRef.current = false; setBusy(false); }
+      if (seq === planSeq.current) { planBusyRef.current = false; setPlanBusy(null); }
     }
   }, [dictating, busy, text, name, planPicks, own]);
 
@@ -1240,7 +1247,7 @@ export function MakeScreen({
         ) : (
         <form
           className={`mx-auto flex w-full max-w-sm grow flex-col px-4 pb-[max(34px,env(safe-area-inset-bottom))] md:max-w-xl ${motion}`}
-          onSubmit={(e) => { e.preventDefault(); if (plans) void startPlan(); else void make(); }}
+          onSubmit={(e) => { e.preventDefault(); void make(); }}
         >
           <div className="text-center">
             <h1 id="first-session-make-title" className="mt-2.5 text-balance text-[30px] font-extrabold leading-[34px]">
@@ -1287,14 +1294,14 @@ export function MakeScreen({
                   onToggle={togglePick}
                   own={own}
                   onOwn={(next) => { setOwn(next); setError(null); }}
-                  busy={busy}
+                  busy={busy || !!planBusy}
                 />
                 {allowance}
                 {error ? <p role="alert" className="mt-3 text-[14px] text-red-700 dark:text-red-400">{error}</p> : null}
                 <Button
                   type="button"
                   data-make-submit=""
-                  disabled={dictating || busy || quotaBlocks}
+                  disabled={dictating || busy || !!planBusy || quotaBlocks}
                   layout="full"
                   variant="pillAccent"
                   size="pillLg"
@@ -1302,7 +1309,7 @@ export function MakeScreen({
                   className="mt-6 flex items-center justify-center disabled:opacity-50"
                   onClick={() => void writePlan()}
                 >
-                  {busy ? t('onboarding:firstSession.plan.writing') : t('onboarding:firstSession.plan.write')}
+                  {planBusy === 'roadmap' ? t('onboarding:firstSession.plan.writing') : t('onboarding:firstSession.plan.write')}
                 </Button>
               </>
             ) : stage === 'roadmap' && roadmap ? (
@@ -1324,7 +1331,7 @@ export function MakeScreen({
                 <Button
                   type="button"
                   data-make-submit=""
-                  disabled={busy || quotaBlocks || planIsEmpty(roadmap)}
+                  disabled={busy || !!planBusy || quotaBlocks || planIsEmpty(roadmap)}
                   layout="full"
                   variant="pillAccent"
                   size="pillLg"
@@ -1352,7 +1359,7 @@ export function MakeScreen({
                 <Button
                   type="button"
                   data-make-submit=""
-                  disabled={dictating || busy || quotaBlocks}
+                  disabled={dictating || busy || !!planBusy || quotaBlocks}
                   layout="full"
                   variant="pillAccent"
                   size="pillLg"
@@ -1535,7 +1542,7 @@ export function MakeScreen({
                 </>
               )}
               <div className="flex justify-end">
-                <SpeakButton scope={`make:${mode}:${template?.key || 'idea'}:${written === null ? choice : 'written'}`} disabled={busy || mode !== 'make'} onBusyChange={setDictating}
+                <SpeakButton scope={`make:${mode}:${template?.key || 'idea'}:${written === null ? choice : 'written'}`} disabled={busy || !!planBusy || mode !== 'make'} onBusyChange={setDictating}
                   getText={() => templated ? words : brief} maxLength={templated ? template?.finish ? BRIEF_MAX - 200 : 60 : BRIEF_MAX}
                   onText={(next) => {
                     resetPlan();
@@ -1605,7 +1612,7 @@ export function MakeScreen({
           </div>
           {offerTables ? (
             <label className="my-3 flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={useTables} disabled={busy}
+              <input type="checkbox" checked={useTables} disabled={busy || !!planBusy}
                 onChange={(event) => setUseTables(event.target.checked)} />
               {t('onboarding:firstSession.make.tablesFramework')}
             </label>
@@ -1618,7 +1625,7 @@ export function MakeScreen({
           <Button
             type="submit"
             data-make-submit=""
-            disabled={dictating || busy || quotaBlocks}
+            disabled={dictating || busy || !!planBusy || quotaBlocks}
             layout="full"
             variant="pillAccent"
             size="pillLg"
@@ -1626,9 +1633,22 @@ export function MakeScreen({
             className="mt-6 flex items-center justify-center disabled:opacity-50"
           >
             {busy
-              ? t(plans ? 'onboarding:firstSession.make.planning' : 'onboarding:firstSession.make.making')
-              : t(plans ? 'onboarding:firstSession.make.createPlan' : 'onboarding:firstSession.make.submit')}
+              ? t('onboarding:firstSession.make.making')
+              : t('onboarding:firstSession.make.submit')}
           </Button>
+          {plans ? (
+            <p className="mt-3 text-center">
+              <button
+                type="button"
+                data-make-plan-open=""
+                disabled={dictating || busy || !!planBusy || quotaBlocks}
+                onClick={() => void startPlan()}
+                className="text-[13px] font-medium text-violet-700 hover:underline disabled:opacity-50 dark:text-violet-400"
+              >
+                {planBusy === 'options' ? t('onboarding:firstSession.make.planning') : t('onboarding:firstSession.make.createPlan')}
+              </button>
+            </p>
+          ) : null}
           {fromCreate ? (
             // Small, under Make it: the one other way to start a project.
             <p className="mt-3 text-center">
