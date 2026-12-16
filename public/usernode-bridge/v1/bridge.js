@@ -9537,9 +9537,10 @@
       var platform = httpsUrl(config.platform_origin);
       if (!platform) return null;
       var platformHost = platform.hostname.toLowerCase();
-      // The platform and its apps belong to one deployment: one is the
-      // other's domain or sits under it.
-      if (!under(platformHost, apps) && !under(apps, platformHost)) return null;
+      // The two domains need not be related: apps can live on a site of
+      // their own (onhomeroom.app beside app.onhomeroom.com). What says they
+      // are one deployment is the document itself, which the platform's edge
+      // answers on every app host, and the exact host match above.
       // Never this app's own host, and never another single-label app.
       if (platformHost === String(location.hostname).toLowerCase()) return null;
       // A tag that names a host must name this deployment's platform.

@@ -341,6 +341,32 @@ test('a single-domain deployment links to its own apex', async () => {
   assert.equal(r.rows[0].href, 'https://social-vibecoding.usernodelabs.org/#app/bread-bot');
 });
 
+// Production since November 2026: apps moved to a site of their own, so the
+// platform's domain and the apps domain share nothing. The button once
+// required one to sit under the other, and vanished from every app.
+for (const [name, file] of [['versioned', versioned], ['legacy flat', unversioned]]) {
+  test(`${name} bridge: apps on another site than the platform still get the button`, async () => {
+    const config = { ...CONFIG_HOSTED, apps_domain: 'onhomeroom.app' };
+    const block = platformLinkBlock(file);
+    const r = await render(block, { host: 'bread-bot-3e3f5c.onhomeroom.app', config });
+    assert.ok(r.host, 'drawn');
+    assert.equal(r.rows[0].href, 'https://app.onhomeroom.com/#app/bread-bot-3e3f5c');
+    assert.deepEqual(r.footLinks.map((a) => a.href), [
+      'https://onhomeroom.com/',
+      'https://onhomeroom.com/legal/privacy-notice',
+      'https://app.onhomeroom.com/?report=app#app/bread-bot-3e3f5c',
+    ]);
+    assert.equal(r.fetched.length, 1, 'never asked about as a custom domain');
+
+    const drawn = async (host, opts = {}) => !!(await render(block, { host, config, ...opts })).host;
+    assert.ok(!(await drawn('bread-bot--s42.onhomeroom.dev')), 'a preview on the previews domain');
+    assert.ok(!(await drawn('bread-bot--s42.onhomeroom.app')), 'a preview on the apps domain');
+    assert.ok(!(await drawn('onhomeroom.app')), 'the apps domain itself');
+    assert.ok(!(await drawn('bread-bot-3e3f5c.onhomeroom.com')), 'the old address, which only redirects');
+    assert.ok(!(await drawn('bread-bot-3e3f5c.onhomeroom.app', { inIframe: true })), 'inside Homeroom');
+  });
+}
+
 test('no config, or a config that disagrees with this host, draws nothing', async () => {
   const block = platformLinkBlock(versioned);
   const drawn = async (opts) => !!(await render(block, { ...SHARED_APP, ...opts })).host;
@@ -349,8 +375,6 @@ test('no config, or a config that disagrees with this host, draws nothing', asyn
   assert.ok(!(await drawn({ config: null })), 'an empty answer');
   assert.ok(!(await drawn({ config: { ...CONFIG_HOSTED, apps_domain: 'example.com' } })),
     'this host is not under the apps domain');
-  assert.ok(!(await drawn({ config: { ...CONFIG_HOSTED, platform_origin: 'https://evil.example' } })),
-    'a platform outside this deployment');
   assert.ok(!(await drawn({ config: { ...CONFIG_HOSTED, platform_origin: 'http://app.onhomeroom.com' } })),
     'not https');
   assert.ok(!(await drawn({ config: { ...CONFIG_HOSTED, platform_origin: 'https://user:pw@app.onhomeroom.com' } })),
