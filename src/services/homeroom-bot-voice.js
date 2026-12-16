@@ -2180,7 +2180,7 @@ async function converse(pool, cfg, { app, place, bot, settings, messages, fresh,
   const mayor = mayorModule(deps);
   const last = addressed[addressed.length - 1];
   const speaker = last.speaker;
-  // Settings › Experimental (admins only): how the person answered asked to be.
+  // Settings › Experimental: how the person answered asked to be.
   const style = await replyStyle.styleFor(pool, speaker?.id, deps);
   const change = place.type === 'session' ? await changeRow(pool, place.ref) : null;
   const ownChange = !!change && Number(change.user_id) === Number(bot.id) && !change.is_headless && change.status === 'promoted';
