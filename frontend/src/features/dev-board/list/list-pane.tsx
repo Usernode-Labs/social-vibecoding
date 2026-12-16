@@ -11,6 +11,10 @@
  *   ├────────────────────────────────────────────────────┤
  *   │ NEEDS YOU · 2 …                                    │  the body
  *
+ * The ⚙ is All workshop threads' alone (one project picked), not a project
+ * Workshop's (16 Dec 2026: its List stopped drawing the gear; Settings &
+ * rules is reached there from the hub's ⋯).
+ *
  * What a scope puts in it is its own: a project's Workshop its switch, its
  * board filters and its Board/List views; All workshop threads its project
  * picker, its search and its kinds. Where each stands, the classes app.css
