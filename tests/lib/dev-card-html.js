@@ -84,19 +84,10 @@ function workshopHtml(AppView, tab, m = mod()) {
   const group = AppView._getWorkshopGroup();
   m.publishWorkshopGroup(group);
   if (group === 'stage') m.devKanbanStore.set(AppView._kanbanView());
-  m.devWorkshopStore.set(AppView._workshopView());
+  const view = AppView._workshopView();
+  const tabValue = view.tab || (AppView._workshopTab && AppView._workshopTab());
+  m.devWorkshopStore.set(tabValue ? { ...view, tab: tabValue } : view);
   return renderToHtml(createElement(m.DevWorkshop));
-}
-
-/**
- * Render the whole kanban board from `AppView._kanbanView()`: the stage
- * strip, then the columns, as All items draws them (#4486: the strip is the
- * columns' heads and the phone's tabs, drawn in the pinned head above them).
- */
-function kanbanHtml(AppView) {
-  const m = mod();
-  m.devKanbanStore.set(AppView._kanbanView());
-  return renderToHtml(createElement(m.StageStrip)) + renderToHtml(createElement(m.DevKanban));
 }
 
 // ── The topic head's body blocks ────────────────────────────────────────
@@ -193,7 +184,22 @@ function columnHtml(AppView, key) {
   const view = AppView._kanbanView();
   const col = view.cols.find((c) => c.key === key);
   if (!col) return '';
-  return col.rows.map((row) => listRowHtml(row)).join('');
+  const out = [];
+  let run = [];
+  const flush = () => {
+    if (!run.length) return;
+    out.push(renderToHtml(createElement(mod().WorkList, {
+      rows: run, slug: view.slug || 'demo-app', openKey: null, variant: 'board',
+    })));
+    run = [];
+  };
+  for (const row of col.rows) {
+    if (row.t === 'card' && row.brief) { run.push(row); continue; }
+    flush();
+    out.push(listRowHtml(row));
+  }
+  flush();
+  return out.join('');
 }
 
 /**
@@ -281,7 +287,6 @@ module.exports = {
   closeIssueCardHtml,
   mergedRowHtml,
   workshopHtml,
-  kanbanHtml,
   listRowHtml,
   columnHtml,
   setCardNow,

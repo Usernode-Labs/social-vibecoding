@@ -111,7 +111,7 @@ function bundle() {
     import { BoardList } from ${JSON.stringify(LIST)};
     import { devKanbanStore } from ${JSON.stringify(STORE)};
     (window as any).mount = (cols: any, slug: string, openKey: string | null) => {
-      devKanbanStore.set({ activeTab: 'issues', cols, loading: false, slug });
+      devKanbanStore.set({ cols, loading: false, slug });
       const host = document.createElement('div');
       document.body.appendChild(host);
       createRoot(host).render(<BoardList slug={slug} openKey={openKey} shown />);

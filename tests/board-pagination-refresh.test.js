@@ -68,7 +68,6 @@ test('live refresh preserves three loaded pages, updates rows and continues afte
   const boundary = plain(av._mergedCursor);
   const oldKeys = av._merged.map(key);
   av._kanbanFilters = { q: 'Change', assignee: 'viewer' };
-  av._kanbanTab = 'done';
   state.rows.push(row(101));
   state.rows.find(r => r.id === 55).pr_title = 'Updated completed title';
   await load();
@@ -81,7 +80,6 @@ test('live refresh preserves three loaded pages, updates rows and continues afte
   assert.equal(av._mergedTotal, 101);
   assert.equal(av._doneShowAll, true);
   assert.deepEqual(plain(av._kanbanFilters), { q: 'Change', assignee: 'viewer' });
-  assert.equal(av._kanbanTab, 'done');
   await av.loadMoreMerged();
   assert.equal(av._merged.length, 81);
   assert.equal(new Set(av._merged.map(key)).size, 81);
@@ -345,7 +343,7 @@ test('data publications anchor the visible card for both element and document sc
       scrollTo({ top }) { this.scrollTop = top; },
     };
     const done = { querySelectorAll: () => [card] };
-    sandbox.document.getElementById = id => id === 'dev-forum-scroll' ? scroller : id === 'dev-kanban-col-done' ? done : null;
+    sandbox.document.getElementById = id => id === 'dev-forum-scroll' ? scroller : id === 'dev-board-list' ? done : null;
     sandbox.document.scrollingElement = pageScroll ? scroller : {};
     sandbox.innerHeight = 700;
     av._repaintDevBody = () => { cardTop += 110; };

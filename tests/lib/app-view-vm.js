@@ -15,7 +15,8 @@ const vm = require('node:vm');
 
 const APP_VIEW_SRC = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'app-view.js'), 'utf8');
 
-function loadAppView() {
+function loadAppView(options = {}) {
+  const storage = options.localStorage || {};
   const sandbox = {
     console,
     Date,
@@ -36,9 +37,13 @@ function loadAppView() {
     alert: () => {},
     setTimeout, clearTimeout, setInterval, clearInterval,
     addEventListener: () => {},
-    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    localStorage: {
+      getItem: (key) => (key in storage ? storage[key] : null),
+      setItem: (key, value) => { storage[key] = String(value); },
+      removeItem: (key) => { delete storage[key]; },
+    },
     sessionStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
-    location: { search: '', hash: '', href: 'http://localhost/' },
+    location: { search: options.search || '', hash: options.hash || '', href: 'http://localhost/' },
     URLSearchParams,
   };
   sandbox.window = sandbox;

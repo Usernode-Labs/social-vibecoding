@@ -31,7 +31,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { legacyScript } = require('./lib/legacy-script');
 
-const { workshopHtml, kanbanHtml, api: devCardApi } = require('./lib/dev-card-html');
+const { workshopHtml, columnHtml, api: devCardApi } = require('./lib/dev-card-html');
 // 9 Dec 2026: the Workshop place is its list; the old front page is gone (tests/workshop-front-page.test.js).
 const { loadTsx, renderToHtml, createElement } = require('./lib/render-tsx');
 
@@ -1341,7 +1341,7 @@ test('a lane row\'s last line carries the card\'s state, in the tone the pill al
   // declared check for the lanes rides.
   AppView._workshopShot = 'themes';
   // 9 Dec 2026: the Workshop opens as its list, so the board is drawn on its own.
-  const html = kanbanHtml(AppView);
+  const html = columnHtml(AppView, 'inreview');
 
   assert.match(html, /<span class="dev-ws-row-band">/,
     'the row has a last line of its own: the card\'s status row and facts row in one');
@@ -1518,18 +1518,14 @@ test('the theme filter constrains sessions too, not just issues and proposals', 
   assert.equal(AppView._devCardMatches('session', { id: 93, linked_issues: [] }, byPriority), true);
 });
 
-test('"Open on Board" narrows the board to the theme and goes there by hash', () => {
-  const AppView = makeAppView({ location: { search: '', hash: '', href: 'http://localhost/' } });
+test('"Open in All items" opens the project list without adding a theme filter', () => {
+  const location = { search: '', hash: '', href: 'http://localhost/' };
+  const AppView = makeAppView({ location });
   seed(AppView);
   AppView._workshopThemes = themes([{ id: 't', name: 'Theming', items: ['issue:12'] }]);
   AppView.openBoardForTheme('t');
-  assert.equal(AppView._kanbanFilters.theme, 't');
-  // #6509: the theme is saved with the project's filters, so the board that
-  // opens reads it back from localStorage; another project's is untouched.
-  assert.equal(AppView._loadKanbanFilters('demo-app').theme, 't',
-    'the theme is remembered with the project’s filters');
-  assert.equal(AppView._loadKanbanFilters('another-app').theme, null,
-    'and a project keeps its own filters');
+  assert.equal(AppView._kanbanFilters.theme, null, 'the list is not narrowed to the theme');
+  assert.equal(location.hash, '#app/demo-app/workshop', 'the link opens All items');
 });
 
 // ── the component ────────────────────────────────────────────────────
@@ -1549,9 +1545,9 @@ test('the Workshop renders its strips, its themes and their rows', () => {
   assert.match(html, /<div class="dev-ws-wrow dev-ws-brow" data-ws-row="proposal:34"[\s\S]*?<span class="dev-ws-row-trailing"><button [^>]*class="dev-vote-btn"/,
     'a proposal row is the board\u2019s row (#4486) with the card\u2019s vote button on it');
   assert.ok(!/<button[^>]*>[^<]*<button/.test(html), 'and no button nests in a button');
-  // "Open on Board" sits at the bottom of the theme, not under a lane.
-  assert.match(html, /<div class="dev-ws-theme-more">[\s\S]*?Open on Board ›/);
-  assert.ok(!/dev-ws-more[\s\S]{0,80}Open on Board/.test(html), 'no lane carries its own');
+  // "Open in All items" sits at the bottom of the theme, not under a lane.
+  assert.match(html, /<div class="dev-ws-theme-more">[\s\S]*?Open in All items ›/);
+  assert.ok(!/dev-ws-more[\s\S]{0,80}Open in All items/.test(html), 'no lane carries its own');
   // The dashboard and the discussion are the OTHER tab's; this one is the
   // board and only the board.
   assert.ok(!html.includes('data-ws-dashboard'), 'the dashboard is not on this tab');
@@ -1877,8 +1873,8 @@ test('#1887: a card about your own session opens the CARD, and nothing on it lea
   const board = makeAppView();
   seed(board);
   board._mySessions = [{ ...mine }];
-  const bh = kanbanHtml(board);
-  assert.ok(!bh.includes('/dev/sessions/51'), 'the Board links the session from nowhere');
+  const bh = workshopHtml(board, 'all');
+  assert.ok(!bh.includes('/dev/sessions/51'), 'the list links the session from nowhere');
 
   // 5 Nov 2026: the declared check that read the hub's Your work leading
   // with this session went with that row's list; the Hub's Your work is a
@@ -2217,7 +2213,7 @@ test('no declared check asserts a card\'s text at the lander\'s own route', () =
 // Board view mode does, from the same published view model, so nothing about
 // the board is re-derived or duplicated.
 
-test('All items is the board by stage, with no grouping switch, whatever was chosen before (request 6708)', () => {
+test('All items is the list by stage, with no grouping or board switch, whatever was chosen before', () => {
   // The page had a second view, by category, behind a "By category" / "By
   // stage" switch. One view is left. A choice stored while the switch existed
   // (every spelling of it) and a link that asks for a pane change nothing.
@@ -2241,11 +2237,10 @@ test('All items is the board by stage, with no grouping switch, whatever was cho
     html = workshopHtml(AppView, 'all');
     assert.ok(!html.includes('data-ws-group') && !html.includes('dev-ws-group'), `no switch: ${label}`);
     assert.ok(!html.includes('By category') && !html.includes('By stage'), `nor its words: ${label}`);
-    // The first render is the List (prefs.ts's server snapshot); the Board
-    // view draws the pipeline's steps over the board's own columns.
+    // All items always draws the grouped list, with no Board/List switch.
     assert.match(html, /class="dev-ws-board" data-ws-stage="">/, `the stage pane: ${label}`);
-    board = kanbanHtml(AppView);
-    assert.ok(board.includes('id="dev-kanban-tabs"'), `the pipeline's steps: ${label}`);
+    assert.match(html, /id="dev-board-list"/, `the list renders: ${label}`);
+    assert.ok(!html.includes('id="dev-kanban"') && !html.includes('data-board-view'), `no board or switch: ${label}`);
     assert.ok(!html.includes('dev-ws-themes') && !html.includes('dev-ws-sort-opts') && !html.includes('dev-ws-foot-note'),
       `no category cards, order chips or grouping footnote: ${label}`);
     assert.equal(store.devWorkshopGroup, (o.localStorage || {}).devWorkshopGroup, `and no choice is written: ${label}`);
@@ -2255,11 +2250,11 @@ test('All items is the board by stage, with no grouping switch, whatever was cho
   // the page's own name says it.
   assert.ok(!html.includes('dev-ws-pane-eyebrow'), 'the eyebrow is gone');
   assert.ok(!/\.dev-ws-pane-eyebrow/.test(CSS), 'and so is the rule that styled it');
-  // #4486: ONE ROW, then the tools. 28 Nov 2026: first the switch between the
-  // board's columns and the list (a different thing from the grouping switch
-  // above: both read by stage). 9 Dec 2026: the page is the Workshop itself,
-  // so the old All items' way back and its name are gone.
-  assert.match(html, /class="dev-ws-pane-head"><div class="dev-ws-allbar" data-ws-allbar=""><div class="dev-ws-viewbar" data-ws-viewbar="">[\s\S]*?data-board-view-option="board"[\s\S]*?data-board-view-option="list"[\s\S]*?<\/div><\/div><div id="dev-actions"/);
+  // The head is one row of tools: the search, filters and New chat. The
+  // Board/List switch is gone with the board.
+  assert.match(html, /class="dev-ws-pane-head"><div class="dev-ws-allbar" data-ws-allbar=""><div id="dev-actions"/);
+  assert.ok(!html.includes('data-board-view') && !html.includes('dev-ws-viewbar'), 'no board/list switch');
+  assert.ok(!html.includes('id="dev-kanban"') && !html.includes('data-kanban-tab'), 'no board or column tabs');
   assert.ok(!html.includes('dev-ws-pagehead-over') && !html.includes('data-ws-pagehead'), 'and no way back, name or eyebrow');
   assert.ok(
     !dapp.tests.some((t) => /data-ws-ear/.test(t.expectSelector || '')),
@@ -2268,21 +2263,18 @@ test('All items is the board by stage, with no grouping switch, whatever was cho
   const head = dapp.tests.find((t) => t.id === 'workshop.grouping-ear');
   assert.ok(head, 'the head\'s declared check keeps its id');
   assert.ok(!/[?&]group=/.test(head.path), 'and asks for no pane');
-  assert.equal(head.expectText, 'Waiting for approval');
-  assert.ok(board.includes('Waiting for approval'), 'a step of the pipeline, which only the board draws');
-  assert.ok(head.expectSelector.includes('[data-ws-pane]:not(:has([data-ws-group], .dev-ws-themes))'), 'it holds that no switch and no category list is drawn');
-  assert.ok(head.expectSelector.includes('.dev-ws-board[data-ws-stage] > #dev-kanban'), 'that the page is the board');
-  // 28 Nov 2026: between the two, the switch between the board and the list
-  // (../list/), on Board: the page opens as the board.
-  assert.ok(head.expectSelector.endsWith('> .dev-ws-allbar:not(:has(.dev-ws-pagehead-over, .dev-ws-eyebrow, [data-ws-pagehead])) > [data-ws-viewbar]:first-child:has([data-board-view-option="board"][aria-checked="true"]) + #dev-actions'),
-    'and that the view switch comes first and then the tools, with no way back and no title line');
+  assert.equal(head.expectText, 'Needs you');
+  assert.ok(html.includes('Needs you'), 'the list draws its own group heading');
+  assert.ok(head.expectSelector.includes('[data-ws-pane]:not(:has([data-ws-group], .dev-ws-themes, [data-board-view], .dev-ws-viewbar, #dev-kanban, #dev-kanban-tabs, [data-kanban-tab]))'), 'it holds that no grouping switch, board or category list is drawn');
+  assert.ok(head.expectSelector.includes('#dev-board-list'), 'that the page is the list');
+  assert.ok(!/data-board-view-option|data-board-view=/.test(head.expectSelector), 'and no Board/List switch');
   for (const t of dapp.tests) {
     assert.ok(!/data-ws-group|\.dev-ws-group|\.dev-ws-themes \[|data-ws-theme=|shot=themes/.test(`${t.path || ''} ${t.expectSelector || ''}`.replace(head.expectSelector, '')),
       `no other declared check walks the switch or the category cards: ${t.name}`);
     assert.ok(!/^By (category|stage)$/.test(t.expectText || ''), `or reads its words: ${t.name}`);
   }
   const old = dapp.tests.find((t) => /[?&]group=category/.test(t.path || ''));
-  assert.ok(old && /\[data-ws-stage\] > #dev-kanban/.test(old.expectSelector), 'an old ?group=category link is checked to land on the board');
+  assert.ok(old && /#dev-board-list/.test(old.expectSelector), 'an old ?group=category link is checked to land on the list');
 
   // The switch is not in the sources, in any look.
   assert.ok(!/GroupStrip|data-ws-group|_setWorkshopGroup/.test(WORKSHOP), 'the page draws none and sets none');
@@ -2309,18 +2301,16 @@ test('the sort row reports the state of the grouping after the count', () => {
   assert.match(categoryPaneHtml(AppView, 'all'), /class="dev-ws-eyebrow">1 category · placing new cards…</);
 });
 
-test('All items draws the board\'s own columns, and keeps everything above it', () => {
+test('All items draws its list and keeps everything above it', () => {
   const AppView = makeAppView();
   seed(AppView);
   AppView._workshopThemes = themes([
     { id: 't1', title: 'Voting', items: [{ kind: 'issue', number: 12 }] },
   ]);
   const html = workshopHtml(AppView, 'all');
-  // The board, rendered INSIDE the Workshop: the same node ids the standalone
-  // Board mode drew, because it is the same component.
-  // 9 Dec 2026: the Workshop's first render is its list; the board is its other view.
-  assert.ok(kanbanHtml(AppView).includes('id="dev-kanban"'), 'the board renders');
-  assert.match(WORKSHOP, /: <DevKanban openKey=\{sideKey\} onOpen=\{openItem\} \/>\}/, 'in the pane, as the list\'s other view');
+  assert.ok(html.includes('id="dev-board-list"'), 'the list renders');
+  assert.ok(!html.includes('id="dev-kanban"') && !html.includes('data-board-view'), 'with no board or switch');
+  assert.ok(!/from '\.\.\/card\/dev-kanban'|<\s*DevKanban\b|StageStrip|syncStrip/.test(WORKSHOP), 'and the Workshop imports no board');
   assert.ok(html.includes('data-ws-stage'), 'inside the stage wrapper');
   assert.ok(!html.includes('dev-ws-themes'), 'no category list');
   assert.ok(!html.includes('dev-ws-sort-opts'), 'and no category sort chips');
@@ -2331,24 +2321,14 @@ test('All items draws the board\'s own columns, and keeps everything above it', 
     'and you are still on All items: the bar names the Workshop, the page\'s way back in the head under it (#852, #4486)');
 });
 
-test('the stage pane is the SAME board component, not a second one', () => {
+test('All items is the list, not a second board surface', () => {
   const AppView = makeAppView({ localStorage: { devWorkshopGroup: 'stage' } });
   seed(AppView);
-  AppView._workshopThemes = themes([
-    { id: 't1', title: 'Voting', items: [{ kind: 'issue', number: 12 }] },
-  ]);
-  // Rendered standalone (the Board view mode) and nested (the stage pane), the
-  // columns are byte-identical — so every card action, the mobile column tabs
-  // and the filter bar work on both without a line of their own.
-  // (9 Dec 2026: the Workshop's first render is its list, so the pane's
-  // board is pinned in the source; the component is the one kanbanHtml draws.)
-  const standalone = kanbanHtml(AppView);
-  const board = standalone.slice(standalone.indexOf('<div id="dev-kanban"'));
-  assert.ok(board.length > 200, 'the standalone board rendered something');
-  assert.match(WORKSHOP, /: <DevKanban openKey=\{sideKey\} onOpen=\{openItem\} \/>\}/, 'the nested pane draws the same component');
-  // And the source says so: one import of the board component, no re-derived
-  // columns of the Workshop's own.
-  assert.match(WORKSHOP, /import \{ DevKanban, StageStrip, syncStrip \} from '\.\.\/card\/dev-kanban'/);
+  AppView._workshopThemes = themes([{ id: 't1', title: 'Voting', items: [{ kind: 'issue', number: 12 }] }]);
+  const html = workshopHtml(AppView, 'all');
+  assert.match(html, /id="dev-board-list"/, 'the list renders');
+  assert.ok(!html.includes('id="dev-kanban"') && !html.includes('data-kanban-tab'), 'no board columns or tabs');
+  assert.ok(!/from '\.\.\/card\/dev-kanban'|StageStrip|syncStrip/.test(WORKSHOP), 'the Workshop imports none of the board');
 });
 
 test('the board view model is published on every Workshop repaint, before the mount', () => {
@@ -2366,34 +2346,19 @@ test('the board view model is published on every Workshop repaint, before the mo
     'and published before the mount');
 });
 
-test('the tabs are no longer additive: the Board view mode retired onto them', () => {
-  // The #1995-era decision was that the grouping tabs were ADDITIVE and the
-  // standalone board was untouched, and this test existed because "the next
-  // change to this screen is the one that would quietly drop the standalone
-  // board". That change is this one, and it is not quiet: the stage pane
-  // renders the same <DevKanban/> from the same published view model, so the
-  // Board view mode was a second surface for something the lander contains.
+test('the board view mode and its surface are gone; old links land on the list', () => {
   assert.match(APP_VIEW_SRC, /VIEW_MODES: \['workshop'\]/, 'one dev view mode');
-  assert.ok(!/VIEW_MODES: \['workshop', 'kanban'\]/.test(APP_VIEW_SRC),
-    'the Board mode is gone from the list, not merely unreachable by default');
-  assert.match(APP_VIEW_SRC, /kanban: 'workshop'/,
-    'and a stored preference naming it migrates rather than being forgotten');
-  assert.ok(!/data-context-row="board"|dataContextRow="board"/.test(SHEET_TSX),
-    'the app menu offers no Board destination');
-  // WHAT IS NOT REMOVED. The columns, the route and the old deep link all
-  // still resolve — onto the stage pane — and the standalone surface's own
-  // code is still here, now unreachable, to be swept separately rather than
-  // torn out alongside a routing change.
-  assert.match(APP_VIEW_SRC, /body\.innerHTML = '<div id="dev-kanban-board"><\/div>'/);
+  assert.ok(!/VIEW_MODES: \['workshop', 'kanban'\]/.test(APP_VIEW_SRC), 'the Board mode is gone');
+  assert.match(APP_VIEW_SRC, /kanban: 'workshop'/, 'a stored preference still migrates');
+  assert.ok(!/data-context-row="board"|dataContextRow="board"/.test(SHEET_TSX), 'the app menu offers no Board destination');
+  assert.ok(!/<div id="dev-kanban-board"/.test(APP_VIEW_SRC), 'the standalone board mount is gone');
   assert.match(APP_VIEW_SRC, /body\.innerHTML = '<div id="dev-workshop"><\/div>'/);
-  assert.match(APP_VIEW_SRC, /_overrideWorkshopTab\(tab\) \{/,
-    'the retired board ROUTE has a landing');
-  const board = dapp.tests.find((t) => /board resolves onto the stage pane/.test(t.name || ''));
-  assert.ok(board && /\[data-ws-stage\]/.test(board.expectSelector),
-    'and a declared check proves that landing draws the columns');
+  assert.match(APP_VIEW_SRC, /_overrideWorkshopTab\(tab\) \{/, 'the old route still has a landing');
+  const board = dapp.tests.find((t) => t.path === '/?demo=1#app/usernode-2d5619/board');
+  assert.ok(board && /#dev-board-list/.test(board.expectSelector), 'and a declared check proves it lands on the list');
 });
 
-test('a retired Board preference opens on the columns', () => {
+test('a retired Board preference opens on All items as the list', () => {
   // The other half of retiring the Board VIEW MODE. RETIRED_VIEW_MODES stops a
   // stored 'kanban' naming a mode that no longer exists, but on its own it
   // forgets what the viewer actually chose, which was the COLUMNS. The three
@@ -2401,7 +2366,7 @@ test('a retired Board preference opens on the columns', () => {
   for (const mode of ['kanban', 'pm', 'report']) {
     const AppView = makeAppView({ localStorage: { devViewMode: mode } });
     assert.equal(AppView._getViewMode(), 'workshop', `${mode} migrates to the one mode left`);
-    assert.equal(AppView._workshopTab(), 'all', `${mode} still opens on the columns`);
+    assert.equal(AppView._workshopTab(), 'all', `${mode} still opens on All items`);
   }
   // The Workshop's own predecessors get its own default tab: those viewers
   // never chose columns.
@@ -2416,7 +2381,7 @@ test('a retired Board preference opens on the columns', () => {
   assert.deepEqual(Object.keys(store), ['devViewMode'], 'the migration stores nothing');
 });
 
-test('reaching the retired Board takes one answer: the All items tab, which is the board', () => {
+test('reaching the retired Board takes one answer: All items, now the list', () => {
   // It took two while All items had a second pane, by category (and setting
   // the pane alone once failed 69 declared checks at a go). Request 6708
   // removed that pane, so the tab is the whole answer.
@@ -2619,13 +2584,14 @@ test('a search that matches nothing keeps the pane on screen, with the search bo
   // The board's columns say why they are empty, UNDER the controls it is
   // about. (The category view had a note of its own for this; the board
   // needs none, and a board with entries is not an empty board.)
-  assert.ok(html.indexOf('id="dev-actions"') < html.indexOf('data-ws-stage'), 'the columns are beneath the toolbar');
-  assert.match(kanbanHtml(AppView), /No matching cards/, 'the board says so (the list draws its own note)');
+  assert.ok(html.indexOf('id="dev-actions"') < html.indexOf('data-ws-stage'), 'the list is beneath the toolbar');
+  assert.match(html, /id="dev-board-list"/, 'the list renders under the toolbar');
+  assert.match(read('frontend/src/features/dev-board/list/board-list.tsx'), /data-board-list-empty=""/, 'the list has a search-empty state');
   assert.ok(!html.includes('data-ws-empty'), 'no empty-board note');
   // Widen the search back out and the rows are back.
   AppView._kanbanFilters = AppView._defaultKanbanFilters();
-  const back = kanbanHtml(AppView);
-  assert.ok(!back.includes('No matching cards'), 'the columns have their cards again');
+  const back = workshopHtml(AppView, 'all');
+  assert.ok(!back.includes('data-board-list-empty'), 'the list has its rows again');
   // The declared check runs this state in a browser: the pane opened already
   // narrowed to a search nothing matches, through `?q=` (app-view.js, where
   // the seed is consumed on the first load so it can never hold a cleared
@@ -2636,8 +2602,8 @@ test('a search that matches nothing keeps the pane on screen, with the search bo
   assert.match(check.path, /[?&]ws=all\b/, 'on All items');
   assert.match(check.expectSelector, /\[data-ws-pane\] > \.dev-ws-pane-head #dev-actions #dev-kanban-filterbar #dev-kanban-search$/,
     'and expects the search box, in the pane head');
-  assert.equal(check.expectText, 'No matching cards');
-  assert.equal(message('changes:board.column.emptyFiltered'), 'No matching cards');
+  assert.equal(check.expectText, 'Nothing in this project or its messages matches');
+  assert.equal(message('project:boardList.search.none', { query: 'nothing-matches-this' }), 'Nothing in this project or its messages matches “nothing-matches-this”');
 });
 
 // ── #2915: the search and filters are All items' alone ──────────────────
@@ -2694,7 +2660,7 @@ test('#2915: a search narrows All items, and leaves Current status and Needs you
   const workshop = workshopHtml(AppView, 'workshop');
   assert.doesNotMatch(status + workshop, /data-ws-empty/, 'no empty note over either');
   assert.match(workshopHtml(AppView, 'all'), /data-ws-stage=""/);
-  assert.match(kanbanHtml(AppView), /No matching cards/);
+  assert.match(workshopHtml(AppView, 'all'), /id="dev-board-list"/);
 });
 
 test('#2915: while a search or filter is on, a dot on the way to All items says so, from everywhere but All items', () => {
@@ -2925,8 +2891,8 @@ test('#6111: an empty board offers the one action that starts the first change',
   searched._workshopThemes = themes([{ id: 't1', name: 'Voting', items: ['issue:12'] }]);
   searched._kanbanFilters = { ...searched._defaultKanbanFilters(), q: 'nothing matches this' };
   const filtered = workshopHtml(searched, 'all');
-  assert.ok(!filtered.includes('data-ws-empty'), 'the columns say "No matching cards" for themselves');
-  assert.match(kanbanHtml(searched), /No matching cards/);
+  assert.ok(!filtered.includes('data-ws-empty'), 'the search-empty state is not the empty-board note');
+  assert.match(read('frontend/src/features/dev-board/list/board-list.tsx'), /data-board-list-empty=""/);
   assert.doesNotMatch(filtered, START, 'no start action for a search');
 
   // Nor is a list that could not load.
@@ -2967,9 +2933,8 @@ test('exactly one surface draws the toolbar, so its ids stay unique', () => {
   // #dev-actions, #dev-plus-btn and #dev-plus-menu are ids. Two copies on
   // screen would break _wirePlusMenu, which looks both up by getElementById.
   const FRAME = read('frontend/src/features/dev-board/board-frame.tsx');
-  assert.match(FRAME, /mode === 'workshop' \? null : \(\s*<DevActionsRow/,
-    'the frame draws none on the Workshop');
-  assert.match(WORKSHOP, /<DevActionsRow/, 'and the Workshop draws its own');
+  assert.ok(!/DevActionsRow/.test(FRAME), 'the frame draws no toolbar');
+  assert.match(WORKSHOP, /<DevActionsRow/, 'the Workshop draws its own');
   // ...WITHOUT its "+": the Workshop's row passes `withPlus={false}`, and the
   // Workshop draws the "+" once, in its tab strip. Two "+"s on one screen
   // would be two #dev-plus-btn.
@@ -3159,8 +3124,8 @@ test('the "+" is re-wired when the toolbar changes surface', () => {
   assert.match(APP_VIEW_SRC, /_rewirePlusMenu\(\) \{/, 'there is a re-wire');
   const body = APP_VIEW_SRC.slice(APP_VIEW_SRC.indexOf('  _repaintDevBody() {'));
   const scoped = body.slice(0, body.indexOf('\n  _rewirePlusMenu() {'));
-  assert.equal((scoped.match(/AppView\._rewirePlusMenu\(\)/g) || []).length, 2,
-    'called on BOTH branches — either switch can move the row');
+  assert.equal((scoped.match(/AppView\._rewirePlusMenu\(\)/g) || []).length, 1,
+    'called on the single Workshop paint');
   // Idempotent by construction: it aborts the previous controller first.
   assert.match(APP_VIEW_SRC, /AppView\._plusMenuAbort\?\.abort\(\);/);
 });
@@ -3274,13 +3239,13 @@ test('the declared stage check still describes the pane it has to walk', () => {
   // class in it must be one the component actually renders, in the nesting
   // order it renders them.
   const dapp = JSON.parse(read('dapp.json'));
-  const check = dapp.tests.find((t) => /[?&]ws=all&group=category/.test(t.path || '')
+  const check = dapp.tests.find((t) => /[?&]group=category/.test(t.path || '')
     && /dev-ws-board/.test(t.expectSelector || ''));
   assert.ok(check, 'the stage check exists');
   assert.ok(!/\.dev-ws-group \+ \.dev-ws-board/.test(check.expectSelector),
     'the retired adjacency is gone');
-  assert.match(check.expectSelector, /\[data-ws-pane\] > \.dev-ws-pane-body > \.dev-ws-board/,
-    'it walks head-and-body pane, as the component renders it');
+  assert.match(check.expectSelector, /\[data-ws-pane\] > \.dev-ws-pane-body > \.dev-ws-board\[data-ws-stage\] > #dev-board-list/,
+    'it walks head-and-body pane to the list, as the component renders it');
   // ...and the component really does nest them that way.
   assert.match(read('frontend/src/features/dev-board/list/list-pane.tsx'), /<div className="dev-ws-pane-body">\{children\}<\/div>/);
   assert.match(WORKSHOP, /<ListPane[\s\S]*?className="dev-ws-board" data-ws-stage=""/);
@@ -3938,24 +3903,10 @@ test('a wide window reads the tabs at the top, as a segmented control', () => {
     'the wrapper introduces no box on a phone');
 });
 
-test('the read-only demo check names the pane its proposal is actually on', () => {
+test('the read-only demo check opens All items, where its proposal appears in the list', () => {
   // #621 asserts one string — the seeded proposal's title — is on the demo
-  // app's Dev tab. The rework put it behind two choices and `&ws=all` alone
-  // was not enough, so the check went red and stayed red through a merge.
-  //
-  // ALL ITEMS DEFAULTS TO "BY CATEGORY", AND A CATEGORY CARD IS COLLAPSED.
-  // It renders the category's name, its saying and its count chips; the lanes
-  // holding item titles are behind `open`. So the title is not merely below
-  // the fold on that pane — it is not in the document. By stage renders the
-  // board's own columns, where every row is a card with its title.
-  //
-  // `&col=inreview` because the seed (src/db/migrate.js) inserts the proposal
-  // `promoted`, which `_kanbanView` buckets into `inreview` — and at phone
-  // width the board shows ONE column, so without it the check passes at
-  // 1280px and fails at 402px depending on the runner's viewport. Measured
-  // against the real components at 402, 800 and 1280: absent on category at
-  // every width, absent on stage/issues at 402, present and painted on
-  // stage/inreview at all three.
+  // app's Dev tab. All items is the list now, and the list draws every item
+  // under its group, so `&ws=all` is enough: no pane or column is asked for.
   const dapp = JSON.parse(read('dapp.json'));
   const found = [];
   const walk = (o) => {
@@ -3968,8 +3919,7 @@ test('the read-only demo check names the pane its proposal is actually on', () =
   assert.equal(found.length, 1, 'exactly one check asserts the seeded proposal');
   const p = found[0].path;
   assert.match(p, /[?&]ws=all(&|$)/, 'the tab, since the lander opens on Current status');
-  assert.match(p, /[?&]group=stage(&|$)/, 'the pane that lists item titles');
-  assert.match(p, /[?&]col=inreview(&|$)/, 'the column a promoted proposal buckets into');
+  assert.doesNotMatch(p, /[?&](group|col)=/, 'the list needs no pane or column');
   // The bucketing this leans on, pinned here so moving `promoted` to another
   // column fails locally rather than as a red check on somebody's proposal.
   assert.match(APP_VIEW_SRC, /key: 'inreview', title: PlatformI18n\.t\('changes:board\.column\.review'\)/);
@@ -4134,24 +4084,10 @@ test('#1933: the themes landing repaints whichever surface is up, not only the W
   assert.equal(repaints, 1, 'the board repaints so its cards can pick up their chips');
 });
 
-test('#1933: the declared check reads the chip off a demo issue card on the board', () => {
-  const check = dapp.tests.find((t) => /#1933/.test(t.name || ''));
-  assert.ok(check, 'declared');
-  assert.match(check.path, /demo=1.*#app\/usernode-2d5619\/board$/);
-  // `data-issue-row`, not `data-ref-issue`: the Board draws FOLDED rows, and
-  // a folded row carries only the item hooks (fold.tsx ITEM_HOOKS), which is
-  // the one the first run of this check learned the hard way.
-  // The chip is a real attribute chip now, not a flat badge, so the check
-  // selects the hooks that make it votable rather than the retired
-  // `data-theme-chip` marker — a stronger assertion than the one it replaces.
-  assert.match(check.expectSelector,
-    /#dev-kanban \[data-issue-row="900001"\] \[data-attr-chip\]\[data-attr-field="category"\]/);
-  assert.equal(check.expectText, '[Mock] Appearance & theming');
-  // The name and the placement it asserts are the staging demo theme's.
-  const route = read('src/routes/workshop-themes.js');
-  assert.ok(route.includes("id: 'demo-appearance'"));
-  assert.ok(route.includes("name: '[Mock] Appearance & theming'"));
-  assert.ok(/items: \['issue:900001'/.test(route));
+test('#1933: the board-only category chip check went with the board', () => {
+  const board = dapp.tests.filter((t) => /#app\/usernode-2d5619\/board|view=kanban/.test(t.path || ''));
+  assert.ok(!board.some((t) => /data-attr-chip/.test(t.expectSelector || '')),
+    'no board check asks for a card chip the list does not draw');
 });
 
 // ─── #2227: your own governance proposal is your work too ─────────────
@@ -4875,13 +4811,13 @@ test('T2.5: a change row whose stored row is not up for a vote draws that row\'s
 // search and Yours there. The Workshop tells it which view is showing, after
 // the first render so hydration is unchanged, and restores Board matching
 // when the page goes.
-test('the Workshop reports its List view to AppView and restores Board matching on leave', () => {
+test('the Workshop reports its List view to AppView and restores normal matching on leave', () => {
   const workshop = fs.readFileSync(
     path.join(__dirname, '..', 'frontend', 'src', 'features', 'dev-board', 'workshop', 'workshop.tsx'),
     'utf8',
   );
-  assert.match(workshop, /const listView = tab === 'all' && group === 'stage' && boardPrefs\.view === 'list';/);
-  assert.match(workshop, /useLayoutEffect\(\(\) => \{\s+callAppView\('_setKanbanListView', listView\);\s+return \(\) => callAppView\('_setKanbanListView', false\);\s+\}, \[listView\]\);/);
+  assert.match(workshop, /const listView = tab === 'all' && group === 'stage';/);
+  assert.match(workshop, /useLayoutEffect\(\(\) => \{\s+callAppView\('_setKanbanListView', listView\);\s+return \(\) => \{\s+callAppView\('_setKanbanListView', false\);\s+\};\s+\}, \[listView\]\);/);
 });
 
 test('the ready tag on a Workshop board card opens that session preview independently of the title', () => {

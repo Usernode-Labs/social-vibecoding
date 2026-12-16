@@ -61,7 +61,6 @@ import {
   voteSavedStore,
   govVoteSavedStore,
 } from './card/cards-store';
-import { DevKanban } from './card/dev-kanban';
 import type { DevKanbanView, DevWorkshopView } from './card/model';
 import { DevWorkshop, withoutSavedVotes } from './workshop/workshop';
 import { openPrivateRequest } from './workshop/private-request-door';
@@ -102,7 +101,6 @@ export interface DevBoardBridge {
   mountVotingHelp(host: Element | null, props: VotingHelpProps): void;
   mountWorkshop(host: Element | null): void;
   publishWorkshop(view: DevWorkshopView): void;
-  mountKanban(host: Element | null): void;
   publishKanban(view: DevKanbanView): void;
   mountTopicHead(host: Element | null): void;
   publishTopicHead(state: TopicHeadState): void;
@@ -183,8 +181,7 @@ kanbanFiltersStore.setFlush(flushSync);
 /**
  * And every card surface: each publish replaces what used to be an
  * `innerHTML` assignment whose caller's NEXT LINES read the fresh DOM —
- * `_rerenderWorkshop` wires the comment observer and fills the kudos hosts,
- * and `_repaintKanbanBoard` re-binds drag and re-anchors an open ⋯ menu.
+ * `_rerenderWorkshop` wires the comment observer and fills the kudos hosts.
  * cardNowStore ticks inside no such read, but flushing it keeps
  * a countdown label and its expiry refetch on the same beat.
  */
@@ -215,8 +212,7 @@ export const devBoardBridge: DevBoardBridge = {
   peekChangePage,
   peekChangeProposal,
   mountBoard(host, options) {
-    // Seed before the first render so a cold `?view=kanban` deep link paints
-    // kanban immediately rather than list-then-kanban.
+    // Seed the store before the first render.
     publishViewMode(options.viewMode);
     // The toolbar's six flags, for the Workshop's separate root — see
     // ./actions-store.ts. Published BEFORE the frame renders, so whichever
@@ -229,9 +225,7 @@ export const devBoardBridge: DevBoardBridge = {
       canCollaborate: options.canCollaborate,
       showsMembers: options.showsMembers,
     });
-    // `viewMode` seeds the store and is not a frame prop — the frame draws no
-    // Kanban|Feed control any more (the choice lives under the Improve panel's
-    // Board row), so it is dropped here rather than forwarded.
+    // `viewMode` seeds the store and is not a frame prop.
     const { viewMode: _viewMode, ...rest } = options;
     mountLegacyPortal(host, createElement(DevBoardFrame, rest));
   },
@@ -319,11 +313,9 @@ export const devBoardBridge: DevBoardBridge = {
 
   // ── The card surfaces ──────────────────────────────────────────────
   //
-  // Both list hosts stay app-view.js's (`_repaintDevBody` writes them into
+  // The list host stays app-view.js's (`_repaintDevBody` writes it into
   // #dev-body); the module mounts once per host occupancy and PUBLISHES on
-  // every repaint. The stores flush synchronously (below) because the
-  // repaint paths read the fresh DOM on their next lines — `Kudos.attach`,
-  // `_initKanbanDrag`, `_reanchorCardMenu`.
+  // every repaint.
   mountWorkshop(host) {
     mountLegacyPortal(host, createElement(DevWorkshop));
   },
@@ -339,10 +331,6 @@ export const devBoardBridge: DevBoardBridge = {
       ...view,
       queue: withoutSavedVotes(view.queue, voteSavedStore.get(), govVoteSavedStore.get()),
     });
-  },
-
-  mountKanban(host) {
-    mountLegacyPortal(host, createElement(DevKanban));
   },
 
   publishKanban(view) {

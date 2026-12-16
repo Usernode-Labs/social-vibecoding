@@ -22,7 +22,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { legacyScript } = require('./lib/legacy-script');
-const { kanbanHtml, workshopHtml } = require('./lib/dev-card-html');
+const { workshopHtml } = require('./lib/dev-card-html');
 
 const root = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
@@ -216,34 +216,30 @@ test('the empty filter host reserves the loaded search row height', () => {
   assert.match(FILTERS_SRC, /className="dev-ws-search-input"/);
 });
 
-test('an unloaded board draws placeholders, not four empty columns', () => {
+test('an unloaded All items list draws placeholders, not empty groups', () => {
   const AppView = makeAppView();
   seed(AppView);            // data in the caches…
   AppView._devDataReady = false;  // …but the load has not landed.
-  const html = kanbanHtml(AppView);
+  const html = workshopHtml(AppView, 'all');
 
   assert.ok(!html.includes('Nothing here yet'),
     'the empty note is a claim about data nobody has seen yet');
-  assert.ok(!/·\s*0/.test(html), 'and so is a zero count');
   assert.match(html, /animate-pulse/, 'placeholder rows are drawn instead');
   assert.match(html, /role="status"/, 'with one live-region label for a reader');
-  // Every column says so, not just the one the mobile strip shows.
-  // The first column is "Requests" since the UI overhaul (it was "Issues");
-  // its key stays `issues`.
-  for (const col of ['Requests', 'Underway', 'Waiting for approval', 'Done']) {
-    assert.ok(html.includes(`Loading ${col}`), `${col} announces itself as loading`);
-  }
+  assert.doesNotMatch(html, /id="dev-kanban"|data-board-view|dev-kanban-stages/);
 });
 
-test('a loaded board draws its counts and its empty notes again', () => {
+test('a loaded All items list draws its groups again', () => {
   const AppView = makeAppView();
   seed(AppView);
   AppView._devDataReady = true;
-  const html = kanbanHtml(AppView);
+  const html = workshopHtml(AppView, 'all');
   assert.ok(!html.includes('animate-pulse'), 'no placeholders once the data is real');
-  assert.ok(html.includes('Nothing here yet'), 'the genuinely empty columns say so');
-  assert.match(html, /<span class="dev-kanban-step-name">Requests<\/span><span class="dev-kanban-step-n">1<\/span>/,
-    'the Requests count is the real one (#4486: on its step)');
+  assert.match(html, /id="dev-board-list"/);
+  assert.doesNotMatch(html, /id="dev-kanban"|data-board-view|dev-kanban-stages/);
+  assert.match(html, /data-board-list-group="needs"/);
+  assert.match(html, /data-board-list-group="progress"/);
+  assert.match(html, /data-board-list-group="done"/);
 });
 
 test('the Workshop shows placeholders before the load and its own rows after', () => {
@@ -274,13 +270,13 @@ test('EVERY feed view model carries `loading`, because the store merges', () => 
   const kanban = code.slice(code.indexOf('_kanbanView() {'));
   // The object spans lines (the slug rides with it, #1787); what matters is
   // still that its ONE return states `loading` from the flag.
-  const kanbanFn = kanban.slice(0, kanban.indexOf('_onKanbanTabSelect'));
+  const kanbanFn = kanban.slice(0, kanban.indexOf('_doneShowAll:'));
   assert.match(
     kanbanFn,
     // #6826: from `_devBoardDrawable()` — read this visit, or drawn from the
     // project's remembered board — which is true whenever `_devDataReady` is.
-    /return \{\s*activeTab: AppView\._activeKanbanTab\(\), cols, loading: !AppView\._devBoardDrawable\(\),[\s\S]*?\};/,
-    'the kanban model derives it from the flag, on its single return path'
+    /return \{\s*cols, loading: !AppView\._devBoardDrawable\(\),[\s\S]*?\};/,
+    'the list model derives it from the flag, on its single return path'
   );
 });
 

@@ -102,13 +102,11 @@ test('_refreshAttrCards repaints no topic sub-view head: there is none (stage 7)
   assert.equal(topicRepaints, 0);
 });
 
-// The repaint used to have two surfaces to reach, and this pair covered the
-// one that was easy to forget. The BOARD VIEW MODE has retired — its columns
-// are the Workshop's "By stage" pane, rendering the same <DevKanban/> from the
-// same published view model — so there is one surface left and the thing worth
-// pinning is that a stored preference naming the retired mode still arrives at
-// it. The #608 regression itself (a vote must not leave visible chips stale) is
-// covered by the two tests above, which assert the delegation directly.
+// The board surface is gone; the Workshop list is the one surface left. The
+// thing worth pinning is that a stored preference naming a retired mode still
+// arrives there. The #608 regression itself (a vote must not leave visible
+// chips stale) is covered by the two tests above, which assert the delegation
+// directly.
 function workshopSandbox(stored) {
   const { AppView, sandbox } = makeSandbox();
   sandbox.localStorage = { getItem: () => stored, setItem: () => {} };
@@ -117,9 +115,8 @@ function workshopSandbox(stored) {
     'dev-kanban-filterbar': fakeEl(),
     'dev-workshop': fakeEl(),
   });
-  const counts = { workshop: 0, board: 0 };
+  const counts = { workshop: 0 };
   AppView._rerenderWorkshop = () => { counts.workshop += 1; };
-  AppView._repaintKanbanBoard = () => { counts.board += 1; };
   AppView._renderKanbanFilterBar = () => {};
   AppView._rewirePlusMenu = () => {};
   AppView._reanchorCardMenu = () => {};
@@ -137,7 +134,6 @@ test('a stored kanban preference migrates, and the vote repaint reaches the Work
   assert.equal(AppView._getViewMode(), 'workshop', 'the stored Board preference migrates');
   AppView._refreshAttrCards();
   assert.equal(counts.workshop, 1);
-  assert.equal(counts.board, 0, 'nothing routes to the standalone board surface now');
 });
 
 test('a stored PM preference resolves to the Workshop, and repaints it', () => {
@@ -149,7 +145,6 @@ test('a stored PM preference resolves to the Workshop, and repaints it', () => {
   assert.equal(AppView._getViewMode(), 'workshop');
   AppView._refreshAttrCards();
   assert.equal(counts.workshop, 1);
-  assert.equal(counts.board, 0);
 });
 
 test('re-anchor: the open popover snaps under its chip\'s new position', () => {

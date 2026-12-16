@@ -1183,7 +1183,6 @@ export interface KanbanColView {
 }
 
 export interface DevKanbanView {
-  activeTab: string;
   cols: KanbanColView[];
   /** The app, for each row's link to its item's page. */
   slug?: string;

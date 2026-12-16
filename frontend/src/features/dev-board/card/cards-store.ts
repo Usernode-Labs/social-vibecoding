@@ -49,7 +49,6 @@ export const EMPTY_WORKSHOP_VIEW: DevWorkshopView = {
 export const devWorkshopStore = createStore<DevWorkshopView>(EMPTY_WORKSHOP_VIEW);
 
 export const devKanbanStore = createStore<DevKanbanView>({
-  activeTab: 'issues',
   cols: [],
   loading: true,
 });
