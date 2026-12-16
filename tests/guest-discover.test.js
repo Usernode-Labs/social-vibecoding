@@ -1375,6 +1375,11 @@ test('the Browse menu is held in place, folds its kinds behind More and ends on 
   assert.match(h, /@container gh-menu \(max-height: 779\.98px\) \{\s+\.gh-menu-corner \.home-h-people \{ display: none; \}\s+\.gh-menu-corner \.gh-menu-corner-line \{ display: block; \}\s+\}/);
   assert.match(h, /@container gh-menu \(max-height: 683\.98px\) \{\s+\.gh-menu-in > \.gh-menu-active \{ display: none; \}\s+\}/);
   assert.match(h, /\.gh-menu-corner:not\(:has\(\.home-h-people\)\) \.gh-menu-corner-line \{ display: block; \}/);
+  // The shared frame's grid spans the page, the footer and the grass, so the sticky menu's containing block reaches the foot.
+  assert.match(h, /@media \(min-width: 860px\) \{\s+\.gh-page \{ display: grid; grid-template-columns: 264px minmax\(0, 1fr\); grid-template-rows: 1fr auto auto; \}/);
+  assert.match(h, /\.gh-lay \{ display: contents; \}/);
+  assert.match(h, /\.gh-menu \{ grid-column: 1; grid-row: 1 \/ -1; \}/);
+  assert.match(h, /\.gh-page > \.home-h-foot \{ grid-column: 2; grid-row: 2; \}/);
 });
 
 test('a search leads with the community named what was typed, the loose matches still under it (#7021)', () => {

@@ -79,6 +79,80 @@ test('its frame is the signed-out Home\'s: the Browse menu with this page as its
   assert.ok(signedIn.length < html.length);
 });
 
+test('the hero label has no faces, and On Homeroom tags link to their live apps only when the directory has them', () => {
+  const html = render({ apps: DIRECTORY });
+  // Private communities keeps its words, without the row of faces.
+  assert.match(html, /<span class="gc-hero-label">Private communities<\/span>/);
+  const label = html.match(/<span class="gc-hero-label">[\s\S]*?<\/span>/)[0];
+  assert.doesNotMatch(label, /gc-faces|cp-face/);
+  // A mapped tag in the directory opens that app's page, named for screen readers.
+  const linked = render({ apps: [
+    app('homeroom-tier-list', { name: 'Tier list' }),
+    app('homeroom-find-a-time', { name: 'Find a time' }),
+    app('split-bill-315f1e', { name: 'Split Bill' }),
+  ] });
+  assert.match(linked, /<a href="\/app\/homeroom-tier-list" class="gc-tag gc-tag-onHomeroom gc-tag-link" aria-label="Open Tier list on Homeroom">On Homeroom<\/a>/);
+  assert.match(linked, /<a href="\/app\/homeroom-find-a-time" class="gc-tag gc-tag-onHomeroom gc-tag-link" aria-label="Open Find a time on Homeroom">On Homeroom<\/a>/);
+  assert.match(linked, /<a href="\/app\/split-bill-315f1e" class="gc-tag gc-tag-onHomeroom gc-tag-link" aria-label="Open Split Bill on Homeroom">On Homeroom<\/a>/);
+  // A mapped tag missing from the directory, or no directory yet, stays plain text.
+  assert.match(render({ apps: [app('some-other-app')] }), /<span class="gc-tag gc-tag-onHomeroom">On Homeroom<\/span>/);
+  assert.doesNotMatch(render({ apps: [app('some-other-app')] }), /gc-tag-link/);
+  assert.doesNotMatch(render(), /gc-tag-link/);
+  // Template tags stay plain labels.
+  assert.match(html, /<span class="gc-tag gc-tag-template">Template<\/span>/);
+  assert.doesNotMatch(html, /<a [^>]*gc-tag-template/);
+  // Every On Homeroom template maps to one live app slug, and no other tag does.
+  const { TEMPLATES, TEMPLATE_APPS } = loadTsx(PAGE, STUBS);
+  const onHomeroom = Object.values(TEMPLATES).flat().filter((t) => t.tag === 'onHomeroom').map((t) => t.key).sort();
+  assert.deepEqual(Object.keys(TEMPLATE_APPS).sort(), onHomeroom);
+  assert.deepEqual(TEMPLATE_APPS, {
+    tier: 'homeroom-tier-list',
+    findTime: 'homeroom-find-a-time',
+    splitBill: 'split-bill-315f1e',
+    potluck: 'homeroom-potluck-planner',
+    studyTimer: 'homeroom-study-timer',
+    signUp: 'homeroom-signup-sheet',
+    clubPoll: 'homeroom-group-poll',
+    miles: 'homeroom-group-challenge',
+    bookClub: 'homeroom-find-a-time',
+    volunteers: 'homeroom-signup-sheet',
+    teamPoll: 'homeroom-group-poll',
+    toolLibrary: 'homeroom-lending-library',
+    streetPotluck: 'homeroom-potluck-planner',
+    noticeBoard: 'event-board-147eb3',
+    fund: 'kas-komunitas-6c1025',
+    townPoll: 'poll-kilat-12dfb0',
+  });
+});
+
+test('the page ends in the grass under Home\'s footer, with the shared frame kept to the bottom', () => {
+  const html = render();
+  const footer = html.indexOf('id="guest-groups-footer"');
+  const grass = html.indexOf('<div class="gh-grass" aria-hidden="true"></div>');
+  assert.ok(footer > 0 && grass > footer, 'the grass follows the footer');
+  assert.match(html, /<\/footer><div class="gh-grass" aria-hidden="true"><\/div><\/div>$/);
+  const b = fs.readFileSync(path.join(ROOT, 'public/brand/editorial/grass-mound.webp'));
+  assert.equal(b.subarray(0, 4).toString('ascii'), 'RIFF');
+  assert.equal(b.subarray(8, 12).toString('ascii'), 'WEBP');
+  const css = read('public/css/app.css');
+  assert.match(css, /@media \(min-width: 860px\) \{\s+\.gh-page \{ display: grid; grid-template-columns: 264px minmax\(0, 1fr\); grid-template-rows: 1fr auto auto; \}/);
+  assert.match(css, /\.gh-lay \{ display: contents; \}/);
+  assert.match(css, /\.gh-menu \{ grid-column: 1; grid-row: 1 \/ -1; \}/);
+  assert.match(css, /\.gh-main \{ grid-column: 2; grid-row: 1; \}/);
+  assert.match(css, /\.gh-page > \.home-h-foot \{ grid-column: 2; grid-row: 2; \}/);
+  assert.match(css, /\.gh-page > \.gh-grass \{ grid-column: 2; grid-row: 3; \}/);
+  assert.match(css, /\.gh-grass \{ position: relative; width: 100%; aspect-ratio: 3840 \/ 2007; overflow: hidden; pointer-events: none; \}/);
+  assert.match(css, /background: url\('\/brand\/editorial\/grass-mound\.webp'\) center bottom \/ cover no-repeat;/);
+  assert.match(css, /@keyframes gh-grass-sway \{\s+from \{ transform: translate3d\(-1%, 0, 0\); \}\s+to \{ transform: translate3d\(1%, 0, 0\); \}\s+\}/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s+\.gh-grass::before \{ animation: none; \}\s+\}/);
+  assert.match(css, /:where\(html\[data-motion="reduce"\]\) \.gh-grass::before \{ animation: none; \}/);
+  assert.doesNotMatch(css, /\.gc-hero-label \.cp-face/);
+  assert.match(css, /\.gc-hero-label \{[^}]*padding: 0 15px;/);
+  assert.match(css, /\.gc-tag-link \{ cursor: pointer; text-decoration: none; \}/);
+  assert.match(css, /\.gc-tag-link:focus-visible \{ outline: 2px solid var\(--accent\); outline-offset: 2px; \}/);
+  assert.match(read('public/brand/README.md'), /editorial\/grass-mound\.webp/);
+});
+
 test('the page, top to bottom: the hero, Browse templates, the communities, the green, How it works, the rules, and Bring your group', () => {
   const html = render({ apps: DIRECTORY });
   assert.deepEqual([...html.matchAll(/<(?:section|div) [^>]*data-guest-groups-(hero|templates|communities|one|how|decides|closing)=""/g)].map((m) => m[1]),

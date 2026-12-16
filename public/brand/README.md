@@ -255,6 +255,13 @@ original files without re-encoding them.
 from the same pack. Profile and Settings show a small grassy section of it
 at the desktop rail’s foot.
 
+`editorial/grass-mound.webp` is the people-free grassy mound at the foot of
+onhomeroom.com, copied from the marketing page's image
+(`https://framerusercontent.com/images/4RuHa827bVMlqef50TJk0SAkPQ.png?width=3840&height=2007`)
+and re-encoded to WebP at the same dimensions, 3840 × 2007 (aspect ratio
+about 1.91:1). The signed-out page about private communities (`/communities`)
+draws it as the grass at the bottom of the page, under Home's footer.
+
 ## Drip email pictures (27 Nov 2026)
 
 Pictures in the drip emails on Admin › Email templates. Emails load them from
